@@ -3,6 +3,7 @@ package model
 import (
 	"cmp"
 	"reflect"
+	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
@@ -96,6 +97,11 @@ type RequestConfig struct {
 	KeepaliveCountMax  *int      `yaml:"keepalive_count_max"`
 	IdleTimeout        *Duration `yaml:"idle_timeout"`
 	MaxOpenConnections int       `yaml:"max_open_connections"`
+	// Unit and Read belong to modbus and modbusrtu, which carry the same
+	// requests: the unit asked, and the reads of a scrape, one request each
+	// (fetch/modbusregs). Both are omitted from YAML when unset.
+	Unit *int         `yaml:"unit,omitempty"`
+	Read []ModbusRead `yaml:"read,omitempty"`
 	// StartTLS belongs to the types that begin TLS on a plaintext
 	// connection, tcp and tlscert: the protocol, one of StartTLSProtocols,
 	// whose own request for TLS is spoken after the server's greeting,
@@ -610,4 +616,23 @@ func (t *TLSConfig) UnmarshalYAML(n *yaml.Node) error {
 func (t TLSConfig) MarshalYAML() (any, error) {
 	type plain TLSConfig
 	return writtenBlockYAML(plain(t), t.Set), nil
+}
+
+// ModbusMaxReads bounds request.read.
+const ModbusMaxReads = 64
+
+// ModbusReadName is what a read's name is, and a bacnet point's and an
+// opcua node's: a name of the document.
+var ModbusReadName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// ModbusRead is one read of a modbus or modbusrtu collector: the table and
+// address it starts at, what its values are, how many, and the order of
+// their bytes (fetch/modbusregs).
+type ModbusRead struct {
+	Name    string `yaml:"name"`
+	Table   string `yaml:"table,omitempty"`
+	Address int    `yaml:"address"`
+	Type    string `yaml:"type,omitempty"`
+	Count   int    `yaml:"count,omitempty"`
+	Order   string `yaml:"order,omitempty"`
 }

@@ -721,6 +721,7 @@ func TestTheVulnerabilityCheckScansWhatShips(t *testing.T) {
 	leftOut := map[string]string{
 		module + "/internal/grpctest":           "the stand-in gRPC server of the grpc tests",
 		module + "/internal/ipmitest":           "the stand-in BMC of the ipmi tests",
+		module + "/internal/bacnettest":         "the stand-in BACnet device of the bacnet and allocator tests",
 		module + "/internal/jolokiatest":        "the stand-in Jolokia agent of the jmx tests",
 		module + "/internal/gcpmonitoringtest":  "the stand-in Cloud Monitoring API of the gcpmonitoring tests",
 		module + "/internal/kafkatest":          "the stand-in Kafka cluster of the kafka tests",

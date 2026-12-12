@@ -76,7 +76,7 @@ collectors:
 | `starttls` | — | `smtp`, `imap`, `pop3` or `ftp`: begin TLS on a plaintext connection as that protocol asks for it ([STARTTLS](#starttls)). |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 
-The `tls` block is the one `http`, `graphite`, `grpc`, `sql`, `redis`, `tcp`, `ldap`, the opt-in `smtp`, `mqtt`, `websocket`, `ftp`, `imap` and `pop3`, `sip`, with `sip_transport: tls`, `amqp`, `nats`, `kafka`, `mongodb`, `jmx` and `gcpmonitoring`, `dns`, with `transport: tls`, and,
+The `tls` block is the one `http`, `graphite`, `grpc`, `sql`, `redis`, `tcp`, `ldap`, the opt-in `smtp`, `mqtt`, `websocket`, `ftp`, `imap` and `pop3`, `sip`, with `sip_transport: tls`, `amqp`, `nats`, `kafka`, `mongodb`, `jmx`, `gcpmonitoring` and `opcua`, whose certificate is the exporter's application certificate, `dns`, with `transport: tls`, and,
 with `api_server`, `kubernetes` take ([TLS](REQUESTS-PAGINATION.md#tls)), read by the
 same code. The exception is `insecure_skip_verify`, which both the exporter
 and the configuration's schema refuse, because no certificate is refused

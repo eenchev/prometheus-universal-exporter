@@ -434,7 +434,7 @@ type SourceStatus struct {
 	Name string `json:"name"`
 	// Kind is probe or static, Owner the probe job or discovered_targets
 	// entry, and Type the source's kind, file_sd, http_sd, kubernetes,
-	// dns_sd or gcp_projects.
+	// dns_sd, gcp_projects, bacnet_who_is or opcua_find_servers.
 	Kind  string `json:"kind"`
 	Owner string `json:"owner"`
 	Type  string `json:"type"`

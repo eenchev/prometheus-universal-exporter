@@ -25,7 +25,7 @@ code, no rebuild and no redeploy.
 | **Data stores** | SQL databases such as MySQL, PostgreSQL and SQL Server; Redis and Valkey; LDAP directories such as OpenLDAP and Active Directory | MongoDB |
 | **Network checks** | Services that answer a line over TCP or UDP, such as memcached, ZooKeeper and HAProxy; open ports; ping (ICMP); DNS records; TLS certificates and their expiry; NTP clocks; SNMP agents (v1, v2c, v3) | Mail servers (SMTP), mailboxes (IMAP, POP3), RADIUS logins, domain registrations (WHOIS), SIP servers |
 | **Hosts** | Commands run on another host over SSH | Server hardware sensors (IPMI) |
-| **Messaging and devices** | | MQTT topics, AMQP queues, NATS with JetStream, Kafka consumer lag, Modbus TCP devices |
+| **Messaging and devices** | | MQTT topics, AMQP queues, NATS with JetStream, Kafka consumer lag, Modbus TCP devices, Modbus RTU devices on RS-485, BACnet building controllers, OPC UA servers |
 
 ## Try it
 
@@ -172,7 +172,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [SMTP](docs/SMTP.md) — the `smtp` request type, in a build that asks for it: a mail server's greeting, extensions, STARTTLS, login and answers to MAIL FROM and RCPT TO, with nothing sent.
 - [IMAP](docs/IMAP.md) — the `imap` request type, in a build that asks for it: message counts, unread counts, sizes and quota of a mail account's mailboxes, and search matches, with no message fetched.
 - [POP3](docs/POP3.md) — the `pop3` request type, in a build that asks for it: the number and size of the messages in a mailbox, with no message fetched.
-- [Modbus](docs/MODBUS.md) — the `modbus` request type, in a build that asks for it: registers, coils and discrete inputs of a PLC, an inverter or a meter over Modbus TCP.
+- [Modbus](docs/MODBUS.md), [Modbus RTU](docs/MODBUSRTU.md), [BACnet](docs/BACNET.md) and [OPC UA](docs/OPCUA.md) — the `modbus`, `modbusrtu`, `bacnet` and `opcua` request types, in a build that asks for them: registers, coils and discrete inputs of a PLC, an inverter or a meter over Modbus TCP, or on an RS-485 line through a serial port or an RTU-over-TCP gateway; properties of a building's controllers over BACnet/IP, MS/TP devices behind a router too; and the values of an OPC UA server's nodes, over a channel of policy None or Basic256Sha256.
 - [IPMI](docs/IPMI.md) and [JMX](docs/JMX.md) — the `ipmi` and `jmx` request types, in a build that asks for them: a server's BMC over IPMI 2.0 on the LAN, its sensors with their values and states, chassis power and faults, event log fill and DCMI power draw, as ipmi_exporter reports them; and a JVM's MBeans through its Jolokia agent, as a document of their attributes or in jmx_exporter's names.
 - [MQTT](docs/MQTT.md) — the `mqtt` request type, in a build that asks for it: the retained messages of subscribed topics, and messages published within a window.
 - [WebSocket](docs/WEBSOCKET.md) — the `websocket` request type, in a build that asks for it: an optional message sent to an endpoint, with the answer passed to any transform.

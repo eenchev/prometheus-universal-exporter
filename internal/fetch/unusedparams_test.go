@@ -50,6 +50,9 @@ var unusedRefusals = map[string]string{
 	RequestTypeMongoDB:       `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 	RequestTypeJMX:           `probe parameters param_tenat are not used by collector "places": no placeholder in its request.path ("/p/{{param_path:x}}"), its header values or its label values names them`,
 	RequestTypeGCPMonitoring: `probe parameters param_tenat are not used by collector "places": no placeholder in its request.metrics' prefix, type and filter, its request.promql's queries, its user_project and lookback, or its label values names them`,
+	RequestTypeModbusRTU:     `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
+	RequestTypeBACnet:        `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
+	RequestTypeOPCUA:         `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 }
 
 // ownPlaceholders are, by request type, keys of the type's own with a

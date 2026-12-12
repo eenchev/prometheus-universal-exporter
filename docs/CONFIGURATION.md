@@ -618,6 +618,12 @@ read, each with a `name`, its `table`, `address`, `type`, `count` and
 `denied_targets` apply too. The decoder is `json`. Its table is in
 [Modbus](MODBUS.md#a-collector).
 
+For `modbusrtu`, an opt-in type, `read` and `unit` are `modbus`'s. `serial`
+names the serial port the devices are on, its `device`, `baud`, `parity`,
+`stop_bits` and `rs485`; without it the target is a gateway that passes RTU
+frames over TCP. The decoder is `json`. Its table is in
+[Modbus RTU](MODBUSRTU.md#a-collector).
+
 For `mqtt`, an opt-in type, `topics` is required: the topic filters to
 subscribe to, at `qos`. `window` and `max_messages` bound what a scrape
 reads. `persistent_session` with `client_id` makes the broker keep the
@@ -761,6 +767,20 @@ connection's keys are `http`'s: `tls`, `retry`, on unless written,
 `max_response_bytes`, `enable_http2`, `new_connection`, `ip_family`,
 `rate_limit` and the proxy keys. Its table is in
 [Google Cloud Monitoring](GCPMONITORING.md#a-collector).
+
+For `bacnet`, an opt-in type, `points` is required: the properties to
+read, each with a `name`, its `object`, `type:instance`, and its
+`property`, `present-value` unless written. `points_per_request` is how
+many one request asks for, and `allowed_targets` and `denied_targets` apply
+too. The decoder is `json`. Its table is in [BACnet](BACNET.md#a-collector).
+
+For `opcua`, an opt-in type, `nodes` is required: the nodes whose value is
+read, each with a `name` and its `node_id`. `security_policy` and
+`security_mode` say how the channel is secured, `tls` holds the exporter's
+application certificate and the server's it trusts, `username` and
+`password_file` log in, and `retry`, `allowed_targets` and `denied_targets`
+apply too. The decoder is `json`. Its table is in
+[OPC UA](OPCUA.md#a-collector).
 <!-- /request-types -->
 
 When a request block sets several keys that it may not set (a key of
@@ -845,6 +865,10 @@ requires a `target`, the mail server, `host`, `host:port`, `smtp://` or
 requires a `target`, the device, `host`, `host:port` or
 `modbus://host:port/<unit>`.
 
+`modbusrtu`, an opt-in type, accepts `timeout` and `param_<name>`. Its
+`target` is the gateway, `host:port` or `modbusrtu://host:port/<unit>`, or,
+for a collector of a serial port, the unit, which may be left out.
+
 `mqtt`, an opt-in type, accepts `timeout` and `param_<name>`, and
 requires a `target`, the broker, `host`, `host:port`, `mqtt://` or
 `mqtts://`.
@@ -899,6 +923,14 @@ URL, such as `http://host:8778`.
 `ip_family` and `param_<name>`, and
 requires a `target`, a project, a folder or an organization, such as
 `projects/my-project`.
+
+`bacnet`, an opt-in type, accepts `timeout` and `param_<name>`, and
+requires a `target`, the device, `host`, `host:port` or
+`bacnet://router:port/<network>:<mac>`.
+
+`opcua`, an opt-in type, accepts `timeout` and `param_<name>`, and
+requires a `target`, the server's endpoint, `host`, `host:port` or
+`opc.tcp://host:port/path`.
 <!-- /request-types -->
 
 `target`, `collector` and each of these parameters may be given once.

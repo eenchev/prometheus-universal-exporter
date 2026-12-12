@@ -119,6 +119,26 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- Three opt-in request types for industrial and building systems, each on
+  the standard library alone:
+  - `modbusrtu` reads Modbus RTU devices on an RS-485 line, through a
+    serial port of the exporter's machine (`request.serial`, with Linux's
+    RS-485 mode for a UART) or an RTU-over-TCP gateway, with `modbus`'s
+    `read` and `unit`
+    ([Modbus RTU](docs/MODBUSRTU.md)).
+  - `bacnet` reads properties of BACnet/IP devices with
+    ReadPropertyMultiple, MS/TP devices behind a router too
+    (`bacnet://router/<network>:<mac>`) ([BACnet](docs/BACNET.md)).
+  - `opcua` reads the values of an OPC UA server's nodes over a channel of
+    policy None or Basic256Sha256, signed or signed and encrypted,
+    anonymously or with a user name ([OPC UA](docs/OPCUA.md)).
+
+  Each has its own self-metric counters, and a debug run's timeline and an
+  exported trace show each request and its connection's phases. The
+  target allocator finds their targets with two new sources:
+  `bacnet_who_is`, a Who-Is broadcast, and `opcua_find_servers`, a
+  discovery server's FindServers
+  ([Sources](docs/ALLOCATOR.md#sources)).
 - Every request type has self-metric counters of its own,
   `http_exporter_<type>_<what>_total`, in its `types.<type>` group: the
   answers of `http`, `graphite`, `jmx`, `gcpmonitoring` and `kubernetes` by

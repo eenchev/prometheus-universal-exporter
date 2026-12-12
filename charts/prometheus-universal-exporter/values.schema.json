@@ -977,8 +977,8 @@
     "allocatorDiscoverySource": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A discovery source of the allocator: exactly one of file_sd, http_sd, kubernetes, dns_sd and gcp_projects (internal/allocator DiscoveryConfig).",
-      "oneOf": [{"required": ["file_sd"]}, {"required": ["http_sd"]}, {"required": ["kubernetes"]}, {"required": ["dns_sd"]}, {"required": ["gcp_projects"]}],
+      "description": "A discovery source of the allocator: exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, bacnet_who_is and opcua_find_servers (internal/allocator DiscoveryConfig).",
+      "oneOf": [{"required": ["file_sd"]}, {"required": ["http_sd"]}, {"required": ["kubernetes"]}, {"required": ["dns_sd"]}, {"required": ["gcp_projects"]}, {"required": ["bacnet_who_is"]}, {"required": ["opcua_find_servers"]}],
       "properties": {
         "name": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"},
         "labels": {"$ref": "#/$defs/stringMap", "description": "Labels set from the source's own, such as namespace: __meta_kubernetes_namespace."},
@@ -991,6 +991,29 @@
             "query": {"type": "string"},
             "credentials_file": {"type": "string"},
             "api_url": {"type": "string"},
+            "refresh_interval": {"type": "string"},
+            "timeout": {"type": "string"}
+          }
+        },
+        "bacnet_who_is": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["broadcast"],
+          "properties": {
+            "broadcast": {"type": "string"},
+            "listen": {"type": "string"},
+            "global": {"type": "boolean"},
+            "wait": {"type": "string"},
+            "refresh_interval": {"type": "string"},
+            "timeout": {"type": "string"}
+          }
+        },
+        "opcua_find_servers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url"],
+          "properties": {
+            "url": {"type": "string", "pattern": "^opc\\.tcp://"},
             "refresh_interval": {"type": "string"},
             "timeout": {"type": "string"}
           }

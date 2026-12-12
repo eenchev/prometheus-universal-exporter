@@ -175,9 +175,10 @@ var internalLayers = []string{"hook", "allocapi", "model", "pagekit", "kubeapi",
 // ldaptest, the ldap request type's, kafkatest, the kafka request type's
 // stand-in cluster, ipmitest, the ipmi request type's stand-in BMC,
 // mongotest, the mongodb request type's stand-in server, jolokiatest, the
-// jmx request type's stand-in agent, and gcpmonitoringtest, the
-// gcpmonitoring request type's stand-in API.
-var testOnly = map[string]bool{"jolokiatest": true, "gcpmonitoringtest": true, "testutil": true, "grpctest": true, "sshtest": true, "sqltest": true, "kubetest": true, "redistest": true, "ldaptest": true, "kafkatest": true, "ipmitest": true, "mongotest": true}
+// jmx request type's stand-in agent, gcpmonitoringtest, the
+// gcpmonitoring request type's stand-in API, and bacnettest, the bacnet
+// request type's and the allocator's stand-in device.
+var testOnly = map[string]bool{"bacnettest": true, "jolokiatest": true, "gcpmonitoringtest": true, "testutil": true, "grpctest": true, "sshtest": true, "sqltest": true, "kubetest": true, "redistest": true, "ldaptest": true, "kafkatest": true, "ipmitest": true, "mongotest": true}
 
 // testOnlyWithin are the packages within another that only tests import:
 // fetchtest, what the tests of the request types that are packages of their

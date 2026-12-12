@@ -28,6 +28,7 @@ var testSeams = map[string]string{
 	"internal/fetch.UnbuiltRequestTypes":     "the request types a build leaves out, which the generator of the request key catalogue (make schemas) needs all of",
 	"internal/fetch.GoTypeShape":             "the shape the generator of the request key catalogue (make schemas) writes of a key's Go type",
 	"internal/fetch/sql.UseSQLTestDriver":    "the stand-in database the tests of other packages reach through the sql request type's own pools",
+	"internal/fetch/opcuawire.NewStandIn":    "the stand-in OPC UA server the tests of the opcua type, the exporter and the allocator reach, which speaks the package's own codec and secure channel as a server",
 	// Written in two parts, as TestNoTestRunsInParallel looks for the name
 	// in the files of this package, none of which may call it.
 	"internal/transform.Isolate" + "PythonWorkers": "a pool of Python workers of a test's own, whose counts it reads",
@@ -36,7 +37,7 @@ var testSeams = map[string]string{
 
 // testSupportPackages are the packages that exist for tests: everything they
 // declare is for tests.
-var testSupportPackages = []string{"internal/testutil", "internal/fetch/fetchtest", "internal/kafkatest", "internal/ipmitest", "internal/mongotest", "internal/jolokiatest", "internal/gcpmonitoringtest", "internal/ldaptest", "internal/kubetest", "internal/grpctest", "internal/redistest", "internal/sqltest", "internal/sshtest", "test", "tools", "third_party"}
+var testSupportPackages = []string{"internal/testutil", "internal/fetch/fetchtest", "internal/kafkatest", "internal/ipmitest", "internal/mongotest", "internal/jolokiatest", "internal/gcpmonitoringtest", "internal/bacnettest", "internal/ldaptest", "internal/kubetest", "internal/grpctest", "internal/redistest", "internal/sqltest", "internal/sshtest", "test", "tools", "third_party"}
 
 // No function of the code is called by tests alone, but for the seams the
 // tests of other packages need (testSeams): a function a package's own

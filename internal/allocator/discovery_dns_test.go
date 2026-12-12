@@ -288,7 +288,7 @@ func TestDNSSDIsCheckedAtLoad(t *testing.T) {
 	}
 	two := ok()
 	two.HTTPSD = &HTTPSDConfig{URL: "https://cmdb.example/sd"}
-	if err := checkDiscovery([]DiscoveryConfig{two}, "/", 0); err == nil || !strings.Contains(err.Error(), "exactly one of file_sd, http_sd, kubernetes, dns_sd and gcp_projects") {
+	if err := checkDiscovery([]DiscoveryConfig{two}, "/", 0); err == nil || !strings.Contains(err.Error(), "exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, bacnet_who_is and opcua_find_servers") {
 		t.Errorf("dns_sd beside http_sd: got %v", err)
 	}
 }

@@ -168,8 +168,9 @@ function, or fewer bytes than the registers asked for take. With
 
 ## Limitations
 
-- Modbus TCP only. Modbus RTU and ASCII, on a serial line or framed over
-  TCP without the MBAP header, are not spoken; put a gateway in between.
+- Modbus TCP only. Modbus RTU, on a serial line or framed over TCP without
+  the MBAP header, is the [`modbusrtu`](MODBUSRTU.md) type's; Modbus ASCII
+  is not spoken.
 - No TLS (Modbus/TCP Security, port 802).
 - Nothing is written, and no diagnostic or device identification function
   is sent.

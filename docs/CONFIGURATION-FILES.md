@@ -659,6 +659,9 @@ changes nothing there.
 - [MONGODB.md](MONGODB.md) — the opt-in `mongodb` request type.
 - [JMX.md](JMX.md) — the opt-in `jmx` request type.
 - [GCPMONITORING.md](GCPMONITORING.md) — the opt-in `gcpmonitoring` request type.
+- [MODBUSRTU.md](MODBUSRTU.md) — the opt-in `modbusrtu` request type.
+- [BACNET.md](BACNET.md) — the opt-in `bacnet` request type.
+- [OPCUA.md](OPCUA.md) — the opt-in `opcua` request type.
 - [AUTHENTICATION.md](AUTHENTICATION.md) — credentials for the target, logging in to it, and credentials for the exporter itself.
 - [ENDPOINTS.md](ENDPOINTS.md) — what each endpoint takes and answers.
 - [FLAGS.md](FLAGS.md) — every command-line flag.

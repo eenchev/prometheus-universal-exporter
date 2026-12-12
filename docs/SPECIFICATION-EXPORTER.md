@@ -1418,6 +1418,7 @@ it, its fetch and what it answers — and is held to the rules above, which
 every type shares, as it is to the rest of this specification:
 
 - [`amqp`](AMQP.md#specification)
+- [`bacnet`](BACNET.md#specification)
 - [`dns`](DNS.md#specification)
 - [`ftp`](FTP.md#specification)
 - [`gcpmonitoring`](GCPMONITORING.md#specification)
@@ -1432,10 +1433,12 @@ every type shares, as it is to the rest of this specification:
 - [`ldap`](LDAP.md#specification)
 - [`localfile`](LOCALFILE.md#specification)
 - [`modbus`](MODBUS.md#specification)
+- [`modbusrtu`](MODBUSRTU.md#specification)
 - [`mongodb`](MONGODB.md#specification)
 - [`mqtt`](MQTT.md#specification)
 - [`nats`](NATS.md#specification)
 - [`ntp`](NTP.md#specification)
+- [`opcua`](OPCUA.md#specification)
 - [`pop3`](POP3.md#specification)
 - [`radius`](RADIUS.md#specification)
 - [`redis`](REDIS.md#specification)

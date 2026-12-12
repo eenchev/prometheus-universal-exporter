@@ -199,6 +199,10 @@ The exporter's direct dependencies are:
 - **`golang.org/x/net`** for its `http/httpproxy` package, which reads the
   proxy environment variables per transport instead of once per process.
   `golang.org/x/net` was already in the build for goquery's HTML parser.
+- **`golang.org/x/sys`** for its `unix` package, which sets up a serial
+  port's line for the opt-in `modbusrtu` type (termios, and Linux's RS-485
+  mode; `internal/fetch/modbusrtu/serial_*.go`). `golang.org/x/sys` was
+  already linked into every build, as another module's dependency.
 
 The Prometheus text format is parsed by the exporter itself
 (`internal/decode/promparse.go`), not by `prometheus/common`: that module

@@ -106,9 +106,19 @@ func (d *modbusDevice) set(table map[uint16]uint16, address uint16, bytes ...byt
 	}
 }
 
+// ModbusConfig and ModbusRead are a collector's unit and reads, keys of the
+// common part.
+type (
+	ModbusConfig struct {
+		Unit *int
+		Read []ModbusRead
+	}
+	ModbusRead = model.ModbusRead
+)
+
 func modbusCollector(t *testing.T, own ModbusConfig, change ...func(*model.RequestConfig)) *model.Collector {
 	t.Helper()
-	c := &model.Collector{Name: "meter", Request: model.RequestConfig{Type: fetch.RequestTypeModbus, Own: own}}
+	c := &model.Collector{Name: "meter", Request: model.RequestConfig{Type: fetch.RequestTypeModbus, Unit: own.Unit, Read: own.Read}}
 	for _, fn := range change {
 		fn(&c.Request)
 	}
@@ -284,7 +294,7 @@ func TestModbusConfigurationRules(t *testing.T) {
 		"too many bit": {ModbusConfig{Read: []ModbusRead{{Name: "a", Table: "coil", Count: 2001}}}, "reads 2001 bits, more than the 2000"},
 		"address":      {ModbusConfig{Read: []ModbusRead{{Name: "a", Address: 40001}, {Name: "b", Address: 65535, Type: "u32"}}}, "request.read[1].address 65535, with 2 registers read from it, is outside 0 to 65535"},
 	} {
-		c := &model.Collector{Name: "meter", Request: model.RequestConfig{Type: fetch.RequestTypeModbus, Own: tc.own}}
+		c := &model.Collector{Name: "meter", Request: model.RequestConfig{Type: fetch.RequestTypeModbus, Unit: tc.own.Unit, Read: tc.own.Read}}
 		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
 		}

@@ -1,4 +1,4 @@
-//go:build !select_request_types || request_type_amqp || request_type_ftp || request_type_gcpmonitoring || request_type_imap || request_type_ipmi || request_type_jmx || request_type_kafka || request_type_modbus || request_type_mongodb || request_type_mqtt || request_type_nats || request_type_pop3 || request_type_radius || request_type_sip || request_type_smtp || request_type_websocket || request_type_whois
+//go:build !select_request_types || request_type_amqp || request_type_bacnet || request_type_ftp || request_type_gcpmonitoring || request_type_imap || request_type_ipmi || request_type_jmx || request_type_kafka || request_type_modbus || request_type_modbusrtu || request_type_mongodb || request_type_mqtt || request_type_nats || request_type_opcua || request_type_pop3 || request_type_radius || request_type_sip || request_type_smtp || request_type_websocket || request_type_whois
 
 package fetch
 
@@ -13,8 +13,11 @@ package fetch
 // own (RequestType.Config), which every build knows from the catalogue.
 // auth and xoauth2 are how smtp, imap and pop3 log in, and allow_plaintext
 // lets imap and pop3 do it without TLS; format is what jmx's and
-// gcpmonitoring's answers are.
+// gcpmonitoring's answers are; unit and read are what modbus and modbusrtu
+// read.
 var optInRequestKeys = map[string][]string{
+	RequestTypeModbus:        {"unit", "read"},
+	RequestTypeModbusRTU:     {"unit", "read"},
 	RequestTypeJMX:           {"format"},
 	RequestTypeGCPMonitoring: {"format"},
 	RequestTypeSMTP:          {"auth", "xoauth2"},

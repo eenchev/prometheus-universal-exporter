@@ -63,7 +63,7 @@ pue-allocator \
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
 | `--allocation.balance-factor` | `1.25` | How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals ([Weights and capacity](#weights-and-capacity)); the chart's `allocator.balanceFactor`. |
 | `--members.max` | `1000` | How many live members the allocator takes; a heartbeat of a new member beyond them is answered `429`. |
-| `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
+| `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
 | `--peers` | none | The allocator instances to run beside, as `host:port` entries, comma-separated: a name, resolved to every address it has every `--peers.check-interval`, or an IP address. List every instance, this one included, so each finds its own address among them. The instances are then peers, of which only the leader asks the discovery sources ([Instances with discovery](#instances-with-discovery)). |
 | `--peers.self` | none | This instance's address as its peers reach it: an IP address, taking the port of `--web.listen-address`, or `ip:port`. Left out, the instance finds itself among its peers' addresses by asking them. Only with `--peers`. |
@@ -413,7 +413,8 @@ the static target file has a view, `/?rule=<name>`, as an entry has. See
 ### Sources
 
 Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes`,
-`dns_sd` and `gcp_projects`, and may set:
+`dns_sd`, `gcp_projects`, `bacnet_who_is` and `opcua_find_servers`, and may
+set:
 
 - `name`, letters, digits, `_`, `.` and `-`, unique in its list; by default
   its kind and its place, such as `file_sd_1`. It names the source in the
@@ -584,6 +585,24 @@ There is no `relabel_configs`: the `labels` mapping takes the place of the
 relabeling that would copy a meta label to a target label, and a probe
 job's service discovery answer carries the `__meta_` labels for
 Prometheus's own relabeling.
+
+**`bacnet_who_is`** broadcasts a BACnet Who-Is every `refresh_interval`
+(`10m` by default) to `broadcast`, the network's broadcast address, and each
+device whose I-Am comes back to `listen` (`0.0.0.0:47808`) within `wait`
+(`3s`) is a target for the [`bacnet`](BACNET.md#discovering-the-devices)
+request type: `bacnet://<address>:<port>`, and `/<network>:<mac>` for a
+device behind a BACnet router, which `global: true` asks too. Its labels are
+`__meta_bacnet_device_instance`, `__meta_bacnet_vendor_id`,
+`__meta_bacnet_max_apdu`, `__meta_bacnet_network`, `__meta_bacnet_mac` and
+`__meta_bacnet_address`. A broadcast stays on its network, so the allocator
+must be on the devices'.
+
+**`opcua_find_servers`** asks the OPC UA discovery server at `url`,
+`opc.tcp://host:port`, for the servers it knows with FindServers, every
+`refresh_interval` (`5m` by default): each `opc.tcp` discovery URL of a
+server is a target for the [`opcua`](OPCUA.md#discovering-the-servers)
+request type, with `__meta_opcua_application_uri`,
+`__meta_opcua_application_name` and `__meta_opcua_application_type`.
 
 ### Labels
 
@@ -1338,7 +1357,7 @@ Prometheus asking again. Each wait has its own setting:
 | A change of | Waits for | Set by |
 | --- | --- | --- |
 | The input files: the configuration, its collector files, the static and probe target files | the next read of them, every `1m` | `--config.watch-interval`; the chart's `allocator.configWatchInterval`. On Kubernetes the kubelet also takes up to about a minute to update a mounted ConfigMap. |
-| A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
+| A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
 | A follower's targets, among peers | the next fetch of the leader's snapshot, every `2s` | `--peers.check-interval`; the chart's `allocator.peerCheckInterval` ([Instances with discovery](#instances-with-discovery)) |
 | The leader, among peers, when it stops answering | the failure threshold's failed checks, at most `3` check intervals and check timeouts, `9s` | `--peers.failure-threshold`, `--peers.check-interval` and `--peers.check-timeout`; the chart's `allocator.peerFailureThreshold`, `allocator.peerCheckInterval` and `allocator.peerCheckTimeout`. A leader shutting down cleanly is replaced at the next check. |
 | The members: a replica joining, shutting down or gone | the settle time for a replica joining and for one shutting down cleanly, whose last heartbeat says so (on `SIGTERM`); for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--heartbeat.interval` (`10s`) and `--settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |

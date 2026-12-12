@@ -55,7 +55,7 @@ targets:
 
 A target's `target` is checked when the file loads, as its collector's type
 reads it. An `http`, `graphite` or `jmx` target is an absolute URL. A target whose
-port is 0 or above 65535, which no connection can use, is refused with an error that names the port; this applies to a `grpc`, `sshfile`, `sshexec`, `sql`, `redis`, `tcp`, `ldap`, `tlscert`, `ntp`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `sip`, `amqp`, `nats`, `kafka`, `ipmi` or `mongodb` target too.
+port is 0 or above 65535, which no connection can use, is refused with an error that names the port; this applies to a `grpc`, `sshfile`, `sshexec`, `sql`, `redis`, `tcp`, `ldap`, `tlscert`, `ntp`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `modbusrtu`, `bacnet` or `opcua` target too.
 
 Each target names a collector from the exporter configuration and takes
 every per-scrape parameter that `/probe` accepts (`method`, `path`, `body`,
@@ -105,6 +105,9 @@ soon as the file is read, before its collector is looked up.)
 | [`mongodb`](MONGODB.md#static-targets), opt-in | the MongoDB server, required | `timeout` |
 | [`jmx`](JMX.md#static-targets), opt-in | the Jolokia agent's base URL, required | `path`, `timeout`, `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`, `headers`, its own account and `tls` block, and `rate_limit` |
 | [`gcpmonitoring`](GCPMONITORING.md#static-targets), opt-in | a project, a folder or an organization, required | `timeout`, `insecure_skip_verify`, `retry`, `rate_limit`, `tls` and `ip_family` |
+| [`modbusrtu`](MODBUSRTU.md#static-targets), opt-in | the gateway, required, or the unit of a serial port's collector | `timeout` and `retry` |
+| [`bacnet`](BACNET.md#static-targets), opt-in | the device, required | `timeout` |
+| [`opcua`](OPCUA.md#static-targets), opt-in | the server's endpoint, required | `timeout` and `retry` |
 
 **Credentials.** An `http`, `graphite` or `jmx` target also takes static
 `headers`, and an `http`, `graphite`, `jmx` or `grpc` target its own target credentials, inline

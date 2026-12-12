@@ -6377,6 +6377,32 @@
                 "description": "http and graphite: send every request — each attempt, and each redirect followed — on a new connection, closed after its answer, rather than on one kept from an earlier request, so each probe looks the name up, connects and makes the TLS handshake again, and sees the certificate the site serves now. For uptime checks. Defaults to false. See docs/REQUESTS-CONNECTIONS.md#connections.",
                 "type": "boolean"
               },
+              "nodes": {
+                "description": "opcua, required: the nodes a scrape reads the Value of, in one Read, each under its name in the document. See docs/OPCUA.md#nodes.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's nodes.",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "type": "string"
+                    },
+                    "node_id": {
+                      "description": "The node, as OPC UA writes its ID: [ns=\u003cnamespace\u003e;]i=\u003cnumber\u003e, s=\u003cstring\u003e, g=\u003cguid\u003e or b=\u003cbase64\u003e, such as ns=2;s=Machine1/Temperature.",
+                      "pattern": "^(ns=[0-9]+;)?[isgb]=.+$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "node_id"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              },
               "offset_commits": {
                 "description": "kafka: read the consumer groups' offset commits in __consumer_offsets, Kafka's own topic, each scrape what it gained since the scrape before (Fetch), and count them by group and topic in offset_commits, from the first scrape of the cluster on. Needs the READ permission on the topic. false when left out.",
                 "type": "boolean"
@@ -6625,7 +6651,7 @@
                 ]
               },
               "password_file": {
-                "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape. ipmi, required: the file of the BMC user's password, at most 20 bytes, read at every scrape and never sent: the RAKP login proves it. mongodb, with username: the file of the user's password, read at every scrape and never sent: the SCRAM login proves it.",
+                "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape. ipmi, required: the file of the BMC user's password, at most 20 bytes, read at every scrape and never sent: the RAKP login proves it. mongodb, with username: the file of the user's password, read at every scrape and never sent: the SCRAM login proves it. opcua, with username: the file of the user's password, read at every scrape and sent only encrypted.",
                 "not": {
                   "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
                   "type": "string"
@@ -6657,6 +6683,43 @@
               "persistent_session": {
                 "description": "mqtt: true asks the broker to keep the session of client_id between scrapes (clean session 0): what is published at QoS 1 while no scrape is connected is queued by the broker and delivered to the next. Needs client_id and qos: 1; not with keep_connection. See docs/MQTT.md#between-scrapes.",
                 "type": "boolean"
+              },
+              "points": {
+                "description": "bacnet, required: the properties a scrape reads, each a point whose value the document holds under its name. See docs/BACNET.md#points.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's points.",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "type": "string"
+                    },
+                    "object": {
+                      "description": "The object, type:instance, the type by its name, such as analog-input, binary-value or device, or its number: accumulator, analog-input, analog-output, analog-value, binary-input, binary-output, binary-value, calendar, device, integer-value, large-analog-value, loop, multi-state-input, multi-state-output, multi-state-value, positive-integer-value, pulse-converter, schedule, trend-log.",
+                      "pattern": "^[a-z0-9-]+:[0-9]+$",
+                      "type": "string"
+                    },
+                    "property": {
+                      "description": "The property read, present-value when left out, by its name or number: application-software-version, cov-increment, description, event-state, firmware-revision, high-limit, low-limit, model-name, number-of-states, object-name, out-of-service, present-value, priority-array, reliability, relinquish-default, state-text, status-flags, system-status, units, vendor-name.",
+                      "pattern": "^([a-z0-9-]+)?$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "object"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              },
+              "points_per_request": {
+                "description": "bacnet: how many points one ReadPropertyMultiple asks for, 20 when left out; lower it for a device whose answer would not fit one message.",
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
               },
               "ports": {
                 "description": "tcp: with connect_only, the ports of the target's host dialed at once, such as [22, 443, 5432], the target then being the host alone. The document has each port in ports, keyed by its number, as the document of one port is, open, whether every port was, and open_ports, how many were. At most 64, each once. See docs/TCP.md#several-ports-of-a-host.",
@@ -6883,7 +6946,7 @@
                 "type": "array"
               },
               "read": {
-                "description": "modbus, required: the reads of a scrape, one request each, whose values the document holds under each read's name. See docs/MODBUS.md#reads.",
+                "description": "modbus and modbusrtu, required: the reads of a scrape, one request each, whose values the document holds under each read's name. See docs/MODBUS.md#reads.",
                 "items": {
                   "additionalProperties": false,
                   "properties": {
@@ -7324,6 +7387,25 @@
                 ],
                 "type": "string"
               },
+              "security_mode": {
+                "description": "opcua: None with security_policy None; Sign or SignAndEncrypt, the default, with Basic256Sha256.",
+                "enum": [
+                  "None",
+                  "Sign",
+                  "SignAndEncrypt",
+                  ""
+                ],
+                "type": "string"
+              },
+              "security_policy": {
+                "description": "opcua: None, the default, or Basic256Sha256, which signs the channel with the exporter's application certificate, request.tls.cert_file and key_file. See docs/OPCUA.md#security.",
+                "enum": [
+                  "None",
+                  "Basic256Sha256",
+                  ""
+                ],
+                "type": "string"
+              },
               "send": {
                 "description": "tcp: the text written once the connection is made, such as \"stats\\r\\n\" for memcached, written in double quotes so that \\r\\n is a carriage return and a line feed; nothing when left out, the answer then being what the server says first. May contain {{param_name}} placeholders, whose values, and defaults, may hold only letters, digits and . _ - : / @ + = , %, so a probe adds no command or argument; a send they leave empty is refused. At most 64 KiB. See docs/TCP.md.",
                 "type": [
@@ -7413,6 +7495,47 @@
                     "password_file"
                   ]
                 },
+                "type": "object"
+              },
+              "serial": {
+                "additionalProperties": false,
+                "description": "modbusrtu: the serial port the devices are on, whose targets are their units; left out, the target is a gateway that passes RTU frames over TCP. See docs/MODBUSRTU.md#a-serial-port.",
+                "properties": {
+                  "baud": {
+                    "description": "The line's speed: 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 or 230400; 19200, the protocol's default, when left out.",
+                    "maximum": 230400,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "device": {
+                    "description": "The serial port's absolute path, such as /dev/ttyUSB0 or /dev/serial/by-id/...",
+                    "pattern": "^/",
+                    "type": "string"
+                  },
+                  "parity": {
+                    "description": "none, even, the protocol's default, or odd.",
+                    "enum": [
+                      "none",
+                      "even",
+                      "odd",
+                      ""
+                    ],
+                    "type": "string"
+                  },
+                  "rs485": {
+                    "description": "Linux: switch the port's RS-485 mode on, in which the kernel drives the transceiver with RTS, for a UART wired to one; a USB adapter needs it not.",
+                    "type": "boolean"
+                  },
+                  "stop_bits": {
+                    "description": "1 or 2; 1 when left out, or 2 with parity none, as the protocol asks.",
+                    "maximum": 2,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "device"
+                ],
                 "type": "object"
               },
               "server": {
@@ -8180,7 +8303,7 @@
                 "type": "boolean"
               },
               "unit": {
-                "description": "modbus: the unit id asked, 0 to 255, which tells the devices behind a gateway apart; 1 when left out. A target written modbus://host:502/\u003cunit\u003e names its own. See docs/MODBUS.md.",
+                "description": "modbus and modbusrtu: the unit asked, 1 when left out: modbus's unit id, 0 to 255, which tells the devices behind a gateway apart; modbusrtu's unit address on the line, 1 to 247. A target may name its own. See docs/MODBUS.md and docs/MODBUSRTU.md.",
                 "maximum": 255,
                 "minimum": 0,
                 "type": "integer"
@@ -8213,7 +8336,7 @@
                 ]
               },
               "username": {
-                "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. ipmi, required: the BMC's user the session is opened as, at most 16 bytes. mongodb, optional, with password_file: the user of a SCRAM login, of auth_source. Not blanks alone.",
+                "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. ipmi, required: the BMC's user the session is opened as, at most 16 bytes. mongodb, optional, with password_file: the user of a SCRAM login, of auth_source. opcua, optional, with password_file: the user name of the session's login, anonymous without one. Not blanks alone.",
                 "not": {
                   "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
                   "type": "string"
@@ -10608,7 +10731,10 @@
                       "ipmi",
                       "mongodb",
                       "jmx",
-                      "gcpmonitoring"
+                      "gcpmonitoring",
+                      "modbusrtu",
+                      "bacnet",
+                      "opcua"
                     ]
                   },
                   "type": "object"

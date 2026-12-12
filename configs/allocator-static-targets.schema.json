@@ -56,7 +56,7 @@
             "description": "Discovery sources, whose targets are allocated as written ones are. See docs/ALLOCATOR.md#sources.",
             "items": {
               "additionalProperties": false,
-              "description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd and gcp_projects.",
+              "description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, bacnet_who_is and opcua_find_servers.",
               "oneOf": [
                 {
                   "required": [
@@ -82,9 +82,86 @@
                   "required": [
                     "gcp_projects"
                   ]
+                },
+                {
+                  "required": [
+                    "bacnet_who_is"
+                  ]
+                },
+                {
+                  "required": [
+                    "opcua_find_servers"
+                  ]
                 }
               ],
               "properties": {
+                "bacnet_who_is": {
+                  "additionalProperties": false,
+                  "description": "BACnet devices, found with a Who-Is broadcast: each device whose I-Am comes back a target, bacnet://\u003caddress\u003e:\u003cport\u003e, and /\u003cnetwork\u003e:\u003cmac\u003e for one behind a router, for a bacnet collector. See docs/BACNET.md#discovering-the-devices.",
+                  "properties": {
+                    "broadcast": {
+                      "description": "Where the Who-Is is sent: the network's broadcast address, such as 192.168.10.255, port 47808 when it names none.",
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "global": {
+                      "description": "Ask the devices of every network, through the BACnet routers, as well as the local ones.",
+                      "type": "boolean"
+                    },
+                    "listen": {
+                      "description": "The address the I-Am come to, 0.0.0.0:47808 unless set: many devices answer to BACnet's port.",
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "refresh_interval": {
+                      "description": "How often the Who-Is is sent, at least 1s. Defaults to 10m.",
+                      "maximum": 0,
+                      "minimum": 0,
+                      "not": {
+                        "not": {
+                          "pattern": "^\\+?((0*((\\.[0-9]*)?))ns|(0*((\\.(|0|00(0[0-9]*)?))?))(us|µs|μs)|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?))ms|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?))s|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000(0[0-9]*)?|00000000001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-1][0-9]*)?|0000000000002(7)*(([0-6][0-9]*)?)))?))h)$"
+                        },
+                        "pattern": "^\\+?((0*(([1-9][0-9]{0,8})?(\\.[0-9]*)?))ns|(0*(([1-9][0-9]{0,5})?(\\.[0-9]*)?))(us|µs|μs)|(0*(([1-9][0-9]{0,2})?(\\.[0-9]*)?))ms|(0*((\\.[0-9]*)?))s|(0*((\\.(|0(0[0-9]*)?|01(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000([0-1][0-9]*)?|0002(7)*(([0-6][0-9]*)?)))?))h)$",
+                        "type": "string"
+                      },
+                      "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "timeout": {
+                      "description": "How long one ask may take, no longer than refresh_interval. Defaults to 10s, or refresh_interval when that is shorter.",
+                      "maximum": 0,
+                      "minimum": 0,
+                      "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "wait": {
+                      "description": "How long the I-Am are taken, shorter than timeout. Defaults to 3s.",
+                      "maximum": 0,
+                      "minimum": 0,
+                      "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "broadcast"
+                  ],
+                  "type": "object"
+                },
                 "dns_sd": {
                   "additionalProperties": false,
                   "description": "Names looked up in the DNS as Prometheus's dns_sd_configs looks them up: each SRV record a target at its target and port, or each A or AAAA record a target at its address and port.",
@@ -561,6 +638,48 @@
                   "description": "Unique in its list, in the metrics and logs. Letters, digits, _, . and -, not starting with . or -. Defaults to the source's kind and place, such as file_sd_1.",
                   "pattern": "^$|^[A-Za-z0-9_][A-Za-z0-9_.-]*$",
                   "type": "string"
+                },
+                "opcua_find_servers": {
+                  "additionalProperties": false,
+                  "description": "OPC UA servers, as a discovery server knows them with FindServers: each opc.tcp discovery URL of a server a target for an opcua collector. See docs/OPCUA.md#discovering-the-servers.",
+                  "properties": {
+                    "refresh_interval": {
+                      "description": "How often the servers are asked, at least 1s. Defaults to 5m.",
+                      "maximum": 0,
+                      "minimum": 0,
+                      "not": {
+                        "not": {
+                          "pattern": "^\\+?((0*((\\.[0-9]*)?))ns|(0*((\\.(|0|00(0[0-9]*)?))?))(us|µs|μs)|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?))ms|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?))s|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000(0[0-9]*)?|00000000001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-1][0-9]*)?|0000000000002(7)*(([0-6][0-9]*)?)))?))h)$"
+                        },
+                        "pattern": "^\\+?((0*(([1-9][0-9]{0,8})?(\\.[0-9]*)?))ns|(0*(([1-9][0-9]{0,5})?(\\.[0-9]*)?))(us|µs|μs)|(0*(([1-9][0-9]{0,2})?(\\.[0-9]*)?))ms|(0*((\\.[0-9]*)?))s|(0*((\\.(|0(0[0-9]*)?|01(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000([0-1][0-9]*)?|0002(7)*(([0-6][0-9]*)?)))?))h)$",
+                        "type": "string"
+                      },
+                      "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "timeout": {
+                      "description": "How long one ask may take, no longer than refresh_interval. Defaults to 10s, or refresh_interval when that is shorter.",
+                      "maximum": 0,
+                      "minimum": 0,
+                      "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "url": {
+                      "description": "The discovery server's endpoint, opc.tcp://host:port, such as a local discovery server's at port 4840.",
+                      "pattern": "^opc\\.tcp://",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "type": "object"
                 }
               },
               "type": "object"

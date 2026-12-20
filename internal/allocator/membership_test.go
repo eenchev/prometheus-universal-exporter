@@ -40,11 +40,17 @@ func stamp(hb allocapi.Heartbeat) allocapi.Heartbeat {
 	return hb
 }
 
-// beat sends a heartbeat of each member.
+// beat sends a heartbeat of each member, saying the bundle it has.
 func beat(t *testing.T, a *Allocator, members ...string) {
 	t.Helper()
 	for _, name := range members {
-		if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: name, Advertise: advertiseOf(name)})); err != nil {
+		// As an exporter does, it says the bundle it has in force: the one
+		// the allocator holds for it, taken at once.
+		var generation string
+		if b := a.Bundle(name); b != nil {
+			generation = b.Generation
+		}
+		if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: name, Advertise: advertiseOf(name), Generation: generation})); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	mathrand "math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
@@ -52,9 +53,12 @@ const DefaultWait = 30 * time.Second
 
 // The bounds of the wait between two attempts after an error: the first
 // retry after DefaultMinBackoff, each next one after twice as long, up to
-// DefaultMaxBackoff. A bundle request answered at once without a change also
-// waits DefaultMinBackoff, so an allocator that does not hold requests is not
-// asked as fast as it answers.
+// DefaultMaxBackoff. Each wait is a random time from half to all of that
+// (jitter), as a collector's retry.backoff is, so replicas that all lost the
+// allocator at once (it restarted, or the network between them failed) do
+// not all ask again at the same moment. A bundle request answered at once
+// without a change also waits DefaultMinBackoff, so an allocator that does
+// not hold requests is not asked as fast as it answers.
 const (
 	DefaultMinBackoff = time.Second
 	DefaultMaxBackoff = 30 * time.Second
@@ -224,6 +228,9 @@ type Client struct {
 	// newTimer starts the wait between two bundle requests; a test makes
 	// it a timer of its own.
 	newTimer func(time.Duration) (<-chan time.Time, func() bool)
+	// jitter makes a failure backoff a random time from half to all of it
+	// (halfToAll); a test that counts the waits makes it the backoff itself.
+	jitter func(time.Duration) time.Duration
 	// now is the time what an instance said is stamped and aged by
 	// (takeAnnounced); a test gives a clock of its own.
 	now func() time.Time
@@ -365,6 +372,7 @@ func New(o Options) (*Client, error) {
 			return t.C, t.Stop
 		},
 		now:     time.Now,
+		jitter:  halfToAll,
 		inForce: o.Generation, seen: o.Generation, interval: o.HeartbeatInterval, intervalChanged: make(chan struct{}),
 		says: map[string]*said{}, sending: map[string]chan struct{}{},
 		syncErrors: map[string]uint64{StageHeartbeat: 0, StageFetch: 0, StageWrite: 0},
@@ -953,10 +961,19 @@ func retryAfter(header string) time.Duration {
 	return time.Duration(min(seconds, 3600)) * time.Second
 }
 
+// halfToAll is a random time from half to all of d.
+func halfToAll(d time.Duration) time.Duration {
+	if d <= 0 {
+		return d
+	}
+	return d - mathrand.N(d/2+1) //nolint:gosec // G404: a wait's spread, no secret
+}
+
 // bundleLoop asks the allocator for this replica's bundle, and puts each new
 // one in force, until ctx ends. Each request names the last generation seen,
 // and the allocator holds the request for up to Wait while it has no other.
-//   - A failure is retried after a backoff that doubles up to MaxBackoff.
+//   - A failure is retried after a backoff that doubles up to MaxBackoff,
+//     each wait a random time from half to all of it.
 //   - An answer without a change that came at once waits MinBackoff, so the
 //     loop never asks as fast as an allocator can answer.
 //   - A heartbeat reply naming a new generation cuts short the wait for
@@ -984,7 +1001,7 @@ func (c *Client) bundleLoop(ctx context.Context) {
 			backoff, wait = 0, min(max(retryAfter, c.o.MinBackoff), c.o.MaxBackoff)
 		case !ok:
 			backoff = min(max(backoff*2, c.o.MinBackoff), c.o.MaxBackoff)
-			wait, wake = backoff, nil
+			wait, wake = c.jitter(backoff), nil
 		case unchanged && time.Since(asked) < c.o.MinBackoff:
 			backoff, wait = 0, c.o.MinBackoff
 		default:

@@ -752,10 +752,21 @@ targets, so it is about the size of the sources' answers. It may be up to
 fetch may take the snapshot timeout, `--peers.snapshot-timeout` (30s), where
 a check takes the check timeout.
 
+- The snapshot is sent gzipped, as Go's client asks, which shrinks it to
+  a fifth or less; the size bound is of the unpacked snapshot. A fetch
+  whose `If-None-Match` names what the follower already holds is answered
+  `304`, without the snapshot.
 - The fetch runs beside the checks, one at a time, so a leader that hangs
   while it writes its snapshot delays none of them. The follower goes on
   checking every check interval, and when the leader stops being live, it
   leads, or follows the next instance, at once, cancelling the fetch.
+- A fetch that fails puts the next fetch from that leader off: a check
+  interval after the first failure in a row, twice as long after each next
+  one, up to 30s (or the check interval, when that is longer). A snapshot
+  that cannot be had, larger than the follower takes or cut short by the
+  snapshot timeout, is so not asked for, and sent again, every check
+  interval. The checks go on meanwhile, a fetch that works again ends the
+  wait, and a new leader's snapshot is fetched at once.
 - A source's targets in the snapshot are checked as its own answer is, and
   held to the follower's `max_targets` for the source, or
   `--discovery.max-targets`. More targets than that, an empty target, or a
@@ -1053,7 +1064,20 @@ removing one moves about its own.
 **Handover.** A static target can move from a replica that is still in the
 member list. It then stays in that replica's share for one of the target's
 intervals (its own or the file's), while its new owner already scrapes it,
-so its series has no gap; then the old owner gives it up. That holds whether
+so its series has no gap; then the old owner gives it up.
+
+The old owner gives it up only once the new owner has it: the new owner's
+heartbeats say a bundle in force whose share holds the target. A new owner
+that is slow to fetch its bundle (over a bad connection, or waiting out a
+backoff after failed requests) or that refuses it would otherwise leave the
+target scraped by no one. Until it has the target, the old owner keeps it,
+checked again every heartbeat interval; once it has, the old owner keeps it
+one more of the target's intervals, by when the new owner has scraped it.
+A new owner that still does not have it 5 minutes after the interval ends
+(`MaxHandoverWait`) is waited for no longer: the old owner gives the target
+up, and the allocator logs `static targets that moved were given up by their
+old owners though their new owners never reported having them`, with how
+many. That holds whether
 the member list changed or a reload of the input files moved the target (by
 a changed `shard_key`, say). A target whose old owner left has nobody to
 drain it, and one that the reload removed is in no share at once.
@@ -1410,7 +1434,9 @@ A bundle is a tree of files, keyed by path:
   so allocators that discover agree on them by taking the leader's
   ([Instances with discovery](#instances-with-discovery)).
 
-The answer carries the generation as its `ETag`, quoted.
+The answer carries the generation as its `ETag`, quoted. It is gzipped for a
+client that accepts gzip, as the exporter's does, once it is over 1 KiB; the
+service discovery answers and the peers' snapshot are too.
 
 - A request whose `If-None-Match` names the generation that the replica has
   is answered `304` when the bundle is still that one. Its `If-None-Match` is
@@ -1424,6 +1450,13 @@ The answer carries the generation as its `ETag`, quoted.
   wait runs out, unless the list forms first and the bundle is the answer.
   A replica does not take the `503` as a failure: it keeps its bundle and
   asks again after `Retry-After`.
+- A request that fails (the allocator cannot be reached, answers another
+  error, or the bundle cannot be written) is tried again after a backoff of
+  1s, doubled after each failure in a row up to 30s, each wait a random time
+  from half to all of it. Replicas that lost the allocator together, as when
+  it restarts, so do not all ask again at the same moment. The replica keeps
+  the bundle in force meanwhile, and a heartbeat reply naming a new bundle
+  does not cut a backoff short.
 
 ### Service discovery
 

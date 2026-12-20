@@ -247,7 +247,7 @@ func (a *Allocator) serveBundle(w http.ResponseWriter, r *http.Request) {
 		b := a.Bundle(member)
 		if b != nil && (have == "" || b.Generation != have) {
 			w.Header().Set("ETag", `"`+b.Generation+`"`)
-			writeJSON(w, b)
+			writeJSONTo(w, r, b)
 			return
 		}
 		select {
@@ -290,7 +290,7 @@ func (a *Allocator) serveSD(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	writeJSON(w, groups)
+	writeJSONTo(w, r, groups)
 }
 
 func (a *Allocator) serveMetrics(w http.ResponseWriter, _ *http.Request) {

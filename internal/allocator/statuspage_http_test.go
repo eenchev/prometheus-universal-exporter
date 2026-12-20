@@ -58,6 +58,9 @@ func TestTheStatusShowsTheMembersAndTheSpread(t *testing.T) {
 	if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: "r1", Advertise: "r1:9115", Generation: a.Bundle("r1").Generation})); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: "r2", Advertise: "r2:9115"})); err != nil {
+		t.Fatal(err)
+	}
 	h := a.Handler("")
 	s := statusOf(t, h, "")
 	if s.Instance.Address != ":9116" || s.Instance.Version != "9.9.9" || s.Instance.Revision != "abc123" || !s.Instance.Ready || s.Instance.UptimeSeconds != 20 || s.Peers != nil {

@@ -20,6 +20,23 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A static target that moves to another exporter replica stays with its old
+  owner until the new owner reports having it in force, then one more
+  interval, at most 5 minutes past its interval. Before, the old owner gave
+  it up one interval after the move even when the new owner could not fetch
+  its bundle yet, over a bad connection or during a backoff, leaving the
+  target unscraped meanwhile.
+- The Target Allocator gzips bundles, service discovery answers and the peers'
+  snapshots for clients that accept gzip, as the exporter, Prometheus and the
+  other instances do, so a changed bundle or snapshot sends a fifth or less
+  of the bytes.
+- A follower whose fetch of the leader's snapshot fails now waits longer
+  before each next try (2s, 4s, 8s and so on up to 30s, with the default
+  check interval) instead of fetching, and being sent, a snapshot it cannot
+  take every check interval.
+- An exporter whose bundle requests fail waits a random time from half to all
+  of its backoff, so replicas that lost the allocator together do not all
+  retry at the same moment.
 - A Python script with `transform.state: true` that never reads `params`
   now keeps a state for each set of probe parameters, as documented: two
   static targets of one address with different `param_` values no longer

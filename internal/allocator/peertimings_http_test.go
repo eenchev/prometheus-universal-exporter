@@ -101,6 +101,10 @@ func TestASnapshotFetchIsBoundedByTheConfiguredTimeoutAndThreshold(t *testing.T)
 		Token: func() (string, error) { return peerToken, nil }})
 	const stale = "the leader's discovered targets cannot be fetched"
 	for i := 1; i <= 2; i++ {
+		// A failed fetch puts the next one off (fetchFailed).
+		for c.a.peers.backingOff(leader) {
+			c.clock.Advance(DefaultPeerCheckInterval)
+		}
 		c.round()
 		if got := jobTargets(c.a, "websites"); slices.Contains(got, "https://slow.example:80/health") {
 			t.Fatalf("fetch %d: the follower took the slow snapshot", i)

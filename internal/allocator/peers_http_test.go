@@ -461,14 +461,17 @@ func TestAFollowerThatLosesTheLeaderKeepsItsLastSnapshot(t *testing.T) {
 	leader, follower, _ := leaderAndFollower(t)
 	leader.failSnapshot.Store(true)
 	for range DefaultPeerFailureThreshold + 1 {
-		follower.clock.Advance(DefaultPeerCheckInterval)
+		// Each failed fetch puts the next one off (fetchFailed): at 2s,
+		// 4s, 8s and 16s.
+		advance(t, follower, DefaultPeerCheckInterval)
+		waitOutBackoff(t, follower, leader)
 		follower.round()
 		if !serves(follower, t, "first") || follower.discovering() {
 			t.Fatalf("a follower that cannot fetch the snapshot serves %v, discovering %v", follower.probeTargets(t), follower.discovering())
 		}
 	}
 	metrics := follower.metrics(t)
-	for _, line := range []string{"pue_allocator_peer_failures_total{request=\"snapshot\"} 4\n", "pue_allocator_snapshot_age_seconds 8\n", "pue_allocator_is_leader 0\n"} {
+	for _, line := range []string{"pue_allocator_peer_failures_total{request=\"snapshot\"} 4\n", "pue_allocator_snapshot_age_seconds 16\n", "pue_allocator_is_leader 0\n"} {
 		if !strings.Contains(metrics, line) {
 			t.Errorf("the metrics have no %q:\n%s", line, metrics)
 		}
@@ -478,6 +481,7 @@ func TestAFollowerThatLosesTheLeaderKeepsItsLastSnapshot(t *testing.T) {
 		t.Errorf("logged %q %d times, want once:\n%s", stale, n, follower.logs.String())
 	}
 	leader.failSnapshot.Store(false)
+	waitOutBackoff(t, follower, leader)
 	follower.round()
 	if !strings.Contains(follower.metrics(t), "pue_allocator_snapshot_age_seconds 0\n") || !strings.Contains(follower.logs.String(), "fetched again") {
 		t.Errorf("a snapshot fetched again is not taken as fresh:\n%s", follower.logs.String())
@@ -667,5 +671,59 @@ func TestWhatAFailingPeerSaysIsCleanedForTheLog(t *testing.T) {
 	_, said, _ := strings.Cut(err.Error(), "500 Internal Server Error: ")
 	if strings.ContainsRune(said, 0x1b) || len(said) > 200 || !strings.Contains(said, "cleared") {
 		t.Errorf("%q", err)
+	}
+}
+
+// A failed snapshot fetch puts the next fetch of that leader off: a check
+// interval after the first failure in a row, twice as long after each next
+// one. A snapshot that cannot be had is then not asked for, and sent again,
+// at every round. A fetch that works again ends the backoff.
+func TestAFailedSnapshotFetchBacksOff(t *testing.T) {
+	leader, follower, _ := leaderAndFollower(t)
+	leader.failSnapshot.Store(true)
+	failures := func(n int) string {
+		return fmt.Sprintf("pue_allocator_peer_failures_total{request=\"snapshot\"} %d\n", n)
+	}
+	steps := []struct {
+		advance time.Duration
+		fetches int
+	}{
+		{0, 1},                        // fails; the next waits 2s
+		{0, 1},                        // put off
+		{DefaultPeerCheckInterval, 2}, // fails; the next waits 4s
+		{DefaultPeerCheckInterval, 2}, // put off
+		{DefaultPeerCheckInterval, 3}, // fails; the next waits 8s
+		{4 * DefaultPeerCheckInterval, 4},
+	}
+	for i, step := range steps {
+		advance(t, follower, step.advance)
+		follower.round()
+		if metrics := follower.metrics(t); !strings.Contains(metrics, failures(step.fetches)) {
+			t.Fatalf("round %d: want %d failed fetches in all:\n%s", i+1, step.fetches, metrics)
+		}
+	}
+	leader.failSnapshot.Store(false)
+	waitOutBackoff(t, follower, leader)
+	follower.round()
+	hasLine(t, follower, "pue_allocator_snapshot_age_seconds 0\n")
+	if follower.a.peers.backingOff(leader.addr) {
+		t.Error("a fetch that works again leaves the follower backing off")
+	}
+}
+
+// advance moves c's clock on by d, with its members r1 and r2 heartbeating
+// meanwhile, so they stay live however long the test waits.
+func advance(t *testing.T, c *peerInstance, d time.Duration) {
+	t.Helper()
+	c.clock.Advance(d)
+	beat(t, c.a, "r1", "r2")
+}
+
+// waitOutBackoff advances c's clock a check interval at a time until its
+// next fetch of leader's snapshot is no longer put off, as the rounds would.
+func waitOutBackoff(t *testing.T, c, leader *peerInstance) {
+	t.Helper()
+	for c.a.peers.backingOff(leader.addr) {
+		advance(t, c, DefaultPeerCheckInterval)
 	}
 }

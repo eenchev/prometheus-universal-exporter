@@ -160,6 +160,11 @@ type Allocator struct {
 	// only to a member whose bundle has its collector. The generations kept
 	// are those of the bundles held and those that live members report.
 	collectorsOf map[string]map[string]bool
+	// sharesOf are the static targets, by name, that each recent bundle
+	// generation holds, kept for the same generations as collectorsOf. A
+	// drain ends once the target's new owner reports a generation that
+	// holds it (handedOver).
+	sharesOf map[string]map[string]bool
 	// changed is closed, and replaced, whenever a bundle changes, which
 	// wakes the long polls waiting for one.
 	changed chan struct{}
@@ -298,15 +303,39 @@ type drainKey struct{ target, member string }
 // a target that one answer moves drains. A follower that takes several
 // answers at once would not see the target move at all, or would see it move
 // from elsewhere.
+//
+// A drain ends one of the target's intervals after the target moved, once
+// its new owner has it: the owner's heartbeats say a bundle in force whose
+// share holds the target (handedOver). Until the new owner has it, the drain
+// is put off a heartbeat interval at a time, up to limit, MaxHandoverWait
+// after it would have ended; once it has it then, the drain ends one of the
+// target's intervals later, by when the new owner has scraped it. A new owner that is slow to fetch its bundle, over a bad connection
+// or past a backoff, or that refuses it, would otherwise leave the target
+// scraped by no one once the old owner gives it up: a gap in its series.
 type drain struct {
-	until      time.Time
-	discovered bool
+	until, limit time.Time
+	discovered   bool
 	// own is set on a drain of the leader's snapshot that this instance also
 	// drained for a reason of its own. It is when its own drain would end.
 	// The drain is the leader's, and the snapshot and its digest list it as
 	// the leader's. Its own drain takes over when the leader's leaves the
 	// snapshot.
 	own time.Time
+	// handed is when the new owner was first seen to have the target in
+	// force, zero until then, and extended says the drain was put off past
+	// its interval before that.
+	handed   time.Time
+	extended bool
+}
+
+// MaxHandoverWait is how much longer than one of its intervals a static target
+// that moved keeps draining on its old owner while its new owner does not
+// have it in force (drain).
+const MaxHandoverWait = 5 * time.Minute
+
+// newDrain is a drain that ends at until, once the target's new owner has it.
+func newDrain(until time.Time, discovered bool) drain {
+	return drain{until: until, limit: until.Add(MaxHandoverWait), discovered: discovered}
 }
 
 // New returns an allocator serving in.
@@ -322,6 +351,7 @@ func New(in *Inputs, opts Options) *Allocator {
 		draining:          map[drainKey]drain{},
 		bundles:           map[string]*allocapi.Bundle{},
 		collectorsOf:      map[string]map[string]bool{},
+		sharesOf:          map[string]map[string]bool{},
 		changed:           make(chan struct{}),
 		stopping:          make(chan struct{}),
 		refusals:          map[string]string{},
@@ -618,11 +648,37 @@ func (a *Allocator) update() {
 		a.takeEffect(now)
 		rebuild = true
 	}
+	unconfirmed := 0
 	for key, d := range a.draining {
+		if d.handed.IsZero() {
+			switch owner := a.ownerOf(key.target); {
+			case owner == "" || owner == key.member:
+				// Nobody to hand it to: dropped as dropStaleDrains does.
+				d.until = now
+			case a.handedOver(owner, key.target, now):
+				d.handed = now
+				if d.extended {
+					// The new owner has it only now, past the drain's
+					// interval: it scrapes it within one of its intervals
+					// from now.
+					d.until = now.Add(a.targetInterval(key.target))
+				}
+			case now.Before(d.until):
+			case now.Before(d.limit):
+				// The new owner does not have it yet: drain on.
+				d.until, d.extended = minTime(now.Add(a.heartbeatInterval), d.limit), true
+			default:
+				unconfirmed++
+			}
+			a.draining[key] = d
+		}
 		if !now.Before(d.until) {
 			delete(a.draining, key)
 			rebuild = true
 		}
+	}
+	if unconfirmed > 0 {
+		a.logger.Warn("static targets that moved were given up by their old owners though their new owners never reported having them: their new owners cannot fetch or refuse their bundles, and the targets go unscraped until they do", "targets", unconfirmed, "waited", MaxHandoverWait)
 	}
 	if rebuild {
 		a.rebuild()
@@ -711,7 +767,7 @@ func (a *Allocator) takeEffect(now time.Time) {
 			t := &in.Targets.Targets[i]
 			from, to := was.owner[in.shardKeys[i]], is.owner[in.shardKeys[i]]
 			if from != to && slices.Contains(after, from) {
-				a.draining[drainKey{t.Name, from}] = drain{until: now.Add(time.Duration(t.Interval))}
+				a.draining[drainKey{t.Name, from}] = newDrain(now.Add(time.Duration(t.Interval)), false)
 			}
 		}
 	}
@@ -751,7 +807,7 @@ func (a *Allocator) handOver(old *Inputs, now time.Time, discovered bool) {
 			}
 			was, is := before.owner[old.shardKeys[j]], after.owner[in.shardKeys[i]]
 			if was != is {
-				a.draining[drainKey{t.Name, was}] = drain{until: now.Add(time.Duration(t.Interval)), discovered: discovered}
+				a.draining[drainKey{t.Name, was}] = newDrain(now.Add(time.Duration(t.Interval)), discovered)
 			}
 		}
 	}
@@ -766,6 +822,33 @@ func (a *Allocator) dropStaleDrains() {
 			delete(a.draining, key)
 		}
 	}
+}
+
+// handedOver says the static target named target has reached owner, its new
+// owner: the bundle that owner's heartbeats say is in force holds it.
+func (a *Allocator) handedOver(owner, target string, now time.Time) bool {
+	m := a.members[owner]
+	return m != nil && a.live(m, now) && a.sharesOf[m.generation][target]
+}
+
+// targetInterval is the interval of the static target named name in the
+// inputs in force, 0 when they have none of that name.
+func (a *Allocator) targetInterval(name string) time.Duration {
+	in := a.inputs
+	if in == nil || in.Targets == nil {
+		return 0
+	}
+	if i, ok := in.targetIndex[name]; ok {
+		return time.Duration(in.Targets.Targets[i].Interval)
+	}
+	return 0
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // ownerOf is the effective member that owns the static target named name,
@@ -868,7 +951,15 @@ func (a *Allocator) rebuild() {
 		share := shares[name]
 		sort.Ints(share)
 		share = slices.Compact(share)
-		bundles[name] = a.bundleOf(share, rates[i])
+		b := a.bundleOf(share, rates[i])
+		bundles[name] = b
+		if _, known := a.sharesOf[b.Generation]; !known {
+			names := make(map[string]bool, len(share))
+			for _, i := range share {
+				names[in.Targets.Targets[i].Name] = true
+			}
+			a.sharesOf[b.Generation] = names
+		}
 	}
 	joining := a.bundleOf(nil, 0)
 	changed := a.joining == nil || a.joining.Generation != joining.Generation || len(bundles) != len(a.bundles)
@@ -979,6 +1070,11 @@ func (a *Allocator) remember() {
 	for generation := range a.collectorsOf {
 		if !keep[generation] {
 			delete(a.collectorsOf, generation)
+		}
+	}
+	for generation := range a.sharesOf {
+		if !keep[generation] {
+			delete(a.sharesOf, generation)
 		}
 	}
 }

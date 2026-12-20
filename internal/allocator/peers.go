@@ -305,6 +305,10 @@ type peers struct {
 	stale         bool
 	differ        int
 	differLogged  bool
+	// retryLeader and retryAt hold the next fetch of a leader whose snapshot
+	// fetches fail back until retryAt (fetchFailed).
+	retryLeader netip.AddrPort
+	retryAt     time.Time
 	// What /metrics counts.
 	checkFailures, snapshotFailures, leaderChanges uint64
 }
@@ -629,6 +633,11 @@ func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, fresh b
 		p.a.setDiscovering(false)
 		return
 	}
+	if p.backingOff(leader) {
+		// The leader's last fetches failed: the next waits (fetchFailed).
+		p.a.setDiscovering(false)
+		return
+	}
 	p.stopFetch()
 	p.a.setDiscovering(false)
 	p.startFetch(ctx, leader, false)
@@ -692,12 +701,26 @@ func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort, seed bool) 
 	}()
 }
 
-// fetchFailed notes a failed fetch of the leader addr's snapshot.
+// maxSnapshotBackoff bounds the wait before the next fetch of a leader's
+// snapshot after fetches of it failed (fetchFailed).
+const maxSnapshotBackoff = 30 * time.Second
+
+// fetchFailed notes a failed fetch of the leader addr's snapshot. The next
+// fetch of it waits a check interval after the first failure in a row, and
+// twice as long after each next one, up to maxSnapshotBackoff (or the check
+// interval, when that is longer). A snapshot may be megabytes: one that
+// cannot be had (larger than this instance takes, cut short by the snapshot
+// timeout, or refused) would otherwise be asked for, and sent again, at
+// every check interval. The checks go on every interval meanwhile, and a
+// change of leader fetches the new leader's at once.
 func (p *peers) fetchFailed(addr netip.AddrPort, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.snapshotFails++
 	p.snapshotFailures++
+	backoff := p.o.CheckInterval << min(p.snapshotFails-1, 8)
+	backoff = min(backoff, max(maxSnapshotBackoff, p.o.CheckInterval))
+	p.retryLeader, p.retryAt = addr, p.a.clock.Now().Add(backoff)
 	if p.snapshotFails >= p.o.FailureThreshold && !p.stale {
 		p.stale = true
 		since := "never"
@@ -706,6 +729,14 @@ func (p *peers) fetchFailed(addr netip.AddrPort, err error) {
 		}
 		p.a.logger.Warn("the leader's discovered targets cannot be fetched; this instance keeps serving those it took last", "leader", addr.String(), "last_snapshot", since, "error", err)
 	}
+}
+
+// backingOff says the next fetch of leader's snapshot waits, after fetches
+// of it failed (fetchFailed).
+func (p *peers) backingOff(leader netip.AddrPort) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.snapshotFails > 0 && p.retryLeader == leader && p.a.clock.Now().Before(p.retryAt)
 }
 
 func addrText(addr netip.AddrPort) string {
@@ -946,7 +977,7 @@ func (a *Allocator) takeDrains(list []snapshotDrain, now time.Time) bool {
 		before[key] = true
 		switch {
 		case d.discovered && now.Before(d.own):
-			a.draining[key] = drain{until: d.own}
+			a.draining[key] = newDrain(d.own, false)
 		case d.discovered:
 			delete(a.draining, key)
 		}
@@ -962,10 +993,12 @@ func (a *Allocator) takeDrains(list []snapshotDrain, now time.Time) bool {
 		if own, ok := a.draining[key]; ok {
 			// Listed as the leader's, so the two snapshots agree, and
 			// kept for the longer of the two.
-			a.draining[key] = drain{until: maxTime(own.until, until), discovered: true, own: own.until}
+			taken := newDrain(maxTime(own.until, until), true)
+			taken.own = own.until
+			a.draining[key] = taken
 			continue
 		}
-		a.draining[key] = drain{until: until, discovered: true}
+		a.draining[key] = newDrain(until, true)
 	}
 	a.dropStaleDrains()
 	changed := len(before) != len(a.draining)
@@ -1066,7 +1099,7 @@ func (a *Allocator) serveSnapshot(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	writeJSON(w, s)
+	writeJSONTo(w, r, s)
 }
 
 // writePeerMetrics writes the metrics of the peers, when there are.

@@ -1822,6 +1822,11 @@ func TestAReplicaHeartbeatsAtTheShortestAndSaysTheLongest(t *testing.T) {
 		o.Resolve = func(context.Context, string) ([]string, error) {
 			return []string{"10.1.0.4", "10.1.0.5"}, nil
 		}
+		// The transport fails every bundle request. At the test client's
+		// backoff of milliseconds, the bundle loop's error events would
+		// fill the events channel within the test's 5s, and the next
+		// event, a heartbeat's, would then block that address's schedule.
+		o.MinBackoff, o.MaxBackoff = time.Second, time.Second
 	})
 	time.Sleep(5 * time.Second)
 	if got := c.heartbeatInterval(); got != 2*time.Second {

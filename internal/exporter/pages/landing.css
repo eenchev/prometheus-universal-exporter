@@ -18,3 +18,11 @@ table.changes td.names a.more { white-space: nowrap; }
 #configuration > .config-head, #configuration .config-panel > p, #configuration .config-panel > .panel-title { padding: var(--sp-3) var(--sp-4) 0; }
 #configuration .config-panel > p:last-child { padding-bottom: var(--sp-4); }
 #configuration .config-panel > .table-wrap { margin-top: var(--sp-3); }
+/* The self-metrics card: a group a cell, its name, whether it is on and
+   whether the configuration sets it, the cells as many to a row as fit,
+   one to a row on a phone. The card spans the page, below the others. */
+#self-metrics ul.groups { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15em, 100%), 1fr)); gap: 6px var(--sp-4); }
+#self-metrics ul.groups li { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+#self-metrics ul.groups .how { margin-left: auto; color: var(--text-muted); font-size: var(--fs-sm); }
+#self-metrics .groups-title { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); color: var(--text-secondary); }
+#self-metrics p.types, #self-metrics p.note { margin-top: var(--sp-3); }

@@ -155,9 +155,14 @@ func providerLatencyMs(p provider) int {
 func shop(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("region")
 	switch name {
-	case "broken":
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fake outage"})
-		return
+	case "flaky":
+		// Answers as us does, but for 20 seconds of every minute, when it
+		// is down: about one scrape in three fails.
+		if int(worldSeconds()/20)%3 == 0 {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fake outage, back within 20 s"})
+			return
+		}
+		name = "us"
 	case "slow":
 		// Answers as eu does, after about a second, so its scrapes are
 		// exported as traces.

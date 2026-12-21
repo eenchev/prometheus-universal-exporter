@@ -178,9 +178,17 @@ const selfMetricsTypePrefix = "types."
 // operator alerts on are on by default, the details and what costs many
 // series off.
 func (c SelfMetricsConfig) On(group SelfMetricGroup) bool {
+	on, _ := c.State(group)
+	return on
+}
+
+// State reports whether group is published, and whether the configuration
+// writes it (false for a group at its default, and for core, which has no
+// switch).
+func (c SelfMetricsConfig) State(group SelfMetricGroup) (bool, bool) {
 	if requestType, ok := strings.CutPrefix(string(group), selfMetricsTypePrefix); ok {
 		on, set := c.Groups.Types[requestType]
-		return on || !set
+		return on || !set, set
 	}
 	g, i := c.Groups, c.Groups.Integrations
 	written, byDefault := (*bool)(nil), true
@@ -216,9 +224,9 @@ func (c SelfMetricsConfig) On(group SelfMetricGroup) bool {
 		written = i.Debug
 	}
 	if written != nil {
-		return *written
+		return *written, true
 	}
-	return byDefault
+	return byDefault, false
 }
 
 // ExporterBasicAuth is web.basic_auth, the credentials a client must present

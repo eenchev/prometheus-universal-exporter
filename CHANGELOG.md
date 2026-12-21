@@ -27,6 +27,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- The Overview page has a *Self-metrics* card: which groups of the
+  exporter's own metrics are published, each on or off and whether
+  `web.self_metrics.groups` sets it or it is at its default, the request
+  types switched off, and whether the OTLP export sends them too. It only
+  shows the configuration in force.
 - `--web.allowed-hosts`, on the exporter and the Target Allocator: the names,
   besides those that cannot be rebound, by which a browser may reach them
   while they ask for no credential. The chart sets it from the new

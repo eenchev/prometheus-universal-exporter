@@ -20,6 +20,7 @@ const REPO = "https://github.com/eenchev/prometheus-universal-exporter#readme";
 /** The targets the recording probed, by collector (record/record.ts fills them in too). */
 export const PROBE_TARGETS: Record<string, string> = {
   shop_json: "http://127.0.0.1:8190",
+  shop_json_flaky: "http://127.0.0.1:8190",
   inventory_csv: "http://127.0.0.1:8190",
   node_metrics: "http://127.0.0.1:8191",
   pg_jobs: "127.0.0.1:55432",

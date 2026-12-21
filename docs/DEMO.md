@@ -72,7 +72,8 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 
 | Collector | Source | What it shows |
 |---|---|---|
-| `shop_json` | Each region's shop statistics, JSON | jq with items, a funnel by step, durations (`"42ms"`) and a time read with `parse_duration` and `parse_time`. One shop always answers 503, one answers after a second, so its scrapes become traces. |
+| `shop_json` | Each region's shop statistics, JSON | jq with items, a funnel by step, durations (`"42ms"`) and a time read with `parse_duration` and `parse_time`. One answers after a second, so its scrapes become traces. |
+| `shop_json_flaky` | The us shop through a route that is down 20 seconds of every minute | The same rules, with `cache.stale_if_error`: a failed scrape, a trace of its own, serves the last good result marked `http_exporter_result_stale 1`, so the target keeps its series. |
 | `inventory_csv` | The warehouses' stock, CSV | Derived series: free stock (`difference`) and stock by region (`sum` by labels). |
 | `payments_xml` | A payment gateway's status, XML with namespaces | XPath with `count()` and `sum()`, a `value_map` for states, a time format, a derived decline ratio. |
 | `status_html` | A public status page, HTML | CSS selectors over table rows, a `value_map` and a `scale`. |

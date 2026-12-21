@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -42,6 +43,34 @@ func TestTheLandingPageLinksTheEndpointsAndTheCollectorsPage(t *testing.T) {
 	}
 	if strings.Contains(page, "/-/reload") {
 		t.Error("the page offers /-/reload without --web.enable-lifecycle")
+	}
+}
+
+// The landing page shows, read-only, which groups of the self-metrics are
+// published, each as the configuration writes it or by its default, and
+// that the OTLP export sends them too when it is on.
+func TestTheLandingPageShowsTheSelfMetricGroups(t *testing.T) {
+	on, off := true, false
+	cfg := weatherConfig()
+	cfg.Web.SelfMetrics.Groups = model.SelfMetricGroups{Details: &on, Runtime: &off, Integrations: model.SelfMetricIntegrations{Debug: &off}, Types: map[string]bool{"http": false}}
+	cfg.OTLP = model.OTLPConfig{Enabled: true, Endpoint: "http://127.0.0.1:4318/v1/metrics", Interval: model.Duration(15 * time.Second)}
+	server := landingServer(t, cfg)
+	server.SetSelfMetricsPath("/self-metrics")
+	page := getPage(t, server, "/")
+	requireContains(t, page,
+		`<section class="card" id="self-metrics">`,
+		"9 of 15 groups of the exporter's own metrics are published",
+		`and over OTLP every 15s.`,
+		`<li><code>core</code> <span class="pill ok">on</span> <span class="how">always</span></li>`,
+		`<li><code>errors</code> <span class="pill ok">on</span> <span class="how">default</span></li>`,
+		`<li><code>details</code> <span class="pill ok">on</span> <span class="how">set</span></li>`,
+		`<li><code>runtime</code> <span class="pill disabled">off</span> <span class="how">set</span></li>`,
+		`<li><code>answers</code> <span class="pill disabled">off</span> <span class="how">default</span></li>`,
+		`<li><code>debug</code> <span class="pill disabled">off</span> <span class="how">set</span></li>`,
+		"off (<code>http</code>), the others on.",
+	)
+	if strings.Contains(page[strings.Index(page, `id="self-metrics"`):strings.Index(page, `id="configuration"`)], "<form") {
+		t.Error("the self-metrics card has a form; it only shows the configuration")
 	}
 }
 

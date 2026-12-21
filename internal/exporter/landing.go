@@ -144,7 +144,9 @@ type landingPage struct {
 	// Discovery is what the static target file in force discovers, nil
 	// when it discovers nothing.
 	Discovery *landingDiscovery
-	Docs      string
+	// SelfMetrics is the card of the self-metric groups in force.
+	SelfMetrics *landingSelfMetrics
+	Docs        string
 }
 
 // landingDiscovery is the landing page's summary of discovery: how many
@@ -231,6 +233,7 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 	page.InForce = []landingInForce{inForceRow("Collectors", "collectors", collectors), inForceRow("Static targets", page.StatusHref, targets)}
 	page.FromAllocator = s.configSourceOf()
 	page.Discovery = s.discoverySummary(file)
+	page.SelfMetrics = s.selfMetricsSummary(cfg)
 	for _, target := range staticTargetsOf(file) {
 		page.StaticTargets++
 		if target.ExportViaOTLP {

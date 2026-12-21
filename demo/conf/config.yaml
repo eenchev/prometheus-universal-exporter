@@ -26,6 +26,16 @@ defaults:
   request:
     allowed_targets: [127.0.0.0/8]
 
+# The exporter's own metrics: the details of each last scrape, the
+# scrape-time histograms and the Python workers on, beside the groups on by
+# default. The Overview page shows them.
+web:
+  self_metrics:
+    groups:
+      details: true
+      histograms: true
+      python: true
+
 collectors:
   # The shop's statistics as JSON: values that people write (a time, a
   # duration) read with jq's helpers, items and a funnel turned into ratios.
@@ -35,7 +45,7 @@ collectors:
       path: "/shop/{{param_region:eu}}/stats"
     decoder: {type: json}
     transform: {type: jq}
-    metrics:
+    metrics: &shop
       - name: shop_orders_total
         description: Orders taken since the shop opened.
         type: counter
@@ -84,6 +94,17 @@ collectors:
             expression: .product
           - name: sku
             expression: .sku
+  # The same shop through a route that is down for 20 seconds of every
+  # minute: while it fails, its static target serves the last good result,
+  # marked stale, so it keeps its series.
+  - name: shop_json_flaky
+    request:
+      type: http
+      path: "/shop/{{param_region:flaky}}/stats"
+    decoder: {type: json}
+    transform: {type: jq}
+    cache: {ttl: 0s, stale_if_error: 5m}
+    metrics: *shop
   - name: node_metrics
     request: {type: http, path: /metrics}
     decoder: {type: prometheus}

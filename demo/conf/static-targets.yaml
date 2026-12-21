@@ -23,8 +23,10 @@ targets:
   # The eu shop again, through a route that answers after about a second, so
   # its scrapes are exported as traces.
   - {<<: *http, name: shop_slow, collector: shop_json, params: {param_region: slow}, labels: {region: eu, route: slow}}
-  # Always answers 503, to show what a failing target looks like.
-  - {<<: *http, name: shop_broken, collector: shop_json, params: {param_region: broken}, labels: {region: broken}}
+  # The us shop through a route that is down for 20 seconds of every
+  # minute, to show what a failing target looks like: its failed scrapes
+  # serve its last good result, marked stale.
+  - {<<: *http, name: shop_flaky, collector: shop_json_flaky, labels: {region: us, route: flaky}}
   - {<<: *http, name: payments, collector: payments_xml}
   - {<<: *http, name: status_page, collector: status_html}
   - {<<: *http, name: warehouses, collector: warehouse_telemetry}

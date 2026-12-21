@@ -24,13 +24,16 @@ type TB interface {
 }
 
 // StandIn is a stand-in OPC UA server for the tests of the opcua type and
-// of the allocator's opcua_find_servers source, on a TCP port of
-// 127.0.0.1. It offers an endpoint of policy None and, with Secure, the
+// of the allocator's opcua_find_servers source, and for the demo's fake
+// packing lines (demo/feed), on a TCP port of 127.0.0.1: Addr when it is
+// set, a free one otherwise. It offers an endpoint of policy None and, with Secure, the
 // two of Basic256Sha256, with its own certificate (Certificate, DER). It
 // takes an anonymous login unless NoAnonymous, and User with Password,
 // encrypted by Basic256Sha256. Its address space is Values, by node ID as
 // NodeID.String writes it: a float64, a bool, a string, an int32 or a list
-// of float64; another node is BadNodeIdUnknown. FindServers answers
+// of float64; another node is BadNodeIdUnknown. With Value, a node is read
+// from it at each Read, so its value can change; Values is then unused.
+// FindServers answers
 // Servers. Sessions counts the sessions activated. With SilentClose it
 // never answers a CloseSession.
 type StandIn struct {
@@ -43,6 +46,7 @@ type StandIn struct {
 	User        string
 	Password    string
 	Values      map[string]any
+	Value       func(node string) (any, bool)
 	Servers     []Server
 
 	key      *rsa.PrivateKey
@@ -64,7 +68,11 @@ func NewStandIn(t TB, configure func(*StandIn)) *StandIn {
 	}
 	s.key, s.Certificate = key, der
 	var lc net.ListenConfig
-	listener, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	addr := "127.0.0.1:0"
+	if s.Addr != "" {
+		addr = s.Addr
+	}
+	listener, err := lc.Listen(context.Background(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,6 +340,9 @@ func (s *StandIn) login(c *channel, tokenID uint32, token []byte, serverNonce, c
 // writeValue writes the DataValue of node.
 func (s *StandIn) writeValue(e *encoder, node string) {
 	v, ok := s.Values[node]
+	if s.Value != nil {
+		v, ok = s.Value(node)
+	}
 	if !ok {
 		e.u8(0x02).u32(0x80340000)
 		return

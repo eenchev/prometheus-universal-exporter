@@ -6,8 +6,8 @@
 //    OTLP exports to show;
 // 2. opens the exporters' pages in a headless browser and clicks what only
 //    reads or calculates: Probe and Debug on each collector, Run on the
-//    debug page for the playground and each collector's first static target,
-//    and the OTLP endpoint tests. It records each request the pages send and
+//    debug page for the playground and every static target of each
+//    collector, and the OTLP endpoint tests. It records each request the pages send and
 //    its answer;
 // 3. follows every link of the pages of the three instances, and gets each
 //    page FRAMES times, one time each FRAME_MS (a frame), so the pages change
@@ -138,7 +138,7 @@ async function run(page: Page, what: string): Promise<void> {
   log("ran", what, r ? r.status() : "no answer");
 }
 
-/** Run on the debug page: the playground, then each collector's first static target. */
+/** Run on the debug page: the playground, then every static target of each collector. */
 async function debugPage(page: Page, origin: string): Promise<void> {
   await page.goto(origin + "/debug", { waitUntil: "networkidle" });
   await run(page, "the playground");
@@ -155,7 +155,14 @@ async function debugPage(page: Page, origin: string): Promise<void> {
     if (await statics.isEnabled()) {
       await statics.check({ force: true });
       await page.waitForTimeout(300);
-      await run(page, name + ", its first static target");
+      // Every static target of the collector, so a visitor can run any of
+      // them and see its series in each tab (Table, Text, OTLP), which all
+      // show the one answer of the run.
+      const targets = await page.$$eval("#static-target option", (els) => els.map((e) => e.getAttribute("value") ?? ""));
+      for (const target of targets) {
+        await page.selectOption("#static-target", target, { force: true });
+        await run(page, name + ", static target " + target);
+      }
     } else {
       log("no static target for", name);
     }

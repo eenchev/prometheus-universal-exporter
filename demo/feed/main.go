@@ -2,10 +2,14 @@
 // that answer JSON, nodes that answer Prometheus metrics, an inventory as
 // CSV, a payment gateway's XML, a status page's HTML, warehouse telemetry
 // in InfluxDB line protocol, a checkout log as NDJSON, a memcached-like
-// session cache over TCP, an HTTP service discovery list, a Kubernetes API
-// server with a few pods and Deployments, and an OTLP/HTTP receiver that
-// takes everything and keeps nothing. All of it tells one story, from one
-// clock (world.go), which the demo's Postgres follows too (conf/init.sql). Every server listens on 127.0.0.1 only. The demo records the
+// session cache over TCP, the warehouses' machines over Modbus TCP, MQTT
+// and OPC UA (industrial.go), the dispatch job's textfiles (fulfilment.go),
+// an HTTP service discovery list, a Kubernetes API server with a few pods
+// and Deployments, and an OTLP/HTTP receiver that takes everything and
+// keeps nothing. All of it tells one story, from one clock (world.go),
+// which the demo's Postgres and MySQL follow too (conf/init.sql,
+// conf/init-mysql.sql); the MongoDB has the shop's catalogue
+// (conf/init-mongo.js). Every server listens on 127.0.0.1 only. The demo records the
 // exporters' pages while they scrape these backends; the deployed demo has
 // none of them.
 package main
@@ -75,18 +79,19 @@ var pods = []pod{
 
 func main() {
 	dir := flag.String("kube-dir", "", "the folder to write the fake cluster's CA certificate (ca.crt), token and namespace to, as a pod has them mounted")
+	files := flag.String("files-dir", "", "the folder to write the dispatch job's textfiles to")
 	flag.Parse()
-	if *dir == "" {
-		fmt.Fprintln(os.Stderr, "feed: -kube-dir is required")
+	if *dir == "" || *files == "" {
+		fmt.Fprintln(os.Stderr, "feed: -kube-dir and -files-dir are required")
 		os.Exit(2)
 	}
-	if err := run(*dir); err != nil {
+	if err := run(*dir, *files); err != nil {
 		fmt.Fprintln(os.Stderr, "feed:", err)
 		os.Exit(1)
 	}
 }
 
-func run(dir string) error {
+func run(dir, files string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	kubeTLS, token, err := writeServiceAccount(dir)
@@ -108,16 +113,23 @@ func run(dir string) error {
 	for _, p := range pods {
 		servers = append(servers, server(p.port, metrics(p.port)))
 	}
-	cache, err := new(net.ListenConfig).Listen(context.Background(), "tcp", fmt.Sprintf("127.0.0.1:%d", cachePort))
-	if err != nil {
-		return err
+	listeners := map[int]func(net.Listener) error{cachePort: serveCache, modbusPort: serveModbus, mqttPort: serveMQTT}
+	errs := make(chan error, len(servers)+len(listeners)+2)
+	for port, serve := range listeners {
+		l, err := listen(port)
+		if err != nil {
+			return err
+		}
+		defer l.Close()
+		go func() { errs <- serve(l) }()
 	}
-	defer cache.Close()
-	errs := make(chan error, len(servers)+2)
+	startPackingLines()
+	stopFiles := make(chan struct{})
+	defer close(stopFiles)
+	go func() { errs <- writeDispatchFiles(files, stopFiles) }()
 	for _, s := range servers {
 		go func() { errs <- s.ListenAndServe() }()
 	}
-	go func() { errs <- serveCache(cache) }()
 	go func() { errs <- kube.ListenAndServeTLS("", "") }()
 	slog.Info("the demo feed is up", "targets", fmt.Sprintf("http://127.0.0.1:%d", targetsPort))
 	select {

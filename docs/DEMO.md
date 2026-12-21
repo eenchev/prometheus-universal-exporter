@@ -24,14 +24,17 @@ The demo is a recording. It has no backend.
 ```
 
 1. CI builds the exporter and the Target Allocator of the commit
-   (`demo/build.sh`), with the `discovery_rules` feature, and starts them
+   (`demo/build.sh`), with the opt-in `mongodb`, `modbus`, `mqtt` and
+   `opcua` request types and the `discovery_rules` feature, and starts them
    (`demo/start.sh`): one allocator and two exporters, members
    `exporter-1` and `exporter-2`, with OTLP export of metrics, logs and
    traces on. Everything listens on 127.0.0.1 of the runner.
 2. The exporters scrape fake backends (`demo/feed`), each through a
-   collector that shows a kind of parsing ([The collectors](#the-collectors)).
-   A Postgres service container has the orders and job queues of
-   `demo/conf/init.sql`. The allocator finds targets in static targets,
+   collector that shows a kind of parsing or a protocol
+   ([The collectors](#the-collectors)). Service containers have the rest: a
+   Postgres with the orders and job queues of `demo/conf/init.sql`, a MySQL
+   with the fulfilment of `demo/conf/init-mysql.sql` and a MongoDB with the
+   catalogue of `demo/conf/init-mongo.js`. The allocator finds targets in static targets,
    file service discovery, HTTP service discovery, Kubernetes EndpointSlices
    and annotated pods, and shares them between the two exporters. The values
    move in waves, so the pages change.
@@ -39,8 +42,10 @@ The demo is a recording. It has no backend.
    the exporters' pages in a headless browser (the runner's Chrome, so
    there is no browser download) and clicks what only reads or calculates:
    **Probe** and **Debug** of each collector, **Run** on the debug page for
-   the playground and each collector's first static target, and the OTLP
-   endpoint tests. It records each request the pages send and its answer.
+   the playground and for every static target of each collector, and the
+   OTLP endpoint tests. A visitor can then run any static target on the
+   debug page and see its series in each tab, **Table**, **Text** and
+   **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
 4. The recorder follows every link of the three instances' pages and gets
    each page 12 times, one time each 5 seconds (a frame). A page that
    refreshes itself also gets its fragment (`?format=fragment`), which its
@@ -72,6 +77,12 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `stock_forecast` | The shop statistics again | A Python script with state: orders a second since the last scrape, and the hours each product's stock lasts at that pace. |
 | `node_metrics` | Nodes found by discovery, Prometheus text | Metrics passed through, with a histogram. |
 | `pg_jobs`, `pg_orders` | Postgres | SQL with arguments, counters by region and country. |
+| `mysql_fulfilment`, `mysql_carriers` | MySQL | Each warehouse's orders, packed and shipped parcels and backlogs, computed in views from the shop's clock; parcels by carrier with the warehouse as an argument. |
+| `catalog_mongodb` | MongoDB, its own wire protocol | The server's status, the catalogue's collections and their documents, index use and the time spent on each collection. |
+| `dispatch_textfile` | The dispatch job's textfiles, local files | A file a warehouse, named by the static target, read as Prometheus text with `max_age`, as node_exporter's textfile collector does. |
+| `cold_room_modbus` | A Modbus TCP gateway, a unit a warehouse | Floats in two registers, a meter's 32-bit counter with its registers swapped, a set point in tenths, a coil and a discrete input. |
+| `dock_sensors_mqtt` | An MQTT broker's retained messages | A topic filter with the warehouse as a parameter, JSON payloads and bare numbers. |
+| `packing_line_opcua` | An OPC UA server on each packing line | Nodes read by ID: a double, an int, a bool, a string and an array. |
 | `k8s_deployments` | The fake Kubernetes API | The Deployments of the `shop` namespace. |
 
 ### The data agrees with itself
@@ -91,6 +102,20 @@ starts on 2026-12-01 (`demo/feed/world.go`, `world_seconds()` in
   more often.
 - The cache's hits grow with the orders, and each Deployment's replicas
   match its pods.
+- A region's orders are split between its warehouses (Sofia 40% and Berlin
+  60% of eu's). A warehouse packs its orders ten minutes after they were
+  placed and a dispatch job, every five minutes, hands those placed an hour
+  before it ran to the carriers (`demo/feed/fulfilment.go`). So in MySQL a
+  region's warehouses add up to the shop's orders, a packing line's parcels
+  over OPC UA are its warehouse's packed orders in MySQL, and a warehouse's
+  carriers add up to its shipped orders, in MySQL and in its dispatch
+  textfile alike.
+- A warehouse's cold room temperature and humidity and its power draw over
+  Modbus are its InfluxDB telemetry's, and its energy meter's counter grows
+  at that power. The docks the MQTT door sensors say are open are the
+  telemetry's open docks.
+- The MongoDB catalogue has the shop's three products, its three regions
+  and its four warehouses.
 
 ## Requests to the outside
 
@@ -179,12 +204,21 @@ builds the Worker. It does not deploy.
 The start script puts the fake cluster's service account where Kubernetes
 mounts it, `/var/run/secrets/kubernetes.io/serviceaccount`, which takes
 `sudo`; on macOS, run it in a Linux container or VM. Postgres must answer
-on 127.0.0.1:55432 with `demo/conf/init.sql` loaded.
+on 127.0.0.1:55432 with `demo/conf/init.sql` loaded, MySQL on
+127.0.0.1:53306 with `demo/conf/init-mysql.sql` and MongoDB on
+127.0.0.1:57017 with `demo/conf/init-mongo.js`. The dispatch job's
+textfiles go to `/tmp/pue-demo-files`.
 
 ```bash
 docker run -d --name pue-demo-postgres -p 127.0.0.1:55432:5432 \
   -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=app \
   -v "$PWD/demo/conf/init.sql:/docker-entrypoint-initdb.d/init.sql:ro" postgres:17-alpine
+docker run -d --name pue-demo-mysql -p 127.0.0.1:53306:3306 \
+  -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -e MYSQL_DATABASE=fulfilment mysql:8.4
+docker run -d --name pue-demo-mongodb -p 127.0.0.1:57017:27017 mongo:8
+# Once they answer:
+docker exec -i pue-demo-mysql mysql -uroot fulfilment < demo/conf/init-mysql.sql
+docker exec -i pue-demo-mongodb mongosh --quiet < demo/conf/init-mongo.js
 BIN=/tmp/pue-demo-bin sh demo/build.sh
 BIN=/tmp/pue-demo-bin sh demo/start.sh
 cd demo && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
@@ -201,7 +235,11 @@ desktop's and a phone's size.
 ## Change the demo
 
 - Data: `demo/feed` (the fake backends), `demo/conf` (the collectors,
-  targets, discovery and probe jobs) and `demo/conf/init.sql`.
+  targets, discovery and probe jobs), `demo/conf/init.sql`,
+  `demo/conf/init-mysql.sql` and `demo/conf/init-mongo.js`. The rates,
+  shares and delays of the world are in `demo/feed/world.go` and
+  `fulfilment.go`, and again in the two SQL files: change them in all
+  three.
 - What the recorder clicks: `demo/record/record.ts`. Add a click only when
   it does not change anything. The probe targets are `PROBE_TARGETS` in
   `demo/src/frame.ts`.

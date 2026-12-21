@@ -2,7 +2,10 @@
 # Starts what the demo records (docs/DEMO.md): the fake backends of
 # demo/feed, one Target Allocator and two exporters, all on 127.0.0.1. The
 # demo's Postgres must already answer on 127.0.0.1:55432 with demo/conf/init.sql
-# loaded (CI runs it as a service container). BIN is the folder with the
+# loaded, its MySQL on 127.0.0.1:53306 with demo/conf/init-mysql.sql and its
+# MongoDB on 127.0.0.1:57017 with demo/conf/init-mongo.js (CI runs them as
+# service containers). The dispatch job's textfiles go to /tmp/pue-demo-files,
+# the dispatch_textfile collector's root. BIN is the folder with the
 # prometheus-universal-exporter and pue-allocator binaries, built with the
 # discovery_rules tag; OUT gets the logs.
 #
@@ -39,7 +42,8 @@ wait_for() {
   echo "ready: $1"
 }
 
-go run ./feed -kube-dir "$SA" >"$OUT/feed.log" 2>&1 &
+rm -rf /tmp/pue-demo-files
+go run ./feed -kube-dir "$SA" -files-dir /tmp/pue-demo-files >"$OUT/feed.log" 2>&1 &
 wait_for http://127.0.0.1:8190/sd/nodes 120 "$OUT/feed.log"
 cd conf
 "$BIN/pue-allocator" --config.file=config.yaml \

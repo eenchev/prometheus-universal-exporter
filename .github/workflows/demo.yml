@@ -1,8 +1,8 @@
 name: demo
 # Records the demo and deploys it as the demo Worker on Cloudflare
 # (docs/DEMO.md): the Target Allocator and two exporters of the checked-out
-# commit, scraping the fake backends of demo/feed and a Postgres, all on
-# 127.0.0.1 of the runner. A tag demo-* (for example demo-2026-12-20) or a
+# commit, scraping the fake backends of demo/feed, a Postgres, a MySQL and
+# a MongoDB, all on 127.0.0.1 of the runner. A tag demo-* (for example demo-2026-12-20) or a
 # manual run deploys. A pull request that changes the demo records a short
 # demo and builds the Worker, and does not deploy.
 #
@@ -48,6 +48,29 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
+      # The fulfilment database, on 127.0.0.1:53306 only.
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: fulfilment
+        ports:
+          - 127.0.0.1:53306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 60
+      # The shop's catalogue, on 127.0.0.1:57017 only.
+      mongodb:
+        image: mongo:8
+        ports:
+          - 127.0.0.1:57017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping: 1})'"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +79,15 @@ jobs:
       - uses: ./.github/actions/go-job
       - name: Load the demo's database
         run: psql -h 127.0.0.1 -p 55432 -U postgres -d app -v ON_ERROR_STOP=1 -f demo/conf/init.sql
+      # With the clients of the service containers, which the runner lacks
+      # (mongosh) or may not match (mysql).
+      - name: Load the demo's MySQL and MongoDB
+        env:
+          MYSQL_ID: ${{ job.services.mysql.id }}
+          MONGODB_ID: ${{ job.services.mongodb.id }}
+        run: |
+          docker exec -i "$MYSQL_ID" mysql -uroot fulfilment < demo/conf/init-mysql.sql
+          docker exec -i "$MONGODB_ID" mongosh --quiet < demo/conf/init-mongo.js
       - name: Build the exporter and the Target Allocator
         env:
           BIN: ${{ runner.temp }}/bin

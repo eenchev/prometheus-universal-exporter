@@ -8,6 +8,13 @@ x-http: &http
 x-sql: &sql
   target: 127.0.0.1:55432
   export_via_otlp: true
+x-mysql: &mysql
+  target: 127.0.0.1:53306
+  export_via_otlp: true
+x-mqtt: &mqtt
+  target: mqtt://127.0.0.1:1883
+  collector: dock_sensors_mqtt
+  export_via_otlp: true
 targets:
   - {<<: *http, name: shop_eu, collector: shop_json, params: {param_region: eu}, labels: {region: eu}}
   - {<<: *http, name: shop_us, collector: shop_json, params: {param_region: us}, labels: {region: us}}
@@ -28,6 +35,34 @@ targets:
   - {<<: *sql, name: jobs_mail, collector: pg_jobs, params: {param_queue: mail}, labels: {queue: mail}}
   - {<<: *sql, name: jobs_invoices, collector: pg_jobs, params: {param_queue: invoices}, labels: {queue: invoices}}
   - {<<: *sql, name: orders_db, collector: pg_orders}
+  # The shop's catalogue on MongoDB.
+  - {name: catalog_db, collector: catalog_mongodb, target: 127.0.0.1:57017, export_via_otlp: true}
+  # The fulfilment database on MySQL, and each warehouse's carriers from it.
+  - {<<: *mysql, name: fulfilment_db, collector: mysql_fulfilment}
+  - {<<: *mysql, name: carriers_sofia, collector: mysql_carriers, params: {param_warehouse: sofia}, labels: {warehouse: sofia, region: eu}}
+  - {<<: *mysql, name: carriers_berlin, collector: mysql_carriers, params: {param_warehouse: berlin}, labels: {warehouse: berlin, region: eu}}
+  - {<<: *mysql, name: carriers_newark, collector: mysql_carriers, params: {param_warehouse: newark}, labels: {warehouse: newark, region: us}}
+  - {<<: *mysql, name: carriers_singapore, collector: mysql_carriers, params: {param_warehouse: singapore}, labels: {warehouse: singapore, region: apac}}
+  # Each warehouse's dispatch job's textfile, named by the target.
+  - {name: dispatch_sofia, collector: dispatch_textfile, target: sofia.prom, labels: {warehouse: sofia, region: eu}, export_via_otlp: true}
+  - {name: dispatch_berlin, collector: dispatch_textfile, target: berlin.prom, labels: {warehouse: berlin, region: eu}, export_via_otlp: true}
+  - {name: dispatch_newark, collector: dispatch_textfile, target: newark.prom, labels: {warehouse: newark, region: us}, export_via_otlp: true}
+  - {name: dispatch_singapore, collector: dispatch_textfile, target: singapore.prom, labels: {warehouse: singapore, region: apac}, export_via_otlp: true}
+  # Each warehouse's cold room and meter: a unit behind the Modbus gateway.
+  - {name: cold_room_sofia, collector: cold_room_modbus, target: "modbus://127.0.0.1:5020/1", labels: {warehouse: sofia, region: eu}, export_via_otlp: true}
+  - {name: cold_room_berlin, collector: cold_room_modbus, target: "modbus://127.0.0.1:5020/2", labels: {warehouse: berlin, region: eu}, export_via_otlp: true}
+  - {name: cold_room_newark, collector: cold_room_modbus, target: "modbus://127.0.0.1:5020/3", labels: {warehouse: newark, region: us}, export_via_otlp: true}
+  - {name: cold_room_singapore, collector: cold_room_modbus, target: "modbus://127.0.0.1:5020/4", labels: {warehouse: singapore, region: apac}, export_via_otlp: true}
+  # Each warehouse's docks and forklifts, its topics on the one broker.
+  - {<<: *mqtt, name: docks_sofia, params: {param_warehouse: sofia}, labels: {warehouse: sofia, region: eu}}
+  - {<<: *mqtt, name: docks_berlin, params: {param_warehouse: berlin}, labels: {warehouse: berlin, region: eu}}
+  - {<<: *mqtt, name: docks_newark, params: {param_warehouse: newark}, labels: {warehouse: newark, region: us}}
+  - {<<: *mqtt, name: docks_singapore, params: {param_warehouse: singapore}, labels: {warehouse: singapore, region: apac}}
+  # Each warehouse's packing line, an OPC UA server of its own.
+  - {name: packing_sofia, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4841", labels: {warehouse: sofia, region: eu}, export_via_otlp: true}
+  - {name: packing_berlin, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4842", labels: {warehouse: berlin, region: eu}, export_via_otlp: true}
+  - {name: packing_newark, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4843", labels: {warehouse: newark, region: us}, export_via_otlp: true}
+  - {name: packing_singapore, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4844", labels: {warehouse: singapore, region: apac}, export_via_otlp: true}
   # Lists Deployments from the fake Kubernetes API; such a target has no address.
   - {name: k8s_deployments, collector: k8s_deployments, export_via_otlp: true}
 observers:

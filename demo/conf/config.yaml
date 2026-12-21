@@ -411,3 +411,256 @@ collectors:
         items: .items[]
         expression: .status.availableReplicas // 0
         labels: *deployment
+  # The shop's catalogue on MongoDB, over MongoDB's wire protocol: the
+  # server's status, the catalogue's collections, how often each index was
+  # used and the time spent on each collection, as mongodb_exporter reads
+  # them.
+  - name: catalog_mongodb
+    request:
+      type: mongodb
+      databases: [catalog]
+      collection_stats: true
+      index_stats: true
+      top: true
+    transform: {type: jq}
+    metrics:
+      - name: mongodb_up
+        description: 1 when the server answered as a primary or a standalone.
+        expression: if .hello.isWritablePrimary then 1 else 0 end
+        labels:
+          - name: version
+            expression: .version
+      - name: mongodb_connections
+        description: Connections to the server, by state.
+        items: '.server_status.connections | to_entries[] | select(.key == "current" or .key == "available")'
+        expression: .value
+        labels:
+          - name: state
+            expression: .key
+      - name: mongodb_op_counters_total
+        description: Operations the server ran since it started, by type.
+        type: counter
+        items: .server_status.opcounters | to_entries[]
+        expression: .value
+        labels:
+          - name: type
+            expression: .key
+      - name: mongodb_memory_resident_bytes
+        description: The server's resident memory.
+        expression: .server_status.mem.resident * 1048576
+      - name: mongodb_collection_documents
+        description: Documents in each collection of the catalogue; its products and warehouses are the shop's.
+        items: .collections[]
+        expression: .count
+        labels: &collection
+          - name: database
+            expression: .database
+          - name: collection
+            expression: .name
+      - name: mongodb_collection_size_bytes
+        description: Bytes of each collection's documents.
+        items: .collections[]
+        expression: .size
+        labels: *collection
+      - name: mongodb_collection_index_size_bytes
+        description: Bytes of each collection's indexes.
+        items: .collections[]
+        expression: .total_index_size
+        labels: *collection
+      - name: mongodb_index_accesses_total
+        description: Times each index was used since the server started.
+        type: counter
+        items: .indexes[]
+        expression: .accesses
+        labels:
+          - name: collection
+            expression: .collection
+          - name: index
+            expression: .name
+      - name: mongodb_collection_operation_seconds_total
+        description: Time the server spent on each collection, by kind of operation.
+        type: counter
+        items: '.top[] | .collection as $c | .operations | to_entries[] | select(.key != "total" and (.key | endswith("_lock") | not)) | {collection: $c, op: .key, seconds: .value.seconds}'
+        expression: .seconds
+        labels:
+          - name: collection
+            expression: .collection
+          - name: operation
+            expression: .op
+      - name: mongodb_database_data_bytes
+        description: Bytes of each database's documents.
+        items: '.databases[] | select(.stats != null)'
+        expression: .stats.dataSize
+        labels:
+          - name: database
+            expression: .name
+  # The fulfilment database on MySQL: each warehouse's share of the orders,
+  # packed and shipped, and the backlog between them, computed from the
+  # shop's clock (conf/init-mysql.sql).
+  - name: mysql_fulfilment
+    request:
+      type: sql
+      driver: mysql
+      database: fulfilment
+      username: metrics
+      options: {tls: "false"}
+      statement: SELECT warehouse, region, ordered, packed, shipped, ordered - packed AS to_pack, packed - shipped AS to_ship FROM fulfilment ORDER BY warehouse
+    transform: {type: csv}
+    metrics:
+      - name: fulfilment_orders_total
+        description: Orders each warehouse has to fulfil; a region's warehouses add up to the shop's orders.
+        type: counter
+        expression: ordered
+        labels: &warehouse
+          - name: warehouse
+            expression: warehouse
+          - name: region
+            expression: region
+      - name: fulfilment_packed_total
+        description: Orders each warehouse packed, as its packing line counts them.
+        type: counter
+        expression: packed
+        labels: *warehouse
+      - name: fulfilment_shipped_total
+        description: Orders each warehouse handed to the carriers, as its dispatch job counts them.
+        type: counter
+        expression: shipped
+        labels: *warehouse
+      - name: fulfilment_waiting_to_pack
+        description: Orders of each warehouse that wait to be packed.
+        expression: to_pack
+        labels: *warehouse
+      - name: fulfilment_waiting_to_ship
+        description: Parcels of each warehouse that wait for the dispatch job.
+        expression: to_ship
+        labels: *warehouse
+  # A warehouse's parcels by carrier, its name an argument of the statement.
+  - name: mysql_carriers
+    request:
+      type: sql
+      driver: mysql
+      database: fulfilment
+      username: metrics
+      options: {tls: "false"}
+      statement: SELECT carrier, parcels FROM carrier_parcels WHERE warehouse = ? ORDER BY carrier
+      args: ["{{param_warehouse:sofia}}"]
+    transform: {type: csv}
+    metrics:
+      - name: fulfilment_carrier_parcels_total
+        description: Parcels a warehouse handed to each carrier; they add up to its shipped orders.
+        type: counter
+        expression: parcels
+        labels:
+          - name: carrier
+            expression: carrier
+  # The dispatch job's textfiles, one a warehouse, as node_exporter's
+  # textfile collector reads them; the target names the file.
+  - name: dispatch_textfile
+    request:
+      type: localfile
+      root: /tmp/pue-demo-files
+      max_age: 15m
+    transform: {type: prometheus}
+  # Each warehouse's cold room and energy meter, behind one Modbus TCP
+  # gateway, a unit a warehouse: floats in two registers, a meter's counter
+  # with its registers swapped, a set point in tenths, a coil and an input.
+  - name: cold_room_modbus
+    request:
+      type: modbus
+      read:
+        - {name: temperature, table: input, address: 0, type: f32}
+        - {name: humidity, table: input, address: 2, type: f32}
+        - {name: power_kw, table: input, address: 4, type: f32}
+        - {name: energy_wh, table: input, address: 6, type: u32, order: cdab}
+        - {name: set_point, table: holding, address: 0}
+        - {name: compressor, table: coil, address: 0}
+        - {name: alarm, table: discrete, address: 0}
+    transform: {type: jq}
+    metrics:
+      - name: cold_room_temperature_celsius
+        description: The cold room's temperature, the telemetry's cold zone.
+        expression: .temperature * 100 | round / 100
+      - name: cold_room_humidity_ratio
+        description: The cold room's relative humidity.
+        expression: .humidity * 10 | round / 1000
+      - name: cold_room_set_point_celsius
+        description: The temperature the compressor holds the cold room below.
+        expression: .set_point / 10
+      - name: cold_room_compressor_running
+        description: 1 while the compressor runs, above the set point.
+        expression: if .compressor then 1 else 0 end
+      - name: cold_room_alarm
+        description: 1 while the cold room is 0.8 °C over its set point.
+        expression: if .alarm then 1 else 0 end
+      - name: energy_meter_power_kilowatts
+        description: Power the warehouse draws, as its meter reads it.
+        expression: .power_kw * 10 | round / 10
+      - name: energy_meter_energy_kilowatt_hours_total
+        description: Energy the warehouse drew; its rate is the power drawn.
+        type: counter
+        expression: .energy_wh / 1000
+  # The docks' door sensors and the forklifts' batteries of a warehouse, as
+  # retained messages on an MQTT broker: a JSON payload and a bare number.
+  - name: dock_sensors_mqtt
+    request:
+      type: mqtt
+      topics: ["warehouses/{{param_warehouse:sofia}}/#"]
+      window: 500ms
+      max_messages: 9
+    transform: {type: jq}
+    metrics:
+      - name: dock_door_open
+        description: 1 while a loading dock's door is open.
+        items: '.messages[] | select(.topic | test("/docks/"))'
+        expression: if .json.door == "open" then 1 else 0 end
+        labels:
+          - name: dock
+            expression: .json.dock | tostring
+      - name: docks_open
+        description: Loading docks open, the telemetry's.
+        expression: '[.messages[] | select(.topic | test("/docks/")) | select(.json.door == "open")] | length'
+      - name: forklift_battery_ratio
+        description: Each forklift's battery charge.
+        items: '.messages[] | select(.topic | endswith("/battery"))'
+        expression: .json / 100
+        labels:
+          - name: forklift
+            expression: .topic | split("/")[3]
+  # Each warehouse's packing line, an OPC UA server: the parcels it packed
+  # (the fulfilment database's packed orders), those waiting, its state, its
+  # pace and its conveyors' currents, an array.
+  - name: packing_line_opcua
+    request:
+      type: opcua
+      nodes:
+        - {name: packed, node_id: "ns=2;s=PackingLine/PackedTotal"}
+        - {name: waiting, node_id: "ns=2;s=PackingLine/Waiting"}
+        - {name: running, node_id: "ns=2;s=PackingLine/Running"}
+        - {name: state, node_id: "ns=2;s=PackingLine/State"}
+        - {name: pace, node_id: "ns=2;s=PackingLine/PacePerMinute"}
+        - {name: conveyor_current, node_id: "ns=2;s=PackingLine/ConveyorCurrent"}
+    transform: {type: jq}
+    metrics:
+      - name: packing_line_parcels_total
+        description: Parcels the line packed; the fulfilment database's packed orders.
+        type: counter
+        expression: .packed
+      - name: packing_line_waiting_orders
+        description: Orders waiting to be packed.
+        expression: .waiting
+      - name: packing_line_running
+        description: 1 while the line runs.
+        expression: if .running then 1 else 0 end
+        labels:
+          - name: state
+            expression: .state
+      - name: packing_line_pace_per_minute
+        description: Parcels the line packs a minute, the warehouse's share of the orders.
+        expression: .pace
+      - name: packing_line_conveyor_current_amperes
+        description: Each conveyor's motor current.
+        items: .conveyor_current | to_entries[]
+        expression: .value
+        labels:
+          - name: conveyor
+            expression: .key + 1 | tostring

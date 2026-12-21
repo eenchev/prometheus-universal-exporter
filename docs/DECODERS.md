@@ -282,8 +282,10 @@ metrics:
   `.timestamp / 1e9`.
 - A point without tags has an empty `tags`. A key written twice in a point's
   tags or fields keeps the later value. Blank lines and lines that start
-  with `#` are skipped. `\,`, `\=` and a backslash before a blank write those
-  characters in a name.
+  with `#` are skipped. `\,` and a backslash before a blank write those
+  characters in a name, and so does `\=` in the name of a tag or a field and in
+  a tag's value. Any other backslash is part of the name, such as one before
+  the `=` in a measurement.
 - Anything else fails the scrape, naming the line, the column and what was
   expected there: `influx decode: line 3, column 9: unexpected 's' where
   the timestamp is, a whole number`.
@@ -443,6 +445,10 @@ metrics:
   fields the message left unset with their zero values, and writes a 64-bit
   integer as text, as protobuf's JSON mapping does. Read such a value with
   `tonumber`, or `int(...)` in a script.
+- A `google.protobuf.Any` is written as the message it carries, with its
+  `@type`. Its type is found in the same files, or among the well-known types
+  built into the exporter. A type in neither fails the decode, naming it, so
+  name the file that defines it in `proto_files` too.
 - `jq`, `yq` and `python` read the document. `auto` never selects this
   decoder.
 - The files are read when the configuration loads. A file that does not

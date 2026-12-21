@@ -26,6 +26,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The Collectors page showed a collector whose request is written on one
   line, as `{type: http, path: /metrics}`, as YAML that does not parse when
   it took a key from its file's `defaults`, and *Edit a copy* copied it so.
+- `decoder.type: protobuf` failed on a `google.protobuf.Any` whose message is
+  in the files the collector names; it reads it, as a `grpc` answer does.
+- `decoder.type: influx` dropped the backslash of `\=` in a measurement, where
+  line protocol escapes only a comma and a blank.
 - A Target Allocator follower that led for a moment before it followed said
   on its status page that it held 0 of its discovery sources, though it held
   what the leader does.

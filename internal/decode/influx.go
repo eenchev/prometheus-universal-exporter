@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -25,7 +26,8 @@ import (
 //     is dropped), except a line feed inside a quoted field value, which is
 //     part of the value.
 //   - The measurement runs to the first comma or blank with no backslash
-//     before it; \, and \ followed by a blank write those in it. The tags
+//     before it; \, and \ followed by a blank write those in it, and any
+//     other backslash, one before an equals sign too, is itself. The tags
 //     follow, each key=value after a comma, with \, \= and \ followed by a
 //     blank for those characters in a key and in a value. A point may have
 //     no tags. Tags are text.
@@ -112,14 +114,15 @@ func (d *influxDecoder) lineEnd() bool {
 
 // name reads a measurement, a tag's key or value, or a field's key: the
 // bytes up to the first of stops with no backslash before it. A backslash
-// before a comma, an equals sign or a blank is dropped. It ends at a blank
-// and at the line's end, whatever stops holds.
+// before a blank or one of stops is dropped, and any other is itself, as one
+// before the equals sign of a measurement is. It ends at a blank and at the
+// line's end, whatever stops holds.
 func (d *influxDecoder) name(stops string) string {
 	d.text = d.text[:0]
 	for d.at < len(d.body) {
 		c := d.body[d.at]
 		if c == '\\' && d.at+1 < len(d.body) {
-			if next := d.body[d.at+1]; next == ',' || next == '=' || next == ' ' {
+			if next := d.body[d.at+1]; next == ' ' || strings.IndexByte(stops, next) >= 0 {
 				d.text = append(d.text, next)
 				d.at += 2
 				continue
@@ -128,11 +131,7 @@ func (d *influxDecoder) name(stops string) string {
 		if c == ' ' || c == '\t' || c == '\n' || c == '\r' && d.at+1 < len(d.body) && d.body[d.at+1] == '\n' {
 			break
 		}
-		stopped := false
-		for i := range len(stops) {
-			stopped = stopped || c == stops[i]
-		}
-		if stopped {
+		if strings.IndexByte(stops, c) >= 0 {
 			break
 		}
 		d.text = append(d.text, c)

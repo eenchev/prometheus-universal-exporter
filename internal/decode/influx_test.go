@@ -51,6 +51,12 @@ func TestTheInfluxDecoderReadsAPointALine(t *testing.T) {
 	if got, err := decodeInflux([]byte("m v=1\r\nn v=2 7\r")); err != nil || len(got) != 2 || got[1].(map[string]any)["timestamp"] != 7 {
 		t.Errorf("a body that ends in a carriage return: %v, %v", got, err)
 	}
+	// A measurement escapes a comma and a blank alone, so a backslash before
+	// an equals sign is part of its name.
+	got, err = decodeInflux([]byte(`a\=b\,c\ d\e,k\=1=v\=2 f\=3=1`))
+	if err != nil || !reflect.DeepEqual(got, []any{map[string]any{"measurement": `a\=b,c d\e`, "tags": map[string]any{"k=1": "v=2"}, "fields": map[string]any{"f=3": 1.0}, "timestamp": nil}}) {
+		t.Errorf("an equals sign after a backslash: %v, %v", got, err)
+	}
 	// A line feed in quoted text is part of the text, and the lines after
 	// it are counted from it.
 	got, err = decodeInflux([]byte("log msg=\"two\nlines\" 1\nbad"))

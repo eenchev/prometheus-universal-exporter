@@ -31,8 +31,9 @@ func init() {
 	})
 }
 
-// protobufMessage is the type of a collector's response.protobuf.message.
-func protobufMessage(p model.ProtobufConfig) (protoreflect.MessageDescriptor, error) {
+// protobufMessage is the type of a collector's response.protobuf.message,
+// and the files that hold it.
+func protobufMessage(p model.ProtobufConfig) (protoreflect.MessageDescriptor, *protoregistry.Files, error) {
 	var (
 		files  *protoregistry.Files
 		source string
@@ -46,31 +47,33 @@ func protobufMessage(p model.ProtobufConfig) (protoreflect.MessageDescriptor, er
 		source = "proto_files"
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	found, err := files.FindDescriptorByName(protoreflect.FullName(p.Message))
 	if err != nil {
-		return nil, fmt.Errorf("message %q is not in %s; write its full name, package and all, such as metrics.v1.Report", p.Message, source)
+		return nil, nil, fmt.Errorf("message %q is not in %s; write its full name, package and all, such as metrics.v1.Report", p.Message, source)
 	}
 	message, is := found.(protoreflect.MessageDescriptor)
 	if !is {
-		return nil, fmt.Errorf("%q in %s is not a message", p.Message, source)
+		return nil, nil, fmt.Errorf("%q in %s is not a message", p.Message, source)
 	}
-	return message, nil
+	return message, files, nil
 }
 
 // checkProtobufDecoder reads the files of a collector's response.protobuf
 // and finds its message, so a file that does not compile or a message that
 // is not there fails the configuration rather than every scrape.
 func checkProtobufDecoder(c *model.Collector) error {
-	_, err := protobufMessage(c.Response.Protobuf)
+	_, _, err := protobufMessage(c.Response.Protobuf)
 	return err
 }
 
 // decodeProtobuf reads body as the message of the collector's
-// response.protobuf and returns it as JSON.
+// response.protobuf and returns it as JSON. A google.protobuf.Any is written
+// as the message it carries, its type found as a grpc answer's is: in the
+// collector's files, then among the types built into the exporter.
 func decodeProtobuf(body []byte, c *model.Collector) ([]byte, error) {
-	desc, err := protobufMessage(c.Response.Protobuf)
+	desc, files, err := protobufMessage(c.Response.Protobuf)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +81,9 @@ func decodeProtobuf(body []byte, c *model.Collector) ([]byte, error) {
 	if err := proto.Unmarshal(body, message); err != nil {
 		return nil, fmt.Errorf("the body is not a %s message: %w", desc.FullName(), err)
 	}
-	return grpcJSON.Marshal(message)
+	options := grpcJSON
+	options.Resolver = answerResolver(dynamicpb.NewTypes(files))
+	return options.Marshal(message)
 }
 
 // protobufDecoderNamedFiles are the files a collector's response.protobuf

@@ -202,6 +202,10 @@ is for `jq`, `yq` and `python` alone; `auto` MUST never choose it, and no
 charset MUST be applied to the body it reads.
 
 - A body that is not the message MUST fail the decode, naming the message.
+- A `google.protobuf.Any` MUST be written as the message it carries, with its
+  `@type`, its type looked up in the files the collector names and then among
+  the types built into the exporter; a type in neither MUST fail the decode,
+  naming it.
 - At load MUST be refused: `response.protobuf` beside another decoder, or
   with the decoder left to the response; the decoder without `message`,
   without a file, with both `protoset_file` and `proto_files` or

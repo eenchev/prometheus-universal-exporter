@@ -91,3 +91,49 @@ func TestTheProtobufDecoderRefusesWhatIsNotTheMessage(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+// A google.protobuf.Any is read as the message it carries when the
+// collector's files define it or it is built into the exporter, as in a grpc
+// answer, and a type in neither is named.
+func TestTheProtobufDecoderReadsAnAny(t *testing.T) {
+	const anyProto = `syntax = "proto3";
+package metrics.v1;
+import "google/protobuf/any.proto";
+message Item { string id = 1; uint32 count = 2; }
+message Envelope { google.protobuf.Any detail = 1; }
+`
+	file := filepath.Join(t.TempDir(), "envelope.proto")
+	if err := os.WriteFile(file, []byte(anyProto), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := protobufCollector(t, "metrics.v1.Envelope")
+	c.Response.Protobuf.ProtoFiles = []string{file}
+	// carrying is an Envelope whose Any names the type and holds one varint
+	// field.
+	carrying := func(name string, field protowire.Number, value uint64) []byte {
+		held := protowire.AppendVarint(protowire.AppendTag(nil, field, protowire.VarintType), value)
+		detail := protowire.AppendString(protowire.AppendTag(nil, 1, protowire.BytesType), "type.googleapis.com/"+name)
+		detail = protowire.AppendBytes(protowire.AppendTag(detail, 2, protowire.BytesType), held)
+		return protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), detail)
+	}
+	for _, tc := range []struct {
+		name  string
+		field protowire.Number
+		want  string
+	}{
+		{"metrics.v1.Item", 2, `{"detail":{"@type":"type.googleapis.com/metrics.v1.Item","count":3,"id":""}}`},
+		{"google.protobuf.Duration", 1, `{"detail":{"@type":"type.googleapis.com/google.protobuf.Duration","value":"3s"}}`},
+	} {
+		d, err := Decode(&fetch.HTTPResponse{Body: carrying(tc.name, tc.field, 3)}, c)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if got, err := json.Marshal(d.Data); err != nil || string(got) != tc.want {
+			t.Errorf("%s: %s, %v; want %s", tc.name, got, err, tc.want)
+		}
+	}
+	if _, err := Decode(&fetch.HTTPResponse{Body: carrying("metrics.v1.Missing", 1, 3)}, c); err == nil || !strings.Contains(err.Error(), "metrics.v1.Missing") {
+		t.Errorf("a type in no file: %v", err)
+	}
+}

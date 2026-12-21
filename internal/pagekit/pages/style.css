@@ -79,9 +79,10 @@ th, td { text-align: left; vertical-align: top; padding: 5px 10px; border-bottom
 th { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 td { overflow-wrap: normal; }
 th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
-tbody tr:last-child td { border-bottom: 0; }
-tbody tr:hover > td { background: var(--surface-2); }
-tr:target > td { background: var(--surface-2); }
+/* A row is marked whole, its header cell, as a fact's name is, too. */
+tbody tr:last-child > :is(th, td) { border-bottom: 0; }
+tbody tr:hover > :is(th, td) { background: var(--surface-2); }
+tr:target > :is(th, td) { background: var(--surface-2); }
 /* A card a link leads to stops below the sticky bar, and is marked a moment. */
 main [id] { scroll-margin-top: 64px; }
 .card:target { animation: card-target 1.6s ease-out; }

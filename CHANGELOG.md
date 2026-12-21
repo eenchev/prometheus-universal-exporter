@@ -10,12 +10,7 @@ lines it ships into its own section. Each section begins with
 `### What changed for you`: what someone upgrading has to do or will notice,
 such as a renamed configuration key, a changed default, something removed or a
 changed metric, or "Nothing; you can upgrade without changes." when there is
-nothing. `### New` and `- The Target Allocator's diagram has its zoom just below it, and the
-  button that set it back is now *Fit*: it zooms the diagram to fit the
-  window, at most to 100%. The zoom hint is not shown on phones, and the
-  band above the boxes is smaller.
-
-### Fixed` follow when they have lines.
+nothing. `### New` and `### Fixed` follow when they have lines.
 
 ## Unreleased
 
@@ -59,6 +54,11 @@ nothing. `### New` and `- The Target Allocator's diagram has its zoom just below
   while they ask for no credential. The chart sets it from the new
   `server.allowedHosts`, with `ingress.hosts`' names added when
   `ingress.enabled`.
+
+- The Target Allocator's diagram has its zoom just below it, and the
+  button that set it back is now *Fit*: it zooms the diagram to fit the
+  window, at most to 100%. The zoom hint is not shown on phones, and the
+  band above the boxes is smaller.
 
 ### Fixed
 

@@ -57,6 +57,7 @@ async function pages(): Promise<string[]> {
 
 const SHOT_PAGES = [
   ["allocator", "/allocator/?refresh=5s"],
+  ["allocator-follower", "/allocator-follower/?refresh=5s"],
   ["exporter-1-overview", "/exporter-1/"],
   ["exporter-1-status", "/exporter-1/static-targets/status"],
   ["exporter-2-collectors", "/exporter-2/collectors"],

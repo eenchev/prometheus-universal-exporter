@@ -2,8 +2,8 @@
 // parts (worker.ts gives them as Deps), so the tests run in Node.
 //
 // The demo has no backend. Its own page (shell.ts) embeds the pages of the
-// Target Allocator and the two exporters, under /allocator/, /exporter-1/
-// and /exporter-2/. A request there gets the recorded answer of the same
+// Target Allocator's leader and follower and the two exporters, under
+// /allocator/, /allocator-follower/, /exporter-1/ and /exporter-2/. A request there gets the recorded answer of the same
 // request (snapshot.ts), with its times moved to now. A request that was not
 // recorded gets an error, and the page shows the demo notice for a refused
 // run (frame.ts).

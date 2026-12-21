@@ -71,6 +71,10 @@ describe("tokens", () => {
     const t = tokenize('<a href="http://127.0.0.1:8090/?member=exporter-1">at http://127.0.0.1:8182</a>', at);
     expect(detokenize(t, at, "https://pue.example")).toBe('<a href="https://pue.example/allocator/?member=exporter-1">at https://pue.example/exporter-2</a>');
   });
+  it("puts the follower's path in place of its address, and the leader's in place of the exporters' allocator URL", () => {
+    const t = tokenize('<a href="http://127.0.0.2:8090/">f</a> <a href="http://pue-allocator:8090/?member=exporter-2">its view</a>', at);
+    expect(detokenize(t, at, "https://pue.example")).toBe('<a href="https://pue.example/allocator-follower/">f</a> <a href="https://pue.example/allocator/?member=exporter-2">its view</a>');
+  });
 });
 
 describe("frameAt", () => {

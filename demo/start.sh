@@ -1,6 +1,11 @@
 #!/bin/sh
 # Starts what the demo records (docs/DEMO.md): the fake backends of
-# demo/feed, one Target Allocator and two exporters, all on 127.0.0.1. The
+# demo/feed, two Target Allocator instances, peers of which the one on
+# 127.0.0.1:8090 leads and the one on 127.0.0.2:8090 follows, and two
+# exporters. Everything listens on the loopback addresses 127.0.0.1 and
+# 127.0.0.2 (Linux answers on all of 127.0.0.0/8). The exporters reach the
+# allocator by the name pue-allocator, which /etc/hosts gives both
+# addresses, so they heartbeat both instances, as with a headless Service. The
 # demo's Postgres must already answer on 127.0.0.1:55432 with demo/conf/init.sql
 # loaded, its MySQL on 127.0.0.1:53306 with demo/conf/init-mysql.sql and its
 # MongoDB on 127.0.0.1:57017 with demo/conf/init-mongo.js (CI runs them as
@@ -10,8 +15,8 @@
 # discovery_rules tag; OUT gets the logs.
 #
 # The fake cluster's service account goes where Kubernetes mounts it, so the
-# allocator and the exporters find the cluster as a pod does. That folder
-# needs root, as CI's runner has.
+# allocator and the exporters find the cluster as a pod does. That folder,
+# and the lines of /etc/hosts, need root, as CI's runner has.
 set -eu
 cd "$(dirname "$0")"
 BIN=${BIN:?BIN is the folder of the binaries}
@@ -21,6 +26,9 @@ mkdir -p "$OUT"
 sudo mkdir -p "$SA"
 sudo chown "$(id -u)" "$SA"
 export KUBERNETES_SERVICE_HOST=127.0.0.1 KUBERNETES_SERVICE_PORT=8443
+for ip in 127.0.0.1 127.0.0.2; do
+  grep -q "^$ip pue-allocator\$" /etc/hosts || echo "$ip pue-allocator" | sudo tee -a /etc/hosts >/dev/null
+done
 
 # wait_for URL SECONDS LOG waits until URL answers 2xx, retrying once a
 # second. A refused connection, or the 503 of /ready while an instance
@@ -46,22 +54,31 @@ rm -rf /tmp/pue-demo-files
 go run ./feed -kube-dir "$SA" -files-dir /tmp/pue-demo-files >"$OUT/feed.log" 2>&1 &
 wait_for http://127.0.0.1:8190/sd/nodes 120 "$OUT/feed.log"
 cd conf
-"$BIN/pue-allocator" --config.file=config.yaml \
-  --static-targets-file=static-targets.yaml --probe-targets-file=probe-targets.yaml \
-  --web.listen-address=127.0.0.1:8090 --settle=3s --heartbeat.interval=3s \
-  >"$OUT/allocator.log" 2>&1 &
+# The leader is the live instance with the lowest address: 127.0.0.1:8090.
+# The follower takes what the leader's discovery sources found from its
+# snapshot, so both serve the same bundles and service discovery answers.
+for role in leader follower; do
+  ip=127.0.0.1
+  [ "$role" = follower ] && ip=127.0.0.2
+  "$BIN/pue-allocator" --config.file=config.yaml \
+    --static-targets-file=static-targets.yaml --probe-targets-file=probe-targets.yaml \
+    --web.listen-address="$ip:8090" --settle=3s --heartbeat.interval=3s \
+    --peers=127.0.0.1:8090,127.0.0.2:8090 \
+    >"$OUT/allocator-$role.log" 2>&1 &
+done
 cd ..
 for i in 1 2; do
   # A bundle cached by an earlier run would serve old collectors until the
   # allocator answers.
   rm -rf "$OUT/cache$i"
   mkdir -p "$OUT/cache$i"
-  "$BIN/prometheus-universal-exporter" --allocator.url=http://127.0.0.1:8090 \
+  "$BIN/prometheus-universal-exporter" --allocator.url=http://pue-allocator:8090 \
     --allocator.member="exporter-$i" --allocator.cache-dir="$OUT/cache$i" \
     --allocator.advertise="127.0.0.1:818$i" --web.listen-address="127.0.0.1:818$i" \
     --web.debug=full --web.status-refresh=5s >"$OUT/exporter-$i.log" 2>&1 &
 done
-wait_for http://127.0.0.1:8090/ready 60 "$OUT/allocator.log"
+wait_for http://127.0.0.1:8090/ready 60 "$OUT/allocator-leader.log"
+wait_for http://127.0.0.2:8090/ready 60 "$OUT/allocator-follower.log"
 wait_for http://127.0.0.1:8181/ready 60 "$OUT/exporter-1.log"
 wait_for http://127.0.0.1:8182/ready 60 "$OUT/exporter-2.log"
-echo "the demo is up: allocator on 127.0.0.1:8090, exporters on 127.0.0.1:8181 and 127.0.0.1:8182"
+echo "the demo is up: the allocator leader on 127.0.0.1:8090, its follower on 127.0.0.2:8090, exporters on 127.0.0.1:8181 and 127.0.0.1:8182"

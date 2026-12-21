@@ -1,6 +1,6 @@
 // The recorded answers of the demo (docs/DEMO.md). The recorder
 // (record/record.ts) writes each answer with its times as tokens relative to
-// the moment it got the answer, and the addresses of the three instances as
+// the moment it got the answer, and the addresses of the four instances as
 // tokens of the demo's own paths. The Worker replaces the tokens, so the
 // times are now and the links stay on the demo.
 
@@ -12,13 +12,23 @@ export interface Instance {
   short: string;
   /** Where the recorder reaches the instance. */
   origin: string;
+  /** Other origins of the instance in the answers, such as the exporters' --allocator.url. */
+  aliases?: readonly string[];
 }
 
 export const INSTANCES: readonly Instance[] = [
-  { id: "allocator", label: "Target Allocator", short: "Target Allocator", origin: "http://127.0.0.1:8090" },
+  // The exporters reach the allocator as pue-allocator, a name of both
+  // instances (demo/start.sh); its links go to the leader.
+  { id: "allocator", label: "Target Allocator Leader", short: "TA Leader", origin: "http://127.0.0.1:8090", aliases: ["http://pue-allocator:8090"] },
+  { id: "allocator-follower", label: "Target Allocator Follower", short: "TA Follower", origin: "http://127.0.0.2:8090" },
   { id: "exporter-1", label: "Exporter 1", short: "Exporter 1", origin: "http://127.0.0.1:8181" },
   { id: "exporter-2", label: "Exporter 2", short: "Exporter 2", origin: "http://127.0.0.1:8182" },
 ];
+
+/** The instance of an origin, its own or one of its aliases. */
+export function instanceAt(origin: string): Instance | undefined {
+  return INSTANCES.find((i) => i.origin === origin || (i.aliases ?? []).includes(origin));
+}
 
 /** The instance whose demo path starts pathname, with the rest of the path. */
 export function instanceOf(pathname: string): { instance: Instance; rest: string } | undefined {
@@ -128,7 +138,9 @@ export function tokenize(text: string, recordedAt: number): string {
     return near(Number(BigInt(digits) / unit)) ? `@@U${kind}${off}@@` : match;
   });
   for (const instance of INSTANCES) {
-    out = out.split(instance.origin).join("@@O@@/" + instance.id);
+    for (const origin of [instance.origin, ...(instance.aliases ?? [])]) {
+      out = out.split(origin).join("@@O@@/" + instance.id);
+    }
   }
   return out;
 }

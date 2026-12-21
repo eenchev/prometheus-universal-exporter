@@ -44,6 +44,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A Target Allocator follower showed each discovery source it takes from
+  the leader as refreshed only when the leader's snapshot last changed, and
+  as never succeeding. It now dates the source by its last fetch of the
+  snapshot, also one answered `304` because nothing changed, and gives it
+  a last success.
 - The refusal of requests that pages of other sites make depended on
   `Sec-Fetch-Site`, which browsers send only over `https` and to
   `localhost`. Over plain HTTP, at a pod's address or an intranet name, a

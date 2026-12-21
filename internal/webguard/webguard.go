@@ -58,8 +58,11 @@ func CrossSite(r *http.Request) (why string, cross bool) {
 // sameOrigin says whether origin, an Origin header's value, is host's, the
 // request's Host, or one of forwarded's, X-Forwarded-Host values (each may
 // list several, comma-separated). The names are compared without letter
-// case, and the ports when both sides give one: a Host without a port is
-// whatever port the browser's scheme has.
+// case, and the ports always: an origin is its scheme, name and port, so
+// http://pue.example:8081 is not the origin of a request to pue.example. A
+// side that gives no port has its scheme's default, 80 for http and 443 for
+// https; a Host or an X-Forwarded-Host without one is taken as the
+// browser's scheme's default, the port a URL without one reaches.
 func sameOrigin(origin, host string, forwarded []string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -73,13 +76,17 @@ func sameOrigin(origin, host string, forwarded []string) bool {
 			candidates = append(candidates, strings.TrimSpace(part))
 		}
 	}
+	defaultPort := map[string]string{"http": "80", "https": "443"}[u.Scheme]
 	originHost, originPort := splitHostPort(u.Host)
 	if originPort == "" {
-		originPort = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+		originPort = defaultPort
 	}
 	for _, candidate := range candidates {
 		h, p := splitHostPort(candidate)
-		if h != "" && strings.EqualFold(h, originHost) && (p == "" || p == originPort) {
+		if p == "" {
+			p = defaultPort
+		}
+		if h != "" && strings.EqualFold(h, originHost) && p == originPort {
 			return true
 		}
 	}

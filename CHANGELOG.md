@@ -26,6 +26,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A Target Allocator follower's *Peers* card read "0 failed in all, and 0
   checks"; it now says how many checks of the peers failed. An instance's
   address there is no longer broken inside its port on a phone.
+- The exporter and the Target Allocator took a request whose `Origin` named
+  their host on another port, such as `http://pue.example:8081` for
+  `Host: pue.example`, as one of their own pages' when the `Host` or the
+  `X-Forwarded-Host` gave no port. A `Host` without a port is now the port of
+  the `Origin`'s scheme, 80 or 443, and another port is refused as another
+  site's.
 
 ## chart 2.8.0
 

@@ -1230,7 +1230,10 @@ with `403`, as one marked `cross-site` is.
 
 - The exporter's own origin is the request's `Host`, or a host that a
   reverse proxy in front of it names in `X-Forwarded-Host`, as a proxy that
-  rewrites the `Host` sets.
+  rewrites the `Host` sets. The name and the port must both match: a
+  `Host` without a port is port 80 for an `http` origin and 443 for an
+  `https` one, so `Origin: http://pue.example:8081` is refused for
+  `Host: pue.example`.
 - `Origin: null`, from a sandboxed frame or a local file, is refused.
 - A request without `Origin` or `Sec-Fetch-Site`, as from Prometheus and
   curl, passes.

@@ -74,9 +74,10 @@ figure.topology { margin: 0; }
    ways, so many members do not push the tables below down the page. The
    page's script zooms it (zoomDiagram). */
 .topology-window { max-height: 480px; overflow: auto; border: 1px solid var(--field); border-radius: var(--radius); background: var(--bg); }
-/* On a phone the buttons wrap below the hint, and a button's word is kept
-   whole, where the page's overflow-wrap would break "Reset" in two. */
-.topology-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
+/* The zoom sits just below the window. On a phone the hint is hidden
+   (.kbd-hint), and a button's word is kept whole, where the page's
+   overflow-wrap would break it in two. */
+.topology-zoom { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; margin: 2px 0 0; font-size: var(--fs-sm); color: var(--text-secondary); }
 .topology-zoom[hidden] { display: none; }
 /* As OTEL SwissKnife's zoom: the hint at the left, and at the right the
    buttons without a border or a fill but on hover, and the size between. */

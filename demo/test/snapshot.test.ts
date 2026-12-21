@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detokenize, frameAt, instanceOf, requestKey, tokenize } from "../src/snapshot";
+import { detokenize, frameAt, instanceOf, requestKey, tokenize, withRefresh } from "../src/snapshot";
 
 describe("requestKey", () => {
   it("sorts the query and leaves out ?refresh=", async () => {
@@ -83,5 +83,30 @@ describe("frameAt", () => {
     expect(frameAt(files, 0, 5000)).toBe("a");
     expect(frameAt(files, 5000, 5000)).toBe("b");
     expect(frameAt(files, 15000, 5000)).toBe("a");
+  });
+});
+
+describe("withRefresh", () => {
+  const page =
+    '<head>\n<noscript><meta http-equiv="refresh" content="5"></noscript>\n</head><form><select name="refresh" id="refresh-every">' +
+    '<option value="off" data-seconds="0">Off</option><option value="5s" data-seconds="5" selected>5s</option><option value="1m" data-seconds="60">1m</option>' +
+    '</select><input type="hidden" name="refresh" value="5s"></form>';
+  it("selects the asked interval, as the instance renders it", () => {
+    const out = withRefresh(page, new URL("http://x/allocator/?member=a&refresh=1m"));
+    expect(out).toContain('<option value="1m" data-seconds="60" selected>');
+    expect(out).toContain('<option value="5s" data-seconds="5">');
+    expect(out).toContain('<input type="hidden" name="refresh" value="1m">');
+    expect(out).toContain('<noscript><meta http-equiv="refresh" content="60"></noscript>\n</head>');
+    expect(out.match(/http-equiv/g)).toHaveLength(1);
+  });
+  it("takes the meta refresh out for Off", () => {
+    const out = withRefresh(page, new URL("http://x/allocator/?refresh=off"));
+    expect(out).toContain('<option value="off" data-seconds="0" selected>');
+    expect(out).not.toContain("http-equiv");
+  });
+  it("leaves the page as recorded without ?refresh= or for an interval it does not offer", () => {
+    expect(withRefresh(page, new URL("http://x/allocator/"))).toBe(page);
+    expect(withRefresh(page, new URL("http://x/allocator/?refresh=7s"))).toBe(page);
+    expect(withRefresh(page, new URL('http://x/allocator/?refresh=5s"><b'))).toBe(page);
   });
 });

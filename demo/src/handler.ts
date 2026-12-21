@@ -10,7 +10,7 @@
 
 import { FRAME_CSS, FRAME_CSS_PATH, FRAME_JS, FRAME_JS_PATH, RECORDED_START, REFUSED_HEADER, withFrame } from "./frame";
 import { SHELL_CSS, SHELL_CSS_PATH, SHELL_JS, SHELL_JS_PATH, shellHTML } from "./shell";
-import { type Manifest, detokenize, frameAt, instanceOf, requestKey } from "./snapshot";
+import { type Manifest, detokenize, frameAt, instanceOf, requestKey, withRefresh } from "./snapshot";
 
 export interface Deps {
   /** Gets a file of the recording by its path, such as /snap/manifest.json. */
@@ -152,7 +152,7 @@ async function recorded(request: Request, url: URL, deps: Deps): Promise<Respons
   let text = detokenize(await res.text(), deps.now(), url.origin);
   const html = route.type.startsWith("text/html");
   if (html) {
-    text = withFrame(text);
+    text = withFrame(withRefresh(text, url));
   }
   return new Response(request.method === "HEAD" ? null : text, {
     status: route.status,

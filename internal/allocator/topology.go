@@ -53,7 +53,7 @@ const (
 	topologyRowH      = 48
 	topologyMargin    = 8
 	// topologyTitleH is the band above the boxes that names each column.
-	topologyTitleH  = 20
+	topologyTitleH  = 12
 	topologyMost    = 50
 	topologyNameMax = 22
 	// topologyLabelGap is the room between a line's text and the box it

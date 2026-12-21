@@ -198,8 +198,10 @@
   // events. A zoom keeps the
   // point under the pointer, or the window's middle, where it is. The SVG
   // is drawn at its size times the zoom; its viewBox keeps the drawing
-  // sharp. The diagram first drawn, and Reset, put the leader's box in the
-  // window's middle, as far as the window scrolls (onLeader). A refresh
+  // sharp. The diagram first drawn puts the leader's box in the window's
+  // middle; Fit zooms it to the window's width and highest height, from
+  // 50% to at most 100%, puts the boxes back and centres the leader, as
+  // far as the window scrolls (onLeader). A refresh
   // swaps the diagram, so the zoom and where the window was scrolled to are
   // drawn again on the new one (keepDiagram).
   const zoomSteps = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
@@ -230,8 +232,11 @@
     const button = event.target.closest(".topology-zoom button");
     if (!button) return;
     const step = button.dataset.zoom;
-    if (step === "reset") {
-      zoomDiagram(1);
+    if (step === "fit") {
+      const box = content.querySelector(".topology-window"), svg = box.querySelector("svg");
+      const high = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight;
+      const border = box.offsetWidth - box.clientWidth;
+      zoomDiagram(Math.min(1, box.clientWidth / Number(svg.getAttribute("data-width")), (high - border) / Number(svg.getAttribute("data-height"))));
       moved.clear();
       placeMoved(content.querySelector("figure.topology svg"));
       onLeader(content.querySelector(".topology-window"));
@@ -280,7 +285,7 @@
   }
   // As in OTEL SwissKnife's data flow, a box can be dragged to another
   // place, and its lines and their texts follow it. The places are kept
-  // over a refresh, until the page is left or Reset. With the mouse a box
+  // over a refresh, until the page is left or Fit. With the mouse a box
   // moves at once; on a touch screen a swipe scrolls, and a box moves only
   // after it is held for a moment. A drag is no click: a member's box opens
   // its view only when it was not moved.

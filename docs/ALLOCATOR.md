@@ -1550,10 +1550,11 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     on the right, each joined to it by a line;
   - the diagram is drawn in a window at most 480 pixels high, which
     scrolls both ways. With JavaScript, the window opens with the leader's
-    box in its middle, as far as it scrolls; the − and + buttons above it,
-    and the mouse wheel or a trackpad's pinch over it, zoom it from 50% to
-    200%, the percentage shown following; and Reset puts it back at 100%
-    on the leader. A refresh keeps the zoom and where the window is
+    box in its middle, as far as it scrolls; the − and + buttons just below
+    it, and the mouse wheel or a trackpad's pinch over it, zoom it from 50%
+    to 200%, the percentage shown following; and Fit zooms it to fit the
+    window, at most to 100%, on the leader, with the boxes back in place.
+    The zoom hint beside the buttons is not shown on a phone. A refresh keeps the zoom and where the window is
     scrolled to. Shift with the wheel scrolls it sideways;
   - the diagram is drawn as OTEL SwissKnife's pipeline map: columns
     named *Peers*, *This instance* and *Members* at the top, boxes with
@@ -1570,7 +1571,7 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - a box can be dragged to another place, as in SwissKnife's data flow,
     and its lines and their texts follow it; on a touch screen, hold the box
     a moment first. The places hold over a refresh, until the page is left
-    or Reset;
+    or Fit;
   - a member's line says how long ago its last heartbeat to this instance
     came, and a peer's how long ago this instance last checked it. A member
     heartbeats every instance

@@ -1634,6 +1634,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   reads the input files again (`--config.watch-interval`) or that it read
   them once, and whether it is ready. On a wide screen the facts stand two
   to a line;
+- right after it, *Self-metrics*: which [groups of `/metrics`](#metrics)
+  are published, each on or off and whether `--self-metrics.config-file`
+  sets it, read only, and, with an OTLP export, how often it sends them, as
+  which service, and how its exports went;
 - how the targets are spread. Two sentences open it:
   - what the two kinds of target are, each with its colour in the bars
     (orange and blue). A *static target* is scraped by the member that owns

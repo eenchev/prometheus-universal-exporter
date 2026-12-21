@@ -371,7 +371,11 @@ func TestAFollowerServesThePeersPartAlone(t *testing.T) {
 		t.Errorf("the leader's status is %+v", ls)
 	}
 	page := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, page, `<p class="notice" id="follower-notice">`, "follows the leader, <strong>"+leader.addr.String()+"</strong>", "<h2>Peers</h2>", "<h2>From the leader</h2>", "Leader election metrics")
+	requireIn(t, page, `<p class="notice" id="follower-notice">`, "Follower of <strong class=\"addr\">"+leader.addr.String()+"</strong>", "<h2>Peers</h2>", "<h2>From the leader</h2>", "Leader election metrics",
+		// The peers' series are folded away, and one opened stays open over
+		// a refresh.
+		`<details class="sec" id="peer-metrics">`+"\n"+`<summary>Leader election metrics <span class="count">8</span></summary>`,
+		`const opened = [...content.querySelectorAll("details[id][open]")].map((d) => d.id);`)
 	for _, full := range []string{"<h2>Members</h2>", "<h2>Targets</h2>", "<h2>Discovery sources</h2>"} {
 		if strings.Contains(page, full) {
 			t.Errorf("the follower's page has %s", full)
@@ -442,7 +446,7 @@ func TestTheAllocatorPagesSayInstance(t *testing.T) {
 	requireIn(t, pages["alone"], `@media (max-width: 400px) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }`)
 	requireIn(t, pages["leader"], "<th>Instance</th><th>Role</th>", `<span class="muted">(this instance)</span>`, `<br><span class="muted">ID</span> <code>`,
 		"This instance leads: it asks the discovery sources, and the other instances take what it finds.", "2 live instances", "leader</span> of 2 live instances")
-	requireIn(t, pages["follower"], `<p class="notice" id="follower-notice">This instance follows the leader`, "Below are what this instance holds of the leader, and its peers.", "This instance follows "+leader.addr.String()+":")
+	requireIn(t, pages["follower"], `<p class="notice" id="follower-notice">Follower of <strong class="addr">`, ": members, targets and discovery are on the leader's page.</p>", "This instance follows "+leader.addr.String()+":")
 	requireIn(t, pages["follower's view"], `<p class="notice">This instance follows the leader`)
 	// The bar names the allocator by its full name, on the status page and
 	// on a member's view alike.

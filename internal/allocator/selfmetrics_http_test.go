@@ -158,7 +158,7 @@ func TestAFollowersSelfMetricsCardLeavesDiscoveryOut(t *testing.T) {
 			t.Errorf("the follower's status page shows the %s group", group)
 		}
 	}
-	requireIn(t, page, `<p id="self-metrics-follower">As a follower, this instance publishes its own series alone`)
+	requireIn(t, page, `<p data-help id="self-metrics-follower">As a follower, this instance publishes its own series alone`, `<span class="muted">allocation and discovery: the leader's</span>`)
 	if strings.Contains(ask(leader.a.Handler(""), "/", "").Body.String(), `id="self-metrics-follower"`) {
 		t.Error("the leader's card says it follows")
 	}
@@ -182,5 +182,5 @@ func TestAFollowersPeersCardCountsItsFailures(t *testing.T) {
 	leader.round()
 	follower.round()
 	page := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, page, "<p class=\"summary\">0 checks of the peers failed; 0 fetches of the leader's snapshot failed.</p>", "<tr><th>Fetches</th><td>0 failed in all, each within ", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
+	requireIn(t, page, "<p class=\"summary\">2 live · 0 leader changes · 0 failed checks · checked every 2s</p>", "<tr><th>Failed fetches</th><td>0</td></tr>", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
 }

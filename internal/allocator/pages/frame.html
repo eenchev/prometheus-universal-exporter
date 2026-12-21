@@ -415,8 +415,11 @@
       // A rule's explanation form keeps what was typed, and focus.
       const form = content.querySelector("form.explain");
       const kept = form && {endpoint: form.elements.endpoint.value, focused: form.contains(document.activeElement)};
+      // A section opened by hand stays open over the swap.
+      const opened = [...content.querySelectorAll("details[id][open]")].map((d) => d.id);
       arrangeJobs(() => keepDiagram(() => {
         content.innerHTML = text;
+        for (const id of opened) { const d = document.getElementById(id); if (d) d.open = true; }
         const now = content.querySelector("form.explain");
         if (kept && now) {
           now.elements.endpoint.value = kept.endpoint;

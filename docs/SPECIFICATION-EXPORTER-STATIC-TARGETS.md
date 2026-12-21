@@ -1277,7 +1277,12 @@ member's `advertise` and whose labels are the job's labels, `__param_<name>`
 for each parameter, `__metrics_path__=/probe`, `__param_collector`,
 `__param_target`, `instance` (the target) and `__meta_pue_allocator_member`,
 and no `job` label; an unknown job MUST be answered `404`, and `503` while
-the member list has not formed or no member is live. A probe MUST be routed
+the member list has not formed or no member is live. `GET /v1/owners?collector=<name>`
+MUST answer, as JSON, the collector's static targets sorted by name, each
+with the member that owns it and that member's `advertise` when it is a
+valid `host:port`, and no target's address or settings; without
+`collector` it MUST be answered `400`, and `503` until the member list has
+formed. A probe MUST be routed
 among the live members of the member list (all live members if none is),
 narrowed to those whose heartbeat reports a bundle generation whose
 configuration has the job's collector when any does. With

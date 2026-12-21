@@ -19,7 +19,8 @@ import (
 // page itself, which the logo and the name lead to. Links are the pages,
 // the sections of the top bar: Overview, Status, Collectors and Debug, with the current one
 // marked. Endpoints are what the sidebar links under Endpoints: the
-// exporter's machine-readable answers. Docs is the documentation.
+// exporter's machine-readable answers. Docs is the documentation, which
+// the sidebar links under Help.
 // Dangerous is --web.debug.dangerous, which every page's bar warns of, as
 // the debug page's playground then runs Python and reads the server's files.
 type pageChrome struct {
@@ -28,7 +29,10 @@ type pageChrome struct {
 	Endpoints []chromeLink
 	// OTLP is what the sidebar links under OTLP: the endpoint test's page,
 	// with --web.debug on and OTLP export enabled with an endpoint.
-	OTLP      []chromeLink
+	OTLP []chromeLink
+	// Help is what the sidebar links under Help after Docs, the
+	// documentation: the endpoints page.
+	Help      []chromeLink
 	Docs      string
 	Dangerous bool
 }
@@ -85,6 +89,7 @@ func (s *Server) chromeFor(path string) pageChrome {
 		link("Static targets", s.staticTargetsEndpoint()), status,
 		link("Self-metrics", s.selfMetricsEndpoint()), link("Health", "/health"), link("Ready", "/ready"),
 	}
+	chrome.Help = []chromeLink{link("Endpoints", pageEndpoints)}
 	return chrome
 }
 

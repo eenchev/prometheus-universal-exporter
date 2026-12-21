@@ -16,7 +16,7 @@ import (
 
 // /-/reload takes POST and PUT, as Prometheus's own does, so a tool written
 // for Prometheus reloads the exporter too. The pages that say how to reload
-// over HTTP, the exporter's landing page among them, name every method the
+// over HTTP, the exporter's endpoints page among them, name every method the
 // endpoint takes, read from its own Allow, and no other: they once said POST alone, and a reader took PUT for a
 // mistake to be refused.
 func TestTheReloadPagesNameEveryMethodTheEndpointTakes(t *testing.T) {
@@ -79,10 +79,10 @@ func TestTheReloadPagesNameEveryMethodTheEndpointTakes(t *testing.T) {
 		}
 	}
 
-	// The landing page, which lists /-/reload when the lifecycle API is
+	// The endpoints page, which lists /-/reload when the lifecycle API is
 	// on, names them too.
 	recorder = httptest.NewRecorder()
-	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/endpoints", nil))
 	var item string
 	for line := range strings.SplitSeq(recorder.Body.String(), "\n") {
 		if strings.Contains(line, "/-/reload") {
@@ -91,7 +91,7 @@ func TestTheReloadPagesNameEveryMethodTheEndpointTakes(t *testing.T) {
 		}
 	}
 	if item == "" {
-		t.Fatalf("the landing page with the lifecycle API on does not list /-/reload:\n%s", recorder.Body.String())
+		t.Fatalf("the endpoints page with the lifecycle API on does not list /-/reload:\n%s", recorder.Body.String())
 	}
 	named := map[string]bool{}
 	for _, match := range regexp.MustCompile(`\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /-/reload`).FindAllStringSubmatch(item, -1) {
@@ -99,11 +99,11 @@ func TestTheReloadPagesNameEveryMethodTheEndpointTakes(t *testing.T) {
 	}
 	for _, method := range allowed {
 		if !named[method] {
-			t.Errorf("the landing page lists /-/reload without naming %s, which it takes:\n%s", method, item)
+			t.Errorf("the endpoints page lists /-/reload without naming %s, which it takes:\n%s", method, item)
 		}
 		delete(named, method)
 	}
 	for method := range named {
-		t.Errorf("the landing page names %s for /-/reload, which answers it 405:\n%s", method, item)
+		t.Errorf("the endpoints page names %s for /-/reload, which answers it 405:\n%s", method, item)
 	}
 }

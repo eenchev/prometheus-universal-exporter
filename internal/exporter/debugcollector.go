@@ -83,6 +83,9 @@ type debugCollectorAnswer struct {
 	// at full alone, where the page scrapes them: empty, not left out, when
 	// none is.
 	StaticTargets *[]debugStaticTarget `json:"static_targets,omitempty"`
+	// Elsewhere are the collector's static targets that other exporters
+	// scrape, in allocator mode (debugelsewhere.go).
+	Elsewhere *debugElsewhere `json:"elsewhere,omitempty"`
 	// Form is what the page asks a run of the collector to fill
 	// (debugForm), read again with the collector so it follows a reload.
 	Form  *debugForm `json:"form,omitempty"`
@@ -456,6 +459,7 @@ func (s *Server) debugCollectorHandler(w http.ResponseWriter, r *http.Request) {
 		// they follow a reload of the static target file.
 		targets := debugStaticTargets(followed, x.Name)
 		a.StaticTargets = &targets
+		a.Elsewhere = s.staticElsewhere(r.Context(), x.Name, targets)
 	}
 	answer(http.StatusOK, a)
 }

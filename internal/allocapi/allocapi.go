@@ -36,7 +36,30 @@ const (
 	BundlePath    = "/v1/bundle"
 	// SDPathPrefix is followed by the probe job's name: /v1/sd/<job>.
 	SDPathPrefix = "/v1/sd/"
+	// OwnersPath answers, for ?collector=<name>, which member scrapes each
+	// static target of that collector (Owners). An exporter's debug page
+	// asks it for the targets its own share leaves out, to link the
+	// exporter that has them.
+	OwnersPath = "/v1/owners"
 )
+
+// Owners is what OwnersPath answers: the static targets of one collector
+// and the member that owns each, by name. A target the member list leaves
+// to no member has no Member.
+type Owners struct {
+	Collector string        `json:"collector"`
+	Targets   []OwnedTarget `json:"targets"`
+}
+
+// OwnedTarget is one static target and its owner.
+type OwnedTarget struct {
+	Name string `json:"name"`
+	// Member is the owner's id, and Address the host:port it advertises,
+	// as its heartbeats give them. Address is "" when it is not a plain
+	// host:port (ValidAddress), so it can always be put in a URL.
+	Member  string `json:"member,omitempty"`
+	Address string `json:"address,omitempty"`
+}
 
 // The timings that both sides follow. The allocator has one heartbeat
 // interval, its --heartbeat.interval (DefaultHeartbeatInterval unless set),

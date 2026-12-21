@@ -88,25 +88,6 @@
 </table></div>
 </div>
 </section>
-<section class="card" id="endpoints">
-<details class="sec">
-<summary>What the endpoints do</summary>
-<ul class="links">
-<li><a href="collectors">/collectors</a> — the collectors, and a form to probe through each</li>
-{{- if .Debug}}
-<li><a href="debug">/debug</a> — run a collector and see each stage of its trip and the series it gives</li>
-{{- end}}
-<li><code>/probe?collector=&lt;name&gt;&amp;target=&lt;target&gt;</code> — scrape a target through a collector</li>
-<li><a href="{{.StaticTargetsHref}}">{{.StaticTargetsPath}}</a> — the static targets' latest results</li>
-<li><a href="{{.StatusHref}}">{{.StatusPath}}</a> — the status page: each static target's last scrape, its result, its error and whether it is backing off, and the recent probes of each collector and target; <code>?format=json</code> as JSON</li>
-<li><a href="{{.SelfMetricsHref}}">{{.SelfMetricsPath}}</a> — the exporter's own metrics</li>
-<li><a href="health">/health</a> and <a href="ready">/ready</a> — liveness and readiness</li>
-{{- if .Lifecycle}}
-<li><code>POST /-/reload</code> or <code>PUT /-/reload</code> — reload the configuration</li>
-{{- end}}
-</ul>
-</details>
-</section>
 </main>
 <script>(() => {
   // The last reload's moment reads as the other pages' do, in the

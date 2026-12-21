@@ -343,7 +343,7 @@ func TestAReloadForgetsTheRecentProbesOfARemovedCollector(t *testing.T) {
 }
 
 // The page is served without static targets, for its recent probes, and
-// the landing page links it.
+// the endpoints page links it.
 func TestTheStatusPageIsServedWithoutStaticTargets(t *testing.T) {
 	server := landingServer(t, weatherConfig())
 	body := getPage(t, server, "/static-targets/status")
@@ -352,7 +352,7 @@ func TestTheStatusPageIsServedWithoutStaticTargets(t *testing.T) {
 	if page.Total != 0 || page.Rows == nil || page.Probes == nil {
 		t.Errorf("the JSON without static targets or probes is %+v; want empty arrays", page)
 	}
-	requireContains(t, getPage(t, server, "/"), `<a href="static-targets/status">/static-targets/status</a>`)
+	requireContains(t, getPage(t, server, "/endpoints"), `<a href="static-targets/status">/static-targets/status</a>`)
 }
 
 // The JSON has the recent probes as an array of objects, each with its

@@ -22,6 +22,22 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   grace period grows by a check timeout when it is above Kubernetes' 30
   seconds, and a set `allocator.terminationGracePeriodSeconds` must cover
   it.
+- The *Documentation* button left the top bar of the exporter's and the
+  Target Allocator's pages: it is under *Help* in the side menu, on every
+  screen, with the new *Endpoints* page. The exporter's landing page no
+  longer lists the endpoints; `/endpoints` does.
+
+### New
+
+- In allocator mode the debug page names the static targets of the
+  collector chosen that other exporters scrape, each exporter linked to its
+  own debug page with the target chosen, instead of saying that no static
+  target uses the collector. The Target Allocator answers it at
+  `GET /v1/owners?collector=<name>`.
+- A dropdown of more than 8 options, such as the debug page's *Collector to
+  run*, opens with a filter box.
+- `/endpoints` on the exporter and the Target Allocator says what each
+  endpoint does.
 
 ### Fixed
 

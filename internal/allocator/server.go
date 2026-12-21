@@ -47,11 +47,13 @@ func (a *Allocator) handler(token func() (string, error)) http.Handler {
 	api.HandleFunc("POST "+allocapi.HeartbeatPath, a.serveHeartbeat)
 	api.HandleFunc("GET "+allocapi.BundlePath, a.serveBundle)
 	api.HandleFunc("GET "+allocapi.SDPathPrefix+"{job}", a.serveSD)
+	api.HandleFunc("GET "+allocapi.OwnersPath, a.serveOwners)
 	api.HandleFunc("GET /metrics", a.serveMetrics)
 	api.HandleFunc("GET "+PeerPath, a.servePeer)
 	api.HandleFunc("GET "+SnapshotPath, a.serveSnapshot)
 	api.HandleFunc("GET /{$}", a.serveStatusPage)
 	api.HandleFunc("GET "+StatusPath, a.serveStatus)
+	api.HandleFunc("GET "+EndpointsPath, a.serveEndpointsPage)
 	mux := http.NewServeMux()
 	guarded := http.Handler(api)
 	if token == nil && a.allowedHosts != nil {
@@ -134,13 +136,13 @@ func authorized(token func() (string, error), next http.Handler) http.Handler {
 }
 
 // browsable says r reads what a person reads in a browser: the status page,
-// the status or /metrics.
+// the status, the endpoints page or /metrics.
 func browsable(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
 	switch r.URL.Path {
-	case "/", StatusPath, "/metrics":
+	case "/", StatusPath, EndpointsPath, "/metrics":
 		return true
 	}
 	return false

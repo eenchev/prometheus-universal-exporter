@@ -461,6 +461,15 @@ The collector reads one of three responses:
     static target* is offered disabled, with a note that says so. The
     example playground, copied from no collector, scrapes none, as it
     fetches none.
+  - In [allocator mode](ALLOCATOR.md) an exporter holds only its own share
+    of the static targets, so it lists only those. The page names the
+    collector's other static targets with the exporter that scrapes each
+    one, *Scraped by other exporters: catalog_db by exporter-1.*, the
+    exporter's name linking its debug page with that target chosen. The
+    Target Allocator is asked for them (`/v1/owners`) when the page opens
+    and whenever the collector changes; when it does not answer within 2
+    seconds the page shows only its own share. A collector with no target
+    in this exporter's share says so, rather than that no target uses it.
   - The panel says whose static targets it lists: *Static targets of
     tls_cert, the collector chosen.*, or *…, the collector this playground
     was copied from.*

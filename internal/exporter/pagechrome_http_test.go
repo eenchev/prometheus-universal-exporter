@@ -41,7 +41,8 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 			server.SetDebug(debug)
 			server.SetStaticTargetsPath(staticPath)
 			status := staticPath + "/status"
-			want := map[string]string{"/": "Overview", "/collectors": "Collectors", status: "Status"}
+			// The endpoints page is linked under Help, not in the bar.
+			want := map[string]string{"/": "Overview", "/collectors": "Collectors", status: "Status", "/endpoints": ""}
 			// Without OTLP export the sidebar has no OTLP group, so the
 			// endpoint test's page is reached from nowhere.
 			if debug != DebugOff {
@@ -207,14 +208,16 @@ func TestEveryPageHasTheSidebarAndItsScript(t *testing.T) {
 	server := landingServer(t, weatherConfig())
 	server.SetDebug(DebugEdit)
 	status := server.staticTargetsStatusEndpoint()
-	for path, up := range map[string]string{"/": "", "/collectors": "", "/debug": "", status: "../"} {
+	for path, up := range map[string]string{"/": "", "/collectors": "", "/debug": "", "/endpoints": "", status: "../"} {
 		page := getPath(server, http.MethodGet, path).Body.String()
 		requireContains(t, page,
 			`<a href="`+up+`static-targets">Static targets</a><a href="`+up+`static-targets/status?format=json">Status as JSON</a><a href="`+up+relativeLink(server.selfMetricsEndpoint())+`">Self-metrics</a><a href="`+up+`health">Health</a><a href="`+up+`ready">Ready</a>`,
 			`<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>`,
 			`palette.className = "palette";`,
-			`<h2 class="phone-only">Help</h2>
-<div class="phone-only" data-group="Help"><a href="`+landingDocs+`">Documentation</a></div>`,
+			// Help, on every screen: the documentation and the endpoints
+			// page, which the top bar does not repeat.
+			`<h2>Help</h2>
+<div data-group="Help"><a href="`+landingDocs+`">Documentation</a><a href="`+up+`endpoints"`,
 			// The pages' own dropdown, which keeps the select as what a form
 			// sends, and their own tooltip.
 			`button.setAttribute("role", "combobox");`, `select.classList.add("select-native");`,

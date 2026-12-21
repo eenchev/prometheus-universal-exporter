@@ -33,9 +33,26 @@ func TestTheLandingPageLinksTheEndpointsAndTheCollectorsPage(t *testing.T) {
 		"<title>Overview · Prometheus Universal Exporter</title>",
 		"Version "+BuildVersion().Version,
 		`<a class="tile link" href="collectors" title="Probe a target through a collector"><span class="label">Collectors</span><span class="value">1</span><span class="sub">loaded</span></a>`,
-		`<details class="sec">`+"\n"+`<summary>What the endpoints do</summary>`,
-		`href="collectors"`, `href="self-metrics"`, `href="health"`, `href="ready"`,
+		`href="collectors"`,
 	)
+	if strings.Contains(page, "What the endpoints do</") {
+		t.Error("the landing page still lists the endpoints, which the endpoints page under Help has")
+	}
+	endpoints := getPage(t, server, "/endpoints")
+	requireContains(t, endpoints,
+		"<title>Endpoints · Prometheus Universal Exporter</title>",
+		"<h1>What the endpoints do</h1>",
+		`<a href="collectors">/collectors</a>`, `href="self-metrics"`, `href="health"`, `href="ready"`,
+		`<a href="endpoints" aria-current="page">Endpoints</a>`,
+	)
+	if strings.Contains(endpoints, "/-/reload") || strings.Contains(endpoints, `href="debug"`) {
+		t.Error("the endpoints page offers /-/reload without --web.enable-lifecycle, or /debug with --web.debug off")
+	}
+	for _, p := range []string{page, endpoints} {
+		if strings.Contains(p, `<a class="btn" href="`+landingDocs+`">Documentation</a>`) {
+			t.Error("the top bar still links the documentation, which is under Help")
+		}
+	}
 	if strings.Contains(page, "<form") {
 		t.Error("the landing page carries a probe form; they belong on /collectors")
 	}

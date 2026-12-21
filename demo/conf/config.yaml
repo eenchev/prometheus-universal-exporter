@@ -1,8 +1,10 @@
 # The demo's collectors (docs/DEMO.md). Each one reads a fake backend of
-# demo/feed or the demo's Postgres, on 127.0.0.1 of the machine that records
-# the demo, and may reach nothing else (defaults below). They read one
-# fake shop, so their numbers agree: see demo/feed/world.go. The exporters also export their metrics, logs and traces over
-# OTLP to the feed's receiver, which takes everything and keeps nothing.
+# demo/feed or the demo's Postgres, MySQL or MongoDB, on 127.0.0.1 of the
+# machine that records the demo, and may reach nothing else (defaults
+# below). They read one fake shop, so their numbers agree: see
+# demo/feed/world.go. The exporters also export their metrics, logs and
+# traces over OTLP to the feed's receiver, which takes everything and keeps
+# nothing.
 otlp:
   enabled: true
   endpoint: http://127.0.0.1:4318/v1/metrics
@@ -229,7 +231,7 @@ collectors:
       - name: warehouse_humidity_ratio
         description: Relative humidity of each zone of each warehouse.
         items: .[] | select(.measurement == "climate")
-        expression: .fields.humidity / 100
+        expression: .fields.humidity * 10 | round / 1000
         labels: *zone
       - name: warehouse_docks_open
         description: Loading docks open, of each warehouse's docks.
@@ -339,9 +341,11 @@ collectors:
       - name: cache_memory_used_ratio
         description: The share of the cache's memory in use.
         ratio: [cache_memory_used_bytes, cache_memory_limit_bytes]
-  # A forecast in Python, over the shop's JSON: the orders a second since
-  # the last scrape, kept in the script's state, and how many days each
-  # product's stock lasts at that pace.
+  # A forecast in Python, over the shop's JSON: the orders a second over
+  # the last ten minutes, from the scrapes kept in the script's state, and
+  # how many hours each product's stock lasts at that pace. A region takes
+  # an order every 15 to 40 seconds, so the pace between two scrapes alone
+  # would jump between none and several times the real one.
   - name: stock_forecast
     request:
       type: http
@@ -353,19 +357,24 @@ collectors:
       script: |
         # The share of the orders each product makes up.
         mix = {"lamp": 0.5, "chair": 0.3, "desk": 0.2}
-        before = state.get("orders")
-        if before is not None and scrape_time > state["at"]:
-            pace = (data["orders"] - before) / (scrape_time - state["at"])
+        window = 600
+        # The scrapes of the last ten minutes, the oldest first, each
+        # [time, orders]; the oldest within the window is kept as its start.
+        seen = [s for s in state.get("seen", []) if s[0] < scrape_time]
+        while len(seen) > 1 and seen[1][0] <= scrape_time - window:
+            seen.pop(0)
+        if seen:
+            at, before = seen[0]
+            pace = (data["orders"] - before) / (scrape_time - at)
             metric(name="shop_orders_per_second", value=pace,
-                   help="Orders a second since the last scrape.")
+                   help="Orders a second over the last ten minutes of scrapes.")
             for item in data["stock"]:
                 hourly = pace * mix[item["product"]] * 3600
                 if hourly > 0:
                     metric(name="shop_stock_hours_left", value=round(item["count"] / hourly, 1),
                            labels={"product": item["product"]},
                            help="Hours each product's stock lasts at the pace of the orders.")
-        state["orders"] = data["orders"]
-        state["at"] = scrape_time
+        state["seen"] = seen + [[scrape_time, data["orders"]]]
     metrics: []
   - name: pg_jobs
     request:

@@ -8,8 +8,8 @@
 <h2>OTLP</h2>
 <div data-group="OTLP">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
 {{- end}}
-<h2 class="phone-only">Help</h2>
-<div class="phone-only" data-group="Help"><a href="{{.Docs}}">Documentation</a></div>
+<h2>Help</h2>
+<div data-group="Help"><a href="{{.Docs}}">Documentation</a>{{range .Help}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
 </nav></aside>
 <div class="content">
 <header class="top">
@@ -17,8 +17,7 @@
 <a class="brand" href="{{.Home}}">@@logo@@<span class="name">Prometheus Universal Exporter</span></a>
 <nav class="chips" aria-label="The exporter's pages">{{range .Links}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 <div class="top-controls">
-{{- if .Dangerous}}<span class="pill error danger-badge" title="--web.debug.dangerous: the debug page's playground runs Python and reads the server's files">Dangerous debug mode</span>{{end}}
-<a class="btn" href="{{.Docs}}">Documentation</a>@@themeToggle@@</div>
+{{- if .Dangerous}}<span class="pill error danger-badge" title="--web.debug.dangerous: the debug page's playground runs Python and reads the server's files">Dangerous debug mode</span>{{end}}@@themeToggle@@</div>
 </header>{{end}}
 {{define "chromeEnd"}}</div>
 </div>

@@ -677,7 +677,10 @@ func (s *Server) debugPageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if page.Full {
 		page.StaticTargets = debugStaticTargets(followed, page.Chosen)
+		page.StaticElsewhere = s.staticElsewhere(r.Context(), page.Chosen, page.StaticTargets)
 		switch {
+		case page.StaticElsewhere != nil && len(page.StaticTargets) == 0:
+			page.StaticNote = "No static target of " + page.Chosen + " is in this exporter's share."
 		case len(staticTargetsOf(followed.targets)) == 0:
 			page.StaticNote = "No static target is configured."
 		case page.Chosen != "" && len(page.StaticTargets) == 0:

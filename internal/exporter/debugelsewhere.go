@@ -1,0 +1,91 @@
+package exporter
+
+import (
+	"context"
+	"net/url"
+	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+)
+
+// In allocator mode an exporter holds only its own share of the static
+// targets, so its debug page can scrape only those. The others of the
+// collector chosen are scraped by other exporters, with their own copy of
+// the targets' settings and credentials: the page says which exporter has
+// each one, and links that exporter's debug page with the target chosen
+// (/debug?static_target=<name>), so a run is one click away. The allocator
+// is asked (allocapi.OwnersPath) when the page is drawn and whenever the
+// collector chosen changes, as the page's own share is read then too.
+
+// elsewhereTimeout bounds the question to the allocator. The page is drawn
+// without the other exporters' targets when it takes longer.
+const elsewhereTimeout = 2 * time.Second
+
+// elsewhereShown bounds the static targets of other exporters the page
+// names; the rest are counted.
+const elsewhereShown = 20
+
+// SetStaticTargetOwners makes owners the source of which member scrapes
+// each static target of a collector, and member this exporter's own id
+// (--allocator.member), in allocator mode.
+func (s *Server) SetStaticTargetOwners(member string, owners func(ctx context.Context, collector string) (allocapi.Owners, error)) {
+	s.member, s.staticOwners = member, owners
+}
+
+// debugElsewhere is the static targets of a collector that other exporters
+// scrape, as the debug page names them.
+type debugElsewhere struct {
+	Targets []debugElsewhereTarget `json:"targets"`
+	// More counts those left out past elsewhereShown.
+	More int `json:"more,omitempty"`
+}
+
+// debugElsewhereTarget is one static target another exporter scrapes:
+// Member is its id, "" when no member has the target now, and Href the
+// exporter's debug page with the target chosen, "" when the allocator knows
+// no address of it.
+type debugElsewhereTarget struct {
+	Name   string `json:"name"`
+	Member string `json:"member,omitempty"`
+	Href   string `json:"href,omitempty"`
+}
+
+// staticElsewhere is the static targets of collector that are not in held,
+// this exporter's own, as the allocator places them: nil outside allocator
+// mode, and when the allocator cannot be asked, which is logged at debug
+// level, the page then saying only what it holds.
+func (s *Server) staticElsewhere(ctx context.Context, collector string, held []debugStaticTarget) *debugElsewhere {
+	if s.staticOwners == nil || collector == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, elsewhereTimeout)
+	defer cancel()
+	owners, err := s.staticOwners(ctx, collector)
+	if err != nil {
+		s.logger.Debug("asking the target allocator which exporters scrape a collector's static targets failed", "collector", collector, "error", err)
+		return nil
+	}
+	own := make(map[string]bool, len(held))
+	for _, t := range held {
+		own[t.Name] = true
+	}
+	out := &debugElsewhere{Targets: []debugElsewhereTarget{}}
+	for _, t := range owners.Targets {
+		if own[t.Name] || (t.Member != "" && t.Member == s.member) {
+			continue
+		}
+		if len(out.Targets) == elsewhereShown {
+			out.More++
+			continue
+		}
+		e := debugElsewhereTarget{Name: t.Name, Member: t.Member}
+		if t.Member != "" && allocapi.ValidAddress(t.Address) {
+			e.Href = "http://" + t.Address + debugPagePath + "?" + url.Values{"static_target": {t.Name}}.Encode()
+		}
+		out.Targets = append(out.Targets, e)
+	}
+	if len(out.Targets) == 0 {
+		return nil
+	}
+	return out
+}

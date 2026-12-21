@@ -1171,3 +1171,44 @@ func (c *Client) fetch(ctx context.Context) (*allocapi.Bundle, error) {
 	}
 	return &b, nil
 }
+
+// maxOwnersBytes bounds an answer at allocapi.OwnersPath: a name and an
+// owner for each static target of one collector.
+const maxOwnersBytes = 8 << 20
+
+// Owners asks the allocator which member owns each static target of
+// collector (allocapi.OwnersPath). The debug page asks it for the targets
+// that this replica's share leaves out, so ctx should be short.
+func (c *Client) Owners(ctx context.Context, collector string) (allocapi.Owners, error) {
+	u := c.base.JoinPath(allocapi.OwnersPath)
+	u.RawQuery = url.Values{"collector": {collector}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return allocapi.Owners{}, err
+	}
+	if err := c.authorize(req); err != nil {
+		return allocapi.Owners{}, err
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return allocapi.Owners{}, fmt.Errorf("owners request: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxOwnersBytes+1))
+	switch {
+	case err != nil:
+		return allocapi.Owners{}, fmt.Errorf("owners request: %w", err)
+	case resp.StatusCode != http.StatusOK:
+		return allocapi.Owners{}, fmt.Errorf("owners request: the allocator answered %s: %s", resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(raw))))
+	case len(raw) > maxOwnersBytes:
+		return allocapi.Owners{}, fmt.Errorf("owners request: the answer is larger than %d bytes", maxOwnersBytes)
+	}
+	var owners allocapi.Owners
+	if err := json.Unmarshal(raw, &owners); err != nil {
+		return allocapi.Owners{}, fmt.Errorf("owners request: the answer is not a list of owners: %w", err)
+	}
+	return owners, nil
+}
+
+// Member is the replica's member id, --allocator.member.
+func (c *Client) Member() string { return c.o.Member }

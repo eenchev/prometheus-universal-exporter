@@ -14,7 +14,7 @@ import (
 // sourceInterval is the refresh_interval_seconds the status of a gives the
 // source named name, and where what it holds came from.
 func sourceInterval(a *Allocator, name string) (float64, string) {
-	for _, s := range a.Status().Sources {
+	for _, s := range a.sourcesStatus(a.clock.Now()) {
 		if s.Name == name {
 			return s.RefreshIntervalSeconds, s.From
 		}
@@ -73,7 +73,7 @@ func TestAFollowerShowsTheLeadersRefreshInterval(t *testing.T) {
 // sourceTimes is the last_refresh and last_success the status of a gives
 // the source named name.
 func sourceTimes(a *Allocator, name string) (string, string) {
-	for _, s := range a.Status().Sources {
+	for _, s := range a.sourcesStatus(a.clock.Now()) {
 		if s.Name == name {
 			return s.LastRefresh, s.LastSuccess
 		}

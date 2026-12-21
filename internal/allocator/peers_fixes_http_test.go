@@ -400,7 +400,9 @@ func TestASnapshotIsHeldToTheSourcesMaxTargetsAndChecks(t *testing.T) {
 		if got := jobTargets(c.a, "websites"); len(got) != 0 {
 			t.Errorf("%s: the follower serves %d targets of the snapshot", what, len(got))
 		}
-		hasLine(t, c, `pue_allocator_discovery_refreshes_total{kind="probe",owner="websites",source="cmdb",result="failure"} 1`+"\n")
+		if m := c.a.sourceMetrics(); len(m) != 1 || m[0].failures != 1 {
+			t.Errorf("%s: the follower counts the source's failures as %+v, want 1", what, m)
+		}
 		if !strings.Contains(c.logs.String(), "the leader's snapshot of it is refused") {
 			t.Errorf("%s: the refusal is not logged:\n%s", what, c.logs.String())
 		}

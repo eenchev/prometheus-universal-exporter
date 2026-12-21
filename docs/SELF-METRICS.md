@@ -51,7 +51,7 @@ web:
 | `capacity` | on | `probes_in_flight`, `probes_rejected_total`, `probes_rejected_exporter_limit_total`, `probes_coalesced_total`, `trips_in_flight`, `trips_max_concurrent`, the [queues](#queues) and the [autoscaling](#autoscaling) counters. |
 | `features` | on | The [response cache](RUNNING.md#response-caching), retries and the retry budget, `failure_backoff`, rate limits, logins, pagination, [chains](#chained-requests) and Python `transform.state`. A collector has the families of a feature only while it uses it: one without a cache has no `cache_` series. Retries are a collector's whose type retries. |
 | `types` | each on | A request type's own families, such as `sql_connections`, `gcpmonitoring_calls_total` and the [request types' own counters](#request-types-own-counters), by the type's name: `types: {sql: false}`. A name that is no request type is refused, and so is a type switched on that the build leaves out, such as `kafka: true` in the default build, whose families it could never publish: the error says how to build with it. |
-| `integrations` | each on | `otlp`: the [OTLP export status](#otlp-export-status). `allocator`: the [target allocator](#target-allocator). `discovery`: the [discovered static targets](#discovered-static-targets). `secret_stores`: the [secret stores](#secret-stores). `debug`: the [debug runs](#debug-runs). Each is there only while its integration is in use. |
+| `integrations` | each on | `otlp`: the [OTLP export status](#otlp-export-status). `allocator`: the [target allocator](#target-allocator). `discovery`: the [discovered static targets](#discovered-static-targets). `secret_stores`: the [secret stores](#secret-stores). `debug`: the [debug runs](#debug-runs). Each is there only while its integration is in use. In allocator mode `discovery` is off whatever the configuration says: the allocator asks the sources and publishes what they found, so no source is counted twice. |
 | `runtime` | on | The [resource metrics](#resource-metrics), `go_` and `process_`. |
 | `details` | off | The last scrape's `scrape_duration_seconds`, `scrape_http_status_code`, `scrape_grpc_status_code` and `scrape_response_bytes`; `decode_success_total`, `metrics_emitted_total`, `script_duration_seconds` and `sql_rows`. A gauge of the last scrape misses what happened between two reads of the self-metrics; `probe_duration_seconds` has every probe. |
 | `python` | off | The [Python workers](#python-workers) of each collector and of the pool. |
@@ -598,9 +598,11 @@ In allocator mode `http_exporter_static_targets` is the replica's share of
 the static targets, those it keeps draining included, and the allocator's
 `pue_allocator_targets{kind="static"}` and
 `pue_allocator_targets_per_member{kind="static"}` are the count across
-replicas and its average per member ([Metrics](ALLOCATOR.md#metrics)). Every
-allocator instance reports them, one series each, so a query takes their `max`:
-a `sum`, or the series as they are, would count the targets once per instance.
+replicas and its average per member ([Metrics](ALLOCATOR.md#metrics)). Only
+the allocator's leader reports them, and a follower does not
+([Leader-only metrics](ALLOCATOR.md#leader-only-metrics)), so there is one
+series of each. A query takes their `max` all the same: it reads on as one
+series across a change of leader, when the series move to another pod.
 
 ### Pods metrics from prometheus-adapter
 

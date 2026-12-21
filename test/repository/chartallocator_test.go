@@ -530,8 +530,6 @@ func TestChartRefusesWhatTheAllocatorCannotRunWith(t *testing.T) {
 			"", `allocator.discoveryRefreshInterval "1441m" must be a Go duration from 1s to 24h`},
 		"a refresh interval no duration holds": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.discoveryRefreshInterval=99999999h"},
 			"", `allocator.discoveryRefreshInterval "99999999h" must be a Go duration from 1s to 24h`},
-		"leader-only without peers": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.leaderOnly=true"},
-			"", "allocator.leaderOnly is true, but no probe job nor discovered_targets entry has a discovery source"},
 		"a peer timing without peers": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.peerCheckInterval=5s"},
 			"", "allocator.peerCheckInterval is set, but no probe job nor discovered_targets entry has a discovery source"},
 		"a failure threshold without peers": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.peerFailureThreshold=3"},

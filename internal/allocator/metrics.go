@@ -11,12 +11,16 @@ import (
 // WriteMetrics writes the allocator's own metrics in the Prometheus text
 // format, every name prefixed pue_allocator_.
 //
-// A follower under --peers.leader-only writes the peers' families alone
-// (writePeerMetrics): is_leader 0, the leader, the peers and their liveness,
-// the snapshot's age and the failures. So it stays observable, and a cluster
-// without a leader shows. The allocation, the members and the discovery
-// sources are in the leader's metrics only, so a Prometheus scraping every
-// instance keeps one series of each.
+// An instance with --peers that does not lead, before its first round
+// included, writes what is its own alone, whatever the groups switch on:
+// the reloads of its input files and the peers' families
+// (writePeerMetrics), is_leader 0, the leader, the peers and their
+// liveness, the snapshot's age and the failures, then its runtime and otlp
+// groups (finishMetrics). So it stays observable, and a cluster without a
+// leader shows. The allocation, the members and the discovery sources are
+// in the leader's metrics only, so a Prometheus scraping every instance
+// keeps one series of each and a sum counts each once. Which families an
+// instance writes follows its role at each scrape.
 func (a *Allocator) WriteMetrics(w io.Writer) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -25,7 +29,8 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s %s\n", name, help, name, kind)
 	}
 	groups := a.selfMetrics.Groups
-	if st := a.peersStatusLocked(a.clock.Now()); st != nil && st.LeaderOnly && st.Role != "leader" {
+	if st := a.peersStatusLocked(a.clock.Now()); st != nil && st.Role != "leader" {
+		a.writeReloadsLocked(&b, family)
 		if groups.On(SelfMetricsPeers) {
 			writePeerFamilies(&b, family, st)
 		}
@@ -47,8 +52,7 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 		fmt.Fprintf(&b, "pue_allocator_generation_info{generation=\"%s\",member=\"%s\"} 1\n", a.bundles[name].Generation, escape(name))
 	}
 
-	family("pue_allocator_reloads_total", "counter", "Reloads of the input files that changed them, by result: success when the changed files were put in force, failure when they were refused and the last good ones stayed; one refusal is counted once while it stays the same.")
-	fmt.Fprintf(&b, "pue_allocator_reloads_total{result=\"failure\"} %d\npue_allocator_reloads_total{result=\"success\"} %d\n", a.reloadsFailed, a.reloadsOK)
+	a.writeReloadsLocked(&b, family)
 
 	family("pue_allocator_member_changes_total", "counter", "Changes of the member list allocation uses, after the one it was first formed with.")
 	fmt.Fprintf(&b, "pue_allocator_member_changes_total %d\n", a.memberChanges)
@@ -88,9 +92,16 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 	return a.finishMetrics(w, &b, family)
 }
 
+// writeReloadsLocked writes the reloads of this instance's own input files,
+// which every instance publishes, a follower too. Called under a.mu.
+func (a *Allocator) writeReloadsLocked(b *strings.Builder, family func(name, kind, help string)) {
+	family("pue_allocator_reloads_total", "counter", "Reloads of the input files that changed them, by result: success when the changed files were put in force, failure when they were refused and the last good ones stayed; one refusal is counted once while it stays the same.")
+	fmt.Fprintf(b, "pue_allocator_reloads_total{result=\"failure\"} %d\npue_allocator_reloads_total{result=\"success\"} %d\n", a.reloadsFailed, a.reloadsOK)
+}
+
 // finishMetrics writes the otlp group's families and the runtime group's
 // go_ and process_ series after b, which every instance publishes, a
-// follower under --peers.leader-only too: they are its own process's.
+// follower too: they are its own process's.
 func (a *Allocator) finishMetrics(w io.Writer, b *strings.Builder, family func(name, kind, help string)) error {
 	a.writeOTLPFamilies(b, family)
 	out := []byte(b.String())

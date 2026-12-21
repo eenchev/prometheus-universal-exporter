@@ -252,6 +252,37 @@ headers, and the account's name, never its password. Its span is named
   [Encodings](#encodings)).
 - Nothing is written to the device.
 
+## Interoperability
+
+The unit tests run the type against a stand-in device, which answers with
+what this package's own encoder writes. An opt-in test,
+`TestInteropGNMI` in `internal/fetch/gnmi`, runs it against `gnmi_target`,
+the gNMI reference target of [google/gnxi](https://github.com/google/gnxi),
+which has its own protobuf code and models its device with ygot from
+OpenConfig's YANG:
+
+```sh
+make test-gnmi-interop
+```
+
+The target is built from source at the version the Makefile pins
+(`GNXI_VERSION`) and runs on 127.0.0.1 with a CA, certificates and an
+account the test makes; nothing outside the machine is asked. It covers:
+
+- `json_ietf` and `json`, a nested path with the keys of two lists, a
+  container holding lists, a prefix, and a leaf answered as a scalar;
+- TLS verified against a custom CA, with a client certificate, which the
+  target requires, and the username and password metadata;
+- the failures: an encoding the target does not serve (`proto`), a data
+  type other than `all`, a path it does not have, a wrong password, no
+  client certificate and a CA that does not vouch for it.
+
+`gnmi_target` matches paths exactly, so a wildcard key such as
+`[name=*]` is checked for the `NOT_FOUND` it answers, not for data; a
+device such as SR Linux or cEOS expands it. CI runs the test in the
+workflow `gnmi-interop.yml`, on demand and every Monday, and not on every
+push.
+
 ## Troubleshooting
 
 - **`UNIMPLEMENTED`**: the device serves no gNMI on that port, or not the

@@ -128,8 +128,10 @@ func TestTheStatusPageShowsTheSelfMetricGroups(t *testing.T) {
 }
 
 // A follower takes the leader's discovered targets from its snapshot and
-// asks no discovery source itself, so its card leaves the discovery group
-// out; the leader's keeps it.
+// asks no discovery source itself, and publishes neither the allocation nor
+// the discovery group, so its card leaves them out and says why; the
+// leader's keeps them. When the follower comes to lead, its card has them
+// again.
 func TestAFollowersSelfMetricsCardLeavesDiscoveryOut(t *testing.T) {
 	pa, pb := writeInputs(t, testConfig, "", ""), writeInputs(t, testConfig, "", "")
 	ca, cb := newPeerInstance(t, pa, nil), newPeerInstance(t, pb, nil)
@@ -147,11 +149,25 @@ func TestAFollowersSelfMetricsCardLeavesDiscoveryOut(t *testing.T) {
 	if got := names(leader); !slices.Contains(got, SelfMetricsDiscovery) {
 		t.Errorf("the leader's card has the groups %v, without discovery", got)
 	}
-	if got := names(follower); slices.Contains(got, SelfMetricsDiscovery) {
-		t.Errorf("the follower's card has the groups %v, discovery among them", got)
+	if got := names(follower); !slices.Equal(got, []string{SelfMetricsCore, SelfMetricsPeers, SelfMetricsRuntime, SelfMetricsOTLP}) {
+		t.Errorf("the follower's card has the groups %v, want core, peers, runtime and otlp", got)
 	}
-	if page := ask(follower.a.Handler(""), "/", "").Body.String(); strings.Contains(page, "<li><code>discovery</code>") {
-		t.Error("the follower's status page shows the discovery group")
+	page := ask(follower.a.Handler(""), "/", "").Body.String()
+	for _, group := range []string{"discovery", "allocation"} {
+		if strings.Contains(page, "<li><code>"+group+"</code>") {
+			t.Errorf("the follower's status page shows the %s group", group)
+		}
+	}
+	requireIn(t, page, `<p data-help id="self-metrics-follower">As a follower, this instance publishes its own series alone`, `<span class="muted">allocation and discovery: the leader's</span>`)
+	if strings.Contains(ask(leader.a.Handler(""), "/", "").Body.String(), `id="self-metrics-follower"`) {
+		t.Error("the leader's card says it follows")
+	}
+	leader.failPeer.Store(true)
+	for range DefaultPeerFailureThreshold {
+		follower.round()
+	}
+	if got := names(follower); !slices.Contains(got, SelfMetricsAllocation) || !slices.Contains(got, SelfMetricsDiscovery) {
+		t.Errorf("the follower that came to lead has the groups %v", got)
 	}
 }
 
@@ -166,5 +182,5 @@ func TestAFollowersPeersCardCountsItsFailures(t *testing.T) {
 	leader.round()
 	follower.round()
 	page := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, page, "0 failed in all; 0 checks of the peers failed</td>", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
+	requireIn(t, page, "<p class=\"summary\">2 live · 0 leader changes · 0 failed checks · checked every 2s</p>", "<tr><th>Failed fetches</th><td>0</td></tr>", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
 }

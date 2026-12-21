@@ -21,7 +21,8 @@ import (
 // before any file is read.
 func TestAMalformedCommandLineExits2(t *testing.T) {
 	for args, want := range map[string]string{
-		"--nope":                                        "flag provided but not defined",
+		"--nope": "flag provided but not defined",
+		"--peers=127.0.0.1:9116 --peers.leader-only": "flag provided but not defined: -peers.leader-only",
 		"stray":                                         `unexpected argument "stray"`,
 		"--settle=-1s":                                  "--settle must be from 0 to 1h, got -1s",
 		"--settle=2h":                                   "--settle must be from 0 to 1h, got 2h0m0s",
@@ -46,7 +47,6 @@ func TestAMalformedCommandLineExits2(t *testing.T) {
 		"--peers=pue-allocator":                         `--peers entry "pue-allocator" is not a host:port`,
 		"--peers=a:9116,,b:9116":                        `--peers entry "" is not a host:port`,
 		"--peers.self=10.0.3.7":                         "--peers.self is given without --peers",
-		"--peers.leader-only":                           "--peers.leader-only is given without --peers",
 		"--peers=a:9116 --peers.self=pue-allocator-0":   `--peers.self "pue-allocator-0" is not an IP address`,
 		"--peers.check-interval=1s":                     "--peers.check-interval is given without --peers",
 		"--peers.check-timeout=1s":                      "--peers.check-timeout is given without --peers",
@@ -97,7 +97,7 @@ func TestVersionAndHelp(t *testing.T) {
 	if code := run([]string{"-h"}, &stdout, &stderr); code != 0 {
 		t.Errorf("-h exited %d", code)
 	}
-	for _, flag := range []string{"-web.listen-address", "-config.file", "-static-targets-file", "-probe-targets-file", "-web.token-file", "-log.level", "-config.watch-interval", "-settle", "-heartbeat.interval", "-allocation.balance-factor", "-members.max", "-discovery.max-targets", "-discovery.refresh-interval", "-peers", "-peers.self", "-peers.leader-only", "-peers.check-interval", "-peers.check-timeout", "-peers.failure-threshold", "-peers.snapshot-timeout", "-version", "-static-targets-file-schema", "-probe-targets-file-schema"} {
+	for _, flag := range []string{"-web.listen-address", "-config.file", "-static-targets-file", "-probe-targets-file", "-web.token-file", "-log.level", "-config.watch-interval", "-settle", "-heartbeat.interval", "-allocation.balance-factor", "-members.max", "-discovery.max-targets", "-discovery.refresh-interval", "-peers", "-peers.self", "-peers.check-interval", "-peers.check-timeout", "-peers.failure-threshold", "-peers.snapshot-timeout", "-version", "-static-targets-file-schema", "-probe-targets-file-schema"} {
 		if !strings.Contains(stdout.String(), "  "+flag+" ") && !strings.Contains(stdout.String(), "  "+flag+"\n") {
 			t.Errorf("-h does not list %s:\n%s", flag, stdout.String())
 		}

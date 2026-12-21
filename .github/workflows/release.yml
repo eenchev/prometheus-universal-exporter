@@ -180,6 +180,32 @@ jobs:
             VERSION=${{ steps.version.outputs.version }}
             REVISION=${{ github.sha }}
 
+      # The scan reads an image from the local Docker daemon, which the
+      # multi-platform build above cannot load into, so the linux/amd64 image
+      # is loaded from the builder's cache, building nothing again. The arm64
+      # image installs the same package versions from the same sources.
+      - name: Load the image to scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          platforms: linux/amd64
+          tags: prometheus-universal-exporter:release-scan
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            REVISION=${{ github.sha }}
+
+      # Nothing is published with a critical vulnerability that has a fix:
+      # the image here is built afresh, apt-get upgrade included, so a fix
+      # Debian or a library has shipped is either in it or one Dockerfile
+      # bump away. Unfixed critical and high ones are reported on the run's
+      # summary for review (.github/actions/image-scan, docs/RELEASING.md).
+      - uses: ./.github/actions/image-scan
+        with:
+          image: prometheus-universal-exporter:release-scan
+          enforce: 'true'
+
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 

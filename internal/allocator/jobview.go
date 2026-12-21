@@ -40,7 +40,7 @@ type JobView struct {
 	// GeneratedAt is when the view was taken, RFC 3339 in UTC.
 	GeneratedAt string `json:"generated_at"`
 	Job         string `json:"job"`
-	// Partial says the instance follows under --peers.leader-only and leaves
+	// Partial says the instance does not lead (a follower) and leaves
 	// the members to the leader, at Leader; Spread, Labels, Params, Sources
 	// and Targets are nil.
 	Partial bool   `json:"partial"`
@@ -108,7 +108,7 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 	now := a.clock.Now()
 	view = JobView{GeneratedAt: now.UTC().Format(time.RFC3339), Job: job, Filter: filter, Limit: MemberViewLimit}
 	a.mu.Lock()
-	if p := a.peersStatusLocked(now); p != nil && p.LeaderOnly && p.Role != "leader" {
+	if p := a.peersStatusLocked(now); p != nil && p.Role != "leader" {
 		a.mu.Unlock()
 		view.Partial, view.Leader = true, p.Leader
 		return view, true

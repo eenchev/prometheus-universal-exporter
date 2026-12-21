@@ -62,7 +62,7 @@
 <span class="muted" id="filter-hint">Typing filters the rows shown; Search all asks the allocator, which looks through every target of the {{.Param}}{{if gt .Limit 0}}, beyond the {{.Limit}} a list shows{{end}}. {{if eq .Param "member"}}Both match a target's name, target, collector, labels, probe job and the member it moved to.{{else if eq .Param "entry"}}Both match a target's name, target, collector, labels and the member that owns it.{{else}}Both match a target, the member it is routed to and the labels shown.{{end}}</span>
 </form>
 {{- end}}
-<div id="status-content" class="stack">
+<div id="status-content" class="stack"{{with .Role}} data-role="{{.}}" data-role-every="{{$.RoleEvery}}"{{end}}>
 {{- template "content" .Content}}
 </div>
 <script>
@@ -199,18 +199,24 @@
   // point under the pointer, or the window's middle, where it is. The SVG
   // is drawn at its size times the zoom; its viewBox keeps the drawing
   // sharp. The diagram first drawn puts the leader's box in the window's
-  // middle; Fit zooms it to the window's width and highest height, from
-  // 50% to at most 100%, puts the boxes back and centres the leader, as
+  // middle; Fit zooms it to the window's width and height, at most to
+  // 100% and from 50% (below on a phone), puts the boxes back and centres the leader, as
   // far as the window scrolls (onLeader). A refresh
   // swaps the diagram, so the zoom and where the window was scrolled to are
   // drawn again on the new one (keepDiagram).
+  // On a phone the diagram is first drawn fitted (fitDiagram), whole in
+  // the window, below 50% when it must be; zooming out by hand stops at
+  // the fitted zoom or 50%, whichever is lower. The window keeps the height
+  // it was first drawn at (holdWindow), so a zoom changes the drawing in
+  // it, never the window: the page does not move under the finger.
   const zoomSteps = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
-  let zoom = 1;
+  const phone = matchMedia("(max-width: 640px)");
+  let zoom = 1, fewest = zoomSteps[0], windowHeight = 0;
   function zoomDiagram(to, x, y) {
     const svg = content.querySelector("figure.topology svg");
     if (!svg) return;
     const box = svg.parentElement, bar = content.querySelector(".topology-zoom");
-    to = Math.min(zoomSteps[zoomSteps.length - 1], Math.max(zoomSteps[0], to));
+    to = Math.min(zoomSteps[zoomSteps.length - 1], Math.max(fewest, to));
     if (x === undefined) [x, y] = [box.clientWidth / 2, box.clientHeight / 2];
     const at = [(box.scrollLeft + x) / zoom, (box.scrollTop + y) / zoom];
     zoom = to;
@@ -220,8 +226,24 @@
     box.scrollTop = at[1] * zoom - y;
     bar.hidden = false;
     bar.querySelector("output").textContent = Math.round(zoom * 100) + "%";
-    bar.querySelector('[data-zoom="out"]').disabled = zoom <= zoomSteps[0];
+    bar.querySelector('[data-zoom="out"]').disabled = zoom <= fewest + 0.001;
     bar.querySelector('[data-zoom="in"]').disabled = zoom >= zoomSteps[zoomSteps.length - 1];
+  }
+  // fitDiagram zooms the diagram to the window's width and to its height:
+  // the height it holds, or before it holds one the highest it may be.
+  // Fitting on a phone may go below 50%, and zooming out then stops there.
+  function fitDiagram(box) {
+    const svg = box.querySelector("svg");
+    const border = box.offsetHeight - box.clientHeight;
+    const high = (windowHeight || parseFloat(getComputedStyle(box).maxHeight) || box.offsetHeight) - border;
+    const fit = Math.min(1, box.clientWidth / Number(svg.getAttribute("data-width")), high / Number(svg.getAttribute("data-height")));
+    if (phone.matches) fewest = Math.min(zoomSteps[0], fit);
+    zoomDiagram(fit);
+  }
+  // holdWindow keeps the window at height, or at the height it has now.
+  function holdWindow(box) {
+    windowHeight = windowHeight || box.offsetHeight;
+    box.style.height = windowHeight + "px";
   }
   function onLeader(box) {
     const svg = box.querySelector("svg");
@@ -233,15 +255,12 @@
     if (!button) return;
     const step = button.dataset.zoom;
     if (step === "fit") {
-      const box = content.querySelector(".topology-window"), svg = box.querySelector("svg");
-      const high = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight;
-      const border = box.offsetWidth - box.clientWidth;
-      zoomDiagram(Math.min(1, box.clientWidth / Number(svg.getAttribute("data-width")), (high - border) / Number(svg.getAttribute("data-height"))));
+      fitDiagram(content.querySelector(".topology-window"));
       moved.clear();
       placeMoved(content.querySelector("figure.topology svg"));
       onLeader(content.querySelector(".topology-window"));
     } else if (step === "in") zoomDiagram(zoomSteps.find((z) => z > zoom + 0.001) || zoom);
-    else zoomDiagram(zoomSteps.findLast((z) => z < zoom - 0.001) || zoom);
+    else zoomDiagram(zoomSteps.findLast((z) => z < zoom - 0.001) || fewest);
   });
   // A wheel's delta is in pixels, lines or pages (deltaMode 0, 1 or 2);
   // Firefox gives a mouse's in lines.
@@ -277,6 +296,7 @@
     if (!after) return;
     const kept = zoom;
     zoom = 1;
+    if (windowHeight) holdWindow(after);
     zoomDiagram(kept, 0, 0);
     placeMoved(after.querySelector("svg"));
     if (!at) return onLeader(after);
@@ -367,7 +387,9 @@
   }, true);
   const first = content.querySelector(".topology-window");
   if (first) {
-    zoomDiagram(1);
+    if (phone.matches) fitDiagram(first);
+    else zoomDiagram(1);
+    holdWindow(first);
     onLeader(first);
   }
   // A refresh asked while another waits for the URL as it is now is that
@@ -393,8 +415,11 @@
       // A rule's explanation form keeps what was typed, and focus.
       const form = content.querySelector("form.explain");
       const kept = form && {endpoint: form.elements.endpoint.value, focused: form.contains(document.activeElement)};
+      // A section opened by hand stays open over the swap.
+      const opened = [...content.querySelectorAll("details[id][open]")].map((d) => d.id);
       arrangeJobs(() => keepDiagram(() => {
         content.innerHTML = text;
+        for (const id of opened) { const d = document.getElementById(id); if (d) d.open = true; }
         const now = content.querySelector("form.explain");
         if (kept && now) {
           now.elements.endpoint.value = kept.endpoint;
@@ -435,8 +460,44 @@
     schedule();
   });
   $("refresh").addEventListener("submit", (event) => event.preventDefault());
-  document.addEventListener("visibilitychange", schedule);
+  // What a page shows depends on the instance's role: a follower leaves
+  // the members, the targets and the discovery sources to the leader. So,
+  // auto-refresh or not, a page of an instance with peers asks for the role
+  // every round of the peers' checks, while the tab is shown, and when it
+  // changed loads the page again, its frame and filter included, at once.
+  const role = content.dataset.role;
+  let roleTimer = 0, roleAsking = false;
+  async function checkRole() {
+    if (roleAsking) return;
+    roleAsking = true;
+    try {
+      const url = new URL(location.href);
+      url.search = "?format=role";
+      url.hash = "";
+      const response = await fetch(url, {credentials: "same-origin", cache: "no-store"});
+      if (!response.ok) return;
+      const now = (await response.json()).role;
+      if (now && now !== role) location.reload();
+    } catch (error) {
+      // The refresh says when the allocator cannot be reached.
+    } finally {
+      roleAsking = false;
+    }
+  }
+  function watchRole() {
+    clearInterval(roleTimer);
+    roleTimer = 0;
+    if (!role || document.visibilityState === "hidden") return;
+    const s = Math.min(10, Math.max(1, Number(content.dataset.roleEvery) || 2));
+    roleTimer = setInterval(checkRole, s * 1000);
+  }
+  document.addEventListener("visibilitychange", () => {
+    schedule();
+    watchRole();
+    if (role && document.visibilityState === "visible") checkRole();
+  });
   schedule();
+  watchRole();
 })();
 </script>
 </main>

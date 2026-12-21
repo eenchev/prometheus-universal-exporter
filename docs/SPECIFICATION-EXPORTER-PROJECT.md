@@ -622,6 +622,14 @@ The runtime image MUST keep its known vulnerabilities to those without a fix:
 Findings in Debian packages that have no fixed version yet cannot be fixed by
 the image; they are resolved by rebuilding once Debian publishes a fix.
 
+The whole runtime image MUST be scanned for known vulnerabilities, its OS and
+Python packages included, by CI's image job, by the release before anything
+is pushed, and weekly against the published `latest`. A critical
+vulnerability with a fix available MUST fail the release and the weekly scan,
+and MUST NOT fail CI, whose image is built from cached layers. Critical
+vulnerabilities without a fix and high ones MUST be written to the run's
+summary and raise a warning, and MUST NOT fail anything.
+
 The image's build MUST keep what it can of its layers from one build to the
 next:
 

@@ -3,6 +3,8 @@ th.num, td.num { white-space: nowrap; }
 td.id { overflow-wrap: anywhere; min-width: 9em; }
 /* An address is not broken inside its port. */
 td.id .addr { white-space: nowrap; }
+.tile .value.addr { font-size: 1.15rem; line-height: 1.4; overflow-wrap: anywhere; }
+#from-leader table.facts .addr { overflow-wrap: anywhere; }
 /* A source's kind, under its name, its owner's, and where its targets
    came from are short phrases that read badly broken over lines. The
    names of a source and its owner, a probe job's, are as long as they were

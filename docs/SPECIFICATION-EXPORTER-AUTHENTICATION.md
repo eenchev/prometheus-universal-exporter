@@ -122,7 +122,8 @@ A browser sends `Sec-Fetch-Site` only to potentially trustworthy URLs
 (`https`, `localhost`), so a request without one MUST be refused in the same
 way when it carries an `Origin` that is neither the request's `Host` nor a
 host its `X-Forwarded-Host` names, the names compared without letter case and
-the ports when both give one, `null` included; a request with neither header
+the ports always, a side without a port taken as having the `Origin`
+scheme's default (80 for `http`, 443 for `https`), `null` included; a request with neither header
 MUST NOT be refused for it. While Basic Authentication is off, every endpoint
 but `/health` and `/ready` MUST also answer `403`, with a body saying why and
 before a target is contacted or a reload made, to a request whose `Host` is

@@ -16,8 +16,10 @@ import (
 // write grant, or a grant moved to the top of a workflow, where every job
 // would get it, fails until it is added here on purpose.
 var workflowWriteGrants = map[string]map[string][]string{
-	"ci.yml":          {},
-	"govulncheck.yml": {},
+	"ci.yml":           {},
+	"govulncheck.yml":  {},
+	"gnmi-interop.yml": {},
+	"image-scan.yml":   {},
 	// The deploy uses the Cloudflare token of the repository's secrets, not
 	// the workflow's.
 	"demo.yml": {},

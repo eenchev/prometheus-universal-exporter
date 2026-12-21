@@ -3,6 +3,7 @@
 package allocator
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -124,4 +125,46 @@ func TestTheStatusPageShowsTheSelfMetricGroups(t *testing.T) {
 	if st == nil || st.GroupsOn != 4 || st.File != "self.yaml" || st.OTLP == nil || st.OTLP.IntervalSeconds != 10 {
 		t.Errorf("/v1/status's self_metrics is %+v", st)
 	}
+}
+
+// A follower takes the leader's discovered targets from its snapshot and
+// asks no discovery source itself, so its card leaves the discovery group
+// out; the leader's keeps it.
+func TestAFollowersSelfMetricsCardLeavesDiscoveryOut(t *testing.T) {
+	pa, pb := writeInputs(t, testConfig, "", ""), writeInputs(t, testConfig, "", "")
+	ca, cb := newPeerInstance(t, pa, nil), newPeerInstance(t, pb, nil)
+	leader, follower := sortedPair(ca, cb)
+	usePeers(leader, follower)
+	leader.round()
+	follower.round()
+	names := func(c *peerInstance) []string {
+		var out []string
+		for _, g := range c.a.Status().SelfMetrics.Groups {
+			out = append(out, g.Name)
+		}
+		return out
+	}
+	if got := names(leader); !slices.Contains(got, SelfMetricsDiscovery) {
+		t.Errorf("the leader's card has the groups %v, without discovery", got)
+	}
+	if got := names(follower); slices.Contains(got, SelfMetricsDiscovery) {
+		t.Errorf("the follower's card has the groups %v, discovery among them", got)
+	}
+	if page := ask(follower.a.Handler(""), "/", "").Body.String(); strings.Contains(page, "<li><code>discovery</code>") {
+		t.Error("the follower's status page shows the discovery group")
+	}
+}
+
+// A follower's Peers card counts its failed snapshot fetches and peer
+// checks in a sentence, and does not break an instance's address inside its
+// port.
+func TestAFollowersPeersCardCountsItsFailures(t *testing.T) {
+	pa, pb := writeInputs(t, testConfig, "", ""), writeInputs(t, testConfig, "", "")
+	ca, cb := newPeerInstance(t, pa, nil), newPeerInstance(t, pb, nil)
+	leader, follower := sortedPair(ca, cb)
+	usePeers(leader, follower)
+	leader.round()
+	follower.round()
+	page := ask(follower.a.Handler(""), "/", "").Body.String()
+	requireIn(t, page, "0 failed in all; 0 checks of the peers failed</td>", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
 }

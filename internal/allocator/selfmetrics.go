@@ -132,7 +132,8 @@ type OTLPExportStatus struct {
 // SelfMetricsStatus is the status page's Self-metrics card and its part of
 // /v1/status: what the allocator publishes of itself, read only.
 type SelfMetricsStatus struct {
-	// Groups are every group, in SelfMetricGroupNames' order.
+	// Groups are every group, in SelfMetricGroupNames' order, but discovery
+	// on an instance that does not lead.
 	Groups []SelfMetricGroupStatus `json:"groups"`
 	// GroupsOn counts those published.
 	GroupsOn int `json:"groups_on"`
@@ -171,10 +172,15 @@ type SelfMetricsOTLPStatus struct {
 // Every is the interval as the page writes it.
 func (o *SelfMetricsOTLPStatus) Every() string { return o.every }
 
-// selfMetricsStatus is the card's, at now.
-func (a *Allocator) selfMetricsStatus(now time.Time) *SelfMetricsStatus {
+// selfMetricsStatus is the card's, at now. An instance that does not lead
+// does not ask the discovery sources itself, so its card leaves the
+// discovery group out: what that group says on it is the leader's snapshot.
+func (a *Allocator) selfMetricsStatus(now time.Time, peers *PeersStatus) *SelfMetricsStatus {
 	st := &SelfMetricsStatus{File: a.selfMetricsFile}
 	for _, name := range SelfMetricGroupNames {
+		if name == SelfMetricsDiscovery && peers != nil && peers.Role != "leader" {
+			continue
+		}
 		g := SelfMetricGroupStatus{Name: name, On: true, How: "always", InUse: true}
 		if name != SelfMetricsCore {
 			var set bool

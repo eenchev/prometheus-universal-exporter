@@ -18,6 +18,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### Fixed
+
+- The *Self-metrics* card of a Target Allocator instance that does not
+  lead, and of an exporter in allocator mode, no longer lists the
+  `discovery` group: neither asks the discovery sources itself.
+- A Target Allocator follower's *Peers* card read "0 failed in all, and 0
+  checks"; it now says how many checks of the peers failed. An instance's
+  address there is no longer broken inside its port on a phone.
+
 ## chart 2.8.0
 
 ### What changed for you

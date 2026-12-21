@@ -1839,7 +1839,8 @@ with its age in seconds beside it. The fields are:
   found, a sentence each, as the log says it once, with what reads as a
   credential masked. The page lists the first 20 under the discovery
   sources, and names a failing source in a notice at its top;
-- `self_metrics`: `groups`, each with its `name`, `on`, `how` (`always`,
+- `self_metrics`: `groups` (all but `discovery` on an instance that does
+  not lead), each with its `name`, `on`, `how` (`always`,
   `set` or `default`) and `in_use`, `groups_on`, `file` (the file of
   `--self-metrics.config-file`) and, while the metrics are sent over OTLP,
   `otlp`: `interval_seconds`, `service_name`, `successes`, `failures`,
@@ -2078,7 +2079,9 @@ otlp:
 The status page's *Self-metrics* card shows the groups, read only: each on
 or off, *set* where the file sets it, *always* for `core` and *not in use*
 for `peers` without `--peers` and `otlp` while nothing is sent over OTLP,
-and how the OTLP export goes. `/v1/status` gives the same as
+and how the OTLP export goes. An instance that does not lead leaves the
+`discovery` group out: it asks no discovery source itself, and its
+discovery series repeat the leader's snapshot. `/v1/status` gives the same as
 `self_metrics`. `pue-allocator --self-metrics-file-schema` prints the
 file's JSON Schema, `configs/allocator-self-metrics.schema.json`.
 

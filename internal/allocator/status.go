@@ -522,7 +522,7 @@ func (a *Allocator) Status() Status {
 	s.Instance = InstanceStatus{Address: a.address, ID: a.id, Version: a.version, Revision: a.revision,
 		StartedAt: a.started.UTC().Format(time.RFC3339), UptimeSeconds: ageSeconds(now.Sub(a.started).Seconds()), Ready: ready,
 		WatchIntervalSeconds: a.watchInterval.Seconds()}
-	s.SelfMetrics = a.selfMetricsStatus(now)
+	s.SelfMetrics = a.selfMetricsStatus(now, s.Peers)
 	if s.Peers != nil {
 		for _, c := range s.Peers.Instances {
 			if c.Self {

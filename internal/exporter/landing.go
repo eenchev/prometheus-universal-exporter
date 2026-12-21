@@ -233,7 +233,7 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 	page.InForce = []landingInForce{inForceRow("Collectors", "collectors", collectors), inForceRow("Static targets", page.StatusHref, targets)}
 	page.FromAllocator = s.configSourceOf()
 	page.Discovery = s.discoverySummary(file)
-	page.SelfMetrics = s.selfMetricsSummary(cfg)
+	page.SelfMetrics = s.selfMetricsSummary(cfg, page.FromAllocator != nil)
 	for _, target := range staticTargetsOf(file) {
 		page.StaticTargets++
 		if target.ExportViaOTLP {

@@ -75,6 +75,24 @@ func TestTheLandingPageShowsTheSelfMetricGroups(t *testing.T) {
 	}
 }
 
+// In allocator mode the Target Allocator asks the discovery sources and
+// sends the targets they make, so the self-metrics card leaves the
+// discovery integration out.
+func TestTheSelfMetricsCardLeavesDiscoveryOutInAllocatorMode(t *testing.T) {
+	server := landingServer(t, weatherConfig())
+	discovery := `<li><code>discovery</code>`
+	requireContains(t, getPage(t, server, "/"), discovery, "12 of 15 groups published at")
+	server.SetAllocatorStatus(func() AllocatorStatus {
+		return AllocatorStatus{SyncErrors: map[string]uint64{}, URL: "http://pue-allocator:9116/", Member: "pod-0"}
+	})
+	page := getPage(t, server, "/")
+	card := page[strings.Index(page, `id="self-metrics"`):strings.Index(page, `id="configuration"`)]
+	if strings.Contains(card, discovery) {
+		t.Error("in allocator mode the self-metrics card shows the discovery integration")
+	}
+	requireContains(t, card, "11 of 14 groups published at", `<li><code>allocator</code>`)
+}
+
 // Only / is the landing page: another unknown path is still not found, and a
 // method other than GET or HEAD is refused.
 func TestTheLandingPageIsOnlyAtTheRoot(t *testing.T) {

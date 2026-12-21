@@ -81,10 +81,9 @@ func TestTheStatusPageExplainsARuleInPlace(t *testing.T) {
 	}
 }
 
-// The landing page sums up a file's rules, and links them on the status
-// page; a target a rule made is marked as the rule's there.
+// The landing page's Discovered targets tile sums up a file's rules, and
+// links them on the status page.
 func TestTheLandingPageSumsUpTheRules(t *testing.T) {
-	requireContains(t, getPage(t, rulesServer(t), "/"), "<h2>Discovery</h2>",
-		"1 discovery rule reads the endpoints of 1 observer, which make 0 of the static targets. 1 not answered yet.",
-		`<a href="static-targets/status#rules">See each rule</a>.`)
+	requireContains(t, getPage(t, rulesServer(t), "/"),
+		`<a class="tile link" id="discovery" href="static-targets/status#rules" title="Each discovery source and rule"><span class="label">Discovered targets</span><span class="value">0</span><span class="sub">1 not answered yet</span></a>`)
 }

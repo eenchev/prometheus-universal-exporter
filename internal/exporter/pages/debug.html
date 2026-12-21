@@ -21,8 +21,10 @@ textarea[readonly] { background: var(--surface-2); }
 /* The collector's editor: a gutter of line numbers beside the textarea, and
    behind it a band for each line a run's error names. The textarea does not
    wrap, so each of its lines is one line box of --editor-line, which the
-   gutter and the bands are laid out by, and its scroll is followed. */
-.editor { --editor-line: 20px; --editor-pad: 6px; display: flex; margin-top: 2px; border: 1px solid var(--field); border-radius: var(--radius); background: var(--surface-1); overflow: hidden; }
+   gutter and the bands are laid out by, and its scroll is followed. A line
+   is 24 px, the least a fold button on it may be to be pointed at (WCAG
+   2.5.8). */
+.editor { --editor-line: 24px; --editor-pad: 6px; display: flex; margin-top: 2px; border: 1px solid var(--field); border-radius: var(--radius); background: var(--surface-1); overflow: hidden; }
 .editor.readonly { background: var(--surface-2); }
 .editor:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
 .editor .gutter { flex: 0 0 auto; position: relative; overflow: hidden; width: 4ch; min-width: 3.2em; border-right: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary); font-family: var(--mono); font-size: 13px; line-height: var(--editor-line); text-align: right; user-select: none; }
@@ -93,9 +95,11 @@ textarea[readonly] { background: var(--surface-2); }
 .y-withheld { color: var(--yaml-withheld); background: var(--yaml-withheld-bg); border-radius: 3px; }
 /* A fold's toggle, a button on the line that opens a block, left of its
    number. Only one of them is reached by Tab, the arrow keys going on to
-   the others, so that the editor is not hundreds of stops away. */
+   the others, so that the editor is not hundreds of stops away. It is 24 px
+   square, a line's height, and the gutter is made wide enough for it beside
+   the numbers. */
 .editor .gutter-lines div { position: relative; }
-.editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 14px; height: var(--editor-line); min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-secondary); font: inherit; line-height: var(--editor-line); text-align: center; cursor: pointer; }
+.editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 24px; height: var(--editor-line); min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-secondary); font: inherit; line-height: var(--editor-line); text-align: center; cursor: pointer; }
 .editor .gutter-lines button.fold:hover { color: var(--accent); }
 .editor .gutter-lines button.fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .editor .gutter-lines div.marked button.fold { color: var(--on-accent); }
@@ -985,7 +989,7 @@ bandLayer.className = "band-layer";
 $("collector-bands").append(bandLayer);
 editorArea.setAttribute("aria-describedby", "editor-hint");
 let marked = [];
-const editorLine = () => parseFloat(getComputedStyle(editorArea).lineHeight) || 20;
+const editorLine = () => parseFloat(getComputedStyle(editorArea).lineHeight) || 24;
 const editorPad = () => parseFloat(getComputedStyle(editorArea).paddingTop) || 0;
 // wrapLines is true on a phone, where the editor wraps its lines (the
 // stylesheet's rule of the same width): a row is then as tall as its
@@ -1298,7 +1302,7 @@ function drawViewRows() {
 // foldStop, the line whose button was last used, or else the first.
 function drawGutter() {
   // Room for the widest number, the toggle and the gutter's padding.
-  gutterLines.parentElement.style.width = "calc(" + String(yamlInfo.length).length + "ch + 26px)";
+  gutterLines.parentElement.style.width = "calc(" + String(yamlInfo.length).length + "ch + 36px)";
   while (gutterLines.childElementCount > viewRows.length) gutterLines.lastElementChild.remove();
   while (gutterLines.childElementCount < viewRows.length) {
     const number = document.createElement("div"), toggle = document.createElement("button"), text = jsonSpan("", "");

@@ -27,6 +27,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   running text are underlined, as the dark theme told them by color alone; a
   cut long value's screen reader name now starts with its visible text; and
   a box that scrolls sideways on a phone can be scrolled from the keyboard.
+  The debug editor's fold buttons are 24 px square, its lines 24 px high.
   The audit is recorded in docs/ACCESSIBILITY.md.
 
 - The *Self-metrics* card of a Target Allocator instance that does not

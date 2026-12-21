@@ -138,7 +138,8 @@ status page, the debug page (`--web.debug=edit`) before and after a run with
 the OTLP view on, and the Target Allocator's status page. Each at 1440 px
 and 390 px wide, in the light and the dark theme: 24 runs.
 
-**Result: no violations.** The first run found three, all fixed:
+**Result: no violations, and nothing left open.** The first run found
+three, all fixed:
 
 | Rule | Where | Fix |
 | --- | --- | --- |
@@ -154,10 +155,10 @@ What axe could not decide, checked by hand or left for review:
 - **Name and visible text** of the menu button (an icon) and the debug
   editor's fold buttons (arrows): they have no visible words, and their
   `aria-label`s name what they do.
-- **Target size** of the debug editor's fold buttons, 14 × 20 px, below the
-  24 px of WCAG 2.5.8. They sit beside the line numbers, one per line, and
-  ↑ and ↓ move between them; making them 24 px would widen the gutter. This
-  is the one open item.
+- **Target size** of the debug editor's fold buttons was 14 × 20 px, below
+  the 24 px of WCAG 2.5.8. Fixed: the editor's lines are 24 px and each fold
+  button is 24 × 24 px, with the gutter widened to hold it beside the
+  numbers.
 - **`aria-labelledby`** of the allocator's spread panel named a tab that
   the page leaves out when it has static targets alone. Fixed: a panel is a
   `tabpanel` only when both tabs are there.

@@ -28,7 +28,7 @@ func TestTheDebugPageEditorNumbersItsLines(t *testing.T) {
 			`<div class="gutter"><div class="gutter-lines" id="collector-gutter"></div></div>`,
 			`<div class="text"><div class="bands" id="collector-bands" aria-hidden="true"></div>`,
 			`<textarea id="collector" spellcheck="false" autocomplete="off" wrap="off"`,
-			".editor { --editor-line: 20px; --editor-pad: 6px;",
+			".editor { --editor-line: 24px; --editor-pad: 6px;",
 			"line-height: var(--editor-line); text-align: right;",
 			".editor .gutter-lines { position: absolute; top: 0; left: 4px; right: 6px; padding-top: var(--editor-pad);",
 			".editor .gutter-lines div { height: var(--editor-line);",
@@ -278,7 +278,7 @@ func TestTheDebugPageEditorFoldsBlocks(t *testing.T) {
 <button type="button" class="secondary" data-yaml-all="open" aria-controls="collector-editor">Expand all</button><button type="button" class="secondary" data-yaml-all="close" aria-controls="collector-editor">Collapse all</button>
 <button type="button" class="secondary" id="edit-copy"`,
 			".editor-tools button { margin: 0; }",
-			".editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 14px; height: var(--editor-line);",
+			".editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 24px; height: var(--editor-line);",
 			".editor .gutter-lines button.fold:focus-visible { outline: 2px solid var(--accent);",
 			".editor.readonly .yaml-view, .editor.folded .yaml-view { position: relative; inset: auto; height: 360px;",
 			".editor .yaml-more { margin-left: 1ch; padding: 0 6px; border: 1px dashed var(--border); border-radius: 3px; color: var(--text-secondary); cursor: pointer; user-select: none; }",

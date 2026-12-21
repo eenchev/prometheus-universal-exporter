@@ -153,7 +153,7 @@ Every request goes to the Worker (`demo/src/handler.ts`).
 | Request | Answer |
 |---|---|
 | `/` | The demo's page: the demo bar ("Shows a recording of synthetic data. Changes are not possible here."), a top bar that switches between **Target Allocator Leader**, **Target Allocator Follower**, **Exporter 1** and **Exporter 2**, and the page of the instance chosen, embedded below. The address's fragment names that page, such as `#/exporter-1/collectors`, so a link or a reload opens it again. Each instance keeps the last page opened in it. |
-| `/allocator/...`, `/allocator-follower/...`, `/exporter-1/...`, `/exporter-2/...` that is in the recording | The recorded answer of the frame that plays now, with its times moved to now, so the data looks live. The frames play in a loop of 60 seconds. `?refresh=` is ignored, as only the page's script uses it. An HTML page gets the frame script (`demo/src/frame.ts`). |
+| `/allocator/...`, `/allocator-follower/...`, `/exporter-1/...`, `/exporter-2/...` that is in the recording | The recorded answer of the frame that plays now, with its times moved to now, so the data looks live. The frames play in a loop of 60 seconds. `?refresh=` does not pick the recording: the Worker writes the asked interval into the page's Auto-refresh choice, and the page's script refreshes by it. An HTML page gets the frame script (`demo/src/frame.ts`). |
 | A `GET` that is not in the recording | 404, with a page that says so. |
 | A `POST`, `PUT` or `DELETE` that is not in the recording | 403 with the header `X-Demo-Refused`. The page shows the notice "Not available in the demo" for 5 seconds. A probe or a run that the visitor changed is such a request. |
 | A body over 64 KiB | 413. |

@@ -185,7 +185,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Prometheus Operator](docs/PROMETHEUS-OPERATOR.md) — ServiceMonitor and PodMonitor.
 - [Helm chart](charts/prometheus-universal-exporter/README.md) — every chart value.
 - [Python](docs/PYTHON.md) — the transform and pre-script API.
-- [Self-metrics](docs/SELF-METRICS.md) — what the exporter reports about itself, and the [Grafana dashboards](dashboards/README.md) that show it.
+- [Self-metrics](docs/SELF-METRICS.md) — what the exporter and the Target Allocator report about themselves, and the [Grafana dashboards](dashboards/README.md) that show it.
 - [Static targets](docs/STATIC-TARGETS.md) — targets the exporter scrapes on their own intervals and serves on one endpoint, written out or found by DNS, or made by [discovery rules](docs/DISCOVERY-RULES.md) of what observers find, in a build that asks for them.
 - [Target allocator](docs/ALLOCATOR.md) — `pue-allocator`, which serves exporter replicas their configuration and their share of the static targets, and serves Prometheus the probe targets already assigned to a replica.
 - [OTLP](docs/OTLP.md) and [logging](docs/LOGGING.md) — OTLP export, its retries and compression, and the log format.

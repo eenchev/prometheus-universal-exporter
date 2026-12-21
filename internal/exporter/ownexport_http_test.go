@@ -60,6 +60,29 @@ func TestExportOwnMetricsSendsOneResource(t *testing.T) {
 	}
 }
 
+// An export split into requests sends them all though one fails, and
+// counts only the points the endpoint took.
+func TestExportOwnMetricsSendsEveryRequestOfASplitExport(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		if requests == 1 {
+			http.Error(w, "no", http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	cfg := model.OTLPConfig{Enabled: true, Endpoint: srv.URL + "/v1/metrics", ServiceName: "pue-allocator", Timeout: model.Duration(time.Second), BatchMaxSize: 1}
+	metrics := []model.Metric{
+		{Name: "a", Help: "A.", Type: model.GaugeMetricType, Value: 1},
+		{Name: "b", Help: "B.", Type: model.GaugeMetricType, Value: 2},
+		{Name: "c", Help: "C.", Type: model.GaugeMetricType, Value: 3},
+	}
+	points, err := ExportOwnMetrics(context.Background(), cfg, metrics, time.Unix(1797840000, 0))
+	if requests != 3 || points != 2 || err == nil || !strings.Contains(err.Error(), "400") {
+		t.Fatalf("the export made %d requests, sent %d points, %v; want 3, 2 and the 400", requests, points, err)
+	}
+}
+
 // AppendMetricsText writes the runtime series the allocator appends to its
 // /metrics.
 func TestTheRuntimeMetricsRenderForTheAllocator(t *testing.T) {

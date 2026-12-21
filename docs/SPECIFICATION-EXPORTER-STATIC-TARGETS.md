@@ -1004,7 +1004,8 @@ that does not lead, before its first round included, MUST answer `/metrics`
 with `200` and the families of the peers alone (`pue_allocator_peers`,
 `pue_allocator_peer_up`, `pue_allocator_is_leader`, `pue_allocator_leader`,
 `pue_allocator_leader_changes_total`, `pue_allocator_snapshot_age_seconds`
-and `pue_allocator_peer_failures_total`), and no other family; `/v1/status`
+and `pue_allocator_peer_failures_total`), with the runtime and otlp groups'
+families while they are on, and no other family; `/v1/status`
 with `partial` true and `members`, `spread` and `sources` `null`; and `/`
 with this instance and its peers alone, naming the leader's address. The
 instance that leads MUST serve the whole of each, so the instances'
@@ -1015,6 +1016,24 @@ a check timeout after the leader's last answer), and that a network split gives
 each side a leader, the targets then flipping between the two until it
 heals.
 
+**Own metrics.** `--self-metrics.config-file` MUST name an optional YAML
+file, read at the start, whose unknown keys stop the allocator with exit 1:
+`groups` switches the groups `allocation`, `discovery`, `peers`, `runtime`
+and `otlp` of `/metrics`, each on unless set `false`, the core families
+always published; and `otlp`, the exporter's `otlp` block for metrics alone
+(`logs`, `traces` and `probe_attributes` refused), with `service_name`
+defaulting to `pue-allocator` and `service.instance.id` set to the
+instance's ID unless the file sets it. While `otlp.enabled`, every series of
+`/metrics` MUST be sent every `otlp.interval` and once more at shutdown, a
+failed request not stopping the others of an export, a failure logged once
+until an export succeeds again, and the export counted in
+`pue_allocator_otlp_exports_total{result}`,
+`pue_allocator_otlp_points_sent_total` and
+`pue_allocator_otlp_last_export_success_timestamp_seconds`. The runtime group
+MUST be the exporter's `go_` and `process_` series. The status page and
+`/v1/status` (`self_metrics`) MUST show each group, on or off and why, read
+only, and the export's counts.
+
 **Schemas.** The repository MUST publish the JSON Schemas of the
 allocator's own files in `configs/`, generated from the structs the
 allocator decodes with rules by path, as the exporter's are (§ 24.3):
@@ -1023,10 +1042,12 @@ file schema with `discovered_targets`, its entries declaring a static
 target's keys but `target`, with `name` (required), `discovery` (required,
 not empty), `target_template` and `shard_key` (only `address`), and the
 static target file then valid with `targets` empty or left out; and
-`configs/probe-targets.schema.json`, the probe targets file's. A discovery
+`configs/probe-targets.schema.json`, the probe targets file's; and
+`configs/allocator-self-metrics.schema.json`, the self-metrics file's. A discovery
 source MUST declare exactly the keys of the allocator's `DiscoveryConfig`,
 with each kind's own, and require one kind. `pue-allocator
---static-targets-file-schema` and `--probe-targets-file-schema` MUST print
+--static-targets-file-schema`, `--probe-targets-file-schema` and
+`--self-metrics-file-schema` MUST print
 them and exit 0, and `make schemas` MUST write them. The exporter's
 `configs/static-targets.schema.json` MUST describe `discovered_targets` with
 the same sources, and the keys of every kind of source in both schemas

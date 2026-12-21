@@ -33,7 +33,8 @@ func AppendMetricsText(b []byte, metrics []model.Metric) []byte {
 // otlp.batch_max_bytes allow. Each cumulative point starts at started, the
 // process's start, as its counters do. Nothing is retried or queued: the next
 // export sends every series again, so a failed one loses only the points of
-// its moment. It returns the points sent, and the first error.
+// its moment. A failed request does not stop the others. It returns the
+// points the endpoint took, and the first error.
 func ExportOwnMetrics(ctx context.Context, cfg model.OTLPConfig, metrics []model.Metric, started time.Time) (int, error) {
 	if len(metrics) == 0 {
 		return 0, nil
@@ -43,7 +44,6 @@ func ExportOwnMetrics(ctx context.Context, cfg model.OTLPConfig, metrics []model
 	resource := otlpResourceSet{Identity: defaultResourceIdentity(cfg), Set: model.MetricSet{Metrics: metrics}}
 	made, _ := otlpResourceMetricsOf(cfg, resource, now, func(model.Metric, string) string { return since }, nil)
 	payload := otlpPayload{ResourceMetrics: []otlpResourceMetrics{made}}
-	points := otlpPayloadPoints(payload)
 	maxPoints, maxBytes := otlpBatchBounds(cfg)
 	split, err := splitOTLP(payload, maxPoints, maxBytes)
 	if err != nil {
@@ -53,6 +53,7 @@ func ExportOwnMetrics(ctx context.Context, cfg model.OTLPConfig, metrics []model
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
+	points, first := 0, error(nil)
 	for _, pieces := range split {
 		part := otlpPayload{}
 		for p, piece := range pieces {
@@ -63,26 +64,37 @@ func ExportOwnMetrics(ctx context.Context, cfg model.OTLPConfig, metrics []model
 			scope := &part.ResourceMetrics[len(part.ResourceMetrics)-1].ScopeMetrics[0]
 			scope.Metrics = append(scope.Metrics, otlpMetricPart(rm.ScopeMetrics[0].Metrics[piece.metric], piece.from, piece.to))
 		}
-		raw, err := json.Marshal(part)
-		if err != nil {
-			return 0, fmt.Errorf("encoding the export: %w", err)
+		taken, err := postOwnMetrics(ctx, cfg, part, timeout)
+		points += taken
+		if err != nil && first == nil {
+			first = err
 		}
-		body, err := compressOTLP(raw, cfg.Compression)
-		if err != nil {
-			return 0, fmt.Errorf("encoding the export: %w", err)
-		}
-		resp, err := postOTLP(ctx, cfg, cfg.TLS, body, timeout)
-		if err != nil {
-			return 0, err
-		}
-		answer, err := otlpAnswerOf(resp, otlpSignalMetrics)
-		if err != nil {
-			return 0, err
-		}
-		if answer.partial.rejected > 0 {
-			points -= int(answer.partial.rejected)
-			return points, fmt.Errorf("the OTLP endpoint rejected %d of the points: %s", answer.partial.rejected, answer.partial.message)
-		}
+	}
+	return points, first
+}
+
+// postOwnMetrics sends one request of ExportOwnMetrics: the points the
+// endpoint took, and why not all.
+func postOwnMetrics(ctx context.Context, cfg model.OTLPConfig, part otlpPayload, timeout time.Duration) (int, error) {
+	raw, err := json.Marshal(part)
+	if err != nil {
+		return 0, fmt.Errorf("encoding the export: %w", err)
+	}
+	body, err := compressOTLP(raw, cfg.Compression)
+	if err != nil {
+		return 0, fmt.Errorf("encoding the export: %w", err)
+	}
+	resp, err := postOTLP(ctx, cfg, cfg.TLS, body, timeout)
+	if err != nil {
+		return 0, err
+	}
+	answer, err := otlpAnswerOf(resp, otlpSignalMetrics)
+	if err != nil {
+		return 0, err
+	}
+	points := otlpPayloadPoints(part)
+	if r := int(answer.partial.rejected); r > 0 {
+		return max(points-r, 0), fmt.Errorf("the OTLP endpoint rejected %d of the points: %s", r, answer.partial.message)
 	}
 	return points, nil
 }

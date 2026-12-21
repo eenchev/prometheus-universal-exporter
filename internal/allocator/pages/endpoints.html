@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Endpoints · PUE Target Allocator</title>
+@@pagekit.Icon@@
+@@pagekit.ThemeHead@@
+<style>@@pagekit.Style@@@@statusStyle@@</style>
+</head>
+<body>
+@@statusChrome@@
+<main id="main" tabindex="-1">
+<div class="page-head"><div>
+<h1>What the endpoints do</h1>
+<p class="meta">Version {{.Version}}, revision {{.Revision}}</p>
+</div></div>
+<section class="card" id="pages">
+<h2>For people</h2>
+<ul class="links">
+<li><a href="./">/</a> — the status page; <code>?member=&lt;id&gt;</code>, <code>?job=&lt;name&gt;</code>, <code>?entry=&lt;name&gt;</code> and <code>?rule=&lt;name&gt;</code> show one member, probe job, discovered_targets entry or rule</li>
+<li><a href="{{slice .StatusPath 1}}">{{.StatusPath}}</a> — the status as JSON, with the same parameters as the status page</li>
+<li><a href="metrics">/metrics</a> — the allocator's own metrics</li>
+<li><a href="health">/health</a> and <a href="ready">/ready</a> — liveness and readiness, which need no token</li>
+</ul>
+</section>
+<section class="card" id="api">
+<h2>For Prometheus and the exporters</h2>
+<ul class="links">
+<li><code>GET {{.SDPathPrefix}}&lt;job&gt;</code> — HTTP service discovery of a probe job: each target with the exporter that probes it</li>
+<li><code>POST {{.HeartbeatPath}}</code> — an exporter's heartbeat, which keeps it a member</li>
+<li><code>GET {{.BundlePath}}?member=&lt;id&gt;</code> — a member's bundle: the configuration and its share of the static targets</li>
+<li><code>GET {{.OwnersPath}}?collector=&lt;name&gt;</code> — the member that scrapes each static target of a collector, which an exporter's debug page links</li>
+</ul>
+</section>
+<section class="card" id="peers">
+<h2>For the other allocator instances</h2>
+<ul class="links">
+<li><code>GET {{.PeerPath}}</code> — this instance's identity, which its peers check</li>
+<li><code>GET {{.SnapshotPath}}</code> — the leader's snapshot of what it discovered, which a follower takes</li>
+</ul>
+<p class="note">With <code>--web.token-file</code> every endpoint but <code>/health</code> and <code>/ready</code> needs the token: as a bearer token, or as the password of Basic auth in a browser.</p>
+</section>
+</main>
+@@statusChromeEnd@@
+</body>
+</html>

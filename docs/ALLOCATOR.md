@@ -1380,10 +1380,12 @@ an address, are not affected.
 | `POST /v1/heartbeat` | replica | The generation of the bundle the replica is to have, and the heartbeat interval. |
 | `GET /v1/bundle?member=<id>` | replica | The replica's bundle, with long polling. |
 | `GET /v1/sd/<job>` | Prometheus | The job's probe targets in the HTTP service discovery format. |
+| `GET /v1/owners?collector=<name>` | replica | `{"collector": "…", "targets": [{"name": "…", "member": "…", "address": "…"}]}`: each static target of the collector, by name, with the member that owns it and the address it advertises; no target's address or settings. A replica's [debug page](DEBUGGING.md#the-debug-page) asks it to link the exporter that scrapes each static target its own share leaves out. `400` without `collector`, `503` until the member list has formed. |
 | `GET /v1/peer` | another instance | `{"id": "…", "discovering": true, "address_known": true}`: the instance's process id, whether it asks its discovery sources, and whether it knows its own address (or runs without `--peers`); `503` while it shuts down. |
 | `GET /v1/peer/snapshot` | another instance | Every discovery source of the instance's input files, whether it has answered, the target groups it last found and how often it is asked, and the static targets a change of them moved that drain, with the digest of it as its `ETag`, `304` to an `If-None-Match` naming it. |
 | `GET /` | a person | The [status page](#status-page). |
 | `GET /v1/status` | a person, a script | What the status page shows, as JSON. |
+| `GET /endpoints` | a person | What each endpoint does, linked under *Help* in the side menu. |
 | `GET /metrics` | Prometheus | The allocator's own metrics. |
 | `GET /health` | kubelet | `200` while the process serves. `/healthz` is the same, kept for probes set up with it. |
 | `GET /ready` | kubelet | `200` once the input files are loaded, which they are from the start; `503` while shutting down. |
@@ -1775,7 +1777,8 @@ shorter `?refresh=` refreshes every 30s), kept in the URL as
 asked for while one waits for the same URL is left to that one. One asked
 for after the URL changed aborts the one waiting and asks again, so the
 latest wins. The page has the exporter's pages' top bar, with their theme
-button, and their side menu, with the endpoints. It needs nothing from outside the allocator.
+button, and their side menu, with the endpoints and, under *Help*, the
+documentation and the endpoints page (`/endpoints`). It needs nothing from outside the allocator.
 
 `GET /v1/status` answers the same as JSON. Times are RFC 3339 in UTC, each
 with its age in seconds beside it. The fields are:

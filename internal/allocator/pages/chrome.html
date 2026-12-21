@@ -4,8 +4,8 @@
 <aside class="sidebar" id="sidebar"><nav aria-label="Views">
 <h2>Endpoints</h2>
 <div data-group="Endpoint"><a href="{{.JSON}}">Status as JSON</a><a href="metrics">Metrics</a><a href="health">Health</a><a href="ready">Ready</a></div>
-<h2 class="phone-only">Help</h2>
-<div class="phone-only" data-group="Help"><a href="{{.Docs}}">Documentation</a></div>
+<h2>Help</h2>
+<div data-group="Help"><a href="{{.Docs}}">Documentation</a><a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a></div>
 </nav></aside>
 <div class="content">
 <header class="top">
@@ -15,5 +15,5 @@
 {{- with .Member}}<a href="?member={{.Member}}" aria-current="page">Member {{.Member}}</a>{{end}}
 {{- with .Job}}<a href="?job={{.Job}}" aria-current="page">Probe job {{.Job}}</a>{{end}}
 {{- with .Entry}}<a href="?{{if .Rule}}rule{{else}}entry{{end}}={{.Entry}}" aria-current="page">{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}</a>{{end}}</nav>{{end}}
-<div class="top-controls"><a class="btn" href="{{.JSON}}">JSON</a><a class="btn" href="metrics">Metrics</a><a class="btn" href="{{.Docs}}">Documentation</a>@@pagekit.ThemeToggle@@</div>
+<div class="top-controls"><a class="btn" href="{{.JSON}}">JSON</a><a class="btn" href="metrics">Metrics</a>@@pagekit.ThemeToggle@@</div>
 </header>

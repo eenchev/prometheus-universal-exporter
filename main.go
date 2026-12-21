@@ -177,6 +177,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		defer stopAllocClient()
 		server.SetAllocatorStatus(allocatorStatus(allocClient, o.alloc.url, o.alloc.member))
+		server.SetStaticTargetOwners(allocClient.Member(), allocClient.Owners)
 	}
 
 	logger.Info("starting exporter", startupFields(o, manager)...)

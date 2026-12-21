@@ -314,6 +314,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 <p class="note" id="fetch-unavailable"{{if .Chosen}} hidden{{end}}>Choose a configured collector, or <em>Edit a copy</em> of one, to {{if not .Dangerous}}probe a target or {{end}}scrape a static target.</p>
 <p class="note" id="static-unavailable"{{if not .StaticNote}} hidden{{end}}>{{.StaticNote}}</p>
+<p class="note" id="static-elsewhere"{{if not .StaticElsewhere}} hidden{{end}}>{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</p>
 {{- end}}
 <div data-mode="paste">
 <div class="row">
@@ -927,7 +928,7 @@ async function showStaticTargets() {
     : "Static targets of " + through + ", the collector this playground was copied from.";
   if (through === listedFor) return;
   listedFor = through;
-  let targets = [], note = "";
+  let targets = [], note = "", elsewhere = null;
   if (through !== "") {
     try {
       const url = new URL("debug/collector", document.baseURI);
@@ -935,13 +936,14 @@ async function showStaticTargets() {
       const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
       const answer = await answerOf(response, "Reading the static targets");
       if (answer.error) note = answer.error;
-      else { targets = answer.static_targets || []; learnForm(through, answer); }
+      else { targets = answer.static_targets || []; elsewhere = answer.elsewhere || null; learnForm(through, answer); }
     } catch (error) {
       note = "The static targets could not be read: " + error.message;
     }
-    if (note === "" && targets.length === 0) note = "No static target uses " + through + ".";
+    if (note === "" && targets.length === 0) note = elsewhere ? "No static target of " + through + " is in this exporter's share." : "No static target uses " + through + ".";
   }
   if (listedFor !== through) return;
+  showElsewhere(elsewhere);
   const kept = select.value;
   select.replaceChildren(...targets.map((target) => new Option(target.target ? target.name + " — " + target.target : target.name, target.name)));
   pick(select, kept);
@@ -952,6 +954,31 @@ async function showStaticTargets() {
   if ($("mode-static").disabled && $("mode-static").checked) choose("paste");
   showMode();
   refreshCopies();
+}
+// In allocator mode the collector's static targets that other exporters
+// scrape are named, each with the exporter that has it, linked to that
+// exporter's debug page with the target chosen (debugelsewhere.go).
+function showElsewhere(elsewhere) {
+  const p = $("static-elsewhere");
+  if (!p) return;
+  const parts = [];
+  if (elsewhere && elsewhere.targets && elsewhere.targets.length > 0) {
+    parts.push("Scraped by other exporters: ");
+    elsewhere.targets.forEach((t, i) => {
+      if (i > 0) parts.push(", ");
+      parts.push(t.name + " by ");
+      if (t.href) {
+        const a = document.createElement("a");
+        a.href = t.href;
+        a.textContent = t.member;
+        parts.push(a);
+      } else parts.push(t.member || "none for now");
+    });
+    if (elsewhere.more) parts.push(", and " + elsewhere.more + " more");
+    parts.push(".");
+  }
+  p.replaceChildren(...parts);
+  p.hidden = parts.length === 0;
 }
 // The example body fits the example collector alone: with a configured
 // collector, or a copy of one, the body starts empty, waiting for what its

@@ -43,6 +43,9 @@ type debugPage struct {
 	StaticTargets []debugStaticTarget
 	StaticTarget  string
 	StaticNote    string
+	// StaticElsewhere are the static targets of Chosen that other
+	// exporters scrape, in allocator mode (debugelsewhere.go).
+	StaticElsewhere *debugElsewhere
 	// Forms are what the page asks a run of each collector to fill, and
 	// Form that of the collector it opens with: Chosen, or the playground.
 	Forms debugForms

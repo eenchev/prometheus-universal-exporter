@@ -6,7 +6,8 @@ the [command-line flags](FLAGS.md).
 
 | Path | Purpose |
 | --- | --- |
-| `/` | A landing page: the build, tiles of the collectors, the static targets and the configuration, each linking where it leads, links to the endpoints, when the last reload put something in force and [what it changed](RUNNING.md#what-a-reload-changed), as a table, and, when the static target file discovers targets, a tile of the targets they make with how many sources and rules there are and whether any were left out, and a banner naming the failing sources, and, read-only, which [groups of the self-metrics](SELF-METRICS.md#groups) are published, each on or off as `web.self_metrics.groups` sets it or by its default (in allocator mode without the `discovery` integration, which it then does not publish, since the Target Allocator asks the discovery sources; on its own without the `allocator` integration), and whether the OTLP export sends them too. |
+| `/` | A landing page: the build, tiles of the collectors, the static targets and the configuration, each linking where it leads, when the last reload put something in force and [what it changed](RUNNING.md#what-a-reload-changed), as a table, and, when the static target file discovers targets, a tile of the targets they make with how many sources and rules there are and whether any were left out, and a banner naming the failing sources, and, read-only, which [groups of the self-metrics](SELF-METRICS.md#groups) are published, each on or off as `web.self_metrics.groups` sets it or by its default (in allocator mode without the `discovery` integration, which it then does not publish, since the Target Allocator asks the discovery sources; on its own without the `allocator` integration), and whether the OTLP export sends them too. |
+| `/endpoints` | What each endpoint does, linked from the side menu under *Help*. |
 | `/collectors` | Each collector with a form that probes a target through it, taking its request parameters, forwarded headers and, when it forwards `Authorization`, a target credential; with `--web.debug`, a link into the debug page. See [Probing from the browser](AUTHENTICATION.md#probing-from-the-browser). |
 | `/debug` | With `--web.debug`: run a collector, configured or written there in the playground, and see each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
 | `/debug/run` | With `--web.debug`: where the debug page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
@@ -42,10 +43,13 @@ debug page's apart: they are no scrape's.
 The HTML pages (`/`, `/collectors`, `/debug`, `/debug/otlp` and the status
 page) share one layout. A top bar has the logo and name, which lead back to
 the landing page, a chip for each page, *Overview*, *Status*, *Collectors*
-and *Debug*, with the current one marked, the documentation and the theme
-button. A side menu has the endpoints (the static targets, the status as
-JSON, the self-metrics, `/health` and `/ready`) and, with `--web.debug` and OTLP
-export enabled, an *OTLP* group with the endpoint test's page. The ☰ button folds the side menu
+and *Debug*, with the current one marked, and the theme button. A side menu
+has the endpoints (the static targets, the status as JSON, the self-metrics,
+`/health` and `/ready`), with `--web.debug` and OTLP export enabled an *OTLP*
+group with the endpoint test's page, and *Help*: the documentation and the
+endpoints page (`/endpoints`). A dropdown of more than 8 options, such as
+the debug page's *Collector to run*, opens with a filter box: typing keeps
+the options whose name holds the text. The ☰ button folds the side menu
 away on a wide screen, which the browser keeps for later visits; below
 900 px wide the side menu is a drawer that the ☰ button opens, and a tap or
 click outside it closes. ⌘K on a Mac, Ctrl+K elsewhere, opens a command

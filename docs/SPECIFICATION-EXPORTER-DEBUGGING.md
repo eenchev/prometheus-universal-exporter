@@ -577,7 +577,14 @@ and read them from `/debug/collector` again whenever that collector
 changes, so that they follow a reload. With none, the page MUST offer
 *Scrape a static target* disabled, saying that no static target uses the
 collector, that none is configured, or, for a playground copied from none,
-to choose a configured collector or *Edit a copy* of one. `?static_target=<name>`
+to choose a configured collector or *Edit a copy* of one. In allocator mode
+the page MUST name the collector's static targets that other members own,
+as `GET /v1/owners?collector=<name>` of the Target Allocator gives them,
+each with its member linked to `http://<address>/debug?static_target=<name>`
+(the member's name alone when its address is not known), at most 20 of them
+and the rest counted; it MUST say that no static target of the collector is
+in the exporter's share when it holds none of them, and MUST draw the page
+without them when the allocator does not answer within 2 seconds. `?static_target=<name>`
 MUST open the page with that target chosen and the collector it is scraped
 through chosen on the left, whatever collector the address names besides; a
 name no static target in force has MUST be ignored. A scrape MUST be

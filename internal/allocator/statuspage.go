@@ -241,6 +241,8 @@ type pageFrame struct {
 	// changed (pageRole).
 	Role      string
 	RoleEvery float64
+	// Endpoints is set on the endpoints page, which the sidebar marks.
+	Endpoints bool
 }
 
 // pageRole is this instance's role among its peers, leader, follower or

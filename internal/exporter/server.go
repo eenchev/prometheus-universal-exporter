@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -175,6 +176,11 @@ type Server struct {
 	// self-metrics, nil outside allocator mode (allocatormode.go).
 	awaitingReason  string
 	allocatorStatus func() AllocatorStatus
+	// staticOwners says which member scrapes each static target of a
+	// collector, and member is this exporter's id, nil and "" outside
+	// allocator mode (SetStaticTargetOwners).
+	staticOwners func(ctx context.Context, collector string) (allocapi.Owners, error)
+	member       string
 }
 
 // NewServer returns a server using the configuration m holds and running
@@ -387,6 +393,7 @@ func (s *Server) Handler() http.Handler {
 	// Only / itself: any other unknown path is still a 404.
 	mux.HandleFunc("GET /{$}", browsable(anyRequest, s.landingHandler))
 	mux.HandleFunc("GET /collectors", browsable(anyRequest, s.collectorsHandler))
+	mux.HandleFunc("GET "+pageEndpoints, browsable(anyRequest, s.endpointsHandler))
 	// With --web.debug off the debug page's paths are not found, as any
 	// other path the exporter does not serve.
 	if s.debug != DebugOff {

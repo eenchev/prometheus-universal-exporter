@@ -8,9 +8,16 @@
 // Keys on the button: ↓ ↑ Home End Enter and Space open the list. In the
 // open list: ↓ ↑ Home End move, Enter Space and Tab choose, Esc closes. A
 // typed letter goes to the next option that starts with it, open or not.
+//
+// A list of more than SEARCH_MIN options opens with a filter box at its top,
+// focused where there is a mouse (not on a touch screen, where it would open
+// the keyboard at once): typing keeps the options whose label holds the
+// text, in any case, and ↓ ↑ Enter Tab and Esc work there as on the button.
 (() => {
   "use strict";
   const LIST_MAX = 280;
+  const SEARCH_MIN = 8;
+  const finePointer = matchMedia("(pointer: fine)");
   const proto = HTMLSelectElement.prototype;
   const valueOf = Object.getOwnPropertyDescriptor(proto, "value");
   const indexOf = Object.getOwnPropertyDescriptor(proto, "selectedIndex");
@@ -37,6 +44,22 @@
     list.id = id + "-list";
     list.setAttribute("role", "listbox");
     list.hidden = true;
+    // The filter box stays at the list's top; the options are drawn in
+    // items, under it.
+    const searchBox = document.createElement("span");
+    searchBox.className = "select-search";
+    searchBox.hidden = true;
+    const search = document.createElement("input");
+    search.type = "search";
+    search.placeholder = "Filter";
+    search.autocomplete = "off";
+    search.spellcheck = false;
+    search.setAttribute("aria-label", "Filter the options");
+    search.setAttribute("aria-controls", list.id);
+    searchBox.append(search);
+    const items = document.createElement("span");
+    items.className = "listbox-items";
+    list.append(searchBox, items);
     select.before(wrap);
     wrap.append(button, list, select);
     select.classList.add("select-native");
@@ -52,9 +75,11 @@
     if (named.length) button.setAttribute("aria-labelledby", named.map((label) => label.id).join(" ") + " " + id);
     else if (select.hasAttribute("aria-label")) button.setAttribute("aria-label", select.getAttribute("aria-label"));
 
-    let active = 0, typed = "", typedAt = 0;
+    let active = 0, typed = "", typedAt = 0, filter = "";
     const options = () => [...select.options];
-    const usable = (i) => { const o = select.options[i]; return o && !o.disabled && !(o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled); };
+    const searchable = () => select.options.length > SEARCH_MIN;
+    const shownOption = (i) => { const o = select.options[i]; return !!o && (filter === "" || o.label.toLowerCase().includes(filter)); };
+    const usable = (i) => { const o = select.options[i]; return o && shownOption(i) && !o.disabled && !(o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled); };
     const step = (i, dir) => { for (let j = i + dir; j >= 0 && j < select.options.length; j += dir) if (usable(j)) return j; return i; };
     const match = (from, text) => {
       const all = options(), t = text.toLowerCase();
@@ -94,8 +119,8 @@
     };
     const draw = () => {
       let i = 0;
-      list.replaceChildren(...[...select.children].flatMap((child, g) => {
-        if (child instanceof HTMLOptionElement) return [option(child, i++)];
+      const drawn = [...select.children].flatMap((child, g) => {
+        if (child instanceof HTMLOptionElement) { const k = i++; return shownOption(k) ? [option(child, k)] : []; }
         if (!(child instanceof HTMLOptGroupElement)) return [];
         const group = document.createElement("span");
         group.setAttribute("role", "group");
@@ -104,11 +129,21 @@
         head.id = id + "-group-" + g;
         head.textContent = child.label;
         group.setAttribute("aria-labelledby", head.id);
-        group.append(head, ...[...child.children].filter((o) => o instanceof HTMLOptionElement).map((o) => option(o, i++)));
+        const kids = [...child.children].filter((o) => o instanceof HTMLOptionElement).flatMap((o) => { const k = i++; return shownOption(k) ? [option(o, k)] : []; });
+        if (kids.length === 0) return [];
+        group.append(head, ...kids);
         return [group];
-      }));
-      button.setAttribute("aria-activedescendant", id + "-" + active);
-      const item = list.querySelector('[data-i="' + active + '"]');
+      });
+      if (drawn.length === 0) {
+        const none = document.createElement("span");
+        none.className = "no-match";
+        none.textContent = "No match";
+        drawn.push(none);
+      }
+      items.replaceChildren(...drawn);
+      const at = shownOption(active) ? id + "-" + active : "";
+      for (const el of [button, search]) { if (at) el.setAttribute("aria-activedescendant", at); else el.removeAttribute("aria-activedescendant"); }
+      const item = items.querySelector('[data-i="' + active + '"]');
       if (item) item.scrollIntoView({ block: "nearest" });
     };
     // place puts the list under the button, fixed, so a card that clips its
@@ -133,10 +168,14 @@
       button.setAttribute("aria-expanded", "false");
       button.removeAttribute("aria-controls");
       button.removeAttribute("aria-activedescendant");
+      filter = "";
       if (shown === close) shown = null;
     };
     const open = () => {
       if (shown) shown();
+      filter = "";
+      search.value = "";
+      searchBox.hidden = !searchable();
       active = Math.max(0, select.selectedIndex);
       place();
       list.hidden = false;
@@ -144,7 +183,24 @@
       button.setAttribute("aria-controls", list.id);
       draw();
       shown = close;
+      if (!searchBox.hidden && finePointer.matches) search.focus({ preventScroll: true });
     };
+    // The filter keeps the active option when it still shows, else the
+    // first that does.
+    search.addEventListener("input", () => {
+      filter = search.value.trim().toLowerCase();
+      if (!usable(active)) active = step(-1, 1);
+      if (!usable(active)) active = -1;
+      draw();
+    });
+    search.addEventListener("keydown", (event) => {
+      const k = event.key;
+      if (k === "Escape") { event.preventDefault(); event.stopPropagation(); close(); button.focus(); return; }
+      if (k === "Enter" || k === "Tab") { if (k === "Enter") event.preventDefault(); if (usable(active)) choose(active); else if (k === "Enter") { close(); button.focus(); } return; }
+      const moves = { ArrowDown: () => step(active, 1), ArrowUp: () => step(active, -1) };
+      if (moves[k]) { event.preventDefault(); active = usable(active) ? moves[k]() : step(-1, 1); draw(); }
+    });
+    search.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== button && document.activeElement !== search) close(); }));
     const choose = (i) => {
       close();
       button.focus();
@@ -161,12 +217,20 @@
       if (k === "Enter" || k === " ") keyed = true;
       const at = isOpen ? active : select.selectedIndex;
       if (k === "Escape" && isOpen) { event.preventDefault(); event.stopPropagation(); close(); return; }
-      if (k === "Tab") { if (isOpen) choose(active); return; }
+      if (k === "Tab") { if (isOpen && usable(active)) choose(active); return; }
       if (!isOpen && ["Enter", " ", "ArrowDown", "ArrowUp", "Home", "End"].includes(k)) { event.preventDefault(); open(); return; }
-      if (isOpen && (k === "Enter" || k === " " || (k === "ArrowUp" && event.altKey))) { event.preventDefault(); choose(active); return; }
+      if (isOpen && (k === "Enter" || k === " " || (k === "ArrowUp" && event.altKey))) { event.preventDefault(); if (usable(active)) choose(active); else close(); return; }
       const moves = { ArrowDown: () => step(at, 1), ArrowUp: () => step(at, -1), Home: () => step(-1, 1), End: () => step(select.options.length, -1) };
       if (isOpen && moves[k]) { event.preventDefault(); active = moves[k](); draw(); return; }
       if (k.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+      // With a filter box, what is typed in the open list goes into it.
+      if (isOpen && !searchBox.hidden && k !== " ") {
+        event.preventDefault();
+        search.focus({ preventScroll: true });
+        search.value += k;
+        search.dispatchEvent(new Event("input"));
+        return;
+      }
       const now = Date.now();
       typed = now - typedAt > 500 || typed === k ? k : typed + k;
       typedAt = now;
@@ -179,8 +243,9 @@
     button.addEventListener("keyup", () => setTimeout(() => { keyed = false; }));
     button.addEventListener("click", () => { if (keyed) return; if (list.hidden) open(); else close(); });
     // A click in a <label> would click the button in it again.
-    list.addEventListener("mousedown", (event) => event.preventDefault());
+    list.addEventListener("mousedown", (event) => { if (event.target !== search) event.preventDefault(); });
     list.addEventListener("click", (event) => {
+      if (event.target === search) return;
       event.preventDefault();
       const item = event.target.closest("[data-i]");
       if (item) choose(Number(item.dataset.i));
@@ -189,7 +254,7 @@
       const item = event.target.closest("[data-i]");
       if (item && usable(Number(item.dataset.i)) && Number(item.dataset.i) !== active) { active = Number(item.dataset.i); draw(); }
     });
-    button.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== button) close(); }));
+    button.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== button && document.activeElement !== search) close(); }));
 
     // What a page's script does to the select shows on the button: a value
     // or an index set, options added or taken away, disabled or hidden.
@@ -206,6 +271,8 @@
   within(document.body);
   new MutationObserver((records) => { for (const r of records) r.addedNodes.forEach(within); }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener("mousedown", (event) => { if (shown && !event.target.closest(".select-wrap")) shown(); });
-  addEventListener("resize", () => { if (shown) shown(); });
+  // A phone's keyboard, opened by the filter box, resizes the window: the
+  // list stays open while its filter has the focus.
+  addEventListener("resize", () => { if (shown && !(document.activeElement && document.activeElement.closest(".select-search"))) shown(); });
   addEventListener("scroll", (event) => { if (shown && !(event.target instanceof Element && event.target.closest(".listbox"))) shown(); }, true);
 })();

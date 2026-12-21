@@ -292,7 +292,7 @@ func (a *answerReader) metric() (model.Metric, bool) {
 					return metric, false
 				}
 				ms, err := timestampMillis(at)
-				if err != nil {
+				if err != nil || secondsTimestamp(at) {
 					return metric, false
 				}
 				metric.Timestamp = &ms

@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"math"
 	"strconv"
-	"strings"
+	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -66,7 +66,7 @@ func decodeBinary(body []byte, layout model.BinaryConfig) (map[string]any, error
 			if err := need(f.Length); err != nil {
 				return nil, err
 			}
-			document[f.Name] = strings.ToValidUTF8(string(body[at:at+f.Length]), "�")
+			document[f.Name] = binaryText(body[at : at+f.Length])
 			at += f.Length
 			continue
 		case "cstring":
@@ -81,7 +81,7 @@ func decodeBinary(body []byte, layout model.BinaryConfig) (map[string]any, error
 			if nul < 0 {
 				return nil, model.Errorf("response.binary field %s is text up to a NUL byte from byte %d, and no NUL comes in the %d bytes after it", model.Quoted([]byte(name)), at, end-at)
 			}
-			document[f.Name] = strings.ToValidUTF8(string(body[at:at+nul]), "�")
+			document[f.Name] = binaryText(body[at : at+nul])
 			at += nul + 1
 			continue
 		}
@@ -102,6 +102,15 @@ func decodeBinary(body []byte, layout model.BinaryConfig) (map[string]any, error
 		}
 	}
 	return document, nil
+}
+
+// binaryText is the text of a field's bytes, each that is no UTF-8 read as
+// U+FFFD, so text keeps its length whatever it holds.
+func binaryText(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	return string(bytes8ToValid(b))
 }
 
 // binaryOrder is a field's byte order: its own, or else the layout's, or

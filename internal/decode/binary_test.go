@@ -95,3 +95,18 @@ func TestTheBinaryDecoderRefusesAShortAnswer(t *testing.T) {
 		t.Errorf("a binary answer was converted from its charset: %#v, %v", d, err)
 	}
 }
+
+// Each byte that is no UTF-8 is a U+FFFD of its own, two in a row two of
+// them, in a string and in a cstring.
+func TestEachByteOfBinaryTextThatIsNoUTF8IsReplaced(t *testing.T) {
+	d, err := decodeBinaryBody(t, []byte("a\xe9\xe9b\xff\xfe\x00"), "",
+		model.BinaryField{Name: "s", Type: "string", Length: 4},
+		model.BinaryField{Name: "c", Type: "cstring"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"s": "a\uFFFD\uFFFDb", "c": "\uFFFD\uFFFD"}; !reflect.DeepEqual(d.Data, want) {
+		t.Errorf("got %q, want %q", d.Data, want)
+	}
+}

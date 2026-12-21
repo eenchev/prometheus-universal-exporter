@@ -1925,9 +1925,10 @@ render JSON and quoting the start of the answer, never be read as carbon
 lines.
 
 A tagged name, `path;tag=value;...`, MUST be split into its path and tags
-at the first `;` outside brackets and quotes, so a function's result named
-after a tagged argument, `movingAverage(cpu.load;env=prod,'5min')`, keeps that
-name as its path; the tags after it MUST then be split on every `;`, since a
+at the first `;`, and in a render target at the first outside brackets and
+quotes, so a function's result named after a tagged argument,
+`movingAverage(cpu.load;env=prod,'5min')`, keeps that name as its path, while
+the path of a carbon line may hold either, `disk.o'neil;dc=a`; the tags after it MUST then be split on every `;`, since a
 tag value may hold a quote or a bracket, `owner=o'neil`, which MUST NOT swallow
 the tags after it; a render target that does not read as a tagged name but whose
 tags the render API gave MUST be kept as its name. The
@@ -1958,10 +1959,11 @@ decoder MUST produce one document for every transform:
   left out; one with the same path and other points or tags MUST be kept.
 - Series MUST keep the order the answer or the file gave them.
 - A malformed answer — a point that is not two numbers, a series without a
-  path, a tag that is not `name=value` — MUST fail the decode, naming the
-  series. A line that is not a carbon line MUST fail it naming the line
-  number, unless `response.graphite.invalid_lines` is `skip`, when it MUST be
-  left out and the rest read.
+  path, a tag that is not `name=value`, anything but blanks after the list —
+  MUST fail the decode, naming the series where there is one. A line that is
+  not a carbon line MUST fail it naming the line number, unless
+  `response.graphite.invalid_lines` is `skip`, when it MUST be left out and
+  the rest read.
 - What was left out — series with no point, older than `max_age` and repeated,
   and skipped lines, the first described — MUST be reported with the
   document. The series left out MUST be counted in

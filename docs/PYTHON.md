@@ -467,12 +467,15 @@ numeric string such as `"12"`, or a boolean, as `1` or `0`.
 A dict appended to `metrics` by hand,
 `{"name": ..., "value": ..., "labels": {...}}`, is checked as `metric(...)`
 checks its arguments. Its value and timestamp are read the same way, with
-`None` failing; its label values are written the same way, with `None` and
+`None` failing, and a timestamp that reads as seconds too; its label values are written the same way, with `None` and
 the empty string leaving the label off; and a missing `type` is `gauge`. A
 name, type or help that is not a string, labels that are not a mapping, and
 an entry of `metrics` that is not a dict fail the scrape the same way,
 naming the metric and what is wrong with it: `metric "jobs" labels are an
-array of 1 item, not a mapping of label names to values`.
+array of 1 item, not a mapping of label names to values`. The series are
+those of the list itself: a script that binds the name `metrics` to another
+list (`metrics = [...]`) emits nothing of it, so append to it, or call
+`metric(...)`.
 
 An entry of `metrics` is flat, as `metric(...)` makes it: `name`, `type`,
 `value`, `help` and `timestamp` hold one value each, and `labels` a dict of
@@ -933,7 +936,11 @@ drop series, change their values and labels, or add series, which the
 transform's rules then read as they read the exposition.
 
 - A series without a `type` is `untyped`. A histogram has `buckets`, and a
-  summary `quantiles`.
+  summary `quantiles`, each a list. Anything else there, such as a dict of
+  bounds and counts, fails the scrape.
+- What only OpenMetrics has is not in `data`: with a pre-script, exemplars
+  and units are not exported, and an `info` or a `stateset` family is
+  exported as gauges.
 - A series' `type` and `help` are strings, and its `labels` a dict of label
   names to values; `None` for one of them means none given, as the key left
   out does. Anything else there (a number for the help, a list for the type,

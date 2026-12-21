@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"slices"
 	"sort"
@@ -170,12 +171,15 @@ func parseGraphiteRender(body []byte, report *GraphiteReport) ([]*graphiteSeries
 	if err := d.Decode(&raw); err != nil {
 		return nil, fmt.Errorf("graphite render JSON: %w", err)
 	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("graphite render JSON: trailing data after the list of series")
+	}
 	out := make([]*graphiteSeries, 0, len(raw))
 	seen := map[string]bool{}
 	for i, entry := range raw {
 		s := &graphiteSeries{}
 		var err error
-		s.path, s.tags, err = parseGraphitePath(entry.Target)
+		s.path, s.tags, err = parseGraphitePath(entry.Target, true)
 		if err != nil && entry.Tags != nil {
 			// The render API gave the tags itself, so a target that does
 			// not read as a tagged name is the series' name as it is.
@@ -190,7 +194,10 @@ func parseGraphiteRender(body []byte, report *GraphiteReport) ([]*graphiteSeries
 		if entry.Tags != nil {
 			s.tags = map[string]string{}
 			for name, value := range entry.Tags {
-				s.tags[name] = fmt.Sprint(value)
+				// A null is no value, and no tag.
+				if value != nil {
+					s.tags[name] = fmt.Sprint(value)
+				}
 			}
 			// carbonapi leaves name out of the tags of some function
 			// results; the document always has it.
@@ -356,7 +363,7 @@ func parseCarbonLine(line string, now time.Time) (string, map[string]string, gra
 	if len(fields) != 2 && len(fields) != 3 {
 		return "", nil, graphitePoint{}, model.Errorf("%s has %d fields; want <path> <value> <timestamp>", model.Quoted(line), len(fields))
 	}
-	path, tags, err := parseGraphitePath(fields[0])
+	path, tags, err := parseGraphitePath(fields[0], false)
 	if err != nil {
 		return "", nil, graphitePoint{}, err
 	}
@@ -383,13 +390,19 @@ func parseCarbonLine(line string, now time.Time) (string, map[string]string, gra
 
 // parseGraphitePath splits a path from its tags, as Graphite writes a tagged
 // series: name;tag=value;tag=value. The tags always hold name. The path ends
-// at the first ; outside brackets and quotes, because a function's name for
-// its result, such as movingAverage(cpu.load;env=prod,'5min'), holds its
-// argument's tags, which are not the result's. The tags after the path are
+// at the first ;. In a render target that is the first one outside brackets
+// and quotes, because a function's name for its result, such as
+// movingAverage(cpu.load;env=prod,'5min'), holds its argument's tags, which
+// are not the result's. A carbon line names a stored series and no function,
+// so a quote or a bracket in its path, as in disk.o'neil;dc=a, is a character
+// like any other, as carbon reads it. The tags after the path are
 // split on every ;, which no tag value may hold. A value may hold quotes and
 // brackets, as owner=o'neil does.
-func parseGraphitePath(raw string) (string, map[string]string, error) {
-	path, rest, tagged := cutTopLevel(raw)
+func parseGraphitePath(raw string, render bool) (string, map[string]string, error) {
+	path, rest, tagged := strings.Cut(raw, ";")
+	if render {
+		path, rest, tagged = cutTopLevel(raw)
+	}
 	if path == "" {
 		return "", nil, model.Errorf("the series %s has no path", model.Quoted(raw))
 	}

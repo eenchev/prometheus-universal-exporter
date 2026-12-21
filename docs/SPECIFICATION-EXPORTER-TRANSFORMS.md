@@ -145,8 +145,9 @@ first help the script gave a series of its name. What a script leaves in
 line naming its kind, without the frames of the worker's own modules, and
 the worker MUST serve the next script. A
 metric a script appends to `metrics` itself MUST be read the same way: its
-value and timestamp as `metric(...)` reads them, `None` refused, its label
-values written as label text with `None` leaving the label off, and a missing
+value and timestamp as `metric(...)` reads them, `None` and a timestamp that
+reads as seconds refused, its label values written as label text, a float by
+its value (`1.0` is `1`), with `None` leaving the label off, and a missing
 type `gauge`. A label a script gives as the empty string — to `metric(...)`,
 in an entry it appends, or on a series a pre-script leaves a `prometheus`
 transform — MUST be left off its series, as `None` is and as an expression
@@ -157,7 +158,9 @@ see the series without it: the rule is about the value the script gave. A
 label a target's own exposition writes with an empty value is left off by
 the decoder, with a pre-script or without one (§ 14.1), so a pre-script
 that leaves `data` as it got it MUST change nothing of what the collector
-answers. A name, type or help that is not a string (`None` for the type
+answers but what `data` does not hold: exemplars, units, and that a family is
+an OpenMetrics `info` or `stateset`. `buckets` or `quantiles` a pre-script
+leaves that are not a list, `None` aside, MUST fail it. A name, type or help that is not a string (`None` for the type
 or the help being none given), labels that are not a mapping, and an entry of
 `metrics` that is not a mapping MUST fail the scrape with a message naming the
 metric and the argument, whether given to `metric(...)` or appended; the

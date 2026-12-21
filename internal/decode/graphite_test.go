@@ -357,3 +357,35 @@ func checkGraphiteRefuses(t *testing.T, refused map[string]string) {
 		}
 	}
 }
+
+// A carbon line names a stored series and no function, so a quote or a
+// bracket in its path holds no tags back; in a render target, one does.
+func TestAQuoteInACarbonPathEndsNoTags(t *testing.T) {
+	for body, want := range map[string]string{
+		"disk.o'neil;dc=a 1 1000":                            `{"dc":"a","name":"disk.o'neil"}`,
+		"disk.o'neil;dc=a;owner=o'hara 1 1000":               `{"dc":"a","name":"disk.o'neil","owner":"o'hara"}`,
+		"disk.(sda;dc=a 1 1000":                              `{"dc":"a","name":"disk.(sda"}`,
+		`[{"target":"f(a.b;dc=a)","datapoints":[[1,1000]]}]`: `{"name":"f(a.b;dc=a)"}`,
+	} {
+		series := decodeGraphiteBody(t, body, model.GraphiteConfig{})
+		if len(series) != 1 {
+			t.Fatalf("%s: %d series, want 1", body, len(series))
+		}
+		if got := asJSON(t, series[0].(map[string]any)["tags"]); got != want {
+			t.Errorf("%s: tags %s, want %s", body, got, want)
+		}
+	}
+}
+
+// A null among the render API's tags is no tag, and nothing may follow the
+// list of series.
+func TestGraphiteRenderJSONNullTagAndTrailingData(t *testing.T) {
+	series := decodeGraphiteBody(t, `[{"target":"a","tags":{"dc":null,"n":1.50},"datapoints":[[1,1000]]}]`+"\n", model.GraphiteConfig{})
+	if got, want := asJSON(t, series[0].(map[string]any)["tags"]), `{"n":"1.50","name":"a"}`; got != want {
+		t.Errorf("tags %s, want %s", got, want)
+	}
+	checkGraphiteRefuses(t, map[string]string{
+		`[{"target":"a","datapoints":[[1,1000]]}] [{"target":"b","datapoints":[[1,1000]]}]`: "graphite render JSON: trailing data after the list of series",
+		`[{"target":"a","datapoints":[[1,1000]]}]<html>`:                                    "graphite render JSON: trailing data after the list of series",
+	})
+}

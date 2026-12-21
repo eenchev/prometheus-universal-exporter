@@ -432,8 +432,8 @@ func TestRefusingALongValueMakesNoTextOfItsSize(t *testing.T) {
 		// The copy strconv's own error keeps of the text it could not read.
 		"a carbon value":          {func() error { _, _, _, err := parseCarbonLine(value, now); return err }, 1},
 		"a carbon timestamp":      {func() error { _, _, _, err := parseCarbonLine(stamp, now); return err }, 1},
-		"a series without a path": {func() error { _, _, err := parseGraphitePath(pathless); return err }, 0},
-		"a series' tag":           {func() error { _, _, err := parseGraphitePath(tagged); return err }, 0},
+		"a series without a path": {func() error { _, _, err := parseGraphitePath(pathless, true); return err }, 0},
+		"a series' tag":           {func() error { _, _, err := parseGraphitePath(tagged, true); return err }, 0},
 	} {
 		var text, same string
 		allocated := alloctest.BytesAtMost(1, most+tc.parsing<<20, func() {

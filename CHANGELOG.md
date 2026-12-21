@@ -36,6 +36,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A table row under the pointer is shaded whole on the exporter's and the
   Target Allocator's pages: a row with a name at its start, such as the Status
   page's Last error, left the name unshaded.
+- A metric a Python script appends to `metrics` itself is read as `metric(...)`
+  reads one, where some of it was not: a float label had Python's spelling
+  (`1.0`, `1e+16`), a timestamp in seconds was exported as one of January 1970,
+  and a value of `"0x1p-2"` was a number and one of `"1e400"` was none.
+- A `prometheus` pre-script that left a histogram's `buckets` or a summary's
+  `quantiles` as anything but a list, such as a dict of bounds, exported the
+  series without them; it fails, saying what they are to be.
+- `decoder.type: graphite` read the tags of a carbon line whose path holds a
+  quote or a bracket, as `disk.o'neil;dc=a`, as part of its path, gave a
+  `null` tag of the render API the value `<nil>`, and passed over what follows
+  the list of series; that now fails the scrape.
+- `decoder.type: binary` read a run of bytes that are not UTF-8 as one U+FFFD
+  instead of one for each.
 
 ## chart 2.9.1
 

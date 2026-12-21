@@ -223,7 +223,7 @@ func (m pythonMetric) metric() (model.Metric, error) {
 			if value == nil {
 				continue
 			}
-			text, err := labelText(pythonFloats(value))
+			text, err := labelText(pythonLabelValue(value))
 			if err != nil {
 				label, err = firstUnreadableLabel(labels, pythonFloats)
 				return out, fmt.Errorf("metric %q label %q %w", name, label, err)
@@ -252,6 +252,9 @@ func (m pythonMetric) metric() (model.Metric, error) {
 		if err != nil {
 			return out, fmt.Errorf("metric %q timestamp %s is not a number of milliseconds", name, model.ShowValue(m.Timestamp))
 		}
+		if secondsTimestamp(at) {
+			return out, fmt.Errorf("metric %q timestamp %s reads as seconds since the epoch; a timestamp is milliseconds, so multiply it by 1000", name, labelNumber(at))
+		}
 		ms, err := timestampMillis(at)
 		if err != nil {
 			return out, fmt.Errorf("metric %q timestamp %w", name, err)
@@ -260,6 +263,26 @@ func (m pythonMetric) metric() (model.Metric, error) {
 	}
 	return out, nil
 }
+
+// pythonLabelValue is a label value of an entry a script appended to
+// metrics, as labelText is to write it. A float is written by its value, as
+// metric(...) and a jq label write it: the answer has it as Python writes a
+// float, 1.0 or 1e+16, and that text would make another label of it than
+// metric(...) makes. An int keeps every digit.
+func pythonLabelValue(v any) any {
+	if n, ok := v.(json.Number); ok && strings.ContainsAny(string(n), ".eE") {
+		if f, err := n.Float64(); err == nil {
+			return f
+		}
+	}
+	return pythonFloats(v)
+}
+
+// secondsTimestamp reports whether a timestamp a script gave reads as
+// seconds since the epoch, from 2001 to the year 5138, and not as the
+// milliseconds it must be. metric(...) refuses the same numbers
+// (pythonworker.py).
+func secondsTimestamp(at float64) bool { return at >= 1e9 && at < 1e11 }
 
 // timestampMillis is a timestamp in whole milliseconds, refused when it is
 // not finite or is beyond what an int64 of milliseconds holds, where the
@@ -280,7 +303,9 @@ func observationCount(v float64) (uint64, error) {
 	return uint64(v), nil
 }
 
-// pythonNumber reads a value a script gave as a number.
+// pythonNumber reads a value a script gave as a number. A string is read as
+// Python's float reads it, and so as metric(...) does: 1_000 is a number, a
+// hexadecimal 0x1p-2 is not, and one beyond a float's range is infinite.
 func pythonNumber(v any) (float64, error) {
 	switch n := v.(type) {
 	case nil:
@@ -300,7 +325,7 @@ func pythonNumber(v any) (float64, error) {
 		if f, ok := nonFiniteValues[n]; ok {
 			return f, nil
 		}
-		if f, err := strconv.ParseFloat(strings.TrimSpace(n), 64); err == nil {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(n), 64); (err == nil || errors.Is(err, strconv.ErrRange)) && !strings.ContainsAny(n, "xX") {
 			return f, nil
 		}
 	}
@@ -550,9 +575,27 @@ func (r pythonSeriesReading) sumAndCount() (sum float64, n uint64, noSum, noCoun
 	return sum, n, noSum, noCount, nil
 }
 
+// list is the list under key, nil for a key that is missing or None. A value
+// of another kind is an error that says what each entry is to be. Read as
+// not given, a histogram whose buckets a script made a dict of bounds was
+// exported without them, by its sum and count alone.
+func (r pythonSeriesReading) list(key, entry string) ([]any, error) {
+	switch list := r.series[key].(type) {
+	case nil:
+		return nil, nil
+	case []any:
+		return list, nil
+	default:
+		return nil, fmt.Errorf("%s %s are %s, not a list of %s", r.name, key, model.ShowValue(list), entry)
+	}
+}
+
 // histogram reads the series' buckets, sum and count into m.
 func (r pythonSeriesReading) histogram(m *model.Metric) error {
-	buckets, _ := r.series["buckets"].([]any)
+	buckets, err := r.list("buckets", `{"le": <number>, "count": <number>}`)
+	if err != nil {
+		return err
+	}
 	sum, n, noSum, noCount, err := r.sumAndCount()
 	if err != nil {
 		return err
@@ -582,7 +625,10 @@ func (r pythonSeriesReading) histogram(m *model.Metric) error {
 
 // summary reads the series' quantiles, sum and count into m.
 func (r pythonSeriesReading) summary(m *model.Metric) error {
-	quantiles, _ := r.series["quantiles"].([]any)
+	quantiles, err := r.list("quantiles", `{"quantile": <number>, "value": <number>}`)
+	if err != nil {
+		return err
+	}
 	sum, n, noSum, noCount, err := r.sumAndCount()
 	if err != nil {
 		return err

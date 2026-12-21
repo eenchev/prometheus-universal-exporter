@@ -1943,7 +1943,8 @@ series. `(?m)^(\d+) (\w+) up$` reads the lines of services that are up, with
 the first group as the value and the second as the `service` label
 (`expression: "2"`). Where the label comes first in the line, name the
 value's group: `(?m)^(?P<service>\w+) up (?P<value>\d+)$`, with
-`expression: service`.
+`expression: service`. `$` matches before a line feed alone, so end the
+pattern with `\r?$` where lines may end in CRLF.
 
 **CSV.** A rule reads every row. To keep only some rows, filter them in a
 [pre-script](PYTHON.md), which leaves the rows it keeps in `data`:

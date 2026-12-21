@@ -48,6 +48,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The exporter's pages send `X-Content-Type-Options: nosniff`, and both the
   exporter's and the allocator's pages send `Referrer-Policy: no-referrer`,
   so a link to the documentation does not tell another site their address.
+- At `--web.debug=full`, **Debug** on the collectors page of a collector
+  that names its own target, such as a `kubernetes` one, opened the debug
+  page waiting for a pasted response, and **Run** failed on the empty one.
+  It now fetches the collector's own target.
 
 ## chart 2.7.1
 

@@ -130,14 +130,17 @@ for (const form of document.querySelectorAll("form.probe")) {
   // At --web.debug=full the debug link carries the target entered, so the
   // debug page fetches it; the link is built as it is followed, each time
   // from the link the page was served with, so a target cleared since it
-  // was last followed is not carried.
+  // was last followed is not carried. A collector that names its own
+  // target, such as a kubernetes one, carries an empty target, so the debug
+  // page fetches that rather than waiting for a pasted response.
   const debug = form.querySelector("a[data-with-target]");
   if (debug) {
     debug.dataset.href = debug.getAttribute("href");
     debug.addEventListener("click", () => {
-      const target = form.querySelector('[name="target"]').value;
+      const field = form.querySelector('[name="target"]');
+      const target = field.value;
       const link = new URL(debug.dataset.href, document.baseURI);
-      if (target !== "") link.searchParams.set("target", target);
+      if (target !== "" || field.disabled) link.searchParams.set("target", target);
       debug.href = link.href;
     });
   }

@@ -18,6 +18,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+## chart 2.7.1
+
+### What changed for you
+
+- Deploys exporter 2.7.1: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.7.1
+
+### What changed for you
+
+- Nothing; you can upgrade without changes.
+
 ### Fixed
 
 - A static target that moves to another exporter replica stays with its old

@@ -258,12 +258,15 @@ func TestTheStatusPageFollowsTheStaticTargetsPath(t *testing.T) {
 	}
 }
 
-// In allocator mode the page says its targets are this replica's share.
+// In allocator mode the page says its targets are this replica's share, in
+// the static targets card's ⓘ.
 func TestTheStatusPageSaysItShowsThisReplicasTargets(t *testing.T) {
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "w", Collector: "weather", Target: "http://127.0.0.1:1/"}}}
 	server := newStaticServer(t, weatherConfig(), file)
 	server.SetAllocatorStatus(func() AllocatorStatus { return AllocatorStatus{SyncErrors: map[string]uint64{}} })
-	requireContains(t, getPage(t, server, "/static-targets/status"), "the static targets the allocator gave this replica", "No bundle from the allocator is in force yet.")
+	requireContains(t, getPage(t, server, "/static-targets/status"),
+		"<h2>Static targets</h2>\n<p data-help id=\"allocator-share\">This exporter runs in allocator mode as the member",
+		"the static targets the allocator gave this replica", "No bundle from the allocator is in force yet.")
 	if !statusJSON(t, server, "/static-targets/status").Allocator {
 		t.Error("the JSON does not say the exporter is in allocator mode")
 	}

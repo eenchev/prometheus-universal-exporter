@@ -243,7 +243,6 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- with .Bundle}}
-<p>This exporter runs in allocator mode as the member {{if .MemberView}}<a href="{{.MemberView}}" title="the allocator's view of {{.Member}}">{{.Member}}</a>{{else}}{{.Member}}{{end}}: these are the static targets the allocator gave this replica, not every target the allocator holds, and the probes this replica answered.</p>
 <p class="meta" id="bundle">{{if .Generation}}The bundle in force is generation <code>{{.Generation}}</code>{{if .InForceSince}}, in force since {{template "at" .InForceSince}} ({{.InForceAge}} ago){{end}}.{{else}}No bundle from the allocator is in force yet.{{end}}{{if .LastSync}} The allocator was last heard from at {{template "at" .LastSync}} ({{.LastSyncAge}} ago).{{end}}</p>
 {{- if .MissingRequestTypes}}
 <p class="banner error" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of {{range $i, $t := .MissingRequestTypes}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}, which this build lacks, so it would refuse every bundle and is given no targets. Run a build with {{if eq (len .MissingRequestTypes) 1}}that request type{{else}}those request types{{end}} (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type).</p>
@@ -268,6 +267,9 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
 <section class="card" id="static-targets">
 <h2>Static targets</h2>
+{{- with .Bundle}}
+<p data-help id="allocator-share">This exporter runs in allocator mode as the member {{if .MemberView}}<a href="{{.MemberView}}" title="the allocator's view of {{.Member}}">{{.Member}}</a>{{else}}{{.Member}}{{end}}: these are the static targets the allocator gave this replica, not every target the allocator holds, and the probes this replica answered.</p>
+{{- end}}
 {{- if .Total}}
 <p>{{.Total}} static target{{if ne .Total 1}}s{{end}}, {{.Failing}} failing{{if .NotScraped}}, {{.NotScraped}} not yet scraped{{end}}.</p>
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ENDPOINTS.md#status-page">Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ✗ failed, ~ stale result served, … skipped by backoff).</p>

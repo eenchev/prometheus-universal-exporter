@@ -117,8 +117,8 @@ func TestARotatedTokenFileTakesEffectWithoutARestart(t *testing.T) {
 			t.Errorf("a token file %s that holds no token was taken at the start", path)
 		}
 	}
-	if resp, _ := get(t, server.URL+"/healthz"); resp.StatusCode != http.StatusOK {
-		t.Errorf("/healthz: %s", resp.Status)
+	if resp, _ := get(t, server.URL+"/health"); resp.StatusCode != http.StatusOK {
+		t.Errorf("/health: %s", resp.Status)
 	}
 }
 

@@ -1286,7 +1286,7 @@ formed. A probe MUST be routed
 among the live members of the member list (all live members if none is),
 narrowed to those whose heartbeat reports a bundle generation whose
 configuration has the job's collector when any does. With
-`--web.token-file`, every endpoint but `/health`, `/healthz` and `/ready` MUST answer
+`--web.token-file`, every endpoint but `/health` and `/ready` MUST answer
 `401` to a request without `Authorization: Bearer <token>`; an empty or
 unreadable token file MUST stop the start. The file MUST be read again when
 its modification time or size changes, so a rotated token is required from
@@ -1303,7 +1303,7 @@ and an `Origin` that is not the allocator's (§ 42.5), MUST be answered `403`, b
 the token is looked at and with none set, and MUST change nothing; a `GET`
 so marked MUST be answered as any other, so that a link to the allocator's
 page from another origin, as the exporter's status page has, opens it.
-Without a token, every endpoint but `/health`, `/healthz` and `/ready` MUST
+Without a token, every endpoint but `/health` and `/ready` MUST
 answer `403` to a request whose `Host` the exporter would refuse without
 Basic Authentication (§ 42.5, DNS rebinding), unless the allocator's
 `--web.allowed-hosts` lists it. The allocator MUST serve plain HTTP only.
@@ -1530,7 +1530,7 @@ address, `self` while it leads without knowing its own),
 it, or the start before the first time; `0` while it leads) and `pue_allocator_peer_failures_total{request}` (`check` or
 `snapshot`). The families' `HELP` texts, like the flags' help, MUST call an
 allocator process an instance, never a copy, and every sample MUST stand
-under its own family's `# TYPE` line. `/health` and `/healthz` MUST answer `200`; `/ready`
+under its own family's `# TYPE` line. `/health` MUST answer `200`; `/ready`
 `200` once the inputs are loaded and `503` from the first `SIGTERM` or
 `SIGINT`, which MUST also end every long poll before the server shuts down.
 The allocator's `--healthcheck` MUST ask its own `/ready`, or `/health` with

@@ -378,7 +378,7 @@ func TestProbesOfOneAddressShareAMember(t *testing.T) {
 	}
 }
 
-// With a token, every endpoint but /health, /healthz and /ready answers 401 to a
+// With a token, every endpoint but /health and /ready answers 401 to a
 // request without it or with another, and serves one with it.
 func TestTheTokenGuardsEveryEndpointButHealthAndReadiness(t *testing.T) {
 	p := writeInputs(t, testConfig, staticTargets(2), testProbes)
@@ -400,7 +400,7 @@ func TestTheTokenGuardsEveryEndpointButHealthAndReadiness(t *testing.T) {
 	if resp, _ := post(t, url+"/v1/heartbeat", `{"member":"r1","advertise":"a:1","instance":"i","sequence":1}`, "Authorization", "Bearer s3cret"); resp.StatusCode != http.StatusOK {
 		t.Errorf("a heartbeat with the token: got %s", resp.Status)
 	}
-	for _, path := range []string{"/health", "/healthz", "/ready"} {
+	for _, path := range []string{"/health", "/ready"} {
 		if resp, _ := get(t, url+path); resp.StatusCode != http.StatusOK {
 			t.Errorf("%s without the token: got %s, want 200", path, resp.Status)
 		}

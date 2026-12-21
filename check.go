@@ -356,10 +356,9 @@ func defaultsTaken(conf *model.Config) map[string][]string {
 	return out
 }
 
-// configDetails summarises a configuration that loaded. A deprecated
-// spelling, a warning or the metric lint's advice still passes, so the check
-// stays ok, and the report lists them so the operator knows what to change
-// before a deprecated spelling is removed. The warnings are the
+// configDetails summarises a configuration that loaded. A
+// warning or the metric lint's advice still passes, so the check stays ok, and
+// the report lists them so the operator knows what to change. The warnings are the
 // configuration's, plus what is wrong now with the files that a request
 // reads, which loading leaves to the request (fetch.FileWarnings); those are
 // the check's alone, not startup's.
@@ -389,9 +388,6 @@ func configDetails(conf *model.Config, expandEnv bool) map[string]any {
 	if taken := defaultsTaken(conf); len(taken) > 0 {
 		details["collector_defaults"] = taken
 	}
-	if len(conf.Deprecations) > 0 {
-		details["deprecations"] = conf.Deprecations
-	}
 	warnings := slices.Clone(conf.Warnings)
 	// The check reads the credentials a scrape would, those in a secret
 	// store from the store, so its stores are put in force for it.
@@ -411,14 +407,8 @@ func configDetails(conf *model.Config, expandEnv bool) map[string]any {
 	return details
 }
 
-// logNotices logs the deprecations and warnings a check's details list, as
-// startup logs them.
+// logNotices logs the warnings a check's details list, as startup logs them.
 func logNotices(logger *slog.Logger, result checkResult) {
-	if deprecations, ok := result.Details["deprecations"].([]string); ok {
-		for _, message := range deprecations {
-			logger.Warn("deprecated configuration", "file", result.File, "deprecation", message)
-		}
-	}
 	if warnings, ok := result.Details["warnings"].([]string); ok {
 		for _, message := range warnings {
 			logger.Warn("configuration warning", "file", result.File, "warning", message)

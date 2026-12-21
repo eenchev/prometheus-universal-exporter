@@ -32,7 +32,7 @@ down.
 1.0.0 when the scraper's `Accept` header prefers it, and otherwise in the
 Prometheus text format, version 0.0.4. Prometheus 2 and 3 ask for OpenMetrics
 first, so they get it. `curl`, a browser and any client that does not ask
-get the text format, as before. No configuration is needed. The answer's
+get the text format. No configuration is needed. The answer's
 `Content-Type` identifies the format, and the answer carries `Vary: Accept`.
 
 In both formats, the series of a metric are written together under one
@@ -361,7 +361,7 @@ the next trip to revalidate, until a new result replaces it, a reload
 changes or removes the collector, or `limits.max_cache_entries` needs its
 place, in which case it is the first to go. It counts in
 `http_exporter_cache_entries`. An entry without a validator is dropped when
-it expires, as before. The kept response holds the body as downloaded, up to
+it expires. The kept response holds the body as downloaded, up to
 the collector's response limit, so each kept entry costs about the size of
 its response in addition to its series.
 

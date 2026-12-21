@@ -191,13 +191,25 @@ func (w *writtenCopy) addFromDefaults(collector, defaults *yaml.Node, path []str
 	if value == nil {
 		return
 	}
-	at := collector
+	at, above := collector, []*yaml.Node{collector}
 	for i, key := range path {
 		next := lookUp(at, []string{key})
 		if i == len(path)-1 {
 			if next == nil {
+				// A comment ends its line, which no key of a mapping
+				// written as {...} may do: the mapping, and those it is
+				// in, are written as blocks.
+				for _, n := range above {
+					n.Style &^= yaml.FlowStyle
+				}
 				keyNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key, LineComment: fromDefaultsComment}
-				at.Content = append(at.Content, keyNode, w.standalone(value, map[*yaml.Node]bool{}))
+				copied := w.standalone(value, map[*yaml.Node]bool{})
+				if copied.Style&yaml.FlowStyle != 0 {
+					// The encoder leaves out a key's comment before a value
+					// written as [...] or {...}, and writes the value's own.
+					keyNode.LineComment, copied.LineComment = "", fromDefaultsComment
+				}
+				at.Content = append(at.Content, keyNode, copied)
 			}
 			return
 		}
@@ -208,7 +220,7 @@ func (w *writtenCopy) addFromDefaults(collector, defaults *yaml.Node, path []str
 		if next.Kind != yaml.MappingNode {
 			return
 		}
-		at = next
+		at, above = next, append(above, next)
 	}
 }
 

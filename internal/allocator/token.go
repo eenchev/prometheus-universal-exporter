@@ -13,7 +13,7 @@ import (
 )
 
 // TokenFile is --web.token-file: the bearer token every request but
-// /health, /healthz and /ready must carry. It is read again when the file changes
+// /health and /ready must carry. It is read again when the file changes
 // (its modification time or size), as the exporter's credential files are
 // (config's credentialFileCache), so a rotated Secret takes effect without a
 // restart. After a change, a file that cannot be read or holds no token
@@ -66,7 +66,7 @@ func (f *TokenFile) Token() (string, error) {
 	token, err := f.readLocked()
 	if err != nil {
 		if f.failure.New(err) {
-			f.logger.Error("the token file cannot be used; every request but /health, /healthz and /ready is refused until it can", "file", f.path, "error", err.Error())
+			f.logger.Error("the token file cannot be used; every request but /health and /ready is refused until it can", "file", f.path, "error", err.Error())
 		}
 		return "", err
 	}

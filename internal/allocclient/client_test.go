@@ -1016,6 +1016,29 @@ func TestAHeartbeatReplyAlreadySeenDoesNotWakeTheBundleLoop(t *testing.T) {
 	}
 }
 
+// A heartbeat reply naming the bundle in force says it is still this
+// replica's, as an answer to a bundle request does: the allocator holds such
+// a request for up to 30s, and the status page said for as long that it was
+// last heard from before it. One naming another bundle says nothing of when
+// the two last agreed.
+func TestAHeartbeatReplyNamingTheBundleInForceIsASync(t *testing.T) {
+	a := newFakeAllocator(t)
+	c := newTestClient(t, a, t.TempDir(), nil)
+	c.mu.Lock()
+	c.seen, c.inForce = "g1", "g1"
+	c.mu.Unlock()
+	a.serveBundle(allocapi.Bundle{Generation: "g2"})
+	c.heartbeat(context.Background())
+	if at := c.Status().LastSync; !at.IsZero() {
+		t.Errorf("a reply naming another bundle set the last sync to %v", at)
+	}
+	a.serveBundle(allocapi.Bundle{Generation: "g1"})
+	c.heartbeat(context.Background())
+	if at := c.Status().LastSync; time.Since(at) > time.Minute {
+		t.Errorf("after a reply naming the bundle in force the last sync is %v, want now", at)
+	}
+}
+
 // A bundle request that fails, and a bundle that cannot be written into the
 // cache directory, are counted by stage and tried again.
 func TestFailuresAreCountedByStageAndTriedAgain(t *testing.T) {

@@ -701,9 +701,8 @@ func newExporterLogger(level string, out io.Writer) (*slog.Logger, *exporter.OTL
 // shutdownMessage is the line that the graceful shutdown begins with: what it
 // waits for (the probes and the other requests in progress), for at most
 // timeout, and, when OTLP export is on, that the last export is sent. It
-// mentions the export only then, since FlushOTLP sends one only then; an
-// exporter without OTLP used to say it would send an export that it never
-// sent. With nothing to wait for and no export to send, the exporter exits at
+// mentions the export only then, since FlushOTLP sends one only then.
+// With nothing to wait for and no export to send, the exporter exits at
 // once and says only that.
 func shutdownMessage(otlp model.OTLPConfig, probes, others int, timeout time.Duration) string {
 	export := otlp.Enabled && otlp.Endpoint != ""

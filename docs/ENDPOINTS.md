@@ -38,9 +38,9 @@ The self-metrics count the bytes of these answers before and after
 compression, by endpoint ([Answer sizes](SELF-METRICS.md#answer-sizes)), the
 Collectors page's apart: they are no scrape's.
 
-The HTML pages (`/`, `/collectors`, `/debug/otlp` and the status page) share one layout. A top bar has the logo and name, which lead back to
+The HTML pages (`/`, `/collectors`, `/debug/otlp` and the status page) share one layout. A top bar over the whole width has the logo and name, which lead back to
 the landing page, a chip for each page, *Overview*, *Status* and
-*Collectors*, with the current one marked, and the theme button. A side menu
+*Collectors*, with the current one marked, and the theme button. A side menu, below the bar,
 has the endpoints (the static targets, the status as JSON, the self-metrics,
 `/health` and `/ready`), with `--web.debug` and OTLP export enabled an *OTLP*
 group with the endpoint test's page, and *Help*: the documentation and the

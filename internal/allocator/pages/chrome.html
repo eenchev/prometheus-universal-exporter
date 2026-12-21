@@ -1,13 +1,4 @@
 <a class="skip-link" href="#main">Skip to the content</a>
-<div class="layout">
-<div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-<aside class="sidebar" id="sidebar"><nav aria-label="Views">
-<h2>Endpoints</h2>
-<div data-group="Endpoint"><a href="{{.JSON}}">Status as JSON</a><a href="metrics">Metrics</a><a href="health">Health</a><a href="ready">Ready</a></div>
-<h2>Help</h2>
-<div data-group="Help"><a href="{{.Docs}}">Documentation</a><a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a></div>
-</nav></aside>
-<div class="content">
 <header class="top">
 <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>
 <a class="brand" href="./">@@pagekit.LogoImage@@<span class="name">Prometheus Universal Exporter <span class="sub">Target Allocator</span></span></a>
@@ -17,3 +8,13 @@
 {{- with .Entry}}<a href="?{{if .Rule}}rule{{else}}entry{{end}}={{.Entry}}" aria-current="page">{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}</a>{{end}}</nav>{{end}}
 <div class="top-controls"><a class="btn" href="{{.JSON}}">JSON</a><a class="btn" href="metrics">Metrics</a>@@pagekit.ThemeToggle@@</div>
 </header>
+<div class="layout">
+<div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+<aside class="sidebar" id="sidebar"><nav aria-label="Views">
+<h2>Endpoints</h2>
+<div data-group="Endpoint"><a href="{{.JSON}}">Status as JSON</a><a href="metrics">Metrics</a><a href="health">Health</a><a href="ready">Ready</a></div>
+<h2>Help</h2>
+<div data-group="Help"><a href="{{.Docs}}">Documentation</a><a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a></div>
+</nav></aside>
+<div class="content">
+

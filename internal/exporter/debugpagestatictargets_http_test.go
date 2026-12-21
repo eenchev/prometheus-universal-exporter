@@ -82,7 +82,7 @@ func TestTheDebugPageOffersTheStaticTargetsOfTheCollectorChosen(t *testing.T) {
 	}
 	requireContains(t, debugPageScript(page),
 		`const select = $("static-target"), through = fetcher();`,
-		`url.searchParams.set("name", through);`,
+		`const answer = await readCollector(through);`,
 		`else { targets = answer.static_targets || []; elsewhere = answer.elsewhere || null; learnForm(through, answer); }`,
 		`new Option(target.target ? target.name + " — " + target.target : target.name, target.name)`,
 		"  showStaticTargets();\n")

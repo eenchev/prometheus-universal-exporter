@@ -1749,7 +1749,12 @@ Recommended behavior:
   linked to `?collector=<name>`, the page with that collector chosen: a form
   that probes a target through it and shows the answer in place. Above 1100 px
   wide the list MUST stay beside the form; below, the form MUST take
-  the list's place, with a link back to it. Choosing one MUST NOT load the
+  the list's place; either way with a link back to it. The change between
+  the two MUST be one motion of at most a quarter of a second, or at once
+  when the browser asks for reduced motion, and the collector MUST NOT be
+  drawn in parts that read or move again as its configuration comes in
+  within 150 ms. The list beside a form MUST scroll within the window, its
+  filter and its count staying in sight. Choosing one MUST NOT load the
   page again, MUST change its address to the collector's own, and the
   browser's Back MUST undo it; without the page's script the links MUST do
   the same. A name the configuration does not have MUST show the list and
@@ -1824,8 +1829,9 @@ Recommended behavior:
   script. The script MUST run on the content after each refresh too, and
   MUST be one, `pagekit.LocalTimesScript`, on both.
 - Every HTML page the exporter serves — `/`, `/collectors`, `/debug/otlp` and
-  the status page (§ 42.14a) — MUST carry the same bar at its top, once, with
-  the same style: the logo and the exporter's name linking back to `/`, a
+  the status page (§ 42.14a) — MUST carry the same bar at its top, over the
+  whole width and not moving when the side menu below it is folded, once,
+  with the same style: the logo and the exporter's name linking back to `/`, a
   chip for each page (*Overview*, *Status* and *Collectors*), the page shown marked
   `aria-current="page"`, the documentation and the theme button; and a side
   menu with the endpoints,

@@ -21,6 +21,7 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 | ⌘K or Ctrl+K | all pages | Opens the command palette: type to filter the pages, the views and the endpoints, ↑ and ↓ to choose, Enter to open, Esc to close. |
 | Esc | all pages, phone width | Closes the side menu and gives the focus back to the menu button. |
 | ↓, ↑, Home, End, Enter or Space | a dropdown | Opens its list. In the list ↓ ↑ Home End move, Enter, Space or Tab choose, Esc closes. A typed letter goes to the next option that starts with it. |
+| ↓, ↑, Home, End | Collectors page, list of the collectors | Moves along the collectors shown. ↓ goes from the filter to the first, ↑ from the first back to the filter. Tab goes through them too, and **Skip the list** goes past them. |
 | Enter or Space | sortable table heading | Sorts the table by the column. A second press sorts it the other way. |
 | ⌘+Enter or Ctrl+Enter | Collectors page, from anywhere on the page | Probes, as **Probe** does, or in the playground runs, as **Run** does. |
 | Tab, Shift+Tab | Collectors page, collector editor | Indents or outdents the line or the selected lines by two spaces. |
@@ -35,6 +36,8 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 
 ## Focus
 
+- A text or a table that scrolls is a Tab stop when nothing in it is, named
+  by the heading above it.
 - Choosing a collector on the Collectors page moves the focus to its name,
   and going back to the list moves it to the collector left.
 - A 2 px ring in the accent color shows the control that has the focus
@@ -49,7 +52,9 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 
 ## Layout
 
-- Each page has a top bar with the name, the page chips (the current one
+- With the system's *reduce motion* setting on, the Collectors page changes
+  between its list and a collector at once, and the side menu folds at once.
+- Each page has a top bar, over the whole width, with the name, the page chips (the current one
   marked with `aria-current="page"`), the documentation link and the theme
   button, and a side menu with the endpoints.
 - Below 900 px wide the side menu is a drawer that the **☰** button opens
@@ -150,6 +155,12 @@ three, all fixed:
 | `link-in-text-block` (serious) | links in paragraphs and table cells, dark theme: the accent is under 3:1 against the text | Links in running text are underlined. |
 | `label-content-name-mismatch` (serious) | the static targets' status page at 390 px: a cut long value's `aria-label` replaced its visible text | The name is the visible start, and "(show the whole …)" for screen readers only. |
 | `scrollable-region-focusable` (serious) | the allocator's status page at 390 px: a wide table with nothing focusable in it | A box that scrolls is a Tab stop when nothing in it is. |
+
+The Collectors page was checked again on 2026-12-21, after it took in the
+debug page: its list, a collector, an answer and the playground, at each
+`--web.debug` level and in dangerous mode, in both themes and widths, 60
+runs. The first run found one, fixed: the *Response* text scrolled at 390 px
+without being a Tab stop (`scrollable-region-focusable`).
 
 What axe could not decide, checked by hand or left for review:
 

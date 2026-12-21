@@ -3,6 +3,7 @@ package exporter
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -304,6 +305,20 @@ func (s *Server) addDebugTools(r *http.Request, page *collectorsPage, followed *
 	case page.Chosen != "" && len(page.StaticTargets) == 0:
 		page.StaticNote = "No static target uses " + page.Chosen + "."
 	}
+}
+
+// HeaderParams are the header_<name> parameters of the headers the collector
+// forwards, which the form without JavaScript asks for beside its own. The
+// others are left out of it: that form sends a field left empty as an empty
+// value, which /probe refuses of some, such as insecure_skip_verify.
+func (f collectorForm) HeaderParams() []string {
+	var headers []string
+	for _, name := range f.OtherParams {
+		if strings.HasPrefix(name, "header_") {
+			headers = append(headers, name)
+		}
+	}
+	return headers
 }
 
 // configuredForm is the form of a collector of the configuration in force,

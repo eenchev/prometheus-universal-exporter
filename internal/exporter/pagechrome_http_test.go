@@ -85,9 +85,9 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 					t.Errorf("%s: %s has the bar %d times", where, local, n)
 					continue
 				}
-				if !strings.Contains(body, "<body>\n<a class=\"skip-link\" href=\"#main\">Skip to the content</a>\n<div class=\"layout\">") ||
-					!strings.Contains(body, "</header>\n<main id=\"main\" tabindex=\"-1\"") || !strings.Contains(body, `<aside class="sidebar" id="sidebar">`) {
-					t.Errorf("%s: %s does not open with the shell: the skip link, the sidebar, the bar, then its main element", where, local)
+				if !strings.Contains(body, "<body>\n<a class=\"skip-link\" href=\"#main\">Skip to the content</a>\n<header class=\"top\">") ||
+					!strings.Contains(body, "<div class=\"content\">\n<main id=\"main\" tabindex=\"-1\"") || !strings.Contains(body, "</header>\n<div class=\"layout\">") || !strings.Contains(body, `<aside class="sidebar" id="sidebar">`) {
+					t.Errorf("%s: %s does not open with the shell: the skip link, the bar, the sidebar below it, then its main element", where, local)
 				}
 				// The bar: every page, each reached from here, the one shown marked.
 				var current []string

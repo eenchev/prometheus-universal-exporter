@@ -1,4 +1,11 @@
 {{define "chrome"}}<a class="skip-link" href="#main">Skip to the content</a>
+<header class="top">
+<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>
+<a class="brand" href="{{.Home}}">@@logo@@<span class="name">Prometheus Universal Exporter</span></a>
+<nav class="chips" aria-label="The exporter's pages">{{range .Links}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+<div class="top-controls">
+{{- if .Dangerous}}<span class="pill error danger-badge" title="--web.debug.dangerous: the Collectors page's playground runs Python and reads the server's files">Dangerous debug mode</span>{{end}}@@themeToggle@@</div>
+</header>
 <div class="layout">
 <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
 <aside class="sidebar" id="sidebar"><nav aria-label="Views">
@@ -11,14 +18,7 @@
 <h2>Help</h2>
 <div data-group="Help"><a href="{{.Docs}}">Documentation</a>{{range .Help}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
 </nav></aside>
-<div class="content">
-<header class="top">
-<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>
-<a class="brand" href="{{.Home}}">@@logo@@<span class="name">Prometheus Universal Exporter</span></a>
-<nav class="chips" aria-label="The exporter's pages">{{range .Links}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
-<div class="top-controls">
-{{- if .Dangerous}}<span class="pill error danger-badge" title="--web.debug.dangerous: the Collectors page's playground runs Python and reads the server's files">Dangerous debug mode</span>{{end}}@@themeToggle@@</div>
-</header>{{end}}
+<div class="content">{{end}}
 {{define "chromeEnd"}}</div>
 </div>
 <script>@@shellScript@@</script>{{end}}

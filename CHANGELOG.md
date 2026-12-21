@@ -34,7 +34,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The Collectors page lists every collector with its type and transform and
   a filter box. The collector chosen has an address of its own to bookmark,
   `/collectors?collector=<name>`; on a wide screen the list stays beside it,
-  on a phone *← All collectors* leads back.
+  on a phone it gives way to the collector. *← All collectors* leads back,
+  and the page changes between the two in one short motion, or at once with
+  the system's *reduce motion* setting.
+- The top bar of the exporter's and the Target Allocator's pages spans the
+  whole width, with the side menu below it, so it no longer moves when the
+  side menu is folded.
 - At `--web.debug=full` *Probe* and *Debug* sit side by side on one form,
   with the same target and parameters.
 - A debug run takes a target credential for a collector with
@@ -44,6 +49,13 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   parameter of the collector's configuration, its name filled in and its
   default greyed in its value, with *+ Add parameter* for the others the
   collector takes.
+
+### Fixed
+
+- The pages no longer draw a card's long explanation for a moment before it
+  moves behind its ⓘ, which pushed the page down and up again as it opened.
+- A long text that scrolls, such as a run's *Response*, can be scrolled with
+  the keyboard.
 
 ## chart 2.9.1
 

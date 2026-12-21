@@ -44,10 +44,14 @@ func TestTheDebugPageHasNoRunAsYouType(t *testing.T) {
 	// whose dropdown and tooltip time their own things.
 	own := page[:strings.LastIndex(page, "<script>")]
 	requireContains(t, own, `$("run").addEventListener("click", run);`)
-	for _, gone := range []string{"Run as you type", `id="live"`, `role="switch"`, "setTimeout", "clearTimeout", ".switch"} {
+	for _, gone := range []string{"Run as you type", `id="live"`, `role="switch"`, "clearTimeout", ".switch"} {
 		if strings.Contains(own, gone) {
 			t.Errorf("the page still has %q", gone)
 		}
+	}
+	// Its timers only wait for a collector to be read and drawn.
+	if timers, waits := strings.Count(own, "setTimeout("), strings.Count(own, "setTimeout(done"); timers != waits {
+		t.Errorf("the page has %d timers, %d of which only wait", timers, waits)
 	}
 	requireContains(t, page, `<button type="button" class="primary" id="run">Run</button>`, `$("run").addEventListener("click", run);`)
 }

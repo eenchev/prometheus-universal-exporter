@@ -1021,8 +1021,8 @@ PersistentVolumeClaim to survive restarts of the pod.
 `/collectors` lists every collector with its request type and transform; a
 filter box narrows the list by any of them. Choosing one opens its form,
 which probes a target through it and shows the answer on the page. On a wide
-screen the list stays beside the form; on a phone the form takes its place
-and *← All collectors* leads back. `/collectors?collector=<name>` is a
+screen the list stays beside the form, with a scrollbar of its own when it
+is long; on a phone the form takes its place. *← All collectors* leads back. `/collectors?collector=<name>` is a
 collector's own address, to bookmark or share; `&target=<target>` fills the
 target in, and nothing runs until a button is pressed. What the form asks
 for depends on the collector:

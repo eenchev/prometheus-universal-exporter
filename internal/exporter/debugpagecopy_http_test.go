@@ -34,7 +34,7 @@ func TestTheDebugPageCopiesAProbeAsAURLCurlAndAScrapeConfig(t *testing.T) {
 		`<button type="button" class="secondary" data-copy="curl" data-what="curl command" aria-controls="probe-copy-text" aria-pressed="false">curl</button>`,
 		`<button type="button" class="secondary" data-copy="scrape" data-what="scrape_config" aria-controls="probe-copy-text" aria-pressed="false">scrape_config</button>`,
 		`<button type="button" class="secondary" data-copy="debug" data-what="debug report URL" aria-controls="probe-copy-text" aria-pressed="false">Debug report URL</button>`,
-		`<pre class="copy-text" id="probe-copy-text" tabindex="0" aria-label="The text copied" hidden></pre>`,
+		`<pre class="copy-text" id="probe-copy-text" role="region" tabindex="0" aria-label="The text copied" hidden></pre>`,
 		`<div class="copy-as" id="static-copy" role="group" aria-labelledby="static-copy-title">`,
 		`<button type="button" class="secondary" data-copy="url" data-what="static targets URL" aria-controls="static-copy-text" aria-pressed="false">URL</button>`,
 		`<span class="copy-done" data-copy-done role="status"></span>`,

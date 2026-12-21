@@ -21,15 +21,44 @@ main .collector-list a[aria-current] { background: var(--surface-2); box-shadow:
 #list-filter { margin: 0 0 var(--sp-2); }
 /* On a phone the form comes before the YAML of a configured collector. */
 @media (max-width: 760px) { .grid:has(.editor.readonly) #response-panel { order: -1; } }
-.back { display: none; margin: 0 0 var(--sp-3); }
+.back { margin: 0 0 var(--sp-3); }
+/* The list and the collector opened turn into one another in one motion:
+   the list narrows into the column beside the collector, or fades where it
+   gives way to it, while the collector comes in. The names are only on
+   while that runs (change), so nothing else of the page is laid out by
+   them; the bar has one to stay above the list. What goes is faded out
+   before what comes is faded in, so two texts never lie on each other. */
+.turning #list { view-transition-name: list; }
+.turning #detail { view-transition-name: detail; }
+.turning header.top { view-transition-name: top; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 200ms; animation-timing-function: ease-out; }
+::view-transition-group(list) { overflow: clip; border-radius: var(--radius); background: var(--surface-1); }
+::view-transition-old(list), ::view-transition-new(list) { width: 100%; height: 100%; object-fit: none; object-position: left top; }
+::view-transition-old(list), ::view-transition-old(detail) { animation-duration: 80ms; }
+::view-transition-new(list), ::view-transition-new(detail) { animation-duration: 120ms; animation-delay: 80ms; animation-fill-mode: both; }
+::view-transition-new(detail):only-child { animation-name: detail-in; }
+::view-transition-old(detail):only-child { animation-name: detail-out; }
+@keyframes detail-in { from { opacity: 0; transform: translateX(16px); } }
+@keyframes detail-out { to { opacity: 0; transform: translateX(16px); } }
 main[data-view="detail"] .browse { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 main[data-view="detail"] .collector-list a { grid-template-columns: minmax(0, 1fr); }
-main[data-view="detail"] #list { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
+/* Beside a collector the list is as high as the window at most and stays
+   in it while the page scrolls. Its rows scroll between the filter and the
+   count, which stay in sight, with a scrollbar that shows even where the
+   system hides them, so a list that goes on never looks cut off. */
+main[data-view="detail"] #list { position: sticky; top: 64px; display: flex; flex-direction: column; max-height: calc(100vh - 160px); min-height: 240px; padding-right: var(--sp-2); }
+main[data-view="detail"] #list > :not(.collector-list) { flex: none; margin-right: var(--sp-2); width: auto; }
+main[data-view="detail"] .collector-list { flex: 0 1 auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 3px var(--sp-2) 3px 3px; margin-left: -3px; }
+main[data-view="detail"] .collector-list::-webkit-scrollbar { width: 8px; }
+main[data-view="detail"] .collector-list::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--text-muted); }
+#list-count { margin: var(--sp-2) 0 0; padding-top: var(--sp-2); border-top: 1px solid var(--border); }
+main[data-view="list"] #skip-list { display: none; }
+#skip-list:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 main[data-view="list"] #detail { display: none; }
 @media (max-width: 1100px) {
   main[data-view="detail"] .browse { display: block; }
   main[data-view="detail"] #list { display: none; }
-  .back { display: block; }
 }
 @media (max-width: 600px) { main .collector-list a { grid-template-columns: minmax(0, 1fr); } }
 #detail > h2 { margin: 0; }
@@ -298,6 +327,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 <div class="browse">
 <section class="card" id="list" aria-label="All collectors">
+<a id="skip-list" href="#detail-name">Skip the list</a>
 <input id="list-filter" type="search" placeholder="Filter: name, type or transform" aria-label="Filter the collectors" autocomplete="off" spellcheck="false"{{if lt (len .Collectors) 2}} hidden{{end}}>
 <ul class="collector-list">
 {{- if .Debug}}
@@ -308,6 +338,9 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 </ul>
 <p class="note" id="list-none" role="status"{{if .Collectors}} hidden{{end}}>{{if .Collectors}}No collector matches.{{else}}No collector is configured.{{end}}</p>
+{{- with len .Collectors}}
+<p class="note" id="list-count" role="status" data-all="{{.}} collector{{if ne . 1}}s{{end}}">{{.}} collector{{if ne . 1}}s{{end}}</p>
+{{- end}}
 </section>
 <div id="detail">
 <p class="back"><a href="collectors" id="back">← All collectors</a></p>
@@ -317,7 +350,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <noscript>
 <style>#detail > .grid, #output { display: none; }</style>
 {{- if .Chosen}}
-<p class="note">Without JavaScript the form opens <code>/probe</code> directly{{if .Form.ForwardAuthorization}}, and a target credential cannot be given{{end}}.</p>
+<p class="note">Without JavaScript the form opens <code>/probe</code> directly, with the collector's own parameters and headers{{if .Form.ForwardAuthorization}}, and a target credential cannot be given{{end}}.</p>
 <form class="card" action="probe" method="get" autocomplete="off">
 <input type="hidden" name="collector" value="{{.Chosen}}">
 {{- if not .Form.NoTarget}}
@@ -328,7 +361,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <label for="plain-{{.Name}}"><code>{{.Name}}</code>{{if .Required}} (required){{end}}</label>
 <input id="plain-{{.Name}}" type="text" name="{{.Name}}"{{if .Required}} required{{else}} placeholder="default: {{.Default}}"{{end}}>
 {{- end}}
-{{- range .Form.OtherParams}}
+{{- range .Form.HeaderParams}}
 <label for="plain-{{.}}"><code>{{.}}</code></label>
 <input id="plain-{{.}}" type="text" name="{{.}}">
 {{- end}}
@@ -445,7 +478,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <span class="copy-done" data-copy-done role="status"></span>
 </div>
 <p class="note" data-copy-note hidden></p>
-<pre class="copy-text" id="probe-copy-text" tabindex="0" aria-label="The text copied" hidden></pre>
+<pre class="copy-text" id="probe-copy-text" role="region" tabindex="0" aria-label="The text copied" hidden></pre>
 </div>
 </div>
 {{- if .Full}}
@@ -465,7 +498,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <span class="copy-done" data-copy-done role="status"></span>
 </div>
 <p class="note" data-copy-note hidden></p>
-<pre class="copy-text" id="static-copy-text" tabindex="0" aria-label="The text copied" hidden></pre>
+<pre class="copy-text" id="static-copy-text" role="region" tabindex="0" aria-label="The text copied" hidden></pre>
 </div>
 </div>
 {{- end}}
@@ -486,7 +519,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="status" id="status-line">{{if .Debug}}Not run yet.{{else}}Not probed yet.{{end}}</div>
 <div id="probe-answer" hidden>
 <div class="sent" id="probe-sent"></div>
-<pre id="probe-body" tabindex="0" aria-label="What /probe answered"></pre>
+<pre id="probe-body" role="region" tabindex="0" aria-label="What /probe answered"></pre>
 </div>
 {{- if .Debug}}
 <p class="note result-context" id="result-context" hidden></p>
@@ -923,6 +956,18 @@ function showFetch() {
   showMode();
   refreshCopies();
 }
+// askCollector reads a collector from /debug/collector: its YAML, its form
+// and its static targets.
+async function askCollector(name) {
+  const url = new URL("debug/collector", document.baseURI);
+  url.searchParams.set("name", name);
+  const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
+  return answerOf(response, "Reading the configuration");
+}
+// ahead is the collector being opened, read before it is shown (goTo), so
+// the page draws it once, whole; readCollector gives that answer meanwhile.
+let ahead = null;
+const readCollector = (name) => ahead && ahead.name === name ? ahead.answer : askCollector(name);
 // The static targets offered are those scraped through fetcher(), read from
 // /debug/collector whenever it changes, so they follow a reload of the
 // static target file; the page opens with those of the collector chosen.
@@ -942,10 +987,7 @@ async function showStaticTargets() {
   let targets = [], note = "", elsewhere = null;
   if (through !== "") {
     try {
-      const url = new URL("debug/collector", document.baseURI);
-      url.searchParams.set("name", through);
-      const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
-      const answer = await answerOf(response, "Reading the static targets");
+      const answer = await readCollector(through);
       if (answer.error) note = answer.error;
       else { targets = answer.static_targets || []; elsewhere = answer.elsewhere || null; learnForm(through, answer); }
     } catch (error) {
@@ -1737,13 +1779,12 @@ async function showCollector() {
   fitBody();
   if (name === "") { setEditor(written); return; }
   if (configuredYAML.has(name)) { setEditor(configuredYAML.get(name).yaml); return; }
+  // Said only when the answer is not in yet: one read ahead takes its place
+  // before the page is drawn.
   setEditor("# Reading the configuration of " + name + "…");
   let text;
   try {
-    const url = new URL("debug/collector", document.baseURI);
-    url.searchParams.set("name", name);
-    const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
-    const answer = await answerOf(response, "Reading the configuration");
+    const answer = await readCollector(name);
     if (answer.error) text = "# " + answer.error;
     else {
       configuredYAML.set(name, { yaml: answer.yaml, copy: answer.copy || answer.yaml, note: answer.copy_note || "" });
@@ -1914,7 +1955,9 @@ $("edit-copy").addEventListener("click", () => {
   copyNote = shown.note;
   writtenType = requestTypeOf(written);
   copiedFrom = $("configured").value;
-  openCollector("", { push: true });
+  goAt("collectors?playground=1");
+  ++turn;
+  openCollector("");
   // The copy is read from its first line.
   $("collector").setSelectionRange(0, 0);
   $("collector").focus();
@@ -1935,10 +1978,64 @@ for (const radio of document.querySelectorAll('input[name="mode"]')) radio.addEv
 // playground is kept, at the address its link has, which the browser's Back
 // leaves again. A link followed into a new tab opens the page on it.
 const main = document.querySelector("main"), listed = [...document.querySelectorAll("#list a[data-collector]")];
+// goAt gives what is opened its address. The page then moves its own scroll
+// between the list and a collector, as the browser's Back would move it
+// before or after they change; a page left and loaded again is the browser's.
+function goAt(address) {
+  history.scrollRestoration = "manual";
+  history.pushState(null, "", new URL(address, document.baseURI));
+}
+addEventListener("pagehide", () => { history.scrollRestoration = "auto"; });
+let listTop = 0, turn = 0;
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+// change makes update, which leaves the page showing view, in one motion
+// when that is not what it shows; at once for a visitor who asks for less
+// motion, and in a browser without view transitions.
+function change(view, update) {
+  const root = document.documentElement;
+  if (main.dataset.view === view || stillness.matches || !document.startViewTransition) { update(); return; }
+  root.classList.add("turning");
+  const mine = change.running = document.startViewTransition(async () => {
+    update();
+    // What was read ahead is put in by the promises that waited for it,
+    // before the page is drawn again.
+    await new Promise((done) => setTimeout(done));
+  });
+  // One that another change, or a hidden tab, cuts short has made its
+  // update all the same.
+  mine.ready.catch(() => {});
+  mine.finished.finally(() => { if (change.running === mine) root.classList.remove("turning"); });
+}
+// goTo opens the collector name, "" for the playground, or the list for
+// null. The collector is read first, for 150 ms at most, so that it is
+// drawn once and not again as its parts come in.
+async function goTo(name, focus = false) {
+  const mine = ++turn;
+  // The browser makes a motion's update a moment later: one that another
+  // goTo has overtaken by then is not made.
+  const latest = (update) => () => { if (mine === turn) update(); };
+  if (name === null) { change("list", latest(() => showList(focus))); return; }
+{{- if .Debug}}
+  const reads = name !== "" && (!configuredYAML.has(name) || $("static-target")) ? { name, answer: askCollector(name) } : null;
+  if (reads) {
+    const settled = reads.answer.catch(() => {});
+    await Promise.race([settled, new Promise((done) => setTimeout(done, 150))]);
+    if (mine !== turn) return;
+  }
+  change("detail", latest(() => {
+    ahead = reads;
+    openCollector(name, focus);
+    ahead = null;
+  }));
+{{- else}}
+  change("detail", latest(() => openCollector(name, focus)));
+{{- end}}
+}
 // openCollector shows the configured collector name, or the playground for "".
-function openCollector(name, { push = false, focus = false } = {}) {
+function openCollector(name, focus = false) {
   const before = $("configured").value, detail = main.dataset.view === "detail";
-  if (detail && before === name && !push) return;
+  if (detail && before === name) return;
+  if (!detail) listTop = scrollY;
   $("configured").value = name;
   main.dataset.view = "detail";
   for (const link of listed) {
@@ -1950,7 +2047,6 @@ function openCollector(name, { push = false, focus = false } = {}) {
   $("detail-name").replaceChildren(name === "" ? "Playground" : title);
   $("detail-kind").textContent = name === "" ? "a collector written in the editor, never put in force" : formOf(name).kind || "";
   if ($("unknown-collector")) $("unknown-collector").hidden = true;
-  if (push) history.pushState(null, "", new URL(name === "" ? "collectors?playground=1" : "collectors?collector=" + encodeURIComponent(name), document.baseURI));
   // The target, the credential and the answer were the last collector's; a
   // copy made of it goes on with them.
   if (before !== name && !(name === "" && before === copiedFrom)) {
@@ -1960,11 +2056,19 @@ function openCollector(name, { push = false, focus = false } = {}) {
   if (before !== name) dropProbe();
   if (before === "" && name !== "") choose("fetch");
   showDetail();
-  if (focus) $("detail-name").focus();
+  if (focus) $("detail-name").focus({ preventScroll: !detail });
+  if (detail) return;
+  scrollTo(0, 0);
+  // Its row is in sight in the narrow list too.
+  const list = document.querySelector(".collector-list"), row = listed.find((link) => link.dataset.collector === name);
+  if (row) list.scrollTop = Math.max(0, row.offsetTop - list.offsetTop - list.clientHeight / 2);
 }
-function showList() {
+function showList(focus = false) {
   main.dataset.view = "list";
   for (const link of listed) link.removeAttribute("aria-current");
+  scrollTo(0, listTop);
+  const was = listed.find((link) => link.dataset.collector === $("configured").value);
+  if (focus && was) was.focus({ preventScroll: true });
 }
 const showDetail = () => {
 {{- if .Debug}}
@@ -1979,25 +2083,28 @@ for (const link of listed) {
   link.addEventListener("click", (event) => {
     if (!plainClick(event)) return;
     event.preventDefault();
-    if (main.dataset.view === "detail" && $("configured").value === link.dataset.collector) return;
-    openCollector(link.dataset.collector, { push: true, focus: true });
+    const name = link.dataset.collector;
+    if (new URL(link.href).search === location.search) return;
+    goAt(link.href);
+    goTo(name, true);
   });
 }
-$("back").addEventListener("click", (event) => {
-  if (!plainClick(event)) return;
-  event.preventDefault();
-  history.pushState(null, "", new URL("collectors", document.baseURI));
-  showList();
-  const was = listed.find((link) => link.dataset.collector === $("configured").value);
-  if (was) was.focus();
-});
+// The bar's own link to this page leads back to the list as well.
+for (const link of [$("back"), document.querySelector('.chips a[aria-current="page"]')]) {
+  if (link) link.addEventListener("click", (event) => {
+    if (!plainClick(event) || main.dataset.view === "list") return;
+    event.preventDefault();
+    goAt("collectors");
+    goTo(null, true);
+  });
+}
 addEventListener("popstate", () => {
   const at = new URLSearchParams(location.search), name = at.get("collector");
-  if (name && listed.some((link) => link.dataset.collector === name)) openCollector(name);
-  else if (debugging && at.has("playground")) openCollector("");
+  if (name && listed.some((link) => link.dataset.collector === name)) goTo(name);
+  else if (debugging && at.has("playground")) goTo("");
   // A static target's link names no collector: it opened the page's first.
-  else if (at.has("static_target") && $("configured").dataset.chosen !== "") openCollector($("configured").dataset.chosen);
-  else showList();
+  else if (at.has("static_target") && $("configured").dataset.chosen !== "") goTo($("configured").dataset.chosen);
+  else goTo(null);
 });
 $("list-filter").addEventListener("input", () => {
   const words = $("list-filter").value.toLowerCase().split(/\s+/).filter((word) => word !== "");
@@ -2008,6 +2115,21 @@ $("list-filter").addEventListener("input", () => {
     if (matches) shown++;
   }
   $("list-none").hidden = shown > 0;
+  const names = listed.filter((link) => link.dataset.collector !== ""), left = names.filter((link) => !link.parentElement.hidden).length;
+  $("list-count").textContent = left === names.length ? $("list-count").dataset.all : left + " of " + $("list-count").dataset.all;
+});
+// The arrow keys, Home and End move along the rows shown, and from the
+// filter into them; Tab goes through them as through any links.
+$("list").addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const shown = listed.filter((link) => !link.parentElement.hidden), at = shown.indexOf(document.activeElement);
+  const filter = document.activeElement === $("list-filter");
+  if (shown.length === 0 || (at < 0 && !(filter && event.key === "ArrowDown"))) return;
+  if (event.key === "ArrowUp" && at === 0) { event.preventDefault(); $("list-filter").focus(); return; }
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: shown.length - 1 }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  if (shown[to]) shown[to].focus();
 });
 // The probe in progress, which Cancel, another probe or another collector
 // aborts.

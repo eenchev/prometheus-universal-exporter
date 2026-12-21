@@ -34,6 +34,39 @@ describe("tokens", () => {
     const now = Date.parse("2027-01-01T00:00:00Z");
     expect(detokenize(t, now, "https://demo")).toBe('datetime="2026-12-31T23:59:55Z" x="2027-01-01T00:00:01.250Z" old="2020-01-01T00:00:00Z"');
   });
+  it("moves Unix times in every form by the same whole seconds as the ISO ones", () => {
+    const rec = Date.parse("2026-12-20T19:20:30.400Z");
+    const s = Date.parse("2026-12-20T19:20:00Z") / 1000;
+    const text = [
+      "iso=2026-12-20T19:20:00Z",
+      `int=${s}`,
+      `frac=${s}.546`,
+      "exp=1.7977944e+09",
+      "expfrac=1.7977944123456788e+09",
+      `ms=${s}250`,
+      `us=${s}250001`,
+      `ns="${s}250000123"`,
+      "count=1234567890123 old=1500000000 id=a1797794400 v=1797794400x n=17977944001",
+    ].join(" ");
+    const t = tokenize(text, rec);
+    expect(t.split("count=")[0]).not.toContain(String(s));
+    const now = Date.parse("2027-01-01T00:00:00.900Z");
+    const shift = Date.parse("2027-01-01T00:00:00Z") / 1000 - Date.parse("2026-12-20T19:20:30Z") / 1000;
+    const n = s + shift;
+    expect(detokenize(t, now, "https://demo")).toBe(
+      [
+        "iso=" + new Date(n * 1000).toISOString().replace(".000Z", "Z"),
+        `int=${n}`,
+        `frac=${n}.546`,
+        `exp=${(1797794400 + shift).toExponential().replace("e+9", "e+09")}`,
+        `expfrac=${(1797794412.3456788 + shift).toExponential().replace("e+9", "e+09")}`,
+        `ms=${n}250`,
+        `us=${n}250001`,
+        `ns="${n}250000123"`,
+        "count=1234567890123 old=1500000000 id=a1797794400 v=1797794400x n=17977944001",
+      ].join(" "),
+    );
+  });
   it("puts the demo's paths in place of the instances' addresses", () => {
     const t = tokenize('<a href="http://127.0.0.1:8090/?member=exporter-1">at http://127.0.0.1:8182</a>', at);
     expect(detokenize(t, at, "https://pue.example")).toBe('<a href="https://pue.example/allocator/?member=exporter-1">at https://pue.example/exporter-2</a>');

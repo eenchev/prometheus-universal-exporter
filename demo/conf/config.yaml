@@ -595,10 +595,10 @@ collectors:
       - name: energy_meter_power_kilowatts
         description: Power the warehouse draws, as its meter reads it.
         expression: .power_kw * 10 | round / 10
-      - name: energy_meter_energy_kilowatt_hours_total
-        description: Energy the warehouse drew; its rate is the power drawn.
+      - name: energy_meter_energy_joules_total
+        description: Energy the warehouse drew, the meter's Wh in joules; its rate is the power drawn, in watts.
         type: counter
-        expression: .energy_wh / 1000
+        expression: .energy_wh * 3600
   # The docks' door sensors and the forklifts' batteries of a warehouse, as
   # retained messages on an MQTT broker: a JSON payload and a bare number.
   - name: dock_sensors_mqtt

@@ -75,25 +75,57 @@ export function frameAt(files: readonly string[], now: number, frameMs: number):
 }
 
 // --- tokens ---
-// @@T<ms>@@   an ISO 8601 time in whole seconds, UTC
-// @@F<ms>@@   an ISO 8601 time with a fraction, UTC
-// @@O@@       the origin of the demo, so links to another instance stay on it
-// <ms> is the offset from the time the answer was recorded, in milliseconds.
+// @@T<ms>@@         an ISO 8601 time in whole seconds, UTC
+// @@F<ms>@@         an ISO 8601 time with a fraction, UTC
+// @@Us<s><frac>@@   Unix seconds, written as an integer, with its fraction if any
+// @@Ue<s>@@         Unix seconds as Go writes a float in exponent form (1.7978436e+09)
+// @@Um<ms>@@, @@Uu<us>@@, @@Un<ns>@@   Unix milliseconds, microseconds, nanoseconds
+// @@O@@             the origin of the demo, so links to another instance stay on it
+// Each offset is from the whole second the answer was recorded in, in the
+// unit of its form. Every time of an answer moves by the same whole number
+// of seconds, so its times agree with one another as they did when it was
+// recorded, whatever form each is written in: an ISO time in a page, the
+// same time as Unix seconds in a series, as nanoseconds in its OTLP points.
 
 const ISO = /\b(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?Z/g;
+// A Unix time in seconds (an integer, with or without a fraction, or in
+// exponent form), milliseconds, microseconds or nanoseconds, standing alone.
+const UNIX = /(?<![\w.@+-])(?:(\d{10})(\.\d+)?|(\d\.\d+e\+09)|(\d{13})|(\d{16})|(\d{19}))(?![\w.@])/g;
 const DAY_MS = 86_400_000;
+const DAY_S = 86_400;
+
+/** The whole second of a time in milliseconds, in seconds. */
+const secondOf = (ms: number): number => Math.floor(ms / 1000);
+
+/** A number of seconds as Go writes a float64 of 1e9 or more: shortest digits, exponent form. */
+function goExponent(seconds: number): string {
+  return seconds.toExponential().replace(/e\+(\d)$/, "e+0$1");
+}
 
 /**
  * Replaces the times near recordedAt and the origins of the instances in an
  * answer with tokens. An origin becomes the demo's path of its instance.
  */
 export function tokenize(text: string, recordedAt: number): string {
+  const base = secondOf(recordedAt);
   let out = text.replace(ISO, (match: string, _s: string, fraction: string | undefined) => {
     const ms = Date.parse(match);
     if (Number.isNaN(ms) || Math.abs(ms - recordedAt) > 30 * DAY_MS) {
       return match;
     }
-    return `@@${fraction ? "F" : "T"}${ms - recordedAt}@@`;
+    return `@@${fraction ? "F" : "T"}${ms - base * 1000}@@`;
+  });
+  out = out.replace(UNIX, (match: string, s?: string, frac?: string, e?: string, ms?: string, us?: string, ns?: string) => {
+    const near = (seconds: number) => Math.abs(seconds - base) <= 30 * DAY_S;
+    if (s !== undefined) {
+      return near(Number(s)) ? `@@Us${Number(s) - base}${frac ?? ""}@@` : match;
+    }
+    if (e !== undefined) {
+      return near(Number(e)) ? `@@Ue${Number(e) - base}@@` : match;
+    }
+    const [digits, unit, kind] = ms !== undefined ? [ms, 1_000n, "m"] : us !== undefined ? [us!, 1_000_000n, "u"] : [ns!, 1_000_000_000n, "n"];
+    const off = BigInt(digits) - BigInt(base) * unit;
+    return near(Number(BigInt(digits) / unit)) ? `@@U${kind}${off}@@` : match;
   });
   for (const instance of INSTANCES) {
     out = out.split(instance.origin).join("@@O@@/" + instance.id);
@@ -102,13 +134,26 @@ export function tokenize(text: string, recordedAt: number): string {
 }
 
 const TOKEN = /@@([TF])(-?\d+)@@/g;
+const UNIX_TOKEN = /@@U(s|e|m|u|n)(-?[\d.e+-]+?)(\.\d+)?@@/g;
+const UNITS: Record<string, bigint> = { m: 1_000n, u: 1_000_000n, n: 1_000_000_000n };
 
 /** Replaces the tokens of a recorded answer: times relative to now, the demo's origin. */
 export function detokenize(text: string, now: number, origin: string): string {
+  const base = secondOf(now);
   return text
     .replace(TOKEN, (_m, kind: string, off: string) => {
-      const iso = new Date(now + Number(off)).toISOString();
+      const iso = new Date(base * 1000 + Number(off)).toISOString();
       return kind === "F" ? iso : iso.replace(/\.\d+Z$/, "Z");
+    })
+    .replace(UNIX_TOKEN, (_m, kind: string, off: string, frac: string | undefined) => {
+      switch (kind) {
+        case "s":
+          return String(base + Number(off)) + (frac ?? "");
+        case "e":
+          return goExponent(base + Number(off + (frac ?? "")));
+        default:
+          return String(BigInt(base) * UNITS[kind]! + BigInt(off));
+      }
     })
     .split("@@O@@")
     .join(origin);

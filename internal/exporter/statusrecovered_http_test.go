@@ -142,17 +142,15 @@ func TestTheRecentProbesShowARecoveredErrorMuted(t *testing.T) {
 	requireRecovered(t, "the failing probe's row", statusPageRow(t, page, flaky.URL+"/down"), failing.LastError, false)
 }
 
-// otlpLastErrorCell is the Last error row of the OTLP section's table that
-// follows heading on the page, or the first table's with heading empty.
-func otlpLastErrorCell(t *testing.T, page, heading string) string {
+// otlpLastErrorCell is the Last error cell of a signal's row in the OTLP
+// section.
+func otlpLastErrorCell(t *testing.T, page, id string) string {
 	t.Helper()
-	if heading != "" {
-		_, page, _ = strings.Cut(page, heading)
-	} else {
-		_, page, _ = strings.Cut(page, `<section class="card" id="otlp">
-<h2>`)
+	_, cell, found := strings.Cut(statusPageRow(t, page, `id="`+id+`"`), `<td class="err"`)
+	if !found {
+		t.Fatalf("the row %s shows no last error:\n%s", id, page)
 	}
-	return statusPageRow(t, page, "<th>Last error</th>")
+	return cell
 }
 
 // The metrics export's Last error, while the last export failed, shows as
@@ -170,7 +168,7 @@ func TestTheOTLPExportsRecoveredErrorIsShownMuted(t *testing.T) {
 	if !d.Failing || d.LastError == "" || !isFailing(d.LastErrorRecovered) {
 		t.Fatalf("after a failed export the section is %+v; want failing with its error, not recovered", d)
 	}
-	requireRecovered(t, "the failing export's Last error", otlpLastErrorCell(t, getPage(t, server, "/static-targets/status"), ""), d.LastError, false)
+	requireRecovered(t, "the failing export's Last error", otlpLastErrorCell(t, getPage(t, server, "/static-targets/status"), "otlp-metrics"), d.LastError, false)
 
 	down.Store(false)
 	server.exportOTLP(context.Background(), time.Minute)
@@ -181,7 +179,7 @@ func TestTheOTLPExportsRecoveredErrorIsShownMuted(t *testing.T) {
 	if raw := rawOTLPSection(t, server); string(raw["last_error_recovered"]) != "true" {
 		t.Errorf("the JSON's otlp.last_error_recovered is %s, want true", raw["last_error_recovered"])
 	}
-	requireRecovered(t, "the recovered export's Last error", otlpLastErrorCell(t, getPage(t, server, "/static-targets/status"), ""), d.LastError, true)
+	requireRecovered(t, "the recovered export's Last error", otlpLastErrorCell(t, getPage(t, server, "/static-targets/status"), "otlp-metrics"), d.LastError, true)
 }
 
 // The log and trace exports' Last error rows follow the same rule: shown as
@@ -200,8 +198,9 @@ func TestTheLogAndTraceExportsRecoveredErrorsAreShownMuted(t *testing.T) {
 	server.otlpTraces.record(cfg.OTLP.Traces.Endpoint, failed, 2, 0, errors.New("the trace endpoint refused it"))
 
 	page := getPage(t, server, "/static-targets/status")
-	requireRecovered(t, "the failing log export's Last error", otlpLastErrorCell(t, page, `<h3 id="otlp-logs">`), "the log endpoint refused it", false)
-	requireRecovered(t, "the failing trace export's Last error", otlpLastErrorCell(t, page, `<h3 id="otlp-traces">`), "the trace endpoint refused it", false)
+	requireRecovered(t, "the failing log export's Last error", otlpLastErrorCell(t, page, "otlp-logs"), "the log endpoint refused it", false)
+	requireRecovered(t, "the failing trace export's Last error", otlpLastErrorCell(t, page, "otlp-traces"), "the trace endpoint refused it", false)
+	requireContains(t, page, "last success never")
 	if d := otlpDetails(t, server); !isFailing(d.Logs.LastErrorRecovered) || !isFailing(d.Traces.LastErrorRecovered) {
 		t.Errorf("while the last exports failed the log export's last_error_recovered is %s, the trace export's %s; want false", shown(d.Logs.LastErrorRecovered), shown(d.Traces.LastErrorRecovered))
 	}
@@ -209,7 +208,7 @@ func TestTheLogAndTraceExportsRecoveredErrorsAreShownMuted(t *testing.T) {
 	logs.record(cfg.OTLP.Logs.Endpoint, time.Now(), 1, 1, nil)
 	server.otlpTraces.record(cfg.OTLP.Traces.Endpoint, time.Now(), 1, 1, nil)
 	page = getPage(t, server, "/static-targets/status")
-	logsCell, tracesCell := otlpLastErrorCell(t, page, `<h3 id="otlp-logs">`), otlpLastErrorCell(t, page, `<h3 id="otlp-traces">`)
+	logsCell, tracesCell := otlpLastErrorCell(t, page, "otlp-logs"), otlpLastErrorCell(t, page, "otlp-traces")
 	requireRecovered(t, "the recovered log export's Last error", logsCell, "the log endpoint refused it", true)
 	requireRecovered(t, "the recovered trace export's Last error", tracesCell, "the trace endpoint refused it", true)
 	for what, cell := range map[string]string{"log": logsCell, "trace": tracesCell} {
@@ -217,18 +216,17 @@ func TestTheLogAndTraceExportsRecoveredErrorsAreShownMuted(t *testing.T) {
 			t.Errorf("the recovered %s export's error does not say it was 35m ago:\n%s", what, cell)
 		}
 	}
-	// Their Last export and Last success are moments, as every moment of
-	// the page is (pagekit.LocalTimesScript).
+	// Their last export is a moment, as every moment of the page is
+	// (pagekit.LocalTimesScript), and as it got through, the last success is
+	// not said again.
 	d := otlpDetails(t, server)
 	for _, at := range []string{d.Logs.LastExport, d.Traces.LastExport} {
-		if at == "" || !strings.Contains(page, `<tr><th>Last export</th><td><time datetime="`+at+`">`+at+`</time><br>`) || strings.Contains(page, `<tr><th>Last export</th><td>`+at) {
+		if at == "" || !strings.Contains(page, `<time class="ago" datetime="`+at+`">`) {
 			t.Errorf("the page does not write the log and trace exports' last export %q as a <time>", at)
 		}
 	}
-	for _, at := range []string{d.Logs.LastSuccess, d.Traces.LastSuccess} {
-		if at == "" || !strings.Contains(page, `<tr><th>Last success</th><td><time datetime="`+at+`">`+at+`</time></td></tr>`) {
-			t.Errorf("the page does not write a last success %q as a <time>", at)
-		}
+	if strings.Contains(page, "last success") {
+		t.Errorf("the page writes a last success beside exports that got through:\n%s", page)
 	}
 	if d := otlpDetails(t, server); !isRecovered(d.Logs.LastErrorRecovered) || !isRecovered(d.Traces.LastErrorRecovered) {
 		t.Errorf("after exports got through the log export's last_error_recovered is %s, the trace export's %s; want true", shown(d.Logs.LastErrorRecovered), shown(d.Traces.LastErrorRecovered))

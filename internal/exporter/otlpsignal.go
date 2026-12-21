@@ -123,6 +123,7 @@ func otlpCounter(name string, value int, labels map[string]string) model.Metric 
 // than the one in force.
 type otlpShownHistory struct {
 	LastExport, LastResult, LastSuccess, LastError, LastErrorAt, LastErrorAge string
+	LastExportAge, LastSuccessAge                                             string
 	LastItems, Failures                                                       int
 	Failing                                                                   bool
 	LastErrorRecovered                                                        *bool
@@ -137,12 +138,14 @@ func (st *otlpSignalState) shownLocked(endpoint string, now time.Time) otlpShown
 	h := st.history
 	if !h.lastStarted.IsZero() {
 		shown.LastExport, shown.LastResult, shown.LastItems = h.lastStarted.UTC().Format(time.RFC3339), statusFailed, h.lastItems
+		shown.LastExportAge = shortDuration(max(now.Sub(h.lastStarted), 0))
 		if h.lastOK {
 			shown.LastResult = statusSuccess
 		}
 	}
 	if !h.lastSuccess.IsZero() {
 		shown.LastSuccess = h.lastSuccess.UTC().Format(time.RFC3339)
+		shown.LastSuccessAge = shortDuration(max(now.Sub(h.lastSuccess), 0))
 	}
 	shown.Failures, shown.Failing, shown.LastError = h.failures, h.failures > 0, h.errorText
 	if !h.failedAt.IsZero() {

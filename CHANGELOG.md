@@ -54,6 +54,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   parameter of the collector's configuration, its name filled in and its
   default greyed in its value, with *+ Add parameter* for the others the
   collector takes.
+- The status page's *OTLP export* card is about a quarter as long: a row for
+  each of metrics, logs and traces instead of a table for each, with a *Last
+  error* column, the address they share written once and trace sampling
+  folded away. On a phone each signal is a short block, and the card moves
+  smoothly between the two as the window is resized. The JSON is unchanged.
 
 ### Fixed
 

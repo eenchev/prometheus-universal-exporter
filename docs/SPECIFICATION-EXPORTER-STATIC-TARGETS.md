@@ -576,7 +576,8 @@ Of the OTLP export:
   when the endpoint took it and rejected data points in its
   `partialSuccess`, with how many — the requests of it sent, the data points
   they carried and its retries; when the last export that got through
-  ended, or that none has; and the failed exports in a row. With
+  ended, or that none has, which the page MAY leave out while the last
+  export got through; and the failed exports in a row. With
   `otlp.unready_after_failures` set it MUST show the readiness `/ready`
   answers (§ 23), from the same reasons, not from the failed exports alone:
   `ready`, or `unready` with the reasons `/ready` gives, in the JSON as
@@ -642,6 +643,12 @@ Of the OTLP export:
   succeeded and failed; nothing of readiness. In the JSON it MUST be the
   `otlp` object's `traces`, `{"enabled": false}` alone while `otlp.traces`
   is off, as the section MUST then say in one line.
+- The page MUST show the signals as rows of one table, the address they share
+  written once, and on a narrow card as a block each; counts of 0 (retries,
+  drops by why) MAY be left out of the page, not of the JSON. The change
+  between the two layouts as the window is resized MUST be a short motion,
+  and none with the system's reduce motion setting. A refresh MUST keep open
+  what was unfolded.
 - Every value MUST be HTML-escaped, and `?format=json` MUST give the section
   as `otlp`.
 

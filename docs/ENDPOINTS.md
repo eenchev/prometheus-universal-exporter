@@ -369,7 +369,14 @@ spreads its probes over them.
 
 ### OTLP export
 
-With [OTLP export](OTLP.md) on, the section shows:
+With [OTLP export](OTLP.md) on, the section has a row for each signal:
+metrics, logs and traces. On a narrow screen each row is a short block
+instead, and the page moves between the two as the window is resized. The
+address that the signals share is written once above the rows, each row
+giving its path under it; signals with addresses of their own are each
+written whole. What the exports carry is behind the heading's ⓘ, and the
+retries and the reasons for drops show once there are any. The section
+shows:
 
 - the endpoint as `otlp.endpoint` has it, with its credentials withheld as a
   target's are: the URL's user and password are `redacted:redacted`, and the
@@ -390,14 +397,15 @@ With [OTLP export](OTLP.md) on, the section shows:
   `partialSuccess`, with how many. Also the requests of it that were sent
   (`otlp.batch_max_size` and `otlp.batch_max_bytes` split an export), the
   data points that they carried, and the retries that it made;
-- when the last export that got through ended, or `never`;
+- while the last export failed, when the last one that got through ended, or
+  `never`;
 - the failed exports in a row and, with `otlp.unready_after_failures` set,
   the readiness as `/ready` answers it, from the same reasons: `ready`, or
   `unready` with the reasons that `/ready` gives (the failed exports, the
   exporter shutting down, or, in allocator mode, no configuration yet). When
   the failed exports caused it, the page also gives since when: the end of
   the failed export that did (see [Readiness](RUNNING.md#readiness));
-- the error of the last failed export and when that export began. It is kept
+- the error of the last failed export and when that export began, in the column **Last error**. It is kept
   after exports get through again, and then
   [shown as recovered](#status-page), as a static target's is: the log's
   text, with every URL's credentials withheld, anything else that reads as
@@ -420,13 +428,13 @@ The numbers since the start are the
 itself keeps only the last export's details and the last failure's error,
 one record whatever the number of exports.
 
-With [`otlp.logs`](OTLP.md#the-exporters-own-log) on, a part of the section,
-**Log export**, shows the export of the exporter's own log:
+With [`otlp.logs`](OTLP.md#the-exporters-own-log) on, the row
+**Logs** shows the export of the exporter's own log:
 
 - its endpoint, with its credentials withheld as `otlp.endpoint`'s are, its
   level and its interval;
 - when the last log export began, its result and the records that it
-  carried, and the last export that got through;
+  carried, and, while it failed, the last export that got through;
 - the failed log exports in a row, and the last failure's error and when
   that export began, shown as recovered once a log export got through after
   it;
@@ -437,17 +445,19 @@ With [`otlp.logs`](OTLP.md#the-exporters-own-log) on, a part of the section,
 
 It says nothing about readiness, which the log export does not affect. A
 reload that changes `otlp.logs.endpoint` starts its record again, as for
-`otlp.endpoint`. With `otlp.logs` off, the part is a line saying so.
+`otlp.endpoint`. With `otlp.logs` off, the row says `off`.
 
-With [`otlp.traces`](OTLP.md#traces-of-slow-requests) on, another part,
-**Trace export**, shows the export of the traces of slow and failed probes
-and scrapes, as **Log export** shows the log's:
+With [`otlp.traces`](OTLP.md#traces-of-slow-requests) on, the row
+**Traces** shows the export of the traces of slow and failed probes
+and scrapes, as **Logs** shows the log's. While no trace met the sampling
+rules it says so in place of a last export. The rules and the traces kept and
+dropped are folded under **Trace sampling**:
 
 - its endpoint, with its credentials withheld, and its threshold;
 - whether `errors` exports failed ones too, and whether `parent_based`
   exports those that the caller sampled;
 - its `sample_ratio` as a percentage and its `max_per_second` (`no cap` where
-  it is `0`), both in the opening sentence and as **Sampling rules**, and its
+  it is `0`), both behind the ⓘ and as **Sampling rules**, and its
   interval;
 - since the start, the whole traces kept, by the rule that kept them (slow,
   failed, sampled by the caller, sampled by the ratio), and dropped, by
@@ -456,7 +466,7 @@ and scrapes, as **Log export** shows the log's:
   `http_exporter_otlp_traces_dropped_total` count them
   ([Which traces are exported](OTLP.md#which-traces-are-exported));
 - when the last trace export began, its result and the spans that it
-  carried, and the last export that got through;
+  carried, and, while it failed, the last export that got through;
 - the failed trace exports in a row, and the last failure's error and when
   that export began, shown as recovered once a trace export got through
   after it;
@@ -466,7 +476,7 @@ and scrapes, as **Log export** shows the log's:
 
 It says nothing about readiness, which the trace export does not affect. A
 reload that changes `otlp.traces.endpoint` starts its record again. With
-`otlp.traces` off, the part is a line saying so.
+`otlp.traces` off, the row says `off`.
 
 A reload that changes `otlp.endpoint` shows the new endpoint at once, and
 starts that record again: there is no last export, last success, failures

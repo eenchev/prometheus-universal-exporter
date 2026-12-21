@@ -18,6 +18,17 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### New
+
+- Every release's image is scanned with Grype for known vulnerabilities in
+  all it holds, its Debian and Python packages too, before it is published:
+  a critical vulnerability with a fix available stops the release. The
+  published image is scanned again every Monday, and high findings are
+  reported for review ([Vulnerability scanning of the image](docs/RELEASING.md#vulnerability-scanning-of-the-image)).
+- The chart states its minimum Helm, 3.22, and CI checks that Helm 3.22
+  renders the same manifests as Helm 4. Its description, which Artifact Hub
+  shows, names the kinds of source rather than an out-of-date list of them.
+
 ### Fixed
 
 - The *Self-metrics* card of a Target Allocator instance that does not

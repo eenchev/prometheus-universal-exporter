@@ -1,0 +1,27 @@
+# Scans the published image, the newest release's (latest), for known
+# vulnerabilities, with the policy the release scan applies
+# (.github/actions/image-scan): a critical vulnerability with a fix available
+# fails the run, which GitHub notifies about, and the rest of the critical
+# and high ones are reported on the run's summary for review.
+#
+# An advisory is published against an image that has not changed, so the
+# image is scanned on a schedule as well as at its release. A failure here
+# is fixed by a new exporter release, whose fresh build takes the fixes
+# Debian and the libraries have shipped (docs/RELEASING.md).
+# The schedule is in UTC: Mondays at 07:30, after govulncheck.yml's run.
+name: image-scan
+on:
+  schedule:
+    - cron: '30 7 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/image-scan
+        with:
+          image: ghcr.io/${{ github.repository }}:latest
+          enforce: 'true'

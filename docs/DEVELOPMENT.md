@@ -746,9 +746,9 @@ written. The script ends by printing what is left:
 2. its tests, in place of the not-implemented ones, and a schema row of
    each key the schema holds to allowed values, a pattern or a length;
 3. its page and the TODOs of the marked lists, the indexes and spec § 35;
-4. the README's table of sources (in its build's column), the chart
-   README's opening and, for a type of the default build, `Chart.yaml`'s description, in the
-   words it gave `readmeSourceNames` and `chartSourceNames`;
+4. the README's table of sources (in its build's column) and the chart
+   README's opening, in the words it gave `readmeSourceNames` and
+   `chartSourceNames`;
 5. the prose that lists every type, below, which the script cannot write,
    since each sentence says what the types it names have in common;
 6. its specification, the Specification section of `docs/<NAME>.md`: the
@@ -773,8 +773,9 @@ left out (the README's and the chart's words do: `readmeSourceNames`,
 - `charts/prometheus-universal-exporter/README.md`: the opening paragraph,
   in the words of `chartSourceNames`, and the features list's line of the
   collectors other than `http`'s (a type of the default build before "and",
-  an opt-in one after it); `Chart.yaml`'s `description`, for a type of the
-  default build.
+  an opt-in one after it). `Chart.yaml`'s `description` names the kinds of
+  source, the groups of the README's table, and not each type, so a new type
+  leaves it as it is.
 - `docs/CONFIGURATION.md`: the list after the `request.type` table of what
   each type does ("`dns` resolves a name; see [DNS](DNS.md).", …); under
   Choosing request types at build time, the libraries that each type links,

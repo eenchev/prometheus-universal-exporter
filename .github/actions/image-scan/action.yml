@@ -1,0 +1,84 @@
+# Scans a container image with Grype for the known vulnerabilities of all it
+# holds: the Debian packages of the python base image, the Python runtime and
+# the libraries the Dockerfile installs, and the Go modules compiled into the
+# binaries. govulncheck covers the Go code alone, and only what it reaches;
+# this covers the whole image as it ships.
+#
+# The policy (docs/RELEASING.md, Vulnerability scanning of the image):
+# - A critical vulnerability with a fixed version available fails the scan
+#   when `enforce` is true: a rebuild, or a bump of what the Dockerfile pins,
+#   removes it, so it is not shipped.
+# - Critical ones without a fix, and every high one, are reported for review
+#   on the run's summary page and as warnings, and fail nothing.
+#
+# Grype rather than Trivy: Trivy's GitHub Actions had their release tags
+# replaced with malicious code in March 2026 (CVE-2026-33634). The action is
+# pinned to a commit, as every action here is, and Grype's version is the
+# one that commit pins.
+name: Scan an image for vulnerabilities
+description: Grype's scan of an image, reported on the run's summary, failing on fixable critical vulnerabilities when enforced.
+inputs:
+  image:
+    description: The image to scan, a local one or one in a registry.
+    required: true
+  enforce:
+    description: Whether a fixable critical vulnerability fails the step ('true') or is only reported ('false').
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    # The scan itself never fails: the policy below decides, and writes what
+    # was found where the run's page shows it.
+    - name: Scan the image
+      id: grype
+      uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+      with:
+        image: ${{ inputs.image }}
+        fail-build: 'false'
+        output-format: json
+        cache-db: 'true'
+    - name: Apply the vulnerability policy
+      shell: bash
+      env:
+        REPORT: ${{ steps.grype.outputs.json }}
+        IMAGE: ${{ inputs.image }}
+        ENFORCE: ${{ inputs.enforce }}
+      run: |
+        set -eu
+        rows='[.matches[] | select(.vulnerability.severity == "Critical" or .vulnerability.severity == "High")
+          | {id: .vulnerability.id, severity: .vulnerability.severity, fix: (.vulnerability.fix.state // "unknown"),
+             fixed_in: ((.vulnerability.fix.versions // []) | join(", ")),
+             package: .artifact.name, version: .artifact.version, kind: .artifact.type}]
+          | unique_by([.id, .package, .version]) | sort_by(.severity, .id)'
+        found="$(jq -c "$rows" "$REPORT")"
+        blocking="$(printf '%s' "$found" | jq '[.[] | select(.severity == "Critical" and .fix == "fixed")] | length')"
+        critical="$(printf '%s' "$found" | jq '[.[] | select(.severity == "Critical")] | length')"
+        high="$(printf '%s' "$found" | jq '[.[] | select(.severity == "High")] | length')"
+        total="$(jq '.matches | length' "$REPORT")"
+        {
+          echo "## Vulnerabilities in $IMAGE"
+          echo
+          echo "Grype matched $total known vulnerabilities, of every severity: $critical critical ($blocking with a fix available) and $high high, listed below."
+          echo
+          if [ "$blocking" -gt 0 ] && [ "$ENFORCE" = true ]; then
+            echo 'A critical vulnerability with a fix available fails the scan: rebuild the image, or update what the Dockerfile pins, to take the fix.'
+          elif [ "$blocking" -gt 0 ]; then
+            echo 'A critical vulnerability with a fix available would fail the scan of a release.'
+          fi
+          echo
+          if [ "$critical" -gt 0 ] || [ "$high" -gt 0 ]; then
+            echo '| Vulnerability | Severity | Package | Version | Kind | Fix |'
+            echo '| --- | --- | --- | --- | --- | --- |'
+            printf '%s' "$found" | jq -r '.[] | "| \(.id) | \(.severity) | \(.package) | \(.version) | \(.kind) | \(if .fix == "fixed" then "fixed in " + .fixed_in else .fix end) |"'
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ "$high" -gt 0 ] || [ "$critical" -gt "$blocking" ]; then
+          echo "::warning title=Image vulnerabilities::$high high and $((critical - blocking)) unfixed critical vulnerabilities in $IMAGE to review; see the run summary"
+        fi
+        if [ "$blocking" -gt 0 ]; then
+          if [ "$ENFORCE" = true ]; then
+            echo "::error title=Image vulnerabilities::$blocking critical vulnerabilities with a fix available in $IMAGE; see the run summary"
+            exit 1
+          fi
+          echo "::warning title=Image vulnerabilities::$blocking critical vulnerabilities with a fix available in $IMAGE, which would fail a release; see the run summary"
+        fi

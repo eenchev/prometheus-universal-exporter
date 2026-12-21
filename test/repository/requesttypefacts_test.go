@@ -211,76 +211,90 @@ func TestDecoderListsNameEveryDecoder(t *testing.T) {
 }
 
 // chartSourceNames is, per request type, the words the chart README's
-// opening, the lists before its Features, and Chart.yaml's description, which Artifact Hub shows, use for
-// it. The description is of the image the chart deploys, a default build,
-// so it leaves the opt-in types out.
-var chartSourceNames = map[string]struct{ readme, description string }{
-	"http":          {"an HTTP API", "HTTP"},
-	"grpc":          {"a gRPC service", "gRPC"},
-	"graphite":      {"a Graphite server", "Graphite"},
-	"localfile":     {"a file in the pod", "files local"},
-	"sshfile":       {"another host over SSH", "over SSH"},
-	"sql":           {"a SQL database", "SQL databases"},
-	"dns":           {"a DNS name", "DNS names"},
-	"tlscert":       {"the TLS certificate", "TLS certificates"},
-	"kubernetes":    {"Kubernetes objects", "Kubernetes objects"},
-	"s3file":        {"objects in S3", "objects in S3"},
-	"redis":         {"a Redis or Valkey server", "Redis servers"},
-	"tcp":           {"a service that answers a line sent over TCP", "TCP services"},
-	"ldap":          {"an LDAP directory", "LDAP directories"},
-	"sshexec":       {"a command run on another host over SSH", "commands over SSH"},
-	"ntp":           {"the clock of an NTP server", "NTP servers"},
-	"icmp":          {"the echo replies of a host pinged over ICMP", "pings"},
-	"snmp":          {"an SNMP agent", "SNMP agents"},
-	"smtp":          {"a mail server", ""},
-	"modbus":        {"a Modbus device", ""},
-	"mqtt":          {"an MQTT broker", ""},
-	"websocket":     {"a WebSocket endpoint", ""},
-	"ftp":           {"a file on an FTP server", ""},
-	"imap":          {"the mailboxes of a mail account", ""},
-	"pop3":          {"a mailbox over POP3", ""},
-	"radius":        {"a login against a RADIUS server", ""},
-	"whois":         {"the registration of a domain", ""},
-	"sip":           {"a SIP server that answers", ""},
-	"amqp":          {"the queues of an AMQP broker", ""},
-	"nats":          {"a NATS server and its JetStream", ""},
-	"kafka":         {"a Kafka cluster and its consumer groups' lag", ""},
-	"ipmi":          {"the sensors of a server's BMC", ""},
-	"mongodb":       {"a MongoDB server and its databases", ""},
-	"jmx":           {"a JVM's MBeans through Jolokia", ""},
-	"gcpmonitoring": {"Google Cloud Monitoring's metrics", ""},
-	"modbusrtu":     {"a Modbus RTU line", ""},
-	"bacnet":        {"a building's BACnet controllers", ""},
-	"opcua":         {"an OPC UA server", ""},
-	"solarmanv5":    {"an inverter through its Solarman logger", ""},
-	"chrony":        {"chronyd's view of the time", ""},
-	"gnmi":          {"the state of a network device read over gNMI", ""},
+// opening, the lists before its Features, use for it.
+var chartSourceNames = map[string]string{
+	"http":          "an HTTP API",
+	"grpc":          "a gRPC service",
+	"graphite":      "a Graphite server",
+	"localfile":     "a file in the pod",
+	"sshfile":       "another host over SSH",
+	"sql":           "a SQL database",
+	"dns":           "a DNS name",
+	"tlscert":       "the TLS certificate",
+	"kubernetes":    "Kubernetes objects",
+	"s3file":        "objects in S3",
+	"redis":         "a Redis or Valkey server",
+	"tcp":           "a service that answers a line sent over TCP",
+	"ldap":          "an LDAP directory",
+	"sshexec":       "a command run on another host over SSH",
+	"ntp":           "the clock of an NTP server",
+	"icmp":          "the echo replies of a host pinged over ICMP",
+	"snmp":          "an SNMP agent",
+	"smtp":          "a mail server",
+	"modbus":        "a Modbus device",
+	"mqtt":          "an MQTT broker",
+	"websocket":     "a WebSocket endpoint",
+	"ftp":           "a file on an FTP server",
+	"imap":          "the mailboxes of a mail account",
+	"pop3":          "a mailbox over POP3",
+	"radius":        "a login against a RADIUS server",
+	"whois":         "the registration of a domain",
+	"sip":           "a SIP server that answers",
+	"amqp":          "the queues of an AMQP broker",
+	"nats":          "a NATS server and its JetStream",
+	"kafka":         "a Kafka cluster and its consumer groups' lag",
+	"ipmi":          "the sensors of a server's BMC",
+	"mongodb":       "a MongoDB server and its databases",
+	"jmx":           "a JVM's MBeans through Jolokia",
+	"gcpmonitoring": "Google Cloud Monitoring's metrics",
+	"modbusrtu":     "a Modbus RTU line",
+	"bacnet":        "a building's BACnet controllers",
+	"opcua":         "an OPC UA server",
+	"solarmanv5":    "an inverter through its Solarman logger",
+	"chrony":        "chronyd's view of the time",
+	"gnmi":          "the state of a network device read over gNMI",
 }
 
-func TestTheChartDescribesEverySource(t *testing.T) {
-	optIn := optInRequestTypes(t)
+// Chart.yaml's description, which Artifact Hub shows on its search card,
+// names the kinds of source, not each one: a list of every request type fell
+// behind the types added since. It names each group of the README's table of
+// what the exporter reads, which a new request type joins, so it stays true
+// without an edit; the chart README's opening names every source.
+func TestTheChartDescriptionNamesEveryKindOfSource(t *testing.T) {
 	var chart struct {
 		Description string `yaml:"description"`
 	}
 	if err := yaml.Unmarshal([]byte(read(t, "charts/prometheus-universal-exporter/Chart.yaml")), &chart); err != nil {
 		t.Fatal(err)
 	}
+	groups := regexp.MustCompile(`(?m)^\| \*\*([^*]+)\*\* \|`).FindAllStringSubmatch(read(t, "README.md"), -1)
+	if len(groups) < 5 {
+		t.Fatalf("found %d groups in the README's table of what the exporter reads; the table has moved", len(groups))
+	}
+	description := strings.ToLower(chart.Description)
+	for _, group := range groups {
+		for part := range strings.SplitSeq(strings.ToLower(group[1]), " and ") {
+			if !strings.Contains(description, part) {
+				t.Errorf("Chart.yaml's description does not name %q, of the README's group %q: %q", part, group[1], chart.Description)
+			}
+		}
+	}
+}
+
+func TestTheChartDescribesEverySource(t *testing.T) {
 	readme := read(t, "charts/prometheus-universal-exporter/README.md")
 	opening := flat(regexp.MustCompile(`(?s)\nThe exporter turns .*?\n## Features`).FindString(readme))
 	if opening == "" {
 		t.Fatal("the chart README has no opening from \"The exporter turns\" to \"## Features\"; it has moved")
 	}
 	for _, typ := range treeRequestTypes(t) {
-		names, ok := chartSourceNames[typ]
+		name, ok := chartSourceNames[typ]
 		if !ok {
-			t.Errorf("request type %q has no entry in chartSourceNames: name it in the chart README's opening and, unless it is opt-in, in Chart.yaml's description, then add it", typ)
+			t.Errorf("request type %q has no entry in chartSourceNames: name it in the chart README's opening, then add it", typ)
 			continue
 		}
-		if !strings.Contains(opening, names.readme) {
-			t.Errorf("the chart README's opening does not name %q (%s): %q", names.readme, typ, opening)
-		}
-		if !slices.Contains(optIn, typ) && !strings.Contains(chart.Description, names.description) {
-			t.Errorf("Chart.yaml's description does not name %q (%s): %q", names.description, typ, chart.Description)
+		if !strings.Contains(opening, name) {
+			t.Errorf("the chart README's opening does not name %q (%s): %q", name, typ, opening)
 		}
 	}
 }

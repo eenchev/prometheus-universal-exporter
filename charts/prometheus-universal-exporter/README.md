@@ -61,7 +61,7 @@ It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain
 ## Prerequisites
 
 * Kubernetes cluster
-* Helm 3
+* Helm 3.22 or later, Helm 4 included. CI checks the chart with the Helm 4 release the repository pins and with Helm 3.22, the oldest supported, which must render the same manifests.
 * Prometheus Operator if you want to use `ServiceMonitor`, `PodMonitor` or `Probe`
 
 ## Quick start

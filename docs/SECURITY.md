@@ -186,6 +186,11 @@ See the chart's [Security](../charts/prometheus-universal-exporter/README.md#sec
 - The `govulncheck` workflow checks the exporter, its tools and their
   dependencies for known vulnerabilities on each push and pull request, and
   every Monday.
+- Grype scans the whole image, its Debian and Python packages too, in CI, in
+  the release and every Monday. A critical vulnerability with a fix
+  available fails the release and the weekly scan; high ones and unfixed
+  critical ones are reported for review
+  ([Vulnerability scanning of the image](RELEASING.md#vulnerability-scanning-of-the-image)).
 - The parsers of the configuration, the decoders and many wire protocols
   (DNS, Redis, IPMI, SIP, BSON, Kafka records, OPC UA, BACnet and others)
   have fuzz tests.

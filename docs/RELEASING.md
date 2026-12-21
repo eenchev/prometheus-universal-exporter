@@ -123,7 +123,10 @@ out in an order that a failure at any step leaves consistent:
 1. The archives, for every platform, and their checksums are built, and the
    image is built for `linux/amd64` and `linux/arm64` without being pushed.
    A compile error of one platform alone, or a broken image build, fails the
-   release here, with nothing published.
+   release here, with nothing published. The `linux/amd64` image is then
+   scanned for known vulnerabilities
+   ([Vulnerability scanning of the image](#vulnerability-scanning-of-the-image)),
+   and a critical one with a fix available fails the release here too.
 2. The image is pushed under its version tag alone, `1.0.0`, from the build
    above, which it does not repeat, with an SBOM of what it holds and the
    full provenance of its build (`mode=max`) attached as attestations.
@@ -196,6 +199,38 @@ The image's SBOM and provenance are read from the registry:
 docker buildx imagetools inspect ghcr.io/eenchev/prometheus-universal-exporter:1.0.0 --format '{{ json .SBOM }}'
 docker buildx imagetools inspect ghcr.io/eenchev/prometheus-universal-exporter:1.0.0 --format '{{ json .Provenance }}'
 ```
+
+### Vulnerability scanning of the image
+
+`govulncheck` covers the Go code and only what it reaches. The image holds
+more: the Debian packages of the `python:<PYTHON_VERSION>-slim` base, the
+Python runtime, lxml, PyYAML and python-dateutil. Grype scans the whole image,
+through `.github/actions/image-scan`, with one policy:
+
+- A critical vulnerability with a fixed version available fails the scan. A
+  fresh build, whose `apt-get upgrade` takes Debian's fixes, or a bump of what
+  the Dockerfile pins, removes it.
+- Critical vulnerabilities without a fix, and every high one, fail nothing.
+  They are listed on the run's summary page, with the package, its version
+  and the fix state, and raise a warning on the run for review.
+
+The scan runs in three places:
+
+| Where | Image | A fixable critical vulnerability |
+| --- | --- | --- |
+| `ci.yml`, job `image` | the image CI builds, from cached layers | is reported, and fails nothing |
+| `release.yml` | the release's `linux/amd64` image, built afresh, before anything is pushed | fails the release, with nothing published |
+| `image-scan.yml`, Mondays and on demand | the published `latest` | fails the run, which GitHub notifies about |
+
+CI does not fail on the scan: its image reuses cached layers, so a fix Debian
+shipped since the layer was built is not in it, and an advisory published
+overnight would block unrelated pull requests. When a release fails the
+scan, rerun it once the fix is published, which builds the image again, or
+update the Dockerfile's pins and release again. A failure of `image-scan.yml`
+is fixed by a new release.
+
+Grype is used rather than Trivy because Trivy's GitHub Actions had their
+release tags replaced with malicious code in March 2026 (CVE-2026-33634).
 
 ## Helm chart
 

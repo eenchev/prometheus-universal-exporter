@@ -34,6 +34,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   while nothing changed: a heartbeat answered with the bundle in force now
   counts as heard from too.
 
+### Fixed
+
+- A table row under the pointer is shaded whole on the exporter's and the
+  Target Allocator's pages: a row with a name at its start, such as the Status
+  page's Last error, left the name unshaded.
+
 ## chart 2.9.1
 
 ### What changed for you

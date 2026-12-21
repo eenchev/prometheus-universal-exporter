@@ -16,7 +16,7 @@ table.sources td.owner { overflow-wrap: anywhere; min-width: 9em; }
 table.sources td.result { overflow-wrap: anywhere; min-width: 12em; }
 table.sources code.what { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 tfoot td { background: var(--surface-2); }
-tbody tr:last-child td { border-bottom: 1px solid var(--border); }
+tbody tr:last-child > :is(th, td) { border-bottom: 1px solid var(--border); }
 /* Scrolled sideways, as on a phone, the spread keeps each row's member in
    view beside its counts and bar. */
 table.spread tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-1); }

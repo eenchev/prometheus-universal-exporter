@@ -31,7 +31,8 @@ func keys(endpoints []discovery.Endpoint) []string {
 func ready(status string) []any { return []any{map[string]any{"type": "Ready", "status": status}} }
 
 // The pod role gives each pod with an IP, and each port its containers
-// declare, once; a pod that is not ready only with include_not_ready.
+// declare, once, a sidecar's among them and not an init container's that
+// ends; a pod that is not ready only with include_not_ready.
 func TestThePodRole(t *testing.T) {
 	s := kubetest.New(t)
 	s.InCluster(t)
@@ -40,6 +41,9 @@ func TestThePodRole(t *testing.T) {
 			"spec": map[string]any{"nodeName": "n1", "containers": []any{
 				map[string]any{"name": "app", "ports": []any{map[string]any{"name": "metrics", "containerPort": 9100}, map[string]any{"containerPort": 53, "protocol": "UDP"}}},
 				map[string]any{"name": "side", "ports": []any{map[string]any{"name": "again", "containerPort": 9100}}},
+			}, "initContainers": []any{
+				map[string]any{"name": "mesh", "restartPolicy": "Always", "ports": []any{map[string]any{"name": "proxy", "containerPort": 15090}}},
+				map[string]any{"name": "setup", "ports": []any{map[string]any{"name": "gone", "containerPort": 1234}}},
 			}},
 			"status": map[string]any{"phase": "Running", "podIP": "10.0.0.5", "conditions": ready("True")}},
 		{"metadata": map[string]any{"name": "web-1", "namespace": "monitoring", "uid": "u2"},
@@ -50,10 +54,10 @@ func TestThePodRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"pod monitoring/web-0/u1", "port monitoring/web-0/u1:53", "port monitoring/web-0/u1:9100"}; !reflect.DeepEqual(keys(got), want) {
+	if want := []string{"pod monitoring/web-0/u1", "port monitoring/web-0/u1:15090", "port monitoring/web-0/u1:53", "port monitoring/web-0/u1:9100"}; !reflect.DeepEqual(keys(got), want) {
 		t.Fatalf("%v, want %v", keys(got), want)
 	}
-	p := got[2]
+	p := got[3]
 	want := map[string]string{"address": "10.0.0.5:9100", "host": "10.0.0.5", "port": "9100", "port_name": "metrics", "protocol": "TCP", "namespace": "monitoring",
 		"pod.name": "web-0", "pod.uid": "u1", "pod.phase": "Running", "pod.ready": "true", "container": "app", "node": "n1"}
 	if !reflect.DeepEqual(p.Fields, want) || p.Maps["pod.labels"]["app"] != "web" || p.Observer != "k8s" {
@@ -66,7 +70,7 @@ func TestThePodRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 4 || all[3].Fields["address"] != "[fd00::5]" || all[3].Fields["pod.ready"] != "false" {
+	if len(all) != 5 || all[4].Fields["address"] != "[fd00::5]" || all[4].Fields["pod.ready"] != "false" {
 		t.Errorf("%v %+v", keys(all), all[len(all)-1])
 	}
 }

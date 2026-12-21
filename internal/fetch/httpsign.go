@@ -3,6 +3,7 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha1" //nolint:gosec // G505: HMAC-SHA1 is what some APIs sign with; it is the API's choice, not a hash of ours
@@ -165,12 +166,9 @@ func validateSignature(c *model.Collector, s *SignatureConfig) error {
 
 // signatureSecret reads the secret of s, as its encoding says.
 func signatureSecret(s *SignatureConfig) ([]byte, error) {
-	text, err := ReadCredentialFile(s.SecretFile)
+	text, err := RequiredCredential("request.signature.secret_file", s.SecretFile)
 	if err != nil {
-		return nil, fmt.Errorf("reading request.signature.secret_file: %w", err)
-	}
-	if text == "" {
-		return nil, fmt.Errorf("request.signature.secret_file %s is empty", s.SecretFile)
+		return nil, err
 	}
 	switch s.SecretEncoding {
 	case "base64":
@@ -209,7 +207,8 @@ func signWithHMAC(s *SignatureConfig, req *http.Request, body string) error {
 		case "method":
 			return req.Method
 		case "path":
-			return req.URL.EscapedPath()
+			// A URL without a path is asked for at /.
+			return cmp.Or(req.URL.EscapedPath(), "/")
 		case "query":
 			return req.URL.RawQuery
 		case "body":

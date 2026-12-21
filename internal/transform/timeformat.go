@@ -200,11 +200,7 @@ func checkTimeLayout(format string) error {
 		missing = append(missing, "day")
 	}
 	if len(missing) > 0 {
-		list := missing[0]
-		if len(missing) > 1 {
-			list = strings.Join(missing[:len(missing)-1], ", ") + " or " + missing[len(missing)-1]
-		}
-		return fmt.Errorf("time_format %q has no %s: a time without a date has no Unix time, so a layout needs the year (2006), the month (01 or Jan) and the day (02); %s", format, list, timeLayoutIs)
+		return fmt.Errorf("time_format %q has no %s: a time without a date has no Unix time, so a layout needs the year (2006), the month (01 or Jan) and the day (02); %s", format, model.Choices(missing), timeLayoutIs)
 	}
 	// The probe twelve hours on, in the afternoon, is written with the same
 	// hour as the probe by a 12-hour clock, and read back as the morning's

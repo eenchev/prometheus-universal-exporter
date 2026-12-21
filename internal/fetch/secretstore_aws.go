@@ -94,7 +94,9 @@ func (b *awsBackend) Read(ctx context.Context, ref SecretReference) (SecretDocum
 	}
 	ask := map[string]string{"SecretId": ref.Path}
 	switch {
-	case strings.HasPrefix(ref.Version, "AWS"):
+	// A version id has at least 32 characters, a stage of one's own is
+	// a word.
+	case ref.Version != "" && (strings.HasPrefix(ref.Version, "AWS") || len(ref.Version) < 32):
 		ask["VersionStage"] = ref.Version
 	case ref.Version != "":
 		ask["VersionId"] = ref.Version

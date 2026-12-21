@@ -277,7 +277,7 @@ func (r *chainRun) where(step string, item, items int, each string) {
 func (r *chainRun) failed(report *ChainStepReport, err error) error {
 	err = r.shownError(err)
 	report.State = ChainStepFailed
-	if ranOut(r.ctx, err) {
+	if RanOut(r.ctx, err) {
 		report.State, report.Deadline = ChainStepTimedOut, "the trip's deadline"
 	}
 	if report.Error == "" {
@@ -315,18 +315,6 @@ func (e *chainShownError) Unwrap() error { return e.err }
 // chainNames writes the parameters a chain fills its placeholders through
 // (chaintemplate.go) as the placeholders the configuration writes.
 var chainNames = strings.NewReplacer(chainParamPrefix+"chain_", "chain.", chainParamPrefix+"each__", "each.", chainParamPrefix+"each_index", "each_index", chainParamPrefix+"each", "each")
-
-// ranOut reports whether err is the trip's deadline running out: ctx says
-// so, or err is a deadline's and ctx's has passed, as when a socket's
-// deadline came before the context's timer fired. A deadline of the
-// request's own, such as its retry.attempt_timeout, is not the trip's.
-func ranOut(ctx context.Context, err error) bool {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return true
-	}
-	deadline, ok := ctx.Deadline()
-	return ok && errors.Is(err, context.DeadlineExceeded) && !time.Now().Before(deadline)
-}
 
 // params are the parameters a step's placeholders are filled from: the
 // probe's, but those of the names the chain keeps for itself, and the
@@ -716,7 +704,7 @@ func documentBody(method string, body []byte) (json.RawMessage, error) {
 func (r *chainRun) document(first *HTTPResponse) (*HTTPResponse, error) {
 	var b bytes.Buffer
 	b.WriteByte('{')
-	names := append([]string{model.ChainFirst}, stepNames(r.own.Then)...)
+	names := model.ChainNames(r.own.Then)
 	for i, answer := range r.answers {
 		if i > 0 {
 			b.WriteByte(',')
@@ -737,15 +725,6 @@ func (r *chainRun) document(first *HTTPResponse) (*HTTPResponse, error) {
 	response.Headers.Del("Content-Encoding")
 	response.Headers.Set("Content-Type", "application/json")
 	return &response, nil
-}
-
-// stepNames are the names of steps, in order.
-func stepNames(steps []model.ChainStep) []string {
-	names := make([]string, len(steps))
-	for i, step := range steps {
-		names[i] = step.Name
-	}
-	return names
 }
 
 // fanOut makes a fan-out step: one request per entry of its list, up to
@@ -911,7 +890,7 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 	for i := range items {
 		if items[i].started && !items[i].fails && !items[i].cancelled {
 			done++
-		} else if !items[i].started || ranOut(r.ctx, items[i].err) {
+		} else if !items[i].started || RanOut(r.ctx, items[i].err) {
 			cut = true
 		}
 	}
@@ -931,7 +910,7 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 		if item.err == nil {
 			return item.response, true, nil
 		}
-		if ranOut(r.ctx, item.err) {
+		if RanOut(r.ctx, item.err) {
 			report.State, report.Deadline = ChainStepTimedOut, "the trip's deadline"
 		}
 		return nil, true, &ChainError{Report: r.report, err: item.err}

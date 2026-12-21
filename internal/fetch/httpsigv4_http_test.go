@@ -124,3 +124,29 @@ func TestAWSRequestSigningIsChecked(t *testing.T) {
 		}
 	}
 }
+
+// A request signed for S3 names its payload's hash, which S3 requires, and
+// signs the path as it is sent, not escaped once more.
+func TestARequestIsSignedForS3(t *testing.T) {
+	var problem atomic.Value
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, rest, _ := strings.Cut(r.Header.Get("Authorization"), ", SignedHeaders=")
+		signedHeaders, signature, _ := strings.Cut(rest, ", Signature=")
+		empty := sha256.Sum256(nil)
+		if want := sigV4Expected(r, nil, signedHeaders, "secret", "eu-west-1", "s3"); signature != want || r.Header.Get("X-Amz-Content-Sha256") != hex.EncodeToString(empty[:]) || !strings.Contains(signedHeaders, "x-amz-content-sha256") {
+			problem.Store(r.URL.String() + " " + r.Header.Get("Authorization") + ", want " + want)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte("value=1\n"))
+	}))
+	defer target.Close()
+	c := testutil.Collector("bucket", "text")
+	c.Request.Path = "/a%20b/c"
+	testutil.EditOwn(&c.Request, func(own *HTTPConfig) {
+		own.AWSSigV4 = &SigV4Config{Service: "s3", Region: "eu-west-1", AccessKeyIDFile: testutil.WriteFile(t, "id", "AKIDEXAMPLE"), SecretAccessKeyFile: testutil.WriteFile(t, "secret", "secret")}
+	})
+	if resp, err := FetchCollector(context.Background(), target.URL, &c, RequestOverrides{}, nil); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("%+v %v %v", resp, err, problem.Load())
+	}
+}

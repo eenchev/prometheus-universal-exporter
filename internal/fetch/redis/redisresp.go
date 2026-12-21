@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -229,13 +230,7 @@ func (s *redisConn) reply(depth int) (any, error) {
 // redisShown is text the server sent, as an error or a debug report shows
 // it: control characters written as ?, no longer than any failure is shown.
 func redisShown(text string) string {
-	text = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return '?'
-		}
-		return r
-	}, text)
-	return model.CutTo(text, model.MaxFailureBytes, false)
+	return model.CutTo(fetch.WithoutControls(text), model.MaxFailureBytes, false)
 }
 
 // redisReplyShape is how a command's reply becomes JSON beyond the kinds'

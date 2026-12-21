@@ -1,6 +1,7 @@
 package allocator
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -118,8 +119,7 @@ func authorized(token func() (string, error), next http.Handler) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		current, err := token()
-		if err == nil && (subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+current)) == 1 ||
-			browsable(r) && basicToken(r, current)) {
+		if err == nil && (bearerToken(r, current) || browsable(r) && basicToken(r, current)) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -150,7 +150,22 @@ func browsable(r *http.Request) bool {
 // constant time; the user name is not looked at.
 func basicToken(r *http.Request, token string) bool {
 	_, password, ok := r.BasicAuth()
-	return ok && subtle.ConstantTimeCompare([]byte(password), []byte(token)) == 1
+	return ok && sameToken(password, token)
+}
+
+// bearerToken says r's Authorization is the bearer token token. The scheme's
+// name is taken in any case (RFC 9110).
+func bearerToken(r *http.Request, token string) bool {
+	scheme, given, found := strings.Cut(r.Header.Get("Authorization"), " ")
+	return found && strings.EqualFold(scheme, "Bearer") && sameToken(strings.TrimLeft(given, " "), token)
+}
+
+// sameToken compares the SHA-256 digests of given and token in constant
+// time. The tokens themselves would be compared faster when their lengths
+// differ, which would tell the token's length.
+func sameToken(given, token string) bool {
+	a, b := sha256.Sum256([]byte(given)), sha256.Sum256([]byte(token))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }
 
 func (a *Allocator) serveHeartbeat(w http.ResponseWriter, r *http.Request) {

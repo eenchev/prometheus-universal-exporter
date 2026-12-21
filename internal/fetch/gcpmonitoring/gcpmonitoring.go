@@ -467,12 +467,7 @@ func (gcpRequester) Display(target string) string {
 	if name, err := resourceName(target); err == nil {
 		return name
 	}
-	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return '?'
-		}
-		return r
-	}, target)
+	return fetch.WithoutControls(target)
 }
 
 // gcpTemplates are the type's templated keys: each entry's prefix, type

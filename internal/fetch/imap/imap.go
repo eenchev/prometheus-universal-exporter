@@ -662,13 +662,7 @@ func imapFilled(c *model.Collector, own IMAPConfig, overrides fetch.RequestOverr
 // which would read the AUTH=PLAIN of a greeting's capabilities as one. A
 // greeting holds nothing the scrape sent.
 func imapText(text string) string {
-	text = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return '?'
-		}
-		return r
-	}, text)
-	return model.CutTo(text, model.MaxFailureBytes, false)
+	return model.CutTo(fetch.WithoutControls(text), model.MaxFailureBytes, false)
 }
 
 // imapMaxCapabilities bounds the capabilities kept of a response, and

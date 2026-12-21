@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -60,29 +61,23 @@ func newSNMPSession(c *model.Collector, o fetch.RequestOverrides, address snmpAd
 	if o.Retries != nil {
 		s.retries = *o.Retries
 	}
-	pick := func(own, collector string) string {
-		if own != "" {
-			return own
-		}
-		return collector
-	}
 	var err error
 	if s.version != 3 {
-		s.community, err = snmpReadSecret("community_file", pick(o.CommunityFile, r.CommunityFile), false)
+		s.community, err = snmpReadSecret("community_file", cmp.Or(o.CommunityFile, r.CommunityFile), false)
 		return s, err
 	}
-	s.user = pick(o.Username, c.Request.Username)
+	s.user = cmp.Or(o.Username, c.Request.Username)
 	if r.SecurityLevel != snmpNoAuthNoPriv {
 		auth := snmpAuths[r.AuthProtocol]
 		s.auth = &auth
-		if s.authPass, err = snmpReadSecret("auth_password_file", pick(o.AuthPasswordFile, r.AuthPasswordFile), true); err != nil {
+		if s.authPass, err = snmpReadSecret("auth_password_file", cmp.Or(o.AuthPasswordFile, r.AuthPasswordFile), true); err != nil {
 			return nil, err
 		}
 	}
 	if r.SecurityLevel == snmpAuthPriv {
 		priv := snmpPrivs[r.PrivProtocol]
 		s.priv = &priv
-		if s.privPass, err = snmpReadSecret("priv_password_file", pick(o.PrivPasswordFile, r.PrivPasswordFile), true); err != nil {
+		if s.privPass, err = snmpReadSecret("priv_password_file", cmp.Or(o.PrivPasswordFile, r.PrivPasswordFile), true); err != nil {
 			return nil, err
 		}
 	}

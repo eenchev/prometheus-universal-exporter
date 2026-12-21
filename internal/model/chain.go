@@ -90,3 +90,14 @@ var (
 
 // ChainStepNamePattern is what a step's name must match.
 const ChainStepNamePattern = `^[a-z_][a-z0-9_]*$`
+
+// ChainNames are the names of a chain's requests in order: the first, then
+// those of steps.
+func ChainNames(steps []ChainStep) []string {
+	names := make([]string, 0, len(steps)+1)
+	names = append(names, ChainFirst)
+	for _, step := range steps {
+		names = append(names, step.Name)
+	}
+	return names
+}

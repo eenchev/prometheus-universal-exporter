@@ -1,10 +1,6 @@
 package fetch
 
-import (
-	"fmt"
-
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-)
+import "github.com/eenchev/prometheus-universal-exporter/internal/model"
 
 // NetPassword reads request.password_file, "" when the collector names
 // none; an empty file is a failure, since a login with no password is not
@@ -13,12 +9,14 @@ func NetPassword(c *model.Collector) (string, error) {
 	if c.Request.PasswordFile == "" {
 		return "", nil
 	}
-	password, err := ReadCredentialFile(c.Request.PasswordFile)
-	if err != nil {
-		return "", fmt.Errorf("reading request.password_file: %w", err)
+	return RequiredCredential("request.password_file", c.Request.PasswordFile)
+}
+
+// NetToken reads request.bearer_token_file as NetPassword reads
+// request.password_file.
+func NetToken(c *model.Collector) (string, error) {
+	if c.Request.BearerTokenFile == "" {
+		return "", nil
 	}
-	if password == "" {
-		return "", fmt.Errorf("request.password_file %s is empty", c.Request.PasswordFile)
-	}
-	return password, nil
+	return RequiredCredential("request.bearer_token_file", c.Request.BearerTokenFile)
 }

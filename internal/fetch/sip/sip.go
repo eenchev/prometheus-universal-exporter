@@ -136,11 +136,9 @@ func init() {
 		TargetHint: func(c *model.Collector) (string, string) {
 			return "SIP server", "host or host:" + strconv.Itoa(sipPorts(sipRequest(c).Transport)[""])
 		},
-		AnswerHint: "Paste the response as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "sip",
+		AnswerHint:   "Paste the response as the JSON document the exporter makes of it, as the Response of a run shows it",
+		UnusedParams: fetch.UnusedParamsInLabels,
+		Stage:        "sip",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
 			if t != nil {
 				return nil
@@ -228,12 +226,7 @@ func sipTLSConfig(c *model.Collector) (*tls.Config, error) {
 // sipShown is text a server sent, as an error or a debug report shows it:
 // its control characters written as ?, and no longer than a failure is.
 func sipShown(text string) string {
-	text = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return '?'
-		}
-		return r
-	}, text)
+	text = fetch.WithoutControls(text)
 	return model.CutTo(fetch.RedactText(text), 200, false)
 }
 

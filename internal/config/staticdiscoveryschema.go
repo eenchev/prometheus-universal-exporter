@@ -81,7 +81,7 @@ func DiscoverySourceSchemaRules() map[string]map[string]any {
 		// a name to the pattern.
 		"[].kubernetes.port": {
 			"type": []string{"string", "integer"}, "minimum": 1, "maximum": 65535,
-			"anyOf":       []any{map[string]any{"type": "integer"}, map[string]any{"type": "string", "pattern": discovery.PortName.String(), "maxLength": 15}},
+			"anyOf":       []any{map[string]any{"type": "integer"}, map[string]any{"type": "string", "pattern": discovery.PortName.String(), "maxLength": discovery.MaxPortName}},
 			"description": "The endpoint port the targets are at: its name, as the Service names it, or its number.",
 		},
 		"[].kubernetes.include_not_ready":        {"description": "Take the endpoints that are not ready too."},

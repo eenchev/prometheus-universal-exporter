@@ -57,7 +57,7 @@ func ParseNetTarget(what, raw string, ports map[string]int, withRest bool) (NetA
 		// and solarmanv5 are words.
 		article = "an"
 	}
-	forms := article + " " + what + " target is " + strings.Join(written[:len(written)-1], ", ") + " or " + written[len(written)-1]
+	forms := article + " " + what + " target is " + model.Choices(written)
 	if target == "" {
 		return a, fmt.Errorf("the target is empty; %s", forms)
 	}
@@ -80,26 +80,12 @@ func ParseNetTarget(what, raw string, ports map[string]int, withRest bool) (NetA
 	if strings.Contains(target, "@") {
 		return a, fmt.Errorf("target %q has a user in it; the account is request.username, and its password request.password_file", raw)
 	}
-	host, port := target, strconv.Itoa(ports[a.Scheme])
-	if h, p, err := net.SplitHostPort(target); err == nil {
-		host, port = h, p
-	} else if strings.HasPrefix(target, "[") && strings.HasSuffix(target, "]") {
-		host = target[1 : len(target)-1]
-	} else if strings.Count(target, ":") == 1 {
-		return a, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:%d", raw, ports[a.Scheme])
-	}
-	if host == "" {
-		return a, fmt.Errorf("target %q names no host; %s", raw, forms)
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return a, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-	}
-	canonical, err := CanonicalHost(host)
+	defaultPort := strconv.Itoa(ports[a.Scheme])
+	at, err := ParseHostPort(raw, target, defaultPort, defaultPort, forms)
 	if err != nil {
 		return a, err
 	}
-	a.Host, a.HostPort = canonical, net.JoinHostPort(canonical, port)
+	a.Host, a.HostPort = at.Host, at.String()
 	return a, nil
 }
 
@@ -375,4 +361,17 @@ func NetFailure(ctx context.Context, err error) error {
 		return fmt.Errorf("%w (%w)", context.DeadlineExceeded, err)
 	}
 	return err
+}
+
+// RanOut reports whether err is the trip's deadline running out: ctx says
+// so, or err is a deadline's and ctx's has passed, as when a socket's
+// deadline came before the context's timer fired. A deadline of the
+// request's own, such as its timeout parameter or its
+// retry.attempt_timeout, is not the trip's.
+func RanOut(ctx context.Context, err error) bool {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	deadline, ok := ctx.Deadline()
+	return ok && errors.Is(err, context.DeadlineExceeded) && !time.Now().Before(deadline)
 }

@@ -98,10 +98,8 @@ func init() {
 		TargetHint:        func(*model.Collector) (string, string) { return "Domain", "example.com" },
 		DiscoverySample:   "example.com",
 		AnswerHint:        "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "whois",
+		UnusedParams:      fetch.UnusedParamsInLabels,
+		Stage:             "whois",
 	})
 }
 
@@ -240,16 +238,8 @@ func fetchWhois(ctx context.Context, target string, c *model.Collector, override
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, whoisTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, whoisTimeout)
+	defer cancel()
 	// The policy is asked of each server a question goes to, by its name
 	// here and by the address its connection is made to.
 	var guard *fetch.PolicyGuard

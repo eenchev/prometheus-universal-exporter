@@ -190,7 +190,7 @@ func (s *Server) chainMetrics() []model.Metric {
 		stats := s.statsFor(c.Name)
 		stats.mu.Lock()
 		created := createdMillis(stats.created)
-		names := append([]string{model.ChainFirst}, chainStepNames(steps)...)
+		names := model.ChainNames(steps)
 		for j, name := range names {
 			step := stats.chainStep(name)
 			labels := func() map[string]string { return map[string]string{"collector": c.Name, "step": name} }
@@ -211,15 +211,6 @@ func (s *Server) chainMetrics() []model.Metric {
 		stats.mu.Unlock()
 	}
 	return out
-}
-
-// chainStepNames are the names of steps, in order.
-func chainStepNames(steps []model.ChainStep) []string {
-	names := make([]string, len(steps))
-	for i, step := range steps {
-		names[i] = step.Name
-	}
-	return names
 }
 
 // chainTrips are the last trip of each chained collector, and the last

@@ -189,3 +189,17 @@ func ReadCredentialFile(path string) (string, error) {
 	}
 	return strings.TrimSpace(string(b)), nil
 }
+
+// RequiredCredential reads the credential file that key, such as
+// request.password_file, names. An empty file is a failure: a collector that
+// names one never means a login without what it holds.
+func RequiredCredential(key, path string) (string, error) {
+	value, err := ReadCredentialFile(path)
+	if err != nil {
+		return "", fmt.Errorf("reading %s: %w", key, err)
+	}
+	if value == "" {
+		return "", fmt.Errorf("%s %s is empty", key, path)
+	}
+	return value, nil
+}

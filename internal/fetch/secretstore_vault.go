@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -128,23 +129,31 @@ type vaultBackend struct {
 
 	clientMu sync.Mutex
 	client   *http.Client
+	// stamp describes the files of tls as they were when client was made.
+	stamp string
 }
 
 // httpClient returns the client used to call Vault, made at the first
 // request. The store's tls block files are read then, so a store whose CA is
 // mounted after the exporter starts is reached once it is mounted. A file
-// that cannot be read fails only the read that needed it, saying so.
+// that cannot be read fails only the read that needed it, saying so. The
+// client is made anew once one of the files changed, as an http collector's
+// connections are, so a renewed client certificate or CA is used.
 func (b *vaultBackend) httpClient() (*http.Client, error) {
 	b.clientMu.Lock()
 	defer b.clientMu.Unlock()
-	if b.client != nil {
+	stamp := TLSFilesStamp(b.tls)
+	if b.client != nil && b.stamp == stamp {
 		return b.client, nil
 	}
 	client, err := secretClient(b.tls, b.timeout)
 	if err != nil {
 		return nil, err
 	}
-	b.client = client
+	if b.client != nil {
+		b.client.CloseIdleConnections()
+	}
+	b.client, b.stamp = client, stamp
 	return client, nil
 }
 
@@ -330,7 +339,7 @@ func (b *vaultBackend) login(ctx context.Context) (token string, kept bool, err 
 	}
 	b.token, b.expires = answer.Auth.ClientToken, time.Time{}
 	if answer.Auth.LeaseDuration > 0 {
-		b.expires = secretNow.Get()().Add(time.Duration(answer.Auth.LeaseDuration) * time.Second * 9 / 10)
+		b.expires = secretNow.Get()().Add(time.Duration(min(answer.Auth.LeaseDuration, int64(math.MaxInt64/time.Second))) * time.Second / 10 * 9)
 	}
 	return b.token, false, nil
 }

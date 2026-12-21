@@ -226,7 +226,7 @@ collectors:
 | `query_param` | — | The query parameter the signature is sent in. Exactly one of `header` and `query_param`. |
 
 `payload` is text that contains parts of the request, each as it is sent:
-`{{method}}`; `{{path}}`, the path as the URL writes it; `{{query}}`, the
+`{{method}}`; `{{path}}`, the path as the URL writes it, `/` when it has none; `{{query}}`, the
 query without its `?`; `{{body}}`; `{{host}}`; `{{url}}`; and
 `{{header:Name}}`, the value of a request header, or empty when the request
 has none. Anything else in it is signed as written.
@@ -289,7 +289,8 @@ The credentials are those that the AWS SDK's default chain finds, as for an
 Pod Identity, the instance's role or the environment. The role needs the
 API's own permission, here `sqs:GetQueueAttributes`. The signing sets
 `Authorization`, `X-Amz-Date` and, for temporary credentials,
-`X-Amz-Security-Token`. It is therefore refused beside `basic_auth`,
+`X-Amz-Security-Token`; for S3 (`service: s3`) and OpenSearch Serverless
+(`aoss`) also `X-Amz-Content-Sha256`. It is therefore refused beside `basic_auth`,
 `bearer_token`, a login sent in `Authorization`, those headers written in
 `request.headers`, and `request.signature`.
 
@@ -1533,7 +1534,7 @@ collectors:
 The reference names the secret by its name or its ARN. Its `SecretString`
 is the credential; with `#field` it is a member of the JSON object that the
 string contains, which is how the console writes a secret of keys and
-values. `?version=` names a stage, such as `AWSPREVIOUS`, or a version id.
+values. `?version=` names a stage, such as `AWSPREVIOUS` or a staging label of your own, or a version id.
 The credentials are those that the AWS SDK's default chain finds, as for an
 [`s3file`](S3FILE.md) collector: a role for the service account (IRSA), EKS
 Pod Identity, the instance's role or the environment. The role needs

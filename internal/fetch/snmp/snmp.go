@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -140,21 +139,19 @@ var snmpNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeSNMP,
-		Counters:     []fetch.TypeCounter{{Suffix: "requests_total", Help: "Requests this collector sent to its agents, each one sent again counted."}, {Suffix: "resends_total", Help: "Those of them sent again, the one before unanswered within request_timeout."}, {Suffix: "varbinds_total", Help: "Variable bindings the agents answered this collector's requests with."}},
-		Fields:       []string{"username", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       SNMPConfig{},
-		KeyRules:     snmpKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "community_file", "username", "auth_password_file", "priv_password_file", "request_timeout", "retries"},
-		Requester:    snmpRequester{},
-		JSONAnswer:   true,
-		Article:      "an",
-		TargetHint:   func(*model.Collector) (string, string) { return "Agent", "host or host:" + snmpDefaultPort },
-		AnswerHint:   "Paste the JSON document the exporter makes of what the agent answered, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
+		Name:               fetch.RequestTypeSNMP,
+		Counters:           []fetch.TypeCounter{{Suffix: "requests_total", Help: "Requests this collector sent to its agents, each one sent again counted."}, {Suffix: "resends_total", Help: "Those of them sent again, the one before unanswered within request_timeout."}, {Suffix: "varbinds_total", Help: "Variable bindings the agents answered this collector's requests with."}},
+		Fields:             []string{"username", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:             SNMPConfig{},
+		KeyRules:           snmpKeyRules,
+		Overrides:          []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:       []string{"timeout", "community_file", "username", "auth_password_file", "priv_password_file", "request_timeout", "retries"},
+		Requester:          snmpRequester{},
+		JSONAnswer:         true,
+		Article:            "an",
+		TargetHint:         func(*model.Collector) (string, string) { return "Agent", "host or host:" + snmpDefaultPort },
+		AnswerHint:         "Paste the JSON document the exporter makes of what the agent answered, as the Response of a run shows it",
+		UnusedParams:       fetch.UnusedParamsInLabels,
 		SchemaRule:         snmpSchemaRule,
 		CheckTargetRequest: checkSNMPTargetRequest,
 		CheckFiles:         checkSNMPFiles,
@@ -395,26 +392,11 @@ func parseSNMPTarget(raw string) (snmpAddress, error) {
 	case strings.ContainsAny(target, "/?#@"):
 		return snmpAddress{}, fmt.Errorf("target %q has a path, query or user in it; an snmp target is only the agent's host and its port", raw)
 	}
-	host, port := target, snmpDefaultPort
-	if h, p, err := net.SplitHostPort(target); err == nil {
-		host, port = h, p
-	} else if strings.HasPrefix(target, "[") && strings.HasSuffix(target, "]") {
-		host = target[1 : len(target)-1]
-	} else if strings.Count(target, ":") == 1 {
-		return snmpAddress{}, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:161", raw)
-	}
-	if host == "" {
-		return snmpAddress{}, fmt.Errorf("target %q names no host; an snmp target is host or host:port", raw)
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return snmpAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-	}
-	canonical, err := fetch.CanonicalHost(host)
+	at, err := fetch.ParseHostPort(raw, target, snmpDefaultPort, snmpDefaultPort, "an snmp target is host or host:port")
 	if err != nil {
 		return snmpAddress{}, err
 	}
-	return snmpAddress{host: canonical, hostPort: net.JoinHostPort(canonical, port)}, nil
+	return snmpAddress{host: at.Host, hostPort: at.String()}, nil
 }
 
 // checkSNMPTargetRequest checks a static target's own keys against its
@@ -526,16 +508,8 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, snmpTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, snmpTimeout)
+	defer cancel()
 	// The host's name now; the address the datagrams go to when the socket
 	// is connected, as an ntp request's is checked.
 	if ctx, err = fetch.NetGuard(ctx, c, "snmp", address.hostPort); err != nil {

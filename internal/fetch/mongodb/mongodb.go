@@ -122,10 +122,8 @@ func init() {
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "MongoDB server", "host, host:27017 or tls://host" },
 		AnswerHint:        "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "mongodb",
+		UnusedParams:      fetch.UnusedParamsInLabels,
+		Stage:             "mongodb",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
 			if t != nil {
 				return nil

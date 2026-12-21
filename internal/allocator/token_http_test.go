@@ -75,7 +75,8 @@ func TestARotatedTokenFileTakesEffectWithoutARestart(t *testing.T) {
 	t.Cleanup(server.Close)
 	status := func(token string) int {
 		t.Helper()
-		resp, _ := get(t, server.URL+"/metrics", "Authorization", "Bearer "+token)
+		// The scheme is taken in any case (RFC 9110).
+		resp, _ := get(t, server.URL+"/metrics", "Authorization", "bearer "+token)
 		return resp.StatusCode
 	}
 	expect := func(when string, want map[string]int) {

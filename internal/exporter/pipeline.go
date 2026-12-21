@@ -198,20 +198,6 @@ func cutShort(ctx context.Context) bool {
 
 func (r collected) failed() bool { return r.err != nil }
 
-// ranOutOfBudget reports whether the fetch that failed with err did so
-// because the trip's deadline (ctx's) came. That is so when ctx says so, or
-// when err is a deadline's error and the deadline has passed. The latter
-// happens when a request type set the deadline on a socket, whose timeout can
-// come before the context's timer fires. A timeout of the request's own, such
-// as its timeout parameter, is not the trip's budget running out.
-func ranOutOfBudget(ctx context.Context, err error) bool {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return true
-	}
-	deadline, ok := ctx.Deadline()
-	return ok && errors.Is(err, context.DeadlineExceeded) && !time.Now().Before(deadline)
-}
-
 // stageTargetPolicy is the stage of a trip the collector's allowed_targets or
 // denied_targets refused.
 const stageTargetPolicy = "target_policy"
@@ -487,7 +473,7 @@ func (t *collectTrip) fetchFailed(err error, grpcCode int, grpc bool) collected 
 	failure := t.stageFailed(fetch.FetchErrorStage(t.requester, err), err, t.c.ErrorHandling.OnFetchError, extra...)
 	failure.unauthorized = status != nil && (status.CodeName == "UNAUTHENTICATED" || status.CodeName == "PERMISSION_DENIED")
 	failure.fetchFailed = true
-	failure.outOfBudget, failure.budget = ranOutOfBudget(t.ctx, err), t.j.budget
+	failure.outOfBudget, failure.budget = fetch.RanOut(t.ctx, err), t.j.budget
 	failure.step = chainFailedStep(t.chain)
 	return failure
 }
@@ -587,6 +573,17 @@ func (t *collectTrip) decodeAndTransform(response *fetch.HTTPResponse) (*model.M
 	return set, nil
 }
 
+// transformFailed counts a transform that failed with err.
+func (x *serverStats) transformFailed(err error) {
+	if errors.Is(err, model.ErrMissingValue) {
+		x.missing++
+	}
+	if errors.Is(err, model.ErrScriptFailed) {
+		x.scriptErrors++
+	}
+	x.transformErrors++
+}
+
 // transformFailed is the result of a trip whose transform failed with err.
 func (t *collectTrip) transformFailed(err error) collected {
 	// A transform that ended because its trip was cancelled did not
@@ -595,15 +592,7 @@ func (t *collectTrip) transformFailed(err error) collected {
 	// counted as a failure of the transform, just as a trip cancelled in
 	// another stage is not counted as a failure of that stage.
 	if !cutShort(t.ctx) {
-		t.rec.update(func(x *serverStats) {
-			if errors.Is(err, model.ErrMissingValue) {
-				x.missing++
-			}
-			if errors.Is(err, model.ErrScriptFailed) {
-				x.scriptErrors++
-			}
-			x.transformErrors++
-		})
+		t.rec.update(func(x *serverStats) { x.transformFailed(err) })
 	}
 	// A metric rule with error_mode fail asked for the scrape to fail
 	// when it cannot produce its value. That is a statement about this

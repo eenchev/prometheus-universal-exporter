@@ -246,7 +246,7 @@ func TestTheStatusPageTakesTheTokenAsBasicAuth(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("a heartbeat with Basic auth answered %d", rec.Code)
 	}
-	for _, path := range []string{"/health", "/healthz", "/ready"} {
+	for _, path := range []string{"/health", "/ready"} {
 		if rec := ask(h, path, ""); rec.Code != http.StatusOK {
 			t.Errorf("%s answered %d", path, rec.Code)
 		}

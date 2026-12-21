@@ -62,7 +62,7 @@ script or the target gave a series: with `labels: {site: dc1}`, a series a
 rule labelled `site="rack1"` is exported with `site="dc1"`. A value written
 `""` means the label is left out, as a key written `""` means the key is
 left out ([Editor support](CONFIGURATION.md#editor-support)). `labels: {site: ""}` therefore
-adds no label, where it used to export `site=""`, and a series that has its
+adds no label, and a series that has its
 own `site` keeps it.
 
 A `transform.labels` value may contain `{{param_<name>}}` placeholders, which
@@ -281,8 +281,8 @@ cannot have as `__`, so that the name can be read back.
 - The answer's `Content-Type` ends with the escaping it was written with,
   such as `text/plain; version=0.0.4; charset=utf-8; escaping=allow-utf-8`.
 - An answer whose names are all classic, which includes any answer of a
-  `legacy` collector and the self-metrics, is written and typed as it always
-  was, without an escaping.
+  `legacy` collector and the self-metrics, is written and typed without an
+  escaping.
 - A static target's result scraped under `utf8` keeps its names through a
   reload that returns the collector to `legacy`, until the target is scraped
   again. Until then the static targets endpoint writes them as the scraper
@@ -295,7 +295,7 @@ load whatever their UTF-8, as under `name_escaping` `underscores` and
 limits are still refused. `name_escaping` still applies first: `underscores`
 or `values` escape a name for every scraper, which then finds nothing to
 escape, and `fail`, the default, fails nothing under `utf8`. The default is
-`legacy`, as before, so that a name never changes unless someone asked for
+`legacy`, so that a name never changes unless someone asked for
 it.
 
 Further points:
@@ -630,8 +630,7 @@ in `…`, which counts towards the limit.
 - A limit of 1 or 2 bytes has no room for the `…`, which is three bytes, so
   the value is cut without it. When the value's first character does not fit
   either (`日本` under a limit of 2), nothing is left, and the label is left
-  off the series, like every label with an empty value. It used to be
-  exported as `message=""`.
+  off the series, like every label with an empty value.
 - Truncation applies to declared metrics from every transform, including a
   `prometheus` rule without a `name`. It happens before any `metrics_prefix`
   is added and before `transform.rename_labels`, so a label keeps its

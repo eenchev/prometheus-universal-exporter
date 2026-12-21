@@ -41,8 +41,8 @@ otlp:
   #   name: acme.example/edge-exporter
   #   version: "2.4.0"
   # Also send the exporter's own log lines, from this level up, to the same
-  # collector, at /v1/logs unless endpoint says otherwise. stderr is written
-  # as before.
+  # collector, at /v1/logs unless endpoint says otherwise. stderr still
+  # gets every line.
   # logs:
   #   enabled: true
   #   level: info

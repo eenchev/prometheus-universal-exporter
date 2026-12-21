@@ -24,7 +24,7 @@ const MaxWait = 60 * time.Second
 const maxHeartbeatBytes = 64 << 10
 
 // Handler serves the allocator's API. With a token, every endpoint but
-// /health, /healthz and /ready answers 401 to a request whose Authorization header is
+// /health and /ready answers 401 to a request whose Authorization header is
 // not "Bearer <token>". A browser cannot send a bearer token, so what a
 // person reads in one also takes the token as Basic auth's password (browsable).
 func (a *Allocator) Handler(token string) http.Handler {
@@ -61,10 +61,8 @@ func (a *Allocator) handler(token func() (string, error)) http.Handler {
 	}
 	mux.Handle("/", sameOriginOnly(authorized(token, guarded)))
 	// /health is the exporter's name for it, which --healthcheck=health and
-	// the chart ask; /healthz stays for what was set up with it.
-	alive := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("OK\n")) }
-	mux.HandleFunc("GET /health", alive)
-	mux.HandleFunc("GET /healthz", alive)
+	// the chart ask.
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("OK\n")) })
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, _ *http.Request) {
 		if !a.Ready() {
 			http.Error(w, "the allocator is shutting down", http.StatusServiceUnavailable)

@@ -1304,8 +1304,6 @@ under `details.lint` of the `config` entry, each finding with its
 
 The `config` entry's `details` also list:
 
-- **`details.deprecations`**: a deprecated spelling. It does not fail the
-  check, and it is logged.
 - **`details.collector_files`**: the [collector files](CONFIGURATION-FILES.md#collector-files)
   that the configuration read. A collector name defined twice fails the
   check.

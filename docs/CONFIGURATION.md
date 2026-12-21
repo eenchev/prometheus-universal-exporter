@@ -1325,8 +1325,7 @@ The checks are:
   in one without, as `collector "c" limits.max_output_bytes is 26, and a
   Python script that emits no metric answers in 38 bytes, so no transform's
   script could answer within it; set at least 38, or leave it out, or 0, for
-  the default, 1MiB`. It used to load and then fail every scrape of a
-  collector whose transform is a script.
+  the default, 1MiB`.
 
 **YAML values**
 
@@ -1366,8 +1365,7 @@ The checks are:
     `response.csv.delimiter`, `response.graphite.value` and `invalid_lines`,
     an entry of `collector_files`, `redirect_trusted_hosts`, `accept_codes`,
     `retry.codes`, the Python libraries, and a static target's `name` and
-    `request.method`. A number or a boolean there used to be read as its
-    text, so `name: true` was the metric named `true`. It is now refused:
+    `request.method`. A number or a boolean there is refused:
     `line 9: name is written true, which YAML reads as a boolean, not as
     text; to use that text there, quote it: "true"`.
   - A key that takes one of a few words is told the words, because quoting a
@@ -1520,14 +1518,13 @@ produced. What such a pair does therefore depends on the target:
 | a `required` label | where the series has the label | where it has not | refuses the pair |
 
 `{name: request_duration_seconds}` beside `{expression: '.*', scale: 0.001}`
-used to pass on a histogram of that name once, and to fail the scrape of a
-target where it is a gauge. `{name: up}` beside
-`{expression: '^up$', type: gauge}` failed every scrape of an ordinary
-target. Both are refused, whatever the target has. A setting that fails on
-some series is not a way to keep a rule away from a metric, because every
-series it does not fail on is produced twice. The load names what the rule
-sets (its type, its scale, each label it requires) instead of saying that
-every series is produced twice:
+would pass on a histogram of that name once, and fail the scrape of a target
+where it is a gauge. `{name: up}` beside `{expression: '^up$', type: gauge}`
+would fail every scrape of an ordinary target. Both are refused, whatever the
+target has. A setting that fails on some series is not a way to keep a rule
+away from a metric, because every series it does not fail on is produced
+twice. The load names what the rule sets (its type, its scale, each label it
+requires) instead of saying that every series is produced twice:
 
 ```text
 collector "node" metrics rule 1 and rule 2 both pass on metric "request_duration_seconds": rule 1 passes on the metric of that name, the expression ".*" of rule 2 matches that name, and their labels are alike; the scale of rule 2 does not keep it from the metric, since every series of the metric that rule 2 does not fail on is made by each rule, and a scrape that has a series twice fails, as a duplicate metric series; take one of the two out, write the expression so that it does not match "request_duration_seconds", or tell their series apart by a label, as with a static label that has another value in each
@@ -1634,8 +1631,7 @@ lists every one as a separate error. A collector whose request, limits or
 formats are wrong stops at its first such mistake, because the rest of its
 checks depend on them.
 
-A CSS selector that does not compile used to match nothing on every scrape,
-without an explanation. It is now refused when the configuration loads. The
+A CSS selector that does not compile is refused when the configuration loads. The
 expressions are compiled once at that point, and every scrape reuses them.
 
 A file that cannot be read as a configuration is refused with errors
@@ -1892,10 +1888,8 @@ omitted, for the exporter and the schemas alike.
     (`value: 1`, `description: 404`).
   - A key that the schemas restrict to allowed values or a pattern (a name,
     one of a few words, a host) accepts text only. The exporter refuses a
-    number or a boolean there and says to quote it, where it used to read
-    `name: true` as the name `true`.
-  - A boolean is `true` or `false`. The exporter refuses the `yes` and `on`
-    that it used to read as booleans.
+    number or a boolean there and says to quote it.
+  - A boolean is `true` or `false`. The exporter refuses `yes` and `on`.
 - A rule's and a label's `name` are text under every `name_escaping`. A name
   that is a number, which `underscores` and `values` allow, is written in
   quotes: `name: "404"`.

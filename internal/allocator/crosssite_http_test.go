@@ -74,8 +74,8 @@ func TestTheAllocatorRefusesAHeartbeatOfAnotherOrigin(t *testing.T) {
 }
 
 // Without a token, an allocator refuses a Host that DNS rebinding could
-// have pointed at it, unless --web.allowed-hosts lists it; /health,
-// /healthz and /ready, an address, localhost and internal names pass. With
+// have pointed at it, unless --web.allowed-hosts lists it; /health
+// and /ready, an address, localhost and internal names pass. With
 // a token, which the browser holds for no such name, the token decides.
 func TestAnAllocatorWithoutATokenRefusesARebindableHost(t *testing.T) {
 	p := writeInputs(t, testConfig, staticTargets(5), "")
@@ -109,7 +109,7 @@ func TestAnAllocatorWithoutATokenRefusesARebindableHost(t *testing.T) {
 				t.Errorf("GET %s by %s answered %d, want 403", path, host, code)
 			}
 		}
-		for _, path := range []string{"/health", "/healthz", "/ready"} {
+		for _, path := range []string{"/health", "/ready"} {
 			if code := send(open, http.MethodGet, path, host, ""); code != http.StatusOK {
 				t.Errorf("GET %s by %s answered %d, want 200", path, host, code)
 			}

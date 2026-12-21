@@ -383,8 +383,6 @@ func TestDryRunReportsAnExpressionThatDoesNotCompile(t *testing.T) {
 	}
 }
 
-// The dry-run report and the log carry the deprecations, and the check still
-// passes: a deprecated spelling works until it is removed.
 // A collector leaving its decoder to each response still passes, and is
 // reported and logged so the operator can pin it.
 func TestDryRunWarnsOfAnUnsetDecoder(t *testing.T) {

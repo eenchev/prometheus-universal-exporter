@@ -281,7 +281,13 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 	default:
 		s.successes++
 		s.lastSuccess, s.lastErr = discoveryNow(), ""
-		s.failure.Ended()
+		if s.failure.Ended() {
+			if s.entry == "" {
+				m.logger.Info("an observer answers again", "observer", s.source.Name)
+			} else {
+				m.logger.Info("a discovery source answers again", "entry", s.entry, "source", s.source.Name)
+			}
+		}
 		changed = !s.answered || !slices.EqualFunc(s.found, found, func(a, b discovery.Target) bool {
 			return a.Address == b.Address && mapsEqual(a.Labels, b.Labels)
 		})

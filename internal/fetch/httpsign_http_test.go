@@ -183,3 +183,19 @@ func TestARequestSignatureIsChecked(t *testing.T) {
 		}
 	}
 }
+
+// The path of a request to a target without one is signed as it is sent, /.
+func TestAnEmptyPathIsSignedAsASlash(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mac := hmac.New(sha256.New, []byte("k"))
+		mac.Write([]byte("GET" + r.URL.Path))
+		if r.Header.Get("X-Signature") != hex.EncodeToString(mac.Sum(nil)) {
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	defer target.Close()
+	c := signedCollector(t, SignatureConfig{SecretFile: testutil.WriteFile(t, "secret", "k"), Payload: "{{method}}{{path}}", Header: "X-Signature"}, func(*model.Collector) {})
+	if resp, err := FetchCollector(context.Background(), target.URL, c, RequestOverrides{}, nil); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("%+v %v", resp, err)
+	}
+}

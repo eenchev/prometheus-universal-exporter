@@ -608,6 +608,18 @@ func TestAVaultStoresTLSFilesAreReadWhenItIsAsked(t *testing.T) {
 	if got, err := ReadCredentialFile("secret://vault/secret/data/db#password"); err != nil || got != "s3cret" {
 		t.Fatalf("with the CA file in place: %q, %v", got, err)
 	}
+	// A renewed file is read again; the client is kept while none changes.
+	b := (*secretStoresInForce.Load())["vault"].backend.(*vaultBackend)
+	first, err := b.httpClient()
+	if again, againErr := b.httpClient(); err != nil || againErr != nil || again != first {
+		t.Errorf("the client was made anew with its files unchanged: %v, %v", err, againErr)
+	}
+	if err := os.WriteFile(ca, []byte(testutil.SelfSigned(t, "vault-renewed").CertPEM+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if renewed, err := b.httpClient(); err != nil || renewed == first {
+		t.Errorf("the client was kept though its CA file changed: %v", err)
+	}
 	if err := ValidateSecretStores([]model.SecretStore{{Name: "v", Type: "vault", Address: "https://vault.example.com", Auth: &model.SecretStoreAuth{Method: "token"}, TLS: model.TLSConfig{CertFile: "/c.pem"}}}); err == nil || !strings.Contains(err.Error(), "tls sets only one of cert_file and key_file") {
 		t.Errorf("a certificate without its key: %v", err)
 	}

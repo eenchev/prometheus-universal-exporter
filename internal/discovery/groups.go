@@ -46,7 +46,7 @@ func ParseGroupsJSON(raw []byte) ([]TargetGroup, error) {
 	if err := dec.Decode(&groups); err != nil {
 		return nil, fmt.Errorf("not a JSON list of target groups: %w", err)
 	}
-	if dec.More() {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, errors.New("not a JSON list of target groups: more follows the list")
 	}
 	return groups, CheckGroups(groups)
@@ -59,6 +59,10 @@ func ParseGroupsYAML(raw []byte) ([]TargetGroup, error) {
 	var groups []TargetGroup
 	if err := dec.Decode(&groups); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("not a YAML list of target groups: %w", err)
+	}
+	var next yaml.Node
+	if err := dec.Decode(&next); !errors.Is(err, io.EOF) {
+		return nil, errors.New("not a YAML list of target groups: more than one YAML document; keep one")
 	}
 	return groups, CheckGroups(groups)
 }

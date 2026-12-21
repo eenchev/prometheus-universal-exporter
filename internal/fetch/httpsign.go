@@ -3,6 +3,7 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha1" //nolint:gosec // G505: HMAC-SHA1 is what some APIs sign with; it is the API's choice, not a hash of ours
@@ -209,7 +210,8 @@ func signWithHMAC(s *SignatureConfig, req *http.Request, body string) error {
 		case "method":
 			return req.Method
 		case "path":
-			return req.URL.EscapedPath()
+			// A URL without a path is asked for at /.
+			return cmp.Or(req.URL.EscapedPath(), "/")
 		case "query":
 			return req.URL.RawQuery
 		case "body":

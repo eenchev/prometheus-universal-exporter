@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -118,4 +120,56 @@ func TestATokenRequestIsTraced(t *testing.T) {
 			t.Errorf("the trace shows a secret: %s", shown)
 		}
 	}
+}
+
+// An endpoint that rotates refresh tokens is sent the one it answered last,
+// each of them once though several scrapes need a token together, until the
+// file holds another.
+func TestARotatedRefreshTokenIsSentNext(t *testing.T) {
+	var mu sync.Mutex
+	valid, asked := "file-1", 0
+	endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		mu.Lock()
+		defer mu.Unlock()
+		if r.PostForm.Get("refresh_token") != valid {
+			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+			return
+		}
+		asked++
+		valid = fmt.Sprintf("rotated-%d", asked)
+		_, _ = fmt.Fprintf(w, `{"access_token":"access-%d","expires_in":3600,"refresh_token":%q}`, asked, valid)
+	}))
+	defer endpoint.Close()
+	saved := OAuthClient.Get()
+	OAuthClient.Set(endpoint.Client())
+	t.Cleanup(func() { OAuthClient.Set(saved) })
+	file := testutil.WriteFile(t, "refresh", "file-1\n")
+	grant := &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", RefreshTokenFile: file}
+	t.Cleanup(func() { Tokens.Forget("rotating", grant) })
+	want := func(token string) {
+		t.Helper()
+		if got, err := AccessToken(context.Background(), "rotating", grant); err != nil || got != token {
+			t.Fatalf("token %q, %v; want %q", got, err, token)
+		}
+	}
+	var scrapes sync.WaitGroup
+	for range 8 {
+		scrapes.Go(func() {
+			if got, err := AccessToken(context.Background(), "rotating", grant); err != nil || got != "access-1" {
+				t.Errorf("token %q, %v", got, err)
+			}
+		})
+	}
+	scrapes.Wait()
+	Tokens.Forget("rotating", grant)
+	want("access-2")
+	mu.Lock()
+	valid = "file-2"
+	mu.Unlock()
+	if err := os.WriteFile(file, []byte("file-2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	Tokens.Forget("rotating", grant)
+	want("access-3")
 }

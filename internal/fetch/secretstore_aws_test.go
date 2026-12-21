@@ -38,6 +38,10 @@ func TestACredentialIsReadFromAWSSecretsManager(t *testing.T) {
 		switch {
 		case ask["SecretId"] == "prod/db" && ask["VersionStage"] == "AWSPREVIOUS":
 			_, _ = io.WriteString(w, `{"Name":"prod/db","SecretString":"{\"password\":\"before\"}"}`)
+		case ask["SecretId"] == "prod/db" && ask["VersionStage"] == "blue":
+			_, _ = io.WriteString(w, `{"Name":"prod/db","SecretString":"{\"password\":\"bl\"}"}`)
+		case ask["SecretId"] == "prod/db" && ask["VersionId"] == "a1b2c3d4-5678-90ab-cdef-EXAMPLE11111":
+			_, _ = io.WriteString(w, `{"Name":"prod/db","SecretString":"{\"password\":\"by-id\"}"}`)
 		case ask["SecretId"] == "prod/db":
 			_, _ = io.WriteString(w, `{"Name":"prod/db","SecretString":"{\"username\":\"monitor\",\"password\":\"p4ss\"}"}`)
 		case ask["SecretId"] == "prod/token":
@@ -55,9 +59,11 @@ func TestACredentialIsReadFromAWSSecretsManager(t *testing.T) {
 	}
 	storesInForce(t, model.SecretStore{Name: "aws", Type: "aws", Region: "eu-west-1", Endpoint: aws.URL})
 	for ref, want := range map[string]string{
-		"secret://aws/prod/db#password":                     "p4ss",
-		"secret://aws/prod/db?version=AWSPREVIOUS#password": "before",
-		"secret://aws/prod/token":                           "tok-123",
+		"secret://aws/prod/db#password":                                              "p4ss",
+		"secret://aws/prod/db?version=AWSPREVIOUS#password":                          "before",
+		"secret://aws/prod/db?version=blue#password":                                 "bl",
+		"secret://aws/prod/db?version=a1b2c3d4-5678-90ab-cdef-EXAMPLE11111#password": "by-id",
+		"secret://aws/prod/token":                                                    "tok-123",
 	} {
 		if got, err := ReadCredentialFile(ref); err != nil || got != want {
 			t.Errorf("%s: %q, %v; want %q", ref, got, err, want)
@@ -68,7 +74,7 @@ func TestACredentialIsReadFromAWSSecretsManager(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(asked) != 4 {
+	if len(asked) != 6 {
 		t.Errorf("%d requests, want one for each secret and version: %v", len(asked), asked)
 	}
 }

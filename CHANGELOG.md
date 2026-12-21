@@ -36,6 +36,32 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A table row under the pointer is shaded whole on the exporter's and the
   Target Allocator's pages: a row with a name at its start, such as the Status
   page's Last error, left the name unshaded.
+- `kubernetes.port` of a discovery source refused a Service's port name longer
+  than 15 characters; Kubernetes allows 63.
+- A `file_sd` file of several YAML documents lost the targets of all but the
+  first, and JSON target groups followed by a stray bracket were taken. Both
+  are refused now, naming the reason.
+- The `pod` role of discovery rules did not see the ports of native sidecars
+  (init containers with `restartPolicy: Always`).
+- The exporter logs that a discovery source or an observer answers again, as
+  the Target Allocator does.
+- A login with `token_cookie` logged in at every scrape when the server first
+  deleted an older cookie of the same name, as PHP does, or set a `Max-Age` of
+  centuries.
+- Mail logins (`smtp`, `imap`, `pop3`) with `xoauth2` kept sending the file's
+  refresh token after the endpoint had replaced it, and asked for one token
+  per scrape at once, which an endpoint that rotates refresh tokens refuses.
+- An error of a refused `oauth2` login could show the client secret or the
+  refresh token in the log when the endpoint repeated it in its answer.
+- `request.aws_sigv4` works with S3 and OpenSearch Serverless: it sends the
+  `X-Amz-Content-Sha256` they require, and signs S3's paths as they are sent.
+- `request.signature` signs `{{path}}` as `/`, as it is sent, for a URL
+  without a path.
+- A `vault` secret store kept using the certificates it started with after its
+  `tls` files were renewed.
+- `?version=` of an `aws` secret store takes a staging label of your own, not
+  only those that start with `AWS`.
+- The Target Allocator takes `bearer` in any letter case in `Authorization`.
 
 ## chart 2.9.1
 

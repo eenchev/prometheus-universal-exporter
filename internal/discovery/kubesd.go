@@ -256,6 +256,11 @@ func CheckKubernetes(k *model.KubernetesConfig, refresh time.Duration, refreshTe
 	return CheckTimeout("kubernetes", k.Timeout, refresh, refreshText)
 }
 
+// MaxPortName is the most characters a port's name has: a Service's port
+// names are DNS labels, which its EndpointSlices repeat. Only a container's
+// port names are held to 15.
+const MaxPortName = 63
+
 // KubernetesPort is the port k's targets are at: its name, or its number.
 func KubernetesPort(k *model.KubernetesConfig) (name string, number int, err error) {
 	if n, convErr := strconv.Atoi(k.Port); convErr == nil {
@@ -264,7 +269,7 @@ func KubernetesPort(k *model.KubernetesConfig) (name string, number int, err err
 		}
 		return "", n, nil
 	}
-	if !PortName.MatchString(k.Port) || len(k.Port) > 15 {
+	if !PortName.MatchString(k.Port) || len(k.Port) > MaxPortName {
 		return "", 0, fmt.Errorf("kubernetes.port %q is neither a port's name, as the Service names it, nor its number", k.Port)
 	}
 	return k.Port, 0, nil

@@ -133,10 +133,8 @@ func init() {
 			}
 			return "Gateway", "host:port or modbusrtu://host:port/<unit>"
 		},
-		AnswerHint: "Paste the JSON document the exporter makes of the values read, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
+		AnswerHint:   "Paste the JSON document the exporter makes of the values read, as the Response of a run shows it",
+		UnusedParams: fetch.UnusedParamsInLabels,
 		SchemaRule: func() map[string]any {
 			return map[string]any{"required": []any{"read"}}
 		},

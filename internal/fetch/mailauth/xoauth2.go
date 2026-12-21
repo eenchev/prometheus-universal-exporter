@@ -211,12 +211,9 @@ var OAuthClient = hook.New(&http.Client{CheckRedirect: func(*http.Request, []*ht
 // answers, kept until a minute before it expires.
 func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) (string, error) {
 	if o.TokenFile != "" {
-		token, err := fetch.ReadCredentialFile(o.TokenFile)
+		token, err := fetch.RequiredCredential("request.xoauth2.token_file", o.TokenFile)
 		if err != nil {
-			return "", fmt.Errorf("reading request.xoauth2.token_file: %w", err)
-		}
-		if token == "" {
-			return "", fmt.Errorf("request.xoauth2.token_file %s is empty", o.TokenFile)
+			return "", err
 		}
 		return token, nil
 	}
@@ -239,12 +236,9 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		if file.path == "" {
 			continue
 		}
-		value, err := fetch.ReadCredentialFile(file.path)
+		value, err := fetch.RequiredCredential("request.xoauth2."+file.name, file.path)
 		if err != nil {
-			return "", fmt.Errorf("reading request.xoauth2.%s: %w", file.name, err)
-		}
-		if value == "" {
-			return "", fmt.Errorf("request.xoauth2.%s %s is empty", file.name, file.path)
+			return "", err
 		}
 		form.Set(file.key, value)
 	}

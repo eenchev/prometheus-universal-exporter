@@ -37,12 +37,17 @@ const (
 )
 
 // Choices writes values as an error names what a key takes: "a, b or c".
-func Choices(values []string) string {
-	switch len(values) {
-	case 0:
-		return ""
-	case 1:
-		return values[0]
+func Choices(values []string) string { return listed(values, "or") }
+
+// AndList writes values as prose: "a", "a and b", "a, b and c".
+func AndList(values []string) string { return listed(values, "and") }
+
+// listed writes values with commas between them, and with word before the
+// last.
+func listed(values []string, word string) string {
+	if len(values) < 2 {
+		return strings.Join(values, "")
 	}
-	return strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
+	last := len(values) - 1
+	return strings.Join(values[:last], ", ") + " " + word + " " + values[last]
 }

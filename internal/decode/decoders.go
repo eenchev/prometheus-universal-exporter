@@ -285,10 +285,7 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 		return decodeCSV(r, c)
 	case "xml":
 		n, err := ParseXML(r.Body)
-		if err != nil {
-			return nil, fmt.Errorf("XML decode: %w", err)
-		}
-		return &Decoded{Kind: kind, Data: n, Raw: r.Body}, nil
+		return decodedDocument(kind, "XML", r.Body, n, err)
 	case "html":
 		d, err := ParseHTML(r.Body)
 		if err != nil {
@@ -303,37 +300,31 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 		return decodeGraphite(r, c)
 	case "ndjson":
 		v, err := decodeNDJSON(r.Body, c.Limits.MaxDocumentNodes)
-		if err != nil {
-			return nil, fmt.Errorf("NDJSON decode: %w", err)
-		}
-		return &Decoded{Kind: kind, Data: v, Raw: r.Body}, nil
+		return decodedDocument(kind, "NDJSON", r.Body, v, err)
 	case "logfmt":
 		v, err := decodeLogfmt(r.Body)
-		if err != nil {
-			return nil, fmt.Errorf("logfmt decode: %w", err)
-		}
-		return &Decoded{Kind: kind, Data: v, Raw: r.Body}, nil
+		return decodedDocument(kind, "logfmt", r.Body, v, err)
 	case "influx":
 		v, err := decodeInflux(r.Body)
-		if err != nil {
-			return nil, fmt.Errorf("influx decode: %w", err)
-		}
-		return &Decoded{Kind: kind, Data: v, Raw: r.Body}, nil
+		return decodedDocument(kind, "influx", r.Body, v, err)
 	case "toml":
 		v, err := decodeTOML(r.Body)
-		if err != nil {
-			return nil, fmt.Errorf("TOML decode: %w", err)
-		}
-		return &Decoded{Kind: kind, Data: v, Raw: r.Body}, nil
+		return decodedDocument(kind, "TOML", r.Body, v, err)
 	case "ini":
 		v, err := decodeINI(r.Body)
-		if err != nil {
-			return nil, fmt.Errorf("INI decode: %w", err)
-		}
-		return &Decoded{Kind: kind, Data: v, Raw: r.Body}, nil
+		return decodedDocument(kind, "INI", r.Body, v, err)
 	default:
 		return nil, fmt.Errorf("unsupported decoder %q", kind)
 	}
+}
+
+// decodedDocument is body decoded as kind to v, or the failure err of it,
+// which names the format as name.
+func decodedDocument(kind, name string, body []byte, v any, err error) (*Decoded, error) {
+	if err != nil {
+		return nil, fmt.Errorf("%s decode: %w", name, err)
+	}
+	return &Decoded{Kind: kind, Data: v, Raw: body}, nil
 }
 
 func decodeCSV(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
@@ -678,25 +669,6 @@ func requiresALabel(rule *model.MetricRule) bool {
 // those exclude matches. An expression that does not compile keeps
 // everything, and the transform reports it.
 func prometheusKeeps(c *model.Collector) func(string) bool {
-	compile := func(patterns []string) ([]*regexp.Regexp, bool) {
-		out := make([]*regexp.Regexp, 0, len(patterns))
-		for _, pattern := range patterns {
-			re, err := expr.CompileRegex(pattern)
-			if err != nil {
-				return nil, false
-			}
-			out = append(out, re)
-		}
-		return out, true
-	}
-	matchesAny := func(res []*regexp.Regexp, name string) bool {
-		for _, re := range res {
-			if re.MatchString(name) {
-				return true
-			}
-		}
-		return false
-	}
 	if len(c.Metrics) > 0 {
 		patterns := make([]string, 0, len(c.Metrics))
 		for _, rule := range c.Metrics {
@@ -706,22 +678,25 @@ func prometheusKeeps(c *model.Collector) func(string) bool {
 			}
 			patterns = append(patterns, pattern)
 		}
-		rules, ok := compile(patterns)
-		if !ok {
+		rules, err := expr.CompileRegexes(patterns)
+		if err != nil {
 			return nil
 		}
-		return func(name string) bool { return matchesAny(rules, name) }
+		return func(name string) bool { return expr.MatchesAny(rules, name) }
 	}
-	includes, okIncludes := compile(c.Transform.Include)
-	excludes, okExcludes := compile(c.Transform.Exclude)
-	if !okIncludes || !okExcludes {
+	includes, err := expr.CompileRegexes(c.Transform.Include)
+	if err != nil {
+		return nil
+	}
+	excludes, err := expr.CompileRegexes(c.Transform.Exclude)
+	if err != nil {
 		return nil
 	}
 	if len(includes) == 0 && len(excludes) == 0 {
 		return nil
 	}
 	return func(name string) bool {
-		return (len(includes) == 0 || matchesAny(includes, name)) && !matchesAny(excludes, name)
+		return (len(includes) == 0 || expr.MatchesAny(includes, name)) && !expr.MatchesAny(excludes, name)
 	}
 }
 

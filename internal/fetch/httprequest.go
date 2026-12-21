@@ -132,16 +132,10 @@ func validateHTTPRequest(x *model.Collector) error {
 			return fmt.Errorf("collector %q request.%w", x.Name, err)
 		}
 	}
-	if HasPathParams(x.Request.Path) {
-		placeholders, err := parsePathParams(x.Request.Path)
-		if err != nil {
-			return fmt.Errorf("collector %q: %w", x.Name, err)
-		}
-		// A default no probe could be sent with (bindPathParams) is refused
-		// now, rather than by every probe that leaves the parameter out.
-		if err := checkPathParamDefaults(x.Name, placeholders, checkPathParamValue); err != nil {
-			return err
-		}
+	// A default no probe could be sent with (bindPathParams) is refused now,
+	// rather than by every probe that leaves the parameter out.
+	if err := checkPathParams(x, checkPathParamValue); err != nil {
+		return err
 	}
 	if err := checkURLPath(x.Request.Path); err != nil {
 		return fmt.Errorf("collector %q request.path %w", x.Name, err)

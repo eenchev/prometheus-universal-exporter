@@ -110,10 +110,8 @@ func init() {
 		Article:      "an",
 		TargetHint:   func(*model.Collector) (string, string) { return "NTP server", "host or host:" + ntpDefaultPort },
 		AnswerHint:   "Paste the reply as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "ntp",
+		UnusedParams: fetch.UnusedParamsInLabels,
+		Stage:        "ntp",
 	})
 }
 
@@ -261,26 +259,11 @@ func parseNTPTarget(raw string) (ntpAddress, error) {
 	if strings.ContainsAny(target, "/?#@") {
 		return ntpAddress{}, fmt.Errorf("target %q has a path, query or user in it; an ntp target is only the host and its port", raw)
 	}
-	host, port := target, ntpDefaultPort
-	if h, p, err := net.SplitHostPort(target); err == nil {
-		host, port = h, p
-	} else if strings.HasPrefix(target, "[") && strings.HasSuffix(target, "]") {
-		host = target[1 : len(target)-1]
-	} else if strings.Count(target, ":") == 1 {
-		return ntpAddress{}, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:123", raw)
-	}
-	if host == "" {
-		return ntpAddress{}, fmt.Errorf("target %q names no host; an ntp target is host or host:port", raw)
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return ntpAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-	}
-	canonical, err := fetch.CanonicalHost(host)
+	at, err := fetch.ParseHostPort(raw, target, ntpDefaultPort, ntpDefaultPort, "an ntp target is host or host:port")
 	if err != nil {
 		return ntpAddress{}, err
 	}
-	return ntpAddress{host: canonical, port: n, hostPort: net.JoinHostPort(canonical, port)}, nil
+	return ntpAddress{host: at.Host, port: at.Number(), hostPort: at.String()}, nil
 }
 
 // ntpDocument is a server's reply as the transforms read it.
@@ -352,16 +335,8 @@ func fetchNTP(ctx context.Context, target string, c *model.Collector, overrides 
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, ntpTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, ntpTimeout)
+	defer cancel()
 	// The host's name now; the address the datagrams go to when the socket
 	// is connected, as an http request's connections are checked.
 	if policy := fetch.PolicyOf(c); policy != nil {

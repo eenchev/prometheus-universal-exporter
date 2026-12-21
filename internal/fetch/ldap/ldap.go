@@ -10,7 +10,6 @@ import (
 	"math"
 	"net"
 	"net/http"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -378,28 +377,11 @@ func parseLDAPTarget(raw string) (ldapAddress, error) {
 	if strings.ContainsAny(target, "/?#@") {
 		return a, fmt.Errorf("target %q has a path, query or user in it; an ldap target is only the host and its port, the base is each search's and the account request.bind_dn", raw)
 	}
-	host, port := target, ""
-	if h, p, err := net.SplitHostPort(target); err == nil {
-		host, port = h, p
-	} else if strings.HasPrefix(target, "[") && strings.HasSuffix(target, "]") {
-		host = target[1 : len(target)-1]
-	} else if strings.Count(target, ":") == 1 {
-		return a, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:389", raw)
-	}
-	if host == "" {
-		return a, fmt.Errorf("target %q names no host; an ldap target is host or host:port", raw)
-	}
-	if port != "" {
-		n, err := strconv.Atoi(port)
-		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-			return a, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-		}
-	}
-	canonical, err := fetch.CanonicalHost(host)
+	at, err := fetch.ParseHostPort(raw, target, "", ldapDefaultPort, "an ldap target is host or host:port")
 	if err != nil {
 		return a, err
 	}
-	a.host, a.port = canonical, port
+	a.host, a.port = at.Host, at.Port
 	return a, nil
 }
 
@@ -606,16 +588,8 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, ldapTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, ldapTimeout)
+	defer cancel()
 	var password string
 	if c.Request.PasswordFile != "" {
 		if password, err = fetch.ReadCredentialFile(c.Request.PasswordFile); err != nil {
@@ -651,7 +625,7 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 		dialed, err := fetch.PolicyDialer(dialer.DialContext)(attempt, "tcp", hostPort)
 		if err != nil {
 			if !errors.Is(err, fetch.ErrTargetRefused) {
-				err = ldapFailure(attempt, fmt.Errorf("connecting to %s: %w", hostPort, err))
+				err = fetch.NetFailure(attempt, fmt.Errorf("connecting to %s: %w", hostPort, err))
 			}
 			return nil, err
 		}
@@ -662,7 +636,7 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 		tlsConn := tls.Client(dialed, cfg)
 		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(attempt) }); err != nil {
 			_ = dialed.Close()
-			return nil, ldapFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
+			return nil, fetch.NetFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
 		}
 		raw = dialed
 		return tlsConn, nil
@@ -717,27 +691,34 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	return fetch.JSONBody(body, target, c, start), nil
 }
 
+// ldapSucceeded asks for the operation op, whose answer is a response, and
+// fails unless its result is success. It tells the result code to the trace.
+func ldapSucceeded(ctx context.Context, session *ldapConn, op []byte, response byte) error {
+	result, err := ldapOperation(session, op, response)
+	if err != nil {
+		return err
+	}
+	fetch.TraceFacts(ctx, fetch.IntFact("ldap.result_code", int(result.code)))
+	if result.code != 0 {
+		fetch.CountType(ctx, "result_errors_total", "", 1)
+		return result.err()
+	}
+	return nil
+}
+
 // ldapStartTLSOn sends StartTLS and, once the server agrees, makes the TLS
 // handshake on the connection.
 func ldapStartTLSOn(ctx context.Context, session *ldapConn, label string, cfg *tls.Config, hostPort string) error {
 	fetch.TraceRequest(ctx, "STARTTLS", label, http.Header{"Ldap-Operation": {"STARTTLS"}}, "", false)
-	result, err := ldapOperation(session, ber.Element(ldapExtendedRequest, berString(ldapExtendedName, ldapStartTLSOID)), ldapExtendedResponse)
-	if err == nil {
-		fetch.TraceFacts(ctx, fetch.IntFact("ldap.result_code", int(result.code)))
-		if result.code != 0 {
-			fetch.CountType(ctx, "result_errors_total", "", 1)
-			err = result.err()
-		}
-	}
-	if err != nil {
-		err = ldapFailure(ctx, fmt.Errorf("STARTTLS: %w", err))
+	if err := ldapSucceeded(ctx, session, ber.Element(ldapExtendedRequest, berString(ldapExtendedName, ldapStartTLSOID)), ldapExtendedResponse); err != nil {
+		err = fetch.NetFailure(ctx, fmt.Errorf("STARTTLS: %w", err))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
 	tlsConn := tls.Client(session.conn, cfg)
 	began := time.Now()
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
-		err = ldapFailure(ctx, fmt.Errorf("STARTTLS: TLS handshake with %s: %w", hostPort, err))
+		err = fetch.NetFailure(ctx, fmt.Errorf("STARTTLS: TLS handshake with %s: %w", hostPort, err))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
@@ -784,15 +765,7 @@ func ldapBind(ctx context.Context, session *ldapConn, label, dn, password string
 	shown := ldapShownBind(dn)
 	fetch.TraceRequest(ctx, "BIND", label, http.Header{"Ldap-Operation": {shown}}, "", false)
 	op := ber.Element(ldapBindRequest, ber.Int(berInteger, 3), berString(berOctetString, dn), berString(ldapSimpleAuth, password))
-	result, err := ldapOperation(session, op, ldapBindResponse)
-	if err == nil {
-		fetch.TraceFacts(ctx, fetch.IntFact("ldap.result_code", int(result.code)))
-		if result.code != 0 {
-			fetch.CountType(ctx, "result_errors_total", "", 1)
-			err = result.err()
-		}
-	}
-	if err != nil {
+	if err := ldapSucceeded(ctx, session, op, ldapBindResponse); err != nil {
 		// The bind's DN is the operator's account, which a probe's caller is
 		// not told: the bind is shown to it as a value withheld.
 		bind := model.ShownAs(shown, shown)
@@ -801,7 +774,7 @@ func ldapBind(ctx context.Context, session *ldapConn, label, dn, password string
 		} else {
 			bind = bind.ForCaller(shown)
 		}
-		err = ldapFailure(ctx, model.Errorf("%s: %w", bind, err))
+		err = fetch.NetFailure(ctx, model.Errorf("%s: %w", bind, err))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
@@ -816,16 +789,8 @@ func ldapExternalBind(ctx context.Context, session *ldapConn, label string) erro
 	const shown = ldapShownExternal
 	fetch.TraceRequest(ctx, "BIND", label, http.Header{"Ldap-Operation": {shown}}, "", false)
 	op := ber.Element(ldapBindRequest, ber.Int(berInteger, 3), berString(berOctetString, ""), ber.Element(ldapSASLAuth, berString(berOctetString, "EXTERNAL")))
-	result, err := ldapOperation(session, op, ldapBindResponse)
-	if err == nil {
-		fetch.TraceFacts(ctx, fetch.IntFact("ldap.result_code", int(result.code)))
-		if result.code != 0 {
-			fetch.CountType(ctx, "result_errors_total", "", 1)
-			err = result.err()
-		}
-	}
-	if err != nil {
-		err = ldapFailure(ctx, fmt.Errorf("%s: %w", shown, err))
+	if err := ldapSucceeded(ctx, session, op, ldapBindResponse); err != nil {
+		err = fetch.NetFailure(ctx, fmt.Errorf("%s: %w", shown, err))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
@@ -913,7 +878,7 @@ func ldapSearch(ctx context.Context, session *ldapConn, label string, call ldapC
 				fetch.TraceFacts(pageCtx, fetch.IntFact("ldap.result_code", int(failed.code)))
 				fetch.CountType(ctx, "result_errors_total", "", 1)
 			}
-			err = ldapFailure(ctx, fmt.Errorf("%s: %w", shown, err))
+			err = fetch.NetFailure(ctx, fmt.Errorf("%s: %w", shown, err))
 			fetch.TraceFailedOutcome(pageCtx, "error: "+err.Error())
 			return nil, err
 		}
@@ -996,7 +961,7 @@ func ldapFollowRanges(ctx context.Context, session *ldapConn, label string, call
 			asked := fmt.Sprintf("%s;range=%d-*", attribute, high+1)
 			more, err := ldapRangeSearch(ctx, session, label, entry.DN, asked, deadline)
 			if err != nil {
-				return ldapFailure(ctx, fmt.Errorf("%s: the range %s of %s: %w", ldapShownSearch(call), asked, ldapShown(entry.DN), err))
+				return fetch.NetFailure(ctx, fmt.Errorf("%s: the range %s of %s: %w", ldapShownSearch(call), asked, ldapShown(entry.DN), err))
 			}
 			found := false
 			for got, gotValues := range more {
@@ -1125,22 +1090,6 @@ func ldapSearchPage(session *ldapConn, op []byte, cookie string, s *LDAPSearch, 
 			return "", fmt.Errorf("%w: a response of the tag 0x%02x to a search", errLDAPProtocol, m.op)
 		}
 	}
-}
-
-// ldapFailure is the failure of a read, a write or a handshake. When the
-// scrape's deadline or cancellation ended it, the failure is that deadline
-// or cancellation, since the connection's deadline is set to make it end.
-// The connection's deadline is the scrape's, and its timer can fire before
-// the context's own. So a connection that timed out is the deadline's
-// failure, whether or not the context says so yet.
-func ldapFailure(ctx context.Context, err error) error {
-	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
-		return fmt.Errorf("%w (%w)", ctxErr, err)
-	}
-	if errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%w (%w)", context.DeadlineExceeded, err)
-	}
-	return err
 }
 
 // checkLDAPFiles reads the files a scrape reads, for --dry-run: the

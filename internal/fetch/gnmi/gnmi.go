@@ -102,10 +102,8 @@ func init() {
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Device", "host, host:9339, grpc://host:9339 or grpcs://host:9339"
 		},
-		AnswerHint: "Paste the JSON document the exporter makes of the device's notifications, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
+		AnswerHint:   "Paste the JSON document the exporter makes of the device's notifications, as the Response of a run shows it",
+		UnusedParams: fetch.UnusedParamsInLabels,
 		SchemaRule: func() map[string]any {
 			return map[string]any{"required": []any{"paths"}}
 		},

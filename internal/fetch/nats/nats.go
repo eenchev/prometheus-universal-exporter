@@ -92,19 +92,13 @@ func init() {
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "NATS server", "host, host:4222 or tls://host" },
 		AnswerHint:        "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "nats",
+		UnusedParams:      fetch.UnusedParamsInLabels,
+		Stage:             "nats",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
 			if t != nil {
 				return nil
 			}
-			warnings := fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
-			if _, err := natsToken(c); err != nil {
-				warnings = append(warnings, fmt.Sprintf("collector %q: %v; a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)", c.Name, err))
-			}
-			return warnings
+			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
 	})
 }
@@ -191,22 +185,6 @@ func natsLabel(address fetch.NetAddress) string {
 // Method is the http_method label of a nats request: what a scrape times.
 func (natsRequester) Method(*model.Collector, fetch.RequestOverrides) string { return natsMethod }
 
-// natsToken reads request.bearer_token_file, "" when the collector names
-// none; an empty file is a failure.
-func natsToken(c *model.Collector) (string, error) {
-	if c.Request.BearerTokenFile == "" {
-		return "", nil
-	}
-	token, err := fetch.ReadCredentialFile(c.Request.BearerTokenFile)
-	if err != nil {
-		return "", fmt.Errorf("reading request.bearer_token_file: %w", err)
-	}
-	if token == "" {
-		return "", fmt.Errorf("request.bearer_token_file %s is empty", c.Request.BearerTokenFile)
-	}
-	return token, nil
-}
-
 // natsAnswer is what the JetStream API answered about one thing: Found is
 // false of one the server does not have, Error says what else it refused
 // with, and Info is its answer otherwise, as the API writes it.
@@ -257,7 +235,7 @@ func fetchNATS(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	token, err := natsToken(c)
+	token, err := fetch.NetToken(c)
 	if err != nil {
 		return nil, err
 	}

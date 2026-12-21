@@ -217,6 +217,12 @@ func UnusedParamsIn(c *model.Collector, unused, places string) error {
 	return fmt.Errorf("probe parameters %s are not used by collector %q: no placeholder in %s names them%s", unused, c.Name, places, expressions)
 }
 
+// UnusedParamsInLabels is UnusedParamsIn of a type whose collectors have
+// placeholders in their label values alone.
+func UnusedParamsInLabels(c *model.Collector, _ RequestOverrides, unused string) error {
+	return UnusedParamsIn(c, unused, "its label values")
+}
+
 // requestLabel is the URL that a per-request self-metric carries for a request.
 // Path parameters stay as their placeholders. A value such as a tenant or an
 // account is exactly what requestLabelURL already keeps out of labels, and

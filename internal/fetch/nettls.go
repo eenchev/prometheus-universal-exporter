@@ -78,15 +78,20 @@ func CheckNetTargetAccount(t *model.StaticTarget) error {
 	return CheckTargetTLS(t)
 }
 
-// NetShown is text a server sent, as an error or a debug report shows it:
-// control characters written as ?, what reads as a credential masked, and
-// no longer than any failure is shown.
-func NetShown(text string) string {
-	text = strings.Map(func(r rune) rune {
+// WithoutControls is text with each control character written as ?.
+func WithoutControls(text string) string {
+	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return '?'
 		}
 		return r
-	}, strings.TrimRight(text, "\r\n"))
+	}, text)
+}
+
+// NetShown is text a server sent, as an error or a debug report shows it:
+// control characters written as ?, what reads as a credential masked, and
+// no longer than any failure is shown.
+func NetShown(text string) string {
+	text = WithoutControls(strings.TrimRight(text, "\r\n"))
 	return model.CutTo(RedactText(text), model.MaxFailureBytes, false)
 }

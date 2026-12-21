@@ -60,10 +60,19 @@ func ParseExpressionParams(c *model.Collector) *model.ExpressionParams {
 	if c.Transform.Type == "python" {
 		find(c.Transform.Script, "params", scriptParam)
 	}
-	if c.Transform.Type != "jq" && c.Transform.Type != "yq" {
-		return sortedExpressionParams(out)
+	eachJQExpression(c, func(expression string) { find(expression, "$params", expressionParam) })
+	if out != nil {
+		slices.Sort(out.Names)
 	}
-	read := func(expression string) { find(expression, "$params", expressionParam) }
+	return out
+}
+
+// eachJQExpression calls read with each expression of the rules of c, when
+// its transform is jq or yq.
+func eachJQExpression(c *model.Collector, read func(expression string)) {
+	if c.Transform.Type != "jq" && c.Transform.Type != "yq" {
+		return
+	}
 	for i := range c.Metrics {
 		rule := &c.Metrics[i]
 		read(rule.Items)
@@ -73,14 +82,6 @@ func ParseExpressionParams(c *model.Collector) *model.ExpressionParams {
 			read(rule.Labels[j].Expression)
 		}
 	}
-	return sortedExpressionParams(out)
-}
-
-func sortedExpressionParams(out *model.ExpressionParams) *model.ExpressionParams {
-	if out != nil {
-		slices.Sort(out.Names)
-	}
-	return out
 }
 
 // useExpressionParams notes in used the parameters, of those a probe gave,
@@ -132,24 +133,12 @@ func TransformClockUseOf(c *model.Collector) model.ClockUse {
 	if c.Transform.Type == "python" {
 		script(c.Transform.Script)
 	}
-	if c.Transform.Type != "jq" && c.Transform.Type != "yq" {
-		return use
-	}
-	read := func(expression string) {
+	eachJQExpression(c, func(expression string) {
 		for _, name := range []string{"$scrape_time", "$last_success"} {
 			if strings.Contains(expression, name) {
 				note(name)
 			}
 		}
-	}
-	for i := range c.Metrics {
-		rule := &c.Metrics[i]
-		read(rule.Items)
-		read(rule.Expression)
-		read(rule.LabelsFrom)
-		for j := range rule.Labels {
-			read(rule.Labels[j].Expression)
-		}
-	}
+	})
 	return use
 }

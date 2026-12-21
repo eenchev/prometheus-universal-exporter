@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -471,26 +470,11 @@ func parseRedisTarget(raw string) (redisAddress, error) {
 	if strings.ContainsAny(target, "/?#@") {
 		return a, fmt.Errorf("target %q has a path, query or user in it; a redis target is only the host and its port, the database is request.db and the account request.username", raw)
 	}
-	host, port := target, redisDefaultPort
-	if h, p, err := net.SplitHostPort(target); err == nil {
-		host, port = h, p
-	} else if strings.HasPrefix(target, "[") && strings.HasSuffix(target, "]") {
-		host = target[1 : len(target)-1]
-	} else if strings.Count(target, ":") == 1 {
-		return a, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:6379", raw)
-	}
-	if host == "" {
-		return a, fmt.Errorf("target %q names no host; a redis target is host or host:port", raw)
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return a, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-	}
-	canonical, err := fetch.CanonicalHost(host)
+	at, err := fetch.ParseHostPort(raw, target, redisDefaultPort, redisDefaultPort, "a redis target is host or host:port")
 	if err != nil {
 		return a, err
 	}
-	a.host, a.hostPort = canonical, net.JoinHostPort(canonical, port)
+	a.host, a.hostPort = at.Host, at.String()
 	return a, nil
 }
 
@@ -640,16 +624,8 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, redisTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, redisTimeout)
+	defer cancel()
 	// The host's name now; the address the connection is made to when it
 	// is made, as an http request's connections are checked.
 	var guard *fetch.PolicyGuard
@@ -661,14 +637,9 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		}
 		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
 	}
-	var password string
-	if c.Request.PasswordFile != "" {
-		if password, err = fetch.ReadCredentialFile(c.Request.PasswordFile); err != nil {
-			return nil, fmt.Errorf("reading request.password_file: %w", err)
-		}
-		if password == "" {
-			return nil, fmt.Errorf("request.password_file %s is empty", c.Request.PasswordFile)
-		}
+	password, err := fetch.NetPassword(c)
+	if err != nil {
+		return nil, err
 	}
 	var cfg *tls.Config
 	if secure {
@@ -831,7 +802,7 @@ func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bo
 	conn, err := fetch.PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = redisFailure(attempt, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
+			err = fetch.NetFailure(attempt, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
 		}
 		return nil, nil, timing.Phases(), err
 	}
@@ -845,7 +816,7 @@ func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bo
 		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(attempt) }); err != nil {
 			stop()
 			_ = conn.Close()
-			return nil, nil, timing.Phases(), redisFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
+			return nil, nil, timing.Phases(), fetch.NetFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
 		}
 		conn = tlsConn
 	}
@@ -880,11 +851,8 @@ func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cf
 	var password string
 	if s.PasswordFile != "" {
 		var err error
-		if password, err = fetch.ReadCredentialFile(s.PasswordFile); err != nil {
-			return primary, nil, 0, fmt.Errorf("reading request.sentinel.password_file: %w", err)
-		}
-		if password == "" {
-			return primary, nil, 0, fmt.Errorf("request.sentinel.password_file %s is empty", s.PasswordFile)
+		if password, err = fetch.RequiredCredential("request.sentinel.password_file", s.PasswordFile); err != nil {
+			return primary, nil, 0, err
 		}
 	}
 	label := redisSentinelURL(address, secure)
@@ -946,7 +914,7 @@ func redisSend(ctx context.Context, session *redisConn, label string, args []str
 	fetch.CountType(ctx, "commands_total", "", 1)
 	reply, err := session.do(args)
 	if err != nil {
-		err = redisFailure(ctx, fmt.Errorf("%s: %w", shown, err))
+		err = fetch.NetFailure(ctx, fmt.Errorf("%s: %w", shown, err))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		fetch.CountType(ctx, "command_errors_total", "", 1)
 		return nil, err
@@ -981,22 +949,6 @@ func redisReplyFacts(reply any) []fetch.TraceFact {
 		return []fetch.TraceFact{fetch.NameFact("redis.reply.type", "array"), fetch.IntFact("redis.reply.elements", len(v))}
 	}
 	return nil
-}
-
-// redisFailure is the failure of a read, a write or a handshake. It is the
-// scrape's deadline or cancellation when that is what ended it, since the
-// connection's deadline is set to make it end. The connection's deadline is
-// the scrape's, and its timer can fire before the context's own. So a
-// connection that timed out is the deadline's failure whether or not the
-// context says so yet.
-func redisFailure(ctx context.Context, err error) error {
-	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
-		return fmt.Errorf("%w (%w)", ctxErr, err)
-	}
-	if errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%w (%w)", context.DeadlineExceeded, err)
-	}
-	return err
 }
 
 // checkRedisFiles reads the files a scrape reads, for --dry-run: the

@@ -156,15 +156,7 @@ func (s *Server) collectFile(ctx context.Context, file fetch.FileRead, c *model.
 		return nil, &fileFailure{"validation", err}
 	}
 	if err != nil {
-		rec.update(func(x *serverStats) {
-			if errors.Is(err, model.ErrMissingValue) {
-				x.missing++
-			}
-			if errors.Is(err, model.ErrScriptFailed) {
-				x.scriptErrors++
-			}
-			x.transformErrors++
-		})
+		rec.update(func(x *serverStats) { x.transformFailed(err) })
 		return nil, &fileFailure{"transform", err}
 	}
 	if set == nil {

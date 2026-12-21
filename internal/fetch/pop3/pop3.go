@@ -102,10 +102,8 @@ func init() {
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Mail server", "host, host:port, pop3://host:110 or pop3s://host:995"
 		},
-		AnswerHint: "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
+		AnswerHint:         "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
+		UnusedParams:       fetch.UnusedParamsInLabels,
 		CheckTargetRequest: mailauth.CheckTargetLogin,
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
 			return append(fetch.AccountFileWarnings(c, t), mailauth.XOAuth2FileWarnings(c, t)...)
@@ -309,13 +307,7 @@ func (s *pop3Session) exchange(verb, line, shown string) (pop3Answer, error) {
 // credentials as NetShown does. A greeting and a +OK hold nothing the
 // scrape sent, and the numbers of a STAT are read from one.
 func pop3Text(text string) string {
-	text = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return '?'
-		}
-		return r
-	}, text)
-	return model.CutTo(text, model.MaxFailureBytes, false)
+	return model.CutTo(fetch.WithoutControls(text), model.MaxFailureBytes, false)
 }
 
 // pop3Refused is the failure of a command the session cannot go on without.

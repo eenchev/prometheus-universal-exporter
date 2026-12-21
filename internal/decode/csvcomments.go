@@ -73,6 +73,22 @@ func withoutCommentLines(body []byte, comment, delimiter rune, trimSpace bool) (
 	return append(out, body[kept:]...), tables
 }
 
+// quotedEnd is where the quoted field whose opening quote is at i ends, after
+// its closing quote, and whether it has one: a field left open ends with the
+// body. A quote written twice is one of the field's text.
+func quotedEnd(body []byte, i int) (end int, closed bool) {
+	for i++; i < len(body); i++ {
+		if body[i] != '"' {
+			continue
+		}
+		if i+1 == len(body) || body[i+1] != '"' {
+			return i + 1, true
+		}
+		i++
+	}
+	return len(body), false
+}
+
 // recordEnd is where the record that begins at i ends: after the line end
 // that ends its last field, or at the end of the body.
 func recordEnd(body []byte, i int, delimiter rune, trimSpace bool) int {
@@ -88,20 +104,8 @@ func recordEnd(body []byte, i int, delimiter rune, trimSpace bool) int {
 			}
 		}
 		if i < len(body) && body[i] == '"' {
-			closed := false
-			for i++; i < len(body); i++ {
-				if body[i] != '"' {
-					continue
-				}
-				if i+1 < len(body) && body[i+1] == '"' {
-					i++
-					continue
-				}
-				i++
-				closed = true
-				break
-			}
-			if !closed {
+			var closed bool
+			if i, closed = quotedEnd(body, i); !closed {
 				return len(body)
 			}
 		}

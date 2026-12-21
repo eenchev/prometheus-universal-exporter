@@ -241,17 +241,7 @@ func verticaFirstWord(statement string, nested bool) string {
 				i++
 			}
 		case ch == '/' && i+1 < len(statement) && statement[i+1] == '*':
-			depth := 1
-			for i += 2; i < len(statement) && depth > 0; i++ {
-				switch {
-				case nested && statement[i] == '/' && i+1 < len(statement) && statement[i+1] == '*':
-					depth++
-					i++
-				case statement[i] == '*' && i+1 < len(statement) && statement[i+1] == '/':
-					depth--
-					i++
-				}
-			}
+			i = verticaCommentEnd(statement, i, nested) + 1
 		default:
 			end := i
 			for end < len(statement) && verticaWordByte(statement[end]) {
@@ -666,16 +656,30 @@ func (c *verticaConn) within(ctx context.Context, call func(ctx context.Context)
 	}
 }
 
+// verticaWithin is within for a call that answers something. What it answered
+// is returned only with no error: a call given up still runs, and may yet
+// write it.
+func verticaWithin[T any](c *verticaConn, ctx context.Context, call func(ctx context.Context) (T, error)) (T, error) {
+	var answer, none T
+	err := c.within(ctx, func(ctx context.Context) (err error) {
+		answer, err = call(ctx)
+		return err
+	})
+	if err != nil {
+		return none, err
+	}
+	return answer, nil
+}
+
 func (c *verticaConn) Prepare(query string) (driver.Stmt, error) {
 	return c.PrepareContext(context.Background(), query)
 }
 
 func (c *verticaConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
-	var stmt driver.Stmt
-	if err := c.within(ctx, func(ctx context.Context) (err error) {
-		stmt, err = c.conn.PrepareContext(ctx, query)
-		return err
-	}); err != nil {
+	stmt, err := verticaWithin(c, ctx, func(ctx context.Context) (driver.Stmt, error) {
+		return c.conn.PrepareContext(ctx, query)
+	})
+	if err != nil {
 		return nil, err
 	}
 	inner, ok := stmt.(verticaDriverStmt)
@@ -692,11 +696,10 @@ func (c *verticaConn) Begin() (driver.Tx, error) {
 }
 
 func (c *verticaConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	var tx driver.Tx
-	if err := c.within(ctx, func(ctx context.Context) (err error) {
-		tx, err = c.conn.BeginTx(ctx, opts)
-		return err
-	}); err != nil {
+	tx, err := verticaWithin(c, ctx, func(ctx context.Context) (driver.Tx, error) {
+		return c.conn.BeginTx(ctx, opts)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return &verticaTx{conn: c, tx: tx, ctx: ctx}, nil
@@ -772,49 +775,25 @@ func (s *verticaStmt) Close() error {
 func (s *verticaStmt) NumInput() int { return s.stmt.NumInput() }
 
 func (s *verticaStmt) Exec(args []driver.Value) (driver.Result, error) {
-	var result driver.Result
-	err := s.conn.within(s.ctx, func(context.Context) (err error) {
-		result, err = s.stmt.Exec(args)
-		return err
+	return verticaWithin(s.conn, s.ctx, func(context.Context) (driver.Result, error) {
+		return s.stmt.Exec(args)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
 }
 
 func (s *verticaStmt) Query(args []driver.Value) (driver.Rows, error) {
-	var rows driver.Rows
-	err := s.conn.within(s.ctx, func(context.Context) (err error) {
-		rows, err = s.stmt.Query(args)
-		return err
+	return verticaWithin(s.conn, s.ctx, func(context.Context) (driver.Rows, error) {
+		return s.stmt.Query(args)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return rows, nil
 }
 
 func (s *verticaStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
-	var result driver.Result
-	err := s.conn.within(ctx, func(ctx context.Context) (err error) {
-		result, err = s.stmt.ExecContext(ctx, args)
-		return err
+	return verticaWithin(s.conn, ctx, func(ctx context.Context) (driver.Result, error) {
+		return s.stmt.ExecContext(ctx, args)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
 }
 
 func (s *verticaStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	var rows driver.Rows
-	err := s.conn.within(ctx, func(ctx context.Context) (err error) {
-		rows, err = s.stmt.QueryContext(ctx, args)
-		return err
+	return verticaWithin(s.conn, ctx, func(ctx context.Context) (driver.Rows, error) {
+		return s.stmt.QueryContext(ctx, args)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return rows, nil
 }

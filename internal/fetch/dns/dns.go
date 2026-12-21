@@ -84,12 +84,10 @@ func init() {
 			}
 			return "Name to resolve", "example.com"
 		},
-		AnswerHint: "Paste the lookup's answer as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage:      "dns",
-		CheckFiles: checkDNSFiles,
+		AnswerHint:   "Paste the lookup's answer as the JSON document the exporter makes of it, as the Response of a run shows it",
+		UnusedParams: fetch.UnusedParamsInLabels,
+		Stage:        "dns",
+		CheckFiles:   checkDNSFiles,
 		// A defaults block's tls is a dns collector's for DNS over TLS
 		// alone: a file of http and dns collectors shares one.
 		DefaultApplies: func(c *model.Collector, key string) bool {
@@ -366,16 +364,8 @@ func fetchDNS(ctx context.Context, target string, c *model.Collector, overrides 
 		fetch.TraceUnsent(ctx, dnsMethod, uri, nil, time.Now(), "error: "+err.Error(), nil, 0)
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, dnsLookupTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, dnsLookupTimeout)
+	defer cancel()
 	r := dnsRequest(c)
 	doc := dnsDocument{Name: name, RecordType: dnsRecordType(c), Transport: cmp.Or(r.Transport, dnsUDP), Answers: []dnsAnswer{}}
 	shownServer := "the system's resolver"

@@ -27,12 +27,9 @@ func sigV4Credentials(ctx context.Context, s *SigV4Config) (aws.Credentials, str
 			if key.file == "" {
 				continue
 			}
-			value, err := ReadCredentialFile(key.file)
+			value, err := RequiredCredential(key.name, key.file)
 			if err != nil {
-				return aws.Credentials{}, "", fmt.Errorf("reading %s: %w", key.name, err)
-			}
-			if value == "" {
-				return aws.Credentials{}, "", fmt.Errorf("%s %s is empty", key.name, key.file)
+				return aws.Credentials{}, "", err
 			}
 			values[i] = value
 		}

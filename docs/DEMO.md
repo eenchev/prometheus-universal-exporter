@@ -16,7 +16,7 @@ The demo is a recording. It has no backend.
 ```text
   CI (demo.yml)                                   Cloudflare
   ┌──────────────────────────────────────┐        ┌───────────────────────────┐
-  │ fake backends (demo/feed), Postgres  │        │ Worker (demo/src)         │
+  │ fake backends (demo/feed), databases │        │ Worker (demo/src)         │
   │   ▲                                  │ deploy │   demo page, top bar,     │
   │ 2 allocators + 2 exporters (conf)    │ ─────► │   recorded pages with     │
   │   ▲                                  │        │   their times moved to now│
@@ -91,7 +91,7 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `warehouse_telemetry` | Warehouse sensors, InfluxDB line protocol | Measurements, tags and typed fields selected with jq. |
 | `checkout_log` | An API's access log, NDJSON | A histogram of request durations by route, and counts grouped by route and status. |
 | `session_cache` | A memcached-like `stats` answer, TCP | Regex over `STAT` lines, derived hit and memory ratios. |
-| `stock_forecast` | The shop statistics again | A Python script with state: orders a second since the last scrape, and the hours each product's stock lasts at that pace. |
+| `stock_forecast` | The shop statistics again | A Python script with state: orders a second over the last ten minutes of scrapes, and the hours each product's stock lasts at that pace. |
 | `node_metrics` | Nodes found by discovery, Prometheus text | Metrics passed through, with a histogram. |
 | `pg_jobs`, `pg_orders` | Postgres | SQL with arguments, counters by region and country. |
 | `mysql_fulfilment`, `mysql_carriers` | MySQL | Each warehouse's orders, packed and shipped parcels and backlogs, computed in views from the shop's clock; parcels by carrier with the warehouse as an argument. |
@@ -104,9 +104,10 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 
 ### The data agrees with itself
 
-The fake backends and Postgres compute their values from one clock that
-starts on 2026-12-01 (`demo/feed/world.go`, `world_seconds()` in
-`init.sql`), so the sources tell one story:
+The fake backends, Postgres and MySQL compute their values from one clock
+that starts on 2026-12-01 (`demo/feed/world.go`, `world_seconds()` in
+`init.sql`, the `world` view in `init-mysql.sql`), so the sources tell one
+story:
 
 - A region's orders are the sum of its countries' orders, in the shop's
   JSON and in Postgres alike, and its revenue is orders times its basket.
@@ -169,7 +170,7 @@ the documentation, in a new tab.
 - The demo has no backend, no storage and no secrets. A visitor can only get
   the recorded files, through the Worker.
 - The data is synthetic. The fake backends, the Kubernetes API server and
-  Postgres run only in CI, during the recording, on 127.0.0.1 of the runner.
+  the databases run only in CI, during the recording, on 127.0.0.1 of the runner.
   The deployed demo has only the recorded answers.
 - The demo's page may embed the instances' pages, and nothing may embed the
   demo: `X-Frame-Options` and `frame-ancestors`. Every answer has a strict

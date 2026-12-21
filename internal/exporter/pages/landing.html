@@ -58,20 +58,20 @@
 {{- with .SelfMetrics}}
 <section class="card" id="self-metrics">
 <h2>Self-metrics</h2>
-<p>{{.GroupsOn}} of {{.GroupsAll}} groups of the exporter's own metrics are published, as <code>web.self_metrics.groups</code> sets them, at <a href="{{$.SelfMetricsHref}}">{{$.SelfMetricsPath}}</a>{{if .OTLPEvery}} and over OTLP every {{.OTLPEvery}}{{end}}.</p>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/SELF-METRICS.md#groups">Read only: this card shows the groups of the exporter's own metrics that the configuration in force publishes, and cannot change them. <code>web.self_metrics.groups</code> switches each on or off, on a reload; a group it leaves out is at its default. <em>set</em> marks a group the configuration writes, <em>always</em> the core group, which has no switch.</p>
+<p class="summary">{{.GroupsOn}} of {{.GroupsAll}} groups published at <a href="{{$.SelfMetricsHref}}">{{$.SelfMetricsPath}}</a>{{if .OTLPEvery}} and over OTLP every {{.OTLPEvery}}{{end}}.</p>
 <ul class="groups" aria-label="Groups">
 {{- range .Groups}}
-<li><code>{{.Name}}</code> <span class="pill{{if .On}} ok{{else}} disabled{{end}}">{{if .On}}on{{else}}off{{end}}</span> <span class="how">{{.How}}</span></li>
+<li><code>{{.Name}}</code><span class="pill{{if .On}} ok{{else}} disabled{{end}}">{{if .On}}on{{else}}off{{end}}</span>{{if ne .How "default"}}<span class="how">{{.How}}</span>{{end}}</li>
 {{- end}}
 </ul>
 <h3 class="groups-title">Integrations</h3>
 <ul class="groups" aria-label="Integrations">
 {{- range .Integrations}}
-<li><code>{{.Name}}</code> <span class="pill{{if .On}} ok{{else}} disabled{{end}}">{{if .On}}on{{else}}off{{end}}</span> <span class="how">{{.How}}</span></li>
+<li><code>{{.Name}}</code><span class="pill{{if .On}} ok{{else}} disabled{{end}}">{{if .On}}on{{else}}off{{end}}</span>{{if ne .How "default"}}<span class="how">{{.How}}</span>{{end}}</li>
 {{- end}}
 </ul>
 <p class="types">Request types: {{if .TypesOff}}{{len .TypesOff}} of {{.Types}} off ({{range $i, $t := .TypesOff}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}), the others on{{else}}all {{.Types}} of this build on{{end}}.</p>
-<p class="note">Read only: this page shows the configuration in force and cannot change it; the groups change with <code>web.self_metrics.groups</code>, on a reload.</p>
 </section>
 {{- end}}
 <section class="card flush" id="configuration">

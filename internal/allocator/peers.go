@@ -903,6 +903,16 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 			s.cancel()
 			s.cancel = nil
 		}
+		if snap == nil {
+			// A 304: what this instance took of the source is still the
+			// leader's, so it is taken again now, as a fetched snapshot's
+			// would be, and the status page dates it as the leader's.
+			if s.fromSnapshot && s.ok {
+				s.refreshed = a.clock.Now()
+				s.lastGood = s.refreshed
+			}
+			continue
+		}
 		if !got.Answered {
 			continue
 		}
@@ -935,6 +945,7 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 			continue
 		}
 		a.sourceAnswered(s)
+		s.lastGood = s.refreshed
 		s.fromSnapshot = true
 		// One beyond what a duration holds, which no allocator says, is
 		// none.

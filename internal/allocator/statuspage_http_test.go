@@ -437,6 +437,10 @@ func TestTheAllocatorPagesSayInstance(t *testing.T) {
 		requireIn(t, pages[name], "<h2>This instance</h2>", `<tr><th class="wraps">Instance ID</th>`)
 	}
 	requireIn(t, pages["alone"], "off: this instance asks its discovery sources itself")
+	// The This instance tile says, beside Ready, whether the instance leads.
+	requireIn(t, pages["alone"], ` Ready <span class="pill ok role">Leader</span></span><span class="sub">no peers, up `)
+	requireIn(t, pages["leader"], ` Ready <span class="pill ok role">Leader</span></span><span class="sub">2 live instances, up `)
+	requireIn(t, pages["follower"], ` Ready <span class="pill role">Follower</span></span><span class="sub">2 live instances, up `)
 	// On a phone the longer label goes on two lines rather than pushing the
 	// ID's last character onto a line of its own.
 	requireIn(t, pages["alone"], `@media (max-width: 400px) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }`)

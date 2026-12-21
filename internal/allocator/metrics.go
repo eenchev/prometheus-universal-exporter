@@ -24,15 +24,19 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 	family := func(name, kind, help string) {
 		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s %s\n", name, help, name, kind)
 	}
+	groups := a.selfMetrics.Groups
 	if st := a.peersStatusLocked(a.clock.Now()); st != nil && st.LeaderOnly && st.Role != "leader" {
-		writePeerFamilies(&b, family, st)
-		_, err := io.WriteString(w, b.String())
-		return err
+		if groups.On(SelfMetricsPeers) {
+			writePeerFamilies(&b, family, st)
+		}
+		return a.finishMetrics(w, &b, family)
 	}
 	family("pue_allocator_members", "gauge", "Members in the member list allocation uses: the replicas heard from within three heartbeat intervals (--heartbeat.interval), once the list has held for the settle time.")
 	fmt.Fprintf(&b, "pue_allocator_members %d\n", len(a.effective))
 
-	a.writeLoadMetricsLocked(&b, family)
+	if groups.On(SelfMetricsAllocation) {
+		a.writeLoadMetricsLocked(&b, family)
+	}
 	family("pue_allocator_generation_info", "gauge", "The generation of the bundle each member of the member list is to have; a replica reports the one it has in force in its heartbeats.")
 	members := make([]string, 0, len(a.bundles))
 	for name := range a.bundles {
@@ -74,10 +78,26 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 	family("pue_allocator_members_same_name", "gauge", "Members under whose name two exporters heartbeat, each scraping the member's share of the static targets; 0 unless two exporters were given one --allocator.member.")
 	fmt.Fprintf(&b, "pue_allocator_members_same_name %d\n", sameName)
 
-	a.writeDiscoveryMetricsLocked(&b, family)
-	a.writeRuleMetricsLocked(&b, family)
-	a.writePeerMetrics(&b, family)
-	_, err := io.WriteString(w, b.String())
+	if groups.On(SelfMetricsDiscovery) {
+		a.writeDiscoveryMetricsLocked(&b, family)
+		a.writeRuleMetricsLocked(&b, family)
+	}
+	if groups.On(SelfMetricsPeers) {
+		a.writePeerMetrics(&b, family)
+	}
+	return a.finishMetrics(w, &b, family)
+}
+
+// finishMetrics writes the otlp group's families and the runtime group's
+// go_ and process_ series after b, which every instance publishes, a
+// follower under --peers.leader-only too: they are its own process's.
+func (a *Allocator) finishMetrics(w io.Writer, b *strings.Builder, family func(name, kind, help string)) error {
+	a.writeOTLPFamilies(b, family)
+	out := []byte(b.String())
+	if a.runtimeMetrics != nil && a.selfMetrics.Groups.On(SelfMetricsRuntime) {
+		out = a.runtimeMetrics(out)
+	}
+	_, err := w.Write(out)
 	return err
 }
 

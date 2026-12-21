@@ -2,7 +2,8 @@
 
 The demo shows the web pages of the exporter and the Target Allocator with
 synthetic data, at <https://pue.interesting.services>. Visitors can open
-every page of one Target Allocator and two exporters, probe each collector
+every page of a Target Allocator leader, its follower and two exporters,
+probe each collector
 and run the debug page. The demo cannot change anything, and it makes no
 request to anything outside itself.
 
@@ -17,7 +18,7 @@ The demo is a recording. It has no backend.
   ┌──────────────────────────────────────┐        ┌───────────────────────────┐
   │ fake backends (demo/feed), Postgres  │        │ Worker (demo/src)         │
   │   ▲                                  │ deploy │   demo page, top bar,     │
-  │ allocator + 2 exporters (demo/conf)  │ ─────► │   recorded pages with     │
+  │ 2 allocators + 2 exporters (conf)    │ ─────► │   recorded pages with     │
   │   ▲                                  │        │   their times moved to now│
   │ recorder (demo/record/record.ts)     │        │ recorded files (dist/snap)│
   └──────────────────────────────────────┘        └───────────────────────────┘
@@ -26,9 +27,19 @@ The demo is a recording. It has no backend.
 1. CI builds the exporter and the Target Allocator of the commit
    (`demo/build.sh`), with the opt-in `mongodb`, `modbus`, `mqtt` and
    `opcua` request types and the `discovery_rules` feature, and starts them
-   (`demo/start.sh`): one allocator and two exporters, members
-   `exporter-1` and `exporter-2`, with OTLP export of metrics, logs and
-   traces on. Everything listens on 127.0.0.1 of the runner.
+   (`demo/start.sh`): two allocator instances, peers, and two exporters,
+   members `exporter-1` and `exporter-2`, with OTLP export of metrics, logs
+   and traces on. The allocator on 127.0.0.1:8090 leads, being the lower
+   address, and asks the discovery sources; the one on 127.0.0.2:8090
+   follows, taking what the leader found from its snapshot. The exporters
+   reach them as `pue-allocator`, a name `demo/start.sh` adds to
+   `/etc/hosts` with both addresses, as a headless Service would have, so
+   both instances get every heartbeat and serve the same bundles.
+   Both allocator instances read `demo/conf/allocator-self-metrics.yaml`
+   (`--self-metrics.config-file`), which sends their own metrics to the
+   fake OTLP collector, as the exporters send theirs, so their
+   *Self-metrics* cards show an export. Everything listens on the loopback
+   addresses of the runner, 127.0.0.1 and, for the follower, 127.0.0.2.
 2. The exporters scrape fake backends (`demo/feed`), each through a
    collector that shows a kind of parsing or a protocol
    ([The collectors](#the-collectors)). Service containers have the rest: a
@@ -46,7 +57,7 @@ The demo is a recording. It has no backend.
    OTLP endpoint tests. A visitor can then run any static target on the
    debug page and see its series in each tab, **Table**, **Text** and
    **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
-4. The recorder follows every link of the three instances' pages and gets
+4. The recorder follows every link of the four instances' pages and gets
    each page 12 times, one time each 5 seconds (a frame). A page that
    refreshes itself also gets its fragment (`?format=fragment`), which its
    script asks for. It replaces the times in the answers with tokens
@@ -141,8 +152,8 @@ Every request goes to the Worker (`demo/src/handler.ts`).
 
 | Request | Answer |
 |---|---|
-| `/` | The demo's page: the demo bar ("Shows a recording of synthetic data. Changes are not possible here."), a top bar that switches between **Target Allocator**, **Exporter 1** and **Exporter 2**, and the page of the instance chosen, embedded below. The address's fragment names that page, such as `#/exporter-1/collectors`, so a link or a reload opens it again. Each instance keeps the last page opened in it. |
-| `/allocator/...`, `/exporter-1/...`, `/exporter-2/...` that is in the recording | The recorded answer of the frame that plays now, with its times moved to now, so the data looks live. The frames play in a loop of 60 seconds. `?refresh=` is ignored, as only the page's script uses it. An HTML page gets the frame script (`demo/src/frame.ts`). |
+| `/` | The demo's page: the demo bar ("Shows a recording of synthetic data. Changes are not possible here."), a top bar that switches between **Target Allocator Leader**, **Target Allocator Follower**, **Exporter 1** and **Exporter 2**, and the page of the instance chosen, embedded below. The address's fragment names that page, such as `#/exporter-1/collectors`, so a link or a reload opens it again. Each instance keeps the last page opened in it. |
+| `/allocator/...`, `/allocator-follower/...`, `/exporter-1/...`, `/exporter-2/...` that is in the recording | The recorded answer of the frame that plays now, with its times moved to now, so the data looks live. The frames play in a loop of 60 seconds. `?refresh=` does not pick the recording: the Worker writes the asked interval into the page's Auto-refresh choice, and the page's script refreshes by it. An HTML page gets the frame script (`demo/src/frame.ts`). |
 | A `GET` that is not in the recording | 404, with a page that says so. |
 | A `POST`, `PUT` or `DELETE` that is not in the recording | 403 with the header `X-Demo-Refused`. The page shows the notice "Not available in the demo" for 5 seconds. A probe or a run that the visitor changed is such a request. |
 | A body over 64 KiB | 413. |
@@ -209,7 +220,9 @@ builds the Worker. It does not deploy.
 
 The start script puts the fake cluster's service account where Kubernetes
 mounts it, `/var/run/secrets/kubernetes.io/serviceaccount`, which takes
-`sudo`; on macOS, run it in a Linux container or VM. Postgres must answer
+`sudo`, and adds two lines for `pue-allocator` to `/etc/hosts`, once. The
+follower listens on 127.0.0.2, which Linux answers on; on macOS, run it in
+a Linux container or VM. Postgres must answer
 on 127.0.0.1:55432 with `demo/conf/init.sql` loaded, MySQL on
 127.0.0.1:53306 with `demo/conf/init-mysql.sql` and MongoDB on
 127.0.0.1:57017 with `demo/conf/init-mongo.js`. The dispatch job's

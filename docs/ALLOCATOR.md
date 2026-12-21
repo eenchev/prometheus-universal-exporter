@@ -74,6 +74,7 @@ pue-allocator \
 | `--peers.check-timeout` | `1s` | How long a check of another instance, and a lookup of a `--peers` name, may take, from `100ms` to less than `--peers.check-interval`. Only with `--peers`. |
 | `--peers.failure-threshold` | `3` | How many checks in a row an instance must fail before it stops being live, from 1 to 20; a follower whose snapshot fetches fail, or leave it holding other targets than the leader, as many times in a row logs so once. Only with `--peers`. |
 | `--peers.snapshot-timeout` | `30s` | How long a follower's fetch of the leader's snapshot may take, from `--peers.check-timeout` to `5m`. Only with `--peers`. |
+| `--self-metrics.config-file` | none | A YAML file of the allocator's own metrics, read at the start: `groups` switches each group of `/metrics` on or off, and `otlp`, the exporter's `otlp` block for metrics alone, sends them over OTLP ([Metrics](#metrics)). A file that does not check stops the allocator with exit status `1`. |
 | `--log.level` | `info` | `debug`, `info`, `warn` or `error`. Every line is JSON, as the exporter's. |
 | `--healthcheck` | off | Ask the allocator at `--web.listen-address` whether it is ready (`GET /ready`), or with `--healthcheck=health` whether it is alive (`GET /health`), and exit `0` on `200` or `1` otherwise, within 5 seconds, without starting it or reading its files; for a container health check, as the exporter's [`--healthcheck`](RUNNING.md#health-checks). The chart's `healthProbes.mode: exec` runs it. |
 | `--version` | | Print the version and the request types of the build, and exit. |
@@ -1539,16 +1540,21 @@ gives the moment in the browser's time and in UTC. The page calls each
 allocator process an instance, and the random id that its process takes at
 its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
 
+- summary tiles: the members, static targets, probe targets, discovery
+  sources and this instance, whose tile says, beside *Ready*, whether it is
+  the *Leader* or a *Follower* (*Choosing* before its first round of
+  checks; without `--peers` it leads), and how many instances are live;
 - right under the summary tiles, a diagram of this instance, its peers and
   its members:
   - this instance is in the middle, its peers on the left and the members
     on the right, each joined to it by a line;
   - the diagram is drawn in a window at most 480 pixels high, which
     scrolls both ways. With JavaScript, the window opens with the leader's
-    box in its middle, as far as it scrolls; the − and + buttons above it,
-    and the mouse wheel or a trackpad's pinch over it, zoom it from 50% to
-    200%, the percentage shown following; and Reset puts it back at 100%
-    on the leader. A refresh keeps the zoom and where the window is
+    box in its middle, as far as it scrolls; the − and + buttons just below
+    it, and the mouse wheel or a trackpad's pinch over it, zoom it from 50%
+    to 200%, the percentage shown following; and Fit zooms it to fit the
+    window, at most to 100%, on the leader, with the boxes back in place.
+    The zoom hint beside the buttons is not shown on a phone. A refresh keeps the zoom and where the window is
     scrolled to. Shift with the wheel scrolls it sideways;
   - the diagram is drawn as OTEL SwissKnife's pipeline map: columns
     named *Peers*, *This instance* and *Members* at the top, boxes with
@@ -1565,7 +1571,7 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - a box can be dragged to another place, as in SwissKnife's data flow,
     and its lines and their texts follow it; on a touch screen, hold the box
     a moment first. The places hold over a refresh, until the page is left
-    or Reset;
+    or Fit;
   - a member's line says how long ago its last heartbeat to this instance
     came, and a peer's how long ago this instance last checked it. A member
     heartbeats every instance
@@ -1628,6 +1634,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   reads the input files again (`--config.watch-interval`) or that it read
   them once, and whether it is ready. On a wide screen the facts stand two
   to a line;
+- right after it, *Self-metrics*: which [groups of `/metrics`](#metrics)
+  are published, each on or off and whether `--self-metrics.config-file`
+  sets it, read only, and, with an OTLP export, how often it sends them, as
+  which service, and how its exports went;
 - how the targets are spread. Two sentences open it:
   - what the two kinds of target are, each with its colour in the bars
     (orange and blue). A *static target* is scraped by the member that owns
@@ -1828,7 +1838,15 @@ with its age in seconds beside it. The fields are:
 - `left_out`: what the targets in force left out of what the sources
   found, a sentence each, as the log says it once, with what reads as a
   credential masked. The page lists the first 20 under the discovery
-  sources, and names a failing source in a notice at its top.
+  sources, and names a failing source in a notice at its top;
+- `self_metrics`: `groups`, each with its `name`, `on`, `how` (`always`,
+  `set` or `default`) and `in_use`, `groups_on`, `file` (the file of
+  `--self-metrics.config-file`) and, while the metrics are sent over OTLP,
+  `otlp`: `interval_seconds`, `service_name`, `successes`, `failures`,
+  `points`, `last_success`, `last_attempt`, each with how long ago it was,
+  and `last_error` ([Metrics](#metrics)). A follower's `last_refresh` and
+  `last_success` of a source it takes from the leader's snapshot are its
+  last fetch of the snapshot, also one answered `304`.
 
 With `--web.token-file` a browser asks for a user name and a password on
 the first visit: give any user name, and the token as the password
@@ -2023,6 +2041,47 @@ labels and auto-refresh, and
 
 ## Metrics
 
+`/metrics` publishes the allocator's own metrics in groups, as the
+exporter's [self-metrics](SELF-METRICS.md#groups) are:
+
+| Group | Families |
+| --- | --- |
+| `core` | Whether the allocator works: `pue_allocator_members`, `pue_allocator_generation_info`, the reloads, the member changes and the members refused or kept out. Always on, with no switch. |
+| `allocation` | What each member is given: `pue_allocator_targets`, `pue_allocator_assigned`, `pue_allocator_assigned_weight`, `pue_allocator_member_capacity`, `pue_allocator_member_load_ratio`, `pue_allocator_overloaded_members`, `pue_allocator_targets_per_member` and `pue_allocator_weight_label_fallbacks_total`. |
+| `discovery` | The discovery sources' and, with the [discovery rules](DISCOVERY-RULES.md#metrics), the observers' and rules' families. |
+| `peers` | The families of `--peers`; published only with it. |
+| `runtime` | The `go_` and `process_` series every Go program publishes, named and meaning as `prometheus/client_golang` has them, as the exporter's runtime group does ([Self-metrics](SELF-METRICS.md)). |
+| `otlp` | `pue_allocator_otlp_exports_total{result}`, `pue_allocator_otlp_points_sent_total` and `pue_allocator_otlp_last_export_success_timestamp_seconds`; published only while the metrics are sent over OTLP. |
+
+Every group is on unless the file of `--self-metrics.config-file` switches
+it off. The same file may send every series of `/metrics` over OTLP, with
+the exporter's `otlp` block ([OTLP](OTLP.md)) for the metrics alone:
+`logs`, `traces` and `probe_attributes` are refused. The instance sends
+them each `interval` (`30s`), as the resource `service.name`
+`pue-allocator` unless `service_name` names another, with
+`service.instance.id` the instance ID unless `resource_attributes` sets it,
+so the instances of a cluster, which read one file, send their series
+apart. An export that fails is not retried: the next sends every series
+again. It is logged once, until one succeeds again. The file is read at
+the start; a change takes a restart.
+
+```yaml
+# pue-allocator --self-metrics.config-file=self-metrics.yaml
+groups:
+  discovery: false   # every other group stays on
+otlp:
+  enabled: true
+  endpoint: http://otel-collector:4318/v1/metrics
+  interval: 30s
+```
+
+The status page's *Self-metrics* card shows the groups, read only: each on
+or off, *set* where the file sets it, *always* for `core` and *not in use*
+for `peers` without `--peers` and `otlp` while nothing is sent over OTLP,
+and how the OTLP export goes. `/v1/status` gives the same as
+`self_metrics`. `pue-allocator --self-metrics-file-schema` prints the
+file's JSON Schema, `configs/allocator-self-metrics.schema.json`.
+
 | Metric | Type | Meaning |
 | --- | --- | --- |
 | `pue_allocator_members` | gauge | Members of the member list allocation uses. |
@@ -2051,9 +2110,13 @@ labels and auto-refresh, and
 | `pue_allocator_leader_changes_total` | counter | With `--peers`: changes of the leader after the first choice. |
 | `pue_allocator_snapshot_age_seconds` | gauge | With `--peers`: seconds since this instance last held what the leader's snapshot holds, having fetched it, or since its start before the first time; `0` while it leads. It grows while the snapshot cannot be fetched, and while the instances' input files differ in their discovery sources. |
 | `pue_allocator_peer_failures_total{request}` | counter | With `--peers`: requests to the other instances that failed, `check` or `snapshot`. |
+| `pue_allocator_otlp_exports_total{result}` | counter | With an OTLP export: exports of the allocator's own metrics, by `result`, `success` or `failure`. |
+| `pue_allocator_otlp_points_sent_total` | counter | With an OTLP export: data points the exports delivered. |
+| `pue_allocator_otlp_last_export_success_timestamp_seconds` | gauge | With an OTLP export: when an export last succeeded, in Unix seconds; `0` before the first. |
 
 With `--peers.leader-only` a follower serves the families of `--peers`
-alone ([Leader-only metrics](#leader-only-metrics)).
+alone, and those of `runtime` and `otlp`, which are its own process's
+([Leader-only metrics](#leader-only-metrics)).
 
 With the [discovery rules](DISCOVERY-RULES.md#metrics), the observers are
 counted by `pue_allocator_observer_endpoints`,

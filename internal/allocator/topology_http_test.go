@@ -63,7 +63,9 @@ func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 	}
 	leaderPage := ask(leader.a.Handler(""), "/", "").Body.String()
 	requireIn(t, leaderPage, `<g class="node hub master" data-node="hub">`, `>this instance, leader</text>`,
-		`<g class="node allocator" data-node="peer:`+follower.addr.String()+`"><title>`+follower.addr.String()+`</title>`, `>follower</text>`, `, the last check</title>`,
+		`<g class="node allocator" data-node="peer:`+follower.addr.String()+`"><title>`+follower.addr.String()+`</title>`, `>follower</text>`,
+		// A peer's box says what it is, as the hub's does, above its role and address.
+		`class="name">Target Allocator</text><text x="18" y="`, `class="sub">follower</text><text x="18" y="`, `class="sub">`+follower.addr.String()+`</text></g>`, `, the last check</title>`,
 		"<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">The box in the accent leads; purple boxes are the other allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives. Each line gives the time since the last heartbeat or check. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>",
 		"Diagram: this instance, leader, 1 peer and 2 members;")
 	followerPage := ask(follower.a.Handler(""), "/", "").Body.String()
@@ -97,8 +99,9 @@ func memberOf(t *testing.T, s Status, id string) MemberStatus {
 // steps or around the pointer under the wheel, a wheel's lines
 // counted in pixels, or Safari's pinch, which its wheel events, if any,
 // do not zoom a second time, and keeps the zoom and the scroll over a
-// refresh. At first and on Reset the window is scrolled to the
-// leader's box, whose middle the SVG gives.
+// refresh. At first and on Fit the window is scrolled to the
+// leader's box, whose middle the SVG gives; Fit zooms to the window, at
+// most to 100%. The zoom sits just below the window.
 func TestTheDiagramScrollsAndZooms(t *testing.T) {
 	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, testConfig, staticTargets(3), "")), "r1")
 	t.Cleanup(a.BeginShutdown)
@@ -108,15 +111,15 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		// An overloaded member's box and its share line are red.
 		".topology .node.over rect { stroke: var(--bad); stroke-width: 2; }", ".topology .node.over text.share { fill: var(--bad); font-weight: 600; }",
 		`<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out"`,
-		`<button type="button" data-zoom="reset">Reset</button><span class="muted kbd-hint"><span class="off-mac">Zoom with the mouse wheel, or a trackpad's pinch, over the diagram</span><span class="on-mac">Zoom by scrolling, or pinching, over the diagram</span></span></div>`,
-		// On a phone the hint wraps, and "Reset" is not broken in two.
-		".topology-zoom { display: flex; flex-wrap: wrap;", ".topology-zoom button { flex: none; justify-content: center; white-space: nowrap; overflow-wrap: normal;",
+		`<button type="button" data-zoom="fit" title="Fit the whole diagram in the window, at most at 100%, and put the boxes back">Fit</button><span class="muted kbd-hint"><span class="off-mac">Zoom with the mouse wheel, or a trackpad's pinch, over the diagram</span><span class="on-mac">Zoom by scrolling, or pinching, over the diagram</span></span></div>`,
+		// The zoom is below the window, and a button's word is not broken in two.
+		".topology-zoom { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; margin: 2px 0 0;", "</svg>\n</div>\n<div class=\"topology-zoom\"", ".topology-zoom button { flex: none; justify-content: center; white-space: nowrap; overflow-wrap: normal;",
 		`<div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">`,
-		`data-width="616" data-height="138" data-focus-x="98" data-focus-y="79">`,
+		`data-width="616" data-height="130" data-focus-x="98" data-focus-y="71">`,
 		`<title>r1: 3 static targets owned and 0 probe targets routed, 100% of the weight; its fair share is 100%</title>`, `class="targets">3 static · 0 probe</text>`, `class="share">100% of the weight</text>`,
 		"const zoomSteps = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];",
 		// A box can be dragged, its lines following it, kept over a
-		// refresh and put back by Reset; on a touch screen after a hold.
+		// refresh and put back by Fit; on a touch screen after a hold.
 		`data-from="hub" data-to="member:r1" data-x1="`, `<g class="node" data-node="member:r1">`,
 		"const HOLD_MS = 400;", `placeMoved(after.querySelector("svg"));`, "moved.clear();",
 		`content.addEventListener("touchmove", (event) => { if (grab) event.preventDefault(); }, {passive: false});`,
@@ -129,6 +132,6 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		"zoomDiagram(zoom * Math.exp(-wheelPixels(event, box) * 0.002)",
 		`content.addEventListener("gesturechange", (event) => {`, "zoomDiagram(pinchFrom * event.scale,",
 		"if (pinchFrom) return;",
-		`if (step === "reset") {`+"\n      zoomDiagram(1);\n      moved.clear();\n      placeMoved(content.querySelector(\"figure.topology svg\"));\n      onLeader(content.querySelector(\".topology-window\"));",
+		`if (step === "fit") {`, "zoomDiagram(Math.min(1, box.clientWidth / Number(svg.getAttribute(\"data-width\")), (high - border) / Number(svg.getAttribute(\"data-height\"))));\n      moved.clear();\n      placeMoved(content.querySelector(\"figure.topology svg\"));\n      onLeader(content.querySelector(\".topology-window\"));",
 		"if (!at) return onLeader(after);", "    zoomDiagram(1);\n    onLeader(first);")
 }

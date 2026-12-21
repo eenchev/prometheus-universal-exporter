@@ -29,6 +29,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - `server.allowedHosts` sets the exporter's `--web.allowed-hosts`, with
   `ingress.hosts`' names added when `ingress.enabled`.
+- `allocator.selfMetrics` renders the Target Allocator's
+  `--self-metrics.config-file`: which groups of its `/metrics` are
+  published, and an OTLP export of them.
 
 ## exporter 2.8.0
 
@@ -50,14 +53,40 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `web.self_metrics.groups` sets it or it is at its default, the request
   types switched off, and whether the OTLP export sends them too. It only
   shows the configuration in force.
+- The Target Allocator's *This instance* tile says, beside *Ready*, whether
+  the instance is the *Leader* or a *Follower* (*Choosing* before its first
+  round of checks); an instance without `--peers` leads. Its second line
+  gives the live instances.
+- On the Target Allocator's diagram, each peer's box says *Target
+  Allocator* above its role and address, as this instance's does.
+- The Target Allocator publishes the `go_` and `process_` series, and its
+  metrics come in groups, as the exporter's do: `core`, always, and
+  `allocation`, `discovery`, `peers`, `runtime` and `otlp`, which the new
+  `--self-metrics.config-file` switches on or off. The same file's `otlp`
+  block, the exporter's for metrics alone, sends every series of
+  `/metrics` over OTLP, each instance under its own `service.instance.id`.
+  Its status page has a read-only *Self-metrics* card, `/v1/status` a
+  `self_metrics` object, and `--self-metrics-file-schema` prints the file's
+  schema, `configs/allocator-self-metrics.schema.json`. The chart renders
+  the file from the new `allocator.selfMetrics`, and the allocator's
+  dashboard has *Resources* and *OTLP export* rows.
 - `--web.allowed-hosts`, on the exporter and the Target Allocator: the names,
   besides those that cannot be rebound, by which a browser may reach them
   while they ask for no credential. The chart sets it from the new
   `server.allowedHosts`, with `ingress.hosts`' names added when
   `ingress.enabled`.
+- The Target Allocator's diagram has its zoom just below it, and the
+  button that set it back is now *Fit*: it zooms the diagram to fit the
+  window, at most to 100%. The zoom hint is not shown on phones, and the
+  band above the boxes is smaller.
 
 ### Fixed
 
+- A Target Allocator follower showed each discovery source it takes from
+  the leader as refreshed only when the leader's snapshot last changed, and
+  as never succeeding. It now dates the source by its last fetch of the
+  snapshot, also one answered `304` because nothing changed, and gives it
+  a last success.
 - The refusal of requests that pages of other sites make depended on
   `Sec-Fetch-Site`, which browsers send only over `https` and to
   `localhost`. Over plain HTTP, at a pod's address or an intranet name, a

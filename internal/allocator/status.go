@@ -48,6 +48,9 @@ type Status struct {
 	// SharedRates are the rate_limits entries with share: cluster, each
 	// with its whole rate and the share each member takes of it.
 	SharedRates []SharedRate `json:"shared_rates,omitempty"`
+	// SelfMetrics is what the instance publishes of itself: the groups of
+	// /metrics and the OTLP export of them (selfmetrics.go).
+	SelfMetrics *SelfMetricsStatus `json:"self_metrics"`
 }
 
 // SharedRate is a rate_limits entry with share: cluster: its whole rate,
@@ -519,6 +522,7 @@ func (a *Allocator) Status() Status {
 	s.Instance = InstanceStatus{Address: a.address, ID: a.id, Version: a.version, Revision: a.revision,
 		StartedAt: a.started.UTC().Format(time.RFC3339), UptimeSeconds: ageSeconds(now.Sub(a.started).Seconds()), Ready: ready,
 		WatchIntervalSeconds: a.watchInterval.Seconds()}
+	s.SelfMetrics = a.selfMetricsStatus(now)
 	if s.Peers != nil {
 		for _, c := range s.Peers.Instances {
 			if c.Self {

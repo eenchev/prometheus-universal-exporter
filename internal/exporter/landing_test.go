@@ -59,14 +59,15 @@ func TestTheLandingPageShowsTheSelfMetricGroups(t *testing.T) {
 	page := getPage(t, server, "/")
 	requireContains(t, page,
 		`<section class="card" id="self-metrics">`,
-		"9 of 15 groups of the exporter's own metrics are published",
+		"9 of 15 groups published at",
+		"Read only: this card shows",
 		`and over OTLP every 15s.`,
-		`<li><code>core</code> <span class="pill ok">on</span> <span class="how">always</span></li>`,
-		`<li><code>errors</code> <span class="pill ok">on</span> <span class="how">default</span></li>`,
-		`<li><code>details</code> <span class="pill ok">on</span> <span class="how">set</span></li>`,
-		`<li><code>runtime</code> <span class="pill disabled">off</span> <span class="how">set</span></li>`,
-		`<li><code>answers</code> <span class="pill disabled">off</span> <span class="how">default</span></li>`,
-		`<li><code>debug</code> <span class="pill disabled">off</span> <span class="how">set</span></li>`,
+		`<li><code>core</code><span class="pill ok">on</span><span class="how">always</span></li>`,
+		`<li><code>errors</code><span class="pill ok">on</span></li>`,
+		`<li><code>details</code><span class="pill ok">on</span><span class="how">set</span></li>`,
+		`<li><code>runtime</code><span class="pill disabled">off</span><span class="how">set</span></li>`,
+		`<li><code>answers</code><span class="pill disabled">off</span></li>`,
+		`<li><code>debug</code><span class="pill disabled">off</span><span class="how">set</span></li>`,
 		"off (<code>http</code>), the others on.",
 	)
 	if strings.Contains(page[strings.Index(page, `id="self-metrics"`):strings.Index(page, `id="configuration"`)], "<form") {

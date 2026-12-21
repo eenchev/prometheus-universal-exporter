@@ -425,6 +425,23 @@ func allocatorDashboard() dashboard {
 					{maxBy("rule", rate(sel("pue_allocator_rule_errors_total"))), "{{rule}} errors per second"},
 				}},
 			}},
+			{title: "Resources · allocator groups.runtime", panels: []dashPanel{
+				counterPanel("CPU", "CPU seconds per second each instance used (process_cpu_seconds_total).", "short", "instance", sel("process_cpu_seconds_total")),
+				{title: "Memory", description: "Each instance's resident memory and the Go heap in use (process_resident_memory_bytes, go_memstats_heap_inuse_bytes).", unit: "bytes", targets: []dashTarget{
+					{sumBy("instance", sel("process_resident_memory_bytes")), "{{instance}} resident"},
+					{sumBy("instance", sel("go_memstats_heap_inuse_bytes")), "{{instance}} heap in use"},
+				}},
+				{title: "Goroutines and threads", description: "go_goroutines and go_threads.", targets: []dashTarget{
+					{sumBy("instance", sel("go_goroutines")), "{{instance}} goroutines"},
+					{sumBy("instance", sel("go_threads")), "{{instance}} threads"},
+				}},
+				gaugePanel("Open files", "File descriptors each instance has open (process_open_fds).", "", "instance", sel("process_open_fds")),
+			}},
+			{title: "OTLP export · allocator groups.otlp", collapsed: true, panels: []dashPanel{
+				counterPanel("Exports", "Exports of each instance's own metrics over OTLP, by result (pue_allocator_otlp_exports_total).", "", "instance, result", sel("pue_allocator_otlp_exports_total")),
+				counterPanel("Points sent", "Data points each instance's OTLP exports delivered (pue_allocator_otlp_points_sent_total).", "", "instance", sel("pue_allocator_otlp_points_sent_total")),
+				{title: "Since the last export", description: "Seconds since each instance's OTLP export last succeeded (pue_allocator_otlp_last_export_success_timestamp_seconds).", unit: "s", width: 24, targets: []dashTarget{{"time() - " + maxBy("instance", sel("pue_allocator_otlp_last_export_success_timestamp_seconds")), "{{instance}}"}}},
+			}},
 		},
 	}
 }

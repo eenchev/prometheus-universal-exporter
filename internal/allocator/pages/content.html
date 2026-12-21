@@ -25,14 +25,13 @@
 <div class="tile"><span class="label">Probe targets</span><span class="value">{{count .Total.Probe}}</span><span class="sub">routed by service discovery</span></div>
 {{- end}}{{end}}
 <div class="tile"><span class="label">Discovery sources</span><span class="value">{{if $failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{len .Sources}}</span><span class="sub">{{if $failing}}some failing{{else if .Sources}}all answer{{else}}none configured{{end}}</span></div>
-<div class="tile"><span class="label">This instance</span><span class="value">{{if .Instance.Ready}}<span class="dot ok" aria-hidden="true"></span> Ready{{else}}<span class="dot error" aria-hidden="true"></span> Shutting down{{end}}</span><span class="sub">{{with .Peers}}{{.Role}}{{else}}no peers{{end}}, up {{age .Instance.UptimeSeconds}}</span></div>
+<div class="tile"><span class="label">This instance</span><span class="value">{{if .Instance.Ready}}<span class="dot ok" aria-hidden="true"></span> Ready{{else}}<span class="dot error" aria-hidden="true"></span> Shutting down{{end}} {{with .Peers}}{{if eq .Role "leader"}}<span class="pill ok role">Leader</span>{{else if eq .Role "follower"}}<span class="pill role">Follower</span>{{else}}<span class="pill warn role">Choosing</span>{{end}}{{else}}<span class="pill ok role">Leader</span>{{end}}</span><span class="sub">{{with .Peers}}{{.LiveInstances}} live instance{{if ne .LiveInstances 1}}s{{end}}{{else}}no peers{{end}}, up {{age .Instance.UptimeSeconds}}</span></div>
 </div>
 {{- with .Topology}}
 
 <section class="card" id="diagram">
 <h2>Diagram</h2>
 <figure class="topology">
-<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (or the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom out (or scroll, or pinch, over the diagram)">−</button><output aria-live="polite">100%</output><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (or the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom in (or scroll, or pinch, over the diagram)">+</button><button type="button" data-zoom="reset">Reset</button><span class="muted kbd-hint"><span class="off-mac">Zoom with the mouse wheel, or a trackpad's pinch, over the diagram</span><span class="on-mac">Zoom by scrolling, or pinching, over the diagram</span></span></div>
 <div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">
 <svg role="group" aria-label="{{.Label}}" width="{{.Width}}" height="{{.Height}}" viewBox="0 0 {{.Width}} {{.Height}}" data-width="{{.Width}}" data-height="{{.Height}}" data-focus-x="{{.FocusX}}" data-focus-y="{{.FocusY}}">
 {{- range .Titles}}
@@ -52,6 +51,7 @@
 {{- end}}
 </svg>
 </div>
+<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (or the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom out (or scroll, or pinch, over the diagram)">−</button><output aria-live="polite">100%</output><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (or the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom in (or scroll, or pinch, over the diagram)">+</button><button type="button" data-zoom="fit" title="Fit the whole diagram in the window, at most at 100%, and put the boxes back">Fit</button><span class="muted kbd-hint"><span class="off-mac">Zoom with the mouse wheel, or a trackpad's pinch, over the diagram</span><span class="on-mac">Zoom by scrolling, or pinching, over the diagram</span></span></div>
 <figcaption data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page">{{if not .HasLeader}}No instance leads yet{{else if not $.Peers}}This instance leads{{else}}The box in the accent leads{{end}}{{if $.Peers}}; purple boxes are {{if .HasLeader}}the other {{end}}allocator instances{{if .HasMembers}}, those under Members the exporters{{end}}{{else}}; the boxes under Members are the exporters{{end}}.{{if and $.Peers .HasMembers}} Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives.{{end}} Each line gives the time since the {{if not .HasMembers}}last check; the exporters are on the leader's page{{else if $.Peers}}last heartbeat or check{{else}}last heartbeat{{end}}. Moving dots mark a line that is well; dashed red needs attention, and the line says why.{{if .HasShares}} An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.{{end}}</figcaption>
 </figure>
 </section>
@@ -138,6 +138,18 @@
 <tr><th>Peers</th><td>{{with .Peers}}{{if .LeaderOnly}}<span class="muted">(leader only)</span> {{end}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
 </table>
 </section>
+{{- with .SelfMetrics}}
+
+<section class="card" id="self-metrics">
+<h2>Self-metrics</h2>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#metrics">Read only: this card shows the groups of the allocator's own metrics that this instance publishes, and cannot change them. <code class="flag">--self-metrics.config-file</code> switches each on or off at the start; a group it leaves out is on. <em>set</em> marks a group the file sets, <em>always</em> the core group, which has no switch, and <em>not in use</em> the peers group without <code class="flag">--peers</code> and the otlp group while the file sends nothing over OTLP.</p>
+<p class="summary">{{.GroupsOn}} of {{len .Groups}} groups published at <a href="metrics">/metrics</a>{{with .OTLP}} and over OTLP every {{.Every}}, as <code>{{.ServiceName}}</code>{{end}}.</p>
+<ul class="groups" aria-label="Groups">{{range .Groups}}<li><code>{{.Name}}</code>{{if and .On .InUse}}<span class="pill ok">on</span>{{else}}<span class="pill disabled">off</span>{{end}}{{if not .InUse}}<span class="how">not in use</span>{{else if ne .How "default"}}<span class="how">{{.How}}</span>{{end}}</li>{{end}}</ul>
+{{- with .OTLP}}
+<p class="otlp">{{if .LastSuccess}}Last export <time datetime="{{.LastSuccess}}">{{.LastSuccess}}</time> <span class="muted">({{age .LastSuccessAgeS}} ago)</span>.{{else}}<span class="muted">No export has succeeded yet.</span>{{end}} {{.Successes}} export{{if ne .Successes 1}}s{{end}} succeeded, {{if .Failures}}<span class="bad">{{.Failures}} failed</span>{{else}}0 failed{{end}}, {{.Points}} points sent.{{with .LastError}} <span class="bad">Last error: {{.}}</span>{{end}}</p>
+{{- end}}
+</section>
+{{- end}}
 {{- with .SharedRates}}
 
 <section class="card" id="shared-rates">

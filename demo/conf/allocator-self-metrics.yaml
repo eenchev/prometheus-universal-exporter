@@ -1,0 +1,12 @@
+# The Target Allocator's own metrics (pue-allocator --self-metrics.config-file,
+# docs/ALLOCATOR.md#metrics): every group is on, runtime written out so the
+# status page's Self-metrics card shows a group the file sets. The metrics
+# go to the demo's fake OTLP collector (demo/feed), as the exporters' do.
+groups:
+  runtime: true
+otlp:
+  enabled: true
+  endpoint: http://127.0.0.1:4318/v1/metrics
+  interval: 10s
+  resource_attributes:
+    deployment.environment: demo

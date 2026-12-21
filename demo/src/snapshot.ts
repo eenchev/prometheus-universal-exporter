@@ -1,6 +1,6 @@
 // The recorded answers of the demo (docs/DEMO.md). The recorder
 // (record/record.ts) writes each answer with its times as tokens relative to
-// the moment it got the answer, and the addresses of the three instances as
+// the moment it got the answer, and the addresses of the four instances as
 // tokens of the demo's own paths. The Worker replaces the tokens, so the
 // times are now and the links stay on the demo.
 
@@ -12,13 +12,23 @@ export interface Instance {
   short: string;
   /** Where the recorder reaches the instance. */
   origin: string;
+  /** Other origins of the instance in the answers, such as the exporters' --allocator.url. */
+  aliases?: readonly string[];
 }
 
 export const INSTANCES: readonly Instance[] = [
-  { id: "allocator", label: "Target Allocator", short: "Target Allocator", origin: "http://127.0.0.1:8090" },
+  // The exporters reach the allocator as pue-allocator, a name of both
+  // instances (demo/start.sh); its links go to the leader.
+  { id: "allocator", label: "Target Allocator Leader", short: "TA Leader", origin: "http://127.0.0.1:8090", aliases: ["http://pue-allocator:8090"] },
+  { id: "allocator-follower", label: "Target Allocator Follower", short: "TA Follower", origin: "http://127.0.0.2:8090" },
   { id: "exporter-1", label: "Exporter 1", short: "Exporter 1", origin: "http://127.0.0.1:8181" },
   { id: "exporter-2", label: "Exporter 2", short: "Exporter 2", origin: "http://127.0.0.1:8182" },
 ];
+
+/** The instance of an origin, its own or one of its aliases. */
+export function instanceAt(origin: string): Instance | undefined {
+  return INSTANCES.find((i) => i.origin === origin || (i.aliases ?? []).includes(origin));
+}
 
 /** The instance whose demo path starts pathname, with the rest of the path. */
 export function instanceOf(pathname: string): { instance: Instance; rest: string } | undefined {
@@ -31,8 +41,9 @@ export function instanceOf(pathname: string): { instance: Instance; rest: string
   return undefined;
 }
 
-// Query parameters that do not change an answer. ?refresh= only sets the
-// auto-refresh of a page, which the page's script runs itself.
+// Query parameters that do not change an answer's data. ?refresh= only sets
+// the auto-refresh of a page: one recording serves every interval, and
+// withRefresh writes the asked one into the page.
 const IGNORED = new Set(["refresh"]);
 
 /** The key of a request: method, path, sorted query, and a hash of the body. */
@@ -128,7 +139,9 @@ export function tokenize(text: string, recordedAt: number): string {
     return near(Number(BigInt(digits) / unit)) ? `@@U${kind}${off}@@` : match;
   });
   for (const instance of INSTANCES) {
-    out = out.split(instance.origin).join("@@O@@/" + instance.id);
+    for (const origin of [instance.origin, ...(instance.aliases ?? [])]) {
+      out = out.split(origin).join("@@O@@/" + instance.id);
+    }
   }
   return out;
 }
@@ -157,4 +170,30 @@ export function detokenize(text: string, now: number, origin: string): string {
     })
     .split("@@O@@")
     .join(origin);
+}
+
+const REFRESH_SELECT = /(<select name="refresh" id="refresh-every">)([\s\S]*?)(<\/select>)/;
+const NOSCRIPT_REFRESH = /\n?<noscript><meta http-equiv="refresh" content="\d+"><\/noscript>/;
+
+/**
+ * Writes the auto-refresh the visitor asked for with ?refresh= into a
+ * recorded page, as the instance would have rendered it: that option
+ * selected (the page's script refreshes by it), the form's hidden copies
+ * and the meta refresh without JavaScript. A page without the choice, or an
+ * interval it does not offer, is left as recorded.
+ */
+export function withRefresh(html: string, url: URL): string {
+  const asked = url.searchParams.get("refresh");
+  const select = REFRESH_SELECT.exec(html);
+  if (asked === null || !/^[0-9a-z]+$/.test(asked) || !select) return html;
+  const options = (select[2] ?? "").replace(/ selected>/g, ">");
+  const option = new RegExp(`<option value="${asked}" data-seconds="(\\d+)">`).exec(options);
+  if (!option) return html;
+  const chosen = options.replace(option[0], option[0].replace(/>$/, " selected>"));
+  let out = html.replace(REFRESH_SELECT, (_m, open: string, _o: string, close: string) => open + chosen + close);
+  out = out.replace(/(<input type="hidden" name="refresh" value=")[^"]*(">)/g, `$1${asked}$2`);
+  out = out.replace(NOSCRIPT_REFRESH, "");
+  const seconds = Number(option[1]);
+  if (seconds > 0) out = out.replace("</head>", `<noscript><meta http-equiv="refresh" content="${seconds}"></noscript>\n</head>`);
+  return out;
 }

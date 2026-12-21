@@ -1,7 +1,8 @@
 {{- include "prometheus-universal-exporter.requireBlocks" . -}}
-{{- /* The allocator's two target files, each a ConfigMap of its own mounted
-       into the allocator only, outside the configuration directory, so no
-       collector_files pattern there matches them. The configuration itself
+{{- /* The allocator's two target files, and its self-metrics file, each a
+       ConfigMap of its own mounted into the allocator only, outside the
+       configuration directory, so no collector_files pattern there matches
+       them. The configuration itself
        is the exporter's ConfigMap (configmap.yaml), which in allocator mode
        the allocator mounts instead of the exporter pods. */ -}}
 {{- if and .Values.allocator .Values.allocator.enabled }}
@@ -49,5 +50,21 @@ data:
 {{ dict "observers" . | toYaml | indent 4 }}
 {{- end }}
 {{ dict "probe_jobs" . | toYaml | indent 4 }}
+{{- end }}
+{{- with .Values.allocator.selfMetrics }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "prometheus-universal-exporter.allocatorFullname" $ }}-self-metrics
+  {{ with $.Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  labels:
+    {{- include "prometheus-universal-exporter.allocatorLabels" (list $) | nindent 4 }}
+  annotations:
+    {{- include "prometheus-universal-exporter.metadataAnnotations" (list $) | nindent 4 }}
+{{- /* The file of --self-metrics.config-file, as it is given. */}}
+data:
+  self-metrics.yaml: |
+{{ toYaml . | indent 4 }}
 {{- end }}
 {{- end }}

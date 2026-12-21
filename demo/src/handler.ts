@@ -2,15 +2,15 @@
 // parts (worker.ts gives them as Deps), so the tests run in Node.
 //
 // The demo has no backend. Its own page (shell.ts) embeds the pages of the
-// Target Allocator and the two exporters, under /allocator/, /exporter-1/
-// and /exporter-2/. A request there gets the recorded answer of the same
+// Target Allocator's leader and follower and the two exporters, under
+// /allocator/, /allocator-follower/, /exporter-1/ and /exporter-2/. A request there gets the recorded answer of the same
 // request (snapshot.ts), with its times moved to now. A request that was not
 // recorded gets an error, and the page shows the demo notice for a refused
 // run (frame.ts).
 
 import { FRAME_CSS, FRAME_CSS_PATH, FRAME_JS, FRAME_JS_PATH, RECORDED_START, REFUSED_HEADER, withFrame } from "./frame";
 import { SHELL_CSS, SHELL_CSS_PATH, SHELL_JS, SHELL_JS_PATH, shellHTML } from "./shell";
-import { type Manifest, detokenize, frameAt, instanceOf, requestKey } from "./snapshot";
+import { type Manifest, detokenize, frameAt, instanceOf, requestKey, withRefresh } from "./snapshot";
 
 export interface Deps {
   /** Gets a file of the recording by its path, such as /snap/manifest.json. */
@@ -152,7 +152,7 @@ async function recorded(request: Request, url: URL, deps: Deps): Promise<Respons
   let text = detokenize(await res.text(), deps.now(), url.origin);
   const html = route.type.startsWith("text/html");
   if (html) {
-    text = withFrame(text);
+    text = withFrame(withRefresh(text, url));
   }
   return new Response(request.method === "HEAD" ? null : text, {
     status: route.status,

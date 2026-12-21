@@ -545,6 +545,10 @@ says how it keeps up with the allocator; one outside it has none of these:
 | `http_exporter_allocator_missing_request_type{request_type}` | gauge | `1` for each request type of the allocator's collectors this build lacks, which keeps the exporter out of the members ([ALLOCATOR.md](ALLOCATOR.md#members-and-allocation)); absent while it lacks none. |
 | `http_exporter_allocator_required_version{version}` | gauge | `1`, with the allocator's version, while the allocator keeps this exporter, of another version, out of the members under `--members.same-version` ([ALLOCATOR.md](ALLOCATOR.md#exporters-of-another-version)); absent otherwise. |
 
+The allocator's own metrics, `pue_allocator_*` with its `go_` and
+`process_` series, come in groups of their own, which its
+`--self-metrics.config-file` switches ([ALLOCATOR.md](ALLOCATOR.md#metrics)).
+
 The reloads of the bundle's files are counted in the
 [configuration reload](#configuration-reloads) series too; an exporter that
 started without a bundle has none of those until the first is in force.

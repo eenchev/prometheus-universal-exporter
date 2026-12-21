@@ -124,6 +124,9 @@ spec:
             {{- if $allocator.probeJobs }}
             - "--probe-targets-file=/etc/prometheus-universal-exporter-probe-targets/probe-targets.yaml"
             {{- end }}
+            {{- if $allocator.selfMetrics }}
+            - "--self-metrics.config-file=/etc/prometheus-universal-exporter-self-metrics/self-metrics.yaml"
+            {{- end }}
             - {{ printf "--web.token-file=%s/token" (include "prometheus-universal-exporter.allocatorTokenDir" .) | quote }}
             - {{ printf "--log.level=%s" ($allocator.logLevel | default "info") | quote }}
             {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.settle }}
@@ -231,6 +234,11 @@ spec:
               mountPath: /etc/prometheus-universal-exporter-probe-targets
               readOnly: true
             {{- end }}
+            {{- if $allocator.selfMetrics }}
+            - name: self-metrics
+              mountPath: /etc/prometheus-universal-exporter-self-metrics
+              readOnly: true
+            {{- end }}
             - name: token
               mountPath: {{ include "prometheus-universal-exporter.allocatorTokenDir" . }}
               readOnly: true
@@ -251,6 +259,11 @@ spec:
         - name: probe-targets
           configMap:
             name: {{ include "prometheus-universal-exporter.allocatorFullname" . }}-probe-targets
+        {{- end }}
+        {{- if $allocator.selfMetrics }}
+        - name: self-metrics
+          configMap:
+            name: {{ include "prometheus-universal-exporter.allocatorFullname" . }}-self-metrics
         {{- end }}
         - name: token
           secret:

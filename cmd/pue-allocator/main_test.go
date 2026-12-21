@@ -122,13 +122,14 @@ func TestTheFlagHelpSaysInstance(t *testing.T) {
 	}
 }
 
-// --static-targets-file-schema and --probe-targets-file-schema print the
-// schemas of the allocator's own files, for editors, and exit 0 without
+// --static-targets-file-schema, --probe-targets-file-schema and
+// --self-metrics-file-schema print the schemas of the allocator's own files, for editors, and exit 0 without
 // reading a file.
 func TestSchemaFlagsPrintTheSchemas(t *testing.T) {
 	for flag, render := range map[string]func() ([]byte, error){
 		"--static-targets-file-schema": allocator.StaticTargetsSchemaJSON,
 		"--probe-targets-file-schema":  allocator.ProbeTargetsSchemaJSON,
+		"--self-metrics-file-schema":   allocator.SelfMetricsSchemaJSON,
 	} {
 		want, err := render()
 		if err != nil {

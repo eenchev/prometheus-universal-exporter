@@ -1,5 +1,5 @@
 // The demo's own page (docs/DEMO.md): the demo bar, a top bar that switches
-// between the Target Allocator and the two exporters, and the page of the
+// between the Target Allocator's leader and follower and the two exporters, and the page of the
 // instance chosen, embedded below them. The pages of the instances are the
 // recorded ones, unchanged but for the frame script (frame.ts).
 
@@ -12,6 +12,7 @@ export const SHELL_JS_PATH = "/__demo/shell.js";
 export const START_PAGES: Record<string, string> = {
   // The allocator's page has no auto-refresh unless its URL asks for one.
   allocator: "/allocator/?refresh=5s",
+  "allocator-follower": "/allocator-follower/?refresh=5s",
   "exporter-1": "/exporter-1/",
   "exporter-2": "/exporter-2/",
 };
@@ -52,7 +53,7 @@ export function shellHTML(): string {
 <a class="pue-repo" href="https://github.com/eenchev/prometheus-universal-exporter#readme" target="_blank" rel="noopener"><span class="pue-long">Run it yourself</span><span class="pue-short">GitHub</span></a>
 </nav>
 <iframe class="pue-frame" name="instance" title="The page of the instance chosen"></iframe>
-<noscript><p class="pue-noscript">The demo needs JavaScript. The pages are also at <a href="/allocator/">/allocator/</a>, <a href="/exporter-1/">/exporter-1/</a> and <a href="/exporter-2/">/exporter-2/</a>.</p></noscript>
+<noscript><p class="pue-noscript">The demo needs JavaScript. The pages are also at <a href="/allocator/">/allocator/</a>, <a href="/allocator-follower/">/allocator-follower/</a>, <a href="/exporter-1/">/exporter-1/</a> and <a href="/exporter-2/">/exporter-2/</a>.</p></noscript>
 </body>
 </html>
 `;
@@ -202,8 +203,9 @@ body {
   background: var(--bg);
 }
 .pue-noscript { padding: 16px; }
-/* A phone shows the short texts, so nothing is cut. */
-@media (max-width: 760px) {
+/* A phone or a narrow window shows the short texts, so nothing is cut:
+   the four long names and Run it yourself need about 790 pixels. */
+@media (max-width: 820px) {
   .pue-switch { gap: 8px; padding: 0 8px; }
   .pue-switch-label { display: none; }
   .pue-long { display: none; }

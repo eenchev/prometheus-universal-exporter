@@ -689,7 +689,7 @@ the keys of it they do not set themselves:
   (§ 42.15a) MUST apply to the block as to the rest of its file, and the
   target allocator's bundle (§ 42.14d) MUST carry the files as written,
   `defaults` and all. A collector
-  written on the debug page MUST refuse a `defaults` key, which is a key of
+  written on the Collectors page MUST refuse a `defaults` key, which is a key of
   a file.
 
 ### 5.0a Metrics prefix
@@ -872,7 +872,7 @@ list the opt-in types.
   what the core needs to know, as a field of its own, such as the
   self-metric families its collectors have, its target hint, its decoder,
   its rule in the configuration schema, the templated parts of its request
-  and whether the debug page writes it. The core (package `main`,
+  and whether the Collectors page writes it. The core (package `main`,
   `internal/config`, `internal/decode`, `internal/exporter` and
   `internal/transform`) MUST read these from the registry and MUST NOT name
   a request type, so that adding a type touches its own files and the build
@@ -1297,7 +1297,7 @@ MUST NOT be revalidated. Each step MUST be counted by `collector` and `step`
 in `http_exporter_chain_requests_total`,
 `http_exporter_chain_step_failures_total` and, for a fan-out,
 `http_exporter_chain_items` (§ 22), and with the per-request self-metrics
-`http_exporter_chain_step_duration_seconds`. The debug report, the debug
+`http_exporter_chain_step_duration_seconds`. The debug report, the Collectors
 page and the status page MUST show the chain step by step, the page as a
 workflow diagram in which each state has its word as well as its colour.
 The status page MUST show each chained collector's last trip that was not a

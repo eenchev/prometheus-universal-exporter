@@ -16,14 +16,34 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- The debug page is now part of the Collectors page. `/debug` is gone
+  (`404`), and *Debug* left the top bar: a bookmark of
+  `/debug?collector=<name>` becomes `/collectors?collector=<name>`, one of
+  `/debug?static_target=<name>` `/collectors?static_target=<name>`, and the
+  playground is `/collectors?playground=1`. `--web.debug` and
+  `--web.debug.dangerous` keep their meaning, and with the flag off the
+  page still probes. `/debug/otlp` stays where it was.
+- The Collectors page opens on a list of the collectors instead of a card
+  with a form for each; choosing one opens its form. `/collectors#collector-<name>`
+  still leads to the collector, in the list.
+- A link of another site to `/collectors?target=<target>` is refused, as
+  one to the debug page was.
 
 ### New
 
-- The Collectors page asks for request parameters as the debug page does: a
-  row for each parameter of the collector's configuration, its name filled
-  in and its default greyed in its value, with *+ Add parameter* for the
-  others the collector takes.
+- The Collectors page lists every collector with its type and transform and
+  a filter box. The collector chosen has an address of its own to bookmark,
+  `/collectors?collector=<name>`; on a wide screen the list stays beside it,
+  on a phone *← All collectors* leads back.
+- At `--web.debug=full` *Probe* and *Debug* sit side by side on one form,
+  with the same target and parameters.
+- A debug run takes a target credential for a collector with
+  `forward_authorization`, as a probe does; the report shows it as
+  `<redacted>`.
+- The Collectors page asks for request parameters as rows: one for each
+  parameter of the collector's configuration, its name filled in and its
+  default greyed in its value, with *+ Add parameter* for the others the
+  collector takes.
 
 ## chart 2.9.1
 

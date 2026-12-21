@@ -340,10 +340,10 @@ func newStaticServerJSON(t *testing.T) string {
 func TestATargetsCollectorLinksItsSection(t *testing.T) {
 	server := statusTargets(t)
 	requireContains(t, getPage(t, server, "/static-targets/status"),
-		`<span class="muted">collector</span> <a href="../collectors#collector-text" title="the collector text on the collectors page">text</a>`)
+		`<span class="muted">collector</span> <a href="../collectors?collector=text" title="the collector text on the collectors page">text</a>`)
 	requireContains(t, getPage(t, server, "/collectors"), `id="collector-text"`)
 	server.SetStaticTargetsPath("/a/b/targets")
-	requireContains(t, getPage(t, server, "/a/b/targets/status"), `href="../../../collectors#collector-text"`)
+	requireContains(t, getPage(t, server, "/a/b/targets/status"), `href="../../../collectors?collector=text"`)
 }
 
 // A scrape failure_backoff skips is shown as skipped, and is no failed

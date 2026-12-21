@@ -159,26 +159,26 @@ func TestTheDangerousDebugModeLeavesEnvironmentReferencesAsWritten(t *testing.T)
 // the badge with the flag and not without it.
 func TestTheDebugPageSaysWhatThePlaygroundMayDoInEachMode(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}
-	const quiet = "The playground never runs Python, and one that names a file of the server's is refused; a configured collector runs as it is configured."
-	const warning = `<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug.dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and probing a target with it makes its own request, to any target it names.`
-	const badge = `<span class="pill error danger-badge" title="--web.debug.dangerous: the debug page's playground runs Python and reads the server's files">Dangerous debug mode</span>`
+	const quiet = "The playground never runs Python, and one that names a file of the server's is refused."
+	const warning = `<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug.dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names.`
+	const badge = `<span class="pill error danger-badge" title="--web.debug.dangerous: the Collectors page's playground runs Python and reads the server's files">Dangerous debug mode</span>`
 	off := dangerousServer(t, cfg, false)
-	page := getPage(t, off, "/debug")
+	page := getPage(t, off, "/collectors?playground=1")
 	requireContains(t, page, quiet, `id="mode-fetch" disabled>`, "The playground makes no request of its own")
-	if strings.Contains(page, "Dangerous debug mode") || strings.Contains(page, `tabindex="-1" data-dangerous`) {
+	if strings.Contains(page, "Dangerous debug mode") || strings.Contains(page, `data-full data-dangerous`) {
 		t.Error("the page warns of dangerous mode without the flag")
 	}
 	on := dangerousServer(t, cfg, true)
-	page = getPage(t, on, "/debug")
-	requireContains(t, page, warning, `<main id="main" tabindex="-1" data-dangerous>`, `<input type="radio" name="mode" value="fetch" id="mode-fetch"> Probe a target`,
+	page = getPage(t, on, "/collectors?playground=1")
+	requireContains(t, page, warning, `<main id="main" tabindex="-1" data-view="detail" data-full data-dangerous>`, `<input type="radio" name="mode" value="fetch" id="mode-fetch"> Probe a target`,
 		`<p class="note" id="fetched-through">Probed through the playground's own request.</p>`,
-		`to scrape a static target.</p>`,
-		`radio.disabled = through === "" && !dangerous;`,
-		`const throughForm = () => fetcher() === "" ? playgroundForm() : formOf(fetcher());`)
+		`or scrape a static target.</p>`,
+		`radio.disabled = full ? through === "" && !dangerous : !chosen;`,
+		`const throughForm = () => fetcher() === "" && debugging ? playgroundForm() : formOf(fetcher());`)
 	if strings.Contains(page, quiet) || strings.Contains(page, "The playground makes no request of its own") {
 		t.Error("the page still says the playground runs no Python and makes no request")
 	}
-	for _, path := range []string{"/", "/collectors", "/debug", on.staticTargetsStatusEndpoint()} {
+	for _, path := range []string{"/", "/collectors", "/collectors?playground=1", on.staticTargetsStatusEndpoint()} {
 		if !strings.Contains(getPage(t, on, path), badge) {
 			t.Errorf("%s has no dangerous debug mode badge in its bar", path)
 		}
@@ -189,7 +189,7 @@ func TestTheDebugPageSaysWhatThePlaygroundMayDoInEachMode(t *testing.T) {
 	// Below full the flag does nothing, though main refuses it there.
 	edit := dangerousServer(t, cfg, true)
 	edit.SetDebug(DebugEdit)
-	if page := getPage(t, edit, "/debug"); strings.Contains(page, "Dangerous debug mode") {
+	if page := getPage(t, edit, "/collectors?playground=1"); strings.Contains(page, "Dangerous debug mode") {
 		t.Error("the page warns at edit")
 	}
 }

@@ -5,9 +5,8 @@
 // 1. waits WARMUP_S seconds, so the pages have scrapes, discoveries and
 //    OTLP exports to show;
 // 2. opens the exporters' pages in a headless browser and clicks what only
-//    reads or calculates: Probe and Debug on each collector, Run on the
-//    debug page for the playground and every static target of each
-//    collector, and the OTLP endpoint tests. It records each request the pages send and
+//    reads or calculates: Probe and Debug on each collector, Run of the
+//    playground and of every static target of each collector, and the OTLP endpoint tests. It records each request the pages send and
 //    its answer;
 // 3. follows every link of the pages of the four instances, and gets each
 //    page FRAMES times, one time each FRAME_MS (a frame), so the pages change
@@ -100,37 +99,42 @@ async function idle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle").catch(() => undefined);
 }
 
+/** The collectors of the collectors page's list, the playground left out. */
+async function collectorNames(page: Page): Promise<string[]> {
+  return page.$$eval("#list a[data-collector]", (els) => els.map((e) => e.getAttribute("data-collector") ?? "").filter((v) => v !== ""));
+}
+
+/** Opens a collector from the list beside it, as a visitor does. */
+async function openCollector(page: Page, name: string): Promise<void> {
+  const read = page
+    .waitForResponse((r) => new URL(r.url()).pathname === "/debug/collector", { timeout: 10_000 })
+    .catch(() => undefined);
+  await page.locator(`#list a[data-collector="${name}"]`).click();
+  await read;
+  await idle(page);
+  await page.waitForTimeout(300);
+}
+
 /** Probe and Debug on each collector of the collectors page. */
-async function collectors(page: Page, origin: string, debugPages: Set<string>): Promise<void> {
+async function collectors(page: Page, origin: string, opened: Set<string>): Promise<void> {
   await page.goto(origin + "/collectors", { waitUntil: "networkidle" });
-  const names = await page.$$eval("form.probe input[name=collector]", (els) => els.map((e) => e.getAttribute("value") ?? ""));
-  for (const name of names) {
-    const form = page.locator("form.probe", { has: page.locator(`input[name=collector][value="${name}"]`) });
-    const target = form.locator("input[name=target]");
-    if (PROBE_TARGETS[name] && (await target.isEnabled())) {
+  for (const name of await collectorNames(page)) {
+    await openCollector(page, name);
+    opened.add(page.url());
+    const target = page.locator("#target");
+    if (PROBE_TARGETS[name] && (await target.isVisible())) {
       await target.fill(PROBE_TARGETS[name]);
     }
     const probe = page.waitForResponse((r) => new URL(r.url()).pathname === "/probe", { timeout: 20_000 }).catch(() => undefined);
-    await form.locator("button", { hasText: /^Probe$/ }).click();
-    await probe;
-    log("probed", name);
-    const debug = form.locator("button, a", { hasText: /^Debug$/ });
-    if ((await debug.count()) > 0) {
-      await Promise.all([page.waitForURL(/\/debug/, { timeout: 10_000 }).catch(() => undefined), debug.first().click()]);
-      await idle(page);
-      if (page.url().includes("/debug")) {
-        debugPages.add(page.url());
-        await run(page, "debug of " + name);
-      }
-      await page.goto(origin + "/collectors", { waitUntil: "networkidle" });
-      if (PROBE_TARGETS[name] && (await target.isEnabled())) {
-        await target.fill(PROBE_TARGETS[name]);
-      }
-    }
+    await page.locator("#probe").click();
+    const answer = await probe;
+    await idle(page);
+    log("probed", name, answer ? answer.status() : "no answer");
+    await run(page, "debug of " + name);
   }
 }
 
-/** Clicks Run on the debug page and waits for its answer and its series. */
+/** Clicks Run, or Debug as a target's run is called, and waits for its answer and its series. */
 async function run(page: Page, what: string): Promise<void> {
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === "/debug/run", { timeout: 30_000 }).catch(() => undefined);
   await page.locator("#run").click();
@@ -139,19 +143,12 @@ async function run(page: Page, what: string): Promise<void> {
   log("ran", what, r ? r.status() : "no answer");
 }
 
-/** Run on the debug page: the playground, then every static target of each collector. */
-async function debugPage(page: Page, origin: string): Promise<void> {
-  await page.goto(origin + "/debug", { waitUntil: "networkidle" });
+/** Run of the playground, then of every static target of each collector. */
+async function debugTools(page: Page, origin: string): Promise<void> {
+  await page.goto(origin + "/collectors?playground=1", { waitUntil: "networkidle" });
   await run(page, "the playground");
-  const names = await page.$$eval("#configured option", (els) => els.map((e) => e.getAttribute("value") ?? "").filter((v) => v !== ""));
-  for (const name of names) {
-    const read = page
-      .waitForResponse((r) => new URL(r.url()).pathname === "/debug/collector", { timeout: 10_000 })
-      .catch(() => undefined);
-    await page.selectOption("#configured", name, { force: true });
-    await read;
-    await idle(page);
-    await page.waitForTimeout(300);
+  for (const name of await collectorNames(page)) {
+    await openCollector(page, name);
     const statics = page.locator("#mode-static");
     if (await statics.isEnabled()) {
       await statics.check({ force: true });
@@ -193,7 +190,7 @@ function isLocal(url: string): boolean {
 }
 
 async function clicks(browser: Browser): Promise<string[]> {
-  const debugPages = new Set<string>();
+  const opened = new Set<string>();
   for (const instance of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await context.route("**/*", (route) => {
@@ -203,13 +200,13 @@ async function clicks(browser: Browser): Promise<string[]> {
     });
     const page = await context.newPage();
     const done = recordRequests(page);
-    await collectors(page, instance.origin, debugPages);
-    await debugPage(page, instance.origin);
+    await collectors(page, instance.origin, opened);
+    await debugTools(page, instance.origin);
     await otlpPage(page, instance.origin);
     await done();
     await context.close();
   }
-  return [...debugPages];
+  return [...opened];
 }
 
 // --- 3. the pages ---
@@ -303,16 +300,16 @@ async function main(): Promise<void> {
   log(`warming up for ${WARMUP_S} s`);
   await sleep(WARMUP_S * 1000);
   const browser = await chromium.launch({ executablePath: CHROME });
-  let debugPages: string[];
+  let opened: string[];
   try {
-    debugPages = await clicks(browser);
+    opened = await clicks(browser);
   } finally {
     await browser.close();
   }
   if (outside.length > 0) {
     throw new Error("the recording asked for what is not on 127.0.0.1: " + outside.join(", "));
   }
-  const pages = await crawl(debugPages);
+  const pages = await crawl(opened);
   log(`${pages.length} pages and fragments`);
   await frames(pages);
   await rm(OUT, { recursive: true, force: true });

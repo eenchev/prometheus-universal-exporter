@@ -56,7 +56,7 @@ It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain
 * Self-metrics, including the standard `go_` and `process_` series and optionally per-request series
 * A target allocator that splits static targets over the exporter's pods
 * A HorizontalPodAutoscaler that can scale on how busy the pods are, or on static targets per pod
-* A debug page, `/debug`, that runs a collector on a pasted or fetched answer and shows every stage (`server.debug`)
+* Debug tools on the Collectors page that run a collector on a pasted or fetched answer and show every stage (`server.debug`)
 
 ## Prerequisites
 
@@ -1115,12 +1115,12 @@ Raise `terminationGracePeriodSeconds` further if `otlp.timeout` is longer than i
 
 `server.debug` sets how far collectors can be debugged. See [Debugging collectors](../../docs/DEBUGGING.md#debugging-collectors).
 
-- `edit` enables `/debug`, a page that runs a collector written there, or a configured one, on a pasted response. It shows each stage of the trip and the series a probe would serve. Nothing is put in force and nothing is fetched, and a collector written on the page never runs Python or reads a file of the pod.
+- `edit` adds debug tools to the Collectors page, `/collectors`, which run a collector written there, or a configured one, on a pasted response. They show each stage of the trip and the series a probe would serve. Nothing is put in force and nothing is fetched, and a collector written on the page never runs Python or reads a file of the pod.
 - `full` adds everything that shows a target's answer: fetching a target through a configured collector or scraping a static target on that page, `/probe?...&debug=true` and `/static-targets?debug=<name>`. The status page also shows each error in full, including the values of the answer it quotes and details meant for the operator alone, such as an `sshexec` command's stderr. Turn `full` on while you fix a collector, and off again afterwards.
 
 Empty and `off` render no flag. Anything else fails rendering, as does `--web.debug` in `extraArgs`.
 
-`server.debugDangerous: true` renders `--web.debug.dangerous` (see [Dangerous debug mode](../../docs/DEBUGGING.md#dangerous-debug-mode)). Rendering fails unless `server.debug` is `full`, because the exporter would refuse to start, and it also fails with `--web.debug.dangerous` in `extraArgs`. **This mode is dangerous.** The debug page's playground then runs Python in a sandbox that does not stop a script written to escape it. It reads any file in the pod with the exporter's permissions, including mounted Secrets and the service account token, and makes its own requests to any host the pod can reach. Anyone who can open the page can do the same. Turn it on only for a debugging session that no one else can reach, such as a port-forward to your own release, and never in a shared deployment. The install notes show a warning while it is on.
+`server.debugDangerous: true` renders `--web.debug.dangerous` (see [Dangerous debug mode](../../docs/DEBUGGING.md#dangerous-debug-mode)). Rendering fails unless `server.debug` is `full`, because the exporter would refuse to start, and it also fails with `--web.debug.dangerous` in `extraArgs`. **This mode is dangerous.** The Collectors page's playground then runs Python in a sandbox that does not stop a script written to escape it. It reads any file in the pod with the exporter's permissions, including mounted Secrets and the service account token, and makes its own requests to any host the pod can reach. Anyone who can open the page can do the same. Turn it on only for a debugging session that no one else can reach, such as a port-forward to your own release, and never in a shared deployment. The install notes show a warning while it is on.
 
 The one-shot flags (`--dry-run`, `--config.schema`, `--config.collector-file-schema`, `--static-targets-file-schema`, `--version`, `--healthcheck`) print or check something and exit, so they have no values. Run them as a separate command or, for `--healthcheck`, with [`healthProbes.mode: exec`](#probes). A flag that an exporter image has but this chart version does not know yet goes in `extraArgs`, described under [Extra volumes and arguments](#extra-volumes-and-arguments).
 

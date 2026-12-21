@@ -19,7 +19,7 @@ func runDebugLib(t *testing.T, script string) string {
 	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node is not installed: the debug page's helpers are run under Node")
+		t.Skip("node is not installed: the Collectors page's helpers are run under Node")
 	}
 	cmd := exec.Command(node, "-")
 	cmd.Stdin = strings.NewReader(pageFile("debug-lib.js") + "\n" + script)

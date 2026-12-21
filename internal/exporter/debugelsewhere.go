@@ -13,7 +13,7 @@ import (
 // collector chosen are scraped by other exporters, with their own copy of
 // the targets' settings and credentials: the page says which exporter has
 // each one, and links that exporter's debug page with the target chosen
-// (/debug?static_target=<name>), so a run is one click away. The allocator
+// (/collectors?static_target=<name>), so a run is one click away. The allocator
 // is asked (allocapi.OwnersPath) when the page is drawn and whenever the
 // collector chosen changes, as the page's own share is read then too.
 
@@ -80,7 +80,7 @@ func (s *Server) staticElsewhere(ctx context.Context, collector string, held []d
 		}
 		e := debugElsewhereTarget{Name: t.Name, Member: t.Member}
 		if t.Member != "" && allocapi.ValidAddress(t.Address) {
-			e.Href = "http://" + t.Address + debugPagePath + "?" + url.Values{"static_target": {t.Name}}.Encode()
+			e.Href = "http://" + t.Address + pageCollectors + "?" + url.Values{"static_target": {t.Name}}.Encode()
 		}
 		out.Targets = append(out.Targets, e)
 	}

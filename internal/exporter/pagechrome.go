@@ -6,9 +6,9 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
-// Every HTML page of the exporter (the landing page, the collectors page,
-// the debug page and the status page) is framed the same way: the bar at
-// the top (pageChrome), the stylesheet (pageStyle) in the theme chosen in
+// Every HTML page of the exporter (the landing page, the collectors page
+// and the status page among them) is framed the same way: the bar at the
+// top (pageChrome), the stylesheet (pageStyle) in the theme chosen in
 // the bar (themeHead), and the headers renderPage sets. From any page, the
 // bar leads back to the landing page and to every other page, so no page is
 // a dead end. A page added later gets the bar just by being rendered:
@@ -17,8 +17,8 @@ import (
 // pageChrome is the app shell of a page: the top bar and the sidebar. Home
 // is the landing page as a link relative to the page, "./" on the landing
 // page itself, which the logo and the name lead to. Links are the pages,
-// the sections of the top bar: Overview, Status, Collectors and Debug, with the current one
-// marked. Endpoints are what the sidebar links under Endpoints: the
+// the sections of the top bar: Overview, Status and Collectors, with the
+// current one marked. Endpoints are what the sidebar links under Endpoints: the
 // exporter's machine-readable answers. Docs is the documentation, which
 // the sidebar links under Help.
 // Dangerous is --web.debug.dangerous, which every page's bar warns of, as
@@ -49,7 +49,6 @@ type framedPage interface{ frame() pageChrome }
 
 func (p landingPage) frame() pageChrome      { return p.Chrome }
 func (p collectorsPage) frame() pageChrome   { return p.Chrome }
-func (p debugPage) frame() pageChrome        { return p.Chrome }
 func (p staticStatusPage) frame() pageChrome { return p.Chrome }
 
 // The pages a bar names, by the path each is served at.
@@ -75,7 +74,6 @@ func (s *Server) chromeFor(path string) pageChrome {
 	chrome.Links = append(chrome.Links, chromeLink{Label: "Overview", Href: up, Current: path == pageHome})
 	chrome.Links = append(chrome.Links, link("Status", s.staticTargetsStatusEndpoint()), link("Collectors", pageCollectors))
 	if s.debug != DebugOff {
-		chrome.Links = append(chrome.Links, link("Debug", debugPagePath))
 		// The endpoint test's page is linked only while there is an
 		// endpoint to test.
 		if otlp := s.manager.Get().OTLP; otlp.Enabled && otlp.Endpoint != "" {

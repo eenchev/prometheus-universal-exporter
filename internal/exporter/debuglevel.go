@@ -83,14 +83,14 @@ func (s *Server) SetDebug(level DebugLevel) {
 // that is debugging in earnest, not one left on at edit by mistake.
 func ValidateDebugDangerous(level DebugLevel, dangerous bool) error {
 	if dangerous && level != DebugFull {
-		return fmt.Errorf("--web.debug.dangerous needs --web.debug=full, not %s: it lets the debug page's playground run Python, read the server's files and make its own requests", level)
+		return fmt.Errorf("--web.debug.dangerous needs --web.debug=full, not %s: it lets the Collectors page's playground run Python, read the server's files and make its own requests", level)
 	}
 	return nil
 }
 
 // DebugDangerousWarning is what the exporter logs at warn when it starts
 // with --web.debug.dangerous.
-const DebugDangerousWarning = "--web.debug.dangerous is on: the debug page's playground runs Python and reads the server's files with the exporter's permissions, and makes its own requests to any target it names; never use it on a shared deployment"
+const DebugDangerousWarning = "--web.debug.dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions, and makes its own requests to any target it names; never use it on a shared deployment"
 
 // SetDebugDangerous sets --web.debug.dangerous, which the caller has checked
 // with ValidateDebugDangerous.
@@ -180,7 +180,7 @@ func (s *Server) debugServes(kind debugKind) bool {
 func (s *Server) debugReportsRefused() string {
 	refusal := "debug reports of probes and static targets show what a target answered, and need --web.debug=full (the chart's server.debug: full) to allow /probe?debug=true and /static-targets?debug=<name>"
 	if s.debug == DebugEdit {
-		refusal += "; at --web.debug=edit the debug page runs collectors on pasted responses only"
+		refusal += "; at --web.debug=edit the Collectors page runs collectors on pasted responses only"
 	}
 	return refusal
 }

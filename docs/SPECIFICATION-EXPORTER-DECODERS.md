@@ -214,7 +214,7 @@ charset MUST be applied to the body it reads.
 - A build without the `grpc` request type MUST NOT link the libraries that
   read descriptors, and MUST refuse the decoder at load, saying it comes
   with that type.
-- A collector written on the debug page that names the decoder's files MUST
+- A collector written on the Collectors page that names the decoder's files MUST
   be refused before it is checked, as one that names a file in its request
   is (§ 42.17).
 

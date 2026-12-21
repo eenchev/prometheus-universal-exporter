@@ -36,16 +36,16 @@ func TestTheDebugPageLinksTheExporterThatScrapesAStaticTarget(t *testing.T) {
 		return owners[collector], fail
 	})
 
-	rooms := getPage(t, server, "/debug?collector=rooms")
+	rooms := getPage(t, server, "/collectors?collector=rooms")
 	requireContains(t, rooms,
 		`<option value="sofia">`, `<option value="varna">`,
 		`<p class="note" id="static-unavailable" hidden></p>`,
-		`<p class="note" id="static-elsewhere">Scraped by other exporters: burgas by <a href="http://127.0.0.1:8182/debug?static_target=burgas">exporter-2</a>, ruse by exporter-3, vidin by none for now.</p>`)
-	lonely := getPage(t, server, "/debug?collector=lonely")
+		`<p class="note" id="static-elsewhere">Scraped by other exporters: burgas by <a href="http://127.0.0.1:8182/collectors?static_target=burgas">exporter-2</a>, ruse by exporter-3, vidin by none for now.</p>`)
+	lonely := getPage(t, server, "/collectors?collector=lonely")
 	requireContains(t, lonely,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
 		`<p class="note" id="static-unavailable">No static target of lonely is in this exporter&#39;s share.</p>`,
-		`<p class="note" id="static-elsewhere">Scraped by other exporters: pleven by <a href="http://127.0.0.1:8182/debug?static_target=pleven">exporter-2</a>.</p>`)
+		`<p class="note" id="static-elsewhere">Scraped by other exporters: pleven by <a href="http://127.0.0.1:8182/collectors?static_target=pleven">exporter-2</a>.</p>`)
 	requireContains(t, debugPageScript(lonely), `function showElsewhere(elsewhere) {`, `a.href = t.href;`, `a.textContent = t.member;`, `  showElsewhere(elsewhere);`)
 
 	response := getPath(server, http.MethodGet, "/debug/collector?name=lonely")
@@ -55,12 +55,12 @@ func TestTheDebugPageLinksTheExporterThatScrapesAStaticTarget(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil {
 		t.Fatal(err)
 	}
-	if answer.Elsewhere == nil || len(answer.Elsewhere.Targets) != 1 || answer.Elsewhere.Targets[0] != (debugElsewhereTarget{Name: "pleven", Member: "exporter-2", Href: "http://127.0.0.1:8182/debug?static_target=pleven"}) {
+	if answer.Elsewhere == nil || len(answer.Elsewhere.Targets) != 1 || answer.Elsewhere.Targets[0] != (debugElsewhereTarget{Name: "pleven", Member: "exporter-2", Href: "http://127.0.0.1:8182/collectors?static_target=pleven"}) {
 		t.Errorf("/debug/collector?name=lonely answers elsewhere %+v", answer.Elsewhere)
 	}
 
 	fail = errors.New("the allocator is away")
-	requireContains(t, getPage(t, server, "/debug?collector=lonely"),
+	requireContains(t, getPage(t, server, "/collectors?collector=lonely"),
 		`<p class="note" id="static-unavailable">No static target uses lonely.</p>`,
 		`<p class="note" id="static-elsewhere" hidden></p>`)
 	if body := getPath(server, http.MethodGet, "/debug/collector?name=lonely").Body.String(); strings.Contains(body, "elsewhere") {
@@ -81,5 +81,5 @@ func TestTheDebugPageCountsTheOtherExportersTargetsPastItsBound(t *testing.T) {
 	if got == nil || len(got.Targets) != elsewhereShown || got.More != 3 {
 		t.Fatalf("the targets elsewhere are %+v", got)
 	}
-	requireContains(t, getPage(t, server, "/debug?collector=lonely"), `, and 3 more.</p>`)
+	requireContains(t, getPage(t, server, "/collectors?collector=lonely"), `, and 3 more.</p>`)
 }

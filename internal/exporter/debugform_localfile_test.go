@@ -24,12 +24,12 @@ func TestTheDebugPageAsksALocalfileCollectorForAPathUnderItsRoot(t *testing.T) {
     request: {type: localfile, root: `+root+`}
     transform: {type: prometheus}
 `)
-	for name, want := range map[string]debugForm{
+	for name, want := range map[string]collectorForm{
 		"named":     {TargetLabel: "Directory", TargetHint: "a directory under its root that holds app.prom (optional)", OtherParams: []string{"path"}},
 		"textfiles": {TargetLabel: "Directory", TargetHint: "a directory under its root (optional)"},
 		"any":       {TargetLabel: "File", TargetHint: "a file under its root, such as app.prom (optional)", OtherParams: []string{"path"}},
 	} {
-		want.RequestType, want.Answer, want.ContentType = "localfile", "Paste the file's content", true
+		want.RequestType, want.Kind, want.Answer, want.ContentType = "localfile", "localfile · prometheus", "Paste the file's content", true
 		page, form := debugFormPage(t, server, name)
 		if !reflect.DeepEqual(form, want) {
 			t.Errorf("%s: the form is %+v, want %+v", name, form, want)

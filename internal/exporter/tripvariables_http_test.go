@@ -71,7 +71,7 @@ func TestAProbeReadsTheTimingsOfItsRequest(t *testing.T) {
 	if answer.Response == nil || len(answer.Response.Variables) != 6 || !strings.HasPrefix(answer.Response.Variables[0], `$timings {"connect":`) || answer.Response.Variables[1] != "$tls null" ||
 		answer.Response.Variables[2] != `$url "`+target.URL+`"` || answer.Response.Variables[3] != "$redirects 0" ||
 		answer.Response.Variables[4] != `$http_version "1.1"` || answer.Response.Variables[5] != `$remote_ip "127.0.0.1"` {
-		t.Errorf("the debug page's response: %+v", answer.Response)
+		t.Errorf("the Collectors page's response: %+v", answer.Response)
 	}
 }
 
@@ -258,7 +258,7 @@ func TestTheURLOfARedirectsHeadersIsMaskedInTheDebugReport(t *testing.T) {
 	}
 	answer := postRun(t, server, map[string]any{"configured": "up", "target": target.URL}, http.StatusOK)
 	if answer.Response == nil {
-		t.Fatalf("the debug page showed no response: %+v", answer)
+		t.Fatalf("the Collectors page showed no response: %+v", answer)
 	}
 	for _, want := range wants {
 		found := false
@@ -266,7 +266,7 @@ func TestTheURLOfARedirectsHeadersIsMaskedInTheDebugReport(t *testing.T) {
 			found = found || line == want
 		}
 		if !found {
-			t.Errorf("the debug page's response headers %q have no %q", answer.Response.Headers, want)
+			t.Errorf("the Collectors page's response headers %q have no %q", answer.Response.Headers, want)
 		}
 	}
 }

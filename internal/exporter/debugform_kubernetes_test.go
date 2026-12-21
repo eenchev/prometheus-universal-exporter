@@ -29,7 +29,7 @@ func TestTheDebugPageProbesAKubernetesCollectorWithNoTarget(t *testing.T) {
     metrics: [{name: kube_pods, expression: ".items | length"}]
 `)
 	page, form := debugFormPage(t, server, "pods")
-	want := debugForm{RequestType: "kubernetes", Answer: "Paste the objects listed as the JSON document the exporter makes of them, as the Response of a run shows it", NoTarget: true}
+	want := collectorForm{RequestType: "kubernetes", Kind: "kubernetes · jq", Credentials: []string{"a bearer token read from a file"}, Answer: "Paste the objects listed as the JSON document the exporter makes of them, as the Response of a run shows it", NoTarget: true}
 	if !reflect.DeepEqual(form, want) {
 		t.Errorf("the form is %+v, want %+v", form, want)
 	}

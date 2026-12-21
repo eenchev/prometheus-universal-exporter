@@ -13,22 +13,24 @@ command-line error (exit 2, before `--dry-run` or startup). There MUST be no
 other flag for any part of it but `--web.debug.dangerous` (below), which
 lifts what the playground is refused.
 
-- At `off`, `/debug` and `/debug/run` MUST answer `404`, and a debug probe
-  and a debug scrape `403`.
-- At `edit`, the exporter MUST serve the debug page, `/debug` (below), on pasted
-  responses only: nothing a target answers may be shown. A debug probe, a
+- At `off`, the collectors page MUST only probe, with no debug tool and
+  nothing of their script on it; `/debug/run` and every other path under
+  `/debug/` MUST answer `404`, and a debug probe and a debug scrape `403`.
+- At `edit`, the collectors page, `/collectors`, MUST have the debug tools
+  (below) on pasted responses only: no debug run may show what a target
+  answers, *Probe* showing what `/probe` answers as at `off`. A debug probe, a
   debug scrape and a page's run that would fetch a target or scrape a static
   target MUST be answered `403` naming `--web.debug=full`, without
   contacting the target.
-- At `full`, the exporter MUST serve the debug page with every source, debug
-  probes and debug scrapes.
+- At `full`, the Collectors page MUST have the debug tools with every source, and
+  the exporter MUST serve debug probes and debug scrapes.
 
 Every run — a debug probe, a debug scrape, a run of the page — MUST be made
 by one engine, given the collector and what it reads, and reported in one
 structure: the requests, the response, the stages, what was logged, what a
 probe or the scrape would have answered and the series it would have served.
 A debug probe and a debug scrape MUST answer it as the text report below,
-and the debug page as JSON with the same report beside it.
+and the Collectors page as JSON with the same report beside it.
 
 `/probe` MUST accept `debug`: `true`, `1` or empty turn a probe into a debug
 probe, `false` or `0` leave it a probe, and any other value MUST be answered
@@ -265,21 +267,30 @@ not parse, MUST quote it with its userinfo withheld and every query value
 masked, wherever the error is shown: a log line, a probe's answer or a debug
 report. The error MUST still unwrap to what it was.
 
-At `edit` and `full` the exporter MUST serve `/debug`, a page for running a
-collector, and take its runs at `POST /debug/run`. Both MUST be
-authenticated like a probe (§ 42.5). The page MUST be one document whose
+There MUST be one page of the collectors, `/collectors` (§ 23), at every
+level, and none at `/debug`, which MUST answer `404` and stay a path no
+other endpoint may be set to. At `edit` and `full` the page MUST have the
+tools for running a collector, and the exporter MUST take its runs at
+`POST /debug/run`. Both MUST be authenticated like a probe (§ 42.5). The
+page MUST be one document whose
 style and script are inline, loading nothing from anywhere, with the
 headers, escaping and layout of the other pages (§ 23), and MUST post its
 runs relative to itself, so it works under a proxy's path prefix. It MUST
-run a collector when the visitor presses *Run*, and at no other time — not
+run a collector when the visitor presses *Probe*, *Debug* or *Run*, and at no other time — not
 after an edit, and with no setting that would run one as the visitor types
-— a run cancelling the one before it, and MUST start from the collector,
-and at `full` the target or the static target, its URL names (`collector`,
-`target`, `static_target`), as the collectors page links it. It MUST NOT run
+— a run cancelling the one before it, and MUST start from what its URL
+names: `collector`, `target`, `playground=1` for the playground, and at
+`full` `static_target`; with none of them it MUST show the list of the
+collectors (§ 23). It MUST NOT run
 anything when it opens, whatever its URL names: a link on any page can set
 the URL. It MUST offer the configured collectors at every level, beside the
 playground, the collector written on the page, which the page MUST call
-*Playground*, and the fetch and the static target's scrape at `full` only.
+*Playground* and list first, and the debug run of a fetched target and the
+static target's scrape at `full` only. For a target through a configured
+collector *Probe* MUST ask `/probe`, at every level, and at `full` *Debug*
+beside it MUST make the debug run of the same form; for the playground, a
+pasted response and a static target's scrape there MUST be the one button,
+*Run*.
 
 A run MUST be a JSON object of the collector — `collector`, the YAML of one
 collector as it is written under `collectors:`, or `configured`, the name of
@@ -350,10 +361,11 @@ target policy and with the credentials it writes, and it MUST then be
 checked as a load checks a request, the files a request needs required;
 with `request_from`, the target MUST still be fetched through that
 collector, and a pasted response MUST still make no request. `${NAME}`
-references MUST still NOT be expanded. The debug page MUST then say, in a
+references MUST still NOT be expanded. The Collectors page MUST then say, in a
 warning set apart from its notes, that the playground runs Python and reads
 the server's files with the exporter's permissions and makes its own
-request, in place of the note that it runs no Python; every page's bar
+request, in place of the note that it runs no Python, whichever collector
+is open and on the list too; every page's bar
 MUST carry a *Dangerous debug mode* badge, and every answer of a run of
 `/debug/run` MUST carry `dangerous: true`. Without the flag, or below
 `full`, none of these MUST show.
@@ -467,7 +479,7 @@ puts the example back. The YAML
 shown, with the lines that hold what was withheld left out and written on
 the page, MUST be read as a collector and give the series the configured
 collector gives. `GET /debug/collector?name=<name>`, served and
-authenticated as `/debug` is, MUST answer the YAML as JSON with `name`,
+authenticated as `/debug/run` is, MUST answer the YAML as JSON with `name`,
 `yaml` and `from_defaults`, the keys taken from defaults, and, at `full`
 only, `static_targets`, the static targets in force scraped through that
 collector, each with its `name` and its `target` shown as the status page
@@ -557,7 +569,11 @@ written collector MUST name (`400` otherwise) — through its request block,
 target policy (§ 26.1), credentials, `accept_status`, forwarded
 `header_<name>` parameters and trip limits (§ 42.13b), and with nothing of
 the browser's request — its `Authorization`, cookies or other headers —
-forwarded; a target missing or a parameter wrong MUST be answered as
+forwarded. The credential typed on the page for a collector with
+`forward_authorization` MUST be sent as `authorization` in the run, taken
+with a `target` fetched through such a collector alone (`400` otherwise),
+forwarded as `/probe` forwards the header, and shown as `<redacted>` in the
+report; a target missing or a parameter wrong MUST be answered as
 `/probe` answers them. The page MUST fetch through the configured
 collector chosen, or, with the playground, through the configured collector
 it was copied from, sent as `request_from`, saying which, and MUST NOT offer
@@ -580,13 +596,13 @@ collector, that none is configured, or, for a playground copied from none,
 to choose a configured collector or *Edit a copy* of one. In allocator mode
 the page MUST name the collector's static targets that other members own,
 as `GET /v1/owners?collector=<name>` of the Target Allocator gives them,
-each with its member linked to `http://<address>/debug?static_target=<name>`
+each with its member linked to `http://<address>/collectors?static_target=<name>`
 (the member's name alone when its address is not known), at most 20 of them
 and the rest counted; it MUST say that no static target of the collector is
 in the exporter's share when it holds none of them, and MUST draw the page
 without them when the allocator does not answer within 2 seconds. `?static_target=<name>`
 MUST open the page with that target chosen and the collector it is scraped
-through chosen on the left, whatever collector the address names besides; a
+through chosen, whatever collector the address names besides; a
 name no static target in force has MUST be ignored. A scrape MUST be
 answered as what the
 scrape would have published, its series with the target's labels and
@@ -801,7 +817,7 @@ the log export. Without OTLP, a run MUST NOT carry `otlp` and the page
 MUST NOT offer the tab.
 
 With `--web.debug` on, the exporter MUST serve the OTLP endpoint test's own
-page at `/debug/otlp`, which the debug page MUST NOT hold. While
+page at `/debug/otlp`, which the Collectors page MUST NOT hold. While
 `otlp.enabled` has an endpoint every page's sidebar MUST link it under
 *OTLP*; without OTLP export the sidebar MUST NOT have the *OTLP* group. With `otlp.enabled` it MUST offer *Test the metrics endpoint*, with
 `otlp.logs` on *Test the logs endpoint*, and with `otlp.traces` on *Test

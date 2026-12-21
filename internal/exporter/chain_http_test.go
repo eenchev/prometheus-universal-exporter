@@ -479,7 +479,7 @@ func TestAPastedChainKeepsToTheCollectorsSchemes(t *testing.T) {
 // The debug page finds the steps of a chain to give each a text area of its
 // own, written as a block list or as a list on the line of then:.
 func TestTheDebugPageFindsTheStepsOfAChain(t *testing.T) {
-	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{jenkinsCollector("pasted", "", false)}}), "/debug")
+	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{jenkinsCollector("pasted", "", false)}}), "/collectors?playground=1")
 	requireContains(t, page,
 		`if (/^\s*then\s*:\s*$/.test(line)) thenAt = indent;`,
 		`const flow = /^\s*then\s*:\s*\[(.*)$/.exec(line);`,

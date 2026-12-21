@@ -179,7 +179,7 @@ server:
   # configured. SIGHUP reloads whether or not this is set.
   enableLifecycle: false
   # Debugging collectors (--web.debug): off (or empty), edit or full. edit
-  # serves /debug, a page where a collector written there, or a configured
+  # adds to /collectors tools with which a collector written there, or a configured
   # one, is run on a pasted response and each stage of its trip shown;
   # nothing is fetched. full adds fetching a target or scraping a static
   # target on that page, /probe?...&debug=true and
@@ -188,7 +188,7 @@ server:
   # pod. Off by default; behind web.basic_auth when that is configured.
   debug: ""
   # Dangerous debug mode (--web.debug.dangerous), with debug: full only:
-  # the debug page's playground may run Python, read the pod's files (any
+  # the Collectors page's playground may run Python, read the pod's files (any
   # *_file key, login, a localfile root) and probe a target with its own
   # request. Whoever can open the page can then run code in the pod and read
   # its files and mounted secrets. For a debugging session no one else can

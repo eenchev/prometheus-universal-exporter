@@ -140,7 +140,7 @@ The chart creates the Deployment, the Service, the ConfigMap and, on request, `S
 ## Endpoints and flags
 
 - `/probe` scrapes a target through a collector; `/static-targets` serves the latest results of the static targets, and `/self-metrics` the exporter's own metrics.
-- `/` is a landing page, `/collectors` probes a target from the browser, and `/health` and `/ready` are for Kubernetes. `/-/reload` and `/debug` are served only when their flags enable them.
+- `/` is a landing page, `/collectors` probes a target from the browser, and `/health` and `/ready` are for Kubernetes. `/-/reload` and the debug tools of `/collectors` are served only when their flags enable them.
 
 See [Endpoints](docs/ENDPOINTS.md) for each endpoint's parameters and
 answers, and [Command-line flags](docs/FLAGS.md) for every flag.

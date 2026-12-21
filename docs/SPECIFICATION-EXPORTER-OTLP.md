@@ -699,7 +699,7 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   `otlp.exporter_instance` when it is on, and under `otlp.scope`, by the code
   that makes the metrics' resources and scope.
 - A debug run MUST NOT be exported, counted or take a token of the rate
-  cap; with the export on, the debug page's OTLP tab MUST show the spans
+  cap; with the export on, the Collectors page's OTLP tab MUST show the spans
   the export would make of a run, by the export's own code, and whether a
   probe or a scrape like it would be exported, by which rule, or why no
   rule would keep it, with the ratio's randomness and threshold when the

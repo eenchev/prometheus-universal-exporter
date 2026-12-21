@@ -157,13 +157,13 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 		t.Errorf("a run without OTLP has an otlp field: %s", recorder.Body)
 	}
 	for _, gone := range []string{`id="view-otlp"`, `id="series-otlp-part"`, `id="otlp-test-metrics"`} {
-		if strings.Contains(getPage(t, off, "/debug"), gone) {
+		if strings.Contains(getPage(t, off, "/collectors?playground=1"), gone) {
 			t.Errorf("the page without OTLP has %s", gone)
 		}
 	}
 	// Without OTLP no page links the endpoint test, and its page, opened
 	// by its address, says there is nothing to test.
-	if strings.Contains(getPage(t, off, "/debug"), "<h2>OTLP</h2>") || strings.Contains(getPage(t, off, "/"), "Test the endpoints") {
+	if strings.Contains(getPage(t, off, "/collectors?playground=1"), "<h2>OTLP</h2>") || strings.Contains(getPage(t, off, "/"), "Test the endpoints") {
 		t.Error("the sidebar has the OTLP group without OTLP export")
 	}
 	requireContains(t, getPage(t, off, debugOTLPPagePath), `id="otlp-off"`)
@@ -171,7 +171,7 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 		t.Error("the endpoint test's page offers a test without OTLP")
 	}
 	on := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", nil)
-	page := getPage(t, on, "/debug")
+	page := getPage(t, on, "/collectors?playground=1")
 	requireContains(t, page, `<button type="button" role="tab" id="view-otlp" data-view="otlp" aria-controls="series-otlp-part" aria-selected="false">OTLP</button>`,
 		`showOTLP(answer.otlp, true);`)
 	requireContains(t, getPage(t, on, debugOTLPPagePath), `id="otlp-test-metrics" data-signal="metrics" disabled>`, `id="otlp-test-unavailable"`)
@@ -184,7 +184,7 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 	on.SetDebug(DebugFull)
 	logs := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", func(c *model.OTLPConfig) { c.Logs.Enabled = true })
 	logs.SetDebug(DebugFull)
-	requireContains(t, getPage(t, logs, "/debug"), `id="otlp-logs-part"`)
+	requireContains(t, getPage(t, logs, "/collectors?playground=1"), `id="otlp-logs-part"`)
 	requireContains(t, getPage(t, logs, debugOTLPPagePath), `id="otlp-test-logs" data-signal="logs">`, `id="otlp-test-metrics" data-signal="metrics">`)
 }
 
@@ -195,8 +195,8 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 func TestTheOTLPEndpointTestIsAPageOfItsOwn(t *testing.T) {
 	panelOf := func(t *testing.T, server *Server) string {
 		t.Helper()
-		if debug := getPage(t, server, "/debug"); strings.Contains(debug, "otlp-test") || strings.Contains(debug, "Test the") && !strings.Contains(debug, `<a href="debug/otlp">Test the endpoints</a>`) {
-			t.Error("the debug page still has the endpoint test")
+		if debug := getPage(t, server, "/collectors?playground=1"); strings.Contains(debug, "otlp-test") || strings.Contains(debug, "Test the") && !strings.Contains(debug, `<a href="debug/otlp">Test the endpoints</a>`) {
+			t.Error("the Collectors page still has the endpoint test")
 		}
 		page := getPage(t, server, debugOTLPPagePath)
 		requireContains(t, page, `<h2>OTLP</h2>`, `<a href="../debug/otlp" aria-current="page">Test the endpoints</a>`, `new URL("otlp-test", document.baseURI)`)
@@ -516,7 +516,7 @@ func postOTLPTest(t *testing.T, server *Server, signal string, code int) debugOT
 // beside Copy, which copies the body's text; every value goes in as text.
 func TestTheOTLPTabsBodiesAreAJSONViewer(t *testing.T) {
 	server := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", func(c *model.OTLPConfig) { c.Logs.Enabled = true })
-	page := getPage(t, server, "/debug")
+	page := getPage(t, server, "/collectors?playground=1")
 	for _, body := range []struct{ id, copy string }{{"otlp-body", "otlp-body-copy"}, {"otlp-logs-body", "otlp-logs-copy"}} {
 		requireContains(t, page,
 			`<button type="button" class="secondary" id="`+body.copy+`">Copy</button><button type="button" class="secondary" data-json-all="open" aria-controls="`+body.id+`">Expand all</button><button type="button" class="secondary" data-json-all="close" aria-controls="`+body.id+`">Collapse all</button>`,
@@ -602,7 +602,7 @@ func TestTheOTLPTabsBodiesAreAJSONViewer(t *testing.T) {
 // the top, deep and under Expand all.)
 func TestTheJSONViewerOpensANodeOfAnyNumberOfChildren(t *testing.T) {
 	server := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", nil)
-	script := debugPageScript(getPage(t, server, "/debug"))
+	script := debugPageScript(getPage(t, server, "/collectors?playground=1"))
 	start, end := strings.Index(script, "const jsonOpenDepth"), strings.Index(script, "const otlpColumns")
 	if start < 0 || end < start {
 		t.Fatal("the JSON viewer's code is not where it was")
@@ -636,7 +636,7 @@ func TestTheJSONViewerOpensANodeOfAnyNumberOfChildren(t *testing.T) {
 // "key = value", the value's text put in as text.
 func TestTheOTLPTabsFoldedNodesReadAsText(t *testing.T) {
 	server := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", nil)
-	script := debugPageScript(getPage(t, server, "/debug"))
+	script := debugPageScript(getPage(t, server, "/collectors?playground=1"))
 	requireContains(t, script,
 		`fold.append(jsonSpan("jv-punct", "…" + close));`,
 		"  }\n  fold.append(...comma());\n",

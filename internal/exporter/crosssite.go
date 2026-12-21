@@ -97,6 +97,11 @@ func topLevelNavigation(r *http.Request) bool {
 // anyRequest is browsable for a page that only shows whatever it is asked.
 func anyRequest(*http.Request) bool { return true }
 
+// withoutTarget is browsable for the collectors page: the list and a
+// collector, not ?target=<target>, which fills in a target that another
+// page's link would have chosen for whoever presses Probe.
+func withoutTarget(r *http.Request) bool { return !r.URL.Query().Has("target") }
+
 // withoutDebug is browsable for the static targets endpoint: what it serves,
 // not ?debug=<name>, which scrapes a target.
 func withoutDebug(r *http.Request) bool {

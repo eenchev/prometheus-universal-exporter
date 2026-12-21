@@ -1719,7 +1719,6 @@ Implement:
 ```text
 /
 /collectors
-/debug
 /health
 /ready
 /self-metrics
@@ -1745,18 +1744,26 @@ Recommended behavior:
   tile. Only `/` itself MUST be
   the page, for `GET` and `HEAD`; another unknown path MUST still answer `404`,
   and another method `405`.
-- `/collectors`: an HTML page listing the collectors in force, each with a form
-  that probes a target through it and shows the answer in place. The form MUST
+- `/collectors`: an HTML page listing the collectors in force by name, request
+  type and transform, a filter box keeping those that hold its text, each
+  linked to `?collector=<name>`, the page with that collector chosen: a form
+  that probes a target through it and shows the answer in place. Above 1100 px
+  wide the list MUST stay beside the form; below, the form MUST take
+  the list's place, with a link back to it. Choosing one MUST NOT load the
+  page again, MUST change its address to the collector's own, and the
+  browser's Back MUST undo it; without the page's script the links MUST do
+  the same. A name the configuration does not have MUST show the list and
+  say so. The form MUST
   offer a field for the target, required when the request type needs one,
   labelled and hinted as its request type names a target and shows its forms
-  (§ 42.17), and disabled with the hint `none: leave it out` for a type that
-  takes none; a
+  (§ 42.17), and left out, saying that the collector names its own target,
+  for a type that takes none; a
   timeout, 10 seconds to start with, sent as the
   `X-Prometheus-Scrape-Timeout-Seconds` header so the probe answers with its
   own error, with the page giving up a few seconds after it; for each
   parameter the collector takes, in its request or in a label value
-  (§ 42.10c), a row of a name and a value, made and checked as the debug
-  page's are, its name filled in and its value required unless its
+  (§ 42.10c), a row of a name and a value, checked as `/probe` checks
+  them, its name filled in and its value required unless its
   placeholder has a default, which it shows as the value's placeholder, with
   a button removing the row and one adding a row whose name suggests the
   other parameters the type takes from a probe, a value left empty not being
@@ -1767,20 +1774,13 @@ Recommended behavior:
   `Authorization` header and never in the URL, and not at all when left
   blank. Credential fields MUST NOT be named form fields, so a submission
   without the page's script leaves them out. A credential the collector's configuration holds MUST be named by kind
-  and its value MUST NOT appear on the page. With `--web.debug` at `edit` or
-  `full`, and only then, each collector MUST link the debug page (§ 42.17)
-  as `debug?collector=<name>`, and at `full` the link MUST carry the target
-  entered in the form as `target`, as the form holds it when the link is
-  followed: a target cleared since the link was last followed MUST NOT be
-  carried; no form MUST ask `/probe` for a debug report.
-- `/debug`, with `--web.debug` at `edit` or `full` only, `/debug/run`,
-  which its runs post to, `/debug/series`, which gives it a large run's
-  further series, `/debug/collector`, which shows it a
-  configured collector, and `/debug/otlp-test`, its OTLP endpoint test:
-  § 42.17. With the flag, `/` and `/collectors` MUST
-  link the page; without it, neither path is served (`404`) and neither page
-  links it.
-- Both pages, and the debug page, MUST be protected like `/probe` when the exporter's Basic
+  and its value MUST NOT appear on the page. A credential typed MUST be
+  forgotten when another collector is chosen. With `--web.debug` at `edit` or
+  `full`, and only then, the page MUST have the debug tools of § 42.17, which
+  post their runs to `/debug/run` and read `/debug/series`, a large run's
+  further series, and `/debug/collector`, a configured collector's YAML. A
+  link of another site to the page with a `target` MUST be refused (§ 42.5).
+- Both pages MUST be protected like `/probe` when the exporter's Basic
   Authentication is on (§ 42.5), since they list the collectors, MUST escape
   what they show, MUST NOT be cached, MUST NOT be framed by another site
   (`X-Frame-Options: DENY` and a `Content-Security-Policy` with
@@ -1823,11 +1823,10 @@ Recommended behavior:
   (`data-at`), written in the browser's time with UTC after it by the
   script. The script MUST run on the content after each refresh too, and
   MUST be one, `pagekit.LocalTimesScript`, on both.
-- Every HTML page the exporter serves — `/`, `/collectors`, `/debug` and the
-  status page (§ 42.14a) — MUST carry the same bar at its top, once, with
+- Every HTML page the exporter serves — `/`, `/collectors`, `/debug/otlp` and
+  the status page (§ 42.14a) — MUST carry the same bar at its top, once, with
   the same style: the logo and the exporter's name linking back to `/`, a
-  chip for each page (*Overview*, *Collectors*, *Debug* only with
-  `--web.debug` at `edit` or `full`, and *Status*), the page shown marked
+  chip for each page (*Overview*, *Status* and *Collectors*), the page shown marked
   `aria-current="page"`, the documentation and the theme button; and a side
   menu with the endpoints,
   a drawer below 900 px wide, with a skip link to the page's `main` before

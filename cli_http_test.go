@@ -836,8 +836,8 @@ func TestTheDebugLevelIsACommandLineChoice(t *testing.T) {
 	}
 }
 
-// The level is the server's: off serves no debug page, edit serves it and
-// refuses a debug probe, and full serves both.
+// The level is the server's: off serves no debug tools, edit serves them
+// and refuses a debug probe, and full serves both.
 func TestTheDebugLevelReachesTheServer(t *testing.T) {
 	get := func(p *exporterProcess, path string) int {
 		resp, err := http.Get("http://" + p.address + path)
@@ -849,8 +849,8 @@ func TestTheDebugLevelReachesTheServer(t *testing.T) {
 	}
 	for level, want := range map[string][2]int{
 		"":     {http.StatusNotFound, http.StatusForbidden},
-		"edit": {http.StatusOK, http.StatusForbidden},
-		"full": {http.StatusOK, http.StatusBadRequest},
+		"edit": {http.StatusMethodNotAllowed, http.StatusForbidden},
+		"full": {http.StatusMethodNotAllowed, http.StatusBadRequest},
 	} {
 		var args []string
 		if level != "" {
@@ -859,8 +859,8 @@ func TestTheDebugLevelReachesTheServer(t *testing.T) {
 		p := startHeldExporter(t, args...)
 		// A debug probe of a collector that does not exist is refused 400
 		// when debug probes are served, and 403 when they are not.
-		if page, probe := get(p, "/debug"), get(p, "/probe?collector=nobody&debug=true"); page != want[0] || probe != want[1] {
-			t.Errorf("--web.debug=%s: /debug %d, the debug probe %d, want %v", level, page, probe, want)
+		if page, probe := get(p, "/debug/run"), get(p, "/probe?collector=nobody&debug=true"); page != want[0] || probe != want[1] {
+			t.Errorf("--web.debug=%s: the debug tools %d, the debug probe %d, want %v", level, page, probe, want)
 		}
 		_ = p.cmd.Process.Kill()
 	}
@@ -868,7 +868,7 @@ func TestTheDebugLevelReachesTheServer(t *testing.T) {
 
 // --web.debug.dangerous is a command-line error below --web.debug=full, at
 // a start and with --dry-run alike; at full the exporter starts and warns,
-// at warn, of what it lets the debug page's playground do.
+// at warn, of what it lets the Collectors page's playground do.
 func TestTheDangerousDebugModeNeedsFullAndIsWarnedOf(t *testing.T) {
 	for _, args := range [][]string{
 		{"--web.debug.dangerous"},
@@ -882,19 +882,19 @@ func TestTheDangerousDebugModeNeedsFullAndIsWarnedOf(t *testing.T) {
 	}
 	p := startHeldExporter(t, "--web.debug=full", "--web.debug.dangerous")
 	defer func() { _ = p.cmd.Process.Kill() }()
-	resp, err := http.Get("http://" + p.address + "/debug")
+	resp, err := http.Get("http://" + p.address + "/collectors")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
 	warned := false
 	for _, line := range strings.Split(p.logs.String(), "\n") {
-		if strings.Contains(line, `"level":"WARN"`) && strings.Contains(line, `"msg":"--web.debug.dangerous is on: the debug page's playground runs Python and reads the server's files with the exporter's permissions`) {
+		if strings.Contains(line, `"level":"WARN"`) && strings.Contains(line, `"msg":"--web.debug.dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions`) {
 			warned = true
 		}
 	}
 	if !warned || resp.StatusCode != http.StatusOK {
-		t.Errorf("/debug %d; the exporter did not warn of dangerous mode:\n%s", resp.StatusCode, p.logs.String())
+		t.Errorf("/collectors %d; the exporter did not warn of dangerous mode:\n%s", resp.StatusCode, p.logs.String())
 	}
 }
 

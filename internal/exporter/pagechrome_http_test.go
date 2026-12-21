@@ -42,12 +42,10 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 			server.SetStaticTargetsPath(staticPath)
 			status := staticPath + "/status"
 			// The endpoints page is linked under Help, not in the bar.
+			// The debug tools are on the collectors page, not a page of their own.
 			want := map[string]string{"/": "Overview", "/collectors": "Collectors", status: "Status", "/endpoints": ""}
 			// Without OTLP export the sidebar has no OTLP group, so the
 			// endpoint test's page is reached from nowhere.
-			if debug != DebugOff {
-				want["/debug"] = "Debug"
-			}
 			where := "--web.debug=" + debug.String() + ", " + status
 			pages := map[string]bool{}
 			seen := map[string]bool{"/": true}
@@ -167,7 +165,7 @@ func TestEveryPageOffersTheThemeAndSetsItBeforeItIsDrawn(t *testing.T) {
 	server.SetDebug(DebugFull)
 	status := server.staticTargetsStatusEndpoint()
 	button := `<button type="button" class="icon-btn theme-btn" id="theme" data-theme-shown="auto" title="Theme: auto (as the system). Click for light." aria-label="Theme: auto (as the system). Click for light.">`
-	for _, path := range []string{"/", "/collectors", "/debug", status} {
+	for _, path := range []string{"/", "/collectors", "/collectors?playground=1", status} {
 		page := getPath(server, http.MethodGet, path).Body.String()
 		head, body, _ := strings.Cut(page, "</head>")
 		script := strings.Index(head, `<script id="theme-head">document.documentElement.classList.add("js"); try { const theme = localStorage.getItem("theme"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; }`)
@@ -208,7 +206,7 @@ func TestEveryPageHasTheSidebarAndItsScript(t *testing.T) {
 	server := landingServer(t, weatherConfig())
 	server.SetDebug(DebugEdit)
 	status := server.staticTargetsStatusEndpoint()
-	for path, up := range map[string]string{"/": "", "/collectors": "", "/debug": "", "/endpoints": "", status: "../"} {
+	for path, up := range map[string]string{"/": "", "/collectors": "", "/collectors?playground=1": "", "/endpoints": "", status: "../"} {
 		page := getPath(server, http.MethodGet, path).Body.String()
 		requireContains(t, page,
 			`<a href="`+up+`static-targets">Static targets</a><a href="`+up+`static-targets/status?format=json">Status as JSON</a><a href="`+up+relativeLink(server.selfMetricsEndpoint())+`">Self-metrics</a><a href="`+up+`health">Health</a><a href="`+up+`ready">Ready</a>`,

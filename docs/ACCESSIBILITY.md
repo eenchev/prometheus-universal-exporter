@@ -2,10 +2,11 @@
 
 This page tells how the web pages of the exporter and the target allocator
 work with the keyboard, screen readers and both color themes. The pages are
-the landing page (`/`), [`/collectors`](AUTHENTICATION.md#probing-from-the-browser),
-the [status page](ENDPOINTS.md#status-page), the
-[debug page](DEBUGGING.md#the-debug-page) (`/debug`) and the target
-allocator's [status page](ALLOCATOR.md#status-page).
+the landing page (`/`), the
+[Collectors page](AUTHENTICATION.md#probing-from-the-browser)
+(`/collectors`) with its
+[debug tools](DEBUGGING.md#debugging-on-the-collectors-page), the
+[status page](ENDPOINTS.md#status-page) and the target allocator's [status page](ALLOCATOR.md#status-page).
 
 You can use all of the pages with the keyboard only. Prometheus, curl and the
 other clients do not use the pages; nothing on this page changes a scrape.
@@ -21,27 +22,29 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 | Esc | all pages, phone width | Closes the side menu and gives the focus back to the menu button. |
 | ↓, ↑, Home, End, Enter or Space | a dropdown | Opens its list. In the list ↓ ↑ Home End move, Enter, Space or Tab choose, Esc closes. A typed letter goes to the next option that starts with it. |
 | Enter or Space | sortable table heading | Sorts the table by the column. A second press sorts it the other way. |
-| ⌘+Enter or Ctrl+Enter | debug page, from anywhere on the page | Runs, as **Run** does. |
-| Tab, Shift+Tab | debug page, collector editor | Indents or outdents the line or the selected lines by two spaces. |
-| Esc, then Tab | debug page, collector editor | Leaves the editor. The keyboard is never caught in it. |
-| ←, →, Home, End | debug page, result tabs (**Table**, **Text**, **OTLP**) | Moves to and shows the previous, the next (around the ends), the first or the last view. Tab goes on into the view shown. |
+| ⌘+Enter or Ctrl+Enter | Collectors page, from anywhere on the page | Probes, as **Probe** does, or in the playground runs, as **Run** does. |
+| Tab, Shift+Tab | Collectors page, collector editor | Indents or outdents the line or the selected lines by two spaces. |
+| Esc, then Tab | Collectors page, collector editor | Leaves the editor. The keyboard is never caught in it. |
+| ←, →, Home, End | Collectors page, result tabs (**Table**, **Text**, **OTLP**) | Moves to and shows the previous, the next (around the ends), the first or the last view. Tab goes on into the view shown. |
 | ←, → | landing page, configuration tabs | Moves to and shows the other view. |
-| ↑, ↓, Home, End | debug page, fold buttons beside the editor | Moves to the previous, the next, the first or the last fold button. |
-| Enter | debug page, folded YAML | Opens the YAML for editing at the top line in view. |
-| ⌘A or Ctrl+A | debug page, YAML in view | Selects the YAML, as in a text area. |
-| Enter | debug page, value of the last request parameter | Adds a parameter row. |
+| ↑, ↓, Home, End | Collectors page, fold buttons beside the editor | Moves to the previous, the next, the first or the last fold button. |
+| Enter | Collectors page, folded YAML | Opens the YAML for editing at the top line in view. |
+| ⌘A or Ctrl+A | Collectors page, YAML in view | Selects the YAML, as in a text area. |
+| Enter | Collectors page, value of the last request parameter | Adds a parameter row. |
 | ⌘ or Ctrl and the mouse wheel, or a pinch | allocator status page, diagram | Zooms the diagram. The **−**, **+** and **Reset** buttons do the same. |
 
 ## Focus
 
+- Choosing a collector on the Collectors page moves the focus to its name,
+  and going back to the list moves it to the collector left.
 - A 2 px ring in the accent color shows the control that has the focus
   (`:focus-visible`), in both themes.
-- When a request parameter row is removed on the debug page, the focus goes
+- When a request parameter row is removed on the Collectors page, the focus goes
   to the row that took its place, the row before it, or the button that adds
   a row. It is not lost to the top of the page.
 - Typing in a table's filter box does not lose the focus or the caret when
   the page refreshes its content.
-- Nothing on the debug page runs before **Run** is pressed, also when the
+- Nothing on the Collectors page runs before **Probe**, **Debug** or **Run** is pressed, also when the
   page opens from a link with a collector and a target in its address.
 
 ## Layout
@@ -74,10 +77,10 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 - A sortable table's headings are buttons with `aria-sort`. Without
   JavaScript they stay plain headings, and the filter box is hidden.
 - The count of the rows that match a filter, the refresh state of the status
-  pages, the zoom level of the allocator's diagram and the debug page's
+  pages, the zoom level of the allocator's diagram and the Collectors page's
   result are live regions (`aria-live="polite"`). A screen reader reads them
   when they change.
-- The debug page's result views (**Table**, **Text**, **OTLP**) are tabs
+- The Collectors page's result views (**Table**, **Text**, **OTLP**) are tabs
   (`role="tab"`, `aria-selected`) that follow the WAI-ARIA tabs pattern:
   only the tab shown is in the Tab order, and the arrow keys move between
   the tabs. The copy buttons are toggle buttons
@@ -124,7 +127,7 @@ Tests read the pages' colors and check them in both themes:
   `internal/allocator/topology_test.go`: the workflow diagram, the bars and
   the topology diagram in both themes.
 
-The debug page's JSON viewer colors are 5.5:1 or more, and its YAML editor
+The Collectors page's JSON viewer colors are 5.5:1 or more, and its YAML editor
 colors 4.5:1 or more, on their backgrounds.
 
 ## axe-core audit
@@ -134,7 +137,8 @@ Last run on 2026-12-21, with axe-core 4.14.1 in Chrome, on exporter commit
 AA, and axe's best practices.
 
 Pages: the exporter's landing page, `/collectors`, the static targets'
-status page, the debug page (`--web.debug=edit`) before and after a run with
+status page, the debug page (`--web.debug=edit`, since then part of
+`/collectors`) before and after a run with
 the OTLP view on, and the Target Allocator's status page. Each at 1440 px
 and 390 px wide, in the light and the dark theme: 24 runs.
 
@@ -165,7 +169,7 @@ What axe could not decide, checked by hand or left for review:
 
 ## Check the pages
 
-1. Run an example with the debug page on:
+1. Run an example with the debug tools on:
    `make run EXAMPLE=open-meteo PORT=9115 ARGS=--web.debug=edit`.
 2. Run axe-core on each page, in the light and the dark theme, at a desktop
    width (1440 px) and a phone width (390 px), with the tags `wcag2a`,

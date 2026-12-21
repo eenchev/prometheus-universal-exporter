@@ -9634,7 +9634,7 @@
       "type": "object"
     },
     "denied_targets": {
-      "description": "Hosts, globs, IP addresses and CIDR networks no collector may reach, such as the private networks and loopback for an exporter whose /probe others can call: added to the request.denied_targets of every collector whose target is a host, and of one run on the debug page, so a collector cannot drop them and its allowed_targets cannot lift them; an s3file collector's lists, which name buckets, are left alone. A target the exporter cannot look up behind a proxy is then refused. Written in ASCII, as a collector's are. See docs/REQUESTS-CONNECTIONS.md#restricting-targets.",
+      "description": "Hosts, globs, IP addresses and CIDR networks no collector may reach, such as the private networks and loopback for an exporter whose /probe others can call: added to the request.denied_targets of every collector whose target is a host, and of one run on the Collectors page, so a collector cannot drop them and its allowed_targets cannot lift them; an s3file collector's lists, which name buckets, are left alone. A target the exporter cannot look up behind a proxy is then refused. Written in ASCII, as a collector's are. See docs/REQUESTS-CONNECTIONS.md#restricting-targets.",
       "items": {
         "minLength": 1,
         "not": {

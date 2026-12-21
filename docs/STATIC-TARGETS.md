@@ -972,10 +972,10 @@ last scheduled result, and nothing is counted in the self-metrics except
 - A name that no target in force has is answered `404`. `debug` takes one
   name and cannot be combined with `targets` (`400`). Below
   `--web.debug=full` it is answered `403`.
-- The [debug page](DEBUGGING.md#the-debug-page) makes the same scrape,
+- The [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page) makes the same scrape,
   with the target chosen from a list of the targets of the chosen
   collector, and can run an edited copy of the collector on what it fetched.
-  `/debug?static_target=legacy_eu` opens it on that target.
+  `/collectors?static_target=legacy_eu` opens it on that target.
 
 ## Status page
 

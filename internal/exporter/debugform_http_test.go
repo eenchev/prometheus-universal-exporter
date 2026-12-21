@@ -23,18 +23,18 @@ func TestTheDebugPageAsksAnHTTPCollectorForAURLAndItsParameters(t *testing.T) {
     metrics: [{name: t, expression: .t}]
 `)
 	page, form := debugFormPage(t, server, "weather")
-	want := debugForm{
-		RequestType: "http", Answer: "Paste what the target answers: the body, with its Content-Type, status and headers",
+	want := collectorForm{
+		RequestType: "http", Kind: "http · jq", TargetRequired: true, Answer: "Paste what the target answers: the body, with its Content-Type, status and headers",
 		ContentType: true, HTTPAnswer: true, TargetLabel: "URL", TargetHint: "https://host:port",
-		Params:      []debugParam{{Name: "param_city", Default: "sofia"}, {Name: "param_days"}},
+		Params:      []formParam{{Name: "param_city", Default: "sofia"}, {Name: "param_days", Required: true}},
 		OtherParams: []string{"method", "path", "body", "insecure_skip_verify", "follow_redirects", "enable_http2", "new_connection", "ip_family", "header_X-Tenant"},
 	}
 	if !reflect.DeepEqual(form, want) {
 		t.Errorf("the form is %+v, want %+v", form, want)
 	}
 	requireDebugForm(t, page, form)
-	requireInPage(t, page, `<p class="note" id="fetched-through">Probed through weather, the collector chosen.</p>`,
-		`The target is probed as <code>/probe?debug=true</code> would probe it`)
+	requireInPage(t, page, `<p class="note" id="fetched-through"></p>`,
+		`<strong>Debug</strong> makes the same probe as <code>/probe?debug=true</code> would`)
 	playground, _ := debugFormPage(t, server, "")
 	requireInPage(t, playground, `<div id="content-type-part">`, `<div class="narrow" id="status-part">`, `<div id="headers-part" role="group" aria-labelledby="headers-title">`)
 }

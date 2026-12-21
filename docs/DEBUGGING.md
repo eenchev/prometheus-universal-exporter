@@ -1,7 +1,7 @@
 # Debugging collectors
 
 How to see what a collector makes of a target before Prometheus does: the
-metric lint's advice, the debug page and its debug probes, and
+metric lint's advice, the Collectors page and its debug probes, and
 `--dry-run`, which checks the configuration without starting.
 
 ## Contents
@@ -13,7 +13,7 @@ metric lint's advice, the debug page and its debug probes, and
   - [name-clash](#name-clash)
   - [Silencing a rule](#silencing-a-rule)
 - [Debugging collectors](#debugging-collectors)
-  - [The debug page](#the-debug-page)
+  - [Debugging on the Collectors page](#debugging-on-the-collectors-page)
   - [Dangerous debug mode](#dangerous-debug-mode)
   - [Debug probes](#debug-probes)
 - [Dry run](#dry-run)
@@ -26,7 +26,7 @@ that break Prometheus's
 whose values look unbounded, and one name that two collectors produce in
 different ways. The [dry run](#dry-run) lists what the configuration alone
 shows. The [debug report](#debug-probes) and the
-[debug page](#the-debug-page) add what the series of a run show.
+[Collectors page](#debugging-on-the-collectors-page) add what the series of a run show.
 
 The lint is only advice. The dry run still passes (exit status `0`), and a
 probe, a static target's scrape and a debug run answer the same with or
@@ -165,7 +165,7 @@ the other collector. What one side cannot know is not compared:
 
 The dry run compares every collector of the configuration. A debug run
 compares the collector it runs with the others in force. A collector written
-on the debug page is compared with every configured collector of another
+on the Collectors page is compared with every configured collector of another
 name.
 
 ### Silencing a rule
@@ -195,9 +195,9 @@ logged, and the series that a probe would have answered. One flag,
 
 | `--web.debug` | What is served |
 |---------------|----------------|
-| `off`, the default | Nothing: `/debug` is not there (`404`), and `debug=true` on `/probe` and `debug=<name>` on `/static-targets` are answered `403`. |
-| `edit` | The [debug page](#the-debug-page), `/debug`, where a collector — the playground, written there, or one of the configuration by name — is run on a **pasted** response. Nothing is fetched, so nothing a target answers is ever shown. `debug=true` and `debug=<name>` are still answered `403`. |
-| `full` | Everything `edit` serves, and what shows a target's answer: on the page, fetching a target through a configured collector or scraping a static target; [`/probe?...&debug=true`](#debug-probes); and [`/static-targets?debug=<name>`](STATIC-TARGETS.md#debugging-a-static-target). The [status page](ENDPOINTS.md#status-page) shows each error whole, with the values of the answer it quotes and what it holds for the operator alone, such as an [`sshexec`](SSHEXEC.md) command's stderr, which below `full` it leaves out as a probe's caller is answered ([What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told)). |
+| `off`, the default | None of it: the [Collectors page](AUTHENTICATION.md#probing-from-the-browser), `/collectors`, only probes, and `debug=true` on `/probe` and `debug=<name>` on `/static-targets` are answered `403`. |
+| `edit` | The [debug tools of the Collectors page](#debugging-on-the-collectors-page): a collector — the playground, written there, or one of the configuration by name — is run on a **pasted** response. Such a run fetches nothing, so it never shows more of a target than *Probe* does. `debug=true` and `debug=<name>` are still answered `403`. |
+| `full` | Everything `edit` serves, and what shows a target's answer: on the page, a *Debug* button beside *Probe* that fetches a target through a configured collector or scraping a static target; [`/probe?...&debug=true`](#debug-probes); and [`/static-targets?debug=<name>`](STATIC-TARGETS.md#debugging-a-static-target). The [status page](ENDPOINTS.md#status-page) shows each error whole, with the values of the answer it quotes and what it holds for the operator alone, such as an [`sshexec`](SSHEXEC.md) command's stderr, which below `full` it leaves out as a probe's caller is answered ([What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told)). |
 
 Any other value stops the exporter at startup, like any wrong flag (exit
 status 2). Every run is made by the same engine and reported in the same
@@ -208,8 +208,8 @@ JSON by the page, which shows the text report too. Each run is counted in
 self-metrics.
 
 - Use `edit` where the people who can open the exporter's pages may write
-  and try collectors but should not see what the targets answer: the page
-  runs only on what they paste.
+  and try collectors but should not see what the targets answer: a debug
+  run is only of what they paste.
 - Turn `full` on while a collector is being fixed against its real target,
   and off again afterwards. A report shows what the target sent, and a
   secret under a header name that does not look like one, or in the body, is
@@ -222,21 +222,32 @@ level lets a visitor of the exporter's pages do.
 `full` only. It lifts the restrictions that protect the server from the
 playground: see [Dangerous debug mode](#dangerous-debug-mode).
 
-### The debug page
+### Debugging on the Collectors page
 
-`/debug` runs one collector and shows the series that a probe would answer,
+With `--web.debug` at `edit` or `full`, `/collectors` also debugs a
+collector. The list of the collectors then begins with the *Playground*,
+and a collector chosen has its YAML beside its form. A debug run shows the series that a probe would answer,
 the stages, the advice of the [metric lint](#metric-lint), what was logged,
 the requests sent, the response read and, folded away, the whole
 [report](#debug-probes). What a [discovery rule](DISCOVERY-RULES.md) makes
 of an endpoint is explained on the
 [status page](STATIC-TARGETS.md#status-page) instead.
 
-It runs only when *Run* is pressed: not after an edit, and never when the
-page opens. On opening, the collector and the target that the page's address
-names are filled in and wait for *Run*, because a link on any page can name
-them. The landing page links to it, and `/collectors` links each collector
-into it, with the collector chosen and, at `full`, with the target that the
-collector's form holds when the link is followed.
+The buttons follow what is chosen:
+
+| Input | Buttons |
+| --- | --- |
+| *Probe a target* through a configured collector | *Probe*, at every level, asks `/probe` as Prometheus does and shows its answer. *Debug*, at `full`, makes the same probe as `/probe?debug=true` would and shows the whole trip. |
+| *Paste a response*, *Scrape a static target*, or the playground | *Run* |
+
+Nothing runs until one of them is pressed: not after an edit, and never when
+the page opens. The page's address says what to open:
+
+- `/collectors?collector=<name>` opens a collector, and
+  `&target=<target>` fills its target in.
+- `/collectors?playground=1` opens the playground.
+- `/collectors?static_target=<name>`, at `full`, opens the collector of a
+  static target with that target chosen.
 
 The collector run is one of two:
 
@@ -264,12 +275,11 @@ The collector run is one of two:
   operator's and reads whatever a target sends on every probe, which is what
   a pasted body stands for.
 
-The editor shows the collector that runs. While no configured collector is
-chosen (*Playground* in the list), it holds the playground. That is the
+The editor shows the collector that runs. With *Playground* chosen in the
+list, it holds the playground. That is the
 example, an `http` collector, every time the page opens, and then whatever
 was written, for as long as the page is open. Nothing of it is kept in the
-browser. A configured collector, chosen in the list or by the link from
-`/collectors`, is shown instead. It is read-only, because it runs as
+browser. A configured collector chosen in the list is shown instead. It is read-only, because it runs as
 configured:
 
 - **As its file writes it.** Its keys are in the order of the file. Its
@@ -356,7 +366,7 @@ selects that line in the editor. The marks disappear with the next edit.
 **Keys.** In the playground, Tab indents by two spaces, or indents the
 selected lines, and Shift+Tab outdents them. To leave the editor with the
 keyboard, press Esc, then Tab. Ctrl+Enter, or ⌘+Enter on a Mac, runs from
-anywhere on the page, like *Run*.
+anywhere on the page, like *Run*, or probes, like *Probe*.
 
 **Colours.** The YAML is coloured as it is typed: keys, strings, numbers,
 booleans and `null`, comments, a list's dashes, punctuation, a block
@@ -465,7 +475,7 @@ The collector reads one of three responses:
     of the static targets, so it lists only those. The page names the
     collector's other static targets with the exporter that scrapes each
     one, *Scraped by other exporters: catalog_db by exporter-1.*, the
-    exporter's name linking its debug page with that target chosen. The
+    exporter's name linking its own page with that target chosen. The
     Target Allocator is asked for them (`/v1/owners`) when the page opens
     and whenever the collector changes; when it does not answer within 2
     seconds the page shows only its own share. A collector with no target
@@ -475,8 +485,8 @@ The collector reads one of three responses:
     was copied from.*
   - The scrape is read by the collector chosen (the target's own) or by the
     playground (a copy of it that may have been edited).
-  - `/debug?static_target=<name>` opens the page with that target chosen and
-    its collector chosen on the left.
+  - `/collectors?static_target=<name>` opens the page with that target and
+    its collector chosen.
 
 What the page asks for follows the request type of the relevant collector.
 For a pasted response that is the collector run (for the playground, the
@@ -527,7 +537,12 @@ The probe parameters are rows of a name and a value, like the headers.
 - The page reads each collector's form again with its YAML from
   `/debug/collector`, so it follows a reload.
 
-The target is probed as `/probe?debug=true` would probe it, and the page says
+A collector with `forward_authorization` also gets a *Target credential*, a
+bearer token or a username and password, sent with *Probe* and *Debug* alike
+([Probing from the browser](AUTHENTICATION.md#probing-from-the-browser)).
+The report shows it as `<redacted>`.
+
+*Debug* probes the target as `/probe?debug=true` would, and the page says
 through which collector: *Probed through status_json, the collector chosen.*
 
 *Copy as*, below the parameters, gives the probe in the form used to request
@@ -757,7 +772,7 @@ it, so it shows what the export does and is not a description of it:
     failed`, and logs a repeated failure once and then every five minutes.
   - With `otlp.traces` on, each record shows the trace and the span that it
     would be linked to. A run's record is never linked
-    ([Linking metrics, logs and traces](OTLP.md#on-the-debug-page)).
+    ([Linking metrics, logs and traces](OTLP.md#on-the-collectors-page)).
 - **Spans**, with [`otlp.traces`](OTLP.md#traces-of-slow-requests) on. These
   are the spans that the trace export would make of the run, produced by the
   export's own code: the probe's or the scrape's span, each stage's and each
@@ -785,7 +800,7 @@ is sent.
 The OTLP endpoint test has a page of its own, `/debug/otlp`, which the
 sidebar of every page links under *OTLP* (*Test the endpoints*) while
 `--web.debug` is on and `otlp.enabled` has an endpoint. Testing the endpoint
-is independent of a run, so it is not on the debug page. Without OTLP export
+is independent of a run, so it is not on the Collectors page. Without OTLP export
 the sidebar has no *OTLP* group, and the page, opened by its address, says
 there is nothing to test.
 
@@ -999,8 +1014,9 @@ then:
 deployment keeps its secrets, and a collector written on the page can name a
 file instead.
 
-The page then shows a red banner in place of its usual note, the bar of
-every page carries a *Dangerous debug mode* badge, and `/debug/run` answers
+The Collectors page then shows a red banner, on the list and on every
+collector, in place of the playground's usual note, the bar of every page
+carries a *Dangerous debug mode* badge, and `/debug/run` answers
 `dangerous: true`. Whoever can open the page can run code on the server,
 read any file that the exporter's user can read through a playground's
 request, and reach any host that the exporter can reach. Use this mode on
@@ -1185,7 +1201,7 @@ directory has a line for each file read, up to `request.max_files`, and one
 for each file skipped.
 
 A [static target](STATIC-TARGETS.md#debugging-a-static-target) is debugged
-at `/static-targets?debug=<name>`, and the [debug page](#the-debug-page)
+at `/static-targets?debug=<name>`, and the [Collectors page](#debugging-on-the-collectors-page)
 shows the same report for its runs.
 
 The report always answers `200` with `text/plain`, whatever the probe would

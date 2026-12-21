@@ -127,7 +127,7 @@ func textareaOf(t *testing.T, page string) (attributes, text string) {
 func TestTheDebugPageShowsTheConfiguredCollectorChosen(t *testing.T) {
 	cfg, _ := debugCollectorConfig(t)
 	server := debugPageServer(t, cfg)
-	page := getPage(t, server, "/debug?collector=rooms")
+	page := getPage(t, server, "/collectors?collector=rooms")
 	attributes, text := textareaOf(t, page)
 	want := `name: rooms
 request:
@@ -164,14 +164,14 @@ metrics:
 	if !strings.Contains(attributes, " readonly") || !strings.Contains(attributes, `data-shown="rooms"`) {
 		t.Errorf("the editor of a configured collector is not read-only: %s", attributes)
 	}
-	requireContains(t, page, `<option value="rooms" selected>rooms (http)</option>`,
+	requireContains(t, page, `<input type="hidden" id="configured" value="rooms" data-chosen="rooms" autocomplete="off">`, `data-collector="rooms" aria-current="true"><code>rooms</code>`,
 		`<button type="button" class="secondary" id="edit-copy">Edit a copy</button>`,
 		"The configuration of rooms, which runs as configured (read-only)")
 	if answer := getCollectorYAML(t, server, "rooms", http.StatusOK); answer.YAML != want || answer.Name != "rooms" || strings.Join(answer.FromDefaults, ",") != "limits.max_metrics,request.max_response_bytes" {
 		t.Errorf("/debug/collector answered %+v", answer)
 	}
 
-	page = getPage(t, server, "/debug")
+	page = getPage(t, server, "/collectors?playground=1")
 	attributes, text = textareaOf(t, page)
 	if text != debugExample || strings.Contains(attributes, "readonly") || !strings.Contains(attributes, `data-example="`+html.EscapeString(debugExample)) {
 		t.Errorf("the page opened on no collector shows %q (%s)", text, attributes)
@@ -181,7 +181,7 @@ metrics:
 		t.Errorf("an unknown collector: %+v", answer)
 	}
 	// An unknown name in the page's address opens it on the example.
-	if _, text = textareaOf(t, getPage(t, server, "/debug?collector=nothing")); text != debugExample {
+	if _, text = textareaOf(t, getPage(t, server, "/collectors?collector=nothing")); text != debugExample {
 		t.Errorf("the page opened on an unknown collector shows %q", text)
 	}
 	server.SetDebug(DebugOff)
@@ -202,7 +202,7 @@ func TestTheDebugPageWithholdsAConfiguredCollectorsCredentials(t *testing.T) {
 	for _, level := range []DebugLevel{DebugEdit, DebugFull} {
 		server.SetDebug(level)
 		for _, name := range []string{"rooms", "filed"} {
-			page := getPage(t, server, "/debug?collector="+name)
+			page := getPage(t, server, "/collectors?collector="+name)
 			answer := getCollectorYAML(t, server, name, http.StatusOK)
 			_, text := textareaOf(t, page)
 			for _, secret := range secrets {

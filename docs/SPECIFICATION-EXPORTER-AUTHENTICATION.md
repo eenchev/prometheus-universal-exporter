@@ -95,8 +95,8 @@ checks on its own endpoints MUST be compared the same way.
 When enabled, the exporter MUST require valid Basic Authentication for
 `/probe`, the configured self-health metrics endpoint, the static targets
 endpoint, the landing page at `/`, the collectors page at `/collectors` and,
-when enabled, `/debug`, `/debug/run`, `/debug/series`, `/debug/collector`
-and `/debug/otlp-test`. The
+when enabled, `/debug/run`, `/debug/series`, `/debug/collector`,
+`/debug/otlp` and `/debug/otlp-test`. The
 `/health` and `/ready` endpoints SHOULD remain unauthenticated so Kubernetes
 liveness and readiness probes can operate without credentials.
 
@@ -112,10 +112,10 @@ Prometheus's scrapes and other clients that are not browsers do, MUST NOT
 be refused for it. Nor MUST a top-level navigation, a `GET` whose
 `Sec-Fetch-Mode` is `navigate` and whose `Sec-Fetch-Dest` is `document`, to
 a page that only shows what the exporter has: the landing page,
-`/collectors`, the self-metrics, the static targets without `debug`, and
+`/collectors` without `target`, the self-metrics, the static targets without `debug`, and
 their status page, so that a link on another page, as the Target
-Allocator's to its replicas, opens them. Such a navigation to `/probe`, the
-debug pages, a static target's debug scrape or `/-/reload`, and any other
+Allocator's to its replicas, opens them. Such a navigation to `/probe`,
+`/collectors` with `target`, the paths under `/debug/`, a static target's debug scrape or `/-/reload`, and any other
 request to those pages, MUST still be refused. `/-/reload` MUST keep taking
 `POST` and `PUT` (§ 24.1a).
 A browser sends `Sec-Fetch-Site` only to potentially trustworthy URLs
@@ -364,7 +364,7 @@ debug run (§ 42.17) MUST use the token kept and keep the one its login
 gives, the collector's, but its logins MUST NOT be counted in
 `http_exporter_logins_total` or `http_exporter_login_failures_total`, unless
 a request that is no debug run's waited for the same login. A
-static target's `login` MUST be part of its cache key, and the debug page
+static target's `login` MUST be part of its cache key, and the Collectors page
 MUST refuse a collector written on it that sets `login`.
 
 ## 42.6b A login of several steps

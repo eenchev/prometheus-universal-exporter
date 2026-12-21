@@ -61,7 +61,7 @@ func debugCollectorStaticTargets(t *testing.T, server *Server, name string) ([]d
 // changes, which answers it at full alone.
 func TestTheDebugPageOffersTheStaticTargetsOfTheCollectorChosen(t *testing.T) {
 	server := staticTargetsPageServer(t)
-	page := getPage(t, server, "/debug?collector=rooms")
+	page := getPage(t, server, "/collectors?collector=rooms")
 	requireContains(t, page,
 		`<input type="radio" name="mode" value="static" id="mode-static"> Scrape a static target`,
 		`<label for="static-target">Static target</label>`,
@@ -74,7 +74,7 @@ func TestTheDebugPageOffersTheStaticTargetsOfTheCollectorChosen(t *testing.T) {
 			t.Errorf("the page of rooms has %q", gone)
 		}
 	}
-	requireContains(t, getPage(t, server, "/debug?collector=halls"), `<option value="plovdiv">plovdiv — http://plovdiv.example/halls</option>`)
+	requireContains(t, getPage(t, server, "/collectors?collector=halls"), `<option value="plovdiv">plovdiv — http://plovdiv.example/halls</option>`)
 	targets, ok := debugCollectorStaticTargets(t, server, "rooms")
 	want := []debugStaticTarget{{Name: "sofia", Target: "https://redacted:redacted@sofia.example/rooms?token=<redacted>"}, {Name: "varna", Target: "http://varna.example/rooms"}}
 	if !ok || len(targets) != 2 || targets[0] != want[0] || targets[1] != want[1] {
@@ -92,7 +92,7 @@ func TestTheDebugPageOffersTheStaticTargetsOfTheCollectorChosen(t *testing.T) {
 	if targets, ok := debugCollectorStaticTargets(t, server, "rooms"); ok {
 		t.Errorf("at edit /debug/collector answers static_targets %+v", targets)
 	}
-	if page := getPage(t, server, "/debug?collector=rooms&static_target=sofia"); strings.Contains(page, "sofia") || strings.Contains(page, `<select id="static-target"`) {
+	if page := getPage(t, server, "/collectors?collector=rooms&static_target=sofia"); strings.Contains(page, "sofia") || strings.Contains(page, `<select id="static-target"`) {
 		t.Error("at edit the page offers a static target")
 	}
 }
@@ -103,7 +103,7 @@ func TestTheDebugPageOffersTheStaticTargetsOfTheCollectorChosen(t *testing.T) {
 // none, as it fetches none.
 func TestTheDebugPageSaysWhenNoStaticTargetUsesTheCollector(t *testing.T) {
 	server := staticTargetsPageServer(t)
-	lonely := getPage(t, server, "/debug?collector=lonely")
+	lonely := getPage(t, server, "/collectors?collector=lonely")
 	requireContains(t, lonely,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
 		`<p class="note" id="static-unavailable">No static target uses lonely.</p>`,
@@ -113,7 +113,7 @@ func TestTheDebugPageSaysWhenNoStaticTargetUsesTheCollector(t *testing.T) {
 		t.Errorf("/debug/collector?name=lonely answers static_targets %+v (%v), want []", targets, ok)
 	}
 	requireContains(t, debugPageScript(lonely), `if (note === "" && targets.length === 0) note = elsewhere ? "No static target of " + through + " is in this exporter's share." : "No static target uses " + through + ".";`)
-	playground := getPage(t, server, "/debug")
+	playground := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, playground,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
 		`<p class="note" id="fetch-unavailable">Choose a configured collector, or <em>Edit a copy</em> of one, to probe a target or scrape a static target.</p>`,
@@ -121,7 +121,7 @@ func TestTheDebugPageSaysWhenNoStaticTargetUsesTheCollector(t *testing.T) {
 
 	none := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	none.SetDebug(DebugFull)
-	for _, path := range []string{"/debug", "/debug?collector=rooms"} {
+	for _, path := range []string{"/collectors?playground=1", "/collectors?collector=rooms"} {
 		requireContains(t, getPage(t, none, path),
 			`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
 			`<p class="note" id="static-unavailable">No static target is configured.</p>`)
@@ -134,21 +134,21 @@ func TestTheDebugPageSaysWhenNoStaticTargetUsesTheCollector(t *testing.T) {
 // collector the address names.
 func TestTheDebugPagePreselectsTheStaticTargetItsAddressNames(t *testing.T) {
 	server := staticTargetsPageServer(t)
-	for _, path := range []string{"/debug?static_target=varna", "/debug?collector=halls&static_target=varna"} {
+	for _, path := range []string{"/collectors?static_target=varna", "/collectors?collector=halls&static_target=varna"} {
 		page := getPage(t, server, path)
 		requireContains(t, page,
-			`<select id="configured" data-chosen="rooms">`,
-			`<option value="rooms" selected>rooms (http)</option>`,
+			`id="configured" value="rooms" data-chosen="rooms"`,
+			`data-collector="rooms" aria-current="true"`,
 			`<option value="varna" selected>varna — http://varna.example/rooms</option>`,
 			`<option value="sofia">sofia`)
-		if strings.Contains(page, `<option value="halls" selected>`) {
+		if strings.Contains(page, `data-collector="halls" aria-current`) {
 			t.Errorf("%s chose halls", path)
 		}
 	}
-	unknown := getPage(t, server, "/debug?collector=halls&static_target=nobody")
-	requireContains(t, unknown, `<select id="configured" data-chosen="halls">`, `<option value="plovdiv">plovdiv`)
+	unknown := getPage(t, server, "/collectors?collector=halls&static_target=nobody")
+	requireContains(t, unknown, `id="configured" value="halls" data-chosen="halls"`, `<option value="plovdiv">plovdiv`)
 	requireContains(t, debugPageScript(unknown),
-		`pick($("configured"), $("configured").dataset.chosen);`,
+		`$("configured").value = $("configured").dataset.chosen;`,
 		`if (asked.get("static_target") !== null && $("static-target") && pick($("static-target"), asked.get("static_target"))) choose("static");`)
 }
 
@@ -159,18 +159,18 @@ func TestTheDebugPagesStaticTargetsFollowAReload(t *testing.T) {
 	targets := "interval: 1m\ntargets:\n  - name: one\n    collector: first\n    target: http://one.example\n"
 	r := newReloadable(t, testutil.CollectorsDocument("first", "second"), targets)
 	r.server.SetDebug(DebugFull)
-	requireContains(t, getPage(t, r.server, "/debug?collector=first"), `<option value="one">one — http://one.example</option>`)
-	requireContains(t, getPage(t, r.server, "/debug?collector=second"), `No static target uses second.`)
+	requireContains(t, getPage(t, r.server, "/collectors?collector=first"), `<option value="one">one — http://one.example</option>`)
+	requireContains(t, getPage(t, r.server, "/collectors?collector=second"), `No static target uses second.`)
 	r.write(r.targets, "interval: 1m\ntargets:\n  - name: one\n    collector: second\n    target: http://one.example\n  - name: two\n    collector: first\n    target: http://two.example\n")
 	if err := r.manager.Reload(config.ReloadTriggerHTTP); err != nil {
 		t.Fatal(err)
 	}
-	first := getPage(t, r.server, "/debug?collector=first")
+	first := getPage(t, r.server, "/collectors?collector=first")
 	requireContains(t, first, `<option value="two">two — http://two.example</option>`)
 	if strings.Contains(first, `<option value="one">`) {
 		t.Error("first still offers one after the reload moved it to second")
 	}
-	requireContains(t, getPage(t, r.server, "/debug?collector=second"), `<option value="one">one — http://one.example</option>`)
+	requireContains(t, getPage(t, r.server, "/collectors?collector=second"), `<option value="one">one — http://one.example</option>`)
 	if got, _ := debugCollectorStaticTargets(t, r.server, "first"); len(got) != 1 || got[0].Name != "two" {
 		t.Errorf("/debug/collector?name=first after the reload: %+v", got)
 	}
@@ -184,8 +184,8 @@ func TestTheDebugPagesStaticTargetsFollowAReload(t *testing.T) {
 // them through; the example playground, copied from none, names none.
 func TestTheDebugPageSaysWhoseStaticTargetsItOffers(t *testing.T) {
 	server := staticTargetsPageServer(t)
-	requireContains(t, getPage(t, server, "/debug?collector=rooms"), `<p class="note" id="static-through">Static targets of rooms, the collector chosen.</p>`)
-	page := getPage(t, server, "/debug")
+	requireContains(t, getPage(t, server, "/collectors?collector=rooms"), `<p class="note" id="static-through">Static targets of rooms, the collector chosen.</p>`)
+	page := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, page, `<p class="note" id="static-through"></p>`,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`)
 	requireContains(t, debugPageScript(page),

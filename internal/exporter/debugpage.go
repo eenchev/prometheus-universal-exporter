@@ -109,7 +109,8 @@ import (
 // from (Sec-Fetch-Site), it must say the request comes from the exporter's
 // own pages.
 
-// debugPagePath and debugRunPath are the page and what its runs post to,
+// debugPagePath is the prefix of what the collectors page's debug tools
+// ask, itself no page, and debugRunPath what their runs post to,
 // and debugOTLPTestPath what its OTLP endpoint test posts to
 // (debugotlptest.go).
 const (
@@ -146,7 +147,7 @@ const debugMaxConcurrent = 4
 // budgetFromDebugPage is where a run's budget comes from when the probe's
 // default timeout is off: a run is never unbounded, and given 30 seconds,
 // or --probe.max-timeout when that is shorter.
-const budgetFromDebugPage = "the debug page's own bound, as --probe.default-timeout is 0"
+const budgetFromDebugPage = "the Collectors page's own bound, as --probe.default-timeout is 0"
 
 // debugHeaderName is what a pasted header's name may be: an HTTP token.
 var debugHeaderName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
@@ -166,6 +167,11 @@ type debugRunRequest struct {
 	Target       *string     `json:"target"`
 	StaticTarget string      `json:"static_target"`
 	Params       debugValues `json:"params"`
+	// Authorization is a credential for the target, for a collector with
+	// request.forward_authorization: what a probe forwards as its
+	// Authorization header. The run's own Authorization header is the
+	// exporter's Basic Auth, and is never the target's.
+	Authorization string `json:"authorization"`
 	// Steps are the answers pasted for the steps of a chain, each a JSON
 	// body by step name, a fan-out step's used for every item.
 	Steps map[string]string `json:"steps"`
@@ -444,13 +450,13 @@ func writeDebugAnswer(w http.ResponseWriter, code int, answer debugAnswer) {
 // compared with the Host, because a reverse proxy may rewrite the Host.
 func debugSameOrigin(r *http.Request) error {
 	if r.Header.Get(debugRunHeader) == "" {
-		return fmt.Errorf("a debug run must carry the %s header, which the debug page sends; another site's page cannot send it", debugRunHeader)
+		return fmt.Errorf("a debug run must carry the %s header, which the Collectors page sends; another site's page cannot send it", debugRunHeader)
 	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
-		return fmt.Errorf("the browser says this run comes from another site (Sec-Fetch-Site: %s); runs are taken from the exporter's own debug page only", site)
+		return fmt.Errorf("the browser says this run comes from another site (Sec-Fetch-Site: %s); runs are taken from the exporter's own Collectors page only", site)
 	}
 	if why, cross := webguard.CrossSite(r); cross {
-		return fmt.Errorf("the browser says this run comes from another site (%s); runs are taken from the exporter's own debug page only", why)
+		return fmt.Errorf("the browser says this run comes from another site (%s); runs are taken from the exporter's own Collectors page only", why)
 	}
 	return nil
 }
@@ -462,22 +468,22 @@ func debugSameOrigin(r *http.Request) error {
 // read (fetch.RequestType's decoder, rows or JSON document).
 func refusedOnDebugPage(x *model.Collector) error {
 	if runsPython(x) {
-		return fmt.Errorf("collector %q runs Python (transform.type python or transform.pre_script); a collector written on the debug page never runs Python, since a script is a program run on the server. Put it in the configuration and run it here by name instead", x.Name)
+		return fmt.Errorf("collector %q runs Python (transform.type python or transform.pre_script); a collector written on the Collectors page never runs Python, since a script is a program run on the server. Put it in the configuration and run it here by name instead", x.Name)
 	}
 	if files := serverFileKeys(x.Request); len(files) > 0 {
-		return fmt.Errorf("collector %q sets request.%s, which names a file on the server; a collector written on the debug page reads no file of the server's. Leave it out: a pasted response needs no credential, and a target is fetched through a configured collector (request_from), with its credentials", x.Name, strings.Join(files, ", request."))
+		return fmt.Errorf("collector %q sets request.%s, which names a file on the server; a collector written on the Collectors page reads no file of the server's. Leave it out: a pasted response needs no credential, and a target is fetched through a configured collector (request_from), with its credentials", x.Name, strings.Join(files, ", request."))
 	}
 	// A value_map_file is a file of the server's too, and its entries are
 	// what the series it maps are labelled with.
 	for i := range x.Metrics {
 		if x.Metrics[i].ValueMapFile != "" || slices.ContainsFunc(x.Metrics[i].Labels, func(l model.LabelRule) bool { return l.ValueMapFile != "" }) {
-			return fmt.Errorf("collector %q sets value_map_file, which names a file on the server; a collector written on the debug page reads no file of the server's. Write the entries in value_map instead", x.Name)
+			return fmt.Errorf("collector %q sets value_map_file, which names a file on the server; a collector written on the Collectors page reads no file of the server's. Write the entries in value_map instead", x.Name)
 		}
 	}
 	// The protobuf decoder reads the files that describe its message, and
 	// what is wrong with one is said with what it holds.
 	if p := x.Response.Protobuf; p.ProtosetFile != "" || len(p.ProtoFiles) > 0 || len(p.ProtoImportPaths) > 0 {
-		return fmt.Errorf("collector %q sets response.protobuf's files, which are files on the server; a collector written on the debug page reads no file of the server's. Put it in the configuration and run it here by name instead", x.Name)
+		return fmt.Errorf("collector %q sets response.protobuf's files, which are files on the server; a collector written on the Collectors page reads no file of the server's. Put it in the configuration and run it here by name instead", x.Name)
 	}
 	return nil
 }
@@ -513,53 +519,10 @@ func readsWhatFetches(reader, fetcher *model.Collector) error {
 	return fmt.Errorf("collector %q reads what a collector of its request type, %s, fetches only, and collector %q is of request type %s", reader.Name, reader.Request.Type, fetcher.Name, fetcher.Request.Type)
 }
 
-// debugPageCollector is a configured collector as the page offers it.
-type debugPageCollector struct {
-	Name, RequestType string
-}
-
-// debugForm is what the page asks for a run of a collector, based on its
-// request type, so a form never asks a collector of another type for what
-// an http collector takes:
-//
-//   - for a pasted response: the body; a Content-Type where the decoder
-//     chooses by it; and a status and headers when the answer is an HTTP
-//     response (fetch.AnswersHTTP);
-//   - for a target: what the type takes as a target (fetch.TargetPromptOf),
-//     or nothing if it takes none, and the collector's probe parameters
-//     (debugParamsOf).
-//
-// The page holds the form of each configured collector and of the
-// playground. GET /debug/collector answers it again with the collector, so
-// the form follows a reload.
-type debugForm struct {
-	RequestType string `json:"request_type"`
-	// Answer is the body's placeholder (fetch.AnswerHintOf).
-	Answer      string `json:"answer"`
-	ContentType bool   `json:"content_type,omitempty"`
-	HTTPAnswer  bool   `json:"http_answer,omitempty"`
-	TargetLabel string `json:"target_label,omitempty"`
-	TargetHint  string `json:"target_hint,omitempty"`
-	NoTarget    bool   `json:"no_target,omitempty"`
-	// Params are the collector's own probe parameters, one row each.
-	// OtherParams are the names of the other parameters it takes, offered as
-	// names to choose (debugParamsOf). Both are empty for a collector that
-	// takes none.
-	Params      []debugParam `json:"params,omitempty"`
-	OtherParams []string     `json:"other_params,omitempty"`
-}
-
-// debugParam is a {{param_<name>}} placeholder of a collector: its name,
-// param_<name>, and its default, "" for one without.
-type debugParam struct {
-	Name    string `json:"name"`
-	Default string `json:"default"`
-}
-
-// debugFormOf is the form the page asks a run of c to fill.
-func debugFormOf(c *model.Collector) debugForm {
-	f := debugForm{RequestType: c.Request.Type, Answer: fetch.AnswerHintOf(c), HTTPAnswer: fetch.AnswersHTTP(c)}
-	f.Params, f.OtherParams = debugParamsOf(c)
+// collectorFormOf is the form the page asks a run of c to fill.
+func collectorFormOf(c *model.Collector) collectorForm {
+	f := collectorForm{RequestType: c.Request.Type, Answer: fetch.AnswerHintOf(c), HTTPAnswer: fetch.AnswersHTTP(c)}
+	f.Params, f.OtherParams = formParamsOf(c)
 	if f.Answer == "" {
 		f.Answer = "Paste what the target answers"
 	}
@@ -569,46 +532,70 @@ func debugFormOf(c *model.Collector) debugForm {
 		f.ContentType = true
 	}
 	required := errors.Is(fetch.CheckTarget(c, "", false), fetch.ErrMissingTarget)
-	f.NoTarget = fetch.TargetPromptOf(c).None
+	f.NoTarget, f.ForwardAuthorization = fetch.TargetPromptOf(c).None, c.Request.ForwardAuthorization
 	if !f.NoTarget {
+		f.TargetRequired = required
 		f.TargetLabel, f.TargetHint = targetHint(c, required)
 	}
 	return f
 }
+
+// debugExample and debugExampleBody are what the playground starts with: a
+// collector and a response it reads.
+const debugExample = `name: example
+request:
+  type: http
+decoder:
+  type: json
+transform:
+  type: jq
+metrics:
+  - name: room_temperature_celsius
+    description: Temperature of each room
+    type: gauge
+    items: .rooms[]
+    expression: .celsius
+    labels:
+      - name: room
+        expression: .name
+`
+
+const debugExampleBody = `{"rooms": [{"name": "kitchen", "celsius": 21.5}, {"name": "attic", "celsius": 17}]}
+`
 
 // playgroundForm is the form of the playground the page opens with (the
 // example), based on its request type. In a build without that type, the
 // example runs nothing and its form asks for a response the way it asks for
 // an HTTP response. The example
 // is read once.
-var playgroundForm = sync.OnceValue(func() debugForm {
+var playgroundForm = sync.OnceValue(func() collectorForm {
 	if cfg, err := config.ParseCollector([]byte(debugExample), nil); err == nil {
-		return debugFormOf(&cfg.Collectors[0])
+		return collectorFormOf(&cfg.Collectors[0])
 	}
-	return debugForm{Answer: "Paste what the target answers", ContentType: true, HTTPAnswer: true}
+	return collectorForm{Answer: "Paste what the target answers", ContentType: true, HTTPAnswer: true}
 })
 
 // typeForms are the forms of a playground of each request type the build
 // has, by its name, as the type says them of a collector that sets nothing
 // else: the page follows the request.type written in the editor with them.
-func typeForms() map[string]debugForm {
-	forms := map[string]debugForm{}
+func typeForms() map[string]collectorForm {
+	forms := map[string]collectorForm{}
 	for _, name := range fetch.BuiltRequestTypes() {
-		forms[name] = debugFormOf(&model.Collector{Request: model.RequestConfig{Type: name}})
+		forms[name] = collectorFormOf(&model.Collector{Request: model.RequestConfig{Type: name}})
 	}
 	return forms
 }
 
-// debugParamsOf returns what the page offers of the probe parameters of c:
+// formParamsOf returns what the page offers of the probe parameters of c:
 // a row for each {{param_<name>}} placeholder of its request and its labels
 // (fetch.RequestParams), with its default; and, as names to choose, the
 // other parameters its type takes from a probe, such as header_<name> for
 // the headers it forwards. It returns none when c takes none. timeout is
 // left out, because the page's own timeout bounds the run.
-func debugParamsOf(c *model.Collector) ([]debugParam, []string) {
-	var own []debugParam
+func formParamsOf(c *model.Collector) ([]formParam, []string) {
+	var own []formParam
 	for _, p := range fetch.RequestParams(c) {
-		own = append(own, debugParam{Name: p.Name, Default: p.Default})
+		own = append(own, formParam{Name: p.Name, Default: p.Default, Required: p.Required})
 	}
 	var others []string
 	if rt := fetch.RequestTypes[c.Request.Type]; rt != nil {
@@ -630,71 +617,6 @@ func debugParamsOf(c *model.Collector) ([]debugParam, []string) {
 	return own, others
 }
 
-func (s *Server) debugPageHandler(w http.ResponseWriter, r *http.Request) {
-	start, most := s.pageTimeouts()
-	page := debugPage{Chrome: s.chromeFor(debugPagePath), Full: s.debug == DebugFull, Dangerous: s.playgroundUnbound(), ProbeTimeoutSeconds: start, MaxTimeoutSeconds: most, Example: debugExample, ExampleBody: debugExampleBody}
-	page.Forms = debugForms{Playground: playgroundForm(), Types: typeForms(), Collectors: map[string]debugForm{}}
-	if otlp := s.manager.Get().OTLP; otlp.Enabled && otlp.Endpoint != "" {
-		page.OTLP, page.OTLPLogs, page.OTLPTraces = true, otlpLogsOn(otlp), otlpTracesOn(otlp)
-	}
-	// The collectors and the static targets in force, read together, as a
-	// run reads them (prepareDebugRun, staticDebugProbe).
-	followed := s.reconcile()
-	cfg := followed.config
-	chosen := r.URL.Query().Get("collector")
-	// A link that names a static target opens the page with that target's
-	// collector chosen, whatever collector the link also names. The page
-	// offers only the static targets of the chosen collector.
-	if page.Full {
-		if named := r.URL.Query().Get("static_target"); named != "" {
-			if target, c := staticDebugTarget(followed, named); target != nil && c != nil {
-				chosen, page.StaticTarget = c.Name, target.Name
-			}
-		}
-	}
-	for i := range cfg.Collectors {
-		c := &cfg.Collectors[i]
-		page.Collectors = append(page.Collectors, debugPageCollector{Name: c.Name, RequestType: c.Request.Type})
-		page.Forms.Collectors[c.Name] = debugFormOf(c)
-		// A link that names a configured collector opens the page with it
-		// shown, as choosing it would show it.
-		if chosen != "" && chosen == c.Name && page.Chosen == "" {
-			shown, err := shownCollectorYAML(c)
-			copied, note, copyErr := "", "", err
-			if err == nil {
-				copied, note, copyErr = copiedCollectorYAML(c, s.playgroundUnbound())
-			}
-			if copyErr == nil {
-				page.Chosen, page.ChosenYAML, page.ChosenCopy, page.ChosenCopyNote = c.Name, shown, copied, note
-			} else {
-				s.logger.Error("showing a collector on the debug page failed", "collector", c.Name, "error", copyErr)
-			}
-		}
-	}
-	page.Form = page.Forms.Playground
-	if page.Chosen != "" {
-		page.Form = page.Forms.Collectors[page.Chosen]
-	}
-	if page.Full {
-		page.StaticTargets = debugStaticTargets(followed, page.Chosen)
-		page.StaticElsewhere = s.staticElsewhere(r.Context(), page.Chosen, page.StaticTargets)
-		switch {
-		case page.StaticElsewhere != nil && len(page.StaticTargets) == 0:
-			page.StaticNote = "No static target of " + page.Chosen + " is in this exporter's share."
-		case len(staticTargetsOf(followed.targets)) == 0:
-			page.StaticNote = "No static target is configured."
-		case page.Chosen != "" && len(page.StaticTargets) == 0:
-			page.StaticNote = "No static target uses " + page.Chosen + "."
-		}
-	}
-	// The page's Copy as says to give curl and Prometheus a credential when
-	// the exporter asks for one; it is never given the credential itself.
-	if auth := s.manager.Get().Web.BasicAuth; auth != nil && auth.Enabled {
-		page.BasicAuth = true
-	}
-	s.renderPage(w, debugPageTemplate, page)
-}
-
 func (s *Server) debugRunHandler(w http.ResponseWriter, r *http.Request) {
 	// Every refusal is counted invalid: the run was asked for, and did not
 	// run for what was asked.
@@ -704,7 +626,7 @@ func (s *Server) debugRunHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		refuse(http.StatusMethodNotAllowed, "use POST to run a collector on the debug page")
+		refuse(http.StatusMethodNotAllowed, "use POST to run a collector on the Collectors page")
 		return
 	}
 	if err := debugSameOrigin(r); err != nil {
@@ -735,7 +657,7 @@ func (s *Server) debugRunHandler(w http.ResponseWriter, r *http.Request) {
 	default:
 		// Taken, and not run: as a probe its collector's trip limit refuses.
 		s.countDebugRun(debugKindPage, debugFailure)
-		writeDebugAnswer(w, http.StatusServiceUnavailable, debugAnswer{Error: fmt.Sprintf("the debug page already has %d runs in progress; try again when one has finished", debugMaxConcurrent)})
+		writeDebugAnswer(w, http.StatusServiceUnavailable, debugAnswer{Error: fmt.Sprintf("the Collectors page already has %d runs in progress; try again when one has finished", debugMaxConcurrent)})
 		return
 	}
 	report := s.runDebug(r.Context(), p)
@@ -760,17 +682,17 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 		if errors.As(err, &tooLarge) {
 			return req, http.StatusRequestEntityTooLarge, fmt.Errorf("a debug run may be at most %d bytes", debugMaxRequestBytes)
 		}
-		return req, http.StatusBadRequest, fmt.Errorf("the run is not the JSON the debug page takes: %w", err)
+		return req, http.StatusBadRequest, fmt.Errorf("the run is not the JSON the Collectors page takes: %w", err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return req, http.StatusBadRequest, errors.New("the run is not the JSON the debug page takes: more follows the object")
+		return req, http.StatusBadRequest, errors.New("the run is not the JSON the Collectors page takes: more follows the object")
 	}
 	source, sources := req.sources()
 	switch {
 	case req.Collector != nil && len(*req.Collector) > debugMaxCollectorBytes:
-		return req, http.StatusRequestEntityTooLarge, fmt.Errorf("the collector is %d bytes; the debug page takes one of at most %d", len(*req.Collector), debugMaxCollectorBytes)
+		return req, http.StatusRequestEntityTooLarge, fmt.Errorf("the collector is %d bytes; the Collectors page takes one of at most %d", len(*req.Collector), debugMaxCollectorBytes)
 	case req.Body != nil && len(*req.Body) > debugMaxBodyBytes:
-		return req, http.StatusRequestEntityTooLarge, fmt.Errorf("the pasted body is %d bytes; the debug page takes one of at most %d", len(*req.Body), debugMaxBodyBytes)
+		return req, http.StatusRequestEntityTooLarge, fmt.Errorf("the pasted body is %d bytes; the Collectors page takes one of at most %d", len(*req.Body), debugMaxBodyBytes)
 	case req.Collector != nil && req.Configured != "":
 		return req, http.StatusBadRequest, errors.New("a run takes one collector: send collector, the YAML of one written here, or configured, the name of one of the configuration in force, not both")
 	case req.Collector == nil && req.Configured == "":
@@ -783,6 +705,8 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 		return req, http.StatusBadRequest, errors.New("content_type, status and headers describe a pasted body; a fetched target's response has its own")
 	case source == debugSourceStatic && len(req.Params) > 0:
 		return req, http.StatusBadRequest, errors.New("params are not taken with static_target: a static target's scrape is made with the target's own settings")
+	case source != debugSourceTarget && req.Authorization != "":
+		return req, http.StatusBadRequest, errors.New("authorization is a credential for a target fetched; a pasted response needs none, and a static target's scrape sends its own")
 	case req.Status != 0 && (req.Status < 100 || req.Status > 599):
 		return req, http.StatusBadRequest, fmt.Errorf("status %d is no HTTP status; give one from 100 to 599", req.Status)
 	case req.Headers.count() > debugMaxHeaders:
@@ -794,8 +718,11 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 	}
 	for name, body := range req.Steps {
 		if len(body) > debugMaxBodyBytes {
-			return req, http.StatusRequestEntityTooLarge, fmt.Errorf("the answer pasted for step %q is %d bytes; the debug page takes one of at most %d", name, len(body), debugMaxBodyBytes)
+			return req, http.StatusRequestEntityTooLarge, fmt.Errorf("the answer pasted for step %q is %d bytes; the Collectors page takes one of at most %d", name, len(body), debugMaxBodyBytes)
 		}
+	}
+	if err := fetch.CheckHeaderValue(req.Authorization); err != nil {
+		return req, http.StatusBadRequest, fmt.Errorf("authorization %w", err)
 	}
 	for _, name := range req.Headers.names() {
 		if !debugHeaderName.MatchString(name) {
@@ -809,7 +736,7 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 	}
 	for _, key := range req.Params.names() {
 		if probeIdentityParam(key) || key == probeDebugParam {
-			return req, http.StatusBadRequest, fmt.Errorf("params holds %s, which the debug page sets itself: give the target as target, and the collector as collector, configured or request_from", key)
+			return req, http.StatusBadRequest, fmt.Errorf("params holds %s, which the Collectors page sets itself: give the target as target, and the collector as collector, configured or request_from", key)
 		}
 	}
 	return req, 0, nil
@@ -865,7 +792,10 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 		}
 		return p, notes, 0, nil
 	}
-	s.fetchDebugTarget(&p, followed, requester, query)
+	if req.Authorization != "" && !requester.Request.ForwardAuthorization {
+		return p, nil, http.StatusBadRequest, fmt.Errorf("authorization is given, and collector %q does not forward one: it has no request.forward_authorization", requester.Name)
+	}
+	s.fetchDebugTarget(&p, followed, requester, query, req.Authorization)
 	return p, notes, 0, nil
 }
 
@@ -933,7 +863,7 @@ func (s *Server) debugRunRequester(followed *followedConfig, p *debugProbe, req 
 			return nil, http.StatusBadRequest, fmt.Errorf("unknown collector %q in request_from; name a collector of the configuration in force", req.RequestFrom)
 		}
 	case p.edited && !s.playgroundUnbound():
-		return nil, http.StatusBadRequest, errors.New("a collector written on the debug page makes no request of its own: name in request_from the configured collector to fetch the target through")
+		return nil, http.StatusBadRequest, errors.New("a collector written on the Collectors page makes no request of its own: name in request_from the configured collector to fetch the target through")
 	}
 	if p.edited || requester.Name != c.Name {
 		if err := readsWhatFetches(c, requester); err != nil {
@@ -1020,12 +950,17 @@ func pasteDebugResponse(p *debugProbe, req debugRunRequest) error {
 // fetchDebugTarget sets what a debug run that fetches p's target through
 // requester sends, and, for a configured collector fetching for itself,
 // the stale result and backoff of the probe it is.
-func (s *Server) fetchDebugTarget(p *debugProbe, followed *followedConfig, requester *model.Collector, query url.Values) {
+func (s *Server) fetchDebugTarget(p *debugProbe, followed *followedConfig, requester *model.Collector, query url.Values, authorization string) {
 	c, overrides := p.collector, p.overrides
-	// Only the header_<name> parameters are forwarded, and none of the
-	// browser's own headers: the page's request carries the exporter's
-	// credential and the browser's cookies, which are not the target's.
-	p.forwarded = forwardedHeaders(&http.Request{Header: http.Header{}, URL: &url.URL{RawQuery: query.Encode()}}, requester.Request)
+	// Only the header_<name> parameters and the credential given for the
+	// target are forwarded, and none of the browser's own headers: the
+	// page's request carries the exporter's credential and the browser's
+	// cookies, which are not the target's.
+	own := http.Header{}
+	if authorization != "" {
+		own.Set("Authorization", authorization)
+	}
+	p.forwarded = forwardedHeaders(&http.Request{Header: own, URL: &url.URL{RawQuery: query.Encode()}}, requester.Request)
 	p.logTarget = fetch.DisplayTarget(requester, p.target)
 	p.source = fmt.Sprintf("target %s, fetched through collector %q", orNone(p.logTarget), requester.Name)
 	p.method = fetch.RequestMethodFor(requester, overrides)

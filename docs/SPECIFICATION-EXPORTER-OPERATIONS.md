@@ -1477,7 +1477,7 @@ whether or not a proxy is in between.
 - The configuration's top-level `denied_targets`, entries as a collector's,
   checked at load with errors naming `denied_targets`, MUST be added to the
   `request.denied_targets` of every collector of a type that takes the key,
-  but `s3file`, and of a collector run on the debug page, so that no
+  but `s3file`, and of a collector run on the Collectors page, so that no
   collector's own lists can drop or lift it. A target behind a proxy that
   the exporter cannot look up MUST then be refused as when the collector's
   own lists hold an address or a network.

@@ -14,6 +14,6 @@ import (
 func TestTheCollectorsPageHintsALocalfileTarget(t *testing.T) {
 	c := testutil.Collector("textfile", "text")
 	c.Request = model.RequestConfig{Type: "localfile", Root: t.TempDir(), Path: "batch.prom"}
-	page := getPage(t, landingServer(t, &model.Config{Collectors: []model.Collector{c}}), "/collectors")
-	requireContains(t, page, `<label for="textfile-target">Directory</label>`, `placeholder="a directory under its root that holds batch.prom (optional)"`)
+	page := getPage(t, landingServer(t, &model.Config{Collectors: []model.Collector{c}}), "/collectors?collector=textfile")
+	requireContains(t, page, `<label for="plain-target">Directory</label>`, `placeholder="a directory under its root that holds batch.prom (optional)"`)
 }

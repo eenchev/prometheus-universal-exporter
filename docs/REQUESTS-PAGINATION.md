@@ -418,12 +418,12 @@ per step, with the values each read; a value marked `secret` shows as
 `GET https://ci.example/job/web/lastBuild/api/json (step last_build, item
 2) -> 404 Not Found`. An item in flight when another item failed the step
 under `on_item_error: fail` is cancelled, and its request says so,
-`-> cancelled: another item failed first`: the debug page's timeline draws
+`-> cancelled: another item failed first`: the Collectors page's timeline draws
 it grey, not as a failure, and the request the trip failed on red, whatever
 its answer. An [exported trace](OTLP.md#traces-of-slow-requests) has a
 `chain.step` span for each step, holding its requests' spans; the step and
 the request the trip failed on carry its failure, and a cancelled item's
-request has no error, only the note. The debug page and the status page draw it as a workflow: a block
+request has no error, only the note. The Collectors page and the status page draw it as a workflow: a block
 per step, with arrows between them. A step that went through is green; one
 that failed or timed out is red, with its error inside; a fan-out is a
 stacked block, amber when its failed items were skipped, that counts the
@@ -432,7 +432,7 @@ failed, and, when an item failing under `on_item_error: fail` stopped those
 not begun, how many were not asked; a step not reached is grey and dashed. Each block also says its state in words. The status
 page draws each chained collector's last trip, and says what made it: a
 scrape of a static target, which it names, or a probe, with the target. A
-debug run's trip is in its own report alone. On the debug
+debug run's trip is in its own report alone. On the Collectors
 page, each block links to its step's details: its request, status and
 time, the values it read, then its answer as the *Response* panel shows
 one, its headers, a blank line and the start of its body; a fan-out lists

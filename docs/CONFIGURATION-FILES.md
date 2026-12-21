@@ -306,7 +306,7 @@ collectors:
   as anywhere in the file. The [target allocator](ALLOCATOR.md) carries the
   files as written, including `defaults`. A
   [static target](STATIC-TARGETS.md) scrapes through the collector with the
-  defaults it took. The [debug page](DEBUGGING.md#the-debug-page), which reads one
+  defaults it took. The [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page), which reads one
   collector, accepts no `defaults` key. The [dry run](DEBUGGING.md#dry-run) lists under
   `details.collector_defaults`, for each collector that took any, the keys
   it took. Both [schemas](CONFIGURATION.md#editor-support) accept `defaults` with these keys
@@ -599,7 +599,7 @@ or not the allocator answers.
   first one. `/health` answers. `/ready` answers `503` (`not ready: no
   configuration yet: waiting for the allocator`). Every other endpoint
   (`/probe`, the self-metrics, the static targets endpoint, the landing and
-  collectors pages, the debug page and `/-/reload`) answers `503` with `no
+  Collectors pages and `/-/reload`) answers `503` with `no
   configuration yet: waiting for the allocator at <url>`, whatever the
   method.
 - `web.basic_auth` comes with the bundle. Until one is in force the exporter

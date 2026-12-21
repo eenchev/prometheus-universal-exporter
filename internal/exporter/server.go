@@ -392,14 +392,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/-/reload", protected(s.reloadHandler))
 	// Only / itself: any other unknown path is still a 404.
 	mux.HandleFunc("GET /{$}", browsable(anyRequest, s.landingHandler))
-	mux.HandleFunc("GET /collectors", browsable(anyRequest, s.collectorsHandler))
+	// The collectors page holds each collector's form and, with --web.debug
+	// on, the debug tools, so it is gzipped for a browser that asks, and
+	// counted in no answer metric.
+	mux.HandleFunc("GET "+pageCollectors, s.compression.wrap(nil, browsable(withoutTarget, s.collectorsHandler)))
 	mux.HandleFunc("GET "+pageEndpoints, browsable(anyRequest, s.endpointsHandler))
-	// With --web.debug off the debug page's paths are not found, as any
+	// With --web.debug off the debug tools' paths are not found, as any
 	// other path the exporter does not serve.
 	if s.debug != DebugOff {
-		// The page and a run's report, which can be megabytes, are gzipped
-		// for a browser that asks, and counted in no answer metric.
-		mux.HandleFunc("GET "+debugPagePath, s.compression.wrap(nil, protected(s.debugPageHandler)))
+		// A run's report can be megabytes, so it is gzipped too.
 		mux.HandleFunc(debugRunPath, s.compression.wrap(nil, protected(s.debugRunHandler)))
 		mux.HandleFunc(debugSeriesPath, s.compression.wrap(nil, protected(s.debugSeriesHandler)))
 		mux.HandleFunc(debugCollectorPath, protected(s.debugCollectorHandler))

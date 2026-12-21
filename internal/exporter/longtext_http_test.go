@@ -134,7 +134,7 @@ func TestTheStatusPagesScriptOpensLongTextsAndHoldsTheRefresh(t *testing.T) {
 func TestThePagesControlsOnOneLineLineUp(t *testing.T) {
 	server := newStaticServer(t, weatherConfig(), nil)
 	server.debug = DebugFull
-	debug := getPage(t, server, "/debug")
+	debug := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, debug,
 		".actions { display: flex; align-items: flex-end;",
 		".actions button, .actions input { height: 30px; }",

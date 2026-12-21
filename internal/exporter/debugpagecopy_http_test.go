@@ -21,11 +21,11 @@ import (
 // writes the multi-target job the docs recommend.
 func TestTheDebugPageCopiesAProbeAsAURLCurlAndAScrapeConfig(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	if page := getPage(t, server, "/debug?collector=rooms"); strings.Contains(page, `id="probe-copy"`) || strings.Contains(page, `id="static-copy"`) {
-		t.Error("at edit, which probes nothing, the page offers Copy as")
+	if page := getPage(t, server, "/collectors?collector=rooms"); !strings.Contains(page, `id="probe-copy"`) || strings.Contains(page, `data-copy="debug"`) || strings.Contains(page, `id="static-copy"`) {
+		t.Error("at edit the page offers no probe to copy, or a debug probe or a static target's scrape, which it does not serve")
 	}
 	server.SetDebug(DebugFull)
-	page := getPage(t, server, "/debug?collector=rooms")
+	page := getPage(t, server, "/collectors?collector=rooms")
 	requireContains(t, page,
 		// The markup, the buttons in one row with the text Copy as.
 		`<div class="copy-as" id="probe-copy" role="group" aria-labelledby="probe-copy-title">`,
@@ -55,7 +55,7 @@ func TestTheDebugPageCopiesAProbeAsAURLCurlAndAScrapeConfig(t *testing.T) {
 		`for (const [name, value] of given) url.searchParams.append(name, value);`,
 		`debug.searchParams.append("debug", "true");`,
 		// What stops it, and the playground copied from a collector.
-		`if (through === "") return { blocked: true, note: dangerous ? "/probe runs only the configured collectors, so the playground's own request is run on this page alone; choose a configured collector, or Edit a copy of one, to copy a probe." : "Choose a configured collector, or Edit a copy of one, to copy a probe." };`,
+		`if (through === "") return { blocked: true, note: dangerous ? "/probe runs only the configured collectors, so the playground's own request is run on this page alone; choose a configured collector, or Edit a copy of one, to copy a probe." : "Choose a configured collector" + (debugging ? ", or Edit a copy of one," : "") + " to copy a probe." };`,
 		`const target = form.no_target ? null : $("target").value;`,
 		`if (target !== null && target.trim() === "") return { blocked: true, note: "Give the target to copy the probe." };`,
 		`if (own && own.wrong()) return { blocked: true, note: "A probe parameter row is wrong; put it right to copy the probe." };`,
@@ -95,14 +95,14 @@ func TestTheDebugPageCopiesNoCredential(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}, Web: model.WebConfig{BasicAuth: &model.ExporterBasicAuth{Enabled: true, Username: "copy-user", Password: "copy-secret"}}}
 	server := debugPageServer(t, cfg)
 	server.SetDebug(DebugFull)
-	request := httptest.NewRequest(http.MethodGet, "/debug?collector=rooms", nil)
+	request := httptest.NewRequest(http.MethodGet, "/collectors?collector=rooms", nil)
 	request.SetBasicAuth("copy-user", "copy-secret")
 	response := serve(server, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("the page answered %d", response.Code)
 	}
 	page := response.Body.String()
-	requireContains(t, page, `<main id="main" tabindex="-1" data-basic-auth>`,
+	requireContains(t, page, `<main id="main" tabindex="-1" data-view="detail" data-basic-auth data-full>`,
 		`const basicAuth = document.querySelector("main").hasAttribute("data-basic-auth");`,
 		`const authNote = basicAuth ? " The exporter asks for web.basic_auth: curl -u USER asks for USER's password, and the job's basic_auth is left for you to fill in; no credential is put in these."`,
 		`lines.push("    # The exporter asks for web.basic_auth:", "    # basic_auth:", "    #   username: USER", "    #   password_file: /path/to/the/password");`,

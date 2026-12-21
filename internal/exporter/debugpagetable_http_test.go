@@ -146,7 +146,7 @@ metrics:
 	if _, found := byMetric["queue_length"]; found {
 		t.Errorf("a finding on queue_length: %+v", answer.Lint)
 	}
-	script := debugPageScript(getPage(t, server, "/debug"))
+	script := debugPageScript(getPage(t, server, "/collectors?playground=1"))
 	requireContains(t, script,
 		`if (!metrics.has(f.metric)) { unplaced.push(f); continue; }`,
 		`const findings = findingsOf.get(sample.metric);`,
@@ -161,7 +161,7 @@ metrics:
 // puts what a run answers in as text alone.
 func TestTheDebugPageShowsTheSeriesAsATable(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	page := getPage(t, server, "/debug")
+	page := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, page,
 		`<button type="button" role="tab" id="view-table" data-view="table" aria-controls="series-table-part" aria-selected="true">Table</button>`,
 		`<button type="button" role="tab" id="view-text" data-view="text" aria-controls="series-text-part" aria-selected="false">Text</button>`,
@@ -201,16 +201,16 @@ func TestTheDebugPageShowsTheSeriesAsATable(t *testing.T) {
 func TestTheDebugPageSaysProbeATarget(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	server.SetDebug(DebugFull)
-	for _, path := range []string{"/debug", "/debug?collector=rooms&target=http://x"} {
+	for _, path := range []string{"/collectors?playground=1", "/collectors?collector=rooms&target=http://x"} {
 		page := getPage(t, server, path)
 		requireContains(t, page, `value="fetch" id="mode-fetch"`, `> Probe a target</label>`, `to probe a target or scrape a static target.</p>`,
-			`if (asked.get("target") !== null && $("target")) { choose("fetch");`)
+			`if (asked.get("target") !== null) $("target").value = asked.get("target");`)
 		if strings.Contains(page, "Fetch a target") || strings.Contains(page, "to fetch a target") {
 			t.Errorf("%s still says fetch a target", path)
 		}
 	}
 	server.SetDebug(DebugEdit)
-	requireContains(t, getPage(t, server, "/debug"), "Probing a target needs <code>--web.debug=full</code>")
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), "A debug run of a target needs <code>--web.debug=full</code>")
 }
 
 // The series tables sort and mark as every sortable table of the pages
@@ -221,7 +221,7 @@ func TestTheDebugPageSaysProbeATarget(t *testing.T) {
 func TestTheDebugPagesTablesSortWithTheSharedCode(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	server.SetDebug(DebugFull)
-	page := getPage(t, server, "/debug")
+	page := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, page, `<table class="series sortable" id="series-table">`,
 		`table.sortable th:not(.num) button::after { content: "\00a0\2195";`)
 	script := debugPageScript(page)
@@ -241,7 +241,7 @@ func TestTheDebugPagesTablesSortWithTheSharedCode(t *testing.T) {
 // the focus reaches it, and a key with a modifier is left to the browser.
 func TestTheDebugPageResultTabsMoveWithTheArrowKeys(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	script := debugPageScript(getPage(t, server, "/debug"))
+	script := debugPageScript(getPage(t, server, "/collectors?playground=1"))
 	requireContains(t, script,
 		`tab.tabIndex = tab.dataset.view === shown ? 0 : -1;`,
 		`const viewTabs = [...document.querySelectorAll("#views [data-view]")];`,

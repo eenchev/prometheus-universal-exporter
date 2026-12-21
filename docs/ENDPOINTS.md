@@ -8,13 +8,12 @@ the [command-line flags](FLAGS.md).
 | --- | --- |
 | `/` | A landing page: the build, tiles of the collectors, the static targets and the configuration, each linking where it leads, when the last reload put something in force and [what it changed](RUNNING.md#what-a-reload-changed), as a table, and, when the static target file discovers targets, a tile of the targets they make with how many sources and rules there are and whether any were left out, and a banner naming the failing sources, and, read-only, which [groups of the self-metrics](SELF-METRICS.md#groups) are published, each on or off as `web.self_metrics.groups` sets it or by its default (in allocator mode without the `discovery` integration, which it then does not publish, since the Target Allocator asks the discovery sources; on its own without the `allocator` integration), and whether the OTLP export sends them too. |
 | `/endpoints` | What each endpoint does, linked from the side menu under *Help*. |
-| `/collectors` | Each collector with a form that probes a target through it, taking its request parameters, forwarded headers and, when it forwards `Authorization`, a target credential; with `--web.debug`, a link into the debug page. See [Probing from the browser](AUTHENTICATION.md#probing-from-the-browser). |
-| `/debug` | With `--web.debug`: run a collector, configured or written there in the playground, and see each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
-| `/debug/run` | With `--web.debug`: where the debug page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
-| `/debug/series` | With `--web.debug`: the further series of a debug page's run whose series are more than its answer carries, `GET` with `?id=<id>&from=<byte>` and `X-Debug-Run`, a page at a time as JSON, for 10 minutes after the run. See [The debug page](DEBUGGING.md#the-debug-page). |
-| `/debug/otlp` | With `--web.debug`: the OTLP endpoint test's page, linked from the sidebar under *OTLP* while `otlp.enabled` has an endpoint, with a button for each signal `otlp` exports; the test itself needs `--web.debug=full`. See [The debug page](DEBUGGING.md#the-debug-page). |
-| `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the endpoint test of `/debug/otlp`, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
-| `/debug/collector` | With `--web.debug`: a configured collector as the debug page shows it, `?name=<name>`, with `GET`: its YAML as its file writes it, credentials and file paths withheld, and at `full` the static targets scraped through it, as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
+| `/collectors` | The list of the collectors and, for the one chosen (`?collector=<name>`), a form that probes a target through it, taking its request parameters, forwarded headers and, when it forwards `Authorization`, a target credential. See [Probing from the browser](AUTHENTICATION.md#probing-from-the-browser). With `--web.debug` it also runs a collector, configured or written there in the playground (`?playground=1`), and shows each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/run` | With `--web.debug`: where the Collectors page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
+| `/debug/series` | With `--web.debug`: the further series of a Collectors page's run whose series are more than its answer carries, `GET` with `?id=<id>&from=<byte>` and `X-Debug-Run`, a page at a time as JSON, for 10 minutes after the run. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/otlp` | With `--web.debug`: the OTLP endpoint test's page, linked from the sidebar under *OTLP* while `otlp.enabled` has an endpoint, with a button for each signal `otlp` exports; the test itself needs `--web.debug=full`. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the endpoint test of `/debug/otlp`, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/collector` | With `--web.debug`: a configured collector as the Collectors page shows it, `?name=<name>`, with `GET`: its YAML as its file writes it, credentials and file paths withheld, and at `full` the static targets scraped through it, as JSON. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
 | `/probe` | Scrape a target through a collector. Takes `target` and `collector`, with `GET` or `HEAD`; any other method is answered `405`. With `--web.debug=full`, `&debug=true` answers with a report of the trip instead; see [Debug probes](DEBUGGING.md#debug-probes). A failed probe is answered its stage and its error without what the target answered; see [What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told). A collector with `report_failures` answers it `200` with `http_exporter_probe_success 0` and the stage instead; see [Reporting failed probes as metrics](FAILURES.md#reporting-failed-probes-as-metrics). |
 | `/self-metrics` | The exporter's own metrics, at `--web.self-metrics-path`, with `GET` or `HEAD`; any other method is answered `405`. See [Self-metrics](SELF-METRICS.md). |
 | `/static-targets` | The latest results of the [static targets](STATIC-TARGETS.md), at `--web.static-targets-path`. `?targets=a,b` serves only the targets named; with `--web.debug=full`, `?debug=<name>` [reports one scrape](STATIC-TARGETS.md#debugging-a-static-target). |
@@ -24,9 +23,8 @@ the [command-line flags](FLAGS.md).
 
 `/probe`, the self-metrics path and the static targets path answer
 gzip-compressed when the client accepts it, as Prometheus does on every
-scrape. So do the debug page and its runs (`/debug`, `/debug/run` and
-`/debug/series`), for
-the browser, which accepts it too.
+scrape. So do the Collectors page and its debug runs (`/collectors`, `/debug/run`
+and `/debug/series`), for the browser, which accepts it too.
 
 - They are compressed at `--web.gzip-level`, by default `1`, the fastest. An
   answer is compressed on every scrape and read once, and level `1`
@@ -38,17 +36,16 @@ the browser, which accepts it too.
 
 The self-metrics count the bytes of these answers before and after
 compression, by endpoint ([Answer sizes](SELF-METRICS.md#answer-sizes)), the
-debug page's apart: they are no scrape's.
+Collectors page's apart: they are no scrape's.
 
-The HTML pages (`/`, `/collectors`, `/debug`, `/debug/otlp` and the status
-page) share one layout. A top bar has the logo and name, which lead back to
-the landing page, a chip for each page, *Overview*, *Status*, *Collectors*
-and *Debug*, with the current one marked, and the theme button. A side menu
+The HTML pages (`/`, `/collectors`, `/debug/otlp` and the status page) share one layout. A top bar has the logo and name, which lead back to
+the landing page, a chip for each page, *Overview*, *Status* and
+*Collectors*, with the current one marked, and the theme button. A side menu
 has the endpoints (the static targets, the status as JSON, the self-metrics,
 `/health` and `/ready`), with `--web.debug` and OTLP export enabled an *OTLP*
 group with the endpoint test's page, and *Help*: the documentation and the
 endpoints page (`/endpoints`). A dropdown of more than 8 options, such as
-the debug page's *Collector to run*, opens with a filter box: typing keeps
+the Collectors page's *Static target*, opens with a filter box: typing keeps
 the options whose name holds the text. The ☰ button folds the side menu
 away on a wide screen, which the browser keeps for later visits; below
 900 px wide the side menu is a drawer that the ☰ button opens, and a tap or
@@ -260,7 +257,7 @@ request of its own, a tenant or a path.
 - A probe answered from the response cache, or by a trip that another
   identical probe started at the same moment, is recorded too, marked
   `cached` or shared: it is what Prometheus was given.
-- A debug probe (`&debug=true`), or a run on the debug page, is not
+- A debug probe (`&debug=true`), or a run on the Collectors page, is not
   recorded, which the section says, nor is a probe refused for
   its parameters (`400`), nor one whose caller went away before it was
   answered.

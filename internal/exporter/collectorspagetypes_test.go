@@ -27,27 +27,32 @@ func TestTheCollectorsPageAsksForTheTargetOfEveryType(t *testing.T) {
 		t.Fatal("the build has no request type")
 	}
 	server := NewServer(config.NewManager(cfg, "", testutil.QuietLogger(t)), "python3", testutil.QuietLogger(t))
-	page := probeOnce(t, server, "/collectors", nil).Body.String()
 	for i := range cfg.Collectors {
 		c := &cfg.Collectors[i]
 		prompt := fetch.TargetPromptOf(c)
-		label, hint, field := prompt.Label, prompt.Hint, "required"
+		label, hint, field := prompt.Label, prompt.Hint, " required"
+		page := probeOnce(t, server, "/collectors?collector="+c.Name, nil).Body.String()
 		switch {
 		case prompt.None:
-			label, hint, field = "Target", "none: leave it out", "disabled"
+			if !strings.Contains(page, `<div id="target-part" hidden>`) || strings.Contains(page, `id="plain-target"`) {
+				t.Errorf("the collectors page asks for a target of a %s collector, which takes none", c.Request.Type)
+			}
+			continue
 		case label == "" || hint == "":
 			t.Errorf("the %s request type does not name its target", c.Request.Type)
 			continue
 		case !errors.Is(fetch.CheckTarget(c, "", false), fetch.ErrMissingTarget):
 			hint, field = hint+" (optional)", ""
 		}
-		want := `<label for="` + c.Name + `-target">` + html.EscapeString(label) + "</label>\n" +
-			`<input id="` + c.Name + `-target" type="text" name="target" placeholder="` + html.EscapeString(hint) + `"`
-		if field != "" {
-			want += " " + field
-		}
-		if !strings.Contains(page, want+">") {
-			t.Errorf("the collectors page does not ask for a %s collector's target as\n%s>", c.Request.Type, want)
+		for _, want := range []string{
+			`<label for="target" id="target-label">` + html.EscapeString(label) + `</label>`,
+			`<input id="target" type="text" spellcheck="false" placeholder="` + html.EscapeString(hint) + `" autocomplete="off">`,
+			`<label for="plain-target">` + html.EscapeString(label) + `</label>`,
+			`name="target" placeholder="` + html.EscapeString(hint) + `"` + field + `>`,
+		} {
+			if !strings.Contains(page, want) {
+				t.Errorf("the collectors page does not ask for a %s collector's target as\n%s", c.Request.Type, want)
+			}
 		}
 	}
 }

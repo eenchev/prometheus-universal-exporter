@@ -465,9 +465,9 @@ then one of the OTLP export. Of the static targets:
   JSON MUST be as it is, every value whole.
 - Controls on one line MUST line up: the Refresh button, the auto-refresh
   selector and its label MUST be centred on one line at one height; on the
-  debug page *Run* MUST have the height of the timeout box beside it and
-  stand on its line, under the box's label, and on the debug and collectors
-  pages the fields of a row MUST stand on one line when one label wraps.
+  Collectors page *Probe* and *Run* MUST have the height of the timeout box beside it and
+  stand on its line, under the box's label, and on the Collectors
+  page the fields of a row MUST stand on one line when one label wraps.
 - The interval MUST be `?refresh=` when that is `off` or a duration in whole
   seconds from 30s to 24h, `30s` when it is a positive duration under 30s,
   and otherwise `--web.status-refresh`; another `?refresh=` MUST be
@@ -493,8 +493,8 @@ then one of the OTLP export. Of the static targets:
   allocator instances last said the build lacks as `missing_request_types`,
   the exporter's version as `version`, and the version the instances
   require of it as `required_version`, a value missing left out, and MUST NOT have `allocator` outside allocator mode.
-- Each row's collector MUST link its section of the collectors page,
-  `#collector-<name>`, relative to the page.
+- Each row's collector MUST link the collector on the collectors page,
+  `?collector=<name>`, relative to the page.
 - The page MUST be served with or without static targets in force; without
   them its static targets section MUST say that none are configured, and the
   JSON MUST have an empty `static_targets` array.
@@ -1694,7 +1694,7 @@ that does not load (logged as a warning), the exporter MUST hold an empty
 configuration: `/health` MUST answer, `/ready` MUST answer `503` with `not
 ready: no configuration yet: waiting for the allocator`, every other
 endpoint — `/probe`, the self-metrics, the static targets endpoint, the
-landing and collectors pages, the debug page and its runs, and `/-/reload` —
+landing and collectors pages, the debug runs, and `/-/reload` —
 MUST answer `503` with `no configuration yet: waiting for the allocator at
 <url>` before anything else, whatever the method, since `web.basic_auth`
 comes with the bundle and none of them MUST be served without the

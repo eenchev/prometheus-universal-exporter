@@ -767,7 +767,7 @@ caller went away and the trip answered the others.
 
 | Family | Type | Meaning |
 | --- | --- | --- |
-| `http_exporter_debug_runs_total` | counter | Runs of the [debugging](DEBUGGING.md#debugging-collectors) engine, by `kind` — `probe` for `/probe?...&debug=true`, `static` for `/static-targets?debug=<name>`, `page` for the [debug page](DEBUGGING.md#the-debug-page) — and `result`: `success` (the trip went through whole), `failure` (it ran, or was taken and could not run — a trip slot or the page's 4 runs taken — and did not go through whole: a stage failed or carried on) or `invalid` (it was refused before it ran: a wrong parameter, collector, target name or run, or a source the level does not allow). Present only with `--web.debug` at `edit` or `full`, with the kinds the level serves: `page` alone at `edit`, all three at `full`. |
+| `http_exporter_debug_runs_total` | counter | Runs of the [debugging](DEBUGGING.md#debugging-collectors) engine, by `kind` — `probe` for `/probe?...&debug=true`, `static` for `/static-targets?debug=<name>`, `page` for the [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page) — and `result`: `success` (the trip went through whole), `failure` (it ran, or was taken and could not run — a trip slot or the page's 4 runs taken — and did not go through whole: a stage failed or carried on) or `invalid` (it was refused before it ran: a wrong parameter, collector, target name or run, or a source the level does not allow). Present only with `--web.debug` at `edit` or `full`, with the kinds the level serves: `page` alone at `edit`, all three at `full`. |
 
 A debug probe that `--web.debug` does not allow, or whose `debug` value is not
 a boolean, is not counted: it is no run. A run counts in nothing else here,
@@ -1295,7 +1295,7 @@ these series. The counters are kept whether or not the python group is on, so
 turning it on through a reload shows what was counted before. They count
 what the workers did, whoever asked: the scripts of a
 [debug probe](DEBUGGING.md#debug-probes), or of a configured collector
-run on the [debug page](DEBUGGING.md#the-debug-page), run in the
+run on the [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page), run in the
 collector's workers and are counted here, although they are counted in no
 other self-metric but `http_exporter_debug_runs_total`.
 

@@ -44,9 +44,9 @@ func debugPgValues(t *testing.T) string {
 func TestTheDebugPageAsksASQLCollectorForItsServerAndItsRows(t *testing.T) {
 	server := debugFormServer(t, debugPgValues(t))
 	page, form := debugFormPage(t, server, "pg_values")
-	want := debugForm{
-		RequestType: "sql", Answer: "Paste the rows as JSON, a list of objects of each row's columns by name, as the Response of a run shows them",
-		TargetLabel: "Database server", TargetHint: "host or host:5432", Params: []debugParam{{Name: "param_min", Default: "0"}},
+	want := collectorForm{
+		RequestType: "sql", Kind: "sql · jq", TargetRequired: true, Answer: "Paste the rows as JSON, a list of objects of each row's columns by name, as the Response of a run shows them",
+		TargetLabel: "Database server", TargetHint: "host or host:5432", Params: []formParam{{Name: "param_min", Default: "0"}},
 	}
 	if !reflect.DeepEqual(form, want) {
 		t.Errorf("the form is %+v, want %+v", form, want)

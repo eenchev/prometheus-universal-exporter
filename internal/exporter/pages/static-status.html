@@ -284,7 +284,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <tbody>
 {{- range $i, $row := .Rows}}{{with $row}}
 <tr data-order="{{$i}}" data-match="{{.Match}}">
-<td class="what">{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}{{with .DiscoveredBy}}<br><span class="muted">discovered by {{.Kind}}</span> <a href="#{{if eq .Kind "rule"}}rule-{{.Name}}{{else}}discovery{{end}}">{{.Name}}</a>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}#collector-{{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}</td>
+<td class="what">{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}{{with .DiscoveredBy}}<br><span class="muted">discovered by {{.Kind}}</span> <a href="#{{if eq .Kind "rule"}}rule-{{.Name}}{{else}}discovery{{end}}">{{.Name}}</a>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}?collector={{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}</td>
 <td data-value="{{.IntervalSeconds}}">{{duration .Interval}}</td>
 <td data-value="{{.ScrapedAt}}">{{if .LastScrape}}{{template "at" .LastScrape}}<br><span class="muted">{{.Age}} ago, took {{.DurationText}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td>
 <td>{{if .Failing}}<span class="pill error">{{.Result}}</span>{{else if eq .Result "success"}}<span class="pill ok">{{.Result}}</span>{{else}}<span class="pill">{{.Result}}</span>{{end}}{{if .Cached}}<br><span class="muted">from the cache</span>{{end}}</td>
@@ -307,7 +307,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <p>The last trip of each collector with <code>request.then</code>, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached. A debug run's trip is shown in its own report alone.</p>
 {{- range .Chains}}
 <section class="chain" id="chain-{{.Collector}}">
-<h3><a href="{{$.CollectorsLink}}#collector-{{.Collector}}">{{.Collector}}</a></h3>
+<h3><a href="{{$.CollectorsLink}}?collector={{.Collector}}">{{.Collector}}</a></h3>
 <p class="muted">{{if .At}}last trip {{template "at" .At}}, {{.Age}} ago, {{if .StaticTarget}}a scrape of the static target <strong>{{.StaticTarget}}</strong>{{else}}a probe{{end}}{{if .Target}} of {{.Target}}{{end}}; {{.Requests}} request{{if ne .Requests 1}}s{{end}} per trip{{else}}no trip yet{{end}}</p>
 {{.Diagram}}
 </section>
@@ -415,7 +415,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <section class="card" id="probes">
 <h2>Recent probes</h2>
 {{- if .ProbeKeys}}
-<p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe. The last {{.PerKey}} probes of each are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the debug page's runs are not listed.</p>
+<p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe. The last {{.PerKey}} probes of each are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the Collectors page's runs are not listed.</p>
 <div class="scroll">
 <table>
 <thead><tr><th>Probe</th><th>Last probe</th><th>Result</th><th>Recent</th><th>Last error</th></tr></thead>
@@ -433,7 +433,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 </table>
 </div>
 {{- else}}
-<p class="muted">No probe has been answered since the exporter started{{if .Allocator}} on this replica{{end}}, or since a reload changed the collectors probed. Debug probes (<code>debug=true</code>) and the debug page's runs are not listed: each is shown in its own report.</p>
+<p class="muted">No probe has been answered since the exporter started{{if .Allocator}} on this replica{{end}}, or since a reload changed the collectors probed. Debug probes (<code>debug=true</code>) and the Collectors page's runs are not listed: each is shown in its own report.</p>
 {{- end}}
 </section>
 

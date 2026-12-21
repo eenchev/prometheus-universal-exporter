@@ -54,7 +54,7 @@ func TestParseCollectorReportsWhatTheLoaderReports(t *testing.T) {
 			return "line " + strconv.Itoa(n+1)
 		})
 		if !strings.Contains(loadErr.Error(), want) {
-			t.Errorf("%s: the debug page says\n  %s\nthe loader\n  %s", name, err, loadErr)
+			t.Errorf("%s: the Collectors page says\n  %s\nthe loader\n  %s", name, err, loadErr)
 		}
 	}
 }

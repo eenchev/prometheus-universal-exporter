@@ -21,9 +21,9 @@ func debugPageScript(page string) string {
 func TestTheDebugPageCallsItsWrittenCollectorThePlayground(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	server.SetDebug(DebugFull)
-	for _, path := range []string{"/debug", "/debug?collector=rooms"} {
+	for _, path := range []string{"/collectors?playground=1", "/collectors?collector=rooms"} {
 		page := getPage(t, server, path)
-		requireContains(t, page, `<option value="">Playground</option>`, "The playground never runs Python",
+		requireContains(t, page, `<strong>Playground</strong>`, "The playground never runs Python",
 			`"Playground: the YAML of a collector, which runs"`, `"Playground, a copy of " + copiedFrom + ": the YAML of a collector, which runs"`,
 			"<em>Edit a copy</em> makes the playground a copy of it")
 		for _, gone := range []string{"written on this page", "written here", "The one written"} {
@@ -32,14 +32,14 @@ func TestTheDebugPageCallsItsWrittenCollectorThePlayground(t *testing.T) {
 			}
 		}
 	}
-	requireContains(t, getPage(t, server, "/debug"), `<label for="collector" id="collector-label">Playground: the YAML of a collector, which runs</label>`)
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), `<label for="collector" id="collector-label">Playground: the YAML of a collector, which runs</label>`)
 }
 
 // Runs happen when Run is pressed and at no other time: there is no switch
 // to run as one types, and no timer that would.
 func TestTheDebugPageHasNoRunAsYouType(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	page := getPage(t, server, "/debug")
+	page := getPage(t, server, "/collectors?playground=1")
 	// The page's own script, without the shared shell's, the page's last,
 	// whose dropdown and tooltip time their own things.
 	own := page[:strings.LastIndex(page, "<script>")]
@@ -49,7 +49,7 @@ func TestTheDebugPageHasNoRunAsYouType(t *testing.T) {
 			t.Errorf("the page still has %q", gone)
 		}
 	}
-	requireContains(t, page, `<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, from anywhere on the page)" data-title-mac="Run (⌘+Enter, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`, `$("run").addEventListener("click", run);`)
+	requireContains(t, page, `<button type="button" class="primary" id="run">Run</button>`, `$("run").addEventListener("click", run);`)
 }
 
 // A target is fetched through the collector chosen on the left, or through
@@ -60,7 +60,7 @@ func TestTheDebugPageHasNoRunAsYouType(t *testing.T) {
 func TestTheDebugPageFetchesThroughTheCollectorChosenOrCopied(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	server.SetDebug(DebugFull)
-	for _, path := range []string{"/debug", "/debug?collector=rooms"} {
+	for _, path := range []string{"/collectors?playground=1", "/collectors?collector=rooms"} {
 		page := getPage(t, server, path)
 		for _, gone := range []string{"request-from", "Fetch through", "The configured collector run"} {
 			if strings.Contains(page, gone) {
@@ -68,13 +68,13 @@ func TestTheDebugPageFetchesThroughTheCollectorChosenOrCopied(t *testing.T) {
 			}
 		}
 	}
-	playground := getPage(t, server, "/debug")
+	playground := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, playground, `<input type="radio" name="mode" value="fetch" id="mode-fetch" disabled> Probe a target`,
 		`<p class="note" id="fetch-unavailable">Choose a configured collector, or <em>Edit a copy</em> of one, to probe a target or scrape a static target.</p>`,
 		`<p class="note" id="fetched-through"></p>`)
-	chosen := getPage(t, server, "/debug?collector=rooms")
-	requireContains(t, chosen, `<input type="radio" name="mode" value="fetch" id="mode-fetch"> Probe a target`,
-		`<p class="note" id="fetch-unavailable" hidden>`, `<p class="note" id="fetched-through">Probed through rooms, the collector chosen.</p>`)
+	chosen := getPage(t, server, "/collectors?collector=rooms")
+	requireContains(t, chosen, `<input type="radio" name="mode" value="fetch" id="mode-fetch" checked> Probe a target`,
+		`<p class="note" id="fetch-unavailable" hidden>`, `<p class="note" id="fetched-through"></p>`)
 	script := debugPageScript(chosen)
 	// The playground's fetch names the collector it was copied from, which
 	// Edit a copy remembers while the page is open; the fetch radio is
@@ -83,7 +83,7 @@ func TestTheDebugPageFetchesThroughTheCollectorChosenOrCopied(t *testing.T) {
 		`if (request.collector !== undefined) request.request_from = copiedFrom;`,
 		`copiedFrom = $("configured").value;`,
 		`const fetcher = () => $("configured").value || copiedFrom;`,
-		`radio.disabled = through === "" && !dangerous;`,
+		`radio.disabled = full ? through === "" && !dangerous : !chosen;`,
 		`"Probed through " + through + ", the collector this playground was copied from."`)
 	if n := strings.Count(script, "request_from"); n != 1 {
 		t.Errorf("the script sets request_from %d times, want once, from copiedFrom", n)
@@ -98,12 +98,12 @@ func TestTheDebugPagesBodyFitsTheCollectorChosen(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	body := regexp.MustCompile(`<textarea id="body"[^>]*>([^<]*)</textarea>`)
 	attributes := `<textarea id="body" rows="14" spellcheck="false" autocomplete="off" placeholder="Paste what the target answers: the body, with its Content-Type, status and headers" data-example="` + html.EscapeString(debugExampleBody) + `">`
-	playground := getPage(t, server, "/debug")
+	playground := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, playground, attributes)
 	if got := body.FindStringSubmatch(playground); got == nil || html.UnescapeString(got[1]) != debugExampleBody {
 		t.Errorf("the playground's body is %q, want the example", got)
 	}
-	chosen := getPage(t, server, "/debug?collector=rooms")
+	chosen := getPage(t, server, "/collectors?collector=rooms")
 	requireContains(t, chosen, attributes)
 	if got := body.FindStringSubmatch(chosen); got == nil || got[1] != "" {
 		t.Errorf("a configured collector's body is %q, want it empty", got)
@@ -121,7 +121,7 @@ func TestTheDebugPagesBodyFitsTheCollectorChosen(t *testing.T) {
 func TestTheDebugPageOpensWithTheExamplePlayground(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	server.SetDebug(DebugFull)
-	page := getPage(t, server, "/debug")
+	page := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, page, `<textarea id="collector" spellcheck="false" autocomplete="off" wrap="off" data-example="`+html.EscapeString(debugExample)+`">`+html.EscapeString(debugExample)+`</textarea>`,
 		`<button type="button" class="secondary" id="back-to-example" hidden>Back to the example</button>`)
 	script := debugPageScript(page)
@@ -131,7 +131,7 @@ func TestTheDebugPageOpensWithTheExamplePlayground(t *testing.T) {
 		}
 	}
 	requireContains(t, script,
-		`let written = $("collector").dataset.example, copiedFrom = "";`,
+		`let written = $("collector").dataset.example;`, `let copiedFrom = "";`,
 		`$("back-to-example").hidden = name !== "" || copiedFrom === "";`,
 		`$("back-to-example").addEventListener("click", () => {
   written = $("collector").dataset.example;

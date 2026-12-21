@@ -286,12 +286,12 @@ such as the graphite decoder or `tcp` as a network.
     not declare, which could not be published, fails the tests of
     `internal/exporter`;
   - whether its cached responses are revalidated (`Revalidates`);
-  - what the collectors page and the debug page ask for as its target
+  - what the Collectors page asks for as its target
     (`TargetHint`, a label and an example of its forms, or `NoTarget`), and
-    what a response of it pasted on the debug page is (`AnswerHint`). Both
+    what a response of it pasted there is (`AnswerHint`). Both
     are required: a type registered without them fails at its start, and
     `TestTheCollectorsPageAsksForTheTargetOfEveryType` renders every type's;
-  - whether the debug page writes it (`DebugPage`);
+  - whether the Collectors page's playground may be of it (`DebugPage`);
   - its decoder (`JSONAnswer`, `Decoder`, `Rows`, `FileExtensions`); a type
     with `JSONAnswer` is listed in `jsonAnswerTypes`
     (`internal/config/jsonanswer_test.go`), whose test checks every such

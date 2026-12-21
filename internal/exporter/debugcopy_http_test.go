@@ -80,7 +80,7 @@ transform: {type: jq}
 	}
 	// The page opened on it holds the copy and its note for Edit a copy,
 	// which puts them in place of what it shows.
-	page := getPage(t, server, "/debug?collector=files")
+	page := getPage(t, server, "/collectors?collector=files")
 	attributes, _ := textareaOf(t, page)
 	if !strings.Contains(attributes, ` data-copy="`+html.EscapeString(answer.Copy)+`"`) || !strings.Contains(attributes, ` data-copy-note="`+html.EscapeString(answer.CopyNote)+`"`) {
 		t.Errorf("the editor's attributes hold no copy: %s", attributes)

@@ -463,7 +463,7 @@ A phase that the request did not have is `null`, not `0`:
 A request is timed only when something can read its timings: when a jq or yq
 text of the collector names `$timings` or `$remote_ip` (which the same trace
 provides), when the collector runs a Python script, and in a
-[debug probe](DEBUGGING.md#debug-probes) or on the debug page, whose
+[debug probe](DEBUGGING.md#debug-probes) or on the Collectors page, whose
 report shows them. The trace costs every request a few allocations, which a
 collector that reads none of it does not pay.
 
@@ -562,11 +562,11 @@ resolved to, in the family that the connection used
 
 `$timings`, `$tls`, `$url`, `$redirects`, `$http_version` and `$remote_ip`
 are `null` for every other request type, and on a response pasted on the
-[debug page](DEBUGGING.md#the-debug-page). Every jq and yq program has
+[Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). Every jq and yq program has
 the variables, so a rule that reads them loads whatever the collector's
 type. A pagination's `next` and a login's `token` expression read them as
 `null` too. The report of a
-[debug probe](DEBUGGING.md#debug-probes) and the debug page show their
+[debug probe](DEBUGGING.md#debug-probes) and the Collectors page show their
 values under the response's status, in that order, with the query values of
 `$url` masked as the report's request lines mask them.
 

@@ -58,7 +58,7 @@ are:
   probes reported as series, and backing off from failing targets.
 - [Running the exporter](RUNNING.md): the OpenMetrics answer, caching,
   concurrency, memory, deadlines, reloads, readiness and shutting down.
-- [Debugging collectors](DEBUGGING.md): the metric lint, the debug page and
+- [Debugging collectors](DEBUGGING.md): the metric lint, the Collectors page and
   `--dry-run`.
 
 This page is in parts, a file each; the list below holds the sections of all

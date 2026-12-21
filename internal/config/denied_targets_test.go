@@ -34,7 +34,7 @@ func TestTheConfigurationsDeniedTargetsHoldEveryCollector(t *testing.T) {
 	}
 	parsed, err := ParseCollector([]byte("name: pasted\nrequest: {type: http}\ntransform: {type: jq}\nmetrics: [{name: v, expression: .v}]\n"), nil, WithDeniedTargets(cfg.DeniedTargets))
 	if err != nil || !slices.Equal(parsed.Collectors[0].Request.DeniedTargets, cfg.DeniedTargets) {
-		t.Errorf("a collector of the debug page: %v, %q", err, parsed.Collectors[0].Request.DeniedTargets)
+		t.Errorf("a collector of the Collectors page: %v, %q", err, parsed.Collectors[0].Request.DeniedTargets)
 	}
 	_, err = Load(testutil.WriteFile(t, "config.yaml", "denied_targets: [\"http://10.0.0.1/\"]\ncollectors:\n  - name: api\n    request: {type: http}\n"+rule))
 	if err == nil || !strings.Contains(err.Error(), `denied_targets entry "http://10.0.0.1/" is not a CIDR network`) || strings.Contains(err.Error(), "request.denied_targets") {

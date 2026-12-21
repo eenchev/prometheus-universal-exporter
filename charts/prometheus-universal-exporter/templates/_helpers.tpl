@@ -537,7 +537,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
        the values are. */ -}}
 {{- if .Values.server.debugDangerous -}}
 {{- if ne (include "prometheus-universal-exporter.debug" .) "full" -}}
-{{- fail (printf "server.debugDangerous needs server.debug: full, not %q: it lets the debug page's playground run Python, read the pod's files and make its own requests" (.Values.server.debug | default "" | toString)) -}}
+{{- fail (printf "server.debugDangerous needs server.debug: full, not %q: it lets the Collectors page's playground run Python, read the pod's files and make its own requests" (.Values.server.debug | default "" | toString)) -}}
 {{- end -}}
 true
 {{- end -}}

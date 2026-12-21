@@ -27,9 +27,9 @@ func TestTheDebugPageAsksADNSCollectorForTheNameToResolve(t *testing.T) {
     metrics: [{name: dns_records, expression: .count}]
 `)
 	answer := "Paste the lookup's answer as the JSON document the exporter makes of it, as the Response of a run shows it"
-	for name, want := range map[string]debugForm{
-		"names":     {RequestType: "dns", Answer: answer, TargetLabel: "Name to resolve", TargetHint: "example.com"},
-		"addresses": {RequestType: "dns", Answer: answer, TargetLabel: "Address to resolve", TargetHint: "192.0.2.1 or 2001:db8::1"},
+	for name, want := range map[string]collectorForm{
+		"names":     {RequestType: "dns", Kind: "dns · jq", TargetRequired: true, Answer: answer, TargetLabel: "Name to resolve", TargetHint: "example.com"},
+		"addresses": {RequestType: "dns", Kind: "dns · jq", TargetRequired: true, Answer: answer, TargetLabel: "Address to resolve", TargetHint: "192.0.2.1 or 2001:db8::1"},
 	} {
 		page, form := debugFormPage(t, server, name)
 		if !reflect.DeepEqual(form, want) {

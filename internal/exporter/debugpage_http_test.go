@@ -259,8 +259,8 @@ func TestTheDebugPageBoundsWhatARunSends(t *testing.T) {
 		"no collector":      {map[string]any{"body": ""}, "a run needs a collector"},
 		"status":            {map[string]any{"collector": "name: x", "body": "", "status": 42}, "no HTTP status"},
 		"header":            {map[string]any{"collector": "name: x", "body": "", "headers": map[string]string{"Bad Name": "v"}}, "is not one HTTP allows"},
-		"unknown key":       {map[string]any{"collector": "name: x", "body": "", "bodyy": ""}, "not the JSON the debug page takes"},
-		"target param":      {map[string]any{"collector": "name: x", "body": "", "params": map[string]string{"target": "x"}}, "the debug page sets itself"},
+		"unknown key":       {map[string]any{"collector": "name: x", "body": "", "bodyy": ""}, "not the JSON the Collectors page takes"},
+		"target param":      {map[string]any{"collector": "name: x", "body": "", "params": map[string]string{"target": "x"}}, "the Collectors page sets itself"},
 		"static params":     {map[string]any{"configured": "rooms", "static_target": "eu", "params": map[string]string{"param_x": "1"}}, "not taken with static_target"},
 		"unknown collector": {map[string]any{"configured": "nobody", "body": ""}, `unknown collector "nobody" in configured`},
 	} {
@@ -271,8 +271,8 @@ func TestTheDebugPageBoundsWhatARunSends(t *testing.T) {
 	}
 }
 
-// With --web.debug off neither path is served, and no page links them; at
-// edit and at full both are, and both pages link the debug page.
+// With --web.debug off a run is not served, and the collectors page has none
+// of the debug tools, nor their script; at edit and at full it has them.
 func TestTheDebugPageIsOffUnlessEnabled(t *testing.T) {
 	server := landingServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	for _, path := range []string{"/debug", "/debug/run"} {
@@ -284,14 +284,19 @@ func TestTheDebugPageIsOffUnlessEnabled(t *testing.T) {
 		t.Errorf("a run answered %d with debugging off, want 404", code)
 	}
 	for _, path := range []string{"/", "/collectors"} {
-		if page := getPage(t, server, path); strings.Contains(page, `href="debug`) {
-			t.Errorf("%s links the debug page with debugging off", path)
+		page := getPage(t, server, path)
+		for _, tool := range []string{`href="collectors?playground=1"`, `id="run"`, `id="collector-panel"`, `value="paste"`, "debug/run", "requestTypeOf"} {
+			if strings.Contains(page, tool) {
+				t.Errorf("%s has %q with debugging off", path, tool)
+			}
 		}
 	}
 	for _, level := range []DebugLevel{DebugEdit, DebugFull} {
 		server.SetDebug(level)
-		for _, path := range []string{"/", "/collectors"} {
-			requireContains(t, getPage(t, server, path), `href="debug"`)
+		page := getPage(t, server, "/collectors")
+		requireContains(t, page, `href="collectors?playground=1"`, `id="run"`, `id="collector-panel"`)
+		if code := getPath(server, http.MethodGet, "/debug").Code; code != http.StatusNotFound {
+			t.Errorf("at %s /debug, whose page the collectors page took in, answered %d, want 404", level, code)
 		}
 		if answer := postRun(t, server, pasted(roomsYAML("rooms"), debugExampleBody), http.StatusOK); !answer.OK {
 			t.Errorf("at %s, a run: %+v", level, answer)
@@ -303,7 +308,7 @@ func TestTheDebugPageIsOffUnlessEnabled(t *testing.T) {
 func TestTheDebugPageIsProtectedByBasicAuth(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}, Web: model.WebConfig{BasicAuth: &model.ExporterBasicAuth{Enabled: true, Username: "u", Password: "p"}}}
 	server := debugPageServer(t, cfg)
-	if code := getPath(server, http.MethodGet, "/debug").Code; code != http.StatusUnauthorized {
+	if code := getPath(server, http.MethodGet, "/collectors?playground=1").Code; code != http.StatusUnauthorized {
 		t.Errorf("the page answered %d without credentials, want 401", code)
 	}
 	if code := serve(server, runRequest(t, pasted(roomsYAML("rooms"), debugExampleBody))).Code; code != http.StatusUnauthorized {
@@ -607,10 +612,10 @@ func TestTheDebugPageBoundsTheRunsInProgress(t *testing.T) {
 func TestTheDebugPageIsSelfContained(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	// The icon is the logo, as a data: URL (TestEveryPageHasTheLogoAsItsIcon).
-	page := strings.Replace(getPage(t, server, "/debug"), pageIcon, "", 1)
+	page := strings.Replace(getPage(t, server, "/collectors?playground=1"), pageIcon, "", 1)
 	// So are the logo in the bar and the dropdowns' chevron, drawn inline.
 	page = regexp.MustCompile(`(?:src=|url\()"data:image/svg\+xml[^"]*"`).ReplaceAllString(page, "")
-	requireContains(t, page, "<title>Debug · Prometheus Universal Exporter</title>", `new URL("debug/run", document.baseURI)`, `"X-Debug-Run": "run"`, "room_temperature_celsius", "never runs Python", `<option value="rooms">rooms (http)</option>`, `pick($("configured"), $("configured").dataset.chosen);`)
+	requireContains(t, page, "<title>Collectors · Prometheus Universal Exporter</title>", `new URL("debug/run", document.baseURI)`, `"X-Debug-Run": "run"`, "room_temperature_celsius", "never runs Python", `<code>rooms</code><span class="kind">http · jq</span>`, `$("configured").value = $("configured").dataset.chosen;`)
 	for _, pattern := range []string{`<link`, `src=`, `@import`, `url\(`, `(?:href|action)="/`, `fetch\("/`} {
 		if found := regexp.MustCompile(pattern).FindString(page); found != "" {
 			t.Errorf("the page has %q", found)
@@ -624,11 +629,11 @@ func TestTheDebugPageIsSelfContained(t *testing.T) {
 			t.Errorf("the page names %s", found)
 		}
 	}
-	if strings.Contains(page, `value="fetch"`) || strings.Contains(page, `value="static"`) {
-		t.Error("the page offers fetching at edit")
+	if strings.Contains(page, `id="fetched-through"`) || strings.Contains(page, `value="static"`) {
+		t.Error("the page offers debugging a target at edit")
 	}
 	server.SetDebug(DebugFull)
-	requireContains(t, getPage(t, server, "/debug"), `value="fetch"`, `value="static"`, `id="fetched-through"`)
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), `value="fetch"`, `value="static"`, `id="fetched-through"`)
 }
 
 // The debug page's paths are the exporter's own, which the self-metrics and
@@ -664,7 +669,7 @@ func TestTheDebugPageNotesTheLoadsWarningsAndTheRunsLogs(t *testing.T) {
 func TestTheDebugPageNeverRunsOnOpening(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	server.SetDebug(DebugFull)
-	page := getPage(t, server, "/debug?collector=rooms&target=https://attacker.example/")
+	page := getPage(t, server, "/collectors?collector=rooms&target=https://attacker.example/")
 	script := page[strings.Index(page, "<script>"):strings.LastIndex(page, "</script>")]
 	requireContains(t, script, `asked.get("target")`, `$("target").value = asked.get("target")`)
 	// The script's code alone: its strings and comments taken out.
@@ -673,11 +678,11 @@ func TestTheDebugPageNeverRunsOnOpening(t *testing.T) {
 	for _, use := range regexp.MustCompile(`(?:^|[^\w.$])run\b.{0,6}`).FindAllString(code, -1) {
 		uses = append(uses, strings.TrimSpace(use))
 	}
-	want := []string{"run() {", "run);", "run();"}
+	want := []string{"run() {", "run);", "run(); re"}
 	if !slices.Equal(uses, want) {
 		t.Errorf("the page's script uses run at %q, want only its definition, the click handler and the Ctrl+Enter one: %q", uses, want)
 	}
-	requireContains(t, script, "event.preventDefault();\n  run();\n});")
+	requireContains(t, script, "  event.preventDefault();\n  if ($(\"probe\").hidden) { run(); return; }\n  if (!$(\"probe\").disabled) probe();\n});")
 }
 
 // The page takes no timeout longer than --probe.max-timeout, which would cut
@@ -695,7 +700,7 @@ func TestTheDebugPageTimeoutIsHeldToTheProbeMaximum(t *testing.T) {
 	} {
 		server := debugPageServer(t, weatherConfig())
 		server.SetMaxProbeTimeout(tc.most)
-		requireContains(t, getPage(t, server, "/debug"), tc.field, tc.sent)
+		requireContains(t, getPage(t, server, "/collectors?playground=1"), tc.field, tc.sent)
 		collectors := landingServer(t, weatherConfig())
 		collectors.SetMaxProbeTimeout(tc.most)
 		requireContains(t, getPage(t, collectors, "/collectors"), `data-timeout `+tc.field)

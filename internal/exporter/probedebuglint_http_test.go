@@ -98,7 +98,7 @@ func TestTheDebugPageShowsTheMetricLint(t *testing.T) {
 	if !strings.Contains(answer.Report, "\nLint\n  [counter-total] metric \"jobs\"") {
 		t.Errorf("report:\n%s", answer.Report)
 	}
-	page := getPath(server, http.MethodGet, "/debug").Body.String()
+	page := getPath(server, http.MethodGet, "/collectors?playground=1").Body.String()
 	if !strings.Contains(page, `<pre id="lint"></pre>`) || !strings.Contains(page, `answer.lint`) {
 		t.Errorf("the page does not show the advice")
 	}

@@ -78,7 +78,7 @@ func TestTheDebugRunTakesRepeatedHeadersAndParameters(t *testing.T) {
 func TestTheDebugPageEditsHeadersAndParametersAsRows(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	server.SetDebug(DebugFull)
-	page := getPage(t, server, "/debug?collector=rooms")
+	page := getPage(t, server, "/collectors?collector=rooms")
 	for _, gone := range []string{`<textarea id="headers"`, `<textarea id="params"`, "one <code>Name: value</code> a line", "one <code>name=value</code> a line", `"also: "`, "lines($("} {
 		if strings.Contains(page, gone) {
 			t.Errorf("the page still has %q", gone)
@@ -91,7 +91,7 @@ func TestTheDebugPageEditsHeadersAndParametersAsRows(t *testing.T) {
 		`<div id="params-part" role="group" aria-labelledby="params-title">`, `<div class="kv-title" id="params-title">Probe parameters</div>`,
 		`<datalist id="params-names"></datalist>`, `<div class="kv" id="params-rows"></div>`,
 		`<button type="button" class="secondary" id="params-add">+ Add parameter</button>`,
-		`<p class="note">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes.</p>`,
+		`<p class="note" id="params-note">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes. They appear in the URL: not for secrets.</p>`,
 		`<p class="note" id="no-params" hidden>This collector takes no probe parameters.</p>`,
 		// A row, labelled by its number, made with value and textContent.
 		`row.name.setAttribute("aria-label", title + " name " + (i + 1));`, `row.value.setAttribute("aria-label", title + " value " + (i + 1));`,
@@ -103,7 +103,7 @@ func TestTheDebugPageEditsHeadersAndParametersAsRows(t *testing.T) {
 		`return "A " + noun + " needs a name: give one, or clear the value.";`,
 		`"Header name " + JSON.stringify(name) + " is not one HTTP allows."`,
 		`"Probe parameter " + name + " is given " + all.filter((other) => other === name).length + " times; give it once."`,
-		`if (name === "target" || name === "collector" || name === "debug") return name + " is one the " + page + " sets itself.";`, `paramCheck("debug page"),`,
+		`if (name === "target" || name === "collector" || name === "debug") return name + " is one the page sets itself.";`,
 		`if (headerParam(name) || !before.includes(name)) return "";`,
 		`row.name.setAttribute("aria-invalid", "true");`, `row.name.setAttribute("aria-describedby", row.error.id);`,
 		`throw new Error("A " + what + " row is wrong; it says why below it.");`,

@@ -27,7 +27,7 @@ func crossSiteRequests(server *Server, target string) map[string]func() *http.Re
 		"probe":         get("/probe?collector=first&target=" + target),
 		"self-metrics":  get(server.selfMetricsEndpoint()),
 		"static target": get(server.staticTargetsEndpoint()),
-		"debug page":    get("/debug?collector=first&target=" + target),
+		"filled probe":  get("/collectors?collector=first&target=" + target),
 		"reload": func() *http.Request {
 			return httptest.NewRequest(http.MethodPost, "/-/reload", strings.NewReader("a=b"))
 		},
@@ -114,9 +114,9 @@ func TestEveryEndpointRefusesRequestsAnotherSiteMakes(t *testing.T) {
 // that only show what the exporter has: the landing page, the collectors,
 // the self-metrics, the static targets and their status page, as the
 // Target Allocator's links to its replicas' static targets ask. It opens
-// nothing that acts: a probe, the debug page, a static target's debug
-// scrape, a reload or a debug run are refused as any other request from
-// another page, and the target is never contacted. A navigation into an
+// nothing that acts: a probe, the collectors page with a target filled in,
+// a static target's debug scrape, a reload or a debug run are refused as any
+// other request from another page, and the target is never contacted. A navigation into an
 // iframe, or a request that is no navigation, is refused for every page.
 func TestALinkFromAnotherPageOpensOnlyThePagesThatShow(t *testing.T) {
 	target, contacted := testutil.CountedTarget(t, http.StatusOK, "", "up 1\n")

@@ -693,10 +693,10 @@ func TestADebugProbeAndTheCollectorsPageKnowALabelParameter(t *testing.T) {
 	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `status_up{region="eu",source="api-acme",tenant="acme"} 1`) || strings.Contains(got.Body.String(), `"{{param_tenant}}"`) {
 		t.Fatalf("the debug report: %d\n%s", got.Code, got.Body.String())
 	}
-	page := getPage(t, server, "/collectors")
+	page := getPage(t, server, "/collectors?collector=tenant_status")
 	requireContains(t, page,
-		`name="param_tenant" placeholder="Value (required)" aria-label="param_tenant" required>`,
-		`name="param_region" placeholder="eu" aria-label="param_region">`,
-		`name="param_source" placeholder="Value (required)" aria-label="param_source" required>`,
+		`name="param_tenant" required>`,
+		`name="param_region" placeholder="default: eu">`,
 	)
+	requireContains(t, getPage(t, server, "/collectors?collector=rule_only"), `name="param_source" required>`)
 }

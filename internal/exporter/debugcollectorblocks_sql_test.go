@@ -66,7 +66,7 @@ func TestTheDebugPageShowsFoldedBlocksAsWritten(t *testing.T) {
 		t.Errorf("the YAML shown has a stand-in left in it:\n%s", answer.YAML)
 	}
 	page := httptest.NewRecorder()
-	server.Handler().ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/debug?collector=pg_databases", nil))
+	server.Handler().ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/collectors?collector=pg_databases", nil))
 	if !strings.Contains(page.Body.String(), "  statement: &gt;-\n    SELECT datname, numbackends, xact_commit, blks_hit\n    FROM pg_stat_database") {
 		t.Errorf("the page does not open with the statement over its lines")
 	}

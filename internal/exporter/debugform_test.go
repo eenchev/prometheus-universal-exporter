@@ -20,7 +20,7 @@ import (
 )
 
 // The debug page asks a run of a collector for what its request type takes
-// (debugForm): these are the helpers of the tests of each type's form,
+// (collectorForm): these are the helpers of the tests of each type's form,
 // debugform_<type>_test.go.
 
 // debugFormServer serves the collectors YAML lists, as a file writes them
@@ -40,17 +40,17 @@ func debugFormServer(t *testing.T, collectors string) *Server {
 // debugFormPage is the debug page opened on the collector named name, and
 // the form /debug/collector answers with it, which must be the one the
 // page holds for it; for no name, the page opened on the playground.
-func debugFormPage(t *testing.T, server *Server, name string) (string, debugForm) {
+func debugFormPage(t *testing.T, server *Server, name string) (string, collectorForm) {
 	t.Helper()
 	recorder := httptest.NewRecorder()
-	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/debug?collector="+name, nil))
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/collectors?collector="+name, nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("/debug answered %d: %s", recorder.Code, recorder.Body)
 	}
 	page := recorder.Body.String()
 	if name == "" {
 		// The playground, which /debug/collector does not answer.
-		return page, debugForm{}
+		return page, collectorForm{}
 	}
 	recorder = httptest.NewRecorder()
 	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/debug/collector?name="+name, nil))
@@ -63,7 +63,7 @@ func debugFormPage(t *testing.T, server *Server, name string) (string, debugForm
 	if start < 0 || end < 0 {
 		t.Fatalf("the page holds no forms:\n%s", page)
 	}
-	var held debugForms
+	var held collectorForms
 	if err := json.Unmarshal([]byte(page[start+len(`<script type="application/json" id="forms">`):start+end]), &held); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func debugFormPage(t *testing.T, server *Server, name string) (string, debugForm
 // placeholder, or the note that the collector names its own; the probe
 // parameters' rows, or the note that it takes none; the body's
 // placeholder; and the Content-Type, status and headers shown or hidden.
-func requireDebugForm(t *testing.T, page string, form debugForm) {
+func requireDebugForm(t *testing.T, page string, form collectorForm) {
 	t.Helper()
 	hidden := func(on bool) string {
 		if on {
@@ -90,7 +90,7 @@ func requireDebugForm(t *testing.T, page string, form debugForm) {
 		requireInPage(t, page, `<div id="target-part" hidden>`, `<p class="note" id="no-target">This collector names its own target.</p>`)
 	} else {
 		requireInPage(t, page, `<div id="target-part">`, `<label for="target" id="target-label">`+html.EscapeString(form.TargetLabel)+`</label>`,
-			`<input id="target" type="text" placeholder="`+html.EscapeString(form.TargetHint)+`" autocomplete="off">`, `<p class="note" id="no-target" hidden>`)
+			`<input id="target" type="text" spellcheck="false" placeholder="`+html.EscapeString(form.TargetHint)+`" autocomplete="off">`, `<p class="note" id="no-target" hidden>`)
 	}
 	// The rows of the parameters are the script's to make, from the form.
 	takes := len(form.Params)+len(form.OtherParams) > 0

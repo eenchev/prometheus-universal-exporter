@@ -87,9 +87,9 @@ type debugCollectorAnswer struct {
 	// scrape, in allocator mode (debugelsewhere.go).
 	Elsewhere *debugElsewhere `json:"elsewhere,omitempty"`
 	// Form is what the page asks a run of the collector to fill
-	// (debugForm), read again with the collector so it follows a reload.
-	Form  *debugForm `json:"form,omitempty"`
-	Error string     `json:"error,omitempty"`
+	// (collectorForm), read again with the collector so it follows a reload.
+	Form  *collectorForm `json:"form,omitempty"`
+	Error string         `json:"error,omitempty"`
 }
 
 // debugStaticTarget is a static target as the debug page offers it: its
@@ -441,17 +441,17 @@ func (s *Server) debugCollectorHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	shown, err := shownCollectorYAML(x)
 	if err != nil {
-		s.logger.Error("showing a collector on the debug page failed", "collector", name, "error", err)
+		s.logger.Error("showing a collector on the Collectors page failed", "collector", name, "error", err)
 		answer(http.StatusInternalServerError, debugCollectorAnswer{Error: "the collector could not be shown"})
 		return
 	}
 	copied, note, err := copiedCollectorYAML(x, s.playgroundUnbound())
 	if err != nil {
-		s.logger.Error("copying a collector on the debug page failed", "collector", name, "error", err)
+		s.logger.Error("copying a collector on the Collectors page failed", "collector", name, "error", err)
 		answer(http.StatusInternalServerError, debugCollectorAnswer{Error: "the collector could not be shown"})
 		return
 	}
-	form := debugFormOf(x)
+	form := s.configuredForm(x)
 	a := debugCollectorAnswer{Name: x.Name, YAML: shown, Copy: copied, CopyNote: note, FromDefaults: x.FromDefaults, Form: &form}
 	if s.debug == DebugFull {
 		// The page offers them when this collector is chosen or the

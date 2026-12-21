@@ -410,7 +410,7 @@ it a few dead endpoints can keep the slots full.
   reload that removes or changes the collector MUST forget all of its
   targets (§ 24.1a); a trip of the collector as it was before such a reload
   MUST NOT record its outcome afterwards.
-- A debug probe, debug scrape or run of the debug page MUST NOT ask or
+- A debug probe, debug scrape or run of the Collectors page MUST NOT ask or
   change the state, and MUST say in its report when the target is backing
   off (§ 42.17).
 - `http_exporter_backoff_skipped_total` MUST count the trips that failed

@@ -496,7 +496,7 @@ type allows always keeps the type.
 
 ## Seeing what is exported
 
-With `--web.debug`, the debug page's *OTLP* tab shows what the next export
+With `--web.debug`, the Collectors page's *OTLP* tab shows what the next export
 would send of a run's series:
 
 - the resource, the scope, and each data point with what was made of it;
@@ -506,7 +506,7 @@ would send of a run's series:
   `otlp.traces`, the run's spans ([below](#traces-of-slow-requests)).
 
 At `full`, it tests each endpoint with one empty export. Nothing of a run is
-exported. See [The debug page](DEBUGGING.md#the-debug-page).
+exported. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page).
 
 ## Metric names
 
@@ -910,7 +910,7 @@ exported: a warning that a metrics export failed reaches the backend with the
 next log export that gets through.
 
 Nothing of debugging is exported either. A debug probe, a debug scrape, a
-run of the debug page and its endpoint test each log one line saying that
+run of the Collectors page and its endpoint test each log one line saying that
 it was served: `probe debug report served`, `static target debug report
 served`, `debug run served` and `debug OTLP endpoint test served`. That line
 is written to stderr only, as a debug run is not exported.
@@ -1033,8 +1033,8 @@ What counts as a trace: each `/probe` request, with or without its caller's
   `ERROR`, with `request.unfinished` `true`, and ending when the probe did.
   The stage that it was in, not ended, has no span. The trip goes on for the
   probes still waiting, whose traces have it whole.
-- A debug run, of the debug page, a debug probe or a debug scrape, is never
-  exported, as nothing of a run is. The debug page shows the spans that the
+- A debug run, of the Collectors page, a debug probe or a debug scrape, is never
+  exported, as nothing of a run is. The Collectors page shows the spans that the
   export would make of it ([below](#seeing-a-runs-spans)).
 
 How they nest, for an `http` probe on a new HTTPS connection and a `redis`
@@ -1286,7 +1286,7 @@ the log records.
 
 ### Seeing a run's spans
 
-The debug page's *OTLP* tab shows, with `otlp.traces` on, the spans that the
+The Collectors page's *OTLP* tab shows, with `otlp.traces` on, the spans that the
 export would make of a run. They are shown as a tree, each with its start,
 its duration, a bar of its time within the run's, its status and its
 attributes, with the ExportTraceServiceRequest that they would be sent in
@@ -1416,8 +1416,8 @@ known from the start. Either keeps the trace whatever else becomes of it.
   otherwise the caller's without a `th`.
 - `max_per_second` may still drop a trace sent with `01`, as it may drop
   one that its caller sampled.
-- A debug page's run is always sent with `00`
-  ([On the debug page](#on-the-debug-page)).
+- A Collectors page's run is always sent with `00`
+  ([On the Collectors page](#on-the-collectors-page)).
 
 With the trace export off, `propagate: true` passes a probe's caller's
 `traceparent` and `tracestate` on as they came, and makes no ids: the
@@ -1441,9 +1441,9 @@ operator and is sent as it is, with no `tracestate` from the exporter.
   ([shared](RUNNING.md#identical-probes-share-one-request)) send the
   trace context of the probe that started it.
 
-### On the debug page
+### On the Collectors page
 
-A run of the debug page with `otlp.traces` on has trace ids too. With
+A run of the Collectors page with `otlp.traces` on has trace ids too. With
 `propagate: true`, its requests carry the run's `traceparent`, and the
 request lines show it.
 

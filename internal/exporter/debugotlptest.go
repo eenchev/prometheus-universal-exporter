@@ -128,11 +128,11 @@ func (s *Server) debugOTLPTestHandler(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		refuse(http.StatusBadRequest, "the test is not the JSON the debug page sends: %v", err)
+		refuse(http.StatusBadRequest, "the test is not the JSON the test page sends: %v", err)
 		return
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		refuse(http.StatusBadRequest, "the test is not the JSON the debug page sends: more follows the object")
+		refuse(http.StatusBadRequest, "the test is not the JSON the test page sends: more follows the object")
 		return
 	}
 	cfg := s.manager.Get().OTLP

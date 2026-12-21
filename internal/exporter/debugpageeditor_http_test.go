@@ -22,7 +22,7 @@ import (
 // make the editor taller than its textarea.
 func TestTheDebugPageEditorNumbersItsLines(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	for _, path := range []string{"/debug", "/debug?collector=rooms"} {
+	for _, path := range []string{"/collectors?playground=1", "/collectors?collector=rooms"} {
 		page := getPage(t, server, path)
 		requireContains(t, page,
 			`<div class="gutter"><div class="gutter-lines" id="collector-gutter"></div></div>`,
@@ -41,11 +41,11 @@ func TestTheDebugPageEditorNumbersItsLines(t *testing.T) {
 			"gutterLines.style.transform = shift;",
 			"bandLayer.style.transform = shift;",
 			`const count = editorArea.value.split("\n").length;`,
-			"drawEditor();\nshowCollector();",
+			"drawEditor();\nshowMode();\nshowScheme();\nshowDetail();",
 		)
 	}
-	requireContains(t, getPage(t, server, "/debug?collector=rooms"), `<div class="editor readonly" id="collector-editor">`)
-	requireContains(t, getPage(t, server, "/debug"), `<div class="editor" id="collector-editor">`)
+	requireContains(t, getPage(t, server, "/collectors?collector=rooms"), `<div class="editor readonly" id="collector-editor">`)
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), `<div class="editor" id="collector-editor">`)
 }
 
 // The lines a refusal of the playground names, as the loader names them,
@@ -68,7 +68,7 @@ func TestTheDebugPageMarksTheLinesAnErrorNames(t *testing.T) {
 		t.Fatalf("the loader's error %q names lines %v, want 7 and 9", err, lines)
 	}
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	script := debugPageScript(getPage(t, server, "/debug"))
+	script := debugPageScript(getPage(t, server, "/collectors?playground=1"))
 	requireContains(t, script,
 		`const lineNamed = /\bline (\d+)\b/g;`,
 		`const ours = sent !== undefined && sent === editorArea.value && $("configured").value === "";`,
@@ -86,17 +86,17 @@ func TestTheDebugPageMarksTheLinesAnErrorNames(t *testing.T) {
 	}
 }
 
-// Ctrl+Enter, or Cmd+Enter, runs from anywhere on the page, as Run does,
-// which says so in its title, its aria-keyshortcuts and a hint beside it;
+// Ctrl+Enter, or Cmd+Enter, from anywhere on the page presses Probe, or Run
+// where there is no Probe, which a hint beside them says;
 // Enter with either in a parameter's value adds no row.
 func TestTheDebugPageRunsOnCtrlEnter(t *testing.T) {
-	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/debug")
+	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/collectors?playground=1")
 	requireContains(t, page,
-		`<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, from anywhere on the page)" data-title-mac="Run (⌘+Enter, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`,
-		`<p class="note run-hint kbd-hint" id="run-hint"><span class="off-mac">Ctrl+Enter</span><span class="on-mac">⌘+Enter</span> runs</p>`,
+		`<button type="button" class="primary" id="run">Run</button>`, `id="probe" hidden title="Probe (Ctrl+Enter, from anywhere on the page)"`,
+		`<p class="note run-hint kbd-hint" id="run-hint"><span class="off-mac">Ctrl+Enter</span><span class="on-mac">⌘+Enter</span><span id="run-hint-what">runs</span></p>`,
 	)
 	requireContains(t, debugPageScript(page),
-		"document.addEventListener(\"keydown\", (event) => {\n  if (event.key !== \"Enter\" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;\n  event.preventDefault();\n  run();\n});",
+		"document.addEventListener(\"keydown\", (event) => {\n  if (event.key !== \"Enter\" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;\n  if (main.dataset.view !== \"detail\") return;\n  event.preventDefault();\n  if ($(\"probe\").hidden) { run(); return; }\n  if (!$(\"probe\").disabled) probe();\n});",
 		`if (event.key !== "Enter" || event.ctrlKey || event.metaKey || rows[rows.length - 1] !== row) return;`,
 	)
 }
@@ -106,7 +106,7 @@ func TestTheDebugPageRunsOnCtrlEnter(t *testing.T) {
 // field does, and Esc, then Tab, leaves the playground's, as the hint below
 // the editor says.
 func TestTheDebugPageEditorIndentsOnTab(t *testing.T) {
-	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/debug")
+	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/collectors?playground=1")
 	requireContains(t, page, `<p class="note editor-hint kbd-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</p>`)
 	requireContains(t, debugPageScript(page),
 		`editorArea.setAttribute("aria-describedby", "editor-hint");`,
@@ -128,7 +128,7 @@ func TestTheDebugPageEditorIndentsOnTab(t *testing.T) {
 // rules.
 func TestTheDebugPageEditorHighlightsTheYAML(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	for _, path := range []string{"/debug", "/debug?collector=rooms"} {
+	for _, path := range []string{"/collectors?playground=1", "/collectors?collector=rooms"} {
 		page := getPage(t, server, path)
 		requireContains(t, page,
 			`<div class="text"><div class="bands" id="collector-bands" aria-hidden="true"></div>
@@ -190,7 +190,7 @@ func TestTheDebugPageEditorHighlightsTheYAML(t *testing.T) {
 			}
 		}
 	}
-	page := getPage(t, server, "/debug")
+	page := getPage(t, server, "/collectors?playground=1")
 	themes := map[string]*regexp.Regexp{
 		"light":            regexp.MustCompile(`:root \{ color-scheme: light; ([^}]*)\}`),
 		"dark (preferred)": regexp.MustCompile(`:root:where\(:not\(\[data-theme="light"\]\)\) \{ color-scheme: dark; ([^}]*)\}`),
@@ -271,7 +271,7 @@ func contrastRatio(a, b string) float64 {
 // which Run sends, and a click, Enter or Expand all edits it again.
 func TestTheDebugPageEditorFoldsBlocks(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	for _, path := range []string{"/debug", "/debug?collector=rooms"} {
+	for _, path := range []string{"/collectors?playground=1", "/collectors?collector=rooms"} {
 		page := getPage(t, server, path)
 		requireContains(t, page,
 			`<div class="editor-tools">

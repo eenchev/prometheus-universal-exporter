@@ -99,20 +99,9 @@ export const FRAME_JS = `(() => {
     if (e.key === "Escape" && notice && !notice.hidden) hide();
   });
 
-  // A probe's result shows only once its answer is in: one the demo
-  // refuses keeps it hidden, so the card does not grow and shrink again.
+  // A probe's answer shows only once it is in: one the demo refuses keeps
+  // it hidden, so the page does not grow and shrink again.
   const pending = new Set();
-  document.addEventListener(
-    "submit",
-    (e) => {
-      const form = e.target;
-      if (form instanceof HTMLFormElement && form.matches("form.probe") && form.nextElementSibling) {
-        form.nextElementSibling.classList.add("pue-demo-pending");
-        pending.add(form.nextElementSibling);
-      }
-    },
-    true,
-  );
   function settle(refused) {
     for (const el of pending) {
       if (refused) el.hidden = true;
@@ -123,6 +112,11 @@ export const FRAME_JS = `(() => {
   const fetch0 = window.fetch;
   window.fetch = async (...args) => {
     let res;
+    const answer = document.getElementById("probe-answer");
+    if (answer && new URL(args[0] instanceof Request ? args[0].url : args[0], document.baseURI).pathname.endsWith("/probe")) {
+      answer.classList.add("pue-demo-pending");
+      pending.add(answer);
+    }
     try {
       res = await fetch0(...args);
     } catch (err) {
@@ -136,10 +130,11 @@ export const FRAME_JS = `(() => {
   };
 
   // The page writes a refused answer into its own result areas too: hide
-  // those, and keep the debug page's status line at its last real text.
+  // those, and keep the collectors page's status line at its last real text,
+  // not at the "Probing…" of the request refused.
   const last = new WeakMap();
   function tidy() {
-    for (const el of document.querySelectorAll(".result, #otlp-test-result")) {
+    for (const el of document.querySelectorAll("#probe-answer, #otlp-test-result")) {
       if ((el.textContent || "").includes(MARK)) el.hidden = true;
     }
     const line = document.getElementById("status-line");
@@ -150,7 +145,7 @@ export const FRAME_JS = `(() => {
           line.textContent = was[0];
           line.className = was[1];
         }
-      } else {
+      } else if (!(line.textContent || "").trimEnd().endsWith("…")) {
         last.set(line, [line.textContent, line.className]);
       }
     }
@@ -169,13 +164,15 @@ export const FRAME_JS = `(() => {
     true,
   );
 
+  // Each collector opened gets the target the recording probed it with.
+  let filled;
   function fill() {
-    for (const form of document.querySelectorAll("form.probe")) {
-      const c = form.querySelector("input[name=collector]");
-      const t = form.querySelector("input[name=target]");
-      const v = c && TARGETS[c.value];
-      if (v && t && !t.disabled && !t.value) t.value = v;
-    }
+    const c = document.getElementById("configured");
+    const t = document.getElementById("target");
+    if (!c || !t || c.value === filled) return;
+    filled = c.value;
+    const v = TARGETS[c.value];
+    if (v && !t.value) t.value = v;
   }
 
   function links() {
@@ -192,6 +189,7 @@ export const FRAME_JS = `(() => {
     links();
     tidy();
     new MutationObserver(() => {
+      fill();
       tidy();
       links();
     }).observe(document.body, { subtree: true, childList: true, characterData: true });

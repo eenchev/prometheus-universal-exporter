@@ -1165,7 +1165,7 @@ A map that is long, or shared by many rules, can go in a file.
   that names the rule and the file.
 - The [target allocator](ALLOCATOR.md) does not open the file. Mount it on
   every replica.
-- A collector written on the [debug page](DEBUGGING.md#debugging-collectors) cannot name
+- A collector written on the [Collectors page](DEBUGGING.md#debugging-collectors) cannot name
   one, outside [dangerous debug mode](DEBUGGING.md#dangerous-debug-mode).
 
 Rules with the same `name` make one metric, so a label they share must be
@@ -1565,7 +1565,7 @@ with `jq` loads unchanged:
 
 | Name | Here |
 | --- | --- |
-| `debug`, `debug(message)`, `stderr` | Hand their input on. A scrape writes nothing of it: the exporter has no terminal, and a target's answer is not for its log. A [debug probe](DEBUGGING.md#debug-probes) and a run of the debug page show each value, as below. |
+| `debug`, `debug(message)`, `stderr` | Hand their input on. A scrape writes nothing of it: the exporter has no terminal, and a target's answer is not for its log. A [debug probe](DEBUGGING.md#debug-probes) and a run of the Collectors page show each value, as below. |
 | `input_line_number`, `input_filename` | `0` and `null`: a program has one input, of no file. |
 | `have_literal_numbers`, `have_decnum` | `true` and `false`: a whole number keeps every digit, and there are no decimal numbers. |
 | `toarray` | Its input when that is an array, and otherwise an array of it. |
@@ -1576,7 +1576,7 @@ when the configuration loads, because a program has exactly one input and no
 files. `$ENV` and `env` are empty.
 
 To see an intermediate value of an expression, put `debug` where the value
-is and probe with `debug=true`, or run the collector on the debug page. Each
+is and probe with `debug=true`, or run the collector on the Collectors page. Each
 value is a line of the report's log, with its rule and its expression;
 `debug(message)` shows the message instead.
 

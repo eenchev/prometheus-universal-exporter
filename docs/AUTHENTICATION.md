@@ -162,8 +162,8 @@ Set one of `username` and `username_file`, and one of `password` and
   [chart README](../charts/prometheus-universal-exporter/README.md#exporter-authentication).
 
 When enabled, Basic Auth is required for `/probe`, the self-metrics path,
-the static targets path, the landing page at `/` and the collectors page at
-`/collectors` (which list the collectors), and
+the static targets path, the landing page at `/`, the Collectors page at
+`/collectors` (which list the collectors), its debug tools, and
 [`/-/reload`](RUNNING.md#reloading-on-demand). `/health` and `/ready`
 remain unauthenticated for Kubernetes probes.
 
@@ -973,7 +973,7 @@ and never shows a value that it read.
   withheld, and its body is never shown. No login is shown when the token
   was kept from an earlier one.
 - The token belongs to the collector. A debug probe, a debug scrape of a
-  static target and a fetch on the debug page use the kept token, and keep
+  static target and a fetch on the Collectors page use the kept token, and keep
   the one that their login gives for the following probes, but their logins
   are not counted in those self-metrics.
 - [`--dry-run`](DEBUGGING.md#dry-run) lists the login under
@@ -1018,16 +1018,22 @@ PersistentVolumeClaim to survive restarts of the pod.
 
 ## Probing from the browser
 
-`/collectors` lists every collector with a form that probes a target through
-it and shows the answer on the page. What the form asks for depends on the
-collector:
+`/collectors` lists every collector with its request type and transform; a
+filter box narrows the list by any of them. Choosing one opens its form,
+which probes a target through it and shows the answer on the page. On a wide
+screen the list stays beside the form; on a phone the form takes its place
+and *← All collectors* leads back. `/collectors?collector=<name>` is a
+collector's own address, to bookmark or share; `&target=<target>` fills the
+target in, and nothing runs until a button is pressed. What the form asks
+for depends on the collector:
 
 - **The target** is labelled and hinted as the collector's request type
   names it: *URL* and `https://host:port` for `http`, *SSH host* and
   `host or host:22` for `sshfile`, *Name to resolve* and `example.com` for
-  `dns`, as the [debug page](DEBUGGING.md#the-debug-page) lists them. It
-  is marked optional where the type may leave it out, and offered disabled,
-  `none: leave it out`, for a `kubernetes` collector, which takes no target.
+  `dns`, as [this table](DEBUGGING.md#debugging-on-the-collectors-page) lists them. It
+  is marked optional where the type may leave it out, and left out, the page
+  saying *This collector names its own target.*, for a `kubernetes`
+  collector.
 - **A credential in the collector's configuration** (`basic_auth`,
   `basic_auth_file`, `bearer_token`, `bearer_token_file`, a
   [`login`](#logging-in-to-a-target), a TLS client certificate) is sent by
@@ -1037,30 +1043,31 @@ collector:
   token or a username and password. The page sends it to `/probe` as the
   `Authorization` header, which the exporter forwards to the target exactly
   as it forwards a Prometheus monitor's, in place of any credential in the
-  configuration. It is never put in the URL: the fields have no name, so
-  with JavaScript off the form still probes, without the credential.
-- **`forward_headers`** adds a field per header, sent as a `header_<name>`
+  configuration. It is never put in the URL, and is forgotten when another
+  collector is chosen. With JavaScript off the form still probes, without
+  the credential.
+- **`forward_headers`** adds each header to the parameters the collector
+  takes, sent as a `header_<name>`
   probe parameter, as the chart sends a monitor's `headers`. These appear in
   the URL, so they are not for secrets.
 - **Request parameters**, the `{{param_<name>}}` placeholders of the path,
   body, headers and query and of the collector's label values, get a row
-  each, a name and a value, as on the
-  [debug page](DEBUGGING.md#the-debug-page). The name is filled in. A value
+  each, a name and a value. The name is filled in. A value
   is required unless the placeholder has a default, which is shown greyed
   and is what a value left empty takes. `×` removes a row, and
   *+ Add parameter* adds one, whose name box suggests the other parameters
   the collector takes. With JavaScript off the rows are fixed.
 
-Each form also has a timeout, 10 seconds initially, sent as the scrape
+The form also has a timeout, 10 seconds initially, sent as the scrape
 timeout that Prometheus would send. A target that never answers therefore
 ends in the exporter's own error after the timeout, instead of a page that
 waits forever. A credential left blank is not sent at all.
 
-When the exporter runs with `--web.debug` at `edit` or `full`, each
-collector also has a *Debug* link. It opens the
-[debug page](DEBUGGING.md#the-debug-page) with the collector chosen and,
-at `full`, the target entered in the form, to show the whole trip. Without
-the flag there is no link.
+The page probes whatever `--web.debug` says. With it at `edit` or `full` the
+same page also has the
+[debug tools](DEBUGGING.md#debugging-on-the-collectors-page): the
+collector's YAML, the playground and pasted responses, and at `full` a
+*Debug* button beside *Probe* that shows the whole trip of the same form.
 
 The page itself is behind the exporter's Basic Auth when that is on, and the
 browser sends the same credential with each probe. Because exporter Basic
@@ -1073,10 +1080,9 @@ header is never asked to carry both.
 one of two levels. The difference between them is what a visitor of the
 exporter's pages is shown of the targets:
 
-- **`edit`** serves `/debug`, where a collector is run on a response that
-  the visitor pastes. Nothing is fetched and no target is contacted, so the
-  page never shows what a target answers: a visitor learns only what the
-  collector makes of what they pasted. `/probe?debug=true` and
+- **`edit`** adds tools to `/collectors` that run a collector on a response
+  that the visitor pastes. Such a run fetches nothing and contacts no
+  target. *Probe* answers there what `/probe` answers, as without the flag. `/probe?debug=true` and
   `/static-targets?debug=<name>` stay refused (`403`).
 - **`full`** adds what shows a target's answer: the page fetching a target
   through a configured collector or scraping a static target, and the two
@@ -1127,15 +1133,17 @@ do is prevented from reaching further than that:
     every value whose key looks like a credential's, every path that a
     `*_file` key names and a URL's userinfo withheld, and with whatever looks
     like a credential in a Python script masked
-    ([The debug page](DEBUGGING.md#the-debug-page)). It shows how the
+    ([Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page)). It shows how the
     collector is configured, not what it is configured with.
 - **Requests to anywhere.** A target is fetched, at `full` only, through a
   collector of the configuration in force (the one chosen, or the one the
   playground was copied from), with its target policy and its credentials,
   as a debug probe of it would be. That reaches nothing that a probe could
   not already reach. Nothing of the browser's request, its `Authorization`
-  or cookies, is forwarded.
-- **The OTLP endpoint.** The debug page's endpoint test, at `full` only,
+  or cookies, is forwarded. A target credential typed into the form is, to
+  a collector with `forward_authorization` alone, as *Probe* sends it, and
+  the report shows it as `<redacted>`.
+- **The OTLP endpoint.** The endpoint test's page, `/debug/otlp`, at `full` only,
   sends one empty export to the endpoint that `otlp` configures, with its
   headers and TLS, and to no other. The visitor cannot name a destination,
   so the test reaches nothing that the export does not reach at every
@@ -1189,7 +1197,7 @@ logged-in browser:
   [target policy](REQUESTS-CONNECTIONS.md#restricting-targets) restricts it to its own
   targets;
 - post a form to `/-/reload`;
-- open the debug page on a target of its choice.
+- open the Collectors page with a target of its choice filled in.
 
 Without Basic Auth, the same page could still reach an exporter on the
 visitor's own network, at `localhost` or on an intranet, which the page's
@@ -1210,14 +1218,15 @@ shows is the one such request let through (below).
 - A click on a link on another page, such as the Target Allocator's status
   page, a dashboard or the Prometheus targets page on another port, opens
   the pages that only show what the exporter has: the landing page,
-  `/collectors`, the self-metrics, the static targets (but not
+  `/collectors` (but not with `?target=`, which fills in a target), the
+  self-metrics, the static targets (but not
   `?debug=<name>`, which scrapes a target), and the status page. The
   browser sends it as a top-level navigation (`Sec-Fetch-Mode: navigate`,
   `Sec-Fetch-Dest: document`), whose page opens in the visitor's own tab,
   which the other site can neither read nor frame, and opening it does
   nothing.
-- A link from another page to anything that acts — a probe, the debug
-  page, a static target's debug scrape, a reload — is refused, as is any
+- A link from another page to anything that acts — a probe, the Collectors
+  page with a target filled in, a static target's debug scrape, a reload — is refused, as is any
   other request such a page makes: a script's request, an image, a frame.
   Open the address directly instead.
 
@@ -1261,7 +1270,7 @@ the exporter for requests to the page's own origin. They are `same-origin`,
 the page reads their answers, and no header tells them from the exporter's
 own pages. With Basic Auth they fail, since the browser holds no credential
 for the page's name. Without it, the page could probe targets and read what
-they answered, open the debug page, and with `--web.debug.dangerous` run
+they answered, open the Collectors page, and with `--web.debug.dangerous` run
 code on the exporter's machine.
 
 So, while the exporter has no Basic Auth, every endpoint except `/health`

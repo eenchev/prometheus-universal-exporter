@@ -224,7 +224,7 @@ Each of `types` is a type read: what its descriptor says of it (`kind`,
 `value_type`, `unit`, `sample_period` and `ingest_delay`, the last two as
 Google writes a duration), the window read, `start` to `end`, the series
 the read returned, how long it took, and its `error` when it failed. A
-[debug run](DEBUGGING.md#the-debug-page) shows them in its Response, so a
+[debug run](DEBUGGING.md#debugging-on-the-collectors-page) shows them in its Response, so a
 type that returns nothing can be told from one whose point falls outside
 its window.
 
@@ -576,7 +576,7 @@ self-metrics alone make hard to read:
 
 The series billed are an estimate of this instance's reads, not a bill:
 multiplied by the price a million the billing account pays, they are what
-the reads cost a month. A [debug run](DEBUGGING.md#the-debug-page) of a
+the reads cost a month. A [debug run](DEBUGGING.md#debugging-on-the-collectors-page) of a
 collector shows each call it made, its listings' and its reads', and with
 `format: stackdriver_exporter` its Response names the Cloud Monitoring type
 of each family in a comment line before it, with a histogram's sample

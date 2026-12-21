@@ -42,7 +42,7 @@ func TestAnExporterAwaitingItsConfigurationAnswers503UntilOneIsInForce(t *testin
 	}
 	for _, request := range []struct{ method, path string }{
 		{http.MethodGet, probe}, {http.MethodPost, probe}, {http.MethodGet, "/static-targets"}, {http.MethodGet, "/self-metrics"},
-		{http.MethodGet, "/"}, {http.MethodGet, "/collectors"}, {http.MethodGet, "/debug"}, {http.MethodPost, "/debug/run"},
+		{http.MethodGet, "/"}, {http.MethodGet, "/collectors"}, {http.MethodGet, "/collectors?playground=1"}, {http.MethodPost, "/debug/run"},
 		{http.MethodPost, "/-/reload"}, {http.MethodPut, "/-/reload"}, {http.MethodGet, "/-/reload"},
 	} {
 		r := get(request.path)

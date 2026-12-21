@@ -306,7 +306,7 @@ the network.
 **For every collector.** The configuration's own top-level
 `denied_targets` is added to the `denied_targets` of every collector whose
 target is a host, and of a collector run on the
-[debug page](DEBUGGING.md#the-debug-page). A collector cannot drop it, and
+[Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). A collector cannot drop it, and
 its `allowed_targets` cannot lift it, since `denied_targets` wins. It is the
 place for what no probe may reach, on an exporter whose `/probe` others can
 call:

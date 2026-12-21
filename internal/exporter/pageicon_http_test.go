@@ -24,7 +24,7 @@ func TestEveryPageHasTheLogoAsItsIcon(t *testing.T) {
 	server.SetDebug(DebugFull)
 	icon := regexp.MustCompile(`<link rel="icon"[^>]*>`)
 	href := regexp.MustCompile(`^<link rel="icon" type="image/svg\+xml" href="data:image/svg\+xml;base64,([A-Za-z0-9+/=]+)">$`)
-	for _, path := range []string{"/", "/collectors", "/debug", server.staticTargetsStatusEndpoint()} {
+	for _, path := range []string{"/", "/collectors", "/collectors?playground=1", server.staticTargetsStatusEndpoint()} {
 		response := getPath(server, http.MethodGet, path)
 		page := response.Body.String()
 		head, _, _ := strings.Cut(page, "</head>")

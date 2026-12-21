@@ -166,67 +166,74 @@ func TestThePagesAreProtectedByBasicAuth(t *testing.T) {
 	}
 }
 
-// Each collector has a form probing through it, with the target it needs.
-func TestTheCollectorsPageHasAProbeFormPerCollector(t *testing.T) {
-	server := landingServer(t, weatherConfig())
+// The page opens on the list of every collector, its name, type and
+// transform, each a link to the page opened on it, which the list stays
+// beside; an unknown name is said to be, over the list.
+func TestTheCollectorsPageListsEveryCollector(t *testing.T) {
+	server := landingServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("weather", "text"), testutil.Collector("tides", "text")}})
 	page := getPage(t, server, "/collectors")
-	requireContains(t, page,
-		`href="./"`,
-		`<form class="probe" action="probe" method="get" autocomplete="off">`,
-		`<input type="hidden" name="collector" value="weather">`,
-		`<label for="weather-target">URL</label>`,
-		`name="target" placeholder="https://host:port" required>`,
-	)
-	for _, absent := range []string{"Request parameters", "Forwarded headers", "Target credential", "The exporter sends the target"} {
-		if strings.Contains(page, absent) {
-			t.Errorf("a collector taking nothing but a target shows %q", absent)
-		}
-	}
+	requireContains(t, page, `href="./"`, `data-view="list"`, `<input id="list-filter" type="search"`,
+		`<a class="open" id="collector-weather" href="collectors?collector=weather" data-collector="weather"><code>weather</code><span class="kind">http · regex</span></a>`,
+		`<a class="open" id="collector-tides" href="collectors?collector=tides" data-collector="tides"><code>tides</code>`)
+	requireContains(t, getPage(t, server, "/collectors?collector=tides"), `data-view="detail"`, `data-collector="tides" aria-current="true"`, `data-collector="weather"><code>`,
+		`<h2 id="detail-name" tabindex="-1"><code>tides</code></h2>`, `<p class="kind" id="detail-kind">http · regex</p>`)
+	requireContains(t, getPage(t, server, "/collectors?collector=nobody"), `data-view="list"`, `No collector is named <code>nobody</code>.`)
+	// The playground is a debug tool.
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), `data-view="list"`)
 }
 
-// A collector's request parameters are rows, a name and a value, as on the
-// debug page: each name filled in, its value required unless the
-// placeholder has a default, which is shown greyed. The other parameters
-// the type takes are offered as names, but for the headers, which have
-// fields of their own.
+// A collector opened has a form probing through it, with the target it
+// needs, and without the script a plain one.
+func TestTheCollectorsPageHasAProbeForm(t *testing.T) {
+	server := landingServer(t, weatherConfig())
+	page := getPage(t, server, "/collectors?collector=weather")
+	requireContains(t, page,
+		`<label for="target" id="target-label">URL</label>`,
+		`id="probe" title="Probe (Ctrl+Enter, from anywhere on the page)"`,
+		`new URL("probe?" + query.toString(), document.baseURI)`,
+		`<form class="card" action="probe" method="get" autocomplete="off">`,
+		`<input type="hidden" name="collector" value="weather">`,
+		`<label for="plain-target">URL</label>`,
+		`name="target" placeholder="https://host:port" required>`,
+		`<div id="params-part" role="group" aria-labelledby="params-title">`,
+		`<div id="auth-part" role="group" aria-labelledby="auth-title" hidden>`, `<p class="note" id="sends-note" hidden></p>`,
+	)
+}
+
+// A collector's own parameters are rows, a name and a value, made by the
+// script of the collector's form: whether a probe must give each, and its
+// default, which is shown greyed. The other parameters the type takes are
+// offered as names. Without the script each is a field.
 func TestTheCollectorsPageAsksForRequestParameters(t *testing.T) {
 	c := testutil.Collector("tenants", "text")
 	c.Request.Path = "/api/{{param_tenant}}/v{{param_version:2}}/status"
 	c.Request.Query = map[string]string{"region": "{{param_region:eu}}"}
-	c.Request.ForwardHeaders = []string{"X-Tenant"}
 	server := landingServer(t, &model.Config{Collectors: []model.Collector{c}})
-	page := getPage(t, server, "/collectors")
-	requireContains(t, page,
-		"Request parameters",
-		`<div class="kv" data-params="tenants-param-names">`,
-		`<input class="kv-name" type="text" value="param_region" aria-label="Parameter name" readonly>`,
-		`name="param_tenant" placeholder="Value (required)" aria-label="param_tenant" required>`,
-		`name="param_version" placeholder="2" aria-label="param_version">`,
-		`name="param_region" placeholder="eu" aria-label="param_region">`,
-		`<datalist id="tenants-param-names"><option value="param_region"></option>`, `<option value="path"></option>`,
-		`<button type="button" class="secondary params-add" hidden>+ Add parameter</button>`,
-		`const given = paramRows(form);`, `const wrong = given && given.validate();`,
+	requireContains(t, getPage(t, server, "/collectors?collector=tenants"),
+		`{"name":"param_tenant","default":"","required":true}`, `{"name":"param_version","default":"2"}`, `{"name":"param_region","default":"eu"}`,
+		`(name) => paramsRequired.includes(name) ? "Value (required)" : paramDefaults.get(name) || "Value", "params-names");`,
+		`throw new Error("The collector needs " + required + ".");`,
+		`name="param_tenant" required>`,
+		`name="param_version" placeholder="default: 2">`,
+		`name="param_region" placeholder="default: eu">`,
 	)
-	if strings.Contains(page, `<option value="header_`) {
-		t.Error("a forwarded header, which has a field of its own, is offered as a parameter's name too")
-	}
 }
 
-// Forwarded headers are fields sent as header_<name> probe parameters, each
+// Forwarded headers are offered as header_<name> probe parameters, each
 // once whatever case it is listed in (the ones never forwarded are refused
 // when the configuration loads); a forwarded Authorization is a credential
 // the script sends as a header, so its fields have no name and never reach
-// the URL.
+// the URL, and the plain form has none.
 func TestTheCollectorsPageAsksForWhatTheTargetNeeds(t *testing.T) {
 	c := testutil.Collector("tenant_status", "text")
 	c.Request.ForwardAuthorization = true
 	c.Request.ForwardHeaders = []string{"x-tenant", "X-Tenant"}
 	server := landingServer(t, &model.Config{Collectors: []model.Collector{c}})
-	page := getPage(t, server, "/collectors")
+	page := getPage(t, server, "/collectors?collector=tenant_status")
 	requireContains(t, page,
-		"Forwarded headers", `name="header_X-Tenant"`,
-		"Target credential", `data-auth="scheme"`, `data-auth="token"`, `data-auth="username"`, `data-auth="password"`,
-		`headers.Authorization = "Bearer "`,
+		`"header_X-Tenant"]`, `name="header_X-Tenant"`,
+		`<div id="auth-part" role="group" aria-labelledby="auth-title">`, `data-auth="scheme"`, `data-auth="token"`, `data-auth="username"`, `data-auth="password"`,
+		`return "Bearer " + field("token").value;`, `headers.Authorization = credential;`,
 	)
 	if strings.Count(page, `name="header_`) != 1 {
 		t.Errorf("want one forwarded header field, X-Tenant, once:\n%s", page)
@@ -250,7 +257,7 @@ func TestTheCollectorsPageNeverShowsAConfiguredCredential(t *testing.T) {
 	bearer := testutil.Collector("bearer", "text")
 	bearer.Request.BearerToken = "s3cret-token"
 	server := landingServer(t, &model.Config{Collectors: []model.Collector{basic, bearer}})
-	page := getPage(t, server, "/collectors")
+	page := getPage(t, server, "/collectors?collector=basic") + getPage(t, server, "/collectors?collector=bearer")
 	requireContains(t, page,
 		"The exporter sends the target basic auth from the configuration; nothing to enter here.",
 		"The exporter sends the target a bearer token from the configuration; nothing to enter here.")
@@ -259,18 +266,18 @@ func TestTheCollectorsPageNeverShowsAConfiguredCredential(t *testing.T) {
 			t.Errorf("the page shows %q", secret)
 		}
 	}
-	if strings.Contains(page, "Target credential") {
+	if strings.Count(page, `aria-labelledby="auth-title" hidden>`) != 2 {
 		t.Error("a collector that does not forward Authorization asks for a credential")
 	}
 }
 
-// Each form starts with a timeout the page's script sends as Prometheus's
+// The form starts with a timeout the page's script sends as Prometheus's
 // scrape timeout header, so a probe from the page cannot hang; the field has
 // no name, since it is a header, not a probe parameter.
 func TestTheCollectorsPageSendsATimeout(t *testing.T) {
 	page := getPage(t, landingServer(t, weatherConfig()), "/collectors")
 	requireContains(t, page,
-		`type="number" data-timeout min="1" max="300" step="any" value="10" title="At most 300 seconds, --probe.max-timeout" required>`,
+		`type="number" data-timeout min="1" max="300" step="any" value="10" title="At most 300 seconds, --probe.max-timeout">`,
 		`"X-Prometheus-Scrape-Timeout-Seconds": String(timeout)`,
 		`AbortSignal.timeout(`,
 	)
@@ -336,27 +343,22 @@ func TestThePagesWorkUnderAPathPrefix(t *testing.T) {
 	}
 }
 
-// With --web.debug on each collector links the debug page with its name,
-// and at full the link carries the form's target as it stands when the link
-// is followed; with debugging off there
-// is no link. No form asks /probe for a debug report: the debug page shows
-// the trip.
-func TestTheCollectorsPageLinksEachCollectorIntoTheDebugPage(t *testing.T) {
+// A collector opened has Probe alone with debugging off; at edit it also
+// has its YAML and a response to paste, and at full Debug beside Probe. The
+// page asks /probe for no debug report, and says nothing of debugging being
+// on.
+func TestTheCollectorsPageHasTheToolsOfEachDebugLevel(t *testing.T) {
 	server := landingServer(t, weatherConfig())
-	if page := getPage(t, server, "/collectors"); strings.Contains(page, `href="debug`) || strings.Contains(page, "Debugging is on") {
-		t.Fatal("the page links the debug page with debugging off")
-	}
+	page := getPage(t, server, "/collectors?collector=weather")
+	requireContains(t, page, `<h2>Probe</h2>`, `<div data-mode="fetch">`, "With <code>--web.debug=edit</code> this page also shows")
 	server.SetDebug(DebugEdit)
-	page := getPage(t, server, "/collectors")
-	requireContains(t, page, `<a class="btn debug" href="debug?collector=weather">Debug</a>`)
+	page = getPage(t, server, "/collectors?collector=weather")
+	requireContains(t, page, `id="collector-panel"`, `value="paste">`, `id="mode-fetch" checked>`, `id="run" hidden>Debug</button>`, "full =  false ;")
 	server.SetDebug(DebugFull)
-	page = getPage(t, server, "/collectors")
-	requireContains(t, page, `<a class="btn debug" href="debug?collector=weather" data-with-target>Debug</a>`, `link.searchParams.set("target", target)`,
-		// Built from the link served each time, so a target cleared is not
-		// carried from the last time it was followed.
-		`debug.dataset.href = debug.getAttribute("href");`, `const link = new URL(debug.dataset.href, document.baseURI);`)
-	if strings.Contains(page, `name="debug"`) {
-		t.Error("a form asks /probe for a debug report")
+	page = getPage(t, server, "/collectors?collector=weather")
+	requireContains(t, page, `class="secondary" id="run">Debug</button>`, `id="mode-static"`, "full =  true ;")
+	if strings.Contains(page, `name="debug"`) || strings.Contains(page, "Debugging is on") {
+		t.Error("a form asks /probe for a debug report, or the page says debugging is on")
 	}
 }
 
@@ -381,7 +383,7 @@ func TestThePagesSayTheConfigurationCameFromTheAllocator(t *testing.T) {
 		`<p id="from-allocator" class="facts-line"><span class="pill">from the Target Allocator</span> <code>http://pue-allocator:9116/</code> · member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>) · bundle <code title="g7">g7</code></p>`)
 	requireContains(t, getPage(t, server, "/collectors"),
 		`<p id="from-allocator" data-help>These collectors come from the Target Allocator at <code>http://pue-allocator:9116/</code>, in the bundle <code>g7</code> for the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>), not from a configuration file of this exporter.</p>`,
-		`<p class="kind">http · regex · <span class="pill">from the allocator</span></p>`)
+		`<span class="kind">http · regex</span><span><span class="pill">from the allocator</span></span></a>`)
 	// A refused bundle turns the tile's dot red, and its tooltip says why.
 	server.SetAllocatorStatus(func() AllocatorStatus {
 		return AllocatorStatus{SyncErrors: map[string]uint64{}, URL: "http://pue-allocator:9116/", Member: "pod-0", ReloadError: "bundle g8 refused: no collectors"}

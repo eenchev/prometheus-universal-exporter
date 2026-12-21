@@ -62,7 +62,7 @@ const SHOT_PAGES = [
   ["exporter-1-overview", "/exporter-1/"],
   ["exporter-1-status", "/exporter-1/static-targets/status"],
   ["exporter-2-collectors", "/exporter-2/collectors"],
-  ["exporter-1-debug", "/exporter-1/debug"],
+  ["exporter-1-playground", "/exporter-1/collectors?playground=1"],
 ] as const;
 
 async function shots(base: string): Promise<void> {
@@ -79,11 +79,13 @@ async function shots(base: string): Promise<void> {
       // A probe, as a visitor would click it.
       await page.goto(base + "/#/exporter-1/collectors", { waitUntil: "networkidle" });
       const frame = page.frameLocator("iframe");
-      await frame.locator("form.probe").first().locator("button", { hasText: /^Probe$/ }).click();
+      await frame.locator('#list a[data-collector="shop_json"]').click();
+      await page.waitForTimeout(800);
+      await frame.locator("#probe").click();
       await page.waitForTimeout(1500);
       await page.screenshot({ path: join(SHOTS!, `${name}-exporter-1-probe.png`) });
-      // The debug page's Run.
-      await page.goto(base + "/#/exporter-2/debug", { waitUntil: "networkidle" });
+      // The playground's Run.
+      await page.goto(base + "/#/exporter-2/collectors?playground=1", { waitUntil: "networkidle" });
       await frame.locator("#run").click();
       await page.waitForTimeout(1500);
       await frame.locator("h2", { hasText: /^Output/ }).first().scrollIntoViewIfNeeded().catch(() => undefined);

@@ -926,7 +926,7 @@ Every jq program MUST have the names of jq that gojq leaves to whoever embeds
 it or does not have, so that a program written for jq loads: `debug`,
 `debug(message)` and `stderr`, which MUST give their input and, in a
 scrape, MUST NOT write it anywhere, while in a debug probe and a run of the
-debug page each value they are given — `debug(message)`'s being the message
+Collectors page each value they are given — `debug(message)`'s being the message
 — MUST be a line of the report's log, with the function, the rule, the
 expression and the value as JSON, a value cut after 1024 bytes and a
 transform's lines after its first hundred, which one line MUST say; the
@@ -1028,7 +1028,7 @@ connection or handshake on a reused connection, which `new_connection`
 (§ 42.15b) leaves no request with, no handshake over plain
 HTTP, no lookup to an IP address or a Unix socket, and no handshake the
 exporter's own dialer makes to an `https://` proxy. `$timings` MUST be
-`null` for every other request type, for a response pasted on the debug
+`null` for every other request type, for a response pasted on the Collectors
 page, and in a pagination's `next` and a login's `token` expression.
 Python's `response.timings` MUST be the same, a dict with `None` for
 `null`, and `None` whole where `$timings` is `null`. The phases MAY be left
@@ -1094,7 +1094,7 @@ one that was not traced. A collector whose texts name
 `$remote_ip` MUST have its requests traced as one that names `$timings`
 does. Both MUST be `null` wherever `$timings` is. Python's
 `response.http_version` and `response.remote_ip` MUST be the same. A debug
-probe's report and the debug page MUST show `$timings`, `$tls`, `$url`,
+probe's report and the Collectors page MUST show `$timings`, `$tls`, `$url`,
 `$redirects`, `$http_version` and `$remote_ip`, in that order, as JSON not
 escaped for HTML, under the response's status, `$url` with its query values
 masked and its length cut as the report's request lines have a URL, and
@@ -1252,7 +1252,7 @@ holds but a key. The file MUST be among those the watch stamps, so an edit
 reloads the configuration, and its map MUST be part of the collector's
 definition. A load that opens no named file, as the target allocator's is, MUST keep the key
 and read nothing. A reference to a secret store there MUST be refused, and
-so MUST the key on a collector written on the debug page outside dangerous
+so MUST the key on a collector written on the Collectors page outside dangerous
 mode.
 
 A rule MAY set `time_format`, and with it `time_zone`. The text its

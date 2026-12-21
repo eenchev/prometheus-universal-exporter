@@ -347,7 +347,7 @@ func TestAReloadForgetsTheRecentProbesOfARemovedCollector(t *testing.T) {
 func TestTheStatusPageIsServedWithoutStaticTargets(t *testing.T) {
 	server := landingServer(t, weatherConfig())
 	body := getPage(t, server, "/static-targets/status")
-	requireContains(t, body, "No static targets are configured.", "Recent probes", "No probe has been answered", "Debug probes (<code>debug=true</code>) and the debug page's runs are not listed")
+	requireContains(t, body, "No static targets are configured.", "Recent probes", "No probe has been answered", "Debug probes (<code>debug=true</code>) and the Collectors page's runs are not listed")
 	page := statusJSON(t, server, "/static-targets/status")
 	if page.Total != 0 || page.Rows == nil || page.Probes == nil {
 		t.Errorf("the JSON without static targets or probes is %+v; want empty arrays", page)

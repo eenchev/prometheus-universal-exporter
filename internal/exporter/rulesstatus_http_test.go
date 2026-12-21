@@ -76,8 +76,8 @@ func TestTheStatusPageExplainsARuleInPlace(t *testing.T) {
 	requireContains(t, getPage(t, server, "/static-targets/status?rule=nope&endpoint=a.test:1"),
 		`<p class="banner error" id="explanation">The static target file has no discovery rule <strong>nope</strong>.</p>`)
 	server.SetDebug(DebugFull)
-	if strings.Contains(getPage(t, server, "/debug"), "rules-panel") {
-		t.Error("the debug page still offers the rules")
+	if strings.Contains(getPage(t, server, "/collectors?playground=1"), "rules-panel") {
+		t.Error("the Collectors page still offers the rules")
 	}
 }
 

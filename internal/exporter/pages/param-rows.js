@@ -1,6 +1,5 @@
-// The rows of a name and a value that the debug page (debug.html) and the
-// collectors page (collectors.html) place in their scripts
-// (pageParts).
+// The rows of a name and a value that the collectors page (collectors.html)
+// places in its script (pageParts).
 //
 // The headers of a pasted response and the probe parameters are each a list
 // of rows, a name and a value with × to remove the row, and a button to add
@@ -9,9 +8,7 @@
 // not sent; the server checks again whatever it is sent. What is typed is
 // put in with value and textContent alone, never as HTML.
 let rowIds = 0;
-// Enter in the last row's value adds a row, unless enterAdds is false: the
-// collectors page's Enter sends its form.
-function editor(rowsBox, addButton, noun, check, hint, names, enterAdds = true) {
+function editor(rowsBox, addButton, noun, check, hint, names) {
   const rows = [];
   const title = noun[0].toUpperCase() + noun.slice(1);
   const relabel = () => rows.forEach((row, i) => {
@@ -69,7 +66,8 @@ function editor(rowsBox, addButton, noun, check, hint, names, enterAdds = true) 
     row.value.value = value;
     row.value.placeholder = hint(name.trim());
     row.name.addEventListener("input", () => { row.value.placeholder = hint(row.name.value.trim()); });
-    if (enterAdds) row.value.addEventListener("keydown", (event) => {
+    // Enter in the last row's value adds a row.
+    row.value.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.ctrlKey || event.metaKey || rows[rows.length - 1] !== row) return;
       event.preventDefault();
       add("", "", true);
@@ -127,10 +125,10 @@ function editor(rowsBox, addButton, noun, check, hint, names, enterAdds = true) 
 }
 // A probe parameter is given once, as /probe takes it, but header_<name>,
 // every value of which is forwarded; target, collector and debug are the
-// own of page, the page the rows are on.
+// page's own.
 const headerParam = (name) => name.length > 7 && name.slice(0, 7).toLowerCase() === "header_";
-const paramCheck = (page) => (name, before, all) => {
-  if (name === "target" || name === "collector" || name === "debug") return name + " is one the " + page + " sets itself.";
+const paramCheck = (name, before, all) => {
+  if (name === "target" || name === "collector" || name === "debug") return name + " is one the page sets itself.";
   if (headerParam(name) || !before.includes(name)) return "";
   return "Probe parameter " + name + " is given " + all.filter((other) => other === name).length + " times; give it once.";
 };

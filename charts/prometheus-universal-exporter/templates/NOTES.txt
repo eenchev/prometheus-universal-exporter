@@ -35,7 +35,7 @@ into a release of their own.
 {{- end }}
 {{- if include "prometheus-universal-exporter.debugDangerous" . }}
 
-WARNING: server.debugDangerous is on. The debug page's playground runs Python
+WARNING: server.debugDangerous is on. The Collectors page's playground runs Python
 and reads the pod's files, its mounted secrets among them, with the
 exporter's permissions, and makes its own requests to any target it names.
 Anyone who can open the page can do the same. Turn it off once the collector

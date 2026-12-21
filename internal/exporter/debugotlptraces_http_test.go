@@ -20,7 +20,7 @@ func TestTheOTLPTabsRequestBodiesAreHeadedRequestBody(t *testing.T) {
 	receiver := newLogReceiver(t)
 	server := tracesServer(t, receiver, 5*time.Millisecond, func(c *model.Config) { c.OTLP.Logs.Enabled = true }, nil)
 	server.SetDebug(DebugFull)
-	page := getPage(t, server, debugPagePath)
+	page := getPage(t, server, "/collectors?playground=1")
 	for _, id := range []string{"otlp-body-part", "otlp-logs-body-part", "otlp-traces-body-part"} {
 		requireContains(t, page, `<details id="`+id+`">`+"\n<summary>Request body</summary>")
 	}
@@ -38,7 +38,7 @@ func TestTheOTLPTabShowsTheRunsSpans(t *testing.T) {
 	slow := testutil.SlowTarget(t, 20*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	server := tracesServer(t, receiver, 5*time.Millisecond, nil, nil)
 	server.SetDebug(DebugFull)
-	requireContains(t, getPage(t, server, debugPagePath), `id="otlp-traces-part"`)
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), `id="otlp-traces-part"`)
 	requireContains(t, getPage(t, server, debugOTLPPagePath), `data-signal="traces"`)
 	answer := postRun(t, server, map[string]any{"configured": "text", "target": slow.URL}, http.StatusOK)
 	traces := answer.OTLP.Traces

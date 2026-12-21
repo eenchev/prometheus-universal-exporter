@@ -313,7 +313,7 @@ written `""` is the same as leaving the key out, as for every key.
 - The [target allocator](ALLOCATOR.md) checks the key but does not open the
   file, which travels as a path. Mount it on every replica at the same path,
   where each reads and checks it when it loads the bundle.
-- The [debug page's playground](DEBUGGING.md#debugging-collectors) reads
+- The [Collectors page's playground](DEBUGGING.md#debugging-collectors) reads
   no file of the server's, and a copy of a collector with a statement file
   leaves the key out.
 
@@ -1126,7 +1126,7 @@ of objects, one a row, of its columns by name. Its keys:
   MUST say which. `statement_file` MUST name, in place of `statement`, the
   file the statement is read from when the configuration loads and at each
   reload; both written with something other than `""` MUST be refused,
-  `""` being the key left out, and neither but on the debug page's
+  `""` being the key left out, and neither but on the Collectors page's
   playground, which makes no request. It MUST be refused at load: with
   blanks alone or around it, with a placeholder, with a NUL, or relative;
   a file missing, unreadable or no regular file — a named pipe MUST be

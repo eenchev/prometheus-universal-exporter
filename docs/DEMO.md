@@ -3,8 +3,7 @@
 The demo shows the web pages of the exporter and the Target Allocator with
 synthetic data, at <https://pue.interesting.services>. Visitors can open
 every page of a Target Allocator leader, its follower and two exporters,
-probe each collector
-and run the debug page. The demo cannot change anything, and it makes no
+probe each collector and run its debug tools. The demo cannot change anything, and it makes no
 request to anything outside itself.
 
 The demo runs on Cloudflare Workers, on the free plan.
@@ -52,10 +51,10 @@ The demo is a recording. It has no backend.
 3. The recorder waits until the pages have scrapes to show. Then it opens
    the exporters' pages in a headless browser (the runner's Chrome, so
    there is no browser download) and clicks what only reads or calculates:
-   **Probe** and **Debug** of each collector, **Run** on the debug page for
-   the playground and for every static target of each collector, and the
+   **Probe** and **Debug** of each collector, **Run** of the playground and of
+   every static target of each collector on the Collectors page, and the
    OTLP endpoint tests. A visitor can then run any static target on the
-   debug page and see its series in each tab, **Table**, **Text** and
+   Collectors page and see its series in each tab, **Table**, **Text** and
    **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
 4. The recorder follows every link of the four instances' pages and gets
    each page 12 times, one time each 5 seconds (a frame). A page that

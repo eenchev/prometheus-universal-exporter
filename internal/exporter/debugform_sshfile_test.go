@@ -23,7 +23,7 @@ func TestTheDebugPageAsksAnSSHFileCollectorForTheHost(t *testing.T) {
     transform: {type: prometheus}
 `)
 	page, form := debugFormPage(t, server, "remote")
-	want := debugForm{RequestType: "sshfile", Answer: "Paste the file's content", ContentType: true, TargetLabel: "SSH host", TargetHint: "host or host:22", OtherParams: []string{"path"}}
+	want := collectorForm{RequestType: "sshfile", Kind: "sshfile · prometheus", TargetRequired: true, Answer: "Paste the file's content", ContentType: true, TargetLabel: "SSH host", TargetHint: "host or host:22", OtherParams: []string{"path"}}
 	if !reflect.DeepEqual(form, want) {
 		t.Errorf("the form is %+v, want %+v", form, want)
 	}

@@ -124,11 +124,11 @@ and [Dangerous debug mode](DEBUGGING.md#dangerous-debug-mode).
   Kubernetes Secret through the chart, or from a secret store (HashiCorp
   Vault, Google Cloud Secret Manager, AWS Secrets Manager). See
   [Authentication](AUTHENTICATION.md#secret-stores).
-- The logs, the status page, errors and the debug page show a credential in
+- The logs, the status page, errors and the Collectors page show a credential in
   a URL, a query parameter or a header as `<redacted>`, and a URL's user and
   password as `redacted:redacted`. See [Logging](LOGGING.md) and
   [Endpoints](ENDPOINTS.md).
-- The debug page shows a collector's YAML with every credential, every path
+- The Collectors page shows a collector's YAML with every credential, every path
   of a `*_file` key and a URL's userinfo withheld.
 - A credential with a control character, such as the line break at the end
   of an environment variable, is refused at startup. The error names the key,

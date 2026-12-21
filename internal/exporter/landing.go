@@ -117,7 +117,8 @@ type landingPage struct {
 	// SelfMetricsHref and StaticTargetsHref are the paths as relative links.
 	SelfMetricsHref, StaticTargetsHref string
 	Lifecycle                          bool
-	// Debug links /debug, --web.debug at edit or full.
+	// Debug says the collectors page has the debug tools, --web.debug at
+	// edit or full.
 	Debug                bool
 	Collectors           int
 	StaticTargetsPath    string

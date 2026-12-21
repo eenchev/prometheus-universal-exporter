@@ -61,18 +61,18 @@ func TestTheDebugPageReadsWhatACollectorOfItsOwnTypeFetches(t *testing.T) {
 // http one is asked for.
 func TestTheDebugPageHoldsTheFormOfAPlaygroundOfEachType(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	page := getPage(t, server, "/debug")
+	page := getPage(t, server, "/collectors?playground=1")
 	start := strings.Index(page, `<script type="application/json" id="forms">`)
 	end := strings.Index(page[max(start, 0):], "</script>")
 	if start < 0 || end < 0 {
 		t.Fatalf("the page holds no forms")
 	}
-	var held debugForms
+	var held collectorForms
 	if err := json.Unmarshal([]byte(page[start+len(`<script type="application/json" id="forms">`):start+end]), &held); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range fetch.BuiltRequestTypes() {
-		if want := debugFormOf(&model.Collector{Request: model.RequestConfig{Type: name}}); !reflect.DeepEqual(held.Types[name], want) {
+		if want := collectorFormOf(&model.Collector{Request: model.RequestConfig{Type: name}}); !reflect.DeepEqual(held.Types[name], want) {
 			t.Errorf("the form of a %s playground is %+v, want %+v", name, held.Types[name], want)
 		}
 	}

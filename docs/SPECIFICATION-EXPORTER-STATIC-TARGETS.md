@@ -1253,11 +1253,15 @@ as the password of HTTP Basic auth, of any user name, compared in constant
 time, and their `401` MUST carry a `Basic` challenge beside the `Bearer`
 one, so a browser prompts; the token MUST NOT be taken from the URL. A
 request that is no `GET` or `HEAD` and whose `Sec-Fetch-Site` is
-`cross-site` or `same-site`, in any case, MUST be answered `403`, before
+`cross-site` or `same-site`, in any case, or that has no `Sec-Fetch-Site`
+and an `Origin` that is not the allocator's (§ 42.5), MUST be answered `403`, before
 the token is looked at and with none set, and MUST change nothing; a `GET`
 so marked MUST be answered as any other, so that a link to the allocator's
-page from another origin, as the exporter's status page has, opens it. The
-allocator MUST serve plain HTTP only.
+page from another origin, as the exporter's status page has, opens it.
+Without a token, every endpoint but `/health`, `/healthz` and `/ready` MUST
+answer `403` to a request whose `Host` the exporter would refuse without
+Basic Authentication (§ 42.5, DNS rebinding), unless the allocator's
+`--web.allowed-hosts` lists it. The allocator MUST serve plain HTTP only.
 
 **Status page.** `GET /v1/status` MUST answer the instance's status as JSON,
 calling an allocator process an instance and its process's id its `id`, no

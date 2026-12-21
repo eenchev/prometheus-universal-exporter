@@ -27,6 +27,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
 // DefaultSettle is how long a changed member list has to hold before it
@@ -86,6 +87,8 @@ type Allocator struct {
 	clock  Clock
 	logger *slog.Logger
 	settle time.Duration
+	// allowedHosts is --web.allowed-hosts, set before Handler (server.go).
+	allowedHosts *webguard.Hosts
 	// heartbeatInterval is Options.HeartbeatInterval, and memberTTL the
 	// member TTL of it.
 	heartbeatInterval, memberTTL time.Duration

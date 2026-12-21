@@ -105,6 +105,7 @@ exporter:
   - 'internal/ldaptest/**'
   - 'internal/model/**'
   - 'internal/pagekit/**'
+  - 'internal/webguard/**'
   - 'internal/redistest/**'
   - 'internal/sqltest/**'
   - 'internal/sshtest/**'
@@ -152,6 +153,7 @@ allocator:
   - 'internal/kubetest/**'
   - 'internal/model/**'
   - 'internal/pagekit/**'
+  - 'internal/webguard/**'
   - 'internal/testutil/**'
   - 'internal/transform/**'
 # The request type scaffold's test (the job scaffold), minutes of work

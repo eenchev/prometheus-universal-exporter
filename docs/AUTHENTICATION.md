@@ -1217,10 +1217,64 @@ shows is the one such request let through (below).
   other request such a page makes: a script's request, an image, a frame.
   Open the address directly instead.
 
-A browser too old to send `Sec-Fetch-Site` (every current browser sends it)
-is not refused. Its `Origin` is not compared with the request's own host,
-because a reverse proxy in front of the exporter may rewrite the `Host`, and
-the comparison would then refuse the exporter's own pages.
+### Over plain HTTP
+
+A browser sends `Sec-Fetch-Site` only to a potentially trustworthy address:
+one of `https`, or `localhost` and the loopback addresses. The exporter serves
+plain HTTP, so a browser that reaches it at a pod's or a node's address, or at
+an intranet name, sends none. There the request's `Origin` decides: a browser
+sends it with every request that is not a `GET` or a `HEAD`, a form posted
+from another site included, and with every request that a script makes to
+another origin. A request whose `Origin` is not the exporter's own is refused
+with `403`, as one marked `cross-site` is.
+
+- The exporter's own origin is the request's `Host`, or a host that a
+  reverse proxy in front of it names in `X-Forwarded-Host`, as a proxy that
+  rewrites the `Host` sets.
+- `Origin: null`, from a sandboxed frame or a local file, is refused.
+- A request without `Origin` or `Sec-Fetch-Site`, as from Prometheus and
+  curl, passes.
+
+A `GET` that another page makes without a script, such as an image, carries
+neither header over plain HTTP, and nothing tells it from Prometheus's
+request: it is answered. The page reads nothing of the answer, but a probe
+it names is made, with the collector's credentials, to the target it names,
+unless the collector's
+[target policy](REQUESTS-CONNECTIONS.md#restricting-targets) keeps it to its
+own targets. Where people open the exporter in a browser, serve it over
+`https`, as behind an ingress, where `Sec-Fetch-Site` refuses such a request,
+and give collectors that hold credentials an `allowed_targets` list.
+
+### DNS rebinding
+
+A page of another site can also reach an exporter on the visitor's network
+or machine through DNS rebinding: the attacker points the page's own name at
+the exporter's address, and the browser then takes the page's requests to
+the exporter for requests to the page's own origin. They are `same-origin`,
+the page reads their answers, and no header tells them from the exporter's
+own pages. With Basic Auth they fail, since the browser holds no credential
+for the page's name. Without it, the page could probe targets and read what
+they answered, open the debug page, and with `--web.debug.dangerous` run
+code on the exporter's machine.
+
+So, while the exporter has no Basic Auth, every endpoint except `/health`
+and `/ready` refuses with `403` a request whose `Host` is a name that an
+attacker could answer for, unless `--web.allowed-hosts` lists it. These are
+always answered, as no attacker can point them:
+
+- an IP address;
+- `localhost` and names under it;
+- a name of one label, such as `pue`;
+- names under `svc`, `local` (with Kubernetes' `cluster.local`), `internal`,
+  `lan`, `home`, `home.arpa`, `intranet`, `corp` and `private`.
+
+Prometheus reaches the exporter at a pod's address or its Service's name, and
+`kubectl port-forward` at `localhost`, so neither is affected. An exporter
+without Basic Auth that people open by another name, such as
+`pue.example.com` on an intranet, needs that name listed:
+`--web.allowed-hosts=pue.example.com`, or `*.example.com` for every name
+under it. With Basic Auth the `Host` is not checked. The Target Allocator
+does the same without a token ([API](ALLOCATOR.md#api)).
 
 ## Credentials from a Kubernetes Secret
 

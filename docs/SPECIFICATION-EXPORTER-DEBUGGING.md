@@ -304,7 +304,8 @@ with `error`.
 A run MUST carry the `X-Debug-Run` header and `Content-Type:
 application/json`, which a page of another site cannot send without a CORS
 preflight the exporter never allows: without the header, or with a
-`Sec-Fetch-Site` other than `same-origin` or `none`, it MUST be answered
+`Sec-Fetch-Site` other than `same-origin` or `none`, or without one an
+`Origin` that is not the exporter's (§ 42.5), it MUST be answered
 `403`, and with another content type `415`, before the collector is read.
 
 A collector written on the page MUST be read as the loader reads an entry of

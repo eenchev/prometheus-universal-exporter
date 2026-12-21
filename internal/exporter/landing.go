@@ -96,6 +96,11 @@ func (s *Server) renderHTML(w http.ResponseWriter, t *template.Template, data an
 	// requests to the exporter itself, and forms sent nowhere else.
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", pagePolicy)
+	// The page is HTML whatever a browser would sniff of it, and its links
+	// to the documentation tell no other site the exporter's address and
+	// the query, such as a debug page's target.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	_, _ = w.Write(body.Bytes())
 }
 

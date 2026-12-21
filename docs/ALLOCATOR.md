@@ -58,6 +58,7 @@ pue-allocator \
 | `--static-targets-file` | none | The static target file, split among the replicas. |
 | `--probe-targets-file` | none | The probe targets file, served to Prometheus at `/v1/sd/<job>`. |
 | `--web.token-file` | none | A file holding a bearer token every request but `/health` and `/ready` must carry, read again when it changes, so a rotated Secret takes effect without a restart. The status page, `/v1/status` and `/metrics` also take it as the password of Basic auth, for a browser ([Status page](#status-page)). |
+| `--web.allowed-hosts` | none | Without `--web.token-file`, host names, comma-separated, or globs such as `*.example.com`, by which the allocator may be reached besides IP addresses, `localhost`, names of one label and names under `svc`, `local`, `internal`, `lan`, `home`, `home.arpa`, `intranet`, `corp` and `private`. Any other name is refused with `403` without a token, since a page of another site could point it at the allocator ([DNS rebinding](AUTHENTICATION.md#dns-rebinding)). An entry that is no name stops the allocator with exit status `2`. |
 | `--config.watch-interval` | `1m` | How often the input files are read again for changes, at most `24h`; `0` reads them once. |
 | `--settle` | `15s` | How long a changed member list must hold before targets move, at most `1h`. |
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
@@ -1342,13 +1343,24 @@ Plain HTTP with JSON. With `--web.token-file`, every endpoint except
 - The token is never taken from the URL.
 
 With a token or without, a heartbeat that a browser marks as made by another
-site's page (`Sec-Fetch-Site: cross-site` or `same-site`) is answered `403`
+site's page (`Sec-Fetch-Site: cross-site` or `same-site`, or over plain HTTP,
+where a browser sends no `Sec-Fetch-Site`, an `Origin` that is not the
+allocator's) is answered `403`
 ([Requests from other sites](AUTHENTICATION.md#requests-from-other-sites)).
 Without a token, a form posted from a page open on the allocator's network
 would be a heartbeat, and would name where Prometheus sends a member's
 probes. The exporters send no such header. A `GET` marked so is answered as
 any other, because no `GET` changes anything, and the exporter's status page
 links to the allocator's view of its member.
+
+Without a token, the allocator also refuses with `403`, on every endpoint
+except `/health`, `/healthz` and `/ready`, a request whose `Host` is a name
+that [DNS rebinding](AUTHENTICATION.md#dns-rebinding) could point at it from
+a page of another site, unless `--web.allowed-hosts` lists it. An IP
+address, `localhost`, a name of one label and names under `svc`, `local`,
+`internal` and the other private suffixes are always answered, so the
+exporters, Prometheus and the peers, which reach it by its Service's name or
+an address, are not affected.
 
 | Endpoint | Caller | Answer |
 | --- | --- | --- |

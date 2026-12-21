@@ -26,6 +26,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/healthcheck"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
 // version and revision are set at build time as the exporter's are
@@ -108,6 +109,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		go alloc.WatchLoop(watchDone, ticker.C, paths)
 	}
 	logger.Info("starting allocator", append(o.startupFields(build.Version, token != nil), inputs.LogAttrs()...)...)
+	alloc.SetAllowedHosts(o.allowedHosts)
 	handler := alloc.Handler("")
 	if token != nil {
 		handler = alloc.HandlerReading(token)
@@ -143,6 +145,8 @@ type options struct {
 	staticTargetsFile        string
 	probeTargetsFile         string
 	tokenFile                string
+	allowedHostsList         string
+	allowedHosts             *webguard.Hosts
 	logLevel                 string
 	watchInterval            time.Duration
 	settle                   time.Duration
@@ -179,6 +183,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.StringVar(&o.configFile, "config.file", "/etc/prometheus-universal-exporter/config.yaml", "Path to the configuration the replicas are served, with the collector files it lists, which must be relative paths inside its directory")
 	flags.StringVar(&o.staticTargetsFile, "static-targets-file", "", "Optional static target file, split among the replicas; a target's shard_key, when set, is hashed in place of its name")
 	flags.StringVar(&o.probeTargetsFile, "probe-targets-file", "", "Optional probe targets file of probe_jobs, served to Prometheus at /v1/sd/<job>")
+	flags.StringVar(&o.allowedHostsList, "web.allowed-hosts", "", "Without --web.token-file, the host names, comma-separated, or globs such as *.example.com, by which the allocator may be reached besides IP addresses, localhost, names of one label and names under svc, local, internal, lan, home, home.arpa, intranet, corp and private. Any other name is refused with 403 without a token, since a page of another site could point it at the allocator (DNS rebinding)")
 	flags.StringVar(&o.tokenFile, "web.token-file", "", "Optional file holding a bearer token every request but /health, /healthz and /ready must carry; the status page, /v1/status and /metrics also take it as Basic auth's password, for a browser")
 	flags.StringVar(&o.logLevel, "log.level", "info", "Log level: debug, info, warn, or error")
 	flags.DurationVar(&o.watchInterval, "config.watch-interval", config.DefaultWatchInterval, "How often to read the input files again for changes, at most 24h; 0 reads them once")
@@ -258,6 +263,9 @@ func (o *options) checkFlags() error {
 	}
 	if o.maxDiscovered < 1 {
 		return fmt.Errorf("--discovery.max-targets must be 1 or more, got %d", o.maxDiscovered)
+	}
+	if o.allowedHosts, err = webguard.ParseHosts(o.allowedHostsList); err != nil {
+		return err
 	}
 	return nil
 }

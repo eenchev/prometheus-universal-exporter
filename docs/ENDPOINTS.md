@@ -111,8 +111,16 @@ sends the exporter's credential with such requests too. The exporter's own
 pages, an address typed in, and clients that are not browsers, Prometheus
 among them, pass, and so does a click on a link to a page that only shows:
 the landing page, `/collectors`, the self-metrics, the static targets
-without `?debug=`, and the status page. See
+without `?debug=`, and the status page. Over plain HTTP, where a browser
+sends no `Sec-Fetch-Site` except to `localhost`, an `Origin` that is not the
+exporter's is refused the same way. See
 [Requests from other sites](AUTHENTICATION.md#requests-from-other-sites).
+
+Without Basic Auth, the same endpoints also answer `403` to a request whose
+`Host` is a name that [DNS rebinding](AUTHENTICATION.md#dns-rebinding) could
+point at the exporter, unless `--web.allowed-hosts` lists it; an IP address,
+`localhost`, a name of one label and names under `svc`, `local`, `internal`
+and the other private suffixes pass.
 
 ## Status page
 

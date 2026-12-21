@@ -1014,6 +1014,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 | `server.debugDangerous` | `--web.debug.dangerous` when true, which needs `server.debug: full`: the playground may run Python, read the pod's files and make its own requests | `false` |
 | `server.gzipLevel` | `--web.gzip-level`: `0` to `9` | unset: the exporter's `1` |
 | `server.statusRefresh` | `--web.status-refresh`: `off`, or `5s` to `24h` | unset: the exporter's `off` |
+| `server.allowedHosts` | `--web.allowed-hosts`: host names, or globs such as `*.example.com`, a browser may reach the exporter by without Basic Auth, besides IP addresses, `localhost`, names of one label and names under `svc`, `local`, `internal` and the other private suffixes ([DNS rebinding](../../docs/AUTHENTICATION.md#dns-rebinding)); with `ingress.enabled` the chart adds `ingress.hosts`' names | `[]`: only `ingress.hosts`' names, with the ingress |
 | `server.allocatorCapacity` | `--allocator.capacity`, with `allocator.enabled` alone: `0.1` to `100` with at most three decimals | unset: the exporter's `1` |
 | `staticTargets.enabled` | `--static-targets-file` | off |
 | `staticTargets.path` | `--web.static-targets-path` | `/static-targets` |

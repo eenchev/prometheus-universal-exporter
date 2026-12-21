@@ -73,12 +73,32 @@ Prometheus, curl and other clients that are not browsers send no
 `Sec-Fetch-Site`, so scrapes are not affected. See
 [Requests from other sites](AUTHENTICATION.md#requests-from-other-sites).
 
+Over plain HTTP, to an address that is not `localhost`, a browser sends no
+`Sec-Fetch-Site`. There a request whose `Origin` is not the exporter's own,
+such as a form posted from another site, is refused instead. A `GET` that
+another page makes without a script, such as an image, carries neither
+header and is answered: the page reads nothing back, but the probe it names
+is made. Serve the exporter to browsers over `https`, and give collectors
+that hold credentials `allowed_targets`. See
+[Over plain HTTP](AUTHENTICATION.md#over-plain-http).
+
+Without Basic Auth, a page of another site can also reach the exporter by
+DNS rebinding, pointing its own name at the exporter's address. So every
+endpoint except `/health` and `/ready` then refuses a request whose `Host`
+is a name that an attacker could answer for. IP addresses, `localhost`, names
+of one label and names under `svc`, `local`, `internal` and the other
+private suffixes are always answered; list any other name with
+`--web.allowed-hosts`. The Target Allocator does the same without a token.
+See [DNS rebinding](AUTHENTICATION.md#dns-rebinding).
+
 The pages send `Content-Security-Policy` (only their own inline script and
 style, images only as `data:` URLs carried in the page, which the logo and
 the dropdowns' arrow are, requests only to the exporter, forms sent only to
 the exporter),
-`X-Frame-Options: DENY` and `Cache-Control: no-store`. Another site cannot
-frame them.
+`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Another site
+cannot frame them, and a link to the documentation does not tell it the
+exporter's address.
 
 ## Debugging
 

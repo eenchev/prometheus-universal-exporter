@@ -661,30 +661,35 @@ this order, without cycles:
    controls and how a duration, a rate and a share are written. It imports
    no other package of the exporter, so the request types' own pages may use
    it.
-5. `kubeapi`: listing objects from a Kubernetes API server, which the
+5. `webguard`: where a browser's request comes from, which the exporter
+   and the target allocator both check: a page of another site
+   (`Sec-Fetch-Site`, or `Origin` over plain HTTP), and a `Host` that DNS
+   rebinding could have pointed at them (§ 42.5). It imports no other
+   package of the exporter.
+6. `kubeapi`: listing objects from a Kubernetes API server, which the
    `kubernetes` request type and the target allocator share.
-6. `expr`: expression compilation and its caches.
-7. `fetch`: the registry of the request types, the `http` type, probe
+7. `expr`: expression compilation and its caches.
+8. `fetch`: the registry of the request types, the `http` type, probe
    parameters and transports, and, in packages within it, the other request
    types (`internal/fetch/<name>`, which import `fetch`) and what only some
    of them share (`mailauth`, `ber`, `filesource`, `sshclient`), and the
    FastCGI client `fetch` itself imports (`fastcgi`).
-8. `requesttypes`: the request types of a build, one file a type under its
+9. `requesttypes`: the request types of a build, one file a type under its
    build constraint, each importing the type's package (§ 5.1).
-9. `discovery`: what the target allocator and the exporter's static target
-   file share of discovering targets: every kind of source, and the names,
-   targets and labels a `discovered_targets` entry makes of what a source
-   found; and, in `discovery/rules`, the opt-in discovery rules, which
-   `config` imports under the `discovery_rules` build tag alone (§ 42.14f).
-10. `decode`: response decoding and charset conversion.
-11. `transform`: transforms, metric rules and the Python worker pool.
-12. `config`: loading, validating and reloading the configuration and target
+10. `discovery`: what the target allocator and the exporter's static target
+    file share of discovering targets: every kind of source, and the names,
+    targets and labels a `discovered_targets` entry makes of what a source
+    found; and, in `discovery/rules`, the opt-in discovery rules, which
+    `config` imports under the `discovery_rules` build tag alone (§ 42.14f).
+11. `decode`: response decoding and charset conversion.
+12. `transform`: transforms, metric rules and the Python worker pool.
+13. `config`: loading, validating and reloading the configuration and target
     files, and their schemas.
-13. `allocclient`: the exporter's client of the target allocator (§ 42.14e).
-14. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
+14. `allocclient`: the exporter's client of the target allocator (§ 42.14e).
+15. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
     targets and OTLP export.
-15. `allocator`: the target allocator (§ 42.14d).
-16. `healthcheck`: `--healthcheck`, which the exporter's command line and
+16. `allocator`: the target allocator (§ 42.14d).
+17. `healthcheck`: `--healthcheck`, which the exporter's command line and
     the target allocator's share (§ 30). It imports `hook` alone.
 
 The target allocator's command line MUST live in `cmd/pue-allocator`, and

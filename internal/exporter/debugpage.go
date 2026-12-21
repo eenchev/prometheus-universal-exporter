@@ -20,6 +20,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
+	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
 // The debug page is /debug with --web.debug at edit or full (debuglevel.go).
@@ -447,6 +448,9 @@ func debugSameOrigin(r *http.Request) error {
 	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
 		return fmt.Errorf("the browser says this run comes from another site (Sec-Fetch-Site: %s); runs are taken from the exporter's own debug page only", site)
+	}
+	if why, cross := webguard.CrossSite(r); cross {
+		return fmt.Errorf("the browser says this run comes from another site (%s); runs are taken from the exporter's own debug page only", why)
 	}
 	return nil
 }

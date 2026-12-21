@@ -242,6 +242,19 @@ func TestChartRendersItsOptions(t *testing.T) {
 			args: []string{"--set", "server.statusRefresh=off"},
 			want: []string{"- \"--web.status-refresh=off\"\n"},
 		},
+		"allowed hosts": {
+			args: []string{"--set", "server.allowedHosts={pue.corp.example,*.lab.example}"},
+			want: []string{"- \"--web.allowed-hosts=pue.corp.example,*.lab.example\"\n"},
+		},
+		"allowed hosts with the ingress's, each once": {
+			args: []string{"--set", "server.allowedHosts={exporter.example.com,pue.corp.example}", "--set", "ingress.enabled=true", "--set", "exposure.allowWithoutWebAuth=true",
+				"--set", "ingress.hosts[0].host=exporter.example.com", "--set", "ingress.hosts[0].paths[0].path=/", "--set", "ingress.hosts[0].paths[0].pathType=Prefix",
+				"--set", "ingress.hosts[1].host=other.example.com", "--set", "ingress.hosts[1].paths[0].path=/", "--set", "ingress.hosts[1].paths[0].pathType=Prefix"},
+			want: []string{"- \"--web.allowed-hosts=exporter.example.com,pue.corp.example,other.example.com\"\n"},
+		},
+		"no allowed hosts": {
+			avoid: []string{"--web.allowed-hosts"},
+		},
 		"session affinity": {
 			args: []string{"--set", "service.sessionAffinity=ClientIP"},
 			want: []string{"sessionAffinity: ClientIP"},
@@ -392,6 +405,8 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		"a status refresh that is a word":              {[]string{"--set", "server.statusRefresh=never"}, "server.statusRefresh"},
 		"a status refresh without a unit":              {[]string{"--set-string", "server.statusRefresh=30"}, "server.statusRefresh"},
 		"the status refresh as an extra":               {[]string{"--set", "extraArgs[0]=--web.status-refresh=30s"}, "server.statusRefresh"},
+		"an allowed host that is a URL":                {[]string{"--set", "server.allowedHosts={http://pue.example}"}, "allowedHosts"},
+		"allowed hosts as an extra":                    {[]string{"--set", "extraArgs[0]=--web.allowed-hosts=pue.example"}, "server.allowedHosts"},
 		"a pod label the chart sets":                   {[]string{"--set", "podLabels.app\\.kubernetes\\.io/name=x"}, "podLabels sets app.kubernetes.io/name"},
 		"a spread without a topology key":              {[]string{"--set", "topologySpreadConstraints[0].maxSkew=1"}, "topologyKey"},
 		// The chart renders the collector and target parameters itself; a

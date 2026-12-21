@@ -212,6 +212,15 @@ server:
   # to 24h, such as 30s or 1m. Empty keeps the exporter's default, off, and
   # leaves the flag out.
   statusRefresh: ""
+  # Host names, or globs such as *.example.com, by which a browser may reach
+  # the exporter while it has no Basic Auth (--web.allowed-hosts), besides
+  # IP addresses, localhost, names of one label and names under svc, local,
+  # internal and the other private suffixes. Without Basic Auth any other
+  # name is refused with 403, since a page of another site could point it at
+  # the exporter (DNS rebinding). With ingress.enabled the chart adds
+  # ingress.hosts' names itself. Empty, with no ingress, leaves the flag
+  # out. See docs/AUTHENTICATION.md#dns-rebinding.
+  allowedHosts: []
   # How many trips to targets, probes and static target scrapes of every
   # collector together, may be in progress at once (--probe.max-concurrent),
   # on top of each collector's max_concurrent_probes. Each holds a response

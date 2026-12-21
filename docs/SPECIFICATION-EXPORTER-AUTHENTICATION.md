@@ -118,8 +118,19 @@ Allocator's to its replicas, opens them. Such a navigation to `/probe`, the
 debug pages, a static target's debug scrape or `/-/reload`, and any other
 request to those pages, MUST still be refused. `/-/reload` MUST keep taking
 `POST` and `PUT` (§ 24.1a).
-The `Origin` header MUST NOT be compared with the request's `Host`, which a
-reverse proxy in front of the exporter may rewrite. In allocator mode, until the first bundle,
+A browser sends `Sec-Fetch-Site` only to potentially trustworthy URLs
+(`https`, `localhost`), so a request without one MUST be refused in the same
+way when it carries an `Origin` that is neither the request's `Host` nor a
+host its `X-Forwarded-Host` names, the names compared without letter case and
+the ports when both give one, `null` included; a request with neither header
+MUST NOT be refused for it. While Basic Authentication is off, every endpoint
+but `/health` and `/ready` MUST also answer `403`, with a body saying why and
+before a target is contacted or a reload made, to a request whose `Host` is
+a DNS name (DNS rebinding) other than `localhost` or a name under it, a name
+of one label, or a name under `svc`, `local`, `internal`, `lan`, `home`,
+`home.arpa`, `intranet`, `corp` or `private`, unless `--web.allowed-hosts`
+lists it, by name or by a `*.` glob; an IP address MUST always pass. With
+Basic Authentication on, the `Host` MUST NOT be refused for it. In allocator mode, until the first bundle,
 which carries `web.basic_auth`, is in force, every one of them MUST answer
 `503` instead (§ 42.14e): what the credential protects MUST NOT
 be served before the exporter knows whether one is required.

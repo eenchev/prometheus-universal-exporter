@@ -201,6 +201,9 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Its links to the documentation tell no other site the allocator's
+	// address and the page's query.
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", pagekit.Policy)
 	_, _ = w.Write(body.Bytes())
 }

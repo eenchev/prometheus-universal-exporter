@@ -168,6 +168,9 @@ spec:
             {{- with (include "prometheus-universal-exporter.statusRefresh" .) }}
             - {{ printf "--web.status-refresh=%s" . | quote }}
             {{- end }}
+            {{- with (include "prometheus-universal-exporter.allowedHosts" .) }}
+            - {{ printf "--web.allowed-hosts=%s" . | quote }}
+            {{- end }}
             {{- with (include "prometheus-universal-exporter.probeTimeoutOffset" .) }}
             - {{ printf "--probe.timeout-offset=%s" . | quote }}
             {{- end }}

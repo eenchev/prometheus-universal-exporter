@@ -16,7 +16,38 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- An exporter without Basic Auth, and a Target Allocator without a token,
+  now answer `403` to a request whose `Host` is a public DNS name, such as
+  `pue.example.com`, to stop DNS rebinding. IP addresses, `localhost`, names
+  of one label and names under `svc`, `cluster.local`, `internal` and the
+  other private suffixes still work, so Prometheus, the exporters and
+  `kubectl port-forward` are not affected. If you open an exporter without
+  Basic Auth by such a name, list it with the new `--web.allowed-hosts`
+  (also on the allocator), or turn on Basic Auth.
+
+### New
+
+- `--web.allowed-hosts`, on the exporter and the Target Allocator: the names,
+  besides those that cannot be rebound, by which a browser may reach them
+  while they ask for no credential. The chart sets it from the new
+  `server.allowedHosts`, with `ingress.hosts`' names added when
+  `ingress.enabled`.
+
+### Fixed
+
+- The refusal of requests that pages of other sites make depended on
+  `Sec-Fetch-Site`, which browsers send only over `https` and to
+  `localhost`. Over plain HTTP, at a pod's address or an intranet name, a
+  page of another site could post a form to `/-/reload` or a heartbeat to an
+  allocator. Without that header, a request whose `Origin` is not the
+  exporter's or the allocator's own is now refused the same way.
+- Without Basic Auth, a page of another site could reach an exporter on the
+  visitor's machine or network through DNS rebinding, run probes and read
+  their answers, open the debug page and, with `--web.debug.dangerous`, run
+  code on that machine. Such requests are now refused by their `Host`.
+- The exporter's pages send `X-Content-Type-Options: nosniff`, and both the
+  exporter's and the allocator's pages send `Referrer-Policy: no-referrer`,
+  so a link to the documentation does not tell another site their address.
 
 ## chart 2.7.1
 

@@ -18,6 +18,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
+	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
 // Server answers the exporter's HTTP endpoints — probes, its own metrics,
@@ -47,6 +48,10 @@ type Server struct {
 	// Python, name the server's files and make its own request
 	// (debuglevel.go).
 	debugDangerous bool
+	// allowedHosts is --web.allowed-hosts: the names, besides those that
+	// cannot be rebound, that the exporter answers by without Basic Auth
+	// (hostguard.go).
+	allowedHosts *webguard.Hosts
 	// fetchCollector makes a trip's request: fetch.FetchCollector, which the
 	// debug page's tests wrap to see whose request block every run makes,
 	// since the playground's must make none (debugpage.go).
@@ -362,11 +367,15 @@ func (s *Server) Handler() http.Handler {
 	// Every endpoint but /health and /ready refuses what a page of another
 	// site makes a browser send (crosssite.go), with Basic Auth on or off,
 	// but a link's click to a page that only shows.
-	protected := func(handler http.HandlerFunc) http.HandlerFunc { return sameOriginOnly(s.basicAuthMiddleware(handler)) }
+	// Without Basic Auth, they also refuse a Host that DNS rebinding could
+	// have handed a page of another site (hostguard.go).
+	protected := func(handler http.HandlerFunc) http.HandlerFunc {
+		return sameOriginOnly(s.hostGuard(s.basicAuthMiddleware(handler)))
+	}
 	// The pages that only show what the exporter has may also be opened by
 	// a link on another page, such as the Target Allocator's.
 	browsable := func(page func(*http.Request) bool, handler http.HandlerFunc) http.HandlerFunc {
-		return sameOriginOr(page, s.basicAuthMiddleware(handler))
+		return sameOriginOr(page, s.hostGuard(s.basicAuthMiddleware(handler)))
 	}
 	// The answers Prometheus scrapes are gzipped when it asks (middleware.go).
 	// Their bytes are counted there too, before and after compression.

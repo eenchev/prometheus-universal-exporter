@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
 // MaxWait is the longest a bundle request's wait parameter holds it: a
@@ -52,7 +53,11 @@ func (a *Allocator) handler(token func() (string, error)) http.Handler {
 	api.HandleFunc("GET /{$}", a.serveStatusPage)
 	api.HandleFunc("GET "+StatusPath, a.serveStatus)
 	mux := http.NewServeMux()
-	mux.Handle("/", sameOriginOnly(authorized(token, api)))
+	guarded := http.Handler(api)
+	if token == nil && a.allowedHosts != nil {
+		guarded = a.hostGuard(api)
+	}
+	mux.Handle("/", sameOriginOnly(authorized(token, guarded)))
 	// /health is the exporter's name for it, which --healthcheck=health and
 	// the chart ask; /healthz stays for what was set up with it.
 	alive := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("OK\n")) }
@@ -70,8 +75,9 @@ func (a *Allocator) handler(token func() (string, error)) http.Handler {
 
 // sameOriginOnly refuses with 403, before the token is looked at, a request
 // that is not a GET or HEAD and that a browser marks as made by a page of
-// another site or of another origin of the same site (Sec-Fetch-Site:
-// cross-site or same-site). An allocator without a token answers whoever
+// another site or of another origin of the same site (webguard.CrossSite:
+// Sec-Fetch-Site cross-site or same-site, or, over plain HTTP, where the
+// browser sends no Sec-Fetch-Site, an Origin that is not the allocator's). An allocator without a token answers whoever
 // reaches it, and a page open in a browser on its network reaches it. A form
 // posted from there is a heartbeat, and a heartbeat names the address that
 // Prometheus is sent to for a member's probes. An exporter, Prometheus and
@@ -84,9 +90,9 @@ func (a *Allocator) handler(token func() (string, error)) http.Handler {
 // another origin.
 func sameOriginOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		site := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && (site == "cross-site" || site == "same-site") {
-			http.Error(w, fmt.Sprintf("the browser says this request comes from a page of another site (Sec-Fetch-Site: %s); the allocator takes a heartbeat from its exporters only", site), http.StatusForbidden)
+		why, cross := webguard.CrossSite(r)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && cross {
+			http.Error(w, fmt.Sprintf("the browser says this request comes from a page of another site (%s); the allocator takes a heartbeat from its exporters only", why), http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -306,4 +312,27 @@ func writeJSON(w http.ResponseWriter, v any) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(append(body, '\n'))
+}
+
+// SetAllowedHosts sets --web.allowed-hosts, the names besides those that
+// cannot be rebound that an allocator without a token answers by, and turns
+// the guard on, as main always does, before Handler. An Allocator it is not
+// set on, as in tests that ask by httptest's example.com, answers every
+// Host.
+func (a *Allocator) SetAllowedHosts(h *webguard.Hosts) { a.allowedHosts = h }
+
+// hostGuard refuses, with 403, a request whose Host is a name that DNS
+// rebinding could have pointed at the allocator, unless --web.allowed-hosts
+// lists it (webguard.Hosts). It guards an allocator without a token, which
+// answers whoever reaches it: a page of another site, its name pointed at
+// the allocator's address, would reach it as one of its own pages, and could
+// heartbeat a member of its own, which Prometheus then sends probes to.
+func (a *Allocator) hostGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := a.allowedHosts.Allow(r.Host); err != nil {
+			http.Error(w, fmt.Sprintf("the allocator has no token (--web.token-file), and this request reached it by the name %q, which a page of another site could point at it (DNS rebinding); reach it by its address, by localhost or by an internal name, list the name in --web.allowed-hosts, or give it a token", r.Host), http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

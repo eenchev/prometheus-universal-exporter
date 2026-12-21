@@ -215,6 +215,14 @@
           "description": "Rendered as --web.status-refresh when set: the status page's auto-refresh when its URL gives none, off or whole hours, minutes and seconds from 5s to 24h, such as 30s or 1m. Empty keeps the exporter's default, off.",
           "pattern": "^$|^off$|^([0-9]+h)?([0-9]+m)?([0-9]+s)?$"
         },
+        "allowedHosts": {
+          "type": "array",
+          "description": "Rendered, with ingress.hosts' names when ingress.enabled, as --web.allowed-hosts: the host names, or globs such as *.example.com, by which a browser may reach the exporter while it has no Basic Auth, besides IP addresses, localhost, names of one label and names under the private suffixes.",
+          "items": {
+            "type": "string",
+            "pattern": "^(\\*\\.)?[A-Za-z0-9_]([A-Za-z0-9_.-]*[A-Za-z0-9_])?\\.?$"
+          }
+        },
         "probeTimeoutOffset": {
           "type": "string",
           "description": "Rendered as --probe.timeout-offset when set: how much of Prometheus's scrape timeout a probe leaves unused. Empty keeps the exporter's default, 500ms.",

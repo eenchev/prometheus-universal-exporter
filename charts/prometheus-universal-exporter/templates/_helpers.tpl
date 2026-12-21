@@ -54,6 +54,7 @@
   "--web.debug.dangerous" "set server.debugDangerous instead"
   "--web.gzip-level" "set server.gzipLevel instead"
   "--web.status-refresh" "set server.statusRefresh instead"
+  "--web.allowed-hosts" "set server.allowedHosts instead; with ingress.enabled the chart adds ingress.hosts' names itself"
   "--web.shutdown-timeout" "set server.shutdownTimeout instead"
   "--web.shutdown-delay" "set server.shutdownDelay instead"
   "--allocator.url" "set allocator.enabled instead, which points the exporter at the chart's allocator"
@@ -584,6 +585,25 @@ true
 {{- end -}}
 {{- $text -}}
 {{- end -}}
+{{- end }}
+{{- /* --web.allowed-hosts: server.allowedHosts and, with ingress.enabled,
+       the names of ingress.hosts, which a browser reaches the exporter by
+       through the ingress, each once, in order; empty for none. Without Basic
+       Auth the exporter refuses a public name it does not list (DNS
+       rebinding), and a name the ingress routes to it cannot be rebound. */ -}}
+{{- define "prometheus-universal-exporter.allowedHosts" -}}
+{{- $hosts := list -}}
+{{- range (.Values.server.allowedHosts | default list) -}}
+{{- $hosts = append $hosts (toString .) -}}
+{{- end -}}
+{{- if .Values.ingress.enabled -}}
+{{- range .Values.ingress.hosts -}}
+{{- with .host -}}
+{{- $hosts = append $hosts (toString .) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $hosts | uniq | join "," -}}
 {{- end }}
 {{- define "prometheus-universal-exporter.statusRefresh" -}}
 {{- /* Empty leaves the flag out, and the exporter's default, off, applies.

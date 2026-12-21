@@ -39,6 +39,9 @@ import (
 const (
 	topologyNodeW = 170
 	topologyNodeH = 40
+	// topologyPeerH is a peer's box: "Target Allocator", its role and its
+	// address.
+	topologyPeerH = 54
 	// topologyShareH is what a member's two lines of its targets and its
 	// share of their weight add to its box when the page has the spread.
 	topologyShareH    = 28
@@ -100,10 +103,10 @@ type topologyTitle struct {
 // topologyNode is a box of the diagram and the line that joins it to the
 // hub. Name is its first line, cut to topologyNameMax characters, and
 // FullName, its tooltip, what it was cut from; the hub's Name is "Target
-// allocator" and its FullName this instance's whole address. Sub is its
-// second line, and Note the hub's third, this instance's address cut to
-// fit. Member is the member's ID, whose view the box opens, "" for the hub
-// and a peer. Allocator marks a peer, an allocator instance drawn apart
+// Allocator", as a peer's is, and its FullName this instance's whole
+// address. Sub is its second line, and Note the third of the hub and of a
+// peer, the instance's address cut to fit. Member is the member's ID, whose
+// view the box opens, "" for the hub and a peer. Allocator marks a peer, an allocator instance drawn apart
 // from the members, Master the leader, and Down a peer or member not live,
 // or shutting down.
 type topologyNode struct {
@@ -206,6 +209,11 @@ func topologyOf(s Status) *topologyView {
 	if s.Spread != nil && s.Members != nil {
 		memberH, rowH = topologyNodeH+topologyShareH, topologyRowH+topologyShareH
 	}
+	// A peer's box has a third line, its address, under its name and role,
+	// as the hub's has.
+	if len(peers) > 0 {
+		rowH = max(rowH, topologyPeerH+topologyRowH-topologyNodeH)
+	}
 	rows := max(memberRows, len(peers), 1)
 	inner := max(rows*rowH, topologyHubH+rowH/2)
 	v.Height = inner + 2*topologyMargin + topologyTitleH
@@ -233,9 +241,9 @@ func topologyOf(s Status) *topologyView {
 		return first + i*rowH + (rowH-h)/2
 	}
 	for i, p := range peers {
-		y := rowY(i, len(peers), topologyNodeH)
-		n := topologyNode{X: topologyMargin, Y: y, W: topologyNodeW, H: topologyNodeH, Allocator: true, Master: p.Leader, Down: !p.Live}
-		n.Name, n.FullName = cutName(p.Address), p.Address
+		y := rowY(i, len(peers), topologyPeerH)
+		n := topologyNode{X: topologyMargin, Y: y, W: topologyNodeW, H: topologyPeerH, Allocator: true, Master: p.Leader, Down: !p.Live}
+		n.Name, n.FullName, n.Note = "Target Allocator", p.Address, cutName(p.Address)
 		n.Key = "peer:" + p.Address
 		n.Sub = "follower"
 		if p.Leader {
@@ -244,7 +252,7 @@ func topologyOf(s Status) *topologyView {
 		if !p.Live {
 			n.Sub += ", down"
 		}
-		n.Edge = edgeOf(hubX, hubMidY, n.X+n.W, y+topologyNodeH/2)
+		n.Edge = edgeOf(hubX, hubMidY, n.X+n.W, y+topologyPeerH/2)
 		n.Edge.To, n.Edge.Width = n.Key, "2"
 		n.Edge.Text, n.Edge.Tip, n.Edge.Class = peerEdgeText(p)
 		n.Edge.At = p.LastCheck

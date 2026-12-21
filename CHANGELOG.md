@@ -36,6 +36,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   the instance is the *Leader* or a *Follower* (*Choosing* before its first
   round of checks); an instance without `--peers` leads. Its second line
   gives the live instances.
+- On the Target Allocator's diagram, each peer's box says *Target
+  Allocator* above its role and address, as this instance's does.
 - `--web.allowed-hosts`, on the exporter and the Target Allocator: the names,
   besides those that cannot be rebound, by which a browser may reach them
   while they ask for no credential. The chart sets it from the new

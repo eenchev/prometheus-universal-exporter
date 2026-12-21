@@ -63,7 +63,9 @@ func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 	}
 	leaderPage := ask(leader.a.Handler(""), "/", "").Body.String()
 	requireIn(t, leaderPage, `<g class="node hub master" data-node="hub">`, `>this instance, leader</text>`,
-		`<g class="node allocator" data-node="peer:`+follower.addr.String()+`"><title>`+follower.addr.String()+`</title>`, `>follower</text>`, `, the last check</title>`,
+		`<g class="node allocator" data-node="peer:`+follower.addr.String()+`"><title>`+follower.addr.String()+`</title>`, `>follower</text>`,
+		// A peer's box says what it is, as the hub's does, above its role and address.
+		`class="name">Target Allocator</text><text x="18" y="`, `class="sub">follower</text><text x="18" y="`, `class="sub">`+follower.addr.String()+`</text></g>`, `, the last check</title>`,
 		"<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">The box in the accent leads; purple boxes are the other allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives. Each line gives the time since the last heartbeat or check. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>",
 		"Diagram: this instance, leader, 1 peer and 2 members;")
 	followerPage := ask(follower.a.Handler(""), "/", "").Body.String()

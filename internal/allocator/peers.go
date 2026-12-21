@@ -45,8 +45,9 @@ const (
 // --peers.check-timeout, --peers.snapshot-timeout and
 // --peers.failure-threshold.
 //
-// Every check interval, an instance resolves its peers and asks each at
-// PeerPath within the check timeout. A follower also fetches the leader's
+// Every check interval, an instance resolves its peers, every name at once
+// within one check timeout, and asks each at PeerPath within the check
+// timeout. A round therefore takes at most two check timeouts. A follower also fetches the leader's
 // snapshot within the snapshot timeout. A snapshot holds what every source
 // found and may be megabytes, while a check is a few bytes. A fetch cut short
 // would leave the follower on its last snapshot for as long as the snapshot
@@ -73,11 +74,12 @@ const (
 //     is a lookup of every --peers name and a request to every peer.
 //   - A check interval of at most 1m keeps a failover (the failure
 //     threshold's intervals) within minutes. It also keeps the shutdown delay
-//     (an interval plus a check timeout) under 2m, which the grace period of
-//     the chart's allocator pods covers.
+//     (an interval plus two check timeouts) under 3m, which the grace period
+//     of the chart's allocator pods covers.
 //   - A check timeout of at least 100ms gives a check across a cluster's
-//     network room to answer. A check timeout below the interval keeps a
-//     round, which waits for its checks, shorter than the wait between rounds.
+//     network room to answer. A check timeout below the interval keeps
+//     each of a round's two steps, its lookups and its checks, shorter than
+//     the wait between rounds.
 //   - The failure threshold is from 1, where one failed check moves the
 //     leader, to 20, where a leader that stopped answering leads on for 20
 //     intervals.
@@ -94,12 +96,14 @@ const (
 
 // ShutdownDelay is how long an instance among peers keeps serving after
 // BeginShutdown, with its PeerPath answering 503, before its server stops.
-// It covers one round of every peer and its check: the check interval plus
-// the check timeout. So each peer sees that it is shutting down, and the next
+// It covers one round of every peer: a check that was on its way when the
+// shutdown began (a check timeout), the wait for the next round (the check
+// interval), and that round's lookups of --peers (a check timeout) before
+// it checks again. So each peer sees that it is shutting down, and the next
 // instance leads at once.
 func (o PeerOptions) ShutdownDelay() time.Duration {
 	o = o.withDefaults()
-	return o.CheckInterval + o.CheckTimeout
+	return o.CheckInterval + 2*o.CheckTimeout
 }
 
 // withDefaults is o with each timing left zero at its default.
@@ -367,43 +371,68 @@ func newInstanceID() string {
 // resolve is the addresses of the peers: every address each entry resolves
 // to, an entry whose lookup fails keeping those it resolved to last, and
 // this instance's own when it is known.
+//
+// The names are looked up at once, all within one check timeout, so a round
+// takes at most two check timeouts, its lookups' and its checks', however
+// many names --peers lists and however many of them are slow to answer or
+// fail. A lookup that has not answered when the check timeout is up has
+// failed, even with a Resolve that does not heed its context.
 func (p *peers) resolve(ctx context.Context) []netip.AddrPort {
+	type lookup struct {
+		hosts []string
+		err   error
+	}
+	type entry struct {
+		name string
+		host string
+		port uint16
+		ip   netip.Addr
+		// done gets the lookup's outcome, when the entry is a name.
+		done chan lookup
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, p.o.CheckTimeout)
+	defer cancel()
+	entries := make([]entry, 0, len(p.o.Peers))
+	for _, name := range p.o.Peers {
+		host, portText, _ := net.SplitHostPort(name)
+		port, _ := strconv.ParseUint(portText, 10, 16)
+		e := entry{name: name, host: host, port: uint16(port)}
+		if ip, err := netip.ParseAddr(host); err == nil {
+			e.ip = ip.Unmap()
+		} else {
+			// Buffered, so a lookup that answers late, after the round has
+			// given up on it, does not hang.
+			e.done = make(chan lookup, 1)
+			go func(host string, done chan<- lookup) {
+				hosts, err := p.o.Resolve(lookupCtx, host)
+				done <- lookup{hosts, err}
+			}(host, e.done)
+		}
+		entries = append(entries, e)
+	}
+
 	seen := map[netip.AddrPort]bool{}
 	if p.o.Self.IsValid() {
 		seen[p.o.Self] = true
 	}
-	for _, entry := range p.o.Peers {
-		host, portText, _ := net.SplitHostPort(entry)
-		port, _ := strconv.ParseUint(portText, 10, 16)
+	for _, e := range entries {
 		var addrs []netip.AddrPort
-		if ip, err := netip.ParseAddr(host); err == nil {
-			addrs = []netip.AddrPort{netip.AddrPortFrom(ip.Unmap(), uint16(port))}
+		if e.done == nil {
+			addrs = []netip.AddrPort{netip.AddrPortFrom(e.ip, e.port)}
 		} else {
-			lookupCtx, cancel := context.WithTimeout(ctx, p.o.CheckTimeout)
-			hosts, err := p.o.Resolve(lookupCtx, host)
-			cancel()
-			if err != nil {
-				failure := p.resolveErr[entry]
-				if failure == nil {
-					failure = &fetch.FailureOnce{}
-					p.resolveErr[entry] = failure
+			var r lookup
+			select {
+			case r = <-e.done:
+			case <-lookupCtx.Done():
+				// Every lookup had the same time, and has answered by now
+				// if it ever does within it.
+				select {
+				case r = <-e.done:
+				default:
+					r.err = fmt.Errorf("lookup %s: %w", e.host, lookupCtx.Err())
 				}
-				if failure.New(err) {
-					p.a.logger.Warn("the peers' name does not resolve; the addresses it resolved to last stay the peers", "peer", entry, "error", err)
-				}
-				addrs = p.resolved[entry]
-			} else {
-				if failure := p.resolveErr[entry]; failure != nil {
-					p.a.logger.Info("the peers' name resolves again", "peer", entry)
-					delete(p.resolveErr, entry)
-				}
-				for _, h := range hosts {
-					if ip, err := netip.ParseAddr(h); err == nil {
-						addrs = append(addrs, netip.AddrPortFrom(ip.Unmap(), uint16(port)))
-					}
-				}
-				p.resolved[entry] = addrs
 			}
+			addrs = p.noteLookup(e.name, e.port, r.hosts, r.err)
 		}
 		for _, addr := range addrs {
 			seen[addr] = true
@@ -415,6 +444,35 @@ func (p *peers) resolve(ctx context.Context) []netip.AddrPort {
 	}
 	sort.Slice(out, func(i, j int) bool { return comparePeers(out[i], out[j]) < 0 })
 	return out
+}
+
+// noteLookup notes the outcome of the lookup of the --peers entry name, of
+// port: the hosts it resolved to, or err. It returns the entry's addresses,
+// those it resolved to last when the lookup failed. Only the round calls it.
+func (p *peers) noteLookup(name string, port uint16, hosts []string, err error) []netip.AddrPort {
+	if err != nil {
+		failure := p.resolveErr[name]
+		if failure == nil {
+			failure = &fetch.FailureOnce{}
+			p.resolveErr[name] = failure
+		}
+		if failure.New(err) {
+			p.a.logger.Warn("the peers' name does not resolve; the addresses it resolved to last stay the peers", "peer", name, "error", err)
+		}
+		return p.resolved[name]
+	}
+	if failure := p.resolveErr[name]; failure != nil {
+		p.a.logger.Info("the peers' name resolves again", "peer", name)
+		delete(p.resolveErr, name)
+	}
+	var addrs []netip.AddrPort
+	for _, h := range hosts {
+		if ip, err := netip.ParseAddr(h); err == nil {
+			addrs = append(addrs, netip.AddrPortFrom(ip.Unmap(), port))
+		}
+	}
+	p.resolved[name] = addrs
+	return addrs
 }
 
 // peerAnswer is the answer at PeerPath.
@@ -758,10 +816,16 @@ type peerSnapshot struct {
 
 // snapshotDrain is a static target that drains on a member, for Seconds
 // more: what is left of it, since the instances' clocks need not agree.
+//
+// Incarnation names the drain's deadline as the leader set it (renew): a
+// new one each time the leader makes the drain, makes it again or puts it
+// off. A follower takes it with the drain, so it is part of the digest
+// while Seconds is not.
 type snapshotDrain struct {
-	Target  string  `json:"target"`
-	Member  string  `json:"member"`
-	Seconds float64 `json:"seconds"`
+	Target      string  `json:"target"`
+	Member      string  `json:"member"`
+	Seconds     float64 `json:"seconds"`
+	Incarnation string  `json:"incarnation,omitempty"`
 }
 
 // snapshotSource is one source in a snapshot: whether it has answered, and
@@ -1000,11 +1064,13 @@ func (a *Allocator) takeDrains(list []snapshotDrain, now time.Time) bool {
 			// Listed as the leader's, so the two snapshots agree, and
 			// kept for the longer of the two.
 			taken := newDrain(maxTime(own.until, until), true)
-			taken.own = own.until
+			taken.own, taken.incarnation, taken.taken = own.until, d.Incarnation, true
 			a.draining[key] = taken
 			continue
 		}
-		a.draining[key] = newDrain(until, true)
+		taken := newDrain(until, true)
+		taken.incarnation, taken.taken = d.Incarnation, true
+		a.draining[key] = taken
 	}
 	a.dropStaleDrains()
 	changed := len(before) != len(a.draining)
@@ -1027,7 +1093,7 @@ func (a *Allocator) discoveredDrains(now time.Time) []snapshotDrain {
 	var out []snapshotDrain
 	for key, d := range a.draining {
 		if d.discovered {
-			out = append(out, snapshotDrain{Target: key.target, Member: key.member, Seconds: max(d.until.Sub(now).Seconds(), 0)})
+			out = append(out, snapshotDrain{Target: key.target, Member: key.member, Seconds: max(d.until.Sub(now).Seconds(), 0), Incarnation: d.incarnation})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -1057,10 +1123,13 @@ func (a *Allocator) snapshotOf() (peerSnapshot, string) {
 	digest := map[string]string{}
 	if len(drains) > 0 {
 		// What is left of each drain is not part of it: it changes from one
-		// moment to the next, and the two instances' drains end alike.
+		// moment to the next, and the two instances' drains end alike. Its
+		// incarnation is: a drain the leader made again for the same target
+		// and member, or put off, ends later than the one a follower holds,
+		// which a digest of the two names alone would not tell apart.
 		keys := make([]string, len(drains))
 		for i, d := range drains {
-			keys[i] = d.Target + "\x00" + d.Member
+			keys[i] = d.Target + "\x00" + d.Member + "\x00" + d.Incarnation
 		}
 		// No source's identity begins with a NUL.
 		digest["\x00draining"] = strings.Join(keys, "\n")

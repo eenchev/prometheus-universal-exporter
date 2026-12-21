@@ -938,7 +938,7 @@
         },
         "podLabels": {"$ref": "#/$defs/stringMap"},
         "podAnnotations": {"$ref": "#/$defs/stringMap"},
-        "terminationGracePeriodSeconds": {"type": ["integer", "null"], "minimum": 0, "maximum": 2147483647, "description": "The allocator pods' terminationGracePeriodSeconds. Null renders, with discovery, the larger of 30 and preStop's sleep plus a peer check interval and timeout plus 15 seconds, and without it that sum only when it is more than 30; set, it must be at least that sum."},
+        "terminationGracePeriodSeconds": {"type": ["integer", "null"], "minimum": 0, "maximum": 2147483647, "description": "The allocator pods' terminationGracePeriodSeconds. Null renders, with discovery, the larger of 30 and preStop's sleep plus a peer check interval and two check timeouts plus 15 seconds, and without it that sum only when it is more than 30; set, it must be at least that sum."},
         "preStop": {"$ref": "#/$defs/preStop", "description": "The allocator container's lifecycle.preStop, as preStop is the exporter's."},
         "priorityClassName": {"type": "string"},
         "nodeSelector": {"$ref": "#/$defs/stringMap"},

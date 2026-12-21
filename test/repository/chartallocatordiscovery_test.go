@@ -266,7 +266,7 @@ func TestChartRunsTheAllocatorPeers(t *testing.T) {
 // --peers.check-timeout, --peers.snapshot-timeout and
 // --peers.failure-threshold when set, after --peers.self, and nothing when
 // empty or null; the pods' grace period covers a stopping pod's shutdown
-// delay, a check interval and a check timeout, its 10s server shutdown
+// delay, a check interval and two check timeouts, its 10s server shutdown
 // and 5s for its exit, Kubernetes' 30 while that is less, as with the
 // defaults. Without a discovery source no grace period is rendered.
 func TestChartSetsThePeersTimings(t *testing.T) {
@@ -283,7 +283,7 @@ func TestChartSetsThePeersTimings(t *testing.T) {
 		{[]string{"--set", "allocator.peerCheckInterval=20s", "--set", "allocator.peerCheckTimeout=500ms", "--set", "allocator.peerSnapshotTimeout=2m"},
 			[]string{"--peers.check-interval=20s", "--peers.check-timeout=500ms", "--peers.snapshot-timeout=2m"}, "36"},
 		{[]string{"--set", "allocator.peerCheckInterval=1m", "--set", "allocator.peerCheckTimeout=59.5s", "--set", "allocator.peerSnapshotTimeout=5m", "--set", "allocator.peerFailureThreshold=20"},
-			[]string{"--peers.check-interval=1m", "--peers.check-timeout=59.5s", "--peers.snapshot-timeout=5m", "--peers.failure-threshold=20"}, "135"},
+			[]string{"--peers.check-interval=1m", "--peers.check-timeout=59.5s", "--peers.snapshot-timeout=5m", "--peers.failure-threshold=20"}, "194"},
 		{[]string{"--set", "allocator.peerCheckInterval=", "--set", "allocator.peerFailureThreshold=null"}, nil, "30"},
 	} {
 		docs := manifests(t, helm, append([]string{"--namespace", "monitoring", "--set", "allocator.enabled=true", "--set-json", discoveryJob}, c.args...)...)

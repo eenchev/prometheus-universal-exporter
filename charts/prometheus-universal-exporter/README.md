@@ -2100,7 +2100,8 @@ targets it last fetched until its own sources answer. It takes over at its
 next check when the leader shuts down, and after
 `allocator.peerFailureThreshold` failed checks (3 by default) when the leader
 stops answering. A stopping pod first keeps serving for one check interval
-and one check timeout, so that its peers see it leave. The pods'
+and two check timeouts, so that its peers see it leave, their lookups of the
+headless Service included. The pods'
 `terminationGracePeriodSeconds` is that time, rounded up, plus 15 seconds, or
 30 when that is less, as it is with the default timings.
 `allocator.terminationGracePeriodSeconds` sets it and must be at least that
@@ -2213,7 +2214,7 @@ allocator refuses.
 | `allocator.networkPolicy.prometheus` | Prometheus Operator pods | NetworkPolicy peers that fetch the probe targets: by default pods labelled `app.kubernetes.io/name: prometheus` in any namespace. Set your Prometheus's labels and namespace; a Prometheus Agent is `app.kubernetes.io/name: prometheus-agent`. |
 | `allocator.pdb.enabled` | `true` | A PodDisruptionBudget of `maxUnavailable: 1` for the allocator. |
 | `allocator.podLabels` / `podAnnotations` | `{}` | Labels and annotations of the allocator's pods only; a label the chart sets fails rendering, and `checksum/config` stays the chart's. |
-| `allocator.terminationGracePeriodSeconds` | `null` | The allocator pods' grace period, at least `allocator.preStop`'s sleep, a peer check interval and timeout with discovery, and 15 seconds; see [Shutting down](#shutting-down). |
+| `allocator.terminationGracePeriodSeconds` | `null` | The allocator pods' grace period, at least `allocator.preStop`'s sleep, a peer check interval and two check timeouts with discovery, and 15 seconds; see [Shutting down](#shutting-down). |
 | `allocator.preStop` | `null` | The allocator container's preStop hook, a Kubernetes lifecycle handler: an exec, an HTTP GET or a sleep; see [Shutting down](#shutting-down). |
 | `allocator.priorityClassName` | `""` | The allocator pods' PriorityClass. |
 | `allocator.nodeSelector` / `tolerations` / `affinity` | empty | Scheduling of the allocator's pods, independent of the exporter's. |

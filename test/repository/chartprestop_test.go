@@ -42,7 +42,7 @@ func TestChartRendersPreStopHooksAndTheAllocatorsGracePeriod(t *testing.T) {
 		{"an exporter sleep beside a set grace period", []string{"--set", "preStop.sleep.seconds=10", "--set", "terminationGracePeriodSeconds=90"}, "90", "", "10", ""},
 		{"an exporter exec", []string{"--set-json", `preStop={"exec":{"command":["/bin/drain","--now"]}}`}, "", "", "/bin/drain", ""},
 		{"an allocator sleep without discovery", []string{"--set", "allocator.enabled=true", "--set", "allocator.preStop.sleep.seconds=20"}, "", "35", "", "20"},
-		{"an allocator sleep with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.preStop.sleep.seconds=20"}, "", "38", "", "20"},
+		{"an allocator sleep with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.preStop.sleep.seconds=20"}, "", "39", "", "20"},
 		{"a short allocator sleep with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.preStop.sleep.seconds=5"}, "", "30", "", "5"},
 		{"an allocator grace period without discovery", []string{"--set", "allocator.enabled=true", "--set", "allocator.terminationGracePeriodSeconds=60"}, "", "60", "", ""},
 		{"an allocator grace period with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.terminationGracePeriodSeconds=120"}, "", "120", "", ""},
@@ -91,7 +91,7 @@ func TestChartRefusesAGracePeriodShorterThanItsPreStop(t *testing.T) {
 		"an exporter sleep past its grace period": {[]string{"--set", "preStop.sleep.seconds=30", "--set", "terminationGracePeriodSeconds=45"}, "terminationGracePeriodSeconds 45 is shorter than the 60 seconds a stopping pod needs: preStop's sleep (30s)"},
 		"an allocator grace period too short":     {[]string{"--set", "allocator.enabled=true", "--set", "allocator.terminationGracePeriodSeconds=10"}, "allocator.terminationGracePeriodSeconds 10 is shorter than the 15 seconds a stopping instance needs"},
 		"an allocator sleep past its grace period": {[]string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.preStop.sleep.seconds=20", "--set", "allocator.terminationGracePeriodSeconds=30"},
-			"allocator.terminationGracePeriodSeconds 30 is shorter than the 38 seconds a stopping instance needs: allocator.preStop's sleep (20s), a peer check interval and timeout (3s)"},
+			"allocator.terminationGracePeriodSeconds 30 is shorter than the 39 seconds a stopping instance needs: allocator.preStop's sleep (20s), a peer check interval and two check timeouts (4s)"},
 	} {
 		if out, ok := helmTemplate(t, helm, chartDir, tc.args...); ok || !strings.Contains(out, tc.want) {
 			t.Errorf("%s: ok=%v, want an error saying %q:\n%s", name, ok, tc.want, out)

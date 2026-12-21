@@ -94,8 +94,8 @@ func TestALongPollOutlastsTheReadTimeout(t *testing.T) {
 }
 
 // An instance among peers that is sent SIGTERM keeps serving for its
-// shutdown delay, a check interval and a check timeout, 3s by default and
-// 600ms with --peers.check-interval=500ms and --peers.check-timeout=100ms,
+// shutdown delay, a check interval and two check timeouts, 4s by default and
+// 700ms with --peers.check-interval=500ms and --peers.check-timeout=100ms,
 // its /v1/peer and /ready answering 503, so its peers see it is shutting
 // down at their next check and the next instance leads at once, rather
 // than finding its listener closed; then it exits 0.
@@ -105,8 +105,8 @@ func TestAnInstanceAmongPeersAnswers503BeforeItStops(t *testing.T) {
 		args            []string
 		interval, delay time.Duration
 	}{
-		{nil, allocator.DefaultPeerCheckInterval, 3 * time.Second},
-		{[]string{"--peers.check-interval=500ms", "--peers.check-timeout=100ms"}, 500 * time.Millisecond, 600 * time.Millisecond},
+		{nil, allocator.DefaultPeerCheckInterval, 4 * time.Second},
+		{[]string{"--peers.check-interval=500ms", "--peers.check-timeout=100ms"}, 500 * time.Millisecond, 700 * time.Millisecond},
 	} {
 		unavailable, logs := stopAmongPeers(t, c.args...)
 		if unavailable < c.interval {

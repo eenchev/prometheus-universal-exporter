@@ -89,8 +89,8 @@ status 1.
 
 `SIGTERM` or `SIGINT` shuts it down: `/ready` answers `503`, every long poll
 is answered at once, and the server stops within ten seconds. An instance
-among peers first keeps serving for a check interval plus a check timeout,
-3s by default ([Instances with discovery](#instances-with-discovery)).
+among peers first keeps serving for a check interval plus two check
+timeouts, 4s by default ([Instances with discovery](#instances-with-discovery)).
 
 ## Inputs
 
@@ -693,7 +693,10 @@ instances with input files alone need no peers.
 Every check interval, `--peers.check-interval` (2s), each instance resolves
 `--peers` to its addresses and asks each other instance at `GET /v1/peer`,
 with the API's token, within the check timeout, `--peers.check-timeout`
-(1s).
+(1s). It looks every name of `--peers` up at once, all within one check
+timeout, so a round takes at most two check timeouts, its lookups and its
+checks, however many names are slow to answer or fail; a name whose lookup
+fails or runs out of time keeps the addresses it resolved to last.
 
 - An instance that answered is live until the failure threshold,
   `--peers.failure-threshold` (3), of checks in a row have failed, so one
@@ -746,6 +749,17 @@ them, instead of working out its own.
 - The drains are part of the snapshot's digest, so instances that found the
   same targets but drain other ones, as two that both led for a moment may,
   are told apart, and the follower takes the leader's.
+- Each drain carries an incarnation, which the leader changes each time it
+  makes the drain, makes it again or puts it off, and which stays the same
+  while the drain counts down. The follower takes it with the drain, and it
+  is part of the digest while the seconds left are not. A target that
+  returns to the member draining it, which ends the drain, and moves away
+  again before the follower's next fetch, drains anew there for a whole
+  interval: the follower is sent the snapshot, not a `304`, and drains it
+  as long, so its old owner does not stop scraping it sooner on the
+  follower than on the leader. While a new owner has not yet reported the
+  target, the leader puts its drain off every heartbeat interval, and the
+  follower fetches the whole snapshot each time.
 
 A snapshot writes each source's targets as the target groups that it
 answered, with a group's labels once instead of once for each of its
@@ -804,7 +818,8 @@ next check: at once when the leader is shutting down, and after the failure
 threshold's failed checks when it stops answering. That is within the
 failure threshold times a check interval plus a check timeout after its last
 answer: 9s with the defaults (three rounds of 2s and a 1s check), and 18s
-with `--peers.check-interval=5s`. It is sooner when the leader's address
+with `--peers.check-interval=5s`. A lookup of `--peers` that hangs adds at
+most a check timeout to each round, 12s with the defaults. It is sooner when the leader's address
 leaves what `--peers` resolves to, as a deleted pod's does.
 
 - The new leader starts asking the sources, and serves the targets of the
@@ -822,8 +837,9 @@ leaves what `--peers` resolves to, as a deleted pod's does.
   how old its snapshot is ([Metrics](#metrics)).
 
 An instance shutting down answers `/v1/peer` with `503` from the first
-signal, and keeps serving for a check interval plus a check timeout, 3s by
-default, which is one round of every peer's checks, before its server
+signal, and keeps serving for a check interval plus two check timeouts, 4s
+by default, which is one round of every peer's lookups and checks after a
+check that was under way, before its server
 stops. Meanwhile `/ready` answers `503`, a bundle long poll is answered at
 once, and heartbeats, bundles, service discovery answers and its snapshot
 are served as before. Every peer therefore sees it shutting down at its next

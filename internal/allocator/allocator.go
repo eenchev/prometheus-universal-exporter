@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -164,6 +165,8 @@ type Allocator struct {
 	// draining are the static targets a member has lost and keeps for one
 	// of the target's intervals, until the time they map to.
 	draining map[drainKey]drain
+	// drainSeq counts the drains' incarnations (renew).
+	drainSeq uint64
 	// bundles are the bundles of the effective members, and joining the
 	// bundle of any other member: the configuration with no static
 	// targets.
@@ -346,6 +349,18 @@ type drain struct {
 	// its interval before that.
 	handed   time.Time
 	extended bool
+	// incarnation names this drain's deadline as the instance that set it
+	// does: a new one each time the drain is made, made again or put off
+	// (renew). A follower takes the leader's with the drain, and the
+	// snapshot's digest holds it, so a drain the leader ended and made
+	// again for the same target and member between two fetches, which
+	// ends later, is not taken for the one the follower holds. It stays
+	// the same while the drain counts down.
+	incarnation string
+	// taken says the drain is the leader's, taken from its snapshot: one
+	// this instance puts off keeps the leader's incarnation, so the two
+	// digests still agree.
+	taken bool
 }
 
 // MaxHandoverWait is how much longer than one of its intervals a static target
@@ -356,6 +371,25 @@ const MaxHandoverWait = 5 * time.Minute
 // newDrain is a drain that ends at until, once the target's new owner has it.
 func newDrain(until time.Time, discovered bool) drain {
 	return drain{until: until, limit: until.Add(MaxHandoverWait), discovered: discovered}
+}
+
+// startDrain is a new drain of this instance's own that ends at until,
+// once the target's new owner has it, of a new incarnation. Called under
+// mu.
+func (a *Allocator) startDrain(until time.Time, discovered bool) drain {
+	d := newDrain(until, discovered)
+	a.renew(&d)
+	return d
+}
+
+// renew gives d, whose deadline this instance has just set, a new
+// incarnation, unless it is the leader's. Called under mu.
+func (a *Allocator) renew(d *drain) {
+	if d.taken {
+		return
+	}
+	a.drainSeq++
+	d.incarnation = a.id[:min(len(a.id), 12)] + "-" + strconv.FormatUint(a.drainSeq, 10)
 }
 
 // New returns an allocator serving in.
@@ -686,11 +720,13 @@ func (a *Allocator) update() {
 					// interval: it scrapes it within one of its intervals
 					// from now.
 					d.until = now.Add(a.targetInterval(key.target))
+					a.renew(&d)
 				}
 			case now.Before(d.until):
 			case now.Before(d.limit):
 				// The new owner does not have it yet: drain on.
 				d.until, d.extended = minTime(now.Add(a.heartbeatInterval), d.limit), true
+				a.renew(&d)
 			default:
 				unconfirmed++
 			}
@@ -791,7 +827,7 @@ func (a *Allocator) takeEffect(now time.Time) {
 			t := &in.Targets.Targets[i]
 			from, to := was.owner[in.shardKeys[i]], is.owner[in.shardKeys[i]]
 			if from != to && slices.Contains(after, from) {
-				a.draining[drainKey{t.Name, from}] = newDrain(now.Add(time.Duration(t.Interval)), false)
+				a.draining[drainKey{t.Name, from}] = a.startDrain(now.Add(time.Duration(t.Interval)), false)
 			}
 		}
 	}
@@ -831,7 +867,7 @@ func (a *Allocator) handOver(old *Inputs, now time.Time, discovered bool) {
 			}
 			was, is := before.owner[old.shardKeys[j]], after.owner[in.shardKeys[i]]
 			if was != is {
-				a.draining[drainKey{t.Name, was}] = newDrain(now.Add(time.Duration(t.Interval)), discovered)
+				a.draining[drainKey{t.Name, was}] = a.startDrain(now.Add(time.Duration(t.Interval)), discovered)
 			}
 		}
 	}

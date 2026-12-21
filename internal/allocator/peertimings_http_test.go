@@ -5,10 +5,12 @@ package allocator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,6 +87,52 @@ func TestACheckIsBoundedByTheConfiguredTimeout(t *testing.T) {
 	}
 }
 
+// The names of --peers are looked up at once, all within one check timeout:
+// with a timeout of 200ms, three names that never answer, one of them with
+// a lookup that does not heed its context, take one timeout, not three, and
+// a name that answers is resolved all the same. A name that failed keeps
+// the addresses it resolved to last.
+func TestThePeersNamesAreLookedUpAtOnceWithinOneCheckTimeout(t *testing.T) {
+	p := writeInputs(t, testConfig, "", twoJobs(stableSD(t).URL, false))
+	c := newPeerInstance(t, p, nil)
+	hang := make(chan struct{})
+	t.Cleanup(func() { close(hang) })
+	var answer atomic.Bool
+	answer.Store(true)
+	const timeout = 200 * time.Millisecond
+	c.a.UsePeers(PeerOptions{
+		Peers:        []string{"slow-a.test:9116", "slow-b.test:9116", "deaf.test:9116", "fast.test:9116", "10.0.0.9:9116"},
+		Self:         netip.MustParseAddrPort("127.255.255.254:1"),
+		CheckTimeout: timeout,
+		Resolve: func(ctx context.Context, host string) ([]string, error) {
+			switch {
+			case host == "deaf.test":
+				<-hang
+				return nil, errors.New("too late")
+			case host == "fast.test" && answer.Load():
+				return []string{"10.0.0.7"}, nil
+			case host == "fast.test":
+				return nil, errors.New("no such host")
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	})
+	want := []netip.AddrPort{netip.MustParseAddrPort("10.0.0.7:9116"), netip.MustParseAddrPort("10.0.0.9:9116"), netip.MustParseAddrPort("127.255.255.254:1")}
+	for _, answers := range []bool{true, false} {
+		answer.Store(answers)
+		start := time.Now()
+		got := c.a.peers.resolve(context.Background())
+		took := time.Since(start)
+		if took < timeout || took > timeout+time.Second {
+			t.Errorf("the lookups took %s, want one check timeout, %s", took, timeout)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("with fast.test answering %v the peers are %v, want %v", answers, got, want)
+		}
+	}
+}
+
 // A snapshot fetch is bounded by SnapshotTimeout: a leader that writes its
 // snapshot after 600ms is not taken with a timeout of 200ms, the failure
 // counted, and a follower of FailureThreshold 2 logs that it cannot fetch
@@ -150,16 +198,17 @@ func TestTheStatusGivesThePeerTimings(t *testing.T) {
 	}
 }
 
-// The shutdown delay is a check interval and a check timeout, the defaults'
-// 3s when they are left zero.
-func TestTheShutdownDelayIsAnIntervalAndATimeout(t *testing.T) {
+// The shutdown delay is a check interval and two check timeouts, a peer's
+// lookups of --peers and its check, the defaults' 4s when they are left
+// zero.
+func TestTheShutdownDelayIsAnIntervalAndTwoTimeouts(t *testing.T) {
 	for _, c := range []struct {
 		o    PeerOptions
 		want time.Duration
 	}{
-		{PeerOptions{}, 3 * time.Second},
-		{PeerOptions{CheckInterval: time.Minute, CheckTimeout: 59 * time.Second}, 119 * time.Second},
-		{PeerOptions{CheckInterval: 500 * time.Millisecond, CheckTimeout: 100 * time.Millisecond}, 600 * time.Millisecond},
+		{PeerOptions{}, 4 * time.Second},
+		{PeerOptions{CheckInterval: time.Minute, CheckTimeout: 59 * time.Second}, 178 * time.Second},
+		{PeerOptions{CheckInterval: 500 * time.Millisecond, CheckTimeout: 100 * time.Millisecond}, 700 * time.Millisecond},
 	} {
 		o, want := c.o, c.want
 		if got := o.ShutdownDelay(); got != want {

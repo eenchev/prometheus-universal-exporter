@@ -1651,11 +1651,11 @@ true
 {{- end }}
 {{- /* The allocator pods' grace period among peers. On SIGTERM a peer
        answers its peers that it is stopping and keeps serving for its
-       shutdown delay, a check interval and a check timeout, so every peer
-       sees it go at its next check, and then stops its server within 10
-       seconds; 5 seconds more cover its exit. That is 18 seconds with the
-       default 2s and 1s, which Kubernetes' default of 30 covers, and up to
-       135 with the longest interval and timeout the allocator takes, so
+       shutdown delay, a check interval and two check timeouts, so every
+       peer sees it go at its next check, and then stops its server within
+       10 seconds; 5 seconds more cover its exit. That is 19 seconds with
+       the default 2s and 1s, which Kubernetes' default of 30 covers, and up
+       to 194 with the longest interval and timeout the allocator takes, so
        the grace period is the larger of 30 and that sum, the delay rounded
        up to whole seconds. The peers' timings do not touch minReadySeconds: a new
        pod checks its peers and fetches the leader's snapshot from its
@@ -1663,7 +1663,8 @@ true
 {{- define "prometheus-universal-exporter.allocatorTerminationGracePeriodSeconds" -}}
 {{- /* A stopping instance needs its preStop hook's sleep, which Kubernetes
        runs before telling it to stop, its shutdown delay, a check interval
-       and a check timeout when it has peers to tell, and 15 seconds for its
+       and two check timeouts (its peers' lookups and checks) when it has
+       peers to tell, and 15 seconds for its
        10s server shutdown and its exit. Rendered when set, which must be at
        least that; unset, with peers as the larger of that and Kubernetes'
        30, and without them only when that is more than 30. */ -}}
@@ -1674,14 +1675,15 @@ true
 {{- if $peers -}}
 {{- $interval := include "prometheus-universal-exporter.allocatorDuration" $allocator.peerCheckInterval | default "2s" -}}
 {{- $timeout := include "prometheus-universal-exporter.allocatorDuration" $allocator.peerCheckTimeout | default "1s" -}}
-{{- $delay = ceil (divf (addf (include "prometheus-universal-exporter.goDurationMilliseconds" $interval) (include "prometheus-universal-exporter.goDurationMilliseconds" $timeout)) 1000) | int64 -}}
+{{- $timeoutMs := include "prometheus-universal-exporter.goDurationMilliseconds" $timeout -}}
+{{- $delay = ceil (divf (addf (include "prometheus-universal-exporter.goDurationMilliseconds" $interval) $timeoutMs $timeoutMs) 1000) | int64 -}}
 {{- end -}}
 {{- $needed := add $sleep $delay 15 -}}
 {{- $explicit := $allocator.terminationGracePeriodSeconds -}}
 {{- if not (kindIs "invalid" $explicit) -}}
 {{- $seconds := include "prometheus-universal-exporter.wholeNumber" (list "allocator.terminationGracePeriodSeconds" $explicit 0 2147483647) | int64 -}}
 {{- if lt $seconds (int64 $needed) -}}
-{{- fail (printf "allocator.terminationGracePeriodSeconds %d is shorter than the %d seconds a stopping instance needs: allocator.preStop's sleep (%ds), a peer check interval and timeout (%ds) with discovery, and 15 seconds for its shutdown and exit; raise it or lower one of them" $seconds $needed $sleep $delay) -}}
+{{- fail (printf "allocator.terminationGracePeriodSeconds %d is shorter than the %d seconds a stopping instance needs: allocator.preStop's sleep (%ds), a peer check interval and two check timeouts (%ds) with discovery, and 15 seconds for its shutdown and exit; raise it or lower one of them" $seconds $needed $sleep $delay) -}}
 {{- end -}}
 {{- $seconds -}}
 {{- else if $peers -}}

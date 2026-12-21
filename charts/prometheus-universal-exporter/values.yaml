@@ -1004,7 +1004,7 @@ allocator:
   # fails peerFailureThreshold checks in a row (--peers.failure-threshold,
   # 1 to 20) stops being live, so a leader that stopped answering is
   # replaced about that many intervals later. A stopping pod keeps serving
-  # an interval and a check timeout for its peers to see it go, which the
+  # an interval and two check timeouts for its peers to see it go, which the
   # pods' terminationGracePeriodSeconds covers. Empty, or null for the
   # threshold, leaves the flag out and the allocator's default in force:
   # 2s, 1s, 30s and 3.

@@ -345,6 +345,82 @@ func TestAFollowerDrainsWhatTheLeaderDrains(t *testing.T) {
 	}
 }
 
+// A drain that the leader ends and makes again for the same target and
+// member between two of a follower's fetches, as when the target returns
+// to the member that had it and moves away again, ends later than the one
+// the follower holds, though the snapshot's sources and its drains' targets
+// and members are the same. Each drain's incarnation is part of the digest,
+// so the follower is not answered 304 and takes the new deadline; a drain
+// that only counts down keeps the digest the same.
+func TestAFollowerTakesADrainTheLeaderMadeAgain(t *testing.T) {
+	url, release := heldSDServer(t)
+	p := peerInputsOf(t, url)
+	leader, follower := sortedPair(newPeerInstance(t, p, nil), newPeerInstance(t, p, nil))
+	usePeers(leader, follower)
+	leader.round()
+	follower.round()
+	release["/nodes"]()
+	testutil.WaitFor(t, "the leader to find the static target", func() bool {
+		return len(allTargets(t, leader.a, "r1", "r2")) == 1
+	})
+	release["/probes"]()
+	testutil.WaitFor(t, "the leader to find the probe target", func() bool { return serves(leader, t, "first") })
+	leader.a.mu.Lock()
+	var key drainKey
+	for k := range leader.a.draining {
+		key = k
+	}
+	leader.a.mu.Unlock()
+	if key == (drainKey{}) {
+		t.Fatal("the leader drains nothing")
+	}
+	follower.round()
+	left := func(c *peerInstance) time.Duration {
+		c.a.mu.Lock()
+		defer c.a.mu.Unlock()
+		d, ok := c.a.draining[key]
+		if !ok {
+			t.Fatalf("%s does not drain %+v", c.addr, key)
+		}
+		return d.until.Sub(c.clock.Now())
+	}
+	same := func(when string) {
+		t.Helper()
+		if l, f := left(leader), left(follower); (l - f).Abs() > time.Millisecond {
+			t.Errorf("%s the leader drains %+v for %s more, the follower for %s", when, key, l, f)
+		}
+	}
+	same("once the follower took the snapshot,")
+
+	_, before := leader.a.snapshotOf()
+	advance(t, leader, 10*time.Second)
+	advance(t, follower, 10*time.Second)
+	if _, after := leader.a.snapshotOf(); after != before {
+		t.Errorf("a drain counting down changed the leader's digest from %s to %s", before, after)
+	}
+	follower.round()
+	same("10s later,")
+
+	// The target returns to the member that had it, which ends the drain,
+	// and moves away again, which makes it anew for a whole interval.
+	leader.a.mu.Lock()
+	delete(leader.a.draining, key)
+	leader.a.draining[key] = leader.a.startDrain(leader.clock.Now().Add(30*time.Second), true)
+	leader.a.mu.Unlock()
+	if _, after := leader.a.snapshotOf(); after == before {
+		t.Errorf("the drain made again leaves the leader's digest %s", after)
+	}
+	follower.round()
+	if f := left(follower); f < 29*time.Second {
+		t.Errorf("the follower drains %+v for %s more, want the leader's new 30s", key, f)
+	}
+	same("once the leader made the drain again,")
+	_, held := follower.a.snapshotOf()
+	if _, leaders := leader.a.snapshotOf(); held != leaders {
+		t.Errorf("the follower's digest is %s, the leader's %s", held, leaders)
+	}
+}
+
 // Instances that found the same targets on their own, as two do that both led
 // for a while, may drain other static targets, their sources having
 // answered in another order: the follower is then told of the leader's

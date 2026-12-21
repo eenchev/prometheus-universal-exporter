@@ -907,11 +907,14 @@ of the last, logged once while the text it is recognised by
 (`model.SameFailureText`, without the port it asked from) stays the same)
 and ask every
 address but its own at `GET /v1/peer` with the API's bearer token within
-the check timeout, `--peers.check-timeout`, each lookup bounded by it too,
-without a proxy. The peers' timings MUST be flags: `--peers.check-interval`
+the check timeout, `--peers.check-timeout`, without a proxy. The lookups of a
+round MUST run at once, all of them within one check timeout, a lookup that
+has not answered by then failing even when the resolver does not heed its
+deadline, so a round takes at most two check timeouts however many entries
+are slow or fail. The peers' timings MUST be flags: `--peers.check-interval`
 (default `2s`) from `500ms` to `1m`, `--peers.check-timeout` (default `1s`)
-from `100ms` to less than the check interval, so a round, which waits for
-its checks, stays shorter than the wait between two rounds,
+from `100ms` to less than the check interval, so each of a round's steps,
+its lookups and its checks, stays shorter than the wait between two rounds,
 `--peers.failure-threshold` (default 3) from 1 to 20, and
 `--peers.snapshot-timeout` (default `30s`) from the check timeout to `5m`;
 a value outside its bounds, and any of them without `--peers`, MUST exit 2
@@ -927,8 +930,9 @@ it has answered, until the failure threshold's checks in a row have failed, and
 MUST stop being live at once when it answers `503`, which `/v1/peer` MUST
 answer from the first `SIGTERM` or `SIGINT`, the instance then serving its
 API on, as it does during a shutdown otherwise, for its shutdown delay
-(`PeerOptions.ShutdownDelay`: the check interval and the check timeout,
-3s with the defaults) before its server shuts down, so
+(`PeerOptions.ShutdownDelay`: the check interval and two check timeouts,
+a check under way, the wait and the next round's lookups, 4s with the
+defaults) before its server shuts down, so
 every peer's next check gets the `503` rather than a refused connection; and
 otherwise its process's id (`id`), whether it discovers, and whether it
 knows its own address (`true` without `--peers`). The leader of a instance
@@ -973,8 +977,13 @@ stays the same, the source keeping what the follower holds, and MUST
 keep what it holds of a source that has not answered on the leader. The
 snapshot MUST list, as `draining`, the static targets the instance drains
 because a change of the discovered targets moved them, each with its member
-and the seconds left, and its digest MUST cover each such target and member
-but not the seconds; it MUST be taken under the lock under which an answer
+and the seconds left, and the drain's incarnation, which MUST change each
+time the instance makes the drain, makes it again or puts it off and MUST
+NOT change while it counts down; its digest MUST cover each such target,
+member and incarnation but not the seconds, so a drain the leader ended and
+made again for the same target and member between two fetches, which ends
+later, MUST reach the follower; a follower taking a drain MUST take its
+incarnation with it and keep it while it puts the drain off itself; it MUST be taken under the lock under which an answer
 of a source is put in force, so it never holds an answer without the drains
 the answer made. A follower taking a snapshot MUST drain those in place of
 the drains of discovered targets it holds, even when the discovered targets

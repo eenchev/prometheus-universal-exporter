@@ -176,7 +176,7 @@ guessed.
 
 The chart MUST offer `allocator.terminationGracePeriodSeconds`, null by
 default. An allocator instance needs its preStop's sleep, its shutdown
-delay, with a discovery source a check interval and a check timeout rounded
+delay, with a discovery source a check interval and two check timeouts rounded
 up to whole seconds (SPECIFICATION-EXPORTER.md § 42.14d, the allocator's peers), and 15 seconds, the 10
 it takes to stop its server and 5 for its exit. Null, it MUST render, with a
 discovery source, the larger of 30 and that need, and without one the need

@@ -184,20 +184,32 @@ func TestTheCollectorsPageHasAProbeFormPerCollector(t *testing.T) {
 	}
 }
 
-// A collector's request parameters are fields named as the probe takes
-// them, required unless the placeholder has a default, which is shown.
+// A collector's request parameters are rows, a name and a value, as on the
+// debug page: each name filled in, its value required unless the
+// placeholder has a default, which is shown greyed. The other parameters
+// the type takes are offered as names, but for the headers, which have
+// fields of their own.
 func TestTheCollectorsPageAsksForRequestParameters(t *testing.T) {
 	c := testutil.Collector("tenants", "text")
 	c.Request.Path = "/api/{{param_tenant}}/v{{param_version:2}}/status"
 	c.Request.Query = map[string]string{"region": "{{param_region:eu}}"}
+	c.Request.ForwardHeaders = []string{"X-Tenant"}
 	server := landingServer(t, &model.Config{Collectors: []model.Collector{c}})
 	page := getPage(t, server, "/collectors")
 	requireContains(t, page,
 		"Request parameters",
-		`name="param_tenant" required>`,
-		`name="param_version" placeholder="default: 2">`,
-		`name="param_region" placeholder="default: eu">`,
+		`<div class="kv" data-params="tenants-param-names">`,
+		`<input class="kv-name" type="text" value="param_region" aria-label="Parameter name" readonly>`,
+		`name="param_tenant" placeholder="Value (required)" aria-label="param_tenant" required>`,
+		`name="param_version" placeholder="2" aria-label="param_version">`,
+		`name="param_region" placeholder="eu" aria-label="param_region">`,
+		`<datalist id="tenants-param-names"><option value="param_region"></option>`, `<option value="path"></option>`,
+		`<button type="button" class="secondary params-add" hidden>+ Add parameter</button>`,
+		`const given = paramRows(form);`, `const wrong = given && given.validate();`,
 	)
+	if strings.Contains(page, `<option value="header_`) {
+		t.Error("a forwarded header, which has a field of its own, is offered as a parameter's name too")
+	}
 }
 
 // Forwarded headers are fields sent as header_<name> probe parameters, each

@@ -18,6 +18,13 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### New
+
+- The Collectors page asks for request parameters as the debug page does: a
+  row for each parameter of the collector's configuration, its name filled
+  in and its default greyed in its value, with *+ Add parameter* for the
+  others the collector takes.
+
 ## chart 2.9.1
 
 ### What changed for you

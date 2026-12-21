@@ -1,0 +1,9 @@
+.kv-item + .kv-item { margin-top: 6px; }
+.kv-row { display: flex; align-items: flex-start; gap: 6px; }
+.kv-fields { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.kv-fields input { flex: 1 1 8em; width: auto; min-width: 0; height: 30px; }
+.kv-fields input.kv-value { flex-grow: 2; }
+.kv-row button.kv-remove { flex: 0 0 30px; justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0; margin: 0; border-color: transparent; background: transparent; color: var(--text-secondary); font-size: 16px; line-height: 1; }
+.kv-row button.kv-remove:hover { background: var(--surface-2); color: var(--text-primary); }
+.kv-fields input[aria-invalid="true"] { border-color: var(--bad); }
+.kv-error { margin: 2px 0 0; color: var(--bad); font-size: 12px; }

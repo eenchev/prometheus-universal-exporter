@@ -695,8 +695,8 @@ func TestADebugProbeAndTheCollectorsPageKnowALabelParameter(t *testing.T) {
 	}
 	page := getPage(t, server, "/collectors")
 	requireContains(t, page,
-		`name="param_tenant" required>`,
-		`name="param_region" placeholder="default: eu">`,
-		`name="param_source" required>`,
+		`name="param_tenant" placeholder="Value (required)" aria-label="param_tenant" required>`,
+		`name="param_region" placeholder="eu" aria-label="param_region">`,
+		`name="param_source" placeholder="Value (required)" aria-label="param_source" required>`,
 	)
 }

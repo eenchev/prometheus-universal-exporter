@@ -1043,9 +1043,13 @@ collector:
   probe parameter, as the chart sends a monitor's `headers`. These appear in
   the URL, so they are not for secrets.
 - **Request parameters**, the `{{param_<name>}}` placeholders of the path,
-  body, headers and query and of the collector's label values, get a field
-  each. A field is required unless the placeholder has a default, which is
-  shown.
+  body, headers and query and of the collector's label values, get a row
+  each, a name and a value, as on the
+  [debug page](DEBUGGING.md#the-debug-page). The name is filled in. A value
+  is required unless the placeholder has a default, which is shown greyed
+  and is what a value left empty takes. `×` removes a row, and
+  *+ Add parameter* adds one, whose name box suggests the other parameters
+  the collector takes. With JavaScript off the rows are fixed.
 
 Each form also has a timeout, 10 seconds initially, sent as the scrape
 timeout that Prometheus would send. A target that never answers therefore

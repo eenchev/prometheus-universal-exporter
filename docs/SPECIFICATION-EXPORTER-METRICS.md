@@ -1755,8 +1755,13 @@ Recommended behavior:
   `X-Prometheus-Scrape-Timeout-Seconds` header so the probe answers with its
   own error, with the page giving up a few seconds after it; for each
   parameter the collector takes, in its request or in a label value
-  (§ 42.10c), required unless its placeholder has a default, which
-  it shows; for each header in `request.forward_headers` that can be
+  (§ 42.10c), a row of a name and a value, made and checked as the debug
+  page's are, its name filled in and its value required unless its
+  placeholder has a default, which it shows as the value's placeholder, with
+  a button removing the row and one adding a row whose name suggests the
+  other parameters the type takes from a probe, a value left empty not being
+  sent, and without the page's script the rows still sent as they are named;
+  for each header in `request.forward_headers` that can be
   forwarded, sent as `header_<name>`; and, when `request.forward_authorization`
   is set, a bearer token or a username and password, sent to `/probe` as the
   `Authorization` header and never in the URL, and not at all when left

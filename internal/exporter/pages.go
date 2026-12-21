@@ -21,6 +21,7 @@ var pageParts = map[string]string{
 	"pagekit.SortOrderScript": pagekit.SortOrderScript, "pagekit.SortableStyle": pagekit.SortableStyle,
 	"pagekit.SortableScript": pagekit.SortableScript, "pagekit.RefreshStyle": pagekit.RefreshStyle,
 	"pagekit.LocalTimesScript": pagekit.LocalTimesScript, "debugLib": pageFile("debug-lib.js"),
+	"paramRowsStyle": pageFile("param-rows.css"), "paramRowsScript": pageFile("param-rows.js"),
 }
 
 // pageFile is the file name of pages/ as it is written: a part of the

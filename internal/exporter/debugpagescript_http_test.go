@@ -14,7 +14,8 @@ import (
 
 // The debug page's script is JavaScript Node can parse, in every form the
 // page takes: at edit and at full, opened on the playground or on a
-// configured collector, and with the OTLP tab. The other tests read the
+// configured collector, and with the OTLP tab; and so is the collectors
+// page's, which shares its parameter rows. The other tests read the
 // script as text; a slip such as a name declared twice would leave the
 // page doing nothing, which only parsing it shows.
 func TestTheDebugPagesScriptParses(t *testing.T) {
@@ -32,6 +33,7 @@ func TestTheDebugPagesScriptParses(t *testing.T) {
 		"edit":       getPage(t, plain, "/debug"),
 		"configured": getPage(t, plain, "/debug?collector=rooms"),
 		"otlp":       getPage(t, withOTLP, "/debug?collector=rooms"),
+		"collectors": getPage(t, plain, "/collectors"),
 	}
 	plain.SetDebug(DebugFull)
 	pages["full"] = getPage(t, plain, "/debug?collector=rooms")

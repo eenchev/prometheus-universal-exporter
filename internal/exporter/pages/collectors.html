@@ -21,6 +21,10 @@ input, select, .select-wrap { width: 100%; }
 .row > div.narrow { flex: 0 1 130px; }
 .actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-top: auto; padding-top: var(--sp-1); }
 button:disabled { cursor: wait; }
+.params-add { align-self: flex-start; }
+@@paramRowsStyle@@.kv { margin: var(--sp-1) 0; }
+/* On the narrowest phones a value goes below its name, which shows whole. */
+.kv-fields input { flex-basis: 8.5em; }
 .result { margin-top: var(--sp-3); }
 .status { font-weight: 600; }
 .status.ok { color: var(--good); }
@@ -61,13 +65,19 @@ button:disabled { cursor: wait; }
 {{- if .Params}}
 <fieldset>
 <legend>Request parameters</legend>
-<div class="row">
-{{- $name := .Name}}
+<div class="kv" data-params="{{.Name}}-param-names">
 {{- range .Params}}
-<div><label for="{{$name}}-{{.Name}}"><code>{{.Name}}</code>{{if .Required}} (required){{end}}</label>
-<input id="{{$name}}-{{.Name}}" type="text" name="{{.Name}}"{{if .Required}} required{{else}} placeholder="default: {{.Default}}"{{end}}></div>
+<div class="kv-item"><div class="kv-row"><div class="kv-fields">
+<input class="kv-name" type="text" value="{{.Name}}" aria-label="Parameter name" readonly>
+<input class="kv-value" type="text" name="{{.Name}}" placeholder="{{if .Required}}Value (required){{else if .Default}}{{.Default}}{{else}}Value{{end}}" aria-label="{{.Name}}"{{if .Required}} required{{end}}>
+</div></div></div>
 {{- end}}
 </div>
+<datalist id="{{.Name}}-param-names">
+{{- range .Params}}<option value="{{.Name}}"></option>{{end}}
+{{- range .OtherParams}}<option value="{{.}}"></option>{{end -}}
+</datalist>
+<button type="button" class="secondary params-add" hidden>+ Add parameter</button>
 </fieldset>
 {{- end}}
 {{- if .ForwardHeaders}}
@@ -123,6 +133,26 @@ button:disabled { cursor: wait; }
 {{template "chromeEnd"}}
 <script>
 "use strict";
+@@paramRowsScript@@// paramRows makes the parameter rows the page was served with ones to edit,
+// as the debug page's are: a row for each parameter the configuration names,
+// its default greyed in its value, × to remove one and + Add parameter,
+// whose name box suggests what the collector takes. The served rows are the
+// form's without the script. It returns null for a collector without them.
+function paramRows(form) {
+  const box = form.querySelector("[data-params]");
+  if (!box) return null;
+  const served = new Map([...box.querySelectorAll(".kv-value")].map((input) => [input.name, { hint: input.placeholder, required: input.required }]));
+  const addButton = form.querySelector(".params-add");
+  const list = editor(box, addButton, "parameter", paramCheck("collectors page"), (name) => served.has(name) ? served.get(name).hint : "Value", box.dataset.params, false);
+  list.clear();
+  for (const name of served.keys()) list.add(name);
+  // A value is required as its row's name is, whatever the name becomes.
+  const require = () => { for (const row of list.rows) row.value.required = !!served.get(row.name.value.trim())?.required; };
+  box.addEventListener("input", require);
+  require();
+  addButton.hidden = false;
+  return list;
+}
 // Each form calls /probe itself, so a target credential travels as the
 // Authorization header rather than in the URL, and shows the answer in place.
 // The exporter's own Basic Auth, when on, is the browser's to send.
@@ -155,11 +185,24 @@ for (const form of document.querySelectorAll("form.probe")) {
     scheme.addEventListener("change", show);
     show();
   }
+  const given = paramRows(form);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const wrong = given && given.validate();
+    if (wrong) {
+      wrong.focus();
+      return;
+    }
     const params = new URLSearchParams();
     for (const [key, value] of new FormData(form)) {
       if (value !== "") params.append(key, value);
+    }
+    // The rows' inputs have no name of their own. One left empty is not
+    // sent, so its parameter takes its default.
+    if (given) {
+      for (const [name, values] of Object.entries(given.values((name) => name))) {
+        for (const value of [values].flat()) if (value !== "") params.append(name, value);
+      }
     }
     // The timeout travels as Prometheus sends a scrape's, so the probe
     // answers with its own error, less --probe.timeout-offset, before the

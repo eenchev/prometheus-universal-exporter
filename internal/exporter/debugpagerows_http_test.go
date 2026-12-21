@@ -103,7 +103,7 @@ func TestTheDebugPageEditsHeadersAndParametersAsRows(t *testing.T) {
 		`return "A " + noun + " needs a name: give one, or clear the value.";`,
 		`"Header name " + JSON.stringify(name) + " is not one HTTP allows."`,
 		`"Probe parameter " + name + " is given " + all.filter((other) => other === name).length + " times; give it once."`,
-		`if (name === "target" || name === "collector" || name === "debug") return name + " is one the debug page sets itself.";`,
+		`if (name === "target" || name === "collector" || name === "debug") return name + " is one the " + page + " sets itself.";`, `paramCheck("debug page"),`,
 		`if (headerParam(name) || !before.includes(name)) return "";`,
 		`row.name.setAttribute("aria-invalid", "true");`, `row.name.setAttribute("aria-describedby", row.error.id);`,
 		`throw new Error("A " + what + " row is wrong; it says why below it.");`,

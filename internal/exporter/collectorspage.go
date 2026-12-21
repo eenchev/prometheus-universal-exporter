@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -36,7 +38,12 @@ type collectorEntry struct {
 	// NoTarget is a collector whose type takes no target: the field is
 	// offered disabled.
 	NoTarget bool
-	Params   []fetch.RequestParam
+	// Params are the parameters the configuration names, a row each, and
+	// OtherParams the names of the others the type takes from a probe,
+	// offered as names to choose, but for the headers, which have fields of
+	// their own (ForwardHeaders).
+	Params      []fetch.RequestParam
+	OtherParams []string
 	// Credentials names the credentials the collector's configuration sends
 	// the target, without their values.
 	Credentials          []string
@@ -127,6 +134,8 @@ func (s *Server) collectorsHandler(w http.ResponseWriter, _ *http.Request) {
 		c := &cfg.Collectors[i]
 		required := errors.Is(fetch.CheckTarget(c, "", false), fetch.ErrMissingTarget)
 		label, hint := targetHint(c, required)
+		_, others := debugParamsOf(c)
+		others = slices.DeleteFunc(others, func(name string) bool { return strings.HasPrefix(name, "header_") })
 		page.Collectors = append(page.Collectors, collectorEntry{
 			Name: c.Name, RequestType: c.Request.Type, Transform: c.Transform.Type,
 			TargetRequired:       required,
@@ -134,6 +143,7 @@ func (s *Server) collectorsHandler(w http.ResponseWriter, _ *http.Request) {
 			NoTarget:             fetch.TargetPromptOf(c).None,
 			TargetHint:           hint,
 			Params:               fetch.RequestParams(c),
+			OtherParams:          others,
 			Credentials:          configuredCredentials(c),
 			ForwardAuthorization: c.Request.ForwardAuthorization,
 			ForwardHeaders:       forwardableHeaders(c.Request),

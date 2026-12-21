@@ -197,16 +197,7 @@ table.series summary, .lint-unplaced summary { font-size: 12px; font-weight: 600
 .lint-advice { margin: 4px 0 0; font-size: 12px; white-space: normal; }
 .lint-unplaced { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
 .kv-title { margin: var(--sp-2) 0 var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
-.kv-item + .kv-item { margin-top: 6px; }
-.kv-row { display: flex; align-items: flex-start; gap: 6px; }
-.kv-fields { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
-.kv-fields input { flex: 1 1 8em; width: auto; min-width: 0; height: 30px; }
-.kv-fields input.kv-value { flex-grow: 2; }
-.kv-row button.kv-remove { flex: 0 0 30px; justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0; margin: 0; border-color: transparent; background: transparent; color: var(--text-secondary); font-size: 16px; line-height: 1; }
-.kv-row button.kv-remove:hover { background: var(--surface-2); color: var(--text-primary); }
-.kv-fields input[aria-invalid="true"] { border-color: var(--bad); }
-.kv-error { margin: 2px 0 0; color: var(--bad); font-size: 12px; }
-.copy-as { margin-top: 14px; }
+@@paramRowsStyle@@.copy-as { margin-top: 14px; }
 .copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .copy-row .kv-title { margin: 0; }
 .copy-row button { margin: 0; }
@@ -656,129 +647,7 @@ function requestTypeOf(text) {
 let writtenType = requestTypeOf(written);
 const playgroundForm = () => forms.types[writtenType] || forms.playground;
 const readerForm = () => $("configured").value !== "" ? formOf($("configured").value) : playgroundForm();
-// The headers of a pasted response and the probe parameters are each a list
-// of rows, a name and a value with × to remove the row, and a button to add
-// one. A row left blank is not sent, and one with a value and no name, or a
-// name the server would refuse, is marked on the row, with why, and the run
-// not sent; the server checks again whatever it is sent. What is typed is
-// put in with value and textContent alone, never as HTML.
-let rowIds = 0;
-function editor(rowsBox, addButton, noun, check, hint, names) {
-  const rows = [];
-  const title = noun[0].toUpperCase() + noun.slice(1);
-  const relabel = () => rows.forEach((row, i) => {
-    row.name.setAttribute("aria-label", title + " name " + (i + 1));
-    row.value.setAttribute("aria-label", title + " value " + (i + 1));
-    row.remove.setAttribute("aria-label", "Remove " + noun + " " + (i + 1));
-  });
-  let marked = false;
-  // messageOf is why the row at i is wrong, or "".
-  const messageOf = (i) => {
-    const name = rows[i].name.value.trim(), value = rows[i].value.value;
-    if (name === "" && value !== "") return "A " + noun + " needs a name: give one, or clear the value.";
-    if (name === "") return "";
-    return check(name, rows.slice(0, i).map((before) => before.name.value.trim()), rows.map((each) => each.name.value.trim()));
-  };
-  // validate marks every row that is wrong and returns the first input to
-  // put right, or null.
-  const validate = () => {
-    let first = null;
-    marked = false;
-    rows.forEach((row, i) => {
-      const message = messageOf(i);
-      row.error.textContent = message;
-      row.error.hidden = message === "";
-      if (message === "") {
-        row.name.removeAttribute("aria-invalid");
-        row.name.removeAttribute("aria-describedby");
-      } else {
-        row.name.setAttribute("aria-invalid", "true");
-        row.name.setAttribute("aria-describedby", row.error.id);
-        marked = true;
-        if (first === null) first = row.name;
-      }
-    });
-    return first;
-  };
-  const add = (name = "", value = "", focus = false) => {
-    const item = document.createElement("div"), line = document.createElement("div"), fields = document.createElement("div");
-    item.className = "kv-item";
-    line.className = "kv-row";
-    fields.className = "kv-fields";
-    const row = { item, name: document.createElement("input"), value: document.createElement("input"), remove: document.createElement("button"), error: document.createElement("p") };
-    for (const input of [row.name, row.value]) {
-      input.type = "text";
-      input.autocomplete = "off";
-      input.spellcheck = false;
-      input.addEventListener("input", () => { if (marked) validate(); });
-      input.addEventListener("change", validate);
-    }
-    row.name.className = "kv-name";
-    row.name.placeholder = "Name";
-    if (names) row.name.setAttribute("list", names);
-    row.name.value = name;
-    row.value.className = "kv-value";
-    row.value.value = value;
-    row.value.placeholder = hint(name.trim());
-    row.name.addEventListener("input", () => { row.value.placeholder = hint(row.name.value.trim()); });
-    // Enter in the last row's value adds a row.
-    row.value.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.ctrlKey || event.metaKey || rows[rows.length - 1] !== row) return;
-      event.preventDefault();
-      add("", "", true);
-    });
-    row.remove.type = "button";
-    row.remove.className = "secondary kv-remove";
-    row.remove.textContent = "\u00d7";
-    row.remove.addEventListener("click", () => {
-      const at = rows.indexOf(row);
-      rows.splice(at, 1);
-      item.remove();
-      relabel();
-      validate();
-      // Focus stays in the list: on the row that took this one's place,
-      // the one before it, or the button that adds one.
-      const next = rows[at] || rows[at - 1];
-      (next ? next.name : addButton).focus();
-    });
-    row.error.className = "kv-error";
-    row.error.id = "kv-error-" + ++rowIds;
-    row.error.hidden = true;
-    fields.append(row.name, row.value);
-    line.append(fields, row.remove);
-    item.append(line, row.error);
-    rowsBox.append(item);
-    rows.push(row);
-    relabel();
-    if (focus) row.name.focus();
-    return row;
-  };
-  addButton.addEventListener("click", () => add("", "", true));
-  return {
-    rows, add, validate,
-    // wrong is whether a row is wrong, marking none: what is copied is made
-    // as the visitor types, and a row is marked as the run marks it.
-    wrong: () => rows.some((row, i) => messageOf(i) !== ""),
-    clear: () => { rows.length = 0; rowsBox.replaceChildren(); },
-    // values are the rows filled in, name to its values in the order of the
-    // rows; same (a name) is the name a later row's is given as, so that two
-    // that differ only as same says are one name repeated.
-    values: (same) => {
-      const out = {}, spelt = new Map();
-      for (const row of rows) {
-        const name = row.name.value.trim();
-        if (name === "") continue;
-        const key = spelt.get(same(name)) ?? name;
-        spelt.set(same(name), key);
-        (out[key] ||= []).push(row.value.value);
-      }
-      // One value is sent as a string, more as a list.
-      for (const name of Object.keys(out)) if (out[name].length === 1) out[name] = out[name][0];
-      return out;
-    },
-  };
-}
-// A header's name is an HTTP token, as the server reads it; a name may be
+@@paramRowsScript@@// A header's name is an HTTP token, as the server reads it; a name may be
 // given again, as HTTP lets a response repeat a header, and the names of a
 // header are the same in any case.
 const headerName = /^[!#$%&'*+.^_\x60|~0-9A-Za-z-]+$/;
@@ -786,17 +655,9 @@ const headers = editor($("headers-rows"), $("headers-add"), "header",
   (name) => headerName.test(name) ? "" : "Header name " + JSON.stringify(name) + " is not one HTTP allows.",
   () => "Value");
 headers.add();
-// A probe parameter is given once, as /probe takes it, but header_<name>,
-// every value of which is forwarded; target, collector and debug are the
-// page's own.
-const headerParam = (name) => name.length > 7 && name.slice(0, 7).toLowerCase() === "header_";
 let paramDefaults = new Map();
 const params = $("params-rows") && editor($("params-rows"), $("params-add"), "parameter",
-  (name, before, all) => {
-    if (name === "target" || name === "collector" || name === "debug") return name + " is one the debug page sets itself.";
-    if (headerParam(name) || !before.includes(name)) return "";
-    return "Probe parameter " + name + " is given " + all.filter((other) => other === name).length + " times; give it once.";
-  },
+  paramCheck("debug page"),
   (name) => paramDefaults.get(name) || "Value", "params-names");
 // The rows of the probe parameters are those of the collector a target is
 // probed through: a row of each of its own, with its default shown, and the

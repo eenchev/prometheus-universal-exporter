@@ -141,10 +141,8 @@ func init() {
 		JSONAnswer:   true,
 		TargetHint:   func(*model.Collector) (string, string) { return "RADIUS server", "host or host:" + radiusDefaultPort },
 		AnswerHint:   "Paste the reply as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "radius",
+		UnusedParams: fetch.UnusedParamsInLabels,
+		Stage:        "radius",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
 			if t != nil {
 				return nil
@@ -294,11 +292,8 @@ func parseRADIUSTarget(raw string) (radiusAddress, error) {
 // no password.
 func radiusCredentials(c *model.Collector) (secret, password string, err error) {
 	r := radiusRequest(c)
-	if secret, err = fetch.ReadCredentialFile(r.SecretFile); err != nil {
-		return "", "", fmt.Errorf("reading request.secret_file: %w", err)
-	}
-	if secret == "" {
-		return "", "", fmt.Errorf("request.secret_file %s is empty", r.SecretFile)
+	if secret, err = fetch.RequiredCredential("request.secret_file", r.SecretFile); err != nil {
+		return "", "", err
 	}
 	if r.Mode == radiusModeStatus {
 		return secret, "", nil
@@ -353,16 +348,8 @@ func fetchRADIUS(ctx context.Context, target string, c *model.Collector, overrid
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, radiusTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, radiusTimeout)
+	defer cancel()
 	// The host's name now; the address the datagrams go to when the socket
 	// is connected, as an http request's connections are checked.
 	if ctx, err = fetch.NetGuard(ctx, c, "radius", address.hostPort); err != nil {

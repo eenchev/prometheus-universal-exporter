@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // The sensors (IPMI 2.0 § 43): the BMC's Sensor Data Record repository
@@ -359,12 +361,7 @@ func ipmiIDString(kind byte, b []byte) string {
 		}
 	}
 	name := strings.TrimRight(string(out), "\x00 ")
-	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return '?'
-		}
-		return r
-	}, name)
+	return fetch.WithoutControls(name)
 }
 
 // value converts a raw reading to the sensor's value (§ 36.3):

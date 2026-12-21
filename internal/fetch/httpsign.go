@@ -165,12 +165,9 @@ func validateSignature(c *model.Collector, s *SignatureConfig) error {
 
 // signatureSecret reads the secret of s, as its encoding says.
 func signatureSecret(s *SignatureConfig) ([]byte, error) {
-	text, err := ReadCredentialFile(s.SecretFile)
+	text, err := RequiredCredential("request.signature.secret_file", s.SecretFile)
 	if err != nil {
-		return nil, fmt.Errorf("reading request.signature.secret_file: %w", err)
-	}
-	if text == "" {
-		return nil, fmt.Errorf("request.signature.secret_file %s is empty", s.SecretFile)
+		return nil, err
 	}
 	switch s.SecretEncoding {
 	case "base64":

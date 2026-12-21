@@ -118,16 +118,20 @@ func (e *expositionWriter) appendMetricSet(b []byte, s *model.MetricSet) []byte 
 			described[m.Name] = true
 		}
 		last = m.Name
-		switch {
-		case m.Histogram != nil:
-			b = e.appendHistogram(b, m)
-		case m.Summary != nil:
-			b = e.appendSummary(b, m)
-		default:
-			b = e.appendSample(b, m.Name, "", m.Labels, "", "", m.Value, m)
-		}
+		b = e.appendSeries(b, m)
 	}
 	return b
+}
+
+// appendSeries writes the lines of one series.
+func (e *expositionWriter) appendSeries(b []byte, m model.Metric) []byte {
+	switch {
+	case m.Histogram != nil:
+		return e.appendHistogram(b, m)
+	case m.Summary != nil:
+		return e.appendSummary(b, m)
+	}
+	return e.appendSample(b, m.Name, "", m.Labels, "", "", m.Value, m)
 }
 
 // appendFamilyLines writes the HELP line, if the metric has help, and the
@@ -160,14 +164,7 @@ func (e *expositionWriter) appendGroupedMetricSet(b []byte, s *model.MetricSet) 
 			b = e.appendFamilyLines(b, m)
 		}
 		last = m.Name
-		switch {
-		case m.Histogram != nil:
-			b = e.appendHistogram(b, m)
-		case m.Summary != nil:
-			b = e.appendSummary(b, m)
-		default:
-			b = e.appendSample(b, m.Name, "", m.Labels, "", "", m.Value, m)
-		}
+		b = e.appendSeries(b, m)
 	}
 	return b
 }

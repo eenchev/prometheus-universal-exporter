@@ -93,10 +93,8 @@ func init() {
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Logger", "host/<serial>, host:8899/<serial> or solarmanv5://host:8899/<serial>/<unit>"
 		},
-		AnswerHint: "Paste the JSON document the exporter makes of the values read, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
+		AnswerHint:   "Paste the JSON document the exporter makes of the values read, as the Response of a run shows it",
+		UnusedParams: fetch.UnusedParamsInLabels,
 		SchemaRule: func() map[string]any {
 			return map[string]any{"required": []any{"read"}}
 		},

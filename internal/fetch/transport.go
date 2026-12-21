@@ -341,8 +341,14 @@ func (c *transportCache) sweepLocked(now time.Time) {
 
 // TLSFilesStamp describes the TLS files as they are on disk now.
 func TLSFilesStamp(t model.TLSConfig) string {
+	return FilesStamp(t.CAFile, t.CertFile, t.KeyFile)
+}
+
+// FilesStamp describes the files at paths as they are on disk now, by their
+// paths, modification times and sizes; "" is a file not configured.
+func FilesStamp(paths ...string) string {
 	var b strings.Builder
-	for _, path := range []string{t.CAFile, t.CertFile, t.KeyFile} {
+	for _, path := range paths {
 		b.WriteByte('|')
 		if path == "" {
 			continue

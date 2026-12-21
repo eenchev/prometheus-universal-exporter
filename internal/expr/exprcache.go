@@ -308,6 +308,30 @@ var regexPrograms = newExprCache(regexp.Compile)
 // CompileRegex compiles a regular expression, once per distinct expression.
 func CompileRegex(expression string) (*regexp.Regexp, error) { return regexPrograms.get(expression) }
 
+// CompileRegexes compiles each of expressions, failing at the first that
+// does not compile.
+func CompileRegexes(expressions []string) ([]*regexp.Regexp, error) {
+	compiled := make([]*regexp.Regexp, 0, len(expressions))
+	for _, expression := range expressions {
+		re, err := CompileRegex(expression)
+		if err != nil {
+			return nil, err
+		}
+		compiled = append(compiled, re)
+	}
+	return compiled, nil
+}
+
+// MatchesAny says whether one of expressions matches text.
+func MatchesAny(expressions []*regexp.Regexp, text string) bool {
+	for _, expression := range expressions {
+		if expression.MatchString(text) {
+			return true
+		}
+	}
+	return false
+}
+
 // cssSelectors are compiled with cascadia, which goquery uses underneath.
 // goquery's own Find swallows a selector that does not compile and matches
 // nothing, which turned a typo into "matched no nodes" on every scrape.

@@ -131,10 +131,8 @@ func init() {
 		JSONAnswer:   true,
 		TargetHint:   func(*model.Collector) (string, string) { return "Host", "host" },
 		AnswerHint:   "Paste the JSON document the exporter makes of the replies, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "icmp",
+		UnusedParams: fetch.UnusedParamsInLabels,
+		Stage:        "icmp",
 	})
 }
 
@@ -263,16 +261,8 @@ func fetchICMP(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, icmpTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, icmpTimeout)
+	defer cancel()
 	// The host's name now; the address the echoes go to once the socket is
 	// connected to it, as an ntp request's is checked.
 	ctx, err = fetch.NetGuard(ctx, c, "icmp", host)

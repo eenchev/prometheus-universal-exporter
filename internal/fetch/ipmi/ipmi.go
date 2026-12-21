@@ -153,10 +153,8 @@ func init() {
 		JSONAnswer:   true,
 		TargetHint:   func(*model.Collector) (string, string) { return "BMC", "host or host:623" },
 		AnswerHint:   "Paste the JSON document the exporter makes of the BMC's answers, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "ipmi",
+		UnusedParams: fetch.UnusedParamsInLabels,
+		Stage:        "ipmi",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
 			if t != nil {
 				return nil

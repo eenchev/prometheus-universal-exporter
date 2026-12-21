@@ -430,16 +430,8 @@ func fetchSSHExec(ctx context.Context, target string, c *model.Collector, overri
 		return nil, err
 	}
 	line := sshExecLine(words)
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, sshExecTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, sshExecTimeout)
+	defer cancel()
 	settings := sshclient.SettingsOf(c, overrides)
 	// The host's name now; the address each connection is made to when it
 	// is made, as an http request's connections are checked.
@@ -815,23 +807,8 @@ func (w *boundedBuffer) String() string {
 }
 
 // sshExecSchemaRule is what an sshexec collector's request requires, as the
-// exporter does (validateSSHExecRequest): command, username and
-// known_hosts_file, the two written with something other than ""; a private
-// key or a password, or both; and a passphrase only beside a private key.
-func sshExecSchemaRule() map[string]any {
-	keys := []string{"command", "username", "known_hosts_file"}
-	properties := map[string]any{}
-	for _, key := range keys[1:] {
-		properties[key] = fetch.SchemaWrittenKey(key)["properties"].(map[string]any)[key]
-	}
-	return map[string]any{
-		"required":   keys,
-		"properties": properties,
-		"anyOf":      []any{fetch.SchemaWrittenKey("private_key_file"), fetch.SchemaWrittenKey("password_file")},
-		"if":         fetch.SchemaWrittenKey("passphrase_file"),
-		"then":       fetch.SchemaWrittenKey("private_key_file"),
-	}
-}
+// exporter does (validateSSHExecRequest).
+func sshExecSchemaRule() map[string]any { return sshclient.SchemaRule("command") }
 
 // sshExecKeyRules is what the configuration schema says of an sshexec
 // collector's own keys.

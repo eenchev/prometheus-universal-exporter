@@ -44,17 +44,10 @@ func ValidateFileRequest(x *model.Collector, typeName string, ownFilesystem bool
 	if x.Request.MaxAge < 0 {
 		return fmt.Errorf("collector %q request.max_age must not be negative", x.Name)
 	}
-	if HasPathParams(x.Request.Path) {
-		placeholders, err := parsePathParams(x.Request.Path)
-		if err != nil {
-			return fmt.Errorf("collector %q: %w", x.Name, err)
-		}
-		// A default no probe could read a file with (resolveLocalFile) is
-		// refused now, rather than by every probe that leaves the parameter
-		// out.
-		if err := checkPathParamDefaults(x.Name, placeholders, checkLocalFileParamValue); err != nil {
-			return err
-		}
+	// A default no probe could read a file with (resolveLocalFile) is refused
+	// now, rather than by every probe that leaves the parameter out.
+	if err := checkPathParams(x, checkLocalFileParamValue); err != nil {
+		return err
 	}
 	if err := CheckLocalFileName("request.path", x.Request.Path); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)

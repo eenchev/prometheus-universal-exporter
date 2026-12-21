@@ -3,8 +3,6 @@ package sshclient
 import (
 	"errors"
 	"fmt"
-	"net"
-	"strconv"
 	"strings"
 	"time"
 
@@ -176,25 +174,11 @@ func ParseTarget(requestType, raw string) (Address, error) {
 	if strings.ContainsAny(rest, "/?#@") {
 		return Address{}, fmt.Errorf("target %q has a path, query or user in it; an %s target is only the host and its port: the account is request.username, and %s", raw, requestType, sshTargetElsewhere(requestType))
 	}
-	host, port := rest, sshDefaultPort
-	if h, p, err := net.SplitHostPort(rest); err == nil {
-		host, port = h, p
-	} else if strings.HasPrefix(rest, "[") && strings.HasSuffix(rest, "]") {
-		host = rest[1 : len(rest)-1]
-	} else if strings.Count(rest, ":") == 1 {
-		return Address{}, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:22", raw)
-	}
-	if host == "" {
-		return Address{}, fmt.Errorf("target %q names no host; an %s target is host, host:port or ssh://host:port", raw, requestType)
-	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return Address{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-	}
-	canonical, err := fetch.CanonicalHost(host)
+	at, err := fetch.ParseHostPort(raw, rest, sshDefaultPort, sshDefaultPort, fmt.Sprintf("an %s target is host, host:port or ssh://host:port", requestType))
 	if err != nil {
 		return Address{}, err
 	}
-	return Address{Host: canonical, HostPort: net.JoinHostPort(canonical, port)}, nil
+	return Address{Host: at.Host, HostPort: at.String()}, nil
 }
 
 // sshTargetElsewhere says where what a target of the type does not hold
@@ -219,6 +203,24 @@ func Display(requestType, target string) string {
 		return "<invalid target>"
 	}
 	return strings.TrimSpace(target)
+}
+
+// SchemaRule is what a collector's request requires, as the exporter does,
+// of a type that connects over SSH: key, the type's own, username and
+// known_hosts_file, the two written with something other than ""; a private
+// key or a password, or both; and a passphrase only beside a private key.
+func SchemaRule(key string) map[string]any {
+	properties := map[string]any{}
+	for _, written := range []string{"username", "known_hosts_file"} {
+		properties[written] = fetch.SchemaWrittenKey(written)["properties"].(map[string]any)[written]
+	}
+	return map[string]any{
+		"required":   []string{key, "username", "known_hosts_file"},
+		"properties": properties,
+		"anyOf":      []any{fetch.SchemaWrittenKey("private_key_file"), fetch.SchemaWrittenKey("password_file")},
+		"if":         fetch.SchemaWrittenKey("passphrase_file"),
+		"then":       fetch.SchemaWrittenKey("private_key_file"),
+	}
 }
 
 // SettingsOf is how a scrape of c with overrides connects: the

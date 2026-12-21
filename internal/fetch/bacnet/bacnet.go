@@ -100,10 +100,8 @@ func init() {
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Device", "host, host:47808 or bacnet://router:47808/<network>:<mac>"
 		},
-		AnswerHint: "Paste the JSON document the exporter makes of the points read, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
+		AnswerHint:   "Paste the JSON document the exporter makes of the points read, as the Response of a run shows it",
+		UnusedParams: fetch.UnusedParamsInLabels,
 		SchemaRule: func() map[string]any {
 			return map[string]any{"required": []any{"points"}}
 		},

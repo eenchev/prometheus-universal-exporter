@@ -49,22 +49,20 @@ func CheckBrokerAccount(x *model.Collector) error {
 // characters written as ?, what reads as a credential masked, and no longer
 // than a failure's line.
 func BrokerSaid(text string) string {
-	text = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return '?'
-		}
-		return r
-	}, strings.ToValidUTF8(text, "?"))
+	text = WithoutControls(strings.ToValidUTF8(text, "?"))
 	return model.CutTo(RedactText(text), 200, false)
 }
 
 // BrokerFileWarnings are what --dry-run says of the files a collector of
-// these types reads at a scrape: its password file, and its tls files when
+// these types reads at a scrape: its password and token files, and its tls files when
 // secure says a scrape would read them.
 func BrokerFileWarnings(c *model.Collector, secure bool) []string {
 	const later = "a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)"
 	var warnings []string
 	if _, err := NetPassword(c); err != nil {
+		warnings = append(warnings, fmt.Sprintf("collector %q: %v; %s", c.Name, err, later))
+	}
+	if _, err := NetToken(c); err != nil {
 		warnings = append(warnings, fmt.Sprintf("collector %q: %v; %s", c.Name, err, later))
 	}
 	if secure {

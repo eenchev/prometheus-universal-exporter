@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -780,24 +779,7 @@ func IsClosedChannel(ch chan struct{}) bool {
 
 // sshFilesStamp describes a connection's files as they are on disk now.
 func sshFilesStamp(s Settings) string {
-	var b strings.Builder
-	for _, path := range []string{s.PrivateKeyFile, s.passphraseFile, s.PasswordFile, s.KnownHostsFile} {
-		b.WriteByte('|')
-		if path == "" {
-			continue
-		}
-		b.WriteString(path)
-		st, err := os.Stat(path)
-		if err != nil {
-			b.WriteString(":missing")
-			continue
-		}
-		b.WriteByte(':')
-		b.WriteString(strconv.FormatInt(st.ModTime().UnixNano(), 10))
-		b.WriteByte(':')
-		b.WriteString(strconv.FormatInt(st.Size(), 10))
-	}
-	return b.String()
+	return fetch.FilesStamp(s.PrivateKeyFile, s.passphraseFile, s.PasswordFile, s.KnownHostsFile)
 }
 
 // dialSSH makes a connection in stages: TCP to the address, checked against
@@ -1054,12 +1036,9 @@ func sshAnswers(username, password string) ssh.KeyboardInteractiveChallenge {
 
 // readSSHPassword reads the password in PasswordFile.
 func readSSHPassword(passwordFile string) (string, error) {
-	password, err := fetch.ReadCredentialFile(passwordFile)
+	password, err := fetch.RequiredCredential("request.password_file", passwordFile)
 	if err != nil {
-		return "", fmt.Errorf("reading request.password_file: %w", err)
-	}
-	if password == "" {
-		return "", fmt.Errorf("request.password_file %s is empty", passwordFile)
+		return "", err
 	}
 	return password, nil
 }

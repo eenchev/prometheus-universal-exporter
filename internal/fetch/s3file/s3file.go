@@ -117,17 +117,10 @@ func init() {
 			}
 			return nil
 		},
-		Stage: "s3",
-		CheckOverride: func(c *model.Collector, key string) error {
-			// As for localfile: a param_ parameter can still fill a label
-			// value of a collector reading a directory.
-			if filesource.ReadsDirectory(c) && (key == "path" || strings.HasPrefix(key, fetch.PathParamPrefix) && c.LabelParams == nil) {
-				return fmt.Errorf("collector %q reads every object under request.root that request.files matches, so there is no file for it to name", c.Name)
-			}
-			return nil
-		},
-		CheckFiles: checkS3Files,
-		Follow:     s3Clients.follow,
+		Stage:         "s3",
+		CheckOverride: filesource.CheckOverride("every object under request.root", ""),
+		CheckFiles:    checkS3Files,
+		Follow:        s3Clients.follow,
 	})
 }
 
@@ -526,12 +519,9 @@ func (f s3FileCredentials) Retrieve(context.Context) (aws.Credentials, error) {
 		if key.file == "" {
 			continue
 		}
-		value, err := fetch.ReadCredentialFile(key.file)
+		value, err := fetch.RequiredCredential(key.name, key.file)
 		if err != nil {
-			return aws.Credentials{}, fmt.Errorf("reading %s: %w", key.name, err)
-		}
-		if value == "" {
-			return aws.Credentials{}, fmt.Errorf("%s %s is empty", key.name, key.file)
+			return aws.Credentials{}, err
 		}
 		values[i] = value
 	}

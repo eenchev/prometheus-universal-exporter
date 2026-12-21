@@ -112,9 +112,11 @@ story:
 - A region's orders are the sum of its countries' orders, in the shop's
   JSON and in Postgres alike, and its revenue is orders times its basket.
 - A shop's stock of a product is the sum of the quantities in its region's
-  warehouses in the inventory CSV.
-- The payment gateway's transactions are shares of all regions' orders, and
-  its declines a share of those.
+  warehouses in the inventory CSV. The warehouses count their stock every
+  five minutes, and both serve the last count.
+- The payment gateway's transactions are shares of all regions' orders,
+  split as the countries are, so they add up to the orders, and its
+  declines a share of those.
 - When the `wallet` provider is degraded on the gateway, it is degraded on
   the status page too, and the checkout log's payments are slower and fail
   more often.
@@ -134,6 +136,13 @@ story:
   telemetry's open docks.
 - The MongoDB catalogue has the shop's three products, its three regions
   and its four warehouses.
+
+Each static target is scraped at its own moment of the 15-second interval,
+so two of them can be up to 15 seconds apart. The values that two sources
+share move slowly, over a quarter of an hour or more (the stock in steps of
+five minutes), so in those seconds they change by little or not at all;
+a region's orders, of which it takes one every 15 to 40 seconds, can
+differ by one.
 
 ## Requests to the outside
 

@@ -116,10 +116,24 @@ func allOrders() int {
 	return n
 }
 
-// quantity is what a warehouse holds of a product now.
+// stockCount is how often, in seconds, the warehouses count their stock.
+// The shop's JSON and the inventory CSV both serve the last count, so two
+// scrapes of them seconds apart agree unless a count fell between them.
+const stockCount = 300
+
+// quantity is what a warehouse held of a product at its last stock count.
 func quantity(w string, p int) int {
 	i := float64(index(warehouses, w))
-	return int(40 + 360*wave(240+float64(p)*70, i*1.7+float64(p)))
+	at := math.Floor(worldSeconds()/stockCount) * stockCount
+	period := 3600 + float64(p)*600
+	return int(40 + 360*(0.5+0.5*math.Sin(2*math.Pi*at/period+i*1.7+float64(p))))
+}
+
+// activeUsers are a region's users on the site now, its index in regions
+// shifting its wave. The wave is slow, half an hour, so the session cache,
+// scraped seconds after the shop, counts nearly the same users.
+func activeUsers(r region, i int) int {
+	return int(r.users * (0.7 + 0.6*wave(1800, float64(i))))
 }
 
 // provider is a payment provider, with its share of the payments.
@@ -132,13 +146,15 @@ type provider struct {
 var providers = []provider{{"cardpay", 0.62, 0}, {"wallet", 0.27, 2}, {"bankwire", 0.11, 4}}
 
 // providerState is operational, or degraded for a while now and then: the
-// wallet more often than the others.
+// wallet for about five minutes of each quarter of an hour, the others for
+// under two minutes. The gateway's XML and the status page, scraped seconds
+// apart, then disagree only for those seconds after a change.
 func providerState(p provider) string {
 	limit := 0.97
 	if p.id == "wallet" {
 		limit = 0.7
 	}
-	if wave(300, p.phase) > limit {
+	if wave(900, p.phase) > limit {
 		return "degraded"
 	}
 	return "operational"
@@ -175,7 +191,7 @@ func shop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	phase := float64(index([]string{"eu", "us", "apac"}, name))
-	users := int(reg.users * (0.7 + 0.6*wave(180, phase)))
+	users := activeUsers(reg, int(phase))
 	visits := users * 14
 	carts := int(float64(visits) * (0.18 + 0.04*wave(97, phase)))
 	checkouts := int(float64(carts) * (0.42 + 0.08*wave(131, phase)))
@@ -265,8 +281,16 @@ func payments(w http.ResponseWriter, _ *http.Request) {
 <gw:gateway xmlns:gw="urn:demo:payments:gateway" xmlns:p="urn:demo:payments:provider" generated="%s">
   <gw:providers>
 `, time.Now().UTC().Format(time.RFC3339))
+	ids := make([]string, len(providers))
+	shares := map[string]float64{}
+	for i, p := range providers {
+		ids[i], shares[p.id] = p.id, p.share
+	}
+	// Split as the countries and warehouses are, so the providers'
+	// transactions add up to the orders exactly.
+	byProvider := split(total, ids, func(id string) float64 { return shares[id] })
 	for _, p := range providers {
-		tx := int(math.Floor(float64(total) * p.share))
+		tx := byProvider[p.id]
 		fmt.Fprintf(&b, `    <p:provider id="%s" state="%s">
       <p:transactions>%d</p:transactions>
       <p:declines>%d</p:declines>
@@ -313,10 +337,10 @@ func telemetry(w http.ResponseWriter, _ *http.Request) {
 	for i, h := range warehouses {
 		f := float64(i)
 		reg := warehouseRegion(h)
-		fmt.Fprintf(&b, "climate,warehouse=%s,region=%s,zone=cold temperature=%.2f,humidity=%.1f %d\n", h, reg, 3+2*wave(150, f), 55+10*wave(210, f), ns)
+		fmt.Fprintf(&b, "climate,warehouse=%s,region=%s,zone=cold temperature=%.2f,humidity=%.1f %d\n", h, reg, coldTemperature(i), coldHumidity(i), ns)
 		fmt.Fprintf(&b, "climate,warehouse=%s,region=%s,zone=dry temperature=%.2f,humidity=%.1f %d\n", h, reg, 18+4*wave(170, f+1), 35+8*wave(190, f+1), ns)
-		fmt.Fprintf(&b, "docks,warehouse=%s,region=%s open=%di,total=6i %d\n", h, reg, int(6*wave(90, f)+0.5), ns)
-		fmt.Fprintf(&b, "power,warehouse=%s,region=%s draw_kw=%.1f,on_battery=%t %d\n", h, reg, 40+25*wave(110, f), false, ns)
+		fmt.Fprintf(&b, "docks,warehouse=%s,region=%s open=%di,total=6i %d\n", h, reg, docksOpen(i), ns)
+		fmt.Fprintf(&b, "power,warehouse=%s,region=%s draw_kw=%.1f,on_battery=%t %d\n", h, reg, powerDraw(i), false, ns)
 	}
 	_, _ = io.WriteString(w, b.String())
 }
@@ -387,7 +411,7 @@ func cacheStats() string {
 	n := allOrders()
 	sessions := 0
 	for i, r := range regions {
-		sessions += int(r.users * (0.7 + 0.6*wave(180, float64(i))))
+		sessions += activeUsers(r, i)
 	}
 	stats := [][2]any{
 		{"uptime", int(t)}, {"curr_connections", 12 + sessions/40}, {"total_connections", int(t / 3)},

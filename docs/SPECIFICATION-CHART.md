@@ -257,8 +257,9 @@ name empty MUST fail rendering. The chart README MUST say that a metrics
 adapter serves the two metrics, and link the self-metrics documentation's
 prometheus-adapter rules and KEDA example. Every example query of an
 allocator metric there, and every prometheus-adapter rule over one, MUST take
-the `max` of the series, which every allocator instance reports, so the targets
-are not counted once per instance and KEDA gets one series.
+the `max` of the series, which only the allocator's leader reports, so a
+change of leader, which moves them to another pod, still gives KEDA one
+series.
 
 Without the allocator every replica scrapes every static target, so the chart MUST document running
 static targets with one replica and without autoscaling: each added replica

@@ -31,13 +31,16 @@ type Status struct {
 	Instance    InstanceStatus `json:"instance"`
 	// Peers is nil without --peers.
 	Peers *PeersStatus `json:"peers"`
-	// Partial says the instance follows under --peers.leader-only: it leaves
+	// Partial says the instance does not lead (a follower): it leaves
 	// the members, the spread and the discovery sources to the leader, and
 	// Members, Spread and Sources are nil.
-	Partial bool           `json:"partial"`
-	Members *MembersStatus `json:"members"`
-	Spread  *SpreadStatus  `json:"spread"`
-	Sources []SourceStatus `json:"sources"`
+	Partial bool `json:"partial"`
+	// Follower is what a follower holds of its leader and serves on its
+	// own, nil on the leader and without --peers (FollowerStatus).
+	Follower *FollowerStatus `json:"follower,omitempty"`
+	Members  *MembersStatus  `json:"members"`
+	Spread   *SpreadStatus   `json:"spread"`
+	Sources  []SourceStatus  `json:"sources"`
 	// Rules are the discovery rules of the input files, the static target
 	// file's and then the probe targets file's, each with what it made at
 	// the last expansion; none without them (observers.go).
@@ -116,8 +119,6 @@ type InstanceStatus struct {
 type PeersStatus struct {
 	// Role is leader or follower, or deciding before the first round.
 	Role string `json:"role"`
-	// LeaderOnly is --peers.leader-only.
-	LeaderOnly bool `json:"leader_only"`
 	// Leader is the leader's address, "self" while this instance leads
 	// without knowing its own, "" before the first round.
 	Leader string `json:"leader"`
@@ -491,8 +492,28 @@ type SourceStatus struct {
 	ReadBy []discovery.RuleRef `json:"read_by,omitempty"`
 }
 
+// FollowerStatus is the part of a follower's status that its leader's page
+// has not: what it holds of the leader's snapshot, and the exporters it
+// hears from itself. Every exporter heartbeats every instance and fetches
+// its bundle from any, and Prometheus asks any for service discovery; so a
+// follower whose member list is shorter than the leader's, or which holds
+// fewer targets, answers some of them differently.
+type FollowerStatus struct {
+	// Sources are the discovery sources of the input files, SourcesHeld
+	// those whose targets this instance holds from the leader's snapshot,
+	// and Targets how many targets those hold.
+	Sources     int `json:"sources"`
+	SourcesHeld int `json:"sources_held"`
+	Targets     int `json:"targets"`
+	// Members are those in this instance's own member list, and Live the
+	// exporters whose heartbeats it hears; Formed says its list has formed.
+	Members int  `json:"members"`
+	Live    int  `json:"live"`
+	Formed  bool `json:"formed"`
+}
+
 // Status is the status of the allocator now. An instance that does not lead
-// under --peers.leader-only gives its own part and its peers' alone
+// (a follower) gives its own part and its peers' alone
 // (Partial).
 func (a *Allocator) Status() Status {
 	now := a.clock.Now()
@@ -500,8 +521,12 @@ func (a *Allocator) Status() Status {
 	a.mu.Lock()
 	ready := a.inputs != nil && !a.stopped
 	s.Peers = a.peersStatusLocked(now)
-	s.Partial = s.Peers != nil && s.Peers.LeaderOnly && s.Peers.Role != "leader"
+	s.Partial = s.Peers != nil && s.Peers.Role != "leader"
 	fallbacks := map[string]int{}
+	if s.Partial {
+		m := a.membersStatusLocked(now)
+		s.Follower = &FollowerStatus{Members: m.InList, Live: m.Live, Formed: m.Formed}
+	}
 	if !s.Partial {
 		s.Members = a.membersStatusLocked(now)
 		s.Spread = a.spreadLocked()
@@ -527,6 +552,15 @@ func (a *Allocator) Status() Status {
 		for _, c := range s.Peers.Instances {
 			if c.Self {
 				s.Instance.Address = c.Address
+			}
+		}
+	}
+	if s.Follower != nil {
+		for _, src := range a.sourcesStatus(now) {
+			s.Follower.Sources++
+			if src.From == "snapshot" {
+				s.Follower.SourcesHeld++
+				s.Follower.Targets += src.Found
 			}
 		}
 	}
@@ -992,7 +1026,7 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 	a.dmu.Unlock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	st := &PeersStatus{Role: "deciding", LeaderOnly: p.o.LeaderOnly, Discovering: discovering, AddressKnown: p.self.IsValid(),
+	st := &PeersStatus{Role: "deciding", Discovering: discovering, AddressKnown: p.self.IsValid(),
 		LiveInstances: 1, LeaderChanges: p.leaderChanges, SnapshotTaken: p.took, SnapshotFailuresInARow: p.snapshotFails,
 		CheckFailures: p.checkFailures, SnapshotFailures: p.snapshotFailures, Instances: []PeerStatus{},
 		CheckIntervalSeconds: p.o.CheckInterval.Seconds(), CheckTimeoutSeconds: p.o.CheckTimeout.Seconds(),

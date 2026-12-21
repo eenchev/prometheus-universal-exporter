@@ -269,16 +269,21 @@ func TestThePeersStatusAgreesWithTheMetrics(t *testing.T) {
 	if fs.Peers.Role != "follower" || fs.Peers.Leader != leader.addr.String() || !fs.Peers.HoldsLeaderState || !fs.Peers.SnapshotTaken || fs.Peers.LiveInstances != 2 {
 		t.Errorf("the follower's peers are %+v", fs.Peers)
 	}
+	if f := fs.Follower; f == nil || f.Sources != 2 || f.SourcesHeld != 2 || f.Targets != 2 || ls.Follower != nil {
+		t.Errorf("the follower's own part is %+v, the leader's %+v; want 2 sources held of 2, 2 targets, and none on the leader", fs.Follower, ls.Follower)
+	}
 	if len(fs.Peers.Instances) != 2 || fs.Peers.Instances[0].Address != leader.addr.String() || !fs.Peers.Instances[0].Leader || !fs.Peers.Instances[0].Live ||
 		!fs.Peers.Instances[0].Discovering || fs.Peers.Instances[0].LastCheck == "" || !fs.Peers.Instances[1].Self || fs.Peers.Instances[1].Leader {
 		t.Errorf("the follower's instances are %+v", fs.Peers.Instances)
 	}
-	for name, s := range map[string]Status{"leader": ls, "follower": fs} {
+	// A follower's status leaves the sources to the leader's; what it
+	// holds of them is its own all the same.
+	for name, sources := range map[string][]SourceStatus{"leader": ls.Sources, "follower": follower.a.sourcesStatus(follower.clock.Now())} {
 		want := map[string]string{"leader": "own", "follower": "snapshot"}[name]
-		if len(s.Sources) != 2 {
-			t.Fatalf("the %s's sources are %+v", name, s.Sources)
+		if len(sources) != 2 {
+			t.Fatalf("the %s's sources are %+v", name, sources)
 		}
-		for _, src := range s.Sources {
+		for _, src := range sources {
 			if src.From != want || src.Result != "ok" || src.Found != 1 || src.LastRefresh == "" || src.Type != "http_sd" {
 				t.Errorf("the %s's source is %+v, want it from %s", name, src, want)
 			}
@@ -314,13 +319,6 @@ func TestThePeersStatusAgreesWithTheMetrics(t *testing.T) {
 	requireIn(t, page, "Leader election metrics", "pue_allocator_peer_up{peer=&#34;"+leader.addr.String()+"&#34;}", `<span class="pill error">down</span>`)
 }
 
-// leaderOnly sets --peers.leader-only on each instance.
-func leaderOnly(instances ...*peerInstance) {
-	for _, c := range instances {
-		c.a.peers.o.LeaderOnly = true
-	}
-}
-
 // familiesOf are the names of the families in a /metrics text.
 func familiesOf(metrics string) map[string]bool {
 	out := map[string]bool{}
@@ -333,15 +331,14 @@ func familiesOf(metrics string) map[string]bool {
 	return out
 }
 
-// With --peers.leader-only only the leader serves the whole of /metrics and
+// Only the leader serves the whole of /metrics and
 // of the status: a follower's /metrics has the peers' families alone, so
 // instances scraped together have one instance's series of the allocation, and
 // its status and page leave the members, the spread and the sources out,
 // naming the leader. A follower that comes to lead serves the whole.
-func TestALeaderOnlyFollowerServesThePeersPartAlone(t *testing.T) {
+func TestAFollowerServesThePeersPartAlone(t *testing.T) {
 	leader, follower, _ := leaderAndFollower(t)
-	leaderOnly(leader, follower)
-	peerFamilies := map[string]bool{"pue_allocator_peers": true, "pue_allocator_peer_up": true, "pue_allocator_is_leader": true, "pue_allocator_leader": true,
+	peerFamilies := map[string]bool{"pue_allocator_reloads_total": true, "pue_allocator_peers": true, "pue_allocator_peer_up": true, "pue_allocator_is_leader": true, "pue_allocator_leader": true,
 		"pue_allocator_leader_changes_total": true, "pue_allocator_snapshot_age_seconds": true, "pue_allocator_peer_failures_total": true}
 	lf, ff := familiesOf(leader.metrics(t)), familiesOf(follower.metrics(t))
 	for name := range peerFamilies {
@@ -367,14 +364,14 @@ func TestALeaderOnlyFollowerServesThePeersPartAlone(t *testing.T) {
 		t.Errorf("the follower's status is not partial:\n%s", rec.Body)
 	}
 	fs := statusOf(t, follower.a.Handler(""), "")
-	if !fs.Partial || fs.Members != nil || fs.Spread != nil || fs.Sources != nil || !fs.Peers.LeaderOnly || fs.Peers.Leader != leader.addr.String() {
+	if !fs.Partial || fs.Members != nil || fs.Spread != nil || fs.Sources != nil || fs.Peers.Leader != leader.addr.String() {
 		t.Errorf("the follower's status is %+v", fs)
 	}
 	if ls := statusOf(t, leader.a.Handler(""), ""); ls.Partial || ls.Members == nil || ls.Spread == nil || len(ls.Sources) != 2 {
 		t.Errorf("the leader's status is %+v", ls)
 	}
 	page := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, page, `<p class="notice">`, "follows the leader, <strong>"+leader.addr.String()+"</strong>", `<code class="flag">--peers.leader-only</code>`, "<h2>Peers</h2>", "Leader election metrics")
+	requireIn(t, page, `<p class="notice" id="follower-notice">`, "follows the leader, <strong>"+leader.addr.String()+"</strong>", "<h2>Peers</h2>", "<h2>From the leader</h2>", "Leader election metrics")
 	for _, full := range []string{"<h2>Members</h2>", "<h2>Targets</h2>", "<h2>Discovery sources</h2>"} {
 		if strings.Contains(page, full) {
 			t.Errorf("the follower's page has %s", full)
@@ -388,7 +385,7 @@ func TestALeaderOnlyFollowerServesThePeersPartAlone(t *testing.T) {
 	for range DefaultPeerFailureThreshold {
 		follower.round()
 	}
-	if ff := familiesOf(follower.metrics(t)); !ff["pue_allocator_assigned"] || !ff["pue_allocator_peer_up"] {
+	if ff := familiesOf(follower.metrics(t)); !ff["pue_allocator_assigned"] || !ff["pue_allocator_peer_up"] || !ff["pue_allocator_members"] {
 		t.Error("the follower that came to lead does not serve the whole of /metrics")
 	}
 	if fs := statusOf(t, follower.a.Handler(""), ""); fs.Partial || fs.Members == nil {
@@ -408,13 +405,12 @@ func visibleText(page string) string {
 
 // The pages call an allocator process an instance, never a copy, and its
 // random process id the instance ID: on the leader's page and fragment,
-// on a page with no --peers, on a --peers.leader-only follower's page and
+// on a page with no --peers, on a follower's page and
 // on the member views of both.
 func TestTheAllocatorPagesSayInstance(t *testing.T) {
 	alone := New(mustLoad(t, writeInputs(t, testConfig, staticTargets(3), testProbes)), Options{Settle: time.Second, Clock: newFakeClock(), Logger: testutil.QuietLogger(t)})
 	t.Cleanup(alone.BeginShutdown)
 	leader, follower, _ := leaderAndFollower(t)
-	leaderOnly(leader, follower)
 	for _, c := range []*peerInstance{leader, follower} {
 		if _, err := c.a.Heartbeat(stamp(allocapi.Heartbeat{Member: "r1", Advertise: "r1:9115"})); err != nil {
 			t.Fatal(err)
@@ -446,7 +442,7 @@ func TestTheAllocatorPagesSayInstance(t *testing.T) {
 	requireIn(t, pages["alone"], `@media (max-width: 400px) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }`)
 	requireIn(t, pages["leader"], "<th>Instance</th><th>Role</th>", `<span class="muted">(this instance)</span>`, `<br><span class="muted">ID</span> <code>`,
 		"This instance leads: it asks the discovery sources, and the other instances take what it finds.", "2 live instances", "leader</span> of 2 live instances")
-	requireIn(t, pages["follower"], `<p class="notice">This instance follows the leader`, "Below are this instance and its peers.", "This instance follows "+leader.addr.String()+":")
+	requireIn(t, pages["follower"], `<p class="notice" id="follower-notice">This instance follows the leader`, "Below are what this instance holds of the leader, and its peers.", "This instance follows "+leader.addr.String()+":")
 	requireIn(t, pages["follower's view"], `<p class="notice">This instance follows the leader`)
 	// The bar names the allocator by its full name, on the status page and
 	// on a member's view alike.
@@ -548,5 +544,53 @@ func TestTheAllocatorsAnswersSayInstance(t *testing.T) {
 				t.Errorf("the %s's /metrics says copy: %s", name, line)
 			}
 		}
+	}
+}
+
+// The page of an instance with peers carries its role, and asks
+// ?format=role every round of the checks, which answers the role alone, so
+// that the page is loaded again as soon as the role changes, auto-refresh
+// or not. A page without --peers asks nothing.
+func TestThePageAsksForTheRoleAndReloadsWhenItChanges(t *testing.T) {
+	leader, follower, _ := leaderAndFollower(t)
+	role := func(c *peerInstance) string {
+		t.Helper()
+		rec := ask(c.a.Handler(""), "/?format=role", "")
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("?format=role answers %d %s", rec.Code, rec.Header().Get("Content-Type"))
+		}
+		var got struct{ Role string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Role
+	}
+	if got := role(leader); got != "leader" {
+		t.Errorf("the leader says it is %q", got)
+	}
+	if got := role(follower); got != "follower" {
+		t.Errorf("the follower says it is %q", got)
+	}
+	page := ask(follower.a.Handler(""), "/", "").Body.String()
+	requireIn(t, page, `<div id="status-content" class="stack" data-role="follower" data-role-every="2">`,
+		`url.search = "?format=role";`, "if (now && now !== role) location.reload();", "watchRole();")
+	if view := ask(follower.a.Handler(""), "/?member=r1", "").Body.String(); !strings.Contains(view, `data-role="follower"`) {
+		t.Error("a follower's member view does not carry its role")
+	}
+	leader.failPeer.Store(true)
+	for range DefaultPeerFailureThreshold {
+		follower.round()
+	}
+	if got := role(follower); got != "leader" {
+		t.Errorf("the follower that came to lead says it is %q", got)
+	}
+
+	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, testConfig, staticTargets(1), "")), "r1")
+	t.Cleanup(a.BeginShutdown)
+	if page := ask(a.Handler(""), "/", "").Body.String(); strings.Contains(page, "data-role=") {
+		t.Error("the page of an instance without peers carries a role")
+	}
+	if rec := ask(a.Handler(""), "/?format=role", ""); !strings.Contains(rec.Body.String(), `{"role":""}`) {
+		t.Errorf("?format=role without peers answers %s", rec.Body)
 	}
 }

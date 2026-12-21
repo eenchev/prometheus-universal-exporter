@@ -189,12 +189,11 @@ func TestAMemberViewIsBounded(t *testing.T) {
 	}
 }
 
-// Under --peers.leader-only a follower leaves the member views to the
+// A follower leaves the member views to the
 // leader, as it leaves it the members: the page names the leader, and the
 // JSON is partial; the leader serves the view.
-func TestALeaderOnlyFollowerLeavesTheMemberViewToTheLeader(t *testing.T) {
+func TestAFollowerLeavesTheMemberViewToTheLeader(t *testing.T) {
 	leader, follower, _ := leaderAndFollower(t)
-	leaderOnly(leader, follower)
 	for _, c := range []*peerInstance{leader, follower} {
 		if _, err := c.a.Heartbeat(stamp(allocapi.Heartbeat{Member: "r1", Advertise: "r1:9115"})); err != nil {
 			t.Fatal(err)
@@ -206,7 +205,7 @@ func TestALeaderOnlyFollowerLeavesTheMemberViewToTheLeader(t *testing.T) {
 	}
 	rec := ask(follower.a.Handler(""), "/?member=r1", "")
 	page := rec.Body.String()
-	requireIn(t, page, `<p class="notice">`, "follows the leader, <strong>"+leader.addr.String()+"</strong>", `<code class="flag">--peers.leader-only</code>`)
+	requireIn(t, page, `<p class="notice">`, "follows the leader, <strong>"+leader.addr.String()+"</strong>")
 	if rec.Code != http.StatusOK || strings.Contains(page, `id="target-filter"`) || strings.Contains(page, "Static targets owned") {
 		t.Errorf("the follower's view answered %d with the member's targets", rec.Code)
 	}

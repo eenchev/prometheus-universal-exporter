@@ -4,12 +4,8 @@
 {{- $image := $allocator.image | default dict }}
 {{- include "prometheus-universal-exporter.validateProbe" (list "allocator.livenessProbe" $allocator.livenessProbe) }}
 {{- include "prometheus-universal-exporter.validateProbe" (list "allocator.readinessProbe" $allocator.readinessProbe) }}
-{{- /* --peers.leader-only is a peers' flag, and the instances are peers only
-       with a discovery source: the allocator would refuse it without. */}}
-{{- if and $allocator.leaderOnly (not (include "prometheus-universal-exporter.allocatorDiscovers" .)) }}
-{{- fail "allocator.leaderOnly is true, but no probe job nor discovered_targets entry has a discovery source, so the allocator's pods are no peers and each serves everything: set it false, or add a discovery source" }}
-{{- end }}
-{{- /* The peers' timings are peers' flags too, refused as leaderOnly is. */}}
+{{- /* The peers' timings are peers' flags, and the instances are peers only
+       with a discovery source: the allocator would refuse them without. */}}
 {{- if not (include "prometheus-universal-exporter.allocatorDiscovers" .) }}
 {{- range $key := list "peerCheckInterval" "peerCheckTimeout" "peerSnapshotTimeout" "peerFailureThreshold" }}
 {{- with include "prometheus-universal-exporter.allocatorDuration" (get $allocator $key) }}
@@ -175,12 +171,6 @@ spec:
             {{- end }}
             {{- with include "prometheus-universal-exporter.wholeNumber" (list "allocator.peerFailureThreshold" $allocator.peerFailureThreshold 1 20) }}
             - {{ printf "--peers.failure-threshold=%s" . | quote }}
-            {{- end }}
-            {{- if $allocator.leaderOnly }}
-            {{- /* Only the leader serves the allocation's metrics, so the
-                   ServiceMonitor, which scrapes every pod, gets one pod's
-                   series of it; the followers serve the peers' families. */}}
-            - "--peers.leader-only"
             {{- end }}
           env:
             - name: POD_IP

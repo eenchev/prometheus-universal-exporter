@@ -93,16 +93,24 @@ func writeStatusJSON(w http.ResponseWriter, v any) {
 
 // serveStatusPage answers the status page, or with ?member=<id> the
 // member's view and with ?job=<name> the probe job's; with ?format=fragment its content alone, which the page's
-// refresh swaps in.
+// refresh swaps in; with ?format=role this instance's role alone, as JSON,
+// which the page asks for every round of the peers' checks so that it is
+// drawn again at once when the role changes (pageRole).
 func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	format := query.Get("format")
+	if format == "role" {
+		role, _ := a.pageRole()
+		writeStatusJSON(w, map[string]string{"role": role})
+		return
+	}
 	if format != "" && format != "html" && format != "fragment" {
-		http.Error(w, "the format parameter is html or fragment; "+StatusPath+" serves the status as JSON", http.StatusBadRequest)
+		http.Error(w, "the format parameter is html, fragment or role; "+StatusPath+" serves the status as JSON", http.StatusBadRequest)
 		return
 	}
 	s := a.Status()
 	frame := pageFrame{Version: s.Instance.Version, Revision: s.Instance.Revision, Docs: statusDocs, JSON: StatusPath[1:]}
+	frame.Role, frame.RoleEvery = a.pageRole()
 	page, content := statusPageTemplate, statusContentTemplate
 	switch {
 	case query.Has("member"):
@@ -228,6 +236,32 @@ type pageFrame struct {
 	// Content is what the content template renders: a statusPage, Member
 	// or Job.
 	Content any
+	// Role is this instance's role as the page was drawn, "" without
+	// --peers, and RoleEvery in seconds how often the page asks whether it
+	// changed (pageRole).
+	Role      string
+	RoleEvery float64
+}
+
+// pageRole is this instance's role among its peers, leader, follower or
+// deciding, "" without --peers, and how often it may change: every round of
+// the checks. What a page shows depends on it (Status.Partial), so the
+// page asks for it at that interval and is drawn again when it changes.
+func (a *Allocator) pageRole() (role string, every float64) {
+	p := a.peers
+	if p == nil {
+		return "", 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	role = "deciding"
+	if p.decided {
+		role = "follower"
+		if p.leading {
+			role = "leader"
+		}
+	}
+	return role, p.o.CheckInterval.Seconds()
 }
 
 // filterForm is a view's filter. It is outside the content, so a refresh

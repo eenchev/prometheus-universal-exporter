@@ -144,11 +144,6 @@ type PeerOptions struct {
 	// Resolve looks a peer's host name up; net.DefaultResolver.LookupHost
 	// when nil.
 	Resolve func(ctx context.Context, host string) ([]string, error)
-	// LeaderOnly is --peers.leader-only. Only the leader serves all of
-	// /metrics and of the status. A follower serves only the peers' part of
-	// each. So the instances' allocation is in one instance's metrics, not in
-	// every instance's.
-	LeaderOnly bool
 	// Client asks the peers. When nil, a client with no proxy is used. Each
 	// request is bounded through its context by CheckTimeout, or by
 	// SnapshotTimeout for a snapshot. So Client needs no timeout of its own,

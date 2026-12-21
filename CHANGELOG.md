@@ -16,7 +16,39 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- A Target Allocator follower now always serves only its own metrics: the
+  reloads of its input files, the peers' families, and its `runtime` and
+  `otlp` groups. The members, the allocation and the discovery sources are
+  in the leader's `/metrics` (and its OTLP export) alone, whatever
+  `--self-metrics.config-file` switches on, so a `sum` over the instances
+  counts each once. `pue-allocator --peers.leader-only`, which asked for
+  this, is gone and refused as an unknown flag, and so is the chart's
+  `allocator.leaderOnly`: remove them from your command line or values.
+  `/v1/status` no longer has `peers.leader_only`.
+- An exporter in allocator mode no longer publishes the `discovery`
+  self-metrics integration, even when `web.self_metrics.groups` switches it
+  on: the Target Allocator asks the discovery sources and publishes what
+  they found.
+
+### New
+
+- A Target Allocator follower's status page is short: it leaves the
+  members, the targets and the discovery sources to the leader's, and has a
+  card of its own, *From the leader*: the leader, the snapshot and its
+  fetches, the targets it holds of the discovery sources, and the exporters
+  it hears from. `/v1/status` gives the same as `follower`. Its
+  *Self-metrics* card leaves out the groups it does not publish and says
+  why.
+- Every page of a Target Allocator with peers notices a change of role
+  within a round of the peers' checks, with auto-refresh on or off, and
+  loads itself again: a follower that comes to lead shows the whole page,
+  and its `/metrics` the whole, at once.
+- On a phone the Target Allocator's diagram is first drawn fitted, whole
+  in its window, below 50% if it must be; zoom in from there. The window
+  keeps its first height, so zooming changes the drawing, not the window.
+- The exporter's *Self-metrics* card leaves out the `allocator`
+  integration when the exporter runs on its own, as it leaves out
+  `discovery` in allocator mode.
 
 ### Fixed
 

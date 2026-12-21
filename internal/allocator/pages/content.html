@@ -1,7 +1,7 @@
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- if .Partial}}{{with .Peers}}
-<p class="notice">This instance {{if eq .Role "follower"}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members, the spread of the targets and the discovery sources are on the leader's page, and in the leader's metrics. Below are this instance and its peers.</p>
+<p class="notice" id="follower-notice">This instance {{if eq .Role "follower"}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}: the members, the spread of the targets and the discovery sources are on the leader's page, and in the leader's metrics. Below are what this instance holds of the leader, and its peers. The page changes as soon as this instance comes to lead.</p>
 {{- end}}{{end}}
 {{- with .Members}}{{$lacking := false}}{{range .List}}{{if and .Live .MissingRequestTypes}}{{$lacking = true}}{{end}}{{end}}
 {{- if $lacking}}
@@ -24,7 +24,12 @@
 <div class="tile"><span class="label">Static targets</span><span class="value">{{count .Total.Static}}</span><span class="sub">{{count .Total.Draining}} draining</span></div>
 <div class="tile"><span class="label">Probe targets</span><span class="value">{{count .Total.Probe}}</span><span class="sub">routed by service discovery</span></div>
 {{- end}}{{end}}
+{{- with .Follower}}
+<div class="tile"><span class="label">Leader</span><span class="value addr">{{if eq $.Peers.Role "follower"}}{{$.Peers.Leader}}{{else}}<span class="muted">choosing</span>{{end}}</span><span class="sub">{{if $.Peers.HoldsLeaderState}}its snapshot held, fetched {{age $.Peers.SnapshotAgeSeconds}} ago{{else if $.Peers.SnapshotTaken}}<span class="bad">its snapshot not held</span>{{else}}<span class="bad">no snapshot yet</span>{{end}}</span></div>
+<div class="tile"><span class="label">Members heard</span><span class="value">{{.Live}}</span><span class="sub">{{if .Formed}}{{.Members}} in this instance's list{{else}}the list not formed yet{{end}}</span></div>
+{{- else}}
 <div class="tile"><span class="label">Discovery sources</span><span class="value">{{if $failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{len .Sources}}</span><span class="sub">{{if $failing}}some failing{{else if .Sources}}all answer{{else}}none configured{{end}}</span></div>
+{{- end}}
 <div class="tile"><span class="label">This instance</span><span class="value">{{if .Instance.Ready}}<span class="dot ok" aria-hidden="true"></span> Ready{{else}}<span class="dot error" aria-hidden="true"></span> Shutting down{{end}} {{with .Peers}}{{if eq .Role "leader"}}<span class="pill ok role">Leader</span>{{else if eq .Role "follower"}}<span class="pill role">Follower</span>{{else}}<span class="pill warn role">Choosing</span>{{end}}{{else}}<span class="pill ok role">Leader</span>{{end}}</span><span class="sub">{{with .Peers}}{{.LiveInstances}} live instance{{if ne .LiveInstances 1}}s{{end}}{{else}}no peers{{end}}, up {{age .Instance.UptimeSeconds}}</span></div>
 </div>
 {{- with .Topology}}
@@ -56,6 +61,20 @@
 </figure>
 </section>
 {{- end}}
+{{- with .Follower}}{{$p := $.Peers}}
+
+<section class="card" id="from-leader">
+<h2>From the leader</h2>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#leader-only-metrics">A follower asks no discovery source: it takes what the leader found from the leader's snapshot, fetched with each round of checks, and places the targets over its own member list as the leader does. Every exporter heartbeats every instance and Prometheus asks any for service discovery, so this instance answers them too: with fewer members heard, or the snapshot not held, it answers differently from the leader.</p>
+<table class="facts">
+<tr><th>Leader</th><td>{{if eq $p.Role "follower"}}<span class="addr">{{$p.Leader}}</span>{{else}}<span class="muted">not chosen yet</span>{{end}}</td></tr>
+<tr><th>Snapshot</th><td>{{if $p.HoldsLeaderState}}<span class="good">held</span>, fetched {{age $p.SnapshotAgeSeconds}} ago{{else if $p.SnapshotTaken}}<span class="bad">not held</span>: the input files differ from the leader's in their discovery sources, last agreed {{age $p.SnapshotAgeSeconds}} ago{{else}}<span class="bad">not yet fetched</span> ({{age $p.SnapshotAgeSeconds}} since the start){{end}}</td></tr>
+<tr><th>Fetches</th><td>{{if $p.SnapshotFailuresInARow}}<span class="bad">{{$p.SnapshotFailuresInARow}} failed in a row</span>; {{end}}{{$p.SnapshotFailures}} failed in all, each within {{interval $p.SnapshotTimeoutSeconds}}</td></tr>
+<tr><th>Discovered</th><td>{{if .Sources}}{{.Targets}} target{{if ne .Targets 1}}s{{end}} from {{.SourcesHeld}} of {{.Sources}} discovery source{{if ne .Sources 1}}s{{end}}{{if lt .SourcesHeld .Sources}} <span class="bad">({{.Sources}} in the input files)</span>{{end}}{{else}}<span class="muted">no discovery sources: the input files list every target</span>{{end}}</td></tr>
+<tr><th>Members heard</th><td>{{.Live}} live{{if .Formed}}, {{.Members}} in this instance's member list{{else}}, <span class="bad">the member list not formed yet</span>{{end}}</td></tr>
+</table>
+</section>
+{{- end}}
 {{- with .Peers}}
 
 <section class="card" id="peers">
@@ -79,10 +98,7 @@
 </tbody>
 </table>
 </div>
-<table class="facts">
-<tr><th>Leader's targets</th><td>{{if eq .Role "leader"}}this instance's own discovery{{else if .HoldsLeaderState}}<span class="good">held</span>, the snapshot fetched {{age .SnapshotAgeSeconds}} ago{{else if .SnapshotTaken}}<span class="bad">not held</span>: the input files differ from the leader's in their discovery sources, last agreed {{age .SnapshotAgeSeconds}} ago{{else}}<span class="bad">not yet fetched</span> ({{age .SnapshotAgeSeconds}} since the start){{end}}</td></tr>
-<tr><th>Snapshot fetches</th><td>{{if .SnapshotFailuresInARow}}<span class="bad">{{.SnapshotFailuresInARow}} failed in a row</span>; {{end}}{{.SnapshotFailures}} failed in all; {{.CheckFailures}} check{{if ne .CheckFailures 1}}s{{end}} of the peers failed</td></tr>
-</table>
+<p class="summary">{{.CheckFailures}} check{{if ne .CheckFailures 1}}s{{end}} of the peers failed{{if ne .Role "leader"}}; {{.SnapshotFailures}} fetch{{if ne .SnapshotFailures 1}}es{{end}} of the leader's snapshot failed{{end}}.</p>
 <h3>Leader election metrics</h3>
 <div class="scroll">
 <table>
@@ -135,7 +151,7 @@
 <tr><th>Started</th><td><time datetime="{{.Instance.StartedAt}}">{{.Instance.StartedAt}}</time> <span class="muted">(up {{age .Instance.UptimeSeconds}})</span></td></tr>
 <tr><th>Input files</th><td>{{if .Instance.WatchIntervalSeconds}}read again every {{interval .Instance.WatchIntervalSeconds}} for changes{{else}}<span class="muted">read once, at the start</span> (<code class="flag">--config.watch-interval=0</code>){{end}}</td></tr>
 <tr><th>Ready</th><td>{{if .Instance.Ready}}<span class="pill ok">ready</span>{{else}}<span class="pill error">shutting down</span>{{end}}</td></tr>
-<tr><th>Peers</th><td>{{with .Peers}}{{if .LeaderOnly}}<span class="muted">(leader only)</span> {{end}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
+<tr><th>Peers</th><td>{{with .Peers}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
 </table>
 </section>
 {{- with .SelfMetrics}}
@@ -143,6 +159,9 @@
 <section class="card" id="self-metrics">
 <h2>Self-metrics</h2>
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#metrics">Read only: this card shows the groups of the allocator's own metrics that this instance publishes, and cannot change them. <code class="flag">--self-metrics.config-file</code> switches each on or off at the start; a group it leaves out is on. <em>set</em> marks a group the file sets, <em>always</em> the core group, which has no switch, and <em>not in use</em> the peers group without <code class="flag">--peers</code> and the otlp group while the file sends nothing over OTLP.</p>
+{{- if .Follower}}
+<p id="self-metrics-follower">As a follower, this instance publishes its own series alone: the <code>allocation</code> and <code>discovery</code> groups, and the members and generations of <code>core</code>, are the leader's, whatever the file sets, so that a sum over the instances counts them once. They come back as soon as it leads.</p>
+{{- end}}
 <p class="summary">{{.GroupsOn}} of {{len .Groups}} groups published at <a href="metrics">/metrics</a>{{with .OTLP}} and over OTLP every {{.Every}}, as <code>{{.ServiceName}}</code>{{end}}.</p>
 <ul class="groups" aria-label="Groups">{{range .Groups}}<li><code>{{.Name}}</code>{{if and .On .InUse}}<span class="pill ok">on</span>{{else}}<span class="pill disabled">off</span>{{end}}{{if not .InUse}}<span class="how">not in use</span>{{else if ne .How "default"}}<span class="how">{{.How}}</span>{{end}}</li>{{end}}</ul>
 {{- with .OTLP}}

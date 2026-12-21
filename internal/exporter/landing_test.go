@@ -59,7 +59,7 @@ func TestTheLandingPageShowsTheSelfMetricGroups(t *testing.T) {
 	page := getPage(t, server, "/")
 	requireContains(t, page,
 		`<section class="card" id="self-metrics">`,
-		"9 of 15 groups published at",
+		"8 of 14 groups published at",
 		"Read only: this card shows",
 		`and over OTLP every 15s.`,
 		`<li><code>core</code><span class="pill ok">on</span><span class="how">always</span></li>`,
@@ -76,12 +76,24 @@ func TestTheLandingPageShowsTheSelfMetricGroups(t *testing.T) {
 }
 
 // In allocator mode the Target Allocator asks the discovery sources and
-// sends the targets they make, so the self-metrics card leaves the
-// discovery integration out.
+// sends the targets they make, so the exporter publishes no discovery
+// integration, whatever the configuration says, and the self-metrics card
+// leaves it out. On its own the exporter has no allocator, and the card
+// leaves the allocator integration out instead.
 func TestTheSelfMetricsCardLeavesDiscoveryOutInAllocatorMode(t *testing.T) {
-	server := landingServer(t, weatherConfig())
+	on := true
+	cfg := weatherConfig()
+	cfg.Web.SelfMetrics.Groups.Integrations.Discovery = &on
+	server := landingServer(t, cfg)
 	discovery := `<li><code>discovery</code>`
-	requireContains(t, getPage(t, server, "/"), discovery, "12 of 15 groups published at")
+	alone := getPage(t, server, "/")
+	requireContains(t, alone, discovery, "9 of 14 groups published at")
+	if card := alone[strings.Index(alone, `id="self-metrics"`):strings.Index(alone, `id="configuration"`)]; strings.Contains(card, `<li><code>allocator</code>`) {
+		t.Error("on its own the self-metrics card shows the allocator integration")
+	}
+	if !server.selfMetricGroupOn(model.SelfMetricsDiscovery) {
+		t.Error("on its own the exporter does not publish the discovery integration the configuration sets")
+	}
 	server.SetAllocatorStatus(func() AllocatorStatus {
 		return AllocatorStatus{SyncErrors: map[string]uint64{}, URL: "http://pue-allocator:9116/", Member: "pod-0"}
 	})
@@ -90,7 +102,13 @@ func TestTheSelfMetricsCardLeavesDiscoveryOutInAllocatorMode(t *testing.T) {
 	if strings.Contains(card, discovery) {
 		t.Error("in allocator mode the self-metrics card shows the discovery integration")
 	}
-	requireContains(t, card, "11 of 14 groups published at", `<li><code>allocator</code>`)
+	requireContains(t, card, "9 of 14 groups published at", `<li><code>allocator</code>`)
+	if server.selfMetricGroupOn(model.SelfMetricsDiscovery) {
+		t.Error("in allocator mode the exporter publishes the discovery integration")
+	}
+	if !server.selfMetricGroupOn(model.SelfMetricsAllocator) {
+		t.Error("in allocator mode the exporter does not publish the allocator integration")
+	}
 }
 
 // Only / is the landing page: another unknown path is still not found, and a

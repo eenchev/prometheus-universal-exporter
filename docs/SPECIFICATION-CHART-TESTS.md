@@ -928,11 +928,9 @@ are skipped and the text checks of the templates still run:
      disruption budget stays `maxUnavailable: 1`; without discovery the
      allocator has 2 replicas and no `--peers`, no `env` and no rule for its
      own pods.
-   - With a discovery source, `allocator.leaderOnly: true` makes the
-     allocator's arguments end with `--peers.self=$(POD_IP)` and
-     `--peers.leader-only`, and `false` leaves the flag out;
-     `allocator.leaderOnly: true` without a discovery source fails rendering,
-     with the values schema and with it skipped.
+   - With a discovery source the allocator's arguments end with
+     `--peers=<fullname>-allocator.<namespace>.svc:<port>` and
+     `--peers.self=$(POD_IP)`.
    - With a discovery source the peers' timings render their flags after
      `--peers.self` when set and nothing when empty or null, and the allocator
      pods' `terminationGracePeriodSeconds` is 30 by default, 36 for a `20s`

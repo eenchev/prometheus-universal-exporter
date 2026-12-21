@@ -91,18 +91,19 @@ func TestTheStatusNamesTheInstanceByItsAddressAndBuild(t *testing.T) {
 	}
 }
 
-// With --peers.leader-only, an instance alone among its peers leads and serves
-// the whole of /metrics and of the status; the flag reaches the allocator.
-func TestTheLeaderOnlyFlagReachesTheAllocator(t *testing.T) {
+// An instance alone among its peers leads and serves the whole of /metrics
+// and of the status, as a follower does not; --peers.leader-only, which
+// asked for that, is gone, and refused as an unknown flag.
+func TestAnInstanceAloneAmongItsPeersServesTheWhole(t *testing.T) {
 	tier.Slow(t)
 	address := testutil.FreeTCPAddress(t)
-	startRunAt(t, address, "--peers="+address, "--peers.leader-only")
+	startRunAt(t, address, "--peers="+address)
 	var s allocator.Status
 	testutil.WaitFor(t, "the instance to lead", func() bool {
 		s = fetchStatus(t, address)
 		return s.Peers != nil && s.Peers.Role == "leader"
 	})
-	if !s.Peers.LeaderOnly || s.Partial || s.Members == nil {
+	if s.Partial || s.Members == nil || s.Follower != nil {
 		t.Errorf("the leader's status is %+v, peers %+v", s, s.Peers)
 	}
 }

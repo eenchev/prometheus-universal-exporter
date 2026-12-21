@@ -994,13 +994,6 @@ allocator:
   balanceFactor: ""
   # Log level of the allocator: debug, info, warn or error.
   logLevel: info
-  # With a discovery source, where the pods are peers: only the leader
-  # serves the whole of /metrics and of the status page
-  # (--peers.leader-only); the other pods serve the peers' metrics and
-  # their own peer state alone, so the ServiceMonitor below, which scrapes
-  # every pod, gets one pod's series of the allocation, not one per pod.
-  # true without a discovery source fails rendering.
-  leaderOnly: false
   # The peers' timings, with a discovery source, where the pods are peers;
   # set without one, any of them fails rendering. Every peerCheckInterval
   # (--peers.check-interval, a Go duration from 500ms to 1m) each pod

@@ -69,7 +69,6 @@ pue-allocator \
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
 | `--peers` | none | The allocator instances to run beside, as `host:port` entries, comma-separated: a name, resolved to every address it has every `--peers.check-interval`, or an IP address. List every instance, this one included, so each finds its own address among them. The instances are then peers, of which only the leader asks the discovery sources ([Instances with discovery](#instances-with-discovery)). |
 | `--peers.self` | none | This instance's address as its peers reach it: an IP address, taking the port of `--web.listen-address`, or `ip:port`. Left out, the instance finds itself among its peers' addresses by asking them. Only with `--peers`. |
-| `--peers.leader-only` | off | Only the leader serves the whole of `/metrics` and of the status page; a follower serves the peers' metrics and its own peer state alone ([Leader-only metrics](#leader-only-metrics)). Only with `--peers`. |
 | `--peers.check-interval` | `2s` | How often each instance resolves `--peers`, checks every other instance and, as a follower, fetches the leader's snapshot, from `500ms` to `1m` ([Instances with discovery](#instances-with-discovery)). Only with `--peers`. |
 | `--peers.check-timeout` | `1s` | How long a check of another instance, and a lookup of a `--peers` name, may take, from `100ms` to less than `--peers.check-interval`. Only with `--peers`. |
 | `--peers.failure-threshold` | `3` | How many checks in a row an instance must fail before it stops being live, from 1 to 20; a follower whose snapshot fetches fail, or leave it holding other targets than the leader, as many times in a row logs so once. Only with `--peers`. |
@@ -842,35 +841,46 @@ follows, and instances that disagree on it are split.
 
 #### Leader-only metrics
 
-Every instance serves the same allocation, and so the same series of it in
-`/metrics`. A Prometheus scraping every instance, as the chart's
-ServiceMonitor does, has one series of `pue_allocator_assigned` for each
-instance, told apart only by the `instance` and `pod` labels that the scrape
-adds, and a query has to take their `max`.
+Every instance holds the same allocation. Only the leader serves it in
+`/metrics`, so a Prometheus scraping every instance, as the chart's
+ServiceMonitor does, has one series of `pue_allocator_assigned`, and a `sum`
+over the instances counts each target once. There is no flag for it: a
+follower always serves what is its own alone, whatever
+`--self-metrics.config-file` switches on.
 
-With `--peers.leader-only`, only the leader serves the whole of `/metrics`.
-
-- A follower answers `200` with the peers' families alone:
+- A follower answers `200` with the reloads of its own input files,
+  `pue_allocator_reloads_total`, and the peers' families:
   `pue_allocator_is_leader` (`0`), `pue_allocator_leader{peer}`,
   `pue_allocator_peers`, `pue_allocator_peer_up{peer}`,
   `pue_allocator_leader_changes_total`, `pue_allocator_snapshot_age_seconds`
-  and `pue_allocator_peer_failures_total`. It serves none of the members,
-  the allocation or the discovery sources. Each follower therefore stays
-  observable, and a cluster whose instances all answer
-  `pue_allocator_is_leader 0`, whose sum is then 0, has no leader.
+  and `pue_allocator_peer_failures_total`, then its `runtime` and `otlp`
+  groups, which are its own process's. It serves none of the members, the
+  allocation or the discovery sources: the `allocation` and `discovery`
+  groups are the leader's alone. Each follower therefore stays observable,
+  and a cluster whose instances all answer `pue_allocator_is_leader 0`,
+  whose sum is then 0, has no leader.
 - The allocation's series are the leader's alone, one of each. When another
-  instance comes to lead, they come from it, with its `instance` and `pod`.
-  A query that leaves those labels out, or takes the `max` without them (as
-  the examples do), reads on across the change. The change shows as a gap of
-  a scrape or two, and a counter starting again from the new leader's count.
+  instance comes to lead, they come from it from its next scrape on, with
+  its `instance` and `pod`. A query that leaves those labels out, or takes
+  the `max` without them (as the examples do), reads on across the change.
+  The change shows as a gap of a scrape or two, and a counter starting again
+  from the new leader's count. The OTLP export of the allocator's metrics
+  sends what `/metrics` serves, so it follows the role in the same way.
 - Before its first check, an instance counts as a follower.
 
 A follower's [status page](#status-page) is likewise short: it names the
-leader by its address and shows the instance itself and its peers, with the
-peers' series, and leaves the members, the spread and the discovery sources
-to the leader's page; `/v1/status` gives `"partial": true` with `members`,
-`spread` and `sources` `null`. The flag is refused without `--peers`: an
-instance alone is its own leader.
+leader by its address, shows what it holds of the leader (*From the
+leader*: the snapshot, its fetches, the targets it holds of the discovery
+sources and the exporters it hears) and the instance itself and its peers,
+with the peers' series, and leaves the members, the spread and the
+discovery sources to the leader's page; `/v1/status` gives
+`"partial": true` with `members`, `spread` and `sources` `null`, and
+`follower` with what the card shows. The page asks for the instance's role
+every round of the peers' checks, `/?format=role`, whether it refreshes
+itself or not, and loads itself again as soon as the role changes: a
+follower that comes to lead shows the whole page at once, and a leader that
+comes to follow the short one. An instance alone, without `--peers`, is
+its own leader and serves everything.
 
 ## Members and allocation
 
@@ -1599,11 +1609,14 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     Of more than 50 members, the diagram draws 50, those whose line is
     dashed first, and says how many more there are and how many of them are
     not well; the members table lists all;
-  - a follower under `--peers.leader-only` draws itself and its peers
-    alone: the members are on the leader's page;
+  - a follower draws itself and its peers alone: the members are on the
+    leader's page;
+  - on a phone, a screen up to 640px wide, the diagram is first drawn
+    fitted, whole in its window, below 50% if it must be; zoom in from
+    there. The window keeps the height it was first drawn at, so a zoom
+    changes the drawing, never the window;
 - with `--peers`:
-  - whether it leads or follows, which instance leads, and whether it runs
-    with `--peers.leader-only`;
+  - whether it leads or follows, and which instance leads;
   - the peers' timings: how often the instances check each other and within
     what timeout, after how many failed checks in a row an instance stops
     being live, and within what timeout a follower fetches the leader's
@@ -1770,15 +1783,19 @@ with its age in seconds beside it. The fields are:
   read once);
 - `peers`, `null` without `--peers`: `role` (`leader` or `follower`, or
   `deciding` before the first check); `leader`, the leader's address;
-  `leader_only`; the peers' timings `check_interval_seconds`,
+  the peers' timings `check_interval_seconds`,
   `check_timeout_seconds`, `failure_threshold` and
   `snapshot_timeout_seconds`; `live_instances`, `leader_changes`,
   `snapshot_age_seconds`, `snapshot_taken`, `holds_leader_state` and the
   failures; `instances`, each with its `address`, `self`, `leader`, `live`,
   `id`, `discovering`, `address_known`, `last_check` and `failures`; and
   `metrics`, each a `series` and its `value`;
-- `partial`: true on a follower under `--peers.leader-only`, whose
-  `members`, `spread` and `sources` are `null`;
+- `partial`: true on a follower, whose `members`, `spread` and `sources`
+  are `null`;
+- `follower`, on a follower alone: `sources`, the discovery sources of its
+  input files, `sources_held`, those whose targets it holds from the
+  leader's snapshot, `targets`, how many those hold, and `members`, `live`
+  and `formed` of its own member list, the exporters it hears;
 - `members`: `formed`, `in_list`, `live`, `heartbeat_interval_seconds`,
   `member_ttl_seconds`, `settle_seconds`, `required_version` (the
   allocator's version, there with `--members.same-version`), and `list`, each member with `id`,
@@ -1921,8 +1938,8 @@ Its bar's JSON link is `GET /v1/status?member=<id>`, the same as JSON:
 A member that the allocator does not know is answered `404` as JSON, while
 the page and its fragment say so with `200`. A view left open and refreshing
 itself, of a member that has gone, therefore shows that it has, with its
-filter box hidden. `?member=` without an id is answered `400`. Under
-`--peers.leader-only`, a follower serves no member's view, as it serves no
+filter box hidden. `?member=` without an id is answered `400`. A
+follower serves no member's view, as it serves no
 members. The page names the leader, whose page has it, and the JSON is
 `partial`, with the leader's address. A probe job's name in the member's
 view links to the job's view.
@@ -1983,8 +2000,8 @@ shows with a form that explains what the rule makes of an endpoint.
 A job that the probe targets file does not have is answered `404` as JSON,
 while the page and its fragment say so with `200`, with the filter box
 hidden. A view left open over a reload that renamed the job therefore shows
-it. `?job=` without a name is answered `400`. Under `--peers.leader-only`, a
-follower serves no job's view: the page names the leader, and the JSON is
+it. `?job=` without a name is answered `400`. A follower serves no job's
+view: the page names the leader, and the JSON is
 `partial`, with the leader's address.
 
 ### A discovered_targets entry's targets
@@ -2023,8 +2040,8 @@ an endpoint.
 
 An entry that the static target file does not have is answered `404` as
 JSON, while the page and its fragment say so with `200`, with the filter box
-hidden. `?entry=` without a name is answered `400`. Under
-`--peers.leader-only`, a follower serves no entry's view: the page names the
+hidden. `?entry=` without a name is answered `400`. A follower serves no
+entry's view: the page names the
 leader, and the JSON is `partial`.
 
 A [discovery rule](DISCOVERY-RULES.md) of the static target file has the same
@@ -2055,7 +2072,10 @@ exporter's [self-metrics](SELF-METRICS.md#groups) are:
 | `otlp` | `pue_allocator_otlp_exports_total{result}`, `pue_allocator_otlp_points_sent_total` and `pue_allocator_otlp_last_export_success_timestamp_seconds`; published only while the metrics are sent over OTLP. |
 
 Every group is on unless the file of `--self-metrics.config-file` switches
-it off. The same file may send every series of `/metrics` over OTLP, with
+it off. On a follower `allocation` and `discovery`, and the members and
+generations of `core`, are off whatever the file says: they are the
+leader's ([Leader-only metrics](#leader-only-metrics)), and they come back
+from the scrape after it comes to lead. The same file may send every series of `/metrics` over OTLP, with
 the exporter's `otlp` block ([OTLP](OTLP.md)) for the metrics alone:
 `logs`, `traces` and `probe_attributes` are refused. The instance sends
 them each `interval` (`30s`), as the resource `service.name`
@@ -2080,8 +2100,8 @@ The status page's *Self-metrics* card shows the groups, read only: each on
 or off, *set* where the file sets it, *always* for `core` and *not in use*
 for `peers` without `--peers` and `otlp` while nothing is sent over OTLP,
 and how the OTLP export goes. An instance that does not lead leaves the
-`discovery` group out: it asks no discovery source itself, and its
-discovery series repeat the leader's snapshot. `/v1/status` gives the same as
+`allocation` and `discovery` groups out, which it does not publish, and
+says that they are the leader's. `/v1/status` gives the same as
 `self_metrics`. `pue-allocator --self-metrics-file-schema` prints the
 file's JSON Schema, `configs/allocator-self-metrics.schema.json`.
 
@@ -2117,9 +2137,9 @@ file's JSON Schema, `configs/allocator-self-metrics.schema.json`.
 | `pue_allocator_otlp_points_sent_total` | counter | With an OTLP export: data points the exports delivered. |
 | `pue_allocator_otlp_last_export_success_timestamp_seconds` | gauge | With an OTLP export: when an export last succeeded, in Unix seconds; `0` before the first. |
 
-With `--peers.leader-only` a follower serves the families of `--peers`
-alone, and those of `runtime` and `otlp`, which are its own process's
-([Leader-only metrics](#leader-only-metrics)).
+A follower serves `pue_allocator_reloads_total` and the families of
+`--peers` alone, and those of `runtime` and `otlp`, which are its own
+process's ([Leader-only metrics](#leader-only-metrics)).
 
 With the [discovery rules](DISCOVERY-RULES.md#metrics), the observers are
 counted by `pue_allocator_observer_endpoints`,
@@ -2230,16 +2250,15 @@ kubelet updates a ConfigMap volume in place, not one mounted with `subPath`,
 and the source reads the files again every `refresh_interval`, so a change to
 the ConfigMap reaches the allocator without a rollout.
 
-`allocator.leaderOnly` runs the peers with `--peers.leader-only`, so the
-allocator's ServiceMonitor, which scrapes every pod, has one pod's series of
-the allocation ([Leader-only metrics](#leader-only-metrics)).
+The allocator's ServiceMonitor scrapes every pod, and has one pod's series
+of the allocation, the leader's ([Leader-only metrics](#leader-only-metrics)).
 `allocator.peerCheckInterval`, `allocator.peerCheckTimeout`,
 `allocator.peerSnapshotTimeout` and `allocator.peerFailureThreshold` give
 the peers' timings, `--peers.check-interval`, `--peers.check-timeout`,
 `--peers.snapshot-timeout` and `--peers.failure-threshold`, and the
 allocator pods' grace period covers the longer wait at their stop that a
-longer interval or timeout makes. Like `allocator.leaderOnly`, each fails
-rendering without a discovery source. Each allocator
+longer interval or timeout makes. Each fails rendering without a discovery
+source. Each allocator
 pod's [status page](#status-page) is reached with `kubectl port-forward`, the
 leader's by the pod IP every pod's page names; see
 [The allocator's status page](../charts/prometheus-universal-exporter/README.md#the-allocators-status-page).

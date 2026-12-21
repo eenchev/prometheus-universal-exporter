@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -70,11 +69,9 @@ func init() {
 		JSONAnswer:        true,
 		TargetHint:        tlsCertTargetHint,
 		AnswerHint:        "Paste the handshake as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		SchemaRule: tlsCertSchemaRule,
-		Stage:      "tls",
+		UnusedParams:      fetch.UnusedParamsInLabels,
+		SchemaRule:        tlsCertSchemaRule,
+		Stage:             "tls",
 		// start_tls is ldap's StartTLS, a boolean: this type's names the
 		// protocol that asks for TLS.
 		KeyAdvice: map[string]string{"start_tls": "a tlscert collector begins TLS on its plaintext connection with starttls, which names the protocol that asks for it: smtp, imap, pop3 or ftp"},
@@ -185,29 +182,15 @@ func parseTLSCertTarget(raw, starttls string) (tlsCertAddress, error) {
 	if strings.ContainsAny(target, "/?#@") {
 		return tlsCertAddress{}, fmt.Errorf("target %q has a path, query or user in it; a tlscert target is only the host and its port", raw)
 	}
-	host, port := target, tlsCertDefaultPort
+	port := tlsCertDefaultPort
 	if p, ok := tlsCertStartTLSPorts[starttls]; ok {
 		port = p
 	}
-	if h, p, err := net.SplitHostPort(target); err == nil {
-		host, port = h, p
-	} else if strings.HasPrefix(target, "[") && strings.HasSuffix(target, "]") {
-		host = target[1 : len(target)-1]
-	} else if strings.Count(target, ":") == 1 {
-		return tlsCertAddress{}, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:443", raw)
-	}
-	if host == "" {
-		return tlsCertAddress{}, fmt.Errorf("target %q names no host; a tlscert target is host or host:port", raw)
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return tlsCertAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-	}
-	canonical, err := fetch.CanonicalHost(host)
+	at, err := fetch.ParseHostPort(raw, target, port, tlsCertDefaultPort, "a tlscert target is host or host:port")
 	if err != nil {
 		return tlsCertAddress{}, err
 	}
-	return tlsCertAddress{host: canonical, port: n, hostPort: net.JoinHostPort(canonical, port)}, nil
+	return tlsCertAddress{host: at.Host, port: at.Number(), hostPort: at.String()}, nil
 }
 
 // tlsCertDisplay renders a target for logs and labels: as written, since it
@@ -388,16 +371,8 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, tlsCertTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, tlsCertTimeout)
+	defer cancel()
 	cfg, err := fetch.TLSConfigOf(c.Request.TLS)
 	if err != nil {
 		return nil, fmt.Errorf("request.tls: %w", err)

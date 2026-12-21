@@ -127,18 +127,16 @@ func kubernetesShownQuery(c *model.Collector, name, value string) bool {
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeKubernetes,
-		Counters:     []fetch.TypeCounter{fetch.ResponsesCounter, {Suffix: "throttled_total", Help: "Requests of this collector the API server answered 429 Too Many Requests, its priority and fairness throttling them; each was asked again after the wait its Retry-After asked."}},
-		Fields:       []string{"tls", "bearer_token_file", "max_response_bytes"},
-		Config:       KubernetesConfig{},
-		KeyRules:     kubernetesKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    kubernetesRequester{},
-		ShownQuery:   kubernetesShownQuery,
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
+		Name:           fetch.RequestTypeKubernetes,
+		Counters:       []fetch.TypeCounter{fetch.ResponsesCounter, {Suffix: "throttled_total", Help: "Requests of this collector the API server answered 429 Too Many Requests, its priority and fairness throttling them; each was asked again after the wait its Retry-After asked."}},
+		Fields:         []string{"tls", "bearer_token_file", "max_response_bytes"},
+		Config:         KubernetesConfig{},
+		KeyRules:       kubernetesKeyRules,
+		Overrides:      []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:   []string{"timeout"},
+		Requester:      kubernetesRequester{},
+		ShownQuery:     kubernetesShownQuery,
+		UnusedParams:   fetch.UnusedParamsInLabels,
 		SchemaRule:     kubernetesSchemaRule,
 		OptionalTarget: true,
 		// A kubernetes collector lists what its configuration names, and
@@ -495,16 +493,8 @@ func fetchKubernetes(ctx context.Context, target string, c *model.Collector, ove
 	if strings.TrimSpace(target) != "" {
 		return nil, fmt.Errorf("target %q is not taken: a kubernetes collector lists what its configuration names", target)
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, kubernetesTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, kubernetesTimeout)
+	defer cancel()
 	conn, err := kubernetesConnectionOf(c)
 	if err != nil {
 		return nil, err

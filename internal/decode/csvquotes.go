@@ -174,20 +174,9 @@ func carriageReturnsAsLineEnds(body []byte, delimiter rune, trimSpace bool) []by
 			}
 		}
 		if i < len(body) && body[i] == '"' {
-			opened, closed := i, false
-			for i++; i < len(body); i++ {
-				if body[i] != '"' {
-					continue
-				}
-				if i+1 < len(body) && body[i+1] == '"' {
-					i++
-					continue
-				}
-				i++
-				closed = true
-				break
-			}
-			if !closed {
+			opened := i
+			var closed bool
+			if i, closed = quotedEnd(body, i); !closed {
 				// The field is open at the end of the body.
 				for at := loneCarriageReturn(body, opened); at >= 0; at = loneCarriageReturn(body, at+1) {
 					if !copied {
@@ -329,19 +318,8 @@ func takeBlanksAroundQuotes(body []byte, delimiter rune, leading, record bool) (
 			remove(start, i)
 		}
 		if quoted {
-			closed := false
-			for i++; i < len(body); i++ {
-				if body[i] != '"' {
-					continue
-				}
-				if i+1 < len(body) && body[i+1] == '"' {
-					i++
-					continue
-				}
-				i++
-				closed = true
-				break
-			}
+			var closed bool
+			i, closed = quotedEnd(body, i)
 			// Nearly always the delimiter or the line's end comes next.
 			if closed && i < len(body) && body[i] != '\n' && rune(body[i]) != delimiter {
 				if end, ends := blanks(i); ends {

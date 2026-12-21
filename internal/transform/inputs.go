@@ -103,11 +103,11 @@ func checkDecoderRead(x *model.Collector, decoder, chosen string, settable bool)
 	if jqFamily(x.Transform.Type) {
 		advice = append(advice, "give the transform a pre_script that leaves its rules a mapping or a list")
 	}
-	advice = append(advice, "use a transform that reads "+decoder+": "+englishList(transformsReading(decoder)))
+	advice = append(advice, "use a transform that reads "+decoder+": "+model.Choices(transformsReading(decoder)))
 	if len(advice) > 1 {
 		advice[len(advice)-1] = "or " + advice[len(advice)-1]
 	}
-	return fmt.Errorf("collector %q decodes with %s%s which its %s transform cannot read: it reads %s; %s", x.Name, decoder, chosen, x.Transform.Type, englishList(input.decoders), strings.Join(advice, ", "))
+	return fmt.Errorf("collector %q decodes with %s%s which its %s transform cannot read: it reads %s; %s", x.Name, decoder, chosen, x.Transform.Type, model.Choices(input.decoders), strings.Join(advice, ", "))
 }
 
 // transformsReading is the transforms that read a decoder's document, in the
@@ -120,12 +120,4 @@ func transformsReading(decoder string) []string {
 		}
 	}
 	return out
-}
-
-// englishList writes names as "a", "a or b" and "a, b or c".
-func englishList(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }

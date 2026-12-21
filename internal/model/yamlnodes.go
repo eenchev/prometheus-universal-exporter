@@ -85,7 +85,7 @@ func decodeSwitchedBlock(n *yaml.Node, out any, name, block string) error {
 		for _, key := range others {
 			keys = append(keys, KeyName(key))
 		}
-		problems = append(problems, fmt.Sprintf("line %d: %s sets %s but not enabled; say enabled: true to turn it on, or enabled: false to keep the settings without using them", others[0].Line, block, joinWithAnd(keys)))
+		problems = append(problems, fmt.Sprintf("line %d: %s sets %s but not enabled; say enabled: true to turn it on, or enabled: false to keep the settings without using them", others[0].Line, block, AndList(keys)))
 	}
 	if len(problems) > 0 {
 		return &yaml.TypeError{Errors: problems}
@@ -117,14 +117,6 @@ func decodeBlock(n *yaml.Node, out any, unknown []keyProblem) ([]keyProblem, err
 	}
 	sortProblems(placed)
 	return placed, nil
-}
-
-// joinWithAnd writes names as "a", "a and b" and "a, b and c".
-func joinWithAnd(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 var unmarshalerType = reflect.TypeOf((*yaml.Unmarshaler)(nil)).Elem()

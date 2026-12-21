@@ -90,7 +90,7 @@ func (d *CollectorDefaults) UnmarshalYAML(n *yaml.Node) error {
 		if known {
 			why = "defaults cannot set " + path
 		}
-		problems = append(problems, keyProblem{key.Line, key.Column, fmt.Sprintf("line %d: %s; defaults set the keys of %s", key.Line, why, joinWithAnd(DefaultsKeys))})
+		problems = append(problems, keyProblem{key.Line, key.Column, fmt.Sprintf("line %d: %s; defaults set the keys of %s", key.Line, why, AndList(DefaultsKeys))})
 	}
 	seen := map[string]bool{}
 	var out plain

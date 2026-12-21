@@ -536,16 +536,8 @@ func fetchTCP(ctx context.Context, target string, c *model.Collector, overrides 
 		}
 		send = string(b)
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, tcpTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, tcpTimeout)
+	defer cancel()
 	secure := tcpSecure(c)
 	var cfg *tls.Config
 	if secure {

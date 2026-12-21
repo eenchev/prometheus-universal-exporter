@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -274,36 +273,22 @@ func parseSQLTarget(c *model.Collector, raw string) (sqlAddress, error) {
 		port := d.port(sqlRequest(c).Options)
 		return sqlAddress{host: host, port: port, hostPort: net.JoinHostPort(host, port), account: account}, nil
 	}
-	host, port := raw, d.port(sqlRequest(c).Options)
-	if h, p, err := net.SplitHostPort(raw); err == nil {
-		if p == "" {
-			return sqlAddress{}, fmt.Errorf("target %q ends in a colon with no port after it; write the port after the colon, or leave the colon out for the driver's port", raw)
-		}
-		host, port = h, p
-	} else if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
-		host = raw[1 : len(raw)-1]
-	} else if strings.Count(raw, ":") == 1 {
-		return sqlAddress{}, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:5432", raw)
+	if _, port, err := net.SplitHostPort(raw); err == nil && port == "" {
+		return sqlAddress{}, fmt.Errorf("target %q ends in a colon with no port after it; write the port after the colon, or leave the colon out for the driver's port", raw)
 	}
-	if host == "" {
-		return sqlAddress{}, fmt.Errorf("target %q names no host; a sql target is host or host:port", raw)
-	}
-	if n, err := strconv.Atoi(port); port != "" && (err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port) {
-		return sqlAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-	}
-	canonical, err := fetch.CanonicalHost(host)
+	at, err := fetch.ParseHostPort(raw, raw, d.port(sqlRequest(c).Options), "5432", "a sql target is host or host:port")
 	if err != nil {
 		return sqlAddress{}, err
 	}
 	// An IPv6 address keeps its brackets without a port too, so that what
 	// is shown and dialed is not read as an address and a port.
-	hostPort := canonical
-	if port != "" {
-		hostPort = net.JoinHostPort(canonical, port)
-	} else if strings.Contains(canonical, ":") {
-		hostPort = "[" + canonical + "]"
+	hostPort := at.Host
+	if at.Port != "" {
+		hostPort = at.String()
+	} else if strings.Contains(at.Host, ":") {
+		hostPort = "[" + at.Host + "]"
 	}
-	return sqlAddress{host: canonical, port: port, hostPort: hostPort}, nil
+	return sqlAddress{host: at.Host, port: at.Port, hostPort: hostPort}, nil
 }
 
 // sqlTargetHint is what the collectors page and the debug page say of a
@@ -542,12 +527,9 @@ func onSQLHost(err error, hostPort string) error {
 // private key of key-pair authentication.
 func sqlCredentials(base *sqlBase) (password string, key *rsa.PrivateKey, err error) {
 	if base.passwordFile != "" {
-		password, err = fetch.ReadCredentialFile(base.passwordFile)
+		password, err = fetch.RequiredCredential("request.password_file", base.passwordFile)
 		if err != nil {
-			return "", nil, fmt.Errorf("reading request.password_file: %w", err)
-		}
-		if password == "" {
-			return "", nil, fmt.Errorf("request.password_file %s is empty", base.passwordFile)
+			return "", nil, err
 		}
 		if strings.ContainsFunc(password, unicode.IsControl) {
 			return "", nil, fmt.Errorf("request.password_file %s holds a control character, a line break inside the password perhaps; write the password alone on one line", base.passwordFile)

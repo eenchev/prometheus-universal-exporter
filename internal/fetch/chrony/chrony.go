@@ -128,10 +128,8 @@ func init() {
 			}
 			return "chronyd", "host, host:323 or chrony://host:323"
 		},
-		AnswerHint: "Paste the JSON document the exporter makes of chronyd's replies, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
+		AnswerHint:   "Paste the JSON document the exporter makes of chronyd's replies, as the Response of a run shows it",
+		UnusedParams: fetch.UnusedParamsInLabels,
 	})
 }
 

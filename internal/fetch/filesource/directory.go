@@ -67,6 +67,24 @@ func ReadsDirectory(c *model.Collector) bool {
 	return len(c.Request.Files) > 0
 }
 
+// CheckOverride is the RequestType.CheckOverride of a type that reads files:
+// a collector that reads a directory has no file for a probe's path, or a
+// param_ parameter of it, to name. reads says what such a collector reads,
+// and advice, when not "", follows the refusal.
+//
+// A param_ parameter can still fill a label value of the collector
+// (internal/fetch/labelparams.go). When its labels hold a placeholder, the
+// check of the placeholders decides which parameters are used
+// (CheckPathParams).
+func CheckOverride(reads, advice string) func(c *model.Collector, key string) error {
+	return func(c *model.Collector, key string) error {
+		if ReadsDirectory(c) && (key == "path" || strings.HasPrefix(key, fetch.PathParamPrefix) && c.LabelParams == nil) {
+			return fmt.Errorf("collector %q reads %s that request.files matches, so there is no file for it to name%s", c.Name, reads, advice)
+		}
+		return nil
+	}
+}
+
 // ValidateDirectory checks the keys of a collector that reads a directory,
 // request.files and the bounds of the read, when the configuration loads.
 func ValidateDirectory(x *model.Collector) error {

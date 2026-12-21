@@ -134,20 +134,14 @@ func init() {
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Kafka broker", "host, host:9092 or tls://host:9093"
 		},
-		AnswerHint: "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its label values")
-		},
-		Stage: "kafka",
+		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
+		UnusedParams: fetch.UnusedParamsInLabels,
+		Stage:        "kafka",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
 			if t != nil {
 				return nil
 			}
-			warnings := fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
-			if _, err := kafkaToken(c); err != nil {
-				warnings = append(warnings, fmt.Sprintf("collector %q: %v; a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)", c.Name, err))
-			}
-			return warnings
+			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
 	})
 }
@@ -295,22 +289,6 @@ func kafkaKeyRules() map[string]map[string]any {
 		"lag_timestamps":   {"description": "kafka: read a lagging group's lag_seconds from the message at its committed offset, when its record batch was written, asking each leader for the batch's header (Fetch), in place of the estimate from the scrapes' offsets; a partition whose message cannot be read keeps the estimate. Needs the READ permission on the topics. false when left out."},
 		"offset_commits":   {"description": "kafka: read the consumer groups' offset commits in __consumer_offsets, Kafka's own topic, each scrape what it gained since the scrape before (Fetch), and count them by group and topic in offset_commits, from the first scrape of the cluster on. Needs the READ permission on the topic. false when left out."},
 	}
-}
-
-// kafkaToken reads request.bearer_token_file, "" when the collector names
-// none; an empty file is a failure.
-func kafkaToken(c *model.Collector) (string, error) {
-	if c.Request.BearerTokenFile == "" {
-		return "", nil
-	}
-	token, err := fetch.ReadCredentialFile(c.Request.BearerTokenFile)
-	if err != nil {
-		return "", fmt.Errorf("reading request.bearer_token_file: %w", err)
-	}
-	if token == "" {
-		return "", fmt.Errorf("request.bearer_token_file %s is empty", c.Request.BearerTokenFile)
-	}
-	return token, nil
 }
 
 // kafkaMSKHost is a broker's name in Amazon MSK, provisioned or
@@ -490,7 +468,7 @@ func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collect
 	if login.password, err = fetch.NetPassword(c); err != nil {
 		return nil, err
 	}
-	if login.token, err = kafkaToken(c); err != nil {
+	if login.token, err = fetch.NetToken(c); err != nil {
 		return nil, err
 	}
 	if login.mechanism == kafkaAWSMSKIAM {

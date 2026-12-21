@@ -246,11 +246,11 @@ func passPrometheusThrough(ctx context.Context, in model.MetricSet, c *model.Col
 // includes, but those an exclude pattern matches, each renamed as rename
 // says.
 func filterPrometheus(ctx context.Context, in model.MetricSet, t model.TransformConfig) (*model.MetricSet, error) {
-	includes, err := compileRegexes(t.Include)
+	includes, err := expr.CompileRegexes(t.Include)
 	if err != nil {
 		return nil, err
 	}
-	excludes, err := compileRegexes(t.Exclude)
+	excludes, err := expr.CompileRegexes(t.Exclude)
 	if err != nil {
 		return nil, err
 	}
@@ -260,18 +260,7 @@ func filterPrometheus(ctx context.Context, in model.MetricSet, t model.Transform
 	out.Metrics = growSeries(ctx, out.Metrics, len(in.Metrics))
 	for i := range in.Metrics {
 		name := in.Metrics[i].Name
-		included := len(includes) == 0
-		for _, expression := range includes {
-			if expression.MatchString(name) {
-				included = true
-			}
-		}
-		for _, expression := range excludes {
-			if expression.MatchString(name) {
-				included = false
-			}
-		}
-		if !included {
+		if len(includes) > 0 && !expr.MatchesAny(includes, name) || expr.MatchesAny(excludes, name) {
 			continue
 		}
 		// Counted by the name it is exported under, which several names
@@ -286,20 +275,6 @@ func filterPrometheus(ctx context.Context, in model.MetricSet, t model.Transform
 		out.Metrics[len(out.Metrics)-1].Name = name
 	}
 	return noSeriesIsNil(&out), nil
-}
-
-// compileRegexes compiles each of expressions, failing at the first that
-// does not compile.
-func compileRegexes(expressions []string) ([]*regexp.Regexp, error) {
-	compiled := make([]*regexp.Regexp, 0, len(expressions))
-	for _, expression := range expressions {
-		re, err := expr.CompileRegex(expression)
-		if err != nil {
-			return nil, err
-		}
-		compiled = append(compiled, re)
-	}
-	return compiled, nil
 }
 
 // passesThrough reports whether Transform leaves the series of a

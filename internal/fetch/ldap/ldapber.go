@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/ber"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -395,12 +396,7 @@ func ldapResultName(code int64) string {
 // longer than any failure is shown.
 func ldapShown(text string) string {
 	text = strings.ToValidUTF8(text, "?")
-	text = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return '?'
-		}
-		return r
-	}, text)
+	text = fetch.WithoutControls(text)
 	return model.CutTo(strings.TrimSpace(text), model.MaxFailureBytes, false)
 }
 

@@ -77,20 +77,13 @@ func init() {
 		SchemaRule:         sshFileSchemaRule,
 		CheckTargetRequest: checkSSHFileTargetRequest,
 		Stage:              "ssh",
-		CheckOverride: func(c *model.Collector, key string) error {
-			// As for localfile: a param_ parameter can still fill a label
-			// value of a collector reading a directory.
-			if filesource.ReadsDirectory(c) && (key == "path" || strings.HasPrefix(key, fetch.PathParamPrefix) && c.LabelParams == nil) {
-				return fmt.Errorf("collector %q reads every file of request.root that request.files matches, so there is no file for it to name", c.Name)
-			}
-			return nil
-		},
-		CheckPath:        checkSSHPath,
-		CheckFiles:       sshclient.CheckFiles,
-		Follow:           sshConns.Follow,
-		CloseConnections: sshConns.CloseAll,
-		Connections:      sshConns.CollectorConnections,
-		ConnectionLimit:  sshConns.LimitCounts,
+		CheckOverride:      filesource.CheckOverride("every file of request.root", ""),
+		CheckPath:          checkSSHPath,
+		CheckFiles:         sshclient.CheckFiles,
+		Follow:             sshConns.Follow,
+		CloseConnections:   sshConns.CloseAll,
+		Connections:        sshConns.CollectorConnections,
+		ConnectionLimit:    sshConns.LimitCounts,
 		Families: []string{
 			"http_exporter_sshfile_connections", "http_exporter_sshfile_connects_total",
 			"http_exporter_sshfile_limit_waits_total", "http_exporter_sshfile_limit_failures_total",
@@ -285,21 +278,10 @@ func sshDirectory(root string) string {
 }
 
 // sshFileSchemaRule is what an sshfile collector's request requires, as the
-// exporter does (validateSSHFileRequest):
-//   - root, username and known_hosts_file, each set to something other than "";
-//   - a private key or a password, or both;
-//   - a passphrase only together with a private key.
+// exporter does (validateSSHFileRequest): root, too, written with something
+// other than "".
 func sshFileSchemaRule() map[string]any {
-	keys := []string{"root", "username", "known_hosts_file"}
-	properties := map[string]any{}
-	for _, key := range keys {
-		properties[key] = fetch.SchemaWrittenKey(key)["properties"].(map[string]any)[key]
-	}
-	return map[string]any{
-		"required":   keys,
-		"properties": properties,
-		"anyOf":      []any{fetch.SchemaWrittenKey("private_key_file"), fetch.SchemaWrittenKey("password_file")},
-		"if":         fetch.SchemaWrittenKey("passphrase_file"),
-		"then":       fetch.SchemaWrittenKey("private_key_file"),
-	}
+	rule := sshclient.SchemaRule("root")
+	rule["properties"].(map[string]any)["root"] = fetch.SchemaWrittenKey("root")["properties"].(map[string]any)["root"]
+	return rule
 }

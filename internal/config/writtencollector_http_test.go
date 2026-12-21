@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
@@ -114,5 +115,40 @@ cache:
 `
 	if got := encode("team"); got != want {
 		t.Errorf("team is kept as:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A key from the file's defaults is marked by a comment, which ends its
+// line, so a request written as {...} that takes one is shown as a block,
+// with the mapping it is in: kept as {...} it was written as YAML that does
+// not parse.
+func TestACollectorWrittenInFlowStyleTakesItsDefaultsAsABlock(t *testing.T) {
+	path := testutil.WriteFile(t, "config.yaml", `defaults:
+  request:
+    allowed_targets: [127.0.0.0/8]
+    retry: {attempts: 2}
+collectors:
+  - {name: flow, request: {type: http, path: /metrics, retry: {statuses: [503]}}, transform: {type: prometheus}}
+`)
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := yaml.Marshal(c.Collectors[0].Written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `name: flow
+request:
+    type: http
+    path: /metrics
+    retry:
+        statuses: [503]
+        attempts: 2 # from the file's defaults
+    allowed_targets: [127.0.0.0/8] # from the file's defaults
+transform: {type: prometheus}
+`
+	if string(out) != want {
+		t.Errorf("flow is kept as:\n%s\nwant:\n%s", out, want)
 	}
 }

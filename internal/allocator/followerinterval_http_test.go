@@ -109,3 +109,28 @@ func TestAFollowerDatesWhatItTakesByItsLastFetch(t *testing.T) {
 		t.Errorf("a minute later, after a fetch answered 304, the follower shows last_refresh %q (was %q), last_success %q; want both the new fetch's time", again, first, success)
 	}
 }
+
+// An instance that led before it followed asked its sources itself. When
+// they found what the leader's did, the leader answers its first fetch, and
+// every one after, 304: what it holds is the leader's from then on, and its
+// page counts every source as held, not "0 of 1".
+func TestAnInstanceThatLedHoldsTheLeadersSourcesAfterA304(t *testing.T) {
+	srv := stableSD(t)
+	text := twoJobs(srv.URL, false)
+	pa, pb := writeInputs(t, testConfig, "", text), writeInputs(t, testConfig, "", text)
+	leader, follower := sortedPair(newPeerInstance(t, pa, nil), newPeerInstance(t, pb, nil))
+	usePeers(leader, follower)
+	for _, c := range []*peerInstance{leader, follower} {
+		c.a.setDiscovering(true)
+		testutil.WaitFor(t, "the instance to discover", func() bool { return len(jobTargets(c.a, "websites")) == 1 })
+	}
+	leader.round()
+	follower.round()
+	follower.round()
+	if got, from := sourceInterval(follower.a, "cmdb"); got != 3600 || from != "snapshot" {
+		t.Errorf("the follower shows the source asked every %vs, from %q; want 3600, from the snapshot", got, from)
+	}
+	if f := statusOf(t, follower.a.Handler(""), "").Follower; f == nil || f.Sources == 0 || f.SourcesHeld != f.Sources || f.Targets == 0 {
+		t.Errorf("the follower's own part is %+v; want every source held, with its targets", f)
+	}
+}

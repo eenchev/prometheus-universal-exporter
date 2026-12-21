@@ -1016,8 +1016,9 @@ the `allocation` and `discovery` groups. The instance that leads MUST serve
 the whole of each, so the instances' allocation is in one instance's
 metrics, and each instance MUST follow its role at each request. Every page
 of an instance with peers MUST ask `/?format=role`, which answers
-`{"role": ...}`, every round of the checks, from 5s to 15s apart, while it is shown, and load
-itself again when the role is not the one it was drawn for. `docs/ALLOCATOR.md` MUST describe
+`{"role": ...}`, every round of the checks, from 5s to 15s apart, while
+it is shown, and load itself again when the role is not the one it was
+drawn for. `docs/ALLOCATOR.md` MUST describe
 the peers, their flags, timings and metrics, how long a failover takes
 with the timings (at most the failure threshold times a check interval and
 a check timeout after the leader's last answer), and that a network split gives

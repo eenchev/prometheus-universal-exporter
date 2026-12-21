@@ -246,7 +246,8 @@ type pageFrame struct {
 // pageRole is this instance's role among its peers, leader, follower or
 // deciding, "" without --peers, and how often it may change: every round of
 // the checks. What a page shows depends on it (Status.Partial), so the
-// page asks for it at that interval and is drawn again when it changes.
+// page asks for it at that interval, kept from 5s to 15s (frame.html), and
+// is drawn again when it changes.
 func (a *Allocator) pageRole() (role string, every float64) {
 	p := a.peers
 	if p == nil {

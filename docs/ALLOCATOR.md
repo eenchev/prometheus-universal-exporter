@@ -79,6 +79,7 @@ pue-allocator \
 | `--version` | | Print the version and the request types of the build, and exit. |
 | `--static-targets-file-schema` | | Print the JSON Schema of the static target file, with `discovered_targets`, for editors, and exit. |
 | `--probe-targets-file-schema` | | Print the JSON Schema of the probe targets file, for editors, and exit. |
+| `--self-metrics-file-schema` | | Print the JSON Schema of the file of `--self-metrics.config-file`, `configs/allocator-self-metrics.schema.json`, for editors, and exit. |
 
 Input files that are refused at the start stop the allocator with exit
 status 1, and a malformed command line with 2. Files that change while the
@@ -875,9 +876,10 @@ sources and the exporters it hears) and the instance itself and its peers,
 with the peers' series, and leaves the members, the spread and the
 discovery sources to the leader's page; `/v1/status` gives
 `"partial": true` with `members`, `spread` and `sources` `null`, and
-`follower` with what the card shows. The page asks for the instance's role
-every round of the peers' checks, no more often than every 5s, `/?format=role`, whether it refreshes
-itself or not, and loads itself again as soon as the role changes: a
+`follower` with what the card shows. The page asks for the instance's role,
+`/?format=role`, every round of the peers' checks, but no more often than
+every 5s and no less often than every 15s, whether it refreshes itself or
+not, and loads itself again as soon as the role changes: a
 follower that comes to lead shows the whole page at once, and a leader that
 comes to follow the short one. An instance alone, without `--peers`, is
 its own leader and serves everything.
@@ -1877,8 +1879,9 @@ the first visit: give any user name, and the token as the password
 The member's own pages say where its configuration came from: the Overview's
 *Configuration* tile reads *From the allocator*, with the bundle in force and
 the member's name and a dot, green while the latest bundle is in force and
-red while it is refused or not written, and its configuration card and `/collectors` name the
-allocator's address and link back to the member's view
+red while it is refused or not written, and links the member's view; its
+configuration card and `/collectors` name the allocator's address and link
+back to the member's view
 ([Pages](ENDPOINTS.md)).
 
 

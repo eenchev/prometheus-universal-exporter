@@ -146,19 +146,18 @@ type landingPage struct {
 	Discovery *landingDiscovery
 	// SelfMetrics is the card of the self-metric groups in force.
 	SelfMetrics *landingSelfMetrics
-	Docs        string
 }
 
 // landingDiscovery is the landing page's summary of discovery: how many
 // discovered_targets entries ask how many discovery sources, how many rules
-// read how many observers, the targets they make, which sources or
-// observers are failing (a few named, More counted), how many have not
-// answered yet, and how many targets were left out.
+// there are, the targets they make, which sources or observers are failing
+// (a few named, More counted), how many have not answered yet, and how many
+// targets were left out.
 type landingDiscovery struct {
-	Entries, Sources, Rules, Observers int
-	Targets, Waiting, LeftOut          int
-	Failing                            []string
-	More                               int
+	Entries, Sources, Rules   int
+	Targets, Waiting, LeftOut int
+	Failing                   []string
+	More                      int
 }
 
 // landingFailingShown bounds the failing sources the landing page names.
@@ -177,8 +176,6 @@ func (s *Server) discoverySummary(f *model.StaticTargetFile) *landingDiscovery {
 	for _, src := range sources {
 		if src.Kind == discovery.FileStatic {
 			d.Sources++
-		} else {
-			d.Observers++
 		}
 		switch src.Result {
 		case discovery.ResultFailing:
@@ -209,7 +206,6 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 		StaticTargetsPath: s.staticTargetsEndpoint(),
 		StatusPath:        s.staticTargetsStatusEndpoint(),
 		StatusHref:        relativeLink(s.staticTargetsStatusEndpoint()),
-		Docs:              landingDocs,
 	}
 	if last, ok := s.manager.LastReload(); ok {
 		page.Reloaded = true

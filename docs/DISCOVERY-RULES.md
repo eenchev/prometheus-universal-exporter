@@ -349,8 +349,8 @@ endpoint and what it makes of it, or why not, in place
 answered `404`, and an empty `endpoint` `400`; the exporter's
 `&format=json` answers the same way.
 
-The exporter's landing page sums up its rules and observers and names a
-failing one. Its [status page](STATIC-TARGETS.md#status-page) marks each
+The exporter's landing page counts its rules among the discovered targets
+and names a failing observer. Its [status page](STATIC-TARGETS.md#status-page) marks each
 target a rule made with the rule, lists its observers among its discovery
 sources, each with the rules that read it (`discovery_sources`, of `kind`
 `observer`, with `read_by`), lists what the rules left

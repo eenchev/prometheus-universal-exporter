@@ -578,6 +578,9 @@ has not changed.
 - `make vulncheck` runs the same pinned version locally, and a test keeps
   the Makefile and the workflow in step and checks that the step cannot fail
   the job.
+- It covers the Go code alone. The image, its Debian and Python packages
+  too, is scanned with Grype by `ci.yml`, `release.yml` and
+  `image-scan.yml` ([Vulnerability scanning of the image](RELEASING.md#vulnerability-scanning-of-the-image)).
 
 What is scanned is what ships and what the workflows run: the exporter, the
 package at the root, and the repository's tools (`. ./tools/...`), each with

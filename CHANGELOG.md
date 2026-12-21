@@ -34,7 +34,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   bookmark's `?refresh=5s`, refreshes every 30s. `--web.status-refresh` and
   the chart's `server.statusRefresh` take `off` or `30s` to `24h`: a shorter
   value is refused, so raise it to `30s` or more. A Target Allocator page
-  asks for its instance's role at most every 5s.
+  asks for its instance's role no more often than every 5s.
 - The exporter's overview is shorter: its tiles link to the collectors, the
   static targets, the discovered targets and the Target Allocator's view of
   the member, a failing discovery source is a banner, and *What the
@@ -51,7 +51,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   *Self-metrics* card leaves out the groups it does not publish and says
   why.
 - Every page of a Target Allocator with peers notices a change of role
-  within a round of the peers' checks, with auto-refresh on or off, and
+  within a round of the peers' checks (5s to 15s), with auto-refresh on or
+  off, and
   loads itself again: a follower that comes to lead shows the whole page,
   and its `/metrics` the whole, at once.
 - On a phone the Target Allocator's diagram is first drawn fitted, whole

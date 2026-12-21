@@ -91,6 +91,7 @@ func TestCommittedAllocatorSchemasAreCurrent(t *testing.T) {
 	for file, render := range map[string]func() ([]byte, error){
 		allocatorStaticTargetsSchemaFile: allocator.StaticTargetsSchemaJSON,
 		probeTargetsSchemaFile:           allocator.ProbeTargetsSchemaJSON,
+		allocatorSelfMetricsSchemaFile:   allocator.SelfMetricsSchemaJSON,
 	} {
 		committed, err := os.ReadFile(file)
 		if err != nil {

@@ -250,6 +250,7 @@ schemas:
 	go run . --static-targets-file-schema > configs/static-targets.schema.json
 	go run ./cmd/pue-allocator --static-targets-file-schema > configs/allocator-static-targets.schema.json
 	go run ./cmd/pue-allocator --probe-targets-file-schema > configs/probe-targets.schema.json
+	go run ./cmd/pue-allocator --self-metrics-file-schema > configs/allocator-self-metrics.schema.json
 
 vet:
 	go vet ./...
@@ -523,6 +524,17 @@ helm-test: helm-version
 	@# The target allocator: its Deployment and the exporter in allocator
 	@# mode, with the ScrapeConfig of a probe job; and what the allocator
 	@# cannot run with is rejected.
+	@# The allocator's self-metrics file: a ConfigMap of its own, mounted
+	@# and named by --self-metrics.config-file; a key it lacks is refused.
+	@set -eu; \
+	out="$$(helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set-json 'allocator.selfMetrics={"groups":{"discovery":false},"otlp":{"enabled":true,"endpoint":"http://otel-collector:4318/v1/metrics"}}')"; \
+	echo "$$out" | grep -q -- '--self-metrics.config-file=/etc/prometheus-universal-exporter-self-metrics/self-metrics.yaml'; \
+	echo "$$out" | grep -q 'name: test-prometheus-universal-exporter-allocator-self-metrics'; \
+	echo "$$out" | python3 tools/check-manifests.py; \
+	if helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set-json 'allocator.selfMetrics={"grups":{}}' >/dev/null 2>&1; then \
+		echo "allocator.selfMetrics took a key the allocator lacks" >&2; \
+		exit 1; \
+	fi
 	@set -eu; \
 	out="$$(helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set-json 'allocator.probeJobs=[{"name":"websites","collector":"example","targets":["https://shop.example"]}]')"; \
 	echo "$$out" | grep -q 'command: \["/bin/pue-allocator"\]'; \

@@ -329,3 +329,10 @@ const (
 	otlpLogsPath    = "/v1/logs"
 	otlpTracesPath  = "/v1/traces"
 )
+
+// ValidateOTLP checks an otlp block outside the configuration, and fills in
+// its defaults, as the configuration's is checked: the Target Allocator's,
+// which sends its own metrics (allocator.LoadSelfMetrics).
+func ValidateOTLP(o *model.OTLPConfig) error {
+	return validateOTLP(o, loadOptions{})
+}

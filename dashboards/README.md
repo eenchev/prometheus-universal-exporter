@@ -8,7 +8,7 @@ for one instance or many.
 | --- | --- |
 | `exporter.json` | Every self-metric group of `web.self_metrics.groups` but the request types' own, a row a group. |
 | `types/<type>.json` | One request type: the probes of its collectors and the type's own families, `groups.types.<type>`. |
-| `allocator.json` | The target allocator: the member list, the allocation, the input files, the peers and the discovery sources. |
+| `allocator.json` | The target allocator: the member list, the allocation, the input files, the peers, the discovery sources, its resources (`go_` and `process_`) and its OTLP export, each a row of its groups ([Metrics](../docs/ALLOCATOR.md#metrics)). |
 
 ## Importing
 

@@ -38,6 +38,17 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   gives the live instances.
 - On the Target Allocator's diagram, each peer's box says *Target
   Allocator* above its role and address, as this instance's does.
+- The Target Allocator publishes the `go_` and `process_` series, and its
+  metrics come in groups, as the exporter's do: `core`, always, and
+  `allocation`, `discovery`, `peers`, `runtime` and `otlp`, which the new
+  `--self-metrics.config-file` switches on or off. The same file's `otlp`
+  block, the exporter's for metrics alone, sends every series of
+  `/metrics` over OTLP, each instance under its own `service.instance.id`.
+  Its status page has a read-only *Self-metrics* card, `/v1/status` a
+  `self_metrics` object, and `--self-metrics-file-schema` prints the file's
+  schema, `configs/allocator-self-metrics.schema.json`. The chart renders
+  the file from the new `allocator.selfMetrics`, and the allocator's
+  dashboard has *Resources* and *OTLP export* rows.
 - `--web.allowed-hosts`, on the exporter and the Target Allocator: the names,
   besides those that cannot be rebound, by which a browser may reach them
   while they ask for no credential. The chart sets it from the new

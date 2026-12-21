@@ -78,6 +78,17 @@ type Options struct {
 	// SameVersion is --members.same-version: a replica whose version is
 	// not Version is kept out of the member list (otherVersion).
 	SameVersion bool
+	// SelfMetrics is --self-metrics.config-file's, SelfMetricsFile its
+	// path: which groups /metrics publishes, and the OTLP export of them,
+	// which the command runs.
+	SelfMetrics     SelfMetricsConfig
+	SelfMetricsFile string
+	// RuntimeMetrics, when set, appends the process's go_ and process_
+	// series to /metrics in the runtime group, in the text format.
+	RuntimeMetrics func(b []byte) []byte
+	// OTLPStatus, when set, is how the command's OTLP export of /metrics
+	// goes, for the otlp group and the status page.
+	OTLPStatus func() OTLPExportStatus
 }
 
 // Allocator holds the inputs in force, the members, the member list that
@@ -209,6 +220,12 @@ type Allocator struct {
 	watchInterval              time.Duration
 	// sameVersion is Options.SameVersion.
 	sameVersion bool
+	// selfMetrics, selfMetricsFile, runtimeMetrics and otlpStatus are
+	// Options' (selfmetrics.go).
+	selfMetrics     SelfMetricsConfig
+	selfMetricsFile string
+	runtimeMetrics  func(b []byte) []byte
+	otlpStatus      func() OTLPExportStatus
 }
 
 type member struct {
@@ -367,6 +384,10 @@ func New(in *Inputs, opts Options) *Allocator {
 		revision:          opts.Revision,
 		watchInterval:     opts.WatchInterval,
 		sameVersion:       opts.SameVersion,
+		selfMetrics:       opts.SelfMetrics,
+		selfMetricsFile:   opts.SelfMetricsFile,
+		runtimeMetrics:    opts.RuntimeMetrics,
+		otlpStatus:        opts.OTLPStatus,
 		balanceFactor:     factorMilli(opts.BalanceFactor),
 		heavy:             map[string]bool{},
 		fallbacksTotal:    map[fallbackKey]uint64{},

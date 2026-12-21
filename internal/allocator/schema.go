@@ -257,3 +257,49 @@ func discoverySchemaRules() map[string]map[string]any {
 	maps.Copy(rules, config.DiscoverySourceSchemaRules())
 	return rules
 }
+
+// SelfMetricsSchemaFile is the published schema of the self-metrics file.
+const SelfMetricsSchemaFile = "allocator-self-metrics.schema.json"
+
+// SelfMetricsSchemaJSON renders the schema of the file of
+// --self-metrics.config-file (SelfMetricsConfig): its groups, and the
+// exporter's otlp block without the keys the allocator refuses.
+func SelfMetricsSchemaJSON() ([]byte, error) {
+	return config.RenderSchema(selfMetricsSchema())
+}
+
+func selfMetricsSchema() map[string]any {
+	group := func(text string) map[string]any {
+		return map[string]any{"type": "boolean", "description": text + " true, the default, publishes it; false leaves it out."}
+	}
+	otlp := maps.Clone(config.OTLPSchema())
+	properties := maps.Clone(otlp["properties"].(map[string]any))
+	for _, key := range []string{"logs", "traces", "probe_attributes"} {
+		delete(properties, key)
+	}
+	otlp["properties"] = properties
+	otlp["description"] = "Sends every series of /metrics over OTLP/HTTP each interval, as the exporter's otlp block sends its metrics, logs, traces and probe_attributes left out: the allocator sends its metrics alone. service_name defaults to pue-allocator, and resource_attributes gets service.instance.id, the instance's ID, unless it sets it. See docs/ALLOCATOR.md#metrics."
+	return map[string]any{
+		"$schema":              "https://json-schema.org/draft/2020-12/schema",
+		"$id":                  config.SchemaID(SelfMetricsSchemaFile),
+		"title":                "prometheus-universal-exporter allocator self-metrics file",
+		"description":          "The Target Allocator's own metrics (pue-allocator --self-metrics.config-file), read at the start. See docs/ALLOCATOR.md#metrics.",
+		"type":                 "object",
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"groups": map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"description":          "Each group of /metrics on or off; a group left out is on. core, whether the allocator works, has no switch.",
+				"properties": map[string]any{
+					SelfMetricsAllocation: group("What each member is given: the targets, their weight, the capacities, the load ratios and the weight label fallbacks."),
+					SelfMetricsDiscovery:  group("The discovery sources' families and, with the discovery rules, the observers' and rules'."),
+					SelfMetricsPeers:      group("The families of --peers, published only with it."),
+					SelfMetricsRuntime:    group("The go_ and process_ series, as prometheus/client_golang publishes them."),
+					SelfMetricsOTLP:       group("The OTLP export's own families, published only while otlp sends the metrics."),
+				},
+			},
+			"otlp": otlp,
+		},
+	}
+}

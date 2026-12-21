@@ -138,6 +138,18 @@
 <tr><th>Peers</th><td>{{with .Peers}}{{if .LeaderOnly}}<span class="muted">(leader only)</span> {{end}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
 </table>
 </section>
+{{- with .SelfMetrics}}
+
+<section class="card" id="self-metrics">
+<h2>Self-metrics</h2>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#metrics">Read only: this card shows the groups of the allocator's own metrics that this instance publishes, and cannot change them. <code class="flag">--self-metrics.config-file</code> switches each on or off at the start; a group it leaves out is on. <em>set</em> marks a group the file sets, <em>always</em> the core group, which has no switch, and <em>not in use</em> the peers group without <code class="flag">--peers</code> and the otlp group while the file sends nothing over OTLP.</p>
+<p class="summary">{{.GroupsOn}} of {{len .Groups}} groups published at <a href="metrics">/metrics</a>{{with .OTLP}} and over OTLP every {{.Every}}, as <code>{{.ServiceName}}</code>{{end}}.</p>
+<ul class="groups" aria-label="Groups">{{range .Groups}}<li><code>{{.Name}}</code>{{if and .On .InUse}}<span class="pill ok">on</span>{{else}}<span class="pill disabled">off</span>{{end}}{{if not .InUse}}<span class="how">not in use</span>{{else if ne .How "default"}}<span class="how">{{.How}}</span>{{end}}</li>{{end}}</ul>
+{{- with .OTLP}}
+<p class="otlp">{{if .LastSuccess}}Last export <time datetime="{{.LastSuccess}}">{{.LastSuccess}}</time> <span class="muted">({{age .LastSuccessAgeS}} ago)</span>.{{else}}<span class="muted">No export has succeeded yet.</span>{{end}} {{.Successes}} export{{if ne .Successes 1}}s{{end}} succeeded, {{if .Failures}}<span class="bad">{{.Failures}} failed</span>{{else}}0 failed{{end}}, {{.Points}} points sent.{{with .LastError}} <span class="bad">Last error: {{.}}</span>{{end}}</p>
+{{- end}}
+</section>
+{{- end}}
 {{- with .SharedRates}}
 
 <section class="card" id="shared-rates">

@@ -856,6 +856,25 @@
             }
           }
         },
+        "selfMetrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The allocator's own metrics, rendered as the file of --self-metrics.config-file: groups switches each group of /metrics on or off, and otlp, the exporter's otlp block for metrics alone, sends them over OTLP. Empty leaves the flag out: every group on, nothing sent. See docs/ALLOCATOR.md#metrics and configs/allocator-self-metrics.schema.json.",
+          "properties": {
+            "groups": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "allocation": {"type": "boolean"},
+                "discovery": {"type": "boolean"},
+                "peers": {"type": "boolean"},
+                "runtime": {"type": "boolean"},
+                "otlp": {"type": "boolean"}
+              }
+            },
+            "otlp": {"type": "object"}
+          }
+        },
         "observers": {
           "type": "array",
           "description": "Observers of the probe targets file, rendered under observers beside probe_jobs, whose endpoints the probe jobs' discovery rules read; an image built with the discovery_rules tag reads them. Each is named, with exactly one of kubernetes, dns_sd, file_sd and http_sd. See docs/DISCOVERY-RULES.md.",

@@ -35,8 +35,11 @@ The demo is a recording. It has no backend.
    reach them as `pue-allocator`, a name `demo/start.sh` adds to
    `/etc/hosts` with both addresses, as a headless Service would have, so
    both instances get every heartbeat and serve the same bundles.
-   Everything listens on the loopback addresses of the runner, 127.0.0.1
-   and, for the follower, 127.0.0.2.
+   Both allocator instances read `demo/conf/allocator-self-metrics.yaml`
+   (`--self-metrics.config-file`), which sends their own metrics to the
+   fake OTLP collector, as the exporters send theirs, so their
+   *Self-metrics* cards show an export. Everything listens on the loopback
+   addresses of the runner, 127.0.0.1 and, for the follower, 127.0.0.2.
 2. The exporters scrape fake backends (`demo/feed`), each through a
    collector that shows a kind of parsing or a protocol
    ([The collectors](#the-collectors)). Service containers have the rest: a

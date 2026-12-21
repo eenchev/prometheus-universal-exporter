@@ -450,3 +450,10 @@ func clientCertificatePair() map[string]any {
 func filterEntry() map[string]any {
 	return map[string]any{"minLength": 1, "not": onlyBlanks()}
 }
+
+// OTLPSchema is the configuration schema's otlp block, made anew at each
+// call: the Target Allocator's self-metrics file holds one
+// (allocator.SelfMetricsSchemaJSON).
+func OTLPSchema() map[string]any {
+	return configSchema()["properties"].(map[string]any)["otlp"].(map[string]any)
+}

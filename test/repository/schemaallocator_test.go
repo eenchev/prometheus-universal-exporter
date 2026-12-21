@@ -24,6 +24,7 @@ import (
 const (
 	allocatorStaticTargetsSchemaFile = "configs/" + allocator.StaticTargetsSchemaFile
 	probeTargetsSchemaFile           = "configs/" + allocator.ProbeTargetsSchemaFile
+	allocatorSelfMetricsSchemaFile   = "configs/" + allocator.SelfMetricsSchemaFile
 )
 
 // The allocator's static target schema takes discovered_targets beside
@@ -342,6 +343,40 @@ func TestTheAllocatorsExamplesMatchItsSchemas(t *testing.T) {
 	for _, file := range []string{allocatorStaticTargetsSchemaFile, probeTargetsSchemaFile} {
 		if !strings.Contains(string(raw), "# yaml-language-server: $schema=https://raw.githubusercontent.com/eenchev/prometheus-universal-exporter/main/"+file) {
 			t.Errorf("docs/ALLOCATOR.md does not show the modeline of %s", file)
+		}
+	}
+}
+
+// The self-metrics file's schema takes the demo's file and what the
+// allocator takes, and refuses a group it does not have and the otlp keys it
+// refuses, logs, traces and probe_attributes.
+func TestTheAllocatorsSelfMetricsSchemaTakesWhatTheAllocatorDoes(t *testing.T) {
+	schema := loadSchemaFile(t, allocatorSelfMetricsSchemaFile)
+	raw, err := os.ReadFile("demo/conf/allocator-self-metrics.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, document := range map[string]string{
+		"the demo's":  string(raw),
+		"groups only": "groups: {discovery: false, peers: false}\n",
+	} {
+		if problems := schemaProblems(t, schema, document); len(problems) > 0 {
+			t.Errorf("%s file is refused: %v", name, problems)
+		}
+		if _, err := allocator.ParseSelfMetrics([]byte(document)); err != nil {
+			t.Errorf("the allocator refuses %s file, which the schema takes: %v", name, err)
+		}
+	}
+	for name, document := range map[string]string{
+		"a group it lacks": "groups: {runtme: false}\n",
+		"otlp.logs":        "otlp: {enabled: true, endpoint: http://c:4318/v1/metrics, logs: {enabled: true}}\n",
+		"a key it lacks":   "group: {runtime: false}\n",
+	} {
+		if problems := schemaProblems(t, schema, document); len(problems) == 0 {
+			t.Errorf("%s is taken by the schema", name)
+		}
+		if _, err := allocator.ParseSelfMetrics([]byte(document)); err == nil {
+			t.Errorf("%s is taken by the allocator", name)
 		}
 	}
 }

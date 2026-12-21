@@ -62,7 +62,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// Its listings of EndpointSlices name the allocator and its version
 	// (kubeapi).
 	kubeapi.UserAgent.Set(exporter.UserAgent("pue-allocator"))
-	if o.printStaticTargetsSchema || o.printProbeTargetsSchema {
+	if o.printStaticTargetsSchema || o.printProbeTargetsSchema || o.printSelfMetricsSchema {
 		return printSchema(o, stdout, stderr)
 	}
 
@@ -76,6 +76,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
+	var selfMetrics allocator.SelfMetricsConfig
+	if o.selfMetricsFile != "" {
+		var err error
+		if selfMetrics, err = allocator.LoadSelfMetrics(o.selfMetricsFile); err != nil {
+			logger.Error(err.Error()+"; exiting", "file", o.selfMetricsFile)
+			return 1
+		}
+	}
 	paths := allocator.Paths{Config: o.configFile, StaticTargets: o.staticTargetsFile, ProbeTargets: o.probeTargetsFile, DiscoveryRefresh: o.discoveryRefresh, MaxDiscoveredTargets: o.maxDiscovered}
 	inputs, err := loadStartInputs(allocator.LoadInputs, paths, time.Sleep)
 	if err != nil {
@@ -83,8 +91,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	build := exporter.BuildVersion()
-	alloc := allocator.New(inputs, allocator.Options{Settle: o.settle, HeartbeatInterval: o.heartbeatInterval, MaxMembers: o.maxMembers, MaxDiscoveredTargets: o.maxDiscovered, Logger: logger,
-		Address: o.listenAddress, Version: build.Version, Revision: build.Revision, WatchInterval: o.watchInterval, BalanceFactor: o.balanceFactor, SameVersion: o.sameVersion})
+	var export *otlpExport
+	options := allocator.Options{Settle: o.settle, HeartbeatInterval: o.heartbeatInterval, MaxMembers: o.maxMembers, MaxDiscoveredTargets: o.maxDiscovered, Logger: logger,
+		Address: o.listenAddress, Version: build.Version, Revision: build.Revision, WatchInterval: o.watchInterval, BalanceFactor: o.balanceFactor, SameVersion: o.sameVersion,
+		SelfMetrics: selfMetrics, SelfMetricsFile: o.selfMetricsFile, RuntimeMetrics: appendRuntimeMetrics}
+	if selfMetrics.OTLP.Enabled {
+		options.OTLPStatus = func() allocator.OTLPExportStatus { return export.Status() }
+	}
+	alloc := allocator.New(inputs, options)
+	if selfMetrics.OTLP.Enabled {
+		export = newOTLPExport(allocator.OTLPResource(selfMetrics.OTLP, alloc.InstanceID()), alloc, logger)
+	}
 	if o.peers != nil {
 		if token != nil {
 			o.peers.Token = token.Token
@@ -125,6 +142,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.peers != nil {
 		go alloc.RunPeers(ctx)
 	}
+	exportDone := make(chan struct{})
+	if export != nil {
+		go func() { export.run(ctx); close(exportDone) }()
+	} else {
+		close(exportDone)
+	}
 	select {
 	case err := <-serverErr:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -134,6 +157,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case <-ctx.Done():
 		stop()
 		shutDown(alloc, server, o.peers, logger)
+		<-exportDone
 	}
 	return 0
 }
@@ -145,6 +169,7 @@ type options struct {
 	staticTargetsFile        string
 	probeTargetsFile         string
 	tokenFile                string
+	selfMetricsFile          string
 	allowedHostsList         string
 	allowedHosts             *webguard.Hosts
 	logLevel                 string
@@ -166,6 +191,7 @@ type options struct {
 	showVersion              bool
 	printStaticTargetsSchema bool
 	printProbeTargetsSchema  bool
+	printSelfMetricsSchema   bool
 	healthcheck              healthcheck.Flag
 
 	// What the flags above are read into.
@@ -185,6 +211,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.StringVar(&o.probeTargetsFile, "probe-targets-file", "", "Optional probe targets file of probe_jobs, served to Prometheus at /v1/sd/<job>")
 	flags.StringVar(&o.allowedHostsList, "web.allowed-hosts", "", "Without --web.token-file, the host names, comma-separated, or globs such as *.example.com, by which the allocator may be reached besides IP addresses, localhost, names of one label and names under svc, local, internal, lan, home, home.arpa, intranet, corp and private. Any other name is refused with 403 without a token, since a page of another site could point it at the allocator (DNS rebinding)")
 	flags.StringVar(&o.tokenFile, "web.token-file", "", "Optional file holding a bearer token every request but /health, /healthz and /ready must carry; the status page, /v1/status and /metrics also take it as Basic auth's password, for a browser")
+	flags.StringVar(&o.selfMetricsFile, "self-metrics.config-file", "", "Optional YAML file of the allocator's own metrics, read at the start: groups switches each group of /metrics (allocation, discovery, peers, runtime, otlp) on or off, and otlp, the exporter's otlp block for metrics alone, sends every series of /metrics over OTLP each interval")
 	flags.StringVar(&o.logLevel, "log.level", "info", "Log level: debug, info, warn, or error")
 	flags.DurationVar(&o.watchInterval, "config.watch-interval", config.DefaultWatchInterval, "How often to read the input files again for changes, at most 24h; 0 reads them once")
 	flags.DurationVar(&o.settle, "settle", allocator.DefaultSettle, "How long a changed member list must hold before targets move, at most 1h; a replica back within it keeps its share")
@@ -205,6 +232,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.BoolVar(&o.printStaticTargetsSchema, "static-targets-file-schema", false, "Print the JSON Schema of the static target file, which may have discovered_targets, for editors, and exit")
 	flags.Var(&o.healthcheck, "healthcheck", "Ask the allocator at --web.listen-address whether it is ready, GET /ready, or with --healthcheck=health whether it is alive, GET /health, and exit 0 on 200 or 1 otherwise, within 5s, without starting the allocator or reading its files; for a container health check")
 	flags.BoolVar(&o.printProbeTargetsSchema, "probe-targets-file-schema", false, "Print the JSON Schema of the probe targets file, for editors, and exit")
+	flags.BoolVar(&o.printSelfMetricsSchema, "self-metrics-file-schema", false, "Print the JSON Schema of the file of --self-metrics.config-file, for editors, and exit")
 	return flags
 }
 
@@ -309,8 +337,11 @@ func (o *options) readPeers(flags *flag.FlagSet) error {
 // printSchema prints the JSON Schema that the command line asks for.
 func printSchema(o *options, stdout, stderr io.Writer) int {
 	render := allocator.StaticTargetsSchemaJSON
-	if o.printProbeTargetsSchema {
+	switch {
+	case o.printProbeTargetsSchema:
 		render = allocator.ProbeTargetsSchemaJSON
+	case o.printSelfMetricsSchema:
+		render = allocator.SelfMetricsSchemaJSON
 	}
 	schema, err := render()
 	if err != nil {
@@ -328,7 +359,8 @@ func (o *options) startupFields(version string, token bool) []any {
 		"config_file", o.configFile, "static_targets_file", o.staticTargetsFile, "probe_targets_file", o.probeTargetsFile,
 		"watch_interval", o.watchInterval.String(), "settle", o.settle.String(), "heartbeat_interval", o.heartbeatInterval.String(), "max_members", o.maxMembers, "same_version", o.sameVersion, "max_discovered_targets", o.maxDiscovered, "discovery_refresh_interval", o.discoveryRefresh.String(), "token", token,
 		"peers", o.peerList, "peers_self", o.peerSelf, "peers_leader_only", o.peerLeaderOnly, "peers_check_interval", o.peerCheckInterval.String(), "peers_check_timeout", o.peerCheckTimeout.String(),
-		"peers_failure_threshold", o.peerFailureThreshold, "peers_snapshot_timeout", o.peerSnapshotTimeout.String()}
+		"peers_failure_threshold", o.peerFailureThreshold, "peers_snapshot_timeout", o.peerSnapshotTimeout.String(),
+		"self_metrics_file", o.selfMetricsFile}
 }
 
 // shutDown is the graceful shutdown after a SIGTERM or SIGINT.

@@ -718,6 +718,12 @@ the attribute is promoted to a label of every series
 (`otlp.promote_resource_attributes`), which makes it one more label that
 changes on a move.
 
+## The Target Allocator's own metrics
+
+The Target Allocator sends its own metrics with the same `otlp` block, for
+the metrics alone, from the file of `--self-metrics.config-file`
+([Metrics](ALLOCATOR.md#metrics)).
+
 ## Static targets
 
 [Static targets](STATIC-TARGETS.md) are scraped by the exporter itself and

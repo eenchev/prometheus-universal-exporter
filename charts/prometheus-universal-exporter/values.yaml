@@ -1092,6 +1092,18 @@ allocator:
   #       observers: [pods]
   #       from_annotations: {prefix: prometheus.io/, collectors: [example]}
   observers: []
+  # The allocator's own metrics (docs/ALLOCATOR.md#metrics), rendered as
+  # the file of --self-metrics.config-file in a ConfigMap of their own:
+  # groups switches each group of /metrics (allocation, discovery, peers,
+  # runtime, otlp) on or off, and otlp, the exporter's otlp block for
+  # metrics alone, sends every series over OTLP, each pod under its own
+  # service.instance.id. Empty leaves the flag out: every group on.
+  #   selfMetrics:
+  #     groups: {discovery: false}
+  #     otlp:
+  #       enabled: true
+  #       endpoint: http://otel-collector:4318/v1/metrics
+  selfMetrics: {}
   # A kubernetes discovery source, in probeJobs or in the
   # discovered_targets of staticTargets.data, runs the allocator as a
   # ServiceAccount <fullname>-allocator of its own, with its token mounted.

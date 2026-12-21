@@ -507,6 +507,14 @@ jobs:
             fi
           done
         if: steps.filter.outputs.chart == 'true'
+      # The oldest helm the chart supports (the Makefile's
+      # HELM_MINIMUM_VERSION, the chart README's prerequisite) lints the
+      # chart, renders the same manifests as the pinned one and refuses the
+      # same values (tools/helm-minimum.py). Built from source, as
+      # get.helm.sh is not needed then and the module checksums vouch for it.
+      - name: Check the chart with the oldest supported helm
+        run: make helm-test-minimum
+        if: steps.filter.outputs.chart == 'true'
       # Keep the build cache for the runs after this one: a push to main's
       # run saves it, a pull request's only reads main's (.github/actions/go-job).
       - name: Keep the build cache
@@ -750,6 +758,19 @@ jobs:
           REVISION: ${{ github.sha }}
         run: docker run --rm prometheus-universal-exporter:ci --version | grep -F "$REVISION"
         if: steps.filter.outputs.go == 'true'
+      # Every known vulnerability of what the image holds, its Debian and
+      # Python packages too, reported on the run's summary for review
+      # (.github/actions/image-scan). It fails nothing here: the image is
+      # built from cached layers, so an update Debian has shipped since is not
+      # in it, and an advisory published overnight must not block an
+      # unrelated merge. The release's scan, of an image built afresh, fails
+      # on a fixable critical one, and so does the weekly scan of the
+      # published image (image-scan.yml).
+      - uses: ./.github/actions/image-scan
+        if: steps.filter.outputs.go == 'true'
+        with:
+          image: prometheus-universal-exporter:ci
+          enforce: 'false'
   # The race run, the tests of each request type built on its own and the
   # allocator's tests are most of CI's time, so they run in jobs of their
   # own, beside test, and CI takes about as long as its longest job. Each

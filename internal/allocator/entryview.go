@@ -32,7 +32,7 @@ type EntryView struct {
 	// what it matched, made and left out at the last expansion.
 	Rule       bool                  `json:"rule,omitempty"`
 	RuleStatus *discovery.RuleStatus `json:"rule_status,omitempty"`
-	// Partial says the instance follows under --peers.leader-only and leaves
+	// Partial says the instance does not lead (a follower) and leaves
 	// the members to the leader, at Leader; Spread, Labels, Sources and
 	// Targets are nil.
 	Partial bool   `json:"partial"`
@@ -87,7 +87,7 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 	now := a.clock.Now()
 	view = EntryView{GeneratedAt: now.UTC().Format(time.RFC3339), Entry: entry, Filter: filter, Limit: MemberViewLimit}
 	a.mu.Lock()
-	if p := a.peersStatusLocked(now); p != nil && p.LeaderOnly && p.Role != "leader" {
+	if p := a.peersStatusLocked(now); p != nil && p.Role != "leader" {
 		a.mu.Unlock()
 		view.Partial, view.Leader = true, p.Leader
 		return view, true

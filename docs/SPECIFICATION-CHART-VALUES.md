@@ -312,11 +312,10 @@ its pods are peers of which only the leader asks the sources; the
 Deployment MUST then keep `allocator.replicas`, 2 when it is empty, and the
 default strategy, and the values schema and the templates MUST NOT refuse
 `allocator.replicas` above 1 for it. Without a discovery source the two
-flags and the variable MUST NOT be rendered. `allocator.leaderOnly`, false
-by default, MUST add `--peers.leader-only` after them, so only the leader's
-`/metrics`, which the allocator's ServiceMonitor scrapes on every pod, has
-the allocation's series; true without a discovery source MUST fail
-rendering, since the allocator refuses the flag without `--peers`.
+flags and the variable MUST NOT be rendered. The chart has no leader-only
+value: a follower serves its own metrics alone in any case, so the
+allocator's ServiceMonitor, which scrapes every pod, has the leader's series
+of the allocation only.
 `allocator.peerCheckInterval`, `allocator.peerCheckTimeout`,
 `allocator.peerSnapshotTimeout` and `allocator.peerFailureThreshold`, empty
 or `null` by default, MUST render `--peers.check-interval`,
@@ -329,7 +328,7 @@ from `100ms` to less than the check interval, a snapshot timeout from the
 check timeout to `5m`, a failure threshold a whole number from 1 to 20), or
 rendering MUST fail, by the values schema where it can and by the template
 also with the schema skipped; and any of them set without a discovery
-source MUST fail rendering, as `allocator.leaderOnly` does. With a discovery
+source MUST fail rendering. With a discovery
 source the allocator's pods MUST have `terminationGracePeriodSeconds` the
 larger of 30 and the shutdown delay, the check interval and the check
 timeout rounded up to whole seconds, plus 15, the 10 seconds the allocator

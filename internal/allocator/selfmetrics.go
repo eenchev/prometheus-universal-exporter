@@ -132,9 +132,14 @@ type OTLPExportStatus struct {
 // SelfMetricsStatus is the status page's Self-metrics card and its part of
 // /v1/status: what the allocator publishes of itself, read only.
 type SelfMetricsStatus struct {
-	// Groups are every group, in SelfMetricGroupNames' order, but discovery
-	// on an instance that does not lead.
+	// Groups are every group, in SelfMetricGroupNames' order, but
+	// allocation and discovery on an instance that does not lead (Follower),
+	// which publishes them in no case.
 	Groups []SelfMetricGroupStatus `json:"groups"`
+	// Follower says this instance does not lead: it publishes its own
+	// series alone, and the members, allocation and discovery are the
+	// leader's.
+	Follower bool `json:"follower,omitempty"`
 	// GroupsOn counts those published.
 	GroupsOn int `json:"groups_on"`
 	// File is --self-metrics.config-file, "" for none.
@@ -173,12 +178,14 @@ type SelfMetricsOTLPStatus struct {
 func (o *SelfMetricsOTLPStatus) Every() string { return o.every }
 
 // selfMetricsStatus is the card's, at now. An instance that does not lead
-// does not ask the discovery sources itself, so its card leaves the
-// discovery group out: what that group says on it is the leader's snapshot.
+// publishes neither the allocation nor the discovery group, whatever the
+// file says (WriteMetrics): they are the leader's, and a sum over the
+// instances would count them once each. Its card leaves them out.
 func (a *Allocator) selfMetricsStatus(now time.Time, peers *PeersStatus) *SelfMetricsStatus {
 	st := &SelfMetricsStatus{File: a.selfMetricsFile}
+	st.Follower = peers != nil && peers.Role != "leader"
 	for _, name := range SelfMetricGroupNames {
-		if name == SelfMetricsDiscovery && peers != nil && peers.Role != "leader" {
+		if st.Follower && (name == SelfMetricsAllocation || name == SelfMetricsDiscovery) {
 			continue
 		}
 		g := SelfMetricGroupStatus{Name: name, On: true, How: "always", InUse: true}

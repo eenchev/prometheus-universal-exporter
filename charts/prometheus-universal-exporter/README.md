@@ -61,7 +61,7 @@ It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain
 ## Prerequisites
 
 * Kubernetes cluster
-* Helm 3
+* Helm 3.22 or later, Helm 4 included. CI checks the chart with the Helm 4 release the repository pins and with Helm 3.22, the oldest supported, which must render the same manifests.
 * Prometheus Operator if you want to use `ServiceMonitor`, `PodMonitor` or `Probe`
 
 ## Quick start
@@ -2116,19 +2116,15 @@ reaching each other gives each side a leader, and the targets can then flip
 between the two until the split heals. See
 [Instances with discovery](../../docs/ALLOCATOR.md#instances-with-discovery).
 
-Every pod serves the same allocation. With
-`allocator.serviceMonitor.enabled`, Prometheus therefore has the series of
-the allocation once per pod, distinguished by `pod` and `instance`, and a
-query takes their `max`. `allocator.leaderOnly: true` runs the peers with
-`--peers.leader-only`. Only the leader's `/metrics` then has the members, the
-allocation and the discovery sources. Every other pod's `/metrics` has only
-the peers' metric families, including `pue_allocator_is_leader` at 0. Each
-pod is still monitored, a release with no leader is visible, and the
-allocation is one pod's series. When another pod becomes the leader, the
-series come from it, with its `pod` and `instance`
+Every pod holds the same allocation, but only the leader's `/metrics` has
+the members, the allocation and the discovery sources. Every other pod's
+`/metrics` has only its own reloads and the peers' metric families,
+including `pue_allocator_is_leader` at 0, and its runtime and OTLP export
+series. With `allocator.serviceMonitor.enabled`, each pod is still
+monitored, a release with no leader is visible, and the allocation is one
+pod's series, so a `sum` counts each target once. When another pod becomes
+the leader, the series come from it, with its `pod` and `instance`
 ([Leader-only metrics](../../docs/ALLOCATOR.md#leader-only-metrics)).
-`leaderOnly` needs a discovery source: `true` without one fails rendering,
-because the pods are then not peers and each serves everything.
 
 A `file_sd` source reads files in the allocator's pod, and so are the
 `bearer_token_file` and `tls` files of an `http_sd` source. The exporter's
@@ -2200,7 +2196,6 @@ allocator refuses.
 | `allocator.maxMembers` | `1000` | `--members.max`: how many live members the allocator takes; the heartbeat of a new pod beyond them is refused until one stops heartbeating. Keep it above the most exporter pods the autoscaler runs. |
 | `allocator.sameVersion` | `false` | `--members.same-version`: exporter pods whose version is not the allocator's are kept out of the member list. They stay listed on the allocator's page, marked *kept out: other version*, get no targets and no probes, and both the allocator and the pod log it, until they run the allocator's version. The allocator and the exporters share the image, so the versions differ only while `image.tag` and `allocator.image.tag` differ, or during a rollout, when only the pods of the allocator's version scrape, and none when no pod runs it: upgrade both together, or leave it off meanwhile ([Exporters of another version](../../docs/ALLOCATOR.md#exporters-of-another-version)). |
 | `allocator.logLevel` | `info` | `debug`, `info`, `warn` or `error`. |
-| `allocator.leaderOnly` | `false` | With a discovery source, where the pods are peers: `--peers.leader-only`, only the leader serves the whole of `/metrics` and of the status page, and the other pods the peers' metrics alone, so the ServiceMonitor has one pod's series of the allocation. `true` without a discovery source fails rendering. |
 | `allocator.peerCheckInterval` | `""`: `2s` | With a discovery source: `--peers.check-interval`, how often each pod resolves the headless Service, checks the other pods and, as a follower, fetches the leader's snapshot, so how soon a follower serves what the leader found. A Go duration from `500ms` to `1m`. |
 | `allocator.peerCheckTimeout` | `""`: `1s` | With a discovery source: `--peers.check-timeout`, how long a check of another pod may take, from `100ms` to less than `peerCheckInterval`. |
 | `allocator.peerFailureThreshold` | `null`: `3` | With a discovery source: `--peers.failure-threshold`, the failed checks in a row, from 1 to 20, after which a pod stops being live: a leader that stops answering is replaced within that many check intervals and check timeouts, 9 seconds with the defaults; one that shuts down cleanly at the next check. |
@@ -2274,8 +2269,8 @@ kubectl get secret <fullname>-allocator-token -o jsonpath='{.data.token}' | base
 With a discovery source the pods are peers. Every pod's page names the leader
 by its pod IP, as `pue_allocator_leader{peer}` does on every pod's
 `/metrics`. The pod with that IP is the leader, and its page is the one to
-read. With `allocator.leaderOnly`, the other pods' pages show only the pod
-and its peers:
+read. The other pods' pages show only what the pod holds of the leader, the
+pod and its peers:
 
 ```sh
 kubectl get pod -l app.kubernetes.io/name=<name>-allocator --field-selector status.podIP=<leader IP> -o name
@@ -2358,7 +2353,7 @@ Whole numbers inside the other Kubernetes structures the chart passes through, s
 | `extraVolumes` / `extraVolumeMounts` | array | `[]` | Volumes and mounts beyond the chart's own. |
 | `config` | object | enabled | `enabled`, and `data` holding `config.yaml` and any [collector files](#collector-files), each rendered as it is given. |
 | `staticTargets` | object | disabled | Static targets rendered into a ConfigMap of their own. |
-| `allocator` | object | disabled | The target allocator and the exporter in allocator mode: `enabled`, `replicas`, `image`, `resources`, `settle`, `heartbeatInterval`, `configWatchInterval`, `discoveryRefreshInterval`, `maxMembers`, `sameVersion`, `logLevel`, `leaderOnly`, `peerCheckInterval`, `peerCheckTimeout`, `peerFailureThreshold`, `peerSnapshotTimeout`, `tokenSecret`, `staticTargets`, `probeJobs`, `extraVolumes`, `extraVolumeMounts`, `networkPolicy`, `pdb`, `podLabels`, `podAnnotations`, `priorityClassName`, `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, `serviceMonitor`, `scrapeConfig`, `rbac`, `serviceAccount`; see [Target allocator](#target-allocator). |
+| `allocator` | object | disabled | The target allocator and the exporter in allocator mode: `enabled`, `replicas`, `image`, `resources`, `settle`, `heartbeatInterval`, `configWatchInterval`, `discoveryRefreshInterval`, `maxMembers`, `sameVersion`, `logLevel`, `peerCheckInterval`, `peerCheckTimeout`, `peerFailureThreshold`, `peerSnapshotTimeout`, `tokenSecret`, `staticTargets`, `probeJobs`, `extraVolumes`, `extraVolumeMounts`, `networkPolicy`, `pdb`, `podLabels`, `podAnnotations`, `priorityClassName`, `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, `serviceMonitor`, `scrapeConfig`, `rbac`, `serviceAccount`; see [Target allocator](#target-allocator). |
 | `monitors` | array | `[]` | `ServiceMonitor` and `PodMonitor` resources, one per entry: `name` a unique DNS-1123 label other than `self` and `static-targets`, `interval` and `scrapeTimeout` Prometheus durations with the timeout no longer than the interval, `port` (`http` by default), a port's name and never its number, and `namespaceSelector` for where the targets are, `params` without `collector` or `target`, `auth` with a `type` and `secretName` when enabled; see [Configure Prometheus](#4-configure-prometheus) and [Monitor authentication](#monitor-authentication). |
 | `probes` | array | `[]` | Prometheus Operator `Probe` resources, one per entry, whose prober is the exporter's Service at `/probe`: `name` a unique DNS-1123 label, `collector` (required, and one `config.data` defines), `targets` (URLs) or `ingress` (`selector`, `namespaceSelector`) but not both, `targetLabels` (with `targets` only), `interval` and `scrapeTimeout`, `jobName`, `labels`, `annotations`, `relabelings`, `metricRelabelings`, `params` without `collector` or `target`, and `auth` as a monitor's; see [Uptime probes](#uptime-probes). |
 | `selfMetrics` | object | enabled | The monitor for the exporter's own endpoint, `type` `service` or `pod`, and its path; see [Configure Prometheus](#4-configure-prometheus). |

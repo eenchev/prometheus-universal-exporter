@@ -12,7 +12,8 @@
 // 3. follows every link of the pages of the four instances, and gets each
 //    page FRAMES times, one time each FRAME_MS (a frame), so the pages change
 //    as the demo plays in a loop. A page that refreshes itself also gets its
-//    fragment (?format=fragment), which its script asks for;
+//    fragment (?format=fragment), which its script asks for, and a Target
+//    Allocator page its instance's role (?format=role);
 // 4. writes the answers, with their times and the instances' addresses as
 //    tokens (src/snapshot.ts), and dist/snap/manifest.json.
 
@@ -261,6 +262,18 @@ async function crawl(extra: string[]): Promise<string[]> {
         const f = new URL(url);
         f.searchParams.set("format", "fragment");
         pages.push(f.href);
+      }
+      // A Target Allocator page with peers asks for its instance's role
+      // every round of the checks (?format=role), to load itself again when
+      // it changes; the recording answers it as it answered then.
+      if (body.includes("data-role=")) {
+        const r = new URL(url);
+        r.search = "?format=role";
+        r.hash = "";
+        if (!seen.has(r.href)) {
+          seen.add(r.href);
+          pages.push(r.href);
+        }
       }
     }
   }

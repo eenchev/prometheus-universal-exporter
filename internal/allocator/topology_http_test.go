@@ -53,8 +53,8 @@ func TestTheStatusPageDrawsTheMembersAroundTheLeader(t *testing.T) {
 // instances are drawn apart from the members, in the allocator's colour,
 // and the caption says each instance draws the heartbeats it receives,
 // every exporter heartbeating every instance. A peer's line says how
-// long ago this instance last checked it. A follower under
-// --peers.leader-only draws itself and its peers alone, and says the
+// long ago this instance last checked it.
+// A follower draws itself and its peers alone, and says the
 // members are on the leader's page.
 func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 	leader, follower, _ := leaderAndFollower(t)
@@ -71,7 +71,6 @@ func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 	followerPage := ask(follower.a.Handler(""), "/", "").Body.String()
 	requireIn(t, followerPage, `<g class="node hub allocator" data-node="hub">`, `>this instance, follower</text>`,
 		`<g class="node allocator master" data-node="peer:`+leader.addr.String()+`"><title>`+leader.addr.String()+`</title>`, `>leader</text>`)
-	leaderOnly(leader, follower)
 	partial := ask(follower.a.Handler(""), "/", "").Body.String()
 	requireIn(t, partial, `aria-label="Diagram: this instance, follower, 1 peer; the tables below list the same."`,
 		"<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">The box in the accent leads; purple boxes are the other allocator instances. Each line gives the time since the last check; the exporters are on the leader's page. Moving dots mark a line that is well; dashed red needs attention, and the line says why.</figcaption>")
@@ -132,6 +131,14 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		"zoomDiagram(zoom * Math.exp(-wheelPixels(event, box) * 0.002)",
 		`content.addEventListener("gesturechange", (event) => {`, "zoomDiagram(pinchFrom * event.scale,",
 		"if (pinchFrom) return;",
-		`if (step === "fit") {`, "zoomDiagram(Math.min(1, box.clientWidth / Number(svg.getAttribute(\"data-width\")), (high - border) / Number(svg.getAttribute(\"data-height\"))));\n      moved.clear();\n      placeMoved(content.querySelector(\"figure.topology svg\"));\n      onLeader(content.querySelector(\".topology-window\"));",
-		"if (!at) return onLeader(after);", "    zoomDiagram(1);\n    onLeader(first);")
+		`if (step === "fit") {`, "fitDiagram(content.querySelector(\".topology-window\"));\n      moved.clear();\n      placeMoved(content.querySelector(\"figure.topology svg\"));\n      onLeader(content.querySelector(\".topology-window\"));",
+		"const fit = Math.min(1, box.clientWidth / Number(svg.getAttribute(\"data-width\")), high / Number(svg.getAttribute(\"data-height\")));",
+		"if (!at) return onLeader(after);",
+		// On a phone the diagram starts fitted, whole, below 50% if it
+		// must, and zooming out stops there; on a larger screen at 100%.
+		// The window keeps its first height, so a zoom never resizes it.
+		`const phone = matchMedia("(max-width: 640px)");`, "if (phone.matches) fewest = Math.min(zoomSteps[0], fit);",
+		"    if (phone.matches) fitDiagram(first);\n    else zoomDiagram(1);\n    holdWindow(first);\n    onLeader(first);",
+		`box.style.height = windowHeight + "px";`, "if (windowHeight) holdWindow(after);",
+		`zoomSteps.findLast((z) => z < zoom - 0.001) || fewest`)
 }

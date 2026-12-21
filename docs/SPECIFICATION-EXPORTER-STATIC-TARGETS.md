@@ -998,18 +998,25 @@ loops once that fetch ends, whether it succeeded or not. A follower whose
 fetches fail MUST keep serving the snapshot it took last, count each
 failure, and log once after the failure threshold's failures in a row and once when a
 fetch succeeds again. A change of leader MUST be logged. Without `--peers` a
-instance MUST ask its sources itself, from its start. With
-`--peers.leader-only`, only with `--peers` (exit 2 otherwise), an instance
-that does not lead, before its first round included, MUST answer `/metrics`
-with `200` and the families of the peers alone (`pue_allocator_peers`,
+instance MUST ask its sources itself, from its start. With `--peers`, an
+instance that does not lead, before its first round included, MUST answer
+`/metrics` with `200`, whatever its self-metrics file switches on, and the
+reloads of its own input files and the families of the peers alone
+(`pue_allocator_reloads_total`, `pue_allocator_peers`,
 `pue_allocator_peer_up`, `pue_allocator_is_leader`, `pue_allocator_leader`,
 `pue_allocator_leader_changes_total`, `pue_allocator_snapshot_age_seconds`
 and `pue_allocator_peer_failures_total`), with the runtime and otlp groups'
 families while they are on, and no other family; `/v1/status`
-with `partial` true and `members`, `spread` and `sources` `null`; and `/`
-with this instance and its peers alone, naming the leader's address. The
-instance that leads MUST serve the whole of each, so the instances'
-allocation is in one instance's metrics. `docs/ALLOCATOR.md` MUST describe
+with `partial` true, `members`, `spread` and `sources` `null` and
+`follower` saying what it holds of the leader's snapshot and the exporters
+it hears; and `/` with what it holds of the leader, this instance and its
+peers alone, naming the leader's address, its Self-metrics card leaving out
+the `allocation` and `discovery` groups. The instance that leads MUST serve
+the whole of each, so the instances' allocation is in one instance's
+metrics, and each instance MUST follow its role at each request. Every page
+of an instance with peers MUST ask `/?format=role`, which answers
+`{"role": ...}`, every round of the checks while it is shown, and load
+itself again when the role is not the one it was drawn for. `docs/ALLOCATOR.md` MUST describe
 the peers, their flags, timings and metrics, how long a failover takes
 with the timings (at most the failure threshold times a check interval and
 a check timeout after the leader's last answer), and that a network split gives
@@ -1408,7 +1415,7 @@ wraps. `GET /v1/status?member=<id>` MUST answer the same as JSON
 answered `404` as JSON, and the page and its fragment MUST answer `200`
 saying so, the filter box hidden, so a view refreshing itself shows the
 member gone; an empty `member` MUST be answered `400` on both. A follower
-under `--peers.leader-only` MUST NOT serve a member's targets: its view
+MUST NOT serve a member's targets: its view
 names the leader and its JSON is `partial`, with the leader's address. A
 member's view MUST link each probe job's name to the job's view. When the
 member's last heartbeat said its static targets path, its view MUST link
@@ -1450,7 +1457,7 @@ same, so a source label left out matches neither. `GET
 matches; a job the probe targets file does not have MUST be
 answered `404` as JSON and `200` saying so on the page and its fragment, the
 filter box hidden; an empty `job` MUST be answered `400` on both; a follower
-under `--peers.leader-only` MUST name the leader and answer `partial`.
+MUST name the leader and answer `partial`.
 Each `discovered_targets` entry's row of the static targets table, and a
 static source's Feeds cell, MUST link the entry's view, `GET
 /?entry=<name>`, framed, refreshed and filtered as a job's view is: the
@@ -1466,8 +1473,7 @@ MUST hold the same. `GET /v1/status?entry=<name>` MUST answer the same as
 JSON (`allocator.EntryView`); an entry the static target file does not have
 MUST be answered `404` as JSON and `200` saying so on the page and its
 fragment, the filter box hidden; an empty `entry` MUST be answered `400` on
-both; a follower under `--peers.leader-only` MUST name the leader and
-answer `partial`. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
+both; a follower MUST name the leader and answer `partial`. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
 the page, the member's view, the probe job's view, the JSON and how a browser gives the token, and
 the chart README how to reach a pod's page and find the leader's.
 

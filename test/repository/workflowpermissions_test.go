@@ -19,6 +19,7 @@ var workflowWriteGrants = map[string]map[string][]string{
 	"ci.yml":           {},
 	"govulncheck.yml":  {},
 	"gnmi-interop.yml": {},
+	"image-scan.yml":   {},
 	// The deploy uses the Cloudflare token of the repository's secrets, not
 	// the workflow's.
 	"demo.yml": {},

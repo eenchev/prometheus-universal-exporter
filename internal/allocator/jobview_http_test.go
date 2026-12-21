@@ -309,12 +309,11 @@ func TestAJobViewIsBounded(t *testing.T) {
 	}
 }
 
-// Under --peers.leader-only a follower leaves a probe job's view to the
+// A follower leaves a probe job's view to the
 // leader, as it leaves it the members: the page names the leader, and the
 // JSON is partial.
-func TestALeaderOnlyFollowerLeavesTheJobViewToTheLeader(t *testing.T) {
+func TestAFollowerLeavesTheJobViewToTheLeader(t *testing.T) {
 	leader, follower, _ := leaderAndFollower(t)
-	leaderOnly(leader, follower)
 	for _, c := range []*peerInstance{leader, follower} {
 		if _, err := c.a.Heartbeat(stamp(allocapi.Heartbeat{Member: "r1", Advertise: "r1:9115"})); err != nil {
 			t.Fatal(err)
@@ -327,7 +326,7 @@ func TestALeaderOnlyFollowerLeavesTheJobViewToTheLeader(t *testing.T) {
 	}
 	rec := ask(follower.a.Handler(""), "/?job="+job, "")
 	page := rec.Body.String()
-	requireIn(t, page, `<p class="notice">`, "follows the leader, <strong>"+leader.addr.String()+"</strong>", `<code class="flag">--peers.leader-only</code>`, "this job's at <code>/?job=…</code> there")
+	requireIn(t, page, `<p class="notice">`, "follows the leader, <strong>"+leader.addr.String()+"</strong>", "this job's at <code>/?job=…</code> there")
 	if rec.Code != http.StatusOK || strings.Contains(page, `id="target-filter"`) || strings.Contains(page, `id="job-targets"`) {
 		t.Errorf("the follower's view answered %d with the job's targets", rec.Code)
 	}

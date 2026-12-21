@@ -121,9 +121,20 @@ func familyGroup(name string) (model.SelfMetricGroup, bool) {
 var selfMetricMistake = hook.New(func(string) {})
 
 // selfMetricsConfig is the web.self_metrics block in force, as
-// selfMetricsHook, set by the package's tests, changes it.
+// selfMetricsHook, set by the package's tests, changes it, and as the
+// exporter's mode switches it: in allocator mode the Target Allocator asks
+// the discovery sources and publishes what they found, so the exporter's
+// integrations.discovery is off whatever the configuration says, and a sum
+// of the exporter's and the allocator's series counts no source twice. It
+// is read from the configuration in force at each use, so a reload changes
+// it at once.
 func (s *Server) selfMetricsConfig() model.SelfMetricsConfig {
-	return selfMetricsHook.Get()(s.manager.Get().Web.SelfMetrics)
+	cfg := selfMetricsHook.Get()(s.manager.Get().Web.SelfMetrics)
+	if s.allocatorStatus != nil {
+		off := false
+		cfg.Groups.Integrations.Discovery = &off
+	}
+	return cfg
 }
 
 // selfMetricsHook, set by the package's tests, changes the web.self_metrics

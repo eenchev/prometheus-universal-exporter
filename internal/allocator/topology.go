@@ -76,7 +76,7 @@ type topologyView struct {
 	// there are ends.
 	MoreX, MoreY int
 	// Label is the diagram's text alternative. HasMembers says the page
-	// has the members, which a follower under --peers.leader-only leaves
+	// has the members, which a follower leaves
 	// to the leader.
 	Label      string
 	HasMembers bool

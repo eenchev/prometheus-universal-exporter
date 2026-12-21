@@ -52,7 +52,9 @@ var (
 
 // selfMetricsSummary is the card of cfg. In allocator mode the Target
 // Allocator asks the discovery sources and sends the targets they make, so
-// the card leaves the discovery integration out.
+// the exporter publishes no discovery integration (selfMetricsConfig) and
+// the card leaves it out; on its own the exporter has no allocator to
+// report on, and the card leaves the allocator integration out.
 func (s *Server) selfMetricsSummary(cfg *model.Config, fromAllocator bool) *landingSelfMetrics {
 	sm := s.selfMetricsConfig()
 	out := &landingSelfMetrics{}
@@ -75,7 +77,7 @@ func (s *Server) selfMetricsSummary(cfg *model.Config, fromAllocator bool) *land
 		out.Groups = append(out.Groups, row(g, string(g)))
 	}
 	for _, g := range landingIntegrations {
-		if g == model.SelfMetricsDiscovery && fromAllocator {
+		if g == model.SelfMetricsDiscovery && fromAllocator || g == model.SelfMetricsAllocator && !fromAllocator {
 			continue
 		}
 		out.Integrations = append(out.Integrations, row(g, string(g)[len("integrations."):]))

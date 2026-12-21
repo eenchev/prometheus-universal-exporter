@@ -48,8 +48,8 @@ endpoints page (`/endpoints`). A dropdown of more than 8 options, such as
 the Collectors page's *Static target*, opens with a filter box: typing keeps
 the options whose name holds the text. The ☰ button folds the side menu
 away on a wide screen, which the browser keeps for later visits; below
-900 px wide the side menu is a drawer that the ☰ button opens, and a tap or
-click outside it closes. ⌘K on a Mac, Ctrl+K elsewhere, opens a command
+900 px wide the side menu is a drawer that the ☰ button opens below the bar,
+and the button again or a tap or click outside it closes. ⌘K on a Mac, Ctrl+K elsewhere, opens a command
 palette of the same links. A card's long explanation sits behind an ⓘ
 button beside its title, which opens it in a popover; without JavaScript it
 is a paragraph of the card. A hint of a keyboard or mouse shortcut names ⌘

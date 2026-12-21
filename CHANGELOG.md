@@ -39,7 +39,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   the system's *reduce motion* setting.
 - The top bar of the exporter's and the Target Allocator's pages spans the
   whole width, with the side menu below it, so it no longer moves when the
-  side menu is folded.
+  side menu is folded. On a phone the side menu opens below the bar, too, and
+  ☰ closes it again.
 - At `--web.debug=full` *Probe* and *Debug* sit side by side on one form,
   with the same target and parameters.
 - A debug run takes a target credential for a collector with

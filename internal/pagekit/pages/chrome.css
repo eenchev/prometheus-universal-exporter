@@ -49,12 +49,15 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
   header.top { flex-wrap: wrap; height: auto; padding: var(--sp-2) var(--sp-3); gap: 6px var(--sp-3); }
   header.top .brand { flex: 0 1 auto; min-width: 0; }
   .chips { order: 3; flex-basis: 100%; overflow-x: auto; }
-  /* The drawer runs from the top of the screen to its bottom, whatever the
-     browser's bars do to 100vh, and scrolls itself when it is longer. */
-  .js .sidebar { position: fixed; z-index: 50; left: 0; top: 0; bottom: 0; height: auto; max-height: none; padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom)); overscroll-behavior: contain; transform: translateX(-100%); visibility: hidden; transition: transform var(--motion), visibility var(--motion); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
+  /* The drawer runs from the top bar's lower edge, which shell.js measures
+     as the bar's height varies and it scrolls away on a phone, to the bottom
+     of the screen, whatever the browser's bars do to 100vh, and scrolls
+     itself when it is longer. The clip keeps its shadow off the bar. */
+  .js .sidebar { position: fixed; z-index: 50; left: 0; top: var(--bar-bottom, 52px); bottom: 0; height: auto; max-height: none; padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom)); overscroll-behavior: contain; transform: translateX(-100%); visibility: hidden; transition: transform var(--motion), visibility var(--motion); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); clip-path: inset(0 -32px 0 0); }
   .js .sidebar.open { transform: none; visibility: visible; }
-  /* cursor: pointer, or Safari on iOS sends a tap on it no click. */
-  .js .sidebar-backdrop.open { display: block; position: fixed; inset: 0; z-index: 49; background: rgb(0 0 0 / 25%); cursor: pointer; }
+  /* cursor: pointer, or Safari on iOS sends a tap on it no click. A drag on
+     it does not scroll the page behind. */
+  .js .sidebar-backdrop.open { display: block; position: fixed; inset: var(--bar-bottom, 52px) 0 0; z-index: 49; background: rgb(0 0 0 / 25%); cursor: pointer; touch-action: pinch-zoom; }
   :root:not(.js) .layout { flex-direction: column; }
   :root:not(.js) .sidebar { position: static; width: auto; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
 }

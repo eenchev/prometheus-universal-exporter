@@ -6,21 +6,29 @@
 
   // The ☰ button. On a wide screen it folds the sidebar away and back,
   // which the browser keeps (ThemeHead applies it before the page is first
-  // drawn). On a narrow one the sidebar opens over the page as a drawer; a
-  // tap or click anywhere outside it (on the backdrop), Esc or a pick closes it.
+  // drawn). On a narrow one the sidebar opens over the page as a drawer below
+  // the top bar; the ☰ button again, a tap or click anywhere outside it, Esc
+  // or a pick closes it.
   const root = document.documentElement;
   const narrow = window.matchMedia("(max-width: 900px)");
   const isOpen = () => sidebar.classList.contains("open");
   function expanded() {
     if (menu) menu.setAttribute("aria-expanded", String(narrow.matches ? isOpen() : !root.classList.contains("side-folded")));
   }
+  // The drawer starts where the top bar ends on the screen, now and as the
+  // page scrolls or the bar wraps.
+  const bar = document.querySelector("header.top");
+  function place() {
+    if (bar) root.style.setProperty("--bar-bottom", Math.max(bar.getBoundingClientRect().bottom, 0) + "px");
+  }
   function drawer(open) {
+    if (open) place();
     sidebar.classList.toggle("open", open);
     if (backdrop) backdrop.classList.toggle("open", open);
     expanded();
     if (open) {
       const first = sidebar.querySelector("a");
-      if (first) first.focus();
+      if (first) first.focus({preventScroll: true});
     }
   }
   function fold(folded) {
@@ -35,9 +43,11 @@
       else fold(!root.classList.contains("side-folded"));
     });
   }
-  // The backdrop covers everything but the drawer, so a tap or click
-  // anywhere outside the drawer, the ☰ button's too, closes it.
+  // The backdrop covers the page below the top bar; a tap or click on the
+  // bar outside the ☰ button closes the drawer, too.
   if (backdrop) backdrop.addEventListener("click", () => drawer(false));
+  if (bar) bar.addEventListener("click", (event) => { if (isOpen() && !(menu && menu.contains(event.target))) drawer(false); });
+  for (const type of ["scroll", "resize"]) window.addEventListener(type, () => { if (isOpen()) place(); }, {passive: true});
   sidebar.addEventListener("click", (event) => { if (event.target.closest("a") && isOpen()) drawer(false); });
   // Grown past the drawer's width, the sidebar is the folded or shown one.
   narrow.addEventListener("change", () => { if (!narrow.matches && isOpen()) drawer(false); else expanded(); });

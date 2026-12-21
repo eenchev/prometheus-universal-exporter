@@ -1834,9 +1834,9 @@ Recommended behavior:
   with the same style: the logo and the exporter's name linking back to `/`, a
   chip for each page (*Overview*, *Status* and *Collectors*), the page shown marked
   `aria-current="page"`, the documentation and the theme button; and a side
-  menu with the endpoints,
-  a drawer below 900 px wide, with a skip link to the page's `main` before
-  both. Its links MUST be relative to
+  menu with the endpoints, below 900 px wide a drawer that opens below the
+  bar without covering it, its ☰ button closing it again, with a skip link to
+  the page's `main` before both. Its links MUST be relative to
   the page, so they hold behind a proxy's path prefix and from the status
   page under a static targets path of several segments. A part of a page
   that a page's script swaps in, as the status page's `?format=fragment`,

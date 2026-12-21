@@ -963,10 +963,17 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 			s.cancel = nil
 		}
 		if snap == nil {
-			// A 304: what this instance took of the source is still the
-			// leader's, so it is taken again now, as a fetched snapshot's
-			// would be, and the status page dates it as the leader's.
-			if s.fromSnapshot && s.ok {
+			// A 304: what this instance holds of the source is what the
+			// leader does, so it is taken again now, as a fetched snapshot's
+			// would be, and the status page dates it as the leader's. That
+			// is so too of what the source itself answered here, while this
+			// instance led or before its first round. The refresh interval is
+			// in the digest, so the leader's is the one held.
+			if s.ok {
+				if !s.fromSnapshot {
+					s.leaderRefresh = s.interval()
+					s.fromSnapshot = true
+				}
 				s.refreshed = a.clock.Now()
 				s.lastGood = s.refreshed
 			}

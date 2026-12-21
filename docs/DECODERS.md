@@ -592,14 +592,12 @@ a script, or a constant written `""`.
   are removed when empty.
 - Two series that a target distinguishes only by such a label are the same
   series twice (`m{l=""}` beside `m`), and the scrape fails for the duplicate
-  as it does for `m` written twice (`duplicate metric series "m"`). It failed
-  before as well, because the check has always read an empty label as none.
+  as it does for `m` written twice (`duplicate metric series "m"`).
 - The samples of a histogram or a summary written this way belong to one
-  series. A histogram whose buckets carry `l=""` and whose `_sum` and
-  `_count` do not is one histogram, where it used to be two halves that
-  failed the scrape. Two whole histograms distinguished by `l=""` alone fail
-  the decode for the sample they then have twice (`second h_sum sample for
-  the histogram h`).
+  series. A histogram whose buckets carry `l=""` and whose `_sum` and `_count`
+  do not is one histogram. Two whole histograms distinguished by `l=""` alone
+  fail the decode for the sample they then have twice (`second h_sum sample
+  for the histogram h`).
 
 **Histograms and summaries.** A histogram or a summary is passed on as the
 target wrote it, with its buckets and quantiles in ascending order. That
@@ -993,16 +991,13 @@ series keeps its own type.
   how to write a pattern that does mean a blank: `'[ ]'` or `'\x20'` in
   single quotes. An expression written `""` is the same as leaving the key
   out.
-- A rule needs a `name` or an `expression`, because they are how it says
-  which metrics it is about. A rule with neither (`- {}`, or a rule with only
-  a `type`, a `description` or `labels`) used to match no metric. It was
-  reported as missing on every scrape, as if the target had left a metric
-  out, and with `required: false` it silently did nothing. It is now refused
-  at startup. Such a rule has no name, so the error names the collector and
-  the rule's position, counted from 1, as in `collector "node" metrics rule
-  2 has neither a name nor an expression, …`. It says what to write: an
-  `expression`, a `name`, or `expression: '.*'` for a rule about every
-  metric.
+- A rule needs a `name` or an `expression`, because they are how it says which
+  metrics it is about. A rule with neither (`- {}`, or a rule with only a
+  `type`, a `description` or `labels`) is refused at startup. Such a rule has
+  no name, so the error names the collector and the rule's position, counted
+  from 1, as in `collector "node" metrics rule 2 has neither a name nor an
+  expression, …`. It says what to write: an `expression`, a `name`, or
+  `expression: '.*'` for a rule about every metric.
 - A pattern belongs in `expression`, never in `name`. A rule's `name` is one
   metric's name: it is matched whole when the rule has no expression, and
   beside an expression it is the one name under which the matched series are
@@ -1242,14 +1237,13 @@ without `response.namespaces`, whatever the map holds for `xml`.
 A label that is `@` and the name of one attribute of the node is read
 directly from the node, by the name as the document writes it:
 
-- **In XML**, a plain name (`@name`, `@data-id`: letters, digits, `_`, `.`
-  and `-`, not starting with a digit, `.` or `-`) is always read this way. A
+- **In XML**, a plain name (`@name`, `@data-id`: letters, digits, `_`, `.` and
+  `-`, not starting with a digit, `.` or `-`) is always read this way. A
   prefixed name, `@m:unit`, is read this way too while `response.namespaces`
-  is not set: the prefix is then the document's own, as it was before
-  namespaces could be configured. With `response.namespaces` set, a prefixed
-  attribute is XPath: its prefix means what the map says (`@x:unit` above),
-  and a prefix the map does not have, other than `xml`, is refused when the
-  configuration loads.
+  is not set: the prefix is then the document's own. With
+  `response.namespaces` set, a prefixed attribute is XPath: its prefix means
+  what the map says (`@x:unit` above), and a prefix the map does not have,
+  other than `xml`, is refused when the configuration loads.
 - **In HTML**, which has no namespaces, any name works: `@xml:lang`,
   `@og:type`, `@v-on:click`, `@x-on:click.prevent`, `@:href`, `@@click` for
   the attribute `@click`, `@2x`. A colon is a character of the name, and

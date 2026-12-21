@@ -227,7 +227,7 @@ no probe to fill it, and it would reach the target as text.
 without overwriting a label that the collector already extracted.
 
 - A label written `""` is left out: it is added to no series, including the
-  target's health series, where it used to be exported as `team=""`.
+  target's health series.
 - A target's `le` is left off a histogram and its `quantile` off a summary,
   whose buckets and quantiles already carry that label.
 - `static_target` is the endpoint's own label, and `job` and `instance` are
@@ -249,9 +249,7 @@ without overwriting a label that the collector already extracted.
 **Values.** A key, a list entry or a label written with no value at all
 (nothing after the colon or the dash, `null` or `~`) is refused, as it is in
 the [configuration](CONFIGURATION.md#checked-when-the-configuration-loads),
-with an error that names its line. Leave the key out for its default. Such a
-key used to be taken as left out, and a `request.path` or `request.body`
-written that way as `""`, which replaces the collector's.
+with an error that names its line. Leave the key out for its default.
 
 A value is written as the kind that its key takes, as in the
 [configuration](CONFIGURATION.md#checked-when-the-configuration-loads).
@@ -844,7 +842,7 @@ http_exporter_target_up{collector="legacy_text",region="us",static_target="legac
   and the value of a query parameter named like a credential (`token`,
   `api_key`, …), are withheld, and the rest is as written. A target that
   names none, as one of a `localfile` collector that reads the collector's
-  own path may, has no `target` label, where it used to have `target=""`.
+  own path may, has no `target` label.
 - `http_exporter_target_up` and
   `http_exporter_target_scrape_duration_seconds` report each target's last
   scrape, so a failing target is visible instead of simply absent. They are

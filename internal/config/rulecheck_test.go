@@ -155,9 +155,6 @@ func TestErrorPolicyVocabulary(t *testing.T) {
 			}
 		}
 	}
-	if len(cfg.Deprecations) != 0 {
-		t.Fatalf("deprecations=%q", cfg.Deprecations)
-	}
 	for _, bad := range []string{"warn", "panic", "warning", "skip"} {
 		c := testutil.Collector("policies", "text")
 		c.ErrorHandling.OnDecodeError = bad

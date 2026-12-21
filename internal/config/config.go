@@ -665,13 +665,9 @@ func checkPythonLibrary(collector, lib string) error {
 }
 
 // LogNotices logs what Validate recorded about a loaded configuration
-// without refusing it: once per deprecated spelling it used and once per
-// warning, so the operator hears about each on every start and reload until it
-// is changed.
+// without refusing it, once per warning, so the operator hears about each on
+// every start and reload until it is changed.
 func LogNotices(logger *slog.Logger, path string, c *model.Config) {
-	for _, message := range c.Deprecations {
-		logger.Warn("deprecated configuration", "file", path, "deprecation", message)
-	}
 	for _, message := range c.Warnings {
 		logger.Warn("configuration warning", "file", path, "warning", message)
 	}

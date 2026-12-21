@@ -489,8 +489,7 @@ The steps MUST be:
   and never the contents of its files, and, beside a proxy other than
   `direct`, the `proxy_resolve` it sets; the environment's proxy settings
   MUST NOT be printed, since a proxy URL there may hold credentials;
-  deprecated spellings accepted during validation are listed under
-  `details.deprecations` and logged, and do not fail the check; the metric
+  the metric
   lint's findings on the configuration (§ 30.1a) are listed under
   `details.lint`, each an object of `collector`, `rule`, `metric` and
   `message`, and each logged at WARN as `metric lint`, and do not fail the

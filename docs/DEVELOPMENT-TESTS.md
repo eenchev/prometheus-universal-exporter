@@ -305,14 +305,13 @@ clock out of it, in this order of preference:
     (`TestLocalDirectoryReadsFilesConcurrently`, `leaveIdleWorkers`, and the
     burst of `TestPythonWorkersAreCappedProcessWide`, whose two starts wait
     until the other four runs wait for a worker).
-  - What a test's server does once the client has read something, it does
-    when the client has read it. The target that resets a connection in the
-    middle of an answer waits for the client's side of the connection to have
-    read the start (`startRead` in
-    `internal/fetch/samefailure_http_test.go`), where it used to sleep a
-    second. A test server that answers after the probe has given up is held
-    until it has (`grpctest.Options.ReflectionHold`, the relay's
-    `holdAnswers`), not for a length of time.
+  - What a test's server does once the client has read something, it does when
+    the client has read it. The target that resets a connection in the middle
+    of an answer waits for the client's side of the connection to have read
+    the start (`startRead` in `internal/fetch/samefailure_http_test.go`). A
+    test server that answers after the probe has given up is held until it has
+    (`grpctest.Options.ReflectionHold`, the relay's `holdAnswers`), not for a
+    length of time.
 - **The code runs on the test's own clock** (`testing/synctest`), where
   nothing tells the test that the earlier step is over. That clock stands
   still while any goroutine of the test is working or waiting for the

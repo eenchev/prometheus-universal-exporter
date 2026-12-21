@@ -14,7 +14,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -208,26 +207,6 @@ func TestDryRunReportListsTheBuiltRequestTypes(t *testing.T) {
 	report := checkStartup(checkInputs{ConfigFile: filepath.Join(t.TempDir(), "missing.yaml")})
 	if !reflect.DeepEqual(report.RequestTypes, fetch.BuiltRequestTypes()) {
 		t.Fatalf("report lists %v, want %v", report.RequestTypes, fetch.BuiltRequestTypes())
-	}
-}
-
-// None is accepted at present, but the plumbing stays: a deprecation Validate
-// records is listed in the report, and logged as startup logs it, and the
-// check still passes.
-func TestDryRunReportsDeprecations(t *testing.T) {
-	conf := &model.Config{Collectors: []model.Collector{{Name: "legacy"}}, Deprecations: []string{`collector "legacy" old_key: "x" is deprecated; use "y", which means the same`}}
-	details := configDetails(conf, false)
-	if deprecations, _ := details["deprecations"].([]string); len(deprecations) != 1 || deprecations[0] != conf.Deprecations[0] {
-		t.Fatalf("details=%v", details)
-	}
-	if _, listed := configDetails(&model.Config{}, false)["deprecations"]; listed {
-		t.Fatal("a configuration without deprecations lists them")
-	}
-	var out bytes.Buffer
-	logNotices(newLogger("info", &out), checkResult{Check: "config", File: "config.yaml", Status: checkOK, Details: details})
-	records := testutil.AssertJSONLines(t, &out, 1)
-	if records[0]["msg"] != "deprecated configuration" || records[0]["level"] != "WARN" || records[0]["deprecation"] != conf.Deprecations[0] || records[0]["file"] != "config.yaml" {
-		t.Fatalf("record=%v", records[0])
 	}
 }
 

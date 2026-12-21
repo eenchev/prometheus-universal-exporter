@@ -128,7 +128,7 @@ through the cut. A rule under `error_mode: fail` is answered with its JSON
 object, with the same text in `error`. The log, a
 [debug probe](DEBUGGING.md#debug-probes)'s report and, with `--web.debug=full`, the
 [status page](ENDPOINTS.md#status-page) show each error in full. The
-self-metrics count failures by stage, as before.
+self-metrics count failures by stage.
 
 ## Reporting failed probes as metrics
 
@@ -189,7 +189,7 @@ http_exporter_probe_failed_stage{stage="http"} 1
     the others ([Request types](CONFIGURATION.md#request-types));
   - `panic` for a probe that panicked, in whatever stage. The log has it as
     `probe panicked` with its stack, and the status page and the
-    self-metrics count it as failed, as before.
+    self-metrics count it as failed.
 
 Nothing of the error is in the answer, as nothing of the target's answer is
 ([What a failed probe's caller is told](#what-a-failed-probes-caller-is-told)).
@@ -215,8 +215,8 @@ How `report_failures` interacts with other settings:
   - its trace is a failed one.
 
   It is logged as its policy says, at warning level under `log` and at debug
-  level under `ignore`, and it is not cached, as before. Without
-  `report_failures`, such a probe is a success, as it always was.
+  level under `ignore`, and it is not cached. Without
+  `report_failures`, such a probe is a success.
 - **A rule with `error_mode: fail`** fails the probe in the `metric` stage.
   A rule under `log` or `ignore` that drops its series fails no stage, and
   the probe is a success.
@@ -239,8 +239,8 @@ How `report_failures` interacts with other settings:
 - **The self-metrics** count a failure as a failure, in
   `http_exporter_scrapes_total` against `http_exporter_scrape_success_total`
   and the other counters, and in the probe duration histogram. It is
-  [logged](LOGGING.md) as before.
-- **The [OTLP export](OTLP.md)** exports the collector's series, as before.
+  [logged](LOGGING.md) as any failure.
+- **The [OTLP export](OTLP.md)** exports the collector's series.
   It exports nothing of a failed probe, including one that carried on past a
   failed stage, and never the three series. A stale result that stands in is
   exported as it is without the key. The trace of a failed probe is a failed

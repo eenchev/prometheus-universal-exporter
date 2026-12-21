@@ -28,6 +28,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   still leads to the collector, in the list.
 - A link of another site to `/collectors?target=<target>` is refused, as
   one to the debug page was.
+- The Target Allocator no longer answers `/healthz`: probe `/health`, as the
+  chart does.
+- `details.deprecations` left the `--dry-run` report: no spelling is
+  deprecated, and a key that goes is removed at once.
 
 ### New
 
@@ -57,6 +61,16 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   moves behind its ⓘ, which pushed the page down and up again as it opened.
 - A long text that scrolls, such as a run's *Response*, can be scrolled with
   the keyboard.
+- The Collectors page showed a collector whose request is written on one
+  line, as `{type: http, path: /metrics}`, as YAML that does not parse when
+  it took a key from its file's `defaults`, and *Edit a copy* copied it so.
+- A Target Allocator follower that led for a moment before it followed said
+  on its status page that it held 0 of its discovery sources, though it held
+  what the leader does.
+- In allocator mode the static targets status page and
+  `http_exporter_allocator_last_sync_timestamp_seconds` were up to 30s behind
+  while nothing changed: a heartbeat answered with the bundle in force now
+  counts as heard from too.
 - A table row under the pointer is shaded whole on the exporter's and the
   Target Allocator's pages: a row with a name at its start, such as the Status
   page's Last error, left the name unshaded.

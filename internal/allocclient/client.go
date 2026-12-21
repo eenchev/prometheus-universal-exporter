@@ -193,7 +193,10 @@ type Status struct {
 	// InForceAt is when Generation was put in force: when the reload that
 	// put it in force returned, or, for the bundle of the cache directory
 	// the exporter started with, when the client was made.
-	InForceAt  time.Time
+	InForceAt time.Time
+	// LastSync is when the allocator last said which bundle is this
+	// replica's: an answer to a bundle request, or a heartbeat reply naming
+	// the bundle in force.
 	LastSync   time.Time
 	SyncErrors map[string]uint64
 	Refused    uint64
@@ -734,6 +737,11 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	seen, inForce := c.seen, c.inForce
 	if err == nil && reply.Generation != "" {
 		c.heard = reply.Generation
+		// A reply naming the bundle this replica has says so as a bundle
+		// answer does, which the allocator holds back for up to Wait.
+		if c.heard == inForce {
+			c.lastSync = time.Now()
+		}
 	}
 	if err != nil {
 		for _, s := range c.says {

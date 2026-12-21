@@ -91,13 +91,12 @@ certificate; it is the only key that does — an `insecure_skip_verify` beside
 `tls` is refused as a key the `otlp` block does not have.
 
 An attribute of `resource_attributes` written `""` is left out, as a
-[`transform.labels`](METRICS.md#collector-wide-labels) value written
-`""` leaves the label out. The resource does not carry it (it used to carry
-an attribute without a value). A static target's empty attribute sets
-nothing, so the exporter-wide attribute of that name stays. A data point
-carries no such attribute either. A label with an empty value is on no
-series that the exporter makes, whether a rule, a script or the target's own
-exposition gave it, so an export has no attribute that says nothing.
+[`transform.labels`](METRICS.md#collector-wide-labels) value written `""`
+leaves the label out. The resource does not carry it. A static target's empty
+attribute sets nothing, so the exporter-wide attribute of that name stays. A
+data point carries no such attribute either. A label with an empty value is on
+no series that the exporter makes, whether a rule, a script or the target's
+own exposition gave it, so an export has no attribute that says nothing.
 
 OTLP export is best-effort and does not make a Prometheus probe fail. Metric
 values are buffered as latest values and exported every `otlp.interval`;
@@ -213,8 +212,7 @@ kind, by the rule that a series already follows while it waits:
     gauge `h_bucket` with the `le` of one of its buckets;
   - a series that a probe reads that is named and labelled like one of the
     exporter's own, as when a collector scrapes the exporter's `/metrics`.
-    The exporter's own point, taken at the export, is the one sent, where
-    the export used to carry both.
+    The exporter's own point, taken at the export, is the one sent.
 
   Nothing is logged, as nothing is when a later scrape's value replaces a
   series'.
@@ -1230,8 +1228,7 @@ With `parent_based` or `sample_ratio` on, the probe's or the scrape's span
 says why its trace was kept, in `sampling.reason`: `slow`, `error`, `parent`
 or `ratio`. With neither, a trace is kept only for being slow or failed, as
 its duration and status say, and its span has no `sampling.reason`. A trace
-of a probe without a caller's `tracestate` then has no `traceState` either,
-as before the rules existed.
+of a probe without a caller's `tracestate` then has no `traceState` either.
 
 `max_per_second` is applied after the rules, to every trace that they kept,
 slow and failed ones too. It is a token bucket of `max_per_second` tokens

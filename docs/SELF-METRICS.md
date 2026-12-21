@@ -1190,7 +1190,7 @@ histogram_quantile(0.95, sum by (collector) (rate(http_exporter_probe_duration_s
 
 Every other family is the same in protobuf as in the text format. Any other
 scraper (one that asks for the text format or OpenMetrics, gives it the same
-quality as protobuf, or does not ask) gets the text formats as before, with
+quality as protobuf, or does not ask) gets the text formats, with
 no trace of the native buckets, and so does everyone with
 `native_histograms: false`. Only the self-metrics answer protobuf: `/probe`
 and the static targets pass on targets' histograms, which have classic

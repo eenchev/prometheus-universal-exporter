@@ -1156,11 +1156,10 @@ lacks a type is:
   `members.required_version`.
 - Its heartbeats are answered with the allocator's version
   (`required_version`). The exporter logs `the target allocator keeps this
-  exporter out of its members`, once, as an error with both versions, says
-  so at the top of its static target status page, and exposes
-  `http_exporter_allocator_required_version{version}`. An exporter released
-  before this setting says no version and is kept out, but knows nothing of
-  the answer: only the allocator says why.
+  exporter out of its members`, once, as an error with both versions, says so
+  at the top of its static target status page, and exposes
+  `http_exporter_allocator_required_version{version}`. An exporter that says
+  no version is kept out too.
 
 A member that comes back under the same name at the allocator's version,
 as a StatefulSet's pod does, is logged as a member again, and the exporter
@@ -1354,7 +1353,7 @@ units allow, moving the most at a change.
 ## API
 
 Plain HTTP with JSON. With `--web.token-file`, every endpoint except
-`/health`, `/healthz` and `/ready` answers `401` to a request without
+`/health` and `/ready` answers `401` to a request without
 `Authorization: Bearer <token>`.
 
 - The file is read again when its modification time or size changes, so a
@@ -1383,7 +1382,7 @@ any other, because no `GET` changes anything, and the exporter's status page
 links to the allocator's view of its member.
 
 Without a token, the allocator also refuses with `403`, on every endpoint
-except `/health`, `/healthz` and `/ready`, a request whose `Host` is a name
+except `/health` and `/ready`, a request whose `Host` is a name
 that [DNS rebinding](AUTHENTICATION.md#dns-rebinding) could point at it from
 a page of another site, unless `--web.allowed-hosts` lists it. An IP
 address, `localhost`, a name of one label and names under `svc`, `local`,
@@ -1403,7 +1402,7 @@ an address, are not affected.
 | `GET /v1/status` | a person, a script | What the status page shows, as JSON. |
 | `GET /endpoints` | a person | What each endpoint does, linked under *Help* in the side menu. |
 | `GET /metrics` | Prometheus | The allocator's own metrics. |
-| `GET /health` | kubelet | `200` while the process serves. `/healthz` is the same, kept for probes set up with it. |
+| `GET /health` | kubelet | `200` while the process serves. |
 | `GET /ready` | kubelet | `200` once the input files are loaded, which they are from the start; `503` while shutting down. |
 
 ### Heartbeats

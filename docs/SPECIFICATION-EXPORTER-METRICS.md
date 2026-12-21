@@ -71,13 +71,6 @@ in lower case and without blanks around it, as the schemas take it; anything
 else, `LOG` and ` log ` included, MUST be rejected naming the collector, the
 key and the accepted values.
 
-No configuration spelling is deprecated at present. When one is replaced and
-the old spelling kept for a while, each use of it MUST be accepted with the
-new meaning and reported as deprecated: logged at warning level on startup and
-on every reload, naming the collector, the key and the replacement, and listed
-under `deprecations` in the `config` check of `--dry-run` (§ 30.1), which still
-passes.
-
 ### 19.1 Distinguish failure types
 
 These MUST be treated as different classes:

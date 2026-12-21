@@ -64,13 +64,10 @@ type Config struct {
 	// from the document.
 	CollectorSources     map[string]string `yaml:"-"`
 	LoadedCollectorFiles []string          `yaml:"-"`
-	// Deprecations lists the deprecated spellings that Validate accepted
-	// and normalised, one message each, for startup, reload and --dry-run to
-	// report. None exists at present. Not read from the document.
-	Deprecations []string `yaml:"-"`
 	// Warnings lists what Validate accepted but the operator should know
 	// about, such as a collector that leaves its decoder to each response, one
-	// message each, reported like Deprecations.
+	// message each, for startup, reload and --dry-run to report. Not read from
+	// the document.
 	Warnings []string `yaml:"-"`
 }
 

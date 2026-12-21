@@ -148,3 +148,5 @@ table td.num:has(> .bad) { background: var(--bad-bg); }
 .tabbed .spread-panel > h3 { display: none; }
 .spread-panel + .spread-panel { margin-top: var(--sp-4); }
 .tabbed .spread-panel + .spread-panel { margin-top: 0; }
+/* The This instance tile's Leader / Follower pill, beside Ready. */
+.tile .value .role { margin-left: 4px; vertical-align: 3px; }

@@ -25,7 +25,7 @@
 <div class="tile"><span class="label">Probe targets</span><span class="value">{{count .Total.Probe}}</span><span class="sub">routed by service discovery</span></div>
 {{- end}}{{end}}
 <div class="tile"><span class="label">Discovery sources</span><span class="value">{{if $failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{len .Sources}}</span><span class="sub">{{if $failing}}some failing{{else if .Sources}}all answer{{else}}none configured{{end}}</span></div>
-<div class="tile"><span class="label">This instance</span><span class="value">{{if .Instance.Ready}}<span class="dot ok" aria-hidden="true"></span> Ready{{else}}<span class="dot error" aria-hidden="true"></span> Shutting down{{end}}</span><span class="sub">{{with .Peers}}{{.Role}}{{else}}no peers{{end}}, up {{age .Instance.UptimeSeconds}}</span></div>
+<div class="tile"><span class="label">This instance</span><span class="value">{{if .Instance.Ready}}<span class="dot ok" aria-hidden="true"></span> Ready{{else}}<span class="dot error" aria-hidden="true"></span> Shutting down{{end}} {{with .Peers}}{{if eq .Role "leader"}}<span class="pill ok role">Leader</span>{{else if eq .Role "follower"}}<span class="pill role">Follower</span>{{else}}<span class="pill warn role">Choosing</span>{{end}}{{else}}<span class="pill ok role">Leader</span>{{end}}</span><span class="sub">{{with .Peers}}{{.LiveInstances}} live instance{{if ne .LiveInstances 1}}s{{end}}{{else}}no peers{{end}}, up {{age .Instance.UptimeSeconds}}</span></div>
 </div>
 {{- with .Topology}}
 

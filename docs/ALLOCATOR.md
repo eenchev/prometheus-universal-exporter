@@ -1539,6 +1539,10 @@ gives the moment in the browser's time and in UTC. The page calls each
 allocator process an instance, and the random id that its process takes at
 its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
 
+- summary tiles: the members, static targets, probe targets, discovery
+  sources and this instance, whose tile says, beside *Ready*, whether it is
+  the *Leader* or a *Follower* (*Choosing* before its first round of
+  checks; without `--peers` it leads), and how many instances are live;
 - right under the summary tiles, a diagram of this instance, its peers and
   its members:
   - this instance is in the middle, its peers on the left and the members

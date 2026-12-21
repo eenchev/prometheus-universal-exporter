@@ -32,6 +32,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `web.self_metrics.groups` sets it or it is at its default, the request
   types switched off, and whether the OTLP export sends them too. It only
   shows the configuration in force.
+- The Target Allocator's *This instance* tile says, beside *Ready*, whether
+  the instance is the *Leader* or a *Follower* (*Choosing* before its first
+  round of checks); an instance without `--peers` leads. Its second line
+  gives the live instances.
 - `--web.allowed-hosts`, on the exporter and the Target Allocator: the names,
   besides those that cannot be rebound, by which a browser may reach them
   while they ask for no credential. The chart sets it from the new

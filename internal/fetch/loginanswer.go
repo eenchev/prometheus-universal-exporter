@@ -103,13 +103,25 @@ func loginAnswerToken(ctx context.Context, l *model.LoginConfig, resp *http.Resp
 			if cookie.Name != l.TokenCookie || cookie.Value == "" {
 				continue
 			}
-			token.value = cookie.Value
+			// The last cookie of the name is the one a browser keeps. A
+			// server that starts a new session may first delete the old
+			// one's, with a value such as "deleted" that expired long ago:
+			// neither that value nor its expiry is the token's.
+			token = loginToken{}
+			lifetime, lasts := loginSeconds(float64(cookie.MaxAge))
 			switch {
-			case cookie.MaxAge > 0:
-				token.expires = start.Add(time.Duration(cookie.MaxAge) * time.Second)
+			case cookie.MaxAge < 0:
+				continue
+			case lasts:
+				token.expires = start.Add(lifetime)
 			case !cookie.Expires.IsZero():
+				// A day's grace is for a server whose clock is behind.
+				if cookie.Expires.Before(start.Add(-24 * time.Hour)) {
+					continue
+				}
 				token.expires = cookie.Expires
 			}
+			token.value = cookie.Value
 		}
 		if token.value == "" {
 			return loginToken{}, fmt.Errorf("the login's answer sets no cookie %s, which login.token_cookie names", l.TokenCookie)
@@ -214,11 +226,11 @@ var oauth2ErrorCodes = map[string]bool{
 // RFC 6749 error. It holds the status, the code and the start of the
 // error_description. A probe's caller gets the status, the code if RFC 6749
 // registers it, and where to find the rest.
-func oauth2RefusedError(status int, code, description string) error {
+func oauth2RefusedError(status int, code, description string, sent ...string) error {
 	answered := fmt.Sprintf("the token endpoint answered HTTP status %d", status)
-	text := answered + ", " + loginExcerpt([]byte(code))
+	text := answered + ", " + loginExcerpt(withoutSecrets([]byte(code), sent))
 	if description != "" {
-		text += ": " + loginExcerpt([]byte(description))
+		text += ": " + loginExcerpt(withoutSecrets([]byte(description), sent))
 	}
 	shown := answered + " with an error code RFC 6749 does not register"
 	if oauth2ErrorCodes[code] {

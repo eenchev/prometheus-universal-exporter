@@ -64,18 +64,22 @@ type kubeCondition struct {
 	Status string `json:"status"`
 }
 
+type container struct {
+	Name          string `json:"name"`
+	RestartPolicy string `json:"restartPolicy"`
+	Ports         []struct {
+		Name          string `json:"name"`
+		ContainerPort int    `json:"containerPort"`
+		Protocol      string `json:"protocol"`
+	} `json:"ports"`
+}
+
 type pod struct {
 	Metadata metadata `json:"metadata"`
 	Spec     struct {
-		NodeName   string `json:"nodeName"`
-		Containers []struct {
-			Name  string `json:"name"`
-			Ports []struct {
-				Name          string `json:"name"`
-				ContainerPort int    `json:"containerPort"`
-				Protocol      string `json:"protocol"`
-			} `json:"ports"`
-		} `json:"containers"`
+		NodeName       string      `json:"nodeName"`
+		Containers     []container `json:"containers"`
+		InitContainers []container `json:"initContainers"`
 	} `json:"spec"`
 	Status struct {
 		Phase      string          `json:"phase"`
@@ -260,7 +264,8 @@ func maps(named map[string]map[string]string) map[string]map[string]string {
 }
 
 // podEndpoints are a pod's endpoint, keyed <namespace>/<name>/<uid>, and an
-// endpoint of each port its containers declare, keyed the same and :<port>;
+// endpoint of each port its containers and its sidecars (init containers with
+// restartPolicy Always, which run beside them) declare, keyed the same and :<port>;
 // a port declared twice is taken once, with the first container that
 // declares it. A pod without an IP has none. So a pod made again with a new
 // UID, as a StatefulSet's pod of the same name is, is a new endpoint.
@@ -282,7 +287,13 @@ func podEndpoints(p *pod, includeNotReady bool) []discovery.Endpoint {
 	}
 	declared := map[string]string{}
 	var ports []discovery.Endpoint
-	for _, c := range p.Spec.Containers {
+	running := slices.Clone(p.Spec.Containers)
+	for _, c := range p.Spec.InitContainers {
+		if c.RestartPolicy == "Always" {
+			running = append(running, c)
+		}
+	}
+	for _, c := range running {
 		for _, port := range c.Ports {
 			if port.ContainerPort <= 0 {
 				continue

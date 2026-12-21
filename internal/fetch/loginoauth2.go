@@ -68,9 +68,9 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		if errors.As(err, &refused) && refused.Response != nil {
 			status := refused.Response.StatusCode
 			if refused.ErrorCode != "" {
-				return loginToken{}, oauth2RefusedError(status, refused.ErrorCode, refused.ErrorDescription)
+				return loginToken{}, oauth2RefusedError(status, refused.ErrorCode, refused.ErrorDescription, secret, refresh.sent)
 			}
-			return loginToken{}, answeredError(status, refused.Response.Header.Get("Location") != "", refused.Body)
+			return loginToken{}, answeredError(status, refused.Response.Header.Get("Location") != "", refused.Body, secret, refresh.sent)
 		}
 		// The library's own words: a connection that failed quotes the
 		// URL, whose query values are masked; a token missing from the

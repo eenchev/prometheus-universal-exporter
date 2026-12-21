@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
@@ -77,7 +78,17 @@ func signWithSigV4(ctx context.Context, s *SigV4Config, req *http.Request, body 
 	req.Header.Del("Authorization")
 	req.Header.Del("X-Amz-Date")
 	req.Header.Del("X-Amz-Security-Token")
-	if err := v4.NewSigner().SignHTTP(ctx, credentials, req, hex.EncodeToString(hash[:]), s.Service, region, SigV4Now.Get()()); err != nil {
+	payload := hex.EncodeToString(hash[:])
+	// S3 and OpenSearch Serverless refuse a request without its payload's
+	// hash, and S3 signs the path as it is sent, where every other service
+	// escapes it once more.
+	s3 := strings.HasPrefix(s.Service, "s3")
+	if s3 || s.Service == "aoss" {
+		req.Header.Set("X-Amz-Content-Sha256", payload)
+	}
+	if err := v4.NewSigner().SignHTTP(ctx, credentials, req, payload, s.Service, region, SigV4Now.Get()(), func(o *v4.SignerOptions) {
+		o.DisableURIPathEscaping = s3
+	}); err != nil {
 		return fmt.Errorf("signing the request: %w", err)
 	}
 	return nil

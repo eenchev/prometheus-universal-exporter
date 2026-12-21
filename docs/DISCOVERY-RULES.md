@@ -65,7 +65,7 @@ A `kubernetes` observer takes `role`:
 | Role | Lists | Endpoints |
 | --- | --- | --- |
 | `endpointslice` (the default) | EndpointSlices (`discovery.k8s.io`) | A `port` endpoint for each address at each port of each slice. |
-| `pod` | Pods | A `pod` endpoint for each pod with an IP, and a `port` endpoint for each port its containers declare. |
+| `pod` | Pods | A `pod` endpoint for each pod with an IP, and a `port` endpoint for each port its containers and its sidecars (init containers with `restartPolicy: Always`) declare. |
 | `service` | Services | A `service` endpoint for each port of each Service, at `<name>.<namespace>.svc`. |
 | `node` | Nodes | A `node` endpoint for each node, at its InternalIP and its kubelet's port. |
 

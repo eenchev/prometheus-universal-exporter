@@ -193,6 +193,9 @@ func TestJSONLoginTakesTheTokenFromAHeaderOrACookie(t *testing.T) {
 
 	cookie := newLoginServer(t, func(w http.ResponseWriter, n int64) {
 		http.SetCookie(w, &http.Cookie{Name: "other", Value: "x"})
+		// A session of before is deleted first, as PHP does.
+		http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "deleted", Expires: time.Unix(1, 0), MaxAge: -1})
+		http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "deleted", Expires: time.Unix(1, 0)})
 		http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: fmt.Sprintf("s%d", n), MaxAge: 600})
 	}, func(r *http.Request) bool {
 		session, err := r.Cookie("SESSION")

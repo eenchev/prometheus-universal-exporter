@@ -179,6 +179,58 @@ func CRAMMD5Response(user, password, challenge string) (string, error) {
 type netTokenCache struct {
 	mu     sync.Mutex
 	tokens map[string]netToken
+	// rotated are the refresh tokens that endpoints answered in place of
+	// the files', by the same key (netRotation).
+	rotated map[string]netRotation
+	// asking holds, for each key, a channel of one place that the scrape
+	// asking the endpoint takes. The others wait for its token: an endpoint
+	// that rotates refresh tokens takes one sent twice for a stolen one,
+	// and revokes them all.
+	asking map[string]chan struct{}
+}
+
+// netRotation is a refresh token answered in place of the file's, as an
+// oauth2 login keeps it (fetch.oauth2Rotated): current is sent until the
+// file holds something else than file, what it held then.
+type netRotation struct {
+	file, current string
+}
+
+// refreshToken is the refresh token to send for key: file, the file's, or
+// the one the endpoint answered in its place.
+func (c *netTokenCache) refreshToken(key, file string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if r, ok := c.rotated[key]; ok && r.file == file {
+		return r.current
+	}
+	return file
+}
+
+// kept is the token kept for key while it lasts.
+func (c *netTokenCache) kept(key string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t, ok := c.tokens[key]
+	return t.value, ok && time.Until(t.expires) > netTokenMargin
+}
+
+// ask waits for the scrape asking for key's token, if one is, and takes its
+// place until release is called.
+func (c *netTokenCache) ask(ctx context.Context, key string) (release func(), err error) {
+	c.mu.Lock()
+	place := c.asking[key]
+	if place == nil {
+		place = make(chan struct{}, 1)
+		c.asking[key] = place
+	}
+	c.mu.Unlock()
+	select {
+	case place <- struct{}{}:
+		return func() { <-place }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("waiting for the access token another scrape asks for: %w", ctx.Err())
+	}
 }
 
 type netToken struct {
@@ -188,7 +240,7 @@ type netToken struct {
 
 // Tokens are the access tokens got at a token_url, kept by collector and
 // grant until shortly before they expire.
-var Tokens = &netTokenCache{tokens: map[string]netToken{}}
+var Tokens = &netTokenCache{tokens: map[string]netToken{}, rotated: map[string]netRotation{}, asking: map[string]chan struct{}{}}
 
 // netTokenMargin is how long before its expiry a token is fetched again.
 const netTokenMargin = time.Minute
@@ -218,12 +270,18 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		return token, nil
 	}
 	key := netTokenKey(collector, o)
-	Tokens.mu.Lock()
-	kept, ok := Tokens.tokens[key]
-	Tokens.mu.Unlock()
-	if ok && time.Until(kept.expires) > netTokenMargin {
-		return kept.value, nil
+	if token, ok := Tokens.kept(key); ok {
+		return token, nil
 	}
+	release, err := Tokens.ask(ctx, key)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	if token, ok := Tokens.kept(key); ok {
+		return token, nil
+	}
+	refreshFile := ""
 	form := url.Values{"grant_type": {netGrantRefreshToken}}
 	if o.Grant == netGrantClientCredentials {
 		form.Set("grant_type", netGrantClientCredentials)
@@ -239,6 +297,9 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		value, err := fetch.RequiredCredential("request.xoauth2."+file.name, file.path)
 		if err != nil {
 			return "", err
+		}
+		if file.key == "refresh_token" {
+			refreshFile, value = value, Tokens.refreshToken(key, value)
 		}
 		form.Set(file.key, value)
 	}
@@ -279,10 +340,11 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	}
 	fetch.TraceAnswer(ctx, resp.Status, resp.StatusCode >= 400)
 	var answer struct {
-		AccessToken string  `json:"access_token"`
-		ExpiresIn   float64 `json:"expires_in"`
-		Error       string  `json:"error"`
-		Description string  `json:"error_description"`
+		AccessToken  string  `json:"access_token"`
+		RefreshToken string  `json:"refresh_token"`
+		ExpiresIn    float64 `json:"expires_in"`
+		Error        string  `json:"error"`
+		Description  string  `json:"error_description"`
 	}
 	_ = json.Unmarshal(raw, &answer)
 	if resp.StatusCode != http.StatusOK || answer.AccessToken == "" {
@@ -294,6 +356,11 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 			why = "no access_token in its answer"
 		}
 		return "", model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(fetch.NetShown(why)))
+	}
+	if refreshFile != "" && answer.RefreshToken != "" && answer.RefreshToken != form.Get("refresh_token") {
+		Tokens.mu.Lock()
+		Tokens.rotated[key] = netRotation{file: refreshFile, current: answer.RefreshToken}
+		Tokens.mu.Unlock()
 	}
 	lifetime := time.Duration(answer.ExpiresIn * float64(time.Second))
 	if lifetime > 0 {

@@ -214,6 +214,10 @@ server refuses the kept token. The request to the endpoint is made with the
 system's certificates and the proxy that the environment names;
 `request.tls` and the collector's target lists apply to the mail server.
 
+An endpoint may answer with a new refresh token in place of the one sent, as
+Microsoft's does. The new one is sent from then on, until the file holds
+another. It is kept in memory alone, so a restart sends the file's again.
+
 The refresh token is made once, outside the exporter, by a consent for the
 scope with a client of your Google Cloud project. A client left in
 "Testing" has its refresh tokens expire after seven days.
@@ -399,7 +403,10 @@ to with the collector's token.
   `grant_type=refresh_token` or `grant_type=client_credentials`, the
   latter without a refresh token, the files read then, and MUST be kept
   until a minute before `expires_in` and forgotten when the server refuses
-  it; one of `token_file` MUST be read at every scrape.
+  it; one of `token_file` MUST be read at every scrape. A refresh token the
+  endpoint answers in place of the one sent MUST be sent from then on, until
+  `refresh_token_file` holds another than it did, and scrapes that need a
+  token at once MUST wait for one request for it.
 - A placeholder's value written into an address MUST hold no blank, angle
   bracket or control character, and the address filled MUST be an address;
   otherwise the scrape MUST fail before anything is sent.

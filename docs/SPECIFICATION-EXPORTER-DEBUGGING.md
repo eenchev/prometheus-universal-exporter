@@ -288,9 +288,9 @@ playground, the collector written on the page, which the page MUST call
 *Playground* and list first, and the debug run of a fetched target and the
 static target's scrape at `full` only. For a target through a configured
 collector *Probe* MUST ask `/probe`, at every level, and at `full` *Debug*
-beside it MUST make the debug run of the same form; for the playground, a
-pasted response and a static target's scrape there MUST be the one button,
-*Run*.
+beside it MUST make the debug run of the same form, and stand
+alone for the playground; for a pasted response and a static target's scrape
+there MUST be the one button, *Run*.
 
 A run MUST be a JSON object of the collector — `collector`, the YAML of one
 collector as it is written under `collectors:`, or `configured`, the name of

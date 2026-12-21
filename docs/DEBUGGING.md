@@ -238,7 +238,8 @@ The buttons follow what is chosen:
 | Input | Buttons |
 | --- | --- |
 | *Probe a target* through a configured collector | *Probe*, at every level, asks `/probe` as Prometheus does and shows its answer. *Debug*, at `full`, makes the same probe as `/probe?debug=true` would and shows the whole trip. |
-| *Paste a response*, *Scrape a static target*, or the playground | *Run* |
+| *Probe a target* with the playground, at `full` | *Debug* alone, as `/probe` runs only the configured collectors. |
+| *Paste a response* or *Scrape a static target* | *Run* |
 
 Nothing runs until one of them is pressed: not after an edit, and never when
 the page opens. The page's address says what to open:

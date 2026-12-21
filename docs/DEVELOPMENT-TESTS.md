@@ -693,6 +693,13 @@ docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=pw postgres:17
 PUE_TEST_POSTGRES=127.0.0.1:5432 PUE_TEST_POSTGRES_USER=postgres PUE_TEST_POSTGRES_PASSWORD=pw make test-sql-live
 ```
 
+The gnmi type's interoperability test (`TestInteropGNMI`,
+`internal/fetch/gnmi`) is skipped unless `PUE_TEST_GNMI_TARGET` names a
+`gnmi_target` binary, Google's gNMI reference target. `make
+test-gnmi-interop` builds it at `GNXI_VERSION` and runs the test, with the
+target on 127.0.0.1; the workflow `gnmi-interop.yml` runs it on demand and
+weekly, not on every push ([gNMI](GNMI.md#interoperability)).
+
 `FuzzVerticaStatementSplitting` (`internal/fetch/sql`, under the vertica tag)
 checks the refusal of a `vertica` statement with several parts against the
 driver's splitting, against `verticaParts`, and against a separate reading

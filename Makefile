@@ -20,7 +20,7 @@ HELM_VERSION := v4.3.3
 # Kept in step with .github/workflows/govulncheck.yml by a test.
 GOVULNCHECK_VERSION := v1.11.0
 
-.PHONY: test-quick build run build-request-types build-sql-drivers build-opt-in-types test-opt-in-types lint-opt-in-types build-discovery-rules test-discovery-rules lint-discovery-rules lint-request-types ci test test-request-types test-scaffold test-sql-drivers test-sql-live test-external vet fmt fmt-check lint lint-version lint-install gopls-check gopls-version gopls-install helm-version helm-install hooks precommit vulncheck helm-test schemas dashboards lint-sql-drivers new-request-type
+.PHONY: test-quick build run build-request-types build-sql-drivers build-opt-in-types test-opt-in-types lint-opt-in-types build-discovery-rules test-discovery-rules lint-discovery-rules lint-request-types ci test test-request-types test-scaffold test-sql-drivers test-sql-live test-gnmi-interop test-external vet fmt fmt-check lint lint-version lint-install gopls-check gopls-version gopls-install helm-version helm-install hooks precommit vulncheck helm-test schemas dashboards lint-sql-drivers new-request-type
 # REQUEST_TYPES builds only the listed request types, comma-separated, for
 # example `make build REQUEST_TYPES=http`. Empty, the default, builds every type
 # but the opt-in ones, which OPT_IN_REQUEST_TYPES below lists.
@@ -223,6 +223,17 @@ test-request-types:
 		echo "go test -count=1 -tags $$tags ./..."; \
 		go test -count=1 -tags "$$tags" ./...; \
 	done
+
+# Opt-in: the gnmi request type against gnmi_target, the gNMI reference
+# target of google/gnxi, an implementation independent of the exporter's,
+# built at GNXI_VERSION into bin/gnmi-interop/ and run on 127.0.0.1 by the
+# test (internal/fetch/gnmi, TestInteropGNMI). Nothing outside the machine is
+# asked, but the module download. Not part of `make ci`; the workflow
+# gnmi-interop.yml runs it on demand and weekly. See docs/GNMI.md.
+GNXI_VERSION := v0.0.0-20260825184829-4d4f71267f7c
+test-gnmi-interop:
+	GOFLAGS= GOBIN=$(CURDIR)/bin/gnmi-interop go install github.com/google/gnxi/gnmi_target@$(GNXI_VERSION)
+	PUE_TEST_GNMI_TARGET=$(CURDIR)/bin/gnmi-interop/gnmi_target go test -count=1 -run '^TestInteropGNMI$$' -v ./internal/fetch/gnmi/
 
 # Opt-in: probes real third-party endpoints, so it is deliberately not part of
 # `make ci`. See docs/DEVELOPMENT.md.

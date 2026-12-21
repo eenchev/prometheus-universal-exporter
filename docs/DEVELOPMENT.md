@@ -27,6 +27,7 @@ make ci         # what CI runs, one after another: fmt-check, lint, lint-request
                 #   the sql drivers' and the opt-in request types' builds, and helm-test
 
 make test-external  # opt-in; probes real third-party endpoints
+make test-gnmi-interop  # opt-in; the gnmi type against Google's gnxi reference target, run locally
 ```
 
 **Binaries.** `make build` puts the binaries in `bin/`, and `make run`

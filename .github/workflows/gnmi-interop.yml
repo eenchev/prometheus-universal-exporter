@@ -1,0 +1,23 @@
+# The gnmi request type against an independent gNMI implementation:
+# gnmi_target, the reference target of google/gnxi, built from source and run
+# on the runner's 127.0.0.1 (make test-gnmi-interop, docs/GNMI.md,
+# Interoperability). No device or service outside the runner is asked.
+#
+# Opt-in, not part of ci.yml: on demand, and every Monday so a change that
+# breaks interoperability is seen within the week. The schedule is in UTC:
+# Mondays at 08:00.
+name: gnmi-interop
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/image-go
+      - name: Test the gnmi type against gnmi_target
+        run: make test-gnmi-interop

@@ -3,7 +3,7 @@ import { detokenize, frameAt, instanceOf, requestKey, tokenize, withRefresh } fr
 
 describe("requestKey", () => {
   it("sorts the query and leaves out ?refresh=", async () => {
-    const a = await requestKey("GET", new URL("http://x/exporter-1/static-targets/status?refresh=5s&format=fragment&a=1"), "");
+    const a = await requestKey("GET", new URL("http://x/exporter-1/static-targets/status?refresh=30s&format=fragment&a=1"), "");
     const b = await requestKey("GET", new URL("http://x/exporter-1/static-targets/status?a=1&format=fragment"), "");
     expect(a).toBe(b);
     expect(a).toBe("GET /exporter-1/static-targets/status?a=1&format=fragment");
@@ -88,13 +88,13 @@ describe("frameAt", () => {
 
 describe("withRefresh", () => {
   const page =
-    '<head>\n<noscript><meta http-equiv="refresh" content="5"></noscript>\n</head><form><select name="refresh" id="refresh-every">' +
-    '<option value="off" data-seconds="0">Off</option><option value="5s" data-seconds="5" selected>5s</option><option value="1m" data-seconds="60">1m</option>' +
-    '</select><input type="hidden" name="refresh" value="5s"></form>';
+    '<head>\n<noscript><meta http-equiv="refresh" content="30"></noscript>\n</head><form><select name="refresh" id="refresh-every">' +
+    '<option value="off" data-seconds="0">Off</option><option value="30s" data-seconds="30" selected>30s</option><option value="1m" data-seconds="60">1m</option>' +
+    '</select><input type="hidden" name="refresh" value="30s"></form>';
   it("selects the asked interval, as the instance renders it", () => {
     const out = withRefresh(page, new URL("http://x/allocator/?member=a&refresh=1m"));
     expect(out).toContain('<option value="1m" data-seconds="60" selected>');
-    expect(out).toContain('<option value="5s" data-seconds="5">');
+    expect(out).toContain('<option value="30s" data-seconds="30">');
     expect(out).toContain('<input type="hidden" name="refresh" value="1m">');
     expect(out).toContain('<noscript><meta http-equiv="refresh" content="60"></noscript>\n</head>');
     expect(out.match(/http-equiv/g)).toHaveLength(1);
@@ -107,6 +107,6 @@ describe("withRefresh", () => {
   it("leaves the page as recorded without ?refresh= or for an interval it does not offer", () => {
     expect(withRefresh(page, new URL("http://x/allocator/"))).toBe(page);
     expect(withRefresh(page, new URL("http://x/allocator/?refresh=7s"))).toBe(page);
-    expect(withRefresh(page, new URL('http://x/allocator/?refresh=5s"><b'))).toBe(page);
+    expect(withRefresh(page, new URL('http://x/allocator/?refresh=30s"><b'))).toBe(page);
   });
 });

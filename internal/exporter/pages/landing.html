@@ -16,45 +16,20 @@
 <p class="meta">Version {{.Version}}, revision {{.Revision}}, {{.GoVersion}}</p>
 </div></div>
 <div class="tiles">
-<div class="tile"><span class="label">Collectors</span><span class="value">{{.Collectors}}</span><span class="sub">loaded</span></div>
-<div class="tile"><span class="label">Static targets</span><span class="value">{{.StaticTargets}}</span><span class="sub">{{if .StaticTargetsViaOTLP}}{{.StaticTargetsViaOTLP}} over OTLP{{else}}scraped on their intervals{{end}}</span></div>
+<a class="tile link" href="collectors" title="Probe a target through a collector"><span class="label">Collectors</span><span class="value">{{.Collectors}}</span><span class="sub">loaded</span></a>
+<a class="tile link" href="{{.StatusHref}}" title="Each static target's last scrape, and the recent probes"><span class="label">Static targets</span><span class="value">{{.StaticTargets}}</span><span class="sub">{{if .StaticTargetsViaOTLP}}{{.StaticTargetsViaOTLP}} over OTLP{{else}}scraped on their intervals{{end}}</span></a>
 {{- with .Discovery}}
-<div class="tile"><span class="label">Discovered targets</span><span class="value">{{.Targets}}</span><span class="sub">{{if .Failing}}{{len .Failing}}{{if .More}}+{{end}} failing{{else if .Waiting}}{{.Waiting}} not answered yet{{else}}all sources answer{{end}}</span></div>
+<a class="tile link" id="discovery" href="{{$.StatusHref}}#{{if .Entries}}discovery{{else}}rules{{end}}" title="Each discovery source and rule"><span class="label">Discovered targets</span><span class="value">{{if .Failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{.Targets}}</span><span class="sub">{{if .Failing}}<span class="bad">{{len .Failing}}{{if .More}}+{{end}} failing</span>{{else if .Waiting}}{{.Waiting}} not answered yet{{else}}{{if .Entries}}{{.Sources}} source{{if ne .Sources 1}}s{{end}}{{end}}{{if and .Entries .Rules}} · {{end}}{{if .Rules}}{{.Rules}} rule{{if ne .Rules 1}}s{{end}}{{end}}{{if .LeftOut}} · {{.LeftOut}} left out{{end}}{{end}}</span></a>
 {{- end}}
 {{- with .FromAllocator}}
-<div class="tile"><span class="label">Configuration</span><span class="value">{{if .ReloadError}}<span class="dot error" role="img" aria-label="Not reloading" title="Not reloading: {{.ReloadError}}"></span>{{else}}<span class="dot ok" role="img" aria-label="Reloading" title="The latest bundle is in force"></span>{{end}} From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></div>
+<a class="tile link"{{with .MemberView}} href="{{.}}"{{end}} title="This exporter's targets on the Target Allocator"><span class="label">Configuration</span><span class="value">{{if .ReloadError}}<span class="dot error" role="img" aria-label="Not reloading" title="Not reloading: {{.ReloadError}}"></span>{{else}}<span class="dot ok" role="img" aria-label="Reloading" title="The latest bundle is in force"></span>{{end}} From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></a>
 {{- else}}
 <div class="tile"><span class="label">Configuration</span><span class="value">{{if .Reloaded}}Reloaded{{else}}As started{{end}}</span><span class="sub">{{if .Reloaded}}at {{.ReloadedAt}}{{else}}not reloaded since the start{{end}}</span></div>
 {{- end}}
 </div>
-<div class="card-grid fit">
-<section class="card" id="collectors">
-<h2>Collectors</h2>
-<p>{{.Collectors}} collector{{if ne .Collectors 1}}s{{end}} loaded. <a href="collectors">Probe a target through one</a>, with the parameters and credentials it takes.{{if .Debug}} Write or debug one on the <a href="debug">debug page</a>.{{end}} <a href="{{.StatusHref}}">See how the recent probes went</a>.</p>
-</section>
-{{- if .StaticTargets}}
-<section class="card" id="static-targets">
-<h2>Static targets</h2>
-<p>{{.StaticTargets}} static target{{if ne .StaticTargets 1}}s{{end}}, scraped by the exporter on their own intervals and served at <a href="{{.StaticTargetsHref}}">{{.StaticTargetsPath}}</a>{{if .StaticTargetsViaOTLP}}; {{.StaticTargetsViaOTLP}} also exported over OTLP{{end}}. <a href="{{.StatusHref}}">See how each one's last scrape went</a>.</p>
-</section>
-{{- end}}
-{{- with .Discovery}}
-<section class="card" id="discovery">
-<h2>Discovery</h2>
-{{- if .Failing}}
-<p class="banner error">Failing: {{range $i, $n := .Failing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}{{if .More}} and {{.More}} more{{end}}.</p>
-{{- end}}
-<p>
-{{- if .Entries}}{{.Entries}} <code>discovered_targets</code> entr{{if eq .Entries 1}}y asks{{else}}ies ask{{end}} {{.Sources}} discovery source{{if ne .Sources 1}}s{{end}}{{end}}
-{{- if and .Entries .Rules}}, and {{end}}
-{{- if .Rules}}{{.Rules}} discovery rule{{if eq .Rules 1}} reads{{else}}s read{{end}} the endpoints of {{.Observers}} observer{{if ne .Observers 1}}s{{end}}{{end}}
-{{- if .Rules}}{{if .Entries}}; together they make{{else}}, which make{{end}}{{else}}, which make{{end}} {{.Targets}} of the static targets.
-{{- if .Waiting}} {{.Waiting}} not answered yet.{{end}}
-{{- if .LeftOut}} Some of what was found was left out ({{.LeftOut}} reason{{if ne .LeftOut 1}}s{{end}}, listed on the status page).{{end}}
-{{- if .Entries}} <a href="{{$.StatusHref}}#discovery">See each source</a>{{if .Rules}} and <a href="{{$.StatusHref}}#rules">each rule</a>{{end}}.{{else}} <a href="{{$.StatusHref}}#rules">See each rule</a>.{{end}}</p>
-</section>
-{{- end}}
-</div>
+{{- with .Discovery}}{{if .Failing}}
+<p class="banner error" id="discovery-failing">Discovery failing: {{range $i, $n := .Failing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}{{if .More}} and {{.More}} more{{end}}. <a href="{{$.StatusHref}}#discovery">See the sources</a>.</p>
+{{- end}}{{end}}
 {{- with .SelfMetrics}}
 <section class="card" id="self-metrics">
 <h2>Self-metrics</h2>
@@ -114,7 +89,8 @@
 </div>
 </section>
 <section class="card" id="endpoints">
-<h2>What the endpoints do</h2>
+<details class="sec">
+<summary>What the endpoints do</summary>
 <ul class="links">
 <li><a href="collectors">/collectors</a> — the collectors, and a form to probe through each</li>
 {{- if .Debug}}
@@ -129,6 +105,7 @@
 <li><code>POST /-/reload</code> or <code>PUT /-/reload</code> — reload the configuration</li>
 {{- end}}
 </ul>
+</details>
 </section>
 </main>
 <script>(() => {
@@ -167,4 +144,4 @@
 {{template "chromeEnd"}}
 </body>
 </html>
-{{define "fromAllocator"}}{{with .}}<p id="from-allocator">The configuration and this exporter's static targets come from the Target Allocator{{with .URL}} at <code>{{.}}</code>{{end}}, as the member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}}: {{if .Generation}}the bundle <code>{{.Generation}}</code> is in force{{else}}no bundle has come yet{{end}}.</p>{{end}}{{end}}
+{{define "fromAllocator"}}{{with .}}<p id="from-allocator" class="facts-line"><span class="pill">from the Target Allocator</span>{{with .URL}} <code>{{.}}</code>{{end}} · member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}} · {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</p>{{end}}{{end}}

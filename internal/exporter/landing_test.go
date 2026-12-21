@@ -32,7 +32,8 @@ func TestTheLandingPageLinksTheEndpointsAndTheCollectorsPage(t *testing.T) {
 	requireContains(t, page,
 		"<title>Overview · Prometheus Universal Exporter</title>",
 		"Version "+BuildVersion().Version,
-		"1 collector loaded.",
+		`<a class="tile link" href="collectors" title="Probe a target through a collector"><span class="label">Collectors</span><span class="value">1</span><span class="sub">loaded</span></a>`,
+		`<details class="sec">`+"\n"+`<summary>What the endpoints do</summary>`,
 		`href="collectors"`, `href="self-metrics"`, `href="health"`, `href="ready"`,
 	)
 	if strings.Contains(page, "<form") {
@@ -347,7 +348,8 @@ func TestThePagesSayTheConfigurationCameFromTheAllocator(t *testing.T) {
 	})
 	requireContains(t, getPage(t, server, "/"),
 		`<span class="value"><span class="dot ok" role="img" aria-label="Reloading" title="The latest bundle is in force"></span> From the allocator</span><span class="sub">member pod-0, bundle <code title="g7">g7</code></span>`,
-		`<p id="from-allocator">The configuration and this exporter's static targets come from the Target Allocator at <code>http://pue-allocator:9116/</code>, as the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>): the bundle <code>g7</code> is in force.</p>`)
+		`<a class="tile link" href="http://pue-allocator:9116/?member=pod-0" title="This exporter's targets on the Target Allocator"><span class="label">Configuration</span>`,
+		`<p id="from-allocator" class="facts-line"><span class="pill">from the Target Allocator</span> <code>http://pue-allocator:9116/</code> · member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>) · bundle <code title="g7">g7</code></p>`)
 	requireContains(t, getPage(t, server, "/collectors"),
 		`<p id="from-allocator" data-help>These collectors come from the Target Allocator at <code>http://pue-allocator:9116/</code>, in the bundle <code>g7</code> for the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>), not from a configuration file of this exporter.</p>`,
 		`<p class="kind">http · regex · <span class="pill">from the allocator</span></p>`)

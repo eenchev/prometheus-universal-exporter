@@ -49,7 +49,7 @@ func TestTheStatusPageTellsStaticAndProbeTargetsApart(t *testing.T) {
 	requireIn(t, page,
 		`<b class="swatch seg-static"></b><strong>Static targets</strong> are scraped by the member that owns them`,
 		`<b class="swatch seg-probe"></b><strong>Probe targets</strong> are what Prometheus asks this allocator for`,
-		`<p id="kinds-summary">4 static targets: 1 written in the static target file and 3 discovered by file_sd_0. 4 probe targets: 2 listed in the probe jobs and 2 discovered by sites.</p>`,
+		`<p class="summary" id="kinds-summary"><span><b class="swatch seg-static"></b><strong>4</strong> static <span class="muted">(1 from the file, 3 from file_sd_0)</span></span> · <span><b class="swatch seg-probe"></b><strong>4</strong> probe <span class="muted">(2 listed, 2 from sites)</span></span></p>`,
 		`<th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th>`,
 		`<tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>`,
 		`<span><b class="seg-static"></b>static targets, owned</span>`, `<span><b class="seg-probe"></b>probe targets, routed</span>`,

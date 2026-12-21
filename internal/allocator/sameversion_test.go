@@ -63,7 +63,7 @@ func TestAReplicaOfAnotherVersionIsKeptOut(t *testing.T) {
 	a.serveStatusPage(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	for _, want := range []string{`<p class="notice" id="members-other-version">`, `<a href="?member=older"><strong>older</strong></a>, version <code>2.4.0</code>`,
 		`<strong>unsaid</strong></a>, which says no version`, `the allocator's version, <code>2.5.0</code>`, `>kept out: other version</span>`,
-		`<code class="version bad" title="2.4.0">2.4.0</code>`, `<code class="version" title="2.5.0">2.5.0</code>`, `, other version</text>`, `Only exporters of the allocator's version, <code>2.5.0</code>, are taken`} {
+		`<code class="version bad" title="2.4.0">2.4.0</code>`, `<code class="version" title="2.5.0">2.5.0</code>`, `, other version</text>`, `version <code>2.5.0</code> only</span>`} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("the page lacks %q", want)
 		}

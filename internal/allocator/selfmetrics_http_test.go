@@ -120,7 +120,7 @@ func TestTheStatusPageShowsTheSelfMetricGroups(t *testing.T) {
 		`<li><code>allocation</code><span class="pill ok">on</span></li>`,
 		`<li><code>discovery</code><span class="pill disabled">off</span><span class="how">set</span></li>`,
 		`<li><code>peers</code><span class="pill disabled">off</span><span class="how">not in use</span></li>`,
-		"No export has succeeded yet.", "No export has succeeded yet.</span> 2 exports succeeded, 0 failed, 80 points sent.")
+		"<p class=\"otlp\">OTLP: <span class=\"muted\">no export yet</span> · 2 ok · 0 failed · 80 points</p>")
 	st := a.Status().SelfMetrics
 	if st == nil || st.GroupsOn != 4 || st.File != "self.yaml" || st.OTLP == nil || st.OTLP.IntervalSeconds != 10 {
 		t.Errorf("/v1/status's self_metrics is %+v", st)

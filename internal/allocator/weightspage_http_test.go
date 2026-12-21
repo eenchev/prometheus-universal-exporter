@@ -67,7 +67,7 @@ func TestTheTargetsTableShowsWeightsAndCapacities(t *testing.T) {
 <tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>
 </thead>`,
 		`<th>State</th><th class="num">Capacity</th><th class="num">Draining</th></tr></thead>`,
-		", the most loaded holds "+imbalance(sp.MaxLoadRatio)+" its fair share.</p>",
+		": <strong>"+imbalance(sp.MaxLoadRatio)+"</strong> its fair share</p>",
 		"A member's fair share is the weight times its capacity over the capacity of all.",
 		"within 1.25 times its fair share (<code class=\"flag\">--allocation.balance-factor</code>)",
 		`<span class="bad">1 member is overloaded</span>, its weight marked: above 1.25 times its fair share`,

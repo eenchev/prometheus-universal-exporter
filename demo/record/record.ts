@@ -240,7 +240,7 @@ function links(html: string, base: string): string[] {
 /** Follows the links of the four instances, from their first pages. */
 async function crawl(extra: string[]): Promise<string[]> {
   const allocators = INSTANCES.filter((i) => i.id.startsWith("allocator"));
-  const queue = [...INSTANCES.map((i) => i.origin + "/"), ...allocators.map((i) => i.origin + "/?refresh=5s"), ...extra];
+  const queue = [...INSTANCES.map((i) => i.origin + "/"), ...allocators.map((i) => i.origin + "/?refresh=30s"), ...extra];
   const seen = new Set<string>();
   const pages: string[] = [];
   while (queue.length > 0 && seen.size < MAX_PAGES) {

@@ -11,8 +11,8 @@ export const SHELL_JS_PATH = "/__demo/shell.js";
 /** The page an instance opens with, when the address names none. */
 export const START_PAGES: Record<string, string> = {
   // The allocator's page has no auto-refresh unless its URL asks for one.
-  allocator: "/allocator/?refresh=5s",
-  "allocator-follower": "/allocator-follower/?refresh=5s",
+  allocator: "/allocator/?refresh=30s",
+  "allocator-follower": "/allocator-follower/?refresh=30s",
   "exporter-1": "/exporter-1/",
   "exporter-2": "/exporter-2/",
 };

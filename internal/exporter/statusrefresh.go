@@ -17,7 +17,7 @@ import (
 // page uses --web.status-refresh, off by default.
 
 // ParseStatusRefresh reads --web.status-refresh: off, or a duration in
-// whole seconds from 5s to 24h (pagekit.RefreshOf). off is 0. Anything else
+// whole seconds from 30s to 24h (pagekit.RefreshOf). off is 0. Anything else
 // is a command-line error. Otherwise a page that refreshed every few
 // milliseconds, or never though asked to, would be noticed only by whoever
 // opened it.
@@ -25,7 +25,7 @@ func ParseStatusRefresh(value string) (time.Duration, error) {
 	if d, ok := pagekit.RefreshOf(value); ok {
 		return d, nil
 	}
-	return 0, fmt.Errorf("--web.status-refresh %q must be off or a duration in whole seconds from 5s to 24h, such as 30s or 1m", value)
+	return 0, fmt.Errorf("--web.status-refresh %q must be off or a duration in whole seconds from 30s to 24h, such as 30s or 5m", value)
 }
 
 // SetStatusRefresh sets the status page's auto-refresh when its URL does not

@@ -75,7 +75,7 @@ for i in 1 2; do
   "$BIN/prometheus-universal-exporter" --allocator.url=http://pue-allocator:8090 \
     --allocator.member="exporter-$i" --allocator.cache-dir="$OUT/cache$i" \
     --allocator.advertise="127.0.0.1:818$i" --web.listen-address="127.0.0.1:818$i" \
-    --web.debug=full --web.status-refresh=5s >"$OUT/exporter-$i.log" 2>&1 &
+    --web.debug=full --web.status-refresh=30s >"$OUT/exporter-$i.log" 2>&1 &
 done
 wait_for http://127.0.0.1:8090/ready 60 "$OUT/allocator-leader.log"
 wait_for http://127.0.0.2:8090/ready 60 "$OUT/allocator-follower.log"

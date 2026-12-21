@@ -11,20 +11,20 @@ import (
 // (RefreshStyle); each page's script fetches its own content again and swaps
 // it in.
 
-// Bounds of an auto-refresh. Below 5s, the shortest that Grafana offers, a
-// page left open in a few tabs would rebuild its content many times a second
-// for nothing that a person reads. Above a day, a browser's timer, which
+// Bounds of an auto-refresh. Below 30s a page left open in a few tabs, and
+// above all a Target Allocator's pages, where every refresh walks the
+// members, peers and targets, asks again before the last answer was built
+// and read, for nothing that a person reads. Above a day, a browser's timer, which
 // holds about 24.8 days, is no longer far off, and nobody waits that long
 // for a page anyway.
 const (
-	MinRefresh = 5 * time.Second
+	MinRefresh = 30 * time.Second
 	MaxRefresh = 24 * time.Hour
 )
 
-// RefreshChoices are the intervals a page offers, Grafana's.
+// RefreshChoices are the intervals a page offers: Grafana's from MinRefresh.
 var RefreshChoices = []time.Duration{
-	5 * time.Second, 10 * time.Second, 30 * time.Second,
-	time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute,
+	30 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute,
 	time.Hour,
 }
 
@@ -72,11 +72,14 @@ type RefreshChoice struct {
 // NewRefreshControl returns the controls of a page whose default interval is
 // def, as requested by query, the value of ?refresh=. A value that is not a
 // valid auto-refresh is ignored and the default applies, so a mistyped link
-// still shows the page.
+// still shows the page; one shorter than MinRefresh, such as an old link's
+// ?refresh=5s, refreshes at MinRefresh.
 func NewRefreshControl(def time.Duration, query string) RefreshControl {
 	interval := def
 	if d, ok := RefreshOf(query); ok {
 		interval = d
+	} else if d, err := time.ParseDuration(query); err == nil && d > 0 && d < MinRefresh {
+		interval = MinRefresh
 	}
 	control := RefreshControl{Interval: RefreshText(interval), Seconds: int64(interval / time.Second)}
 	control.Choices = append(control.Choices, RefreshChoice{Value: "off", Selected: interval == 0})

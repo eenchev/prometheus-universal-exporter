@@ -88,10 +88,11 @@ discovered_targets:
 		`<p class="banner error" id="discovery-failing">Discovery is failing: <code>gone/dns_sd_0</code>.`)
 
 	landing := getPage(t, server, "/")
-	requireContains(t, landing, "<h2>Discovery</h2>",
-		"2 <code>discovered_targets</code> entries ask 2 discovery sources, which make 2 of the static targets.",
-		"Failing: <code>gone/dns_sd_0</code>.",
-		`<a href="static-targets/status#discovery">See each source</a>.`)
+	// The landing page's tile opens the sources; a failing one is a
+	// banner above the cards.
+	requireContains(t, landing,
+		`<a class="tile link" id="discovery" href="static-targets/status#discovery" title="Each discovery source and rule"><span class="label">Discovered targets</span><span class="value"><span class="dot error" aria-hidden="true"></span> 2</span><span class="sub"><span class="bad">1 failing</span></span></a>`,
+		`<p class="banner error" id="discovery-failing">Discovery failing: <code>gone/dns_sd_0</code>. <a href="static-targets/status#discovery">See the sources</a>.</p>`)
 	if strings.Contains(landing, "left out") {
 		t.Error("the landing page says something was left out")
 	}

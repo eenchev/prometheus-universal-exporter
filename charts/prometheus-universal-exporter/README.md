@@ -1013,7 +1013,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 | `server.debug` | `--web.debug`: `off`, `edit` or `full` | off |
 | `server.debugDangerous` | `--web.debug.dangerous` when true, which needs `server.debug: full`: the playground may run Python, read the pod's files and make its own requests | `false` |
 | `server.gzipLevel` | `--web.gzip-level`: `0` to `9` | unset: the exporter's `1` |
-| `server.statusRefresh` | `--web.status-refresh`: `off`, or `5s` to `24h` | unset: the exporter's `off` |
+| `server.statusRefresh` | `--web.status-refresh`: `off`, or `30s` to `24h` | unset: the exporter's `off` |
 | `server.allowedHosts` | `--web.allowed-hosts`: host names, or globs such as `*.example.com`, a browser may reach the exporter by without Basic Auth, besides IP addresses, `localhost`, names of one label and names under `svc`, `local`, `internal` and the other private suffixes ([DNS rebinding](../../docs/AUTHENTICATION.md#dns-rebinding)); with `ingress.enabled` the chart adds `ingress.hosts`' names | `[]`: only `ingress.hosts`' names, with the ingress |
 | `server.allocatorCapacity` | `--allocator.capacity`, with `allocator.enabled` alone: `0.1` to `100` with at most three decimals | unset: the exporter's `1` |
 | `staticTargets.enabled` | `--static-targets-file` | off |
@@ -1043,7 +1043,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 
 It takes a whole number from `0` to `9`, as a number or a string. Anything else fails rendering, as does `--web.gzip-level` in `extraArgs`. The default, empty, renders no flag.
 
-`server.statusRefresh` is how often the status page, at the static targets path followed by `/status`, refreshes itself when its URL has no `?refresh=` (see [Status page](../../docs/ENDPOINTS.md#status-page)). It is `off`, or whole hours, minutes and seconds from `5s` to `24h`, such as `30s` or `1m`, for a page left open on a wall screen. Anything else fails rendering, as does `--web.status-refresh` in `extraArgs`. The default, empty, renders no flag, and the page does not refresh by itself until someone picks an interval on it.
+`server.statusRefresh` is how often the status page, at the static targets path followed by `/status`, refreshes itself when its URL has no `?refresh=` (see [Status page](../../docs/ENDPOINTS.md#status-page)). It is `off`, or whole hours, minutes and seconds from `30s` to `24h`, such as `30s` or `5m`, for a page left open on a wall screen. Anything else fails rendering, as does `--web.status-refresh` in `extraArgs`. The default, empty, renders no flag, and the page does not refresh by itself until someone picks an interval on it.
 
 `server.probeMaxConcurrent` limits the trips to targets (probes and static target scrapes) of all collectors together, on top of each collector's `max_concurrent_probes`. Each trip holds a response and its series in memory, so this limits what a burst of probes can cost the pod.
 

@@ -117,7 +117,7 @@ func TestTheStatusShowsTheMembersAndTheSpread(t *testing.T) {
 		`<option value="off" data-seconds="0" selected>Off</option>`,
 		`<td class="num"><strong>`, `class="seg-static"`, `<i class="avg"`,
 		`r&lt;img src=x onerror=alert(1)&gt;`, "<tr><th>Version</th><td>9.9.9, revision <code>abc123</code></td></tr>",
-		"30 static targets", "Imbalance, most ÷ average")
+		"<strong>30</strong> static", "Imbalance, most ÷ average")
 	if strings.Contains(page, odd) {
 		t.Error("the page shows a member's id unescaped")
 	}

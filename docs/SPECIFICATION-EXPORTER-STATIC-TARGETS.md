@@ -468,14 +468,15 @@ then one of the OTLP export. Of the static targets:
   stand on its line, under the box's label, and on the debug and collectors
   pages the fields of a row MUST stand on one line when one label wraps.
 - The interval MUST be `?refresh=` when that is `off` or a duration in whole
-  seconds from 5s to 24h, and otherwise `--web.status-refresh`; another
-  `?refresh=` MUST be ignored. An interval none of the selector's MUST be
+  seconds from 30s to 24h, `30s` when it is a positive duration under 30s,
+  and otherwise `--web.status-refresh`; another `?refresh=` MUST be
+  ignored. The selector MUST offer nothing under 30s. An interval none of the selector's MUST be
   listed in it in its place by length. Choosing an interval MUST put it in
   the URL as `?refresh=`. With an interval, the page MUST reload itself on
   it without JavaScript (a `<meta http-equiv="refresh">` in `<noscript>`),
   and the selector MUST put the interval chosen in the URL through a form.
 - `--web.status-refresh` MUST take `off` or a duration in whole seconds from
-  5s to 24h, by default `off`; any other value, `0s` and the empty value
+  30s to 24h, by default `off`; any other value, `0s` and the empty value
   among them, MUST be a command-line error, exit `2`.
 - In allocator mode the page MUST say that it shows the targets the
   allocator gave this replica, and the probes this replica answered. It
@@ -1015,7 +1016,7 @@ the `allocation` and `discovery` groups. The instance that leads MUST serve
 the whole of each, so the instances' allocation is in one instance's
 metrics, and each instance MUST follow its role at each request. Every page
 of an instance with peers MUST ask `/?format=role`, which answers
-`{"role": ...}`, every round of the checks while it is shown, and load
+`{"role": ...}`, every round of the checks, from 5s to 15s apart, while it is shown, and load
 itself again when the role is not the one it was drawn for. `docs/ALLOCATOR.md` MUST describe
 the peers, their flags, timings and metrics, how long a failover takes
 with the timings (at most the failure threshold times a check interval and

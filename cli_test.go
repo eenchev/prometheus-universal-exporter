@@ -281,7 +281,7 @@ func TestOutOfRangeLimitsAreCommandLineErrors(t *testing.T) {
 		"--web.gzip-level=fast":     "for flag -web.gzip-level: parse error",
 		// A page refreshing faster than Grafana's least, or past what a
 		// browser's timer holds, is refused rather than taken.
-		"--web.status-refresh=1s":   `--web.status-refresh \"1s\" must be off or a duration in whole seconds from 5s to 24h`,
+		"--web.status-refresh=1s":   `--web.status-refresh \"1s\" must be off or a duration in whole seconds from 30s to 24h`,
 		"--web.status-refresh=0s":   `--web.status-refresh \"0s\" must be off`,
 		"--web.status-refresh=48h":  `--web.status-refresh \"48h\" must be off`,
 		"--web.status-refresh=2.5s": `--web.status-refresh \"2.5s\" must be off`,
@@ -323,9 +323,9 @@ func TestEveryGzipLevelIsNoCommandLineError(t *testing.T) {
 	}
 }
 
-// --web.status-refresh takes off and whole seconds from 5s to 24h.
+// --web.status-refresh takes off and whole seconds from 30s to 24h.
 func TestEveryStatusRefreshFromFiveSecondsIsNoCommandLineError(t *testing.T) {
-	for _, refresh := range []string{"off", "5s", "30s", "1m", "90s", "24h"} {
+	for _, refresh := range []string{"off", "30s", "1m", "90s", "24h"} {
 		out := runCLI(t, "--dry-run", "--config.file=configs/config.example.yaml", "--web.status-refresh="+refresh)
 		if out.code == 2 || strings.Contains(out.stderr, "status-refresh") {
 			t.Errorf("refresh %s: exit=%d stderr=%s", refresh, out.code, out.stderr)

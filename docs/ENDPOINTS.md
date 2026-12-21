@@ -200,8 +200,10 @@ The page refreshes as a Grafana dashboard does.
 
 - Its Refresh button fetches the page's content again and puts it in place,
   without reloading the page.
-- Its auto-refresh selector does so every `5s`, `10s`, `30s`, `1m`, `5m`,
-  `15m`, `30m` or `1h`, or not at all, `Off`.
+- Its auto-refresh selector does so every `30s`, `1m`, `5m`, `15m`, `30m`
+  or `1h`, or not at all, `Off`. Nothing shorter than `30s` is offered: a
+  Target Allocator's pages and an exporter's under it cannot be rebuilt
+  faster with any use.
 - Beside them, the page says once what time the data shown is from, in the
   browser's time, with the UTC time as its tooltip. The content's own "As
   of" line, in UTC, is for a page without JavaScript, and the script hides
@@ -213,8 +215,9 @@ The page refreshes as a Grafana dashboard does.
 The interval chosen is kept in the page's URL, `?refresh=30s`, so a bookmark
 or a shared link opens the page with it. A URL without one takes
 `--web.status-refresh`, which is off by default. `?refresh=` takes `off` or a
-duration in whole seconds from `5s` to `24h`, such as `90s`, which the
-selector then lists in its place among the others. Any other value is
+duration in whole seconds from `30s` to `24h`, such as `90s`, which the
+selector then lists in its place among the others. A shorter one, such as
+an old link's `?refresh=5s`, refreshes every `30s`. Any other value is
 ignored and the flag's interval applies, so a mistyped link still shows the
 page.
 

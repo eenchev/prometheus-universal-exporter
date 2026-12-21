@@ -488,7 +488,7 @@
     clearInterval(roleTimer);
     roleTimer = 0;
     if (!role || document.visibilityState === "hidden") return;
-    const s = Math.min(10, Math.max(1, Number(content.dataset.roleEvery) || 2));
+    const s = Math.min(15, Math.max(5, Number(content.dataset.roleEvery) || 5));
     roleTimer = setInterval(checkRole, s * 1000);
   }
   document.addEventListener("visibilitychange", () => {

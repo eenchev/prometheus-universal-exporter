@@ -3,7 +3,7 @@
 // page of each instance and on every recorded page, and fails when a page
 // asks for something the recording does not have, shows the demo notice
 // without a click, or logs a script error. Each page that refreshes itself
-// is then opened with ?refresh=5s and must refresh from the recording. With SHOTS set to a folder, it
+// is then opened with ?refresh=30s and must refresh from the recording. With SHOTS set to a folder, it
 // also takes screenshots of the demo at a desktop's and a phone's size.
 
 import { readFile } from "node:fs/promises";
@@ -57,8 +57,8 @@ async function pages(): Promise<string[]> {
 }
 
 const SHOT_PAGES = [
-  ["allocator", "/allocator/?refresh=5s"],
-  ["allocator-follower", "/allocator-follower/?refresh=5s"],
+  ["allocator", "/allocator/?refresh=30s"],
+  ["allocator-follower", "/allocator-follower/?refresh=30s"],
   ["exporter-1-overview", "/exporter-1/"],
   ["exporter-1-status", "/exporter-1/static-targets/status"],
   ["exporter-2-collectors", "/exporter-2/collectors"],
@@ -135,7 +135,8 @@ async function check(base: string): Promise<number> {
 }
 
 /**
- * Opens every recorded page that refreshes itself with ?refresh=5s, and
+ * Opens every recorded page that refreshes itself with ?refresh=30s, the
+ * shortest a page offers, and
  * waits for two refreshes: each fetch of its fragment must be answered from
  * the recording, the notice must stay hidden, and the page's "As of" time
  * must move on, as the frames of the recording play.
@@ -162,20 +163,20 @@ async function autoRefresh(base: string): Promise<number> {
     });
     page.on("pageerror", (e) => problems.push(`${path}: script error ${e.message}`));
     const u = new URL(path, "http://demo");
-    u.searchParams.set("refresh", "5s");
+    u.searchParams.set("refresh", "30s");
     await page.goto(base + "/#" + u.pathname + u.search, { waitUntil: "networkidle" });
     const frame = page.frameLocator("iframe");
     const state = frame.locator("#refresh-state");
     const first = await state.textContent().catch(() => null);
-    await page.waitForTimeout(11_500);
+    await page.waitForTimeout(61_500);
     const later = await state.textContent().catch(() => null);
-    if (fetched < 2) problems.push(`${path}: ${fetched} refreshes in 11.5s at 5s`);
+    if (fetched < 2) problems.push(`${path}: ${fetched} refreshes in 61.5s at 30s`);
     if (first === null || first === later) problems.push(`${path}: the refresh state stayed ${JSON.stringify(first)}`);
     if (await frame.locator(".pue-demo-notice:not([hidden])").count()) problems.push(`${path}: the demo notice shows after a refresh`);
     await page.close();
   };
-  for (let i = 0; i < list.length; i += 8) {
-    await Promise.all(list.slice(i, i + 8).map(one));
+  for (let i = 0; i < list.length; i += 16) {
+    await Promise.all(list.slice(i, i + 16).map(one));
   }
   await browser.close();
   for (const p of problems) console.log(p);

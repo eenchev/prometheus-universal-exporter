@@ -876,7 +876,7 @@ with the peers' series, and leaves the members, the spread and the
 discovery sources to the leader's page; `/v1/status` gives
 `"partial": true` with `members`, `spread` and `sources` `null`, and
 `follower` with what the card shows. The page asks for the instance's role
-every round of the peers' checks, `/?format=role`, whether it refreshes
+every round of the peers' checks, no more often than every 5s, `/?format=role`, whether it refreshes
 itself or not, and loads itself again as soon as the role changes: a
 follower that comes to lead shows the whole page at once, and a leader that
 comes to follow the short one. An instance alone, without `--peers`, is
@@ -1766,7 +1766,8 @@ ago something was, is in whole seconds. The JSON keeps its values: seconds
 as numbers, and a static target's `interval` as Go writes it, `1m0s`.
 
 The page refreshes itself as the exporter's status page does. It has Refresh
-and an auto-refresh of Off, 5s, 10s, 30s, 1m and so on, kept in the URL as
+and an auto-refresh of Off, 30s, 1m, 5m and so on (nothing shorter: a
+shorter `?refresh=` refreshes every 30s), kept in the URL as
 `?refresh=30s`. A refresh fetches the page's content again
 (`?format=fragment`), and skips its turn while the tab is hidden. A refresh
 asked for while one waits for the same URL is left to that one. One asked

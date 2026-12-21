@@ -208,8 +208,8 @@ server:
   # out. See docs/ALLOCATOR.md#weights-and-capacity.
   allocatorCapacity: ""
   # The status page's auto-refresh when its URL gives none with ?refresh=
-  # (--web.status-refresh): off, or whole hours, minutes and seconds from 5s
-  # to 24h, such as 30s or 1m. Empty keeps the exporter's default, off, and
+  # (--web.status-refresh): off, or whole hours, minutes and seconds from 30s
+  # to 24h, such as 30s or 5m. Empty keeps the exporter's default, off, and
   # leaves the flag out.
   statusRefresh: ""
   # Host names, or globs such as *.example.com, by which a browser may reach

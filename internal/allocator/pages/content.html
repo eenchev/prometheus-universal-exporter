@@ -120,7 +120,7 @@
 <section class="card" id="members">
 <h2>Members</h2>
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#members-and-allocation">The replicas heartbeat every {{interval .HeartbeatIntervalSeconds}}; a member not heard from for {{interval .MemberTTLSeconds}} stops being live. A changed member list holds for {{interval .SettleSeconds}} before targets move.</p>
-<p>{{if .Formed}}{{.InList}} member{{if ne .InList 1}}s{{end}} in the member list, {{.Live}} live.{{else}}<span class="bad">The member list has not formed yet</span>: no bundle or service discovery answer is served until it does. {{.Live}} live.{{end}}{{if .RequiredVersion}} Only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, are taken (<code class="flag">--members.same-version</code>).{{end}}</p>
+<p class="summary" id="members-summary">{{if .Formed}}<strong>{{.InList}}</strong> member{{if ne .InList 1}}s{{end}}{{else}}<span class="bad" title="No bundle or service discovery answer is served until it forms.">Member list not formed yet</span>{{end}} · <strong>{{.Live}}</strong> live{{if .RequiredVersion}} · <span title="--members.same-version: only exporters of the allocator's version are taken">version <code>{{.RequiredVersion}}</code> only</span>{{end}}</p>
 {{- if .List}}
 <div class="scroll">
 <table>
@@ -168,7 +168,7 @@
 <p class="summary">{{.GroupsOn}} of {{len .Groups}} groups published at <a href="metrics">/metrics</a>{{with .OTLP}} and over OTLP every {{.Every}}, as <code>{{.ServiceName}}</code>{{end}}.{{if .Follower}} <span class="muted">allocation and discovery: the leader's</span>{{end}}</p>
 <ul class="groups" aria-label="Groups">{{range .Groups}}<li><code>{{.Name}}</code>{{if and .On .InUse}}<span class="pill ok">on</span>{{else}}<span class="pill disabled">off</span>{{end}}{{if not .InUse}}<span class="how">not in use</span>{{else if ne .How "default"}}<span class="how">{{.How}}</span>{{end}}</li>{{end}}</ul>
 {{- with .OTLP}}
-<p class="otlp">{{if .LastSuccess}}Last export <time datetime="{{.LastSuccess}}">{{.LastSuccess}}</time> <span class="muted">({{age .LastSuccessAgeS}} ago)</span>.{{else}}<span class="muted">No export has succeeded yet.</span>{{end}} {{.Successes}} export{{if ne .Successes 1}}s{{end}} succeeded, {{if .Failures}}<span class="bad">{{.Failures}} failed</span>{{else}}0 failed{{end}}, {{.Points}} points sent.{{with .LastError}} <span class="bad">Last error: {{.}}</span>{{end}}</p>
+<p class="otlp">OTLP: {{if .LastSuccess}}last export <time datetime="{{.LastSuccess}}">{{.LastSuccess}}</time> <span class="muted">({{age .LastSuccessAgeS}} ago)</span>{{else}}<span class="muted">no export yet</span>{{end}} · {{.Successes}} ok · {{if .Failures}}<span class="bad">{{.Failures}} failed</span>{{else}}0 failed{{end}} · {{.Points}} points{{with .LastError}} · <span class="bad">last error: {{.}}</span>{{end}}</p>
 {{- end}}
 </section>
 {{- end}}
@@ -200,9 +200,9 @@
 <h2>Targets</h2>
 <p class="kinds" data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#members-and-allocation"><b class="swatch seg-static"></b><strong>Static targets</strong> are scraped by the member that owns them, on their own interval, and served on its <code>/static-targets</code>. <b class="swatch seg-probe"></b><strong>Probe targets</strong> are what Prometheus asks this allocator for, <code>/v1/sd/&lt;job&gt;</code>, each pointed at the member that probes it, and Prometheus probes them through that member.</p>
 {{- with $.Spread}}
-<p id="kinds-summary">{{plus .StaticWritten .StaticDiscovered}} static target{{if ne (plus .StaticWritten .StaticDiscovered) 1}}s{{end}}: {{.StaticWritten}} written in the static target file{{if .StaticDiscovered}} and {{.StaticDiscovered}} discovered by {{andList .StaticSources}}{{end}}. {{plus .ProbeListed .ProbeDiscovered}} probe target{{if ne (plus .ProbeListed .ProbeDiscovered) 1}}s{{end}}: {{.ProbeListed}} listed in the probe jobs{{if .ProbeDiscovered}} and {{.ProbeDiscovered}} discovered by {{andList .ProbeSources}}{{end}}.</p>
+<p class="summary" id="kinds-summary"><span><b class="swatch seg-static"></b><strong>{{plus .StaticWritten .StaticDiscovered}}</strong> static <span class="muted">({{.StaticWritten}} from the file{{if .StaticDiscovered}}, {{.StaticDiscovered}} from {{andList .StaticSources}}{{end}})</span></span> · <span><b class="swatch seg-probe"></b><strong>{{plus .ProbeListed .ProbeDiscovered}}</strong> probe <span class="muted">({{.ProbeListed}} listed{{if .ProbeDiscovered}}, {{.ProbeDiscovered}} from {{andList .ProbeSources}}{{end}})</span></span></p>
 {{- end}}
-<p>Over {{len .Members}} member{{if ne (len .Members) 1}}s{{end}}, the most loaded holds {{imbalance .Imbalance.Weight}} its fair share.</p>
+<p class="summary" id="load-summary">Most loaded of {{len .Members}} member{{if ne (len .Members) 1}}s{{end}}: <strong>{{imbalance .Imbalance.Weight}}</strong> its fair share</p>
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#weights-and-capacity">A member's fair share is the weight times its capacity over the capacity of all. A target goes to the member its hash prefers while that member's weight stays within {{weight $.Spread.BalanceFactor}} times its fair share (<code class="flag">--allocation.balance-factor</code>), and to the next otherwise.</p>
 {{- if $.Spread.Overloaded}}
 <p><span class="bad">{{$.Spread.Overloaded}} member{{if ne $.Spread.Overloaded 1}}s are{{else}} is{{end}} overloaded</span>, {{if ne $.Spread.Overloaded 1}}their weights{{else}}its weight{{end}} marked: above {{weight $.Spread.BalanceFactor}} times {{if ne $.Spread.Overloaded 1}}their fair shares{{else}}its fair share{{end}}, which only a target, or the targets of one shard key, too heavy for the room any member has left puts a member.</p>

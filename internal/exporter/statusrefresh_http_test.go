@@ -36,7 +36,7 @@ func refreshChoices(t *testing.T, page string) []string {
 }
 
 // grafanaChoices are the choices with off selected.
-var grafanaChoices = []string{"off=Off/0*", "5s=5s/5", "10s=10s/10", "30s=30s/30", "1m=1m/60", "5m=5m/300", "15m=15m/900", "30m=30m/1800", "1h=1h/3600"}
+var grafanaChoices = []string{"off=Off/0*", "30s=30s/30", "1m=1m/60", "5m=5m/300", "15m=15m/900", "30m=30m/1800", "1h=1h/3600"}
 
 // The page has a Refresh button, a link that reloads it without JavaScript,
 // and Grafana's auto-refresh choices, off by default, with a form that puts
@@ -95,7 +95,7 @@ func TestTheStatusPageAutoRefreshDefaultsToTheFlag(t *testing.T) {
 	server := newStaticServer(t, weatherConfig(), nil)
 	server.SetStatusRefresh(30 * time.Second)
 	page := getPage(t, server, "/static-targets/status")
-	want := []string{"off=Off/0", "5s=5s/5", "10s=10s/10", "30s=30s/30*", "1m=1m/60", "5m=5m/300", "15m=15m/900", "30m=30m/1800", "1h=1h/3600"}
+	want := []string{"off=Off/0", "30s=30s/30*", "1m=1m/60", "5m=5m/300", "15m=15m/900", "30m=30m/1800", "1h=1h/3600"}
 	if got := refreshChoices(t, page); strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("the choices are %v, want %v", got, want)
 	}
@@ -103,9 +103,10 @@ func TestTheStatusPageAutoRefreshDefaultsToTheFlag(t *testing.T) {
 }
 
 // ?refresh= chooses the interval over the flag's, off among them; a value
-// that is no auto-refresh — below 5s, above a day, not whole seconds, not a
-// duration — is ignored and the flag's applies; one of none of Grafana's
-// choices is put among them in its place.
+// under 30s, an old link's ?refresh=5s among them, refreshes every 30s; one
+// that is no auto-refresh — not positive, above a day, not a duration — is
+// ignored and the flag's applies; one of none of Grafana's choices is put
+// among them in its place.
 func TestTheStatusPageReadsTheRefreshParameter(t *testing.T) {
 	server := newStaticServer(t, weatherConfig(), nil)
 	server.SetStatusRefresh(time.Minute)
@@ -114,20 +115,21 @@ func TestTheStatusPageReadsTheRefreshParameter(t *testing.T) {
 		"?refresh=5m":              "5m=5m/300*",
 		"?refresh=300s":            "5m=5m/300*",
 		"?refresh=off":             "off=Off/0*",
-		"?refresh=1s":              "1m=1m/60*",
-		"?refresh=4s":              "1m=1m/60*",
+		"?refresh=1s":              "30s=30s/30*",
+		"?refresh=5s":              "30s=30s/30*",
 		"?refresh=0s":              "1m=1m/60*",
 		"?refresh=-30s":            "1m=1m/60*",
-		"?refresh=1500ms":          "1m=1m/60*",
+		"?refresh=1500ms":          "30s=30s/30*",
 		"?refresh=25h":             "1m=1m/60*",
 		"?refresh=often":           "1m=1m/60*",
 		"?refresh=%3Cb%3E":         "1m=1m/60*",
 		"?refresh=Off":             "1m=1m/60*",
-		"?refresh=20s":             "20s=20s/20*",
+		"?refresh=20s":             "30s=30s/30*",
+		"?refresh=45s":             "45s=45s/45*",
 		"?refresh=90s":             "1m30s=1m30s/90*",
 		"?refresh=2h":              "2h=2h/7200*",
 		"?refresh=24h":             "24h=24h/86400*",
-		"?format=html&refresh=10s": "10s=10s/10*",
+		"?format=html&refresh=10s": "30s=30s/30*",
 	} {
 		page := getPage(t, server, "/static-targets/status"+query)
 		got := refreshChoices(t, page)
@@ -142,12 +144,12 @@ func TestTheStatusPageReadsTheRefreshParameter(t *testing.T) {
 		}
 	}
 	// A choice of none of Grafana's is put in its place among them.
-	page := getPage(t, server, "/static-targets/status?refresh=20s")
-	want := []string{"off=Off/0", "5s=5s/5", "10s=10s/10", "20s=20s/20*", "30s=30s/30", "1m=1m/60", "5m=5m/300", "15m=15m/900", "30m=30m/1800", "1h=1h/3600"}
+	page := getPage(t, server, "/static-targets/status?refresh=45s")
+	want := []string{"off=Off/0", "30s=30s/30", "45s=45s/45*", "1m=1m/60", "5m=5m/300", "15m=15m/900", "30m=30m/1800", "1h=1h/3600"}
 	if got := refreshChoices(t, page); strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Errorf("?refresh=20s: the choices are %v, want %v", got, want)
+		t.Errorf("?refresh=45s: the choices are %v, want %v", got, want)
 	}
-	requireContains(t, page, `<noscript><meta http-equiv="refresh" content="20"></noscript>`)
+	requireContains(t, page, `<noscript><meta http-equiv="refresh" content="45"></noscript>`)
 	if page := getPage(t, server, "/static-targets/status?refresh=off"); strings.Contains(page, `http-equiv="refresh"`) {
 		t.Error("?refresh=off still reloads the page without JavaScript")
 	}

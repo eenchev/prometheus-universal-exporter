@@ -235,8 +235,8 @@ func TestChartRendersItsOptions(t *testing.T) {
 			want: []string{"- \"--web.status-refresh=30s\"\n"},
 		},
 		"the status page refreshing at the bounds": {
-			args: []string{"--set", "server.statusRefresh=5s"},
-			want: []string{"- \"--web.status-refresh=5s\"\n"},
+			args: []string{"--set", "server.statusRefresh=24h"},
+			want: []string{"- \"--web.status-refresh=24h\"\n"},
 		},
 		"the status page not refreshing": {
 			args: []string{"--set", "server.statusRefresh=off"},
@@ -398,7 +398,7 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		"a fractional gzip level":                      {[]string{"--set", "server.gzipLevel=1.5"}, "server.gzipLevel"},
 		"a gzip level that is a word":                  {[]string{"--set", "server.gzipLevel=fast"}, "server.gzipLevel"},
 		"the gzip level as an extra":                   {[]string{"--set", "extraArgs[0]=--web.gzip-level=9"}, "server.gzipLevel"},
-		"a status refresh below 5s":                    {[]string{"--set", "server.statusRefresh=4s"}, "server.statusRefresh"},
+		"a status refresh below 30s":                   {[]string{"--set", "server.statusRefresh=5s"}, "server.statusRefresh"},
 		"a status refresh of nothing":                  {[]string{"--set", "server.statusRefresh=0s"}, "server.statusRefresh"},
 		"a status refresh above a day":                 {[]string{"--set", "server.statusRefresh=25h"}, "server.statusRefresh"},
 		"a fractional status refresh":                  {[]string{"--set", "server.statusRefresh=7.5s"}, "server.statusRefresh"},
@@ -504,7 +504,7 @@ func TestChartHoldsTheGzipLevelWithTheSchemaSkipped(t *testing.T) {
 	}
 }
 
-// The template holds server.statusRefresh to off or 5s to 24h as the
+// The template holds server.statusRefresh to off or 30s to 24h as the
 // exporter's flag does, beyond the schema's pattern, which cannot count, so
 // neither a render nor one that skips the schema can start an exporter that
 // refuses its flag; the bounds themselves render.
@@ -512,7 +512,7 @@ func TestChartHoldsTheStatusRefreshToTheExportersBounds(t *testing.T) {
 	tier.Slow(t)
 	helm := requireHelm(t)
 	requireSchemaSkipping(t, helm)
-	for _, value := range []string{"4s", "0s", "0m0s", "24h1s", "25h", "1.5s", "500ms", "30", "never", "OFF"} {
+	for _, value := range []string{"4s", "5s", "29s", "0s", "0m0s", "24h1s", "25h", "1.5s", "500ms", "30", "never", "OFF"} {
 		for _, skip := range []bool{false, true} {
 			args := []string{"--set-string", "server.statusRefresh=" + value}
 			if skip {
@@ -522,12 +522,12 @@ func TestChartHoldsTheStatusRefreshToTheExportersBounds(t *testing.T) {
 			if ok || !namesInHelmError(out, "server.statusRefresh") {
 				t.Errorf("%s (schema skipped %v): ok=%v, want an error naming server.statusRefresh:\n%s", value, skip, ok, out)
 			}
-			if skip && !strings.Contains(out, fmt.Sprintf("server.statusRefresh %q must be off or whole hours, minutes and seconds from 5s to 24h", value)) {
+			if skip && !strings.Contains(out, fmt.Sprintf("server.statusRefresh %q must be off or whole hours, minutes and seconds from 30s to 24h", value)) {
 				t.Errorf("%s: the template's own refusal is not the one given:\n%s", value, out)
 			}
 		}
 	}
-	for _, value := range []string{"off", "5s", "1m30s", "1h", "24h"} {
+	for _, value := range []string{"off", "30s", "1m30s", "1h", "24h"} {
 		out, ok := helmTemplate(t, helm, chartDir, "--skip-schema-validation", "--set-string", "server.statusRefresh="+value)
 		if want := "- \"--web.status-refresh=" + value + "\"\n"; !ok || !strings.Contains(out, want) {
 			t.Errorf("%s: ok=%v, want %q rendered:\n%s", value, ok, want, out)

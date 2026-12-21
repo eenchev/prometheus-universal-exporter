@@ -29,6 +29,17 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   self-metrics integration, even when `web.self_metrics.groups` switches it
   on: the Target Allocator asks the discovery sources and publishes what
   they found.
+- The status pages' auto-refresh is never shorter than 30s: the choices are
+  Off, 30s, 1m, 5m, 15m, 30m and 1h, and a shorter `?refresh=`, such as a
+  bookmark's `?refresh=5s`, refreshes every 30s. `--web.status-refresh` and
+  the chart's `server.statusRefresh` take `off` or `30s` to `24h`: a shorter
+  value is refused, so raise it to `30s` or more. A Target Allocator page
+  asks for its instance's role at most every 5s.
+- The exporter's overview is shorter: its tiles link to the collectors, the
+  static targets, the discovered targets and the Target Allocator's view of
+  the member, a failing discovery source is a banner, and *What the
+  endpoints do* is folded. The Target Allocator's *Members*, *Targets* and
+  OTLP lines are one-line summaries.
 
 ### New
 

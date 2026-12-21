@@ -71,7 +71,7 @@ describe("the demo's page", () => {
 
 describe("the instances' pages", () => {
   it("plays the recorded frames, with times moved to now and the frame script", async () => {
-    const res = await handle(get("/exporter-1/static-targets/status?refresh=5s"), await deps());
+    const res = await handle(get("/exporter-1/static-targets/status?refresh=30s"), await deps());
     const html = await res.text();
     expect(res.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
     expect(res.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'self'");

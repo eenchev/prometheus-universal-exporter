@@ -16,16 +16,32 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.9.1
+
+### What changed for you
+
+- Deploys exporter 2.9.1: read its `### What changed for you` before
+  upgrading.
+- The allocator's grace period grows by a check timeout when it is above
+  Kubernetes' 30 seconds, as an allocator instance among peers now keeps
+  serving a check timeout longer when it stops; a set
+  `allocator.terminationGracePeriodSeconds` must cover it.
+
+## exporter 2.9.1
+
+### What changed for you
+
 - An allocator instance among peers keeps serving for a check interval
   plus two check timeouts when it stops, 4s by default instead of 3s, so
-  its peers' lookups of `--peers` are covered too. The chart's allocator
-  grace period grows by a check timeout when it is above Kubernetes' 30
-  seconds, and a set `allocator.terminationGracePeriodSeconds` must cover
-  it.
+  its peers' lookups of `--peers` are covered too.
 - The *Documentation* button left the top bar of the exporter's and the
   Target Allocator's pages: it is under *Help* in the side menu, on every
   screen, with the new *Endpoints* page. The exporter's landing page no
   longer lists the endpoints; `/endpoints` does.
+- In allocator mode, the static targets status page's note on which
+  targets it shows is behind the *Static targets* ⓘ.
 
 ### New
 

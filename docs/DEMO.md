@@ -28,12 +28,14 @@ The demo is a recording. It has no backend.
    `opcua` request types and the `discovery_rules` feature, and starts them
    (`demo/start.sh`): two allocator instances, peers, and two exporters,
    members `exporter-1` and `exporter-2`, with OTLP export of metrics, logs
-   and traces on. The allocator on 127.0.0.1:8090 leads, being the lower
-   address, and asks the discovery sources; the one on 127.0.0.2:8090
-   follows, taking what the leader found from its snapshot. The exporters
-   reach them as `pue-allocator`, a name `demo/start.sh` adds to
-   `/etc/hosts` with both addresses, as a headless Service would have, so
-   both instances get every heartbeat and serve the same bundles.
+   and traces on: the slow and the failed scrapes' traces, and one in ten of
+   the others, so that both exporters have some. The allocator on
+   127.0.0.1:8090 leads, being the lower address, and asks the discovery
+   sources; the one on 127.0.0.2:8090 follows, taking what the leader found
+   from its snapshot. The exporters reach them as `pue-allocator`, a name
+   `demo/start.sh` adds to `/etc/hosts` with both addresses, as a headless
+   Service would have, so both instances get every heartbeat and serve the
+   same bundles.
    Both allocator instances read `demo/conf/allocator-self-metrics.yaml`
    (`--self-metrics.config-file`), which sends their own metrics to the
    fake OTLP collector, as the exporters send theirs, so their

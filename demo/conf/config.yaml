@@ -21,6 +21,9 @@ otlp:
     enabled: true
     threshold: 500ms
     errors: true
+    # One other trace in ten too, so that an exporter that has neither the
+    # slow nor the flaky shop still exports traces.
+    sample_ratio: 0.1
 
 # No collector reaches beyond the machine: a target, or a redirect, to any
 # other address is refused.

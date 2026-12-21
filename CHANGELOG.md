@@ -56,6 +56,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   moves behind its ⓘ, which pushed the page down and up again as it opened.
 - A long text that scrolls, such as a run's *Response*, can be scrolled with
   the keyboard.
+- A table row under the pointer is shaded whole on the exporter's and the
+  Target Allocator's pages: a row with a name at its start, such as the Status
+  page's Last error, left the name unshaded.
 
 ## chart 2.9.1
 

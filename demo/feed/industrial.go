@@ -44,17 +44,22 @@ const (
 // controller raises its alarm 0.8 °C above it.
 const setPoint = 4.0
 
-// coldTemperature, coldHumidity and powerDraw are a warehouse's, as its
-// telemetry has them (world.go).
-func coldTemperature(i int) float64 { return 3 + 2*wave(150, float64(i)) }
-func coldHumidity(i int) float64    { return 55 + 10*wave(210, float64(i)) }
-func powerDraw(i int) float64       { return 40 + 25*wave(110, float64(i)) }
-func docksOpen(i int) int           { return int(6*wave(90, float64(i)) + 0.5) }
+// powerPeriod is the period of a warehouse's power draw, in seconds.
+const powerPeriod = 1800
+
+// coldTemperature, coldHumidity, powerDraw and docksOpen are a warehouse's,
+// i its index in warehouses, for its telemetry (world.go) and its machines
+// here alike. They move slowly, over a quarter to half an hour, so a
+// machine scraped seconds after the telemetry reads nearly the same.
+func coldTemperature(i int) float64 { return 3 + 2*wave(900, float64(i)) }
+func coldHumidity(i int) float64    { return 55 + 10*wave(1200, float64(i)) }
+func powerDraw(i int) float64       { return 40 + 25*wave(powerPeriod, float64(i)) }
+func docksOpen(i int) int           { return int(6*wave(1800, float64(i)) + 0.5) }
 
 // energyWh is the energy a warehouse drew since the world began, in Wh:
 // powerDraw added up over time.
 func energyWh(i int) float64 {
-	t, p, phase := worldSeconds(), 110.0, float64(i)
+	t, p, phase := worldSeconds(), float64(powerPeriod), float64(i)
 	// The integral of 0.5 + 0.5 sin(2πt/p + phase) from 0 to t.
 	waves := 0.5*t - 0.5*p/(2*math.Pi)*(math.Cos(2*math.Pi*t/p+phase)-math.Cos(phase))
 	return (40*t + 25*waves) * 1000 / 3600

@@ -246,7 +246,7 @@
 {{- end}}
 </div>
 {{- if .Static}}
-<div class="spread-panel" id="static-targets" role="tabpanel" aria-labelledby="spread-tab-static">
+<div class="spread-panel" id="static-targets"{{if and .Static .Jobs}} role="tabpanel" aria-labelledby="spread-tab-static"{{end}}>
 <h3><b class="swatch seg-static"></b>Static targets</h3>
 <p data-help>The static targets by where they come from: those the static target file writes, and each <code>discovered_targets</code> entry's. Each row's targets are spread over the member list: Min, Avg and Max count the row's targets a member owns, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> as a probe job's is below.</p>
 <div class="scroll">
@@ -276,7 +276,7 @@
 </div>
 {{- end}}
 {{- if .Jobs}}
-<div class="spread-panel" id="probe-jobs-section" role="tabpanel" aria-labelledby="spread-tab-jobs">
+<div class="spread-panel" id="probe-jobs-section"{{if and .Static .Jobs}} role="tabpanel" aria-labelledby="spread-tab-jobs"{{end}}>
 <h3><b class="swatch seg-probe"></b>Probe jobs</h3>
 <p>{{len .Jobs}} probe job{{if ne (len .Jobs) 1}}s{{end}}, their probe targets by job.</p>
 <p data-help>A job's Weight is what its targets weigh together, and its targets are spread over the members its probes are routed among: Min, Avg and Max count the targets of the job a member has, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> where Max is further above Avg than hashing puts a member's targets by chance: by 3 targets or more, and by 3 standard deviations of a member's count or more, √(Targets × (1 − 1/Members) ÷ Members).</p>

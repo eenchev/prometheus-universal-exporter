@@ -2030,16 +2030,35 @@ try {
 function showView() {
   const shown = refused ? "text" : view;
   $("views").hidden = refused;
-  for (const tab of document.querySelectorAll("#views [data-view]")) tab.setAttribute("aria-selected", String(tab.dataset.view === shown));
+  // One tab is in the Tab order, the one shown; the arrow keys reach the
+  // others (the WAI-ARIA tabs pattern).
+  for (const tab of document.querySelectorAll("#views [data-view]")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.view === shown));
+    tab.tabIndex = tab.dataset.view === shown ? 0 : -1;
+  }
   $("series-table-part").hidden = shown !== "table";
   $("series-text-part").hidden = shown !== "text";
   if ($("series-otlp-part")) $("series-otlp-part").hidden = shown !== "otlp";
 }
-for (const tab of document.querySelectorAll("#views [data-view]")) {
-  tab.addEventListener("click", () => {
-    view = tab.dataset.view;
-    try { if (store) store.setItem("debug.view", view); } catch (error) { /* not kept */ }
-    showView();
+const viewTabs = [...document.querySelectorAll("#views [data-view]")];
+function chooseView(tab) {
+  view = tab.dataset.view;
+  try { if (store) store.setItem("debug.view", view); } catch (error) { /* not kept */ }
+  showView();
+}
+for (const tab of viewTabs) {
+  tab.addEventListener("click", () => chooseView(tab));
+  // ← and → move to the previous and the next tab, around the ends, Home
+  // and End to the first and the last, and show it as they go (automatic
+  // activation: each view is already drawn, so showing one costs nothing).
+  tab.addEventListener("keydown", (event) => {
+    const at = viewTabs.indexOf(tab);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: viewTabs.length - 1 }[event.key];
+    if (to === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    const next = viewTabs[(to + viewTabs.length) % viewTabs.length];
+    chooseView(next);
+    next.focus();
   });
 }
 showView();

@@ -20,6 +20,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- The debug page's result tabs (**Table**, **Text**, **OTLP**) move with
+  ← → Home and End, as the WAI-ARIA tabs pattern has them, and only the tab
+  shown is a Tab stop.
+- An axe-core audit of every page found three problems, now fixed: links in
+  running text are underlined, as the dark theme told them by color alone; a
+  cut long value's screen reader name now starts with its visible text; and
+  a box that scrolls sideways on a phone can be scrolled from the keyboard.
+  The audit is recorded in docs/ACCESSIBILITY.md.
+
 - The *Self-metrics* card of a Target Allocator instance that does not
   lead, and of an exporter in allocator mode, no longer lists the
   `discovery` group: neither asks the discovery sources itself.

@@ -9,6 +9,11 @@ html, body { margin: 0; }
 body { background: var(--bg); color: var(--text-primary); font: var(--fs)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
+/* A link in running text is underlined, so it is told from the text around
+   it by more than its colour (WCAG 1.4.1), which the dark theme's accent
+   alone does not do at 3:1. Links that stand alone, in the menus, chips,
+   buttons and headings, are not. */
+main :is(p, li, dd, td, .summary) a:not([class]) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 h1, h2, h3 { margin: 0; font-weight: 600; }
 h1 { font-size: 15px; }
 h2 { font-size: 15px; margin: 0 0 var(--sp-3); }

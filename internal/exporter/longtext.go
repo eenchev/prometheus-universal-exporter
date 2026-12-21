@@ -24,7 +24,7 @@ const (
 
 // longText is a cell's text as the template "long" writes it: Text whole,
 // and, when it is Long, Preview, its start. Kind names the text in the
-// control that shows it whole, "Show the whole <Kind>".
+// control that shows it whole, "show the whole <Kind>".
 type longText struct {
 	Kind, Text, Preview string
 	Long                bool
@@ -49,8 +49,11 @@ func clipLong(kind, text string) longText {
 var pageFuncs = template.FuncMap{"long": clipLong, "lastError": statusLastError, "duration": pagekit.DurationText}
 
 // longTemplate writes a cell's text, {{template "long" (long "error" .Err)}}.
-// The summary's label says what it does, since its text is only the start
-// of the value; the body is a <pre> so the whole text keeps its lines.
+// The summary's name says what it does, since its text is only the start
+// of the value: a screen reader hears the start, then "(show the whole
+// <Kind>)" from text only it reads, and not a label in place of the text it
+// shows (WCAG 2.5.3, the name holds the visible text). The body is a <pre>
+// so the whole text keeps its lines.
 var longTemplate = pageFile("long.html")
 
 // longStyle is the part of pageStyle for longTemplate. The start is also

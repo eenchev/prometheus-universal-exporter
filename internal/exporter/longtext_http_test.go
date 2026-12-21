@@ -59,7 +59,7 @@ func TestTheStatusPageShowsALongErrorsStartAndTheWholeOne(t *testing.T) {
 	}
 	preview := clipLong("error", longError).Preview
 	requireContains(t, page,
-		`<td class="err"><details class="long"><summary aria-label="Show the whole error" data-kind="error"><span class="preview">`+templateEscaped(preview)+`</span></summary><pre class="whole">`+templateEscaped(longError)+`</pre></details><br>`,
+		`<td class="err"><details class="long"><summary data-kind="error"><span class="preview">`+templateEscaped(preview)+`</span><span class="sr-only"> (show the whole error)</span></summary><pre class="whole">`+templateEscaped(longError)+`</pre></details><br>`,
 		`<td class="err">received HTTP status 500<br>`)
 	if strings.Count(page, `<details class="long">`) != 1 {
 		t.Errorf("the page has a control for other than the one long error:\n%s", page)

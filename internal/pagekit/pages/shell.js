@@ -150,3 +150,33 @@
     else if (!document.querySelector("dialog[open]")) open();
   });
 })();
+// A box that scrolls sideways, a wide table on a phone, is a stop of the
+// Tab order when nothing in it is, so the keyboard can scroll it with the
+// arrow keys (WCAG 2.1.1); it is named by its card's heading. It is checked
+// again when the window is resized, which makes a box overflow or not, and
+// when a page's refresh puts new content in.
+(() => {
+  const focusable = "a[href], button, input, select, textarea, summary, [tabindex]";
+  const mark = () => {
+    for (const box of document.querySelectorAll(".scroll, .table-wrap, .table-box")) {
+      const scrolls = box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight;
+      const own = box.dataset.scrollStop === "1";
+      if (scrolls && (own || !box.querySelector(focusable))) {
+        if (own) continue;
+        box.tabIndex = 0;
+        box.dataset.scrollStop = "1";
+        if (!box.hasAttribute("role")) box.setAttribute("role", "region");
+        const heading = box.closest("section, .card")?.querySelector("h2, h3");
+        if (!box.hasAttribute("aria-label") && !box.hasAttribute("aria-labelledby")) box.setAttribute("aria-label", heading ? heading.textContent.trim() : "Scrolling content");
+      } else if (own && !scrolls) {
+        box.removeAttribute("tabindex");
+        delete box.dataset.scrollStop;
+      }
+    }
+  };
+  mark();
+  let pending = 0;
+  const later = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(mark); };
+  addEventListener("resize", later);
+  new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+})();

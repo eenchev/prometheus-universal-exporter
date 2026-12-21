@@ -24,6 +24,8 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 | ⌘+Enter or Ctrl+Enter | debug page, from anywhere on the page | Runs, as **Run** does. |
 | Tab, Shift+Tab | debug page, collector editor | Indents or outdents the line or the selected lines by two spaces. |
 | Esc, then Tab | debug page, collector editor | Leaves the editor. The keyboard is never caught in it. |
+| ←, →, Home, End | debug page, result tabs (**Table**, **Text**, **OTLP**) | Moves to and shows the previous, the next (around the ends), the first or the last view. Tab goes on into the view shown. |
+| ←, → | landing page, configuration tabs | Moves to and shows the other view. |
 | ↑, ↓, Home, End | debug page, fold buttons beside the editor | Moves to the previous, the next, the first or the last fold button. |
 | Enter | debug page, folded YAML | Opens the YAML for editing at the top line in view. |
 | ⌘A or Ctrl+A | debug page, YAML in view | Selects the YAML, as in a text area. |
@@ -76,8 +78,16 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
   result are live regions (`aria-live="polite"`). A screen reader reads them
   when they change.
 - The debug page's result views (**Table**, **Text**, **OTLP**) are tabs
-  (`role="tab"`, `aria-selected`). The copy buttons are toggle buttons
+  (`role="tab"`, `aria-selected`) that follow the WAI-ARIA tabs pattern:
+  only the tab shown is in the Tab order, and the arrow keys move between
+  the tabs. The copy buttons are toggle buttons
   (`aria-pressed`), and the response modes are a radio group.
+- A cut long value in a table (an error, a target, labels) is a disclosure
+  whose name is its visible start and, for screen readers only, "show the
+  whole error" or the like.
+- A box that scrolls sideways, such as a wide table at phone width, becomes
+  a Tab stop named by its card's heading when nothing in it can take the
+  focus, so the arrow keys can scroll it.
 - The status page's strip of recent results is hidden from screen readers
   (`aria-hidden`), and a text for screen readers (`sr-only`) tells the same.
 - The dangerous debug mode warning is an alert (`role="alert"`).
@@ -92,6 +102,9 @@ which follows the browser's light or dark preference) to **Light**, then
 next one. The choice is kept in the browser. `color-scheme` follows the
 theme, so the browser's own scrollbars and form controls match it. The
 layout works at phone width.
+
+A link in running text (a paragraph, a list item or a table cell) is
+underlined, so it is not told from the text around it by color alone.
 
 Status is never told by color alone: a pill or a banner has its word
 (**ok**, **failing**, **down**), and a dot sits beside a count that says
@@ -114,18 +127,48 @@ Tests read the pages' colors and check them in both themes:
 The debug page's JSON viewer colors are 5.5:1 or more, and its YAML editor
 colors 4.5:1 or more, on their backgrounds.
 
-## Known gaps
+## axe-core audit
 
-- The result tabs of the debug page are reached with Tab, not with the arrow
-  keys of the WAI-ARIA tabs pattern.
-- No full check with a tool such as [axe-core](https://github.com/dequelabs/axe-core)
-  is recorded yet.
+Last run on 2026-12-21, with axe-core 4.14.1 in Chrome, on exporter commit
+`65f3712` with the fixes below. Rules: WCAG 2.0, 2.1 and 2.2 at levels A and
+AA, and axe's best practices.
+
+Pages: the exporter's landing page, `/collectors`, the static targets'
+status page, the debug page (`--web.debug=edit`) before and after a run with
+the OTLP view on, and the Target Allocator's status page. Each at 1440 px
+and 390 px wide, in the light and the dark theme: 24 runs.
+
+**Result: no violations.** The first run found three, all fixed:
+
+| Rule | Where | Fix |
+| --- | --- | --- |
+| `link-in-text-block` (serious) | links in paragraphs and table cells, dark theme: the accent is under 3:1 against the text | Links in running text are underlined. |
+| `label-content-name-mismatch` (serious) | the static targets' status page at 390 px: a cut long value's `aria-label` replaced its visible text | The name is the visible start, and "(show the whole …)" for screen readers only. |
+| `scrollable-region-focusable` (serious) | the allocator's status page at 390 px: a wide table with nothing focusable in it | A box that scrolls is a Tab stop when nothing in it is. |
+
+What axe could not decide, checked by hand or left for review:
+
+- **Color contrast** of text on the top bar's gradient and on the menu
+  button's icon: axe cannot read a gradient. `internal/pagekit/contrast_test.go`
+  checks the token pairs these use.
+- **Name and visible text** of the menu button (an icon) and the debug
+  editor's fold buttons (arrows): they have no visible words, and their
+  `aria-label`s name what they do.
+- **Target size** of the debug editor's fold buttons, 14 × 20 px, below the
+  24 px of WCAG 2.5.8. They sit beside the line numbers, one per line, and
+  ↑ and ↓ move between them; making them 24 px would widen the gutter. This
+  is the one open item.
+- **`aria-labelledby`** of the allocator's spread panel named a tab that
+  the page leaves out when it has static targets alone. Fixed: a panel is a
+  `tabpanel` only when both tabs are there.
 
 ## Check the pages
 
 1. Run an example with the debug page on:
    `make run EXAMPLE=open-meteo PORT=9115 ARGS=--web.debug=edit`.
 2. Run axe-core on each page, in the light and the dark theme, at a desktop
-   width (1440 px) and a phone width (390 px).
+   width (1440 px) and a phone width (390 px), with the tags `wcag2a`,
+   `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice`. Record the
+   result under [axe-core audit](#axe-core-audit).
 3. Push Tab on each page. Make sure that each stop shows the focus ring.
 4. At a phone width, open and close the side menu with the keyboard.

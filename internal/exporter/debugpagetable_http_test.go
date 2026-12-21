@@ -234,3 +234,19 @@ func TestTheDebugPagesTablesSortWithTheSharedCode(t *testing.T) {
 		}
 	}
 }
+
+// The result tabs follow the WAI-ARIA tabs pattern: the tab shown is the one
+// stop of the Tab order, ← and → move to the previous and the next tab,
+// around the ends, Home and End to the first and the last, each shown as
+// the focus reaches it, and a key with a modifier is left to the browser.
+func TestTheDebugPageResultTabsMoveWithTheArrowKeys(t *testing.T) {
+	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
+	script := debugPageScript(getPage(t, server, "/debug"))
+	requireContains(t, script,
+		`tab.tabIndex = tab.dataset.view === shown ? 0 : -1;`,
+		`const viewTabs = [...document.querySelectorAll("#views [data-view]")];`,
+		`const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: viewTabs.length - 1 }[event.key];`,
+		`if (to === undefined || event.altKey || event.ctrlKey || event.metaKey) return;`,
+		`const next = viewTabs[(to + viewTabs.length) % viewTabs.length];`,
+		"chooseView(next);\n    next.focus();")
+}

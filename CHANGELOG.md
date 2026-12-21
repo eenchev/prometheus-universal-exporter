@@ -49,9 +49,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The exporter's *Self-metrics* card leaves out the `allocator`
   integration when the exporter runs on its own, as it leaves out
   `discovery` in allocator mode.
-
-### New
-
 - Every release's image is scanned with Grype for known vulnerabilities in
   all it holds, its Debian and Python packages too, before it is published:
   a critical vulnerability with a fix available stops the release. The

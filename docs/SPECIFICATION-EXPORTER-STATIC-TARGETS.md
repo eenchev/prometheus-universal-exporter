@@ -446,7 +446,8 @@ then one of the OTLP export. Of the static targets:
   static target, of a probe, of the OTLP export or of the log export, a
   target, a static target's labels, a probe's parameters — MUST be shown as
   its start, ending in `…`, in a `<details>` whose summary is a control
-  labelled `Show the whole <what it is>` and whose body is the whole text,
+  named by that start followed by `(show the whole <what it is>)`, for
+  screen readers alone, and whose body is the whole text,
   so that without JavaScript the whole text is on the page; a shorter value
   MUST be shown whole, with no control. Both MUST be escaped as every value
   is. With JavaScript the control MUST open the whole text in a modal

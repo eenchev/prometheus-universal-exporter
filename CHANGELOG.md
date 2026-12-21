@@ -16,6 +16,31 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.9.0
+
+### What changed for you
+
+- Deploys exporter 2.9.0: read its `### What changed for you` before
+  upgrading.
+- `allocator.leaderOnly` is gone, and the values schema refuses it: a
+  Target Allocator follower always serves only its own metrics. Remove it
+  from your values.
+- `server.statusRefresh` takes `off` or `30s` to `24h`; a shorter value
+  fails rendering, so raise it to `30s` or more.
+- The chart needs Helm 3.22 or later, Helm 4 included.
+
+### New
+
+- CI checks that Helm 3.22, the oldest supported, renders the same
+  manifests as Helm 4. The chart's description, which Artifact Hub shows,
+  names the kinds of source rather than an out-of-date list of them.
+
+## exporter 2.9.0
+
+### What changed for you
+
 - A Target Allocator follower now always serves only its own metrics: the
   reloads of its input files, the peers' families, and its `runtime` and
   `otlp` groups. The members, the allocation and the discovery sources are
@@ -52,9 +77,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   why.
 - Every page of a Target Allocator with peers notices a change of role
   within a round of the peers' checks (5s to 15s), with auto-refresh on or
-  off, and
-  loads itself again: a follower that comes to lead shows the whole page,
-  and its `/metrics` the whole, at once.
+  off, and loads itself again: a follower that comes to lead shows the
+  whole page, and its `/metrics` the whole, at once.
 - On a phone the Target Allocator's diagram is first drawn fitted, whole
   in its window, below 50% if it must be; zoom in from there. The window
   keeps its first height, so zooming changes the drawing, not the window.
@@ -66,9 +90,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   a critical vulnerability with a fix available stops the release. The
   published image is scanned again every Monday, and high findings are
   reported for review ([Vulnerability scanning of the image](docs/RELEASING.md#vulnerability-scanning-of-the-image)).
-- The chart states its minimum Helm, 3.22, and CI checks that Helm 3.22
-  renders the same manifests as Helm 4. Its description, which Artifact Hub
-  shows, names the kinds of source rather than an out-of-date list of them.
 
 ### Fixed
 
@@ -76,8 +97,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   ← → Home and End, as the WAI-ARIA tabs pattern has them, and only the tab
   shown is a Tab stop.
 - An axe-core audit of every page found three problems, now fixed: links in
-  running text are underlined, where the dark theme told them by color alone; a
-  cut long value's screen reader name now starts with its visible text; and
+  running text are underlined, where the dark theme told them by color
+  alone; a cut long value's screen reader name now starts with its visible
+  text; and
   a box that scrolls sideways on a phone can be scrolled from the keyboard.
   The debug editor's fold buttons are 24 px square, its lines 24 px high.
   The audit is recorded in docs/ACCESSIBILITY.md.

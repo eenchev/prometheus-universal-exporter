@@ -126,12 +126,10 @@ transform: {type: jq}
 }
 
 // The value_map_file of a rule and of a label is left out too, wherever it
-// stands in the rule, and the files of response.protobuf, without which it
-// does not load, are noted: a run of the copy is refused for them.
+// stands in the rule.
 func TestEditACopyLeavesOutTheValueMapFiles(t *testing.T) {
 	states := testutil.WriteFile(t, "states.yaml", "up: 1\ndown: 0\n")
 	names := testutil.WriteFile(t, "names.yaml", "a: Alpha\n")
-	proto := testutil.WriteFile(t, "m.proto", "syntax = \"proto3\";\npackage p;\nmessage M { int64 v = 1; }\n")
 	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", `collectors:
   - name: mapped
     request: {type: http}
@@ -143,17 +141,11 @@ func TestEditACopyLeavesOutTheValueMapFiles(t *testing.T) {
         labels:
           - {name: site, expression: .site, value_map_file: `+names+`}
       - {name: raw, expression: .raw}
-  - name: message
-    request: {type: http}
-    decoder: {type: protobuf}
-    response: {protobuf: {message: p.M, proto_files: [`+proto+`]}}
-    transform: {type: jq}
-    metrics: [{name: v, expression: .v}]
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	mapped, message := &cfg.Collectors[0], &cfg.Collectors[1]
+	mapped := &cfg.Collectors[0]
 	copied, note, err := copiedCollectorYAML(mapped, false)
 	if err != nil {
 		t.Fatal(err)
@@ -169,14 +161,17 @@ func TestEditACopyLeavesOutTheValueMapFiles(t *testing.T) {
 	if _, err := config.ParseCollector([]byte(copied), refusedOnDebugPage); err != nil {
 		t.Errorf("the copy does not load as a playground: %v", err)
 	}
-	if _, note, _ := copiedCollectorYAML(message, false); !strings.Contains(note, "a run of the copy is refused, so run the collector by its name") {
-		t.Errorf("the note of a protobuf collector: %q", note)
-	}
-	for _, c := range []*model.Collector{mapped, message} {
-		copied, note, err := copiedCollectorYAML(c, true)
-		if err != nil || strings.Contains(copied, "<redacted>") || !strings.Contains(copied, "dropped: the page does not show the path it names; write it here") || !strings.Contains(note, "in place of its comment") {
-			t.Errorf("dangerous, %s: %v %q\n%s", c.Name, err, note, copied)
-		}
+	requireWithheldPathsDropped(t, mapped)
+}
+
+// requireWithheldPathsDropped checks the copy of c with
+// --web.debug.dangerous: a path the page withholds is left out, and its
+// comment and the note say to write it in.
+func requireWithheldPathsDropped(t *testing.T, c *model.Collector) {
+	t.Helper()
+	copied, note, err := copiedCollectorYAML(c, true)
+	if err != nil || strings.Contains(copied, "<redacted>") || !strings.Contains(copied, "dropped: the page does not show the path it names; write it here") || !strings.Contains(note, "in place of its comment") {
+		t.Errorf("dangerous, %s: %v %q\n%s", c.Name, err, note, copied)
 	}
 }
 

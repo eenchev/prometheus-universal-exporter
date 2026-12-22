@@ -19,6 +19,9 @@ collectors:
       type: ipmi
       username: monitor
       password_file: /etc/exporter/ipmi-password
+    lint:
+      # The names are those of ipmi_exporter, whose dashboards they fit.
+      ignore: [reserved-suffix]
     transform:
       type: jq
     metrics:

@@ -49,13 +49,20 @@ transform:
   remove_labels:     # dropped from every metric
     - internal_id
   rename_labels:     # renamed on every metric
-    host: instance
+    host: node
 ```
 
 All renames are applied at once, from the labels as they were before any
 rename, so they never chain: with `a: b` and `b: c`, `b` gets the value `a`
 had and `c` the value `b` had. Two renames to the same label are refused at
 startup.
+
+A label that `remove_labels` or `rename_labels` names and that no rule nor
+`transform.labels` gives, such as a misspelt one, is logged as a
+configuration warning, since the setting does nothing. So is a rename of a
+label that `remove_labels` removes first. The labels of a `python` script, a
+`prometheus` transform or a `labels_from` are known only at a scrape, so a
+collector with one is not checked.
 
 A `transform.labels` value replaces a label of the same name that a rule, a
 script or the target gave a series: with `labels: {site: dc1}`, a series a

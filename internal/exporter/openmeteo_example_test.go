@@ -132,7 +132,7 @@ var openMeteoSeries = []string{
 	`weather_temperature_celsius{latitude="42.6875",longitude="23.3125"} 14.3`,
 	`weather_apparent_temperature_celsius{latitude="42.6875",longitude="23.3125"} 12.9`,
 	`weather_relative_humidity_ratio{latitude="42.6875",longitude="23.3125"} 0.62`,
-	`weather_precipitation_millimeters{latitude="42.6875",longitude="23.3125"} 0`,
+	`weather_precipitation_meters{latitude="42.6875",longitude="23.3125"} 0`,
 	`weather_cloud_cover_ratio{latitude="42.6875",longitude="23.3125"} 1`,
 	`weather_pressure_msl_hectopascals{latitude="42.6875",longitude="23.3125"} 1019.4`,
 	`weather_wind_speed_meters_per_second{latitude="42.6875",longitude="23.3125"} 2.31`,

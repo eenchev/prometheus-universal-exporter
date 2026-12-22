@@ -123,8 +123,8 @@ request: {type: http}
 decoder: {type: json}
 transform: {type: jq}
 metrics:
-  - {name: jobs, type: counter, expression: .jobs}
-  - {name: idle, type: counter, items: '(.idle // [])[]', expression: .}
+  - {name: jobs, description: Jobs done, type: counter, expression: .jobs}
+  - {name: idle, description: Idle, type: counter, items: '(.idle // [])[]', expression: .}
   - {name: queue_length, description: Jobs waiting, type: gauge, expression: .queue}
 `
 	answer := postRun(t, server, pasted(written, `{"jobs": 3, "queue": 2}`), http.StatusOK)

@@ -208,6 +208,7 @@ func validateCollector(c *model.Config, x *model.Collector) error {
 	if err := checkMetricFamilies(x); err != nil {
 		return err
 	}
+	c.Warnings = append(c.Warnings, transform.UnmadeLabelSettings(x)...)
 	// The derived entries read the rules' names and types, and are checked
 	// once those are sound.
 	return transform.CheckDerived(x)

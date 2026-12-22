@@ -43,10 +43,12 @@ collectors:
     transform:
       type: regex
     metrics:
-      - name: node_filesystem_used_kilobytes
+      - name: node_filesystem_used_bytes
         expression: '(?m)^\S+\s+\d+\s+(\d+)\s+\d+\s+\d+%\s+/$'
-      - name: node_filesystem_available_kilobytes
+        scale: 1024
+      - name: node_filesystem_available_bytes
         expression: '(?m)^\S+\s+\d+\s+\d+\s+(\d+)\s+\d+%\s+/$'
+        scale: 1024
 ```
 
 ```text
@@ -54,7 +56,8 @@ collectors:
 ```
 
 `df -P` writes a header and one line for the file system, in columns, so
-each rule reads a column of the line mounted on `/`.
+each rule reads a column of the line mounted on `/`. `-k` counts in units of
+1024 bytes, which `scale` turns into bytes.
 
 | Key | Default | Notes |
 | --- | --- | --- |

@@ -75,7 +75,7 @@ var externalCases = []externalCase{
 		config:      "../../examples/config.usgs.csv-test.yaml",
 		collector:   "earthquakes",
 		target:      "https://earthquake.usgs.gov",
-		wantMetrics: []string{"earthquake_magnitude", "earthquake_depth_kilometers"},
+		wantMetrics: []string{"earthquake_magnitude", "earthquake_depth_meters"},
 		wantLabel:   `network=`,
 	},
 	{
@@ -124,7 +124,7 @@ var externalCases = []externalCase{
 			"weather_temperature_celsius",
 			"weather_apparent_temperature_celsius",
 			"weather_relative_humidity_ratio",
-			"weather_precipitation_millimeters",
+			"weather_precipitation_meters",
 			"weather_cloud_cover_ratio",
 			"weather_pressure_msl_hectopascals",
 			"weather_wind_speed_meters_per_second",

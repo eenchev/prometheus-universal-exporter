@@ -28,6 +28,9 @@ collectors:
       # a whole name matches; its internal topics are left out unless
       # internal_topics is true.
       exclude_groups: ['console-consumer-.*']
+    lint:
+      # The names are those of kafka_exporter, whose dashboards they fit.
+      ignore: [reserved-suffix]
     transform:
       type: jq
     metrics:

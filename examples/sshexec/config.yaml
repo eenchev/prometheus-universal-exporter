@@ -42,12 +42,14 @@ collectors:
     transform:
       type: regex
     metrics:
-      - name: node_filesystem_used_kilobytes
+      - name: node_filesystem_used_bytes
         description: Space used on the root file system
         expression: '(?m)^\S+\s+\d+\s+(\d+)\s+\d+\s+\d+%\s+/$'
-      - name: node_filesystem_available_kilobytes
+        scale: 1024
+      - name: node_filesystem_available_bytes
         description: Space left on the root file system
         expression: '(?m)^\S+\s+\d+\s+\d+\s+(\d+)\s+\d+%\s+/$'
+        scale: 1024
   # uptime ends its line with the three load averages, after "load
   # average:" on Linux and "load averages:" on macOS.
   - name: load
@@ -61,10 +63,13 @@ collectors:
       type: regex
     metrics:
       - name: node_load1
+        description: Load average over one minute
         expression: 'load averages?: ([\d.]+),? [\d.]+,? [\d.]+'
       - name: node_load5
+        description: Load average over five minutes
         expression: 'load averages?: [\d.]+,? ([\d.]+),? [\d.]+'
       - name: node_load15
+        description: Load average over fifteen minutes
         expression: 'load averages?: [\d.]+,? [\d.]+,? ([\d.]+)'
   # systemctl is-active prints active and exits with 0 for a running unit,
   # and prints the unit's state and exits with 3 otherwise: both are an

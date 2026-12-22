@@ -276,8 +276,9 @@ does (§ 6.1a).
   256 bytes MUST be cut there with its length.
 - `ini`: the document MUST be a mapping of each section's name to the mapping
   of its keys to their values, as text, and of each key written before the
-  first section to its value. A line MUST be read without the spaces, tabs
-  and carriage returns around it; an empty line and one starting with `;` or
+  first section to its value. A line MUST end at a line feed, at carriage
+  returns before one and at a carriage return alone, and MUST be read without
+  the spaces and tabs around it; an empty line and one starting with `;` or
   `#` MUST be passed over, a comment being only a whole line. `[name]` MUST
   start a section, may be followed by a comment and nothing else, and MUST
   name it by the text between the brackets without the blanks around it,
@@ -1464,6 +1465,10 @@ must be read from a sibling or an ancestor of that element. A CSS selector
 MUST read the text of the element it selects and never an attribute; a value
 or a label that is an attribute is XPath's to read, and the documentation
 MUST say so.
+
+A selector MUST match elements alone, never the text in them, and its
+matching MUST stop when the probe's deadline (§ 3.2a) passes, which is the
+transform's failure and not the rule's.
 
 XPath equivalent SHOULD be supported.
 

@@ -96,7 +96,11 @@ describe("the instances' pages", () => {
     const d = await deps();
     const res = await handle(get("/exporter-1/nothing", { headers: { "Sec-Fetch-Dest": "iframe" } }), d);
     expect(res.status).toBe(404);
-    expect(await res.text()).toContain("not in the demo recording");
+    const page = await res.text();
+    expect(page).toContain("not in the demo recording");
+    // In the pages' look, and back to the demo's page, not one within its frame.
+    expect(page).toContain(FRAME_JS_PATH);
+    expect(page).toContain('href="/" target="_top"');
     expect((await handle(get("/exporter-2/gone"), d)).status).toBe(404);
     expect((await handle(get("/exporter-1/other", { headers: { Accept: "text/html" } }), d)).status).toBe(404);
   });

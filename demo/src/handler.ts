@@ -89,11 +89,11 @@ function refused(): Response {
 function notRecorded(): Response {
   const page =
     '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-    "<title>Not in the demo</title></head><body style=\"font:15px/1.5 system-ui,sans-serif;margin:2em;color:#5c5c5c\">" +
-    "<h1 style=\"font-size:18px;color:#191919\">This page is not in the demo recording</h1>" +
-    '<p>The demo shows the pages it recorded. <a href="/">Back to the demo</a>, or ' +
+    "<title>Not in the demo</title></head><body class=\"pue-demo-missing\">" +
+    "<h1>This page is not in the demo recording</h1>" +
+    '<p>The demo shows the pages it recorded. <a href="/" target="_top">Back to the demo</a>, or ' +
     '<a href="https://github.com/eenchev/prometheus-universal-exporter#readme" target="_blank" rel="noopener">run the exporter yourself</a>.</p></body></html>';
-  return new Response(page, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  return new Response(withFrame(page), { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 
 function secured(response: Response, csp: string, frame: "DENY" | "SAMEORIGIN", store: boolean): Response {
@@ -198,5 +198,5 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   if (url.pathname === "/robots.txt") {
     return secured(text("User-agent: *\nAllow: /$\nDisallow: /\n", "text/plain"), STRICT_CSP, "DENY", false);
   }
-  return secured(notRecorded(), STRICT_CSP, "DENY", true);
+  return secured(notRecorded(), PAGE_CSP, "DENY", true);
 }

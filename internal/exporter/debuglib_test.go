@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os/exec"
 	"strings"
@@ -189,16 +190,16 @@ func TestTheDebugPagesCSVIsEscaped(t *testing.T) {
 }
 
 // The timeline of a run's requests draws the phases each timed and none it
-// did not: a kept connection times no dns, connect or tls, which are listed
-// as not timed rather than drawn as 0, a plain HTTP request has no tls to
-// time, and a request never sent has no bar. The time between one request
+// did not, saying why (missingPhases) rather than drawing them as 0, and a
+// request never sent has no bar. The time between one request
 // and the next is a row of its own, which says what the trip waited for
 // when the request before says.
 func TestTheDebugPagesTimelineShowsOnlyWhatWasTimed(t *testing.T) {
 	out := runDebugLib(t, `process.stdout.write(JSON.stringify(waterfallOf([
   { method: "GET", url: "https://api.example/a", start_ms: 1, duration_ms: 50, wait: "then waited 20ms, retry.backoff",
     phases: [{ name: "dns", start_ms: 1, end_ms: 3 }, { name: "connect", start_ms: 3, end_ms: 6 }, { name: "tls", start_ms: 6, end_ms: 20 }, { name: "first_byte", start_ms: 1, end_ms: 45 }] },
-  { method: "GET", url: "https://api.example/a", start_ms: 71, duration_ms: 9, attempt: 1 },
+  { method: "GET", url: "https://api.example/a", start_ms: 71, duration_ms: 9, attempt: 1,
+    phases: [{ name: "first_byte", start_ms: 71, end_ms: 79 }] },
   { method: "GET", url: "http://plain.example/", start_ms: 80, duration_ms: 5, phases: [{ name: "connect", start_ms: 80, end_ms: 81 }, { name: "first_byte", start_ms: 80, end_ms: 84 }] },
   { method: "GET", url: "https://other.example/" },
   { method: "EXEC", url: "ssh://host/", start_ms: 90, duration_ms: 10, phases: [{ name: "connection.connect", start_ms: 90, end_ms: 92 }] },
@@ -212,7 +213,7 @@ func TestTheDebugPagesTimelineShowsOnlyWhatWasTimed(t *testing.T) {
 			End       *float64 `json:"end"`
 			FirstByte *float64 `json:"firstByte"`
 			Wait      string   `json:"wait"`
-			Untimed   []string `json:"untimed"`
+			Missing   []string `json:"missing"`
 			Phases    []struct {
 				Name       string
 				Start, End float64
@@ -226,22 +227,22 @@ func TestTheDebugPagesTimelineShowsOnlyWhatWasTimed(t *testing.T) {
 		t.Fatalf("the timeline: %s", out)
 	}
 	first, gap, retried, plain, unsent, ssh := got.Rows[0], got.Rows[1], got.Rows[2], got.Rows[3], got.Rows[4], got.Rows[6]
-	if len(first.Phases) != 3 || first.FirstByte == nil || *first.FirstByte != 45 || len(first.Untimed) != 0 {
+	if len(first.Phases) != 3 || first.FirstByte == nil || *first.FirstByte != 45 || len(first.Missing) != 0 {
 		t.Errorf("the first request: %+v", first)
 	}
 	if gap.Kind != "gap" || *gap.Start != 51 || *gap.End != 71 || gap.Wait != "then waited 20ms, retry.backoff" {
 		t.Errorf("the wait: %+v", gap)
 	}
-	if len(retried.Phases) != 0 || retried.FirstByte != nil || strings.Join(retried.Untimed, ",") != "dns,connect,tls,first_byte" {
+	if len(retried.Phases) != 0 || retried.FirstByte == nil || strings.Join(retried.Missing, "|") != "reused an open connection, so no dns, connect or tls" {
 		t.Errorf("the request on a kept connection: %+v", retried)
 	}
-	if strings.Join(plain.Untimed, ",") != "dns" {
+	if strings.Join(plain.Missing, "|") != "no dns lookup" {
 		t.Errorf("the plain HTTP request: %+v", plain)
 	}
 	if unsent.Sent || unsent.Start != nil {
 		t.Errorf("the request never sent: %+v", unsent)
 	}
-	if got.Rows[5].Kind != "gap" || ssh.Kind != "request" || len(ssh.Phases) != 1 || len(ssh.Untimed) != 0 {
+	if got.Rows[5].Kind != "gap" || ssh.Kind != "request" || len(ssh.Phases) != 1 || len(ssh.Missing) != 0 {
 		t.Errorf("the SSH request: %+v, after %+v", ssh, got.Rows[5])
 	}
 }
@@ -263,18 +264,34 @@ func TestTheDebugPagesTimelineGapsWaitForEveryRequestInFlight(t *testing.T) {
 	}
 }
 
-// A request of which nothing was timed went over a connection kept from
-// before only when it went through: one whose connection was refused failed
-// before its first phase ended, and the timeline does not say its
-// connection was kept.
-func TestTheDebugPagesTimelineSaysAConnectionWasKeptOnlyOfARequestThatWentThrough(t *testing.T) {
-	out := runDebugLib(t, `process.stdout.write(JSON.stringify(waterfallOf([
-  { method: "GET", url: "http://api.example/", start_ms: 0, duration_ms: 5 },
-  { method: "GET", url: "http://127.0.0.1:1/", start_ms: 10, duration_ms: 1, failed: true },
-  { method: "GET", url: "http://api.example/", start_ms: 20, duration_ms: 5, failed: true, phases: [{ name: "first_byte", start_ms: 20, end_ms: 24 }] },
-]).rows.filter((row) => row.kind === "request").map((row) => row.kept)));`)
-	if want := `[true,false,false]`; strings.TrimSpace(out) != want {
-		t.Errorf("kept: got %s, want %s", out, want)
+// Why an HTTP request has no time for a phase: an answered one that made no
+// connection reused an open one, whatever its status; a new connection to an
+// address looked no name up; and one that failed or was cancelled ended
+// first, which says nothing of a reused connection.
+func TestTheDebugPagesTimelineSaysWhyAPhaseIsMissing(t *testing.T) {
+	for _, c := range []struct {
+		url, timed string
+		ended      bool
+		want       string
+	}{
+		{"http://127.0.0.1:8190/a", "first_byte", false, "reused an open connection, so no dns or connect"},
+		{"http://api.example/", "first_byte", true, "reused an open connection, so no dns or connect"},
+		{"https://api.example/", "first_byte", false, "reused an open connection, so no dns, connect or tls"},
+		{"http://127.0.0.1:8190/a", "connect,first_byte", false, "no dns: the target is an IP address"},
+		{"https://[::1]:8190/a", "connect,tls,first_byte", false, "no dns: the target is an IP address"},
+		{"http://api.example/", "connect,first_byte", false, "no dns lookup"},
+		{"https://api.example/", "dns,connect,tls,first_byte", false, ""},
+		{"http://api.example/", "", false, "phases not timed"},
+		{"http://127.0.0.1:1/", "", true, "ended before any phase finished"},
+		{"https://api.example/", "dns", true, "ended before connect"},
+		{"https://api.example/", "dns,connect", true, "ended before tls"},
+		{"http://api.example/", "dns,connect", true, "ended before first byte"},
+		{"ssh://host/", "", false, ""},
+	} {
+		out := runDebugLib(t, fmt.Sprintf(`process.stdout.write(missingPhases(%q, new Set(%q.split(",").filter(Boolean)), %t).join("|"));`, c.url, c.timed, c.ended))
+		if out != c.want {
+			t.Errorf("%s, timed %q, ended %t: got %q, want %q", c.url, c.timed, c.ended, out, c.want)
+		}
 	}
 }
 

@@ -676,10 +676,10 @@ the run's start, a row each:
   database's TLS handshake and login; a datagram type's lookup alone), and
   its first byte as a mark;
 - beside it, its outcome, its time, when it began, each phase's time, and
-  the phases that were not timed, as on a connection kept from before, of
-  a request that failed before its first phase ended, such as one whose
-  connection was refused, or `dns` for an address: those are said to be
-  not timed, never drawn as 0;
+  why an HTTP request has no time for the others, which are never drawn as
+  0: `reused an open connection, so no dns or connect`, `no dns: the target
+  is an IP address`, or `ended before any phase finished`, as when the
+  connection was refused;
 - between two requests, the time no request was in flight, with what the
   trip waited for when the report says, `then waited 211ms, retry.backoff`;
   requests sent at once, as a chain's fan-out sends them, have no gap
@@ -688,8 +688,8 @@ the run's start, a row each:
 Retries, redirects, a login's requests, pages and a chain's steps are rows
 of their own, named as the *Requests* section names them. Below the rows,
 the answered request's [`$timings`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url),
-`$http_version`, `$remote_ip`, `$tls`, `$redirects` and `$url`, with
-`not timed` for a phase it did not have.
+`$http_version`, `$remote_ip`, `$tls`, `$redirects` and `$url`, with why it
+has no time for a phase, such as `no tls (plain HTTP)`.
 
 **When the exporter does not answer.** A run, reading a collector or its
 static targets, and an OTLP endpoint test each read the exporter's answer as

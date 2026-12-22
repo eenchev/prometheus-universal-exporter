@@ -39,6 +39,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A Target Allocator instance answers its peers' checks and `/ready` while it
   puts a change in force. With 100,000 targets the checks failed meanwhile,
   and the leader changed for a few seconds.
+- The *Timeline* of a debug run says why a request has no `dns`, `connect` or
+  `tls`: it reused an open connection, its target is an IP address, or it is
+  plain HTTP. It said "not timed", which read as a missing measurement.
 - A staging label of 32 characters or more was sent to AWS Secrets Manager as
   a version id, so the secret was not found.
 - A login that reads its token from a cookie (`token_cookie`, or a step's

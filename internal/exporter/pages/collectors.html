@@ -655,7 +655,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 <div id="timeline-part" hidden>
 <h3 id="timeline-heading">Timeline</h3>
-<p data-help="timeline-heading">Each request from the run's start, as long as it took, with the phases it timed: a phase that was not timed, as on a connection kept from before, is said to be, never drawn as nothing. A gap is time when no request was in flight, with what the trip waited for when it says.</p>
+<p data-help="timeline-heading">Each request from the run's start, as long as it took, with the phases it timed: when it had no dns, connect or tls, as on a connection still open from before, it says why. A gap is time when no request was in flight, with what the trip waited for when it says.</p>
 <div class="timeline" id="timeline"></div>
 <p class="tl-key" aria-hidden="true"><span><i></i>request</span><span><i class="tl-dns"></i>dns</span><span><i class="tl-connect"></i>connect</span><span><i class="tl-tls"></i>tls or handshake</span><span><i class="tl-first-byte"></i>first byte</span><span><i class="tl-gap"></i>between requests</span></p>
 <p class="note" id="answer-facts" hidden></p>
@@ -3304,7 +3304,7 @@ $("export-csv").addEventListener("click", async () => {
 // whether it was timed, $http_version, $remote_ip, $tls, $redirects and
 // $url, as the response's variables have them.
 const msText = (ms) => (ms < 10 ? ms.toFixed(2) : ms < 100 ? ms.toFixed(1) : ms.toFixed(0)) + " ms";
-const phaseNames = { dns: "dns", connect: "connect", tls: "tls", first_byte: "first byte" };
+const phaseNames = { dns: "dns", connect: "connect", tls: "tls", first_byte: "first byte", total: "total" };
 function variablesOf(lines) {
   const out = {};
   for (const line of lines || []) {
@@ -3358,8 +3358,8 @@ function showTimeline(answer) {
       else said.push((r.outcome || "") + " in " + msText(r.duration_ms) + ", began at " + msText(r.start_ms));
       for (const phase of row.phases) said.push(phase.name.replace(/^connection\./, "") + " " + msText(phase.end - phase.start));
       if (row.firstByte !== null) said.push("first byte at " + msText(row.firstByte - row.start));
-      if (row.sent && row.untimed.length > 0) said.push((row.kept ? "no phase timed, as on a connection kept from before: " : row.phases.length === 0 && row.firstByte === null ? "no phase timed before it failed: " : "not timed: ") + row.untimed.map((name) => phaseNames[name]).join(", "));
-      facts.textContent = said.join(" · ");
+      said.push(...row.missing);
+      facts.textContent = said.join("\u00a0· ");
       label.append(facts);
       if (row.sent) {
         track.append(span("tl-request" + (r.failed ? " failed" : r.cancelled ? " cancelled" : ""), row.start, row.end, label.textContent));
@@ -3375,14 +3375,17 @@ function showTimeline(answer) {
   const trip = variablesOf(answer.response && answer.response.variables);
   const facts = [];
   if (trip.timings) {
-    facts.push(["dns", "connect", "tls", "first_byte", "total"].map((name) => (phaseNames[name] || name) + " " + (typeof trip.timings[name] === "number" ? msText(trip.timings[name] * 1000) : "not timed")).join(", "));
+    const timed = Object.keys(phaseNames).filter((name) => typeof trip.timings[name] === "number");
+    facts.push(timed.map((name) => phaseNames[name] + " " + msText(trip.timings[name] * 1000)).join(", "));
+    facts.push(...missingPhases(trip.url, new Set(timed), false));
+    if (/^http:/i.test(trip.url || "")) facts.push("no tls (plain HTTP)");
   }
   if (trip.http_version) facts.push("HTTP/" + trip.http_version);
   if (trip.remote_ip) facts.push("from " + trip.remote_ip);
   if (trip.tls) facts.push(trip.tls.tls_version + ", " + trip.tls.cipher_suite + (trip.tls.verified ? ", verified" : ", not verified"));
   if (typeof trip.redirects === "number") facts.push(trip.redirects + (trip.redirects === 1 ? " redirect" : " redirects"));
   if (trip.url) facts.push(trip.url);
-  $("answer-facts").textContent = facts.length === 0 ? "" : "The answered request: " + facts.join(" · ") + ".";
+  $("answer-facts").textContent = facts.length === 0 ? "" : "The answered request: " + facts.join("\u00a0· ") + ".";
   $("answer-facts").hidden = facts.length === 0;
 }
 function show(answer, response, took, sent, made) {

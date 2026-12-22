@@ -730,8 +730,9 @@ single quote. Each MUST act on the result shown, not on the page as it
 stands. A *Timeline* MUST lay out a run's requests from the run's start,
 each a bar of its time with the phases it timed and its first byte, the
 time between two requests a row of its own with what the trip waited for
-when `wait` says, and MUST say of a phase that was not timed that it was
-not, never drawing it as nothing; below it, the answered request's
+when `wait` says, and MUST say why an HTTP request has no time for its
+lookup, connection or TLS handshake (it reused an open connection, its
+target is an address, or it ended first), never drawing it as 0; below it, the answered request's
 `$timings`, `$http_version`, `$remote_ip`, `$tls`, `$redirects` and
 `$url`. An answer of the page's requests to the exporter that is not the
 JSON asked for, or JSON with a failure's status and no `error`, MUST be

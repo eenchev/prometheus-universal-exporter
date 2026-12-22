@@ -223,7 +223,7 @@ func TestTheDebugPagesTablesSortWithTheSharedCode(t *testing.T) {
 	server.SetDebug(DebugFull)
 	page := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, page, `<table class="series sortable" id="series-table">`,
-		`table.sortable th:not(.num) button::after { content: "\00a0\2195";`)
+		`table.sortable th:not(.num) button::after, table.sortable th.num button::before { content: "";`)
 	script := debugPageScript(page)
 	requireContains(t, script, `const textOrder = new Intl.Collator(undefined, {numeric: true, sensitivity: "base"}).compare;`,
 		"order = textOrder(x, y);",

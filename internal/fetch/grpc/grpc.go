@@ -505,15 +505,16 @@ func parseGRPCTarget(raw string) (grpcAddress, error) {
 	raw = strings.TrimSpace(raw)
 	var a grpcAddress
 	rest := raw
+	scheme, after, found := strings.Cut(rest, "://")
 	switch {
-	case strings.HasPrefix(rest, "grpcs://"):
-		a.tls, rest = true, strings.TrimPrefix(rest, "grpcs://")
-	case strings.HasPrefix(rest, "grpc://"):
-		a.plain, rest = true, strings.TrimPrefix(rest, "grpc://")
-	case strings.HasPrefix(rest, "dns:///"):
-		rest = strings.TrimPrefix(rest, "dns:///")
-	case strings.Contains(rest, "://"):
-		scheme, _, _ := strings.Cut(rest, "://")
+	case !found:
+	case strings.EqualFold(scheme, "grpcs"):
+		a.tls, rest = true, after
+	case strings.EqualFold(scheme, "grpc"):
+		a.plain, rest = true, after
+	case strings.EqualFold(scheme, "dns") && strings.HasPrefix(after, "/"):
+		rest = after[1:]
+	default:
 		return a, fmt.Errorf("target %q has the scheme %s://; a grpc target is host:port, dns:///host:port, grpc://host:port or grpcs://host:port", raw, scheme)
 	}
 	rest = strings.TrimSuffix(rest, "/")

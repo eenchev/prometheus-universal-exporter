@@ -184,6 +184,7 @@ func TestGRPCTargets(t *testing.T) {
 		"grpc://10.0.0.5:9090":        "grpc://10.0.0.5:9090/" + getStats,
 		"grpcs://queue.internal:9090": "grpcs://queue.internal:9090/" + getStats,
 		"grpcs://[::1]:9090/":         "grpcs://[::1]:9090/" + getStats,
+		"GRPCS://queue.internal:9090": "grpcs://queue.internal:9090/" + getStats,
 		// Names of grpc-go's resolvers are host names like any other.
 		"unix-abstract:9090": "grpc://unix-abstract:9090/" + getStats,
 		"passthrough:9090":   "grpc://passthrough:9090/" + getStats,

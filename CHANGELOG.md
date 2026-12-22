@@ -128,9 +128,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `snmp` ends a walk where a v2c or v3 agent answers `noSuchName`,
   `noSuchObject` or `noSuchInstance` in place of the end. It failed the
   scrape.
-- An `ldap`, `redis`, `s3file`, `localfile`, `sshfile` or `sshexec` target may
-  have its scheme in capitals, as in `LDAPS://`, like the other types'
-  targets.
+- An `ldap`, `redis`, `s3file`, `localfile`, `grpc`, `sshfile` or `sshexec`
+  target may have its scheme in capitals, as in `LDAPS://`, like the other
+  types' targets.
 - `s3file` reads from Google Cloud Storage. Each request signed a header that
   Google rewrites, and was answered `SignatureDoesNotMatch`.
 - `s3file` with `files` reads each object of a MinIO, Ceph or R2 bucket once.

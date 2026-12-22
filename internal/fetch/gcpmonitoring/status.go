@@ -121,7 +121,7 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 		Type:  fetch.RequestTypeGCPMonitoring,
 		ID:    "gcpmonitoring",
 		Title: "GCP Cloud Monitoring",
-		About: "What this instance's gcpmonitoring collectors read of GCP Cloud Monitoring: the calls and series of each project billed, the unit Google bills reads by; the rate limits their calls are held to; each target's last scrape; and the listings of prefixes kept.",
+		About: "What this instance's gcpmonitoring collectors read of GCP Cloud Monitoring, and what it is billed by.",
 	}
 	section.Tables = append(section.Tables, projectsTable(now), rateLimitsTable(apis), targetsTable(names, now), listingsTable(now))
 	return section
@@ -131,8 +131,9 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 func projectsTable(now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "projects",
-		Caption: "Each project billed: its calls and the series they returned, over the last minute and hour, and the series billed in a month at the last hour's rate, a read that returns none billed as one: Google bills reads by the million series, so these times the price a million that the billing account pays, its free first million aside, are what this instance's reads cost a month. An estimate, not a bill.",
-		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series billed a month at that rate"},
+		Title:   "Billing",
+		Caption: "What this instance reads of each project billed. Google bills reads by the million series, and a read that returns none as one. Multiply the series a month, estimated from the last hour, by your price a million; the free first million is not taken off. An estimate, not a bill.",
+		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series billed a month"},
 		Empty:   "No call yet.",
 	}
 	sums := chargedSums(now)
@@ -157,9 +158,10 @@ func projectsTable(now time.Time) fetch.StatusTable {
 func rateLimitsTable(apis []string) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "rate_limits",
-		Caption: "Each rate_limits entry the calls to GCP Cloud Monitoring are held to: its whole rate, this instance's share of it with share: cluster, as the Target Allocator hands it, and the rate that gives; the calls it lets through at once now; and the calls that waited for their turn or were refused.",
+		Title:   "Rate limits",
+		Caption: "The rate_limits entries that hold these calls: the whole rate, the share of it this instance has (with share: cluster, the Target Allocator hands it out) and the rate that gives, how many calls may start at once now, and how many waited or were refused.",
 		Columns: []string{"Entry", "Rate a second", "This instance's share", "Its rate a second", "Calls at once now", "Waited, refused"},
-		Empty:   "No rate_limits entry holds the calls to GCP Cloud Monitoring.",
+		Empty:   "No rate_limits entry holds these calls.",
 	}
 	seen := map[string]bool{}
 	for _, api := range apis {
@@ -177,7 +179,7 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 			share = fetch.StatusCell{Text: pagekit.Percent(v.Share), Note: "share: cluster"}
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
-			{Text: v.Name, Note: strings.Join(v.Hosts, ", ")},
+			{Text: v.Name, Note: strings.Join(v.Hosts, ", "), Wide: true},
 			{Text: pagekit.Rate(v.RequestsPerSecond)},
 			share,
 			{Text: pagekit.Rate(v.Rate), Note: fmt.Sprintf("burst %d", v.Burst)},
@@ -193,8 +195,9 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "targets",
-		Caption: "Each target's last scrape: the types it read of those listed, or the PromQL queries answered of those asked, its calls and the series they returned, the weight those series suggest for the target in the Target Allocator's static target file, one for each 100 series, the duplicates and the series left out, its slowest type or query, and the types, prefixes or queries it could not read.",
-		Columns: []string{"Collector", "Target", "Last scrape", "Types or queries read", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest read", "Errors"},
+		Title:   "Targets",
+		Caption: "The last scrape of each target. Read counts the metric types read of those listed, or the PromQL queries answered of those asked. Weight is what the series suggest for the target in the Target Allocator's static target file: one for each 100 series. Calls are billed to the target's own project unless another is named.",
+		Columns: []string{"Collector", "Target", "Last scrape", "Read", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest read", "Errors"},
 		Empty:   "No target scraped yet.",
 	}
 	status.mu.Lock()
@@ -210,22 +213,28 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	})
 	for _, key := range keys {
 		s := status.targets[key]
-		target := fetch.StatusCell{Text: key.target, Note: key.reads}
+		target := fetch.StatusCell{Text: key.target, Note: key.reads, Wide: true}
 		slowest := fetch.StatusCell{Text: "—"}
 		if s.slowest != "" {
-			slowest = fetch.StatusCell{Text: s.slowest, Note: strconv.FormatFloat(s.slowestSeconds, 'f', 2, 64) + "s"}
+			slowest = fetch.StatusCell{Text: s.slowest, Note: strconv.FormatFloat(s.slowestSeconds, 'f', 2, 64) + "s", Wide: true}
 		}
 		errs := fetch.StatusCell{Text: strings.Join(s.errors, "\n"), Bad: len(s.errors) > 0, Long: true}
 		// A scrape that read no type, as one that failed, suggests none.
 		weight := fetch.StatusCell{Text: "—"}
 		if s.typesRead > 0 {
-			weight = fetch.StatusCell{Text: strconv.FormatInt(weightOf(s.series), 10), Note: "suggested"}
+			weight.Text = strconv.FormatInt(weightOf(s.series), 10)
+		}
+		// Most targets' calls are billed to the target itself: only another
+		// project is worth a line.
+		calls := fetch.StatusCell{Text: strconv.FormatInt(s.calls, 10)}
+		if s.charged != key.target {
+			calls.Note = "billed to " + s.charged
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: key.collector}, target,
-			{Text: s.at.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(s.at)) + " ago"},
+			{Text: s.at.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(s.at)) + " ago", At: true},
 			{Text: fmt.Sprintf("%d of %d", s.typesRead, s.typesListed)},
-			{Text: strconv.FormatInt(s.calls, 10), Note: "billed to " + s.charged},
+			calls,
 			{Text: strconv.FormatInt(s.series, 10)},
 			weight,
 			{Text: fmt.Sprintf("%d, %d", s.duplicates, s.dropped)},
@@ -244,7 +253,8 @@ func weightOf(series int64) int64 { return min(max((series+99)/100, 1), 1000) }
 func listingsTable(now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "listings",
-		Caption: "The listings of prefixes kept, each shared by the collectors and targets that list the same prefix of the same project, and the descriptors of the types read alone. A listing that failed to refresh stays in force until one succeeds.",
+		Title:   "Listings",
+		Caption: "The metric types found under each prefix, kept and shared by the collectors and targets that read it, and the descriptors of types read alone. A listing that fails to refresh stays in force until one succeeds.",
 		Columns: []string{"Project", "Prefix or type", "Types", "Listed", "Expires", "Last failure"},
 		Empty:   "No listing kept.",
 	}
@@ -259,7 +269,7 @@ func listingsTable(now time.Time) fetch.StatusTable {
 	})
 	for _, key := range keys {
 		l := listings.kept[key]
-		what := fetch.StatusCell{Text: key.prefix}
+		what := fetch.StatusCell{Text: key.prefix, Wide: true}
 		if key.activeOnly {
 			what.Note = "active only"
 		}
@@ -273,7 +283,7 @@ func listingsTable(now time.Time) fetch.StatusTable {
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: key.name}, what, {Text: strconv.Itoa(len(l.types))},
-			{Text: l.listed.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(l.listed)) + " ago"},
+			{Text: l.listed.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(l.listed)) + " ago", At: true},
 			expires, failure,
 		})
 	}

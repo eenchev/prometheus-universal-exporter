@@ -34,6 +34,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `unit-suffix` knows more units (terabytes, network speeds, power, energy,
   Fahrenheit, frequency, length, mass and others), units before a name's last
   word (`latency_ms_p99`), and rules with a `time_format`.
+- The status page's GCP Cloud Monitoring section has its explanations behind
+  ⓘ buttons, a title on each table, and fits a phone's screen.
 - `unbounded-label` recognises e-mail addresses, texts with a UUID in them,
   image digests and HTTP dates.
 

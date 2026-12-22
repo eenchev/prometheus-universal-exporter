@@ -554,8 +554,8 @@ func CloseConnections() {
 }
 
 // StatusSection is a request type's own section of the status page: its
-// title, the id it is linked by, a sentence on what it shows, and its
-// tables (RequestType.Status).
+// title, the id it is linked by, a sentence on what it shows, which the
+// page has behind the title's ⓘ, and its tables (RequestType.Status).
 type StatusSection struct {
 	Type   string        `json:"type"`
 	ID     string        `json:"id"`
@@ -565,10 +565,12 @@ type StatusSection struct {
 }
 
 // StatusTable is a table of a StatusSection: a name, which its JSON is
-// keyed by, a caption, the columns' headings, and its rows, a cell for
+// keyed by, its title, a caption that explains it, which the page has
+// behind the title's ⓘ, the columns' headings, and its rows, a cell for
 // each column.
 type StatusTable struct {
 	Name    string         `json:"name"`
+	Title   string         `json:"title"`
 	Caption string         `json:"caption"`
 	Columns []string       `json:"columns"`
 	Rows    [][]StatusCell `json:"rows"`
@@ -578,12 +580,15 @@ type StatusTable struct {
 
 // StatusCell is a cell: its text, and a note under it in muted text. Bad
 // shows the text as a failure, and Long as text the page may shorten with
-// Show all, such as an error.
+// Show all, such as an error. At is a text that is a time in RFC 3339, and
+// Wide one that may break anywhere, such as a metric's name.
 type StatusCell struct {
 	Text string `json:"text"`
 	Note string `json:"note,omitempty"`
 	Bad  bool   `json:"bad,omitempty"`
 	Long bool   `json:"-"`
+	At   bool   `json:"-"`
+	Wide bool   `json:"-"`
 }
 
 // StatusSections are the sections of the built types that have one, in

@@ -3,6 +3,7 @@ package fetch
 import (
 	"crypto/tls"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -19,6 +20,65 @@ func BrokerTLSConfig(c *model.Collector) (*tls.Config, error) {
 		return nil, fmt.Errorf("request.tls: %w", err)
 	}
 	return cfg, nil
+}
+
+// BrokerSyntax is how the targets of a type are written whose servers are
+// spoken to in plaintext at one scheme, the type's own name, and over TLS at
+// another.
+type BrokerSyntax struct {
+	Type string
+	TLS  string
+	// Ports gives each of the two its port, and "" the plaintext one's.
+	Ports map[string]int
+}
+
+// Parse reads a target of c, whose Scheme is then Type or TLS. One written
+// without a scheme is TLS when the collector has a tls block, as a block that
+// said nothing of the connection would leave a password going in the clear.
+func (s BrokerSyntax) Parse(c *model.Collector, target string) (NetAddress, error) {
+	ports, bare := s.Ports, s.Type
+	if c.Request.TLS != (model.TLSConfig{}) {
+		bare = s.TLS
+		ports = maps.Clone(ports)
+		ports[""] = ports[bare]
+	}
+	a, err := ParseNetTarget(s.Type, target, ports, false)
+	if err == nil && a.Scheme == "" {
+		a.Scheme = bare
+	}
+	return a, err
+}
+
+// URL is the address as a request's url label has it: scheme://host:port.
+func (a NetAddress) URL() string { return a.Scheme + "://" + a.HostPort }
+
+// BrokerTarget gives a request type whose targets are written as S says its
+// CheckTarget, Label and Display, as ParsedTarget does for one whose target
+// the collector says nothing of.
+type BrokerTarget[S interface{ Syntax() BrokerSyntax }] struct{}
+
+// CheckTarget checks a collector's target.
+func (BrokerTarget[S]) CheckTarget(c *model.Collector, target string, _ bool) error {
+	var of S
+	_, err := of.Syntax().Parse(c, target)
+	return err
+}
+
+// Label is the url label of a request of target.
+func (BrokerTarget[S]) Label(target string, c *model.Collector, _ RequestOverrides) (string, error) {
+	var of S
+	a, err := of.Syntax().Parse(c, target)
+	if err != nil {
+		return "", err
+	}
+	return a.URL(), nil
+}
+
+// Display renders a target for logs and labels.
+func (BrokerTarget[S]) Display(target string) string {
+	var of S
+	syntax := of.Syntax()
+	return NetDisplay(syntax.Type, target, syntax.Ports, false)
 }
 
 // CheckBrokerAccount holds a collector's tls block and account to the rules

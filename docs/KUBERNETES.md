@@ -501,7 +501,9 @@ The document is the summaries, and the nodes that gave none:
   has no address, that its answer is not JSON, or that its summary is larger
   than the response limit.
 - One node that is down leaves the others' series. A kubelet that does not
-  answer is given up on when a tenth of the scrape's time is left before the
+  answer within a twentieth of the scrape's time, at most a second, no longer
+  counts among the four asked at a time, so several nodes that are down do
+  not hold up the rest. It is given up on when a tenth of the scrape's time is left before the
   deadline, at most a second before it. Its node is then among the failed
   with `the request to the kubelet failed: context deadline exceeded`. When
   no kubelet answers, the scrape fails as the first one did, saying what to
@@ -512,7 +514,8 @@ The document is the summaries, and the nodes that gave none:
 
 Each kubelet is asked at its Node's address (`InternalIP` first, then
 `Hostname` and `ExternalIP`) and on the port where the Node says its kubelet
-serves, 10250 by default. Four kubelets are asked at a time, with the token
+serves, 10250 by default. Four kubelets are asked at a time, not counting
+the slow ones above, with the token
 that the nodes are listed with. The service account needs `list` on `nodes`
 and `get` on `nodes/stats`, which the chart's
 `kubernetesAccess.kubelet: stats` grants beside a rule of `nodes`, with
@@ -953,7 +956,10 @@ keys:
   <status>`, that the Node has no address, that the summary is larger than
   the response limit, that the answer is not JSON, or `the request to the
   kubelet failed`, with `: context deadline exceeded` when its time ran
-  out. The kubelets' requests MUST end a tenth of the scrape's time left
+  out. A kubelet that has not answered within a twentieth of the time there
+  is for them all, at most a second, MUST no longer count among the four,
+  for up to 60 such at once, and its request MUST go on. The kubelets'
+  requests MUST end a tenth of the scrape's time left
   when they begin before its deadline, at most a second before, so that a
   kubelet that does not answer is among the failed and the others'
   summaries are answered; the scrape's own end before then MUST fail it,

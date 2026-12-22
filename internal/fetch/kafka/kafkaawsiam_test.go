@@ -140,7 +140,7 @@ func TestAKafkaScrapeLogsInToMSKWithIAM(t *testing.T) {
 	if _, err := kafkaDoc(t, iam(&KafkaConfig{AWSRegion: "eu-west-1"}), target); err == nil || !strings.Contains(err.Error(), `refused the AWS_MSK_IAM login of the AWS credentials: {"status":"invalid_token"}`) {
 		t.Errorf("a token not taken: %v", err)
 	}
-	if _, err := kafkaDoc(t, iam(&KafkaConfig{AWSRegion: "eu-west-1"}), k.Brokers[0].Addr); err == nil || !strings.Contains(err.Error(), "MSK takes over TLS only: write the target tls://host:9098") {
+	if _, err := kafkaDoc(t, iam(&KafkaConfig{AWSRegion: "eu-west-1"}), "kafka://"+k.Brokers[0].Addr); err == nil || !strings.Contains(err.Error(), "MSK takes over TLS only: write the target tls://host:9098") {
 		t.Errorf("a target without TLS: %v", err)
 	}
 	k.Edit(func(c *kafkatest.Cluster) { c.Mechanisms = []string{"SCRAM-SHA-512"} })

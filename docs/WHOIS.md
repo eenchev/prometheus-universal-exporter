@@ -134,11 +134,13 @@ The document is what could be read of the answer.
 - **A date that could not be read is `null`**, and a rule that reads it
   fails as any rule over a missing value does, instead of the domain looking
   as if it never expires. Some registries publish no expiry date at all
-  (`.de`, `.eu` and `.nl` among them). A date in numbers that begins with
-  the day, such as `03/04/2027`, is not guessed at.
+  (`.de`, `.eu` and `.nl` among them). Whether `03/04/2027` begins with the
+  day or the month is not guessed at: such a date is read only for the
+  top-level domains whose registry is known to write one, `.hk`, `.il`,
+  `.pt` and `.tk`.
 - `registered` is false when the answer holds no date, registrar or name
   server and says the registry knows no such domain (`No match`,
-  `NOT FOUND`, …). Such an answer is not a failure.
+  `NOT FOUND`, `has not been registered`, …). Such an answer is not a failure.
 - `status` is the status values, each without the URL that may follow it,
   and `name_servers` the name servers, in lower case.
 - `fields` holds every `key: value` line of the answer, by its key in lower
@@ -288,7 +290,8 @@ MUST be opt-in, built only under the tag `request_type_whois`.
   MUST be held to the target lists each time it is used.
 - The answer's lines MUST be read as fields: `key: value`, the key before
   the first colon that ends one, at most 64 bytes and starting with a
-  letter; `[key] value`; and, under a key with no value, the lines further
+  letter; `[key] value`; `Record expires on`, `Record created on` and
+  `Record last updated on` before a date with no colon between them; and, under a key with no value, the lines further
   in that are no field themselves as that key's values. A line of at most
   three words and 40 bytes that is no field, starts with a letter and has
   no punctuation MUST be read as such a key, written without its colon. A
@@ -308,10 +311,12 @@ MUST be opt-in, built only under the tag `request_type_whois`.
 - A date MUST be read from the first of the keys known for it that holds
   one that can be read, a registry's own before a registrar's, in UTC when
   it names no zone. One that cannot be read, and one no key holds, MUST be
-  `null`, the date and its seconds both. A date of numbers that begins
-  with the day and is not dotted MUST NOT be read.
+  `null`, the date and its seconds both. A date of numbers whose year
+  comes last, and that is not dotted, MUST NOT be read but for the domains
+  of a registry known to write one, in the order of day and month it writes.
 - `registered` MUST be false only when the answer holds no date read, no
-  registrar and no name server, and says the registry has no such domain;
+  registrar and no name server, and says the registry has no such domain,
+  its blanks read as one;
   such an answer MUST NOT fail the scrape.
 - The decoder MUST be `json`, as for `grpc`; another decoder, and a
   transform other than `jq`, `yq` and `python`, MUST be refused at load.

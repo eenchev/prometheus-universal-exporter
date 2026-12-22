@@ -30,7 +30,8 @@ import (
 // the standard library: every request it sends is one of the admin APIs
 // (kafkaproto.go), and it logs in with SASL (kafkasasl.go). Its target is
 // a broker to begin with, host or host:port (port 9092), or tls://host:port
-// for a listener that speaks TLS.
+// for a listener that speaks TLS, which host:port is too when the collector
+// has a tls block.
 //
 //	request:
 //	  type: kafka
@@ -148,28 +149,15 @@ func init() {
 
 // kafkaRequester is the kafka request type's Requester.
 type kafkaRequester struct {
-	fetch.ParsedTarget[kafkaTarget]
+	fetch.BrokerTarget[kafkaTarget]
 }
 
-// kafkaTarget reads a kafka target: label returns the url label of a
-// request of it.
+// kafkaTarget is how the targets of the type are written.
 type kafkaTarget struct{}
 
-func (kafkaTarget) Label(target string) (string, error) {
-	address, err := fetch.ParseNetTarget("kafka", target, kafkaPorts, false)
-	if err != nil {
-		return "", err
-	}
-	return kafkaLabel(address), nil
-}
-
-// kafkaLabel is the url label of a request to address: kafka:// and the
-// broker, tls:// for a target written so.
-func kafkaLabel(address fetch.NetAddress) string {
-	if address.Scheme == "tls" {
-		return "tls://" + address.HostPort
-	}
-	return "kafka://" + address.HostPort
+// Syntax is the two schemes of a target and their ports.
+func (kafkaTarget) Syntax() fetch.BrokerSyntax {
+	return fetch.BrokerSyntax{Type: "kafka", TLS: "tls", Ports: kafkaPorts}
 }
 
 // Method is the http_method label of a kafka request: what a scrape asks
@@ -456,7 +444,7 @@ type (
 // Fetch performs one request of a kafka collector.
 func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	start := time.Now()
-	address, err := fetch.ParseNetTarget("kafka", target, kafkaPorts, false)
+	address, err := kafkaTarget{}.Syntax().Parse(c, target)
 	if err != nil {
 		return nil, err
 	}
@@ -474,13 +462,13 @@ func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collect
 	}
 	if login.mechanism == kafkaAWSMSKIAM {
 		if address.Scheme != "tls" {
-			return nil, errors.New("an AWS_MSK_IAM login sends a signed token, which MSK takes over TLS only: write the target tls://host:9098")
+			return nil, errors.New("an AWS_MSK_IAM login sends a signed token, which MSK takes over TLS only: write the target tls://host:9098, or set request.tls")
 		}
 		if login.token, err = fetch.KafkaMSKToken(ctx, kafkaAWSRegion(c, address.Host), kafkaClientID); err != nil {
 			return nil, err
 		}
 	}
-	k := &kafkaCluster{ctx: ctx, c: c, target: kafkaLabel(address), login: login, limit: fetch.ResponseLimit(c), nodes: map[int32]*kafkaNode{}}
+	k := &kafkaCluster{ctx: ctx, c: c, target: address.URL(), login: login, limit: fetch.ResponseLimit(c), nodes: map[int32]*kafkaNode{}}
 	k.budget.left.Store(k.limit)
 	if address.Scheme == "tls" {
 		if k.tls, err = fetch.BrokerTLSConfig(c); err != nil {
@@ -488,7 +476,7 @@ func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collect
 		}
 	}
 	defer k.close()
-	at := fetch.TraceRequestAt(ctx, kafkaMethod, kafkaLabel(address), nil, "", false)
+	at := fetch.TraceRequestAt(ctx, kafkaMethod, address.URL(), nil, "", false)
 	doc, err := k.scrape(address)
 	if err != nil {
 		at.Outcome("error: "+err.Error(), true)

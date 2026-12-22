@@ -204,7 +204,15 @@ func TestHungTargetsOfOneCollectorLeaveASlotForAnother(t *testing.T) {
 	}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Hour), Concurrency: 4}
 	for _, name := range soonScraped(t, time.Hour, 6) {
-		file.Targets = append(file.Targets, model.StaticTarget{Name: name, Collector: "slow", Target: slow.URL, Interval: model.Duration(time.Hour)})
+		file.Targets = append(file.Targets, model.StaticTarget{Name: name, Collector: "slow", Target: slow.URL + "/hung", Interval: model.Duration(time.Hour)})
+	}
+	hung := func() (scrapes int) {
+		for _, path := range slow.Paths() {
+			if path == "/hung" {
+				scrapes++
+			}
+		}
+		return scrapes
 	}
 	// The fast collector's target is due a little after the hung ones.
 	later := ""
@@ -228,9 +236,9 @@ func TestHungTargetsOfOneCollectorLeaveASlotForAnother(t *testing.T) {
 		slow.Release()
 		<-done
 	})
-	testutil.WaitFor(t, "the hung targets to hold the slots they may", func() bool { return slow.Requests() >= 3 })
+	testutil.WaitFor(t, "the hung targets to hold the slots they may", func() bool { return hung() >= 3 })
 	testutil.WaitFor(t, "the other collector's target to be scraped while they hang", func() bool { return fastScraped.Load() >= 1 })
-	if got := slow.Requests(); got != 3 {
-		t.Errorf("%d hung scrapes hold slots of four, want three, one left for the other collector", got)
+	if got := hung(); got != 3 {
+		t.Errorf("%d hung scrapes hold slots of four, want three, one left for the other collector; the requests were for %q", got, slow.Paths())
 	}
 }

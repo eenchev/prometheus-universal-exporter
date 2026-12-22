@@ -25,7 +25,7 @@ var EndpointLabel = "__pue_endpoint_v" + strconv.Itoa(EndpointVersion)
 // Observe asks d, an observer, once: its endpoints, as an answer
 // (EndpointLabel). refresh is how often it is asked, timeout bounds the ask, and an answer of more than limit
 // endpoints is a failure. logger takes what is logged on the way.
-func Observe(ctx context.Context, d *model.DiscoverySource, refresh, timeout time.Duration, limit int, logger *slog.Logger) ([]Target, error) {
+func Observe(ctx context.Context, d *model.DiscoverySource, files *Files, refresh, timeout time.Duration, limit int, logger *slog.Logger) ([]Target, error) {
 	if Rules == nil {
 		return nil, RulesNotBuilt("an observer")
 	}
@@ -53,7 +53,7 @@ func Observe(ctx context.Context, d *model.DiscoverySource, refresh, timeout tim
 		// of, are its endpoints.
 		plain := *d
 		plain.Labels = nil
-		found, err := Refresh(ctx, &plain, refresh, timeout, limit, logger)
+		found, err := Refresh(ctx, &plain, files, refresh, timeout, limit, logger)
 		if err != nil {
 			return nil, err
 		}

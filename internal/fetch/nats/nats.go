@@ -26,7 +26,7 @@ import (
 // streams and consumers. So a server whose monitoring port is closed can
 // still be watched by a client allowed to connect. Its target is the
 // server: host or host:port (port 4222), or tls://host for a connection
-// that must use TLS.
+// that must use TLS, as host alone is when the collector has a tls block.
 //
 //	request:
 //	  type: nats
@@ -35,8 +35,8 @@ import (
 //	  consumers: [ORDERS/billing]
 //
 // A scrape connects and reads the server's INFO. It switches the
-// connection to TLS when the server requires it or the target says
-// tls://, logs in with CONNECT, and times a PING until its PONG. With
+// connection to TLS when the server requires it or the target
+// asks for it, logs in with CONNECT, and times a PING until its PONG. With
 // jetstream it asks for the account's JetStream state and for each named
 // stream and consumer, using JetStream API requests that read and change
 // nothing. The answer is one JSON document: the server's INFO, the round
@@ -104,18 +104,14 @@ func init() {
 }
 
 // natsRequester is the nats request type's Requester.
-type natsRequester struct{ fetch.ParsedTarget[natsTarget] }
+type natsRequester struct{ fetch.BrokerTarget[natsTarget] }
 
-// natsTarget reads a nats target: label returns the url label of a
-// request of it.
+// natsTarget is how the targets of the type are written.
 type natsTarget struct{}
 
-func (natsTarget) Label(target string) (string, error) {
-	address, err := fetch.ParseNetTarget("nats", target, natsPorts, false)
-	if err != nil {
-		return "", err
-	}
-	return natsLabel(address), nil
+// Syntax is the two schemes of a target and their ports.
+func (natsTarget) Syntax() fetch.BrokerSyntax {
+	return fetch.BrokerSyntax{Type: "nats", TLS: "tls", Ports: natsPorts}
 }
 
 // Validate checks a nats collector's request: streams and consumers that
@@ -173,15 +169,6 @@ func (natsRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	return fetchNATS(ctx, target, c, overrides)
 }
 
-// natsLabel is the url label of a request to address: nats:// and the
-// server, tls:// for a target written so.
-func natsLabel(address fetch.NetAddress) string {
-	if address.Scheme == "tls" {
-		return "tls://" + address.HostPort
-	}
-	return "nats://" + address.HostPort
-}
-
 // Method is the http_method label of a nats request: what a scrape times.
 func (natsRequester) Method(*model.Collector, fetch.RequestOverrides) string { return natsMethod }
 
@@ -222,7 +209,7 @@ type natsDocument struct {
 // fetchNATS asks a server what a scrape asks and answers as JSON.
 func fetchNATS(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides) (*fetch.HTTPResponse, error) {
 	start := time.Now()
-	address, err := fetch.ParseNetTarget("nats", target, natsPorts, false)
+	address, err := natsTarget{}.Syntax().Parse(c, target)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +226,7 @@ func fetchNATS(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	at := fetch.TraceRequestAt(ctx, natsMethod, natsLabel(address), nil, "", false)
+	at := fetch.TraceRequestAt(ctx, natsMethod, address.URL(), nil, "", false)
 	doc, err := natsAsk(ctx, c, address, password, token)
 	if err != nil {
 		at.Outcome("error: "+err.Error(), true)
@@ -402,7 +389,7 @@ func natsAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	secure := address.Scheme == "tls" || required
 	switch {
 	case address.Scheme == "tls" && !required && !available:
-		return doc, fmt.Errorf("%s offers no TLS, and the target says tls://", address.HostPort)
+		return doc, fmt.Errorf("%s offers no TLS, which the target, with tls://, or request.tls asks for", address.HostPort)
 	case secure:
 		tlsSettings, err := fetch.BrokerTLSConfig(c)
 		if err != nil {

@@ -473,6 +473,11 @@ type kubernetesList struct {
 // requests at once than a handful of clients would send.
 const kubernetesConcurrency = 4
 
+// kubeletsAwaited is how many kubelets that have not answered within their
+// turn (kubeletTurn) a scrape goes on waiting for beside the
+// kubernetesConcurrency it asks. The next to be slow keeps its turn.
+const kubeletsAwaited = 60
+
 // kubernetesThrottleRetries is how many times a page the API server's
 // priority and fairness refused with 429 is asked for again, each after
 // the wait its Retry-After asks for, within the scrape's deadline.
@@ -516,7 +521,7 @@ func fetchKubernetes(ctx context.Context, target string, c *model.Collector, ove
 	}
 	limit := fetch.ResponseLimit(c)
 	l := &kubernetesListing{c: c, conn: conn, client: client, token: token, limit: limit, maxObjects: kubernetesMaxObjects(c), items: make([][]json.RawMessage, len(namespaces))}
-	err = kubernetesEach(ctx, len(namespaces), func(ctx context.Context, i int) error {
+	err = kubernetesEach(ctx, len(namespaces), 0, func(ctx context.Context, i int) error {
 		if err := l.list(ctx, i, namespaces[i]); err != nil {
 			return kubernetesFailure(ctx, c, namespaces[i], err)
 		}
@@ -542,8 +547,10 @@ func fetchKubernetes(ctx context.Context, target string, c *model.Collector, ove
 
 // kubernetesEach runs do for 0 to n-1, kubernetesConcurrency at a time. The
 // first error ends the others, whose context it cancels, and is the one
-// returned.
-func kubernetesEach(ctx context.Context, n int, do func(ctx context.Context, i int) error) error {
+// returned. With a turn, one that takes longer than that goes on without
+// counting among them, up to kubeletsAwaited, so that a few that never
+// answer do not keep the rest from being asked.
+func kubernetesEach(ctx context.Context, n int, turn time.Duration, do func(ctx context.Context, i int) error) error {
 	if n == 1 {
 		return do(ctx, 0)
 	}
@@ -554,7 +561,7 @@ func kubernetesEach(ctx context.Context, n int, do func(ctx context.Context, i i
 		first error
 		wg    sync.WaitGroup
 	)
-	turns := make(chan struct{}, kubernetesConcurrency)
+	turns, awaited := make(chan struct{}, kubernetesConcurrency), make(chan struct{}, kubeletsAwaited)
 	started := 0
 	var panicked fetch.GoroutinePanics
 	for i := range n {
@@ -569,8 +576,14 @@ func kubernetesEach(ctx context.Context, n int, do func(ctx context.Context, i i
 		started++
 		go func() {
 			defer wg.Done()
-			defer func() { <-turns }()
+			pass := sync.OnceFunc(func() { <-turns })
+			defer pass()
 			defer panicked.Keep()
+			if turn > 0 {
+				done := make(chan struct{})
+				defer close(done)
+				wg.Go(func() { kubernetesPass(turn, done, awaited, pass) })
+			}
 			if err := do(ctx, i); err != nil {
 				mu.Lock()
 				if first == nil {
@@ -809,6 +822,25 @@ func trimObject(item json.RawMessage, metadataOnly bool) (json.RawMessage, error
 	return json.Marshal(object)
 }
 
+// kubernetesPass calls pass, which gives up a turn, once turn has gone by
+// before done and awaited has room, which it takes until done.
+func kubernetesPass(turn time.Duration, done <-chan struct{}, awaited chan struct{}, pass func()) {
+	timer := time.NewTimer(turn)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-done:
+		return
+	}
+	select {
+	case awaited <- struct{}{}:
+		pass()
+		<-done
+		<-awaited
+	case <-done:
+	}
+}
+
 // With request.kubelet, the kubelet of each node answers what no API object
 // holds: how much of the node's CPU, memory and file systems (ephemeral
 // storage included) each pod, container and volume uses, from its Summary
@@ -920,7 +952,7 @@ func (l *kubernetesListing) kubeletDocument(ctx context.Context) ([]byte, error)
 	failures := make([]error, len(nodes))
 	var total int64
 	var mu sync.Mutex
-	err := kubernetesEach(ctx, len(nodes), func(ctx context.Context, i int) error {
+	err := kubernetesEach(ctx, len(nodes), kubeletTurn(asking), func(ctx context.Context, i int) error {
 		node := nodes[i]
 		get := kubeapi.Get{Client: client, Token: l.token, What: "kubelet of node " + node.Metadata.Name, MaxBytes: l.limit, Prepare: kubernetesPrepare(asking)}
 		if own.KubeletViaAPIServer {
@@ -979,6 +1011,14 @@ func (l *kubernetesListing) kubeletDocument(ctx context.Context) ([]byte, error)
 		return nil, kubeletFailed(ctx, own, failures[0])
 	}
 	return json.Marshal(doc)
+}
+
+// kubeletTurn is how long a kubelet asked is counted among the
+// kubernetesConcurrency asked at once: a twentieth of the time there is for
+// them all, at most a second.
+func kubeletTurn(asking context.Context) time.Duration {
+	deadline, _ := asking.Deadline()
+	return max(min(time.Until(deadline)/20, time.Second), time.Millisecond)
 }
 
 // kubeletDeadline is when a scrape gives up on the kubelets that have not

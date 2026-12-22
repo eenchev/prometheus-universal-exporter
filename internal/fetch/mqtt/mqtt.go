@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,7 +50,8 @@ import (
 //   - persistent_session: true, with a client_id: each scrape still
 //     connects and disconnects, but asks the broker to keep its session.
 //     Messages published at QoS 1 between scrapes are queued by the broker
-//     and delivered to the next scrape.
+//     and delivered to the next scrape. The session is brought to the
+//     collector's topics when they change (mqttResume).
 //   - keep_connection: true: the first scrape's connection is kept, and the
 //     last message of each topic received on it is remembered. A scrape
 //     answers with that at once. The connection is closed when no scrape
@@ -101,15 +103,16 @@ var mqttMaxKept = hook.New(256)
 
 // MQTT control packet types, in the high four bits of the first byte.
 const (
-	mqttConnect    = 1
-	mqttConnack    = 2
-	mqttPublish    = 3
-	mqttPuback     = 4
-	mqttSubscribe  = 8
-	mqttSuback     = 9
-	mqttPingreq    = 12
-	mqttPingresp   = 13
-	mqttDisconnect = 14
+	mqttConnect     = 1
+	mqttConnack     = 2
+	mqttPublish     = 3
+	mqttPuback      = 4
+	mqttSubscribe   = 8
+	mqttSuback      = 9
+	mqttPingreq     = 12
+	mqttUnsubscribe = 10
+	mqttPingresp    = 13
+	mqttDisconnect  = 14
 )
 
 // mqttPorts are the schemes of an mqtt target and their default ports.
@@ -352,6 +355,41 @@ type mqttLink struct {
 	most           int64
 	sessionPresent bool
 	connected      time.Time
+	// asked are the topics of a SUBSCRIBE whose SUBACK is still to come.
+	asked []string
+}
+
+// subscribe asks the broker for topics at qos.
+func (l *mqttLink) subscribe(topics []string, qos int) error {
+	body := []byte{0, 1}
+	for _, topic := range topics {
+		body = append(mqttString(body, topic), byte(qos)) // #nosec G115 -- 0 or 1
+	}
+	l.asked = topics
+	return l.write(mqttPacket(mqttSubscribe<<4|2, body))
+}
+
+// unsubscribe has the broker's session forget topics.
+func (l *mqttLink) unsubscribe(topics []string) error {
+	body := []byte{0, 2}
+	for _, topic := range topics {
+		body = mqttString(body, topic)
+	}
+	return l.write(mqttPacket(mqttUnsubscribe<<4|2, body))
+}
+
+// subscribed reads a SUBACK, the answer to what subscribe asked.
+func (l *mqttLink) subscribed(rest []byte) error {
+	if len(rest) != 2+len(l.asked) {
+		return errors.New("the SUBACK does not answer every topic")
+	}
+	for i, code := range rest[2:] {
+		if code == 0x80 {
+			return fmt.Errorf("the broker refused the subscription to %q; the account may not read it", fetch.NetShown(l.asked[i]))
+		}
+	}
+	l.asked = nil
+	return nil
 }
 
 // mqttString is text as MQTT writes it: its length in two bytes, then it.
@@ -544,17 +582,17 @@ func mqttOpen(ctx context.Context, s mqttSettings, got func(mqttMessage)) (*mqtt
 	}
 	link.sessionPresent, link.connected = rest[0]&1 == 1, time.Now()
 	fetch.TraceOutcome(ctx, "connected")
-	// A session the broker kept has its subscriptions, and subscribing
-	// again would have it send every retained message again.
 	if link.sessionPresent && !s.cleanSession {
+		// What the broker queued is on its way. The SUBACK is read among
+		// it, by the scrape, which stops at max_messages: a message read
+		// here past them would be acknowledged and lost.
+		if err := mqttResume(ctx, link, s); err != nil {
+			return closed(err, "SUBSCRIBE")
+		}
 		return link, nil
 	}
 	fetch.TraceRequest(ctx, "SUBSCRIBE", s.label, http.Header{"Mqtt-Topics": s.topics}, "", false)
-	subscribe := []byte{0, 1}
-	for _, topic := range s.topics {
-		subscribe = append(mqttString(subscribe, topic), byte(s.own.QoS)) // #nosec G115 -- 0 or 1
-	}
-	if err := link.write(mqttPacket(mqttSubscribe<<4|2, subscribe)); err != nil {
+	if err := link.subscribe(s.topics, s.own.QoS); err != nil {
 		return closed(err, "SUBSCRIBE")
 	}
 	for {
@@ -570,18 +608,80 @@ func mqttOpen(ctx context.Context, s mqttSettings, got func(mqttMessage)) (*mqtt
 			}
 			got(m)
 		case mqttSuback:
-			if len(rest) != 2+len(s.topics) {
-				return closed(errors.New("the SUBACK does not answer every topic"), "SUBSCRIBE")
-			}
-			for i, code := range rest[2:] {
-				if code == 0x80 {
-					return closed(fmt.Errorf("the broker refused the subscription to %q; the account may not read it", fetch.NetShown(s.topics[i])), "SUBSCRIBE")
-				}
+			if err := link.subscribed(rest); err != nil {
+				return closed(err, "SUBSCRIBE")
 			}
 			fetch.TraceOutcome(ctx, "subscribed")
+			if !s.cleanSession {
+				mqttSessions.has(s)
+			}
 			return link, nil
 		}
 	}
+}
+
+// mqttSessionsMost bounds the sessions whose topics are remembered.
+const mqttSessionsMost = 4096
+
+// mqttSessionKey is the session a broker keeps: its broker, account and
+// client identifier.
+type mqttSessionKey struct{ label, username, clientID string }
+
+// mqttSessionTopics remembers the topics this process subscribed the
+// sessions of persistent_session to, since a broker does not say what a
+// session it kept is subscribed to.
+type mqttSessionTopics struct {
+	mu     sync.Mutex
+	topics map[mqttSessionKey][]string
+}
+
+var mqttSessions mqttSessionTopics
+
+func (s mqttSettings) session() mqttSessionKey {
+	return mqttSessionKey{label: s.label, username: s.collector.Request.Username, clientID: s.clientID}
+}
+
+// of is the topics a session is known to have, nil when none are.
+func (m *mqttSessionTopics) of(s mqttSettings) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.topics[s.session()]
+}
+
+// has remembers that the session of s has the topics of s, and no other.
+func (m *mqttSessionTopics) has(s mqttSettings) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.topics == nil || len(m.topics) >= mqttSessionsMost {
+		m.topics = map[mqttSessionKey][]string{}
+	}
+	m.topics[s.session()] = s.topics
+}
+
+// mqttResume brings the session the broker kept to the topics of s: it
+// subscribes to those the session is not known to have, and unsubscribes
+// from those it has and s does not. A topic it is known to have is left
+// alone, as subscribing again would have the broker send its retained
+// messages again. The first scrape of a process knows of none.
+func mqttResume(ctx context.Context, link *mqttLink, s mqttSettings) error {
+	known := mqttSessions.of(s)
+	added := slices.DeleteFunc(slices.Clone(s.topics), func(topic string) bool { return slices.Contains(known, topic) })
+	dropped := slices.DeleteFunc(slices.Clone(known), func(topic string) bool { return slices.Contains(s.topics, topic) })
+	if len(dropped) > 0 {
+		if err := link.unsubscribe(dropped); err != nil {
+			return err
+		}
+	}
+	if len(added) == 0 {
+		mqttSessions.has(s)
+		return nil
+	}
+	fetch.TraceRequest(ctx, "SUBSCRIBE", s.label, http.Header{"Mqtt-Topics": added}, "", false)
+	if err := link.subscribe(added, s.own.QoS); err != nil {
+		return err
+	}
+	fetch.TraceOutcome(ctx, "sent, for the session the broker kept")
+	return nil
 }
 
 // mqttEnded says whether a kept connection's done is closed; one never
@@ -732,6 +832,14 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 				return doc, nil, err
 			}
 			add(m)
+		}
+		if first>>4 == mqttSuback && len(link.asked) > 0 {
+			if err := link.subscribed(rest); err != nil {
+				err = fmt.Errorf("SUBSCRIBE of %s: %w", s.label, err)
+				fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+				return doc, nil, err
+			}
+			mqttSessions.has(s)
 		}
 	}
 	if tooLarge != nil {

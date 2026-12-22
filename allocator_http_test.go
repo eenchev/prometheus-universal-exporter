@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -92,12 +91,7 @@ func startAllocatorExporter(t *testing.T, args ...string) *exporterProcess {
 		t.Skip("no signals on Windows")
 	}
 	for attempt := 1; ; attempt++ {
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		address := listener.Addr().String()
-		_ = listener.Close()
+		address := testutil.FreeTCPAddress(t)
 		p := &exporterProcess{cmd: exec.Command(os.Args[0], "-test.run=^TestRunHelperProcess$"), exited: make(chan error, 1), ended: make(chan struct{}), logs: &syncBuffer{}, address: address}
 		p.cmd.Env = append(os.Environ(), helperArgsEnv+"="+strings.Join(append([]string{"--web.listen-address=" + address}, args...), "\x1f"), helperHoldsDelayEnv+"=1")
 		p.cmd.Stderr = p.logs

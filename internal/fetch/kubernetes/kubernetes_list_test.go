@@ -255,7 +255,7 @@ func TestKubernetesEachRunsEachFourAtATime(t *testing.T) {
 	var mu sync.Mutex
 	running, most := 0, 0
 	ran := make([]bool, 10)
-	err := kubernetesEach(context.Background(), 10, func(_ context.Context, i int) error {
+	err := kubernetesEach(context.Background(), 10, 0, func(_ context.Context, i int) error {
 		mu.Lock()
 		running++
 		most = max(most, running)
@@ -272,7 +272,7 @@ func TestKubernetesEachRunsEachFourAtATime(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	err = kubernetesEach(ctx, 3, func(_ context.Context, i int) error {
+	err = kubernetesEach(ctx, 3, 0, func(_ context.Context, i int) error {
 		if i == 2 {
 			cancel()
 		}
@@ -284,11 +284,11 @@ func TestKubernetesEachRunsEachFourAtATime(t *testing.T) {
 
 	ctx, cancel = context.WithCancel(context.Background())
 	cancel()
-	if err := kubernetesEach(ctx, 3, func(context.Context, int) error { return nil }); !errors.Is(err, context.Canceled) {
+	if err := kubernetesEach(ctx, 3, 0, func(context.Context, int) error { return nil }); !errors.Is(err, context.Canceled) {
 		t.Errorf("a context ended before: %v", err)
 	}
 	boom := errors.New("boom")
-	if err := kubernetesEach(context.Background(), 6, func(_ context.Context, i int) error {
+	if err := kubernetesEach(context.Background(), 6, 0, func(_ context.Context, i int) error {
 		if i == 1 {
 			return boom
 		}

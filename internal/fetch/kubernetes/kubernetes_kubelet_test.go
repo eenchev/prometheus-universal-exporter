@@ -242,3 +242,52 @@ func TestAKubeletThatDoesNotAnswerIsAmongTheFailed(t *testing.T) {
 		t.Errorf("the scrape ran to %s before its deadline", time.Until(deadline))
 	}
 }
+
+// Kubelets that never answer, more than are asked at once and listed first,
+// do not keep the others from being asked: each gives its turn up, and is
+// alone among the failed.
+func TestKubeletsThatDoNotAnswerLeaveTheOthersTheirTurn(t *testing.T) {
+	s := kubeAPI(t)
+	silent, answering := kubetest.New(t), kubetest.New(t)
+	silent.HoldFrom(1)
+	answering.Answer("/stats/summary", summary("node", 1))
+	var nodes []map[string]any
+	for i := range 3 * kubernetesConcurrency {
+		at := answering
+		if i < 2*kubernetesConcurrency {
+			at = silent
+		}
+		nodes = append(nodes, kubeletNodeObject(t, "node-"+strconv.Itoa(i), at.URL))
+	}
+	s.Serve("/api/v1/nodes", kubetest.List{Kind: "NodeList", APIVersion: "v1", Items: nodes})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	resp, err := fetch.FetchCollector(ctx, "", kubeletCollector(t), fetch.RequestOverrides{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc kubeletDocument
+	if err := json.Unmarshal(resp.Body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Count != kubernetesConcurrency || len(doc.Failed) != 2*kubernetesConcurrency {
+		t.Errorf("%d summaries and %d failed: %+v", doc.Count, len(doc.Failed), doc.Failed)
+	}
+}
+
+// Only so many slow ones are waited for beside those asked: the next keeps
+// its turn until one of them ends.
+func TestAKubeletKeepsItsTurnWhileTooManyAreAwaited(t *testing.T) {
+	awaited, done, ended := make(chan struct{}, 1), make(chan struct{}), make(chan struct{})
+	awaited <- struct{}{}
+	go func() {
+		defer close(ended)
+		kubernetesPass(time.Millisecond, done, awaited, func() { t.Error("the turn was given up") })
+	}()
+	time.Sleep(20 * time.Millisecond)
+	close(done)
+	<-ended
+	if len(awaited) != 1 {
+		t.Error("one that never waited gave up another's place")
+	}
+}

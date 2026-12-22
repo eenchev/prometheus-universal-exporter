@@ -200,7 +200,7 @@ func TestAWhoisServerNamedIsAskedDirectly(t *testing.T) {
 // own form. A date that begins with the day in numbers is not guessed at.
 func TestWhoisAnswersOfSeveralRegistriesAreRead(t *testing.T) {
 	for name, test := range map[string]struct {
-		answer                    string
+		domain, answer            string
 		expires, created, updated string
 		registrar                 string
 		nameServers, status       []string
@@ -229,12 +229,48 @@ func TestWhoisAnswersOfSeveralRegistriesAreRead(t *testing.T) {
 			answer:  "Domain Name: example.tw\nRecord expires on: 2027-05-31 00:00:00 (UTC+8)\nRecord created: 1998-06-01 12:00:00 +0200\n",
 			expires: "2027-05-31T00:00:00Z", created: "1998-06-01T10:00:00Z",
 		},
+		"EDUCAUSE's keys": {
+			answer:  "Domain Name: EXAMPLE.EDU\n\nDomain record activated:    15-Jul-1985\nDomain record last updated: 30-Jun-2025\nDomain expires:             31-Jul-2027\n",
+			expires: "2027-07-31T00:00:00Z", created: "1985-07-15T00:00:00Z", updated: "2025-06-30T00:00:00Z",
+		},
+		"days and months of one digit": {
+			answer:  "domain.............: example.fi\nstatus.............: Registered\ncreated............: 30.6.2006 00:00:00\nexpires............: 4.7.2027 10:15:55\nmodified...........: 2.6.2025\n",
+			expires: "2027-07-04T10:15:55Z", created: "2006-06-30T00:00:00Z", updated: "2025-06-02T00:00:00Z", status: []string{"Registered"},
+		},
+		"dates with no colon before them": {
+			answer:  "Domain Name: example.tw\n   Record expires on 2027-11-09 00:00:00 (UTC+8)\n   Record created on 2000-08-29 (YYYY-MM-DD)\n",
+			expires: "2027-11-09T00:00:00Z", created: "2000-08-29T00:00:00Z",
+		},
+		"keys with a dash": {
+			answer:  "domain:\t\texample.ir\nlast-updated:\t2025-03-06\nexpire-date:\t2027-10-16\n",
+			expires: "2027-10-16T00:00:00Z", updated: "2025-03-06T00:00:00Z",
+		},
+		"a month's name between dashes and a full stop": {
+			answer:  "Created on..............: 2001-Aug-23.\nExpires on..............: 2027-Aug-22.\n",
+			expires: "2027-08-22T00:00:00Z", created: "2001-08-23T00:00:00Z",
+		},
+		"a day first, of a registry known to write it": {
+			domain:  "example.com.hk",
+			answer:  "Domain Name Commencement Date: 11-07-2017\nExpiry Date:  03-04-2027  \n",
+			expires: "2027-04-03T00:00:00Z", created: "2017-07-11T00:00:00Z",
+		},
+		"a month first, of a registry known to write it": {
+			domain:  "example.tk",
+			answer:  "   Domain registered: 12/18/2001\n   Record will expire on: 03/02/2027\n",
+			expires: "2027-03-02T00:00:00Z", created: "2001-12-18T00:00:00Z",
+		},
+		"a day first and its time": {
+			domain:  "example.pt",
+			answer:  "Creation Date: 09/01/2003 00:00:00\nExpiration Date: 31/01/2027 23:59:00\n",
+			expires: "2027-01-31T23:59:00Z", created: "2003-01-09T00:00:00Z",
+		},
 		"a day first in numbers": {
+			domain: "example.test",
 			answer: "Domain Name: example.test\nRegistrar: R\nExpiry Date: 03/04/2027\n", registrar: "R",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var doc whoisDocument
+			doc := whoisDocument{Domain: test.domain}
 			doc.read(test.answer)
 			text := func(s *string) string {
 				if s == nil {
@@ -252,6 +288,32 @@ func TestWhoisAnswersOfSeveralRegistriesAreRead(t *testing.T) {
 				t.Errorf("name servers %v, status %v; want %v, %v", doc.NameServers, doc.Status, test.nameServers, test.status)
 			}
 		})
+	}
+}
+
+// Each is what a registry answers for a domain nobody has registered.
+func TestWhoisReadsHowRegistriesSayADomainIsNotRegistered(t *testing.T) {
+	for _, answer := range []string{
+		"No match for \"EXAMPLE.COM\".\n",
+		"The queried object does not exist: example.top\n>>> Last update of WHOIS database: 2026-07-03T03:48:03Z <<<\n",
+		"Object does not exist\n",
+		"The domain has not been registered.\n",
+		"This domain name has not been registered.\n",
+		"% IANA WHOIS server\n% This query returned 0 objects.\n%\n% You queried for example.int\n",
+		"Domain:             example.it\nStatus:             AVAILABLE\n",
+		"version: 8.7\nquery_datetime: 2026-07-03T15:52:13+12:00\ndomain_name: example.nz\nquery_status: 220 Available\n",
+		"Invalid query or domain name not known in Dot TK Domain Registry\n",
+		"No Found\n",
+	} {
+		var doc whoisDocument
+		if doc.read(answer); doc.Registered {
+			t.Errorf("%q reads as a registration", answer)
+		}
+	}
+	// A limit reached says nothing of the domain.
+	var doc whoisDocument
+	if doc.read("Query rate exceeded. Please wait and try again.\n"); !doc.Registered {
+		t.Error("a refused question reads as a domain not registered")
 	}
 }
 

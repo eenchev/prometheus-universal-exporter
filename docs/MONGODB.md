@@ -90,7 +90,7 @@ curl 'http://localhost:8080/probe?collector=mongodb&target=db1.example.com'
 | `index_stats` | `false` | Also list each chosen database's collections and read how often each index was used (`$indexStats`). See [Index use](#index-use). |
 | `top` | `false` | Also read the time the server spent on each collection of the chosen databases, by kind of operation (`top`). See [Time by collection](#time-by-collection). |
 | `compression` | `none` | `zlib` asks the server to send its answers compressed. See [Compression](#compression). |
-| `tls` | — | For a target written `tls://`: the CA, the client certificate and `server_name`, as for [`redis`](REDIS.md). |
+| `tls` | — | For a connection over TLS (see [The target](#the-target)): the CA, the client certificate and `server_name`, as for [`redis`](REDIS.md). |
 | `max_response_bytes` | `limits.max_response_bytes` | The most the server's answers to one scrape may come to. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
@@ -123,8 +123,9 @@ rest is read ([Errors](#errors-and-self-metrics)).
 ## The target
 
 A probe's target is one server: `host`, `host:port` or `[v6]:port`, port
-27017 when left out; `mongodb://host:port`, the same; or `tls://host:port`
-for a server that takes TLS. A path, a query, a user, a list of hosts or
+27017 when left out; `mongodb://host:port`, for plaintext; or
+`tls://host:port` for a server that takes TLS. A target without a scheme is
+TLS when the collector has a `tls` block. A path, a query, a user, a list of hosts or
 another scheme is refused with `400` before anything is sent, and a static
 target's when it loads. Logs and the per-request self-metrics show it as
 `mongodb://host:port` or `tls://host:port`.
@@ -377,8 +378,8 @@ a scrape is labelled `url="mongodb://db1.example.com:27017"` and
 ## Troubleshooting
 
 - **The connection is closed at once.** The server takes TLS alone
-  (`net.tls.mode: requireTLS`): write the target `tls://host:port`, and
-  give `tls.ca_file` when its certificate is not of a public CA.
+  (`net.tls.mode: requireTLS`): write the target `tls://host:port`, or
+  give the collector a `tls` block, with `ca_file` when its certificate is not of a public CA.
 - **`refused the SCRAM-SHA-256 login`.** The password is not the user's, the
   user is of another database than `auth_source` (a user made in `shop` logs
   in on `shop`), or the user has SCRAM-SHA-1 credentials alone: set
@@ -417,7 +418,7 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
 | `databases` | all | At most 100 RE2 expressions of 1 to 1,000 bytes, matched against a database's whole name. |
 | `collection_stats`, `index_stats`, `top` | `false` | Booleans. |
 | `compression` | `none` | `zlib` or `none`. |
-| `tls` | — | As for `redis`, used for a target written `tls://`. |
+| `tls` | — | As for `redis`, used over TLS. |
 | `max_response_bytes` | `limits.max_response_bytes` | The bound on all the answers of a scrape together. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, the host's name before connecting and the address connected to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
@@ -427,7 +428,9 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
   `param_<name>` parameters, and a static target's request block `timeout`
   and `retry`.
 - A target MUST be `host`, `host:port`, `[v6]:port`, `mongodb://host:port`
-  or `tls://host:port`, port 27017 when left out. A path, a query, a user,
+  or `tls://host:port`, port 27017 when left out. One written `tls://`, and
+  one without a scheme of a collector with a `tls` block, MUST be spoken to
+  over TLS from the first byte, and no other. A path, a query, a user,
   another scheme, a list of hosts and a port outside 1–65535 MUST be
   refused, a probe's with `400` before anything is
   sent and a static target's at load.

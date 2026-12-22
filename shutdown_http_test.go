@@ -94,18 +94,15 @@ func startExporterProcess(t *testing.T, config string, options childOptions, arg
 	t.Cleanup(func() { close(release); target.Close() })
 	conf := testutil.WriteIn(t, t.TempDir(), "config.yaml", "collectors:\n  - name: slow\n    request:\n      type: http\n    transform:\n      type: regex\n    metrics:\n      - name: v\n        type: gauge\n        expression: 'v=(\\d+)'\n"+config)
 	// The exporter takes its address as a flag, so the test gives it a port
-	// that was free a moment before the exporter listens on it, and whatever
-	// else on the machine is given the port in that moment, another test's
-	// server, ends the exporter at once: it says the address is in use.
-	// Another is then started on another port.
+	// that was free a moment before the exporter listens on it. It is not one
+	// the system gives a socket bound to port 0 (testutil.FreeTCPAddress):
+	// the server of another package's test given it in that moment would
+	// answer the question below in the exporter's place, and count it as a
+	// request of its own. Should something else take it, the exporter says
+	// the address is in use and ends, and another is started on another port.
 	var p *exporterProcess
 	for attempt := 1; ; attempt++ {
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		address := listener.Addr().String()
-		_ = listener.Close()
+		address := testutil.FreeTCPAddress(t)
 		cmd := exec.Command(os.Args[0], "-test.run=^TestRunHelperProcess$")
 		if options.ignoreSIGINT {
 			// The shell's trap with no command ignores the signal, and the

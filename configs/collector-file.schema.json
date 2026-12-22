@@ -738,6 +738,7 @@
                   "text",
                   "graphite",
                   "ndjson",
+                  "sse",
                   "logfmt",
                   "toml",
                   "ini",
@@ -7876,6 +7877,29 @@
                 },
                 "maxItems": 16,
                 "type": "array"
+              },
+              "stream": {
+                "additionalProperties": false,
+                "description": "http: read an answer that may never end, such as server-sent events or a watch API: until messages have come, window has passed or the server ends it, and the whole messages that came are the answer. A message is an event in a text/event-stream answer, and otherwise a line. {} reads for 5s.",
+                "properties": {
+                  "messages": {
+                    "description": "Reading ends once this many messages have come, before the window has passed. No bound when left out.",
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "window": {
+                    "description": "How long the body is read, at most nine tenths of the time the scrape has left. Defaults to 5s.",
+                    "maximum": 0,
+                    "minimum": 0,
+                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                },
+                "type": "object"
               },
               "stream_messages": {
                 "description": "grpc: a server streaming method is called, and its stream read until the server ends it or this many messages have come, at most 1000; the answer is {\"messages\": [...], \"ended\": true or false}. Left out, or 0, only unary methods are called. See docs/GRPC.md#server-streaming.",

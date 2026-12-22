@@ -208,7 +208,7 @@ The Prometheus text format is parsed by the exporter itself
 (`internal/decode/promparse.go`), not by `prometheus/common`: that module
 brought `prometheus/client_model`, the protobuf runtime and `goautoneg` with
 it for one function. A test fails if `go.mod` requires `prometheus/common`,
-`client_model` or `goautoneg` again. The `ndjson`, `logfmt`, `ini` and
+`client_model` or `goautoneg` again. The `ndjson`, `sse`, `logfmt`, `ini` and
 `influx` decoders need no module. NDJSON is read by the exporter's own JSON
 decoder, line by line, and logfmt, INI and InfluxDB line protocol by small
 parsers of its own (`internal/decode/logfmt.go`, `ini.go`, `influx.go`);

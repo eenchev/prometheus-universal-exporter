@@ -16,6 +16,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Turn a status text such as `"healthy"` into a number | [Turning a status into metrics](METRICS.md#turning-a-status-into-metrics) and [Mapping text to values](METRICS.md#mapping-text-to-values-and-scaling-them) |
 | Use a date or a time as the value | [Reading a date or a time as the value](METRICS.md#reading-a-date-or-a-time-as-the-value) |
 | Do something no expression can | [Python](PYTHON.md) |
+| Read server-sent events or a watch API, whose answer never ends | [Answers that never end](REQUESTS.md#answers-that-never-end) |
 | Read a paged API | [Pagination](REQUESTS-PAGINATION.md#pagination) |
 | Send a value from one answer in a second request, or ask for each entry of a list | [Chained requests](REQUESTS-PAGINATION.md#chained-requests) |
 | Read a file on this host | [Local files](LOCALFILE.md) |

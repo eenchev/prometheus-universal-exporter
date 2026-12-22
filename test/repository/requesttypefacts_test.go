@@ -166,7 +166,7 @@ func TestSentencesNameTheRequestTypesThatTakeAKey(t *testing.T) {
 
 // decoderNames is how prose names each decoder.type.
 var decoderNames = map[string]string{
-	"json": "JSON", "ndjson": "NDJSON", "yaml": "YAML", "toml": "TOML", "ini": "INI",
+	"json": "JSON", "ndjson": "NDJSON", "sse": "server-sent events", "yaml": "YAML", "toml": "TOML", "ini": "INI",
 	"xml": "XML", "csv": "CSV", "html": "HTML", "logfmt": "logfmt", "influx": "InfluxDB line protocol",
 	"prometheus": "Prometheus", "text": "plain text", "graphite": "Graphite", "binary": "binary", "protobuf": "protobuf",
 }

@@ -355,6 +355,12 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 	attemptStart := time.Now()
 	attemptContext, cancel := AttemptContext(t.ctx, t.retry)
 	defer cancel()
+	// A stream's reading ends its request.
+	var stop context.CancelCauseFunc
+	if readsHTTPStream != nil && readsHTTPStream(t.c) {
+		attemptContext, stop = context.WithCancelCause(attemptContext)
+		defer stop(nil)
+	}
 	var timing *TripTrace
 	if timed {
 		timing = NewTripTrace(t.ctx, attemptStart)
@@ -379,7 +385,7 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 	}
 	traceHTTPOutcome(t.ctx, resp)
 	CountType(t.ctx, "responses_total", StatusClass(resp.StatusCode), 1)
-	body, readErr, closeErr, err := t.read(resp)
+	body, readErr, closeErr, err := t.read(attemptContext, stop, resp)
 	if err != nil {
 		return nil, tryDone, err
 	}
@@ -567,7 +573,7 @@ func (t *httpTrip) failed(attemptContext context.Context, err error, attempt int
 
 // read reads and closes the body of resp. err refuses the answer before it
 // is read; readErr and closeErr are what reading and closing it returned.
-func (t *httpTrip) read(resp *http.Response) (body []byte, readErr, closeErr, err error) {
+func (t *httpTrip) read(ctx context.Context, stop context.CancelCauseFunc, resp *http.Response) (body []byte, readErr, closeErr, err error) {
 	// A Content-Length over the limit refuses the answer before a byte of it
 	// is read. A HEAD answer's Content-Length is the size of a body it does
 	// not have, so it is not held against it.
@@ -592,6 +598,9 @@ func (t *httpTrip) read(resp *http.Response) (body []byte, readErr, closeErr, er
 		// and the probe ends at once instead of reading the protocol's traffic
 		// until its deadline.
 		body = []byte{}
+	case stop != nil && AcceptedStatus(t.c, t.overrides, resp.StatusCode):
+		// An answer of another status is an error's, which ends.
+		return readHTTPStream(ctx, stop, t.c, resp, t.limit)
 	case declared > 0:
 		body, readErr = ReadBody(resp.Body, t.limit, declared)
 	case t.method == http.MethodHead || resp.ContentLength == 0:
@@ -720,3 +729,13 @@ type FileRead struct {
 	Response *HTTPResponse
 	Err      error
 }
+
+// readsHTTPStream reports whether c reads its answer as a stream that may
+// never end (request.stream), and readHTTPStream reads the body of resp so,
+// as httpTrip.read does, ending the request made with ctx by stop. The http
+// request type sets both (httpstream.go), and a build without the type reads
+// no stream.
+var (
+	readsHTTPStream func(c *model.Collector) bool
+	readHTTPStream  func(ctx context.Context, stop context.CancelCauseFunc, c *model.Collector, resp *http.Response, limit int64) (body []byte, readErr, closeErr, err error)
+)

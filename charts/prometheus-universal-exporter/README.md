@@ -24,7 +24,7 @@ An image built with the [opt-in request types](#opt-in-collectors) also reads:
 * **Machines and networks:** the sensors of a server's BMC, the state of a network device read over gNMI, chronyd's view of the time
 * **Industry and buildings:** a Modbus device, a Modbus RTU line, a building's BACnet controllers, an OPC UA server, an inverter through its Solarman logger
 
-It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, binary layouts, protobuf messages, Graphite's render API and Prometheus exposition.
+It reads answers in JSON, NDJSON, server-sent events, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, binary layouts, protobuf messages, Graphite's render API and Prometheus exposition.
 
 ## More than probes
 
@@ -38,7 +38,7 @@ It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain
 * Collectors that configure the target request: method, path, headers, request body, timeout, retries and TLS
 * `grpc`, `graphite`, `dns`, `tlscert`, `ntp`, `s3file`, `redis`, `tcp`, `ldap`, `sshexec`, `icmp` and `snmp` collectors, and, in an image built with them, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `jmx`, `gcpmonitoring`, `modbusrtu`, `bacnet`, `opcua`, `solarmanv5`, `chrony` and `gnmi` ones
 * HTTP logins, a JSON POST for a token or OAuth, and pagination across an API's pages
-* Decoders for JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf messages and Prometheus exposition, with auto-detection
+* Decoders for JSON, NDJSON, server-sent events, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf messages and Prometheus exposition, with auto-detection
 * Transforms with jq, yq, XPath, CSS selectors, regex, Prometheus filtering and Python
 * Python pre-scripts and full Python transforms, with a bundled third-party library set and no runtime installs
 * Declared metrics with types, descriptions, explicit labels and per-metric error policy

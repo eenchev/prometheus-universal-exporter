@@ -98,6 +98,8 @@ func ContentTypeDecoder(contentType string) string {
 		return "graphite"
 	case ct == "application/x-ndjson" || ct == "application/jsonl":
 		return "ndjson"
+	case ct == "text/event-stream":
+		return "sse"
 	case ct == "application/toml":
 		return "toml"
 	}
@@ -301,6 +303,9 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 	case "ndjson":
 		v, err := decodeNDJSON(r.Body, c.Limits.MaxDocumentNodes)
 		return decodedDocument(kind, "NDJSON", r.Body, v, err)
+	case "sse":
+		v, err := decodeSSE(r.Body, c.Limits.MaxDocumentNodes)
+		return decodedDocument(kind, "SSE", r.Body, v, err)
 	case "logfmt":
 		v, err := decodeLogfmt(r.Body)
 		return decodedDocument(kind, "logfmt", r.Body, v, err)

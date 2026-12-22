@@ -2,7 +2,7 @@
 
 How a collector reads a target's answer beyond the decoders that
 [Configuration](CONFIGURATION.md#collectors) introduces: answers with no
-decoder, NDJSON, logfmt, TOML and INI, binary answers, InfluxDB's line
+decoder, NDJSON, logfmt, TOML and INI, server-sent events, binary answers, InfluxDB's line
 protocol and its queries, protobuf, character encodings, and what to expect
 of CSV and of XML namespaces.
 
@@ -10,6 +10,7 @@ of CSV and of XML namespaces.
 
 - [No decoder](#no-decoder)
 - [NDJSON, logfmt, TOML and INI](#ndjson-logfmt-toml-and-ini)
+- [Server-sent events](#server-sent-events)
 - [Binary answers](#binary-answers)
 - [InfluxDB line protocol](#influxdb-line-protocol)
 - [Querying InfluxDB](#querying-influxdb)
@@ -178,6 +179,36 @@ key written before the first section to its value: `.pool.active` and
   member of the document, so the scrape fails and names both lines. It also
   fails on a line that is none of the above: `INI decode: line 2: neither a
   section, a key = value nor a comment`.
+
+## Server-sent events
+
+**`sse`** reads server-sent events, an answer of `Content-Type:
+text/event-stream`, for which `auto` chooses it. A `jq` or `yq` rule and a
+Python script read its document like JSON: the list of the events, in the
+order they came.
+
+| Field | Value |
+| --- | --- |
+| `event` | The event's type, `message` when the server names none. |
+| `id` | The last id the server gave, `""` before any. |
+| `data` | The event's data as text, its lines joined with a line feed. |
+| `json` | The data read as JSON, null when it is not JSON. |
+
+```yaml
+decoder:
+  type: sse
+transform:
+  type: jq
+metrics:
+  - name: jobs_running
+    expression: '[.[] | select(.event == "status")] | last | .json.running'
+```
+
+A comment, an event without data and an event the answer ends inside are left
+out, as the HTML standard says. An answer without an event is the empty list.
+Such an answer rarely ends, so the collector needs `request.stream`, which
+says how long to read it
+([Answers that never end](REQUESTS.md#answers-that-never-end)).
 
 ## Binary answers
 

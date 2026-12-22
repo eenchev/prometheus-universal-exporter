@@ -163,6 +163,7 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].request.signature.algorithm", document: signedCollector, at: "        # signature\n", setting: "        algorithm: %s\n", valid: "hmac-sha512", invalid: "md5", absent: true, empty: true},
 		{key: "collectors[].request.signature.encoding", document: signedCollector, at: "        # signature\n", setting: "        encoding: %s\n", valid: "base64", invalid: "binary", absent: true, empty: true},
 		{key: "collectors[].request.signature.secret_encoding", document: signedCollector, at: "        # signature\n", setting: "        secret_encoding: %s\n", valid: "hex", invalid: "base32", absent: true, empty: true},
+		{key: "collectors[].request.stream.window", document: jqCollector, at: request, setting: "      stream:\n        window: %s\n", valid: "2s", invalid: "soon", absent: true, duration: true},
 		{key: "collectors[].request.pagination.type", document: paginatedCollector, at: "        type: page\n", setting: "        type: %s\n", valid: "offset", invalid: "pages"},
 		{key: "collectors[].request.pagination.items", document: paginatedCollector, at: "        items: .items\n", setting: "        items: %s\n", valid: ".data.results", invalid: `"  "`, booleanAlone: `request.pagination.items "true" is not a path`, numberAlone: `request.pagination.items "1" is not a path`},
 		// Optional, with allowed values or a pattern: "" is the default.

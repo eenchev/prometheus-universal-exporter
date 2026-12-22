@@ -17,7 +17,7 @@ import (
 // decoder.type, which such a collector refuses.
 func TestAPromTextAnswerTheTransformCannotReadIsRefused(t *testing.T) {
 	for request, want := range map[string]string{
-		"{type: jmx, format: jmx_exporter}": `collector "a" decodes with prometheus, chosen by request.format jmx_exporter, which answers Prometheus text, as decoder.type is auto, which its jq transform cannot read: it reads json, yaml, graphite, ndjson, logfmt, toml, ini, influx, binary, protobuf or none; give the transform a pre_script that leaves its rules a mapping or a list, or use a transform that reads prometheus: python or prometheus`,
+		"{type: jmx, format: jmx_exporter}": `collector "a" decodes with prometheus, chosen by request.format jmx_exporter, which answers Prometheus text, as decoder.type is auto, which its jq transform cannot read: it reads json, yaml, graphite, ndjson, sse, logfmt, toml, ini, influx, binary, protobuf or none; give the transform a pre_script that leaves its rules a mapping or a list, or use a transform that reads prometheus: python or prometheus`,
 		"{type: gcpmonitoring, format: stackdriver_exporter, metrics: [{prefix: compute.googleapis.com/}]}": `chosen by request.format stackdriver_exporter, which answers Prometheus text, as decoder.type is auto, which its jq transform cannot read`,
 		"{type: gcpmonitoring, format: prometheus, promql: [{query: up}]}":                                  `chosen by request.format prometheus, which answers Prometheus text`,
 		"{type: jmx}": "",

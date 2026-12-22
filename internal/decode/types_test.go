@@ -22,6 +22,7 @@ func TestEveryListedDecoderIsHandled(t *testing.T) {
 		"text":       "a=1",
 		"graphite":   "a.b 1 1727000000\n",
 		"ndjson":     "{\"a\":1}\n{\"a\":2}\n",
+		"sse":        "data: 1\n\n",
 		"logfmt":     "a=1 b=2\n",
 		"influx":     "m v=1\n",
 		"toml":       "a = 1\n",

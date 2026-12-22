@@ -52,7 +52,7 @@ The exporter MUST:
 - Select a configured `collector` through a Prometheus scrape parameter, e.g. `/probe?target=<TARGET>&collector=<COLLECTOR>`.
 - Reach its sources itself, each through a request type (§ 5.1): HTTP/HTTPS endpoints, including authentication, custom headers, TLS configuration, timeouts, and HTTP methods (`http`); gRPC methods (`grpc`); Graphite's render API (`graphite`); files on the exporter's host (`localfile`) or on another over SSH (`sshfile`); a command's output on another host over SSH (`sshexec`); SQL databases (`sql`); DNS lookups (`dns`); TLS handshakes (`tlscert`); NTP servers' time (`ntp`); Kubernetes API listings (`kubernetes`); objects in S3 (`s3file`); the INFO and read-only commands of Redis and Valkey servers (`redis`); the answers of text-protocol services to a line sent over TCP, over UDP or a Unix socket, and whether a port takes a connection (`tcp`); searches of LDAP directories (`ldap`); the echo replies of hosts pinged over ICMP (`icmp`); the objects and tables of SNMP agents, v1, v2c and v3 (`snmp`); and, in a build that asks for them, mail servers' sessions (`smtp`), Modbus TCP devices' registers (`modbus`), MQTT brokers' topics (`mqtt`), WebSocket endpoints' messages (`websocket`), files on FTP servers (`ftp`), the mailboxes of a mail account over IMAP (`imap`) and a mailbox over POP3 (`pop3`), a login against a RADIUS server (`radius`), the registration of a domain (`whois`), a SIP server that answers (`sip`), the queues of an AMQP broker (`amqp`), a NATS server and its JetStream (`nats`), a Kafka cluster and its consumer groups' lag (`kafka`), the sensors, chassis, event log and power draw of a server's BMC over IPMI 2.0 (`ipmi`), a MongoDB server's status, replica set and databases (`mongodb`), and a JVM's MBeans through its Jolokia agent (`jmx`), Google Cloud Monitoring's metrics (`gcpmonitoring`), Modbus RTU devices on RS-485 (`modbusrtu`), the properties of BACnet/IP devices (`bacnet`), the values of an OPC UA server's nodes (`opcua`), inverters through their Solarman loggers (`solarmanv5`), chronyd's tracking, sources and server statistics (`chrony`), and a network device's state read with gNMI's Get (`gnmi`).
 - Support multiple response decoders as first-class peers.
-- Support JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, Prometheus exposition format, plain text, Graphite, InfluxDB line protocol, binary layouts, protobuf messages, and Python.
+- Support JSON, NDJSON, server-sent events, YAML, TOML, INI, XML, CSV, HTML, logfmt, Prometheus exposition format, plain text, Graphite, InfluxDB line protocol, binary layouts, protobuf messages, and Python.
 - Support jq transformations for JSON.
 - Support yq transformations for YAML.
 - Support XPath for XML/HTML.
@@ -1113,6 +1113,7 @@ list the opt-in types.
 | `accept_status` | every 2xx | A static target MAY set its own, replacing the collector's for it, checked at load and part of its cache key; so MAY a `grpc` target for `accept_codes`. Statuses whose answers are decoded: numbers from 100 to 599 and classes such as `2xx`, written as YAML numbers or strings, or `any` as the only entry, which MUST accept every status from 100 to 599 and no other; any other entry, `any` beside another entry and `any` in another case MUST be refused at load, naming the collector or the static target, and the schemas MUST refuse them too. An entry YAML reads as a number MUST be the status it equals however it is written — with a point, an exponent, in hex or octal, with a sign or leading zeros: `503.0`, `5.03e2`, `0x1F7`, `0o767`, `+503` and `0503` are 503 — read by its digits, as a schema reads it, in the configuration, a collector file and the static target file; an entry in quotes MUST be read as the text it is, and MUST be taken exactly when the schemas' pattern `^[1-5][xX][xX]$|^[1-5][0-9][0-9]$` takes it: a status's three digits or a class in either case; `"503.0"`, and text with a sign, leading zeros or blanks (`"0503"`, `"+503"`, `" 503 "`), MUST be refused at load with a message naming the entry and that form. The same holds for `retry.statuses`, a collector's and a static target's. A response with another status MUST fail in the `http_status` stage, and an accepted status MUST NOT be retried. |
 | `allowed_targets`, `denied_targets` | none | Hosts, globs, addresses and networks its requests may and may not reach (§ 26.1). |
 | `pagination` | none | Fetch the further pages of a paginated answer and merge them into one document (below). |
+| `stream` | none | Read an answer that may never end for `window` (5s) or until `messages` have come (Answers that never end, below). |
 | `extract`, `then` | none | Read values from the answer, and make up to 12 more requests to the same target that send them (Chained requests, below). |
 | `rate_limit` | none | The most requests a second sent to one origin of the collector's targets (below). |
 | `proxy_url` | the environment's | The proxy every request of the collector goes through, or `direct` (§ 42.15b). |
@@ -1218,6 +1219,23 @@ the page. An answer of one page MUST be the page byte for byte; the merged
 document of several MUST be written again as JSON, each number as it was
 written, the first page's status and headers, without its
 `Content-Length`.
+
+##### Answers that never end
+
+`request.stream` MUST read the body of an answer whose status the collector
+accepts until `messages` (1 to 10000; no bound when left out or 0) have come,
+`window` (not negative; 5s when left out or 0) has passed since its headers,
+or the server ends it, and MUST then end the request. The window MUST end
+within nine tenths of the time the attempt has left. A message is an event
+with data in an answer of `Content-Type: text/event-stream`, and otherwise a
+line that is not blank. When the exporter ends the reading, the answer MUST
+be the whole messages that came, no more than `messages`, and MUST be empty
+when none came, which is no failure of the request. An answer the server ends
+MUST be kept as it came. A connection that breaks MUST fail the request as
+without `stream`, and messages past the response limit (§ 20) MUST fail it as
+a limit failure naming both keys. No connection MAY outlive the scrape. It is
+the `http` type's alone, and the load MUST refuse it with method `HEAD`, with
+`decoder.type: none`, and beside `pagination` or `then`.
 
 ##### Chained requests
 

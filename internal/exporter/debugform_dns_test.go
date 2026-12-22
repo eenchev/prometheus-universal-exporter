@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The debug page asks a run of a dns collector for the name to resolve, or
+// The Collectors page asks a run of a dns collector for the name to resolve, or
 // the address of a PTR lookup, the server being the collector's own; one
 // with no placeholder takes no probe parameters, which the page says in
 // place of the field; and a pasted response is the lookup's JSON document.

@@ -4349,6 +4349,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
+          "description": "Duration of each step of this http collector's chain, its fan-out items together, in seconds.",
           "fieldConfig": {
             "defaults": {
               "unit": "s"

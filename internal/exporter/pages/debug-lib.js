@@ -1,4 +1,4 @@
-// The debug page's helpers that touch no element of the page: reading what
+// The Collectors page's helpers that touch no element of the page: reading what
 // the exporter's endpoints answer, the series table's rows and its CSV, a
 // run's requests as a timeline, and the state of the runs. The page places
 // them in its script (@@debugLib@@), and debuglib_test.go runs them under

@@ -65,7 +65,7 @@ const (
 	DarkColours  = "--bg: #111111; --surface-1: #191919; --surface-2: #222222; --border: #2e2e2e; --field: #707070; --text-primary: #efefef; --text-secondary: #9c9c9c; --text-muted: #8c8c8c; --accent: #338ced; --on-accent: #111111; --series-1: #338ced; --grid: #262626; --good: #3cc45a; --good-bg: #16301c; --warn: #e0a43a; --warn-bg: #33270f; --bad: #f07071; --bad-bg: #3a1a1a; --pending: #b0b0b0; --pending-bg: #2a2a2a; " + darkJSONColours + " " + darkYAMLColours
 )
 
-// lightJSONColours and darkJSONColours are the colours of the debug page's
+// lightJSONColours and darkJSONColours are the colours of the Collectors page's
 // JSON viewer (jsonView): keys, strings, numbers, booleans, null and
 // punctuation. Each has a contrast of 5.5:1 or more on the pages'
 // background, panels and code in its theme, and they differ in hue enough
@@ -75,7 +75,7 @@ const (
 	darkJSONColours  = "--json-key: #93c5fd; --json-string: #86efac; --json-number: #fdba74; --json-boolean: #d8b4fe; --json-null: #fda4af; --json-punct: #9aa0a6;"
 )
 
-// lightYAMLColours and darkYAMLColours are the colours of the debug page's
+// lightYAMLColours and darkYAMLColours are the colours of the Collectors page's
 // collector editor (yamlLines) that the JSON viewer does not have: comments,
 // a list's dashes, a block scalar's indicator and its text, anchors and
 // aliases, tags, the exporter's {{param_…}} placeholders and ${NAME}

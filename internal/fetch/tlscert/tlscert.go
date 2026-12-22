@@ -116,8 +116,7 @@ func (tlsCertRequester) Display(target string) string {
 	return tlsCertDisplay(target)
 }
 
-// tlsCertTargetHint is what the collectors page and the debug page say of a
-// target: host or host:port, the port the one a target that names none is
+// tlsCertTargetHint is what the Collectors page says of a target: host or host:port, the port the one a target that names none is
 // reached on, 443 or request.starttls's protocol's.
 func tlsCertTargetHint(c *model.Collector) (string, string) {
 	port := tlsCertDefaultPort

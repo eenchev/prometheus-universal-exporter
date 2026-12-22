@@ -58,7 +58,7 @@ func LintConfiguration(conf *model.Config) []LintFinding {
 // LintCollector is the configuration's advice about c: the name rules on
 // the names its rules and derived entries make, and names that another
 // collector of conf, or one named like c, makes differently. c need not be
-// in conf: a collector written on the debug page is compared with those in
+// in conf: a collector written on the Collectors page is compared with those in
 // force.
 func LintCollector(c *model.Collector, conf *model.Config) []LintFinding {
 	var index map[string][]lintOwner

@@ -9,10 +9,10 @@ import (
 )
 
 // In allocator mode an exporter holds only its own share of the static
-// targets, so its debug page can scrape only those. The others of the
+// targets, so its Collectors page can scrape only those. The others of the
 // collector chosen are scraped by other exporters, with their own copy of
 // the targets' settings and credentials: the page says which exporter has
-// each one, and links that exporter's debug page with the target chosen
+// each one, and links that exporter's Collectors page with the target chosen
 // (/collectors?static_target=<name>), so a run is one click away. The allocator
 // is asked (allocapi.OwnersPath) when the page is drawn and whenever the
 // collector chosen changes, as the page's own share is read then too.
@@ -33,7 +33,7 @@ func (s *Server) SetStaticTargetOwners(member string, owners func(ctx context.Co
 }
 
 // debugElsewhere is the static targets of a collector that other exporters
-// scrape, as the debug page names them.
+// scrape, as the Collectors page names them.
 type debugElsewhere struct {
 	Targets []debugElsewhereTarget `json:"targets"`
 	// More counts those left out past elsewhereShown.
@@ -42,7 +42,7 @@ type debugElsewhere struct {
 
 // debugElsewhereTarget is one static target another exporter scrapes:
 // Member is its id, "" when no member has the target now, and Href the
-// exporter's debug page with the target chosen, "" when the allocator knows
+// exporter's Collectors page with the target chosen, "" when the allocator knows
 // no address of it.
 type debugElsewhereTarget struct {
 	Name   string `json:"name"`

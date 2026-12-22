@@ -14,7 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's endpoint test runs at --web.debug=full with
+// The Collectors page's endpoint test runs at --web.debug=full with
 // otlp.enabled. It sends one empty export: an ExportMetricsServiceRequest
 // without a resource, or with otlp.logs an ExportLogsServiceRequest, and
 // with otlp.traces an ExportTraceServiceRequest. It goes to the endpoint the

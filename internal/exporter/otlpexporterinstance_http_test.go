@@ -17,7 +17,7 @@ import (
 
 // otlp.exporter_instance: the attribute naming the replica, on every
 // resource the export sends, of metrics and of log records, and on the
-// debug page's and the status page's OTLP sections.
+// Collectors page's and the status page's OTLP sections.
 
 // withExporterInstance switches otlp.exporter_instance on with the value
 // replica-1 and the attribute written as attribute, "" for the default.
@@ -103,7 +103,7 @@ func TestTheExportersLogRecordsNameTheExporterInstance(t *testing.T) {
 	}
 }
 
-// The debug page's OTLP tab shows the resource as the export makes it,
+// The Collectors page's OTLP tab shows the resource as the export makes it,
 // with the attribute and a note saying what it is, and its request bodies,
 // of the metrics and of the log records, carry it.
 func TestTheOTLPTabShowsTheExporterInstance(t *testing.T) {

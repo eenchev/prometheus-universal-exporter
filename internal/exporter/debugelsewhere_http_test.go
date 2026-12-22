@@ -13,9 +13,9 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 )
 
-// In allocator mode the debug page names the static targets of the
+// In allocator mode the Collectors page names the static targets of the
 // collector chosen that other exporters scrape, each with the exporter that
-// has it linked to its debug page with the target chosen; the page's own
+// has it linked to its Collectors page with the target chosen; the page's own
 // share stays what it offers to run. A collector with no target in the
 // share says so, not that no target uses it, and the allocator failing to
 // answer leaves the page as it is outside allocator mode.

@@ -92,7 +92,7 @@ func (s *Server) queueProbeOTLP(set model.MetricSet, c *model.Collector, target 
 
 // otlpProbeSet is a probe's answer as it is exported. When
 // otlp.probe_attributes says so, its series get collector and target
-// attributes, and a series' own label with either name is kept. The debug
+// attributes, and a series' own label with either name is kept. The Collectors
 // page shows a run's points made from it (debugotlp.go).
 func otlpProbeSet(cfg model.OTLPConfig, set model.MetricSet, c *model.Collector, target string) model.MetricSet {
 	if !cfg.ProbeAttributes {
@@ -226,7 +226,7 @@ func (s *Server) drainOTLP() []otlpResourceSet {
 // otlpQueueOrder returns the series of set as the queue would hold them if
 // they were queued one after another under one resource and drained: each
 // series once, by its place in set, with its last point in set, in the
-// order drainOTLP gives. The debug page shows a run's points in this order
+// order drainOTLP gives. The Collectors page shows a run's points in this order
 // (debugotlp.go), which the export's checks of a resource's points depend on.
 func otlpQueueOrder(set model.MetricSet) []int {
 	pending := make(map[string]pendingMetric, len(set.Metrics))

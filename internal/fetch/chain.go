@@ -58,7 +58,7 @@ type chainRun struct {
 	report *ChainReport
 	// answers are each step's answer, for answer: all.
 	answers []json.RawMessage
-	// pasted are the answers pasted on the debug page, by step name, for a
+	// pasted are the answers pasted on the Collectors page, by step name, for a
 	// chain run on them (pastedChain); nil for one that asks the target.
 	pasted map[string]*HTTPResponse
 }
@@ -969,7 +969,7 @@ func itemEntry(item *chainItem) json.RawMessage {
 
 func init() { pastedChain = runPastedChain }
 
-// runPastedChain runs a chain on answers pasted on the debug page: first is
+// runPastedChain runs a chain on answers pasted on the Collectors page: first is
 // the first request's, and steps each step's by name, a fan-out step's
 // used for every item. No request is sent. The report shows the URLs the
 // chain would ask target for.

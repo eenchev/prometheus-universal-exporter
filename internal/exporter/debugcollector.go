@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// When the debug page runs a configured collector, it shows it as YAML in
+// When the Collectors page runs a configured collector, it shows it as YAML in
 // place of the collector written on the page, so what is shown is what
 // runs. It is the collector as its file writes it (model.Collector.Written):
 // the keys as the operator wrote them, the ${NAME} references unexpanded,
@@ -92,7 +92,7 @@ type debugCollectorAnswer struct {
 	Error string         `json:"error,omitempty"`
 }
 
-// debugStaticTarget is a static target as the debug page offers it: its
+// debugStaticTarget is a static target as the Collectors page offers it: its
 // name, which a run sends, and its target as the status page shows it, with
 // any credential in it withheld (fetch.DisplayTarget).
 type debugStaticTarget struct {

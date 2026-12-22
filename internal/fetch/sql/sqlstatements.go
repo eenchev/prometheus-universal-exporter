@@ -215,7 +215,7 @@ func checkSQLStatements(own SQLConfig, d *sqlDriver) error {
 // opening the files it names, as the target allocator loads it
 // (model.Collector.DescriptorFilesUnread). The replicas, which mount the
 // file, read and check it when they load the bundle. The statement is also
-// not required for the debug page's playground, which never makes a request
+// not required for the Collectors page's playground, which never makes a request
 // and refuses a key naming a file (model.Collector.RequestNotMade). A copy
 // of a collector whose statement is in a file has none.
 func loadSQLStatement(x *model.Collector, d *sqlDriver) error {

@@ -16,7 +16,7 @@ import (
 // reports that it is awaiting one (config.NewAwaitingManager):
 //   - /health answers, and /ready answers 503;
 //   - every other endpoint (/probe, the static targets, the self-metrics,
-//     the landing and collectors pages, the debug page and /-/reload)
+//     the landing page, the Collectors page and /-/reload)
 //     answers 503 with a sentence that says what it waits for.
 //
 // The bundle carries web.basic_auth, so until one is in force nothing says

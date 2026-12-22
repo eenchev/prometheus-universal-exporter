@@ -54,7 +54,7 @@ type collectJob struct {
 	// trip counts in no statistics itself, rec's, as a debug probe does not
 	// (pythonstats.go).
 	python *transform.PythonStats
-	// pasted is the response a debug page's run decodes instead of fetching
+	// pasted is the response a Collectors page's run decodes instead of fetching
 	// one (debugpage.go): no request is made, and the body is held to the
 	// collector's response limit as a fetched one is.
 	pasted *fetch.HTTPResponse
@@ -63,7 +63,7 @@ type collectJob struct {
 	pastedSteps map[string]*fetch.HTTPResponse
 	// requester, when set, is the collector whose request block fetches the
 	// target, with its target policy, credentials and accept_status. collector
-	// then decodes and transforms the response. A debug page's run of one
+	// then decodes and transforms the response. A Collectors page's run of one
 	// collector on what another fetched sets it to the configured collector
 	// that fetches. For every other trip it is nil, and collector makes the
 	// request.
@@ -299,7 +299,7 @@ type collectTrip struct {
 	// ctx is the trip's context, with what the transform reads added to it.
 	ctx context.Context
 	// c is the collector that decodes and transforms; requester the one
-	// whose request is made, which is c but for a debug page's run on what
+	// whose request is made, which is c but for a Collectors page's run on what
 	// another collector fetched.
 	c, requester *model.Collector
 	rec          statsRecorder
@@ -357,7 +357,7 @@ func (t *collectTrip) stageFailed(stage string, err error, policy string, extra 
 	return t.reported(stage, boundedTripFailure(err), policy, extra...)
 }
 
-// fetch makes the trip's request, or reads the response pasted on the debug
+// fetch makes the trip's request, or reads the response pasted on the Collectors
 // page, and records what came back. It returns the response, or the trip's
 // result when there is none.
 func (t *collectTrip) fetch() (*fetch.HTTPResponse, *collected) {
@@ -651,7 +651,7 @@ func (t *collectTrip) validated(set *model.MetricSet, response *fetch.HTTPRespon
 //   - the collector caches and revalidates (cache.revalidate);
 //   - its request is one a validator speaks for (fetch.Revalidable);
 //   - the collector that makes the request is the one that decodes it, which
-//     is not so for a debug page's run on what another collector fetched, nor
+//     is not so for a Collectors page's run on what another collector fetched, nor
 //     for a pasted response.
 func revalidatesFor(j collectJob) bool {
 	c := j.collector
@@ -862,7 +862,7 @@ func (n *sharedRuleNames) telling(attrs []any, c *model.Collector, name, express
 }
 
 // fetchedNote is a response as a debug probe's stages show it; pasted is a
-// response pasted on the debug page, which was not fetched.
+// response pasted on the Collectors page, which was not fetched.
 func fetchedNote(r *fetch.HTTPResponse, pasted bool) string {
 	switch {
 	case pasted:

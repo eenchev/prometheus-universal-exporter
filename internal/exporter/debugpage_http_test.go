@@ -21,8 +21,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-// The debug page (debugpage.go): /debug and /debug/run, at --web.debug edit
-// and full.
+// The Collectors page's debug tools (debugpage.go) and /debug/run, at
+// --web.debug edit and full.
 
 // roomsCollector is debugExample as a configured collector, named name.
 func roomsCollector(name string) model.Collector {
@@ -304,7 +304,7 @@ func TestTheDebugPageIsOffUnlessEnabled(t *testing.T) {
 	}
 }
 
-// The debug page is behind the exporter's Basic Auth like every page.
+// The Collectors page is behind the exporter's Basic Auth like every page.
 func TestTheDebugPageIsProtectedByBasicAuth(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}, Web: model.WebConfig{BasicAuth: &model.ExporterBasicAuth{Enabled: true, Username: "u", Password: "p"}}}
 	server := debugPageServer(t, cfg)
@@ -636,7 +636,7 @@ func TestTheDebugPageIsSelfContained(t *testing.T) {
 	requireContains(t, getPage(t, server, "/collectors?playground=1"), `value="fetch"`, `value="static"`, `id="fetched-through"`)
 }
 
-// The debug page's paths are the exporter's own, which the self-metrics and
+// The Collectors page's paths are the exporter's own, which the self-metrics and
 // static targets paths cannot take.
 func TestTheDebugPagesPathsAreReserved(t *testing.T) {
 	for _, path := range []string{"/debug", "/debug/run"} {

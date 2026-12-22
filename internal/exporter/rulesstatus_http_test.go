@@ -60,7 +60,7 @@ func TestTheStatusPageListsAndExplainsTheRules(t *testing.T) {
 
 // The status page explains a rule's match in place, under its form, which
 // keeps the rule and the endpoint asked, in the fragment a refresh swaps in
-// too, and says when the file has no such rule; the debug page no longer
+// too, and says when the file has no such rule; the Collectors page no longer
 // offers it.
 func TestTheStatusPageExplainsARuleInPlace(t *testing.T) {
 	server := rulesServer(t)

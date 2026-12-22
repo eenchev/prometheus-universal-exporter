@@ -264,7 +264,7 @@ func TestAChainsTraceHasItsStepsAndTheItemThatFailedIt(t *testing.T) {
 	assertContains(t, report, "(step last_build, item 1) -> "+fetch.ChainItemCancelled)
 }
 
-// A debug probe of a chain reports it step by step; the debug page runs a
+// A debug probe of a chain reports it step by step; the Collectors page runs a
 // chain on answers pasted for its steps, showing the URLs it would ask and
 // the workflow diagram with the failed step red, and the steps after it
 // not reached.
@@ -357,7 +357,7 @@ func TestTheStatusPageSaysWhatMadeAChainsLastTrip(t *testing.T) {
 	}
 }
 
-// chainShown is the chain a debug page's run answered, as its JSON.
+// chainShown is the chain a Collectors page's run answered, as its JSON.
 func chainShown(t *testing.T, answer debugAnswer) string {
 	t.Helper()
 	shown, err := json.Marshal(answer.Chain)
@@ -476,7 +476,7 @@ func TestAPastedChainKeepsToTheCollectorsSchemes(t *testing.T) {
 	}
 }
 
-// The debug page finds the steps of a chain to give each a text area of its
+// The Collectors page finds the steps of a chain to give each a text area of its
 // own, written as a block list or as a list on the line of then:.
 func TestTheDebugPageFindsTheStepsOfAChain(t *testing.T) {
 	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{jenkinsCollector("pasted", "", false)}}), "/collectors?playground=1")

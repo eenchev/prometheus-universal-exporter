@@ -14,7 +14,7 @@ import (
 
 // A chained collector's trip (fetch/chain.go) is drawn as a workflow: one
 // block per step, in order, with arrows between them. The diagram is shown
-// in the debug report of a probe, of the debug page's run and of a static
+// in the debug report of a probe, of the Collectors page's run and of a static
 // target's debug run, on the status page for each chained collector's last
 // trip, and on the static target status page for each chained target's
 // last scrape. The text debug report gives the same chain as one line per
@@ -88,7 +88,7 @@ type chainBlock struct {
 
 // diagramNode is an element of a diagram: its tag, its attributes in
 // order, its text and its children. The status pages write it as markup
-// (html); the debug page's script, which writes no markup, makes the same
+// (html); the Collectors page's script, which writes no markup, makes the same
 // elements from it, each text set as text.
 type diagramNode struct {
 	Tag      string        `json:"tag"`
@@ -478,7 +478,7 @@ func failedAfter(items []fetch.ChainItemReport, i int) int {
 	return n
 }
 
-// debugChainStep is a step's details in the debug page's report, under
+// debugChainStep is a step's details in the Collectors page's report, under
 // the id its block links to: its title and its lines, which the page sets
 // as text.
 type debugChainStep struct {
@@ -488,7 +488,7 @@ type debugChainStep struct {
 }
 
 // chainDetails are the details of each step of report below its diagram in
-// the debug page's report: what it sent and its status, an error, the values
+// the Collectors page's report: what it sent and its status, an error, the values
 // it read, then its answer laid out as the page's Response is, its headers,
 // a blank line and the start of its body; for a fan-out, each item, those
 // that failed first. configured says which query values the configuration

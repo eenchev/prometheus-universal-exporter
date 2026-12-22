@@ -392,7 +392,7 @@ func TestDefaultsAreExpandedFromTheEnvironment(t *testing.T) {
 	}
 }
 
-// The debug page reads one collector, which has no defaults: the key is
+// The Collectors page reads one collector, which has no defaults: the key is
 // one of a file, as collectors is.
 func TestADebugPageCollectorHasNoDefaults(t *testing.T) {
 	_, err := ParseCollector([]byte("defaults: {limits: {max_metrics: 5}}\nname: a\n"), nil)

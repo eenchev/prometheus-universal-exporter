@@ -16,7 +16,7 @@ import (
 //     credential, sending the credential to it (unless the collector's
 //     target policy keeps it to its own targets);
 //   - reload the configuration with a form posted to /-/reload;
-//   - open the debug page on a target of its choosing.
+//   - open the Collectors page on a target of its choosing.
 //
 // Without Basic Auth the same page could still reach an exporter on the
 // visitor's own network, at localhost or on an intranet, which the page's

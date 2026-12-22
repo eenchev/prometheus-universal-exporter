@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// A collector read for the debug page is not asked for the files only a
+// A collector read for the Collectors page is not asked for the files only a
 // request needs, its request block being inert; read WithRequestMade, as
 // the playground is with --web.debug.dangerous when it makes its own
 // request, it is asked for them as a load asks.

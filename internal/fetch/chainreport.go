@@ -131,11 +131,11 @@ func (e *ChainError) Error() string { return e.Report.Failed + ": " + e.err.Erro
 
 func (e *ChainError) Unwrap() error { return e.err }
 
-// pastedChain runs a chain on answers pasted on the debug page, nil in a
+// pastedChain runs a chain on answers pasted on the Collectors page, nil in a
 // build without the http type (chain.go).
 var pastedChain func(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, first *HTTPResponse, steps map[string]*HTTPResponse) (*HTTPResponse, error)
 
-// PastedChain runs c's chain on the answers pasted on the debug page: first
+// PastedChain runs c's chain on the answers pasted on the Collectors page: first
 // is the first request's, and steps each step's by name. It returns ok
 // false for a collector without a chain, or a build without the http type.
 func PastedChain(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, first *HTTPResponse, steps map[string]*HTTPResponse) (response *HTTPResponse, ok bool, err error) {

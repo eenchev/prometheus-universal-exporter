@@ -291,8 +291,7 @@ func parseSQLTarget(c *model.Collector, raw string) (sqlAddress, error) {
 	return sqlAddress{host: at.Host, port: at.Port, hostPort: hostPort}, nil
 }
 
-// sqlTargetHint is what the collectors page and the debug page say of a
-// target: the server, host or host:port, the port the driver's when it
+// sqlTargetHint is what the Collectors page says of a target: the server, host or host:port, the port the driver's when it
 // names none, or for a driver whose targets are accounts, the account.
 func sqlTargetHint(c *model.Collector) (string, string) {
 	d := sqlDriverOf(c)

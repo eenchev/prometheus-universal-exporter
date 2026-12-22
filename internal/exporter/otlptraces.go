@@ -36,7 +36,7 @@ import (
 // record is forgotten. Nothing is recorded for a probe while the export is
 // off: its trip carries no recorder, and the stages ask for none.
 //
-// A debug run makes the same record (runDebug). The debug page's OTLP tab
+// A debug run makes the same record (runDebug). The Collectors page's OTLP tab
 // shows the spans built from it by the same code (debugotlp.go), and whether
 // the export would send them. The export never does: it never sees a run,
 // just as it never sees a run's series or log.
@@ -1121,7 +1121,7 @@ func sampledRoot(root *spanRoot, cfg model.OTLPConfig, decision traceDecision, p
 }
 
 // queuedSpans are spans as they wait for the export, under identity, which
-// the debug page shows a run's as the export would send them too.
+// the Collectors page shows a run's as the export would send them too.
 func queuedSpans(identity otlpResourceIdentity, made []otlpSpan) []otlpQueuedSpan {
 	resource, err := json.Marshal(otlpResource{Attributes: identity.attributes()})
 	if err != nil {

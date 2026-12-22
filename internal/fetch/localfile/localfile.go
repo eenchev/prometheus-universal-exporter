@@ -117,7 +117,7 @@ func validateLocalFileRequest(x *model.Collector) error {
 	return filesource.ValidateDirectory(x)
 }
 
-// localFileTargetHint is what the collectors page and the debug page say of
+// localFileTargetHint is what the Collectors page says of
 // a target: the file under root. When the collector reads a directory or
 // request.path names the file, it is the directory under root it is read
 // in. The target may be left out (OptionalTarget), and the pages say so.

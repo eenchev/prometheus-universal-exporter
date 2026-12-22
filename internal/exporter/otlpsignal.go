@@ -300,7 +300,7 @@ func otlpIntervalOr(interval model.Duration, fallback time.Duration) time.Durati
 	return fallback
 }
 
-// debugRequestBodies is the bodies of requests as the debug page shows
+// debugRequestBodies is the bodies of requests as the Collectors page shows
 // them, indented, one after another; notes gets a note, which says how many
 // requests they are, when there are several of items.
 func debugRequestBodies(requests []otlpItemRequest, items, export string, notes *[]string) string {

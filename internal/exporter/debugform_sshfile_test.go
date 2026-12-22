@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The debug page asks a run of an sshfile collector for the host, its port
+// The Collectors page asks a run of an sshfile collector for the host, its port
 // 22 unless written, the account being request.username; a pasted response
 // is the file's content.
 func TestTheDebugPageAsksAnSSHFileCollectorForTheHost(t *testing.T) {

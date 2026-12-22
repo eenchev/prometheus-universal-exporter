@@ -11,7 +11,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's Copy as: Probe a target's form as a /probe URL, a curl
+// The Collectors page's Copy as: Probe a target's form as a /probe URL, a curl
 // command, a Prometheus job and a debug probe's URL, and a static target as
 // a /static-targets URL and its curl.
 

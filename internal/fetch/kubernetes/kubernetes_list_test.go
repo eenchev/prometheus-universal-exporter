@@ -231,7 +231,7 @@ func TestAKubernetesListingNamesItselfAndIsTimed(t *testing.T) {
 	}
 }
 
-// A debug run's requests are timed too, for the debug page's timeline.
+// A debug run's requests are timed too, for the Collectors page's timeline.
 func TestAKubernetesDebugRunIsTimed(t *testing.T) {
 	s := kubeAPI(t)
 	s.Serve("/apis/apps/v1/namespaces/a/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("a", 1)})

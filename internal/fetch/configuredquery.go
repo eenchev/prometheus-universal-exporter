@@ -12,7 +12,7 @@ import (
 // A debug report masks every query value of the requests it lists. A probe
 // parameter, a placeholder or the target can put anything in a value,
 // including a token under any name. The values a collector's configuration
-// sets itself are the operator's, and the debug page already shows them in
+// sets itself are the operator's, and the Collectors page already shows them in
 // the collector's YAML. A request line shows these (RedactRequestURL), so
 // graphite's target, from and until, http's request.query, and kubernetes'
 // limit and selectors can be read off the report. A value is the

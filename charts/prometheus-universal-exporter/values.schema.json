@@ -319,7 +319,7 @@
           "type": "string",
           "description": "Rendered as --web.static-targets-path: where the static targets' latest results are served. A path of plain segments that no other endpoint uses, and not selfMetrics.path.",
           "pattern": "^(/[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$",
-          "not": {"enum": ["/probe", "/health", "/ready", "/collectors", "/-/reload"]}
+          "not": {"enum": ["/probe", "/health", "/ready", "/collectors", "/endpoints", "/-/reload", "/debug", "/debug/run", "/debug/series", "/debug/collector", "/debug/otlp", "/debug/otlp-test"]}
         },
         "data": {"type": "string", "description": "The static target document, YAML."},
         "rbac": {
@@ -521,7 +521,7 @@
           "type": "string",
           "description": "Rendered as --web.self-metrics-path: the one path the exporter serves its own metrics at, such as /self-metrics or /metrics. A path of plain segments that no other endpoint uses.",
           "pattern": "^(/[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$",
-          "not": {"enum": ["/probe", "/health", "/ready", "/collectors", "/-/reload"]}
+          "not": {"enum": ["/probe", "/health", "/ready", "/collectors", "/endpoints", "/-/reload", "/debug", "/debug/run", "/debug/series", "/debug/collector", "/debug/otlp", "/debug/otlp-test"]}
         },
         "enabled": {"type": "boolean"},
         "type": {"enum": ["service", "pod"], "description": "A ServiceMonitor, the default, or a PodMonitor."},

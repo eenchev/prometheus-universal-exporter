@@ -37,7 +37,7 @@ func debugPgValues(t *testing.T) string {
 `
 }
 
-// The debug page asks a run of a sql collector for the database server, with
+// The Collectors page asks a run of a sql collector for the database server, with
 // the driver's port, and its own probe parameter; of a pasted response, the
 // rows as JSON alone, with no Content-Type, status or headers, which an
 // answer of rows has none of.

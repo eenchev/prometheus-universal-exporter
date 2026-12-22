@@ -336,7 +336,7 @@ func TestTheReportsOfTheExamplesHaveEverySection(t *testing.T) {
 	}
 }
 
-// A debug probe and the debug page's run of the same collector are reported
+// A debug probe and the Collectors page's run of the same collector are reported
 // by the same writer: a header value of a megabyte is shown by its first
 // 1,024 bytes and its length, in the text report and in the page's JSON
 // alike, and the second line says what a probe would have answered.

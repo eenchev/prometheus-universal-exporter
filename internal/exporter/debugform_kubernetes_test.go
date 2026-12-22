@@ -15,7 +15,7 @@ import (
 )
 
 // A kubernetes collector lists what its configuration names, and takes no
-// target: the debug page says so in place of the target's field, and a run
+// target: the Collectors page says so in place of the target's field, and a run
 // probed through it with none is made, not refused for want of one.
 func TestTheDebugPageProbesAKubernetesCollectorWithNoTarget(t *testing.T) {
 	server := debugFormServer(t, `  - name: pods

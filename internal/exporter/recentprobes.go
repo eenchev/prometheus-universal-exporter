@@ -21,7 +21,7 @@ import (
 // gave, and its error, shown as the static targets' errors are. These
 // probes are not recorded:
 //
-//   - a debug probe: it is counted nowhere, and the debug page shows it;
+//   - a debug probe: it is counted nowhere, and the Collectors page shows it;
 //   - a probe refused before its collector and target were found good (a
 //     400: the caller's mistake, and its key could be anything);
 //   - a probe whose caller went away before it was answered.

@@ -12,7 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's headers and probe parameters as rows of a name and a
+// The Collectors page's headers and probe parameters as rows of a name and a
 // value, and the repeated names a run takes of them.
 
 // A run's headers and parameters take a list of values for a name given

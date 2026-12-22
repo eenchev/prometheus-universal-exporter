@@ -10,7 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's helpers that touch no element of the page
+// The Collectors page's helpers that touch no element of the page
 // (pages/debug-lib.js), run under Node as the page runs them.
 
 // runDebugLib runs script after the page's helpers under Node and returns

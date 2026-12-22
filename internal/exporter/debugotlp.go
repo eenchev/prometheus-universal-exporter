@@ -13,7 +13,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's OTLP tab, with otlp.enabled, shows what the next export
+// The Collectors page's OTLP tab, with otlp.enabled, shows what the next export
 // would send of a run's series. It is made by the export's own code
 // (otlpProbeSet, targetResource, withoutResourceLabels,
 // otlpResourceMetricsOf), not by a copy of it, so the tab cannot say one

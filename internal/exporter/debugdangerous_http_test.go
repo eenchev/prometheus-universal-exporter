@@ -152,7 +152,7 @@ func TestTheDangerousDebugModeLeavesEnvironmentReferencesAsWritten(t *testing.T)
 	}
 }
 
-// The debug page says what the playground may do in each mode: without the
+// The Collectors page says what the playground may do in each mode: without the
 // flag, that it never runs Python and refuses the server's files; with it,
 // a warning that it runs Python and reads the server's files, the playground
 // offered Probe a target through its own request. Every page's bar carries

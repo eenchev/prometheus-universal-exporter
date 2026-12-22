@@ -35,14 +35,14 @@ type Server struct {
 	// data in it came from the target, for its age (statictargetsendpoint.go).
 	staticTargetsPath string
 	// debug is the level of --web.debug (debuglevel.go); debugSlots bounds
-	// the debug page's runs in progress (debugpage.go), and debugRunCounts
+	// the Collectors page's runs in progress (debugpage.go), and debugRunCounts
 	// counts every run of the debug engine.
 	debug      DebugLevel
 	debugSlots chan struct{}
 	// debugSeries holds the series of the page's runs beyond the first page
 	// their answers carry (debugseries.go).
 	debugSeries debugSeriesStore
-	// debugOTLPTesting is set while the debug page's OTLP endpoint test is
+	// debugOTLPTesting is set while the Collectors page's OTLP endpoint test is
 	// in progress, which one at a time may be (debugotlptest.go).
 	debugOTLPTesting atomic.Bool
 	// debugDangerous is --web.debug.dangerous: the playground may run
@@ -54,7 +54,7 @@ type Server struct {
 	// (hostguard.go).
 	allowedHosts *webguard.Hosts
 	// fetchCollector makes a trip's request: fetch.FetchCollector, which the
-	// debug page's tests wrap to see whose request block every run makes,
+	// Collectors page's tests wrap to see whose request block every run makes,
 	// since the playground's must make none (debugpage.go).
 	fetchCollector func(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, forwarded http.Header) (*fetch.HTTPResponse, error)
 	// statusRefresh is the status page's auto-refresh when its URL does
@@ -265,7 +265,7 @@ func endpointPath(flag, path, example string) (string, error) {
 		return "", fmt.Errorf("%s %q must be a path of letters, digits and . _ ~ - segments, each with a character other than a dot, such as %s", flag, path, example)
 	}
 	switch path {
-	case "/probe", "/health", "/ready", "/collectors", "/-/reload", debugPagePath, debugRunPath, debugSeriesPath, debugCollectorPath, debugOTLPTestPath:
+	case "/probe", "/health", "/ready", pageCollectors, pageEndpoints, "/-/reload", debugPagePath, debugRunPath, debugSeriesPath, debugCollectorPath, debugOTLPPagePath, debugOTLPTestPath:
 		return "", fmt.Errorf("%s %q is the exporter's %s endpoint; choose another path, such as %s", flag, path, path, example)
 	}
 	return path, nil
@@ -358,7 +358,7 @@ func (s *Server) statsFoundLocked(generation uint64, name string) *serverStats {
 // Handler routes the exporter's endpoints: the landing page at /, the
 // collectors page at /collectors, /probe, the self-metrics path, the static
 // targets path and its status page, /health, /ready and /-/reload. With
-// --web.debug on, it also routes /debug, /debug/run, /debug/series,
+// --web.debug on, it also routes /debug/run, /debug/series,
 // /debug/collector, the OTLP endpoint test's page /debug/otlp and
 // /debug/otlp-test.
 // Whatever answers, its client has AnswerWriteTimeout to read the answer

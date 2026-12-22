@@ -177,7 +177,7 @@ func TestTheWorkflowDiagramKeepsItsTextInsideTheBlocks(t *testing.T) {
 	}
 }
 
-// A step's details on the debug page lay its answer out as the page's
+// A step's details on the Collectors page lay its answer out as the page's
 // Response does: the status as "200 OK", the answer's headers unindented
 // after the request line and the values read, then a blank line and the
 // start of the body, with no label. A step with no headers or body, a

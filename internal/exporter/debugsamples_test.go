@@ -7,7 +7,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// debugSample is one row of the debug page's series table, as the page
+// debugSample is one row of the Collectors page's series table, as the page
 // reads it from a run's series (samplesOf in pages/debug-lib.js):
 //
 //   - Name: the sample's name, with its suffix for a histogram or summary;

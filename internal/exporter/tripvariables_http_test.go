@@ -38,7 +38,7 @@ const tripConfig = `collectors:
 // Through /probe, jq rules read $timings of the request a probe made: the
 // first byte after the target's pause, and a series for each phase it had
 // (no lookup to an IP address, no handshake over plain HTTP). A debug
-// probe's report and the debug page show $timings beside the status.
+// probe's report and the Collectors page show $timings beside the status.
 func TestAProbeReadsTheTimingsOfItsRequest(t *testing.T) {
 	testutil.CaptureLogs(t)
 	target := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusServiceUnavailable, "", "")
@@ -66,7 +66,7 @@ func TestAProbeReadsTheTimingsOfItsRequest(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^  Status 503 Service Unavailable\n  \$timings \{"connect":(null|[0-9.e-]+),"dns":null,"first_byte":[0-9.e-]+,"tls":null,"total":[0-9.e-]+\}\n`).MatchString(report) {
 		t.Errorf("the debug report does not show $timings after the status:\n%s", report)
 	}
-	// The debug page shows them as the report does.
+	// The Collectors page shows them as the report does.
 	answer := postRun(t, server, map[string]any{"configured": "up", "target": target.URL}, http.StatusOK)
 	if answer.Response == nil || len(answer.Response.Variables) != 6 || !strings.HasPrefix(answer.Response.Variables[0], `$timings {"connect":`) || answer.Response.Variables[1] != "$tls null" ||
 		answer.Response.Variables[2] != `$url "`+target.URL+`"` || answer.Response.Variables[3] != "$redirects 0" ||
@@ -221,7 +221,7 @@ func TestASessionInThePathAndACodeInTheQueryAreMaskedWhereverShown(t *testing.T)
 
 // A redirect's Location, Content-Location, Refresh and Link carry where the
 // request goes next, a session in its path and a code or a token in its
-// query among it: the debug report and the debug page show them masked as
+// query among it: the debug report and the Collectors page show them masked as
 // a request line is, every query value and the credential's path parameter
 // <redacted>, and the rest of each header as it came.
 func TestTheURLOfARedirectsHeadersIsMaskedInTheDebugReport(t *testing.T) {

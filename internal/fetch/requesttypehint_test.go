@@ -10,9 +10,8 @@ import (
 )
 
 // Every request type of the build says what a target of it is, or that it
-// takes none, and what a pasted response of it is, as the collectors page
-// and the debug page ask for them (RequestType.TargetHint, NoTarget,
-// AnswerHint): a type left out of a build takes its words with it, and only
+// takes none, and what a pasted response of it is, as the Collectors page
+// asks for them (RequestType.TargetHint, NoTarget, AnswerHint): a type left out of a build takes its words with it, and only
 // a type whose target is a URL hints one.
 func TestEveryBuiltRequestTypeSaysWhatItsTargetAndItsAnswerAre(t *testing.T) {
 	for _, name := range BuiltRequestTypes() {

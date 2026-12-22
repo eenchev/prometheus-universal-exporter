@@ -37,7 +37,7 @@ const (
 	// SDPathPrefix is followed by the probe job's name: /v1/sd/<job>.
 	SDPathPrefix = "/v1/sd/"
 	// OwnersPath answers, for ?collector=<name>, which member scrapes each
-	// static target of that collector (Owners). An exporter's debug page
+	// static target of that collector (Owners). An exporter's Collectors page
 	// asks it for the targets its own share leaves out, to link the
 	// exporter that has them.
 	OwnersPath = "/v1/owners"

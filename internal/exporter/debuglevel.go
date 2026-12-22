@@ -10,9 +10,9 @@ import (
 
 // Debugging collectors is one feature with two levels, --web.debug:
 //
-//   - edit serves the debug page, /debug, where a collector — one written
-//     on the page, or one of the configuration in force by name — is run on
-//     a pasted response. Nothing is fetched, so nothing a target answers is
+//   - edit adds the playground to the Collectors page, where a collector (one
+//     written on the page, or one of the configuration in force by name) is
+//     run on a pasted response. Nothing is fetched, so nothing a target answers is
 //     ever shown;
 //   - full adds what shows a target's answer: the page fetching a target
 //     through a configured collector, or scraping a static target,
@@ -57,7 +57,7 @@ func (s *Server) SetDebug(level DebugLevel) {
 }
 
 // --web.debug.dangerous lifts, at full, what the playground (a collector
-// written on the debug page) is refused for the server's sake:
+// written on the Collectors page) is refused for the server's sake:
 //   - it may run Python, a python transform or a pre_script, in the workers
 //     a configured collector's scripts run in, bounded by the same limits;
 //   - it may name the server's files: any request key ending in _file or
@@ -101,7 +101,7 @@ func (s *Server) SetDebugDangerous(dangerous bool) { s.debugDangerous = dangerou
 func (s *Server) playgroundUnbound() bool { return s.debugDangerous && s.debug == DebugFull }
 
 // debugKind is what asked for a run: a debug probe, a debug scrape of a
-// static target, or the debug page.
+// static target, or the Collectors page.
 type debugKind uint8
 
 const (
@@ -185,6 +185,6 @@ func (s *Server) debugReportsRefused() string {
 	return refusal
 }
 
-// debugPageRunLine is the second line of a report of the debug page's run,
+// debugPageRunLine is the second line of a report of the Collectors page's run,
 // after what it would have answered.
 const debugPageRunLine = "A debug run puts nothing in force, skips the response cache, shares no trip, records no self-metric but http_exporter_debug_runs_total and exports nothing over OTLP.\n"

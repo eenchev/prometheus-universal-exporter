@@ -79,7 +79,7 @@ func TestADebugProbeReportsTheMetricLint(t *testing.T) {
 	assertContains(t, body, "\nLint\n  none\n  Not applied, as lint.ignore asks: counter-total, name-clash, unbounded-label\n")
 }
 
-// The debug page answers the same advice as JSON, under lint, for a
+// The Collectors page answers the same advice as JSON, under lint, for a
 // collector written on the page, compared with the configuration's others,
 // and shows it.
 func TestTheDebugPageShowsTheMetricLint(t *testing.T) {

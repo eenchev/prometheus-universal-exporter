@@ -12,7 +12,7 @@ import (
 
 // The configuration's denied_targets are added to the denied_targets of
 // every collector whose target is a host, after its own, and of one written
-// on the debug page; an s3file collector's lists name buckets and are left
+// on the Collectors page; an s3file collector's lists name buckets and are left
 // alone. An entry that is none a list takes stops the load, naming the key.
 // The types are the default build's.
 func TestTheConfigurationsDeniedTargetsHoldEveryCollector(t *testing.T) {

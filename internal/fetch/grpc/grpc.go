@@ -322,7 +322,7 @@ func validateDescriptorKeys(x *model.Collector) error {
 	if (len(r.ProtoFiles) > 0 || len(r.ProtoImportPaths) > 0) && r.Descriptors != descriptorsProto {
 		return fmt.Errorf("collector %q sets request.proto_files or proto_import_paths, which apply only with descriptors: proto", x.Name)
 	}
-	// The files are required of a request that is made; the debug page's
+	// The files are required of a request that is made; the Collectors page's
 	// playground never makes one, and its Edit a copy leaves out the paths
 	// the page does not show (model.Collector.RequestNotMade).
 	if r.Descriptors == descriptorsProtoset && strings.TrimSpace(r.ProtosetFile) == "" && !x.RequestNotMade {

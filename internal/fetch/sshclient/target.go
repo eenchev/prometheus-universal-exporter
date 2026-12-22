@@ -40,7 +40,7 @@ func ValidateConnection(x *model.Collector, account string) error {
 	if strings.TrimSpace(r.Username) == "" {
 		return fmt.Errorf("collector %q request.username is required for request.type %s: the account %s on the host", x.Name, x.Request.Type, account)
 	}
-	// The debug page's playground makes no request, and may name no file.
+	// The Collectors page's playground makes no request, and may name no file.
 	if strings.TrimSpace(r.KnownHostsFile) == "" && !x.RequestNotMade {
 		return fmt.Errorf("collector %q request.known_hosts_file is required for request.type %s: the host's key is always verified, against the lines of this file (ssh-keyscan writes them)", x.Name, x.Request.Type)
 	}
@@ -190,8 +190,7 @@ func sshTargetElsewhere(requestType string) string {
 	return "the file request.root and request.path"
 }
 
-// TargetHint is what the collectors page and the debug page say of a
-// target: the account is request.username, never part of it.
+// TargetHint is what the Collectors page says of a target: the account is request.username, never part of it.
 func TargetHint(*model.Collector) (string, string) {
 	return "SSH host", "host or host:" + sshDefaultPort
 }

@@ -314,7 +314,7 @@ func TestLintNameClash(t *testing.T) {
 		t.Fatalf("typed prometheus rule: %v", got)
 	}
 	// A collector compared with a configuration that holds one of its name,
-	// as one written on the debug page is, is not compared with that one.
+	// as one written on the Collectors page is, is not compared with that one.
 	if got := LintCollector(&gauge, &model.Config{Collectors: []model.Collector{lintCollectorOf("a", "queue_depth:counter")}}); len(got) != 0 {
 		t.Fatalf("own name: %v", got)
 	}

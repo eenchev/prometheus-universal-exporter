@@ -11,7 +11,7 @@ import (
 // A gauge read from an OpenMetrics info or stateset family is a cumulative,
 // non-monotonic sum over OTLP, whatever its values, without a start time,
 // which a value that goes up and down cannot be given; another gauge is a
-// gauge. The debug page names the kind and says why.
+// gauge. The Collectors page names the kind and says why.
 func TestOTLPExportsAnInfoAndAStateSetAsNonMonotonicSums(t *testing.T) {
 	info := &model.OpenMetricsFamily{Kind: model.GaugeKindInfo}
 	stateset := &model.OpenMetricsFamily{Kind: model.GaugeKindStateSet}

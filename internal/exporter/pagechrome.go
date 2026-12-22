@@ -22,7 +22,7 @@ import (
 // exporter's machine-readable answers. Docs is the documentation, which
 // the sidebar links under Help.
 // Dangerous is --web.debug.dangerous, which every page's bar warns of, as
-// the debug page's playground then runs Python and reads the server's files.
+// the Collectors page's playground then runs Python and reads the server's files.
 type pageChrome struct {
 	Home      string
 	Links     []chromeLink

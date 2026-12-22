@@ -111,7 +111,7 @@ func TestAStatementFilesStatementIsTheOneRun(t *testing.T) {
 
 // A configuration loaded without opening the files it names, as the target
 // allocator loads it, checks the key but does not read the file, which the
-// replicas mount; the debug page's playground, which never makes a request,
+// replicas mount; the Collectors page's playground, which never makes a request,
 // does not require a statement, as a copy of a collector whose statement is
 // in a file has none.
 func TestAStatementFileIsNotReadWhereTheFilesAreNot(t *testing.T) {

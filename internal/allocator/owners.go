@@ -10,8 +10,8 @@ import (
 
 // Owners is the answer at allocapi.OwnersPath for collector: its static
 // targets, sorted by name, each with the member that owns it. An exporter's
-// debug page offers only its own share of the static targets, and asks this
-// for the rest, to say which exporter scrapes each one and link its debug
+// Collectors page offers only its own share of the static targets, and asks this
+// for the rest, to say which exporter scrapes each one and link its Collectors
 // page. It is ErrNotSettled before the first member list. A follower answers
 // it as the leader would: both place the same targets over the same members.
 // Only names and owners are given, never a target's address or settings,

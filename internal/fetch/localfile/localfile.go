@@ -138,7 +138,7 @@ func localFileTargetHint(c *model.Collector) (string, string) {
 // plain forms are paths, not URLs, and are taken as written.
 func localFileTargetDir(c *model.Collector, target string) (string, error) {
 	target = strings.TrimSpace(target)
-	if rest, ok := strings.CutPrefix(target, "file://"); ok {
+	if scheme, rest, ok := strings.Cut(target, "://"); ok && strings.EqualFold(scheme, "file") {
 		if !strings.HasPrefix(rest, "/") {
 			return "", fmt.Errorf("target %q is not a file:// URL of an absolute path", target)
 		}

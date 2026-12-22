@@ -10,7 +10,8 @@
 # loaded, its MySQL on 127.0.0.1:53306 with demo/conf/init-mysql.sql and its
 # MongoDB on 127.0.0.1:57017 with demo/conf/init-mongo.js (CI runs them as
 # service containers). The dispatch job's textfiles go to /tmp/pue-demo-files,
-# the dispatch_textfile collector's root. BIN is the folder with the
+# the root of the dispatch_textfile and
+# dispatch_directory collectors. BIN is the folder with the
 # prometheus-universal-exporter and pue-allocator binaries, built with the
 # discovery_rules tag; OUT gets the logs.
 #
@@ -18,7 +19,8 @@
 # allocator and the exporters find the cluster as a pod does. That folder,
 # and the lines of /etc/hosts, need root, as CI's runner has. The exporters
 # get their Google access token from the feed's metadata server, as on
-# Google Cloud: GCE_METADATA_HOST names it.
+# Google Cloud: GCE_METADATA_HOST names it. The access key of the feed's S3
+# bucket is in the environment, where the AWS SDK looks for one first.
 set -eu
 cd "$(dirname "$0")"
 BIN=${BIN:?BIN is the folder of the binaries}
@@ -29,6 +31,7 @@ sudo mkdir -p "$SA"
 sudo chown "$(id -u)" "$SA"
 export KUBERNETES_SERVICE_HOST=127.0.0.1 KUBERNETES_SERVICE_PORT=8443
 export GCE_METADATA_HOST=127.0.0.1:8190 GOOGLE_APPLICATION_CREDENTIALS=
+export AWS_ACCESS_KEY_ID=demo AWS_SECRET_ACCESS_KEY=demo AWS_EC2_METADATA_DISABLED=true
 for ip in 127.0.0.1 127.0.0.2; do
   grep -q "^$ip pue-allocator\$" /etc/hosts || echo "$ip pue-allocator" | sudo tee -a /etc/hosts >/dev/null
 done

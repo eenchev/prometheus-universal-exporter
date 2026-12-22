@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"net"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -133,5 +135,83 @@ func TestAnNTPTargetOfSeveralServers(t *testing.T) {
 	_, err = fetch.FetchCollector(context.Background(), kissing.addr+","+kissing.addr[:strings.LastIndex(kissing.addr, ":")]+":1", c, fetch.RequestOverrides{Timeout: 2 * time.Second}, nil)
 	if err == nil || !strings.Contains(err.Error(), "Kiss-o'-Death, DENY") {
 		t.Errorf("none answering: %v", err)
+	}
+}
+
+// A server that says it does not keep the time ends its samples with that
+// failure, whatever it answered before.
+func TestAnNTPServerThatStopsKeepingTheTimeFailsItsSamples(t *testing.T) {
+	tier.Slow(t)
+	var n atomic.Int32
+	s := newNTPStub(t, func(request []byte) [][]byte {
+		r := goodNTPReply(0)
+		if n.Add(1) > 1 {
+			r.stratum, r.referenceID = 0, [4]byte{'R', 'A', 'T', 'E'}
+		}
+		return [][]byte{r.bytes(request)}
+	})
+	c := ntpCollector(t, func(c *model.Collector) {
+		c.Request.Own = NTPConfig{Samples: 3, SampleInterval: model.Duration(time.Second)}
+	})
+	if doc, err := ntpDoc(t, c, s.addr, 10*time.Second); err == nil || !strings.Contains(err.Error(), "Kiss-o'-Death, RATE") {
+		t.Errorf("document %+v, error %v", doc, err)
+	}
+	if got := len(s.received()); got != 2 {
+		t.Errorf("%d requests, want none after the Kiss-o'-Death", got)
+	}
+}
+
+// The samples of a server go to the one address its name was resolved to
+// first, from one socket; and when the deadline comes before the last of
+// them is answered, the answer is of those that were, with time left for the
+// transforms, and samples says how many were sent.
+func TestAnNTPServersSamplesGoToOneAddressAndEndInTime(t *testing.T) {
+	tier.Slow(t)
+	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	var mu sync.Mutex
+	from := map[string]int{}
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, addr, err := conn.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			from[addr.String()]++
+			first := from[addr.String()] == 1
+			mu.Unlock()
+			if first {
+				_, _ = conn.WriteTo(goodNTPReply(time.Second).bytes(buf[:n]), addr)
+			}
+		}
+	}()
+	c := ntpCollector(t, func(c *model.Collector) {
+		c.Request.Own = NTPConfig{Samples: 5, SampleInterval: model.Duration(time.Second)}
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	resp, err := fetch.FetchCollector(ctx, conn.LocalAddr().String(), c, fetch.RequestOverrides{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() != nil {
+		t.Error("the answer came once the scrape's time was over")
+	}
+	var doc ntpDocument
+	if err := json.Unmarshal(resp.Body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Samples != 2 || doc.SamplesAnswered != 1 {
+		t.Errorf("samples %d, answered %d, want 2 and 1", doc.Samples, doc.SamplesAnswered)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(from) != 1 {
+		t.Errorf("requests came from %v, want one socket", from)
 	}
 }

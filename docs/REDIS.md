@@ -208,7 +208,7 @@ The answer is a JSON document:
   each an object of its `name:value` lines. It is there when `INFO` was sent.
 - A value that is a number is a JSON number, written exactly as the server
   wrote it, so a 64-bit counter keeps every digit. `1.00M`, `55.12%`,
-  `7.2.4` and `00000000` stay text.
+  `7.2.4`, `00000000` and an identifier such as `1234e567` stay text.
 - A value that `INFO` writes for people, such as `used_memory_human`, has
   the number beside it, `used_memory`, which is the one to read. Where a
   reply has only such text, the
@@ -218,6 +218,10 @@ The answer is a JSON document:
 - A value made of `name=value` pairs joined by commas (a keyspace line, a
   replica's `slave0` line, every `cmdstat_<command>` line of
   `commandstats`) is an object of them, each value read the same way.
+- The `modules` section writes a `module:` line for each module loaded, so
+  `.info.modules.module` is a list of them, of one module too:
+  `[{"name": "search", "ver": 80002, ...}]`. A server without modules has
+  none.
 - `commands` holds each command's reply under its `name`. It is there when
   `commands` was set.
 
@@ -578,7 +582,9 @@ lists, handed to the transforms as one JSON document. Its keys:
   value of INFO that is a JSON number MUST be one, written as the server
   wrote it, whatever its size; one made of `name=value` pairs joined by
   commas, such as a keyspace line, MUST be an object of them, each value
-  read the same way; any other MUST be its text. A command's reply MUST
+  read the same way; any other, digits with an exponent among them, MUST be
+  its text. The `module` lines of the `modules` section MUST be a list, one
+  entry each. A command's reply MUST
   be: an integer a number, a simple or bulk string its text, a nil `null`,
   an array a list; `HGETALL`'s and `XINFO STREAM`'s an object of their
   names and values, `XINFO GROUPS`'s and `XINFO CONSUMERS`'s a list of such

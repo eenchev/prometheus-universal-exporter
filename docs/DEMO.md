@@ -98,6 +98,11 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `mysql_fulfilment`, `mysql_carriers` | MySQL | Each warehouse's orders, packed and shipped parcels and backlogs, computed in views from the shop's clock; parcels by carrier with the warehouse as an argument. |
 | `catalog_mongodb` | MongoDB, its own wire protocol | The server's status, the catalogue's collections and their documents, index use and the time spent on each collection. |
 | `dispatch_textfile` | The dispatch job's textfiles, local files | A file a warehouse, named by the static target, read as Prometheus text with `max_age`, as node_exporter's textfile collector does. |
+| `dispatch_directory` | The same textfiles, as a directory | Every file that matches `*.prom` read in one scrape and labelled `file`, with each file's time and whether it could be read. |
+| `redis_server` | The Redis that the warehouses queue parcels in | `INFO`'s sections read with jq, the keys of each database and a derived memory ratio. |
+| `dispatch_queue_redis` | The same Redis, a queue a warehouse | Read-only commands with the warehouse as a parameter: a list's length, and a hash whose text values become counters. |
+| `stock_counts_s3` | An S3 bucket's prefix, a JSON object a warehouse | Every object under the prefix read in one scrape and labelled `file`, with `max_age`, from a store other than AWS. |
+| `backup_s3` | One object of the same bucket | The report of an hourly backup, refused when it is over two hours old, its checksum `required`. |
 | `cold_room_modbus` | A Modbus TCP gateway, a unit a warehouse | Floats in two registers, a meter's 32-bit counter with its registers swapped, a set point in tenths, a coil and a discrete input. |
 | `dock_sensors_mqtt` | An MQTT broker's retained messages | A topic filter with the warehouse as a parameter, JSON payloads and bare numbers. |
 | `packing_line_opcua` | An OPC UA server on each packing line | Nodes read by ID: a double, an int, a bool, a string and an array. |
@@ -133,6 +138,13 @@ story:
   over OPC UA are its warehouse's packed orders in MySQL, and a warehouse's
   carriers add up to its shipped orders, in MySQL and in its dispatch
   textfile alike.
+- A warehouse's queue in Redis is as long as the parcels that MySQL says
+  wait to be shipped, and what was pushed and popped are its packed and
+  shipped orders (`demo/feed/redis.go`).
+- The stock counts in the S3 bucket are the inventory CSV's quantities,
+  uploaded when they were counted, and the orders in the backup's report are
+  those that the shop had taken when the backup began, on the hour
+  (`demo/feed/bucket.go`).
 - A warehouse's cold room temperature and humidity and its power draw over
   Modbus are its InfluxDB telemetry's, and its energy meter's counter grows
   at that power. The docks the MQTT door sensors say are open are the

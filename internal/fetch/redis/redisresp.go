@@ -378,8 +378,10 @@ func redisKind(reply any) string {
 }
 
 // redisNumber is a JSON number as JSON writes one, which is what INFO's
-// numbers are made of: no sign but -, no leading zero, no bare point.
-var redisNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$`)
+// numbers are made of: no sign but -, no leading zero, no bare point. INFO
+// writes none with an exponent, so digits around an e are an identifier in
+// hexadecimal, such as a redis_build_id of 1234e56789012345, and text.
+var redisNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 
 // redisInfoScalar is a value of INFO as the document holds it: a number,
 // written exactly as the server wrote it, when it is one, its text
@@ -411,14 +413,19 @@ func redisInfoValue(value string) any {
 	return pairs
 }
 
+// redisModules is the section of INFO that lists the modules loaded.
+const redisModules = "modules"
+
 // parseRedisInfo adds the sections of an INFO reply to info. Each
 // "# Section" line opens a section, named in lower case with _ for a blank.
 // Each name:value line under it is a value of that section
-// (redisInfoValue). It returns the number of sections the reply held. A
+// (redisInfoValue). The modules section writes a module: line for each
+// module loaded, so its module is the list of them. It returns the number of sections the reply held. A
 // requested section the server does not know adds none.
 func parseRedisInfo(text string, info map[string]map[string]any) int {
 	sections := 0
 	var section map[string]any
+	listed := false
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimRight(line, "\r")
 		if heading, ok := strings.CutPrefix(line, "#"); ok {
@@ -426,7 +433,12 @@ func parseRedisInfo(text string, info map[string]map[string]any) int {
 			if info[name] == nil {
 				info[name] = map[string]any{}
 			}
-			section = info[name]
+			section, listed = info[name], name == redisModules
+			if listed {
+				// Read again, as with info_sections [modules, everything],
+				// the section is the same list, not more of it.
+				delete(section, "module")
+			}
 			sections++
 			continue
 		}
@@ -436,9 +448,15 @@ func parseRedisInfo(text string, info map[string]map[string]any) int {
 		}
 		// A value before any heading belongs to no section, which no
 		// server writes.
-		if section != nil {
-			section[name] = redisInfoValue(value)
+		if section == nil {
+			continue
 		}
+		if listed && name == "module" {
+			modules, _ := section[name].([]any)
+			section[name] = append(modules, redisInfoValue(value))
+			continue
+		}
+		section[name] = redisInfoValue(value)
 	}
 	return sections
 }

@@ -13,8 +13,9 @@ import (
 // its keys to their values, as text, and each key written before the first
 // section to its value, so that a jq rule reads .server.port and .timeout.
 //
-//   - A line is what lies between two line feeds, read without the spaces,
-//     tabs and carriage returns around it. An empty line, and one that
+//   - A line ends at a line feed, at a carriage return before one, and at a
+//     carriage return alone, as old Mac files write, and is read without the
+//     spaces and tabs around it. An empty line, and one that
 //     starts with ; or #, is skipped. A comment is a whole line, so a value
 //     may hold ; and #, as a URL or a colour does.
 //   - [name] starts a section, and may be followed by a comment. The name is
@@ -42,14 +43,9 @@ func decodeINI(body []byte) (map[string]any, error) {
 	topLevel := map[string]model.Position{}
 	var section map[string]any
 	for start, line := 0, model.Position(1); start <= len(body); line++ {
-		end := bytes.IndexByte(body[start:], '\n')
-		if end < 0 {
-			end = len(body)
-		} else {
-			end += start
-		}
-		text := bytes.Trim(body[start:end], " \t\r")
-		start = end + 1
+		text, next := iniLine(body[start:])
+		text = bytes.Trim(text, " \t")
+		start += next
 		switch {
 		case len(text) == 0 || text[0] == ';' || text[0] == '#':
 			continue
@@ -95,4 +91,22 @@ func decodeINI(body []byte) (map[string]any, error) {
 		}
 	}
 	return document, nil
+}
+
+// iniLine is the first line of body and where the next one starts, past the
+// end of body for the last. Several carriage returns before a line feed, as
+// a file converted twice has, end one line.
+func iniLine(body []byte) (line []byte, next int) {
+	end := bytes.IndexAny(body, "\r\n")
+	if end < 0 {
+		return body, len(body) + 1
+	}
+	after := end
+	for after < len(body) && body[after] == '\r' {
+		after++
+	}
+	if after < len(body) && body[after] == '\n' {
+		return body[:end], after + 1
+	}
+	return body[:end], end + 1
 }

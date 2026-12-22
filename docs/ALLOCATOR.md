@@ -900,7 +900,9 @@ leader by its address, shows what it holds of the leader (*From the
 leader*: the snapshot, its fetches, the targets it holds of the discovery
 sources and the exporters it hears) and the instance itself and its peers,
 with the peers' series, and leaves the members, the spread and the
-discovery sources to the leader's page; `/v1/status` gives
+discovery sources to the leader's page. Only its diagram is whole: it draws
+the exporters too, by the heartbeats the follower receives itself.
+`/v1/status` gives
 `"partial": true` with `members`, `spread` and `sources` `null`, and
 `follower` with what the card shows. The page asks for the instance's role,
 `/?format=role`, every round of the peers' checks, but no more often than
@@ -1616,7 +1618,8 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     heartbeats every instance
     ([Members and allocation](#members-and-allocation)), so a follower's
     page draws the members joined to the follower, with the heartbeats that
-    it receives, as the leader's does to the leader;
+    it receives, as the leader's does to the leader. It therefore draws them
+    while the leader does not answer, too;
   - a line is dashed and red, and its text says why, for an overdue
     heartbeat, a member that is silent, gone or shutting down, kept out for
     the request types its build lacks or for running another version
@@ -1638,8 +1641,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     Of more than 50 members, the diagram draws 50, those whose line is
     dashed first, and says how many more there are and how many of them are
     not well; the members table lists all;
-  - a follower draws itself and its peers alone: the members are on the
-    leader's page;
+  - a follower draws the same diagram, with the targets and shares of the
+    members as it holds them, the discovered targets being the leader's.
+    Its members' boxes open no view, and members beyond the 50 are in the
+    table on the leader's page;
   - on a phone, a screen up to 640px wide, the diagram is first drawn
     fitted, whole in its window, below 50% if it must be; zoom in from
     there. The window keeps the height it was first drawn at, so a zoom

@@ -33,11 +33,14 @@ func transformCSS(ctx context.Context, doc *goquery.Document, rules []model.Metr
 		if err != nil {
 			return problem(fmt.Errorf("metric %q CSS selector %q: %w", rule.Name, rule.Expression, err))
 		}
-		selection := doc.FindMatcher(matcher)
-		if rule.Histogram != nil {
-			return cssHistogram(ctx, out, selection.Nodes, rule, c)
+		selected, err := cssSelect(ctx, doc, matcher, rule)
+		if err != nil {
+			return err
 		}
-		if selection.Length() == 0 {
+		if rule.Histogram != nil {
+			return cssHistogram(ctx, out, selected, rule, c)
+		}
+		if len(selected) == 0 {
 			if requiredRule(rule, c) {
 				return problem(model.MarkError(fmt.Errorf("metric %q CSS selector %q matched no nodes", rule.Name, rule.Expression), model.ErrMissingValue))
 			}
@@ -46,10 +49,10 @@ func transformCSS(ctx context.Context, doc *goquery.Document, rules []model.Metr
 		// Without items a rule is one series, whose labels are static:
 		// validation refuses expression labels, which need items. Several
 		// elements would be several series no label tells apart.
-		if selection.Length() > 1 {
-			return problem(model.Errorf("metric %q CSS selector %q matched %d elements, but without items a css metric is one value; set items to the elements, such as '#servers tr:has(td)', and select the value and each label within one", rule.Name, rule.Expression, model.Size(selection.Length())))
+		if len(selected) > 1 {
+			return problem(model.Errorf("metric %q CSS selector %q matched %d elements, but without items a css metric is one value; set items to the elements, such as '#servers tr:has(td)', and select the value and each label within one", rule.Name, rule.Expression, model.Size(len(selected))))
 		}
-		text := strings.TrimSpace(htmlText(selection.Nodes[0]))
+		text := strings.TrimSpace(htmlText(selected[0]))
 		if isBlank(text) {
 			if requiredRule(rule, c) {
 				return problem(model.MarkError(fmt.Errorf("metric %q value is missing: CSS selector %q matched an element without a value", rule.Name, rule.Expression), model.ErrMissingValue))
@@ -153,17 +156,20 @@ func transformCSSItems(ctx context.Context, out *model.MetricSet, doc *goquery.D
 		_, failure := fail(fmt.Errorf("metric %q CSS selector %q: %w", rule.Name, rule.Expression, err))
 		return failure
 	}
-	items := doc.FindMatcher(itemsMatcher)
-	if items.Length() == 0 && rule.Histogram != nil {
+	items, err := cssSelect(ctx, doc, itemsMatcher, rule)
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 && rule.Histogram != nil {
 		return emptyHistogram(ctx, out, &rule)
 	}
-	if items.Length() == 0 && requiredRule(rule, c) {
+	if len(items) == 0 && requiredRule(rule, c) {
 		_, failure := fail(model.MarkError(fmt.Errorf("metric %q items CSS selector %q matched no nodes", rule.Name, rule.Items), model.ErrMissingValue))
 		return failure
 	}
 	// The rule adds its series to the set itself, with room made for one of
 	// each item.
-	out.Metrics = growRuleSeries(ctx, out.Metrics, &rule, items.Length())
+	out.Metrics = growRuleSeries(ctx, out.Metrics, &rule, len(items))
 	// What a selector matches within every item is found once, for all the
 	// items together, when the first item needs it (cssWithinItems).
 	var valueWithin *cssWithin
@@ -181,12 +187,14 @@ func transformCSSItems(ctx context.Context, out *model.MetricSet, doc *goquery.D
 			return "", false, model.Errorf("metric %q item %d: CSS selector %q matched %d elements; within an item it must match at most one", rule.Name, model.Position(index), selector, model.Size(within.count[index]))
 		}
 	}
-	for index := range items.Length() {
+	for index := range items {
 		if err := interrupted(ctx, rule); err != nil {
 			return err
 		}
 		if valueWithin == nil {
-			valueWithin = cssWithinItems(items.Nodes, valueMatcher)
+			if valueWithin, err = cssWithinItems(ctx, items, valueMatcher, rule); err != nil {
+				return err
+			}
 		}
 		text, found, err := one(valueWithin, index, rule.Expression)
 		if err == nil && (!found || isBlank(text)) {
@@ -219,8 +227,10 @@ func transformCSSItems(ctx context.Context, out *model.MetricSet, doc *goquery.D
 				matcher, compileErr := expr.CompileCSS(label.Expression)
 				if compileErr != nil {
 					labelErrs[l] = fmt.Errorf("metric %q label %q CSS selector %q: %w", rule.Name, label.Name, label.Expression, compileErr)
+				} else if within, stopped := cssWithinItems(ctx, items, matcher, rule); stopped != nil {
+					return stopped
 				} else {
-					labelsWithin[l] = cssWithinItems(items.Nodes, matcher)
+					labelsWithin[l] = within
 				}
 			}
 			if labelErrs[l] != nil {
@@ -250,10 +260,67 @@ func transformCSSItems(ctx context.Context, out *model.MetricSet, doc *goquery.D
 	return nil
 }
 
+// cssStop ends the matching of a selector once the transform's context is
+// done. A selector costs more than a look at each element: `tr:nth-child(2n)`
+// counts the rows before each row, and `tr.x ~ tr` goes back over them, so
+// over a table of tens of thousands of rows one selector took minutes, long
+// after the probe's time was up. goquery matches a whole document before it
+// gives back anything, so the exporter walks the document itself and asks
+// after the context as it goes.
+type cssStop struct {
+	ctx     context.Context
+	matches int
+	stopped bool
+}
+
+// cssStopEvery is how many elements are matched between two looks at the
+// context: one element of a large table may take a millisecond.
+const cssStopEvery = 16
+
+// done counts an element about to be matched, and reports whether the
+// matching is to end.
+func (s *cssStop) done() bool {
+	if s.matches++; !s.stopped && s.matches%cssStopEvery == 0 && s.ctx.Err() != nil {
+		s.stopped = true
+	}
+	return s.stopped
+}
+
+// cssSelect returns the elements of the document that selector matches, in
+// document order, or the transform's failure when its context is done first.
+// Only elements are asked about: the library matches text too for a selector
+// such as `:contains('5')`, which then found the text as well as the element
+// that holds it, two matches for one.
+func cssSelect(ctx context.Context, doc *goquery.Document, selector goquery.Matcher, rule model.MetricRule) ([]*html.Node, error) {
+	root := doc.Nodes[0]
+	stop := cssStop{ctx: ctx}
+	var selected []*html.Node
+	for node := root; ; {
+		if node.Type == html.ElementNode {
+			if stop.done() {
+				return nil, interruptedAt(ctx, rule.Name)
+			}
+			if selector.Match(node) {
+				selected = append(selected, node)
+			}
+		}
+		if node.FirstChild != nil {
+			node = node.FirstChild
+			continue
+		}
+		for node != root && node.NextSibling == nil {
+			node = node.Parent
+		}
+		if node == root {
+			return selected, nil
+		}
+		node = node.NextSibling
+	}
+}
+
 // cssWithin is what one selector matches within each item of a css rule
-// with items: count[i] is how many nodes it matches among the descendants of
-// items[i], and first[i] the first of them in document order, as
-// goquery's FindMatcher on that item alone finds them.
+// with items: count[i] is how many elements it matches among the descendants
+// of items[i], and first[i] the first of them in document order.
 type cssWithin struct {
 	count []int
 	first []*html.Node
@@ -268,14 +335,14 @@ type cssWithin struct {
 // on the item it is looked for in. So each node is matched once here, and
 // what lies within an item is the run of matches found while its subtree is
 // walked. items are in document order, as a selection from the document
-// holds them, so the walk meets nested items in that order. As in goquery,
-// an item's candidates are its element children and everything beneath
-// them. A text node directly under an item is not one of that item's, but
-// is one of every item around it.
-func cssWithinItems(items []*html.Node, selector goquery.Matcher) *cssWithin {
+// holds them, so the walk meets nested items in that order. Only elements
+// are matched, as in cssSelect, and the walk ends with the transform's
+// failure when its context is done.
+func cssWithinItems(ctx context.Context, items []*html.Node, selector goquery.Matcher, rule model.MetricRule) (*cssWithin, error) {
 	w := &cssWithinWalk{
 		items:    items,
 		selector: selector,
+		stop:     cssStop{ctx: ctx},
 		matched:  make([]*html.Node, 0, len(items)),
 		within:   &cssWithin{count: make([]int, len(items)), first: make([]*html.Node, len(items))},
 	}
@@ -283,7 +350,10 @@ func cssWithinItems(items []*html.Node, selector goquery.Matcher) *cssWithin {
 		w.next++
 		w.item(w.next - 1)
 	}
-	return w.within
+	if w.stop.stopped {
+		return nil, interruptedAt(ctx, rule.Name)
+	}
+	return w.within, nil
 }
 
 // cssWithinWalk is the state of cssWithinItems' walk: matched holds every
@@ -292,34 +362,30 @@ func cssWithinItems(items []*html.Node, selector goquery.Matcher) *cssWithin {
 type cssWithinWalk struct {
 	items    []*html.Node
 	selector goquery.Matcher
+	stop     cssStop
 	matched  []*html.Node
 	next     int
 	within   *cssWithin
 }
 
-// item walks what is beneath items[i] and counts what was matched among its
-// element children's subtrees as its own.
+// item walks what is beneath items[i] and counts what was matched there as
+// its own.
 func (w *cssWithinWalk) item(i int) {
-	first := -1
+	before := len(w.matched)
 	for child := w.items[i].FirstChild; child != nil; child = child.NextSibling {
-		before := len(w.matched)
 		w.node(child)
-		if child.Type != html.ElementNode || len(w.matched) == before {
-			continue
-		}
-		w.within.count[i] += len(w.matched) - before
-		if first < 0 {
-			first = before
-		}
 	}
-	if first >= 0 {
-		w.within.first[i] = w.matched[first]
+	if w.within.count[i] = len(w.matched) - before; w.within.count[i] > 0 {
+		w.within.first[i] = w.matched[before]
 	}
 }
 
-// node matches a node beneath an item, and walks what is beneath it: as an
-// item of its own when it is the item the walk meets next.
+// node matches an element beneath an item, and walks what is beneath it: as
+// an item of its own when it is the item the walk meets next.
 func (w *cssWithinWalk) node(n *html.Node) {
+	if n.Type != html.ElementNode || w.stop.done() {
+		return
+	}
 	if w.selector.Match(n) {
 		w.matched = append(w.matched, n)
 	}

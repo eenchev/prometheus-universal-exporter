@@ -52,6 +52,22 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   node in nested markup once, not once for each `div` around it.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
+- A slow CSS selector is stopped when the probe's time is up. One that counts
+  or looks back over the rows, such as `tr:nth-child(2n)`, took 20 seconds or
+  more over a table of 40,000 rows, long after Prometheus had given up.
+- A CSS selector matches elements alone. `:contains('5')` on its own, or after
+  another selector, matched the text in an element too, and a rule then failed
+  because one element was two matches.
+- The `ini` decoder reads a file whose lines end with a carriage return alone.
+  The whole file was one line to it.
+
+### New
+
+- The diagram on a Target Allocator follower's status page is whole: it
+  draws the exporters too, each with its targets, its share of their weight
+  and its last heartbeat to the follower. It left them to the leader's page.
+  The rest of the follower's page, its `/metrics` and `/v1/status` stay as
+  they were.
 
 ## chart 2.11.0
 

@@ -834,6 +834,8 @@ func TestS3FileChecksAnObjectsChecksum(t *testing.T) {
 	put("bad.prom", "up 1\n", crc32Of("up 0\n"), false)
 	put("none.prom", "up 1\n", "", false)
 	put("parts.prom", "up 1\n", crc32Of("up 1\n")+"-2", true)
+	// A store that says no type of its checksums still marks the parts'.
+	put("untyped.prom", "up 1\n", crc32Of("up 1\n")+"-2", false)
 	read := func(path, checksums string) error {
 		c := f.collector(t, "objects", path, func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *S3FileConfig) { o.Checksums = checksums }) })
 		_, err := fetch.FetchCollector(context.Background(), "s3://metrics", c, fetch.RequestOverrides{}, nil)
@@ -850,6 +852,8 @@ func TestS3FileChecksAnObjectsChecksum(t *testing.T) {
 		{"bad.prom", "off", ""},
 		{"none.prom", "required", "sent no checksum of the whole object"},
 		{"parts.prom", "required", "sent no checksum of the whole object"},
+		{"untyped.prom", "required", "sent no checksum of the whole object"},
+		{"untyped.prom", "", ""},
 		{"good.prom", "required", ""},
 	} {
 		err := read(tc.path, tc.checksums)
@@ -860,5 +864,54 @@ func TestS3FileChecksAnObjectsChecksum(t *testing.T) {
 	c := &model.Collector{Name: "objects", Request: model.RequestConfig{Type: fetch.RequestTypeS3File, Root: "/r", Path: "a", Own: S3FileConfig{Checksums: "md5"}}}
 	if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), "request.checksums") {
 		t.Errorf("checksums md5: %v", err)
+	}
+}
+
+// A store other than AWS lists an object's modification time with its
+// fraction of a second, which the object's own answers leave out: it is the
+// same object, read once.
+func TestS3FileReadsAnObjectListedWithAFractionOnce(t *testing.T) {
+	f := newFakeS3(t)
+	f.put("metrics", "exports/app/a.prom", "a 1\n", time.Now().Add(-time.Hour))
+	f.buckets["metrics"]["exports/app/a.prom"].modified = time.Date(2026, 10, 1, 12, 30, 0, 123e6, time.UTC)
+	c := f.collector(t, "fraction", "", func(r *model.RequestConfig) { r.Files = []string{"*.prom"} })
+	resp, err := fetch.FetchCollector(context.Background(), "S3://metrics", c, fetch.RequestOverrides{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files := resp.Directory.Files; len(files) != 1 || files[0].Err != nil {
+		t.Fatalf("files %+v", files)
+	}
+	if got := f.made(); !slices.Equal(got, []string{"LIST exports/app/", "GET exports/app/a.prom"}) {
+		t.Errorf("requests %v, want the object read once", got)
+	}
+}
+
+// A request's Accept-Encoding is sent, so that no gzip is asked for, and is
+// not among the headers it signs: Google Cloud Storage rewrites it before it
+// checks the signature.
+func TestS3FileDoesNotSignAcceptEncoding(t *testing.T) {
+	f := newFakeS3(t)
+	f.put("metrics", "exports/app/a.prom", "a 1\n", time.Now())
+	var sent []string
+	serve := f.server.Config.Handler
+	f.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		sent = append(sent, r.Method+" "+r.Header.Get("Accept-Encoding"))
+		f.mu.Unlock()
+		serve.ServeHTTP(w, r)
+	})
+	if _, err := fetch.FetchCollector(context.Background(), "metrics", f.collector(t, "unsigned", "a.prom"), fetch.RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.Equal(sent, []string{"HEAD identity", "GET identity"}) {
+		t.Errorf("sent %v", sent)
+	}
+	for _, auth := range f.auth {
+		if !strings.Contains(auth, "SignedHeaders=") || strings.Contains(auth, "accept-encoding") {
+			t.Errorf("signed %q", auth)
+		}
 	}
 }

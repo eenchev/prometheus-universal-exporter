@@ -671,3 +671,41 @@ func TestARedisCommandsSpanTellsItsReply(t *testing.T) {
 		fetchtest.RequireFacts(t, requests[i].Method, fetchtest.FactsOf(t, requests[i]), want[i])
 	}
 }
+
+// INFO's modules section writes a module: line for each module loaded: the
+// document lists them all, once each, though two INFOs answered them, and
+// one alone is a list too. Digits around an e are an identifier and text,
+// not a number past any float. A target's scheme is taken in any case.
+func TestARedisCollectorListsEveryModuleOfINFO(t *testing.T) {
+	s := redistest.New(t)
+	s.Answer(func(args []string) (string, bool) {
+		if len(args) == 0 || args[0] != "INFO" {
+			return "", false
+		}
+		return redistest.Bulk("# Server\r\nredis_build_id:1234e56789012345\r\n\r\n# Modules\r\n" +
+			"module:name=bf,ver=80001,api=1,filters=0,usedby=[],using=[],options=[]\r\n" +
+			"module:name=search,ver=80002,api=1,filters=0,usedby=[],using=[ReJSON],options=[handle-io-errors]\r\n"), true
+	})
+	c := redisCollector(t, func(c *model.Collector) {
+		c.Request.Own = RedisConfig{InfoSections: []string{"modules", "everything"}}
+	})
+	body, err := redisScrape(t, c, "REDIS://"+s.Addr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Info struct {
+			Server  map[string]any
+			Modules struct{ Module []map[string]any }
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &doc); err != nil {
+		t.Fatalf("%v\n%s", err, body)
+	}
+	if m := doc.Info.Modules.Module; len(m) != 2 || m[0]["name"] != "bf" || m[1]["name"] != "search" || m[1]["ver"] != 80002.0 {
+		t.Errorf("modules %v", m)
+	}
+	if got := doc.Info.Server["redis_build_id"]; got != "1234e56789012345" {
+		t.Errorf("redis_build_id %v (%T)", got, got)
+	}
+}

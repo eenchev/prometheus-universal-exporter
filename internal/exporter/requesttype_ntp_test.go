@@ -191,3 +191,27 @@ func TestAnNTPCollectorsLabelValuesAndAPythonTransform(t *testing.T) {
 		t.Errorf("%d %v", recorder.Code, got)
 	}
 }
+
+// Of several servers one that never answers is given up before the probe's
+// deadline, so the transforms still have the time to answer the others.
+func TestAnNTPServerThatIsDownLeavesTheOthersAnswered(t *testing.T) {
+	down, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("no UDP: %v", err)
+	}
+	t.Cleanup(func() { _ = down.Close() })
+	server := labelServer(t, `collectors:
+  - name: clock
+    request:
+      type: ntp
+    transform:
+      type: jq
+    metrics:
+      - name: ntp_servers_answered
+        expression: "[.servers[] | select(.error == null)] | length"
+`)
+	recorder := probeOnce(t, server, "/probe?collector=clock&target="+ntpResponder(t, false)+","+down.LocalAddr().String(), http.Header{"X-Prometheus-Scrape-Timeout-Seconds": {"1"}})
+	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || len(got) != 1 || got[0] != "ntp_servers_answered 1" {
+		t.Errorf("%d %s", recorder.Code, recorder.Body)
+	}
+}

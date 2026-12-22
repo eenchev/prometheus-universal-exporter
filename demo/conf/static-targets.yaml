@@ -14,6 +14,9 @@ x-mysql: &mysql
 x-gcp: &gcp
   target: projects/shop-prod
   export_via_otlp: true
+x-redis: &redis
+  target: 127.0.0.1:56379
+  export_via_otlp: true
 x-mqtt: &mqtt
   target: mqtt://127.0.0.1:1883
   collector: dock_sensors_mqtt
@@ -53,6 +56,19 @@ targets:
   - {name: dispatch_berlin, collector: dispatch_textfile, target: berlin.prom, labels: {warehouse: berlin, region: eu}, export_via_otlp: true}
   - {name: dispatch_newark, collector: dispatch_textfile, target: newark.prom, labels: {warehouse: newark, region: us}, export_via_otlp: true}
   - {name: dispatch_singapore, collector: dispatch_textfile, target: singapore.prom, labels: {warehouse: singapore, region: apac}, export_via_otlp: true}
+  # The same files read as a directory, in one scrape; no target is needed.
+  - {name: dispatch_all, collector: dispatch_directory, export_via_otlp: true}
+  # The Redis the warehouses queue their parcels in: the server, and each
+  # warehouse's list of parcels that wait for the dispatch job.
+  - {<<: *redis, name: redis_queues, collector: redis_server}
+  - {<<: *redis, name: queue_sofia, collector: dispatch_queue_redis, params: {param_warehouse: sofia}, labels: {warehouse: sofia, region: eu}}
+  - {<<: *redis, name: queue_berlin, collector: dispatch_queue_redis, params: {param_warehouse: berlin}, labels: {warehouse: berlin, region: eu}}
+  - {<<: *redis, name: queue_newark, collector: dispatch_queue_redis, params: {param_warehouse: newark}, labels: {warehouse: newark, region: us}}
+  - {<<: *redis, name: queue_singapore, collector: dispatch_queue_redis, params: {param_warehouse: singapore}, labels: {warehouse: singapore, region: apac}}
+  # The shop's bucket: every warehouse's last stock count, and the report of
+  # the last backup.
+  - {name: stock_counts, collector: stock_counts_s3, target: shop-reports, export_via_otlp: true}
+  - {name: orders_backup, collector: backup_s3, target: "s3://shop-reports", export_via_otlp: true}
   # Each warehouse's cold room and meter: a unit behind the Modbus gateway.
   - {name: cold_room_sofia, collector: cold_room_modbus, target: "modbus://127.0.0.1:5020/1", labels: {warehouse: sofia, region: eu}, export_via_otlp: true}
   - {name: cold_room_berlin, collector: cold_room_modbus, target: "modbus://127.0.0.1:5020/2", labels: {warehouse: berlin, region: eu}, export_via_otlp: true}

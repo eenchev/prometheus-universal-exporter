@@ -31,6 +31,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
     `//@*` and `../@xmlns` do not select it.
   - An expression with too many or too few arguments, such as
     `sum(//a, //b)`, is refused at load.
+- `redis` gives `.info.modules.module` as a list, with an entry for each
+  module loaded. It held the last one alone. An identifier in `INFO` that
+  looks like a number with an exponent, such as a `redis_build_id` of
+  `1234e56789012345`, is text.
 - `gcpmonitoring` with `format: stackdriver_exporter` writes the names
   stackdriver_exporter writes, so some series are renamed:
   - A metric's name has an underscore where letters turn to digits and lower
@@ -124,8 +128,23 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `snmp` ends a walk where a v2c or v3 agent answers `noSuchName`,
   `noSuchObject` or `noSuchInstance` in place of the end. It failed the
   scrape.
-- An `ldap`, `sshfile` or `sshexec` target may have its scheme in capitals, as
-  in `LDAPS://`, like the other types' targets.
+- An `ldap`, `redis`, `s3file`, `localfile`, `sshfile` or `sshexec` target may
+  have its scheme in capitals, as in `LDAPS://`, like the other types'
+  targets.
+- `s3file` reads from Google Cloud Storage. Each request signed a header that
+  Google rewrites, and was answered `SignatureDoesNotMatch`.
+- `s3file` with `files` reads each object of a MinIO, Ceph or R2 bucket once.
+  It took each for changed since the listing, as their listings give
+  fractions of a second, and read it again.
+- `s3file` with `checksums: required` refuses an object uploaded in parts
+  whose store does not say so, as its checksum is not checked. It takes one
+  with a SHA-512, MD5 or xxHash checksum.
+- `ntp` with several servers or `samples` answers in time when one of them
+  does not. The scrape failed at its deadline.
+- `ntp` with `samples` sends them all to one address of the server's name. A
+  pool's name gave another server for each, whose spread was taken for
+  jitter. A Kiss-o'-Death after a good reply fails the scrape, as documented,
+  and `samples` counts the requests sent.
 - `sql` columns read as the database writes them:
   - A 32-bit float (`real`, MySQL's `FLOAT`, ClickHouse's `Float32`) of 0.1 is
     `0.1`. It was `0.10000000149011612`.

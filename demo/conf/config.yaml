@@ -594,6 +594,141 @@ collectors:
       root: /tmp/pue-demo-files
       max_age: 15m
     transform: {type: prometheus}
+  # The same textfiles as one directory: every file whose name matches, each
+  # labelled with its name, with its age and whether it could be read.
+  - name: dispatch_directory
+    request:
+      type: localfile
+      root: /tmp/pue-demo-files
+      files: ["*.prom"]
+      max_age: 15m
+    transform: {type: prometheus}
+  # The Redis the warehouses queue their parcels in, from its INFO.
+  - name: redis_server
+    request:
+      type: redis
+      info_sections: [clients, memory, stats, keyspace]
+    transform: {type: jq}
+    metrics:
+      - name: redis_connected_clients
+        description: Clients connected to the server.
+        expression: .info.clients.connected_clients
+      - name: redis_memory_used_bytes
+        description: Memory the server has allocated; it grows with the parcels queued.
+        expression: .info.memory.used_memory
+      - name: redis_memory_max_bytes
+        description: The most memory the server may take.
+        expression: .info.memory.maxmemory
+      - name: redis_commands_processed_total
+        description: Commands the server ran.
+        type: counter
+        expression: .info.stats.total_commands_processed
+      - name: redis_keyspace_hits_total
+        description: Lookups that found their key.
+        type: counter
+        expression: .info.stats.keyspace_hits
+      - name: redis_keyspace_misses_total
+        description: Lookups that found nothing.
+        type: counter
+        expression: .info.stats.keyspace_misses
+      - name: redis_db_keys
+        description: Keys of each database.
+        items: .info.keyspace | to_entries[]
+        expression: .value.keys
+        labels:
+          - name: db
+            expression: .key
+    derived:
+      - name: redis_memory_used_ratio
+        description: The share of the server's memory in use.
+        ratio: [redis_memory_used_bytes, redis_memory_max_bytes]
+  # A warehouse's queue in that Redis, by read-only commands: the length of
+  # its list of parcels, and the hash of its counts, whose values Redis keeps
+  # as text.
+  - name: dispatch_queue_redis
+    request:
+      type: redis
+      commands:
+        - {name: waiting, command: [LLEN, "dispatch:{{param_warehouse:sofia}}"]}
+        - {name: counts, command: [HGETALL, "warehouse:{{param_warehouse:sofia}}"]}
+    transform: {type: jq}
+    metrics:
+      - name: dispatch_queue_parcels
+        description: Parcels in the warehouse's queue that wait for the dispatch job, as MySQL counts them.
+        expression: .commands.waiting
+      - name: dispatch_queue_pushed_total
+        description: Parcels the warehouse's packing line put in the queue.
+        type: counter
+        expression: .commands.counts.packed | tonumber
+      - name: dispatch_queue_popped_total
+        description: Parcels the warehouse's dispatch job took from the queue.
+        type: counter
+        expression: .commands.counts.shipped | tonumber
+  # The stock counts the warehouses upload to the shop's S3 bucket, a JSON
+  # object each: every object under the prefix is read, and labelled with its
+  # name. The lists of an s3file collector name buckets.
+  - name: stock_counts_s3
+    request:
+      type: s3file
+      endpoint: http://127.0.0.1:9000
+      path_style: true
+      region: us-east-1
+      allowed_targets: [shop-reports]
+      root: /stock-counts
+      files: ["*.json"]
+      max_age: 15m
+    decoder: {type: json}
+    transform: {type: jq}
+    metrics:
+      - name: stock_count_items
+        description: Items of each product at a warehouse's last stock count, as the inventory CSV has them.
+        items: .warehouse as $warehouse | .items[] | .warehouse = $warehouse
+        expression: .quantity
+        labels:
+          - name: warehouse
+            expression: .warehouse
+          - name: sku
+            expression: .sku
+          - name: product
+            expression: .product
+      - name: stock_count_timestamp_seconds
+        description: When the warehouse last counted its stock.
+        expression: .counted_at | parse_time
+        labels:
+          - name: warehouse
+            expression: .warehouse
+  # The report the orders database's hourly backup leaves in the bucket: one
+  # object, refused when no backup has replaced it for over two hours, its
+  # checksum required.
+  - name: backup_s3
+    request:
+      type: s3file
+      endpoint: http://127.0.0.1:9000
+      path_style: true
+      region: us-east-1
+      allowed_targets: [shop-reports]
+      root: /backups
+      path: orders-db.json
+      max_age: 2h
+      checksums: required
+    decoder: {type: json}
+    transform: {type: jq}
+    metrics:
+      - name: backup_last_success_timestamp_seconds
+        description: When the last backup finished.
+        expression: .finished_at | parse_time
+      - name: backup_age_seconds
+        description: How long ago the last backup finished.
+        expression: now - (.finished_at | parse_time)
+      - name: backup_duration_seconds
+        description: How long the last backup took.
+        expression: .duration | parse_duration
+      - name: backup_size_bytes
+        description: The size of the last backup.
+        expression: .bytes
+      - name: backup_orders
+        description: Orders in the last backup, those of all regions when it began.
+        expression: .orders
   # Each warehouse's cold room and energy meter, behind one Modbus TCP
   # gateway, a unit a warehouse: floats in two registers, a meter's counter
   # with its registers swapped, a set point in tenths, a coil and an input.

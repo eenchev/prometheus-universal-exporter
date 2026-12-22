@@ -239,12 +239,17 @@ delay as its answer, as NTP's clock filter does:
 ```
 
 - The document is that reply's, with `samples`, how many requests were
-  sent, `samples_answered`, how many were answered, and `jitter_seconds`,
+  sent (fewer than the key asks for when the deadline comes first), `samples_answered`, how many were answered, and `jitter_seconds`,
   the population standard deviation of their offsets, 0 of one.
 - A request that is not answered before the next is due is unanswered, and
-  the next is sent; the last waits until the scrape's deadline. A server
-  that answers a Kiss-o'-Death, or is not synchronised, ends its samples
-  and fails as one request does, and so does one that answers none.
+  the next is sent; the last waits until just before the scrape's deadline,
+  a tenth of its time and at most a second, so that the replies that did
+  come are answered in time. A server that answers a Kiss-o'-Death, or is
+  not synchronised, ends its samples and fails as one request does, whatever
+  it answered before, and so does one that answers none.
+- Every request goes to the address that the server's name was resolved to
+  first. A pool's name answers another server at each lookup, and the spread
+  of several servers' offsets would be no server's jitter.
 - The requests are `sample_interval` apart, at least `1s`, which a server
   that limits its clients' rate allows: a scrape takes about
   `(samples - 1) × sample_interval`, which must fit its timeout.
@@ -281,7 +286,9 @@ others shows:
 - `servers_answered` is how many answered, and `offset_median_seconds` and
   `offset_spread_seconds`, the greatest offset less the least, are of
   theirs, left out when none did. The scrape fails only when no server
-  answers, with the first's failure.
+  answers, with the first's failure. A server that is down is given up just
+  before the scrape's deadline, as the last of several samples is, so the
+  others are still answered.
 - A rule over a server reads `.servers[]`, labelled by `.host`:
 
 ```yaml
@@ -410,13 +417,16 @@ socket is connected to before anything is sent (§ 26.1).
   `timeout` and `param_<name>` parameters, and a static target's request
   block `timeout`.
 - A scrape MUST send each server `samples` requests, `sample_interval`
-  apart, each as one request is below, waiting for the reply of each but
+  apart, each as one request is below, all to the address the name was resolved to first,
+  waiting for the reply of each but
   the last until the next is due, and of the last until the deadline: one
   unanswered then is unanswered, and one that fails otherwise, or a reply
   that fails the scrape below, MUST end the server's requests with that
-  failure. The server's answer MUST be the reply of the least delay, with
-  `samples`, `samples_answered` and `jitter_seconds`, the population
-  standard deviation of the answered offsets, in its document; a server
+  failure, whatever was answered before. A scrape of several samples or
+  several servers MUST wait until a tenth of its time, at most a second,
+  before the deadline, so that what did answer is answered in time. The server's answer MUST be the reply of the least delay, with
+  `samples`, how many were sent, `samples_answered` and `jitter_seconds`,
+  the population standard deviation of the answered offsets, in its document; a server
   that answered none MUST fail with the last request's failure. Each
   request MUST be one of a debug report and of an exported trace.
 - A target of several servers MUST ask each at once, and its document

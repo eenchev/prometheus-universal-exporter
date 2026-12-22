@@ -457,14 +457,11 @@ type redisAddress struct {
 func parseRedisTarget(raw string) (redisAddress, error) {
 	var a redisAddress
 	target := strings.TrimSpace(raw)
-	switch {
-	case strings.HasPrefix(target, "rediss://"):
-		a.tls, target = true, strings.TrimPrefix(target, "rediss://")
-	case strings.HasPrefix(target, "redis://"):
-		a.plain, target = true, strings.TrimPrefix(target, "redis://")
-	case strings.Contains(target, "://"):
-		scheme, _, _ := strings.Cut(target, "://")
-		return a, fmt.Errorf("target %q has the scheme %s://; a redis target is host, host:port, redis://host:port or rediss://host:port", raw, scheme)
+	if scheme, rest, found := strings.Cut(target, "://"); found {
+		a.tls, a.plain, target = strings.EqualFold(scheme, "rediss"), strings.EqualFold(scheme, "redis"), rest
+		if !a.tls && !a.plain {
+			return a, fmt.Errorf("target %q has the scheme %s://; a redis target is host, host:port, redis://host:port or rediss://host:port", raw, scheme)
+		}
 	}
 	target = strings.TrimSuffix(target, "/")
 	if strings.ContainsAny(target, "/?#@") {

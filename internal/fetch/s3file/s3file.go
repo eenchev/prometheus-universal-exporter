@@ -17,6 +17,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go/middleware"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
@@ -256,9 +258,9 @@ func checkS3CredentialKeys(accessKeyIDFile, secretAccessKeyFile, sessionTokenFil
 // request.path.
 func parseS3Target(raw string) (string, error) {
 	bucket := strings.TrimSpace(raw)
-	if rest, found := strings.CutPrefix(bucket, "s3://"); found {
+	if scheme, rest, found := strings.Cut(bucket, "://"); found && strings.EqualFold(scheme, "s3") {
 		bucket = strings.TrimSuffix(rest, "/")
-	} else if strings.Contains(bucket, "://") {
+	} else if found {
 		return "", fmt.Errorf("target %q has a scheme other than s3://; an s3file target is the bucket, as bucket or s3://bucket", raw)
 	}
 	if strings.ContainsAny(bucket, "/?#@") {
@@ -474,6 +476,7 @@ func (cache *s3ClientCache) client(ctx context.Context, settings s3Settings) (*s
 			o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 		}
 		o.DisableLogOutputChecksumValidationSkipped = true
+		o.APIOptions = append(o.APIOptions, s3UnsignedAcceptEncoding)
 		if settings.accessKeyIDFile != "" {
 			// Set on the client rather than given to the configuration,
 			// which would keep what it first read for good: the files are
@@ -488,6 +491,35 @@ func (cache *s3ClientCache) client(ctx context.Context, settings s3Settings) (*s
 	}
 	cache.clients[settings] = client
 	return client, nil
+}
+
+// s3UnsignedAcceptEncoding leaves a request's Accept-Encoding out of its
+// signature, which it need not be in: the header is taken off before the
+// request is signed and put back after. Google Cloud Storage's front end
+// rewrites the header before the signature is checked, so a request that
+// signs it, as the SDK's do, is answered 403 SignatureDoesNotMatch.
+func s3UnsignedAcceptEncoding(stack *middleware.Stack) error {
+	const header = "Accept-Encoding"
+	type held struct{}
+	take := middleware.FinalizeMiddlewareFunc("HoldAcceptEncoding", func(ctx context.Context, in middleware.FinalizeInput, next middleware.FinalizeHandler) (middleware.FinalizeOutput, middleware.Metadata, error) {
+		if req, ok := in.Request.(*smithyhttp.Request); ok {
+			ctx = context.WithValue(ctx, held{}, req.Header.Get(header))
+			req.Header.Del(header)
+		}
+		return next.HandleFinalize(ctx, in)
+	})
+	restore := middleware.FinalizeMiddlewareFunc("RestoreAcceptEncoding", func(ctx context.Context, in middleware.FinalizeInput, next middleware.FinalizeHandler) (middleware.FinalizeOutput, middleware.Metadata, error) {
+		if value, _ := ctx.Value(held{}).(string); value != "" {
+			if req, ok := in.Request.(*smithyhttp.Request); ok {
+				req.Header.Set(header, value)
+			}
+		}
+		return next.HandleFinalize(ctx, in)
+	})
+	if err := stack.Finalize.Insert(take, "Signing", middleware.Before); err != nil {
+		return err
+	}
+	return stack.Finalize.Insert(restore, "Signing", middleware.After)
 }
 
 // follow drops the clients of settings no collector in force has any more.

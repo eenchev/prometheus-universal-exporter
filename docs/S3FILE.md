@@ -245,7 +245,9 @@ directory.
   prefix of a million keys costs a scrape what its first thousands do.
 - A listing describes each object that it lists, its size and when it was
   last modified, so the objects are not asked about again before they are
-  read.
+  read. A store that lists the time with a fraction of a second, as MinIO
+  does, is read by its whole seconds, which is all that an object's own
+  answers give.
 - Such a collector refuses the `path` and `param_<name>` probe parameters,
   because it has no single object to name.
 
@@ -260,7 +262,9 @@ last modified, and a GetObject.
 - A missing object is answered `404` to the HeadObject, and the bucket is
   then asked about with a HeadBucket, so that a missing bucket can be told
   apart.
-- Every request is signed with Signature Version 4 and sent once. The SDK's
+- Every request is signed with Signature Version 4 and sent once. The
+  signature leaves `Accept-Encoding` out, since Google Cloud Storage
+  rewrites that header before it checks the signature. The SDK's
   retries are switched off, as a file read retries nothing, and the next
   scrape tries again.
 - Every request is made within the probe's deadline: its `timeout`
@@ -286,8 +290,8 @@ the exporter does with it:
   object is read. A body that does not match fails the read, saying
   `checksum did not match`, as a body cut or changed on the way would. An
   object that the store keeps no checksum of, because it was uploaded
-  without one or in parts (whose checksum is of the parts, `COMPOSITE`, and
-  is not checked), is read unchecked.
+  without one or in parts (whose checksum is of the parts, `COMPOSITE` or
+  ending in `-` and their number, and is not checked), is read unchecked.
 - `required` fails the read of such an object too: `the store sent no
   checksum of the whole object`. Use it where every object is uploaded
   with one, and an unchecked read should not pass for a checked one.
@@ -435,11 +439,12 @@ file and of a directory (§ 5.1a), the same response. Its keys:
   before anything is sent and counted in
   `http_exporter_targets_refused_total`.
 - One object MUST be read with a HeadObject and then a GetObject, and read
-  again, once, when the GetObject finds its size or modification time other
-  than the HeadObject said, as `localfile` reads a file that changes under
+  again, once, when the GetObject finds its size or modification time, in
+  whole seconds, other than the HeadObject said, as `localfile` reads a file that changes under
   the read. An object missing to the HeadObject MUST be followed by a
   HeadBucket, so that a missing bucket fails the scrape saying the bucket
-  does not exist; an answer of `403` MUST fail it saying access was denied
+  does not exist; `Accept-Encoding` MUST NOT be among the headers a request
+  signs; an answer of `403` MUST fail it saying access was denied
   and which permissions the credentials need. Every request MUST be sent
   once, without the SDK's retries, within the probe's deadline. A failed
   read MUST be reported in the `s3` stage, naming the key as the file under

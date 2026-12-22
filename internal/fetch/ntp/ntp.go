@@ -92,6 +92,8 @@ const (
 	// server, as ntpd's and chrony's least poll, 2^0 seconds, would allow
 	// a client: one that asks faster is answered with a Kiss-o'-Death RATE.
 	ntpMinSampleInterval = time.Second
+	// ntpMaxMargin is the most of a scrape's time ntpWait keeps back.
+	ntpMaxMargin = time.Second
 	// ntpMaxServers is how many servers a target may name.
 	ntpMaxServers = 8
 )
@@ -351,6 +353,11 @@ func fetchNTP(ctx context.Context, target string, c *model.Collector, overrides 
 		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
 	}
 	r := ntpRequest(c)
+	if len(addresses) > 1 || r.Samples > 1 {
+		var cancel context.CancelFunc
+		ctx, cancel = ntpWait(ctx)
+		defer cancel()
+	}
 	var body []byte
 	if len(addresses) == 1 {
 		doc, err := ntpServer(ctx, addresses[0], r)
@@ -374,36 +381,53 @@ func fetchNTP(ctx context.Context, target string, c *model.Collector, overrides 
 	return fetch.JSONBody(body, target, c, start), nil
 }
 
+// ntpWait is ctx ended a little before its deadline, a tenth of the time
+// left and at most ntpMaxMargin, for a scrape that has an answer without
+// every reply: of the other servers, or of the other samples. A reply
+// waited for until the deadline itself would leave the transforms no time,
+// and one server that is down would fail the scrape of them all.
+func ntpWait(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithDeadline(ctx, deadline.Add(-min(time.Until(deadline)/10, ntpMaxMargin)))
+}
+
 // ntpServer asks address for the time, samples times, each request a
 // request of the trace. The reply of the least delay is its document, with
 // how many were sent and answered and the jitter of their offsets. A
 // request that a later one follows waits for its reply until that one is
 // due, and is unanswered without one. A server that answers it does not
 // keep the time, or a failure of the socket, ends the server's samples with
-// its error. So does a server whose every request is unanswered.
+// its error, whatever it answered before. So does a server whose every
+// request is unanswered. Every request goes to the one address the name was
+// resolved to first: a pool's name answers another server at each lookup,
+// and the spread of several servers' offsets is no server's jitter.
 func ntpServer(ctx context.Context, address ntpAddress, r NTPConfig) (ntpDocument, error) {
 	var answered []ntpDocument
 	var last error
 	interval := time.Duration(r.SampleInterval)
+	client := &ntpClient{address: address}
+	defer client.close()
+	sent := 0
 	for i := range r.Samples {
 		begun := time.Now()
 		at := fetch.TraceRequestAt(ctx, ntpMethod, ntpURL(address), http.Header{"Ntp-Version": {strconv.Itoa(ntpVersion)}}, "", false)
-		sampleCtx, cancel := ctx, context.CancelFunc(func() {})
-		if i < r.Samples-1 {
-			sampleCtx, cancel = context.WithDeadline(ctx, begun.Add(interval))
+		until, _ := ctx.Deadline()
+		if next := begun.Add(interval); i < r.Samples-1 && next.Before(until) {
+			until = next
 		}
-		doc, err := ntpExchange(sampleCtx, address, at)
-		cancel()
+		doc, err := client.exchange(ctx, until, at)
+		sent++
 		fetch.CountType(ctx, "samples_total", "", 1)
 		if err != nil {
 			at.Outcome("error: "+err.Error(), true)
-			if errors.Is(err, context.DeadlineExceeded) {
-				fetch.CountType(ctx, "unanswered_total", "", 1)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				return ntpDocument{}, err
 			}
+			fetch.CountType(ctx, "unanswered_total", "", 1)
 			last = err
-			if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
-				break
-			}
 		} else {
 			at.Outcome(fmt.Sprintf("stratum %d, offset %gs, delay %gs", doc.Stratum, doc.OffsetSeconds, doc.DelaySeconds), false)
 			at.Facts(fetch.IntFact("ntp.stratum", doc.Stratum), fetch.DoubleFact("ntp.offset_seconds", doc.OffsetSeconds), fetch.DoubleFact("ntp.delay_seconds", doc.DelaySeconds))
@@ -439,7 +463,7 @@ func ntpServer(ctx context.Context, address ntpAddress, r NTPConfig) (ntpDocumen
 	for _, d := range answered {
 		squares += (d.OffsetSeconds - mean) * (d.OffsetSeconds - mean)
 	}
-	best.Samples, best.SamplesAnswered, best.JitterSeconds = r.Samples, len(answered), math.Sqrt(squares/float64(len(answered)))
+	best.Samples, best.SamplesAnswered, best.JitterSeconds = sent, len(answered), math.Sqrt(squares/float64(len(answered)))
 	return best, nil
 }
 
@@ -487,17 +511,49 @@ func ntpServers(ctx context.Context, addresses []ntpAddress, r NTPConfig) (ntpSe
 	return doc, nil
 }
 
-// ntpExchange sends the request to address and reads datagrams until the
-// reply to it comes or ctx ends. The name's lookup is a phase of at, the
-// request it is.
-func ntpExchange(ctx context.Context, address ntpAddress, at fetch.TracedAt) (ntpDocument, error) {
-	conn, lookup, err := fetch.DialUDP(ctx, address.hostPort)
+// ntpClient is the socket the requests to one server are sent on.
+type ntpClient struct {
+	address ntpAddress
+	conn    net.Conn
+	stop    func() bool
+}
+
+func (c *ntpClient) close() {
+	if c.conn != nil {
+		c.stop()
+		_ = c.conn.Close()
+	}
+}
+
+// connect connects the socket, unless an earlier request did. The name's
+// lookup, which ends at until, is a phase of at, the request it is for.
+func (c *ntpClient) connect(ctx context.Context, until time.Time, at fetch.TracedAt) error {
+	if c.conn != nil {
+		return nil
+	}
+	dialCtx, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
+	conn, lookup, err := fetch.DialUDP(dialCtx, c.address.hostPort)
 	at.Phases(lookup)
 	if err != nil {
+		return err
+	}
+	c.conn, c.stop = conn, fetch.EndOnDone(ctx, conn.SetDeadline)
+	return nil
+}
+
+// exchange sends a request to the server and reads datagrams until the
+// reply to it comes, until passes or ctx ends. A late reply to an earlier
+// request is ignored, as its origin timestamp is not this one's.
+func (c *ntpClient) exchange(ctx context.Context, until time.Time, at fetch.TracedAt) (ntpDocument, error) {
+	address := c.address
+	if err := c.connect(ctx, until, at); err != nil {
 		return ntpDocument{}, err
 	}
-	defer func() { _ = conn.Close() }()
-	defer fetch.BindDeadline(ctx, conn)()
+	conn := c.conn
+	if err := fetch.ReadDeadline(ctx, conn, until); err != nil {
+		return ntpDocument{}, err
+	}
 
 	request := make([]byte, ntpPacketSize)
 	request[0] = ntpVersion<<3 | ntpModeClient

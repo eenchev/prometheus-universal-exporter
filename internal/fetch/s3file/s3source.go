@@ -94,9 +94,13 @@ func (i s3Info) ModTime() time.Time { return i.modified }
 func (i s3Info) IsDir() bool        { return i.dir }
 func (i s3Info) Sys() any           { return nil }
 
-// objectInfo is the s3Info of an object from what an answer says of it.
+// objectInfo is the s3Info of an object from what an answer says of it. Its
+// modification time is in whole seconds, as the Last-Modified header of an
+// object's own answers has it. A listing of MinIO, Ceph or R2 has the
+// fraction too, and compared with it every object would look changed since,
+// and be read twice.
 func objectInfo(name string, size *int64, modified *time.Time, etag *string) s3Info {
-	return s3Info{name: path.Base(name), size: aws.ToInt64(size), modified: aws.ToTime(modified), etag: aws.ToString(etag)}
+	return s3Info{name: path.Base(name), size: aws.ToInt64(size), modified: aws.ToTime(modified).Truncate(time.Second), etag: aws.ToString(etag)}
 }
 
 func (s *s3Source) Stat(name string) (fs.FileInfo, error) {
@@ -153,14 +157,20 @@ func (s *s3Source) OpenDir(name string) (filesource.SourceDir, error) {
 
 // s3WholeChecksum says whether the store sent a checksum of the whole
 // object, which the SDK checks as the body is read: not a composite one,
-// of the parts of an object uploaded in parts, which it does not.
+// of the parts of an object uploaded in parts, which it does not. The store
+// says which with x-amz-checksum-type; one that sends no type, as MinIO and
+// Ceph did not at first, ends a composite checksum in - and the number of
+// parts, which is what the SDK goes by.
 func s3WholeChecksum(out *s3.GetObjectOutput) bool {
 	if out.ChecksumType == types.ChecksumTypeComposite {
 		return false
 	}
-	for _, sum := range []*string{out.ChecksumCRC32, out.ChecksumCRC32C, out.ChecksumCRC64NVME, out.ChecksumSHA1, out.ChecksumSHA256} {
-		if aws.ToString(sum) != "" {
-			return true
+	for _, sum := range []*string{
+		out.ChecksumCRC64NVME, out.ChecksumCRC32, out.ChecksumCRC32C, out.ChecksumSHA256, out.ChecksumSHA1,
+		out.ChecksumSHA512, out.ChecksumMD5, out.ChecksumXXHASH64, out.ChecksumXXHASH3, out.ChecksumXXHASH128,
+	} {
+		if value := aws.ToString(sum); value != "" {
+			return !strings.Contains(value, "-")
 		}
 	}
 	return false

@@ -4,6 +4,8 @@
 // in InfluxDB line protocol, a checkout log as NDJSON, a memcached-like
 // session cache over TCP, the warehouses' machines over Modbus TCP, MQTT
 // and OPC UA (industrial.go), the dispatch job's textfiles (fulfilment.go),
+// the warehouses' queues in a Redis (redis.go), the reports the shop's jobs
+// upload to an S3 bucket (bucket.go),
 // Google Cloud's metadata server and Cloud Monitoring API (googlecloud.go),
 // an HTTP service discovery list, a Kubernetes API server with a few pods
 // and Deployments, and an OTLP/HTTP receiver that takes everything and
@@ -49,6 +51,8 @@ const (
 	otlpPort    = 4318
 	kubePort    = 8443
 	cachePort   = 11211
+	redisPort   = 56379
+	bucketPort  = 9000
 )
 
 // node is a fake host that answers Prometheus metrics on its port.
@@ -103,6 +107,7 @@ func run(dir, files string) error {
 	servers := []*http.Server{
 		server(targetsPort, targets()),
 		server(otlpPort, http.HandlerFunc(otlp)),
+		server(bucketPort, bucket()),
 	}
 	kube := server(kubePort, kubeAPI(token))
 	kube.TLSConfig = kubeTLS
@@ -115,7 +120,7 @@ func run(dir, files string) error {
 	for _, p := range pods {
 		servers = append(servers, server(p.port, metrics(p.port)))
 	}
-	listeners := map[int]func(net.Listener) error{cachePort: serveCache, modbusPort: serveModbus, mqttPort: serveMQTT}
+	listeners := map[int]func(net.Listener) error{cachePort: serveCache, redisPort: serveRedis, modbusPort: serveModbus, mqttPort: serveMQTT}
 	errs := make(chan error, len(servers)+len(listeners)+2)
 	for port, serve := range listeners {
 		l, err := listen(port)

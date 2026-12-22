@@ -12,7 +12,8 @@
 //    page FRAMES times, one time each FRAME_MS (a frame), so the pages change
 //    as the demo plays in a loop. A page that refreshes itself also gets its
 //    fragment (?format=fragment), which its script asks for, and a Target
-//    Allocator page its instance's role (?format=role);
+//    Allocator page its instance's role (?format=role). What a rule's
+//    Explain form and a job's Show source labels box open is followed too;
 // 4. writes the answers, with their times and the instances' addresses as
 //    tokens (src/snapshot.ts), and dist/snap/manifest.json.
 
@@ -20,7 +21,7 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
-import { PROBE_TARGETS } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PROBE_TARGETS } from "../src/frame";
 import { INSTANCES, type Instance, type Manifest, type Route, instanceAt, requestKey, tokenize } from "../src/snapshot";
 
 const OUT = process.env.OUT ?? "dist";
@@ -250,6 +251,37 @@ function links(html: string, base: string): string[] {
   return out;
 }
 
+/**
+ * The pages that a page's forms open and the demo offers: a discovery
+ * rule's explanation of each endpoint of EXPLAIN_ENDPOINTS, and the rows
+ * with their source labels (?meta=1).
+ */
+function formPages(html: string, url: string): string[] {
+  const out: string[] = [];
+  const at = new URL(url);
+  const form = /<form class="explain"[^>]*>\s*<input type="hidden" name="(rule|job)" value="([^"]*)">/.exec(html);
+  if (form && !at.searchParams.has("endpoint")) {
+    const rule = decode(form[2]!);
+    const known = EXPLAIN_ENDPOINTS[rule];
+    if (!known) throw new Error(`EXPLAIN_ENDPOINTS has no endpoints of the rule ${rule}`);
+    for (const endpoint of [...known, EXAMPLE_ENDPOINT]) {
+      const u = new URL(url);
+      u.searchParams.set("endpoint", endpoint);
+      out.push(u.href);
+    }
+  }
+  if (html.includes('id="source-labels"') && !at.searchParams.has("meta")) {
+    at.searchParams.set("meta", "1");
+    out.push(at.href);
+  }
+  // An endpoint the observers no longer have would be explained as unknown.
+  const endpoint = at.searchParams.get("endpoint");
+  if (endpoint !== null && endpoint !== EXAMPLE_ENDPOINT && html.includes("none of the rule&#39;s observers has")) {
+    throw new Error(`EXPLAIN_ENDPOINTS has ${endpoint}, which no observer of its rule has: ${url}`);
+  }
+  return out;
+}
+
 /** Follows the links of the four instances, from their first pages. */
 async function crawl(extra: string[]): Promise<string[]> {
   const allocators = INSTANCES.filter((i) => i.id.startsWith("allocator"));
@@ -270,7 +302,7 @@ async function crawl(extra: string[]): Promise<string[]> {
     }
     pages.push(url);
     if (typeOf(res.headers).startsWith("text/html")) {
-      queue.push(...links(body, url));
+      queue.push(...links(body, url), ...formPages(body, url));
       if (body.includes('"fragment"')) {
         const f = new URL(url);
         f.searchParams.set("format", "fragment");
@@ -291,7 +323,7 @@ async function crawl(extra: string[]): Promise<string[]> {
     }
   }
   if (queue.length > 0) {
-    log(`stopped at ${MAX_PAGES} pages; ${queue.length} links not followed`);
+    throw new Error(`stopped at ${MAX_PAGES} pages; ${queue.length} links not followed: raise MAX_PAGES`);
   }
   return pages;
 }

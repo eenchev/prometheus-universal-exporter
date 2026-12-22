@@ -4,7 +4,9 @@
 // asks for something the recording does not have, shows the demo notice
 // without a click, or logs a script error. It then clicks Probe and Debug of
 // each collector and Run of each static target, on both exporters, none of
-// which the demo may refuse, and opens each page that refreshes itself with
+// which the demo may refuse, checks that every link of every recorded page is
+// recorded, uses the forms that open a page (Explain, Search all, Show source
+// labels), and opens each page that refreshes itself with
 // ?refresh=30s, which must refresh from the recording. With SHOTS set to a
 // folder, it also takes screenshots of the demo at a desktop's and a phone's
 // size.
@@ -14,6 +16,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { handle } from "../src/handler";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS } from "../src/frame";
 import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
 
 const OUT = process.env.OUT ?? "dist";
@@ -196,6 +199,85 @@ async function runs(base: string): Promise<number> {
   return problems.length;
 }
 
+/** Every link of every recorded page, in each of its frames, that stays on the demo must be recorded. */
+async function recordedLinks(): Promise<number> {
+  const m = JSON.parse(await readFile(join(OUT, "snap", "manifest.json"), "utf8")) as Manifest;
+  const problems = new Set<string>();
+  let count = 0;
+  for (const [key, route] of Object.entries(m.routes)) {
+    if (!route.type.startsWith("text/html")) continue;
+    for (const file of new Set(route.files)) {
+      const html = (await readFile(join(OUT, "snap", file), "utf8")).split("@@O@@").join("http://demo");
+      for (const [, href] of html.matchAll(/\shref="([^"#][^"]*)"/g)) {
+        const url = new URL(href!.replace(/&#34;|&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#43;/g, "+").replace(/&amp;/g, "&"), "http://demo" + key.slice(4));
+        if (url.host !== "demo") continue;
+        count++;
+        if (!m.routes[await requestKey("GET", url, "")]) problems.add(`${key} links to ${url.pathname}${url.search}, which is not recorded`);
+      }
+    }
+  }
+  if (count === 0) problems.add("no links in the recording");
+  for (const p of problems) console.log(p);
+  console.log(`${count} links checked, ${problems.size} problems`);
+  return problems.size;
+}
+
+/**
+ * Uses the forms of the allocator's pages that open a page: each Explain
+ * the demo suggests shows its explanation, and what is not recorded, an
+ * unknown endpoint and Search all, shows the notice on the page as it is.
+ */
+async function forms(base: string): Promise<number> {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const problems: string[] = [];
+  let count = 0;
+  const page = await context.newPage();
+  page.on("pageerror", (e) => problems.push(`${page.url()}: script error ${e.message}`));
+  const noticed = async (what: string, path: string) => {
+    count++;
+    const shown = await page.locator(".pue-demo-notice:not([hidden])").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    if (!shown) problems.push(`${what}: no demo notice`);
+    if (page.url() !== base + path) problems.push(`${what}: left the page for ${page.url()}`);
+  };
+  const open = async (path: string) => {
+    await page.goto(base + path, { waitUntil: "networkidle" });
+  };
+  for (const [rule, endpoints] of Object.entries(EXPLAIN_ENDPOINTS)) {
+    const path = `/allocator/?rule=${rule}`;
+    const box = page.locator('form.explain input[name="endpoint"]');
+    const submit = page.locator("form.explain button");
+    await open(path);
+    if ((await box.inputValue().catch(() => "")) !== endpoints[0]) problems.push(`${path}: Explain does not start with ${endpoints[0]}`);
+    for (const endpoint of [...endpoints, EXAMPLE_ENDPOINT]) {
+      await open(path);
+      await box.fill(endpoint);
+      await submit.click();
+      count++;
+      const shown = await page.locator("#explanation").waitFor({ timeout: 5000 }).then(() => true, () => false);
+      if (!shown) problems.push(`Explain of ${endpoint} by ${rule}: no explanation`);
+    }
+    await open(path);
+    await box.fill("192.0.2.1:1");
+    await submit.click();
+    await noticed(`Explain of an unknown endpoint by ${rule}`, path);
+  }
+  const job = "/allocator/?job=nodes";
+  await open(job);
+  await page.locator("#target-filter").fill("8191");
+  await page.locator('#filter button[type="submit"]').click();
+  await noticed("Search all", job);
+  await open(job);
+  const labelled = page.waitForResponse((r) => r.url().includes("meta=1"), { timeout: 5000 }).catch(() => undefined);
+  await page.locator("#source-labels").check();
+  count++;
+  if ((await labelled)?.status() !== 200) problems.push("Show source labels: not in the recording");
+  await browser.close();
+  for (const p of problems) console.log(p);
+  console.log(`${count} uses of forms checked, ${problems.length} problems`);
+  return problems.length;
+}
+
 /**
  * Opens every recorded page that refreshes itself with ?refresh=30s, the
  * shortest a page offers, and
@@ -254,7 +336,9 @@ if (SERVE) {
   let failed = 0;
   try {
     failed = await check(base);
+    failed += await recordedLinks();
     failed += await runs(base);
+    failed += await forms(base);
     failed += await autoRefresh(base);
     if (SHOTS) await shots(base);
   } finally {

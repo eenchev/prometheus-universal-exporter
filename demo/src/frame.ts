@@ -5,7 +5,10 @@
 // change or a run it has no recording of (it wraps fetch, and never changes
 // a request or an answer), and refuses a form that would post. It fills the
 // target of each probe form with the target the recording probed, so Probe
-// shows a recorded answer at once. And it opens the links that leave the
+// shows a recorded answer at once, and offers in a rule's Explain form the
+// endpoints the recording explained. A form that opens a page, Explain and
+// Search all, opens it only when it was recorded: otherwise the page stays,
+// with the notice. And it opens the links that leave the
 // demo, such as the documentation, in a new tab, as a site that forbids
 // being framed would not open in the demo's frame.
 
@@ -46,6 +49,20 @@ export const PROBE_TARGETS: Record<string, string> = {
   gcp_load_balancer: "projects/shop-prod",
 };
 
+const pod = (app: string, port: number): string => `shop/${app}-0/00000000-0000-4000-8000-00000000${port}`;
+
+/**
+ * The endpoints of each discovery rule's observers that the recording
+ * explained, one the rule makes a target of first (record/record.ts).
+ */
+export const EXPLAIN_ENDPOINTS: Record<string, string[]> = {
+  webnode: ["127.0.0.1:8191", "127.0.0.1:8192", "127.0.0.1:8193", "127.0.0.1:8194"],
+  k8spod: [pod("indexer", 8200), pod("mailer", 8199), pod("catalog", 8197), pod("cart", 8198)],
+};
+
+/** The Explain box's own example, which no observer has: the recording explains it too. */
+export const EXAMPLE_ENDPOINT = "10.0.0.5:9100";
+
 export const FRAME_TAGS = `<link rel="stylesheet" href="${FRAME_CSS_PATH}"><script src="${FRAME_JS_PATH}"></script>`;
 
 /** withFrame adds the demo's script and style sheet to a recorded page. */
@@ -58,7 +75,17 @@ export const FRAME_JS = `(() => {
   const HEADER = ${JSON.stringify(REFUSED_HEADER)};
   const MARK = ${JSON.stringify(RECORDED_START)};
   const TARGETS = ${JSON.stringify(PROBE_TARGETS)};
+  const ENDPOINTS = ${JSON.stringify(EXPLAIN_ENDPOINTS)};
   let notice, text, timer;
+
+  // The page of a request that is not in the recording has the theme the
+  // pages keep in localStorage, as they do.
+  function missing() {
+    if (!document.body.classList.contains("pue-demo-missing")) return;
+    let t = null;
+    try { t = localStorage.getItem("theme"); } catch (e) { /* the system's, then */ }
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  }
 
   // One notice for the whole page: a new refusal replaces its text and
   // restarts its timer, so refusals never stack.
@@ -170,6 +197,54 @@ export const FRAME_JS = `(() => {
     true,
   );
 
+  // A form that opens a page: the page it would open is asked for first, and
+  // one that was not recorded leaves the visitor where they are, with the
+  // notice. The page's own handler of Search all opens its page at once, so
+  // this one takes its place.
+  document.addEventListener(
+    "submit",
+    async (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || !form.matches("form.explain, form#filter")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const url = new URL(form.getAttribute("action") || "", location.href);
+      url.search = "";
+      for (const [name, value] of new FormData(form)) {
+        if (value.trim() !== "") url.searchParams.append(name, value.trim());
+      }
+      const res = await fetch0(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
+      if (res && res.ok) {
+        location.assign(url);
+      } else if (form.id === "filter") {
+        show("The filter has already narrowed the rows below; Search all would ask the allocator.");
+      } else {
+        show("The recording explains the endpoints that the box suggests.");
+      }
+    },
+    true,
+  );
+
+  // A rule's Explain form suggests the endpoints the recording explained,
+  // and starts with the first.
+  function explain() {
+    for (const form of document.querySelectorAll("form.explain")) {
+      const box = form.elements.endpoint;
+      const rule = form.elements.rule || form.elements.job;
+      const known = rule && Object.hasOwn(ENDPOINTS, rule.value) ? ENDPOINTS[rule.value] : [];
+      if (!box || box.hasAttribute("list") || known.length === 0) continue;
+      let list = document.getElementById("pue-demo-endpoints");
+      if (!list) {
+        list = document.createElement("datalist");
+        list.id = "pue-demo-endpoints";
+        list.append(...known.map((v) => new Option(v, v)));
+        document.body.append(list);
+      }
+      box.setAttribute("list", list.id);
+      if (!box.value) box.value = known[0];
+    }
+  }
+
   // Each collector opened gets the target the recording probed it with.
   let filled;
   function fill() {
@@ -191,11 +266,14 @@ export const FRAME_JS = `(() => {
   }
 
   function start() {
+    missing();
     fill();
+    explain();
     links();
     tidy();
     new MutationObserver(() => {
       fill();
+      explain();
       tidy();
       links();
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -205,7 +283,34 @@ export const FRAME_JS = `(() => {
 })();
 `;
 
-export const FRAME_CSS = `.pue-demo-pending {
+export const FRAME_CSS = `.pue-demo-missing {
+  --bg: #f6f6f4; --text-primary: #191919; --text-secondary: #5c5c5c; --accent: #1a64c0;
+  color-scheme: light;
+  margin: 0;
+  padding: 32px;
+  color: var(--text-secondary);
+  background: var(--bg);
+  font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pue-demo-missing {
+    --bg: #111111; --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] .pue-demo-missing {
+  --bg: #111111; --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+  color-scheme: dark;
+}
+.pue-demo-missing h1 {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 18px;
+}
+.pue-demo-missing a {
+  color: var(--accent);
+}
+.pue-demo-pending {
   display: none !important;
 }
 .pue-demo-notice {

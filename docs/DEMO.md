@@ -63,7 +63,9 @@ The demo is a recording. It has no backend.
 4. The recorder follows every link of the four instances' pages and gets
    each page 12 times, one time each 5 seconds (a frame). A page that
    refreshes itself also gets its fragment (`?format=fragment`), which its
-   script asks for. It replaces the times in the answers with tokens
+   script asks for. It also gets what a discovery rule's **Explain** answers
+   for each endpoint in `EXPLAIN_ENDPOINTS` (`demo/src/frame.ts`), and a
+   probe job's rows with their source labels. It replaces the times in the answers with tokens
    relative to the moment of each answer, and the instances' addresses with
    the demo's paths (`demo/src/snapshot.ts`). A time is replaced in every
    form it is written in: ISO 8601, and Unix seconds (an integer, with a
@@ -197,8 +199,10 @@ Every request goes to the Worker (`demo/src/handler.ts`).
 | Other methods | 405. |
 
 The frame script fills the target of each probe form with the one the
-recording probed, so **Probe** shows a recorded answer at once. It refuses
-forms that would post, and it opens the links that leave the demo, such as
+recording probed, so **Probe** shows a recorded answer at once. In a discovery
+rule's **Explain** form it suggests the endpoints the recording explained.
+Another endpoint, or a **Search all**, shows the notice and leaves the page as
+it is. It refuses forms that would post, and it opens the links that leave the demo, such as
 the documentation, in a new tab.
 
 ## Security and cost
@@ -286,8 +290,9 @@ Then open <http://127.0.0.1:8788>. `npm run check` without `SERVE=1` checks
 the recording instead: it opens every recorded page and fails when one asks
 for an answer that is not recorded, shows the demo notice without a click,
 or has a script error. It also clicks **Probe** and **Debug** of each
-collector and **Run** of each static target on both exporters, and fails when
-the demo refuses one. With `SHOTS=<folder>`, it also takes screenshots at a
+collector and **Run** of each static target on both exporters, checks that
+every link is recorded, and uses the forms that open a page. It fails when the
+demo refuses one that it offers. With `SHOTS=<folder>`, it also takes screenshots at a
 desktop's and a phone's size.
 
 ## Change the demo

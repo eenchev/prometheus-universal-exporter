@@ -379,8 +379,7 @@ func grpcPolicyDialer(policy *fetch.TargetPolicy, hostPort string, refused *atom
 	host, hostErr := fetch.CanonicalHost(host)
 	return func(ctx context.Context, address string) (net.Conn, error) {
 		if hostErr != nil {
-			var refusal *fetch.TargetRefusedError
-			if errors.As(hostErr, &refusal) {
+			if refusal, ok := errors.AsType[*fetch.TargetRefusedError](hostErr); ok {
 				refused.Store(refusal)
 			}
 			return nil, hostErr
@@ -403,8 +402,7 @@ func grpcPolicyDialer(policy *fetch.TargetPolicy, hostPort string, refused *atom
 		}
 		if err != nil {
 			_ = conn.Close()
-			var refusal *fetch.TargetRefusedError
-			if errors.As(err, &refusal) {
+			if refusal, ok := errors.AsType[*fetch.TargetRefusedError](err); ok {
 				refused.Store(refusal)
 			}
 			return nil, err
@@ -428,8 +426,7 @@ func grpcProxyDialer(policy *fetch.TargetPolicy, hostPort string, proxy func(*ht
 			err = checkGRPCAddress(policy, host, address)
 		}
 		if err != nil {
-			var refusal *fetch.TargetRefusedError
-			if errors.As(err, &refusal) {
+			if refusal, ok := errors.AsType[*fetch.TargetRefusedError](err); ok {
 				refused.Store(refusal)
 			}
 			return nil, err

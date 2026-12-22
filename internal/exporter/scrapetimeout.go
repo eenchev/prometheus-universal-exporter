@@ -86,10 +86,7 @@ func probeBudget(h http.Header, offset, most time.Duration) (budget time.Duratio
 	capped = seconds > most.Seconds()
 	seconds = min(seconds, most.Seconds())
 	timeout := time.Duration(seconds * float64(time.Second))
-	budget = timeout - offset
-	if budget < timeout/2 {
-		budget = timeout / 2
-	}
+	budget = max(timeout-offset, timeout/2)
 	return max(budget, time.Nanosecond), capped
 }
 

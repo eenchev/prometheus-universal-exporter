@@ -76,7 +76,7 @@ func TestResourceMetricsArePublishedByDefault(t *testing.T) {
 	}
 
 	exposition := selfMetrics(t, resourceServer(t, false))
-	for _, line := range strings.Split(exposition, "\n") {
+	for line := range strings.SplitSeq(exposition, "\n") {
 		if strings.HasPrefix(line, "go_") || strings.HasPrefix(line, "process_") ||
 			strings.HasPrefix(line, "# HELP go_") || strings.HasPrefix(line, "# HELP process_") {
 			t.Fatalf("resource metrics appeared while switched off: %q", line)
@@ -340,7 +340,7 @@ func TestResourceMetricsDeclareEachFamilyOnce(t *testing.T) {
 	server := NewServer(config.NewManager(cfg, "", slog.Default()), "python3", slog.Default())
 
 	seen := map[string]int{}
-	for _, line := range strings.Split(selfMetrics(t, server), "\n") {
+	for line := range strings.SplitSeq(selfMetrics(t, server), "\n") {
 		if !strings.HasPrefix(line, "# HELP ") && !strings.HasPrefix(line, "# TYPE ") {
 			continue
 		}

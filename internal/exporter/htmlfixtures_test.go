@@ -195,7 +195,7 @@ func transformHTML(c *model.Collector, contentType string, body []byte) ([]strin
 func logLines(t *testing.T, logs *bytes.Buffer) []string {
 	t.Helper()
 	var lines []string
-	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		if line == "" {
 			continue
 		}

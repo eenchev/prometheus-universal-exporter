@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"maps"
 	"math"
 	"strconv"
 	"time"
@@ -294,9 +295,7 @@ func untypedFamilies(set model.MetricSet) map[string]bool {
 // exposition writes it.
 func otlpAttributesWith(labels map[string]string, name, value string) []otlpAttribute {
 	with := make(map[string]string, len(labels)+1)
-	for k, v := range labels {
-		with[k] = v
-	}
+	maps.Copy(with, labels)
 	with[name] = value
 	return otlpAttributesForLabels(with)
 }

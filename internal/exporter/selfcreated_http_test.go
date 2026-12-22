@@ -66,7 +66,7 @@ func answerOf(t *testing.T, server *Server, path, accept string) (contentType, b
 func createdTimes(t *testing.T, answer string) map[string]int64 {
 	t.Helper()
 	times := map[string]int64{}
-	for _, line := range strings.Split(answer, "\n") {
+	for line := range strings.SplitSeq(answer, "\n") {
 		if !isCreatedLine(line) {
 			continue
 		}
@@ -90,7 +90,7 @@ func isCreatedLine(line string) bool {
 // withoutCreatedLines is an answer without its _created samples.
 func withoutCreatedLines(answer string) string {
 	var kept []string
-	for _, line := range strings.Split(answer, "\n") {
+	for line := range strings.SplitSeq(answer, "\n") {
 		if !isCreatedLine(line) {
 			kept = append(kept, line)
 		}

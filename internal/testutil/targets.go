@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"context"
+	"maps"
 	mathrand "math/rand/v2"
 	"net"
 	"net/http"
@@ -120,9 +121,7 @@ func SlowTarget(t testing.TB, delay time.Duration, status int, contentType, body
 // a Content-Type of contentType when it is not empty, and body.
 func answering(status int, header http.Header, contentType, body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		for name, values := range header {
-			w.Header()[name] = values
-		}
+		maps.Copy(w.Header(), header)
 		if contentType != "" {
 			w.Header().Set("Content-Type", contentType)
 		}

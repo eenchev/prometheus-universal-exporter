@@ -478,8 +478,7 @@ func checkTargets(path string, options []config.LoadOption, expandEnv bool, conf
 // own, all of them, where the error's text counts those past the first 20.
 func failedCheck(check, file string, err error) checkResult {
 	var errs []string
-	var problems model.Problems
-	if errors.As(err, &problems) {
+	if problems, ok := errors.AsType[model.Problems](err); ok {
 		for _, problem := range problems {
 			errs = append(errs, problem.Error())
 		}

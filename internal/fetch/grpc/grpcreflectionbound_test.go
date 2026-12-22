@@ -60,12 +60,12 @@ func (s *endlessReflection) ServerReflectionInfo(stream grpc.BidiStreamingServer
 			for range s.batch {
 				n := s.files.Add(1)
 				fd := &descriptorpb.FileDescriptorProto{
-					Name:       proto.String(fmt.Sprintf("f%d.proto", n)),
-					Package:    proto.String("p"),
+					Name:       new(fmt.Sprintf("f%d.proto", n)),
+					Package:    new("p"),
 					Dependency: []string{fmt.Sprintf("f%d.proto", n+1)},
 				}
 				if s.padding > 0 {
-					fd.Options = &descriptorpb.FileOptions{GoPackage: proto.String(padding)}
+					fd.Options = &descriptorpb.FileOptions{GoPackage: new(padding)}
 				}
 				b, err := proto.Marshal(fd)
 				if err != nil {

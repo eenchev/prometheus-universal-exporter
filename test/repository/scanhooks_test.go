@@ -44,7 +44,7 @@ func TestOnlyTestsCountTheTimesTheCollectorsAndTheTargetsAreGoneThrough(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, line := range strings.Split(string(raw), "\n") {
+			for line := range strings.SplitSeq(string(raw), "\n") {
 				line = strings.TrimSpace(line)
 				switch {
 				case !strings.Contains(line, hook.name), strings.HasPrefix(line, "//"):

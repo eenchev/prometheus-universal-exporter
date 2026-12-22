@@ -142,7 +142,7 @@ func TestDocumentationTheCodeNamesExists(t *testing.T) {
 func headingAnchors(text string) map[string]bool {
 	heading := regexp.MustCompile(`^#{1,6} (.+)$`)
 	anchors, seen, fenced := map[string]bool{}, map[string]int{}, false
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if strings.HasPrefix(line, "```") {
 			fenced = !fenced
 		}

@@ -188,7 +188,7 @@ func TestJSONDecoderAgreesWithTheOneItReplacedOnEdgeCases(t *testing.T) {
 	}
 	var object strings.Builder
 	object.WriteString("{")
-	for i := 0; i < 2000; i++ {
+	for i := range 2000 {
 		// Every key twice, to different values, among 1000 different keys.
 		fmt.Fprintf(&object, `"key%d":%d,`, i%1000, i)
 	}
@@ -227,7 +227,7 @@ func (g *jsonGenerator) space() {
 }
 
 func (g *jsonGenerator) digits(n int) {
-	for i := 0; i < n; i++ {
+	for range n {
 		g.out = append(g.out, byte('0'+g.random.IntN(10)))
 	}
 }
@@ -404,7 +404,7 @@ func TestJSONDecoderAgreesWithTheOneItReplacedOnRandomDocuments(t *testing.T) {
 			t.Fatalf("the generator wrote a document that is refused: %q", clip(body))
 		}
 		accepted++
-		for j := 0; j < 3; j++ {
+		for range 3 {
 			count(compareJSON(t, g.corrupt(body)))
 		}
 	}

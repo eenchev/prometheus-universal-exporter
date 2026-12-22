@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
@@ -14,7 +13,7 @@ import (
 func chainOf(n int) []*descriptorpb.FileDescriptorProto {
 	protos := make([]*descriptorpb.FileDescriptorProto, n)
 	for i := range protos {
-		protos[i] = &descriptorpb.FileDescriptorProto{Name: proto.String(fmt.Sprintf("f%d.proto", i)), Package: proto.String("p")}
+		protos[i] = &descriptorpb.FileDescriptorProto{Name: new(fmt.Sprintf("f%d.proto", i)), Package: new("p")}
 		if i+1 < n {
 			protos[i].Dependency = []string{fmt.Sprintf("f%d.proto", i+1)}
 		}

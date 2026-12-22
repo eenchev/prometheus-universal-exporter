@@ -181,8 +181,7 @@ func (s *Server) exportOTLPOnce(ctx context.Context, budget time.Duration, last 
 			warned = s.otlpAccepted(&export, partial, requests.points[k], tries) || warned
 			continue
 		}
-		var refused *otlpRefusedError
-		if errors.As(err, &refused) {
+		if refused, final := errors.AsType[*otlpRefusedError](err); final {
 			ok, refusedErr, err = false, err, nil
 			s.otlpRefused(refused, requests.of(pending, k), k, len(requests.bodies), tries)
 			continue

@@ -164,7 +164,7 @@ func TestExternalGrafanaStatusPageWithNothingScheduled(t *testing.T) {
 
 // sampleValue returns the value of the series written exactly as given.
 func sampleValue(body, series string) (float64, bool) {
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		if value, found := strings.CutPrefix(line, series+" "); found {
 			v, err := strconv.ParseFloat(value, 64)
 			return v, err == nil
@@ -245,7 +245,7 @@ func TestExternalGrafanaStatusPageMessageIsOneBoundedLine(t *testing.T) {
 		updates[0].(map[string]any)["body"] = long
 	})
 	body := probeGrafanaStatus(t, path)
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		if !strings.Contains(line, `component_id="1mxpk7q1bkb6"`) || !strings.HasPrefix(line, "statuspage_component_incident_info{") {
 			continue
 		}
@@ -316,7 +316,7 @@ func TestExternalGrafanaStatusPageCloudProviderAndZone(t *testing.T) {
 }
 
 func seriesLine(body, metric, contains string) string {
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		if strings.HasPrefix(line, metric+"{") && strings.Contains(line, contains) {
 			return line
 		}
@@ -353,7 +353,7 @@ func countLinesWithPrefix(body, prefix string) int {
 
 func countLinesWithSuffix(body, prefix, suffix string) int {
 	n := 0
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		if strings.HasPrefix(line, prefix) && strings.HasSuffix(line, suffix) {
 			n++
 		}

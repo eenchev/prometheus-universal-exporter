@@ -48,7 +48,7 @@ func csvFixtureServer(t *testing.T, document string) *Server {
 // sampleLines is the sample lines of an exposition, and typeLines its TYPE
 // lines, each in the order written.
 func sampleLines(body string) (samples, types []string) {
-	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(body), "\n") {
 		switch {
 		case strings.HasPrefix(line, "# TYPE "):
 			types = append(types, line)
@@ -106,7 +106,7 @@ func answersSeries(t *testing.T, body string, series, types []string) {
 func contiguousFamilies(t *testing.T, body string) {
 	t.Helper()
 	seen, last := map[string]bool{}, ""
-	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(body), "\n") {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -125,7 +125,7 @@ func contiguousFamilies(t *testing.T, body string) {
 // line as it was written.
 func ruleFailureLogs(t *testing.T, logs fmt.Stringer) (failures, others []string) {
 	t.Helper()
-	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		if line == "" {
 			continue
 		}

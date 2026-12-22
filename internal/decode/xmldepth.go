@@ -37,8 +37,7 @@ func ParseXML(body []byte) (*xmlquery.Node, error) {
 	if err != nil {
 		// The line a syntax error names is where in the body it is, which
 		// is no part of what the failure is to the log.
-		var syntax *xml.SyntaxError
-		if errors.As(err, &syntax) {
+		if syntax, ok := errors.AsType[*xml.SyntaxError](err); ok {
 			text, library := err.Error(), syntax.Error()
 			line := strings.TrimSuffix(library, syntax.Msg)
 			short, same, caller, cut := xmlNamesCut(xmlSyntaxErrors, syntax.Msg)

@@ -13,7 +13,7 @@ import (
 func requireTypeCounts(t *testing.T, metrics string, counted, present []string) {
 	t.Helper()
 	value := func(series string) (float64, bool) {
-		for _, line := range strings.Split(metrics, "\n") {
+		for line := range strings.SplitSeq(metrics, "\n") {
 			if rest, ok := strings.CutPrefix(line, series+" "); ok {
 				v, err := strconv.ParseFloat(rest, 64)
 				return v, err == nil

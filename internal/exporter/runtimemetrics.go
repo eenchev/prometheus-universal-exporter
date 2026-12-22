@@ -326,7 +326,7 @@ func bootTime() (float64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		if value, found := strings.CutPrefix(line, "btime "); found {
 			if boot, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && boot > 0 {
 				return boot, true

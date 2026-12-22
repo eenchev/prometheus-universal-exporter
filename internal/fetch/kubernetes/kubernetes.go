@@ -1032,8 +1032,7 @@ func kubeletShown(err error) string {
 func kubeletFailed(ctx context.Context, own KubernetesConfig, err error) error {
 	shown := kubeletShown(err)
 	hint := ""
-	var status *kubeapi.StatusError
-	if errors.As(err, &status) {
+	if status, ok := errors.AsType[*kubeapi.StatusError](err); ok {
 		switch {
 		case status.Code == http.StatusForbidden && own.KubeletViaAPIServer:
 			hint = "; the exporter's service account may not ask the kubelets through the API server: grant it get on nodes/proxy, with the chart's kubernetesAccess.kubelet: proxy (docs/KUBERNETES.md#kubelet-statistics)"
@@ -1043,8 +1042,7 @@ func kubeletFailed(ctx context.Context, own KubernetesConfig, err error) error {
 			hint = "; the kubelets do not take the token: their webhook authentication may be off, which a kubelet of --authentication-token-webhook=false has"
 		}
 	}
-	var certificate *tls.CertificateVerificationError
-	if errors.As(err, &certificate) {
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
 		hint = "; no CA the exporter has signs the kubelets' certificates: give theirs in request.kubelet_ca_file, or set kubelet_via_api_server (docs/KUBERNETES.md#kubelet-statistics)"
 	}
 	failure := fmt.Errorf("no node's kubelet answered its %s; the first: %w%s", own.Kubelet, err, hint)
@@ -1068,8 +1066,7 @@ func kubernetesFailure(ctx context.Context, c *model.Collector, namespace string
 		// operator only (the cluster's own address, or api_server's), as is
 		// the address the exporter connected from. A probe's caller is told
 		// that the request failed, and whether the scrape's deadline ended it.
-		var request *url.Error
-		if errors.As(err, &request) {
+		if _, ok := errors.AsType[*url.Error](err); ok {
 			ended := ""
 			switch {
 			case errors.Is(err, context.DeadlineExceeded):

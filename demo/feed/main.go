@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -246,7 +247,7 @@ func kubeList(kind, selector string) map[string]any {
 
 // matches reports whether labels has every key=value of a label selector.
 func matches(labels map[string]string, selector string) bool {
-	for _, want := range strings.Split(selector, ",") {
+	for want := range strings.SplitSeq(selector, ",") {
 		if want == "" {
 			continue
 		}
@@ -276,9 +277,7 @@ func podItem(p pod, meta map[string]any) map[string]any {
 
 func sliceItem(p pod, labels map[string]string) map[string]any {
 	sliceLabels := map[string]string{"kubernetes.io/service-name": p.app}
-	for k, v := range labels {
-		sliceLabels[k] = v
-	}
+	maps.Copy(sliceLabels, labels)
 	return map[string]any{
 		"metadata":    map[string]any{"name": p.app + "-fake1", "namespace": "shop", "labels": sliceLabels},
 		"addressType": "IPv4",

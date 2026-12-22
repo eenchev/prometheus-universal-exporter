@@ -53,8 +53,7 @@ func decodeTOML(body []byte) (any, error) {
 	}
 	var v any
 	if _, err := toml.Decode(string(body), &v); err != nil {
-		var parse toml.ParseError
-		if errors.As(err, &parse) {
+		if parse, ok := errors.AsType[toml.ParseError](err); ok {
 			return nil, tomlParseError(parse)
 		}
 		return nil, err

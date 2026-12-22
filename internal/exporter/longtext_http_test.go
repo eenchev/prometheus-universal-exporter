@@ -165,7 +165,7 @@ func TestTheStatusPagesShortColumnsKeepTheirWordsWhole(t *testing.T) {
 		// error too, which must not hold it wider than a phone.
 		`table.facts td, table.facts td.err { overflow-wrap: anywhere; min-width: 0; }`,
 	)
-	for _, line := range strings.Split(page, "\n") {
+	for line := range strings.SplitSeq(page, "\n") {
 		if strings.HasPrefix(line, "td.err ") && (!strings.Contains(line, "overflow-wrap: anywhere") || !strings.Contains(line, "min-width")) {
 			t.Errorf("an error cell may squeeze or overflow: %s", line)
 		}

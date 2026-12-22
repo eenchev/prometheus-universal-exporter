@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -67,9 +68,7 @@ func probeAsync(ctx context.Context, server *Server, path string, header http.He
 	out := make(chan probeOutcome, 1)
 	go func() {
 		request := httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
-		for name, values := range header {
-			request.Header[name] = values
-		}
+		maps.Copy(request.Header, header)
 		recorder := httptest.NewRecorder()
 		server.Handler().ServeHTTP(recorder, request)
 		out <- probeOutcome{recorder.Code, recorder.Body.String()}
@@ -113,7 +112,7 @@ func TestConcurrentIdenticalProbesShareOneRequest(t *testing.T) {
 
 	const probes = 5
 	var outcomes []<-chan probeOutcome
-	for i := 0; i < probes; i++ {
+	for range probes {
 		outcomes = append(outcomes, probeAsync(context.Background(), server, probePath("shared", target.URL, ""), nil))
 	}
 	waitForWaiters(t, server, probes)
@@ -158,7 +157,7 @@ func TestProbesThatDoNotOverlapAreNotShared(t *testing.T) {
 	target := newGatedTarget(t, http.StatusOK, "value=42\n")
 	target.open()
 	server := flightServer(t, testutil.Collector("sequential", "text"))
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if got := probeOnce(t, server, probePath("sequential", target.URL, ""), nil); got.Code != http.StatusOK {
 			t.Fatalf("status=%d", got.Code)
 		}
@@ -268,7 +267,7 @@ func TestASharedFailureReachesEveryProbe(t *testing.T) {
 	server := flightServer(t, testutil.Collector("failing", "text"))
 
 	var outcomes []<-chan probeOutcome
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		outcomes = append(outcomes, probeAsync(context.Background(), server, probePath("failing", target.URL, ""), nil))
 	}
 	waitForWaiters(t, server, 3)
@@ -296,7 +295,7 @@ func TestASharedMetricFailureKeepsItsJSONBody(t *testing.T) {
 	c.Metrics[0].ErrorMode = model.ErrorModeFail
 	server := flightServer(t, c)
 	var outcomes []<-chan probeOutcome
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		outcomes = append(outcomes, probeAsync(context.Background(), server, probePath("strict", target.URL, ""), nil))
 	}
 	waitForWaiters(t, server, 2)
@@ -373,7 +372,7 @@ func TestCoalescingCanBeTurnedOff(t *testing.T) {
 	c.Coalesce = &off
 	server := flightServer(t, c)
 	var outcomes []<-chan probeOutcome
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		outcomes = append(outcomes, probeAsync(context.Background(), server, probePath("independent", target.URL, ""), nil))
 	}
 	testutil.WaitFor(t, "each of the three probes to make its request", func() bool { return target.requests.Load() >= 3 })
@@ -397,7 +396,7 @@ func TestSharedProbesFillTheCacheOnce(t *testing.T) {
 	c.Cache.TTL = model.Duration(time.Minute)
 	server := flightServer(t, c)
 	var outcomes []<-chan probeOutcome
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		outcomes = append(outcomes, probeAsync(context.Background(), server, probePath("cached_shared", target.URL, ""), nil))
 	}
 	waitForWaiters(t, server, 3)

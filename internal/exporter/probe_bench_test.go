@@ -197,7 +197,7 @@ func probeBenchBodies(n int) map[string]string {
 	csv.WriteString("id,region,value,size\n")
 	xml.WriteString("<items>")
 	html.WriteString("<html><body><table>")
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if i > 0 {
 			js.WriteString(",")
 		}

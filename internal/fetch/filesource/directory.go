@@ -376,9 +376,7 @@ func ReadDirectory(src FileSource, c *model.Collector, dir string, progress *Dir
 	var wg sync.WaitGroup
 	var panicked fetch.GoroutinePanics
 	for range min(DirectoryWorkers, len(picks)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			// A worker that panicked reads no more, and takes what is left
 			// of the work so that whoever hands it out is not left waiting.
 			defer func() {
@@ -408,7 +406,7 @@ func ReadDirectory(src FileSource, c *model.Collector, dir string, progress *Dir
 				}
 				progress.finish(p.index, file, int64(len(body)))
 			}
-		}()
+		})
 	}
 	for _, p := range picks {
 		if progress.stop.Load() {

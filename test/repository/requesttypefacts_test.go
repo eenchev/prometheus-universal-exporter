@@ -336,7 +336,7 @@ func TestEndpointsListEveryRoute(t *testing.T) {
 		t.Fatalf("found %d routes in %s; the server has moved", len(routes), server)
 	}
 	var listed []string
-	for _, line := range strings.Split(read(t, "docs/ENDPOINTS.md"), "\n") {
+	for line := range strings.SplitSeq(read(t, "docs/ENDPOINTS.md"), "\n") {
 		if first, ok := strings.CutPrefix(line, "| `"); ok {
 			cell, _, _ := strings.Cut(first, " |")
 			for _, m := range regexp.MustCompile("`?([^`, ]+)`?").FindAllStringSubmatch("`"+cell, -1) {

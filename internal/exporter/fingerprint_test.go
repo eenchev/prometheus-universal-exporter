@@ -96,9 +96,7 @@ func TestFingerprintMemoIsSafeForConcurrentProbes(t *testing.T) {
 	configs[1].Collectors[1].Request.Path = "/v2"
 	var wg sync.WaitGroup
 	for worker := range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range alloctest.UnlessRaced(200, 25) {
 				cfg := configs[(worker+i)%2]
 				c := &cfg.Collectors[i%2]
@@ -107,7 +105,7 @@ func TestFingerprintMemoIsSafeForConcurrentProbes(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

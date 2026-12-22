@@ -97,7 +97,7 @@ func extractionFailures(t *testing.T, records []map[string]any) int {
 func logRecords(t *testing.T, out interface{ String() string }) []map[string]any {
 	t.Helper()
 	var records []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(out.String()), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
@@ -314,7 +314,7 @@ func TestFailIsNotCached(t *testing.T) {
 	c.Limits.MaxCacheEntries = 10
 	server := modeServer(t, c)
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if response := probe(t, server, target.URL, "cached"); response.Code != http.StatusBadGateway {
 			t.Fatalf("probe %d status=%d, want 502", i+1, response.Code)
 		}
@@ -435,7 +435,7 @@ func TestARuleFailureIsLoggedOnce(t *testing.T) {
 		out := testutil.CaptureLogs(t)
 		target := testutil.SwitchTarget(t, http.StatusOK, "application/json", `{"up":1}`)
 		server := modeServer(t, modeCollector("modes", model.ErrorModeLog))
-		for i := 0; i < 3; i++ {
+		for range 3 {
 			if response := probe(t, server, target.URL, "modes"); response.Code != http.StatusOK {
 				t.Fatalf("status=%d", response.Code)
 			}

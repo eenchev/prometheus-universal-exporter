@@ -34,7 +34,7 @@ func TestAPagesContentsListsEverySection(t *testing.T) {
 		sections := 0
 		for _, page := range append([]string{path}, docParts(t, path)...) {
 			fenced := false
-			for _, line := range strings.Split(read(t, page), "\n") {
+			for line := range strings.SplitSeq(read(t, page), "\n") {
 				if strings.HasPrefix(line, "```") {
 					fenced = !fenced
 				}

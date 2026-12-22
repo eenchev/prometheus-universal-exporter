@@ -5,6 +5,7 @@ package exporter
 import (
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -46,9 +47,7 @@ func (v *validatingTarget) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	matches := v.etag != "" && r.Header.Get("If-None-Match") == v.etag ||
 		v.etag == "" && v.lastModified != "" && r.Header.Get("If-Modified-Since") == v.lastModified
 	if matches {
-		for name, values := range v.notModified {
-			w.Header()[name] = values
-		}
+		maps.Copy(w.Header(), v.notModified)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

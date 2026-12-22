@@ -146,7 +146,7 @@ func TestTheFirstTurnOfACadenceHasAWholeIntervalWhateverTheFirstScrapeTook(t *te
 	const interval = 30 * time.Second
 	start := time.Unix(1_000_000, 0)
 	for _, takes := range []time.Duration{26 * time.Second, interval} {
-		for i := 0; i < 400; i++ {
+		for i := range 400 {
 			name := fmt.Sprintf("app_%d", i)
 			schedule := newTargetSchedule()
 			targets := []model.StaticTarget{scheduled(name, interval)}

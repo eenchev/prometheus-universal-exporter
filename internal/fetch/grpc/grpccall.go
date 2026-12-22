@@ -378,8 +378,7 @@ func (call *grpcCall) send() (*fetch.HTTPResponse, error) {
 		fetch.CountType(ctx, "calls_total", grpcCodeName(codes.OK), 1)
 		return nil, &fetch.CallAnswerError{Err: codec.over}
 	}
-	var answerErr *fetch.CallAnswerError
-	if errors.As(err, &answerErr) {
+	if _, ok := errors.AsType[*fetch.CallAnswerError](err); ok {
 		return nil, err
 	}
 	outcome := "grpc " + grpcCodeName(status.Code(err))
@@ -769,8 +768,7 @@ func headerListError(asking string) error {
 // unavailable says whether err is a gRPC UNAVAILABLE, as a call or a
 // reflection question reports a connection that could not be made.
 func unavailable(err error) bool {
-	var call *fetch.CallStatusError
-	if errors.As(err, &call) {
+	if call, ok := errors.AsType[*fetch.CallStatusError](err); ok {
 		return call.Code == int(codes.Unavailable)
 	}
 	return status.Code(err) == codes.Unavailable

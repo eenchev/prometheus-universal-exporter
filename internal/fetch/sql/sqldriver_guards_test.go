@@ -441,8 +441,8 @@ func TestEveryFieldOfThePgxConfigurationIsLookedAt(t *testing.T) {
 		"OnPgError", "OAuthTokenProvider",
 	}
 	typ := reflect.TypeFor[pgconn.Config]()
-	for i := range typ.NumField() {
-		if field := typ.Field(i); field.IsExported() && !slices.Contains(known, field.Name) {
+	for field := range typ.Fields() {
+		if field.IsExported() && !slices.Contains(known, field.Name) {
 			t.Errorf("pgx's configuration has a field this test has not looked at, %s: check whether a PG* variable sets it, and pin it in postgresPinned or set it in postgresConfig", field.Name)
 		}
 	}

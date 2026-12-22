@@ -200,12 +200,10 @@ func (a *SNMPAgent) serve() {
 			continue
 		}
 		if first {
-			a.wg.Add(1)
-			go func() {
-				defer a.wg.Done()
+			a.wg.Go(func() {
 				time.Sleep(a.config.Late)
 				_, _ = a.conn.WriteToUDP(reply, from)
-			}()
+			})
 			continue
 		}
 		_, _ = a.conn.WriteToUDP(reply, from)
@@ -297,7 +295,7 @@ func agentIntOf(content []byte) int64 {
 
 func agentParseOID(text string) []uint32 {
 	var arcs []uint32
-	for _, part := range strings.Split(strings.TrimPrefix(text, "."), ".") {
+	for part := range strings.SplitSeq(strings.TrimPrefix(text, "."), ".") {
 		n, _ := strconv.ParseUint(part, 10, 32)
 		arcs = append(arcs, uint32(n))
 	}

@@ -816,8 +816,7 @@ func (e *failedAfterPrinting) Unwrap() error { return e.error }
 // is not a script failure. Whoever logs the failure writes it next to the
 // failure.
 func PrintedBeforeFailure(err error) string {
-	var failed *failedAfterPrinting
-	if errors.As(err, &failed) {
+	if failed, ok := errors.AsType[*failedAfterPrinting](err); ok {
 		return failed.printed
 	}
 	return ""

@@ -106,7 +106,7 @@ type ownedKey struct {
 }
 
 var (
-	nodeType = reflect.TypeOf(yaml.Node{})
+	nodeType = reflect.TypeFor[yaml.Node]()
 	// requestLayouts holds the requestLayout of each RequestKeys.
 	requestLayouts sync.Map
 	// commonRequestLayout is the layout without RequestKeys: the common
@@ -133,7 +133,7 @@ func currentRequestLayout() *requestLayout {
 
 func newRequestLayout(keys *RequestKeys) *requestLayout {
 	layout := &requestLayout{structs: map[string]reflect.Type{}}
-	common := reflect.TypeOf(RequestConfig{})
+	common := reflect.TypeFor[RequestConfig]()
 	var fields []reflect.StructField
 	for i := 0; i < common.NumField(); i++ {
 		field := common.Field(i)

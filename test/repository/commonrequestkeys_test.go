@@ -17,8 +17,8 @@ import (
 func TestTheCommonPartHoldsNoKeyOfOneType(t *testing.T) {
 	keys := registeredRequestTypeKeys(t)
 	common := reflect.TypeFor[model.RequestConfig]()
-	for i := 0; i < common.NumField(); i++ {
-		key, _, _ := strings.Cut(common.Field(i).Tag.Get("yaml"), ",")
+	for field := range common.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if key == "" || key == "-" || key == "type" {
 			continue
 		}

@@ -78,7 +78,7 @@ func TestAYAMLKeyOfAnySizeFailsTheProbeInAShortError(t *testing.T) {
 	if report.Code != http.StatusOK || !strings.Contains(report.Body.String(), said+"\n") {
 		t.Fatalf("the debug probe answered %d, and its report does not name the failure as %q:\n%.3000s", report.Code, said, report.Body)
 	}
-	for _, line := range strings.Split(report.Body.String(), "\n") {
+	for line := range strings.SplitSeq(report.Body.String(), "\n") {
 		if strings.Contains(line, "the mapping key at line") && len(line) > 500 {
 			t.Errorf("the report names the failure in a line of %d bytes: %.600q", len(line), line)
 		}

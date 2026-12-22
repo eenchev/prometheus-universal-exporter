@@ -542,7 +542,7 @@ func isFinite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
 // timestamp would also be a third number, cannot have those in its name.
 func looksLikeCarbon(body []byte) bool {
 	dotted, lines := false, 0
-	for _, line := range strings.Split(string(body), "\n") {
+	for line := range strings.SplitSeq(string(body), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue

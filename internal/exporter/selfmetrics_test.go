@@ -37,7 +37,7 @@ func TestSelfMetricsExpositionIsWellFormed(t *testing.T) {
 	types := map[string]string{}
 	finished := map[string]bool{}
 	current := ""
-	for _, line := range strings.Split(strings.TrimSpace(exposition), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(exposition), "\n") {
 		if rest, ok := strings.CutPrefix(line, "# TYPE "); ok {
 			name, typ, _ := strings.Cut(rest, " ")
 			if _, again := types[name]; again {

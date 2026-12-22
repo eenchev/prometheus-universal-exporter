@@ -316,14 +316,12 @@ func leaveIdleWorkers(t *testing.T, c *model.Collector, n int) []*pythonWorker {
 		return start(ctx, spec)
 	}
 	var wg sync.WaitGroup
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range n {
+		wg.Go(func() {
 			if _, err := runWorkerText(context.Background(), c, "hold"); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	pool.start = start

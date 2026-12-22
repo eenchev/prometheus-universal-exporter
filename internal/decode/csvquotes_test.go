@@ -145,7 +145,7 @@ func TestCSVLenientReadingAgreesWithTheStrictReader(t *testing.T) {
 // only the blanks leading a field were trimmed.
 func TestCSVTrimSpaceWithoutAHeader(t *testing.T) {
 	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: boolPtr(false), TrimSpace: true}}}
+		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(false), TrimSpace: true}}}
 	r := &fetch.HTTPResponse{Body: []byte(" web01 , 72 \n\"web02  \",31\t\n"), Headers: make(http.Header)}
 	d, err := Decode(r, &c)
 	if err != nil {
@@ -468,7 +468,7 @@ func TestCSVTrimSpaceTrimsTheBlanksAfterAQuotedField(t *testing.T) {
 	}
 	// Without a header row too, and the repro of the bug: one blank.
 	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: boolPtr(false), TrimSpace: true}}}
+		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(false), TrimSpace: true}}}
 	d, err := Decode(&fetch.HTTPResponse{Body: []byte("host,cpu\n\"web01\" ,1\n"), Headers: make(http.Header)}, &c)
 	if err != nil || asJSON(t, d.Data) != `[["host","cpu"],["web01","1"]]` {
 		t.Errorf("without a header row: %v, %v", err, d)

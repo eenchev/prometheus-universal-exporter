@@ -178,7 +178,7 @@ func TestTheTCPExamplesReadTheirServices(t *testing.T) {
 	}
 	recorder := httptest.NewRecorder()
 	exp.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/self-metrics", nil))
-	for _, line := range strings.Split(recorder.Body.String(), "\n") {
+	for line := range strings.SplitSeq(recorder.Body.String(), "\n") {
 		if strings.HasPrefix(line, "http_exporter_rule_failures_total{") && !strings.HasSuffix(line, " 0") {
 			t.Errorf("a rule of the examples failed: %s", line)
 		}

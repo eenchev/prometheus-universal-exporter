@@ -96,7 +96,7 @@ func TestOnlyTestsGiveScriptsALeastTime(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			for _, line := range strings.Split(string(raw), "\n") {
+			for line := range strings.SplitSeq(string(raw), "\n") {
 				line = strings.TrimSpace(line)
 				declared := strings.HasPrefix(line, "func "+call) || strings.HasPrefix(line, "func (") && strings.Contains(line, ") "+call)
 				if !strings.Contains(line, call) || strings.HasPrefix(line, "//") || declared {
@@ -136,7 +136,7 @@ func TestOnlyTestsHoldTheShutdownDelay(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, line := range strings.Split(string(raw), "\n") {
+		for line := range strings.SplitSeq(string(raw), "\n") {
 			line = strings.TrimSpace(line)
 			switch {
 			case !strings.Contains(line, name), strings.HasPrefix(line, "//"):

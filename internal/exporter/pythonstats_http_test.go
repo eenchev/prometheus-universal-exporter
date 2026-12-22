@@ -454,9 +454,7 @@ func TestProbesAndReloadsTogetherCountEveryPythonRunOnce(t *testing.T) {
 	var probing sync.WaitGroup
 	var asked atomic.Int64
 	for range probers {
-		probing.Add(1)
-		go func() {
-			defer probing.Done()
+		probing.Go(func() {
 			for range each {
 				for i, collector := range []string{"kept", "gone"} {
 					// Each a request of its own, which shares no trip.
@@ -470,7 +468,7 @@ func TestProbesAndReloadsTogetherCountEveryPythonRunOnce(t *testing.T) {
 					}
 				}
 			}
-		}()
+		})
 	}
 	stop, reloaded := make(chan struct{}), make(chan struct{})
 	go func() {

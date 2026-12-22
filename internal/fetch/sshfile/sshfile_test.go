@@ -379,15 +379,13 @@ func TestSSHFileKeepsOneConnectionForAHost(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, scrapes)
 	for range scrapes {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			resp, err := f.fetch(c, fetch.RequestOverrides{})
 			if err == nil && string(resp.Body) != sshPromFile {
 				err = fmt.Errorf("body %q", resp.Body)
 			}
 			errs <- err
-		}()
+		})
 	}
 	wg.Wait()
 	close(errs)

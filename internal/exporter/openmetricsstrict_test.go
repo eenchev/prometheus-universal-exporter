@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand"
 	"os"
@@ -178,7 +179,7 @@ func readOpenMetrics(answer string) ([]*strictFamily, error) {
 	if body == "" {
 		return nil, nil
 	}
-	for _, line := range strings.Split(strings.TrimSuffix(body, "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(body, "\n"), "\n") {
 		switch {
 		case line == "":
 			return nil, errors.New("blank line")
@@ -292,9 +293,7 @@ func strictOpenMetricsError(answer string) error {
 // of a histogram's bucket and the quantile of a summary's.
 func strictGroup(f *strictFamily, s exposedSample) string {
 	labels := map[string]string{}
-	for name, value := range s.labels {
-		labels[name] = value
-	}
+	maps.Copy(labels, s.labels)
 	switch {
 	case f.typ == "summary" && s.name == f.name:
 		delete(labels, "quantile")
@@ -457,7 +456,7 @@ func answerSeries(t *testing.T, set *model.MetricSet, answer string, openMetrics
 			samples = append(samples, f.samples...)
 		}
 	} else {
-		for _, line := range strings.Split(answer, "\n") {
+		for line := range strings.SplitSeq(answer, "\n") {
 			if line == "" || strings.HasPrefix(line, "#") {
 				continue
 			}
@@ -893,9 +892,7 @@ func strictParser(t *testing.T, answers []string) []strictVerdict {
 	var wait sync.WaitGroup
 	for i := range parsers {
 		from, to := i*len(answers)/parsers, (i+1)*len(answers)/parsers
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			input, err := json.Marshal(answers[from:to])
 			if err != nil {
 				failures[i] = err
@@ -916,7 +913,7 @@ func strictParser(t *testing.T, answers []string) []strictVerdict {
 				return
 			}
 			copy(verdicts[from:to], read)
-		}()
+		})
 	}
 	wait.Wait()
 	if err := errors.Join(failures...); err != nil {

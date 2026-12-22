@@ -188,7 +188,7 @@ func TestRepeatedFailuresAreLoggedSparingly(t *testing.T) {
 	boom := errors.New("connection refused")
 	// A failure a minute: at 12:00 in full, 12:01-12:04 only at debug level,
 	// 12:05 again with the count.
-	for i := 0; i < 6; i++ {
+	for range 6 {
 		f.failed(logger, slog.LevelError, key, "probe failed", "http", boom, "collector", "web")
 		*now = now.Add(time.Minute)
 	}
@@ -220,7 +220,7 @@ func TestRepeatsAreLoggedAtDebugLevel(t *testing.T) {
 	f, _ := failureLogFor(t)
 	var out strings.Builder
 	logger := slog.New(slog.NewJSONHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		f.failed(logger, slog.LevelWarn, failureKey("k", "", ""), "probe stage failed; continuing", "decode", errors.New("bad"))
 	}
 	if strings.Count(out.String(), `"repeat":true`) != 2 || strings.Count(out.String(), `"level":"WARN"`) != 1 {
@@ -232,7 +232,7 @@ func TestRepeatsAreLoggedAtDebugLevel(t *testing.T) {
 func TestTheFailureLogIsBounded(t *testing.T) {
 	f, now := failureLogFor(t)
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	for i := 0; i < failureLogMaxEntries; i++ {
+	for i := range failureLogMaxEntries {
 		f.failed(logger, slog.LevelError, failureKey("c", "t", string(rune(i))), "m", "s", nil)
 	}
 	extra := failureKey("extra", "", "")

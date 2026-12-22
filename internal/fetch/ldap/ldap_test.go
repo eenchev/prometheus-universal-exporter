@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -500,9 +501,9 @@ func TestLDAPPlaceholdersCannotChangeASearchsStructure(t *testing.T) {
 // ldapLastSearch is the last search the server was sent.
 func ldapLastSearch(server *ldaptest.Server) ldaptest.Request {
 	requests := server.Requests()
-	for i := len(requests) - 1; i >= 0; i-- {
-		if requests[i].Op == "SEARCH" {
-			return requests[i]
+	for _, request := range slices.Backward(requests) {
+		if request.Op == "SEARCH" {
+			return request
 		}
 	}
 	return ldaptest.Request{}

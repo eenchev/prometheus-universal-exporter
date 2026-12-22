@@ -66,7 +66,7 @@ func TestAMegabyteMetricNameIsLoggedByItsStartByEveryTrip(t *testing.T) {
 
 	report := probeOnce(t, server, "/probe?debug=true&collector=depot&target="+target.URL, nil).Body.String()
 	var line string
-	for _, of := range strings.Split(report, "\n") {
+	for of := range strings.SplitSeq(report, "\n") {
 		if strings.Contains(of, "first_metric=") {
 			line = of
 		}

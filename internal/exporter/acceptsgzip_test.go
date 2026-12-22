@@ -42,14 +42,14 @@ func acceptEncodingHeaders() []string {
 // model that the reading in place must agree with on every header.
 func splitAcceptsGzip(header string) bool {
 	named, wildcard := -1.0, -1.0
-	for _, part := range strings.Split(header, ",") {
+	for part := range strings.SplitSeq(header, ",") {
 		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
 		coding = strings.ToLower(strings.TrimSpace(coding))
 		if coding != "gzip" && coding != "x-gzip" && coding != "*" {
 			continue
 		}
 		quality := 1.0
-		for _, param := range strings.Split(params, ";") {
+		for param := range strings.SplitSeq(params, ";") {
 			name, value, found := strings.Cut(strings.TrimSpace(param), "=")
 			if found && strings.EqualFold(strings.TrimSpace(name), "q") {
 				if q, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil {

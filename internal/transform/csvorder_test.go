@@ -45,8 +45,7 @@ func runCSVTransform(t *testing.T, transform func(context.Context, any, []model.
 	var run csvTransformRun
 	if err != nil {
 		run.err = err.Error()
-		var failure *MetricFailure
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*MetricFailure](err); ok {
 			run.err = "metric " + failure.Metric + " of " + failure.Collector + ": " + run.err
 		}
 	}
@@ -61,7 +60,7 @@ func runCSVTransform(t *testing.T, transform func(context.Context, any, []model.
 	for _, f := range report.Failures() {
 		run.failures = append(run.failures, fmt.Sprintf("%s: %d failed, %d missing, logged %v: %v", f.Metric, f.Failures, f.Missing, f.Logged, f.First))
 	}
-	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		// Each line but for its time, which is its first field.
 		if _, rest, found := strings.Cut(line, `,"level":`); found {
 			run.logged = append(run.logged, rest)

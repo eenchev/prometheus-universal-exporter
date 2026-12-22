@@ -40,7 +40,7 @@ func TestTheChartSaysTheLetterInAServicePortsNameIsItsOwnRule(t *testing.T) {
 	specification := docText(t, "docs/SPECIFICATION-CHART.md")
 	// One paragraph of each text, its line breaks made spaces.
 	paragraph := func(text, holding string) string {
-		for _, candidate := range strings.Split(text, "\n\n") {
+		for candidate := range strings.SplitSeq(text, "\n\n") {
 			if candidate = strings.Join(strings.Fields(candidate), " "); strings.Contains(candidate, holding) {
 				return candidate
 			}

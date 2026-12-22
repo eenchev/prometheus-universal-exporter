@@ -47,7 +47,7 @@ func TestJSONDecoderAllocatesLittleForEachItem(t *testing.T) {
 	const items = 1000
 	var body strings.Builder
 	body.WriteString(`{"items":[`)
-	for i := 0; i < items; i++ {
+	for i := range items {
 		if i > 0 {
 			body.WriteString(",")
 		}
@@ -71,7 +71,7 @@ func TestPromParserAllocatesLittleForEachSeries(t *testing.T) {
 	const series = 1000
 	var body strings.Builder
 	body.WriteString("# HELP node_cpu_seconds_total Seconds the CPUs spent in each mode.\n# TYPE node_cpu_seconds_total counter\n")
-	for i := 0; i < series; i++ {
+	for i := range series {
 		fmt.Fprintf(&body, "node_cpu_seconds_total{cpu=\"%d\",mode=\"m%d\"} %d.25\n", i/8, i%8, i*3)
 	}
 	c := model.Collector{Decoder: model.DecoderConfig{Type: "prometheus"}}
@@ -89,7 +89,7 @@ func TestPromParserMakesTheLabelTextOfManySeriesAtOnce(t *testing.T) {
 	const series = 1000
 	var body strings.Builder
 	body.WriteString("# TYPE node_filesystem_avail_bytes gauge\n")
-	for i := 0; i < series; i++ {
+	for i := range series {
 		fmt.Fprintf(&body, "node_filesystem_avail_bytes{device=\"/dev/sd%d\",fstype=\"ext4\",mountpoint=\"/mnt/data%d\"} %de6\n", i, i, i)
 	}
 	c := model.Collector{Decoder: model.DecoderConfig{Type: "prometheus"}}
@@ -112,7 +112,7 @@ func TestPromParserAllocatesLittleForEachHistogramLine(t *testing.T) {
 	var body strings.Builder
 	body.WriteString("# HELP http_request_duration_seconds Request latency.\n# TYPE http_request_duration_seconds histogram\n")
 	bounds := []string{"0.005", "0.01", "0.025", "0.05", "0.1", "0.25", "0.5", "1", "2.5", "+Inf"}
-	for i := 0; i < histograms; i++ {
+	for i := range histograms {
 		for b, le := range bounds {
 			fmt.Fprintf(&body, "http_request_duration_seconds_bucket{handler=\"/h%d\",le=\"%s\"} %d\n", i, le, (b+1)*10)
 		}

@@ -136,8 +136,7 @@ func TestEachDefaultSQLDriverDialsThroughTheExporter(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_, err := sqlDriverTable[name].connect(ctx, sqlSpec(t, port, nil, nil))
 		cancel()
-		var refused *fetch.TargetRefusedError
-		if !errors.As(err, &refused) {
+		if _, ok := errors.AsType[*fetch.TargetRefusedError](err); !ok {
 			t.Errorf("%s: %v, want the policy's refusal", name, err)
 		}
 	}

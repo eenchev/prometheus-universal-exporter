@@ -60,7 +60,7 @@ func TestADirectorysRulesWithoutANameAreLoggedEachByItself(t *testing.T) {
 		logs.Reset()
 		probeFile(t, server, "collector=dir").must(t, http.StatusOK)
 		var got []string
-		for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 			var record map[string]any
 			if err := json.Unmarshal([]byte(line), &record); err != nil {
 				t.Fatalf("the log line %q is not JSON: %v", line, err)

@@ -103,7 +103,7 @@ func TestAShutdownDoesNotWaitForStaticTargetScrapes(t *testing.T) {
 	if !strings.Contains(p.logs.String(), `"msg":"shutting down: no probes in progress; exiting","probes":0`) {
 		t.Errorf("the shutdown did not say it had nothing to wait for:\n%s", p.logs.String())
 	}
-	for _, line := range strings.Split(p.logs.String(), "\n") {
+	for line := range strings.SplitSeq(p.logs.String(), "\n") {
 		if strings.Contains(line, `"level":"ERROR"`) || strings.Contains(line, `"level":"WARN"`) {
 			t.Errorf("the shutdown logged: %s", line)
 		}

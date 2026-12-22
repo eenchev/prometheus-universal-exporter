@@ -226,7 +226,7 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 		return rows
 	}
 	bansko := map[string]any{"град": "Банско, ски зона", "област": "Благоевград", "температура": "-2.5", "влажност": "91", "състояние": "сняг"}
-	noHeader := boolPtr(false)
+	noHeader := new(false)
 	for _, tc := range []struct {
 		fixture, contentType string
 		response             model.ResponseConfig
@@ -491,7 +491,7 @@ func TestCSVFixturesWhoseHeaderCannotNameTheColumnsFailTheDecode(t *testing.T) {
 // decodes: there is no column a row may not have then, and the row is the
 // list of its five fields beside the others' four.
 func TestACSVFixtureWithALongRowIsReadByNumber(t *testing.T) {
-	d, err := decodeCSVFixture(t, "jobs-unquoted-comma.csv", "text/csv", model.ResponseConfig{CSV: model.CSVConfig{Header: boolPtr(false)}})
+	d, err := decodeCSVFixture(t, "jobs-unquoted-comma.csv", "text/csv", model.ResponseConfig{CSV: model.CSVConfig{Header: new(false)}})
 	if err != nil {
 		t.Fatal(err)
 	}

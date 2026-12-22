@@ -803,7 +803,7 @@ func TestMakeCIRunsTheGoCommandsOfTheCIWorkflow(t *testing.T) {
 	phony := regexp.MustCompile(`(?m)^\.PHONY:(.*)$`).FindAllStringSubmatch(read(t, "Makefile"), -1)
 	declared := map[string]bool{}
 	for _, match := range phony {
-		for _, target := range strings.Fields(match[1]) {
+		for target := range strings.FieldsSeq(match[1]) {
 			declared[target] = true
 		}
 	}
@@ -1067,8 +1067,8 @@ func sideCondition(output string) string {
 // package, where CI names a side's packages or test/repository.
 func everyPackage(command string) string {
 	for _, packages := range []string{" $packages", " ./test/repository/"} {
-		if strings.HasSuffix(command, packages) {
-			return strings.TrimSuffix(command, packages) + " ./..."
+		if before, ok := strings.CutSuffix(command, packages); ok {
+			return before + " ./..."
 		}
 	}
 	return command

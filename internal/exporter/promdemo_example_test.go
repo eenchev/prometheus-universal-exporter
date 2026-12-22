@@ -96,7 +96,7 @@ func TestThePrometheusDemoExamplePassesThroughWhatItPicks(t *testing.T) {
 		`prometheus_tsdb_head_series 12409`,
 	})
 	var types []string
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		if strings.HasPrefix(line, "# TYPE ") {
 			types = append(types, line)
 		}

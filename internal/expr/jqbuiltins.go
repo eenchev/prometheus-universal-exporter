@@ -114,8 +114,8 @@ func rewriteJQFormats(v reflect.Value) {
 			rewriteJQFormatString(node)
 		}
 	case reflect.Struct:
-		for i := range v.NumField() {
-			rewriteJQFormats(v.Field(i))
+		for _, field := range v.Fields() {
+			rewriteJQFormats(field)
 		}
 	case reflect.Slice:
 		for i := range v.Len() {

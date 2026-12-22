@@ -116,7 +116,7 @@ func TestLocalFileAbandonedReadsAreCapped(t *testing.T) {
 	}
 
 	// Different files, as probes that do not share one read would ask for.
-	for i := 0; i < localFileMaxAbandonedReads; i++ {
+	for i := range localFileMaxAbandonedReads {
 		if _, err := read("f"+strconv.Itoa(i)+".prom", 20*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("read %d: err=%v", i, err)
 		}

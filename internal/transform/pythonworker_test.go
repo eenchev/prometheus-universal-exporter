@@ -97,7 +97,7 @@ func TestPythonWorkerIsReused(t *testing.T) {
 	requirePython(t)
 	c := workerCollector("reuse", `metric(name="v", value=1)`)
 	before := PythonWorkers().started.Load()
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		set, err := runWorkerScript(t, c)
 		if err != nil {
 			t.Fatal(err)
@@ -125,7 +125,7 @@ seen = True
 import json
 json._left_behind = True
 `)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		set, err := runWorkerScript(t, counter)
 		if err != nil {
 			t.Fatal(err)
@@ -305,7 +305,7 @@ print("to stderr", file=sys.stderr)
 rest = sys.stdin.read()
 metric(name="stdin_bytes", value=len(rest))
 `)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		set, err := runWorkerScript(t, c)
 		if err != nil {
 			t.Fatal(err)
@@ -346,7 +346,7 @@ func TestPythonWorkerCrashIsReplaced(t *testing.T) {
 	requirePython(t)
 	c := workerCollector("crash", `import os; os._exit(1)`)
 	before := PythonWorkers().started.Load()
-	for run := 0; run < 2; run++ {
+	for run := range 2 {
 		if _, err := runWorkerScript(t, c); err == nil || !strings.Contains(err.Error(), "python transform failed: the interpreter exited") {
 			t.Fatalf("run %d: err=%v", run, err)
 		}
@@ -413,7 +413,7 @@ func TestPythonWorkerSandbox(t *testing.T) {
 		{`sys.modules["socket"]`, "KeyError"},
 	} {
 		c := workerCollector("sandbox", test.script)
-		for run := 0; run < 2; run++ {
+		for run := range 2 {
 			_, err := runWorkerScript(t, c)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("%s run %d: err=%v", test.script, run, err)
@@ -541,13 +541,13 @@ func TestPythonWorkerConcurrentRuns(t *testing.T) {
 	requirePython(t)
 	c := workerCollector("concurrent", `metric(name="v", value=1)`)
 	errs := make(chan error, 12)
-	for i := 0; i < 12; i++ {
+	for range 12 {
 		go func() {
 			_, err := runWorkerScript(t, c)
 			errs <- err
 		}()
 	}
-	for i := 0; i < 12; i++ {
+	for range 12 {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}
@@ -621,7 +621,7 @@ func TestPythonWorkersAreCappedProcessWide(t *testing.T) {
 	}()
 	a := workerCollector("capped_a", "import time\ntime.sleep(0.05)\nmetric(name=\"v\", value=1)")
 	errs := make(chan error, 6)
-	for i := 0; i < 6; i++ {
+	for range 6 {
 		go func() {
 			_, err := runWorkerScript(t, a)
 			errs <- err
@@ -631,7 +631,7 @@ func TestPythonWorkersAreCappedProcessWide(t *testing.T) {
 		return pool.Snapshot("capped_a").Starting == 2 && pool.PoolSnapshot().Waiting == 4
 	})
 	close(together)
-	for i := 0; i < 6; i++ {
+	for range 6 {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}

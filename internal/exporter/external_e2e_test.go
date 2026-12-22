@@ -271,7 +271,7 @@ func TestExternalProbeIsServedFromTheCache(t *testing.T) {
 
 func countSamples(exposition string) int {
 	samples := 0
-	for _, line := range strings.Split(exposition, "\n") {
+	for line := range strings.SplitSeq(exposition, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}

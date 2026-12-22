@@ -214,7 +214,7 @@ func TestAMetricOfOneRuleLogsTheLinesItDid(t *testing.T) {
 			t.Fatalf("answered %d: %s", answer.Code, answer.Body)
 		}
 		var kept []string
-		for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 			if strings.Contains(line, "metric extraction") {
 				kept = append(kept, line)
 			}
@@ -824,7 +824,7 @@ func TestAStaticTargetLogsEachRuleOfAMetricName(t *testing.T) {
 		target.serve(table)
 		server.scrapeStaticTargets(context.Background(), 0)
 		var got []string
-		for _, line := range strings.Split(logs.String(), "\n") {
+		for line := range strings.SplitSeq(logs.String(), "\n") {
 			if found := identify.FindStringSubmatch(line); found != nil {
 				got = append(got, strings.Join(found[1:], " "))
 			}

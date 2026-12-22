@@ -83,7 +83,7 @@ func TestCollectorCacheIsDisabledByDefault(t *testing.T) {
 	defer target.Close()
 	server, _ := newCacheTestServer(t, testutil.Collector("uncached", "text"))
 
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if response := probeOnce(t, server, "/probe?target="+target.URL+"&collector=uncached", nil); response.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 		}
@@ -371,17 +371,15 @@ func TestCollectorCacheServesConcurrentProbesSafely(t *testing.T) {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
 	var wg sync.WaitGroup
-	for i := 0; i < 16; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 16 {
+		wg.Go(func() {
 			request := httptest.NewRequest(http.MethodGet, probe, nil)
 			recorder := httptest.NewRecorder()
 			server.Handler().ServeHTTP(recorder, request)
 			if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "demo_value 42") {
 				t.Errorf("concurrent probe status=%d body=%q", recorder.Code, recorder.Body.String())
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if got := requests.Load(); got != 1 {

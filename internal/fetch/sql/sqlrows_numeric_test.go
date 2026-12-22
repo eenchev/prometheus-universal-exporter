@@ -20,8 +20,8 @@ var sqlNumericTypesBefore = map[string]bool{
 func sqlNumericTypeBefore(dbType string) bool {
 	name := strings.ToUpper(strings.TrimSpace(dbType))
 	for _, wrapper := range []string{"NULLABLE(", "LOWCARDINALITY("} {
-		if strings.HasPrefix(name, wrapper) {
-			name = strings.TrimSuffix(strings.TrimPrefix(name, wrapper), ")")
+		if after, ok := strings.CutPrefix(name, wrapper); ok {
+			name = strings.TrimSuffix(after, ")")
 		}
 	}
 	name, _, _ = strings.Cut(name, "(")

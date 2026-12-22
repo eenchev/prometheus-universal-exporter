@@ -266,8 +266,7 @@ func s3Told(err error) error {
 	if errors.As(err, &op) {
 		operation = "operation error " + op.Service() + ": " + op.Operation()
 	}
-	var api smithy.APIError
-	if errors.As(err, &api) {
+	if api, ok := errors.AsType[smithy.APIError](err); ok {
 		answered := "the store answered"
 		var status interface{ HTTPStatusCode() int }
 		if errors.As(err, &status) {

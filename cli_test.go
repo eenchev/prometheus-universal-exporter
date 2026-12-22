@@ -72,7 +72,7 @@ func runCLI(t *testing.T, args ...string) checkRun {
 	var stdout, stderr bytes.Buffer
 	code := run(args, &stdout, &stderr)
 	out := checkRun{code: code, stdout: stdout.String(), stderr: stderr.String()}
-	for _, line := range strings.Split(strings.TrimSpace(out.stderr), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(out.stderr), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}

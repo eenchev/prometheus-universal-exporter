@@ -37,7 +37,7 @@ func TestTheStatusSection(t *testing.T) {
 	}
 	host := strings.TrimPrefix(api.URL, "http://")
 	host = host[:strings.LastIndex(host, ":")]
-	fetch.FollowHostRateLimits([]model.HostRateLimit{{Name: "cloud_monitoring", Hosts: []string{host}, Share: fetch.RateLimitShareCluster, RateLimit: model.RateLimitConfig{RequestsPerSecond: 10, Burst: intPointer(10)}}})
+	fetch.FollowHostRateLimits([]model.HostRateLimit{{Name: "cloud_monitoring", Hosts: []string{host}, Share: fetch.RateLimitShareCluster, RateLimit: model.RateLimitConfig{RequestsPerSecond: 10, Burst: new(10)}}})
 	fetch.SetRateShare(0.5)
 	t.Cleanup(func() { fetch.FollowHostRateLimits(nil); fetch.SetRateShare(1) })
 	section := statusSection([]model.Collector{*c}, now)

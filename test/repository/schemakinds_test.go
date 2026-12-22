@@ -104,7 +104,7 @@ func refusedAtLine(err error, line int) bool {
 	if !strings.HasPrefix(text, "line ") {
 		return false
 	}
-	for _, problem := range strings.Split(strings.TrimPrefix(text, "line "), "; line ") {
+	for problem := range strings.SplitSeq(strings.TrimPrefix(text, "line "), "; line ") {
 		if said, found := strings.CutPrefix(problem, strconv.Itoa(line)+": "); found && !strings.Contains(said, "but not enabled") {
 			return true
 		}

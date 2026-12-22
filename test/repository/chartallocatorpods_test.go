@@ -213,8 +213,8 @@ func TestChartExpandsTheAllocatorsStaticTargetsOnTheExporterPods(t *testing.T) {
 func TestChartProbeJobKeysAreTheAllocatorsKeys(t *testing.T) {
 	var want []string
 	job := reflect.TypeFor[allocator.ProbeJob]()
-	for i := range job.NumField() {
-		key, _, _ := strings.Cut(job.Field(i).Tag.Get("yaml"), ",")
+	for field := range job.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if key != "" && key != "-" {
 			want = append(want, key)
 		}

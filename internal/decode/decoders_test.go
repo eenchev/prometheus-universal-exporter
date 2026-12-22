@@ -36,7 +36,7 @@ func TestDecodeJSONAutoDetectionAndMalformedInput(t *testing.T) {
 }
 
 func TestDecodeCSVQuotedFieldsAndRowsWithoutHeader(t *testing.T) {
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: boolPtr(true), Delimiter: ";", TrimSpace: true}}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(true), Delimiter: ";", TrimSpace: true}}}
 	r := &fetch.HTTPResponse{Body: []byte("server;note;cpu\n\"web;01\";\"up;ok\"; 72 \n"), Headers: make(http.Header)}
 	d, err := Decode(r, &c)
 	if err != nil {
@@ -48,7 +48,7 @@ func TestDecodeCSVQuotedFieldsAndRowsWithoutHeader(t *testing.T) {
 		t.Fatalf("decoded CSV row=%#v", row)
 	}
 
-	c.Response.CSV.Header = boolPtr(false)
+	c.Response.CSV.Header = new(false)
 	r.Body = []byte("web01;72\nweb02;31\n")
 	d, err = Decode(r, &c)
 	if err != nil {
@@ -87,7 +87,7 @@ func TestCSVHeadersNamingAColumnTwiceAreRefused(t *testing.T) {
 	if _, err := Decode(r, &c); err != nil {
 		t.Fatalf("repeated empty names: %v", err)
 	}
-	c.Response.CSV.Header = boolPtr(false)
+	c.Response.CSV.Header = new(false)
 	r.Body = []byte("server,cpu,cpu\nweb01,72,9\n")
 	if _, err := Decode(r, &c); err != nil {
 		t.Fatalf("without a header: %v", err)
@@ -240,7 +240,7 @@ func TestCSVEmptyFieldsPastTheHeaderAndShortRowsAreRead(t *testing.T) {
 		}
 	}
 	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: boolPtr(false)}}}
+		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(false)}}}
 	d, err := Decode(&fetch.HTTPResponse{Body: []byte("a,b\n1,2,3\n4\n5,6,,x,\n"), Headers: make(http.Header)}, &c)
 	if err != nil {
 		t.Fatalf("without a header row: %v", err)

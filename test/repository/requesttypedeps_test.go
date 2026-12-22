@@ -194,7 +194,7 @@ func TestCIBuildsEveryOptInRequestType(t *testing.T) {
 		}
 		for _, run := range []string{`go vet -tags "` + c.dollar + `tags"`, `go test -count=1 -tags "` + c.dollar + `tags" ./test/repository/ ./internal/fetch/...`, `golangci-lint run --build-tags "` + c.dollar + `tags"`} {
 			guarded := false
-			for _, line := range strings.Split(text, "\n") {
+			for line := range strings.SplitSeq(text, "\n") {
 				if optInTypeBuild.MatchString(line) && strings.Contains(line, run) && strings.Contains(line, strings.ReplaceAll(optInTypesNone, "$", c.dollar)) {
 					guarded = true
 				}

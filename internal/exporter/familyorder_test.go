@@ -85,7 +85,7 @@ func TestSeriesByFamilyKeepsTheOrderOfFirstAppearance(t *testing.T) {
 		"a b b a c a":   {0, 3, 5, 1, 2, 4},
 	} {
 		set := &model.MetricSet{}
-		for _, name := range strings.Fields(names) {
+		for name := range strings.FieldsSeq(names) {
 			set.Metrics = append(set.Metrics, model.Metric{Name: name})
 		}
 		if got := seriesByFamily(set); !slices.Equal(got, want) {

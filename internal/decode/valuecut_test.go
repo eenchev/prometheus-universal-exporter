@@ -2,6 +2,7 @@ package decode
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -245,9 +246,7 @@ func decodeError(t *testing.T, kind, body string, header http.Header) (bounded, 
 	c.Decoder.Type = kind
 	response := func() *fetch.HTTPResponse {
 		headers := http.Header{}
-		for name, values := range header {
-			headers[name] = values
-		}
+		maps.Copy(headers, header)
 		return &fetch.HTTPResponse{StatusCode: http.StatusOK, Body: []byte(body), Headers: headers}
 	}
 	_, bounded = Decode(response(), &c)

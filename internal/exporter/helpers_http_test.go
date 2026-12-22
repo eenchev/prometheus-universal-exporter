@@ -129,7 +129,7 @@ func awaitRequestsReported(t *testing.T) {
 			stacks = make([]byte, 2*len(stacks))
 		}
 		loops := 0
-		for _, goroutine := range strings.Split(string(stacks), "\n\n") {
+		for goroutine := range strings.SplitSeq(string(stacks), "\n\n") {
 			if !strings.Contains(goroutine, writeLoop) {
 				continue
 			}

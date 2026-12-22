@@ -3,6 +3,7 @@ package transform
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 
@@ -199,9 +200,7 @@ func prometheusRuleLabels(metric *model.Metric, source *model.Metric, rule *mode
 		// the rule adds and removes them, and another rule may match the
 		// same source metric.
 		metric.Labels = make(map[string]string, len(source.Labels)+len(rule.Labels))
-		for name, value := range source.Labels {
-			metric.Labels[name] = value
-		}
+		maps.Copy(metric.Labels, source.Labels)
 	case source.Labels == nil:
 		// Never nil, as the labels of a rule's series never were.
 		metric.Labels = map[string]string{}

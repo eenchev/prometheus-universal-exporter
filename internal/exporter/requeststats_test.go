@@ -12,7 +12,7 @@ import (
 
 func TestVerboseRequestSeriesAreCapped(t *testing.T) {
 	tracker := newRequestTracker()
-	for i := 0; i < VerboseRequestSeriesLimit; i++ {
+	for i := range VerboseRequestSeriesLimit {
 		stats := tracker.statsFor(requestKey{Collector: "c", URL: fmt.Sprintf("http://h/%d", i), Method: "GET"})
 		if stats == nil {
 			t.Fatalf("request %d was refused below the limit", i)
@@ -108,7 +108,7 @@ func TestAnIdleRequestMakesRoomAtTheLimit(t *testing.T) {
 	tracker := newRequestTracker()
 	now := time.Unix(1_700_000_000, 0)
 	tracker.now = func() time.Time { return now }
-	for i := 0; i < VerboseRequestSeriesLimit; i++ {
+	for i := range VerboseRequestSeriesLimit {
 		tracker.statsFor(requestKey{Collector: "c", URL: fmt.Sprintf("http://h/%d", i), Method: "GET"})
 	}
 	if tracker.statsFor(requestKey{Collector: "c", URL: "http://new", Method: "GET"}) != nil {
@@ -128,8 +128,8 @@ func TestAbsorbAddsEveryCounter(t *testing.T) {
 	var a, b statsValues
 	for _, v := range []*statsValues{&a, &b} {
 		rv := reflect.ValueOf(v).Elem()
-		for i := 0; i < rv.NumField(); i++ {
-			if f := rv.Field(i); f.Kind() == reflect.Uint64 {
+		for _, f := range rv.Fields() {
+			if f.Kind() == reflect.Uint64 {
 				// The fields are unexported; the test sets them all
 				// so a counter added later cannot be left out.
 				reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem().SetUint(1)

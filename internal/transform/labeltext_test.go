@@ -127,8 +127,7 @@ func TestJQObjectOrArrayLabelsFailTheRule(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "not a single value") {
 				t.Fatalf("got %v, want the label refused as not a single value", err)
 			}
-			var failure *MetricFailure
-			if !errors.As(err, &failure) {
+			if _, ok := errors.AsType[*MetricFailure](err); !ok {
 				t.Fatalf("the error is not the rule's failure: %v", err)
 			}
 

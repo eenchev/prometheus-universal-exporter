@@ -77,7 +77,7 @@ func readFixture(t *testing.T, name string) []byte {
 // samples returns the exposition's sample lines, without HELP and TYPE.
 func samples(body string) []string {
 	var out []string
-	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(body), "\n") {
 		if line != "" && !strings.HasPrefix(line, "#") {
 			out = append(out, line)
 		}

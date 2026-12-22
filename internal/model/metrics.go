@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/maphash"
+	"maps"
 	"math"
 	"math/big"
 	"math/bits"
@@ -176,9 +177,9 @@ func (x *Exemplar) Pairs() [][2]string {
 // A histogram with neither has none. The +Inf bucket is nearly always the
 // last, so it is checked first.
 func (h *Histogram) InfBucket() (count uint64, ok bool) {
-	for i := len(h.Buckets) - 1; i >= 0; i-- {
-		if math.IsInf(h.Buckets[i].UpperBound, 1) {
-			return h.Buckets[i].CumulativeCount, true
+	for _, b := range slices.Backward(h.Buckets) {
+		if math.IsInf(b.UpperBound, 1) {
+			return b.CumulativeCount, true
 		}
 	}
 	return h.Count, !h.NoCount
@@ -923,9 +924,7 @@ func CloneMetric(in Metric) Metric {
 // CloneLabels returns a copy of in, never nil.
 func CloneLabels(in map[string]string) map[string]string {
 	out := map[string]string{}
-	for k, v := range in {
-		out[k] = v
-	}
+	maps.Copy(out, in)
 	return out
 }
 

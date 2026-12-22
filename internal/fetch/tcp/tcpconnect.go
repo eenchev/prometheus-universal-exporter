@@ -242,9 +242,7 @@ func fetchTCPConnect(ctx context.Context, start time.Time, target string, addres
 		for i, number := range r.Ports {
 			dialed := tcpAddress{host: address.host, hostPort: net.JoinHostPort(address.host, strconv.Itoa(number))}
 			at := fetch.TraceRequestAt(ctx, tcpMethodConnect, tcpURL(dialed, c), traced, "", false)
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				defer panicked.Keep()
 				timedCtx, timing := fetch.WithConnTiming(ctx)
 				ports[i], errs[i] = tcpConnect(timedCtx, dialed.hostPort, cfg, deadline)
@@ -255,7 +253,7 @@ func fetchTCPConnect(ctx context.Context, start time.Time, target string, addres
 				}
 				at.Outcome(ports[i].outcome(), false)
 				at.Facts(ports[i].facts()...)
-			}()
+			})
 		}
 		wg.Wait()
 		panicked.Raise()

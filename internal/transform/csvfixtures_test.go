@@ -144,7 +144,7 @@ func transformCSVBody(t *testing.T, c model.Collector, contentType string, body 
 	}
 	slices.Sort(result.failures)
 	var lines []string
-	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		if line == "" {
 			continue
 		}

@@ -318,8 +318,7 @@ func tcpHexBytes(text string) ([]byte, error) {
 	}
 	b, err := hex.DecodeString(digits)
 	if err != nil {
-		var invalid hex.InvalidByteError
-		if errors.As(err, &invalid) {
+		if invalid, ok := errors.AsType[hex.InvalidByteError](err); ok {
 			return nil, fmt.Errorf("%q is not a hexadecimal digit; write the bytes sent as pairs of hexadecimal digits, such as \"00 01 00 00 00 06 01 03 00 00 00 02\"", string(rune(invalid)))
 		}
 		return nil, fmt.Errorf("it has %d hexadecimal digits, an odd number; each byte is two digits", len(digits))

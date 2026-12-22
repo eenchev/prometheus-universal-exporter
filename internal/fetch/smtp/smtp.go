@@ -567,7 +567,7 @@ func smtpExtensions(lines []string) (map[string]any, []string, *int64) {
 		}
 		switch keyword {
 		case "AUTH":
-			for _, m := range strings.Fields(strings.ToUpper(params)) {
+			for m := range strings.FieldsSeq(strings.ToUpper(params)) {
 				if !slices.Contains(mechanisms, m) {
 					mechanisms = append(mechanisms, m)
 				}

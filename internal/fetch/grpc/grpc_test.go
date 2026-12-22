@@ -725,13 +725,13 @@ func TestGRPCConcurrentMissesAskReflectionOnce(t *testing.T) {
 	c := validGRPC(t, grpcCollector())
 	const probes = 8
 	errs := make(chan error, probes)
-	for i := 0; i < probes; i++ {
+	for range probes {
 		go func() {
 			_, err := fetch.FetchCollector(context.Background(), server.Addr, c, fetch.RequestOverrides{}, nil)
 			errs <- err
 		}()
 	}
-	for i := 0; i < probes; i++ {
+	for range probes {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}

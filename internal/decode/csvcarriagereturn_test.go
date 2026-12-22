@@ -44,7 +44,7 @@ func TestCSVCarriageReturnAloneEndsARecord(t *testing.T) {
 	}{
 		{name: "after every line", body: "host,used\rweb01,72\rdb1,5\r", want: []any{web, db}},
 		{name: "and none after the last", body: "host,used\rweb01,72\rdb1,5", want: []any{web, db}},
-		{name: "without a header row", body: "web01,72\rdb1,5\r", cfg: model.CSVConfig{Header: boolPtr(false)},
+		{name: "without a header row", body: "web01,72\rdb1,5\r", cfg: model.CSVConfig{Header: new(false)},
 			want: []any{[]any{"web01", "72"}, []any{"db1", "5"}}},
 		{name: "with tabs", body: "host\tused\rweb01\t72\rdb1\t5\r", cfg: model.CSVConfig{Delimiter: "\t"}, want: []any{web, db}},
 		{name: "with semicolons", body: "host;used\rweb01;72\rdb1;5\r", cfg: model.CSVConfig{Delimiter: ";"}, want: []any{web, db}},

@@ -54,7 +54,7 @@ func TestSelfMetricDescriptionsMatchTheExposition(t *testing.T) {
 		t.Errorf("the placeholder description is still being served:\n%s", exposition)
 	}
 	// Every family the endpoint declares has a descriptor behind it.
-	for _, line := range strings.Split(exposition, "\n") {
+	for line := range strings.SplitSeq(exposition, "\n") {
 		if !strings.HasPrefix(line, "# HELP http_exporter_") {
 			continue
 		}

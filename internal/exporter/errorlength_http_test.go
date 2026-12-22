@@ -329,7 +329,7 @@ func TestTheLargestFailureOfEveryStageIsAnsweredLoggedAndRememberedWithinTheBoun
 		start, _, _ := strings.Cut(text, "\n")
 		start = start[:min(len(start), 60)]
 		named := 0
-		for _, said := range strings.Split(report, "\n") {
+		for said := range strings.SplitSeq(report, "\n") {
 			if strings.Contains(said, start) {
 				if named++; len(said) > model.MaxFailureBytes+300 {
 					t.Errorf("%s: the debug report names the failure in a line of %d bytes, %.200q", name, len(said), said)

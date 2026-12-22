@@ -60,7 +60,7 @@ func TestTheReportOfADirectoryIsCutOnlyWhereALineIsTooLong(t *testing.T) {
 	assertContains(t, report, listing+"\nStages\n", "A probe would have answered 200 with ")
 	logged := `  level=WARN msg="directory has more matching files than request.max_files; the rest were skipped" collector=d target=` + deep + " directory=" + full
 	var cut []string
-	for _, line := range strings.Split(report, "\n") {
+	for line := range strings.SplitSeq(report, "\n") {
 		if strings.HasSuffix(line, " bytes)") && strings.Contains(line, "... (") {
 			cut = append(cut, line)
 		}

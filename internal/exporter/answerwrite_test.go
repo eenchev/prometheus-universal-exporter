@@ -285,7 +285,7 @@ func TestAClientThatStopsReadingIsDropped(t *testing.T) {
 	}
 
 	var dropped int
-	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		var record map[string]any
 		if err := json.Unmarshal([]byte(line), &record); err != nil {
 			t.Fatalf("log line %q: %v", line, err)

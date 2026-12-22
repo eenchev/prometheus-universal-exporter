@@ -336,7 +336,7 @@ func TestModulePathMatchesTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	var module string
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		if after, ok := strings.CutPrefix(line, "module "); ok {
 			module = strings.TrimSpace(after)
 			break

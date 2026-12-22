@@ -350,8 +350,7 @@ func decodeCSV(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 	if err != nil {
 		// The line and the column the reader names are where in the body
 		// it stopped, which is no part of what the failure is to the log.
-		var parse *csv.ParseError
-		if errors.As(err, &parse) {
+		if parse, ok := errors.AsType[*csv.ParseError](err); ok {
 			err = model.SameFailureAs(err, strings.Replace(err.Error(), parse.Error(), "parse error: "+parse.Err.Error(), 1))
 		}
 		return nil, fmt.Errorf("CSV decode: %w", err)

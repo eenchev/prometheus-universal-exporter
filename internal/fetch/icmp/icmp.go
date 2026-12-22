@@ -336,12 +336,10 @@ func icmpPingAll(ctx context.Context, host string, addresses []netip.Addr, r ICM
 	var panicked fetch.GoroutinePanics
 	for i, address := range addresses {
 		at := fetch.TraceRequestAt(ctx, icmpMethod, "icmp://"+host, http.Header{"Icmp-Address": {address.String()}, "Icmp-Count": {strconv.Itoa(r.Count)}}, "", false)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer panicked.Keep()
 			docs[i], errs[i] = icmpPingAddress(ctx, host, address, r, at)
-		}()
+		})
 	}
 	wg.Wait()
 	panicked.Raise()

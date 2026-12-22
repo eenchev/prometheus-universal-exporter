@@ -251,7 +251,7 @@ func TestTheShownYAMLOfAConfiguredCollectorRunsWrittenOnThePage(t *testing.T) {
 	server := debugPageServer(t, cfg)
 	shown := getCollectorYAML(t, server, "rooms", http.StatusOK).YAML
 	var kept []string
-	for _, line := range strings.Split(shown, "\n") {
+	for line := range strings.SplitSeq(shown, "\n") {
 		if !strings.Contains(line, "<redacted>") {
 			kept = append(kept, line)
 		}

@@ -56,8 +56,8 @@ func (s textSearch) in(v reflect.Value) bool {
 	case reflect.Interface:
 		return !v.IsNil() && s.in(v.Elem())
 	case reflect.Struct:
-		for i := range v.NumField() {
-			if s.in(v.Field(i)) {
+		for _, field := range v.Fields() {
+			if s.in(field) {
 				return true
 			}
 		}

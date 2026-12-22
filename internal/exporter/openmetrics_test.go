@@ -201,7 +201,7 @@ func checkOpenMetricsClaims(t *testing.T, answer string) {
 	}
 	claimed := map[string]string{}
 	var allowed []string
-	for _, line := range strings.Split(strings.TrimSuffix(answer, "# EOF\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(answer, "# EOF\n"), "\n") {
 		switch {
 		case line == "" || strings.HasPrefix(line, "# HELP "):
 		case strings.HasPrefix(line, "# TYPE "):
@@ -239,7 +239,7 @@ func checkOpenMetricsClaims(t *testing.T, answer string) {
 // exposedSeries is the series an answer has, name and labels, sorted.
 func exposedSeries(answer string) []string {
 	var series []string
-	for _, line := range strings.Split(answer, "\n") {
+	for line := range strings.SplitSeq(answer, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}

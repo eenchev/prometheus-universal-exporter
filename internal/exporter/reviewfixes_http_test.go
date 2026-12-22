@@ -100,7 +100,7 @@ func TestAStaticResultAgesUntilTheNextScrape(t *testing.T) {
 	server.logger = testutil.QuietLogger(t)
 	server.scrapeStaticTargets(t.Context(), 0)
 	ageOf := func(body string) float64 {
-		for _, line := range strings.Split(body, "\n") {
+		for line := range strings.SplitSeq(body, "\n") {
 			if value, found := strings.CutPrefix(line, `http_exporter_result_age_seconds{static_target="t"} `); found {
 				var age float64
 				_, _ = fmt.Sscan(value, &age)

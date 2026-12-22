@@ -240,7 +240,7 @@ func TestExcessivelyAliasedShallowYAMLDocumentsKeepTheirError(t *testing.T) {
 	b.WriteString("a0: &a0 [x, x, x, x, x, x, x, x, x]\n")
 	for i := 1; i <= 8; i++ {
 		fmt.Fprintf(&b, "a%d: &a%d [", i, i)
-		for j := 0; j < 9; j++ {
+		for j := range 9 {
 			if j > 0 {
 				b.WriteString(", ")
 			}

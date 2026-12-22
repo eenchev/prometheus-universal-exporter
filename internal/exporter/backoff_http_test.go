@@ -521,7 +521,7 @@ func TestTheSkippedTripsAreCountedPerRequest(t *testing.T) {
 	probeOnce(t, server, probeOf("dead", target.URL), nil)
 	metrics := selfMetrics(t, server)
 	perRequest := ""
-	for _, line := range strings.Split(metrics, "\n") {
+	for line := range strings.SplitSeq(metrics, "\n") {
 		if strings.HasPrefix(line, `http_exporter_backoff_skipped_total{collector="dead",http_method="GET"`) {
 			perRequest = line
 		}

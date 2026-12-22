@@ -54,8 +54,7 @@ func chainReportOf(response *fetch.HTTPResponse, err error) *fetch.ChainReport {
 	if response != nil && response.Chain != nil {
 		return response.Chain
 	}
-	var chainErr *fetch.ChainError
-	if errors.As(err, &chainErr) {
+	if chainErr, ok := errors.AsType[*fetch.ChainError](err); ok {
 		return chainErr.Report
 	}
 	return nil

@@ -5,6 +5,7 @@ package exporter
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -77,9 +78,7 @@ func (r *reloadable) write(path, body string) {
 func (r *reloadable) request(method string, header http.Header) *httptest.ResponseRecorder {
 	r.t.Helper()
 	request := httptest.NewRequest(method, "/-/reload", nil)
-	for name, values := range header {
-		request.Header[name] = values
-	}
+	maps.Copy(request.Header, header)
 	recorder := httptest.NewRecorder()
 	r.server.Handler().ServeHTTP(recorder, request)
 	return recorder
@@ -204,7 +203,7 @@ func TestSIGHUPReloads(t *testing.T) {
 func TestConcurrentReloadsAreSerialized(t *testing.T) {
 	r := newReloadable(t, testutil.CollectorsDocument("first"), "")
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()

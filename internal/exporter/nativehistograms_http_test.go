@@ -129,7 +129,7 @@ func TestSelfMetricsAnswerProtobufWithNativeHistograms(t *testing.T) {
 			t.Errorf("family %s is not in the text answer", name)
 		}
 	}
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if name, ok := strings.CutPrefix(line, "# TYPE "); ok {
 			if name, _, _ = strings.Cut(name, " "); families[name] == nil {
 				t.Errorf("family %s of the text answer is not in the protobuf one", name)

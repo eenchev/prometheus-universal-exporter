@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"maps"
 	"math"
 	"strconv"
 
@@ -38,9 +39,7 @@ func debugSamples(set *model.MetricSet) []debugSample {
 	var out []debugSample
 	add := func(m model.Metric, suffix, own, ownValue, value string) {
 		labels := make(map[string]string, len(m.Labels)+1)
-		for k, v := range m.Labels {
-			labels[k] = v
-		}
+		maps.Copy(labels, m.Labels)
 		if own != "" {
 			labels[own] = ownValue
 		}

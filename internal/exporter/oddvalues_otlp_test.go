@@ -146,7 +146,7 @@ func TestOTLPExportOfOddValuesIsValidAndLeavesNothingOut(t *testing.T) {
 			}
 		}
 		var want []string
-		for _, line := range strings.Split(string(appendMetricSet(nil, c.set)), "\n") {
+		for line := range strings.SplitSeq(string(appendMetricSet(nil, c.set)), "\n") {
 			if line == "" || strings.HasPrefix(line, "#") {
 				continue
 			}

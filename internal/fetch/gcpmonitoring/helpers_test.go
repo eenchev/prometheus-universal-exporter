@@ -133,5 +133,3 @@ func distributionAPI(t *testing.T) *gcpmonitoringtest.API {
 }
 
 func itoaMillis(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) }
-
-func intPointer(n int) *int { return &n }

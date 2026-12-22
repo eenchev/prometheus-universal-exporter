@@ -58,13 +58,7 @@ func manifestStarts(document string) []manifestStart {
 	var starts []manifestStart
 	for index, line := range strings.Split(document, "\n") {
 		if strings.HasPrefix(line, "apiVersion:") {
-			inRange := false
-			for _, open := range stack {
-				if open == "range" {
-					inRange = true
-					break
-				}
-			}
+			inRange := slices.Contains(stack, "range")
 			starts = append(starts, manifestStart{line: index + 1, inRange: inRange, separated: previous == "---"})
 		}
 		for _, action := range templateAction.FindAllStringSubmatch(line, -1) {
@@ -127,11 +121,11 @@ func TestSelfMetricsMonitorStartsItsOwnDocument(t *testing.T) {
 				t.Fatalf("%s no longer guards the self-metrics monitor as expected", name)
 			}
 			rest := document[index:]
-			end := strings.Index(rest, "apiVersion:")
-			if end < 0 {
+			before, _, ok := strings.Cut(rest, "apiVersion:")
+			if !ok {
 				t.Fatalf("%s: the self-metrics guard is not followed by a manifest", name)
 			}
-			if !strings.Contains(rest[:end], "\n---\n") {
+			if !strings.Contains(before, "\n---\n") {
 				t.Errorf("%s: the self-metrics monitor must open its own document, or it merges into the last monitor", name)
 			}
 		})
@@ -441,7 +435,7 @@ func tableFlags(t *testing.T, name, text, heading string) map[string]bool {
 	}
 	flags := map[string]bool{}
 	inTable := false
-	for _, line := range strings.Split(section, "\n") {
+	for line := range strings.SplitSeq(section, "\n") {
 		if !strings.HasPrefix(line, "|") {
 			if inTable {
 				break
@@ -489,7 +483,7 @@ func TestChartFlagTablesListEveryFlag(t *testing.T) {
 		"docs/SPECIFICATION-CHART.md": tableFlags(t, "docs/SPECIFICATION-CHART.md", docText(t, "docs/SPECIFICATION-CHART.md"), "\n### 33.10 Helm values\n"),
 	}
 	oneShot := ""
-	for _, line := range strings.Split(readme, "\n") {
+	for line := range strings.SplitSeq(readme, "\n") {
 		if strings.HasPrefix(line, "The one-shot flags") {
 			oneShot = line
 		}

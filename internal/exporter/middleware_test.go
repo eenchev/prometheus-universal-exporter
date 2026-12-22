@@ -80,7 +80,7 @@ func TestGzipWriterSniffsAndPassesBodylessAnswers(t *testing.T) {
 func variedExposition() string {
 	var b strings.Builder
 	b.WriteString("# HELP node_cpu_seconds_total Seconds the CPUs spent in each mode.\n# TYPE node_cpu_seconds_total counter\n")
-	for i := 0; i < 20000; i++ {
+	for i := range 20000 {
 		fmt.Fprintf(&b, "node_cpu_seconds_total{cpu=\"%d\",mode=\"m%d\",host=\"h%d\"} %d.%d\n", i/8, i%8, (i*7919)%1013, i*31337%100003, i%97)
 	}
 	return b.String()

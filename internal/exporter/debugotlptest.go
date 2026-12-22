@@ -210,8 +210,7 @@ func (s *Server) testOTLPEndpoint(ctx context.Context, cfg model.OTLPConfig, sig
 	answer.Took = time.Since(start).Round(time.Millisecond).String()
 	if err != nil {
 		answer.Failure = err.Error()
-		var unusable *otlpTLSError
-		if errors.As(err, &unusable) {
+		if _, ok := errors.AsType[*otlpTLSError](err); ok {
 			answer.Outcome = "not sent: otlp.tls cannot be used, and every export fails the same way"
 		} else {
 			answer.Outcome = "no answer: an export would retry, within its budget, and keep its points for the next export when it runs out"

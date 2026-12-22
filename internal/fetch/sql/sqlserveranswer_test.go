@@ -117,8 +117,7 @@ func TestASQLProbesCallerIsToldTheServersCodeAndNotItsMessage(t *testing.T) {
 			if !strings.Contains(err.Error(), message) {
 				t.Errorf("the error's text %q has not the server's message", err)
 			}
-			var got *pgconn.PgError
-			if !errors.As(err, &got) {
+			if _, ok := errors.AsType[*pgconn.PgError](err); !ok {
 				t.Errorf("%v is no longer the server's error to errors.As", err)
 			}
 		})

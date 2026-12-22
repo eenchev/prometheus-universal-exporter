@@ -430,7 +430,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 	for _, step := range t.steps {
 		out.Stages = append(out.Stages, debugStage{Stage: step.stage, Outcome: step.outcome, Took: step.took.Round(time.Millisecond).String(), Note: step.note})
 	}
-	for _, line := range strings.Split(strings.TrimRight(t.logs.String(), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimRight(t.logs.String(), "\n"), "\n") {
 		if line != "" {
 			out.Notes = append(out.Notes, shownStart(line, debugLineLimit))
 		}
@@ -678,8 +678,7 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, debugMaxRequestBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return req, http.StatusRequestEntityTooLarge, fmt.Errorf("a debug run may be at most %d bytes", debugMaxRequestBytes)
 		}
 		return req, http.StatusBadRequest, fmt.Errorf("the run is not the JSON the Collectors page takes: %w", err)

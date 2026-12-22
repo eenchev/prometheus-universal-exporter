@@ -19,8 +19,7 @@ import (
 // names its fields' yaml tags give them, for the block at path.
 func fieldSchemas(t reflect.Type, path string, rules map[string]map[string]any) map[string]any {
 	schemas := map[string]any{}
-	for i := range t.NumField() {
-		field := t.Field(i)
+	for field := range t.Fields() {
 		key, options, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if inline := field.Type; key == "" && options == "inline" && inline.Kind() == reflect.Struct {
 			// An inline struct's keys are the struct's own.
@@ -115,8 +114,8 @@ func leastOutputRule() map[string]any {
 // that nothing would use.
 func enabledSwitchRule(t reflect.Type, description string) map[string]any {
 	dependent := map[string]any{}
-	for i := 0; i < t.NumField(); i++ {
-		key, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ",")
+	for field := range t.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if key != "" && key != "-" && key != "enabled" {
 			dependent[key] = []string{"enabled"}
 		}
@@ -479,13 +478,13 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"otlp.batch_max_bytes":                               {"description": "The most bytes the body of one export request may hold before compression, such as 4MiB; an export of more is sent as several requests, one after another, and a data point larger alone is sent in a request of its own. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB. At least 64KiB once the block is switched on; 0, like the key left out, is the default, 4MiB."},
 		"otlp.retry_jitter":                                  {"minimum": nil, "description": "The most of each backoff wait between retries of an export request that is left out at random, as a fraction from 0 to 1: 0.5 waits anywhere from half the backoff to all of it, so replicas whose exports failed together do not retry together. 0, the default, waits exactly. A Retry-After the endpoint asks for is waited in full. See docs/OTLP.md#delivery."},
 		"otlp.unready_after_failures":                        {"minimum": nil, "description": "Answer /ready with 503 after this many failed exports in a row, until one gets through. 0, the default, never does: an exporter whose exports fail still answers probes. At most 1000."},
-		"otlp.logs":                                          enabledSwitchRule(reflect.TypeOf(model.OTLPLogsConfig{}), "Export of the exporter's own log lines over OTLP/HTTP, besides stderr, with the block's headers, tls, compression, timeout, batch bounds and resource. Only while the otlp block is switched on too. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md#the-exporters-own-log."),
+		"otlp.logs":                                          enabledSwitchRule(reflect.TypeFor[model.OTLPLogsConfig](), "Export of the exporter's own log lines over OTLP/HTTP, besides stderr, with the block's headers, tls, compression, timeout, batch bounds and resource. Only while the otlp block is switched on too. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md#the-exporters-own-log."),
 		"otlp.logs.enabled":                                  {"description": "Turn the log export on. false keeps the block's settings without using them."},
 		"otlp.logs.endpoint":                                 {"description": "OTLP/HTTP logs endpoint, such as http://otel-collector:4318/v1/logs. Left out, otlp.endpoint with its /v1/metrics made /v1/logs; required when otlp.endpoint does not end in /v1/metrics."},
 		"otlp.logs.level":                                    {"description": "The least level of a line exported: debug, info, warn or error, in any case, whatever --log.level writes to stderr. Defaults to info."},
 		"otlp.logs.interval":                                 {"pattern": signedDurationPattern, "description": "How often the log records waiting are exported. At least 1s once the block is switched on; defaults to 5s."},
 		"otlp.logs.max_pending_records":                      {"minimum": nil, "description": "The most log records kept waiting for export; a line that finds this many waiting is dropped and counted rather than waited for, and a failed export's records past it drop the oldest. Defaults to 10000."},
-		"otlp.traces":                                        enabledSwitchRule(reflect.TypeOf(model.OTLPTracesConfig{}), "Export over OTLP/HTTP of a trace of each probe and static target scrape that took otlp.traces.threshold or longer, and with errors of each that failed: a span for the probe or scrape and one for each of its stages and requests. With the block's headers, tls, compression, timeout, batch bounds, scope and resource. Only while the otlp block is switched on too. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md#traces-of-slow-requests."),
+		"otlp.traces":                                        enabledSwitchRule(reflect.TypeFor[model.OTLPTracesConfig](), "Export over OTLP/HTTP of a trace of each probe and static target scrape that took otlp.traces.threshold or longer, and with errors of each that failed: a span for the probe or scrape and one for each of its stages and requests. With the block's headers, tls, compression, timeout, batch bounds, scope and resource. Only while the otlp block is switched on too. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md#traces-of-slow-requests."),
 		"otlp.traces.enabled":                                {"description": "Turn the trace export on. false keeps the block's settings without using them."},
 		"otlp.traces.endpoint":                               {"description": "OTLP/HTTP traces endpoint, such as http://otel-collector:4318/v1/traces. Left out, otlp.endpoint with its /v1/metrics made /v1/traces; required when otlp.endpoint does not end in /v1/metrics."},
 		"otlp.traces.threshold":                              {"pattern": signedDurationPattern, "description": "The least duration of a probe or a static target scrape whose trace is exported. At least 1ms once the block is switched on; defaults to 1s."},
@@ -496,7 +495,7 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"otlp.traces.interval":                               {"pattern": signedDurationPattern, "description": "How often the spans waiting are exported. At least 1s once the block is switched on; defaults to 5s."},
 		"otlp.traces.propagate":                              {"description": "Send the W3C trace context to the targets: each HTTP request, a graphite one's too, and each gRPC call of a probe or a static target scrape carries a traceparent of its trace, under a span id of its own that its span is made with, its sampled flag set only where parent_based or sample_ratio has kept the trace already, and a tracestate. With the trace export off (this block's enabled, or otlp's, false), a probe's caller's traceparent and tracestate are passed on as they came instead. A traceparent the request sets itself, in request.headers or forwarded, is sent as it is, and a login's request carries none. Defaults to false. See docs/OTLP.md#linking-metrics-logs-and-traces."},
 		"otlp.traces.max_pending_spans":                      {"minimum": nil, "description": "The most spans kept waiting for export; a trace that finds no room for all of its spans is dropped whole and counted rather than waited for, and a failed export's spans past it drop the oldest. Defaults to 10000."},
-		"otlp.exporter_instance":                             enabledSwitchRule(reflect.TypeOf(model.OTLPExporterInstanceConfig{}), "An attribute naming the exporter replica that sends the export, on every resource it sends: the probes', the static targets', the exporter's own metrics' and its log records'. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md#the-exporter-instance."),
+		"otlp.exporter_instance":                             enabledSwitchRule(reflect.TypeFor[model.OTLPExporterInstanceConfig](), "An attribute naming the exporter replica that sends the export, on every resource it sends: the probes', the static targets', the exporter's own metrics' and its log records'. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md#the-exporter-instance."),
 		"otlp.exporter_instance.enabled":                     {"description": "Turn the attribute on. false keeps the block's settings without using them."},
 		"otlp.exporter_instance.attribute":                   {"description": "The attribute's key, without a control character and not blanks alone once the block is switched on. Not service.name, a key of otlp.resource_attributes, or, on a static target's resource, a key of its own otlp.resource_attributes or otlp.labels_as_resource, or service.instance.id where the target sets otlp.instance_id. Defaults to pue.exporter.instance."},
 		"otlp.exporter_instance.value":                       {"description": "The attribute's value, without a control character once the block is switched on; ${NAME} with --config.expand-env, as every value. Left out, the --allocator.member name in allocator mode, else the host name, read at each load; a host name that cannot be read is refused."},
@@ -598,7 +597,7 @@ func basicUsernameColon() map[string]any {
 // (validateWebAuth). Switched off, the block is unchecked, as the exporter
 // leaves it.
 func webBasicAuthRule() map[string]any {
-	rule := enabledSwitchRule(reflect.TypeOf(model.ExporterBasicAuth{}), "Basic authentication on the exporter's own endpoints. Off until enabled is true; a block that sets any other key must say enabled, true or false. Once enabled, username holds no colon, which ends the username in a Basic credential (RFC 7617).")
+	rule := enabledSwitchRule(reflect.TypeFor[model.ExporterBasicAuth](), "Basic authentication on the exporter's own endpoints. Off until enabled is true; a block that sets any other key must say enabled, true or false. Once enabled, username holds no colon, which ends the username in a Basic credential (RFC 7617).")
 	rule["if"] = map[string]any{"properties": map[string]any{"enabled": map[string]any{"const": true}}, "required": []string{"enabled"}}
 	rule["then"] = map[string]any{"properties": map[string]any{"username": map[string]any{"not": basicUsernameColon()}}}
 	return rule
@@ -624,7 +623,7 @@ func targetListEntry() map[string]any {
 }
 
 func otlpSchemaRule() map[string]any {
-	rule := enabledSwitchRule(reflect.TypeOf(model.OTLPConfig{}), "OTLP export of probe results, self-metrics and static targets with export_via_otlp. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md.")
+	rule := enabledSwitchRule(reflect.TypeFor[model.OTLPConfig](), "OTLP export of probe results, self-metrics and static targets with export_via_otlp. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md.")
 	notNegative := map[string]any{"pattern": durationPattern}
 	fromZero := map[string]any{"minimum": 0}
 	batchBytes := leastSizeRule(model.MinOTLPBatchMaxBytes, "")

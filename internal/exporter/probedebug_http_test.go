@@ -159,7 +159,7 @@ func TestADebugProbeReportsAFailure(t *testing.T) {
 		"http_status  failed", `msg="probe failed"`,
 		"Metrics a probe would have served\n  none",
 	)
-	for _, line := range strings.Split(logs.String(), "\n") {
+	for line := range strings.SplitSeq(logs.String(), "\n") {
 		if strings.Contains(line, "probe failed") {
 			t.Fatalf("the debug probe's failure was logged: %s", line)
 		}

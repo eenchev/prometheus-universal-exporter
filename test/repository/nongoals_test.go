@@ -31,7 +31,7 @@ func TestNonGoalsNameNothingTheExporterDoes(t *testing.T) {
 	}
 	section, _, _ = strings.Cut(section, "\n---")
 	var entries []string
-	for _, line := range strings.Split(section, "\n") {
+	for line := range strings.SplitSeq(section, "\n") {
 		if entry, ok := strings.CutPrefix(line, "- "); ok {
 			entries = append(entries, entry)
 		}

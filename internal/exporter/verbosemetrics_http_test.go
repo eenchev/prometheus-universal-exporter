@@ -20,7 +20,7 @@ func TestTargetScrapeHistogramIsPublishedWhenVerbose(t *testing.T) {
 	testutil.CaptureLogs(t)
 	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := verboseServer(t, true, testutil.Collector("timed", "text"), testutil.Collector("idle", "text"))
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		probeOnce(t, server, "/probe?collector=timed&target="+url.QueryEscape(target.URL), nil)
 	}
 	exposition := selfMetrics(t, server)
@@ -59,7 +59,7 @@ func TestOnlyTripsToTheTargetAreObserved(t *testing.T) {
 	c := testutil.Collector("cached_timed", "text")
 	c.Cache.TTL = model.Duration(time.Minute)
 	server := verboseServer(t, true, c)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		probeOnce(t, server, "/probe?collector=cached_timed&target="+url.QueryEscape(target.URL), nil)
 	}
 	if n := server.statsFor("cached_timed").tripHistogram().Count; n != 1 {
@@ -69,7 +69,7 @@ func TestOnlyTripsToTheTargetAreObserved(t *testing.T) {
 	gated := newGatedTarget(t, http.StatusOK, "value=42\n")
 	shared := verboseServer(t, true, testutil.Collector("shared_timed", "text"))
 	var outcomes []<-chan probeOutcome
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		outcomes = append(outcomes, probeAsync(context.Background(), shared, probePath("shared_timed", gated.URL, ""), nil))
 	}
 	waitForWaiters(t, shared, 3)

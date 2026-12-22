@@ -397,7 +397,7 @@ func TestTheImagesBuildContextIsTheSourcesItBuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rules []dockerignoreRule
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -495,7 +495,7 @@ func TestTheImageBuildKeepsItsCaches(t *testing.T) {
 	}
 	// The instructions, each with its continuation lines.
 	var instructions []string
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue

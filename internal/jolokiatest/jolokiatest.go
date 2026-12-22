@@ -163,13 +163,13 @@ func matches(pattern, name string) bool {
 		return false
 	}
 	properties := map[string]string{}
-	for _, p := range strings.Split(list, ",") {
+	for p := range strings.SplitSeq(list, ",") {
 		k, v, _ := strings.Cut(p, "=")
 		properties[k] = v
 	}
 	more := false
 	wanted := 0
-	for _, p := range strings.Split(patternList, ",") {
+	for p := range strings.SplitSeq(patternList, ",") {
 		if p == "*" {
 			more = true
 			continue

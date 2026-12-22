@@ -1051,7 +1051,7 @@ const (
 )
 
 var promNameBytes = func() (table [256]uint8) {
-	for c := 0; c < 256; c++ {
+	for c := range 256 {
 		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
 		digit := c >= '0' && c <= '9'
 		if letter {

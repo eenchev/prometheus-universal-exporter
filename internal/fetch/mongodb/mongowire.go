@@ -82,8 +82,7 @@ func (e *mongoCommandError) Error() string {
 
 // codeOf is err's MongoDB error code, 0 for an error of another kind.
 func codeOf(err error) int64 {
-	var command *mongoCommandError
-	if errors.As(err, &command) {
+	if command, ok := errors.AsType[*mongoCommandError](err); ok {
 		return command.code
 	}
 	return 0

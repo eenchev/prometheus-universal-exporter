@@ -175,8 +175,7 @@ func runCIPassed(t *testing.T, handler http.Handler, timeout string) (string, bo
 	cmd.Env = append(cmd.Env, "GITHUB_API_URL="+server.URL, "GITHUB_TOKEN=test-token")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		var exited *exec.ExitError
-		if !errors.As(err, &exited) {
+		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 			t.Fatalf("tools/ci-passed.py did not run: %v", err)
 		}
 	}

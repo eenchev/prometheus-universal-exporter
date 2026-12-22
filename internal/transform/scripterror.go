@@ -2,6 +2,7 @@ package transform
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -82,8 +83,8 @@ func shownScriptError(text string) model.QuotedValue {
 	// own is the exception's own line: the first that is not indented
 	// after the last line naming a frame.
 	own := 0
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.HasPrefix(lines[i], scriptFrameLine) {
+	for i, line := range slices.Backward(lines) {
+		if strings.HasPrefix(line, scriptFrameLine) {
 			own = i + 1
 			for own < len(lines)-1 && strings.HasPrefix(lines[own], " ") {
 				own++
@@ -195,8 +196,8 @@ const scriptFrame = `"<collector-python>"`
 func scriptCallerText(text string) string {
 	lines := strings.Split(strings.TrimSpace(text), "\n")
 	own, scriptLine := -1, ""
-	for i := len(lines) - 1; i >= 0; i-- {
-		if !strings.HasPrefix(lines[i], scriptFrameLine) {
+	for i, line := range slices.Backward(lines) {
+		if !strings.HasPrefix(line, scriptFrameLine) {
 			continue
 		}
 		if own < 0 {
@@ -207,7 +208,7 @@ func scriptCallerText(text string) string {
 		}
 		// The innermost of the script's own frames of the last
 		// exception: the frames after it are a library's.
-		if rest, ok := strings.CutPrefix(lines[i], scriptFrameLine+scriptFrame+", line "); ok {
+		if rest, ok := strings.CutPrefix(line, scriptFrameLine+scriptFrame+", line "); ok {
 			if n, _, _ := strings.Cut(rest, ","); n != "" && strings.Trim(n, "0123456789") == "" {
 				scriptLine = n
 			}
@@ -237,7 +238,7 @@ func pythonName(s string) bool {
 	if s == "" || len(s) > 200 {
 		return false
 	}
-	for _, part := range strings.Split(s, ".") {
+	for part := range strings.SplitSeq(s, ".") {
 		if part == "" || part[0] >= '0' && part[0] <= '9' {
 			return false
 		}

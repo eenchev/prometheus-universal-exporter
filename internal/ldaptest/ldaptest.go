@@ -248,14 +248,12 @@ func (s *Server) serve() {
 		s.mu.Lock()
 		s.conns[conn] = true
 		s.mu.Unlock()
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
+		s.wg.Go(func() {
 			s.handle(conn)
 			s.mu.Lock()
 			delete(s.conns, conn)
 			s.mu.Unlock()
-		}()
+		})
 	}
 }
 
@@ -784,7 +782,8 @@ func parseFilter(raw []byte) (*filter, string, error) {
 			return nil, "", errors.New("a SubstringFilter with no substring")
 		}
 		f.attribute = string(a)
-		text := "(" + f.attribute + "="
+		var text strings.Builder
+		text.WriteString("(" + f.attribute + "=")
 		for len(list) > 0 {
 			t, v, rest, err := next(list)
 			if err != nil {
@@ -793,20 +792,20 @@ func parseFilter(raw []byte) (*filter, string, error) {
 			switch t {
 			case 0x80:
 				f.initial = string(v)
-				text += escape(f.initial)
+				text.WriteString(escape(f.initial))
 			case 0x81:
 				f.any = append(f.any, string(v))
-				text += "*" + escape(string(v))
+				text.WriteString("*" + escape(string(v)))
 			case 0x82:
 				f.final = string(v)
-				text += "*" + escape(f.final)
+				text.WriteString("*" + escape(f.final))
 			}
 			list = rest
 		}
 		if f.final == "" {
-			text += "*"
+			text.WriteString("*")
 		}
-		return f, text + ")", nil
+		return f, text.String() + ")", nil
 	case 0xa9:
 		text := "("
 		for len(content) > 0 {

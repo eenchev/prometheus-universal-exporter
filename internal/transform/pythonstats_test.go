@@ -517,15 +517,13 @@ func TestRunsAndRetiringTogetherCountEveryRunOnce(t *testing.T) {
 	failures := make(chan error, 2*runners*each)
 	for range runners {
 		for _, name := range []string{"kept", "gone"} {
-			running.Add(1)
-			go func() {
-				defer running.Done()
+			running.Go(func() {
 				for range each {
 					if err := <-runScripted(name); err != nil {
 						failures <- err
 					}
 				}
-			}()
+			})
 		}
 	}
 	stop, reloaded := make(chan struct{}), make(chan struct{})

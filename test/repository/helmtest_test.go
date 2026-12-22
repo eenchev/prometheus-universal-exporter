@@ -3,6 +3,7 @@ package repository
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -312,9 +313,7 @@ func helmChecks(script string, variables map[string]string) map[string]bool {
 	}
 	checks := map[string]bool{}
 	bound := map[string]string{}
-	for name, value := range variables {
-		bound[name] = value
-	}
+	maps.Copy(bound, variables)
 	runHelmCommands(commands, bound, map[string]string{}, checks)
 	return checks
 }

@@ -78,8 +78,7 @@ func sqlServerTimedOut(err error) bool {
 // sqlServerServerError recognises the server's ERROR token, which the
 // driver gives as an mssql.Error, by its error number.
 func sqlServerServerError(err error) (string, bool) {
-	var msErr mssql.Error
-	if errors.As(err, &msErr) {
+	if msErr, ok := errors.AsType[mssql.Error](err); ok {
 		return "error " + strconv.Itoa(int(msErr.Number)), true
 	}
 	return "", false

@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -497,12 +498,12 @@ func (p *PythonPool) acquire(ctx context.Context, spec pythonSpec) (*pythonWorke
 	for {
 		var worker *pythonWorker
 		idle := p.idle[key]
-		for i := len(idle) - 1; i >= 0; i-- {
+		for i, w := range slices.Backward(idle) {
 			// The one that went idle last, which is the last of them
 			// wherever the script's workers are all of one collector's
 			// statistics, as they are while the name has had one collector.
-			if idle[i].stats == st {
-				worker = idle[i]
+			if w.stats == st {
+				worker = w
 				p.idle[key] = append(idle[:i], idle[i+1:]...)
 				break
 			}
@@ -779,12 +780,8 @@ func (p *PythonPool) snapshotLocked(st *PythonStats) pythonWorkerSnapshot {
 		return out
 	}
 	out.Starting, out.Busy, out.Starts, out.StartFailures = st.starting, st.busy, st.starts, st.startFailures
-	for reason, n := range st.stops {
-		out.Stops[reason] = n
-	}
-	for outcome, n := range st.runs {
-		out.Runs[outcome] = n
-	}
+	maps.Copy(out.Stops, st.stops)
+	maps.Copy(out.Runs, st.runs)
 	for _, workers := range p.idle {
 		for _, worker := range workers {
 			if worker.stats == st {

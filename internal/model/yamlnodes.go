@@ -119,7 +119,7 @@ func decodeBlock(n *yaml.Node, out any, unknown []keyProblem) ([]keyProblem, err
 	return placed, nil
 }
 
-var unmarshalerType = reflect.TypeOf((*yaml.Unmarshaler)(nil)).Elem()
+var unmarshalerType = reflect.TypeFor[yaml.Unmarshaler]()
 
 // mergeTag is the tag YAML gives an unquoted << key: the mappings its value
 // names, one or a list of them, supply the keys the mapping does not set
@@ -310,10 +310,10 @@ func unknownKeys(n *yaml.Node, t reflect.Type, name string) []keyProblem {
 				return
 			}
 			fields := map[string]reflect.Type{}
-			for i := 0; i < t.NumField(); i++ {
-				key, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ",")
+			for field := range t.Fields() {
+				key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 				if key != "" && key != "-" {
-					fields[key] = t.Field(i).Type
+					fields[key] = field.Type
 				}
 			}
 			for _, entry := range MappingEntries(n) {

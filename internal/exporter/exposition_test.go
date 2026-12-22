@@ -47,7 +47,7 @@ func TestExpositionTimestampsAndCharset(t *testing.T) {
 	if got := recorder.Header().Get("Content-Type"); got != "text/plain; version=0.0.4; charset=utf-8" {
 		t.Fatalf("Content-Type %q", got)
 	}
-	for _, line := range strings.Split(strings.TrimSpace(recorder.Body.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(recorder.Body.String()), "\n") {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -106,7 +106,7 @@ func TestExpositionText(t *testing.T) {
 
 func BenchmarkExposition(b *testing.B) {
 	set := &model.MetricSet{}
-	for i := 0; i < 1000; i++ {
+	for i := range 1000 {
 		set.Metrics = append(set.Metrics, model.Metric{Name: "series", Help: "Some series.", Type: model.GaugeMetricType, Value: float64(i), Labels: map[string]string{"instance": "host:9100", "job": "node", "id": strconv.Itoa(i)}})
 	}
 	b.ReportAllocs()

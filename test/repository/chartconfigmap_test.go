@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/base64"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -246,9 +247,7 @@ func TestChartChecksumFollowsEveryConfigurationFile(t *testing.T) {
 		"the static target document changed": {targets: targets + "# changed\n"},
 	} {
 		data := map[string]string{}
-		for file, content := range base {
-			data[file] = content
-		}
+		maps.Copy(data, base)
 		if change.file != "" {
 			data[change.file] = change.content
 		}

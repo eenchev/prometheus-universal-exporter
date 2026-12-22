@@ -158,7 +158,7 @@ func QuietLogger(t *testing.T) *slog.Logger {
 func AssertJSONLines(t *testing.T, out *bytes.Buffer, wantLines int) []map[string]any {
 	t.Helper()
 	var records []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(out.String()), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}

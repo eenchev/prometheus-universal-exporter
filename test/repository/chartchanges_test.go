@@ -41,8 +41,7 @@ func chartChanges(t *testing.T, version, changelog string) ([]artifactHubChange,
 	var errOut strings.Builder
 	cmd.Stderr = &errOut
 	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, errOut.String(), exit.ExitCode()
 		}
 		t.Fatal(err)

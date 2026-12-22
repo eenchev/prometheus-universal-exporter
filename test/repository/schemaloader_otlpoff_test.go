@@ -138,9 +138,9 @@ func TestSchemaAndExporterAgreeOnASwitchedOffOTLPBlock(t *testing.T) {
 		}
 		return document.String() + testutil.MinimalConfig
 	}
-	fields := reflect.TypeOf(model.OTLPConfig{})
-	for i := 0; i < fields.NumField(); i++ {
-		key, _, _ := strings.Cut(fields.Field(i).Tag.Get("yaml"), ",")
+	fields := reflect.TypeFor[model.OTLPConfig]()
+	for field := range fields.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if key == "enabled" {
 			continue
 		}

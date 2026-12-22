@@ -18,6 +18,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -77,10 +78,8 @@ var warehouses = []string{"sofia", "berlin", "newark", "singapore"}
 
 func warehouseRegion(w string) string {
 	for _, r := range regions {
-		for _, h := range r.warehouses {
-			if h == w {
-				return r.name
-			}
+		if slices.Contains(r.warehouses, w) {
+			return r.name
 		}
 	}
 	return ""
@@ -357,7 +356,7 @@ func checkoutLog(w http.ResponseWriter, _ *http.Request) {
 	slow := providerState(providers[1]) == "degraded"
 	routes := []string{"/api/cart", "/api/cart", "/api/cart", "/api/checkout", "/api/checkout", "/api/pay"}
 	var b strings.Builder
-	for i := 0; i < 60; i++ {
+	for i := range 60 {
 		route := routes[rng.IntN(len(routes))]
 		ms := 15 + rng.ExpFloat64()*35
 		status := 200

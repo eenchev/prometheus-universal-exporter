@@ -427,9 +427,7 @@ func (s *Server) StaticScrapeLoop(ctx context.Context) {
 		}
 		for _, d := range due {
 			d.state.running.Store(true)
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				defer func() {
 					if d.state.scrapeEnded() {
 						select {
@@ -471,7 +469,7 @@ func (s *Server) StaticScrapeLoop(ctx context.Context) {
 				s.failures.recoveredFor(scrapeCtx, s.readTargetAt(generation, d.target.Name), s.logger, staticTargetKey(d.target.Collector, d.target.Name).aspect(scheduleAspect),
 					"static target scrapes on schedule again", "target", d.target.Name, "collector", d.target.Collector)
 				s.scrapeTargetSince(scrapeCtx, d.config, generation, d.target)
-			}()
+			})
 		}
 		wait := scheduleCheckInterval
 		if !next.IsZero() {

@@ -3,6 +3,7 @@ package transform
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -140,9 +141,7 @@ func timeLocation(name string) (*time.Location, error) {
 	defer timeZonesMu.Unlock()
 	zones := map[string]*time.Location{}
 	if known := timeZones.Load(); known != nil {
-		for other, location := range *known {
-			zones[other] = location
-		}
+		maps.Copy(zones, *known)
 	}
 	// The zone another caller stored meanwhile is kept, so every rule of a
 	// zone holds the one location, which ruleTime compares by.

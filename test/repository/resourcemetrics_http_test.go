@@ -49,7 +49,7 @@ func TestResourceMetricsDocumentationListsWhatIsPublished(t *testing.T) {
 		t.Fatalf("/self-metrics answered %d", recorder.Code)
 	}
 	var published []string
-	for _, line := range strings.Split(recorder.Body.String(), "\n") {
+	for line := range strings.SplitSeq(recorder.Body.String(), "\n") {
 		if fields := strings.Fields(line); len(fields) == 4 && fields[1] == "TYPE" &&
 			(strings.HasPrefix(fields[2], "go_") || strings.HasPrefix(fields[2], "process_")) {
 			published = append(published, fields[2])

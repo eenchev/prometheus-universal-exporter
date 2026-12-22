@@ -95,7 +95,7 @@ func (d *CollectorDefaults) UnmarshalYAML(n *yaml.Node) error {
 	seen := map[string]bool{}
 	var out plain
 	blocks := reflect.ValueOf(&out).Elem()
-	collector := reflect.TypeOf(Collector{})
+	collector := reflect.TypeFor[Collector]()
 	for _, entry := range MappingEntries(n) {
 		block := KeyName(entry.Key)
 		if !slices.Contains(defaultsBlocks, block) {
@@ -115,14 +115,14 @@ func (d *CollectorDefaults) UnmarshalYAML(n *yaml.Node) error {
 						continue
 					}
 					if key == "proxy_basic_auth_file" {
-						problems = append(problems, unknownKeys(inner.Value, reflect.TypeOf(ProxyBasicAuthFile{}), "model.ProxyBasicAuthFile")...)
+						problems = append(problems, unknownKeys(inner.Value, reflect.TypeFor[ProxyBasicAuthFile](), "model.ProxyBasicAuthFile")...)
 					}
 				}
 			}
 		case "limits":
-			problems = append(problems, unknownKeys(entry.Value, reflect.TypeOf(Limits{}), "model.Limits")...)
+			problems = append(problems, unknownKeys(entry.Value, reflect.TypeFor[Limits](), "model.Limits")...)
 		case "error_handling":
-			problems = append(problems, unknownKeys(entry.Value, reflect.TypeOf(ErrorHandling{}), "model.ErrorHandling")...)
+			problems = append(problems, unknownKeys(entry.Value, reflect.TypeFor[ErrorHandling](), "model.ErrorHandling")...)
 		}
 		// Each value of the block is decoded on its own, so a message
 		// the decoder gives with only its line is placed at its key

@@ -113,7 +113,7 @@ func cutAsDocumented(report string) string {
 // line.
 func longestLine(report string) (longest int, line string) {
 	body := false
-	for _, text := range strings.Split(report, "\n") {
+	for text := range strings.SplitSeq(report, "\n") {
 		switch {
 		case strings.HasPrefix(text, "  Body: "):
 			body = true

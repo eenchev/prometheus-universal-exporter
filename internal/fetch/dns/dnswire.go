@@ -207,10 +207,10 @@ func dnsReverseName(addr netip.Addr) string {
 		return b.String() + "in-addr.arpa"
 	}
 	const hex = "0123456789abcdef"
-	for i := len(raw) - 1; i >= 0; i-- {
-		b.WriteByte(hex[raw[i]&0x0f])
+	for _, r := range slices.Backward(raw) {
+		b.WriteByte(hex[r&0x0f])
 		b.WriteByte('.')
-		b.WriteByte(hex[raw[i]>>4])
+		b.WriteByte(hex[r>>4])
 		b.WriteByte('.')
 	}
 	return b.String() + "ip6.arpa"

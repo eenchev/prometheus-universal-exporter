@@ -125,7 +125,7 @@ func TestVerboseExpositionDeclaresEachFamilyOnce(t *testing.T) {
 	probeOnce(t, server, "/probe?target="+target.URL+"&collector=declared&path=/other", nil)
 
 	seen := map[string]int{}
-	for _, line := range strings.Split(selfMetrics(t, server), "\n") {
+	for line := range strings.SplitSeq(selfMetrics(t, server), "\n") {
 		if !strings.HasPrefix(line, "# HELP ") && !strings.HasPrefix(line, "# TYPE ") {
 			continue
 		}
@@ -144,7 +144,7 @@ func TestVerboseExpositionDeclaresEachFamilyOnce(t *testing.T) {
 
 func metricValue(t *testing.T, exposition, series string) float64 {
 	t.Helper()
-	for _, line := range strings.Split(exposition, "\n") {
+	for line := range strings.SplitSeq(exposition, "\n") {
 		if strings.HasPrefix(line, series+" ") {
 			var value float64
 			if _, err := fmt.Sscanf(strings.TrimPrefix(line, series+" "), "%g", &value); err != nil {
@@ -221,7 +221,7 @@ func TestPerCollectorTotalsMatchTheSumOfItsRequests(t *testing.T) {
 	} {
 		total := metricValue(t, exposition, name+`{collector="summed"}`)
 		sum := 0.0
-		for _, line := range strings.Split(exposition, "\n") {
+		for line := range strings.SplitSeq(exposition, "\n") {
 			if strings.HasPrefix(line, name+`{collector="summed",http_method=`) {
 				sum += metricValue(t, exposition, strings.Fields(line)[0])
 			}
@@ -467,10 +467,10 @@ func TestRefusedProbesDoNotTakeRequestSlots(t *testing.T) {
 	server := verboseServer(t, true, c)
 	// All slots but one are taken, so a single refused probe taking one
 	// would leave none for the legitimate target.
-	for i := 0; i < VerboseRequestSeriesLimit-1; i++ {
+	for i := range VerboseRequestSeriesLimit - 1 {
 		server.requests.statsFor(requestKey{Collector: "other", URL: fmt.Sprintf("http://h/%d", i), Method: http.MethodGet})
 	}
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		response := probeOnce(t, server, fmt.Sprintf("/probe?collector=guarded&target=http://denied.example/%d", i), nil)
 		if response.Code != http.StatusForbidden {
 			t.Fatalf("status=%d, want the refusal's 403", response.Code)

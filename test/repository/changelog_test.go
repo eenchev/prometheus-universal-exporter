@@ -181,8 +181,7 @@ func releaseNotes(t *testing.T, changelog string, args ...string) (stdout, stder
 	var out, errOut strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err := cmd.Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return out.String(), errOut.String(), exit.ExitCode()
 	} else if err != nil {
 		t.Fatal(err)

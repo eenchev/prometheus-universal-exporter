@@ -19,7 +19,7 @@ import (
 func TestProbesReuseTheirConnection(t *testing.T) {
 	target, conns := countingServer(t, false)
 	server := verboseServer(t, false, testutil.Collector("reused", "text"))
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		if recorder := probeOnce(t, server, "/probe?collector=reused&target="+url.QueryEscape(target.URL), nil); recorder.Code != http.StatusOK {
 			t.Fatalf("probe %d: %d %s", i, recorder.Code, recorder.Body)
 		}
@@ -40,7 +40,7 @@ func TestHTTPSProbesReuseTheirConnection(t *testing.T) {
 	c.Request.TLS.CAFile = ca
 	c.Request.AllowedSchemes = []string{"https"}
 	server := verboseServer(t, false, c)
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		if recorder := probeOnce(t, server, "/probe?collector=secure&target="+url.QueryEscape(target.URL), nil); recorder.Code != http.StatusOK {
 			t.Fatalf("probe %d: %d %s", i, recorder.Code, recorder.Body)
 		}
@@ -55,7 +55,7 @@ func TestOTLPExportsReuseTheirConnection(t *testing.T) {
 	endpoint, conns := countingServer(t, false)
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig(endpoint.URL + "/v1/metrics")}
 	server := newStaticServer(t, cfg, nil)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		server.exportOTLP(context.Background(), time.Minute)
 	}
 	if got := conns.Load(); got != 1 {

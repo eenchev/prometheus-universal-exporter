@@ -219,9 +219,9 @@ func placeMessages(messages []string, pieces []keyProblem, at keyAt) ([]keyProbl
 // fieldTypeByKey is the type of the field of a struct type that holds a
 // key.
 func fieldTypeByKey(t reflect.Type, key string) (reflect.Type, bool) {
-	for i := 0; i < t.NumField(); i++ {
-		if name, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ","); name == key && t.Field(i).IsExported() {
-			return t.Field(i).Type, true
+	for field := range t.Fields() {
+		if name, _, _ := strings.Cut(field.Tag.Get("yaml"), ","); name == key && field.IsExported() {
+			return field.Type, true
 		}
 	}
 	return nil, false

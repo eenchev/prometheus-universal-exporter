@@ -4,6 +4,7 @@ package repository
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,10 +25,10 @@ func TestSchemaAndExporterAgreeOnSelfMetrics(t *testing.T) {
 	keys := map[string]bool{}
 	var walk func(block reflect.Type, at string)
 	walk = func(block reflect.Type, at string) {
-		for i := 0; i < block.NumField(); i++ {
-			key, _, _ := strings.Cut(block.Field(i).Tag.Get("yaml"), ",")
+		for field := range block.Fields() {
+			key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 			path := at + "." + key
-			kind := block.Field(i).Type
+			kind := field.Type
 			switch {
 			case kind.Kind() == reflect.Struct:
 				walk(kind, path)
@@ -48,7 +49,7 @@ func TestSchemaAndExporterAgreeOnSelfMetrics(t *testing.T) {
 			}
 		}
 	}
-	walk(reflect.TypeOf(model.SelfMetricsConfig{}), "web.self_metrics")
+	walk(reflect.TypeFor[model.SelfMetricsConfig](), "web.self_metrics")
 	for _, want := range []string{"web.self_metrics.created_timestamps", "web.self_metrics.native_histograms", "web.self_metrics.groups.runtime", "web.self_metrics.groups.per_request", "web.self_metrics.groups.integrations.otlp", "web.self_metrics.groups.types"} {
 		if !keys[want] {
 			t.Fatalf("the keys tried are %v, without %s", keys, want)
@@ -66,8 +67,8 @@ func TestSchemaAndExporterAgreeOnSelfMetrics(t *testing.T) {
 func nested(path, value string) string {
 	parts := strings.Split(path, ".")
 	doc := value
-	for i := len(parts) - 1; i >= 0; i-- {
-		doc = "{" + parts[i] + ": " + doc + "}"
+	for _, part := range slices.Backward(parts) {
+		doc = "{" + part + ": " + doc + "}"
 	}
 	return strings.TrimSuffix(strings.TrimPrefix(doc, "{"), "}") + "\n" + testutil.MinimalConfig
 }

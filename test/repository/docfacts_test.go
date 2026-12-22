@@ -242,7 +242,7 @@ func TestTheSchemaRuleFunctionsDevelopmentNamesExist(t *testing.T) {
 func TestDependenciesNamesEveryDirectDependencyOfTheExporter(t *testing.T) {
 	var direct []string
 	inBlock := false
-	for _, line := range strings.Split(read(t, "go.mod"), "\n") {
+	for line := range strings.SplitSeq(read(t, "go.mod"), "\n") {
 		line = strings.TrimSpace(line)
 		switch {
 		case line == "require (":

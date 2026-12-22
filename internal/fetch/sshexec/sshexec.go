@@ -548,8 +548,7 @@ func runExec(c *sshclient.ConnCache, ctx context.Context, key sshclient.ConnKey,
 		var result sshExecDone
 		select {
 		case result = <-done:
-			var stalled *sshExecStalledError
-			if errors.As(result.err, &stalled) {
+			if _, ok := errors.AsType[*sshExecStalledError](result.err); ok {
 				retireStalled(c, entry)
 			}
 			c.Release(entry)

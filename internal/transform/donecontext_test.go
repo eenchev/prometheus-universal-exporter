@@ -65,8 +65,7 @@ func TestADeadlineInARuleFailsTheTransform(t *testing.T) {
 				if set != nil || !errors.Is(err, context.DeadlineExceeded) {
 					t.Fatalf("series %+v, err %v; want the deadline's error and no series", set, err)
 				}
-				var failure *MetricFailure
-				if errors.As(err, &failure) {
+				if failure, ok := errors.AsType[*MetricFailure](err); ok {
 					t.Fatalf("the deadline is reported as the failure of rule %q: %v", failure.Metric, err)
 				}
 				if want := `the transform was stopped at metric "slow": context deadline exceeded`; err.Error() != want {
@@ -139,8 +138,7 @@ func TestTransformsStopWhenTheContextIsDone(t *testing.T) {
 			if set != nil || !errors.Is(err, context.Canceled) || err.Error() != tc.want || len(failures) != 0 {
 				t.Fatalf("series %+v, failures %+v, err %v; want %s", set, failures, err, tc.want)
 			}
-			var failure *MetricFailure
-			if errors.As(err, &failure) {
+			if failure, ok := errors.AsType[*MetricFailure](err); ok {
 				t.Fatalf("reported as the failure of rule %q", failure.Metric)
 			}
 		})

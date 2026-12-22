@@ -599,8 +599,7 @@ func (t *collectTrip) transformFailed(err error) collected {
 	// one metric, more specific than the collector's
 	// on_transform_error, so it is honoured even where the collector
 	// would have carried on after a failed transform.
-	var failure *transform.MetricFailure
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*transform.MetricFailure](err); ok {
 		err = boundedTripFailure(err)
 		if cutShort(t.ctx) {
 			return collected{stage: "metric", err: err, aborted: true}

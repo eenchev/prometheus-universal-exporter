@@ -23,7 +23,7 @@ import (
 func loggedRecords(t *testing.T, logs *bytes.Buffer) []map[string]any {
 	t.Helper()
 	var records []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}

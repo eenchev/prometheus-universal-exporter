@@ -20,7 +20,7 @@ func TestCompiledJQIsSafeConcurrently(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 50)
-	for i := 0; i < 50; i++ {
+	for i := range 50 {
 		go func(n int) {
 			values, err := evaluateJQ(context.Background(), map[string]any{"n": n}, nil, `.n * 2`)
 			if err == nil && (len(values) != 1 || values[0] != n*2) {
@@ -29,7 +29,7 @@ func TestCompiledJQIsSafeConcurrently(t *testing.T) {
 			done <- err
 		}(i)
 	}
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func BenchmarkJQPerItemField(b *testing.B) {
 func BenchmarkJQItems(b *testing.B) {
 	var body strings.Builder
 	body.WriteString(`{"items":[`)
-	for i := 0; i < 2000; i++ {
+	for i := range 2000 {
 		if i > 0 {
 			body.WriteString(",")
 		}

@@ -72,7 +72,7 @@ func TestAFileNamedRuleHasItsRulesRecoveriesLogged(t *testing.T) {
 				logs.Reset()
 				scrape()
 				got := map[string][]string{}
-				for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+				for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 					var record map[string]any
 					if line == "" {
 						continue

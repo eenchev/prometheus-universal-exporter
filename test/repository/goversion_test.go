@@ -40,7 +40,7 @@ func parseGoVersion(raw string) ([]int, bool) {
 		return nil, false
 	}
 	var parsed []int
-	for _, part := range strings.Split(raw, ".") {
+	for part := range strings.SplitSeq(raw, ".") {
 		number, err := strconv.Atoi(part)
 		if err != nil {
 			return nil, false
@@ -226,7 +226,7 @@ func TestJobsSetUpTheImagesGo(t *testing.T) {
 		if path == imageGoAction || path == goResolvingWorkflow {
 			continue
 		}
-		for _, line := range strings.Split(string(raw), "\n") {
+		for line := range strings.SplitSeq(string(raw), "\n") {
 			if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "- uses: actions/setup-go@") || strings.HasPrefix(trimmed, "uses: actions/setup-go@") {
 				t.Errorf("%s sets up Go itself rather than the image's (uses: ./.github/actions/image-go)", path)
 				break
@@ -433,7 +433,7 @@ func TestThePythonModulesOfTheTestsArePinnedAndKeptCurrent(t *testing.T) {
 	}
 	pinned := regexp.MustCompile(`^[A-Za-z0-9._-]+==[0-9][0-9A-Za-z.]*$`)
 	modules := 0
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue

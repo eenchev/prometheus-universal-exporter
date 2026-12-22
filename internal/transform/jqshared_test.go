@@ -45,8 +45,7 @@ func jqOutcomeOf(t *testing.T, c model.Collector, body string) jqOutcome {
 	}
 	if err != nil {
 		out.Err, out.Limit, out.Missing = err.Error(), errors.Is(err, model.ErrLimitExceeded), errors.Is(err, model.ErrMissingValue)
-		var failure *MetricFailure
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*MetricFailure](err); ok {
 			out.FailedMetric = failure.Metric
 		}
 	}
@@ -273,8 +272,7 @@ func TestADeadlineWhileReadingSharedItemsFailsTheTransform(t *testing.T) {
 			if want := `the transform was stopped at metric "second": context deadline exceeded`; err.Error() != want {
 				t.Fatalf("err %q, want %q", err, want)
 			}
-			var failure *MetricFailure
-			if errors.As(err, &failure) {
+			if failure, ok := errors.AsType[*MetricFailure](err); ok {
 				t.Fatalf("the deadline is reported as the failure of rule %q", failure.Metric)
 			}
 			if len(failures) != 0 {

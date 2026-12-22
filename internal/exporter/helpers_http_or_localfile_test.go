@@ -78,7 +78,7 @@ func requireContains(t *testing.T, page string, wants ...string) {
 
 func seriesValue(t *testing.T, exposition, series string) float64 {
 	t.Helper()
-	for _, line := range strings.Split(exposition, "\n") {
+	for line := range strings.SplitSeq(exposition, "\n") {
 		if value, found := strings.CutPrefix(line, series+" "); found {
 			v, err := strconv.ParseFloat(value, 64)
 			if err != nil {
@@ -235,7 +235,7 @@ func checkLateSite(t *testing.T, site lateSite) {
 func levelsOf(t *testing.T, logs *bytes.Buffer, msg string) []string {
 	t.Helper()
 	var levels []string
-	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		if line == "" {
 			continue
 		}

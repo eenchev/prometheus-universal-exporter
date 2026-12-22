@@ -31,7 +31,7 @@ func labelServer(t *testing.T, document string) *Server {
 // its # EOF, in order of their text.
 func seriesLines(exposition string) []string {
 	var series []string
-	for _, line := range strings.Split(exposition, "\n") {
+	for line := range strings.SplitSeq(exposition, "\n") {
 		if line != "" && !strings.HasPrefix(line, "#") {
 			series = append(series, line)
 		}

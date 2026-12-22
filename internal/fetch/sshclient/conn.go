@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -753,9 +754,7 @@ func TraceSSH(ctx context.Context, method string, key ConnKey, shown string, ext
 		connection = "reused"
 	}
 	header := http.Header{"Ssh-User": {key.Username}, "Ssh-Connection": {connection}}
-	for name, values := range extra {
-		header[name] = values
-	}
+	maps.Copy(header, extra)
 	fetch.TraceRequest(ctx, method, shown, header, "", false)
 	if trace, _ := ctx.Value(fetch.RequestTraceKey{}).(*fetch.RequestTrace); entry != nil && !reused && trace != nil && trace == entry.Trace {
 		// The connection made for the scrape: its lookup, connection and
@@ -1092,7 +1091,7 @@ func ReadKnownHosts(file string) (*KnownHosts, error) {
 	}
 	lines := 0
 	known := &KnownHosts{Authorities: map[string]bool{}, anyHost: map[string]bool{}, Revoked: map[string]bool{}}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
 			lines++
 			fields := strings.Fields(line)

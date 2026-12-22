@@ -199,13 +199,13 @@ func TestSeriesToldApartByAnEmptyLabelAreOneSeries(t *testing.T) {
 func TestLeavingEmptyLabelsOffAllocatesNothing(t *testing.T) {
 	const series, histograms = 1000, 100
 	var with, without strings.Builder
-	for i := 0; i < series; i++ {
+	for i := range series {
 		fmt.Fprintf(&with, "node_cpu_seconds_total{zone=\"\",cpu=\"%d\",mode=\"m%d\",rack=\"\"} %d.25\n", i/8, i%8, i*3)
 		fmt.Fprintf(&without, "node_cpu_seconds_total{cpu=\"%d\",mode=\"m%d\"} %d.25\n", i/8, i%8, i*3)
 	}
 	with.WriteString("# TYPE h histogram\n")
 	without.WriteString("# TYPE h histogram\n")
-	for i := 0; i < histograms; i++ {
+	for i := range histograms {
 		for b, le := range []string{"0.1", "1", "+Inf"} {
 			fmt.Fprintf(&with, "h_bucket{zone=\"\",handler=\"/h%d\",le=\"%s\",rack=\"\"} %d\n", i, le, b)
 			fmt.Fprintf(&without, "h_bucket{handler=\"/h%d\",le=\"%s\"} %d\n", i, le, b)

@@ -49,7 +49,7 @@ func TestTheGettingStartedPageWorksAsWritten(t *testing.T) {
 		t.Fatalf("the probe is answered %d\n%s", recorder.Code, recorder.Body)
 	}
 	shown := docBlock(t, docBlocks(t, page, "text"), "# HELP weather_temperature_celsius")
-	for _, line := range strings.Split(strings.TrimSpace(shown), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(shown), "\n") {
 		if !strings.Contains(recorder.Body.String(), line+"\n") {
 			t.Errorf("the page shows %q, which the probe's answer does not have:\n%s", line, recorder.Body)
 		}

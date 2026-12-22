@@ -32,7 +32,7 @@ func bound(t *testing.T, n int) {
 
 func TestExpressionCacheIsBounded(t *testing.T) {
 	cache, _ := countingCache()
-	for i := 0; i < 5*DefaultCacheEntries; i++ {
+	for i := range 5 * DefaultCacheEntries {
 		if _, err := cache.get(strconv.Itoa(i)); err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +53,7 @@ func TestExpressionCacheIsBounded(t *testing.T) {
 func TestExpressionCacheKeepsTheWorkingSet(t *testing.T) {
 	bound(t, 100)
 	cache, compiles := countingCache()
-	for i := 0; i < 1000; i++ {
+	for i := range 1000 {
 		_, _ = cache.get("hot")
 		_, _ = cache.get(strconv.Itoa(i))
 	}
@@ -77,7 +77,7 @@ func TestExpressionCacheHoldsARotationUpToTheBound(t *testing.T) {
 	} {
 		reserve(t, test.reserve)
 		cache, compiles := countingCache()
-		for pass := 0; pass < 5; pass++ {
+		for range 5 {
 			for i := 0; i < test.expressions; i++ {
 				_, _ = cache.get(strconv.Itoa(i))
 			}
@@ -96,7 +96,7 @@ func TestXPathProgramsSurviveTheCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < DefaultCacheEntries+10; i++ {
+	for i := range DefaultCacheEntries + 10 {
 		if _, err := CompileXPath(fmt.Sprintf("//other%d", i), nil); err != nil {
 			t.Fatal(err)
 		}

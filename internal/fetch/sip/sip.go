@@ -843,7 +843,7 @@ func (m *sipMessage) answers(exchange sipExchange) string {
 func (m *sipMessage) list(name string) []string {
 	members := []string{}
 	for _, value := range m.headers[name] {
-		for _, member := range strings.Split(value, ",") {
+		for member := range strings.SplitSeq(value, ",") {
 			if member = strings.TrimSpace(member); member != "" && len(members) < sipMaxHeaderValues {
 				members = append(members, member)
 			}
@@ -899,7 +899,7 @@ func (m *sipMessage) challenges() []sipChallenge {
 				case "stale":
 					c.stale = strings.EqualFold(text, "true")
 				case "qop":
-					for _, option := range strings.Split(text, ",") {
+					for option := range strings.SplitSeq(text, ",") {
 						c.qop = append(c.qop, strings.ToLower(strings.TrimSpace(option)))
 					}
 				}

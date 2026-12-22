@@ -377,23 +377,24 @@ func appendTimestamp(b []byte, m model.Metric) []byte {
 // are then returned as they are. Others are sorted in the writer's own copy,
 // because the metric set is shared with the cache.
 func (e *expositionWriter) ascendingBuckets(buckets []model.Bucket) []model.Bucket {
-	if slices.IsSortedFunc(buckets, compareBuckets) {
-		return buckets
+	return ascending(&e.buckets, buckets, compareBuckets)
+}
+
+// ascending returns values as they are when compare finds them in order, and
+// else sorted in own, the writer's own copy.
+func ascending[T any](own *[]T, values []T, compare func(a, b T) int) []T {
+	if slices.IsSortedFunc(values, compare) {
+		return values
 	}
-	e.buckets = append(e.buckets[:0], buckets...)
-	slices.SortStableFunc(e.buckets, compareBuckets)
-	return e.buckets
+	*own = append((*own)[:0], values...)
+	slices.SortStableFunc(*own, compare)
+	return *own
 }
 
 // ascendingQuantiles returns a summary's quantiles in ascending order, as
 // ascendingBuckets does a histogram's buckets.
 func (e *expositionWriter) ascendingQuantiles(quantiles []model.Quantile) []model.Quantile {
-	if slices.IsSortedFunc(quantiles, compareQuantiles) {
-		return quantiles
-	}
-	e.quantiles = append(e.quantiles[:0], quantiles...)
-	slices.SortStableFunc(e.quantiles, compareQuantiles)
-	return e.quantiles
+	return ascending(&e.quantiles, quantiles, compareQuantiles)
 }
 
 func compareBuckets(a, b model.Bucket) int { return cmp.Compare(a.UpperBound, b.UpperBound) }

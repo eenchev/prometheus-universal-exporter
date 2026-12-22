@@ -116,8 +116,7 @@ func (l *yamlLearnt) ofNotScalarKey(err error) bool {
 		into, ok := strings.CutSuffix(rest, " into string")
 		return ok && (into == ": cannot unmarshal !!seq" || into == ": cannot unmarshal !!map" || strings.HasPrefix(into, ": cannot unmarshal !!") && strings.HasSuffix(into, " ``"))
 	}
-	var problems *yaml.TypeError
-	if errors.As(err, &problems) {
+	if problems, ok := errors.AsType[*yaml.TypeError](err); ok {
 		return slices.ContainsFunc(problems.Errors, of)
 	}
 	text := err.Error()
@@ -245,10 +244,8 @@ func (r *yamlRefusal) kind(key *yaml.Node) {
 	}
 	head := headOf(key.Value, yamlKeyBytes)
 	kind := yamlKind{head: key.Value[:head], cut: head < len(key.Value)}
-	for _, known := range r.kinds {
-		if known == kind {
-			return
-		}
+	if slices.Contains(r.kinds, kind) {
+		return
 	}
 	r.kinds = append(r.kinds, kind)
 	if len(r.kinds) > yamlProblemsShown {

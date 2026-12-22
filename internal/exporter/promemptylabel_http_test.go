@@ -204,7 +204,7 @@ func TestTheExportersOwnSeriesHaveNoEmptyLabel(t *testing.T) {
 		if answer.Code != http.StatusOK || strings.Count(body, "\n") < 100 || !strings.Contains(body, `http_method="GET"`) || !strings.Contains(body, "http_exporter_build_info{") {
 			t.Fatalf("%s: the self-metrics are answered %d:\n%s", format, answer.Code, body)
 		}
-		for _, line := range strings.Split(body, "\n") {
+		for line := range strings.SplitSeq(body, "\n") {
 			if strings.Contains(line, `=""`) {
 				t.Errorf("%s: a series of the exporter's own has a label with an empty value: %s", format, line)
 			}

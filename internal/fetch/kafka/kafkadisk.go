@@ -3,6 +3,7 @@ package kafka
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -94,9 +95,7 @@ func (k *kafkaCluster) logDirs(doc *kafkaDocument, failed func(error) bool) erro
 		mu.Lock()
 		defer mu.Unlock()
 		dirs[id], answered[id] = mine, true
-		for replica, size := range own {
-			sizes[replica] = size
-		}
+		maps.Copy(sizes, own)
 		for topic, size := range byTopic {
 			topics[topic] += size
 		}

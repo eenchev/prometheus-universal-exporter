@@ -63,7 +63,7 @@ func cgroupPaths(root string) (v2, v1 string) {
 	if err != nil {
 		return "/", "/"
 	}
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		parts := strings.SplitN(strings.TrimSpace(line), ":", 3)
 		if len(parts) != 3 {
 			continue

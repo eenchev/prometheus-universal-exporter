@@ -149,11 +149,10 @@ func (p *ldapFilterParser) item() ([]byte, error) {
 		return nil, fmt.Errorf("the filter %q has ( inside %q; a value writes it as \\28", p.text, item)
 	}
 	p.pos += end
-	eq := strings.IndexByte(item, '=')
-	if eq < 0 {
+	attribute, value, ok := strings.Cut(item, "=")
+	if !ok {
 		return nil, fmt.Errorf("the filter's item %q has no =", item)
 	}
-	attribute, value := item[:eq], item[eq+1:]
 	tag := byte(0xa3)
 	switch {
 	case strings.HasSuffix(attribute, "~"):

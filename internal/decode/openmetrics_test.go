@@ -15,9 +15,6 @@ import (
 
 // OpenMetrics input is read by the text parser in OpenMetrics mode
 // (openmetrics.go); each case is an exposition and the series it is read as.
-
-func ms(v int64) *int64 { return &v }
-
 func TestOpenMetricsInput(t *testing.T) {
 	tests := []struct {
 		name string
@@ -38,8 +35,8 @@ func TestOpenMetricsInput(t *testing.T) {
 			name: "timestamps are float seconds",
 			body: "# TYPE t gauge\nt 1 1700000000\nt{a=\"b\"} 2 1700000000.123\n# EOF\n",
 			want: []model.Metric{
-				{Name: "t", Type: model.GaugeMetricType, Value: 1, Labels: map[string]string{}, Timestamp: ms(1700000000000)},
-				{Name: "t", Type: model.GaugeMetricType, Value: 2, Labels: map[string]string{"a": "b"}, Timestamp: ms(1700000000123)},
+				{Name: "t", Type: model.GaugeMetricType, Value: 1, Labels: map[string]string{}, Timestamp: new(int64(1700000000000))},
+				{Name: "t", Type: model.GaugeMetricType, Value: 2, Labels: map[string]string{"a": "b"}, Timestamp: new(int64(1700000000123))},
 			},
 		},
 		{
@@ -47,7 +44,7 @@ func TestOpenMetricsInput(t *testing.T) {
 			body: "# TYPE r counter\nr_total 5 # {trace_id=\"abc\"} 1.0 1700000000.1\n# TYPE s counter\ns_total 6 1700000001 # {trace_id=\"d # e\",tenant=\"a\\\"b\\\\c\"} 2\n# EOF\n",
 			want: []model.Metric{
 				{Name: "r_total", Type: model.CounterMetricType, Value: 5, Labels: map[string]string{}, Exemplar: &model.Exemplar{Labels: map[string]string{"trace_id": "abc"}, Value: 1, Time: time.UnixMilli(1700000000100).UTC()}},
-				{Name: "s_total", Type: model.CounterMetricType, Value: 6, Labels: map[string]string{}, Timestamp: ms(1700000001000), Exemplar: &model.Exemplar{Labels: map[string]string{"trace_id": "d # e", "tenant": `a"b\c`}, Value: 2}},
+				{Name: "s_total", Type: model.CounterMetricType, Value: 6, Labels: map[string]string{}, Timestamp: new(int64(1700000001000)), Exemplar: &model.Exemplar{Labels: map[string]string{"trace_id": "d # e", "tenant": `a"b\c`}, Value: 2}},
 			},
 		},
 		{

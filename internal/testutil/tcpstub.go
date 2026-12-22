@@ -149,9 +149,7 @@ func (s *TCPStub) serve() {
 		s.conns[conn] = true
 		s.accepted++
 		s.mu.Unlock()
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
+		s.wg.Go(func() {
 			defer func() {
 				_ = conn.Close()
 				s.mu.Lock()
@@ -159,7 +157,7 @@ func (s *TCPStub) serve() {
 				s.mu.Unlock()
 			}()
 			s.answer(conn)
-		}()
+		})
 	}
 }
 

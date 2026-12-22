@@ -118,7 +118,7 @@ func htmlFileSeries(t *testing.T, server *Server, collector, file string) []stri
 	answer := probeFile(t, server, query)
 	answer.must(t, http.StatusOK)
 	var series []string
-	for _, line := range strings.Split(strings.TrimSpace(answer.body), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(answer.body), "\n") {
 		if line != "" && !strings.HasPrefix(line, "#") {
 			series = append(series, line)
 		}

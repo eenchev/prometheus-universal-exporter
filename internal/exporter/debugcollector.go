@@ -229,12 +229,11 @@ func (blocks blockLines) Replace(text string) string {
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
 		// The value of a key, or an entry of a list, then perhaps a comment.
-		at := strings.Index(line, shownBlock)
-		if at < 0 || !strings.HasSuffix(line[:at], ": ") && !strings.HasSuffix(line[:at], "- ") {
+		before, rest, ok := strings.Cut(line, shownBlock)
+		if !ok || !strings.HasSuffix(before, ": ") && !strings.HasSuffix(before, "- ") {
 			out = append(out, line)
 			continue
 		}
-		rest := line[at+len(shownBlock):]
 		digits := len(rest) - len(strings.TrimLeft(rest, "0123456789"))
 		i, err := strconv.Atoi(rest[:digits])
 		if err != nil || i >= len(blocks) || rest[digits:] != "" && !strings.HasPrefix(rest[digits:], " #") {
@@ -246,7 +245,7 @@ func (blocks blockLines) Replace(text string) string {
 		for strings.HasPrefix(line[start:], "- ") {
 			start = len(line) - len(strings.TrimLeft(line[start+1:], " "))
 		}
-		out = append(out, line[:at]+blocks[i].Header+rest[digits:])
+		out = append(out, before+blocks[i].Header+rest[digits:])
 		for _, written := range blocks[i].Lines {
 			if written == "" {
 				out = append(out, "")

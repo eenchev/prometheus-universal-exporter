@@ -434,7 +434,7 @@ func TestADebugProbeReportsTheStageAProbeCarriedOnPast(t *testing.T) {
 				}
 				assertContains(t, report, "A probe would have answered 200 with no series of the collector's: a stage failed and error_handling carried on.\n")
 				failed := false
-				for _, line := range strings.Split(report, "\n") {
+				for line := range strings.SplitSeq(report, "\n") {
 					fields := strings.Fields(line)
 					if len(fields) > 2 && fields[0] == tc.stage && fields[1] == "failed" && strings.HasSuffix(line, "; carried on, error_handling log") {
 						failed = true

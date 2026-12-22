@@ -104,7 +104,7 @@ func TestAScrapeWithinTheLabelNameLimitAnswersAsWithoutIt(t *testing.T) {
 			// The scrape's own duration is the one line that differs
 			// from one scrape to the next.
 			var kept []string
-			for _, line := range strings.Split(got.Body.String(), "\n") {
+			for line := range strings.SplitSeq(got.Body.String(), "\n") {
 				if !strings.Contains(line, "scrape_duration") {
 					kept = append(kept, line)
 				}

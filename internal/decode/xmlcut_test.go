@@ -23,8 +23,7 @@ func xmlLibraryError(body string) (text, same string) {
 		return "", ""
 	}
 	text, same = err.Error(), err.Error()
-	var syntax *xml.SyntaxError
-	if errors.As(err, &syntax) {
+	if syntax, ok := errors.AsType[*xml.SyntaxError](err); ok {
 		same = strings.Replace(text, syntax.Error(), "XML syntax error: "+syntax.Msg, 1)
 	}
 	return text, same
@@ -114,8 +113,7 @@ func TestAnXMLErrorNamesTheStartOfANameAndKeepsWhatFollowsIt(t *testing.T) {
 		if want := lengthsMarked(on(tc.want(quote, bare, long), "")); same != want {
 			t.Errorf("%s: the failure is recognised by %q, want %q", name, same, want)
 		}
-		var library *xml.SyntaxError
-		if errors.As(made, &library) {
+		if _, ok := errors.AsType[*xml.SyntaxError](made); ok {
 			t.Errorf("%s: the error still is the library's, which holds the name: %.200v", name, made)
 		}
 		half, _ := decodeError(t, "xml", "\n"+tc.body(long[:len(long)/2]), nil)

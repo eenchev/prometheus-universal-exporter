@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"math"
 	"net"
 	"slices"
@@ -245,9 +246,7 @@ func (s *Server) answer(sess *session, cmd []elem) map[string]any {
 			return failure(59, "CommandNotFound", "no such command: 'hello'")
 		}
 		answer := map[string]any{}
-		for k, v := range s.Hello {
-			answer[k] = v
-		}
+		maps.Copy(answer, s.Hello)
 		offered, _ := args["compression"].([]any)
 		for _, c := range offered {
 			if name, _ := c.(string); slices.Contains(s.Compressors, name) {
@@ -398,9 +397,7 @@ func (s *Server) split(docs []any) ([]any, []any) {
 
 func clone(m map[string]any) map[string]any {
 	out := map[string]any{}
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	return out
 }
 
@@ -427,7 +424,7 @@ func (s *Server) sasl(sess *session, name string, args map[string]any, db string
 		first := string(payload)
 		bare, found := strings.CutPrefix(first, "n,,")
 		fields := map[string]string{}
-		for _, part := range strings.Split(bare, ",") {
+		for part := range strings.SplitSeq(bare, ",") {
 			if k, v, ok := strings.Cut(part, "="); ok {
 				fields[k] = v
 			}

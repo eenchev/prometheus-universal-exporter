@@ -340,7 +340,7 @@ func TestLocalDirectoryFileFailuresLogOnce(t *testing.T) {
 	server := fileServer(t, dirCollector("dir", root, "*.prom"))
 	logs := testutil.CaptureLogs(t)
 	server.logger = slog.Default()
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		probeFile(t, server, "collector=dir").must(t, http.StatusOK, `localfile_scrape_error{file="broken.prom"} 1`)
 	}
 	if got := strings.Count(logs.String(), `"file":"broken.prom"`); got != 1 {

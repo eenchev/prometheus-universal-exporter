@@ -246,7 +246,7 @@ func staticTargetsAnswer(t *testing.T, server *Server, method, path string) *htt
 func staticTargetsIn(body string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		_, rest, found := strings.Cut(line, `static_target="`)
 		if !found || strings.HasPrefix(line, "#") {
 			continue
@@ -291,7 +291,7 @@ func TestTheStaticTargetsEndpointServesTheNamedTargets(t *testing.T) {
 		}
 		// What is served of a target is the same as without the filter:
 		// every line of the narrowed answer is a line of the whole one.
-		for _, line := range strings.Split(body, "\n") {
+		for line := range strings.SplitSeq(body, "\n") {
 			if line != "" && !strings.Contains(all, line+"\n") {
 				t.Errorf("%q served %q, which the whole endpoint does not", query, line)
 			}

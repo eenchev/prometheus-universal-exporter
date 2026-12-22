@@ -429,8 +429,7 @@ func dnsFailure(ctx context.Context, recordType, name, server string, err error)
 	if ctx.Err() != nil {
 		return fmt.Errorf("resolving %s %s on %s: %w", recordType, name, server, ctx.Err())
 	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
+	if dnsErr, ok := errors.AsType[*net.DNSError](err); ok {
 		reason := dnsErr.Err
 		if dnsErr.IsTimeout {
 			reason = "the server did not answer in time (" + reason + ")"

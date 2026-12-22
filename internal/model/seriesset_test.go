@@ -202,7 +202,7 @@ func randomSeries(r *rand.Rand) []Metric {
 	again := r.IntN(4)
 	labelNames := []string{"id", "name", "mode", "x", "y", "region", "le", "quantile"}
 	if r.IntN(8) == 0 {
-		for i := 0; i < 40; i++ {
+		for i := range 40 {
 			labelNames = append(labelNames, fmt.Sprintf("label_%d", i))
 		}
 	} else {
@@ -279,7 +279,7 @@ func TestSeriesSetTellsDuplicatesOnRandomSets(t *testing.T) {
 }
 
 func FuzzSeriesSetTellsDuplicates(f *testing.F) {
-	for seed := uint64(0); seed < 8; seed++ {
+	for seed := range uint64(8) {
 		f.Add(seed, seed*7)
 	}
 	f.Fuzz(func(t *testing.T, seed1, seed2 uint64) {
@@ -309,7 +309,7 @@ func manyLabelSeries(n, labels int) []Metric {
 	metrics := make([]Metric, n)
 	for i := range metrics {
 		metrics[i] = Metric{Name: "component_cpu_seconds_total", Type: GaugeMetricType, Labels: make(map[string]string, labels)}
-		for j := 0; j < labels; j++ {
+		for j := range labels {
 			metrics[i].Labels[fmt.Sprintf("label_number_%d", j)] = fmt.Sprintf("value %d of series %d", j, i)
 		}
 	}

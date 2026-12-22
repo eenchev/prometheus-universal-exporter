@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -82,9 +83,7 @@ func newOTLPEndpoint(t *testing.T, statuses ...int) *otlpEndpoint {
 		e.requests++
 		e.bodies = append(e.bodies, body)
 		e.encoding = append(e.encoding, r.Header.Get("Content-Encoding"))
-		for name, values := range e.header {
-			w.Header()[name] = values
-		}
+		maps.Copy(w.Header(), e.header)
 		e.mu.Unlock()
 		w.WriteHeader(status)
 	}))

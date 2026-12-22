@@ -94,7 +94,7 @@ big +Inf
 	}
 	// The samples are the text's lines, in its order, to the character.
 	var lines []string
-	for _, line := range strings.Split(strings.TrimSpace(answer.Series), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(answer.Series), "\n") {
 		if !strings.HasPrefix(line, "#") {
 			lines = append(lines, line)
 		}

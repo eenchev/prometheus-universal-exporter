@@ -73,7 +73,7 @@ func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSe
 	if t.logs.Len() == 0 {
 		b.WriteString("  none\n")
 	}
-	for _, line := range strings.Split(strings.TrimRight(t.logs.String(), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimRight(t.logs.String(), "\n"), "\n") {
 		if line != "" {
 			b.WriteString("  ")
 			b.WriteString(line)
@@ -450,7 +450,7 @@ func writeBody(b *bytes.Buffer, body []byte, convertedFrom string) {
 	fmt.Fprintf(b, "  Body: %d bytes%s\n", len(body), note)
 	// It is shown as it is, but for its control characters, such as an
 	// escape sequence that a terminal would act on (shownLine).
-	for _, line := range strings.Split(strings.TrimRight(string(shown.shown), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimRight(string(shown.shown), "\n"), "\n") {
 		b.WriteString("    ")
 		b.WriteString(shownLine(line))
 		b.WriteString("\n")

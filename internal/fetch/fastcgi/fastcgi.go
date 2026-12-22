@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/textproto"
@@ -220,9 +221,7 @@ func paramsOf(req *http.Request, documentRoot string, params map[string]string, 
 		}
 		values["HTTP_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))] = strings.Join(vals, ", ")
 	}
-	for name, value := range params {
-		values[name] = value
-	}
+	maps.Copy(values, params)
 	names := make([]string, 0, len(values))
 	for name := range values {
 		names = append(names, name)

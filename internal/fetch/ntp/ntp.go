@@ -454,9 +454,7 @@ func ntpServers(ctx context.Context, addresses []ntpAddress, r NTPConfig) (ntpSe
 	var wg sync.WaitGroup
 	var panicked fetch.GoroutinePanics
 	for i, address := range addresses {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer panicked.Keep()
 			doc, err := ntpServer(ctx, address, r)
 			if err != nil {
@@ -464,7 +462,7 @@ func ntpServers(ctx context.Context, addresses []ntpAddress, r NTPConfig) (ntpSe
 				results[i].Error = err.Error()
 			}
 			results[i].ntpDocument, errs[i] = doc, err
-		}()
+		})
 	}
 	wg.Wait()
 	panicked.Raise()

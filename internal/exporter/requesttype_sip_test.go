@@ -26,7 +26,7 @@ func sipTestServer(t *testing.T, status string) string {
 				return
 			}
 			reply := []string{"SIP/2.0 " + status}
-			for _, line := range strings.Split(string(buffer[:n]), "\r\n") {
+			for line := range strings.SplitSeq(string(buffer[:n]), "\r\n") {
 				for _, echoed := range []string{"Via:", "From:", "To:", "Call-ID:", "CSeq:"} {
 					if strings.HasPrefix(line, echoed) {
 						reply = append(reply, line)

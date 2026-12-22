@@ -127,7 +127,7 @@ func TestAFailingTargetLogsOnceAndItsRecovery(t *testing.T) {
 	server := verboseServer(t, false, testutil.Collector("web", "text"))
 	logs := testutil.CaptureLogs(t)
 	server.logger = slog.Default()
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		if r := probeOnce(t, server, "/probe?collector=web&target="+target.URL, nil); r.Code != http.StatusBadGateway {
 			t.Fatalf("probe %d: %d", i, r.Code)
 		}
@@ -154,7 +154,7 @@ func TestAFailingStaticTargetLogsOnce(t *testing.T) {
 	server := newStaticServer(t, cfg, &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "api", Collector: "text", Target: target.URL}}})
 	logs := testutil.CaptureLogs(t)
 	server.logger = slog.Default()
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		server.scrapeStaticTargets(t.Context(), 0)
 	}
 	if got := strings.Count(logs.String(), `"msg":"static target scrape failed"`); got != 1 {

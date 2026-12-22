@@ -629,9 +629,9 @@ func TestSchemaAndExporterAgreeOnEnabled(t *testing.T) {
 		switch key, _, _ := strings.Cut(field.Tag.Get("yaml"), ","); {
 		case key == "compression":
 			return model.OTLPCompressionGzip
-		case field.Type == reflect.TypeOf(model.Duration(0)):
+		case field.Type == reflect.TypeFor[model.Duration]():
 			return "10s"
-		case field.Type == reflect.TypeOf(model.ByteSize(0)):
+		case field.Type == reflect.TypeFor[model.ByteSize]():
 			return "4MiB"
 		case field.Type.Kind() == reflect.Bool:
 			return "true"
@@ -641,30 +641,30 @@ func TestSchemaAndExporterAgreeOnEnabled(t *testing.T) {
 			return "0.5"
 		case field.Type.Kind() == reflect.Map:
 			return "{a: b}"
-		case field.Type == reflect.TypeOf(model.OTLPLogsConfig{}), field.Type == reflect.TypeOf(model.OTLPTracesConfig{}):
+		case field.Type == reflect.TypeFor[model.OTLPLogsConfig](), field.Type == reflect.TypeFor[model.OTLPTracesConfig]():
 			return "{enabled: true}"
-		case field.Type == reflect.TypeOf(&model.OTLPScopeConfig{}):
+		case field.Type == reflect.TypeFor[*model.OTLPScopeConfig]():
 			return "{name: x}"
-		case field.Type == reflect.TypeOf(model.OTLPExporterInstanceConfig{}):
+		case field.Type == reflect.TypeFor[model.OTLPExporterInstanceConfig]():
 			return "{enabled: true}"
 		case field.Type.Kind() == reflect.Struct:
 			return "{insecure_skip_verify: true}"
 		}
 		return "x"
 	}
-	for block, t0 := range map[string]reflect.Type{"otlp": reflect.TypeOf(model.OTLPConfig{}), "web.basic_auth": reflect.TypeOf(model.ExporterBasicAuth{})} {
+	for block, t0 := range map[string]reflect.Type{"otlp": reflect.TypeFor[model.OTLPConfig](), "web.basic_auth": reflect.TypeFor[model.ExporterBasicAuth]()} {
 		open, closing := block+": {", "}\n"
 		if outer, inner, nested := strings.Cut(block, "."); nested {
 			open, closing = outer+": {"+inner+": {", "}}\n"
 		}
 		keys := 0
-		for i := 0; i < t0.NumField(); i++ {
-			key, _, _ := strings.Cut(t0.Field(i).Tag.Get("yaml"), ",")
+		for field := range t0.Fields() {
+			key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 			if key == "" || key == "-" || key == "enabled" {
 				continue
 			}
 			keys++
-			setting := key + ": " + value(t0.Field(i))
+			setting := key + ": " + value(field)
 			agree(t, schema, block+" with "+key+" alone", open+setting+closing+testutil.MinimalConfig, false)
 			agree(t, schema, block+" with "+key+" and an empty enabled", open+"enabled: , "+setting+closing+testutil.MinimalConfig, false)
 			agree(t, schema, block+" with "+key+", switched off", open+"enabled: false, "+setting+closing+testutil.MinimalConfig, true)

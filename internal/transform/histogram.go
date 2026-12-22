@@ -94,7 +94,7 @@ func findHistogram(out *model.MetricSet, rule *model.MetricRule, fold *histogram
 		at, ok := fold.at[key]
 		return at, ok && at < len(out.Metrics) && holds(at)
 	}
-	for at := len(out.Metrics) - 1; at >= 0; at-- {
+	for at := range slices.Backward(out.Metrics) {
 		if holds(at) {
 			return at, true
 		}

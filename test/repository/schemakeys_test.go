@@ -260,7 +260,7 @@ func builtKeySchemas(t *testing.T) keySchemas {
 func schemaNode(t *testing.T, schema map[string]any, path string) map[string]any {
 	t.Helper()
 	node := schema
-	for _, part := range strings.Split(path, ".") {
+	for part := range strings.SplitSeq(path, ".") {
 		// A value of a mapping, as keep.* is a login's.
 		if part == "*" {
 			next, ok := node["additionalProperties"].(map[string]any)

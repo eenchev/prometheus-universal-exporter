@@ -32,7 +32,7 @@ func TestNameValidatorsMatchThePatterns(t *testing.T) {
 		checkNameValidators(t, name)
 	}
 	// Every single byte, alone and after a valid start.
-	for c := 0; c < 256; c++ {
+	for c := range 256 {
 		checkNameValidators(t, string([]byte{byte(c)}))
 		checkNameValidators(t, "a"+string([]byte{byte(c)}))
 	}
@@ -49,7 +49,7 @@ func FuzzNameValidatorsMatchThePatterns(f *testing.F) {
 // three labels each.
 func validateSet(n int) *MetricSet {
 	s := &MetricSet{}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		s.Metrics = append(s.Metrics, Metric{Name: "component_cpu_seconds", Type: GaugeMetricType, Value: 1, Labels: map[string]string{
 			"id": fmt.Sprint("c", i), "name": fmt.Sprint("component ", i), "status": "operational",
 		}})

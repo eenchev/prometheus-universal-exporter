@@ -110,7 +110,7 @@ func TestProbesOverTheLimitAreRejected(t *testing.T) {
 	}
 
 	target.open()
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if code := <-results; code != http.StatusOK {
 			t.Fatalf("a probe within the limit got %d", code)
 		}
@@ -140,7 +140,7 @@ func TestSharedAndCachedProbesTakeNoSlot(t *testing.T) {
 		return seriesValue(t, selfMetrics(t, server), `http_exporter_scrapes_total{collector="single"}`) == 2
 	})
 	target.open()
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if code := <-results; code != http.StatusOK {
 			t.Fatalf("identical probes: %d", code)
 		}

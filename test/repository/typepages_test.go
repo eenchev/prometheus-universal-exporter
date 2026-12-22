@@ -147,7 +147,7 @@ func collectorNames(block string) []string {
 func requestTypesOf(block string) []string {
 	var types []string
 	key := ""
-	for _, line := range strings.Split(block, "\n") {
+	for line := range strings.SplitSeq(block, "\n") {
 		if m := collectorKeyLine.FindStringSubmatch(line); m != nil {
 			key = m[1]
 		}

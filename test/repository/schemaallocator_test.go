@@ -187,8 +187,7 @@ func keyTree(t reflect.Type) map[string]any {
 		return nil
 	}
 	keys := map[string]any{}
-	for i := range t.NumField() {
-		field := t.Field(i)
+	for field := range t.Fields() {
 		key, options, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if key == "" && options == "inline" {
 			// An inline struct's keys are the struct's own.

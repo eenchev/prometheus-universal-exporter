@@ -351,7 +351,7 @@ func TestStaticTargetsAreScrapedThroughTheShutdownDelay(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatalf("the exporter did not exit\n%s", p.logs.String())
 	}
-	for _, line := range strings.Split(p.logs.String(), "\n") {
+	for line := range strings.SplitSeq(p.logs.String(), "\n") {
 		failed := strings.Contains(line, "static target scrape failed") && !strings.Contains(line, "the scrape ran out of its 1s budget")
 		if failed || strings.Contains(line, "no scrape slot came free") {
 			t.Errorf("the shutdown reported a static target failing: %s", line)

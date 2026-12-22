@@ -40,7 +40,7 @@ func TestTheProcessStartTimeIsStable(t *testing.T) {
 	if !ok {
 		t.Skip("no /proc")
 	}
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		time.Sleep(20 * time.Millisecond)
 		if again, _ := processStartSeconds(); again != first {
 			t.Fatalf("start time moved from %f to %f", first, again)
@@ -115,7 +115,7 @@ func TestEverySettingChangesTheCacheKey(t *testing.T) {
 				out = append(out, leaf{prefix + field.Name, append(append([]int(nil), index...), i)})
 				continue
 			}
-			if key == "-" && typ == reflect.TypeOf(model.RequestConfig{}) && (field.Name == "Own" || field.Name == "Foreign" || field.Name == "Order") {
+			if key == "-" && typ == reflect.TypeFor[model.RequestConfig]() && (field.Name == "Own" || field.Name == "Foreign" || field.Name == "Order") {
 				// Own is written by RequestConfig's MarshalYAML, its keys
 				// flat beside the common part's; its leaves are those of
 				// each request type's own struct, below. Foreign is what
@@ -184,7 +184,7 @@ func TestEverySettingChangesTheCacheKey(t *testing.T) {
 		return v
 	}
 	base := collectorFingerprint(&model.Collector{})
-	all := leaves(reflect.TypeOf(model.Collector{}), "", nil)
+	all := leaves(reflect.TypeFor[model.Collector](), "", nil)
 	if len(all) < 50 {
 		t.Fatalf("only %d settings found; the walk is broken", len(all))
 	}

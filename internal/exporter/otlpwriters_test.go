@@ -142,7 +142,7 @@ func oneWriterEach(t *testing.T, what string, body []byte, starts bool) {
 func nameClashLines(t *testing.T, logs *bytes.Buffer) []map[string]any {
 	t.Helper()
 	var lines []map[string]any
-	for _, raw := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for raw := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		if raw == "" {
 			continue
 		}

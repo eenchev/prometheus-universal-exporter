@@ -211,7 +211,7 @@ func requirePlaygroundRefusesFiles(t *testing.T, requestType string) {
 	// No configured collector is needed: each run is refused.
 	server := NewServer(config.NewManager(&model.Config{}, "", testutil.QuietLogger(t)), "python3", testutil.QuietLogger(t))
 	server.SetDebug(DebugFull)
-	keys := fileKeysOf(reflect.TypeOf(model.RequestConfig{}), "", rt.Fields)
+	keys := fileKeysOf(reflect.TypeFor[model.RequestConfig](), "", rt.Fields)
 	if rt.Config != nil {
 		keys = append(keys, fileKeysOf(reflect.TypeOf(rt.Config), "", nil)...)
 	}
@@ -253,8 +253,7 @@ func fileKeysOf(typ reflect.Type, prefix string, only []string) []string {
 		typ = typ.Elem()
 	}
 	var out []string
-	for i := range typ.NumField() {
-		field := typ.Field(i)
+	for field := range typ.Fields() {
 		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if !field.IsExported() || key == "" || key == "-" || only != nil && !slices.Contains(only, key) {
 			continue
@@ -286,8 +285,8 @@ func yamlSampleOf(typ reflect.Type) string {
 		return "{a: " + file + "}"
 	case reflect.Struct:
 		var pairs []string
-		for i := range typ.NumField() {
-			if key, _, _ := strings.Cut(typ.Field(i).Tag.Get("yaml"), ","); key != "" && key != "-" && typ.Field(i).Type.Kind() == reflect.String {
+		for field := range typ.Fields() {
+			if key, _, _ := strings.Cut(field.Tag.Get("yaml"), ","); key != "" && key != "-" && field.Type.Kind() == reflect.String {
 				pairs = append(pairs, key+": "+file)
 			}
 		}

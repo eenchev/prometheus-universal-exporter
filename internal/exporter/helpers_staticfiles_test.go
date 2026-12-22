@@ -34,7 +34,7 @@ func checkTargetsUp(t *testing.T, body string, want map[string]string) {
 	t.Helper()
 	for name, up := range want {
 		found := false
-		for _, line := range strings.Split(body, "\n") {
+		for line := range strings.SplitSeq(body, "\n") {
 			if strings.HasPrefix(line, "http_exporter_target_up{") && strings.Contains(line, `static_target="`+name+`"`) {
 				found = true
 				if !strings.HasSuffix(line, " "+up) {

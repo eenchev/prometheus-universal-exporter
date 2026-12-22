@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -207,9 +208,7 @@ func applyCollectorLabels(set *model.MetricSet, t model.TransformConfig) {
 		for from := range t.RenameLabels {
 			delete(labels, from)
 		}
-		for name, value := range renamed {
-			labels[name] = value
-		}
+		maps.Copy(labels, renamed)
 		set.Metrics[i].Labels = labels
 	}
 }

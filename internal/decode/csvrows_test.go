@@ -37,7 +37,7 @@ func TestCSVRowsHaveTheColumnsOfTheirHeader(t *testing.T) {
 	if !rows.Has("free") || rows.Has("") || rows.Has("1") {
 		t.Errorf("the rows have free %v, \"\" %v, 1 %v; want true, false, false", rows.Has("free"), rows.Has(""), rows.Has("1"))
 	}
-	c := &model.Collector{Name: "c", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: boolPtr(false)}}}
+	c := &model.Collector{Name: "c", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(false)}}}
 	d, err = Decode(&fetch.HTTPResponse{StatusCode: http.StatusOK, Body: []byte("a,b,c\nd\n"), Headers: http.Header{}}, c)
 	if err != nil {
 		t.Fatal(err)

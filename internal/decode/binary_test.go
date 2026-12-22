@@ -19,8 +19,6 @@ func decodeBinaryBody(t *testing.T, body []byte, order string, fields ...model.B
 	return Decode(&fetch.HTTPResponse{StatusCode: http.StatusOK, Body: body, Headers: http.Header{}}, c)
 }
 
-func offset(n int) *int { return &n }
-
 // A binary answer is a mapping of its fields' names to their values, read in
 // order, big-endian unless the layout or the field says little: a Modbus TCP
 // answer's header, unit and registers, a list by count; integers are ints,
@@ -35,11 +33,11 @@ func TestTheBinaryDecoderReadsTheLayout(t *testing.T) {
 		model.BinaryField{Type: "skip", Length: 2},
 		model.BinaryField{Name: "length", Type: "u16"},
 		model.BinaryField{Name: "unit", Type: "u8"},
-		model.BinaryField{Name: "function", Type: "u8", Offset: offset(7)},
+		model.BinaryField{Name: "function", Type: "u8", Offset: new(7)},
 		model.BinaryField{Name: "bytes", Type: "u8"},
 		model.BinaryField{Name: "registers", Type: "u16", Count: 2},
-		model.BinaryField{Name: "signed", Type: "i16", Offset: offset(11)},
-		model.BinaryField{Name: "little", Type: "u16", Offset: offset(0), ByteOrder: "little"},
+		model.BinaryField{Name: "signed", Type: "i16", Offset: new(11)},
+		model.BinaryField{Name: "little", Type: "u16", Offset: new(0), ByteOrder: "little"},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +54,7 @@ func TestTheBinaryDecoderReadsTheLayout(t *testing.T) {
 		model.BinaryField{Name: "map", Type: "string", Length: 3},
 		model.BinaryField{Name: "x", Type: "string", Length: 1},
 		model.BinaryField{Name: "minus", Type: "i64"},
-		model.BinaryField{Name: "huge", Type: "u64", Offset: offset(11)},
+		model.BinaryField{Name: "huge", Type: "u64", Offset: new(11)},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +78,7 @@ func TestTheBinaryDecoderRefusesAShortAnswer(t *testing.T) {
 		{[]byte{1}, model.BinaryField{Name: "r", Type: "u8", Count: 2}, `field "r" needs 2 bytes from byte 0`},
 		{[]byte{1}, model.BinaryField{Name: "s", Type: "string", Length: 2}, `field "s" needs 2 bytes`},
 		{[]byte{1}, model.BinaryField{Type: "skip", Length: 2}, `field "skip 1" needs 2 bytes`},
-		{[]byte{1}, model.BinaryField{Name: "n", Type: "u8", Offset: offset(1)}, `field "n" needs 1 bytes from byte 1, and the answer is 1 bytes`},
+		{[]byte{1}, model.BinaryField{Name: "n", Type: "u8", Offset: new(1)}, `field "n" needs 1 bytes from byte 1, and the answer is 1 bytes`},
 		{[]byte("abc"), model.BinaryField{Name: "c", Type: "cstring"}, `field "c" is text up to a NUL byte from byte 0, and no NUL comes in the 3 bytes after it`},
 		{[]byte("abc\x00"), model.BinaryField{Name: "c", Type: "cstring", Length: 2}, "no NUL comes in the 2 bytes after it"},
 		{[]byte{}, model.BinaryField{Name: "c", Type: "cstring"}, `field "c" needs 1 bytes from byte 0, and the answer is 0 bytes`},

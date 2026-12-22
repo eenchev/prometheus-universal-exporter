@@ -239,8 +239,8 @@ var sqlNumericTypes = map[string]bool{
 func sqlNumericType(dbType string) bool {
 	name := strings.ToUpper(strings.TrimSpace(dbType))
 	for _, wrapper := range []string{"NULLABLE(", "LOWCARDINALITY("} {
-		if strings.HasPrefix(name, wrapper) {
-			name = strings.TrimSuffix(strings.TrimPrefix(name, wrapper), ")")
+		if after, ok := strings.CutPrefix(name, wrapper); ok {
+			name = strings.TrimSuffix(after, ")")
 		}
 	}
 	name, _, _ = strings.Cut(name, "(")
@@ -269,8 +269,8 @@ var sqlTimeOfDayTypes = map[string]bool{
 // ClickHouse's Nullable or not.
 func sqlTimeOfDayType(dbType string) bool {
 	name := strings.ToUpper(strings.TrimSpace(dbType))
-	if strings.HasPrefix(name, "NULLABLE(") {
-		name = strings.TrimSuffix(strings.TrimPrefix(name, "NULLABLE("), ")")
+	if after, ok := strings.CutPrefix(name, "NULLABLE("); ok {
+		name = strings.TrimSuffix(after, ")")
 	}
 	name, _, _ = strings.Cut(name, "(")
 	return sqlTimeOfDayTypes[strings.TrimSpace(name)]

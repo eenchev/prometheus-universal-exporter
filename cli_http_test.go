@@ -886,7 +886,7 @@ func TestTheDangerousDebugModeNeedsFullAndIsWarnedOf(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 	warned := false
-	for _, line := range strings.Split(p.logs.String(), "\n") {
+	for line := range strings.SplitSeq(p.logs.String(), "\n") {
 		if strings.Contains(line, `"level":"WARN"`) && strings.Contains(line, `"msg":"--web.debug.dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions`) {
 			warned = true
 		}

@@ -351,12 +351,8 @@ var selfMetricHelp = func() map[string]string {
 	for _, d := range selfMetricDescriptors {
 		out[d.Name] = d.Help
 	}
-	for name, help := range exporterMetricHelp {
-		out[name] = help
-	}
-	for name, help := range config.ReloadMetricHelp {
-		out[name] = help
-	}
+	maps.Copy(out, exporterMetricHelp)
+	maps.Copy(out, config.ReloadMetricHelp)
 	out["http_exporter_trips_waiting"] = tripsWaitingHelp
 	out["http_exporter_python_pool_runs_waiting"] = pythonPoolWaitingHelp
 	out["http_exporter_answer_gzip_level"] = answerGzipLevelHelp
@@ -845,8 +841,7 @@ func (s *Server) ruleFailureMetrics() []model.Metric {
 // the limit is limits.max_expression_memory, that too.
 func (v *statsValues) limitExceeded(err error) {
 	v.limitErrors++
-	var memory *expr.MemoryExceeded
-	if errors.As(err, &memory) {
+	if _, ok := errors.AsType[*expr.MemoryExceeded](err); ok {
 		v.memoryStops++
 	}
 }

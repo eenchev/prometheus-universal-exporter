@@ -435,7 +435,7 @@ func (s *Server) requestedStaticTargets(query url.Values) (map[string]bool, erro
 	}
 	names := map[string]bool{}
 	for _, value := range values {
-		for _, name := range strings.Split(value, ",") {
+		for name := range strings.SplitSeq(value, ",") {
 			if name = strings.TrimSpace(name); name != "" {
 				names[name] = true
 			}

@@ -61,8 +61,7 @@ func TestAYAMLDocumentsProblemsAreListedToTheTenthAndCounted(t *testing.T) {
 		if err.Error() != tc.want {
 			t.Errorf("%s: the failure reads\n%v\nwant\n%s", name, err, tc.want)
 		}
-		var problems *yaml.TypeError
-		if !errors.As(err, &problems) {
+		if _, ok := errors.AsType[*yaml.TypeError](err); !ok {
 			t.Errorf("%s: %v is no longer a list of problems", name, err)
 		}
 	}

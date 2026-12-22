@@ -37,8 +37,8 @@ type liveSQL struct {
 var liveDatabases = []liveSQL{
 	{
 		driver: fetch.SQLDriverPostgres, prefix: "PUE_TEST_POSTGRES",
-		types: "SELECT 1::int AS i, 1.5::float8 AS f, 2.25::numeric AS d, true AS b, now() AS t, 'x'::text AS s, NULL::text AS n, time '13:45:30.5' AS tod, timetz '13:45:30+02' AS todz",
-		want:  map[string]any{"i": 1, "f": 1.5, "d": 2.25, "b": 1, "s": "x", "tod": 49530.5, "todz": 49530.0},
+		types: "SELECT 1::int AS i, 1.5::float8 AS f, 2.25::numeric AS d, true AS b, now() AS t, 'x'::text AS s, NULL::text AS n, time '13:45:30.5' AS tod, timetz '13:45:30+02' AS todz, 0.1::real AS r",
+		want:  map[string]any{"i": 1, "f": 1.5, "d": 2.25, "b": 1, "s": "x", "tod": 49530.5, "todz": 49530.0, "r": 0.1},
 		write: "CREATE TABLE pue_live_written (x int)", refused: "read-only transaction",
 		sleep: "SELECT pg_sleep(5) AS slept",
 	},
@@ -46,13 +46,13 @@ var liveDatabases = []liveSQL{
 		driver: fetch.SQLDriverMySQL, prefix: "PUE_TEST_MYSQL",
 		types: "SELECT 1 AS i, 1.5e0 AS f, CAST(2.25 AS DECIMAL(5,2)) AS d, TRUE AS b, NOW() AS t, 'x' AS s, NULL AS n",
 		want:  map[string]any{"i": 1, "f": 1.5, "d": 2.25, "b": 1, "s": "x"},
-		write: "UPDATE mysql.db SET Db = Db WHERE 1 = 0", refused: "READ ONLY transaction",
+		write: "CREATE TABLE mysql.pue_live_written (x int)", refused: "READ ONLY transaction",
 		sleep: "SELECT SLEEP(5) AS slept",
 	},
 	{
 		driver: fetch.SQLDriverSQLServer, prefix: "PUE_TEST_SQLSERVER",
-		types: "SELECT CAST(1 AS int) AS i, CAST(1.5 AS float) AS f, CAST(2.25 AS decimal(5,2)) AS d, CAST(1 AS bit) AS b, SYSDATETIMEOFFSET() AS t, N'x' AS s, NULL AS n",
-		want:  map[string]any{"i": 1, "f": 1.5, "d": 2.25, "b": 1, "s": "x"},
+		types: "SELECT CAST(1 AS int) AS i, CAST(1.5 AS float) AS f, CAST(2.25 AS decimal(5,2)) AS d, CAST(1 AS bit) AS b, SYSDATETIMEOFFSET() AS t, N'x' AS s, NULL AS n, CAST(0.1 AS real) AS r, CAST('6F9619FF-8B86-D011-B42D-00C04FC964FF' AS uniqueidentifier) AS u",
+		want:  map[string]any{"i": 1, "f": 1.5, "d": 2.25, "b": 1, "s": "x", "r": 0.1, "u": "6F9619FF-8B86-D011-B42D-00C04FC964FF"},
 		sleep: "WAITFOR DELAY '00:00:05'; SELECT 1 AS slept",
 	},
 }

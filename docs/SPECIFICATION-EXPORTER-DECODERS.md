@@ -350,7 +350,8 @@ application/toml          -> toml
 ```
 
 The type MUST be compared without its parameters and in any case; a type
-ending in `+json` is JSON and `application/x-yaml` is YAML. Only `text/csv`
+ending in `+json` is JSON, and one ending in `+yaml`, `application/x-yaml`
+and `text/x-yaml` are YAML. Only `text/csv`
 names CSV: a body of any other type — `application/csv` and
 `text/tab-separated-values` among them — or of none MUST be read by its
 content, and no content is taken for CSV, since nothing in a CSV body tells
@@ -852,7 +853,8 @@ The YAML decoder MUST:
   or none, MUST decode into what the JSON decoder makes of the same digits,
   whatever their count: beyond 64 bits it MUST NOT become a float, which
   keeps 17 of them. A quoted scalar is text, one tagged `!!float` a float,
-  and a mapping's key the text it was (below).
+  and a mapping's key the text of its digits, so that two keys that differ in
+  any digit are two keys; any other key is the text of its value (below).
 - Support yq transformations.
 - Handle missing keys according to collector error policy.
 - Name no more than the first ten problems of a document it refuses with a

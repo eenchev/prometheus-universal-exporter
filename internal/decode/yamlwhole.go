@@ -31,12 +31,18 @@ var yamlWholeMark = func() string {
 // markYAMLWholeNumbers marks each whole number under n that the library
 // would read as a float, and reports whether there was one. Only a plain
 // scalar can be one: a quoted scalar is text, and one with its own tag is
-// what the tag says. A mapping's key is left as it was, since a key is text
-// however it is written; key says that n is a key.
+// what the tag says. key says that n is a mapping's key, which is text
+// however it is written: such a number is made the text of its digits, as a
+// JSON object's key is, and needs no mark. As a float, two identifiers that
+// differ past the 17th digit were one key, and the document was refused.
 func markYAMLWholeNumbers(n *yaml.Node, key bool) (marked bool) {
 	switch n.Kind {
 	case yaml.ScalarNode:
-		if key || n.Style != 0 || n.ShortTag() != "!!float" || !yamlWholeNumber(n.Value) {
+		if n.Style != 0 || n.ShortTag() != "!!float" || !yamlWholeNumber(n.Value) {
+			return false
+		}
+		if key {
+			n.Tag, n.Value = "!!str", strings.TrimPrefix(n.Value, "+")
 			return false
 		}
 		n.Tag, n.Value = "!!str", yamlWholeMark+strings.TrimPrefix(n.Value, "+")

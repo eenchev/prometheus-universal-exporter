@@ -84,7 +84,7 @@ func ContentTypeDecoder(contentType string) string {
 	switch {
 	case ct == "application/json" || strings.HasSuffix(ct, "+json"):
 		return "json"
-	case ct == "application/yaml" || ct == "text/yaml" || ct == "application/x-yaml":
+	case ct == "application/yaml" || ct == "text/yaml" || ct == "application/x-yaml" || ct == "text/x-yaml" || strings.HasSuffix(ct, "+yaml"):
 		return "yaml"
 	case ct == "application/xml" || ct == "text/xml":
 		return "xml"

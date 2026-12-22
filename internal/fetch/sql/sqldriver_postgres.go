@@ -41,9 +41,19 @@ func init() {
 		timedOut:    postgresTimedOut,
 		serverError: postgresServerError,
 		readOnly:    "transaction",
+		value:       postgresValue,
 
 		messageTooLarge: postgresMessageTooLarge,
 	})
+}
+
+// postgresValue reads a FLOAT4, a 32-bit float that pgx gives widened to 64
+// bits, as the 32-bit float it is.
+func postgresValue(v any, dbType string) (any, error) {
+	if f, ok := v.(float64); ok && dbType == "FLOAT4" {
+		return float32(f), nil
+	}
+	return v, nil
 }
 
 // postgresMaxMessage is the most pgx reads of one message by default, the

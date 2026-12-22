@@ -125,6 +125,24 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   scrape.
 - An `ldap`, `sshfile` or `sshexec` target may have its scheme in capitals, as
   in `LDAPS://`, like the other types' targets.
+- `sql` columns read as the database writes them:
+  - A 32-bit float (`real`, MySQL's `FLOAT`, ClickHouse's `Float32`) of 0.1 is
+    `0.1`. It was `0.10000000149011612`.
+  - A MySQL `BIT` is its number. It was raw bytes, which failed the rule.
+  - A MySQL zero date, `0000-00-00`, has no value, as `NULL` has none. It was
+    a time in the year 1.
+  - A SQL Server `UNIQUEIDENTIFIER` is its text. It failed the scrape.
+  - ClickHouse's integers of 128 and 256 bits, `LowCardinality(Nullable(...))`
+    and `Dynamic` columns are read. They failed the scrape.
+  - A ClickHouse `Array(UInt8)`, and a `String` that is no UTF-8, fail the
+    scrape and name the column. They were garbled text.
+- A `mysql` statement that ends its transaction, such as `DROP TABLE` or
+  `CREATE TABLE` on MariaDB or a stored procedure with a `COMMIT`, is refused.
+  It wrote to the database although statements run read-only.
+- YAML keys of more than 64 bits, such as 20-digit identifiers, keep every
+  digit. They were rounded, and two close ones failed the scrape as one key
+  written twice.
+- `text/x-yaml` and content types ending in `+yaml` select the `yaml` decoder.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
 - A slow CSS selector is stopped when the probe's time is up. One that counts

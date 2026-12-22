@@ -158,7 +158,10 @@ the driver's `use_prepared_statements=1`, and its values are bound to it.
 so:
 
 - `postgres`, `mysql` and `vertica`: in a transaction begun `READ ONLY`,
-  rolled back afterwards;
+  rolled back afterwards. On `mysql`, a statement such as `DROP TABLE`, or a
+  `COMMIT` in a stored procedure, may end that transaction, so each
+  connection first runs `SET SESSION TRANSACTION READ ONLY`, and the server
+  refuses what they would write too;
 - `oracle`: after `SET TRANSACTION READ ONLY`, in a transaction rolled back
   afterwards;
 - `clickhouse`: with the setting `readonly=1`;
@@ -439,13 +442,15 @@ do not apply: the driver reads the values, and there is no body to decode.
 
 | The column holds | The transforms see |
 | --- | --- |
-| an integer or a floating-point number | the number |
+| an integer or a floating-point number | the number; a 32-bit float (`real`, MySQL's `FLOAT`, `Float32`) is the shortest decimal that is that float, as the database writes it: `0.1`, not `0.10000000149011612` |
+| a MySQL `BIT` | the whole number its bits are |
 | a decimal (`NUMERIC`, `DECIMAL`, `NUMBER`, `MONEY`; Snowflake's `NUMBER`, which its driver names `FIXED`, and `DECFLOAT`), which drivers give as text | the number it writes, or its text when it writes none: PostgreSQL writes `money` with its currency, `$12.34`, so cast it there, `amount::numeric` |
 | a boolean | `1` or `0` |
-| a date or a timestamp (`DATE`, `DATETIME`, `TIMESTAMP`) | its Unix time in seconds, with the fraction; PostgreSQL's `infinity` and `-infinity`, which are no time, the text |
+| a date or a timestamp (`DATE`, `DATETIME`, `TIMESTAMP`) | its Unix time in seconds, with the fraction; PostgreSQL's `infinity` and `-infinity`, which are no time, the text; a MySQL zero date, `0000-00-00`, which is no date, nothing, as for `NULL` |
 | a time of day (`TIME`, `TIMETZ`, ClickHouse's `Time` and `Time64`) | the seconds since midnight, with the fraction, as its clock reads where it was written: `13:45:30.5` is `49530.5`; a MySQL `TIME`, a duration, may be negative or past 24 hours, `-01:00:00` is `-3600` |
-| text | the text |
+| text, or a UUID (SQL Server's `UNIQUEIDENTIFIER` too) | the text |
 | binary data | its text when it is UTF-8; otherwise the scrape fails, naming the column |
+| an array, map or tuple | the text PostgreSQL writes for it, `{1,2}`; ClickHouse's fail the scrape, naming the column, so convert them in the statement, `toString(tags)` |
 | `NULL` | nothing: the column is left out of its row |
 
 A `NULL` is a value that the row does not have. A `jq` rule finds no key, and
@@ -1113,7 +1118,10 @@ of objects, one a row, of its columns by name. Its keys:
   MUST change nothing for `clickhouse` on `http` or for `snowflake`.
 - **Read-only and one statement.** The statement MUST run in a read-only
   transaction where the driver offers one — `postgres`, `mysql` and `vertica`
-  through `database/sql`'s read-only transaction, `oracle` after `SET
+  through `database/sql`'s read-only transaction, `mysql` on a connection
+  whose every transaction is made read-only first (`SET SESSION TRANSACTION
+  READ ONLY`, once, a server's refusal of it ignored), so that a statement
+  that ends the transaction writes nothing either, `oracle` after `SET
   TRANSACTION READ ONLY` — rolled back afterwards, and for `clickhouse` with
   the setting `readonly=1`. `sqlserver`, whose driver refuses a read-only
   transaction, MUST run it in a transaction always rolled back afterwards,
@@ -1238,17 +1246,22 @@ of objects, one a row, of its columns by name. Its keys:
   reported as the deadline coming first though the scrape's own deadline is a moment away. `postgres`'s cancel request MUST go through the exporter's dialer,
   under the policy, to the address the statement's connection reached, and
   to no other.
-- **Rows.** Integers and floating-point numbers MUST be numbers; the text of
+- **Rows.** Integers and floating-point numbers MUST be numbers, a 32-bit
+  float the shortest decimal that is that float, whether the driver widens it
+  to 64 bits or not, and a MySQL `BIT` its whole number; the text of
   a column of a numeric type, a decimal (Snowflake's `FIXED` and `DECFLOAT`
   included), the number it writes, or its text
   when it writes none; a boolean 1 or 0; a date or a timestamp its Unix time
-  in seconds with the fraction; a time of day (`TIME`, `TIMETZ`,
-  ClickHouse's `Time` and `Time64`), whether the driver gives it as a time,
-  as text or as a duration, the seconds since midnight with the fraction, as
+  in seconds with the fraction, and a MySQL zero date as a `NULL`; a time of
+  day (`TIME`, `TIMETZ`, ClickHouse's `Time` and `Time64`), whether the
+  driver gives it as a time, as text or as a duration, the seconds since midnight with the fraction, as
   its clock reads where it was written (a MySQL `TIME`, a duration, MAY be
   negative or past 24 hours), a type the driver names by a number being
   read by its name (pgx names PostgreSQL's `timetz` `1266` and `money`
-  `790`); text and UTF-8 binary data text; binary data
+  `790`); a UUID its text, SQL Server's `UNIQUEIDENTIFIER` as the server
+  writes it; ClickHouse's integers of any width, `LowCardinality(Nullable)`
+  and `Dynamic` values as any other of their value, and an array of its
+  refused naming the column; text and UTF-8 binary data text; binary data
   that is no UTF-8 MUST fail the scrape naming the column; and `NULL` MUST
   leave the column out of its row; a column `NULL` in every row MUST still
   be one the response has, a `csv` rule reading it as a column `NULL` in

@@ -7,12 +7,16 @@ import (
 	"crypto/tls"
 	"database/sql/driver"
 	"errors"
+	"fmt"
+	"math/big"
 	"net"
 	"net/http"
+	"reflect"
 	"strconv"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
 	chproto "github.com/ClickHouse/clickhouse-go/v2/lib/proto"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -39,9 +43,44 @@ func init() {
 		connect:   connectClickHouse,
 		run:       sqlPlain,
 		readOnly:  "setting",
+		value:     clickHouseValue,
 
 		serverError: clickHouseServerError,
 	})
+}
+
+// clickHouseValue reads the values the driver gives in forms of their own.
+// An Int128, UInt128, Int256 or UInt256 is a big.Int, not a pointer to one. A
+// value of a LowCardinality(Nullable(...)) is a pointer, nil for NULL. A
+// Dynamic or a Variant, as a JSON column's path is, holds the value of
+// whichever type it has. An Array(UInt8) is a []byte, which would be read as
+// text, so it is refused as every other array is.
+func clickHouseValue(v any, dbType string) (any, error) {
+	switch x := v.(type) {
+	case big.Int:
+		return &x, nil
+	case *big.Int:
+		if x == nil {
+			return nil, nil
+		}
+		return x, nil
+	case chcol.Variant:
+		if x.Nil() {
+			return nil, nil
+		}
+		return clickHouseValue(x.Any(), dbType)
+	case []byte:
+		return nil, fmt.Errorf("holds an array, of the column type %s, which the exporter does not read; convert it in the statement to a number or text", dbType)
+	}
+	if p := reflect.ValueOf(v); p.Kind() == reflect.Pointer {
+		if p.IsNil() {
+			return nil, nil
+		}
+		if p.Elem().Kind() != reflect.Struct || p.Elem().Type() == reflect.TypeFor[time.Time]() {
+			return p.Elem().Interface(), nil
+		}
+	}
+	return v, nil
 }
 
 // clickHouseServerError recognises the server's exception, which the driver

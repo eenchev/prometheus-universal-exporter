@@ -51,9 +51,32 @@ func init() {
 		run:       sqlTx(sql.TxOptions{}, sqlServerLockTimeout),
 		readOnly:  "rollback",
 		timedOut:  sqlServerTimedOut,
+		value:     sqlServerValue,
 
 		serverError: sqlServerServerError,
 	})
+}
+
+// sqlServerValue reads the values the driver gives in forms of their own: a
+// UNIQUEIDENTIFIER, given as its 16 bytes as the server stores them, is the
+// text the server writes for it, and a REAL, a 32-bit float widened to 64
+// bits, is the 32-bit float it is.
+func sqlServerValue(v any, dbType string) (any, error) {
+	switch x := v.(type) {
+	case []byte:
+		if dbType == "UNIQUEIDENTIFIER" && len(x) == 16 {
+			var id mssql.UniqueIdentifier
+			if err := id.Scan(x); err != nil {
+				return nil, err
+			}
+			return id.String(), nil
+		}
+	case float64:
+		if dbType == "REAL" {
+			return float32(x), nil
+		}
+	}
+	return v, nil
 }
 
 // sqlServerLockTimeout bounds how long the statement waits on a lock to the

@@ -28,6 +28,12 @@ import (
 // max_statement_time, and a server of neither kind, or one older than the
 // variable, uses nothing (mysqlStatementTimeout). Which kind the server is
 // comes from asking it once on the connection (mysqlRun).
+//
+// A read-only transaction alone does not hold the statement to reading.
+// MariaDB ends it before a DDL statement (CREATE, DROP, TRUNCATE), as MySQL
+// and MariaDB do at a COMMIT in a stored procedure, and what follows runs
+// outside it. So every transaction of the connection is read-only too
+// (mysqlSessionReadOnly), and the server refuses those as well.
 func init() {
 	registerSQLDriver(&sqlDriver{
 		name:      fetch.SQLDriverMySQL,
@@ -39,6 +45,7 @@ func init() {
 		run:       mysqlRun,
 		readOnly:  "transaction",
 		timedOut:  mysqlTimedOut,
+		value:     mysqlValue,
 
 		serverError: mysqlServerError,
 	})
@@ -63,7 +70,8 @@ func mysqlServerError(err error) (string, bool) {
 // server's own time limit (mysqlStatementTimeout). The server's version is
 // asked once on a connection, the first time a statement runs on it, and
 // kept with it. The query is SELECT VERSION(), outside the transaction,
-// within the scrape's deadline.
+// within the scrape's deadline. The connection's transactions are made
+// read-only then too.
 func mysqlRun(ctx context.Context, conn *sql.Conn, statement string, args []any, timeout time.Duration) (*sql.Rows, func(), error) {
 	var guarded *sqlGuardedConn
 	_ = conn.Raw(func(dc any) error {
@@ -77,6 +85,12 @@ func mysqlRun(ctx context.Context, conn *sql.Conn, statement string, args []any,
 	if version == "" {
 		if err := conn.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
 			return nil, nil, &sqlStepError{step: "asking the server's version", err: err}
+		}
+		// A server that refuses it, such as a proxy that does not know it, is
+		// still sent each statement in a read-only transaction.
+		var refused *mysql.MySQLError
+		if _, err := conn.ExecContext(ctx, mysqlSessionReadOnly); err != nil && !errors.As(err, &refused) {
+			return nil, nil, &sqlStepError{step: "running " + mysqlSessionReadOnly, err: err}
 		}
 		if guarded != nil {
 			guarded.serverVersion = version
@@ -103,6 +117,32 @@ func mysqlRun(ctx context.Context, conn *sql.Conn, statement string, args []any,
 		return sqlReadOnlyTx(setup)(ctx, conn, statement, args, timeout)
 	}
 	return rows, done, err
+}
+
+// mysqlSessionReadOnly makes every transaction of a connection read-only,
+// the ones a statement begins by ending the exporter's among them.
+const mysqlSessionReadOnly = "SET SESSION TRANSACTION READ ONLY"
+
+// mysqlValue reads the values the driver gives in forms of their own: a BIT,
+// given as its bytes, the highest first, is the whole number they are, and a
+// zero date (0000-00-00), given as the zero time, is no date, as a NULL is.
+// MySQL has no date in the year 1.
+func mysqlValue(v any, dbType string) (any, error) {
+	switch x := v.(type) {
+	case []byte:
+		if dbType == "BIT" && len(x) <= 8 {
+			var bits uint64
+			for _, b := range x {
+				bits = bits<<8 | uint64(b)
+			}
+			return bits, nil
+		}
+	case time.Time:
+		if x.IsZero() {
+			return nil, nil
+		}
+	}
+	return v, nil
 }
 
 // mysqlUnknownVariable recognises the server's refusal of a variable it

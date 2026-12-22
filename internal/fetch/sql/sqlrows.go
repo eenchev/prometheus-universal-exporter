@@ -21,7 +21,9 @@ import (
 //
 //   - Integers and floating-point numbers are numbers. A decimal, which
 //     drivers give as text, is the number it writes, or its text when the
-//     number does not fit a float.
+//     number does not fit a float. A 32-bit float is the shortest decimal
+//     that is that float, 0.1, as the database itself writes it, and not
+//     the float's digits as a 64-bit one, 0.10000000149011612.
 //   - A boolean is 1 or 0.
 //   - A date or a timestamp is its Unix time in seconds, with the fraction.
 //   - A time of day, of a TIME column (TIMETZ, ClickHouse's Time and
@@ -33,6 +35,8 @@ import (
 //     which is its seconds whatever the column.
 //   - Text is text. Binary data is the text it holds when it is UTF-8, and
 //     is refused, naming its column, when it is not.
+//   - A UUID is its text, a MySQL BIT the whole number of its bits, and a
+//     MySQL zero date, 0000-00-00, which is no date, is as NULL.
 //   - NULL leaves the column out of the row: a jq rule finds no key, and a
 //     csv rule reading the column has no value in that row.
 //
@@ -43,8 +47,9 @@ import (
 // maxBytes of values with their columns' names, counting the used bytes of
 // the statements before them in one scrape (request.statements). Each value
 // counts its size (sqlValue) plus its column name's length; a NULL counts
-// nothing.
-func readSQLRows(rs *sql.Rows, maxRows int, maxBytes, used int64) (*sqlResult, error) {
+// nothing. own is the driver's reading of its own values (sqlDriver.value),
+// or nil.
+func readSQLRows(rs *sql.Rows, own func(v any, dbType string) (any, error), maxRows int, maxBytes, used int64) (*sqlResult, error) {
 	columns, err := rs.Columns()
 	if err != nil {
 		return nil, err
@@ -81,7 +86,16 @@ func readSQLRows(rs *sql.Rows, maxRows int, maxBytes, used int64) (*sqlResult, e
 		}
 		row := make(map[string]any, len(columns))
 		for i, v := range values {
-			value, present, n, err := sqlValue(v, types[i])
+			var err error
+			if own != nil {
+				v, err = own(v, types[i])
+			}
+			var value any
+			var present bool
+			var n int64
+			if err == nil {
+				value, present, n, err = sqlValue(v, types[i])
+			}
 			values[i] = nil
 			if err != nil {
 				return nil, model.Errorf("row %d column %s: %w", model.Position(len(rows)+1), model.Quoted(columns[i]), err)
@@ -148,7 +162,7 @@ func sqlValue(v any, dbType string) (value any, present bool, size int64, err er
 	case float64:
 		return x, true, 8, nil
 	case float32:
-		return float64(x), true, 8, nil
+		return sqlFloat32(x), true, 8, nil
 	case time.Time:
 		if sqlTimeOfDayType(dbType) {
 			hour, minute, second := x.Clock()
@@ -160,10 +174,13 @@ func sqlValue(v any, dbType string) (value any, present bool, size int64, err er
 	case *big.Int:
 		return model.Normalize(json.Number(x.String())), true, int64(len(x.String())), nil
 	case string:
+		if !utf8.ValidString(x) {
+			return nil, false, 0, sqlBinaryError(dbType)
+		}
 		return sqlText(x, dbType), true, int64(len(x)), nil
 	case []byte:
 		if !utf8.Valid(x) {
-			return nil, false, 0, fmt.Errorf("holds binary data that is no UTF-8 text, of the column type %s; return it as text in the statement, such as its hexadecimal digits", sqlTypeName(dbType))
+			return nil, false, 0, sqlBinaryError(dbType)
 		}
 		return sqlText(string(x), dbType), true, int64(len(x)), nil
 	case fmt.Stringer:
@@ -173,6 +190,21 @@ func sqlValue(v any, dbType string) (value any, present bool, size int64, err er
 		return sqlText(text, dbType), true, int64(len(text)), nil
 	}
 	return nil, false, 0, fmt.Errorf("holds a value of the Go type %T, of the column type %s, which the exporter does not read; convert it in the statement to a number or text", v, sqlTypeName(dbType))
+}
+
+// sqlFloat32 is the shortest decimal that is f as a 32-bit float, as the
+// databases write one.
+func sqlFloat32(f float32) float64 {
+	shortest, err := strconv.ParseFloat(strconv.FormatFloat(float64(f), 'g', -1, 32), 64)
+	if err != nil {
+		return float64(f)
+	}
+	return shortest
+}
+
+// sqlBinaryError refuses binary data that is no text.
+func sqlBinaryError(dbType string) error {
+	return fmt.Errorf("holds binary data that is no UTF-8 text, of the column type %s; return it as text in the statement, such as its hexadecimal digits", sqlTypeName(dbType))
 }
 
 // sqlPostgresTypes are the types pgx has no name for and names by their

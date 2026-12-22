@@ -22,6 +22,8 @@ func TestTheDecoderAContentTypeNames(t *testing.T) {
 		"APPLICATION/JSON; charset=utf-8": "json",
 		"application/yaml":                "yaml",
 		"application/x-yaml":              "yaml",
+		"text/x-yaml":                     "yaml",
+		"application/openapi+yaml":        "yaml",
 		"text/yaml":                       "yaml",
 		"application/xml":                 "xml",
 		"text/xml; charset=utf-8":         "xml",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -249,8 +250,8 @@ func isReady(conditions []kubeCondition) bool {
 	return slices.ContainsFunc(conditions, func(c kubeCondition) bool { return c.Type == "Ready" && c.Status == "True" })
 }
 
-// maps is the map fields of names, each left out when empty.
-func maps(named map[string]map[string]string) map[string]map[string]string {
+// filledMaps is the map fields of names, each left out when empty.
+func filledMaps(named map[string]map[string]string) map[string]map[string]string {
 	out := map[string]map[string]string{}
 	for name, m := range named {
 		if len(m) > 0 {
@@ -314,13 +315,13 @@ func podEndpoints(p *pod, includeNotReady bool) []discovery.Endpoint {
 				fields["port_name"] = port.Name
 			}
 			ports = append(ports, discovery.Endpoint{Type: TypePort, Key: key + ":" + number, Fields: fields,
-				Maps: maps(map[string]map[string]string{"pod.labels": p.Metadata.Labels, "pod.annotations": p.Metadata.Annotations})})
+				Maps: filledMaps(map[string]map[string]string{"pod.labels": p.Metadata.Labels, "pod.annotations": p.Metadata.Annotations})})
 		}
 	}
 	fields := clone(base)
 	withAddress(fields, p.Status.PodIP, 0)
 	own := discovery.Endpoint{Type: TypePod, Key: key, Fields: fields,
-		Maps: maps(map[string]map[string]string{"pod.labels": p.Metadata.Labels, "pod.annotations": p.Metadata.Annotations, "pod.ports": declared})}
+		Maps: filledMaps(map[string]map[string]string{"pod.labels": p.Metadata.Labels, "pod.annotations": p.Metadata.Annotations, "pod.ports": declared})}
 	return append([]discovery.Endpoint{own}, ports...)
 }
 
@@ -360,7 +361,7 @@ func sliceEndpoints(s *endpointSlice, includeNotReady bool) []discovery.Endpoint
 					fields["pod.name"] = ep.TargetRef.Name
 				}
 				out = append(out, discovery.Endpoint{Type: TypePort, Key: s.Metadata.Namespace + "/" + owner + "/" + fields["address"], Fields: fields,
-					Maps: maps(map[string]map[string]string{"slice.labels": s.Metadata.Labels})})
+					Maps: filledMaps(map[string]map[string]string{"slice.labels": s.Metadata.Labels})})
 			}
 		}
 	}
@@ -385,7 +386,7 @@ func serviceEndpoints(s *service) []discovery.Endpoint {
 			fields["port_name"] = port.Name
 		}
 		out = append(out, discovery.Endpoint{Type: TypeService, Key: s.Metadata.Namespace + "/" + s.Metadata.Name + ":" + strconv.Itoa(port.Port), Fields: fields,
-			Maps: maps(map[string]map[string]string{"service.labels": s.Metadata.Labels, "service.annotations": s.Metadata.Annotations})})
+			Maps: filledMaps(map[string]map[string]string{"service.labels": s.Metadata.Labels, "service.annotations": s.Metadata.Annotations})})
 	}
 	return out
 }
@@ -416,7 +417,7 @@ func nodeEndpoint(n *node, includeNotReady bool) (discovery.Endpoint, bool) {
 	fields := map[string]string{"node.name": n.Metadata.Name}
 	withAddress(fields, ip, port)
 	return discovery.Endpoint{Type: TypeNode, Key: n.Metadata.Name + ":" + strconv.Itoa(port), Fields: fields,
-		Maps: maps(map[string]map[string]string{"node.labels": n.Metadata.Labels, "node.annotations": n.Metadata.Annotations})}, true
+		Maps: filledMaps(map[string]map[string]string{"node.labels": n.Metadata.Labels, "node.annotations": n.Metadata.Annotations})}, true
 }
 
 func protocolOf(p string) string {
@@ -428,8 +429,6 @@ func protocolOf(p string) string {
 
 func clone(m map[string]string) map[string]string {
 	out := make(map[string]string, len(m)+6)
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	return out
 }

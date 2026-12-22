@@ -3,6 +3,7 @@ package fetch
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -145,9 +146,7 @@ func isClockParam(name string) bool {
 // probe's own are shared with whatever else reads them.
 func withScrapeClock(params map[string]string, clock ScrapeClock) map[string]string {
 	out := make(map[string]string, len(params)+2)
-	for name, value := range params {
-		out[name] = value
-	}
+	maps.Copy(out, params)
 	out[clockNowParam] = strconv.FormatInt(clock.Now.UnixNano(), 10)
 	if !clock.Since.IsZero() {
 		out[clockSinceParam] = strconv.FormatInt(clock.Since.UnixNano(), 10)

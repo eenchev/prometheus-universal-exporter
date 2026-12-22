@@ -61,9 +61,7 @@ func TestTheKeysOfOtherTypesDoNotApplyToHTTP(t *testing.T) {
 // An http probe needs a target, where a localfile probe may leave it out
 // (TestLocalFileTargetInterpretation).
 func TestAnHTTPProbeWithoutATargetIsRefused(t *testing.T) {
-	if !errors.Is(CheckTarget(ptr(testutil.Collector("web", "text")), "", false), ErrMissingTarget) {
+	if !errors.Is(CheckTarget(new(testutil.Collector("web", "text")), "", false), ErrMissingTarget) {
 		t.Error("an http probe without a target must be refused")
 	}
 }
-
-func ptr[T any](v T) *T { return &v }

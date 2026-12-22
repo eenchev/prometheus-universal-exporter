@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"math/big"
 	"net/http"
@@ -29,9 +30,7 @@ const loginAnswerLimit = 1 << 20
 func jsonLogin(ctx context.Context, client *http.Client, l *model.LoginConfig, u *url.URL, start time.Time) (loginToken, error) {
 	body := make(map[string]string, len(l.Fields)+len(l.FieldFiles))
 	var secrets []string
-	for name, value := range l.Fields {
-		body[name] = value
-	}
+	maps.Copy(body, l.Fields)
 	for _, name := range model.SortedKeys(l.FieldFiles) {
 		value, err := ReadCredentialFile(l.FieldFiles[name])
 		if err != nil {

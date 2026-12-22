@@ -5,6 +5,7 @@ package fetch
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -200,15 +201,9 @@ func (httpRequester) CheckTarget(c *model.Collector, target string, static bool)
 // collector's own keys.
 func httpKeyRules() map[string]map[string]any {
 	rules := httpOwnKeyRules()
-	for key, rule := range signatureKeyRules() {
-		rules[key] = rule
-	}
-	for key, rule := range sigV4KeyRules() {
-		rules[key] = rule
-	}
-	for key, rule := range chainKeyRules() {
-		rules[key] = rule
-	}
+	maps.Copy(rules, signatureKeyRules())
+	maps.Copy(rules, sigV4KeyRules())
+	maps.Copy(rules, chainKeyRules())
 	return rules
 }
 

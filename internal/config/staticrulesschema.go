@@ -156,7 +156,7 @@ func exporterObserversSchema() map[string]any {
 		}
 	}
 	maps.Copy(rules, ObserverKubernetesRules())
-	schema := schemaFor(reflect.TypeOf([]exporterObserver{}), "", rules)
+	schema := schemaFor(reflect.TypeFor[[]exporterObserver](), "", rules)
 	// A kubernetes observer is a kubernetes source's keys, inline, but
 	// port, and its role.
 	kubernetes := schema["items"].(map[string]any)["properties"].(map[string]any)[discovery.KindKubernetes].(map[string]any)

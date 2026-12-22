@@ -96,8 +96,8 @@ func shapeOf(t reflect.Type) (typeShape, error) {
 	case reflect.Map:
 		shape.Key, shape.Elem = part(t.Key()), part(t.Elem())
 	case reflect.Struct:
-		for i := 0; i < t.NumField(); i++ {
-			if field := t.Field(i); field.IsExported() {
+		for field := range t.Fields() {
+			if field.IsExported() {
 				shape.Fields = append(shape.Fields, fieldShape{Name: field.Name, Tag: string(field.Tag), Type: *part(field.Type)})
 			}
 		}

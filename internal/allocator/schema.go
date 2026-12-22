@@ -116,7 +116,7 @@ func discoveredEntrySchema(target map[string]any) map[string]any {
 // probeTargetsSchema describes the probe targets file (ProbeFile): probe_jobs,
 // and x- keys of its own for YAML anchors.
 func probeTargetsSchema() map[string]any {
-	schema := config.SchemaOf(reflect.TypeOf(ProbeFile{}), probeTargetsSchemaRules())
+	schema := config.SchemaOf(reflect.TypeFor[ProbeFile](), probeTargetsSchemaRules())
 	properties := schema["properties"].(map[string]any)
 	job := properties["probe_jobs"].(map[string]any)["items"].(map[string]any)
 	job["properties"].(map[string]any)["discovery"] = discoveryListSchema()
@@ -202,7 +202,7 @@ func targetTemplateSchema() map[string]any {
 // schema can say. A kubernetes source of the list takes no role, which is
 // an observer's.
 func discoveryListSchema() map[string]any {
-	list := config.SchemaOf(reflect.TypeOf([]DiscoveryConfig{}), discoverySchemaRules())
+	list := config.SchemaOf(reflect.TypeFor[[]DiscoveryConfig](), discoverySchemaRules())
 	list["description"] = "Discovery sources, whose targets are allocated as written ones are. See docs/ALLOCATOR.md#sources."
 	return list
 }
@@ -231,7 +231,7 @@ func observersSchema() map[string]any {
 	rules["[]"]["description"] = "One observer: a name and exactly one of file_sd, http_sd, kubernetes and dns_sd."
 	rules["[].max_endpoints"] = map[string]any{"minimum": 0, "description": "How many endpoints one answer may hold; one with more is a failure. 0 or left out takes --discovery.max-targets."}
 	maps.Copy(rules, config.ObserverKubernetesRules())
-	schema := config.SchemaOf(reflect.TypeOf([]ObserverConfig{}), rules)
+	schema := config.SchemaOf(reflect.TypeFor[[]ObserverConfig](), rules)
 	// A kubernetes observer is a kubernetes source's keys, inline, but
 	// port, and its role.
 	kubernetes := schema["items"].(map[string]any)["properties"].(map[string]any)["kubernetes"].(map[string]any)

@@ -33,7 +33,7 @@ var SourceKinds = []string{KindFileSD, KindHTTPSD, KindKubernetes, KindDNSSD, Ki
 
 // SourceKindsText names the kinds of source, for a refusal of a source that
 // sets none of them, or more than one.
-var SourceKindsText = strings.Join(SourceKinds[:len(SourceKinds)-1], ", ") + " and " + SourceKinds[len(SourceKinds)-1]
+var SourceKindsText = model.AndList(SourceKinds)
 
 // targetTypes are the request types whose targets a kind of source finds,
 // for the kinds that find one type's alone: a build without that type

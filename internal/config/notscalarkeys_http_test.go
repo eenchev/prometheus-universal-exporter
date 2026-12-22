@@ -43,10 +43,10 @@ func TestADocumentWithoutAKeyThatIsNoScalarLoadsAsBefore(t *testing.T) {
 	}
 	anchors := "x-k: &k K\nx-h: &h {H: i}\nx-t: {? a : b, '[c]': d}\n"
 	for range alloctest.UnlessRaced(60, 6) {
-		documents[anchors+"collectors:\n  - name: a\n    request: {type: http, headers: "+mapping()+"}\n    transform: {type: regex}\n    metrics: [{name: x, expression: 'v=(\\d+)'}]\n"] = reflect.TypeOf(model.Config{})
-		documents[anchors+"interval: 1m\ntargets:\n  - name: a\n    collector: c\n    target: http://x\n    labels: "+mapping()+"\n"] = reflect.TypeOf(model.StaticTargetFile{})
+		documents[anchors+"collectors:\n  - name: a\n    request: {type: http, headers: "+mapping()+"}\n    transform: {type: regex}\n    metrics: [{name: x, expression: 'v=(\\d+)'}]\n"] = reflect.TypeFor[model.Config]()
+		documents[anchors+"interval: 1m\ntargets:\n  - name: a\n    collector: c\n    target: http://x\n    labels: "+mapping()+"\n"] = reflect.TypeFor[model.StaticTargetFile]()
 	}
-	documents[anchors+"collectors:\n  - name: a\n    request: {type: http, headers: {A: b, <<: *h, *k : v}}\n    transform: {type: regex}\n    metrics: [{name: x, expression: 'v=(\\d+)'}]\n"] = reflect.TypeOf(model.Config{})
+	documents[anchors+"collectors:\n  - name: a\n    request: {type: http, headers: {A: b, <<: *h, *k : v}}\n    transform: {type: regex}\n    metrics: [{name: x, expression: 'v=(\\d+)'}]\n"] = reflect.TypeFor[model.Config]()
 	t.Cleanup(func() { refuseNotScalarKeys.Set(notScalarKeys) })
 	loads := map[string]func(path string, opts []LoadOption) (any, error){
 		"configuration":  func(path string, opts []LoadOption) (any, error) { return Load(path, opts...) },
@@ -65,7 +65,7 @@ func TestADocumentWithoutAKeyThatIsNoScalarLoadsAsBefore(t *testing.T) {
 		document, into := texts[i], documents[texts[i]]
 		path := testutil.WriteFile(t, "document.yaml", document)
 		names := []string{"configuration", "collector file"}
-		if into == reflect.TypeOf(model.StaticTargetFile{}) {
+		if into == reflect.TypeFor[model.StaticTargetFile]() {
 			names = []string{"static target file"}
 		}
 		for j, name := range names {
@@ -112,9 +112,9 @@ func shippedDocuments(t *testing.T) map[string]reflect.Type {
 		}
 		switch {
 		case keys["targets"] && !keys["collectors"]:
-			documents[text] = reflect.TypeOf(model.StaticTargetFile{})
+			documents[text] = reflect.TypeFor[model.StaticTargetFile]()
 		case keys["collectors"] || keys["collector_files"] || keys["otlp"] || keys["web"]:
-			documents[text] = reflect.TypeOf(model.Config{})
+			documents[text] = reflect.TypeFor[model.Config]()
 		}
 	}
 	for _, root := range []string{"../../examples", "../../configs", "../../testdata", "../../docs", "../../README.md"} {

@@ -735,7 +735,7 @@ func TestTheRedirectRuleRidesWithTheRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	var group sync.WaitGroup
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		c, path, sender := wary, "/wary", client
 		if i%2 == 0 {
 			c, path = trusting, "/trusting"
@@ -743,9 +743,7 @@ func TestTheRedirectRuleRidesWithTheRequest(t *testing.T) {
 		if i%4 < 2 {
 			sender = onOwnConnection(client)
 		}
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			u, _ := url.Parse(server.URL + path)
 			ctx, err := withTargetPolicy(context.Background(), c, u, nil, false, "")
 			if err != nil {
@@ -760,7 +758,7 @@ func TestTheRedirectRuleRidesWithTheRequest(t *testing.T) {
 				return
 			}
 			_ = resp.Body.Close()
-		}()
+		})
 	}
 	group.Wait()
 	got := chain.requests()

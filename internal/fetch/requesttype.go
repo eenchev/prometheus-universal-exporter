@@ -719,7 +719,7 @@ func RegisterRequestType(rt *RequestType) {
 		panic(fmt.Sprintf("request type %q registered with a Config that is no struct", rt.Name))
 	}
 	for _, key := range rt.OwnKeys() {
-		if slices.ContainsFunc(yamlKeysOf(reflect.TypeOf(model.RequestConfig{})), func(field yamlField) bool { return field.key == key }) {
+		if slices.ContainsFunc(yamlKeysOf(reflect.TypeFor[model.RequestConfig]()), func(field yamlField) bool { return field.key == key }) {
 			panic(fmt.Sprintf("request type %q has its own request.%s, which is a key of the common part", rt.Name, key))
 		}
 		for _, other := range registered {

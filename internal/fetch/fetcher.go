@@ -646,9 +646,8 @@ func (t *httpTrip) answer(resp *http.Response, body []byte, trip *HTTPTrip, atte
 		traceWait(t.ctx, "not retried: "+next.giveUp)
 		return response, false
 	}
-	var notRetried NotRetriedError
 	if err := RetryingWait(t.ctx, next.wait, next.why, took, RetryStatus); err != nil {
-		if errors.As(err, &notRetried) {
+		if notRetried, ok := errors.AsType[NotRetriedError](err); ok {
 			response.NotRetried = notRetried.Reason
 		}
 		return response, false

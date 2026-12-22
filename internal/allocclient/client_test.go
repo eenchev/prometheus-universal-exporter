@@ -386,8 +386,8 @@ func generations(t *testing.T, dir string) []string {
 	}
 	var out []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), genPrefix) {
-			out = append(out, strings.TrimPrefix(e.Name(), genPrefix))
+		if after, ok := strings.CutPrefix(e.Name(), genPrefix); ok {
+			out = append(out, after)
 		}
 	}
 	return out
@@ -759,8 +759,7 @@ func TestHeartbeatsGoToEveryAddressTheHostResolvesTo(t *testing.T) {
 	transport.mu.Lock()
 	transport.sent = nil
 	transport.mu.Unlock()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go func() { _, _ = c.fetch(ctx) }()
 	a.nextBundleRequest(t)
 	transport.mu.Lock()
@@ -812,8 +811,7 @@ func TestTheBearerTokenIsReadAgainForEveryRequest(t *testing.T) {
 	if hb := a.nextHeartbeat(t); hb.authorization != "Bearer second" {
 		t.Errorf("after the rotation Authorization %q", hb.authorization)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go func() { _, _ = c.fetch(ctx) }()
 	if r := a.nextBundleRequest(t); r.Header.Get("Authorization") != "Bearer second" {
 		t.Errorf("the bundle request's Authorization %q", r.Header.Get("Authorization"))
@@ -1139,8 +1137,7 @@ func TestARestartResumesFromTheCacheDirectory(t *testing.T) {
 	if hb := a.heartbeatWhere(t, "from the restart", func(hb sentHeartbeat) bool { return hb.Generation == generation }); hb.Refused != nil {
 		t.Errorf("heartbeat %+v", hb.Heartbeat)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go func() { _, _ = again.fetch(ctx) }()
 	a.bundleRequestNaming(t, generation)
 }

@@ -45,7 +45,7 @@ func TestFailIsReportedByEveryTransform(t *testing.T) {
 				Limits:    model.Limits{MaxMetrics: 10},
 			}
 			if test.format == "csv" {
-				c.Response.CSV.Header = boolPtr(true)
+				c.Response.CSV.Header = new(true)
 			}
 			cfg := &model.Config{Collectors: []model.Collector{c}}
 			if err := Validate(cfg); err != nil {

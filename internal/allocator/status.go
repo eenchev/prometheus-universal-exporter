@@ -589,6 +589,15 @@ func ageSeconds(d float64) float64 {
 	return max(float64(int64(d*1000))/1000, 0)
 }
 
+// whenAndAge is t, RFC 3339 in UTC, and how long before now it was, in
+// seconds; "" and 0 for a t that never was.
+func whenAndAge(t, now time.Time) (when string, age float64) {
+	if t.IsZero() {
+		return "", 0
+	}
+	return t.UTC().Format(time.RFC3339), ageSeconds(now.Sub(t).Seconds())
+}
+
 // membersStatusLocked is the members. Called under a.mu.
 func (a *Allocator) membersStatusLocked(now time.Time) *MembersStatus {
 	out := &MembersStatus{Formed: a.settled, List: []MemberStatus{},
@@ -628,12 +637,7 @@ func (a *Allocator) membersStatusLocked(now time.Time) *MembersStatus {
 }
 
 func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, s)
 }
 
 // spreadLocked is how the targets are spread over the members, as /metrics
@@ -997,13 +1001,8 @@ func (a *Allocator) sourcesStatus(now time.Time) []SourceStatus {
 				st.From = "snapshot"
 			}
 		}
-		if !s.refreshed.IsZero() {
-			st.LastRefresh = s.refreshed.UTC().Format(time.RFC3339)
-			st.LastRefreshAgeSeconds = ageSeconds(now.Sub(s.refreshed).Seconds())
-		}
-		if !s.lastGood.IsZero() {
-			st.LastSuccess = s.lastGood.UTC().Format(time.RFC3339)
-		}
+		st.LastRefresh, st.LastRefreshAgeSeconds = whenAndAge(s.refreshed, now)
+		st.LastSuccess, _ = whenAndAge(s.lastGood, now)
 		st.OtherVersion = s.otherVersion
 		out = append(out, st)
 	}
@@ -1062,10 +1061,7 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 			if ps.live {
 				st.LiveInstances++
 			}
-			if !ps.checked.IsZero() {
-				c.LastCheck = ps.checked.UTC().Format(time.RFC3339)
-				c.LastCheckAgeSeconds = ageSeconds(now.Sub(ps.checked).Seconds())
-			}
+			c.LastCheck, c.LastCheckAgeSeconds = whenAndAge(ps.checked, now)
 		}
 		st.Instances = append(st.Instances, c)
 	}

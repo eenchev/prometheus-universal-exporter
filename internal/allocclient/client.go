@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	mathrand "math/rand/v2"
 	"net"
 	"net/http"
@@ -428,9 +429,7 @@ func (c *Client) Status() Status {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	errs := make(map[string]uint64, len(c.syncErrors))
-	for stage, n := range c.syncErrors {
-		errs[stage] = n
-	}
+	maps.Copy(errs, c.syncErrors)
 	var missing []string
 	if c.missing != "" {
 		missing = strings.Split(c.missing, ",")

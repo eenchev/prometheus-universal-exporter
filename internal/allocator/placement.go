@@ -1,6 +1,7 @@
 package allocator
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
@@ -455,10 +456,7 @@ func CheckBalanceFactor(f float64) error {
 
 // sortUnits puts units in the order of the pass.
 func sortUnits(units []unit) {
-	sort.Slice(units, func(i, j int) bool {
-		if units[i].order != units[j].order {
-			return units[i].order < units[j].order
-		}
-		return units[i].key < units[j].key
+	slices.SortFunc(units, func(x, y unit) int {
+		return cmp.Or(cmp.Compare(x.order, y.order), cmp.Compare(x.key, y.key))
 	})
 }

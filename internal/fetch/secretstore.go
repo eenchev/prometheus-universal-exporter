@@ -267,16 +267,6 @@ func SecretStoreKeyRules() map[string]map[string]any {
 	return rules
 }
 
-// secretTypesWanted is the types an error says an entry may be of: "aws,
-// gcp or vault".
-func secretTypesWanted() string {
-	names := SecretStoreTypeNames()
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
-}
-
 // secretEntryKeys are those of them that e sets.
 func secretEntryKeys(e *model.SecretStore) []string {
 	var set []string
@@ -479,11 +469,11 @@ func checkSecretStore(e *model.SecretStore) error {
 	case e.Timeout < 0 || time.Duration(e.Timeout) > secretMaxTimeout:
 		return fmt.Errorf("has a timeout of %s; it bounds one request to the store, at most %s, 5s when left out", time.Duration(e.Timeout), secretMaxTimeout)
 	case e.Type == "":
-		return fmt.Errorf("has no type; want %s", secretTypesWanted())
+		return fmt.Errorf("has no type; want %s", model.Choices(SecretStoreTypeNames()))
 	}
 	t := secretStoreTypes[e.Type]
 	if t == nil {
-		return fmt.Errorf("has the type %q; want %s, in lower case", e.Type, secretTypesWanted())
+		return fmt.Errorf("has the type %q; want %s, in lower case", e.Type, model.Choices(SecretStoreTypeNames()))
 	}
 	for _, key := range secretEntryKeys(e) {
 		if !slices.Contains(t.Keys, key) {
@@ -768,8 +758,7 @@ func (names SecretReferences) walk(v reflect.Value, key string) (at, written str
 func secretHTTP(client *http.Client, req *http.Request) (int, []byte, error) {
 	resp, err := client.Do(req) //nolint:gosec // G704: the store the configuration names, or its cloud's token endpoint
 	if err != nil {
-		var asURL *url.Error
-		if errors.As(err, &asURL) {
+		if asURL, ok := errors.AsType[*url.Error](err); ok {
 			// Without the URL, which names the secret again and may carry
 			// a query.
 			err = asURL.Err

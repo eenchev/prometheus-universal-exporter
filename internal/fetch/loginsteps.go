@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -179,9 +180,7 @@ func checkStepsLogin(l *model.LoginConfig, allowedSchemes []string, where string
 // copyStrings is a copy of m.
 func copyStrings(m map[string]string) map[string]string {
 	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	return out
 }
 
@@ -382,9 +381,7 @@ func stepsLogin(ctx context.Context, client *http.Client, c *model.Collector, l 
 	var refreshErr error
 	if kept, ok := state.keptValues(l, start); ok && len(l.RefreshSteps) > 0 {
 		values := copyLoginValues(given)
-		for name, value := range kept {
-			values[name] = value
-		}
+		maps.Copy(values, kept)
 		read, err := runLoginSteps(ctx, client, c, l.RefreshSteps, "refresh_steps", target, host, values, start)
 		if err == nil {
 			var token loginToken
@@ -415,9 +412,7 @@ func stepsLogin(ctx context.Context, client *http.Client, c *model.Collector, l 
 // copyLoginValues is a copy of m.
 func copyLoginValues(m map[string]loginValue) map[string]loginValue {
 	out := make(map[string]loginValue, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	return out
 }
 

@@ -26,9 +26,9 @@ func (rt *RequestType) Keys() []string {
 // takes.
 func secretTypeKeys() []string {
 	var keys []string
-	t := reflect.TypeOf(model.SecretStore{})
-	for i := range t.NumField() {
-		key, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ",")
+	t := reflect.TypeFor[model.SecretStore]()
+	for field := range t.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if key != "" && key != "-" && !slices.Contains(secretCommonKeys, key) {
 			keys = append(keys, key)
 		}

@@ -39,12 +39,12 @@ func TestEveryRequestKeyBelongsToAType(t *testing.T) {
 			t.Errorf("request type %q has no Requester", rt.Name)
 		}
 	}
-	for _, key := range yamlKeys(reflect.TypeOf(model.RequestConfig{})) {
+	for _, key := range yamlKeys(reflect.TypeFor[model.RequestConfig]()) {
 		if !claimed[key] {
 			t.Errorf("request.%s is accepted by no request type", key)
 		}
 	}
-	for _, key := range yamlKeys(reflect.TypeOf(model.TargetRequestConfig{})) {
+	for _, key := range yamlKeys(reflect.TypeFor[model.TargetRequestConfig]()) {
 		if !targetClaimed[key] {
 			t.Errorf("a static target's request.%s is accepted by no request type", key)
 		}
@@ -53,8 +53,8 @@ func TestEveryRequestKeyBelongsToAType(t *testing.T) {
 
 func yamlKeys(t reflect.Type) []string {
 	var keys []string
-	for i := 0; i < t.NumField(); i++ {
-		key, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ",")
+	for field := range t.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if key != "" && key != "-" {
 			keys = append(keys, key)
 		}

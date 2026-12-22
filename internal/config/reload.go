@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -544,11 +543,7 @@ func (m *Manager) retriedWhen(attrs []any, file string, stamped []string, other 
 	if waits {
 		whens = append(whens, other)
 	}
-	when := whens[0]
-	if last := len(whens) - 1; last > 0 {
-		when = strings.Join(whens[:last], ", ") + " or " + whens[last]
-	}
-	when += " changes"
+	when := model.Choices(whens) + " changes"
 	if unread {
 		when += ", and at every tick while a file it reads cannot be read"
 	}

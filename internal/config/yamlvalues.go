@@ -153,15 +153,15 @@ func schemaKinds(t reflect.Type) *valueKinds {
 
 var kindsByFile = sync.OnceValue(func() map[reflect.Type]*valueKinds {
 	return map[reflect.Type]*valueKinds{
-		reflect.TypeOf(model.Config{}):           kindsOf(configSchema()),
-		reflect.TypeOf(collectorFile{}):          kindsOf(collectorFileSchema()),
-		reflect.TypeOf(model.StaticTargetFile{}): kindsOf(staticTargetsSchema()),
+		reflect.TypeFor[model.Config]():           kindsOf(configSchema()),
+		reflect.TypeFor[collectorFile]():          kindsOf(collectorFileSchema()),
+		reflect.TypeFor[model.StaticTargetFile](): kindsOf(staticTargetsSchema()),
 		// A static target file's discovered_targets, read apart from the
 		// rest (staticdiscovery.go).
 		discoveredTargetsDocument: kindsOf(staticTargetsSchema()),
 		// One collector on its own, as the debug page reads it
 		// (ParseCollector): what an entry of a collector file's list takes.
-		reflect.TypeOf(model.Collector{}): kindsOf(collectorFileSchema()).key(collectorFileKey).entry(),
+		reflect.TypeFor[model.Collector](): kindsOf(collectorFileSchema()).key(collectorFileKey).entry(),
 	}
 })
 

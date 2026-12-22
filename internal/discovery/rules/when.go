@@ -35,7 +35,7 @@ const (
 )
 
 // funcType is the type of a call in gojq's parse.
-var funcType = reflect.TypeOf((*gojq.Func)(nil))
+var funcType = reflect.TypeFor[*gojq.Func]()
 
 // compileWhen compiles a when program, refusing one that names what
 // impure lists or imports a module.
@@ -74,8 +74,8 @@ func collectFuncs(v reflect.Value, named *[]string) {
 		}
 		collectFuncs(v.Elem(), named)
 	case reflect.Struct:
-		for i := range v.NumField() {
-			collectFuncs(v.Field(i), named)
+		for _, field := range v.Fields() {
+			collectFuncs(field, named)
 		}
 	case reflect.Slice:
 		for i := range v.Len() {

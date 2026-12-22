@@ -51,7 +51,7 @@ func TestPlacementIsDeterministic(t *testing.T) {
 	units := testUnits(500, true, 1)
 	members, caps := testMembers(7, 2, 1, 0.5, 3)
 	want := place(units, members, caps, milli)
-	for seed := int64(0); seed < 5; seed++ {
+	for seed := range int64(5) {
 		shuffled := slices.Clone(units)
 		rand.New(rand.NewSource(seed)).Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
 		got := place(shuffled, members, caps, milli)

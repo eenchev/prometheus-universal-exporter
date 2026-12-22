@@ -5,7 +5,6 @@ package fetch
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"sync"
@@ -24,25 +23,17 @@ import (
 func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig, u *url.URL, host string, start time.Time) (loginToken, error) {
 	id := l.ClientID
 	if l.ClientIDFile != "" {
-		value, err := ReadCredentialFile(l.ClientIDFile)
-		if err != nil {
-			return loginToken{}, fmt.Errorf("reading login.client_id_file: %w", err)
+		var err error
+		if id, err = RequiredCredential("login.client_id_file", l.ClientIDFile); err != nil {
+			return loginToken{}, err
 		}
-		if value == "" {
-			return loginToken{}, fmt.Errorf("login.client_id_file %s is empty", l.ClientIDFile)
-		}
-		id = value
 	}
 	var secret string
 	if l.ClientSecretFile != "" {
-		value, err := ReadCredentialFile(l.ClientSecretFile)
-		if err != nil {
-			return loginToken{}, fmt.Errorf("reading login.client_secret_file: %w", err)
+		var err error
+		if secret, err = RequiredCredential("login.client_secret_file", l.ClientSecretFile); err != nil {
+			return loginToken{}, err
 		}
-		if value == "" {
-			return loginToken{}, fmt.Errorf("login.client_secret_file %s is empty", l.ClientSecretFile)
-		}
-		secret = value
 	}
 	style := oauth2.AuthStyleInHeader
 	if l.AuthStyle == "params" || secret == "" {
@@ -136,12 +127,9 @@ type oauth2Rotation struct {
 // endpoint at each target, and at each virtual host of one, with its own
 // refresh tokens.
 func oauth2RefreshToken(l *model.LoginConfig, u *url.URL, host string) (oauth2Refresh, error) {
-	file, err := ReadCredentialFile(l.RefreshTokenFile)
+	file, err := RequiredCredential("login.refresh_token_file", l.RefreshTokenFile)
 	if err != nil {
-		return oauth2Refresh{}, fmt.Errorf("reading login.refresh_token_file: %w", err)
-	}
-	if file == "" {
-		return oauth2Refresh{}, fmt.Errorf("login.refresh_token_file %s is empty", l.RefreshTokenFile)
+		return oauth2Refresh{}, err
 	}
 	r := oauth2Refresh{key: loginFingerprint(l) + "\x00" + u.String() + "\x00" + host, file: file, sent: file}
 	oauth2Rotated.Lock()

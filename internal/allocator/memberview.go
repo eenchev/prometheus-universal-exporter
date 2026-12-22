@@ -141,40 +141,13 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 	if in == nil {
 		return view, true
 	}
-	collectors := map[string]*model.Collector{}
-	for i := range in.Config.Collectors {
-		collectors[in.Config.Collectors[i].Name] = &in.Config.Collectors[i]
-	}
-	shown := func(collector, target string) string {
-		if target == "" {
-			return ""
-		}
-		c := collectors[collector]
-		if c == nil {
-			c = &model.Collector{}
-		}
-		return fetch.DisplayTarget(c, target)
-	}
-	static := func(t *model.StaticTarget) MemberStaticTarget {
-		st := MemberStaticTarget{Name: t.Name, Collector: t.Collector, Target: shown(t.Collector, t.Target), Interval: time.Duration(t.Interval).String()}
-		for name, value := range t.Labels {
-			if value != "" {
-				if st.Labels == nil {
-					st.Labels = map[string]string{}
-				}
-				st.Labels[name] = value
-			}
-		}
-		return st
-	}
+	shown := in.targetsShown()
 	if in.Targets != nil && len(a.effective) > 0 {
 		plan := a.currentPlan()
 		var owned []MemberStaticTarget
 		for i := range in.Targets.Targets {
 			if plan.owner[in.shardKeys[i]] == member {
-				st := static(&in.Targets.Targets[i])
-				st.Weight = float64(in.staticWeight(i)) / milli
-				owned = append(owned, st)
+				owned = append(owned, in.shownStatic(i, shown))
 			}
 		}
 		sort.Slice(owned, func(i, j int) bool { return owned[i].Name < owned[j].Name })
@@ -185,8 +158,7 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 			if key.member != member || !ok {
 				continue
 			}
-			st := static(&in.Targets.Targets[i])
-			st.Weight = float64(in.staticWeight(i)) / milli
+			st := in.shownStatic(i, shown)
 			st.MovedTo = a.ownerOf(key.target)
 			st.DrainsForSeconds = ageSeconds(d.until.Sub(now).Seconds())
 			draining = append(draining, st)
@@ -216,14 +188,7 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 			routed = append(routed, targets...)
 		}
 		view.Probes.Total = len(routed)
-		for _, t := range routed {
-			if match(t.matchTexts()...) {
-				view.Probes.Matching++
-				if len(view.Probes.List) < MemberViewLimit {
-					view.Probes.List = append(view.Probes.List, t)
-				}
-			}
-		}
+		view.Probes.Matching, view.Probes.List = cutTargets(routed, match)
 	}
 	return view, true
 }
@@ -232,14 +197,63 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 // MemberViewLimit of them.
 func (l *MemberStaticList) add(targets []MemberStaticTarget, match func(...string) bool) {
 	l.Total = len(targets)
-	for _, t := range targets {
-		if match(t.matchTexts()...) {
-			l.Matching++
-			if len(l.List) < MemberViewLimit {
-				l.List = append(l.List, t)
+	l.Matching, l.List = cutTargets(targets, match)
+}
+
+// cutTargets counts the targets match matches, and is the first
+// MemberViewLimit of them, a list even when there are none.
+func cutTargets[T any, P interface {
+	*T
+	matchTexts() []string
+}](targets []T, match func(...string) bool) (matching int, list []T) {
+	list = []T{}
+	for i := range targets {
+		if match(P(&targets[i]).matchTexts()...) {
+			matching++
+			if len(list) < MemberViewLimit {
+				list = append(list, targets[i])
 			}
 		}
 	}
+	return matching, list
+}
+
+// targetsShown shows a collector's target as the exporter shows it,
+// credentials withheld, and "" for a target that is "".
+func (in *Inputs) targetsShown() func(collector, target string) string {
+	collectors := make(map[string]*model.Collector, len(in.Config.Collectors))
+	for i := range in.Config.Collectors {
+		collectors[in.Config.Collectors[i].Name] = &in.Config.Collectors[i]
+	}
+	return func(collector, target string) string {
+		if target == "" {
+			return ""
+		}
+		c := collectors[collector]
+		if c == nil {
+			c = &model.Collector{}
+		}
+		return fetch.DisplayTarget(c, target)
+	}
+}
+
+// shownStatic is the i-th static target as a view shows it, its target by
+// shown (targetsShown).
+func (in *Inputs) shownStatic(i int, shown func(collector, target string) string) MemberStaticTarget {
+	t := &in.Targets.Targets[i]
+	return MemberStaticTarget{Name: t.Name, Collector: t.Collector, Target: shown(t.Collector, t.Target),
+		Labels: setLabels(t.Labels), Interval: time.Duration(t.Interval).String(), Weight: float64(in.staticWeight(i)) / milli}
+}
+
+// setLabels are labels but those written "", which an exporter leaves out.
+func setLabels(labels map[string]string) map[string]string {
+	out := map[string]string{}
+	for name, value := range labels {
+		if value != "" {
+			out[name] = value
+		}
+	}
+	return out
 }
 
 // matchTexts are the texts of a static target a filter is matched against:

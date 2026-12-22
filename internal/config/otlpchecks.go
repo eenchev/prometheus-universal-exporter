@@ -161,10 +161,8 @@ func checkExporterInstance(e *model.OTLPExporterInstanceConfig, attributes map[s
 		return errors.New("otlp.exporter_instance.attribute is blanks alone; name an attribute, or leave it out for the default, " + model.DefaultOTLPExporterInstanceAttribute)
 	}
 	for _, key := range []struct{ name, value string }{{"attribute", e.Attribute}, {"value", e.Value}} {
-		for _, r := range key.value {
-			if r < 0x20 || r == 0x7f {
-				return fmt.Errorf("otlp.exporter_instance.%s has the control character %q in it", key.name, r)
-			}
+		if err := checkNoControl("otlp.exporter_instance."+key.name, key.value); err != nil {
+			return err
 		}
 	}
 	if e.Attribute == otlpServiceNameAttribute {
@@ -191,6 +189,16 @@ func checkExporterInstance(e *model.OTLPExporterInstanceConfig, attributes map[s
 	return nil
 }
 
+// checkNoControl refuses value, key's, with a control character in it.
+func checkNoControl(key, value string) error {
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("%s has the control character %q in it", key, r)
+		}
+	}
+	return nil
+}
+
 // checkOTLPScope checks otlp.scope when it is written. A scope is identified
 // by its name, so the name must not be empty. The name and the version are
 // sent as written, and a backend does not show a control character.
@@ -202,10 +210,8 @@ func checkOTLPScope(scope *model.OTLPScopeConfig) error {
 		return fmt.Errorf("otlp.scope.name is required when otlp.scope is written; leave scope out for the default, %s", model.DefaultOTLPScopeName)
 	}
 	for _, key := range []struct{ name, value string }{{"name", scope.Name}, {"version", scope.Version}} {
-		for _, r := range key.value {
-			if r < 0x20 || r == 0x7f {
-				return fmt.Errorf("otlp.scope.%s has the control character %q in it", key.name, r)
-			}
+		if err := checkNoControl("otlp.scope."+key.name, key.value); err != nil {
+			return err
 		}
 	}
 	return nil

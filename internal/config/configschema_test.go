@@ -51,8 +51,8 @@ func TestConfigSchemaCoversEveryKey(t *testing.T) {
 			}
 		}
 		for _, typ := range structs {
-			for i := 0; i < typ.NumField(); i++ {
-				key, _, _ := strings.Cut(typ.Field(i).Tag.Get("yaml"), ",")
+			for field := range typ.Fields() {
+				key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 				if key == "" || key == "-" {
 					continue
 				}
@@ -62,7 +62,7 @@ func TestConfigSchemaCoversEveryKey(t *testing.T) {
 					t.Errorf("%s.%s is read from the configuration but missing from the schema", path, key)
 					continue
 				}
-				walk(typ.Field(i).Type, sub, path+"."+key)
+				walk(field.Type, sub, path+"."+key)
 			}
 		}
 		for key := range properties {
@@ -74,7 +74,7 @@ func TestConfigSchemaCoversEveryKey(t *testing.T) {
 			t.Errorf("%s allows unknown keys, but the configuration rejects them", path)
 		}
 	}
-	walk(reflect.TypeOf(model.Config{}), configSchema(), "")
+	walk(reflect.TypeFor[model.Config](), configSchema(), "")
 }
 
 // The request types offered are the ones this build carries.
@@ -182,17 +182,17 @@ func TestEveryDurationKeyTakesTextOrTheNumberZero(t *testing.T) {
 			return
 		}
 		properties := schema["properties"].(map[string]any)
-		for i := 0; i < typ.NumField(); i++ {
-			key, _, _ := strings.Cut(typ.Field(i).Tag.Get("yaml"), ",")
+		for field := range typ.Fields() {
+			key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 			if key == "" || key == "-" {
 				continue
 			}
-			walk(typ.Field(i).Type, properties[key].(map[string]any), path+"."+key)
+			walk(field.Type, properties[key].(map[string]any), path+"."+key)
 		}
 	}
-	walk(reflect.TypeOf(model.Config{}), configSchema(), "")
-	walk(reflect.TypeOf(collectorFile{}), collectorFileSchema(), "")
-	walk(reflect.TypeOf(model.StaticTargetFile{}), staticTargetsSchema(), "")
+	walk(reflect.TypeFor[model.Config](), configSchema(), "")
+	walk(reflect.TypeFor[collectorFile](), collectorFileSchema(), "")
+	walk(reflect.TypeFor[model.StaticTargetFile](), staticTargetsSchema(), "")
 	if keys < 18 {
 		t.Fatalf("only %d duration keys were found", keys)
 	}
@@ -346,7 +346,7 @@ func TestASchemaTakesAnInlineStructsKeys(t *testing.T) {
 		inner `yaml:",inline"`
 		B     int `yaml:"b"`
 	}
-	schema := SchemaOf(reflect.TypeOf(outer{}), map[string]map[string]any{"a": {"description": "the a"}})
+	schema := SchemaOf(reflect.TypeFor[outer](), map[string]map[string]any{"a": {"description": "the a"}})
 	properties := schema["properties"].(map[string]any)
 	if len(properties) != 2 || properties["b"] == nil || properties["a"].(map[string]any)["description"] != "the a" {
 		t.Errorf("properties %v", properties)

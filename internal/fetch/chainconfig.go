@@ -4,6 +4,7 @@ package fetch
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -489,9 +490,7 @@ func chainKeyRules() map[string]map[string]any {
 		}
 	}
 	rules := extract("extract", "http, with request.then: the values read from the first request's answer, by name, at most 16, each from exactly one of regex, json, form, header and cookie. A step sends one as {{chain.<name>}}. See docs/REQUESTS-PAGINATION.md#chained-requests.")
-	for key, rule := range extract("then[].extract", "The values read from the step's answer, as request.extract reads them.") {
-		rules[key] = rule
-	}
+	maps.Copy(rules, extract("then[].extract", "The values read from the step's answer, as request.extract reads them."))
 	steps := map[string]map[string]any{
 		"then":           {"minItems": 1, "maxItems": model.MaxChainSteps, "description": "http: 1 to 12 more requests to the same target, made in order after the collector's own, each able to send values read from the answers before it. Every request goes to the target's origin, redirects included. Not with request.pagination, cache.revalidate or request.redirect_trusted_hosts. See docs/REQUESTS-PAGINATION.md#chained-requests."},
 		"then[]":         {"required": []string{"name"}, "allOf": []any{map[string]any{"not": map[string]any{"required": []string{"path", "url"}}}, map[string]any{"not": map[string]any{"anyOf": []any{map[string]any{"required": []string{"body", "form"}}, map[string]any{"required": []string{"body", "json"}}, map[string]any{"required": []string{"form", "json"}}}}}, map[string]any{"if": map[string]any{"not": map[string]any{"required": []string{"for_each"}}}, "then": map[string]any{"not": map[string]any{"anyOf": oneOf("concurrency", "max_items", "on_item_error")}}}}},
@@ -515,9 +514,7 @@ func chainKeyRules() map[string]map[string]any {
 		"then[].max_items":         {"minimum": 0, "maximum": model.MaxChainMaxItems, "description": "With for_each: how many entries are asked for, 1 to 1000, 100 when left out or 0. The rest are left out, counted in http_exporter_chain_items_cut_total; the trip still succeeds."},
 		"then[].on_item_error":     {"enum": SchemaOptionalEnum(model.ChainItemErrors), "description": "With for_each: fail, the default, fails the trip at an item's failure; skip keeps the item in the answer document as an error and goes on."},
 	}
-	for key, rule := range steps {
-		rules[key] = rule
-	}
+	maps.Copy(rules, steps)
 	return rules
 }
 

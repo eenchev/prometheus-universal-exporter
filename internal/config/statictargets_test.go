@@ -1,11 +1,12 @@
 package config
 
 import (
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -37,7 +38,7 @@ func TestStaticTargetFileValidationRejectsInvalidEntries(t *testing.T) {
 		}}, want: "duplicate target"},
 		{name: "bad method", file: &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Collector: "text", Target: "http://a.invalid", Request: model.TargetRequestConfig{Method: "TRACE"}}}}, want: "unsupported method"},
 		{name: "negative timeout", file: &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Collector: "text", Target: "http://a.invalid", Request: model.TargetRequestConfig{Timeout: model.Duration(-time.Second)}}}}, want: "timeout must not be negative"},
-		{name: "negative retries", file: &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Collector: "text", Target: "http://a.invalid", Request: model.TargetRequestConfig{Retry: &model.TargetRetryConfig{Attempts: ptrTo(-1)}}}}}, want: "retry.attempts"},
+		{name: "negative retries", file: &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Collector: "text", Target: "http://a.invalid", Request: model.TargetRequestConfig{Retry: &model.TargetRetryConfig{Attempts: new(-1)}}}}}, want: "retry.attempts"},
 		{name: "two bearer sources", file: &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Collector: "text", Target: "http://a.invalid", Request: model.TargetRequestConfig{BearerToken: "t", BearerTokenFile: "/f"}}}}, want: "bearer_token_file"},
 		{name: "basic and bearer", file: &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Collector: "text", Target: "http://a.invalid", Request: model.TargetRequestConfig{BasicAuth: &model.BasicAuth{Username: "u", Password: "p"}, BearerToken: "t"}}}}, want: "basic and bearer"},
 		{name: "invalid label", file: &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Collector: "text", Target: "http://a.invalid", Labels: map[string]string{"not a label": "x"}}}}, want: "invalid label name"},

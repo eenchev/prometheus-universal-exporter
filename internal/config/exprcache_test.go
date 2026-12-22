@@ -29,7 +29,7 @@ func TestExpressionsAreCompiledOnceAndReused(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &fetch.HTTPResponse{Body: []byte(`{"servers": [1, 2]}`), Headers: http.Header{"Content-Type": {"application/json"}}}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		d, err := decode.Decode(r, &c)
 		if err != nil {
 			t.Fatal(err)

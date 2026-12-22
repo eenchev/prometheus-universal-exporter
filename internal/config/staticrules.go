@@ -87,6 +87,7 @@ func readObservers(node *yaml.Node, base string) ([]model.DiscoverySource, error
 		o := model.DiscoverySource{}
 		for j := 0; j+1 < len(item.Content); j += 2 {
 			key, value := item.Content[j], item.Content[j+1]
+			var err error
 			switch key.Value {
 			case "name":
 				o.Name = value.Value
@@ -96,25 +97,20 @@ func readObservers(node *yaml.Node, base string) ([]model.DiscoverySource, error
 				}
 			case discovery.KindDNSSD:
 				o.DNSSD = &model.DNSSDConfig{}
-				if err := value.Decode(o.DNSSD); err != nil {
-					return nil, fmt.Errorf("observer %d dns_sd: %w", i, yamlError(err))
-				}
+				err = value.Decode(o.DNSSD)
 			case discovery.KindFileSD:
 				o.FileSD = &model.FileSDConfig{}
-				if err := value.Decode(o.FileSD); err != nil {
-					return nil, fmt.Errorf("observer %d file_sd: %w", i, yamlError(err))
-				}
+				err = value.Decode(o.FileSD)
 			case discovery.KindHTTPSD:
 				o.HTTPSD = &model.HTTPSDConfig{}
-				if err := value.Decode(o.HTTPSD); err != nil {
-					return nil, fmt.Errorf("observer %d http_sd: %w", i, yamlError(err))
-				}
+				err = value.Decode(o.HTTPSD)
 			case discovery.KindKubernetes:
 				var k model.ObserverKubernetesConfig
-				if err := value.Decode(&k); err != nil {
-					return nil, fmt.Errorf("observer %d kubernetes: %w", i, yamlError(err))
-				}
+				err = value.Decode(&k)
 				o.Kubernetes, o.Role = &k.KubernetesConfig, cmp.Or(k.Role, "endpointslice")
+			}
+			if err != nil {
+				return nil, fmt.Errorf("observer %d %s: %w", i, key.Value, yamlError(err))
 			}
 		}
 		if !discoverySourceName.MatchString(o.Name) {
@@ -169,9 +165,9 @@ func readFileRules(observers *yaml.Node, rules []*yaml.Node, head []*yaml.Node, 
 	// Read without the configuration, any collector is taken, of no request
 	// type; checkRuleSamples checks the rules against the configuration, and
 	// ruleHost says its collectors as they are evaluated.
-	entry := &model.DiscoveredEntry{Head: fr.head}
+	top := mappingOf(fr.head)
 	fr.set, err = fr.read(func(string) (string, bool) { return "", true }, func(m *discovery.Made) error {
-		_, err := discoveredTarget(entry, m.Node)
+		_, err := CheckDiscoveredTarget(top, m.Node)
 		return err
 	})
 	if err != nil {
@@ -196,9 +192,9 @@ func checkRuleSamples(f *model.StaticTargetFile, c *model.Config) error {
 	if !ok {
 		return nil
 	}
-	entry := &model.DiscoveredEntry{Head: fr.head}
+	top := mappingOf(fr.head)
 	_, err := fr.read(collectorOf(c), func(m *discovery.Made) error {
-		t, err := discoveredTarget(entry, m.Node)
+		t, err := CheckDiscoveredTarget(top, m.Node)
 		if err == nil {
 			err = checkTargetsAgainst([]model.StaticTarget{*t}, c)
 		}
@@ -245,7 +241,7 @@ func (h *ruleHost) Check(m *discovery.Made) error {
 	// A target checked against another configuration is checked again.
 	result, known := h.checks.against(h.config)[string(text)]
 	if !known {
-		t, err := discoveredTarget(&model.DiscoveredEntry{Head: h.head}, m.Node)
+		t, err := CheckDiscoveredTarget(mappingOf(h.head), m.Node)
 		if err == nil {
 			err = checkTargetsAgainst([]model.StaticTarget{*t}, h.config)
 		}

@@ -39,8 +39,8 @@ func WithAnswerWithheld(err error) error {
 // told it, and whether Go's words in it quote what the server sent.
 func toldOfGoQuoting(text string) (string, bool) {
 	for _, words := range goQuotesTheAnswer {
-		if i := strings.Index(text, words); i >= 0 {
-			return text[:i] + words + model.WithheldMark, true
+		if before, _, ok := strings.Cut(text, words); ok {
+			return before + words + model.WithheldMark, true
 		}
 	}
 	return "", false

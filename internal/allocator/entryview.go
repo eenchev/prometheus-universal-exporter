@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // A discovered_targets entry's view, at /?entry=<name> and as JSON at
@@ -119,30 +117,12 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 	}
 	var targets []EntryTarget
 	if in.Targets != nil {
-		plan := a.currentPlan()
+		plan, shown := a.currentPlan(), in.targetsShown()
 		for i := range in.Targets.Targets {
 			if i >= len(in.origins) || in.origins[i] != entry {
 				continue
 			}
-			t := &in.Targets.Targets[i]
-			et := EntryTarget{MemberStaticTarget: MemberStaticTarget{Name: t.Name, Collector: t.Collector, Interval: time.Duration(t.Interval).String(),
-				Weight: float64(in.staticWeight(i)) / milli}, Member: plan.owner[in.shardKeys[i]]}
-			if t.Target != "" {
-				c := model.CollectorByName(in.Config, t.Collector)
-				if c == nil {
-					c = &model.Collector{}
-				}
-				et.Target = fetch.DisplayTarget(c, t.Target)
-			}
-			for name, value := range t.Labels {
-				if value != "" {
-					if et.Labels == nil {
-						et.Labels = map[string]string{}
-					}
-					et.Labels[name] = value
-				}
-			}
-			targets = append(targets, et)
+			targets = append(targets, EntryTarget{MemberStaticTarget: in.shownStatic(i, shown), Member: plan.owner[in.shardKeys[i]]})
 		}
 	}
 	view.ShardKey = ShardKeyTarget
@@ -151,11 +131,7 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 		if e.byAddress {
 			view.ShardKey = ShardKeyAddress
 		}
-		for name, value := range e.labels {
-			if value != "" {
-				view.Labels[name] = value
-			}
-		}
+		view.Labels = setLabels(e.labels)
 	} else {
 		// A rule's targets each have their own shard key and labels,
 		// filled from their endpoints.
@@ -174,16 +150,8 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 	sort.SliceStable(spread.Members, func(i, j int) bool { return spread.Members[i].Targets > spread.Members[j].Targets })
 	view.Spread = &spread
 	sort.Slice(targets, func(i, j int) bool { return targets[i].Name < targets[j].Name })
-	match := matcher(filter)
-	view.Targets = &EntryTargetList{Total: len(targets), List: []EntryTarget{}}
-	for _, t := range targets {
-		if match(t.matchTexts()...) {
-			view.Targets.Matching++
-			if len(view.Targets.List) < MemberViewLimit {
-				view.Targets.List = append(view.Targets.List, t)
-			}
-		}
-	}
+	view.Targets = &EntryTargetList{Total: len(targets)}
+	view.Targets.Matching, view.Targets.List = cutTargets(targets, matcher(filter))
 	return view, true
 }
 

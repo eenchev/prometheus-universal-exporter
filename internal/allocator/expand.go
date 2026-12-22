@@ -1,10 +1,10 @@
 package allocator
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -120,7 +120,7 @@ func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node, conf *model.Config,
 	if e.weightLabel != "" && !model.ValidLabelName(e.weightLabel) {
 		return nil, fmt.Errorf("entry %q weight_label %q is not a label name; name the discovered label a target's weight is read from, such as __meta_pue_weight", e.name, e.weightLabel)
 	}
-	if err := decodeStrict(sources, &e.discovery); err != nil {
+	if err := discovery.DecodeStrict(sources, &e.discovery); err != nil {
 		return nil, fmt.Errorf("entry %q discovery: %w", e.name, err)
 	}
 	if len(e.discovery) == 0 {
@@ -140,7 +140,7 @@ func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node, conf *model.Config,
 		return nil, fmt.Errorf("entry %q shard_key %q is not %s; leave it out to allocate each target by its name", e.name, shardKey, ShardKeyAddress)
 	}
 	sample := sampleOf(e.discovery)
-	t, err := checkStaticTarget(head, e.node(e.name, discovery.FromTemplate(e.template, sample), nil))
+	t, err := config.CheckDiscoveredTarget(head, config.DiscoveredTargetNode(e.keys, e.name, discovery.FromTemplate(e.template, sample), nil))
 	if err == nil {
 		var checked model.StaticTarget
 		checked, sample = config.DiscoverySample(*t, e.template, sample, conf)
@@ -151,71 +151,6 @@ func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node, conf *model.Config,
 	}
 	e.labels = t.Labels
 	return e, nil
-}
-
-// decodeStrict decodes node into v refusing unknown keys, as the files'
-// own decoders do.
-func decodeStrict(node *yaml.Node, v any) error {
-	raw, err := yaml.Marshal(node)
-	if err != nil {
-		return err
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	return dec.Decode(v)
-}
-
-// node is the static target the entry writes for a discovered target:
-// its name, its target, its labels over the discovered ones, and the
-// entry's other keys.
-func (e *discoveredEntry) node(name, target string, found map[string]string) *yaml.Node {
-	str := func(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v} }
-	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("name"), str(name), str("target"), str(target)}}
-	labels := map[string]string{}
-	for name, value := range found {
-		labels[name] = value
-	}
-	for i := 0; i+1 < len(e.keys); i += 2 {
-		if e.keys[i].Value == "labels" {
-			// Every label the entry writes wins, and is checked as the
-			// exporter checks it, at load.
-			var own map[string]string
-			_ = e.keys[i+1].Decode(&own)
-			for name, value := range own {
-				labels[name] = value
-			}
-			continue
-		}
-		n.Content = append(n.Content, e.keys[i], e.keys[i+1])
-	}
-	if len(labels) > 0 {
-		m := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-		for _, name := range model.SortedKeys(labels) {
-			m.Content = append(m.Content, str(name), str(labels[name]))
-		}
-		n.Content = append(n.Content, str("labels"), m)
-	}
-	return n
-}
-
-// checkStaticTarget checks one target node as a static target of a file of
-// head, with the exporter's loader and its checks of the file alone, and
-// returns it as loaded.
-func checkStaticTarget(head []*yaml.Node, target *yaml.Node) (*model.StaticTarget, error) {
-	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: slices.Clone(head)}
-	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "targets"}, &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{target}})
-	raw, err := yaml.Marshal(root)
-	if err != nil {
-		return nil, err
-	}
-	f, err := config.ParseStaticTargets("(discovered target)", raw)
-	if err == nil {
-		err = config.ValidateStaticTargets(f)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &f.Targets[0], nil
 }
 
 // sourceSpec is a discovery source of the inputs. It has its key, which stays
@@ -442,19 +377,17 @@ func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map
 	origins := make([]string, len(in.Targets.Targets), len(in.Targets.Targets)+len(candidates))
 	copy(origins, in.origins)
 	index := make(map[string]int, len(targets.Targets)+len(candidates))
-	for name, i := range in.targetIndex {
-		index[name] = i
-	}
+	maps.Copy(index, in.targetIndex)
 	for _, c := range candidates {
 		if _, taken := index[c.name]; taken {
 			*skipped = append(*skipped, fmt.Sprintf("%s entry %q: target %q from %s is named %s, as another target is", config.DiscoveredTargetsKey, c.entry.name, c.target, c.address, c.name))
 			continue
 		}
-		node := c.entry.node(c.name, c.target, c.labels)
+		node := config.DiscoveredTargetNode(c.entry.keys, c.name, c.target, c.labels)
 		text, _ := yaml.Marshal(node)
 		result, known := checked[string(text)]
 		if !known {
-			t, err := checkStaticTarget(in.static.head, node)
+			t, err := config.CheckDiscoveredTarget(in.static.head, node)
 			if err == nil {
 				err = config.ValidateStaticTargetsAgainst(&model.StaticTargetFile{Targets: []model.StaticTarget{*t}}, in.Config)
 			}

@@ -32,8 +32,7 @@ func problemsOf(t *testing.T, document string) []string {
 		return nil
 	}
 	problems := model.Problems{err}
-	var several model.Problems
-	if errors.As(err, &several) {
+	if several, ok := errors.AsType[model.Problems](err); ok {
 		problems = several
 	}
 	texts := make([]string, len(problems))

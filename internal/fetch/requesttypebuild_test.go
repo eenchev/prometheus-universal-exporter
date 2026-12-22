@@ -57,7 +57,7 @@ func buildConstraint(t *testing.T, file string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		if constraint.IsGoBuild(line) {
 			return line
 		}

@@ -27,7 +27,7 @@ func runHealthcheck(t *testing.T, args ...string) (int, []map[string]any) {
 		t.Errorf("%v wrote %q on stdout", args, stdout.String())
 	}
 	var lines []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(stderr.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(stderr.String()), "\n") {
 		if line == "" {
 			continue
 		}

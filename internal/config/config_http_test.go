@@ -111,7 +111,7 @@ func TestJSONArrayMissingValuesRespectMetricErrorMode(t *testing.T) {
 }
 
 func TestStandardCSVMetricLabelsUseRowExpressions(t *testing.T) {
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Name: "csv", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: boolPtr(true)}}, Transform: model.TransformConfig{Type: "csv"}, Metrics: []model.MetricRule{{Name: "server_cpu", Description: "Server CPU utilization", Type: model.GaugeMetricType, Expression: "cpu", Labels: []model.LabelRule{{Name: "server", Expression: "server"}, {Name: "environment", Value: "production"}}}}, Limits: model.Limits{MaxMetrics: 10}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Name: "csv", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(true)}}, Transform: model.TransformConfig{Type: "csv"}, Metrics: []model.MetricRule{{Name: "server_cpu", Description: "Server CPU utilization", Type: model.GaugeMetricType, Expression: "cpu", Labels: []model.LabelRule{{Name: "server", Expression: "server"}, {Name: "environment", Value: "production"}}}}, Limits: model.Limits{MaxMetrics: 10}}
 	if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestCSVFormatIsInferredAndMissingRowsRespectMetricErrorMode(t *testing.T) {
 		t.Run(errorMode, func(t *testing.T) {
 			c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 				Name:      "csv_missing",
-				Response:  model.ResponseConfig{CSV: model.CSVConfig{Header: boolPtr(true)}},
+				Response:  model.ResponseConfig{CSV: model.CSVConfig{Header: new(true)}},
 				Transform: model.TransformConfig{Type: "csv"},
 				Metrics:   []model.MetricRule{{Name: "server_cpu", Type: model.GaugeMetricType, ErrorMode: errorMode, Expression: "cpu", Labels: []model.LabelRule{{Name: "server", Expression: "server"}}}},
 				Limits:    model.Limits{MaxMetrics: 10},
@@ -325,8 +325,6 @@ func TestADecoderTheTransformCannotReadIsRefused(t *testing.T) {
 		}
 	}
 }
-
-func boolPtr(value bool) *bool { return &value }
 
 func TestOTLPIntervalDefaultsAndCanBeConfigured(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: model.OTLPConfig{Enabled: true, Endpoint: "http://otel-collector:4318/v1/metrics"}}

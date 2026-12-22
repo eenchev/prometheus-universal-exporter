@@ -306,7 +306,7 @@ func TestABodySizeHintIsKeptPerCollectorAndTarget(t *testing.T) {
 		t.Fatal("one collector and target found two slots")
 	}
 	slots := map[*atomic.Int64]bool{}
-	for i := 0; i < 64; i++ {
+	for i := range 64 {
 		slots[bodySizeHintOf(fmt.Sprintf("app%d", i), "http://a")] = true
 	}
 	if len(slots) < 32 {

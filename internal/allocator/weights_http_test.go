@@ -503,7 +503,7 @@ func TestTheBalanceFactorIsInTheGeneration(t *testing.T) {
 		opts.Settle, opts.Clock, opts.Logger = 15*time.Second, clock, testutil.QuietLogger(t)
 		a := New(mustLoad(t, p), opts)
 		t.Cleanup(a.BeginShutdown)
-		for step := 0; step < 4; step++ {
+		for range 4 {
 			for i, m := range order {
 				beatWith(t, a, m, float64(1+i%2))
 			}
@@ -568,7 +568,7 @@ func TestABundleHasItsMembersShareOfTheClustersRates(t *testing.T) {
 	clock := newFakeClock()
 	a := New(mustLoad(t, p), Options{Settle: 15 * time.Second, Clock: clock, Logger: testutil.QuietLogger(t)})
 	t.Cleanup(a.BeginShutdown)
-	for step := 0; step < 4; step++ {
+	for range 4 {
 		beatWith(t, a, "r1", 1)
 		beatWith(t, a, "r2", 3)
 		clock.Advance(6 * time.Second)
@@ -600,7 +600,7 @@ func TestTheStatusPageShowsTheSharedRates(t *testing.T) {
 	clock := newFakeClock()
 	a := New(mustLoad(t, writeInputs(t, shared, staticTargets(4), "")), Options{Settle: 15 * time.Second, Clock: clock, Logger: testutil.QuietLogger(t)})
 	t.Cleanup(a.BeginShutdown)
-	for step := 0; step < 4; step++ {
+	for range 4 {
 		beatWith(t, a, "r1", 1)
 		beatWith(t, a, "r2", 3)
 		clock.Advance(6 * time.Second)

@@ -266,8 +266,7 @@ func TestRedactURLErrors(t *testing.T) {
 	if RedactURLErrors(nil) != nil {
 		t.Fatal("nil became an error")
 	}
-	var asURL *url.Error
-	if !errors.As(err, &asURL) {
+	if _, ok := errors.AsType[*url.Error](err); !ok {
 		t.Fatal("the url.Error is lost")
 	}
 	// An error quoting no URL is left as it is.

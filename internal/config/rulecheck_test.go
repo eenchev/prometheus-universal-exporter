@@ -255,7 +255,7 @@ func TestEveryRuleMistakeIsReportedAtOnce(t *testing.T) {
 func TestManyMistakesAreCapped(t *testing.T) {
 	c := ruleCollector("jq", model.MetricRule{})
 	c.Metrics = nil
-	for i := 0; i < 25; i++ {
+	for i := range 25 {
 		c.Metrics = append(c.Metrics, model.MetricRule{Name: fmt.Sprintf("m%d", i), Expression: ".["})
 	}
 	err := validateOne(c)

@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -1044,9 +1045,7 @@ func (a *Allocator) rebuild() {
 func (a *Allocator) bundleOf(share []int, rate float64) *allocapi.Bundle {
 	in := a.inputs
 	files := make(map[string]string, len(in.configFiles)+1)
-	for name, body := range in.configFiles {
-		files[name] = body
-	}
+	maps.Copy(files, in.configFiles)
 	if len(share) > 0 {
 		text, err := in.static.render(share)
 		if err != nil {

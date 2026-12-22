@@ -126,12 +126,9 @@ type jwtSigner struct {
 // JSON key file, whose client_email and private_key_id it returns too.
 // What is wrong with the file is said without what it holds.
 func jwtKey(file string) (signer jwtSigner, issuer, keyID string, err error) {
-	raw, err := ReadCredentialFile(file)
+	raw, err := RequiredCredential("login.signing_key_file", file)
 	if err != nil {
-		return jwtSigner{}, "", "", fmt.Errorf("reading login.signing_key_file: %w", err)
-	}
-	if raw == "" {
-		return jwtSigner{}, "", "", fmt.Errorf("login.signing_key_file %s is empty", file)
+		return jwtSigner{}, "", "", err
 	}
 	text := raw
 	if strings.HasPrefix(raw, "{") {

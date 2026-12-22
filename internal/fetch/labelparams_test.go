@@ -223,9 +223,7 @@ func TestFillingLabelsLeavesTheSharedCollectorAsItWas(t *testing.T) {
 	c, pristine := labelled(t, build()), labelled(t, build())
 	var wg sync.WaitGroup
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			tenant := fmt.Sprintf("tenant-%d", i)
 			for range 50 {
 				filled, err := FilledLabels(c, map[string]string{"param_tenant": tenant})
@@ -237,7 +235,7 @@ func TestFillingLabelsLeavesTheSharedCollectorAsItWas(t *testing.T) {
 				filled.Transform.Labels["site"] = tenant
 				filled.Metrics[1].Name = tenant
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if !reflect.DeepEqual(c, pristine) {

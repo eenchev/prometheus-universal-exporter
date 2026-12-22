@@ -1,6 +1,7 @@
 package allocator
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -1070,7 +1071,10 @@ func (a *Allocator) takeDrains(list []snapshotDrain, now time.Time) bool {
 		if own, ok := a.draining[key]; ok {
 			// Listed as the leader's, so the two snapshots agree, and
 			// kept for the longer of the two.
-			taken := newDrain(maxTime(own.until, until), true)
+			if own.until.After(until) {
+				until = own.until
+			}
+			taken := newDrain(until, true)
 			taken.own, taken.incarnation, taken.taken = own.until, d.Incarnation, true
 			a.draining[key] = taken
 			continue
@@ -1087,13 +1091,6 @@ func (a *Allocator) takeDrains(list []snapshotDrain, now time.Time) bool {
 	return changed
 }
 
-func maxTime(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
-}
-
 // discoveredDrains are the drains a change of the discovered targets made,
 // in order. Called under mu.
 func (a *Allocator) discoveredDrains(now time.Time) []snapshotDrain {
@@ -1103,11 +1100,8 @@ func (a *Allocator) discoveredDrains(now time.Time) []snapshotDrain {
 			out = append(out, snapshotDrain{Target: key.target, Member: key.member, Seconds: max(d.until.Sub(now).Seconds(), 0), Incarnation: d.incarnation})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Target != out[j].Target {
-			return out[i].Target < out[j].Target
-		}
-		return out[i].Member < out[j].Member
+	slices.SortFunc(out, func(x, y snapshotDrain) int {
+		return cmp.Or(cmp.Compare(x.Target, y.Target), cmp.Compare(x.Member, y.Member))
 	})
 	return out
 }

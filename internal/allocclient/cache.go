@@ -456,11 +456,19 @@ func (c *Client) linkedNames() []string {
 	return out
 }
 
+// removeIfThere removes the file or the link at path, if there is one.
+func removeIfThere(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // link makes the link at name, in the cache directory, point at target,
 // replacing whatever was there in one rename.
 func (c *Client) link(name, target string) error {
 	tmp := filepath.Join(c.o.CacheDir, tmpLink)
-	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := removeIfThere(tmp); err != nil {
 		return err
 	}
 	if err := os.Symlink(target, tmp); err != nil {
@@ -494,7 +502,7 @@ func (c *Client) relink(generation string, names []string) error {
 		return err
 	}
 	if generation == "" {
-		if err := os.Remove(filepath.Join(c.o.CacheDir, dataLink)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := removeIfThere(filepath.Join(c.o.CacheDir, dataLink)); err != nil {
 			return err
 		}
 		c.step("removed " + dataLink)
@@ -503,7 +511,7 @@ func (c *Client) relink(generation string, names []string) error {
 	}
 	for _, name := range have {
 		if !slices.Contains(names, name) {
-			if err := os.Remove(filepath.Join(c.o.CacheDir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := removeIfThere(filepath.Join(c.o.CacheDir, name)); err != nil {
 				return err
 			}
 			c.step("unlinked " + name)

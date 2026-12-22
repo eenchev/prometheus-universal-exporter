@@ -88,7 +88,7 @@ func bundleTargetNames(t *testing.T, a *Allocator, member string) []string {
 		t.Fatalf("no bundle for %s", member)
 	}
 	var names []string
-	for _, line := range strings.Split(b.Files[allocapi.StaticTargetsFile], "\n") {
+	for line := range strings.SplitSeq(b.Files[allocapi.StaticTargetsFile], "\n") {
 		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "- name: "); ok {
 			names = append(names, strings.Trim(name, `"`))
 		}

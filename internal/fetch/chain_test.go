@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -165,11 +166,9 @@ func newJobsServer(t *testing.T, n int, missing ...string) *jobsServer {
 		time.Sleep(5 * time.Millisecond)
 		name := strings.TrimPrefix(r.URL.Path, "/job/")
 		s.asked.Store(name, true)
-		for _, m := range missing {
-			if m == name {
-				w.WriteHeader(http.StatusNotFound)
-				return
-			}
+		if slices.Contains(missing, name) {
+			w.WriteHeader(http.StatusNotFound)
+			return
 		}
 		_, _ = w.Write([]byte(`{"duration": 1000}`))
 	}))

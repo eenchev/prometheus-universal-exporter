@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -485,9 +486,7 @@ func rewrittenValues(where string, values map[string]string) (map[string]string,
 // replacing one of the same name.
 func mergedHeaders(collector, step map[string]string) map[string]string {
 	out := make(map[string]string, len(collector)+len(step)+1)
-	for name, value := range collector {
-		out[name] = value
-	}
+	maps.Copy(out, collector)
 	for name, value := range step {
 		for other := range out {
 			if strings.EqualFold(other, name) {
@@ -760,9 +759,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 			break
 		}
 		items[i].started = true
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer func() { <-turns }()
 			done := r.item(ctx, step, i, entry, requests)
 			done.started = true
@@ -773,7 +770,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 					cancel()
 				})
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	for i := range items {
@@ -978,9 +975,7 @@ func runPastedChain(ctx context.Context, target string, c *model.Collector, over
 		target = pastedTarget(c)
 	}
 	pasted := map[string]*HTTPResponse{model.ChainFirst: first}
-	for name, answer := range steps {
-		pasted[name] = answer
-	}
+	maps.Copy(pasted, steps)
 	return runChain(ctx, target, c, overrides, nil, pasted)
 }
 

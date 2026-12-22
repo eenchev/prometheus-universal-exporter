@@ -7,6 +7,7 @@ package discovery
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -40,9 +41,7 @@ func MapLabels(labels, mapping map[string]string) map[string]string {
 		return nil
 	}
 	out := make(map[string]string, len(labels)+len(mapping))
-	for name, value := range labels {
-		out[name] = value
-	}
+	maps.Copy(out, labels)
 	for name, from := range mapping {
 		if value := labels[from]; value != "" {
 			out[name] = value

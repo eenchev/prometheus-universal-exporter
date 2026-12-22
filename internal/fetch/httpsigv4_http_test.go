@@ -32,7 +32,7 @@ func sigV4Expected(r *http.Request, body []byte, signedHeaders, secret, region, 
 		return m.Sum(nil)
 	}
 	var headers strings.Builder
-	for _, name := range strings.Split(signedHeaders, ";") {
+	for name := range strings.SplitSeq(signedHeaders, ";") {
 		value := r.Header.Get(name)
 		if name == "host" {
 			value = r.Host

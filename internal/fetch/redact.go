@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -451,10 +452,8 @@ func CredentialName(name string) bool {
 	for _, chunk := range chunks {
 		for _, part := range nameParts(chunk) {
 			lower := strings.ToLower(part)
-			for _, credential := range credentialParts {
-				if lower == credential {
-					return true
-				}
+			if slices.Contains(credentialParts, lower) {
+				return true
 			}
 			if ordinaryWords[lower] {
 				lower = "\x00"

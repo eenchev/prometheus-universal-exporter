@@ -133,9 +133,9 @@ func builtRequestKeyEntries() []fetch.RequestKeyEntry {
 
 // ownField is the field of the struct own whose yaml key is key.
 func ownField(own reflect.Type, key string) (reflect.StructField, bool) {
-	for i := 0; i < own.NumField(); i++ {
-		if name, _, _ := strings.Cut(own.Field(i).Tag.Get("yaml"), ","); name == key {
-			return own.Field(i), true
+	for field := range own.Fields() {
+		if name, _, _ := strings.Cut(field.Tag.Get("yaml"), ","); name == key {
+			return field, true
 		}
 	}
 	return reflect.StructField{}, false

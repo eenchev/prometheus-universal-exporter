@@ -178,7 +178,7 @@ func TestPaginationCountsPages(t *testing.T) {
 		body  string
 	}{
 		"from 1": {nil, []string{"1", "2", "3"}, `{"items":["a1","a2"]}`},
-		"from 0": {ptr(0), []string{"0", "1", "2", "3"}, `{"items":["a0","a1","a2"]}`},
+		"from 0": {new(0), []string{"0", "1", "2", "3"}, `{"items":["a0","a1","a2"]}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var asked []string
@@ -416,7 +416,7 @@ func TestPaginationAnswersWithAFailingPage(t *testing.T) {
 	if response := fetchPaged(t, c, text.URL); string(response.Body) != "not json" || len(response.Pages.Pages) != 1 {
 		t.Fatalf("body %q, pages %+v", response.Body, response.Pages)
 	}
-	c = pagedCollector(t, model.PaginationConfig{Type: "page", Param: "page", Start: ptr(2), Items: ".items"})
+	c = pagedCollector(t, model.PaginationConfig{Type: "page", Param: "page", Start: new(2), Items: ".items"})
 	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "3" {
 			_, _ = w.Write([]byte(`{"items":[2]} {"items":[3]}`))
@@ -503,8 +503,8 @@ func TestPaginationValidation(t *testing.T) {
 		"param link":       {model.PaginationConfig{Type: "link", Param: "p", Items: "."}, nil, `sets request.pagination.param, which applies to type cursor, page and offset; type link finds the next page by the Link header's rel="next"`},
 		"param control":    {model.PaginationConfig{Type: "page", Param: "p\n", Items: "."}, nil, `request.pagination.param "p\n" has the control character '\n' in it`},
 		"param in query":   {model.PaginationConfig{Type: "page", Param: "page", Items: "."}, func(c *model.Collector) { c.Request.Query = map[string]string{"Page": "1"} }, `collector "paged" sets request.query "Page", the parameter request.pagination.param sets on every page`},
-		"start cursor":     {model.PaginationConfig{Type: "cursor", Param: "c", Next: ".n", Start: ptr(1), Items: "."}, nil, `sets request.pagination.start, which applies to type page and offset`},
-		"start negative":   {model.PaginationConfig{Type: "page", Param: "p", Start: ptr(-1), Items: "."}, nil, `request.pagination.start must not be negative`},
+		"start cursor":     {model.PaginationConfig{Type: "cursor", Param: "c", Next: ".n", Start: new(1), Items: "."}, nil, `sets request.pagination.start, which applies to type page and offset`},
+		"start negative":   {model.PaginationConfig{Type: "page", Param: "p", Start: new(-1), Items: "."}, nil, `request.pagination.start must not be negative`},
 		"size page":        {model.PaginationConfig{Type: "page", Param: "p", Size: 5, Items: "."}, nil, `sets request.pagination.size, which applies to type offset`},
 		"size negative":    {model.PaginationConfig{Type: "offset", Param: "p", Size: -5, Items: "."}, nil, `request.pagination.size must not be negative: 0, as the key left out`},
 		"max pages":        {model.PaginationConfig{Type: "link", MaxPages: 1001, Items: "."}, nil, `collector "paged" request.pagination.max_pages must be from 1 to 1000`},

@@ -129,7 +129,7 @@ func decimalBelow(c *big.Rat) string {
 			shorter = "([1-9][0-9]{0," + strconv.Itoa(n-2) + "})?"
 		}
 		alternatives = append(alternatives, shorter)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			low, high := byte('0'), digits[i]-1
 			if i == 0 {
 				low = '1'

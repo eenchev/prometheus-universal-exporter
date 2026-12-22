@@ -143,12 +143,7 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 	if view.ShardKey == "" {
 		view.ShardKey = ShardKeyTarget
 	}
-	view.Labels, view.Params = map[string]string{}, map[string]string{}
-	for name, value := range j.Labels {
-		if value != "" {
-			view.Labels[name] = value
-		}
-	}
+	view.Labels, view.Params = setLabels(j.Labels), map[string]string{}
 	for name, value := range j.Params {
 		view.Params[name] = shownParam(name, value)
 	}
@@ -169,16 +164,8 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 	sort.SliceStable(spread.Members, func(i, j int) bool { return spread.Members[i].Targets > spread.Members[j].Targets })
 	view.Spread = &spread
 	sort.Slice(targets, func(i, j int) bool { return targets[i].Target < targets[j].Target })
-	match := matcher(filter)
-	view.Targets = &JobTargetList{Total: len(targets), List: []JobTarget{}}
-	for _, t := range targets {
-		if match(t.matchTexts()...) {
-			view.Targets.Matching++
-			if len(view.Targets.List) < MemberViewLimit {
-				view.Targets.List = append(view.Targets.List, t)
-			}
-		}
-	}
+	view.Targets = &JobTargetList{Total: len(targets)}
+	view.Targets.Matching, view.Targets.List = cutTargets(targets, matcher(filter))
 	return view, true
 }
 

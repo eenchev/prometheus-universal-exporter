@@ -130,7 +130,7 @@ func oauth1Verified(r *http.Request, consumerSecret, tokenSecret string) bool {
 	}
 	params := url.Values{}
 	signature := ""
-	for _, part := range strings.Split(header, ", ") {
+	for part := range strings.SplitSeq(header, ", ") {
 		name, quoted, _ := strings.Cut(part, "=")
 		value, _ := url.PathUnescape(strings.Trim(quoted, `"`))
 		if name == "oauth_signature" {

@@ -144,7 +144,7 @@ func discoveredTargetsSchema(target map[string]any) map[string]any {
 		"[].max_targets": {"minimum": 0, "description": "How many targets one answer may hold; one with more is a failure. 0 or left out takes 10000."},
 	}
 	maps.Copy(rules, DiscoverySourceSchemaRules())
-	properties["discovery"] = schemaFor(reflect.TypeOf([]model.DiscoverySource{}), "", rules)
+	properties["discovery"] = schemaFor(reflect.TypeFor[[]model.DiscoverySource](), "", rules)
 	properties["target_template"] = map[string]any{
 		"type":        "string",
 		"pattern":     optionalPattern(`\{\{address\}\}`),

@@ -436,7 +436,7 @@ func TestTheMetricsDescribeTheAllocation(t *testing.T) {
 	}
 	probes := 0
 	for _, m := range members {
-		for _, line := range strings.Split(body, "\n") {
+		for line := range strings.SplitSeq(body, "\n") {
 			if rest, ok := strings.CutPrefix(line, `pue_allocator_assigned{kind="probe",member="`+m+`"} `); ok {
 				n, err := strconv.Atoi(rest)
 				if err != nil {

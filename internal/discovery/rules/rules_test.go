@@ -3,6 +3,7 @@ package rules
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"reflect"
 	"slices"
@@ -74,14 +75,12 @@ type collectorHost struct{ host }
 
 func (collectorHost) Collector(name string) (string, bool) { t, ok := collectors[name]; return t, ok }
 
-func port(observer, key, address string, fields map[string]string, maps map[string]map[string]string) discovery.Endpoint {
+func port(observer, key, address string, fields map[string]string, fieldMaps map[string]map[string]string) discovery.Endpoint {
 	f := map[string]string{"address": address}
 	host, p, _ := strings.Cut(address, ":")
 	f["host"], f["port"] = host, p
-	for k, v := range fields {
-		f[k] = v
-	}
-	return discovery.Endpoint{Type: TypePort, Key: key, Observer: observer, Fields: f, Maps: maps}
+	maps.Copy(f, fields)
+	return discovery.Endpoint{Type: TypePort, Key: key, Observer: observer, Fields: f, Maps: fieldMaps}
 }
 
 func targets(o *discovery.RuleOutcome) []string {

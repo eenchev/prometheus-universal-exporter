@@ -87,8 +87,7 @@ func DNSName(raw string) (string, error) {
 		return "", fmt.Errorf("%q is an IP address, not a name to look up", raw)
 	}
 	canonical, err := fetch.CanonicalDNSName(name)
-	var refused *fetch.TargetRefusedError
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[*fetch.TargetRefusedError](err); ok {
 		return "", fmt.Errorf("%q is not a DNS name: %s", raw, refused.Reason)
 	}
 	return canonical, err

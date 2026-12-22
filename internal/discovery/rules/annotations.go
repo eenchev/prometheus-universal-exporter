@@ -3,11 +3,13 @@ package rules
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -84,7 +86,7 @@ func (a *annotationRule) read(e *discovery.Endpoint, collectorOf func(string) (s
 		return nil, errNotAsked
 	}
 	out := &asked{params: map[string]string{}}
-	for _, name := range sortedKeys(annotations) {
+	for _, name := range model.SortedKeys(annotations) {
 		key, ok := strings.CutPrefix(name, a.Prefix)
 		if !ok {
 			continue
@@ -164,9 +166,7 @@ func (s *asked) apply(e *discovery.Endpoint, probe bool, p *parts) {
 	}
 	p.collector = s.collector
 	p.interval = s.interval
-	for name, value := range s.params {
-		p.params[name] = value
-	}
+	maps.Copy(p.params, s.params)
 }
 
 // scalar is a YAML string.

@@ -74,17 +74,16 @@ func SplitDiscoveredTargets(raw []byte) (rest []byte, entries, observers *yaml.N
 // of a static target but target, and the entry's own. The checks read the
 // file's schema, which describes the entries.
 var discoveredTargetsDocument = func() reflect.Type {
-	target := reflect.TypeOf(model.StaticTarget{})
+	target := reflect.TypeFor[model.StaticTarget]()
 	var fields []reflect.StructField
-	for i := range target.NumField() {
-		f := target.Field(i)
+	for f := range target.Fields() {
 		if name, _, _ := strings.Cut(f.Tag.Get("yaml"), ","); f.IsExported() && name != "target" && name != "-" && name != "" {
 			fields = append(fields, reflect.StructField{Name: f.Name, Type: f.Type, Tag: f.Tag})
 		}
 	}
 	fields = append(fields,
-		reflect.StructField{Name: "TargetTemplate", Type: reflect.TypeOf(""), Tag: `yaml:"target_template"`},
-		reflect.StructField{Name: "Discovery", Type: reflect.TypeOf([]model.DiscoverySource{}), Tag: `yaml:"discovery"`},
+		reflect.StructField{Name: "TargetTemplate", Type: reflect.TypeFor[string](), Tag: `yaml:"target_template"`},
+		reflect.StructField{Name: "Discovery", Type: reflect.TypeFor[[]model.DiscoverySource](), Tag: `yaml:"discovery"`},
 	)
 	return reflect.StructOf([]reflect.StructField{{Name: "Entries", Type: reflect.SliceOf(reflect.StructOf(fields)), Tag: `yaml:"discovered_targets"`}})
 }()
@@ -216,7 +215,7 @@ func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node, base string) (*mode
 		return nil, fmt.Errorf("entry %q: %w", e.Name, err)
 	}
 	address := discovery.SampleOf(e.Sources)
-	sample, err := discoveredTarget(e, discoveryTargetNode(e, e.Name, discovery.FromTemplate(e.Template, address), nil))
+	sample, err := CheckDiscoveredTarget(mappingOf(e.Head), DiscoveredTargetNode(mappingOf(e.Keys), e.Name, discovery.FromTemplate(e.Template, address), nil))
 	if err != nil {
 		return nil, fmt.Errorf("entry %q, checked with the address %s in place of a discovered one: %w", e.Name, address, err)
 	}
@@ -231,15 +230,14 @@ var discoverySourceKeys = append([]string{"name", "labels", "max_targets"}, disc
 // kindKeys are the keys of each kind of source, from their yaml tags.
 var kindKeys = func() map[string][]string {
 	out := map[string][]string{}
-	t := reflect.TypeOf(model.DiscoverySource{})
-	for i := range t.NumField() {
-		f := t.Field(i)
+	t := reflect.TypeFor[model.DiscoverySource]()
+	for f := range t.Fields() {
 		kind, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
 		if f.Type.Kind() != reflect.Pointer || f.Type.Elem().Kind() != reflect.Struct {
 			continue
 		}
-		for j := range f.Type.Elem().NumField() {
-			if key, _, _ := strings.Cut(f.Type.Elem().Field(j).Tag.Get("yaml"), ","); key != "" && key != "-" {
+		for field := range f.Type.Elem().Fields() {
+			if key, _, _ := strings.Cut(field.Tag.Get("yaml"), ","); key != "" && key != "-" {
 				out[kind] = append(out[kind], key)
 			}
 		}
@@ -359,26 +357,22 @@ func discoverySourceKey(e *model.DiscoveredEntry, d *model.DiscoverySource) stri
 	return e.Name + "\x00" + string(text)
 }
 
-// discoveryTargetNode is the static target an entry writes for a
-// discovered target: its name, its target, its labels over the discovered
-// ones, and the entry's other keys.
-func discoveryTargetNode(e *model.DiscoveredEntry, name, target string, found map[string]string) *yaml.Node {
+// DiscoveredTargetNode is the static target an entry writes for a
+// discovered target: its name, its target, its labels over those found,
+// and the entry's other keys, keys being all of them and their values. The
+// allocator writes the targets of its entries with it too.
+func DiscoveredTargetNode(keys []*yaml.Node, name, target string, found map[string]string) *yaml.Node {
 	str := func(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v} }
 	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("name"), str(name), str("target"), str(target)}}
 	labels := map[string]string{}
-	for name, value := range found {
-		labels[name] = value
-	}
-	keys := mappingOf(e.Keys)
+	maps.Copy(labels, found)
 	for i := 0; i+1 < len(keys); i += 2 {
 		if keys[i].Value == "labels" {
 			// Every label the entry writes wins, and is checked as any
 			// target's is, at load.
 			var own map[string]string
 			_ = keys[i+1].Decode(&own)
-			for name, value := range own {
-				labels[name] = value
-			}
+			maps.Copy(labels, own)
 			continue
 		}
 		n.Content = append(n.Content, keys[i], keys[i+1])
@@ -393,11 +387,11 @@ func discoveryTargetNode(e *model.DiscoveredEntry, name, target string, found ma
 	return n
 }
 
-// discoveredTarget reads target, a node of e, as a static target of a file
-// of e's head, with the loader and the checks of the file alone, and
-// returns it as loaded.
-func discoveredTarget(e *model.DiscoveredEntry, target *yaml.Node) (*model.StaticTarget, error) {
-	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: mappingOf(e.Head)}
+// CheckDiscoveredTarget reads target as a static target of a file of head,
+// its top-level keys and their values, with the loader and the checks of
+// the file alone, and returns it as loaded.
+func CheckDiscoveredTarget(head []*yaml.Node, target *yaml.Node) (*model.StaticTarget, error) {
+	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: slices.Clone(head)}
 	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "targets"}, &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{target}})
 	raw, err := yaml.Marshal(root)
 	if err != nil {
@@ -462,6 +456,7 @@ func expandDiscovered(f *model.StaticTargetFile, found map[string][]discovery.Ta
 	var skipped []string
 	for i := range f.Discovered {
 		e := &f.Discovered[i]
+		head, keys := mappingOf(e.Head), mappingOf(e.Keys)
 		addresses := map[string]bool{}
 		for j := range e.Sources {
 			s := &e.Sources[j]
@@ -479,11 +474,11 @@ func expandDiscovered(f *model.StaticTargetFile, found map[string][]discovery.Ta
 					skipped = append(skipped, fmt.Sprintf("%s entry %q: target %q from %s is named %s, as another target is", DiscoveredTargetsKey, e.Name, target, d.Address, name))
 					continue
 				}
-				node := discoveryTargetNode(e, name, target, discovery.StaticLabels(d.Labels))
+				node := DiscoveredTargetNode(keys, name, target, discovery.StaticLabels(d.Labels))
 				text, _ := yaml.Marshal(node)
 				result, known := before[string(text)]
 				if !known {
-					t, err := discoveredTarget(e, node)
+					t, err := CheckDiscoveredTarget(head, node)
 					if err == nil {
 						err = checkTargetsAgainst([]model.StaticTarget{*t}, c)
 					}

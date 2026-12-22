@@ -200,7 +200,7 @@ func readProbeJob(node *yaml.Node) (ProbeJob, bool, error) {
 		}
 	}
 	rule, collectors := job.rule, job.collectors
-	if err := decodeStrict(own, &job); err != nil {
+	if err := discovery.DecodeStrict(own, &job); err != nil {
 		return job, false, err
 	}
 	job.rule, job.collectors = rule, collectors

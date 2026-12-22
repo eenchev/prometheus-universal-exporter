@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/itchyny/gojq"
 	"gopkg.in/yaml.v3"
 )
@@ -208,7 +209,7 @@ func (r *rule) readObservers(node *yaml.Node, o *discovery.RuleOptions) error {
 
 func (r *rule) readAnnotations(values map[string]*yaml.Node, o *discovery.RuleOptions) error {
 	r.annotations = &annotationRule{}
-	if err := decodeStrict(values[keyFromAnnotations], r.annotations); err != nil {
+	if err := discovery.DecodeStrict(values[keyFromAnnotations], r.annotations); err != nil {
 		return fmt.Errorf("from_annotations: %w", err)
 	}
 	if err := r.annotations.check(o); err != nil {
@@ -362,7 +363,7 @@ func (r *rule) checkPlaceholders(o *discovery.RuleOptions) error {
 		templates = append(templates, r.weightTemplate)
 	}
 	for _, m := range []map[string]*template{r.labels, r.params} {
-		for _, name := range sortedKeys(m) {
+		for _, name := range model.SortedKeys(m) {
 			templates = append(templates, m[name])
 		}
 	}
@@ -423,25 +424,4 @@ func walkScalarNodes(node *yaml.Node, f func(*yaml.Node) error) error {
 		}
 	}
 	return nil
-}
-
-// decodeStrict decodes node into v, refusing unknown keys.
-func decodeStrict(node *yaml.Node, v any) error {
-	raw, err := yaml.Marshal(node)
-	if err != nil {
-		return err
-	}
-	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
-	dec.KnownFields(true)
-	return dec.Decode(v)
-}
-
-// sortedKeys are m's keys in order.
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

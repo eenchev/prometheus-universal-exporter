@@ -21,14 +21,12 @@ func TestAGoroutinesPanicIsTheTripsOwn(t *testing.T) {
 	var panicked GoroutinePanics
 	var wg sync.WaitGroup
 	for i := range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer panicked.Keep()
 			if i > 0 {
 				panic(fmt.Sprintf("reading reply %d", i))
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	p, ok := testutil.Caught(panicked.Raise).(*GoroutinePanic)

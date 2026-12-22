@@ -56,7 +56,7 @@ func withoutMethod(t *testing.T, set, method string) string {
 		for _, service := range file.GetService() {
 			for _, m := range service.GetMethod() {
 				if m.GetName() == method {
-					m.Name, renamed = proto.String(method+"Renamed"), true
+					m.Name, renamed = new(method+"Renamed"), true
 				}
 			}
 		}

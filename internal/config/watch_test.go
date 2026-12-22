@@ -60,8 +60,7 @@ func TestWatchIsDisabledByDefault(t *testing.T) {
 		t.Fatal("the configuration watch must be opt-in")
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	done := make(chan struct{})
 	go func() { manager.ReloadLoop(ctx); close(done) }()
 
@@ -86,8 +85,7 @@ func TestWatchReloadsTheConfigurationWhenEnabled(t *testing.T) {
 		t.Fatal("SetWatchInterval should enable the watch")
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go manager.ReloadLoop(ctx)
 
 	writeWatchedConfig(t, path, "second_value")
@@ -123,8 +121,7 @@ func TestWatchStillRejectsAnInvalidConfiguration(t *testing.T) {
 	manager, path := watchedManager(t)
 	manager.SetWatchInterval(10 * time.Millisecond)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go manager.ReloadLoop(ctx)
 
 	if err := os.WriteFile(path, []byte("collectors:\n  - name: bad-name\n"), 0600); err != nil {
@@ -170,8 +167,7 @@ func TestWatchReloadsTheStaticTargetFile(t *testing.T) {
 	manager.SetTargets(targetsPath, file)
 	manager.SetWatchInterval(10 * time.Millisecond)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go manager.ReloadLoop(ctx)
 
 	if err := os.WriteFile(targetsPath, []byte("interval: 1m\ntargets:\n  - name: two\n    collector: watched\n    target: http://b.invalid\n"), 0600); err != nil {

@@ -3,6 +3,7 @@ package fetch
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -101,9 +102,7 @@ func TargetOverrides(t *model.StaticTarget) RequestOverrides {
 	}
 	if len(t.Request.Metadata) > 0 {
 		out.Metadata = make(map[string]string, len(t.Request.Metadata))
-		for key, value := range t.Request.Metadata {
-			out.Metadata[key] = value
-		}
+		maps.Copy(out.Metadata, t.Request.Metadata)
 	}
 	if t.Request.AcceptStatus != nil {
 		out.AcceptStatus = append([]string{}, t.Request.AcceptStatus...)

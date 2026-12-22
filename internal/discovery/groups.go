@@ -67,6 +67,18 @@ func ParseGroupsYAML(raw []byte) ([]TargetGroup, error) {
 	return groups, CheckGroups(groups)
 }
 
+// DecodeStrict decodes node, a part of a file read, into v, refusing
+// unknown keys as the files' own decoders do.
+func DecodeStrict(node *yaml.Node, v any) error {
+	raw, err := yaml.Marshal(node)
+	if err != nil {
+		return err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	return dec.Decode(v)
+}
+
 // CheckGroups refuses a group with an empty target or a label whose name
 // is no label name.
 func CheckGroups(groups []TargetGroup) error {

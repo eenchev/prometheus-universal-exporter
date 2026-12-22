@@ -112,8 +112,7 @@ func PanicToError(work func() error) (err error) {
 // raiseGoroutinePanic panics with the goroutine's panic err carries, if it
 // carries one, however it was wrapped on its way.
 func raiseGoroutinePanic(err error) {
-	var p *GoroutinePanic
-	if errors.As(err, &p) {
+	if p, ok := errors.AsType[*GoroutinePanic](err); ok {
 		panic(p)
 	}
 }

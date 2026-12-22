@@ -82,6 +82,28 @@ func (m *Manager) wakeDiscovery() {
 	}
 }
 
+// fileSource is a source of a static target file: its key, and the inline
+// entry it is of, "" for an observer.
+type fileSource struct {
+	key, entry string
+	*model.DiscoverySource
+}
+
+// fileSources are the sources of f's entries, then f's observers.
+func fileSources(f *model.StaticTargetFile) []fileSource {
+	var out []fileSource
+	for i := range f.Discovered {
+		e := &f.Discovered[i]
+		for j := range e.Sources {
+			out = append(out, fileSource{key: discoverySourceKey(e, &e.Sources[j]), entry: e.Name, DiscoverySource: &e.Sources[j]})
+		}
+	}
+	for i := range f.Observers {
+		out = append(out, fileSource{key: observerSourceKey(&f.Observers[i]), DiscoverySource: &f.Observers[i]})
+	}
+	return out
+}
+
 // syncDiscovery makes the sources asked those of f's entries: a source
 // whose key f keeps goes on with what it found, a new one is asked at once,
 // and one f no longer has is dropped. A new source of the same entry (or an
@@ -90,16 +112,11 @@ func (m *Manager) wakeDiscovery() {
 // allocator's does (syncSources): its targets stay in force until it
 // answers itself. reloadMu is held.
 func (m *Manager) syncDiscovery(f *model.StaticTargetFile) {
+	sources := fileSources(f)
 	m.discovery.mu.Lock()
 	wanted := map[string]bool{}
-	for i := range f.Discovered {
-		e := &f.Discovered[i]
-		for j := range e.Sources {
-			wanted[discoverySourceKey(e, &e.Sources[j])] = true
-		}
-	}
-	for i := range f.Observers {
-		wanted[observerSourceKey(&f.Observers[i])] = true
+	for _, s := range sources {
+		wanted[s.key] = true
 	}
 	replaced := map[string]*discoverySourceState{}
 	for key, s := range m.discovery.sources {
@@ -108,28 +125,18 @@ func (m *Manager) syncDiscovery(f *model.StaticTargetFile) {
 		}
 	}
 	kept := map[string]*discoverySourceState{}
-	take := func(key, entry string, source *model.DiscoverySource) {
-		s := m.discovery.sources[key]
+	for _, source := range sources {
+		s := m.discovery.sources[source.key]
 		if s == nil {
-			s = &discoverySourceState{key: key, entry: entry, source: *source, next: discoveryNow()}
-			if old := replaced[sourceIdentity(entry, source)]; old != nil {
+			s = &discoverySourceState{key: source.key, entry: source.entry, source: *source.DiscoverySource, next: discoveryNow()}
+			if old := replaced[sourceIdentity(source.entry, source.DiscoverySource)]; old != nil {
 				// Its failure is left behind: the new settings' first
 				// failure is logged, even one of the same text.
 				s.found, s.answered = old.found, old.answered
 				s.successes, s.failures, s.lastSuccess = old.successes, old.failures, old.lastSuccess
 			}
 		}
-		kept[key] = s
-	}
-	for i := range f.Discovered {
-		e := &f.Discovered[i]
-		for j := range e.Sources {
-			take(discoverySourceKey(e, &e.Sources[j]), e.Name, &e.Sources[j])
-		}
-	}
-	for i := range f.Observers {
-		o := &f.Observers[i]
-		take(observerSourceKey(o), "", o)
+		kept[source.key] = s
 	}
 	changed := len(kept) != len(m.discovery.sources)
 	for key := range kept {
@@ -171,21 +178,12 @@ func (m *Manager) discovered(f *model.StaticTargetFile, c *model.Config) *model.
 	m.discovery.mu.Unlock()
 	// A source a reload changes, not yet synced, has what the source it
 	// replaces found (syncDiscovery).
-	carry := func(key, entry string, d *model.DiscoverySource) {
-		if _, has := found[key]; !has {
-			if old, had := byIdentity[sourceIdentity(entry, d)]; had {
-				found[key] = old
+	for _, source := range fileSources(f) {
+		if _, has := found[source.key]; !has {
+			if old, had := byIdentity[sourceIdentity(source.entry, source.DiscoverySource)]; had {
+				found[source.key] = old
 			}
 		}
-	}
-	for i := range f.Discovered {
-		e := &f.Discovered[i]
-		for j := range e.Sources {
-			carry(discoverySourceKey(e, &e.Sources[j]), e.Name, &e.Sources[j])
-		}
-	}
-	for i := range f.Observers {
-		carry(observerSourceKey(&f.Observers[i]), "", &f.Observers[i])
 	}
 	out, skipped, checks := expandDiscovered(f, found, c, m.discovery.checks)
 	rules, ruleSkipped := expandRules(f, out, found, c, m.discovery.checks, checks, nil)

@@ -3,6 +3,7 @@ package allocator
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"slices"
 	"sort"
 )
@@ -64,9 +65,7 @@ func (a *Allocator) SD(job string) ([]SDGroup, error) {
 		// A discovered target's labels give way to the job's, and a job
 		// label written "" takes one away; the labels set below, which
 		// make the probe, give way to none.
-		for name, value := range found {
-			labels[name] = value
-		}
+		maps.Copy(labels, found)
 		for name, value := range j.Labels {
 			if value != "" {
 				labels[name] = value

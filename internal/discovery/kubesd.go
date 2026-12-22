@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"regexp"
 	"slices"
@@ -175,9 +176,7 @@ func sliceTargets(s *endpointSlice, portName string, portNumber int, includeNotR
 			continue
 		}
 		labels := make(map[string]string, len(base)+4)
-		for name, value := range base {
-			labels[name] = value
-		}
+		maps.Copy(labels, base)
 		labels["__meta_kubernetes_endpoint_ready"] = strconv.FormatBool(ready)
 		if ep.Hostname != "" {
 			labels["__meta_kubernetes_endpoint_hostname"] = ep.Hostname
@@ -313,7 +312,7 @@ func CheckLabelSelector(selector string) error {
 			if !selectorKey.MatchString(m[1]) {
 				return fmt.Errorf("%q is not a label key", m[1])
 			}
-			for _, v := range strings.Split(m[3], ",") {
+			for v := range strings.SplitSeq(m[3], ",") {
 				if !selectorValue.MatchString(strings.TrimSpace(v)) {
 					return fmt.Errorf("%q is not a label value", strings.TrimSpace(v))
 				}

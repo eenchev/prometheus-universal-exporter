@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strconv"
 	"strings"
@@ -215,14 +216,8 @@ func (a *Allocator) selfMetricsStatus(now time.Time, peers *PeersStatus) *SelfMe
 		if a.otlpStatus != nil {
 			e := a.otlpStatus()
 			out.Successes, out.Failures, out.Points, out.LastError = e.Successes, e.Failures, e.Points, e.LastError
-			if !e.LastSuccess.IsZero() {
-				out.LastSuccess = e.LastSuccess.UTC().Format(time.RFC3339)
-				out.LastSuccessAgeS = ageSeconds(now.Sub(e.LastSuccess).Seconds())
-			}
-			if !e.LastAttempt.IsZero() {
-				out.LastAttempt = e.LastAttempt.UTC().Format(time.RFC3339)
-				out.LastAttemptAgeS = ageSeconds(now.Sub(e.LastAttempt).Seconds())
-			}
+			out.LastSuccess, out.LastSuccessAgeS = whenAndAge(e.LastSuccess, now)
+			out.LastAttempt, out.LastAttemptAgeS = whenAndAge(e.LastAttempt, now)
 		}
 		st.OTLP = out
 	}
@@ -263,9 +258,7 @@ func OTLPResource(cfg model.OTLPConfig, instanceID string) model.OTLPConfig {
 		return cfg
 	}
 	attributes := make(map[string]string, len(cfg.ResourceAttributes)+1)
-	for k, v := range cfg.ResourceAttributes {
-		attributes[k] = v
-	}
+	maps.Copy(attributes, cfg.ResourceAttributes)
 	attributes["service.instance.id"] = instanceID
 	cfg.ResourceAttributes = attributes
 	return cfg

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,7 +60,7 @@ type ObserverKubernetesConfig = model.ObserverKubernetesConfig
 // named, checked as a discovery source is, with base the file's directory.
 func readObservers(node *yaml.Node, base string, defaultRefresh time.Duration) ([]DiscoveryConfig, error) {
 	var list []ObserverConfig
-	if err := decodeStrict(node, &list); err != nil {
+	if err := discovery.DecodeStrict(node, &list); err != nil {
 		return nil, fmt.Errorf("observers: %w", err)
 	}
 	if len(list) == 0 {
@@ -229,7 +230,7 @@ func (in *Inputs) entryNames() []string {
 // checkStaticRuleTarget checks a static target a rule made, as a target of
 // the file, against the configuration.
 func (in *Inputs) checkStaticRuleTarget(m *discovery.Made) (*model.StaticTarget, error) {
-	t, err := checkStaticTarget(in.static.head, m.Node)
+	t, err := config.CheckDiscoveredTarget(in.static.head, m.Node)
 	if err == nil {
 		err = config.ValidateStaticTargetsAgainst(&model.StaticTargetFile{Targets: []model.StaticTarget{*t}}, in.Config)
 	}
@@ -257,12 +258,8 @@ func (in *Inputs) checkProbeRuleTarget(m *discovery.Made, job *ProbeJob) error {
 		}
 	}
 	params := map[string]string{}
-	for k, v := range job.Params {
-		params[k] = v
-	}
-	for k, v := range m.Params {
-		params[k] = v
-	}
+	maps.Copy(params, job.Params)
+	maps.Copy(params, m.Params)
 	return checkProbeParams(collector, params)
 }
 
@@ -424,9 +421,7 @@ func addProbeRuleTargets(j *ProbeJob, r *discovery.RuleOutcome) {
 // cloneIndex is a copy of m.
 func cloneIndex(m map[string]int) map[string]int {
 	out := make(map[string]int, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	return out
 }
 

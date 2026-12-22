@@ -112,11 +112,11 @@ func TestAValueOfAnotherKindThanItsKeyTakesIsRefused(t *testing.T) {
 		"overridden":      "x-request: &request {type: http, method: 1, follow_redirects: yes}\ncollectors:\n  - name: node\n    request:\n      <<: *request\n      method: GET\n      follow_redirects: true\n",
 		"the file's own":  "x-name: true\nx-list: [yes, 1]\ncollectors:\n  - name: node\n",
 	} {
-		if got := valueProblems([]byte(document), reflect.TypeOf(model.Config{})); got != nil {
+		if got := valueProblems([]byte(document), reflect.TypeFor[model.Config]()); got != nil {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	if got := valueProblems([]byte("interval: 1m\ntargets:\n  - name: yes\n    collector: 1\n    target: true\n    labels: {shard: 3, 1: one}\n    params: {param_id: 7}\n    request: {path: 1, body: false, headers: {X-Shard: 3}}\n"), reflect.TypeOf(model.StaticTargetFile{})); got != nil {
+	if got := valueProblems([]byte("interval: 1m\ntargets:\n  - name: yes\n    collector: 1\n    target: true\n    labels: {shard: 3, 1: one}\n    params: {param_id: 7}\n    request: {path: 1, body: false, headers: {X-Shard: 3}}\n"), reflect.TypeFor[model.StaticTargetFile]()); got != nil {
 		t.Errorf("the target file's free text: %q", got)
 	}
 }
@@ -138,7 +138,7 @@ func TestTheWordsRefusedAsBooleansAreTheOnesTheDecoderReadsAsOne(t *testing.T) {
 				t.Errorf("the decoder reads %s as %v, %v; want %v", written, read.Switch, err, meant)
 			}
 			want := []string{fmt.Sprintf("line 3: coalesce is written %s, which YAML reads as text, not as a boolean; write %t", word, meant)}
-			if got := valueProblems([]byte("collectors:\n  - name: node\n    coalesce: "+written+"\n"), reflect.TypeOf(model.Config{})); !slices.Equal(got, want) {
+			if got := valueProblems([]byte("collectors:\n  - name: node\n    coalesce: "+written+"\n"), reflect.TypeFor[model.Config]()); !slices.Equal(got, want) {
 				t.Errorf("coalesce: %s: %q, want %q", written, got, want)
 			}
 		}
@@ -150,7 +150,7 @@ func TestTheWordsRefusedAsBooleansAreTheOnesTheDecoderReadsAsOne(t *testing.T) {
 		if err := yaml.Unmarshal([]byte("switch: "+written+"\n"), &read); err == nil {
 			t.Errorf("the decoder reads %s as the boolean %v", written, read.Switch)
 		}
-		if got := valueProblems([]byte("collectors:\n  - name: node\n    coalesce: "+written+"\n"), reflect.TypeOf(model.Config{})); got != nil {
+		if got := valueProblems([]byte("collectors:\n  - name: node\n    coalesce: "+written+"\n"), reflect.TypeFor[model.Config]()); got != nil {
 			t.Errorf("coalesce: %s, which the decoder refuses itself: %q", written, got)
 		}
 	}
@@ -230,17 +230,17 @@ func TestTheKeysHeldToTextAloneAreTheSchemas(t *testing.T) {
 		file reflect.Type
 		want []string
 	}{
-		"the configuration": {reflect.TypeOf(model.Config{}), append([]string{"collector_files[]", "rate_limits[].name", "rate_limits[].share", "secret_stores[].auth.method", "secret_stores[].name", "secret_stores[].type"}, ofCollectors...)},
-		"a collector file":  {reflect.TypeOf(collectorFile{}), ofCollectors},
-		"one collector":     {reflect.TypeOf(model.Collector{}), slices.Clone(collector)},
-		"the static target file": {reflect.TypeOf(model.StaticTargetFile{}), []string{"targets[].name", "targets[].request.accept_codes[]", "targets[].request.connections.keepalive.check", "targets[].request.ip_family",
+		"the configuration": {reflect.TypeFor[model.Config](), append([]string{"collector_files[]", "rate_limits[].name", "rate_limits[].share", "secret_stores[].auth.method", "secret_stores[].name", "secret_stores[].type"}, ofCollectors...)},
+		"a collector file":  {reflect.TypeFor[collectorFile](), ofCollectors},
+		"one collector":     {reflect.TypeFor[model.Collector](), slices.Clone(collector)},
+		"the static target file": {reflect.TypeFor[model.StaticTargetFile](), []string{"targets[].name", "targets[].request.accept_codes[]", "targets[].request.connections.keepalive.check", "targets[].request.ip_family",
 			"targets[].request.login.auth_style", "targets[].request.login.exchange", "targets[].request.login.grant_type", "targets[].request.login.header", "targets[].request.login.scopes[]", "targets[].request.login.token_cookie", "targets[].request.login.token_header", "targets[].request.login.type", "targets[].request.login.url",
 			"targets[].request.login.keep_file", "targets[].request.login.steps[].method", "targets[].request.login.steps[].url", "targets[].request.login.refresh_steps[].method", "targets[].request.login.refresh_steps[].url",
 			"targets[].request.method", "targets[].request.retry.codes[]"}},
 	} {
 		// An entry of discovered_targets holds every key of a target but
 		// target to what the target holds it to, and has keys of its own.
-		if tc.file == reflect.TypeOf(model.StaticTargetFile{}) {
+		if tc.file == reflect.TypeFor[model.StaticTargetFile]() {
 			for _, key := range slices.Clone(tc.want) {
 				if rest, ok := strings.CutPrefix(key, "targets[]."); ok && rest != "target" {
 					tc.want = append(tc.want, "discovered_targets[]."+rest)
@@ -259,7 +259,7 @@ func TestTheKeysHeldToTextAloneAreTheSchemas(t *testing.T) {
 			t.Errorf("%s holds to text alone\n%q\nwant\n%q", name, got, tc.want)
 		}
 	}
-	if got := textOnlyKeys(reflect.TypeOf(model.MetricRule{})); len(got) != 0 {
+	if got := textOnlyKeys(reflect.TypeFor[model.MetricRule]()); len(got) != 0 {
 		t.Errorf("a type that is no file's holds %v to text", got)
 	}
 }

@@ -225,8 +225,7 @@ var RetryReasons = [...]string{"status", "timeout", "connection", "protocol", "d
 // FailureReason is the reason of a retry after err, an attempt's failure
 // with no answer: a lookup, a timeout, or a connection.
 func FailureReason(err error) RetryReason {
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
+	if _, ok := errors.AsType[*net.DNSError](err); ok {
 		return RetryDNS
 	}
 	var netErr net.Error

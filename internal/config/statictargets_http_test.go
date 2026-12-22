@@ -218,16 +218,16 @@ func TestStaticTargetRetriesMustFitTheInterval(t *testing.T) {
 	if err := check(71*time.Second, nil); err != nil {
 		t.Errorf("the collector's retries within the interval: %v", err)
 	}
-	if err := check(time.Minute, &model.TargetRetryConfig{Attempts: ptrTo(2), Backoff: ptrTo(model.Duration(10 * time.Second))}); err != nil {
+	if err := check(time.Minute, &model.TargetRetryConfig{Attempts: new(2), Backoff: new(model.Duration(10 * time.Second))}); err != nil {
 		t.Errorf("the target's own retries within the interval: %v", err)
 	}
-	if err := check(time.Minute, &model.TargetRetryConfig{Attempts: ptrTo(6), Backoff: ptrTo(model.Duration(10 * time.Second))}); err == nil || !strings.Contains(err.Error(), "retries 6 times, waiting at least 5m15s in all") {
+	if err := check(time.Minute, &model.TargetRetryConfig{Attempts: new(6), Backoff: new(model.Duration(10 * time.Second))}); err == nil || !strings.Contains(err.Error(), "retries 6 times, waiting at least 5m15s in all") {
 		t.Errorf("the target's own retries filling the interval: %v", err)
 	}
-	if err := check(time.Minute, &model.TargetRetryConfig{Attempts: ptrTo(6), Backoff: ptrTo(model.Duration(10 * time.Second)), MaxBackoff: ptrTo(model.Duration(10 * time.Second))}); err != nil {
+	if err := check(time.Minute, &model.TargetRetryConfig{Attempts: new(6), Backoff: new(model.Duration(10 * time.Second)), MaxBackoff: new(model.Duration(10 * time.Second))}); err != nil {
 		t.Errorf("max_backoff keeping the target's retries within the interval: %v", err)
 	}
-	if err := check(time.Minute, &model.TargetRetryConfig{Attempts: ptrTo(0)}); err != nil {
+	if err := check(time.Minute, &model.TargetRetryConfig{Attempts: new(0)}); err != nil {
 		t.Errorf("a target turning retries off: %v", err)
 	}
 }

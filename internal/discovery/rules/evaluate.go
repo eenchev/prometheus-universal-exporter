@@ -9,6 +9,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -256,7 +257,7 @@ func (r *rule) fill(e *discovery.Endpoint, observer string, probe bool, collecto
 		to        map[string]string
 		keepGiven bool
 	}{{r.labels, p.labels, false}, {r.params, p.params, true}} {
-		for _, name := range sortedKeys(m.from) {
+		for _, name := range model.SortedKeys(m.from) {
 			if _, set := m.to[name]; set && m.keepGiven {
 				// A parameter an annotation gives wins.
 				continue
@@ -323,7 +324,7 @@ func (r *rule) node(name string, p *parts, field func(string) (string, bool)) (*
 			continue
 		}
 		mapping := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-		for _, k := range sortedKeys(m.values) {
+		for _, k := range model.SortedKeys(m.values) {
 			mapping.Content = append(mapping.Content, scalar(k), scalar(m.values[k]))
 		}
 		n.Content = append(n.Content, scalar(m.key), mapping)

@@ -13,7 +13,7 @@ import (
 // requestConfigType is a collector's request block, whose properties are
 // its common part's keys and the own keys of every request type
 // (ownRequestKeys).
-var requestConfigType = reflect.TypeOf(model.RequestConfig{})
+var requestConfigType = reflect.TypeFor[model.RequestConfig]()
 
 // ownRequestKeys adds each request type's own keys to the properties of the
 // request block at path. These are the keys a collector of the type writes
@@ -25,9 +25,7 @@ var requestConfigType = reflect.TypeOf(model.RequestConfig{})
 // So the schema describes every key of every type of the tree in every build.
 func ownRequestKeys(properties map[string]any, path string, rules map[string]map[string]any) {
 	for _, rt := range fetch.OwnKeyTypes() {
-		for key, schema := range ownKeySchemas(rt, path, rules) {
-			properties[key] = schema
-		}
+		maps.Copy(properties, ownKeySchemas(rt, path, rules))
 	}
 	for _, entry := range fetch.UnbuiltRequestKeys() {
 		var schema any

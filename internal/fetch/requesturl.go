@@ -200,7 +200,7 @@ func withoutQueryKeys(raw string, own url.Values) string {
 	kept := pairs[:0]
 	for _, pair := range pairs {
 		drop := false
-		for _, part := range strings.Split(pair, ";") {
+		for part := range strings.SplitSeq(pair, ";") {
 			name, _, _ := strings.Cut(part, "=")
 			if decoded, err := url.QueryUnescape(name); err == nil {
 				name = decoded

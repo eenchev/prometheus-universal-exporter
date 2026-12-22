@@ -571,8 +571,7 @@ func checkTargetsAgainst(targets []model.StaticTarget, c *model.Config) error {
 			return err
 		}
 		unused, err := params.CheckRequestParams(collector, fetch.TargetOverrides(t))
-		var missing *fetch.MissingParamError
-		if errors.As(err, &missing) {
+		if missing, ok := errors.AsType[*fetch.MissingParamError](err); ok {
 			// Only a path the target sets itself replaces the
 			// collector's placeholder; a query value, header or body
 			// placeholder has no such way around it.

@@ -123,7 +123,7 @@ func RateShareText(share float64) string {
 
 // ParseRateShare reads RateShareText's text: a share in (0, 1].
 func ParseRateShare(text string) (float64, error) {
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "share:"); ok {
 			share, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
 			if err != nil || !(share > 0 && share <= 1) {

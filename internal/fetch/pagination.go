@@ -627,7 +627,7 @@ func encodePage(document any) ([]byte, error) {
 func nextLink(h http.Header) string {
 	for _, value := range h.Values("Link") {
 		for _, link := range parseLinks(value) {
-			for _, rel := range strings.Fields(link.rel) {
+			for rel := range strings.FieldsSeq(link.rel) {
 				if strings.EqualFold(rel, "next") {
 					return link.target
 				}

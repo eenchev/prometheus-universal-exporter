@@ -77,12 +77,10 @@ func GRPCStatusCode(c *model.Collector, err error) (code int, ok bool) {
 	if err == nil {
 		return 0, true
 	}
-	var status *CallStatusError
-	if errors.As(err, &status) {
+	if status, ok := errors.AsType[*CallStatusError](err); ok {
 		return status.Code, true
 	}
-	var answered *CallAnswerError
-	if errors.As(err, &answered) {
+	if _, ok := errors.AsType[*CallAnswerError](err); ok {
 		return 0, true
 	}
 	return -1, true

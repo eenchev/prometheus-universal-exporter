@@ -91,7 +91,7 @@ func TestAKeyAnEntryOrAMappingValueWithNoValueIsRefused(t *testing.T) {
 		"an empty document": "collectors:\n  - name: node\n---\n",
 		"empty text":        "collectors:\n  - name: node\n    name_escaping: \"\"\n    metrics_prefix: ''\n    limits: {}\n    metrics: []\n    transform: {labels: {site: \"\"}, include: []}\n",
 	} {
-		if got := valueProblems([]byte(document), reflect.TypeOf(model.Config{})); got != nil {
+		if got := valueProblems([]byte(document), reflect.TypeFor[model.Config]()); got != nil {
 			t.Errorf("%s: %q", name, got)
 		}
 	}

@@ -40,7 +40,7 @@ const configSchemaID = schemaBaseURL + "config.schema.json"
 // as whether expressions compile. The request types listed are the ones this
 // binary was built with.
 func configSchema() map[string]any {
-	schema := schemaFor(reflect.TypeOf(model.Config{}), "", configSchemaRules())
+	schema := schemaFor(reflect.TypeFor[model.Config](), "", configSchemaRules())
 	schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 	schema["$id"] = configSchemaID
 	allowExtensionKeys(schema)
@@ -55,7 +55,7 @@ const collectorFileSchemaID = schemaBaseURL + "collector-file.schema.json"
 // collectors list, required and non-empty, defaults, and no other key. The collectors
 // are described exactly as in the configuration schema, from the same rules.
 func collectorFileSchema() map[string]any {
-	schema := schemaFor(reflect.TypeOf(collectorFile{}), "", configSchemaRules())
+	schema := schemaFor(reflect.TypeFor[collectorFile](), "", configSchemaRules())
 	delete(schema, "anyOf")
 	schema["required"] = []string{collectorFileKey}
 	collectors := schema["properties"].(map[string]any)[collectorFileKey].(map[string]any)
@@ -90,7 +90,7 @@ const staticTargetsSchemaID = schemaBaseURL + "static-targets.schema.json"
 // the configuration, startup validation remains the authority. It also checks
 // the targets against the collectors they name.
 func staticTargetsSchema() map[string]any {
-	schema := schemaFor(reflect.TypeOf(model.StaticTargetFile{}), "", staticTargetsSchemaRules())
+	schema := schemaFor(reflect.TypeFor[model.StaticTargetFile](), "", staticTargetsSchemaRules())
 	properties := schema["properties"].(map[string]any)
 	target := properties["targets"].(map[string]any)["items"].(map[string]any)
 	entries := discoveredTargetsSchema(target)
@@ -177,10 +177,10 @@ func renderSchema(schema map[string]any) ([]byte, error) {
 }
 
 var (
-	durationType   = reflect.TypeOf(model.Duration(0))
-	byteSizeType   = reflect.TypeOf(model.ByteSize(0))
-	metricTypeType = reflect.TypeOf(model.MetricType(""))
-	tlsConfigType  = reflect.TypeOf(model.TLSConfig{})
+	durationType   = reflect.TypeFor[model.Duration]()
+	byteSizeType   = reflect.TypeFor[model.ByteSize]()
+	metricTypeType = reflect.TypeFor[model.MetricType]()
+	tlsConfigType  = reflect.TypeFor[model.TLSConfig]()
 )
 
 // unpairedTLSPaths are the tls blocks that are not held to a client

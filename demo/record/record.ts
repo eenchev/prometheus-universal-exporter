@@ -75,9 +75,16 @@ function typeOf(headers: Headers | Record<string, string>): string {
 
 // --- 2. the clicks ---
 
-/** Records each request a page sends to an instance, and its answer. */
+/**
+ * Records each request a page sends to an instance, and its answer. What it
+ * returns waits until the answers so far are kept: the browser drops the
+ * answers of a page it leaves, so each page is settled before the next is
+ * opened. An answer lost all the same fails the recording, as the demo
+ * would refuse that request.
+ */
 function recordRequests(page: Page): () => Promise<void> {
   const pending: Promise<void>[] = [];
+  const lost: string[] = [];
   page.on("response", (response) => {
     const req = response.request();
     if (!["fetch", "xhr"].includes(req.resourceType()) || !onDemo(req.url())) {
@@ -86,12 +93,15 @@ function recordRequests(page: Page): () => Promise<void> {
     pending.push(
       response.text().then(
         (text) => keep(req.method(), req.url(), req.postData() ?? "", response.status(), typeOf(response.headers()), text, Date.now()),
-        () => undefined,
+        (err: unknown) => {
+          lost.push(`${req.method()} ${req.url()} ${req.postData() ?? ""}: ${String(err)}`);
+        },
       ),
     );
   });
   return async () => {
     await Promise.all(pending);
+    if (lost.length > 0) throw new Error("answers the recorder could not read:\n" + lost.join("\n"));
   };
 }
 
@@ -134,13 +144,17 @@ async function collectors(page: Page, origin: string, opened: Set<string>): Prom
   }
 }
 
-/** Clicks Run, or Debug as a target's run is called, and waits for its answer and its series. */
+/**
+ * Clicks Run, or Debug as a target's run is called, and waits for its answer
+ * and its series. A run the exporter does not answer fails the recording.
+ */
 async function run(page: Page, what: string): Promise<void> {
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === "/debug/run", { timeout: 30_000 }).catch(() => undefined);
   await page.locator("#run").click();
   const r = await answer;
   await idle(page);
   log("ran", what, r ? r.status() : "no answer");
+  if (r?.status() !== 200) throw new Error(`the run of ${what} got ${r ? r.status() : "no answer"}`);
 }
 
 /** Run of the playground, then of every static target of each collector. */
@@ -199,11 +213,13 @@ async function clicks(browser: Browser): Promise<string[]> {
       return route.abort("blockedbyclient");
     });
     const page = await context.newPage();
-    const done = recordRequests(page);
+    const settled = recordRequests(page);
     await collectors(page, instance.origin, opened);
+    await settled();
     await debugTools(page, instance.origin);
+    await settled();
     await otlpPage(page, instance.origin);
-    await done();
+    await settled();
     await context.close();
   }
   return [...opened];

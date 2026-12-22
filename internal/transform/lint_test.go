@@ -15,8 +15,9 @@ import (
 func lintCollectorOf(name string, rules ...string) model.Collector {
 	c := model.Collector{Name: name, Transform: model.TransformConfig{Type: "jq"}}
 	for _, rule := range rules {
-		metric, typ, _ := strings.Cut(rule, ":")
-		c.Metrics = append(c.Metrics, model.MetricRule{Name: metric, Type: model.MetricType(typ), Expression: ".x"})
+		at := strings.LastIndex(rule, ":")
+		metric, typ := rule[:at], rule[at+1:]
+		c.Metrics = append(c.Metrics, model.MetricRule{Name: metric, Type: model.MetricType(typ), Expression: ".x", Description: "A metric."})
 	}
 	return c
 }
@@ -81,7 +82,7 @@ func TestLintUnitSuffix(t *testing.T) {
 		{"request_latency_us", model.GaugeMetricType, "scale: 0.000001 and name it request_latency_seconds"},
 		{"job_runtime_minutes", model.GaugeMetricType, "scale: 60 and name it job_runtime_seconds"},
 		{"job_runtime_hours", model.GaugeMetricType, "scale: 3600"},
-		{"heap_kb", model.GaugeMetricType, "scale: 1000 and name it heap_bytes"},
+		{"heap_kb", model.GaugeMetricType, "scale: 1000 (1024 where the source counts in units of 1024, as df -k and /proc/meminfo do) and name it heap_bytes"},
 		{"heap_mb", model.GaugeMetricType, "scale: 1000000"},
 		{"heap_gb", model.GaugeMetricType, "scale: 1000000000"},
 		{"heap_kib", model.GaugeMetricType, "scale: 1024 and name it heap_bytes"},
@@ -90,10 +91,30 @@ func TestLintUnitSuffix(t *testing.T) {
 		{"request_duration", model.HistogramMetricType, "a duration is in seconds, named request_duration_seconds"},
 		{"process_uptime", model.GaugeMetricType, "named process_uptime_seconds"},
 		{"cache_age", model.GaugeMetricType, "named cache_age_seconds"},
-		{"last_success_time", model.GaugeMetricType, "a point in time a Unix time in seconds, named last_success_time_timestamp_seconds"},
+		{"last_success_time", model.GaugeMetricType, "a point in time a Unix time in seconds, named last_success_timestamp_seconds"},
 		{"last_success_timestamp", model.GaugeMetricType, "named last_success_timestamp_seconds"},
 		{"cpu_time_total", model.CounterMetricType, "named cpu_time_seconds_total"},
 		{"heap_memory", model.GaugeMetricType, "a size is in bytes, named heap_memory_bytes"},
+		// A unit before a name's last word, which moves to its end, except
+		// before a per.
+		{"latency_ms_p99", model.GaugeMetricType, "name it latency_p99_seconds"},
+		{"heap_kbytes_free", model.GaugeMetricType, "name it heap_free_bytes"},
+		{"memory_mb_used", model.GaugeMetricType, "name it memory_used_bytes"},
+		{"uptime_days_max", model.GaugeMetricType, "scale: 86400 and name it uptime_max_seconds"},
+		{"disk_read_mb_per_second", model.GaugeMetricType, "name it disk_read_bytes_per_second"},
+		{"heap_mb_total", model.GaugeMetricType, "name it heap_bytes"},
+		{"cpu_ms_total", model.UntypedMetricType, "name it cpu_seconds_total"},
+		{"jobs_ms", model.CounterMetricType, "name it jobs_seconds_total"},
+		{"uptime_sec", model.GaugeMetricType, "the unit sec is written seconds in Prometheus names; name it uptime_seconds"},
+		// Units of other quantities; kilowatt hours are no hours.
+		{"energy_kilowatt_hours_total", model.CounterMetricType, "scale: 3600000 and name it energy_joules_total"},
+		{"meter_energy_kwh", model.GaugeMetricType, "name it meter_energy_joules"},
+		{"warehouse_power_kilowatts", model.GaugeMetricType, "scale: 1000 and name it warehouse_power_watts"},
+		{"room_fahrenheit", model.GaugeMetricType, "(F - 32) / 1.8, in the expression, the script or the target and name it room_celsius"},
+		{"link_speed_mbps", model.GaugeMetricType, "scale: 125000 (taking it for bits, as network speeds are given) and name it link_speed_bytes_per_second"},
+		{"token_expires_at", model.GaugeMetricType, "named token_expires_timestamp_seconds"},
+		{"time_to_first_byte", model.GaugeMetricType, "named time_to_first_byte_seconds"},
+		{"disk_used", model.GaugeMetricType, "named disk_used_bytes, and a share of the whole a ratio from 0 to 1, named disk_used_ratio"},
 		// Near misses.
 		{"request_latency_seconds", model.GaugeMetricType, ""},
 		{"request_duration_seconds", model.HistogramMetricType, ""},
@@ -110,7 +131,15 @@ func TestLintUnitSuffix(t *testing.T) {
 		{"ms_teams_users", model.GaugeMetricType, ""},
 		{"requests_us", model.GaugeMetricType, ""},
 		{"pods_ns", model.GaugeMetricType, ""},
-		{"heap_kbytes_free", model.GaugeMetricType, ""},
+		{"memory_temperature_celsius", model.GaugeMetricType, ""},
+		{"memory_errors_total", model.CounterMetricType, ""},
+		{"uptime_checks_total", model.CounterMetricType, ""},
+		{"time_zone_offset", model.GaugeMetricType, ""},
+		{"age_group", model.GaugeMetricType, ""},
+		{"errors_last_24_hours", model.GaugeMetricType, ""},
+		{"load_5_minutes", model.GaugeMetricType, ""},
+		{"battery_amp_hours", model.GaugeMetricType, ""},
+		{"disk_errors", model.GaugeMetricType, ""},
 	} {
 		findings := lintOne(t, test.name, test.typ)
 		var advice []string
@@ -141,7 +170,7 @@ func TestNamesNotKnownBeforeARunAreNotLinted(t *testing.T) {
 		}
 	}
 	// A run shows the names, and they are linted then.
-	set := &model.MetricSet{Metrics: []model.Metric{{Name: "jobs_ms", Type: model.CounterMetricType, Value: 1}}}
+	set := &model.MetricSet{Metrics: []model.Metric{{Name: "jobs_ms", Type: model.CounterMetricType, Help: "Jobs.", Value: 1}}}
 	if got := lintRuleIDs(LintRun(&python, nil, set), "jobs_ms"); !slices.Equal(got, []string{model.LintCounterTotal, model.LintUnitSuffix}) {
 		t.Fatalf("a run of the script gave %v", got)
 	}
@@ -278,7 +307,7 @@ func TestLintNameClash(t *testing.T) {
 	}
 	// A rule without a description has no help to compare.
 	help[1].Metrics[0].Description = ""
-	if got := LintConfiguration(&model.Config{Collectors: help}); len(got) != 0 {
+	if got := lintOnlyRule(LintConfiguration(&model.Config{Collectors: help}), model.LintNameClash); len(got) != 0 {
 		t.Fatalf("help left out: %v", got)
 	}
 
@@ -322,9 +351,12 @@ func TestLintNameClash(t *testing.T) {
 
 // lint.ignore silences the rules it lists for its collector alone.
 func TestLintIgnoreSilencesItsRules(t *testing.T) {
-	a := lintCollectorOf("a", "jobs_ms:counter", "queue_depth:gauge")
+	a := lintCollectorOf("a", "jobs_ms:counter", "queue_depth:gauge", "Jobs_count:gauge", "backup_timestamp_seconds:gauge")
+	a.Metrics[2].Description = ""
+	a.Metrics[2].Labels = []model.LabelRule{{Name: "job", Expression: ".job"}}
 	b := lintCollectorOf("b", "queue_depth:counter")
 	set := lintSeriesWith("queue_depth", "session", "5f0c6c2e-8a5b-4c1e-9d3f-2b7a1e0c9d48", "plain")
+	set.Metrics = append(set.Metrics, model.Metric{Name: "backup_timestamp_seconds", Type: model.GaugeMetricType, Value: 1.7613e12})
 	conf := &model.Config{Collectors: []model.Collector{a, b}}
 	// Every rule fires here, which keeps each id of model.LintRules a rule
 	// this package applies.
@@ -380,7 +412,7 @@ func TestALintRunIsLinearInItsSeries(t *testing.T) {
 	const lintManyFamilies = 100000
 	set := &model.MetricSet{Metrics: make([]model.Metric, lintManyFamilies)}
 	for i := range set.Metrics {
-		set.Metrics[i] = model.Metric{Name: fmt.Sprintf("app_metric_%d", i), Type: model.GaugeMetricType, Labels: map[string]string{"job": "app"}}
+		set.Metrics[i] = model.Metric{Name: fmt.Sprintf("app_metric_%d", i), Type: model.GaugeMetricType, Labels: map[string]string{"app": "a"}}
 	}
 	c := lintCollectorOf("app")
 	start := time.Now()
@@ -439,7 +471,7 @@ func TestTheConfigurationLintLintsDerivedEntries(t *testing.T) {
 	findings := LintConfiguration(conf)
 	for _, want := range []struct{ metric, rule, text string }{
 		{"gets", model.LintCounterTotal, "name it gets_total"},
-		{"hit_percent", model.LintUnitSuffix, "the unit percent is not a base unit"},
+		{"hit_percent", model.LintUnitSuffix, "a derived ratio is a share from 0 to 1, not a percentage; name it hit_ratio"},
 		{"queue_depth", model.LintCounterTotal, "name it queue_depth_total"},
 		{"queue_depth", model.LintNameClash, `collector "queues" makes it too, as a gauge, where this collector makes a counter`},
 		{"pool_hits", model.LintNameClash, "with the labels [zone], where this collector's are [pool]"},
@@ -451,7 +483,7 @@ func TestTheConfigurationLintLintsDerivedEntries(t *testing.T) {
 		}
 	}
 	for _, f := range findings {
-		if f.Metric == "gets_hidden" {
+		if f.Collector == "app" && f.Metric == "gets_hidden" {
 			t.Errorf("the hidden entry is linted: %v", f)
 		}
 		// The ratio is a gauge, as one without a type is, and its labels
@@ -465,5 +497,219 @@ func TestTheConfigurationLintLintsDerivedEntries(t *testing.T) {
 		return f.Collector == "queues" && f.Metric == "queue_depth" && f.Rule == model.LintNameClash
 	}) {
 		t.Errorf("the other collector is not told of the derived name:\n%v", findings)
+	}
+}
+
+// The conversion a finding asks for is the one that what makes the value
+// can do: a scale, more of a scale, the script, or the target.
+func TestLintUnitSuffixSaysHowToConvert(t *testing.T) {
+	scale := 1000.0
+	scaled := lintCollectorOf("app", "poll_ms:gauge")
+	scaled.Metrics[0].Scale = &scale
+	timed := lintCollectorOf("app", "last_backup:gauge")
+	timed.Metrics[0].TimeFormat = "rfc3339"
+	python := model.Collector{Name: "app", Transform: model.TransformConfig{Type: "python"}}
+	prometheus := model.Collector{Name: "app", Transform: model.TransformConfig{Type: "prometheus"}}
+	run := func(typ model.MetricType) *model.MetricSet {
+		return &model.MetricSet{Metrics: []model.Metric{{Name: "poll_ms", Type: typ, Help: "Polls."}}}
+	}
+	for _, test := range []struct {
+		what string
+		c    model.Collector
+		set  *model.MetricSet
+		want string
+	}{
+		{"a rule with a scale", scaled, run(model.GaugeMetricType), "multiply the rule's scale by 0.001 and name it poll_seconds"},
+		{"a time_format", timed, nil, "gives a Unix time in seconds, which the name does not say; name it last_backup_timestamp_seconds"},
+		{"a script", python, run(model.GaugeMetricType), "multiply the value by 0.001 in the script and name it poll_seconds"},
+		{"a pass-through gauge", prometheus, run(model.GaugeMetricType), "with a metrics rule of scale: 0.001 and name it"},
+		{"a pass-through histogram", prometheus, run(model.HistogramMetricType), "convert it in the target"},
+	} {
+		got := LintRun(&test.c, nil, test.set)
+		if len(got) != 1 || got[0].Rule != model.LintUnitSuffix || !strings.Contains(got[0].Message, test.want) {
+			t.Errorf("%s: %v, want one with %q", test.what, got, test.want)
+		}
+	}
+}
+
+// A counter's suggested name replaces a word that says total otherwise.
+func TestLintCounterTotalNamesTheCounter(t *testing.T) {
+	for name, want := range map[string]string{"requests_count": "requests_total", "total_requests": "requests_total", "jobs_totals": "jobs_total", "count": "count_total", "poll_ms": "poll_seconds_total"} {
+		got := lintOnlyRule(lintOne(t, name, model.CounterMetricType), model.LintCounterTotal)
+		if len(got) != 1 || !strings.HasSuffix(got[0].Message, "; name it "+want) {
+			t.Errorf("%s: %v, want the name %s", name, got, want)
+		}
+	}
+}
+
+// reserved-suffix, name-style and missing-help, with their near misses.
+func TestLintNamesAndHelp(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		typ  model.MetricType
+		want []string
+	}{
+		{"replicas_count", model.GaugeMetricType, []string{model.LintReservedSuffix}},
+		{"queue_sum", model.GaugeMetricType, []string{model.LintReservedSuffix}},
+		{"queue_sum", model.UntypedMetricType, nil},
+		{"account_balance", model.GaugeMetricType, nil},
+		{"queueLength", model.GaugeMetricType, []string{model.LintNameStyle}},
+		{"job:queue_length:avg", model.GaugeMetricType, []string{model.LintNameStyle}},
+		{"queue_gauge", model.GaugeMetricType, []string{model.LintNameStyle}},
+		{"gauge_readings", model.GaugeMetricType, nil},
+	} {
+		if got := lintRuleIDs(lintOne(t, test.name, test.typ), test.name); !slices.Equal(got, test.want) {
+			t.Errorf("%s %s: %v, want %v", test.typ, test.name, got, test.want)
+		}
+	}
+	c := lintCollectorOf("app", "queue:gauge")
+	c.Metrics[0].Description = ""
+	if got := LintCollector(&c, nil); len(got) != 1 || got[0].Rule != model.LintMissingHelp || !strings.Contains(got[0].Message, "description") {
+		t.Errorf("without a description: %v", got)
+	}
+	// What a prometheus transform passes on has the target's names and help.
+	pass := model.Collector{Name: "app", Transform: model.TransformConfig{Type: "prometheus"}}
+	set := &model.MetricSet{Metrics: []model.Metric{{Name: "node_memory_MemFree_bytes", Type: model.GaugeMetricType}}}
+	if got := LintRun(&pass, nil, set); len(got) != 0 {
+		t.Errorf("a passed-through name: %v", got)
+	}
+	python := model.Collector{Name: "app", Transform: model.TransformConfig{Type: "python"}}
+	if got := lintRuleSet(LintRun(&python, nil, set)); !slices.Equal(got, []string{model.LintMissingHelp, model.LintNameStyle}) {
+		t.Errorf("a script's name: %v", got)
+	}
+}
+
+// target-label: job and instance, as the renames leave them, once for the
+// configuration and the run.
+func TestLintTargetLabel(t *testing.T) {
+	c := lintCollectorOf("app", "queue:gauge")
+	c.Metrics[0].Labels = []model.LabelRule{{Name: "instance", Expression: ".host"}}
+	set := lintSeriesWith("queue", "instance", "a")
+	if got := LintRun(&c, nil, set); len(got) != 1 || got[0].Rule != model.LintTargetLabel || !strings.Contains(got[0].Message, "exported_instance") {
+		t.Fatalf("%v", got)
+	}
+	c.Transform.RenameLabels = map[string]string{"instance": "host"}
+	if got := LintCollector(&c, nil); len(got) != 0 {
+		t.Fatalf("renamed: %v", got)
+	}
+}
+
+// timestamp-value: a time in a finer unit than its name says.
+func TestLintTimestampValue(t *testing.T) {
+	c := lintCollectorOf("app", "backup_timestamp_seconds:gauge", "sent_bytes:gauge")
+	for _, test := range []struct {
+		value float64
+		want  string
+	}{
+		{1761300000, ""},
+		{0, ""},
+		{1761300000000, "the value 1761300000000 is one in milliseconds; multiply it by 0.001"},
+		{1761300000000000, "in microseconds"},
+		{1761300000000000000, "in nanoseconds"},
+	} {
+		set := &model.MetricSet{Metrics: []model.Metric{
+			{Name: "backup_timestamp_seconds", Type: model.GaugeMetricType, Value: test.value},
+			{Name: "sent_bytes", Type: model.GaugeMetricType, Value: test.value},
+		}}
+		got := LintRun(&c, nil, set)
+		if test.want == "" && len(got) != 0 || test.want != "" && (len(got) != 1 || got[0].Rule != model.LintTimestampValue || !strings.Contains(got[0].Message, test.want)) {
+			t.Errorf("%v: %v, want %q", test.value, got, test.want)
+		}
+	}
+}
+
+// The shape of an id is not held against a label all the series share, such
+// as a device's serial number; that of a time is.
+func TestLintUnboundedLabelSparesASharedID(t *testing.T) {
+	c := lintCollectorOf("app", "channel:gauge")
+	shared := func(value string) []LintFinding {
+		set := &model.MetricSet{}
+		for _, n := range []string{"1", "2"} {
+			set.Metrics = append(set.Metrics, model.Metric{Name: "channel", Type: model.GaugeMetricType, Labels: map[string]string{"n": n, "serial": value}})
+		}
+		return LintRun(&c, nil, set)
+	}
+	if got := shared("2301234567"); len(got) != 0 {
+		t.Errorf("a serial number: %v", got)
+	}
+	for _, value := range []string{"2026-10-24T09:14:05Z", "Sat, 24 Oct 2026 09:14:05 GMT"} {
+		if got := shared(value); len(got) != 1 || !strings.Contains(got[0].Message, "is a date or a time") {
+			t.Errorf("a time %s: %v", value, got)
+		}
+	}
+	for value, want := range map[string]string{
+		"/orders/5f0c6c2e-8a5b-4c1e-9d3f-2b7a1e0c9d48/items": "is a text with a UUID in it",
+		"sha256:9fceb02d0ae598e95dc970b74767f19372d61af8":    "a hexadecimal string",
+		"ana@example.com":               "an e-mail address",
+		"mongodb://user@db.example.com": "",
+	} {
+		got := LintRun(&c, nil, lintSeriesWith("channel", "x", value, "plain"))
+		if want == "" && len(got) != 0 || want != "" && (len(got) != 1 || !strings.Contains(got[0].Message, want)) {
+			t.Errorf("%s: %v, want %q", value, got, want)
+		}
+	}
+}
+
+// name-clash compares labels as a scrape makes them, and not those a
+// labels_from gives, and names the collectors that make a name alike in one
+// finding.
+func TestLintNameClashOfLabelsAndOfManyCollectors(t *testing.T) {
+	labelled := func(name string, labels ...string) model.Collector {
+		c := lintCollectorOf(name, "up:gauge")
+		for _, label := range labels {
+			c.Metrics[0].Labels = append(c.Metrics[0].Labels, model.LabelRule{Name: label, Expression: "." + label})
+		}
+		return c
+	}
+	clash := func(a, b model.Collector) []LintFinding {
+		return LintConfiguration(&model.Config{Collectors: []model.Collector{a, b}})
+	}
+	from := labelled("a")
+	from.Metrics[0].LabelsFrom = ".labels"
+	if got := clash(from, labelled("b", "zone")); len(got) != 0 {
+		t.Errorf("labels_from: %v", got)
+	}
+	chained := labelled("a", "x", "y")
+	chained.Transform.RenameLabels = map[string]string{"x": "y", "y": "z"}
+	if got := clash(chained, labelled("b", "y", "z")); len(got) != 0 {
+		t.Errorf("chained renames: %v", got)
+	}
+	removed := labelled("a", "x")
+	removed.Transform.RemoveLabels = []string{"x"}
+	removed.Transform.RenameLabels = map[string]string{"x": "y"}
+	removed.Transform.Labels = map[string]string{"site": ""}
+	if got := clash(removed, labelled("b")); len(got) != 0 {
+		t.Errorf("a removed label, and one written empty: %v", got)
+	}
+
+	conf := &model.Config{Collectors: []model.Collector{lintCollectorOf("odd", "up:untyped")}}
+	for i := range 5 {
+		conf.Collectors = append(conf.Collectors, lintCollectorOf(fmt.Sprintf("app%d", i), "up:gauge"))
+	}
+	got := LintConfiguration(conf)
+	if len(got) != 6 || !strings.HasPrefix(got[0].Message, `collectors "app0", "app1", "app2" and 2 more make it too, as a gauge`) || !strings.HasPrefix(got[1].Message, `collector "odd" makes it too`) {
+		t.Errorf("many: %v", got)
+	}
+}
+
+// UnmadeLabelSettings names the labels that remove_labels and rename_labels
+// list and no rule gives, where the configuration knows them all.
+func TestUnmadeLabelSettings(t *testing.T) {
+	c := lintCollectorOf("app", "up:gauge")
+	c.Metrics[0].Labels = []model.LabelRule{{Name: "zone", Expression: ".zone"}, {Name: "host", Expression: ".host"}}
+	c.Transform.RemoveLabels = []string{"zone", "hots"}
+	c.Transform.RenameLabels = map[string]string{"host": "node", "zone": "area", "zoen": "x"}
+	got := strings.Join(UnmadeLabelSettings(&c), "\n")
+	for _, want := range []string{`remove_labels names "hots"`, `rename_labels names "zoen"`, `rename_labels names "zone", which transform.remove_labels removes first`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s among\n%s", want, got)
+		}
+	}
+	if n := strings.Count(got, "\n") + 1; n != 3 {
+		t.Errorf("%d warnings:\n%s", n, got)
+	}
+	c.Metrics[0].LabelsFrom = ".labels"
+	if got := UnmadeLabelSettings(&c); got != nil {
+		t.Errorf("with labels_from: %q", got)
 	}
 }

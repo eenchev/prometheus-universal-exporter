@@ -551,8 +551,9 @@ config:
           transform:
             type: regex
           metrics:
-            - name: node_filesystem_available_kilobytes
+            - name: node_filesystem_available_bytes
               expression: '(?m)^\S+\s+\d+\s+\d+\s+(\d+)\s+\d+%\s+/$'
+              scale: 1024
 ```
 
 Probe it with the host as the target: `/probe?collector=disk&target=db1.example.com`. Give the key its own account on the host, restricted to the commands the collectors run by a forced command in its `authorized_keys`, as [Commands over SSH](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/SSHEXEC.md#security) shows. That page also covers the command, its quoting and the exit statuses that count as success. With `networkPolicy.egress` rules, add one for the SSH servers' port, 22 by default.

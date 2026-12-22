@@ -9,6 +9,11 @@ metric lint's advice, the Collectors page and its debug probes, and
 - [Metric lint](#metric-lint)
   - [counter-total](#counter-total)
   - [unit-suffix](#unit-suffix)
+  - [timestamp-value](#timestamp-value)
+  - [reserved-suffix](#reserved-suffix)
+  - [name-style](#name-style)
+  - [missing-help](#missing-help)
+  - [target-label](#target-label)
   - [unbounded-label](#unbounded-label)
   - [name-clash](#name-clash)
   - [Silencing a rule](#silencing-a-rule)
@@ -22,9 +27,10 @@ metric lint's advice, the Collectors page and its debug probes, and
 
 The metric lint is advice about the series that a collector produces: names
 that break Prometheus's
-[naming conventions](https://prometheus.io/docs/practices/naming/), labels
-whose values look unbounded, and one name that two collectors produce in
-different ways. The [dry run](#dry-run) lists what the configuration alone
+[naming conventions](https://prometheus.io/docs/practices/naming/), metrics
+without a help text, labels that Prometheus sets itself or whose values look
+unbounded, times in the wrong unit, and one name that two collectors produce
+in different ways. The [dry run](#dry-run) lists what the configuration alone
 shows. The [debug report](#debug-probes) and the
 [Collectors page](#debugging-on-the-collectors-page) add what the series of a run show.
 
@@ -37,13 +43,18 @@ the name it is exported under, with the collector's `metrics_prefix`:
 
 ```text
 [counter-total] metric "jobs_done": a counter whose name does not end in _total is written as jobs_done in the Prometheus text format and as jobs_done_total in OpenMetrics, so its name depends on the format a scraper asks for; name it jobs_done_total
-[unit-suffix] metric "poll_latency_ms": the unit ms is not a base unit; Prometheus names use seconds, bytes and ratios from 0 to 1: convert the value with scale: 0.001 and name it poll_latency_seconds
+[unit-suffix] metric "poll_latency_ms": the unit ms is not a base unit; Prometheus names use base units, such as seconds, bytes and ratios from 0 to 1: convert the value with scale: 0.001 and name it poll_latency_seconds
 ```
 
 | Rule | Where | Says |
 | --- | --- | --- |
 | `counter-total` | dry run, debug | A counter whose name does not end in `_total`; a gauge whose name does. |
 | `unit-suffix` | dry run, debug | A unit that is not a base unit; a name that reads as a duration, a time or a size without its unit. |
+| `timestamp-value` | debug only | A `_timestamp_seconds` metric whose value is in milliseconds or finer. |
+| `reserved-suffix` | dry run, debug | A gauge whose name ends in `_bucket`, `_count`, `_sum` or `_created`. |
+| `name-style` | dry run, debug | A name with capital letters, a colon, or the metric's type as its last word. |
+| `missing-help` | dry run, debug | A metric without a help text. |
+| `target-label` | dry run, debug | A label `job` or `instance`, which Prometheus sets itself. |
 | `unbounded-label` | debug only | A label whose values in one run look like ids or times, or are more than 100. |
 | `name-clash` | dry run, debug | A metric name another collector makes with another type, help or labels. |
 
@@ -64,7 +75,8 @@ text format. A counter named `jobs_done` is the series `jobs_done` there and
 the format.
 
 - A rule of `type: counter` whose name does not end in `_total` is reported,
-  with the name to give it.
+  with the name to give it. A word that says the same gives way to
+  `_total`: `requests_count` and `total_requests` become `requests_total`.
 - A rule of `type: gauge` whose name ends in `_total` is reported too: the
   suffix indicates a counter, and `rate()` over a gauge that decreases gives
   meaningless results.
@@ -76,41 +88,116 @@ the format.
 A name is read as its words, which are the parts between underscores, in any
 letter case.
 
-- **A unit that is not a base unit.** When such a unit is the last word, or
-  the last word before a counter's `_total`, the name is reported with the
-  base unit's name and the
-  [`scale`](METRICS.md#mapping-text-to-values-and-scaling-them) that converts the
-  value:
+- **A unit that is not a base unit.** The name is reported with the name to
+  give it and the
+  [`scale`](METRICS.md#mapping-text-to-values-and-scaling-them) that converts
+  the value:
 
   | Words | Base unit | `scale` |
   | --- | --- | --- |
-  | `ms`, `millis`, `milliseconds` | `seconds` | `0.001` |
-  | `us`, `microseconds` | `seconds` | `0.000001` |
-  | `ns`, `nanoseconds` | `seconds` | `0.000000001` |
-  | `minutes`, `hours`, `days` | `seconds` | `60`, `3600`, `86400` |
-  | `kb`, `kilobytes`, `mb`, `megabytes`, `gb`, `gigabytes` | `bytes` | `1000`, `1000000`, `1000000000` |
-  | `kib`, `mib`, `gib` | `bytes` | `1024`, `1048576`, `1073741824` |
-  | `percent`, `percentage` | `ratio` | `0.01` |
+  | `s`, `sec`, `secs` | `seconds` | none, only the name |
+  | `ms`, `msec`, `msecs`, `millis`, `milliseconds` | `seconds` | `0.001` |
+  | `us`, `usec`, `usecs`, `micros`, `microseconds` | `seconds` | `0.000001` |
+  | `ns`, `nsec`, `nsecs`, `nanos`, `nanoseconds` | `seconds` | `0.000000001` |
+  | `mins`, `minutes`; `hrs`, `hours`; `days`; `weeks` | `seconds` | `60`; `3600`; `86400`; `604800` |
+  | `kb`, `kbytes`, `kilobytes`, and so for `mb`, `gb` and (`tb`, `terabytes`) | `bytes` | `1000`, `1000000`, ..., or the power of 1024 |
+  | `kib`, `kibibytes`, and so for `mib`, `gib` and `tib` | `bytes` | `1024`, `1048576`, ... |
+  | `kbps`, `mbps`, `gbps` | `bytes_per_second` | `125`, `125000`, `125000000` |
+  | `percent`, `percentage`, `pct` | `ratio` | `0.01` |
+  | `fahrenheit` | `celsius` | none; the value is `(F - 32) / 1.8` |
+  | `milliwatts`; `kw`, `kilowatts`; `megawatts` | `watts` | `0.001`; `1000`; `1000000` |
+  | `wh`, `kwh`, `mwh`, and `watt`, `kilowatt` or `megawatt` before `hours` | `joules` | `3600`, `3600000`, `3600000000` |
+  | `millivolts`; `kilovolts` | `volts` | `0.001`; `1000` |
+  | `milliamps`, `milliamperes` | `amperes` | `0.001` |
+  | `khz`, `mhz`, `ghz`, `kilohertz`, `megahertz`, `gigahertz` | `hertz` | `1000`, `1000000`, `1000000000` |
+  | `millimeters`; `centimeters`; `km`, `kilometers` (or `-metres`) | `meters` | `0.001`; `0.01`; `1000` |
+  | `milligrams`; `kg`, `kilograms` | `grams` | `0.001`; `1000` |
 
-  `us` and `ns` mean a region or a namespace as often as a unit. They are
-  read as a unit only in a name that also has a duration word (below):
-  `request_latency_us` is reported, `requests_us` is not.
-- **A duration or a time without `seconds`.** A name with one of the words
-  `duration`, `latency`, `elapsed`, `uptime`, `age`, `time` or `timestamp`
-  and without the word `seconds` (or `ratio`) is reported. The finding gives
-  the name of a duration in seconds, `request_duration_seconds`, and of a
-  point in time as a Unix time in seconds,
-  `last_success_time_timestamp_seconds`. A name with `timestamp` is given
-  only the second. `timeout` and `timeouts` are not among the words, because
-  they count timeouts more often than they measure one. Neither is `times`,
-  which counts.
-- **A size without `bytes`.** A name with the word `memory` and without the
-  word `bytes` (or `ratio`) is reported, with the name in bytes. `size` is
-  not among the words: `queue_size`, `pool_size` and `batch_size` count
-  items.
+  - `kb`, `mb`, `gb` and `tb` mean powers of 1000 in some sources and of
+    1024 in others, such as `df -k` and `/proc/meminfo`. The finding gives
+    both scales.
+  - The advice is for what makes the value. A rule that has a `scale` is told
+    to multiply it, a `python` script to convert in the script, a derived
+    entry to convert what it is computed from, and a histogram that a
+    `prometheus` transform passes on to convert in the target. A derived
+    `ratio` named a percentage is only renamed, since it is from 0 to 1.
+  - The unit may be before other words. It then moves to the end, except
+    before `per`: `latency_ms_p99` becomes `latency_p99_seconds`, and
+    `read_mb_per_second` becomes `read_bytes_per_second`. A name's first word
+    is not a unit: `ms_teams_users`.
+  - `us`, `ns` and `s` are as often something else. They are read as a unit
+    only at the end of a name that reads as a duration (below):
+    `request_latency_us` is reported, `requests_us` is not.
+  - `minutes`, `hours`, `days` and `weeks` after a number or after `last`,
+    `past`, `per` or `every` are a window, not a unit:
+    `errors_last_24_hours` is not reported.
+- **A time read with `time_format`.** The value is a Unix time in seconds, so
+  a name without the word `seconds` is reported with the name
+  `..._timestamp_seconds`.
+- **A duration without a unit.** The words `duration`, `latency`, `elapsed`,
+  `uptime`, `downtime` and `rtt` make a name read as a duration, unless its
+  last word counts or names a state (`uptime_checks`, `latency_ok`). The
+  words `age`, `time`, `runtime`, `lifetime`, `delay` and `jitter` do so only
+  at the end, before words that say which value it is (`max`, `avg`, `p99`),
+  or before words such as `to` and `since`: `request_time_max` and
+  `time_to_first_byte` are reported, `time_zone` and `age_group` are not. A
+  name that ends in `time` may also be a point in time, and is given both
+  names, unless it is a counter's. `timeout`, `timeouts` and `times` count
+  more often than they measure.
+- **A point in time without a unit.** A name with `timestamp`, or one that
+  ends as `created_at` and `expires_at` do, is given the name of a Unix time
+  in seconds.
+- **A size without a unit.** `memory` and `heap` at the end of a name or
+  before words such as `used`, `free` and `limit`, and `disk`, `filesystem`,
+  `swap` and `storage` before `used`, `usage`, `free`, `available`,
+  `capacity` or `size`, read as a size. The finding gives the name in bytes
+  and that of a ratio. `memory_errors` is not reported, and neither is
+  `queue_size`, which counts items.
 
-The lists are short on purpose: a word that often means something else would
-produce advice that nobody reads.
+A name that says another unit, such as `memory_temperature_celsius`, is
+missing none. The guesses are cautious on purpose: advice that is often wrong
+is advice that nobody reads.
+
+### timestamp-value
+
+A metric named `..._timestamp_seconds` is a Unix time in seconds. In a debug
+run, a gauge or an untyped metric of such a name whose value is 100000000000
+(1e11) or more is reported: as seconds that is the year 5138, and it is
+nearly always a time in milliseconds, which Java and JavaScript give, or
+finer. The finding gives the factor that converts it.
+
+### reserved-suffix
+
+`_bucket`, `_count`, `_sum` and `_created` are what the text formats add to
+the name of a histogram, a summary or a counter. A gauge named
+`request_duration_seconds_count` therefore reads as a part of the metric
+`request_duration_seconds`, and collides with one of that name. The finding
+gives the name without the suffix. A counter is given its name by
+[counter-total](#counter-total) instead.
+
+### name-style
+
+Prometheus names are in snake_case. A name is reported when it has a capital
+letter, when it has a colon, which is kept for the series of recording rules,
+and when its last word is the metric's own type, as in `queue_gauge`. The
+names that a `prometheus` transform exports are not reported, because the
+target chose their style, as in node_exporter's `node_memory_MemFree_bytes`.
+
+### missing-help
+
+A metric's help text is what Prometheus and Grafana show to someone who finds
+it. A rule or a derived entry without a `description` is reported, and so is
+a series of a `python` script without a `help`. The help of a `prometheus`
+transform's series is the target's, so it is not.
+
+### target-label
+
+Prometheus gives every series it scrapes the labels `job` and `instance`. A
+label of that name in the exporter's answer is stored as `exported_job` or
+`exported_instance`, or, where the scrape sets `honor_labels: true`, replaces
+Prometheus's own. The label is reported under the name that
+`transform.rename_labels` leaves it. Where the scrape is meant to honor it,
+silence the rule.
 
 ### unbounded-label
 
@@ -122,10 +209,11 @@ series:
 
 - it has more than 100 distinct values, or else
 - one of its values is a UUID (`5f0c6c2e-8a5b-4c1e-9d3f-2b7a1e0c9d48`), a
-  hexadecimal string of 16 or more digits with or without `0x` (a hash or an
-  id), a number of 10 or more digits (an id or a Unix time), or a date or an
-  RFC 3339 time (`2026-10-24`, `2026-10-24T09:14:05Z`,
-  `2026-10-24 09:14:05.123+03:00`).
+  hexadecimal string of 16 or more digits with or without `0x` or `sha256:`
+  (a hash or an id), a text with a UUID in it (`/orders/5f0c...`), an e-mail
+  address, a number of 10 or more digits (an id or a Unix time), or a date, an
+  RFC 3339 time or an HTTP date (`2026-10-24`, `2026-10-24T09:14:05Z`,
+  `2026-10-24 09:14:05.123+03:00`, `Sat, 24 Oct 2026 09:14:05 GMT`).
 
 The finding quotes the first 64 bytes of the value.
 
@@ -137,6 +225,10 @@ The finding quotes the first 64 bytes of the value.
   series cannot grow its metric's series within a scrape, and the one value
   of an info metric changes only when what it describes changes. Two series
   with such values are reported like any others.
+- Nor is the shape of an id that all of the metric's series share, such as
+  the serial number of the device they are read from. A date or a time they
+  share is reported, since it is most often that of the answer and new on
+  every scrape.
 - The dry run sees no values, so it gives none of this advice.
 
 ### name-clash
@@ -154,12 +246,15 @@ another collector produces it with:
   `transform.labels`, after the same two settings.
 
 The clash is reported for each of the two collectors, and each report names
-the other collector. What one side cannot know is not compared:
+the other collector. Collectors that produce the name in one and the same way
+share a finding, which names the first three and counts the rest. What one side cannot know is not compared:
 
 - the names that a `python` script produces, or that a `prometheus` rule
   without a `name` passes on;
 - the type that a `prometheus` rule without a `type` keeps;
 - the labels of a `prometheus` transform's series, which are the target's;
+- the labels of a rule with [`labels_from`](METRICS.md#labels-from-an-object),
+  which are the item's;
 - the labels of the series of a derived entry that uses a series operation,
   which are those of its operands' series.
 

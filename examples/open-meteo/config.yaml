@@ -47,9 +47,10 @@ collectors:
         description: Relative humidity 2 m above ground, from 0 to 1.
         expression: .current.relative_humidity_2m / 100
         labels: *location
-      - name: weather_precipitation_millimeters
+      - name: weather_precipitation_meters
         description: Rain, showers and snow in the preceding 15 minutes.
         expression: .current.precipitation
+        scale: 0.001 # the API gives millimetres
         labels: *location
       - name: weather_cloud_cover_ratio
         description: Total cloud cover, from 0 to 1.

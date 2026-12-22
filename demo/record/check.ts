@@ -2,16 +2,19 @@
 // 127.0.0.1:8788, opens the demo's page in a headless browser on the first
 // page of each instance and on every recorded page, and fails when a page
 // asks for something the recording does not have, shows the demo notice
-// without a click, or logs a script error. Each page that refreshes itself
-// is then opened with ?refresh=30s and must refresh from the recording. With SHOTS set to a folder, it
-// also takes screenshots of the demo at a desktop's and a phone's size.
+// without a click, or logs a script error. It then clicks Probe and Debug of
+// each collector and Run of each static target, on both exporters, none of
+// which the demo may refuse, and opens each page that refreshes itself with
+// ?refresh=30s, which must refresh from the recording. With SHOTS set to a
+// folder, it also takes screenshots of the demo at a desktop's and a phone's
+// size.
 
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { handle } from "../src/handler";
-import { type Manifest, requestKey } from "../src/snapshot";
+import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
 
 const OUT = process.env.OUT ?? "dist";
 const PORT = Number(process.env.PORT ?? "8788");
@@ -137,6 +140,63 @@ async function check(base: string): Promise<number> {
 }
 
 /**
+ * Uses the Collectors page of each exporter as a visitor does: Probe and
+ * Debug of each collector, then Run of each of its static targets, and the
+ * links to the static targets that the other exporter scrapes. Each must
+ * have a recorded answer.
+ */
+async function runs(base: string): Promise<number> {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const problems: string[] = [];
+  const elsewhere = new Set<string>();
+  let targets = 0;
+  for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
+    const page = await context.newPage();
+    page.on("pageerror", (e) => problems.push(`${id}: script error ${e.message}`));
+    /** Clicks a button and waits for the answer of what it asks. */
+    const click = async (button: string, path: string, what: string) => {
+      const answer = page.waitForResponse((r) => new URL(r.url()).pathname === `/${id}${path}`, { timeout: 10_000 }).catch(() => undefined);
+      await page.locator(button).click();
+      const r = await answer;
+      if (!r) problems.push(`${id}: ${what}: no answer`);
+      else if (r.headers()["x-demo-refused"]) problems.push(`${id}: ${what}: not in the recording`);
+    };
+    await page.goto(`${base}/${id}/collectors`, { waitUntil: "networkidle" });
+    const names = await page.$$eval("#list a[data-collector]", (els) => els.map((e) => e.getAttribute("data-collector") ?? "").filter((v) => v !== ""));
+    if (names.length === 0) problems.push(`${id}: no collectors`);
+    for (const name of names) {
+      const read = page.waitForResponse((r) => new URL(r.url()).pathname === `/${id}/debug/collector`, { timeout: 10_000 }).catch(() => undefined);
+      await page.locator(`#list a[data-collector="${name}"]`).click();
+      if ((await read)?.status() !== 200) problems.push(`${id}: ${name}: its configuration is not in the recording`);
+      await page.waitForTimeout(300);
+      // The page keeps the input chosen for the last collector.
+      await page.locator('input[name="mode"][value="fetch"]').check({ force: true });
+      await click("#probe", "/probe", `Probe of ${name}`);
+      await click("#run", "/debug/run", `Debug of ${name}`);
+      for (const href of await page.$$eval("#static-elsewhere a", (els) => els.map((e) => e.getAttribute("href") ?? ""))) elsewhere.add(href);
+      if (!(await page.locator("#mode-static").isEnabled())) continue;
+      await page.locator("#mode-static").check({ force: true });
+      for (const target of await page.$$eval("#static-target option", (els) => els.map((e) => e.getAttribute("value") ?? ""))) {
+        await page.selectOption("#static-target", target, { force: true });
+        await click("#run", "/debug/run", `static target ${target} of ${name}`);
+        targets++;
+      }
+    }
+    await page.close();
+  }
+  await browser.close();
+  if (targets === 0) problems.push("no static target to run");
+  for (const href of elsewhere) {
+    const r = await fetch(new URL(href, base), { headers: { Accept: "text/html" } });
+    if (r.status !== 200) problems.push(`the link to another exporter's static target ${href}: ${r.status}`);
+  }
+  for (const p of problems) console.log(p);
+  console.log(`${targets} static targets and ${elsewhere.size} links to them checked, ${problems.length} problems`);
+  return problems.length;
+}
+
+/**
  * Opens every recorded page that refreshes itself with ?refresh=30s, the
  * shortest a page offers, and
  * waits for two refreshes: each fetch of its fragment must be answered from
@@ -194,6 +254,7 @@ if (SERVE) {
   let failed = 0;
   try {
     failed = await check(base);
+    failed += await runs(base);
     failed += await autoRefresh(base);
     if (SHOTS) await shots(base);
   } finally {

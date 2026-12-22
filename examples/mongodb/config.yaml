@@ -20,6 +20,9 @@ collectors:
       username: monitor
       password_file: /etc/exporter/mongodb-password
       # collection_stats: true writes the mongodb_collstats_ series below.
+    lint:
+      # The names are those of mongodb_exporter, whose dashboards they fit.
+      ignore: [unit-suffix, name-style, reserved-suffix]
     transform:
       type: jq
     metrics:

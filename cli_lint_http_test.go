@@ -3,11 +3,15 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
 // lintConfig has a counter not named _total, a gauge in milliseconds, and a
@@ -20,9 +24,11 @@ const lintConfig = `collectors:
     transform: {type: jq}
     metrics:
       - name: jobs_done
+        description: A metric.
         type: counter
         expression: .jobs
       - name: queue_depth
+        description: A metric.
         expression: .queue
   - name: legacy
     request: {type: http}
@@ -30,9 +36,11 @@ const lintConfig = `collectors:
     transform: {type: jq}
     metrics:
       - name: queue_depth
+        description: A metric.
         type: counter
         expression: .queue
       - name: poll_latency_ms
+        description: A metric.
         expression: .latency
 `
 
@@ -90,7 +98,7 @@ func TestDryRunListsTheMetricLintWithoutFailing(t *testing.T) {
 	}
 
 	// A configuration without advice lists none.
-	out = runCheckCLI(t, "--config.file="+testutil.WriteFile(t, "config.yaml", testutil.MinimalConfig))
+	out = runCheckCLI(t, "--config.file="+testutil.WriteFile(t, "config.yaml", testutil.MinimalConfig+"        description: A value.\n"))
 	if _, ok := out.result(t, "config").Details["lint"]; ok || out.code != 0 {
 		t.Fatalf("exit=%d\n%s", out.code, out.stdout)
 	}
@@ -99,5 +107,44 @@ func TestDryRunListsTheMetricLintWithoutFailing(t *testing.T) {
 	broken := lintConfig + "  - name: broken\n    request: {type: http}\n    transform: {type: nope}\n"
 	if out := runCheckCLI(t, "--config.file="+testutil.WriteFile(t, "config.yaml", broken)); out.code != 1 || out.report.Status != checkFailed {
 		t.Fatalf("exit=%d\n%s", out.code, out.stdout)
+	}
+}
+
+// The configurations the repository ships follow the advice, or say why not
+// in a lint.ignore: people start from them. Those of opt-in request types,
+// which this build may leave out, are checked in a build that has them.
+func TestTheShippedConfigurationsLintClean(t *testing.T) {
+	var files []string
+	for _, pattern := range []string{"configs/*.example.yaml", "examples/*.yaml", "examples/*/config.yaml", "demo/conf/config.yaml"} {
+		found, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, found...)
+	}
+	linted := 0
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "\ncollectors:") && !strings.HasPrefix(string(raw), "collectors:") {
+			continue
+		}
+		conf, err := config.Load(file)
+		if err != nil {
+			if strings.Contains(err.Error(), "which this build of the exporter does not include") {
+				continue
+			}
+			t.Errorf("%s: %v", file, err)
+			continue
+		}
+		linted++
+		for _, finding := range transform.LintConfiguration(conf) {
+			t.Errorf("%s: collector %q: %s", file, finding.Collector, finding)
+		}
+	}
+	if linted == 0 {
+		t.Fatal("no shipped configuration was linted")
 	}
 }

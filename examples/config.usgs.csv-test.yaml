@@ -80,11 +80,12 @@ collectors:
           - name: review_status
             expression: status
 
-      - name: earthquake_depth_kilometers
+      - name: earthquake_depth_meters
         description: Depth below the surface of each earthquake reported in the last hour
         type: gauge
         error_mode: log
         expression: depth
+        scale: 1000 # the feed gives kilometres
         labels:
           - name: id
             expression: id

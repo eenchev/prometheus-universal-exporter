@@ -31,8 +31,11 @@ func worldSeconds() float64 { return time.Since(epoch0).Seconds() }
 
 // wave is a value that moves between 0 and 1 with the given period in
 // seconds, shifted by phase, so the demo's charts and numbers change.
-func wave(period, phase float64) float64 {
-	return 0.5 + 0.5*math.Sin(2*math.Pi*worldSeconds()/period+phase)
+func wave(period, phase float64) float64 { return waveAt(worldSeconds(), period, phase) }
+
+// waveAt is wave at t seconds of the world.
+func waveAt(t, period, phase float64) float64 {
+	return 0.5 + 0.5*math.Sin(2*math.Pi*t/period+phase)
 }
 
 type country struct {
@@ -131,9 +134,15 @@ func quantity(w string, p int) int {
 // activeUsers are a region's users on the site now, its index in regions
 // shifting its wave. The wave is slow, half an hour, so the session cache,
 // scraped seconds after the shop, counts nearly the same users.
-func activeUsers(r region, i int) int {
-	return int(r.users * (0.7 + 0.6*wave(1800, float64(i))))
+func activeUsers(r region, i int) int { return activeUsersAt(r, i, worldSeconds()) }
+
+// activeUsersAt is activeUsers at t seconds of the world.
+func activeUsersAt(r region, i int, t float64) int {
+	return int(r.users * (0.7 + 0.6*waveAt(t, 1800, float64(i))))
 }
+
+// visitsPerUser are the visits of an hour for each user on the site now.
+const visitsPerUser = 14
 
 // provider is a payment provider, with its share of the payments.
 type provider struct {
@@ -148,12 +157,15 @@ var providers = []provider{{"cardpay", 0.62, 0}, {"wallet", 0.27, 2}, {"bankwire
 // wallet for about five minutes of each quarter of an hour, the others for
 // under two minutes. The gateway's XML and the status page, scraped seconds
 // apart, then disagree only for those seconds after a change.
-func providerState(p provider) string {
+func providerState(p provider) string { return providerStateAt(p, worldSeconds()) }
+
+// providerStateAt is providerState at t seconds of the world.
+func providerStateAt(p provider, t float64) string {
 	limit := 0.97
 	if p.id == "wallet" {
 		limit = 0.7
 	}
-	if wave(900, p.phase) > limit {
+	if waveAt(t, 900, p.phase) > limit {
 		return "degraded"
 	}
 	return "operational"
@@ -191,7 +203,7 @@ func shop(w http.ResponseWriter, r *http.Request) {
 	}
 	phase := float64(index([]string{"eu", "us", "apac"}, name))
 	users := activeUsers(reg, int(phase))
-	visits := users * 14
+	visits := users * visitsPerUser
 	carts := int(float64(visits) * (0.18 + 0.04*wave(97, phase)))
 	checkouts := int(float64(carts) * (0.42 + 0.08*wave(131, phase)))
 	stock := make([]map[string]any, 0, len(products))
@@ -235,6 +247,10 @@ func inventory(w http.ResponseWriter, _ *http.Request) {
 	_, _ = io.WriteString(w, b.String())
 }
 
+// podCPUPeriod is the period of the CPU use a node or a pod gives, in
+// seconds.
+const podCPUPeriod = 45
+
 // metrics serves a fake node's or pod's Prometheus metrics, with a
 // histogram of its requests' durations whose count is its requests.
 func metrics(port int) http.Handler {
@@ -256,7 +272,7 @@ fake_node_requests_total{code="500"} %d
 fake_node_memory_bytes %d
 # HELP fake_node_request_duration_seconds How long requests took.
 # TYPE fake_node_request_duration_seconds histogram
-`, 0.1+0.8*wave(45, p), ok, failed, int(2e8+4e8*wave(120, p)))
+`, 0.1+0.8*wave(podCPUPeriod, p), ok, failed, int(2e8+4e8*wave(120, p)))
 		total := ok + failed
 		for _, b := range []struct {
 			le    string

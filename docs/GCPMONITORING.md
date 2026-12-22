@@ -111,15 +111,15 @@ collectors:
 | Key | Default | Notes |
 | --- | --- | --- |
 | `type` | — | **Required.** `gcpmonitoring`. |
-| `metrics` | — | **Required,** unless [`promql`](#promql-queries) is written in its place. 1 to 100 entries. Each has `prefix`, every type under it, or `type`, one type; an optional `filter`, ANDed with the type; and an optional `aggregation`. `prefix`, `type` and `filter` may hold `{{param_<name>}}` placeholders. |
-| `metrics[].aggregation` | raw points | `aligner` (`ALIGN_...`), required, `alignment_period`, 60s unless set, `reducer` (`REDUCE_...`) and `group_by`, as the API names them. A reducer needs an aligner other than `ALIGN_NONE`, and `group_by` a reducer. A reducer returns one series per group, not one per resource: the lever on what a read costs. |
+| `metrics` | — | **Required,** unless [`promql`](#promql-queries) is written in its place. 1 to 100 entries. Each has `prefix`, every type under it, or `type`, one type; an optional `filter`, ANDed with the type; and an optional `aggregation`. A type is read once, by the first entry that names it, so an entry whose types one before it reads already is refused: write the narrower entry first. `prefix`, `type` and `filter` may hold `{{param_<name>}}` placeholders. |
+| `metrics[].aggregation` | raw points | `aligner` (`ALIGN_...`), required, `alignment_period`, 60s unless set, which is also the least the API takes, `reducer` (`REDUCE_...`) and `group_by`, as the API names them. A reducer needs an aligner other than `ALIGN_NONE`, and `group_by` a reducer. A reducer returns one series per group, not one per resource: the lever on what a read costs. |
 | `scope` | `own` | `own` reads the target project's series alone. `scope` reads every project the target's metrics scope monitors, one call per type; each series keeps its own `project_id`. |
 | `user_project` | the project a call names | The project a call is billed to, sent as `X-Goog-User-Project`, such as a central monitoring project. Required for a folder or an organization target, whose metric types are listed in it. May hold placeholders. |
 | `active_only` | `true` | Lists only the types with data in about the last 25 hours, so a prefix's unused types cost no call. |
 | `lookback` | `5m` | How far back a read looks. The newest point of each series in it is kept. May be a placeholder, such as `{{param_lookback:5m}}`, so a static target sets its own with `params`. |
 | `ingest_delay` | `auto` | `auto` ends each type's window its descriptor's ingest delay ago, so a slow type's last points are not missed; a duration ends every type's that long ago. |
 | `descriptor_ttl` | `1h` | How long a listing of a prefix's types is kept. |
-| `metadata_labels` | — | Labels from each series' metadata, `system.<name>` or `user.<name>`, such as `system.machine_type`; written `metadata_system_<name>` and `metadata_user_<name>`. |
+| `metadata_labels` | — | Labels from each series' metadata, `system.<name>` or `user.<name>`, such as `system.machine_type`; written `metadata_system_<name>` and `metadata_user_<name>`. The API returns only those a reducer groups by, so each must be in the `group_by` of an entry, as `metadata.system_labels.machine_type`. |
 | `format` | `document` | `document`, a JSON document of the series, or `stackdriver_exporter`, Prometheus text in [stackdriver_exporter's names](#stackdriver_exporters-names) for the `prometheus` decoder and transform. With `promql`, `document` or `prometheus`. A transform that cannot read Prometheus text, such as `jq` without a `pre_script`, is refused beside either text format when the configuration loads. |
 | `timestamps` | `false` | With `stackdriver_exporter`, each sample carries its point's end time, so Prometheus stores when Google measured it. |
 | `concurrency` | `4` | How many types a scrape reads at once, 1 to 32. |
@@ -163,7 +163,10 @@ sends none whatever they set.
 3. **Read.** `timeSeries.list` for each type, with `view=FULL` and
    `pageSize`, following `nextPageToken`. A scrape reads `concurrency`
    types at once. Each page is folded into the answer as it comes. A failure of
-   the whole scrape, such as a `429`, stops the reads still to come.
+   the whole scrape, such as a `429`, stops the reads still to come. When
+   Cloud Monitoring says that a read is incomplete, as when a region does not
+   answer, the series that came are kept, and what is missing is among the
+   scrape's `errors`.
 4. **Points.** A series is its type and every label: its metric's, its
    resource's and the metadata labels asked for. A series the API returns
    twice keeps its newest point and is counted; two series that differ in
@@ -223,7 +226,8 @@ scoping project's read would otherwise go beyond it.
 Each of `types` is a type read: what its descriptor says of it (`kind`,
 `value_type`, `unit`, `sample_period` and `ingest_delay`, the last two as
 Google writes a duration), the window read, `start` to `end`, the series
-the read returned, how long it took, and its `error` when it failed. A
+the read returned, how long it took, and its `error` when it failed or is
+incomplete. A
 [debug run](DEBUGGING.md#debugging-on-the-collectors-page) shows them in its Response, so a
 type that returns nothing can be told from one whose point falls outside
 its window.
@@ -274,15 +278,16 @@ stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization{instanc
 ```
 
 - **The name** is `stackdriver_<resource type>_<metric type>`, each part
-  normalized: its words of ASCII letters and digits in lower case, joined
-  by underscores. A letter outside ASCII, as in a user label's key, parts
-  words as any other character does, where stackdriver_exporter would keep
-  it and write a name Prometheus text cannot hold.
-- **The labels** are the metric's, then the resource's, each name
-  normalized as a name is; a resource label of a name a metric label has
-  already is left out. Then `unit`, and the metadata labels asked for. A
-  label named `le`, or one whose name starts with a digit, is written with
-  `label_` before it.
+  normalized as stackdriver_exporter does: its words in lower case, joined
+  by underscores. A word also ends where letters turn to digits, digits to
+  letters, or lower case to upper: GKE's `k8s_container` is
+  `k_8_s_container`, and `myApp` is `my_app`.
+- **The labels** are the metric's, then the resource's, each under the name
+  Google gives it, such as `instance_id`; a resource label of a name a metric
+  label has already is left out. Then `unit`, the metric's unit, and the
+  metadata labels asked for. A character a label's name cannot hold is
+  written `_`. A label named `le` or `unit`, or one whose name starts with a
+  digit or with `__`, is written with `label_` before it.
 - **The type:** GAUGE and DELTA are gauges, CUMULATIVE a counter,
   DISTRIBUTION a histogram with `_bucket`, `_sum` and `_count`.
   stackdriver_exporter's `aggregate-deltas`, a DELTA summed into a counter
@@ -625,10 +630,12 @@ These fail the scrape in the `http` stage, which follows
   empty.
 
 A type the API refuses does not fail the scrape: it is one of the
-document's `errors`, and the other types are kept:
+document's `errors`, and the other types are kept. So is a read that is
+incomplete, whose series are kept, unless it returned none:
 
 ```text
 reading compute.googleapis.com/instance/disk/read_ops_count: Cloud Monitoring answered 403: PERMISSION_DENIED Permission monitoring.timeSeries.list denied
+reading compute.googleapis.com/instance/uptime: the read is incomplete, as Cloud Monitoring says: unreachable: us-east1
 listing compute.googleapis.com/ failed, and the listing of 2026-12-07T10:00:00Z is used: Cloud Monitoring answered 503: UNAVAILABLE ...
 ```
 
@@ -695,15 +702,15 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `metrics` | — | Required unless `promql` is written, and refused beside it; 1 to 100 entries, each with exactly one of `prefix` and `type`. A `type` MUST be a metric type with a `/`, not ending in one; a `prefix` the start of one; neither MAY have a part `.` or `..`. Either MAY hold placeholders, which MUST be filled before a call. |
-| `metrics[].aggregation` | — | `aligner` MUST be set, and it and `reducer` MUST be the API's. A reducer other than `REDUCE_NONE` MUST need an aligner other than `ALIGN_NONE`; `group_by` MUST need such a reducer. `alignment_period` MUST be whole seconds and no longer than `lookback`; left out with an aligner other than `ALIGN_NONE`, it MUST be 60s. |
+| `metrics` | — | Required unless `promql` is written, and refused beside it; 1 to 100 entries, each with exactly one of `prefix` and `type`. A `type` MUST be a metric type with a `/`, not ending in one; a `prefix` the start of one; neither MAY have a part `.` or `..`. An entry whose types an entry before it reads, both written without placeholders, MUST be refused. Either MAY hold placeholders, which MUST be filled before a call. |
+| `metrics[].aggregation` | — | `aligner` MUST be set, and it and `reducer` MUST be the API's. A reducer other than `REDUCE_NONE` MUST need an aligner other than `ALIGN_NONE`; `group_by` MUST need such a reducer. `alignment_period` MUST be whole seconds, 60s or more, and no longer than `lookback`; left out with an aligner other than `ALIGN_NONE`, it MUST be 60s. |
 | `scope` | `own` | `own` or `scope`. |
 | `user_project` | — | A project's ID or `projects/<id>`, or a placeholder. |
 | `active_only` | `true` | |
 | `lookback` | `5m` | A duration above zero, or text with a placeholder, which MUST fill it with one before any call. |
 | `ingest_delay` | `auto` | `auto` or a duration of 0 or more. |
 | `descriptor_ttl` | `1h` | Not negative; 0 is the default. |
-| `metadata_labels` | — | At most 20, each `system.<name>` or `user.<name>`, none twice. |
+| `metadata_labels` | — | At most 20, each `system.<name>` or `user.<name>`, none twice, and each in the `group_by` of an entry, as `metadata.system_labels.<name>` or `metadata.user_labels.<name>`. |
 | `format` | `document` | `document` or `stackdriver_exporter`; with `promql`, `document` or `prometheus`. With `stackdriver_exporter` or `prometheus`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load, and so MUST, with `auto`, a transform that does not read `prometheus` (SPECIFICATION-EXPORTER-DECODERS.md's table, a `jq` or `yq` transform with a `pre_script` exempt). |
 | `promql` | — | 1 to 100 entries, each a `query` that is not blank and holds no control character but a tab or a newline, and MAY hold placeholders, and an optional `name`, a metric name. Beside it `scope`, `active_only`, `metadata_labels`, `lookback`, `ingest_delay`, `descriptor_ttl`, `page_size` and `timestamps` MUST be refused at load. |
 | `timestamps` | `false` | Only with `stackdriver_exporter`. |
@@ -774,8 +781,11 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   name MUST have one type and one help, a series of another type for it
   being left out, and a series whose non-empty labels, normalized, are those
   of one written before MUST be left out.
-- A `401` after the retry, a `429`, the deadline, every read failing, or
-  nothing to read because every listing failed MUST fail the scrape. Any
+- No token, a `401` after the retry, a `429`, the deadline, every read
+  failing, or nothing to read because every listing failed MUST fail the
+  scrape. A read whose answer has `executionErrors` or `unreachable` MUST
+  keep its series, follow its pages, and be among `errors`; one that
+  returned no series MUST count as failed. Any
   other failure of a listing or a read MUST be among `errors`, naming the
   type or prefix, the status and what Google said, and the other reads MUST
   be kept.

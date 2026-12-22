@@ -63,6 +63,7 @@ func TestStackdriverExporterNames(t *testing.T) {
 	c := gcpCollector(t, api, func(c *model.Collector, r *GCPMonitoringConfig) {
 		c.Request.Format, r.Timestamps = formatStackdriver, true
 		r.MetadataLabels = []string{"system.machine_type"}
+		r.Metrics[0].Aggregation = &Aggregation{Aligner: "ALIGN_MEAN", Reducer: "REDUCE_MEAN", GroupBy: []string{"metadata.system_labels.machine_type"}}
 	})
 	resp, err := scrape(t, c, "prod-a", nil)
 	if err != nil {
@@ -111,18 +112,44 @@ func TestSeriesOneToPrometheusAreWrittenOnce(t *testing.T) {
 	}
 }
 
-// A name is made of ASCII letters and digits alone, so a user label's key
-// in another script still makes a label Prometheus text can hold.
-func TestANormalizedNameIsASCII(t *testing.T) {
+// A type's words are parted as stackdriver_exporter parts them, where
+// letters turn to digits and lower case to upper too, so GKE's
+// k8s_container is k_8_s_container.
+func TestATypeIsNormalizedAsStackdriverExporterDoes(t *testing.T) {
 	for name, want := range map[string]string{
 		"compute.googleapis.com/instance/cpu/utilization": "compute_googleapis_com_instance_cpu_utilization",
-		"équipe":     "quipe",
-		"team-café":  "team_caf",
-		"ünïcödé":    "n_c_d",
-		"Zone_Name1": "zone_name1",
+		"k8s_container": "k_8_s_container",
+		"kubernetes.io/container/cpu/core_usage_time":      "kubernetes_io_container_cpu_core_usage_time",
+		"custom.googleapis.com/myApp/HTTPServer/count2xx/": "custom_googleapis_com_my_app_http_server_count_2_xx",
+		"external.googleapis.com/prometheus/a__b":          "external_googleapis_com_prometheus_a_b",
+		"custom.googleapis.com/OOMKills":                   "custom_googleapis_com_oom_kills",
+		"équipe":                                           "quipe",
 	} {
 		if got := normalize(name); got != want {
 			t.Errorf("normalize(%q) = %q, want %q", name, got, want)
 		}
+	}
+}
+
+// A label keeps the name Google gives it, as stackdriver_exporter keeps it,
+// but for what Prometheus text cannot hold; unit is the metric's unit, and
+// a label of that name of the series' own is kept beside it.
+func TestALabelKeepsItsName(t *testing.T) {
+	for name, want := range map[string]string{
+		"instanceId": "instanceId",
+		"k8s_pod":    "k8s_pod",
+		"team-café":  "team_caf_",
+		"le":         "label_le",
+		"unit":       "label_unit",
+		"2xx":        "label_2xx",
+		"__name__":   "label___name__",
+	} {
+		if got := labelName(name); got != want {
+			t.Errorf("labelName(%q) = %q, want %q", name, got, want)
+		}
+	}
+	text := string(exposition([]series{{Type: "x.googleapis.com/a", Kind: "GAUGE", ResourceType: "r", Unit: "By", MetricLabels: map[string]string{"unit": "disk", "podName": "a"}, Value: 1}}, false))
+	if want := `stackdriver_r_x_googleapis_com_a{podName="a",label_unit="disk",unit="By"} 1`; !strings.Contains(text, want+"\n") {
+		t.Errorf("got\n%s\nwant %s", text, want)
 	}
 }

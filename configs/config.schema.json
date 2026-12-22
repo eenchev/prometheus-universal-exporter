@@ -6265,7 +6265,7 @@
                 "type": "object"
               },
               "metadata_labels": {
-                "description": "gcpmonitoring: labels from each series' metadata, system.\u003cname\u003e or user.\u003cname\u003e, such as system.machine_type, written metadata_system_\u003cname\u003e and metadata_user_\u003cname\u003e.",
+                "description": "gcpmonitoring: labels from each series' metadata, system.\u003cname\u003e or user.\u003cname\u003e, such as system.machine_type, written metadata_system_\u003cname\u003e and metadata_user_\u003cname\u003e. Cloud Monitoring returns only those a reducer groups by, so each must be in an entry's aggregation.group_by, as metadata.system_labels.machine_type.",
                 "items": {
                   "pattern": "^(system|user)\\.[A-Za-z0-9_.-]{1,100}$",
                   "type": "string"
@@ -6332,9 +6332,16 @@
                           "type": "string"
                         },
                         "alignment_period": {
-                          "description": "A duration such as 500ms, 30s or 5m. Zero may be written 0, the one number that needs no unit.",
+                          "description": "The period the aligner makes one point of, whole seconds, 60s unless set and at least; no longer than lookback.",
                           "maximum": 0,
                           "minimum": 0,
+                          "not": {
+                            "not": {
+                              "pattern": "^\\+?((0*((\\.[0-9]*)?))ns|(0*((\\.(|0|00(0[0-9]*)?))?))(us|µs|μs)|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?))ms|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?))s|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000(0[0-9]*)?|00000000001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-1][0-9]*)?|0000000000002(7)*(([0-6][0-9]*)?)))?))h)$"
+                            },
+                            "pattern": "^\\+?((0*(([1-9][0-9]{0,9})?(\\.[0-9]*)?|[1-5][0-9]{10}(\\.[0-9]*)?))ns|(0*(([1-9][0-9]{0,6})?(\\.[0-9]*)?|[1-5][0-9]{7}(\\.[0-9]*)?))(us|µs|μs)|(0*(([1-9][0-9]{0,3})?(\\.[0-9]*)?|[1-5][0-9]{4}(\\.[0-9]*)?))ms|(0*(([1-9][0-9]{0,0})?(\\.[0-9]*)?|[1-5][0-9](\\.[0-9]*)?))s|(0*((\\.[0-9]*)?))m|(0*((\\.(|0(0[0-9]*)?|01(6)*(([0-5][0-9]*)?)))?))h)$",
+                            "type": "string"
+                          },
                           "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
                           "type": [
                             "string",

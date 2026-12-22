@@ -11,6 +11,9 @@ x-sql: &sql
 x-mysql: &mysql
   target: 127.0.0.1:53306
   export_via_otlp: true
+x-gcp: &gcp
+  target: projects/shop-prod
+  export_via_otlp: true
 x-mqtt: &mqtt
   target: mqtt://127.0.0.1:1883
   collector: dock_sensors_mqtt
@@ -65,6 +68,14 @@ targets:
   - {name: packing_berlin, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4842", labels: {warehouse: berlin, region: eu}, export_via_otlp: true}
   - {name: packing_newark, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4843", labels: {warehouse: newark, region: us}, export_via_otlp: true}
   - {name: packing_singapore, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4844", labels: {warehouse: singapore, region: apac}, export_via_otlp: true}
+  # The shop's project on Google Cloud, read through a fake Cloud Monitoring:
+  # a target for each prefix, the orders' Pub/Sub subscriptions, the GKE
+  # containers and the load balancers' latency histograms, and one for what
+  # Cloud Monitoring aggregates.
+  - {<<: *gcp, name: gcp_order_queues, collector: gcp_monitoring, params: {param_prefix: pubsub.googleapis.com/subscription/}}
+  - {<<: *gcp, name: gcp_containers, collector: gcp_monitoring, params: {param_prefix: kubernetes.io/container/}}
+  - {<<: *gcp, name: gcp_latencies, collector: gcp_monitoring, params: {param_prefix: loadbalancing.googleapis.com/https/total_latencies}}
+  - {<<: *gcp, name: gcp_requests, collector: gcp_load_balancer}
   # Lists Deployments from the fake Kubernetes API; such a target has no address.
   - {name: k8s_deployments, collector: k8s_deployments, export_via_otlp: true}
 observers:

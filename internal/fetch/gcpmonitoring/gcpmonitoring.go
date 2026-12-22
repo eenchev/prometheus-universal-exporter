@@ -40,8 +40,8 @@ import (
 //
 // The answer keeps the newest point of each series: a JSON document of the
 // series (document), or Prometheus text in stackdriver_exporter's names
-// (format stackdriver_exporter, exposition.go). A DELTA point is summed
-// into a counter across scrapes, and a DISTRIBUTION is a histogram.
+// (format stackdriver_exporter, exposition.go). A DELTA point is a gauge of
+// its change, and a DISTRIBUTION is a histogram.
 //
 // A collector with promql in place of metrics asks PromQL instant queries
 // of the target project instead, through Cloud Monitoring's Prometheus API,
@@ -125,6 +125,8 @@ const (
 	maxMetrics           = 100
 	maxQueries           = 100
 	maxMetadataLabels    = 20
+	// minAlignmentPeriod is the least the API takes, and the default.
+	minAlignmentPeriod = time.Minute
 	// templateKind is the kind of the type's templated keys
 	// (fetch.TemplateField), whose values are held to gcpValue.
 	templateKind = "gcpmonitoring"
@@ -141,8 +143,9 @@ var (
 	reducers = []string{"REDUCE_NONE", "REDUCE_MEAN", "REDUCE_MIN", "REDUCE_MAX", "REDUCE_SUM", "REDUCE_STDDEV", "REDUCE_COUNT", "REDUCE_COUNT_TRUE", "REDUCE_COUNT_FALSE", "REDUCE_FRACTION_TRUE", "REDUCE_PERCENTILE_99", "REDUCE_PERCENTILE_95", "REDUCE_PERCENTILE_50", "REDUCE_PERCENTILE_05"}
 	// metricTypePattern is a metric type, or the start of one for a prefix:
 	// a service's domain, a slash, and the type's path, none of whose parts
-	// is . or .., which a call's path would take for a step up.
-	metricTypePattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_./-]*)?$`)
+	// is . or .., which a call's path would take for a step up. A Managed
+	// Prometheus recording rule's name has colons.
+	metricTypePattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_./:-]*)?$`)
 	// lookbackPattern is what the schema takes of lookback: a duration,
 	// text that holds a placeholder, or "", the default.
 	lookbackPattern = `^$|^([0-9]+(\.[0-9]*)?(ns|us|µs|ms|s|m|h))+$|\{\{`
@@ -267,6 +270,11 @@ func (gcpRequester) Validate(c *model.Collector) error {
 		if slices.Contains(r.MetadataLabels[:i], label) {
 			return fmt.Errorf("%s.metadata_labels lists %s twice", at, label)
 		}
+		if field := metadataField(label); !slices.ContainsFunc(r.Metrics, func(m Metric) bool {
+			return m.Aggregation != nil && slices.Contains(m.Aggregation.GroupBy, field)
+		}) {
+			return fmt.Errorf("%s.metadata_labels[%d] %s would always be empty: Cloud Monitoring returns only the metadata labels a reducer groups by; add %s to the aggregation.group_by of an entry of metrics", at, i, label, field)
+		}
 	}
 	// A lookback a placeholder fills is checked when it is filled, the
 	// alignment periods against it then.
@@ -280,15 +288,40 @@ func (gcpRequester) Validate(c *model.Collector) error {
 	for i, m := range r.Metrics {
 		if a := m.Aggregation; a != nil && a.AlignmentPeriod == 0 && a.Aligner != "" && a.Aligner != "ALIGN_NONE" {
 			aligned := *a
-			aligned.AlignmentPeriod = model.Duration(time.Minute)
+			aligned.AlignmentPeriod = model.Duration(minAlignmentPeriod)
 			r.Metrics[i].Aggregation, m.Aggregation = &aligned, &aligned
 		}
 		if err := checkMetric(fmt.Sprintf("%s.metrics[%d]", at, i), m, lookback); err != nil {
 			return err
 		}
+		for j, before := range r.Metrics[:i] {
+			if before.covers(m) {
+				return fmt.Errorf("%s.metrics[%d] reads nothing: metrics[%d], %s, reads its types already, and a type is read once; write the narrower entry first, or read it in a collector of its own", at, i, j, before.Prefix+before.Type)
+			}
+		}
 	}
 	c.Request.Own = r
 	return fetch.HTTP.ValidateRequest(c)
+}
+
+// covers says every type m may read is one e, an entry before it, reads
+// already, as far as their text says: an entry a placeholder fills is not
+// known before.
+func (e Metric) covers(m Metric) bool {
+	what := m.Prefix + m.Type
+	if fetch.HasPathParams(e.Prefix+e.Type) || fetch.HasPathParams(what) {
+		return false
+	}
+	if e.Type != "" {
+		return e.Type == m.Type
+	}
+	return strings.HasPrefix(what, e.Prefix)
+}
+
+// metadataField is the group_by field of an entry of metadata_labels.
+func metadataField(label string) string {
+	group, name, _ := strings.Cut(label, ".")
+	return "metadata." + group + "_labels." + name
 }
 
 // checkUserProject checks user_project as written: a project, or text a
@@ -398,6 +431,8 @@ func checkMetric(at string, m Metric, window time.Duration) error {
 		return fmt.Errorf("%s.aggregation.alignment_period %s is longer than request.lookback %s, which would read no aligned point; lengthen the lookback", at, period, window)
 	case period < 0 || period%time.Second != 0:
 		return fmt.Errorf("%s.aggregation.alignment_period %s is not whole seconds", at, period)
+	case period > 0 && period < minAlignmentPeriod:
+		return fmt.Errorf("%s.aggregation.alignment_period %s is shorter than %s, the least Cloud Monitoring takes", at, period, minAlignmentPeriod)
 	}
 	for j, field := range a.GroupBy {
 		if !groupByPattern.MatchString(field) {
@@ -509,29 +544,30 @@ func checkFiles(c *model.Collector, _ *model.StaticTarget) []string {
 // gcpKeyRules is what the configuration schema says of the type's own keys.
 func gcpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"api_url":                        {"description": "gcpmonitoring: the URL of Cloud Monitoring's API, https://monitoring.googleapis.com unless set, such as a private endpoint."},
-		"credentials_file":               {"description": "gcpmonitoring: a service account's key file, used in place of the metadata server's token (Workload Identity, the VM's account); the GOOGLE_APPLICATION_CREDENTIALS environment variable names one when left out. The account needs roles/monitoring.viewer."},
-		"metrics":                        {"minItems": 1, "maxItems": maxMetrics, "description": "gcpmonitoring, required unless promql is written: what is read, each entry every type under a prefix or one type, with a filter and an aggregation. See docs/GCPMONITORING.md#a-collector."},
-		"promql":                         {"minItems": 1, "maxItems": maxQueries, "description": "gcpmonitoring, in place of metrics: PromQL instant queries asked of the target project, which read every project its metrics scope monitors, each answering an instant vector or a scalar. See docs/GCPMONITORING.md#promql-queries."},
-		"promql[].query":                 {"minLength": 1, "description": "A PromQL query, as Cloud Monitoring names metrics in PromQL, such as sum by (zone) (compute_googleapis_com:instance_cpu_utilization). May hold {{param_<name>}} placeholders, whose values may hold only letters, digits and _ - . / : @ % + ~."},
-		"promql[].name":                  {"pattern": promNameSchema, "description": "The name of the query's series, in place of each series' own; required for a query whose series have none, as an aggregation's, or that answers a scalar."},
-		"metrics[].prefix":               {"minLength": 1, "description": "Every metric type that starts with it, as metricDescriptors.list lists them, such as compute.googleapis.com/instance/cpu/. May hold {{param_<name>}} placeholders."},
-		"metrics[].type":                 {"minLength": 1, "description": "One metric type, such as loadbalancing.googleapis.com/https/request_count. May hold {{param_<name>}} placeholders."},
-		"metrics[].filter":               {"description": "A Cloud Monitoring filter ANDed with the entry's type, such as resource.labels.zone = starts_with(\"europe-\"). May hold {{param_<name>}} placeholders, whose values may not change the filter."},
-		"metrics[].aggregation":          {"description": "The read's aggregation, as the API names its parts: alignment_period, aligner (ALIGN_...), reducer (REDUCE_...) and group_by. A reducer returns one series per group, the lever on what a read costs."},
-		"metrics[].aggregation.aligner":  {"enum": aligners, "description": "The per-series aligner."},
-		"metrics[].aggregation.reducer":  {"enum": fetch.SchemaOptionalEnum(reducers), "description": "The cross-series reducer; it needs an aligner."},
-		"metrics[].aggregation.group_by": {"items": map[string]any{"type": "string", "pattern": groupByPattern.String()}, "description": "The labels a reducer keeps a series for each value of, such as resource.labels.zone."},
-		"scope":                          {"enum": fetch.SchemaOptionalEnum(scopes), "description": "gcpmonitoring: own, the default, reads the target project's series alone; scope reads every project the target's metrics scope monitors, one call per metric type, each series keeping its own project_id. See docs/GCPMONITORING.md#regional-scoping-projects."},
-		"user_project":                   {"description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. Required for a folder or an organization target, whose metric types are listed in it. May hold {{param_<name>}} placeholders."},
-		"active_only":                    {"description": "gcpmonitoring: list only the types with data in about the last 25 hours (activeOnly), so a prefix's unused types cost no call; true unless set false."},
-		"metadata_labels":                {"maxItems": maxMetadataLabels, "uniqueItems": true, "items": map[string]any{"type": "string", "pattern": metadataLabelPattern.String()}, "description": "gcpmonitoring: labels from each series' metadata, system.<name> or user.<name>, such as system.machine_type, written metadata_system_<name> and metadata_user_<name>."},
-		"lookback":                       {"pattern": lookbackPattern, "description": "gcpmonitoring: how far back a read looks, 5m unless set; the newest point of each series in it is kept. May be a {{param_<name>}} placeholder, so a static target sets its own, such as {{param_lookback:5m}}."},
-		"ingest_delay":                   {"description": "gcpmonitoring: auto, the default, ends each type's window its descriptor's ingest delay ago; a duration ends every type's that long ago."},
-		"descriptor_ttl":                 {"description": "gcpmonitoring: how long a listing of a prefix's types is kept, 1h unless set, shared by every collector and target that lists the same prefix of the same project."},
-		"concurrency":                    {"minimum": 0, "maximum": maxConcurrency, "description": "gcpmonitoring: how many types a scrape reads at once, 4 unless set."},
-		"page_size":                      {"minimum": 0, "maximum": maxPageSize, "description": "gcpmonitoring: the points a page of a read holds at most, 10000 unless set."},
-		"timestamps":                     {"description": "gcpmonitoring, with format stackdriver_exporter: each sample carries its point's end time, so Prometheus stores when Google measured it."},
+		"api_url":                                {"description": "gcpmonitoring: the URL of Cloud Monitoring's API, https://monitoring.googleapis.com unless set, such as a private endpoint."},
+		"credentials_file":                       {"description": "gcpmonitoring: a service account's key file, used in place of the metadata server's token (Workload Identity, the VM's account); the GOOGLE_APPLICATION_CREDENTIALS environment variable names one when left out. The account needs roles/monitoring.viewer."},
+		"metrics":                                {"minItems": 1, "maxItems": maxMetrics, "description": "gcpmonitoring, required unless promql is written: what is read, each entry every type under a prefix or one type, with a filter and an aggregation. See docs/GCPMONITORING.md#a-collector."},
+		"promql":                                 {"minItems": 1, "maxItems": maxQueries, "description": "gcpmonitoring, in place of metrics: PromQL instant queries asked of the target project, which read every project its metrics scope monitors, each answering an instant vector or a scalar. See docs/GCPMONITORING.md#promql-queries."},
+		"promql[].query":                         {"minLength": 1, "description": "A PromQL query, as Cloud Monitoring names metrics in PromQL, such as sum by (zone) (compute_googleapis_com:instance_cpu_utilization). May hold {{param_<name>}} placeholders, whose values may hold only letters, digits and _ - . / : @ % + ~."},
+		"promql[].name":                          {"pattern": promNameSchema, "description": "The name of the query's series, in place of each series' own; required for a query whose series have none, as an aggregation's, or that answers a scalar."},
+		"metrics[].prefix":                       {"minLength": 1, "description": "Every metric type that starts with it, as metricDescriptors.list lists them, such as compute.googleapis.com/instance/cpu/. May hold {{param_<name>}} placeholders."},
+		"metrics[].type":                         {"minLength": 1, "description": "One metric type, such as loadbalancing.googleapis.com/https/request_count. May hold {{param_<name>}} placeholders."},
+		"metrics[].filter":                       {"description": "A Cloud Monitoring filter ANDed with the entry's type, such as resource.labels.zone = starts_with(\"europe-\"). May hold {{param_<name>}} placeholders, whose values may not change the filter."},
+		"metrics[].aggregation":                  {"description": "The read's aggregation, as the API names its parts: alignment_period, aligner (ALIGN_...), reducer (REDUCE_...) and group_by. A reducer returns one series per group, the lever on what a read costs."},
+		"metrics[].aggregation.aligner":          {"enum": aligners, "description": "The per-series aligner."},
+		"metrics[].aggregation.alignment_period": {"not": fetch.SchemaLeastDuration(minAlignmentPeriod, true), "description": "The period the aligner makes one point of, whole seconds, 60s unless set and at least; no longer than lookback."},
+		"metrics[].aggregation.reducer":          {"enum": fetch.SchemaOptionalEnum(reducers), "description": "The cross-series reducer; it needs an aligner."},
+		"metrics[].aggregation.group_by":         {"items": map[string]any{"type": "string", "pattern": groupByPattern.String()}, "description": "The labels a reducer keeps a series for each value of, such as resource.labels.zone."},
+		"scope":                                  {"enum": fetch.SchemaOptionalEnum(scopes), "description": "gcpmonitoring: own, the default, reads the target project's series alone; scope reads every project the target's metrics scope monitors, one call per metric type, each series keeping its own project_id. See docs/GCPMONITORING.md#regional-scoping-projects."},
+		"user_project":                           {"description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. Required for a folder or an organization target, whose metric types are listed in it. May hold {{param_<name>}} placeholders."},
+		"active_only":                            {"description": "gcpmonitoring: list only the types with data in about the last 25 hours (activeOnly), so a prefix's unused types cost no call; true unless set false."},
+		"metadata_labels":                        {"maxItems": maxMetadataLabels, "uniqueItems": true, "items": map[string]any{"type": "string", "pattern": metadataLabelPattern.String()}, "description": "gcpmonitoring: labels from each series' metadata, system.<name> or user.<name>, such as system.machine_type, written metadata_system_<name> and metadata_user_<name>. Cloud Monitoring returns only those a reducer groups by, so each must be in an entry's aggregation.group_by, as metadata.system_labels.machine_type."},
+		"lookback":                               {"pattern": lookbackPattern, "description": "gcpmonitoring: how far back a read looks, 5m unless set; the newest point of each series in it is kept. May be a {{param_<name>}} placeholder, so a static target sets its own, such as {{param_lookback:5m}}."},
+		"ingest_delay":                           {"description": "gcpmonitoring: auto, the default, ends each type's window its descriptor's ingest delay ago; a duration ends every type's that long ago."},
+		"descriptor_ttl":                         {"description": "gcpmonitoring: how long a listing of a prefix's types is kept, 1h unless set, shared by every collector and target that lists the same prefix of the same project."},
+		"concurrency":                            {"minimum": 0, "maximum": maxConcurrency, "description": "gcpmonitoring: how many types a scrape reads at once, 4 unless set."},
+		"page_size":                              {"minimum": 0, "maximum": maxPageSize, "description": "gcpmonitoring: the points a page of a read holds at most, 10000 unless set."},
+		"timestamps":                             {"description": "gcpmonitoring, with format stackdriver_exporter: each sample carries its point's end time, so Prometheus stores when Google measured it."},
 	}
 }
 

@@ -38,6 +38,8 @@ export const PROBE_TARGETS: Record<string, string> = {
   cold_room_modbus: "modbus://127.0.0.1:5020/1",
   dock_sensors_mqtt: "mqtt://127.0.0.1:1883",
   packing_line_opcua: "opc.tcp://127.0.0.1:4841",
+  gcp_monitoring: "projects/shop-prod",
+  gcp_load_balancer: "projects/shop-prod",
 };
 
 export const FRAME_TAGS = `<link rel="stylesheet" href="${FRAME_CSS_PATH}"><script src="${FRAME_JS_PATH}"></script>`;

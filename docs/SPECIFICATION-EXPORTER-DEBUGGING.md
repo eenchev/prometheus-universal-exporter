@@ -761,8 +761,9 @@ export, which the tab MUST say. Making it MUST NOT queue
 anything, ask for or remember a series' start time, count in the
 export's self-metrics or status, or send anything. `otlp` MUST be an object
 of `metric_names`; `resource`, the resource's attributes, each a `key` and
-a `value`, `service.name` first, and `resource_notes`, where they come
-from; `scope`, its `name` and `version`; `points`, each with `prometheus`,
+a `value`, `service.name` first, `resource_help`, where they come from,
+and `resource_notes`, that a static target's scrapes are not exported;
+`scope`, its `name` and `version`; `points`, each with `prometheus`,
 the name the exposition writes it under, `name`, `kind` (`gauge`, `sum
 (cumulative, monotonic)`, `sum (cumulative, non-monotonic)`, `histogram
 (cumulative)` or `summary`), `unit`,
@@ -773,13 +774,18 @@ why, `_total` taken off, a unit from a suffix, an attribute added by
 `otlp.probe_attributes`, a label moved to the resource, a series' own
 timestamp, a sum or count OTLP cannot leave out; `left_out`, each point
 the export would leave out, with its `reason` in the words the export
-logs it; `clashes`, the lines the export would log of them; `notes`; and
+logs it; `clashes`, the lines the export would log of them; `notes`,
+what is particular to this run's export (no series, or more points than one request holds), and
+`help`, what holds for every run's; and
 `body`, the `ExportMetricsServiceRequest` the export would send of them,
 its points at the run's time in whole milliseconds as the export's queue
 keeps a point's,
 indented, `{"resourceMetrics": []}` for none. The tab MUST show the
 resource, the scope, the points as a table that sorts by a column's
-header and keeps the rows that hold a filter's text, a badge on a row with
+header and keeps the rows that hold a filter's text, `notes` and
+`resource_notes` in sight, `help` and `resource_help`, and those of the
+log records and the spans, behind an ⓘ button beside the heading of their
+part, a badge on a row with
 notes that opens to them by click or keyboard, the points left out, and
 the body folded away under the heading *Request body*, the part it is in
 saying whose it is, with a *Copy* button, every text put in as text,
@@ -811,7 +817,7 @@ log lines as the records the log export makes of them, by the log
 export's own conversion — `time`, `severity_number`, `severity_text`,
 `body`, `attributes`, flattened and each key once, and `exported`, false
 with a `note` for a line below `otlp.logs.level` — with its `level`,
-`notes` and `body`, the `ExportLogsServiceRequest` of those exported, and
+`notes`, `help` and `body`, the `ExportLogsServiceRequest` of those exported, and
 the tab MUST show them as *Log records*. None of them MUST be queued for
 the log export. Without OTLP, a run MUST NOT carry `otlp` and the page
 MUST NOT offer the tab.

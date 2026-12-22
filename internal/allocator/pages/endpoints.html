@@ -12,7 +12,7 @@
 @@statusChrome@@
 <main id="main" tabindex="-1">
 <div class="page-head"><div>
-<h1>What the endpoints do</h1>
+<h1 id="endpoints-heading">What the endpoints do</h1>
 <p class="meta">Version {{.Version}}, revision {{.Revision}}</p>
 </div></div>
 <section class="card" id="pages">
@@ -39,7 +39,7 @@
 <li><code>GET {{.PeerPath}}</code> — this instance's identity, which its peers check</li>
 <li><code>GET {{.SnapshotPath}}</code> — the leader's snapshot of what it discovered, which a follower takes</li>
 </ul>
-<p class="note">With <code>--web.token-file</code> every endpoint but <code>/health</code> and <code>/ready</code> needs the token: as a bearer token, or as the password of Basic auth in a browser.</p>
+<p data-help="endpoints-heading">With <code>--web.token-file</code> every endpoint but <code>/health</code> and <code>/ready</code> needs the token: as a bearer token, or as the password of Basic auth in a browser.</p>
 </section>
 </main>
 @@statusChromeEnd@@

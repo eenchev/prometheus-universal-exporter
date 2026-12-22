@@ -1020,9 +1020,7 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 	if p == nil {
 		return nil
 	}
-	a.dmu.Lock()
-	discovering := a.discovering
-	a.dmu.Unlock()
+	discovering := a.discovering.Load()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	st := &PeersStatus{Role: "deciding", Discovering: discovering, AddressKnown: p.self.IsValid(),

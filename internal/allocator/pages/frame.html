@@ -49,17 +49,17 @@
 <input type="hidden" name="refresh" value="{{$.Refresh.Interval}}">
 {{- end}}
 {{- if eq .Param "member"}}
-<label for="target-filter">Filter: name, target, collector, label or job</label>
+<span class="help-label" id="target-filter-heading"><label for="target-filter">Filter: name, target, collector, label or job</label></span>
 {{- else if eq .Param "entry"}}
-<label for="target-filter">Filter: name, target, collector, label or member</label>
+<span class="help-label" id="target-filter-heading"><label for="target-filter">Filter: name, target, collector, label or member</label></span>
 {{- else}}
-<label for="target-filter">Filter: target, member or label</label>
+<span class="help-label" id="target-filter-heading"><label for="target-filter">Filter: target, member or label</label></span>
 {{- end}}
 <span class="filter-row"><input id="target-filter" name="filter" type="search" value="{{.Text}}" autocomplete="off" spellcheck="false"><button type="submit" class="primary">Search all</button></span>
 {{- if .SourceLabelsBox}}
 <label class="check" for="source-labels"><input id="source-labels" name="meta" value="1" type="checkbox"{{if .SourceLabels}} checked{{end}}>Show source labels <span class="muted">(names starting with <code>__</code>)</span></label>
 {{- end}}
-<span class="muted" id="filter-hint">Typing filters the rows shown; Search all asks the allocator, which looks through every target of the {{.Param}}{{if gt .Limit 0}}, beyond the {{.Limit}} a list shows{{end}}. {{if eq .Param "member"}}Both match a target's name, target, collector, labels, probe job and the member it moved to.{{else if eq .Param "entry"}}Both match a target's name, target, collector, labels and the member that owns it.{{else}}Both match a target, the member it is routed to and the labels shown.{{end}}</span>
+<span data-help="target-filter-heading" id="filter-hint">Typing filters the rows shown; Search all asks the allocator, which looks through every target of the {{.Param}}{{if gt .Limit 0}}, beyond the {{.Limit}} a list shows{{end}}. {{if eq .Param "member"}}Both match a target's name, target, collector, labels, probe job and the member it moved to.{{else if eq .Param "entry"}}Both match a target's name, target, collector, labels and the member that owns it.{{else}}Both match a target, the member it is routed to and the labels shown.{{end}}</span>
 </form>
 {{- end}}
 <div id="status-content" class="stack"{{with .Role}} data-role="{{.}}" data-role-every="{{$.RoleEvery}}"{{end}}>

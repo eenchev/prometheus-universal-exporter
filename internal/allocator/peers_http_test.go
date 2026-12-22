@@ -171,7 +171,7 @@ func usePeers(instances ...*peerInstance) {
 		list = append(list, c.addr.String())
 	}
 	for _, c := range instances {
-		c.a.UsePeers(PeerOptions{Peers: list, Self: c.addr, Token: func() (string, error) { return peerToken, nil }})
+		c.a.UsePeers(PeerOptions{Peers: list, Self: c.addr, Token: func() (string, error) { return peerToken, nil }, SnapshotWait: -1})
 	}
 }
 
@@ -194,9 +194,7 @@ func (c *peerInstance) metrics(t *testing.T) string {
 }
 
 func (c *peerInstance) discovering() bool {
-	c.a.dmu.Lock()
-	defer c.a.dmu.Unlock()
-	return c.a.discovering
+	return c.a.discovering.Load()
 }
 
 // probeTargets are the targets the instance serves for the probe job.
@@ -646,7 +644,7 @@ func TestInstancesFindThemselvesAmongTheAddressesOfTheirName(t *testing.T) {
 	lowLn, highLn := listenPair(t)
 	port := lowLn.Addr().(*net.TCPAddr).Port
 	high := newPeerInstance(t, p, highLn)
-	opts := PeerOptions{
+	opts := PeerOptions{SnapshotWait: -1,
 		Peers: []string{fmt.Sprintf("allocators.test:%d", port)},
 		Token: func() (string, error) { return peerToken, nil },
 		Resolve: func(_ context.Context, host string) ([]string, error) {

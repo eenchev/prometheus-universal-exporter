@@ -28,7 +28,7 @@ pre.error { color: var(--bad); }
 <section class="card panel" id="otlp-test-panel" aria-labelledby="otlp-test-heading">
 <h2 id="otlp-test-heading">Test the endpoints</h2>
 {{- if .Full}}
-<p class="note">Each button sends one empty export to the endpoint otlp configures for its signal, with its headers, TLS, compression and timeout, once, without retrying. It counts in none of the export's self-metrics and changes nothing the status page shows.</p>
+<p data-help>Each button sends one empty export to the endpoint otlp configures for its signal, with its headers, TLS, compression and timeout, once, without retrying. It counts in none of the export's self-metrics and changes nothing the status page shows.</p>
 {{- else}}
 <p class="note" id="otlp-test-unavailable">Testing the endpoint sends it a request and shows what it answers, so it needs <code>--web.debug=full</code>.</p>
 {{- end}}

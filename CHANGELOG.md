@@ -28,17 +28,22 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The sortable tables' headings are quiet buttons with drawn chevrons, in the
   look of the pages' dropdowns, and are easier to tap on a phone. The arrow
   characters they had show as emoji on some phones.
+- The Target Allocator takes less CPU and memory with many targets. A change
+  writes only the targets it changes and makes only the bundles whose share
+  changed, and an allocator with nothing to do no longer writes its whole
+  snapshot at every check.
+- A follower takes a change of the leader's discovered targets at once,
+  instead of at its next check. The `pue_allocator_snapshot_age_seconds` of a
+  follower that is up to date therefore reaches about 12 seconds with the
+  default timings, where it stayed near 2.
 
 ### Fixed
 
+- A Target Allocator instance answers its peers' checks and `/ready` while it
+  puts a change in force. With 100,000 targets the checks failed meanwhile,
+  and the leader changed for a few seconds.
 - A staging label of 32 characters or more was sent to AWS Secrets Manager as
   a version id, so the secret was not found.
-- A login that reads its token from a cookie (`token_cookie`, or a step's
-  `cookie`) no longer takes the value of a cookie that the same answer
-  deletes afterwards.
-- The OAuth 2.0 tokens of `request.xoauth2` (`smtp`, `imap` and `pop3`) are
-  dropped when a reload removes the collector or changes the block, and at
-  most 1,000 are kept. They stayed in memory until a restart.
 - A slow XPath expression is stopped when the probe's time is up. It ran to
   its end, which over a large document could take minutes after Prometheus
   had given up, and held one of the `max_concurrent_probes`.
@@ -52,6 +57,25 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   have the same name and value but different prefixes, as in
   `a:id="1" b:id="1"`. Both read the first, and the scrape could fail with a
   duplicate series.
+- A login that reads its token from a cookie (`token_cookie`, or a step's
+  `cookie`) no longer takes the value of a cookie that the same answer
+  deletes afterwards.
+- The OAuth 2.0 tokens of `request.xoauth2` (`smtp`, `imap` and `pop3`) are
+  dropped when a reload removes the collector or changes the block, and at
+  most 1,000 are kept. They stayed in memory until a restart.
+- The OTLP tab of a run's result is shorter, above all on a phone: its
+  explanations are behind the ⓘ beside each heading, and only notes about
+  this run stay in sight.
+- The Collectors page says how a configured collector's YAML is shown, and
+  what *Edit a copy* does, behind the ⓘ beside *Collector*, and how probe
+  parameters are filled in behind the one beside *Probe parameters*. The
+  line that names the shown configuration is right above the editor.
+- Every other long explanation on the exporter's and the Target Allocator's
+  pages is behind an ⓘ too, such as those of *Recent probes*, *Timeline* and
+  the allocator's target filter.
+- An ⓘ opens on hover with a mouse, and stays open after a click.
+- An ⓘ popover near the bottom of the window opens above its button, and one
+  taller than the window scrolls, instead of being cut off.
 - The Collectors page opens a collector at once. It waited up to 150 ms for
   the collector's YAML and then faded the whole page out and in, which on a
   phone read as a lag and a redraw. The YAML and the static targets now come

@@ -24,7 +24,7 @@
 {{end}}</pre>
 </div>
 {{- else}}
-<p class="note muted">Says, line by line, whether the rule matches the endpoint, and the target it makes or why none; <code>{{"/v1/status?rule=<name>&endpoint=<key>"}}</code> answers it as JSON.</p>
+<p data-help><em>Explain</em> says, line by line, whether the rule matches the endpoint, and the target it makes or why none; <code>{{"/v1/status?rule=<name>&endpoint=<key>"}}</code> answers it as JSON.</p>
 {{- end}}{{end}}
 {{- define "topology-edge"}}
 <path class="edge{{with .Class}} {{.}}{{end}}" d="{{.D}}" stroke-width="{{.Width}}" data-from="hub" data-to="{{.To}}" data-x1="{{.X1}}" data-y1="{{.Y1}}" data-x2="{{.X2}}" data-y2="{{.Y2}}"></path>{{if not .Class}}<path class="edge-flow" d="{{.D}}" data-from="hub" data-to="{{.To}}" data-x1="{{.X1}}" data-y1="{{.Y1}}" data-x2="{{.X2}}" data-y2="{{.Y2}}"></path>{{end}}{{end}}

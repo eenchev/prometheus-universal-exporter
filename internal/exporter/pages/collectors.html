@@ -174,8 +174,6 @@ textarea[readonly] { background: var(--surface-2); }
 .editor-hint { margin: 4px 0 0; }
 pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
 {{- end}}
-.collector-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
-.collector-head label { flex: 1 1 200px; }
 .row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .row > div { flex: 1 1 160px; min-width: 0; }
 .row > div.narrow { flex: 0 1 120px; }
@@ -376,19 +374,18 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- if .Debug}}
 <section class="card panel" id="collector-panel">
 <h2>Collector</h2>
+<p data-help>A configured collector is shown as its file writes it: credentials and file paths withheld, the keys it takes from its file's defaults marked. <em>Edit a copy</em> makes the playground a copy of it, which runs in its place and fetches a target through it.</p>
+<p data-help><span class="kbd-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</span></p>
 {{- if not .Dangerous}}
 <p class="note" id="playground-note"{{if .Chosen}} hidden{{end}}>The playground never runs Python, and one that names a file of the server's is refused.</p>
 {{- end}}
-<div class="collector-head">
-<label for="collector" id="collector-label">{{if .Chosen}}The configuration of {{.Chosen}}, which runs as configured (read-only){{else}}Playground: the YAML of a collector, which runs{{end}}</label>
 <div class="editor-tools">
 <button type="button" class="secondary" data-yaml-all="open" aria-controls="collector-editor">Expand all</button><button type="button" class="secondary" data-yaml-all="close" aria-controls="collector-editor">Collapse all</button>
 <button type="button" class="secondary" id="edit-copy"{{if not .Chosen}} hidden{{end}}>Edit a copy</button>
 <button type="button" class="secondary" id="back-to-example" hidden>Back to the example</button>
 </div>
-</div>
-<p class="note" id="collector-note"{{if not .Chosen}} hidden{{end}}>As its file writes it: credentials and file paths withheld, the keys it takes from its file's defaults marked. <em>Edit a copy</em> makes the playground a copy of it, which runs in its place and fetches a target through it.</p>
 <p class="note" id="copy-note" role="status" hidden></p>
+<label for="collector" id="collector-label">{{if .Chosen}}The configuration of {{.Chosen}}, which runs as configured (read-only){{else}}Playground: the YAML of a collector, which runs{{end}}</label>
 <div class="editor{{if .Chosen}} readonly{{end}}" id="collector-editor">
 <div class="gutter"><div class="gutter-lines" id="collector-gutter"></div></div>
 <div class="text"><div class="bands" id="collector-bands" aria-hidden="true"></div>
@@ -396,7 +393,6 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <textarea id="collector" spellcheck="false" autocomplete="off" wrap="off" data-example="{{.Example}}"{{if .Chosen}} readonly data-shown="{{.Chosen}}" data-copy="{{.ChosenCopy}}" data-copy-note="{{.ChosenCopyNote}}"{{end}}>{{if .Chosen}}{{.ChosenYAML}}{{else}}{{.Example}}{{end}}</textarea>
 </div>
 </div>
-<p class="note editor-hint kbd-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</p>
 <p class="note editor-hint" id="fold-note" role="status" hidden>A block of the playground is folded, and the playground cannot be edited while one is: click the text, press Enter, or <em>Expand all</em> to edit it. Run, Copy as and the line marks read the whole YAML.</p>
 </section>
 {{- end}}
@@ -426,8 +422,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <label for="body">Body</label>
 <textarea id="body" rows="14" spellcheck="false" autocomplete="off" placeholder="{{.Form.Answer}}" data-example="{{.ExampleBody}}">{{if not .Chosen}}{{.ExampleBody}}{{end}}</textarea>
 <div id="steps-part" role="group" aria-labelledby="steps-title" hidden>
-<div class="kv-title" id="steps-title">The answers of the chain's steps</div>
-<p class="note">The body above is the first request's answer. Paste each step's answer, JSON with status 200; a fan-out step's is used for every item. The report shows the URLs the chain would ask.</p>
+<div class="kv-title" id="steps-heading"><span id="steps-title">The answers of the chain's steps</span></div>
+<p data-help="steps-heading">The body above is the first request's answer. Paste each step's answer, JSON with status 200; a fan-out step's is used for every item. The report shows the URLs the chain would ask.</p>
 <div id="steps-rows"></div>
 </div>
 </div>
@@ -443,16 +439,16 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 <p class="note" id="no-target"{{if not .Form.NoTarget}} hidden{{end}}>This collector names its own target.</p>
 <div id="params-part" role="group" aria-labelledby="params-title"{{if not (or .Form.Params .Form.OtherParams)}} hidden{{end}}>
-<div class="kv-title" id="params-title">Probe parameters</div>
-<p class="note" id="params-note">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes. They appear in the URL: not for secrets.</p>
+<div class="kv-title" id="params-heading"><span id="params-title">Probe parameters</span></div>
+<p data-help="params-heading">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes. They appear in the URL: not for secrets.</p>
 <datalist id="params-names"></datalist>
 <div class="kv" id="params-rows"></div>
 <button type="button" class="secondary" id="params-add">+ Add parameter</button>
 </div>
 <p class="note" id="no-params"{{if or .Form.Params .Form.OtherParams}} hidden{{end}}>This collector takes no probe parameters.</p>
 <div id="auth-part" role="group" aria-labelledby="auth-title"{{if not .Form.ForwardAuthorization}} hidden{{end}}>
-<div class="kv-title" id="auth-title">Target credential</div>
-<p class="note">Forwarded to the target as the probe's <code>Authorization</code> header, as Prometheus forwards a monitor's. It is never put in the URL.</p>
+<div class="kv-title" id="auth-heading"><span id="auth-title">Target credential</span></div>
+<p data-help="auth-heading">Forwarded to the target as the probe's <code>Authorization</code> header, as Prometheus forwards a monitor's. It is never put in the URL.</p>
 <div class="row">
 <div class="narrow"><label for="auth-scheme">Scheme</label>
 <select id="auth-scheme" data-auth="scheme">
@@ -482,9 +478,9 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 {{- if .Full}}
 <div data-mode="static" hidden>
-<p class="note">The static target is scraped once as its schedule scrapes it, with its own settings and credentials, through the collector chosen, or the one the playground was copied from, and read by the collector chosen. Nothing is published.</p>
+<p data-help="static-target-heading">The static target is scraped once as its schedule scrapes it, with its own settings and credentials, through the collector chosen, or the one the playground was copied from, and read by the collector chosen. Nothing is published.</p>
 <p class="note" id="static-through">{{if .Chosen}}Static targets of {{.Chosen}}, the collector chosen.{{end}}</p>
-<label for="static-target">Static target</label>
+<div class="help-label" id="static-target-heading"><label for="static-target">Static target</label></div>
 <select id="static-target" data-for="{{.Chosen}}"{{if not .StaticTargets}} disabled{{end}}>
 {{- range .StaticTargets}}
 <option value="{{.Name}}"{{if eq .Name $.StaticTarget}} selected{{end}}>{{.Name}}{{if .Target}} — {{.Target}}{{end}}</option>
@@ -566,14 +562,16 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 {{- if .OTLP}}
 <div id="series-otlp-part" role="tabpanel" aria-labelledby="view-otlp" hidden>
-<p class="note" id="otlp-none">Not run yet. Once a collector has run, this shows what the next OTLP export would send of its series, made by the export's own code; nothing of a run is queued or sent.</p>
+<p class="note" id="otlp-none">Not run yet. A run shows here what the next OTLP export would send of its series; nothing is sent.</p>
 <div id="otlp-shown" hidden>
 <ul class="otlp-notes" id="otlp-notes"></ul>
-<h3>Resource</h3>
+<h3 id="otlp-resource-heading">Resource</h3>
+<div data-help="otlp-resource-heading"><ul class="help-list" id="otlp-resource-help"></ul></div>
 <div class="table-box"><table class="series" id="otlp-resource"><tbody id="otlp-resource-rows"></tbody></table></div>
 <ul class="otlp-notes" id="otlp-resource-notes"></ul>
 <p class="note" id="otlp-scope"></p>
-<h3>Data points</h3>
+<h3 id="otlp-points-heading">Data points</h3>
+<div data-help="otlp-points-heading"><ul class="help-list" id="otlp-help"></ul></div>
 <div class="row series-filters">
 <div><label for="otlp-filter">Filter: name, attribute, value or note</label>
 <input id="otlp-filter" type="search" autocomplete="off" spellcheck="false"></div>
@@ -592,7 +590,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </details>
 {{- if .OTLPLogs}}
 <div id="otlp-logs-part" hidden>
-<h3>Log records</h3>
+<h3 id="otlp-logs-heading">Log records</h3>
+<div data-help="otlp-logs-heading"><ul class="help-list" id="otlp-logs-help"></ul></div>
 <ul class="otlp-notes" id="otlp-logs-notes"></ul>
 <p class="note" id="otlp-logs-count"></p>
 <div class="table-box" id="otlp-logs-box" hidden><table class="series" id="otlp-logs-table"><thead><tr><th scope="col">time</th><th scope="col">severity</th><th scope="col">body</th><th scope="col">attributes</th><th scope="col">trace</th><th scope="col">exported</th></tr></thead><tbody id="otlp-logs-rows"></tbody></table></div>
@@ -605,7 +604,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 {{- if .OTLPTraces}}
 <div id="otlp-traces-part" hidden>
-<h3>Spans</h3>
+<h3 id="otlp-traces-heading">Spans</h3>
+<div data-help="otlp-traces-heading"><ul class="help-list" id="otlp-traces-help"></ul></div>
 <p class="note span-verdict" id="otlp-traces-verdict"></p>
 <ul class="otlp-notes" id="otlp-traces-notes"></ul>
 <div class="table-box" id="otlp-traces-box" hidden><table class="series" id="otlp-traces-table"><thead><tr><th scope="col">span</th><th scope="col">kind</th><th scope="col">start</th><th scope="col">duration</th><th scope="col">timeline</th><th scope="col">status</th><th scope="col">attributes</th></tr></thead><tbody id="otlp-traces-rows"></tbody></table></div>
@@ -635,8 +635,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div id="chain"></div>
 </div>
 <div id="timeline-part" hidden>
-<h3>Timeline</h3>
-<p class="note">Each request from the run's start, as long as it took, with the phases it timed: a phase that was not timed, as on a connection kept from before, is said to be, never drawn as nothing. A gap is time when no request was in flight, with what the trip waited for when it says.</p>
+<h3 id="timeline-heading">Timeline</h3>
+<p data-help="timeline-heading">Each request from the run's start, as long as it took, with the phases it timed: a phase that was not timed, as on a connection kept from before, is said to be, never drawn as nothing. A gap is time when no request was in flight, with what the trip waited for when it says.</p>
 <div class="timeline" id="timeline"></div>
 <p class="tl-key" aria-hidden="true"><span><i></i>request</span><span><i class="tl-dns"></i>dns</span><span><i class="tl-connect"></i>connect</span><span><i class="tl-tls"></i>tls or handshake</span><span><i class="tl-first-byte"></i>first byte</span><span><i class="tl-gap"></i>between requests</span></p>
 <p class="note" id="answer-facts" hidden></p>
@@ -1791,7 +1791,6 @@ async function showCollector() {
   // what the page says of it, no collector to copy.
   $("edit-copy").disabled = name !== "" && !configuredYAML.has(name);
   $("back-to-example").hidden = name !== "" || copiedFrom === "";
-  $("collector-note").hidden = name === "";
   if ($("playground-note")) $("playground-note").hidden = name !== "";
   $("collector-label").textContent = name !== "" ? "The configuration of " + name + ", which runs as configured (read-only)"
     : copiedFrom !== "" ? "Playground, a copy of " + copiedFrom + ": the YAML of a collector, which runs"
@@ -2929,7 +2928,10 @@ function showOTLP(otlp, ran) {
     otlpPoints = [];
     return;
   }
+  // What needs a look in this run is shown; what holds for every run is
+  // behind the ⓘ of its heading (help.js).
   listOf($("otlp-notes"), otlp.notes || []);
+  listOf($("otlp-help"), otlp.help || []);
   $("otlp-resource-rows").replaceChildren(...(otlp.resource || []).map((a) => {
     const tr = document.createElement("tr");
     const th = document.createElement("th");
@@ -2941,6 +2943,7 @@ function showOTLP(otlp, ran) {
     return tr;
   }));
   listOf($("otlp-resource-notes"), otlp.resource_notes || []);
+  listOf($("otlp-resource-help"), otlp.resource_help || []);
   $("otlp-scope").textContent = "Scope: " + otlp.scope.name + (otlp.scope.version ? " " + otlp.scope.version : " (no version)") + ". Metric names: " + otlp.metric_names + ".";
   otlpPoints = (otlp.points || []).map((point) => ({ ...point, haystack: otlpColumns.map((column) => otlpCell(point, column)).join("\n").toLowerCase() }));
   drawOTLPRows();
@@ -2955,6 +2958,7 @@ function showOTLP(otlp, ran) {
     $("otlp-logs-part").hidden = !logs;
     if (logs) {
       listOf($("otlp-logs-notes"), logs.notes || []);
+      listOf($("otlp-logs-help"), logs.help || []);
       const records = logs.records || [];
       const exported = records.filter((r) => r.exported).length;
       $("otlp-logs-count").textContent = records.length === 0 ? "The run logged nothing." : records.length + (records.length === 1 ? " line, " : " lines, ") + exported + " exported at otlp.logs.level " + logs.level;
@@ -2976,14 +2980,16 @@ function showOTLP(otlp, ran) {
 }
 // The run's trace (debugotlptraces.go): its spans as a tree, indented by
 // depth, each with a bar of its time within the run's, and whether the
-// export would send a probe's or a scrape's trace like it.
+// export would send a probe's or a scrape's trace like it, with the reason
+// behind the heading's ⓘ.
 function showOTLPTraces(traces) {
   $("otlp-traces-part").hidden = !traces;
   if (!traces) return;
   const verdict = $("otlp-traces-verdict");
-  verdict.textContent = (traces.exported ? "Would be exported: " : "Would not be exported: ") + traces.why + ". The run itself is never exported.";
+  verdict.textContent = traces.exported ? "Would be exported" : "Would not be exported";
   verdict.classList.toggle("exported", traces.exported);
   listOf($("otlp-traces-notes"), traces.notes || []);
+  listOf($("otlp-traces-help"), [verdict.textContent + ": " + traces.why + ".", ...(traces.help || [])]);
   const spans = traces.spans || [];
   const total = spans.length > 0 ? Math.max(spans[0].duration_ms, 0.001) : 1;
   const ms = (v) => (v < 1 ? v.toFixed(3) : v < 100 ? v.toFixed(2) : v.toFixed(0)) + " ms";

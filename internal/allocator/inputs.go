@@ -7,7 +7,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -374,12 +373,15 @@ func mayMatchDotDot(elem string) bool {
 // concurrency and other top-level keys, with the targets of the share.
 type staticDocument struct {
 	// head are the top-level keys and their values, other than targets and
-	// the file's x- keys.
-	head []*yaml.Node
-	// targets are the targets, in file order, each with its name written
+	// the file's x- keys, and headText their text.
+	head     []*yaml.Node
+	headText string
+	// targets are the texts of the targets, in file order, each written once
+	// as an item of a list (renderItem) and put in every share as it is, so
+	// a change writes only the targets it changes. Each has its name written
 	// out: a name left to its default, <collector>_<index>, would change
 	// with the target's place in a share.
-	targets []*yaml.Node
+	targets []string
 }
 
 // readStaticDocument reads the static target file's text, whose loaded and
@@ -407,6 +409,10 @@ func readStaticDocument(raw []byte, f *model.StaticTargetFile) (*staticDocument,
 			d.head = append(d.head, config.ResolvedNode(key), config.ResolvedNode(value))
 		}
 	}
+	var err error
+	if d.headText, err = renderHead(d.head); err != nil {
+		return nil, err
+	}
 	if len(f.Targets) == 0 {
 		// A file of discovered_targets alone.
 		return d, nil
@@ -428,23 +434,76 @@ func readStaticDocument(raw []byte, f *model.StaticTargetFile) (*staticDocument,
 				{Kind: yaml.ScalarNode, Tag: "!!str", Value: f.Targets[i].Name},
 			}, target.Content...)
 		}
-		d.targets = append(d.targets, target)
+		text, err := renderItem(target)
+		if err != nil {
+			return nil, fmt.Errorf("target %d: %w", i, err)
+		}
+		d.targets = append(d.targets, text)
 	}
 	return d, nil
 }
 
-// render is the static target file of the targets at indices, in the order
-// given.
-func (d *staticDocument) render(indices []int) (string, error) {
-	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-	for _, i := range indices {
-		seq.Content = append(seq.Content, d.targets[i])
+// itemsAt are the texts of the targets at indices, in the order given.
+func (d *staticDocument) itemsAt(indices []int) []string {
+	out := make([]string, len(indices))
+	for i, at := range indices {
+		out[i] = d.targets[at]
 	}
-	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: slices.Clone(d.head)}
-	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "targets"}, seq)
+	return out
+}
+
+// renderShare is the static target file of head and items.
+func renderShare(head string, items []string) string {
+	size := len(head) + len(targetsKey)
+	for _, item := range items {
+		size += len(item)
+	}
+	var b strings.Builder
+	b.Grow(size)
+	b.WriteString(head)
+	b.WriteString(targetsKey)
+	for _, item := range items {
+		b.WriteString(item)
+	}
+	return b.String()
+}
+
+// targetsKey begins a static target file's list of targets.
+const targetsKey = "targets:\n"
+
+// renderHead is the text of a static target file's top-level keys other
+// than targets, "" without any.
+func renderHead(head []*yaml.Node) (string, error) {
+	if len(head) == 0 {
+		return "", nil
+	}
+	return encodeMapping(head)
+}
+
+// renderItem is the text of target as an item of a static target file's
+// targets, which stands after any other's.
+func renderItem(target *yaml.Node) (string, error) {
+	text, err := encodeMapping([]*yaml.Node{
+		{Kind: yaml.ScalarNode, Tag: "!!str", Value: "targets"},
+		{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{target}},
+	})
+	if err != nil {
+		return "", err
+	}
+	item, ok := strings.CutPrefix(text, targetsKey)
+	if !ok {
+		return "", errors.New("a static target could not be written as an item of a list")
+	}
+	return item, nil
+}
+
+// encodeMapping is the YAML document of a mapping of content, its keys and
+// values in turn.
+func encodeMapping(content []*yaml.Node) (string, error) {
 	var b bytes.Buffer
 	enc := yaml.NewEncoder(&b)
 	enc.SetIndent(2)
+	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
 	if err := enc.Encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}); err != nil {
 		return "", err
 	}

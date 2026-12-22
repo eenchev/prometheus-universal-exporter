@@ -48,10 +48,11 @@ import (
 type debugOTLP struct {
 	// MetricNames is otlp.metric_names: prometheus or otel.
 	MetricNames string `json:"metric_names"`
-	// Resource is the resource's attributes, and ResourceNotes where they
-	// come from.
+	// Resource is the resource's attributes, ResourceHelp where they come
+	// from, and ResourceNotes what is wrong with it for this run.
 	Resource      []debugOTLPAttribute `json:"resource"`
 	ResourceNotes []string             `json:"resource_notes,omitempty"`
+	ResourceHelp  []string             `json:"resource_help,omitempty"`
 	Scope         otlpScope            `json:"scope"`
 	// Points are the data points the export would send, each with what
 	// the export made of its series; LeftOut those it would not, and
@@ -59,8 +60,11 @@ type debugOTLP struct {
 	Points  []debugOTLPPoint   `json:"points"`
 	LeftOut []debugOTLPLeftOut `json:"left_out,omitempty"`
 	Clashes []string           `json:"clashes,omitempty"`
-	// Notes say what holds for every point.
+	// Notes say what is particular to this run's export, which the tab
+	// shows. Help explains what holds for every run's, which it keeps
+	// behind an ⓘ button.
 	Notes []string `json:"notes,omitempty"`
+	Help  []string `json:"help,omitempty"`
 	// Body is the ExportMetricsServiceRequest, as JSON indented to be read.
 	Body string `json:"body"`
 	// Logs is the run's log as records, with otlp.logs on.
@@ -103,7 +107,9 @@ type debugOTLPLogs struct {
 	// Level is otlp.logs.level: a record below it is not exported.
 	Level   string               `json:"level"`
 	Records []debugOTLPLogRecord `json:"records"`
-	Notes   []string             `json:"notes,omitempty"`
+	// Notes and Help are as debugOTLP's.
+	Notes []string `json:"notes,omitempty"`
+	Help  []string `json:"help,omitempty"`
 	// Body is the ExportLogsServiceRequest of the records exported, or of
 	// each request where they are several.
 	Body string `json:"body"`
@@ -169,16 +175,16 @@ func (s *Server) debugOTLPOf(report *debugReport, at time.Time) *debugOTLP {
 	if p.static != nil {
 		identity = targetResource(p.static, cfg)
 		set = withoutResourceLabels(answer, *p.static)
-		out.ResourceNotes = staticResourceNotes(p.static)
+		out.ResourceNotes, out.ResourceHelp = staticResourceNotes(p.static)
 	} else {
 		identity = defaultResourceIdentity(cfg)
 		set = otlpProbeSet(cfg, answer, p.collector, p.logTarget)
-		out.ResourceNotes = probeResourceNotes(p, cfg)
+		out.ResourceHelp = probeResourceHelp(p, cfg)
 	}
 	// The replica's name is on every resource; where it comes from is not
 	// in the configuration when the host name is its value.
 	if e := cfg.ExporterInstance; e.Enabled && e.Attribute != "" && e.Value != "" {
-		out.ResourceNotes = append(out.ResourceNotes, e.Attribute+" names this exporter replica, on every resource it sends (otlp.exporter_instance).")
+		out.ResourceHelp = append(out.ResourceHelp, e.Attribute+" names this exporter replica, on every resource it sends (otlp.exporter_instance).")
 	}
 	for _, a := range identity.attributes() {
 		out.Resource = append(out.Resource, debugOTLPAttribute{Key: a.Key, Value: a.Value.StringValue})
@@ -242,7 +248,7 @@ func (s *Server) debugOTLPOf(report *debugReport, at time.Time) *debugOTLP {
 			Reason: debugLeftOutReason(left, clashOf[left.name]),
 		})
 	}
-	out.Notes = debugOTLPNotes(cfg, payload, p, cumulative)
+	out.Notes, out.Help = debugOTLPNotes(cfg, payload, p, cumulative)
 	body, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		// Not reached: the export encodes every point it makes.
@@ -434,41 +440,43 @@ func debugLeftOutReason(left otlpLeftOutPoint, clash otlpNameClash) string {
 	return "a point of the same metric with the same attributes written later replaces it, as a later scrape's point replaces a series' waiting for the export"
 }
 
-// staticResourceNotes say where a static target's resource comes from.
-func staticResourceNotes(t *model.StaticTarget) []string {
-	notes := []string{fmt.Sprintf("Static target %s's resource: otlp.service_name and otlp.resource_attributes, its own over the exporter-wide ones.", t.Name)}
-	if len(t.OTLP.LabelsAsResource) > 0 {
-		notes = append(notes, "otlp.labels_as_resource moves "+strings.Join(t.OTLP.LabelsAsResource, ", ")+" from its points to the resource.")
-	}
-	if t.OTLP.InstanceID {
-		notes = append(notes, otlpServiceInstanceID+" is the target's name (otlp.instance_id).")
-	}
+// staticResourceNotes say what is wrong with a static target's resource for
+// this run, and explain where the resource comes from.
+func staticResourceNotes(t *model.StaticTarget) (notes, help []string) {
 	if !t.ExportViaOTLP {
 		notes = append(notes, "The target does not set export_via_otlp, so its scrapes are not exported: this is what they would be with it.")
 	}
-	notes = append(notes, "A scheduled scrape exports the target's health series with these; a run does not make them.")
-	return notes
+	help = append(help, fmt.Sprintf("Static target %s's resource: otlp.service_name and otlp.resource_attributes, its own over the exporter-wide ones.", t.Name))
+	if len(t.OTLP.LabelsAsResource) > 0 {
+		help = append(help, "otlp.labels_as_resource moves "+strings.Join(t.OTLP.LabelsAsResource, ", ")+" from its points to the resource.")
+	}
+	if t.OTLP.InstanceID {
+		help = append(help, otlpServiceInstanceID+" is the target's name (otlp.instance_id).")
+	}
+	help = append(help, "A scheduled scrape exports the target's health series with these; a run does not make them.")
+	return notes, help
 }
 
-// probeResourceNotes say where a probe's resource and attributes come from.
-func probeResourceNotes(p debugProbe, cfg model.OTLPConfig) []string {
-	notes := []string{"The exporter-wide resource: otlp.service_name and otlp.resource_attributes. At each export the exporter's own series go under it too; they are not shown."}
+// probeResourceHelp explains where a probe's resource and attributes come
+// from.
+func probeResourceHelp(p debugProbe, cfg model.OTLPConfig) []string {
+	help := []string{"The exporter-wide resource: otlp.service_name and otlp.resource_attributes. At each export the exporter's own series go under it too; they are not shown."}
 	if p.edited {
-		notes = append(notes, "The playground is no collector of the configuration: this is what a probe of it would export.")
+		help = append(help, "The playground is no collector of the configuration: this is what a probe of it would export.")
 	}
 	if cfg.ProbeAttributes {
 		if p.logTarget == "" {
-			notes = append(notes, "otlp.probe_attributes: each point carries the collector as "+probeCollectorAttribute+"; the run has no target, so no "+probeTargetAttribute+" attribute.")
+			help = append(help, "otlp.probe_attributes: each point carries the collector as "+probeCollectorAttribute+"; the run has no target, so no "+probeTargetAttribute+" attribute.")
 		} else {
-			notes = append(notes, "otlp.probe_attributes: each point carries the collector as "+probeCollectorAttribute+" and the target as "+probeTargetAttribute+".")
+			help = append(help, "otlp.probe_attributes: each point carries the collector as "+probeCollectorAttribute+" and the target as "+probeTargetAttribute+".")
 		}
 	}
-	return notes
+	return help
 }
 
-// debugOTLPNotes say what holds for every point of the run's export.
-func debugOTLPNotes(cfg model.OTLPConfig, payload otlpPayload, p debugProbe, cumulative bool) []string {
-	var notes []string
+// debugOTLPNotes say what is particular to the run's export, and explain
+// what holds for every point of any run's.
+func debugOTLPNotes(cfg model.OTLPConfig, payload otlpPayload, p debugProbe, cumulative bool) (notes, help []string) {
 	if len(payload.ResourceMetrics) == 0 {
 		if p.static != nil {
 			notes = append(notes, "The run gave no series: a scheduled scrape would export the target's health series alone.")
@@ -477,22 +485,22 @@ func debugOTLPNotes(cfg model.OTLPConfig, payload otlpPayload, p debugProbe, cum
 		}
 	}
 	if cumulative {
-		notes = append(notes, "Start times: each cumulative point, a counter's sum, a histogram or a summary, starts at its own time, as at a series' first export. The export remembers when each series started, which a run neither reads nor changes, so a later export of a series it has seen starts it where it was first seen.")
+		help = append(help, "A counter's sum, a histogram or a summary starts at its point's own time, as in its series' first export. A later export keeps the start it remembers, which a run neither reads nor changes.")
 	}
 	if points := otlpPayloadPoints(payload); points > 0 {
-		notes = append(notes, "Points are as of the run, but for a series with a timestamp of its own; a probe's are as of its fetch.")
-		notes = append(notes, "Only the run's own points are checked against one another; those of other probes and static targets under the same resource in the same export, and the exporter's own, are not.")
+		help = append(help, "Points have the time of the run (a probe's, of its fetch), unless a series has a timestamp of its own.")
+		help = append(help, "Only this run's points are checked against one another, not those that other probes, static targets or the exporter itself send in the same export.")
 		maxPoints, maxBytes := otlpBatchBounds(cfg)
 		if split, err := splitOTLP(payload, maxPoints, maxBytes); err == nil && len(split) > 1 {
 			notes = append(notes, fmt.Sprintf("Its %d points are more than one request holds (otlp.batch_max_size %d, otlp.batch_max_bytes %d): the export sends them in %d requests; the body below is all of them.", points, maxPoints, maxBytes, len(split)))
 		}
 	}
 	if cfg.Compression == model.OTLPCompressionNone {
-		notes = append(notes, "The body is sent as it is (otlp.compression: none), on one line; it is indented here to be read.")
+		help = append(help, "The request body is sent as it is (otlp.compression: none), on one line; it is indented here to be read.")
 	} else {
-		notes = append(notes, "The body is sent gzipped (otlp.compression), on one line; it is indented here to be read.")
+		help = append(help, "The request body is sent gzipped (otlp.compression), on one line; it is indented here to be read.")
 	}
-	return notes
+	return notes, help
 }
 
 // debugOTLPLogsOf is the run's log as the log export would send it.
@@ -526,7 +534,7 @@ func debugOTLPLogsOf(cfg model.OTLPConfig, records *debugLogRecords) *debugOTLPL
 		}
 		out.Records = append(out.Records, shown)
 	}
-	out.Notes = []string{
+	out.Help = []string{
 		"Each line the run logged, as the record the log export makes of it, under the exporter-wide resource. A probe logs its failures as \"probe failed\" where a run says \"debug run failed\", and logs a failure that repeats once and then every five minutes, with its count.",
 		"The export's own lines — of its exports, retries and failures — are never exported, and a run makes none.",
 	}
@@ -538,7 +546,7 @@ func debugOTLPLogsOf(cfg model.OTLPConfig, records *debugLogRecords) *debugOTLPL
 		out.Body = err.Error()
 	case len(requests) == 0:
 		out.Body = `{"resourceLogs": []}`
-		out.Notes = append(out.Notes, "No record would be exported: the log export sends nothing for them.")
+		out.Help = append(out.Help, "No record would be exported: the log export sends nothing for them.")
 	default:
 		out.Body = debugRequestBodies(requests, "records", "log", &out.Notes)
 	}

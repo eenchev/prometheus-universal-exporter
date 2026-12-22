@@ -205,11 +205,13 @@
 <p class="summary" id="load-summary">Most loaded of {{len .Members}} member{{if ne (len .Members) 1}}s{{end}}: <strong>{{imbalance .Imbalance.Weight}}</strong> its fair share</p>
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#weights-and-capacity">A member's fair share is the weight times its capacity over the capacity of all. A target goes to the member its hash prefers while that member's weight stays within {{weight $.Spread.BalanceFactor}} times its fair share (<code class="flag">--allocation.balance-factor</code>), and to the next otherwise.</p>
 {{- if $.Spread.Overloaded}}
-<p><span class="bad">{{$.Spread.Overloaded}} member{{if ne $.Spread.Overloaded 1}}s are{{else}} is{{end}} overloaded</span>, {{if ne $.Spread.Overloaded 1}}their weights{{else}}its weight{{end}} marked: above {{weight $.Spread.BalanceFactor}} times {{if ne $.Spread.Overloaded 1}}their fair shares{{else}}its fair share{{end}}, which only a target, or the targets of one shard key, too heavy for the room any member has left puts a member.</p>
+<p><span class="bad">{{$.Spread.Overloaded}} member{{if ne $.Spread.Overloaded 1}}s are{{else}} is{{end}} overloaded</span>, {{if ne $.Spread.Overloaded 1}}their weights{{else}}its weight{{end}} marked: above {{weight $.Spread.BalanceFactor}} times {{if ne $.Spread.Overloaded 1}}their fair shares{{else}}its fair share{{end}}.</p>
+<p data-help>Only a target, or the targets of one shard key, too heavy for the room any member has left overloads a member.</p>
 {{- end}}
 {{- with $.Spread.Heavy}}
 <div class="notice warning" id="heavy-units">
-<p><strong>{{len .}} unit{{if ne (len .) 1}}s weigh{{else}} weighs{{end}} more than a member's fair share</strong>, {{average $.View.FairShareMost}}, that of the member of the largest capacity: such a unit, a target or the targets of one shard key, fills the member it is on, which then holds little else, and no member list can spread it. Split it, by a <code>shard_key</code> of its own for each target, or give it a weight nearer the others'.</p>
+<p id="heavy-units-note"><strong>{{len .}} unit{{if ne (len .) 1}}s weigh{{else}} weighs{{end}} more than a member's fair share</strong>, {{average $.View.FairShareMost}}, that of the member of the largest capacity. Split it, by a <code>shard_key</code> of its own for each target, or give it a weight nearer the others'.</p>
+<p data-help>A unit is a target or the targets of one shard key. One that weighs more than a fair share fills the member it is on, which then holds little else, and no member list can spread it.</p>
 <ul>
 {{- range .}}
 <li><code class="shard-key">{{.ShardKey}}</code> weighs <strong>{{weight .Weight}}</strong>, on <a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a></li>

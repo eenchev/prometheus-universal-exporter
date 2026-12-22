@@ -954,14 +954,24 @@ discovers; it MUST log an error once when its own address is still not known
 after the failure threshold's rounds. `--peers`'s help MUST say to list every
 instance, this one included. Only the leader MUST run the discovery sources'
 refresh loops; a follower MUST stop them, keeping what they found, and fetch
-the leader's `GET /v1/peer/snapshot` with the token every round, which MUST
+the leader's `GET /v1/peer/snapshot` with the token, a round starting a fetch
+when none is under way, which MUST
 answer every source of the instance's input files, whether it has answered
 and what it last found, by the source's identity (the kind of its owner, the
 owner, its kind and its name, not its settings), its targets written as
 target groups, each run of targets of the same labels one group with its
 labels once, as a file_sd or http_sd answer gives them, with an `ETag` of
-its digest and `304` to an `If-None-Match` naming it; the follower MUST
-fetch it within the snapshot timeout, `--peers.snapshot-timeout`, its client having no shorter
+its digest and `304` to an `If-None-Match` naming it. With a `wait`
+parameter, a duration taken as a bundle request's is, such a request MUST be
+held until the digest is another, which MUST be answered at once, or until
+the wait is over or the instance shuts down, which MUST be answered `304`; a
+drain that only ends MUST NOT end the wait, since it ends on the followers
+too. A follower MUST ask for a wait of 10s and, a wait over without a change,
+ask again at once; after a snapshot its next round MUST start the next fetch.
+It MUST give up, without counting a failure, a held fetch that names what it
+no longer holds, within a check interval. `/v1/peer` and `/ready` MUST be
+answered while a change of the inputs is being put in force. The follower MUST
+fetch the snapshot within the snapshot timeout, `--peers.snapshot-timeout`, besides the wait, its client having no shorter
 timeout of its own, beside its rounds rather than within them, one fetch at
 a time (a round that finds the fetch of the same leader still running MUST
 NOT start another), so a leader that hangs while it writes its snapshot MUST

@@ -69,10 +69,10 @@ pue-allocator \
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
 | `--peers` | none | The allocator instances to run beside, as `host:port` entries, comma-separated: a name, resolved to every address it has every `--peers.check-interval`, or an IP address. List every instance, this one included, so each finds its own address among them. The instances are then peers, of which only the leader asks the discovery sources ([Instances with discovery](#instances-with-discovery)). |
 | `--peers.self` | none | This instance's address as its peers reach it: an IP address, taking the port of `--web.listen-address`, or `ip:port`. Left out, the instance finds itself among its peers' addresses by asking them. Only with `--peers`. |
-| `--peers.check-interval` | `2s` | How often each instance resolves `--peers`, checks every other instance and, as a follower, fetches the leader's snapshot, from `500ms` to `1m` ([Instances with discovery](#instances-with-discovery)). Only with `--peers`. |
+| `--peers.check-interval` | `2s` | How often each instance resolves `--peers`, checks every other instance and, as a follower, starts a fetch of the leader's snapshot when none is under way, from `500ms` to `1m` ([Instances with discovery](#instances-with-discovery)). Only with `--peers`. |
 | `--peers.check-timeout` | `1s` | How long a check of another instance, and a lookup of a `--peers` name, may take, from `100ms` to less than `--peers.check-interval`. Only with `--peers`. |
 | `--peers.failure-threshold` | `3` | How many checks in a row an instance must fail before it stops being live, from 1 to 20; a follower whose snapshot fetches fail, or leave it holding other targets than the leader, as many times in a row logs so once. Only with `--peers`. |
-| `--peers.snapshot-timeout` | `30s` | How long a follower's fetch of the leader's snapshot may take, from `--peers.check-timeout` to `5m`. Only with `--peers`. |
+| `--peers.snapshot-timeout` | `30s` | How long a follower's fetch of the leader's snapshot may take, besides the 10s for which the leader may hold it until the snapshot changes, from `--peers.check-timeout` to `5m`. Only with `--peers`. |
 | `--self-metrics.config-file` | none | A YAML file of the allocator's own metrics, read at the start: `groups` switches each group of `/metrics` on or off, and `otlp`, the exporter's `otlp` block for metrics alone, sends them over OTLP ([Metrics](#metrics)). A file that does not check stops the allocator with exit status `1`. |
 | `--log.level` | `info` | `debug`, `info`, `warn` or `error`. Every line is JSON, as the exporter's. |
 | `--healthcheck` | off | Ask the allocator at `--web.listen-address` whether it is ready (`GET /ready`), or with `--healthcheck=health` whether it is alive (`GET /health`), and exit `0` on `200` or `1` otherwise, within 5 seconds, without starting it or reading its files; for a container health check, as the exporter's [`--healthcheck`](RUNNING.md#health-checks). The chart's `healthProbes.mode: exec` runs it. |
@@ -723,7 +723,7 @@ address, an instance logs an error once: list every instance in `--peers`,
 this one included, or give `--peers.self`.
 
 Only the leader asks the discovery sources. Every other instance, a follower,
-fetches the leader's snapshot every check interval at `GET /v1/peer/snapshot`, what each
+fetches the leader's snapshot at `GET /v1/peer/snapshot?wait=10s`, what each
 of its sources last found, and puts it in force as a source's answer would
 be, in place of asking the sources itself. The instances so expand the same
 input files with the same discovered targets, and serve the same bundles, of
@@ -768,6 +768,16 @@ targets, so it is about the size of the sources' answers. It may be up to
 fetch may take the snapshot timeout, `--peers.snapshot-timeout` (30s), where
 a check takes the check timeout.
 
+- The fetch is a long poll: the leader holds it for up to 10s while the
+  follower holds what the leader does, and answers it as soon as that
+  changes. A change therefore reaches a follower at once. After a snapshot,
+  the next fetch starts at the follower's next check, so changes that follow
+  one another closely send it at most one snapshot every check interval. The
+  snapshot timeout runs on top of the wait, and again from the moment that
+  the answer begins.
+- A follower that comes to hold something else while its fetch is held, as
+  after a reload of its input files, gives the fetch up within a check
+  interval and asks again.
 - The snapshot is sent gzipped, as Go's client asks, which shrinks it to
   a fifth or less; the size bound is of the unpacked snapshot. A fetch
   whose `If-None-Match` names what the follower already holds is answered
@@ -2153,7 +2163,7 @@ file's JSON Schema, `configs/allocator-self-metrics.schema.json`.
 | `pue_allocator_is_leader` | gauge | With `--peers`: `1` while this instance leads and asks the discovery sources, `0` while it follows. |
 | `pue_allocator_leader{peer}` | gauge | With `--peers`: `1`, with the address of the instance this one takes for the leader, `self` while it leads without knowing its own address. Instances that disagree on it are split. |
 | `pue_allocator_leader_changes_total` | counter | With `--peers`: changes of the leader after the first choice. |
-| `pue_allocator_snapshot_age_seconds` | gauge | With `--peers`: seconds since this instance last held what the leader's snapshot holds, having fetched it, or since its start before the first time; `0` while it leads. It grows while the snapshot cannot be fetched, and while the instances' input files differ in their discovery sources. |
+| `pue_allocator_snapshot_age_seconds` | gauge | With `--peers`: seconds since this instance last held what the leader's snapshot holds, having fetched it, or since its start before the first time; `0` while it leads. Up to about 10 seconds plus `--peers.check-interval` while the follower is up to date, since the leader holds a fetch that brings nothing new. It grows beyond that while the snapshot cannot be fetched, and while the instances' input files differ in their discovery sources. |
 | `pue_allocator_peer_failures_total{request}` | counter | With `--peers`: requests to the other instances that failed, `check` or `snapshot`. |
 | `pue_allocator_otlp_exports_total{result}` | counter | With an OTLP export: exports of the allocator's own metrics, by `result`, `success` or `failure`. |
 | `pue_allocator_otlp_points_sent_total` | counter | With an OTLP export: data points the exports delivered. |

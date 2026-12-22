@@ -999,7 +999,8 @@ allocator:
   # (--peers.check-interval, a Go duration from 500ms to 1m) each pod
   # checks the others, each check within peerCheckTimeout
   # (--peers.check-timeout, from 100ms to less than the interval), and a
-  # follower fetches the leader's snapshot, within peerSnapshotTimeout
+  # follower keeps a fetch of the leader's snapshot open, answered as soon as
+  # the snapshot changes, within peerSnapshotTimeout
   # (--peers.snapshot-timeout, from the check timeout to 5m). A pod that
   # fails peerFailureThreshold checks in a row (--peers.failure-threshold,
   # 1 to 20) stops being live, so a leader that stopped answering is

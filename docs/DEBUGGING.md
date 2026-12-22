@@ -703,7 +703,9 @@ With [OTLP](OTLP.md) enabled, a third tab, *OTLP*, shows what the next
 export would send of the run's series. It is there for every kind of run: a
 pasted response, a fetched target or a static target's scrape, with a
 configured collector or with the playground. The export's own code produces
-it, so it shows what the export does and is not a description of it:
+it, so it shows what the export does and is not a description of it. The ⓘ
+beside each heading explains its part; a note in sight is about this run,
+such as a target whose scrapes are not exported:
 
 - **Resource and scope.**
   - A probe's points are under the exporter-wide resource
@@ -715,7 +717,7 @@ it, so it shows what the export does and is not a description of it:
     `service.instance.id` with `otlp.instance_id`. This is shown also when
     the target does not set `export_via_otlp`, which the tab then says.
   - With `otlp.exporter_instance` on, every resource also carries its
-    attribute, with the value in force, and a note says what it is.
+    attribute, with the value in force, and the ⓘ says what it is.
   - The scope is the name and version of `otlp.scope`.
 - **Data points.** There is a row for each point, with its Prometheus name
   and its OTLP name (they differ under `otlp.metric_names: otel`), its kind

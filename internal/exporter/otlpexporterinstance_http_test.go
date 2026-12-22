@@ -119,7 +119,7 @@ func TestTheOTLPTabShowsTheExporterInstance(t *testing.T) {
 	if want := []string{"service.name=prometheus-universal-exporter", "deployment.environment=test", "pue.exporter.instance=replica-1"}; !slices.Equal(resource, want) {
 		t.Errorf("the tab's resource is %v, want %v", resource, want)
 	}
-	requireContains(t, strings.Join(otlp.ResourceNotes, "\n"), "pue.exporter.instance names this exporter replica, on every resource it sends (otlp.exporter_instance).")
+	requireContains(t, strings.Join(otlp.ResourceHelp, "\n"), "pue.exporter.instance names this exporter replica, on every resource it sends (otlp.exporter_instance).")
 	attribute := "\"key\": \"pue.exporter.instance\",\n"
 	if !strings.Contains(otlp.Body, attribute) || !strings.Contains(otlp.Body, `"stringValue": "replica-1"`) {
 		t.Errorf("the metrics body has no attribute:\n%s", otlp.Body)

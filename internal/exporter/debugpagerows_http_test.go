@@ -88,10 +88,10 @@ func TestTheDebugPageEditsHeadersAndParametersAsRows(t *testing.T) {
 		// The markup the script fills.
 		`<div id="headers-part" role="group" aria-labelledby="headers-title">`, `<div class="kv-title" id="headers-title">Other headers</div>`,
 		`<div class="kv" id="headers-rows"></div>`, `<button type="button" class="secondary" id="headers-add">+ Add header</button>`,
-		`<div id="params-part" role="group" aria-labelledby="params-title">`, `<div class="kv-title" id="params-title">Probe parameters</div>`,
+		`<div id="params-part" role="group" aria-labelledby="params-title">`, `<div class="kv-title" id="params-heading"><span id="params-title">Probe parameters</span></div>`,
 		`<datalist id="params-names"></datalist>`, `<div class="kv" id="params-rows"></div>`,
 		`<button type="button" class="secondary" id="params-add">+ Add parameter</button>`,
-		`<p class="note" id="params-note">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes. They appear in the URL: not for secrets.</p>`,
+		`<p data-help="params-heading">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes. They appear in the URL: not for secrets.</p>`,
 		`<p class="note" id="no-params" hidden>This collector takes no probe parameters.</p>`,
 		// A row, labelled by its number, made with value and textContent.
 		`row.name.setAttribute("aria-label", title + " name " + (i + 1));`, `row.value.setAttribute("aria-label", title + " value " + (i + 1));`,

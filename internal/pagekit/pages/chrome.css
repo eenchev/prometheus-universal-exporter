@@ -103,6 +103,8 @@ dialog.palette .palette-foot { padding: 6px var(--sp-3); border-top: 1px solid v
 /* Help (ⓘ) popovers (help.js), as OTEL SwissKnife's: the button beside a
    card's title, the explanation under it. Without JavaScript the
    explanation is a paragraph where it is written. */
+/* A label with an ⓘ of its own, which stays out of the label. */
+.help-label { display: flex; align-items: center; }
 .help { display: inline-flex; vertical-align: middle; }
 .help-btn { min-height: 0; margin-left: var(--sp-1); padding: 2px; border: 0; background: transparent; color: var(--text-muted); }
 .help-btn:hover, .help-btn[aria-expanded="true"] { background: transparent; color: var(--text-primary); }
@@ -111,6 +113,11 @@ dialog.palette .palette-foot { padding: 6px var(--sp-3); border-top: 1px solid v
 .js [data-help]:not(.popover) { display: none; }
 .popover { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: var(--sp-2); width: max-content; max-width: min(320px, calc(100vw - 16px)); margin: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); box-shadow: 0 6px 20px rgb(0 0 0 / 16%); color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; white-space: normal; text-align: left; overflow-wrap: anywhere; animation: pop-in var(--motion); }
 .popover[hidden] { display: none; }
+.popover > div { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.popover > div::-webkit-scrollbar { width: 8px; }
+.popover > div::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--text-muted); }
+.popover .help-list { margin: 0; padding-left: 16px; }
+.popover .help-list li + li { margin-top: var(--sp-2); }
 .popover:has(.popover-doc) { padding-bottom: 0; overflow: hidden; }
 .popover-doc { display: flex; align-items: center; justify-content: space-between; margin: var(--sp-1) calc(-1 * var(--sp-3)) 0; padding: 6px var(--sp-3); border-top: 1px solid var(--border); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); color: var(--text-primary); font-weight: 600; transition: background-color var(--motion); }
 .popover-doc span { color: var(--accent); }

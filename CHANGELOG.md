@@ -37,6 +37,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   what *Edit a copy* does, behind the ⓘ beside *Collector*, and how probe
   parameters are filled in behind the one beside *Probe parameters*. The
   line that names the shown configuration is right above the editor.
+- Every other long explanation on the exporter's and the Target Allocator's
+  pages is behind an ⓘ too, such as those of *Recent probes*, *Timeline* and
+  the allocator's target filter.
 - An ⓘ opens on hover with a mouse, and stays open after a click.
 - An ⓘ popover near the bottom of the window opens above its button, and one
   taller than the window scrolls, instead of being cut off.
@@ -45,6 +48,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   labelled each bucket's own count `≤`, as if it included the buckets below.
   A summary's quantiles are a small table. In the run's JSON answer, both
   moved from the point's `value` to its new `distribution`.
+- The Collectors page opens a collector at once. It waited up to 150 ms for
+  the collector's YAML and then faded the whole page out and in, which on a
+  phone read as a lag and a redraw. The YAML and the static targets now come
+  in beside the form without moving it.
 
 ## chart 2.10.0
 

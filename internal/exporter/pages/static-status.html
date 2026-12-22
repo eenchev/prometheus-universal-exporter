@@ -368,7 +368,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- if .Chains}}
 <section class="card" id="chains">
 <h2>Chained collectors</h2>
-<p>The last trip of each collector with <code>request.then</code>, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached. A debug run's trip is shown in its own report alone.</p>
+<p data-help>The last trip of each collector with <code>request.then</code>, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached. A debug run's trip is shown in its own report alone.</p>
 {{- range .Chains}}
 <section class="chain" id="chain-{{.Collector}}">
 <h3><a href="{{$.CollectorsLink}}?collector={{.Collector}}">{{.Collector}}</a></h3>
@@ -406,7 +406,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- if or .DiscoverySources .DiscoveryLeftOut .Rules}}
 <section class="card" id="discovery">
 <h2>Discovery</h2>
-<p>The discovery sources of the static target file: its <code>discovered_targets</code> entries' and its observers, whose endpoints the discovery rules read. Each is asked on its own refresh interval; one that fails keeps what it last found, and one that has not answered yet gives nothing.</p>
+<p data-help>The discovery sources of the static target file: its <code>discovered_targets</code> entries' and its observers, whose endpoints the discovery rules read. Each is asked on its own refresh interval; one that fails keeps what it last found, and one that has not answered yet gives nothing.</p>
 {{- if .DiscoverySources}}
 <div class="scroll">
 <table id="discovery-sources">
@@ -441,7 +441,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
 <section class="card" id="rules">
 <h2>Discovery rules</h2>
-<p>The rules of the static target file, as of their last evaluation: each makes a static target of each endpoint of its observers it matches.</p>
+<p data-help>The rules of the static target file, as of their last evaluation: each makes a static target of each endpoint of its observers it matches.</p>
 <div class="scroll">
 <table id="discovery-rules">
 <thead><tr><th>Rule</th><th>Observers</th><th>Matched</th><th>Targets</th><th>Skipped</th><th>Errors</th></tr></thead>
@@ -470,7 +470,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- else if .UnknownRule}}
 <p class="banner error" id="explanation">The static target file has no discovery rule <strong>{{.ExplainRule}}</strong>.</p>
 {{- else}}
-<p class="note muted">Says, line by line, whether the rule matches the endpoint, and the target it makes or why none; <code>&amp;format=json</code> answers it as JSON.</p>
+<p data-help><em>Explain</em> says, line by line, whether the rule matches the endpoint, and the target it makes or why none; <code>&amp;format=json</code> answers it as JSON.</p>
 {{- end}}
 </section>
 {{- end}}
@@ -479,7 +479,8 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <section class="card" id="probes">
 <h2>Recent probes</h2>
 {{- if .ProbeKeys}}
-<p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe. The last {{.PerKey}} probes of each are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the Collectors page's runs are not listed.</p>
+<p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe.</p>
+<p data-help>The last {{.PerKey}} probes of each collector and target are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the Collectors page's runs are not listed.</p>
 <div class="scroll">
 <table>
 <thead><tr><th>Probe</th><th>Last probe</th><th>Result</th><th>Recent</th><th>Last error</th></tr></thead>
@@ -497,7 +498,8 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 </table>
 </div>
 {{- else}}
-<p class="muted">No probe has been answered since the exporter started{{if .Allocator}} on this replica{{end}}, or since a reload changed the collectors probed. Debug probes (<code>debug=true</code>) and the Collectors page's runs are not listed: each is shown in its own report.</p>
+<p class="empty">No probe has been answered since the exporter started{{if .Allocator}} on this replica{{end}}, or since a reload changed the collectors probed.</p>
+<p data-help>Debug probes (<code>debug=true</code>) and the Collectors page's runs are not listed: each is shown in its own report.</p>
 {{- end}}
 </section>
 

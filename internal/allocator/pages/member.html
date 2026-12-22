@@ -40,7 +40,7 @@
 
 <section class="card" id="draining-targets">
 <h2>Static targets draining <span class="count">{{.Draining.Total}}</span></h2>
-<p class="muted">Targets that moved to another member, which this one keeps scraping for one of their intervals, so their series have no gap.</p>
+<p data-help>Targets that moved to another member, which this one keeps scraping for one of their intervals, so their series have no gap.</p>
 {{- with .Draining}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "draining")}}{{end}}
 {{- if .Draining.List}}
 <div class="scroll">

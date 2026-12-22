@@ -126,7 +126,7 @@ func TestTheDebugPageOpensWithTheExamplePlayground(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	server.SetDebug(DebugFull)
 	page := getPage(t, server, "/collectors?playground=1")
-	requireContains(t, page, `<textarea id="collector" spellcheck="false" autocomplete="off" wrap="off" data-example="`+html.EscapeString(debugExample)+`">`+html.EscapeString(debugExample)+`</textarea>`,
+	requireContains(t, page, `<textarea id="collector" spellcheck="false" autocomplete="off" data-example="`+html.EscapeString(debugExample)+`">`+html.EscapeString(debugExample)+`</textarea>`,
 		`<button type="button" class="secondary" id="back-to-example" hidden>Back to the example</button>`)
 	script := debugPageScript(page)
 	for _, gone := range []string{`"debug.collector"`, `"debug.body"`, `"debug.copied"`, `"debug." + id`, "sessionStorage", "function keep()"} {

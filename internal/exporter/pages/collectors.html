@@ -12,8 +12,11 @@
    is a row each, its columns lined up; beside a collector it is a narrow
    column, and on a narrow screen it gives way to the collector, which has
    a link back to it. */
-.collector-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-main .collector-list a { display: grid; grid-template-columns: minmax(12em, 1fr) minmax(16em, 2fr) auto; align-items: center; gap: 2px var(--sp-3); padding: 8px 10px; border-radius: var(--radius); color: var(--text-primary); }
+.collector-list { display: grid; grid-template-columns: minmax(12em, 1fr) minmax(16em, 2fr) auto; gap: 2px var(--sp-3); margin: 0; padding: 0; list-style: none; }
+/* Every row takes the list's columns, so one without the last, as the
+   Playground's, lines up with the others. */
+.collector-list li:not([hidden]), main .collector-list a { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+main .collector-list a { align-items: center; gap: 2px var(--sp-3); padding: 8px 10px; border-radius: var(--radius); color: var(--text-primary); }
 main .collector-list a:hover { text-decoration: none; background: var(--surface-2); }
 main .collector-list a[aria-current] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
 .collector-list code { padding: 0; background: none; font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
@@ -21,7 +24,15 @@ main .collector-list a[aria-current] { background: var(--surface-2); box-shadow:
 #list-filter { margin: 0 0 var(--sp-2); }
 /* On a phone the form comes before the YAML of a configured collector. */
 @media (max-width: 760px) { .grid:has(.editor.readonly) #response-panel { order: -1; } }
-.back { margin: 0 0 var(--sp-3); }
+/* The collector opened is named on the page's heading's own row, so the
+   cards start right below it. Beside the list the row has the columns the
+   cards have: the heading and the link back above the list, the
+   collector's name and type from the left edge of its cards. */
+.page-head { justify-content: flex-start; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
+#list-head, #detail-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); min-width: 0; }
+#detail-head { justify-content: flex-start; }
+:is(#list-head, #detail-head) > * { margin: 0; min-width: 0; }
+@media (min-width: 1101px) { main[data-view="detail"] .page-head { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); } }
 /* The list and the collector opened take each other's place at once, and
    what comes in rises a little (change). Where both are shown the list also
    narrows into the column beside the collector, as a view transition: the
@@ -45,7 +56,7 @@ main .collector-list a[aria-current] { background: var(--surface-2); box-shadow:
 .still * { transition: none !important; }
 #list a { touch-action: manipulation; }
 main[data-view="detail"] .browse { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
-main[data-view="detail"] .collector-list a { grid-template-columns: minmax(0, 1fr); }
+main[data-view="detail"] .collector-list { grid-template-columns: minmax(0, 1fr); }
 /* Beside a collector the list is as high as the window at most and stays
    in it while the page scrolls. Its rows scroll between the filter and the
    count, which stay in sight, with a scrollbar that shows even where the
@@ -58,15 +69,24 @@ main[data-view="detail"] .collector-list::-webkit-scrollbar-thumb { border-radiu
 #list-count { margin: var(--sp-2) 0 0; padding-top: var(--sp-2); border-top: 1px solid var(--border); }
 main[data-view="list"] #skip-list { display: none; }
 #skip-list:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-main[data-view="list"] #detail { display: none; }
+main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
 @media (max-width: 1100px) {
   main[data-view="detail"] .browse { display: block; }
   main[data-view="detail"] #list { display: none; }
 }
-@media (max-width: 600px) { main .collector-list a { grid-template-columns: minmax(0, 1fr); } }
-#detail > h2 { margin: 0; }
-#detail > h2 code { padding: 0; background: none; font-family: var(--mono); font-size: 16px; overflow-wrap: anywhere; }
-#detail > .kind { margin: 2px 0 var(--sp-3); color: var(--text-secondary); font-size: var(--fs-sm); }
+@media (max-width: 600px) { .collector-list { grid-template-columns: minmax(0, 1fr); } }
+#detail-name code { padding: 0; background: none; font-family: var(--mono); font-size: 16px; overflow-wrap: anywhere; }
+#detail-kind { color: var(--text-secondary); font-size: var(--fs-sm); }
+/* What the static targets are, below the inputs to choose from. It always
+   says something of a collector, on the line it keeps while they are read,
+   so the form below stays where it is when they come. In allocator mode the
+   other exporters' are named too when this one has none, which takes two
+   lines but on a wide screen; when it has some, they are named below its
+   own, where one is chosen. */
+#static-others:has(> :empty) { display: none; }
+#static-notes { min-height: 1.5em; line-height: 1.5; overflow-wrap: anywhere; }
+#static-notes a { white-space: nowrap; }
+@media (max-width: 1560px) { #static-notes.shared { min-height: 3em; } }
 /* Level with Run and the timeout's box, at the foot of the row, and not
    with the row's middle, which the timeout's label above its box lowers. */
 .actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; gap: 0.3em; min-height: 30px; margin: 0; }
@@ -84,9 +104,11 @@ input, select, textarea, .select-wrap { width: 100%; }
 textarea { font-family: var(--mono); font-size: 13px; resize: vertical; tab-size: 2; }
 textarea[readonly] { background: var(--surface-2); }
 /* The collector's editor: a gutter of line numbers beside the textarea, and
-   behind it a band for each line a run's error names. The textarea does not
-   wrap, so each of its lines is one line box of --editor-line, which the
-   gutter and the bands are laid out by, and its scroll is followed. A line
+   behind it a band for each line a run's error names. A line longer
+   than the editor is wide wraps, in the textarea and in the layer behind it
+   alike: a row is as tall as its line's wrapped lines, each a line box of
+   --editor-line, and the script gives the line's number in the gutter and
+   its band the row's height, and follows the scroll. A line
    is 24 px, the least a fold button on it may be to be pointed at (WCAG
    2.5.8). */
 .editor { --editor-line: 24px; --editor-pad: 6px; display: flex; margin-top: 2px; border: 1px solid var(--field); border-radius: var(--radius); background: var(--surface-1); overflow: hidden; }
@@ -102,23 +124,19 @@ textarea[readonly] { background: var(--surface-2); }
 .editor .text { flex: 1 1 auto; position: relative; min-width: 0; }
 .editor .bands { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .editor .bands .band { position: absolute; left: 0; right: 0; height: var(--editor-line); background: var(--bad-bg); box-shadow: inset 3px 0 0 var(--bad); }
-.editor textarea { position: relative; display: block; min-height: 360px; padding: var(--editor-pad) 8px; border: 0; border-radius: 0; background: transparent; line-height: var(--editor-line); white-space: pre; overflow-wrap: normal; overflow: auto; }
+.editor textarea { position: relative; display: block; min-height: 360px; padding: var(--editor-pad) 8px; border: 0; border-radius: 0; background: transparent; line-height: var(--editor-line); white-space: break-spaces; overflow-wrap: anywhere; overflow: hidden auto; }
 .editor textarea:focus { outline: none; }
 /* The YAML highlighted (yamlLines): a layer behind the textarea, its text
    laid out as the textarea's is — the font, size, line box, padding and tab
-   size the same, no wrapping — and moved by the textarea's scroll, down and
-   sideways, while the textarea's own text is transparent over it, its caret
+   size the same, wrapped alike — and moved by the textarea's scroll, while the textarea's own text is transparent over it, its caret
    and selection drawn. A configured collector's YAML, and the playground's
    while a block is folded, are the layer alone, which scrolls itself. */
-.editor .yaml-view { position: absolute; inset: 0; overflow: auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: pre; overflow-wrap: normal; }
-.editor .yaml-lines { width: max-content; min-width: 100%; padding: var(--editor-pad) 8px; }
+.editor .yaml-view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: break-spaces; overflow-wrap: anywhere; }
+.editor .yaml-lines { padding: var(--editor-pad) 8px; }
 /* Behind the textarea the layer is a scroller as the textarea is, with
-   the same scrollbars, hidden under the textarea's, and the same room to
-   scroll, the textarea's padding at the end of a line not being any: so it
-   scrolls as far, and the browser places the text of both alike to the
-   device pixel at any zoom. */
-.editor:not(.readonly):not(.folded) .yaml-lines { padding-right: 0; }
-.editor .yaml-lines > div { height: var(--editor-line); }
+   the same scrollbars, hidden under the textarea's, so the
+   text of both is as wide and wraps at the same places. */
+.editor .yaml-lines > div { min-height: var(--editor-line); }
 .editor textarea { color: transparent; caret-color: var(--text-primary); }
 .editor textarea::selection { color: transparent; background: var(--editor-selection); }
 .editor .yaml-view ::selection { background: var(--editor-selection); }
@@ -126,18 +144,10 @@ textarea[readonly] { background: var(--surface-2); }
 .editor.readonly .yaml-view, .editor.folded .yaml-view { position: relative; inset: auto; height: 360px; min-height: 120px; scrollbar-color: auto; resize: vertical; pointer-events: auto; }
 .editor .yaml-view:focus { outline: none; }
 /* On a phone nothing is resized by hand: a grip is too small for a finger,
-   and the text wraps to the width instead of scrolling sideways. In the
-   collector's editor the textarea and its layer wrap alike, a row as tall
-   as its line's wrapped lines, and the script sets each number of the
-   gutter and each band to its row's height (wrapLines). */
+   and the pasted response wraps wherever it must. */
 @media (max-width: 760px), (pointer: coarse) {
   textarea, .editor.readonly .yaml-view, .editor.folded .yaml-view { resize: none; }
   #body { white-space: pre-wrap; overflow-wrap: anywhere; }
-}
-@media (max-width: 760px) {
-  .editor textarea, .editor .yaml-view { white-space: break-spaces; overflow-wrap: anywhere; overflow-x: hidden; }
-  .editor .yaml-lines, .editor:not(.readonly):not(.folded) .yaml-lines { width: auto; padding-right: 8px; }
-  .editor .yaml-lines > div { height: auto; min-height: var(--editor-line); }
 }
 /* What a folded block hides, said at the end of the line that opens it;
    not part of the text, so a copy of the view leaves it out. */
@@ -331,13 +341,17 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <body>
 {{template "chrome" .Chrome}}
 <main id="main" tabindex="-1" data-view="{{if .Detail}}detail{{else}}list{{end}}"{{if .BasicAuth}} data-basic-auth{{end}}{{if .Full}} data-full{{end}}{{if .Dangerous}} data-dangerous{{end}}>
-<div class="page-head"><div>
+<div class="page-head"><div id="list-head">
 <h1>Collectors</h1>
-<p class="meta">Probe a target through a collector, as Prometheus would.</p>
 <p data-help>Pick a collector and press Probe: the answer is what Prometheus would scrape.{{if not .Debug}} With <code>--web.debug=edit</code> this page also shows a collector's YAML and runs one on a pasted response, stage by stage, and with <code>full</code> it debugs a probe of a target.{{else}} A run shows each stage and the series a probe would answer, and puts nothing in force, caches nothing and counts against no collector.{{if not .Full}} Debugging is at <code>edit</code>: collectors run on a pasted response only, and nothing a target answers is shown but its series. A debug run of a target needs <code>--web.debug=full</code>.{{end}}{{end}}</p>
 {{- with .FromAllocator}}
 <p id="from-allocator" data-help>These collectors come from the Target Allocator{{with .URL}} at <code>{{.}}</code>{{end}}, in the bundle {{if .Generation}}<code>{{.Generation}}</code>{{else}}it has not sent yet{{end}} for the member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}}, not from a configuration file of this exporter.</p>
 {{- end}}
+<p class="back"><a href="collectors" id="back">← All collectors</a></p>
+</div>
+<div id="detail-head">
+<h2 id="detail-name" tabindex="-1">{{if .Chosen}}<code>{{.Chosen}}</code>{{else}}Playground{{end}}</h2>
+<p class="kind" id="detail-kind">{{if .Chosen}}{{.Form.Kind}}{{else}}a collector written in the editor, never put in force{{end}}</p>
 </div></div>
 {{- if .Dangerous}}
 <p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug.dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names. Anyone who can open this page can do the same. Turn the flag off once the collector is fixed.</p>
@@ -347,7 +361,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 <div class="browse">
 <section class="card" id="list" aria-label="All collectors">
-<a id="skip-list" href="#detail-name">Skip the list</a>
+<a id="skip-list" href="#detail">Skip the list</a>
 <input id="list-filter" type="search" placeholder="Filter: name, type or transform" aria-label="Filter the collectors" autocomplete="off" spellcheck="false"{{if lt (len .Collectors) 2}} hidden{{end}}>
 <ul class="collector-list">
 {{- if .Debug}}
@@ -362,10 +376,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <p class="note" id="list-count" role="status" data-all="{{.}} collector{{if ne . 1}}s{{end}}">{{.}} collector{{if ne . 1}}s{{end}}</p>
 {{- end}}
 </section>
-<div id="detail">
-<p class="back"><a href="collectors" id="back">← All collectors</a></p>
-<h2 id="detail-name" tabindex="-1">{{if .Chosen}}<code>{{.Chosen}}</code>{{else}}Playground{{end}}</h2>
-<p class="kind" id="detail-kind">{{if .Chosen}}{{.Form.Kind}}{{else}}a collector written in the editor, never put in force{{end}}</p>
+<div id="detail" tabindex="-1">
 <input type="hidden" id="configured" value="{{.Chosen}}" data-chosen="{{.Chosen}}" autocomplete="off">
 <noscript>
 <style>#detail > .grid, #output { display: none; }</style>
@@ -409,7 +420,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="gutter"><div class="gutter-lines" id="collector-gutter"></div></div>
 <div class="text"><div class="bands" id="collector-bands" aria-hidden="true"></div>
 <div class="yaml-view" id="collector-view" aria-hidden="true"><div class="yaml-lines" id="collector-lines"></div></div>
-<textarea id="collector" spellcheck="false" autocomplete="off" wrap="off" data-example="{{.Example}}"{{if .Chosen}} readonly data-shown="{{.Chosen}}" data-copy="{{.ChosenCopy}}" data-copy-note="{{.ChosenCopyNote}}"{{end}}>{{if .Chosen}}{{.ChosenYAML}}{{else}}{{.Example}}{{end}}</textarea>
+<textarea id="collector" spellcheck="false" autocomplete="off" data-example="{{.Example}}"{{if .Chosen}} readonly data-shown="{{.Chosen}}" data-copy="{{.ChosenCopy}}" data-copy-note="{{.ChosenCopyNote}}"{{end}}>{{if .Chosen}}{{.ChosenYAML}}{{else}}{{.Example}}{{end}}</textarea>
 </div>
 </div>
 <p class="note editor-hint" id="fold-note" role="status" hidden>A block of the playground is folded, and the playground cannot be edited while one is: click the text, press Enter, or <em>Expand all</em> to edit it. Run, Copy as and the line marks read the whole YAML.</p>
@@ -425,6 +436,9 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <label><input type="radio" name="mode" value="static" id="mode-static"{{if not .StaticTargets}} disabled{{end}}> Scrape a static target</label>
 {{- end}}
 </div>
+{{- if .Full}}
+<p class="note{{if .FromAllocator}} shared{{end}}" id="static-notes"{{if not .StaticNote}} hidden{{end}}><span id="static-note">{{.StaticNote}}</span> {{if not .StaticTargets}}<span id="static-elsewhere">{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</span>{{end}}</p>
+{{- end}}
 <p class="note" id="fetch-unavailable"{{if or .Chosen .Dangerous}} hidden{{end}}>{{if .Full}}Choose a configured collector, or <em>Edit a copy</em> of one, to probe a target or scrape a static target.{{else}}Choose a configured collector to probe a target.{{end}}</p>
 <div data-mode="paste"{{if .Chosen}} hidden{{end}}>
 <div class="row">
@@ -505,6 +519,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <option value="{{.Name}}"{{if eq .Name $.StaticTarget}} selected{{end}}>{{.Name}}{{if .Target}} — {{.Target}}{{end}}</option>
 {{- end}}
 </select>
+<p class="note" id="static-others">{{if .StaticTargets}}<span id="static-elsewhere">{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</span>{{end}}</p>
 <div class="copy-as" id="static-copy" role="group" aria-labelledby="static-copy-title">
 <div class="copy-row"><span class="kv-title" id="static-copy-title">Copy as</span>
 <button type="button" class="secondary" data-copy="url" data-what="static targets URL" aria-controls="static-copy-text" aria-pressed="false">URL</button>
@@ -526,10 +541,6 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="narrow"><label for="timeout">Timeout, seconds</label>
 <input id="timeout" type="number" data-timeout min="1" max="{{.MaxTimeoutSeconds}}" step="any" value="{{.ProbeTimeoutSeconds}}" title="At most {{.MaxTimeoutSeconds}} seconds, --probe.max-timeout"></div>
 </div>
-{{- if .Full}}
-<p class="note" id="static-unavailable"{{if not .StaticNote}} hidden{{end}}>{{.StaticNote}}</p>
-<p class="note" id="static-elsewhere"{{if not .StaticElsewhere}} hidden{{end}}>{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</p>
-{{- end}}
 </section>
 </div>
 <section class="card panel" id="output" aria-live="polite">
@@ -1017,10 +1028,10 @@ async function showStaticTargets() {
   if (through === listedFor) return;
   listedFor = through;
   // Those read before are offered at once, and again only if they changed.
-  const none = { targets: [], elsewhere: null, note: "" }, known = through === "" ? none : offered.get(through);
+  const none = { targets: [], elsewhere: null, note: through === "" ? "" : "Reading the static targets…" }, known = through === "" ? none : offered.get(through);
   offerStaticTargets(known || none, !known);
   if (through === "") return;
-  const found = { ...none };
+  const found = { ...none, note: "" };
   try {
     const answer = await readCollector(through);
     if (answer.error) found.note = answer.error;
@@ -1029,7 +1040,9 @@ async function showStaticTargets() {
     found.note = "The static targets could not be read: " + error.message;
   }
   if (found.note === "") {
-    if (found.targets.length === 0) found.note = found.elsewhere ? "No static target of " + through + " is in this exporter's share." : "No static target uses " + through + ".";
+    const count = found.targets.length;
+    found.note = count > 0 ? count + (count === 1 ? " static target" : " static targets") + " on this exporter."
+      : found.elsewhere ? "None on this exporter." : "No static target uses " + through + ".";
     offered.set(through, found);
   }
   if (listedFor === through && JSON.stringify(found) !== JSON.stringify(known)) offerStaticTargets(found, false);
@@ -1040,12 +1053,13 @@ const offered = new Map();
 function offerStaticTargets({ targets, elsewhere, note }, reading) {
   const select = $("static-target"), radio = $("mode-static"), kept = select.value;
   showElsewhere(elsewhere);
+  $(targets.length > 0 ? "static-others" : "static-notes").append($("static-elsewhere"));
   select.replaceChildren(...targets.map((target) => new Option(target.target ? target.name + " — " + target.target : target.name, target.name)));
   pick(select, kept);
   select.disabled = targets.length === 0;
   radio.disabled = targets.length === 0 && !(reading && radio.checked);
-  $("static-unavailable").textContent = note;
-  $("static-unavailable").hidden = note === "";
+  $("static-note").textContent = note;
+  $("static-notes").hidden = note === "";
   if (radio.disabled && radio.checked) choose("paste");
   showMode();
   refreshCopies();
@@ -1054,8 +1068,6 @@ function offerStaticTargets({ targets, elsewhere, note }, reading) {
 // scrape are named, each with the exporter that has it, linked to that
 // exporter's Collectors page with the target chosen (debugelsewhere.go).
 function showElsewhere(elsewhere) {
-  const p = $("static-elsewhere");
-  if (!p) return;
   const parts = [];
   if (elsewhere && elsewhere.targets && elsewhere.targets.length > 0) {
     parts.push("Scraped by other exporters: ");
@@ -1072,8 +1084,7 @@ function showElsewhere(elsewhere) {
     if (elsewhere.more) parts.push(", and " + elsewhere.more + " more");
     parts.push(".");
   }
-  p.replaceChildren(...parts);
-  p.hidden = parts.length === 0;
+  $("static-elsewhere").replaceChildren(...parts);
 }
 // The example body fits the example collector alone: with a configured
 // collector, or a copy of one, the body starts empty, waiting for what its
@@ -1083,17 +1094,16 @@ function fitBody() {
   if (body.value !== example && body.value !== "") return;
   body.value = $("configured").value === "" && copiedFrom === "" ? example : "";
 }
-// The collector's editor is a textarea, which does not wrap, with a gutter
-// of its line numbers beside it and, behind it, a band on each line a run's
-// error names, the line's number marked in the gutter too. Each line of the
-// textarea is one line box of the height the gutter's lines and the bands
-// are laid out by, so both follow its scroll, sideways scrolling leaving
-// them where they are. The marks go with the next edit, which moves the
+// The collector's editor is a textarea, which wraps its long lines, with a
+// gutter of its line numbers beside it and, behind it, a band on each line a
+// run's error names, the line's number marked in the gutter too. A number
+// and a band are as tall as their line's wrapped lines (rowHeight), and
+// both follow the textarea's scroll. The marks go with the next edit, which moves the
 // lines they were of.
 //
 // The YAML is highlighted by a layer behind the textarea (yamlView), whose
-// lines are laid out as the textarea's are and moved by its scroll, down
-// and sideways, while the textarea's own text is transparent over it: the
+// lines are laid out as the textarea's are and moved by its scroll,
+// while the textarea's own text is transparent over it: the
 // caret, the selection, undo, Tab, the input methods and paste stay the
 // textarea's own. A block — a key with lines indented under it, a list item
 // with more of it below, a block scalar — folds behind a button in the
@@ -1113,18 +1123,14 @@ editorArea.setAttribute("aria-describedby", "editor-hint");
 let marked = [];
 const editorLine = () => parseFloat(getComputedStyle(editorArea).lineHeight) || 24;
 const editorPad = () => parseFloat(getComputedStyle(editorArea).paddingTop) || 0;
-// wrapLines is true on a phone, where the editor wraps its lines (the
-// stylesheet's rule of the same width): a row is then as tall as its
-// line's wrapped lines, and its top and height are read off the layer's
-// row, which wraps as the textarea does.
-const wrapQuery = matchMedia("(max-width: 760px)");
-const wrapLines = () => wrapQuery.matches;
+// A row is as tall as its line's wrapped lines: its top and height are read
+// off the layer's row, which wraps as the textarea does.
 function rowTop(k) {
-  const row = wrapLines() && yamlRows.children[k];
+  const row = yamlRows.children[k];
   return row ? row.offsetTop : editorPad() + k * editorLine();
 }
 function rowHeight(k) {
-  const row = wrapLines() && yamlRows.children[k];
+  const row = yamlRows.children[k];
   return row ? row.offsetHeight : editorLine();
 }
 // yamlLines reads text a line at a time, as it is typed, so it is tolerant:
@@ -1458,14 +1464,14 @@ function drawGutter() {
   }
   sizeGutter();
 }
-// sizeGutter gives each number of the gutter its row's height, which is
-// the line's own but where the lines wrap.
+// sizeGutter gives each number of the gutter its row's height. All are read
+// before any is written, so a long YAML is laid out once, not once a line.
 function sizeGutter() {
-  const wrap = wrapLines();
-  for (let k = 0; k < gutterLines.childElementCount; k++) {
-    const height = wrap ? rowHeight(k) + "px" : "";
-    if (gutterLines.children[k].style.height !== height) gutterLines.children[k].style.height = height;
-  }
+  const heights = Array.from(gutterLines.children, (number, k) => rowHeight(k) + "px");
+  heights.forEach((height, k) => {
+    const style = gutterLines.children[k].style;
+    if (style.height !== height) style.height = height;
+  });
 }
 // drawMarks marks the rows of the lines an error named, in the gutter and
 // with a band, a hidden line's on its fold's row.
@@ -1478,7 +1484,7 @@ function drawMarks() {
     const band = document.createElement("div");
     band.className = "band";
     band.style.top = rowTop(k) + "px";
-    if (wrapLines()) band.style.height = rowHeight(k) + "px";
+    band.style.height = rowHeight(k) + "px";
     return band;
   }));
 }
@@ -1489,7 +1495,6 @@ function followScroll() {
   bandLayer.style.transform = shift;
   if (from === editorArea) {
     yamlView.scrollTop = editorArea.scrollTop;
-    yamlView.scrollLeft = editorArea.scrollLeft;
   }
 }
 let drawFrame = 0;
@@ -1556,7 +1561,6 @@ function setEditor(text) {
   marked = [];
   drawEditor();
   yamlView.scrollTop = 0;
-  yamlView.scrollLeft = 0;
   followScroll();
   showSteps();
 }
@@ -1570,15 +1574,11 @@ new ResizeObserver(() => {
   sizeGutter();
   drawMarks();
 }).observe(yamlRows);
-wrapQuery.addEventListener("change", () => { sizeGutter(); drawMarks(); });
 // The line of the row at the top of the view.
 const topLine = () => {
   const top = scroller().scrollTop;
-  let k = Math.min(viewRows.length - 1, Math.max(0, Math.floor((top - editorPad()) / editorLine())));
-  if (wrapLines()) {
-    k = 0;
-    while (k < viewRows.length - 1 && rowTop(k + 1) <= top) k++;
-  }
+  let k = 0;
+  while (k < viewRows.length - 1 && rowTop(k + 1) <= top) k++;
   return viewRows.length === 0 ? 0 : viewRows[k].line;
 };
 // refold changes the folds, keeping line where it was in the view: the
@@ -1586,13 +1586,12 @@ const topLine = () => {
 // height, and the same line at the same height in them.
 function refold(change, line) {
   const before = scroller();
-  const offset = rowTop(rowOf[line] || 0) - before.scrollTop, left = before.scrollLeft, tall = before.offsetHeight;
+  const offset = rowTop(rowOf[line] || 0) - before.scrollTop, tall = before.offsetHeight;
   change();
   drawEditor();
   const after = scroller();
   if (after !== before && tall > 0) after.style.height = tall + "px";
   after.scrollTop = Math.max(0, rowTop(rowOf[line] || 0) - offset);
-  after.scrollLeft = left;
   followScroll();
 }
 // editAt unfolds the playground and puts the caret at column of line.
@@ -1602,11 +1601,10 @@ function editAt(line, column) {
   let at = 0;
   for (let i = 0; i < line && i < lines.length; i++) at += lines[i].length + 1;
   at += Math.min(column, (lines[line] || "").length);
-  const top = editorArea.scrollTop, left = editorArea.scrollLeft;
+  const top = editorArea.scrollTop;
   editorArea.setSelectionRange(at, at);
   editorArea.focus({ preventScroll: true });
   editorArea.scrollTop = top;
-  editorArea.scrollLeft = left;
   followScroll();
 }
 // The column of the text at x, y in the row, from the caret the browser
@@ -1711,7 +1709,6 @@ function jumpTo(n) {
   editorArea.focus();
   editorArea.setSelectionRange(start, start + lines[n - 1].length);
   editorArea.scrollTop = Math.max(0, rowTop(n - 1) - editorArea.clientHeight / 2);
-  editorArea.scrollLeft = 0;
   followScroll();
 }
 // linesNamed are the lines an error of the loader names, "line 4: …" or
@@ -2103,7 +2100,7 @@ function openCollector(name, focus = false) {
   // The page scrolls up only as far as the collector's top needs, so the bar
   // and the heading come into sight only if they were.
   const bar = document.querySelector("header.top"), over = getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
-  scrollTo(0, Math.min(listTop, $("detail").getBoundingClientRect().top + scrollY - over - 12));
+  scrollTo(0, Math.min(listTop, document.querySelector(".page-head").getBoundingClientRect().top + scrollY - over - 12));
   // Its row is in sight in the narrow list too.
   const list = document.querySelector(".collector-list"), row = listed.find((link) => link.dataset.collector === name);
   if (row) list.scrollTop = Math.max(0, row.offsetTop - list.offsetTop - list.clientHeight / 2);

@@ -68,13 +68,14 @@ func TestTheDebugPageOffersTheStaticTargetsOfTheCollectorChosen(t *testing.T) {
 		`<select id="static-target" data-for="rooms">`,
 		`<option value="sofia">sofia — https://redacted:redacted@sofia.example/rooms?token=&lt;redacted&gt;</option>`,
 		`<option value="varna">varna — http://varna.example/rooms</option>`,
-		`<p class="note" id="static-unavailable" hidden></p>`)
+		// The note is directly below the inputs to choose from.
+		"Scrape a static target</label>\n</div>\n"+`<p class="note" id="static-notes"><span id="static-note">2 static targets on this exporter.</span>`)
 	for _, gone := range []string{"plovdiv", "s3cret", `<input id="static-target"`, "Static target name"} {
 		if strings.Contains(page, gone) {
 			t.Errorf("the page of rooms has %q", gone)
 		}
 	}
-	requireContains(t, getPage(t, server, "/collectors?collector=halls"), `<option value="plovdiv">plovdiv — http://plovdiv.example/halls</option>`)
+	requireContains(t, getPage(t, server, "/collectors?collector=halls"), `<option value="plovdiv">plovdiv — http://plovdiv.example/halls</option>`, `<span id="static-note">1 static target on this exporter.</span>`)
 	targets, ok := debugCollectorStaticTargets(t, server, "rooms")
 	want := []debugStaticTarget{{Name: "sofia", Target: "https://redacted:redacted@sofia.example/rooms?token=<redacted>"}, {Name: "varna", Target: "http://varna.example/rooms"}}
 	if !ok || len(targets) != 2 || targets[0] != want[0] || targets[1] != want[1] {
@@ -106,25 +107,25 @@ func TestTheDebugPageSaysWhenNoStaticTargetUsesTheCollector(t *testing.T) {
 	lonely := getPage(t, server, "/collectors?collector=lonely")
 	requireContains(t, lonely,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
-		`<p class="note" id="static-unavailable">No static target uses lonely.</p>`,
+		`<span id="static-note">No static target uses lonely.</span>`,
 		`<select id="static-target" data-for="lonely" disabled>
 </select>`)
 	if targets, ok := debugCollectorStaticTargets(t, server, "lonely"); !ok || targets == nil || len(targets) != 0 {
 		t.Errorf("/debug/collector?name=lonely answers static_targets %+v (%v), want []", targets, ok)
 	}
-	requireContains(t, debugPageScript(lonely), `if (found.targets.length === 0) found.note = found.elsewhere ? "No static target of " + through + " is in this exporter's share." : "No static target uses " + through + ".";`)
+	requireContains(t, debugPageScript(lonely), `: found.elsewhere ? "None on this exporter." : "No static target uses " + through + ".";`)
 	playground := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, playground,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
 		`<p class="note" id="fetch-unavailable">Choose a configured collector, or <em>Edit a copy</em> of one, to probe a target or scrape a static target.</p>`,
-		`<p class="note" id="static-unavailable" hidden></p>`)
+		`<p class="note" id="static-notes" hidden>`)
 
 	none := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	none.SetDebug(DebugFull)
 	for _, path := range []string{"/collectors?playground=1", "/collectors?collector=rooms"} {
 		requireContains(t, getPage(t, none, path),
 			`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
-			`<p class="note" id="static-unavailable">No static target is configured.</p>`)
+			`<span id="static-note">No static target is configured.</span>`)
 	}
 }
 

@@ -16,9 +16,8 @@ import (
 
 // The collector's editor numbers its lines in a gutter beside the textarea,
 // the read-only view of a configured collector's as the playground's, laid
-// out by one line height and following the textarea's scroll; the textarea
-// does not wrap, so a long line scrolls sideways and the gutter stays where
-// it is. The gutter's numbers are out of the flow, so a long YAML does not
+// out by one line height and following the textarea's scroll; a line
+// longer than the editor is wide wraps, and its number is as tall as its rows. The gutter's numbers are out of the flow, so a long YAML does not
 // make the editor taller than its textarea.
 func TestTheDebugPageEditorNumbersItsLines(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
@@ -27,12 +26,12 @@ func TestTheDebugPageEditorNumbersItsLines(t *testing.T) {
 		requireContains(t, page,
 			`<div class="gutter"><div class="gutter-lines" id="collector-gutter"></div></div>`,
 			`<div class="text"><div class="bands" id="collector-bands" aria-hidden="true"></div>`,
-			`<textarea id="collector" spellcheck="false" autocomplete="off" wrap="off"`,
+			`<textarea id="collector" spellcheck="false" autocomplete="off" data-example=`,
 			".editor { --editor-line: 24px; --editor-pad: 6px;",
 			"line-height: var(--editor-line); text-align: right;",
 			".editor .gutter-lines { position: absolute; top: 0; left: 4px; right: 6px; padding-top: var(--editor-pad);",
 			".editor .gutter-lines div { height: var(--editor-line);",
-			"padding: var(--editor-pad) 8px; border: 0; border-radius: 0; background: transparent; line-height: var(--editor-line); white-space: pre; overflow-wrap: normal; overflow: auto;",
+			"padding: var(--editor-pad) 8px; border: 0; border-radius: 0; background: transparent; line-height: var(--editor-line); white-space: break-spaces; overflow-wrap: anywhere; overflow: hidden auto;",
 		)
 		script := debugPageScript(page)
 		requireContains(t, script,
@@ -135,10 +134,9 @@ func TestTheDebugPageEditorHighlightsTheYAML(t *testing.T) {
 <div class="yaml-view" id="collector-view" aria-hidden="true"><div class="yaml-lines" id="collector-lines"></div></div>
 <textarea id="collector"`,
 			// The layer's text is laid out as the textarea's.
-			".editor .yaml-view { position: absolute; inset: 0; overflow: auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: pre; overflow-wrap: normal; }",
-			".editor .yaml-lines { width: max-content; min-width: 100%; padding: var(--editor-pad) 8px; }",
-			".editor:not(.readonly):not(.folded) .yaml-lines { padding-right: 0; }",
-			".editor .yaml-lines > div { height: var(--editor-line); }",
+			".editor .yaml-view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: break-spaces; overflow-wrap: anywhere; }",
+			".editor .yaml-lines { padding: var(--editor-pad) 8px; }",
+			".editor .yaml-lines > div { min-height: var(--editor-line); }",
 			"textarea { font-family: var(--mono); font-size: 13px; resize: vertical; tab-size: 2; }",
 			".editor textarea { color: transparent; caret-color: var(--text-primary); }",
 			".editor textarea::selection { color: transparent; background: var(--editor-selection); }",
@@ -178,7 +176,7 @@ func TestTheDebugPageEditorHighlightsTheYAML(t *testing.T) {
 			`for (const [cls, text] of yamlInfo[row.line].tokens) div.append(cls ? jsonSpan(cls, text) : text);`,
 			"while (start < same && sigs[start] === viewSigs[start]) start++;",
 			// Scrolled with the textarea, down and sideways.
-			"yamlView.scrollTop = editorArea.scrollTop;\n    yamlView.scrollLeft = editorArea.scrollLeft;",
+			"yamlView.scrollTop = editorArea.scrollTop;",
 			`editorArea.addEventListener("scroll", followScroll);`,
 			// Once a frame as it is typed.
 			"if (!drawFrame) drawFrame = requestAnimationFrame(() => { drawFrame = 0; drawEditor(); });",

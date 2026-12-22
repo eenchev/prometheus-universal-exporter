@@ -356,9 +356,9 @@ instead, under the rules for the playground.
   example*, shown while the playground is a copy, restores the example.
 
 **Line numbers and errors.** The editor numbers its lines in a gutter beside
-the text, for a configured collector's YAML and for the playground. It does
-not wrap: a long line, such as a statement, scrolls sideways, and the
-numbers stay beside their lines however the text is scrolled. When a run of
+the text, for a configured collector's YAML and for the playground. A line
+longer than the editor is wide wraps, and its number stays beside its first
+row however the text is scrolled. When a run of
 the playground is refused with a mistake on a line (`line 7: unknown key
 "bogus" in a metric rule`), each line that the error names is marked in the
 gutter and with a band behind it. `line 7` in the error is a link that
@@ -479,8 +479,10 @@ The collector reads one of three responses:
     exporter's name linking its own page with that target chosen. The
     Target Allocator is asked for them (`/v1/owners`) when the page opens
     and whenever the collector changes; when it does not answer within 2
-    seconds the page shows only its own share. A collector with no target
-    in this exporter's share says so, rather than that no target uses it.
+    seconds the page shows only its own share. For a collector
+    with no target in this exporter's share it says *None on this
+    exporter.* directly below the choice of input, with those exporters,
+    rather than that no target uses it.
   - The panel says whose static targets it lists: *Static targets of
     tls_cert, the collector chosen.*, or *…, the collector this playground
     was copied from.*

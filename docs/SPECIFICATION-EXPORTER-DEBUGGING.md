@@ -432,8 +432,9 @@ answered.
 
 The editor MUST number its lines in a gutter beside it, for a configured
 collector's YAML and for the playground alike, each number level with its
-line however the editor is scrolled, down or sideways; the editor MUST NOT
-wrap a line. When a run of the playground the editor still holds is refused
+line however the editor is scrolled; the editor MUST wrap a line longer than
+it is wide, at any width of the page, and its number, its fold button and
+its mark MUST stay level with the line's rows. When a run of the playground the editor still holds is refused
 with an error that names lines (`line <n>:`, counted from the collector's
 first line), the page MUST mark each of those lines in the gutter and with
 a band behind it, MUST make each `line <n>` of the error a control that

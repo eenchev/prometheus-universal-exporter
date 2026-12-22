@@ -51,6 +51,13 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- The collector editor wraps long lines on every screen, as it did on phones,
+  instead of cutting them off at its edge until scrolled sideways.
+- The Collectors page has less empty space above its cards: the collector
+  opened and its type are on the heading's own row, above its cards.
+- The note that says which static targets a collector has, and why *Scrape a
+  static target* is unavailable, is directly below that choice.
+- *Endpoints* comes before *Documentation* in the sidebar's Help group.
 - The status page's *OTLP export* card has a folded *Settings* list: the
   timeout, batch size, compression and the other settings in force, with the
   defaults marked. It is read only and shows no header, credential or
@@ -165,6 +172,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `text/x-yaml` and content types ending in `+yaml` select the `yaml` decoder.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
+- On a wide screen the labels of the Target Allocator's "This instance" table
+  fill their column again, with no gap in the shading before the values.
+- The Playground's explanation in the list of collectors lines up with the
+  other rows when the collectors come from the Target Allocator.
 - A slow CSS selector is stopped when the probe's time is up. One that counts
   or looks back over the rows, such as `tr:nth-child(2n)`, took 20 seconds or
   more over a table of 40,000 rows, long after Prometheus had given up.

@@ -43,7 +43,7 @@ type fieldShape struct {
 // own keys may be of, which the catalogue names rather than describes.
 var catalogueTypes = func() map[string]reflect.Type {
 	types := map[string]reflect.Type{}
-	for _, value := range []any{model.Duration(0), model.ByteSize(0), model.SQLConnections{}, model.SQLKeepalive{}, model.TLSConfig{}, model.LoginConfig{}, model.RateLimitConfig{}, model.PaginationConfig{}, model.BasicAuth{}, model.BasicAuthFile{}, model.RetryConfig{}} {
+	for _, value := range []any{model.Duration(0), model.ByteSize(0), model.Connections{}, model.SQLKeepalive{}, model.TLSConfig{}, model.LoginConfig{}, model.RateLimitConfig{}, model.PaginationConfig{}, model.BasicAuth{}, model.BasicAuthFile{}, model.RetryConfig{}} {
 		types[reflect.TypeOf(value).String()] = reflect.TypeOf(value)
 	}
 	return types

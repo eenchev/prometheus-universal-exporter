@@ -182,6 +182,9 @@ type Config struct {
 	User, Password   string
 	CheckCertificate func(der []byte) error
 	Tracer           Tracer
+	// Reader reads the connection for a caller that also reads it itself,
+	// between two uses of the session; nil for one of the session's own.
+	Reader *bufio.Reader
 }
 
 // Session is a session on a secure channel.
@@ -189,6 +192,26 @@ type Session struct {
 	c      *channel
 	token  NodeID
 	tracer Tracer
+	// timeout is how long the server keeps the session without a request.
+	timeout time.Duration
+}
+
+// Timeout is how long the server keeps the session without a request, as it
+// said when the session was made.
+func (s *Session) Timeout() time.Duration { return s.timeout }
+
+// Lifetime is how long the server takes requests on the session's channel,
+// as it said when the channel was opened.
+func (s *Session) Lifetime() time.Duration { return s.c.lifetime }
+
+// Trace has tracer told of the requests from now on.
+func (s *Session) Trace(tracer Tracer) { s.tracer = tracer }
+
+// KeepAlive asks the server's state, for the session not to time out. The
+// tracer is not told.
+func (s *Session) KeepAlive(ctx context.Context) error {
+	_, err := s.read(ctx, []NodeID{NumericNodeID(0, idServerState)})
+	return err
 }
 
 // Connect sends a Hello on conn, opens a secure channel as cfg says, and
@@ -198,7 +221,11 @@ func Connect(ctx context.Context, conn net.Conn, cfg Config) (*Session, error) {
 	if tracer == nil {
 		tracer = noTracer{}
 	}
-	s := &Session{c: &channel{conn: conn, r: bufio.NewReader(conn), sec: cfg.Security}, tracer: tracer}
+	reader := cfg.Reader
+	if reader == nil {
+		reader = bufio.NewReader(conn)
+	}
+	s := &Session{c: &channel{conn: conn, r: reader, sec: cfg.Security}, tracer: tracer}
 	if cfg.Security.secured() {
 		if err := cfg.CheckCertificate(cfg.Security.Peer); err != nil {
 			return nil, err
@@ -230,6 +257,22 @@ func Connect(ctx context.Context, conn net.Conn, cfg Config) (*Session, error) {
 	return s, nil
 }
 
+// sessionTimeout is how long a session without a request is asked to last,
+// and channelLifetime how long a channel is.
+const (
+	sessionTimeout  = time.Minute
+	channelLifetime = time.Hour
+)
+
+// revised is the time a server made of the one asked for, in milliseconds;
+// one it does not say, or that cannot be, is the one asked for.
+func revised(milliseconds float64, asked time.Duration) time.Duration {
+	if !(milliseconds > 0 && milliseconds < 1e12) {
+		return asked
+	}
+	return time.Duration(milliseconds * float64(time.Millisecond))
+}
+
 // create sends a CreateSession, and returns the server's nonce,
 // certificate and endpoints. On a secured channel it checks the server's
 // signature of the client's certificate and nonce.
@@ -244,14 +287,14 @@ func (s *Session) create(ctx context.Context, cfg Config, clientNonce []byte) ([
 		} else {
 			e.bstr(nil)
 		}
-		e.f64(60000).u32(maxMessage)
+		e.f64(float64(sessionTimeout.Milliseconds())).u32(maxMessage)
 	})
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	d.nodeID() // the session ID
 	s.token = d.nodeID()
-	d.f64()
+	s.timeout = revised(d.f64(), sessionTimeout)
 	serverNonce := d.bstr()
 	serverCertificate := d.bstr()
 	var endpoints []Endpoint

@@ -822,6 +822,11 @@ unless `allow_plaintext` is set, `tls` asks for TLS, and `retry`,
 The decoder is `json`. Its table is in [gNMI](GNMI.md#a-collector).
 <!-- /request-types -->
 
+[`keep_connection` and `idle_timeout`](REQUESTS-CONNECTIONS.md#kept-connections)
+apply to `amqp`, with its `heartbeat`, `gnmi`, `kafka`, `ldap`, `mongodb`,
+`mqtt`, `nats`, `opcua` and `redis`, and `connections.max_per_target` and
+`connections.max_idle_per_target` to each of them but `mqtt`.
+
 When a request block sets several keys that it may not set (a key of
 another type, a key that its type does not take, a key of `retry` for other
 types, an unknown key), the error names the first one in the file: the one

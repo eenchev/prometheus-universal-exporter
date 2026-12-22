@@ -211,6 +211,190 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
+      "description": "Connections to MongoDB servers this mongodb collector keeps open now, with request.keep_connection; 0 without it.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (http_exporter_mongodb_connections{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"})",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Connections",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Connections this mongodb collector made to keep, with request.keep_connection: the first to a server, one more for each scrape made at the same time as another, and each made again after one ended or was closed idle.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (rate(http_exporter_mongodb_connects_total{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Connects",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Scrapes of this mongodb collector that waited for a connection at request.connections.max_per_target before they had one; 0 without the limit.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (rate(http_exporter_mongodb_limit_waits_total{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Limit waits",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Scrapes of this mongodb collector that failed at request.connections.max_per_target, no connection having been free before their deadline.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (rate(http_exporter_mongodb_limit_failures_total{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Limit failures",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Commands this collector sent, its login's included.",
       "fieldConfig": {
         "defaults": {
@@ -222,9 +406,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 34
       },
-      "id": 6,
+      "id": 10,
       "options": {
         "legend": {
           "calcs": [],
@@ -268,9 +452,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 34
       },
-      "id": 7,
+      "id": 11,
       "options": {
         "legend": {
           "calcs": [],
@@ -370,14 +554,14 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(http_exporter_mongodb_commands_total{job=~\"$job\",instance=~\"$instance\"}, collector)",
+        "definition": "label_values(http_exporter_mongodb_connections{job=~\"$job\",instance=~\"$instance\"}, collector)",
         "hide": 0,
         "includeAll": true,
         "label": "Collector",
         "multi": true,
         "name": "collector",
         "query": {
-          "query": "label_values(http_exporter_mongodb_commands_total{job=~\"$job\",instance=~\"$instance\"}, collector)",
+          "query": "label_values(http_exporter_mongodb_connections{job=~\"$job\",instance=~\"$instance\"}, collector)",
           "refId": "collector"
         },
         "refresh": 2,

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -59,7 +60,7 @@ var liveDatabases = []liveSQL{
 
 // Against each database a variable names: a statement's values arrive as
 // the transforms read them, NULL as a column left out and the time near
-// now; a statement that writes is refused where the database has a
+// now; a connection the server ended is made again; a statement that writes is refused where the database has a
 // read-only transaction; and a statement running past the scrape's
 // deadline is ended at it.
 func TestLiveSQL(t *testing.T) {
@@ -100,6 +101,9 @@ func TestLiveSQL(t *testing.T) {
 			if seconds, ok := row["t"].(float64); !ok || time.Since(time.Unix(int64(seconds), 0)).Abs() > time.Hour {
 				t.Errorf("the time is %#v", row["t"])
 			}
+			// However the server ends its connection, the next scrape
+			// makes another.
+			fetchtest.CheckReopens(t, fetchtest.NewRelay(t, target), fetchtest.Kept{Collector: collector(db.types), Target: func(addr string) string { return addr }})
 			if db.write != "" {
 				_, err := fetch.FetchCollector(ctx, target, collector(db.write), fetch.RequestOverrides{}, nil)
 				if err == nil || !strings.Contains(err.Error(), db.refused) {

@@ -299,7 +299,12 @@ response — `body`, with `content_type`, `status` (200 when left out, else
 100 to 599) and `headers` — or `target`, with `request_from`, a collector of
 the configuration in force, and `params`, probe parameters, as `/probe` takes
 them, without `target`, `collector` or `debug`; or `static_target`, the name
-of a static target, without `params`. `headers` and `params` MUST be objects
+of a static target, without `params`, and with `reuse_connection`, `false`
+when left out, to use the connection its collector keeps, or make one to
+keep (§ 3.2b); it MUST be refused with another source, and of a collector
+without `keep_connection`. The answer's `connection`, and the text report,
+MUST say whether a kept connection was reused, was made, or was left alone.
+`headers` and `params` MUST be objects
 of names, each with a string or a list of strings, a name given more than
 once: a pasted response MUST have a header once for each of its values, in
 their order, at most 100 values in all, a `header_<name>` parameter MUST
@@ -626,9 +631,12 @@ scrape would have published, its series with the target's labels and
 another collector fetched — a written one, or one other than the static
 target's — MUST be given what a collector of its own request type fetched
 only (`400` otherwise, before anything is fetched), and decodes, transforms
-and validates it as its type reads an answer. The page MUST say whose
-static targets it lists: `Static targets of <name>, the collector chosen.`
-or `…, the collector this playground was copied from.`
+and validates it as its type reads an answer. A playground MUST say whose
+static targets it lists: `Static targets of <name>, the collector this
+playground was copied from.` For a collector with `keep_connection` the page
+MUST offer a switch, *(Re)use a persistent connection*, off when the page
+opens, is reloaded or is gone back to, and when another collector or static
+target is chosen, and MUST offer it of no other.
 
 *Probe a target* MUST offer *Copy as*, made from the form as it stands and
 made again as the target and the parameter rows change: the `/probe` URL,

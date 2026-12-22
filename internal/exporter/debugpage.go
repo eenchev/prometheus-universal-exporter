@@ -166,7 +166,11 @@ type debugRunRequest struct {
 	RequestFrom  string      `json:"request_from"`
 	Target       *string     `json:"target"`
 	StaticTarget string      `json:"static_target"`
-	Params       debugValues `json:"params"`
+	// ReuseConnection has a static target's scrape use the connection kept
+	// between its scrapes (request.keep_connection), or make one to keep;
+	// without it the run makes one of its own.
+	ReuseConnection bool        `json:"reuse_connection"`
+	Params          debugValues `json:"params"`
 	// Authorization is a credential for the target, for a collector with
 	// request.forward_authorization: what a probe forwards as its
 	// Authorization header. The run's own Authorization header is the
@@ -269,7 +273,10 @@ type debugAnswer struct {
 	Series  string `json:"series"`
 	// SeriesMore says what of the series Series does not carry, when they
 	// are more than a page (debugseries.go).
-	SeriesMore *debugSeriesMore        `json:"series_more,omitempty"`
+	SeriesMore *debugSeriesMore `json:"series_more,omitempty"`
+	// Connection says whether the run used a kept connection, for a
+	// collector with request.keep_connection.
+	Connection string                  `json:"connection,omitempty"`
 	Requests   []debugShownRequest     `json:"requests,omitempty"`
 	Response   *debugShownResponse     `json:"response,omitempty"`
 	Stages     []debugStage            `json:"stages,omitempty"`
@@ -378,6 +385,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 	t, p := report.trace, report.probe
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	out.Connection = t.connection
 	configured := fetch.ConfiguredQuery(p.slotOf())
 	for _, req := range t.requests.Requests() {
 		shown := debugShownRequest{
@@ -519,7 +527,7 @@ func readsWhatFetches(reader, fetcher *model.Collector) error {
 
 // collectorFormOf is the form the page asks a run of c to fill.
 func collectorFormOf(c *model.Collector) collectorForm {
-	f := collectorForm{RequestType: c.Request.Type, Answer: fetch.AnswerHintOf(c), HTTPAnswer: fetch.AnswersHTTP(c)}
+	f := collectorForm{RequestType: c.Request.Type, KeepConnection: c.Request.KeepConnection, Answer: fetch.AnswerHintOf(c), HTTPAnswer: fetch.AnswersHTTP(c)}
 	f.Params, f.OtherParams = formParamsOf(c)
 	if f.Answer == "" {
 		f.Answer = "Paste what the target answers"
@@ -702,6 +710,8 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 		return req, http.StatusBadRequest, errors.New("content_type, status and headers describe a pasted body; a fetched target's response has its own")
 	case source == debugSourceStatic && len(req.Params) > 0:
 		return req, http.StatusBadRequest, errors.New("params are not taken with static_target: a static target's scrape is made with the target's own settings")
+	case source != debugSourceStatic && req.ReuseConnection:
+		return req, http.StatusBadRequest, errors.New("reuse_connection is taken with static_target only: any other run makes a connection of its own")
 	case source != debugSourceTarget && req.Authorization != "":
 		return req, http.StatusBadRequest, errors.New("authorization is a credential for a target fetched; a pasted response needs none, and a static target's scrape sends its own")
 	case req.Status != 0 && (req.Status < 100 || req.Status > 599):
@@ -718,25 +728,33 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 			return req, http.StatusRequestEntityTooLarge, fmt.Errorf("the answer pasted for step %q is %d bytes; the Collectors page takes one of at most %d", name, len(body), debugMaxBodyBytes)
 		}
 	}
+	if err := req.checkNames(); err != nil {
+		return req, http.StatusBadRequest, err
+	}
+	return req, 0, nil
+}
+
+// checkNames checks the headers and the parameters a run gives.
+func (req debugRunRequest) checkNames() error {
 	if err := fetch.CheckHeaderValue(req.Authorization); err != nil {
-		return req, http.StatusBadRequest, fmt.Errorf("authorization %w", err)
+		return fmt.Errorf("authorization %w", err)
 	}
 	for _, name := range req.Headers.names() {
 		if !debugHeaderName.MatchString(name) {
-			return req, http.StatusBadRequest, fmt.Errorf("header name %q is not one HTTP allows", name)
+			return fmt.Errorf("header name %q is not one HTTP allows", name)
 		}
 		for _, value := range req.Headers[name] {
 			if err := fetch.CheckHeaderValue(value); err != nil {
-				return req, http.StatusBadRequest, fmt.Errorf("header %s %w", name, err)
+				return fmt.Errorf("header %s %w", name, err)
 			}
 		}
 	}
 	for _, key := range req.Params.names() {
 		if probeIdentityParam(key) || key == probeDebugParam {
-			return req, http.StatusBadRequest, fmt.Errorf("params holds %s, which the Collectors page sets itself: give the target as target, and the collector as collector, configured or request_from", key)
+			return fmt.Errorf("params holds %s, which the Collectors page sets itself: give the target as target, and the collector as collector, configured or request_from", key)
 		}
 	}
-	return req, 0, nil
+	return nil
 }
 
 // prepareDebugRun resolves the run's collector and what it reads. It checks
@@ -758,6 +776,10 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 		if err != nil {
 			return p, nil, code, err
 		}
+		if through := static.slotOf(); req.ReuseConnection && !through.Request.KeepConnection {
+			return p, nil, http.StatusBadRequest, fmt.Errorf("reuse_connection is given, and collector %q keeps no connection: it has no request.keep_connection", through.Name)
+		}
+		static.reuseConnection = req.ReuseConnection
 		return static, notes, 0, nil
 	}
 	query := url.Values{}

@@ -153,6 +153,9 @@ type collectorForm struct {
 	// Credentials names the credentials the collector's configuration sends
 	// the target, without their values.
 	Credentials []string `json:"credentials,omitempty"`
+	// KeepConnection offers a static target's debug run the connection kept
+	// between scrapes (request.keep_connection).
+	KeepConnection bool `json:"keep_connection,omitempty"`
 }
 
 // formParam is a {{param_<name>}} placeholder of a collector: its name,

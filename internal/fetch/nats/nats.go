@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"regexp"
@@ -34,7 +35,8 @@ import (
 //	  streams: [ORDERS]
 //	  consumers: [ORDERS/billing]
 //
-// A scrape connects and reads the server's INFO. It switches the
+// A scrape connects, or with keep_connection uses the connection of an
+// earlier one (fetch/keptconns.go), and reads the server's INFO. It switches the
 // connection to TLS when the server requires it or the target
 // asks for it, logs in with CONNECT, and times a PING until its PONG. With
 // jetstream it asks for the account's JetStream state and for each named
@@ -79,15 +81,15 @@ var natsPorts = map[string]int{"": 4222, "nats": 4222, "tls": 4222}
 var natsName = regexp.MustCompile(`^[^\s.*>/\\\x00-\x1f\x7f]{1,255}$`)
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(natsConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeNATS,
 		Counters:          []fetch.TypeCounter{{Suffix: "jetstream_requests_total", Help: "Requests this collector sent to the JetStream API, of the account, its streams and its consumers."}},
-		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            NATSConfig{},
 		KeyRules:          natsKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         natsRequester{},
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "NATS server", "host, host:4222 or tls://host" },
@@ -100,7 +102,8 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-	})
+		Families: []string{"http_exporter_nats_connections", "http_exporter_nats_connects_total", "http_exporter_nats_limit_waits_total", "http_exporter_nats_limit_failures_total"},
+	}))
 }
 
 // natsRequester is the nats request type's Requester.
@@ -148,6 +151,9 @@ func (natsRequester) Validate(c *model.Collector) error {
 			return fmt.Errorf("collector %q request.consumers names %q twice", c.Name, consumer)
 		}
 		seen[consumer] = true
+	}
+	if err := fetch.CheckKeepConnection(c); err != nil {
+		return err
 	}
 	return fetch.CheckBrokerAccount(c)
 }
@@ -226,13 +232,26 @@ func fetchNATS(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	at := fetch.TraceRequestAt(ctx, natsMethod, address.URL(), nil, "", false)
-	doc, err := natsAsk(ctx, c, address, password, token)
+	var doc natsDocument
+	err = natsConns.UseTraced(ctx, natsConns.Key(c, address), fetch.KeptLogin(c, password, token), func() fetch.TracedAt {
+		return fetch.TraceRequestAt(ctx, natsMethod, address.URL(), nil, "", false)
+	}, func(ctx context.Context) (*natsConn, *fetch.Kept, error) {
+		conn, err := natsConnect(ctx, c, address, password, token)
+		if err != nil {
+			return nil, nil, err
+		}
+		return conn, &fetch.Kept{Net: conn.NetConn, Unasked: conn.unasked}, nil
+	}, func(conn *natsConn, _ bool) (string, error) {
+		conn.ctx, conn.limit = ctx, fetch.ResponseLimit(c)
+		doc = natsDocument{}
+		if err := natsAsk(conn, natsRequest(c), &doc); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("PONG after %s", time.Duration(doc.RTTSeconds*float64(time.Second)).Round(time.Microsecond)), nil
+	})
 	if err != nil {
-		at.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	at.Outcome(fmt.Sprintf("PONG after %s", time.Duration(doc.RTTSeconds*float64(time.Second)).Round(time.Microsecond)), false)
 	_, port, _ := net.SplitHostPort(address.HostPort)
 	doc.Host = address.Host
 	doc.Port, _ = strconv.Atoi(port)
@@ -246,7 +265,25 @@ type natsConn struct {
 	ctx     context.Context
 	address fetch.NetAddress
 	limit   int64
+	// tls says the connection is TLS, and connected how long it took to
+	// connect and log in.
+	tls       bool
+	connected time.Duration
+	// info is the server's INFO, without its nonce. The server sends another
+	// when what it says of itself changes, as when it is about to stop; info
+	// is then another map, never the same one changed, since a document may
+	// hold the one before.
+	info map[string]any
+	// keep says later scrapes use the connection, and so a later INFO.
+	keep bool
+	// inbox is the subject the JetStream answers come to, "" before they are
+	// subscribed to, and asked how many requests were sent.
+	inbox string
+	asked int
 }
+
+// natsConns are the connections kept between scrapes.
+var natsConns = fetch.NewKeptConns[*natsConn](fetch.RequestTypeNATS, nil)
 
 // errNATSProtocol marks an answer that is not the NATS client protocol.
 var errNATSProtocol = errors.New("not the NATS protocol")
@@ -312,6 +349,9 @@ func (c *natsConn) next(want ...string) (string, *natsMessage, error) {
 			continue
 		case "+OK", "INFO":
 			if !slices.Contains(want, verb) {
+				if verb == "INFO" && c.keep {
+					c.said(rest)
+				}
 				continue
 			}
 		case "-ERR":
@@ -360,45 +400,90 @@ func (c *natsConn) next(want ...string) (string, *natsMessage, error) {
 	}
 }
 
-// natsAsk connects, logs in, times a PING and asks JetStream what the
-// collector asks of it.
-func natsAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, password, token string) (natsDocument, error) {
+// said takes the server's INFO, and reports whether it is one.
+func (c *natsConn) said(written string) bool {
+	var info map[string]any
+	if err := json.Unmarshal([]byte(written), &info); err != nil || info == nil {
+		return false
+	}
+	delete(info, "nonce")
+	// What a later INFO leaves out has not changed.
+	if c.info != nil {
+		merged := maps.Clone(c.info)
+		maps.Copy(merged, info)
+		info = merged
+	}
+	c.info = info
+	return true
+}
+
+// unasked reads a line the server sent while no scrape used the connection:
+// its PING, which is answered, or its INFO. Any other, as the -ERR before it
+// closes the connection, ends it.
+func (c *natsConn) unasked() error {
+	line, err := c.line()
+	if err != nil {
+		return err
+	}
+	verb, rest, _ := strings.Cut(line, " ")
+	switch strings.ToUpper(verb) {
+	case "PING":
+		return c.write("PONG\r\n")
+	case "INFO":
+		if c.said(rest) {
+			return nil
+		}
+	case "+OK":
+		return nil
+	}
+	return fmt.Errorf("%s said %s", c.address.HostPort, fetch.BrokerSaid(line))
+}
+
+// natsConnect connects and logs in.
+func natsConnect(ctx context.Context, c *model.Collector, address fetch.NetAddress, password, token string) (*natsConn, error) {
 	start := time.Now()
-	var doc natsDocument
 	plain, err := fetch.NetDial(ctx, address, nil)
 	if err != nil {
-		return doc, err
+		return nil, err
 	}
-	defer plain.End()
-	conn := &natsConn{NetConn: plain, ctx: ctx, address: address, limit: fetch.ResponseLimit(c)}
-	doc.Address = conn.RemoteAddr().String()
+	conn := &natsConn{NetConn: plain, ctx: ctx, address: address, limit: fetch.ResponseLimit(c), keep: c.Request.KeepConnection}
+	if err := conn.login(c, password, token); err != nil {
+		conn.End()
+		return nil, err
+	}
+	conn.connected = time.Since(start)
+	return conn, nil
+}
+
+// login reads the server's INFO, begins TLS and logs in.
+func (conn *natsConn) login(c *model.Collector, password, token string) error {
+	ctx, address := conn.ctx, conn.address
 	line, _, err := conn.next("INFO")
 	if err != nil {
 		if errors.Is(err, errNATSProtocol) {
 			err = fmt.Errorf("%s does not speak the NATS protocol: it did not begin with INFO", address.HostPort)
 		}
-		return doc, err
+		return err
 	}
 	_, written, _ := strings.Cut(line, " ")
-	if err := json.Unmarshal([]byte(written), &doc.Info); err != nil || doc.Info == nil {
-		return doc, fmt.Errorf("%s sent an INFO that is not JSON, which is %w", address.HostPort, errNATSProtocol)
+	if !conn.said(written) {
+		return fmt.Errorf("%s sent an INFO that is not JSON, which is %w", address.HostPort, errNATSProtocol)
 	}
-	delete(doc.Info, "nonce")
-	required, _ := doc.Info["tls_required"].(bool)
-	available, _ := doc.Info["tls_available"].(bool)
+	required, _ := conn.info["tls_required"].(bool)
+	available, _ := conn.info["tls_available"].(bool)
 	secure := address.Scheme == "tls" || required
 	switch {
 	case address.Scheme == "tls" && !required && !available:
-		return doc, fmt.Errorf("%s offers no TLS, which the target, with tls://, or request.tls asks for", address.HostPort)
+		return fmt.Errorf("%s offers no TLS, which the target, with tls://, or request.tls asks for", address.HostPort)
 	case secure:
 		tlsSettings, err := fetch.BrokerTLSConfig(c)
 		if err != nil {
-			return doc, err
+			return err
 		}
 		if err := conn.Secure(ctx, tlsSettings, address.Host, address.HostPort); err != nil {
-			return doc, err
+			return err
 		}
-		doc.TLS = true
+		conn.tls = true
 	}
 	// A credential goes over TLS, or to a server the operator chose to
 	// reach in plaintext by naming no TLS: the protocol sends it as text.
@@ -411,46 +496,53 @@ func natsAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	}
 	options, err := json.Marshal(connect)
 	if err != nil {
-		return doc, err
+		return err
 	}
 	if err := conn.write("CONNECT " + string(options) + "\r\nPING\r\n"); err != nil {
-		return doc, err
+		return err
 	}
 	if _, _, err := conn.next("PONG"); err != nil {
-		return doc, natsLoginFailure(address, err)
+		return natsLoginFailure(address, err)
 	}
-	doc.ConnectSeconds = time.Since(start).Seconds()
+	return nil
+}
+
+// natsAsk times a PING and asks JetStream what the collector asks of it,
+// into doc.
+func natsAsk(conn *natsConn, r NATSConfig, doc *natsDocument) error {
+	doc.Address, doc.TLS, doc.ConnectSeconds = conn.RemoteAddr().String(), conn.tls, conn.connected.Seconds()
+	doc.Info = conn.info
 	pinged := time.Now()
 	if err := conn.write("PING\r\n"); err != nil {
-		return doc, err
+		return err
 	}
 	if _, _, err := conn.next("PONG"); err != nil {
-		return doc, err
+		return err
 	}
 	doc.RTTSeconds = time.Since(pinged).Seconds()
 	doc.Streams, doc.Consumers = []natsAnswer{}, []natsAnswer{}
-	r := natsRequest(c)
 	if !r.JetStream {
-		return doc, nil
+		return nil
 	}
-	return doc, natsJetStream(conn, r, &doc)
+	return natsJetStream(conn, r, doc)
 }
 
 // natsJetStream asks the JetStream API, through conn, about the account,
 // and then about each stream and consumer of r, into doc. A request JetStream
 // refuses is in doc; only a failure of the connection is returned.
 func natsJetStream(conn *natsConn, r NATSConfig, doc *natsDocument) error {
-	inbox := make([]byte, 12)
-	_, _ = rand.Read(inbox)
-	reply := "_INBOX." + hex.EncodeToString(inbox)
-	if err := conn.write("SUB " + reply + ".* 1\r\n"); err != nil {
-		return err
+	if conn.inbox == "" {
+		inbox := make([]byte, 12)
+		_, _ = rand.Read(inbox)
+		conn.inbox = "_INBOX." + hex.EncodeToString(inbox)
+		if err := conn.write("SUB " + conn.inbox + ".* 1\r\n"); err != nil {
+			return err
+		}
 	}
-	asked := 0
 	ask := func(subject string) (json.RawMessage, string, bool, error) {
-		asked++
+		conn.asked++
 		fetch.CountType(conn.ctx, "jetstream_requests_total", "", 1)
-		if err := conn.write(fmt.Sprintf("PUB %s %s.%d 0\r\n\r\n", subject, reply, asked)); err != nil {
+		if err := conn.write(fmt.Sprintf("PUB %s %s.%d 0\r\n\r\n", subject, conn.inbox, conn.asked)); err != nil {
 			return nil, "", false, err
 		}
 		_, message, err := conn.next("MSG", "HMSG")

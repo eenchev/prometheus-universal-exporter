@@ -81,6 +81,10 @@ collectors:
 | `max_response_bytes` | `10MiB` | The most bytes of one answer of the JetStream API. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the connection is made to. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
+| `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
+| `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
+| `connections.max_per_target` | `0` | With `keep_connection`, the most connections open to one target at once; a scrape beyond waits for one within its deadline. `0` is no limit. |
+| `connections.max_idle_per_target` | `8` | With `keep_connection`, how many connections to one target stay open between scrapes. `0` keeps none. |
 
 No other request key applies, and setting one is a startup error. The
 names and the account take no placeholder. A probe takes `timeout` and
@@ -159,7 +163,7 @@ subject of yours, and nothing is consumed.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of a `nats` collector names the
-server, and may set `timeout` and `retry` under its `request`:
+server, and may set `timeout`, `retry` and `connections` under its `request`:
 
 ```yaml
 interval: 1m
@@ -264,6 +268,8 @@ MUST be opt-in, built only under the tag `request_type_nats`.
 | `max_response_bytes` | § 20 | The most bytes of one message the server delivers. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, on the server's name before the connection and on the address it is made to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
+| `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
+| `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |
 
 - Any other request key MUST be refused at load, and so MUST a placeholder
   in the account's keys. A probe MUST take `timeout` and `param_<name>`
@@ -274,7 +280,9 @@ MUST be opt-in, built only under the tag `request_type_nats`.
   static target's at load.
   The plaintext scheme, `nats://`, beside a `tls` block MUST be refused
   alike.
-- A scrape MUST be one connection. The server's `INFO` MUST be read first;
+- A scrape MUST be one connection, a kept one with `keep_connection`, on
+  which the server's `PING` MUST be answered between scrapes. A new
+  connection's first line, the server's `INFO`, MUST be read first;
   what begins otherwise MUST fail the scrape as no NATS server. The
   connection MUST be turned to TLS, before anything is sent, when `INFO`
   says `tls_required`, or the target's scheme is `tls`, or the target has

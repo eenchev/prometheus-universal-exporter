@@ -76,7 +76,6 @@ type MQTTConfig struct {
 	MaxMessages       int            `yaml:"max_messages,omitempty"`
 	ClientID          string         `yaml:"client_id,omitempty"`
 	PersistentSession bool           `yaml:"persistent_session,omitempty"`
-	KeepConnection    bool           `yaml:"keep_connection,omitempty"`
 	KeepAlive         model.Duration `yaml:"keep_alive,omitempty"`
 }
 
@@ -93,7 +92,6 @@ const (
 	mqttMaxMessages    = 100000
 	mqttMaxTopics      = 64
 	mqttDefaultAlive   = 30 * time.Second
-	mqttDefaultIdle    = 5 * time.Minute
 	mqttTopicKind      = "mqtt_topic"
 	mqttPacketOverhead = 1 << 10
 )
@@ -141,7 +139,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeMQTT,
 		Counters:          []fetch.TypeCounter{{Suffix: "messages_total", Help: "Messages this collector's answers held, each scrape's counted."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "idle_timeout"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
 		Config:            MQTTConfig{},
 		KeyRules:          mqttKeyRules,
 		RetriesConnecting: true,
@@ -242,12 +240,11 @@ func (mqttRequester) Validate(x *model.Collector) error {
 	switch {
 	case own.PersistentSession && own.ClientID == "":
 		return fmt.Errorf("collector %q sets request.persistent_session without request.client_id; a broker keeps a session by its client identifier, so write one no other client uses", x.Name)
-	case own.PersistentSession && own.KeepConnection:
+	case own.PersistentSession && r.KeepConnection:
 		return fmt.Errorf("collector %q sets both request.persistent_session and request.keep_connection; the one has the broker keep what a scrape missed, the other the exporter, so choose one", x.Name)
-	case r.IdleTimeout != nil && !own.KeepConnection:
-		return fmt.Errorf("collector %q sets request.idle_timeout without request.keep_connection; a scrape's own connection is closed when the scrape ends", x.Name)
-	case r.IdleTimeout != nil && *r.IdleTimeout < 0:
-		return fmt.Errorf("collector %q request.idle_timeout is negative", x.Name)
+	}
+	if err := fetch.CheckKeepConnection(x); err != nil {
+		return err
 	}
 	r.Own = own
 	return nil
@@ -738,9 +735,14 @@ func (mqttRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	window := time.Duration(own.Window)
 	var doc mqttDocument
 	var state *tlsStateHolder
-	if own.KeepConnection {
+	if c.Request.KeepConnection {
 		doc, state, err = mqttConns.read(ctx, s, window)
 	} else {
+		if fetch.OwnConnection(ctx) {
+			// A broker ends the connection of a client when another comes
+			// with its identifier, which would be the kept one.
+			s.own.ClientID = ""
+		}
 		doc, state, err = mqttReadOnce(ctx, s, window)
 	}
 	if err != nil {
@@ -896,12 +898,8 @@ type mqttDefinition struct {
 // mqttDefinitionOf is c's mqttDefinition.
 func mqttDefinitionOf(c *model.Collector) mqttDefinition {
 	own := mqttRequest(c)
-	idle := mqttDefaultIdle
-	if c.Request.IdleTimeout != nil {
-		idle = time.Duration(*c.Request.IdleTimeout)
-	}
 	return mqttDefinition{username: c.Request.Username, passwordFile: c.Request.PasswordFile, clientID: own.ClientID, topics: strings.Join(own.Topics, "\x00"),
-		tls: c.Request.TLS, qos: own.QoS, maxMessages: own.MaxMessages, keepAlive: time.Duration(own.KeepAlive), idle: idle, limit: fetch.ResponseLimit(c), policy: fetch.PolicyOf(c)}
+		tls: c.Request.TLS, qos: own.QoS, maxMessages: own.MaxMessages, keepAlive: time.Duration(own.KeepAlive), idle: fetch.KeptIdle(c), limit: fetch.ResponseLimit(c), policy: fetch.PolicyOf(c)}
 }
 
 // mqttKept is a connection kept between scrapes and what came on it.
@@ -1000,6 +998,7 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		}
 		link.conn.Stop = func() bool { return true }
 		_ = link.conn.SetDeadline(time.Time{})
+		fetch.BoundUnacked(link.conn.Conn)
 		// The scrape reads the connection for its window, which is no
 		// idle time: idle_timeout counts from the window's end.
 		wait := mqttWindow(ctx, window)
@@ -1015,6 +1014,7 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		latest = entry.latest
 		done := entry.done
 		entry.mu.Unlock()
+		fetch.ReportKept(ctx, false)
 		cache.mu.Lock()
 		cache.made[c.Name]++
 		// Its place may have been given up while it was made, as one
@@ -1040,6 +1040,7 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		case <-ctx.Done():
 		}
 	} else {
+		fetch.ReportKept(ctx, true)
 		fetch.TraceRequest(ctx, "READ", s.label, nil, "", false)
 	}
 	<-entry.making
@@ -1242,7 +1243,7 @@ func (cache *mqttConnCache) follow(collectors []model.Collector, targets []model
 	keeps := map[string]map[mqttDefinition]bool{}
 	byName := map[string]*model.Collector{}
 	for i := range collectors {
-		if c := &collectors[i]; c.Request.Type == fetch.RequestTypeMQTT && mqttRequest(c).KeepConnection {
+		if c := &collectors[i]; c.Request.Type == fetch.RequestTypeMQTT && c.Request.KeepConnection {
 			keeps[c.Name] = map[mqttDefinition]bool{mqttDefinitionOf(c): true}
 			byName[c.Name] = c
 		}
@@ -1299,7 +1300,6 @@ func mqttKeyRules() map[string]map[string]any {
 		"max_messages":       {"minimum": 0, "maximum": mqttMaxMessages, "description": "mqtt: reading ends once this many messages have come, before the window has passed. With keep_connection, the most topics whose last message is kept. Defaults to 1000."},
 		"client_id":          {"description": "mqtt: the client identifier, at most 256 bytes. Left out, one made for each connection. A broker takes one connection of an identifier at a time, so two exporters with the same one cut each other off."},
 		"persistent_session": {"description": "mqtt: true asks the broker to keep the session of client_id between scrapes (clean session 0): what is published at QoS 1 while no scrape is connected is queued by the broker and delivered to the next. Needs client_id and qos: 1; not with keep_connection. See docs/MQTT.md#between-scrapes."},
-		"keep_connection":    {"description": "mqtt: true keeps the connection between scrapes and remembers the last message of each topic that came on it, which a scrape answers with at once; closed after request.idle_timeout without a scrape, 5m by default, and with 0 kept as long as the collector is configured. See docs/MQTT.md#between-scrapes."},
 		"keep_alive":         {"description": "mqtt: the keep alive told to the broker, 30s by default, in whole seconds as MQTT counts it: a part of a second is a second, and the most is 65535s. A kept connection is pinged twice in it, and is given up when the broker sent nothing for one and a half."},
 	}
 }

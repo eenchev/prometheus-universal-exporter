@@ -85,18 +85,18 @@ var (
 )
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(opcuaConns.Register(&fetch.RequestType{
 		Name: fetch.RequestTypeOPCUA,
 		Counters: []fetch.TypeCounter{
 			{Suffix: "requests_total", Help: "Requests this collector sent to its servers: each Hello, channel, session and Read, and GetEndpoints before a secured channel."},
 			{Suffix: "bad_values_total", Help: "Nodes whose value a server answered with a bad status, such as BadNodeIdUnknown."},
 		},
-		Fields:            []string{"retry", "tls", "username", "password_file", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "tls", "username", "password_file", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            OPCUAConfig{},
 		KeyRules:          opcuaKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         opcuaRequester{},
 		JSONAnswer:        true,
 		Stage:             "opcua",
@@ -117,7 +117,8 @@ func init() {
 			}
 			return nil
 		},
-	})
+		Families: []string{"http_exporter_opcua_connections", "http_exporter_opcua_connects_total", "http_exporter_opcua_limit_waits_total", "http_exporter_opcua_limit_failures_total"},
+	}))
 }
 
 // opcuaRequester is the opcua request type's Requester.
@@ -176,7 +177,7 @@ func (opcuaRequester) Validate(x *model.Collector) error {
 		}
 	}
 	x.Request.Own = own
-	return nil
+	return fetch.CheckKeepConnection(x)
 }
 
 // parseTarget reads a target and the endpoint URL it is.
@@ -243,33 +244,32 @@ func (opcuaRequester) Fetch(ctx context.Context, raw string, c *model.Collector,
 		return nil, err
 	}
 	own := opcuaRequest(c)
-	cfg, err := sessionConfig(c, own, url)
-	if err != nil {
-		return nil, err
-	}
-	cfg.Tracer = tracer{ctx: ctx, url: url}
-	if cfg.Security.Policy != opcuawire.PolicyNone {
-		if cfg.Security.Peer, err = serverCertificate(ctx, address, url, cfg); err != nil {
-			return nil, err
+	password := ""
+	if c.Request.Username != "" {
+		if password, err = fetch.ReadCredentialFile(c.Request.PasswordFile); err != nil {
+			return nil, fmt.Errorf("reading request.password_file: %w", err)
 		}
 	}
-	conn, err := dial(ctx, address, url)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.End()
-	session, err := opcuawire.Connect(ctx, conn, cfg)
-	if err != nil {
-		return nil, explain(err)
-	}
-	defer session.Close(ctx)
 	nodes := make([]opcuawire.NodeID, len(own.Nodes))
 	for i, n := range own.Nodes {
 		nodes[i], _ = opcuawire.ParseNodeID(n.NodeID)
 	}
-	values, err := session.Read(ctx, nodes)
+	var values []opcuawire.DataValue
+	err = opcuaConns.Use(ctx, opcuaConns.Key(c, address), fetch.KeptLogin(c, password), func(ctx context.Context) (*opcuawire.Session, *fetch.Kept, error) {
+		return connect(ctx, c, own, address, url, password)
+	}, func(session *opcuawire.Session, _ bool) error {
+		session.Trace(tracer{ctx: ctx, url: url})
+		var err error
+		if values, err = session.Read(ctx, nodes); err != nil {
+			// The server would hold a session that was not closed until it
+			// times out.
+			session.Close(ctx)
+			return fmt.Errorf("reading the nodes: %w", explain(err))
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("reading the nodes: %w", explain(err))
+		return nil, err
 	}
 	var doc fetch.ValueDocument
 	for i, v := range values {
@@ -292,10 +292,54 @@ func (opcuaRequester) Fetch(ctx context.Context, raw string, c *model.Collector,
 	return fetch.JSONBody(body, raw, c, start), nil
 }
 
+// opcuaOwn is what of a collector's own keys a session is made with.
+type opcuaOwn struct{ policy, mode string }
+
+// opcuaConns are the connections kept between scrapes, each with a session.
+var opcuaConns = fetch.NewKeptConns[*opcuawire.Session](fetch.RequestTypeOPCUA, func(c *model.Collector) any {
+	own := opcuaRequest(c)
+	return opcuaOwn{policy: own.SecurityPolicy, mode: own.SecurityMode}
+})
+
+// connect makes a connection and a session on it, after it asked for the
+// server's certificate when the channel is to be secured.
+func connect(ctx context.Context, c *model.Collector, own OPCUAConfig, address fetch.NetAddress, url, password string) (*opcuawire.Session, *fetch.Kept, error) {
+	cfg, err := sessionConfig(c, own, url, password)
+	if err != nil {
+		return nil, nil, err
+	}
+	cfg.Tracer = tracer{ctx: ctx, url: url}
+	if cfg.Security.Policy != opcuawire.PolicyNone {
+		if cfg.Security.Peer, err = serverCertificate(ctx, address, url, cfg); err != nil {
+			return nil, nil, err
+		}
+	}
+	conn, err := dial(ctx, address, url)
+	if err != nil {
+		return nil, nil, err
+	}
+	cfg.Reader = conn.Reader
+	made := time.Now()
+	session, err := opcuawire.Connect(ctx, conn, cfg)
+	if err != nil {
+		conn.End()
+		return nil, nil, explain(err)
+	}
+	return session, &fetch.Kept{
+		Net:     conn,
+		Beat:    func() error { return session.KeepAlive(context.Background()) },
+		Every:   session.Timeout() / 2,
+		Goodbye: session.Close,
+		// The channel is not renewed: past three quarters of its lifetime,
+		// when a client renews one, a scrape makes another connection.
+		Expires: made.Add(session.Lifetime() / 4 * 3),
+	}, nil
+}
+
 // sessionConfig is how a scrape of c makes its session: the policy and
 // mode, the exporter's certificate and key, the login, and how the
 // server's certificate is trusted.
-func sessionConfig(c *model.Collector, own OPCUAConfig, url string) (opcuawire.Config, error) {
+func sessionConfig(c *model.Collector, own OPCUAConfig, url, password string) (opcuawire.Config, error) {
 	cfg := opcuawire.Config{EndpointURL: url, ApplicationURI: opcuaApplicationURI}
 	cfg.Security.Policy, cfg.Security.Mode = opcuawire.PolicyNone, opcuawire.ModeNone
 	tlsCfg, err := fetch.TLSConfigOf(c.Request.TLS)
@@ -317,13 +361,7 @@ func sessionConfig(c *model.Collector, own OPCUAConfig, url string) (opcuawire.C
 		cfg.Security.Certificate, cfg.Security.Key = tlsCfg.Certificates[0].Certificate[0], key
 		cfg.ApplicationURI = opcuawire.ApplicationURI(cfg.Security.Certificate, opcuaApplicationURI)
 	}
-	if c.Request.Username != "" {
-		password, err := fetch.ReadCredentialFile(c.Request.PasswordFile)
-		if err != nil {
-			return cfg, fmt.Errorf("reading request.password_file: %w", err)
-		}
-		cfg.User, cfg.Password = c.Request.Username, password
-	}
+	cfg.User, cfg.Password = c.Request.Username, password
 	cfg.CheckCertificate = trust(tlsCfg)
 	return cfg, nil
 }

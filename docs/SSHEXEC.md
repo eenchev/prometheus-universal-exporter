@@ -615,7 +615,8 @@ Its keys:
   closed: no scrape MUST open a session on it any more, the scrapes whose
   sessions run on it MUST be let finish, and it MUST be closed when the
   last of those has ended; a warning MUST be logged once for each
-  connection retired.
+  connection retired. A host that answers nothing at all by then, a
+  keepalive included, MUST have its connection closed.
 - The answer MUST be the body, with no status and no `Content-Type`; the
   decoder MUST be `decoder.type`, or the one the transform implies, or what
   the body reads as. A failed scrape MUST be reported in the `ssh` stage.

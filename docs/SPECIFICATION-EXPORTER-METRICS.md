@@ -909,6 +909,37 @@ http_exporter_sshexec_limit_waits_total
 http_exporter_sshexec_limit_failures_total
 http_exporter_mqtt_connections
 http_exporter_mqtt_connects_total
+http_exporter_amqp_connections
+http_exporter_amqp_connects_total
+http_exporter_amqp_limit_waits_total
+http_exporter_amqp_limit_failures_total
+http_exporter_gnmi_connections
+http_exporter_gnmi_connects_total
+http_exporter_gnmi_limit_waits_total
+http_exporter_gnmi_limit_failures_total
+http_exporter_ldap_connections
+http_exporter_ldap_connects_total
+http_exporter_ldap_limit_waits_total
+http_exporter_ldap_limit_failures_total
+http_exporter_mongodb_connections
+http_exporter_mongodb_connects_total
+http_exporter_mongodb_limit_waits_total
+http_exporter_mongodb_limit_failures_total
+http_exporter_nats_connections
+http_exporter_nats_connects_total
+http_exporter_nats_limit_waits_total
+http_exporter_nats_limit_failures_total
+http_exporter_opcua_connections
+http_exporter_opcua_connects_total
+http_exporter_opcua_limit_waits_total
+http_exporter_opcua_limit_failures_total
+http_exporter_redis_connections
+http_exporter_redis_connects_total
+http_exporter_redis_limit_waits_total
+http_exporter_redis_limit_failures_total
+http_exporter_kafka_connections
+http_exporter_kafka_limit_waits_total
+http_exporter_kafka_limit_failures_total
 http_exporter_sql_connections
 http_exporter_sql_idle_connections
 http_exporter_sql_targets
@@ -978,7 +1009,23 @@ collectors, and exist only for them.
 `http_exporter_mqtt_connects_total`, a counter, MUST exist only for `mqtt`
 collectors, in a build with the type, labelled `collector`, with no
 per-request series: the connections the collector keeps open with
-`keep_connection`, and those it has made to keep.
+`keep_connection`, and those it has made to keep. The same MUST exist only
+for collectors of their type, `0` without `keep_connection`:
+`http_exporter_amqp_connections` and `http_exporter_amqp_connects_total`,
+`http_exporter_gnmi_connections` and `http_exporter_gnmi_connects_total`,
+`http_exporter_ldap_connections` and `http_exporter_ldap_connects_total`,
+`http_exporter_mongodb_connections` and `http_exporter_mongodb_connects_total`,
+`http_exporter_nats_connections` and `http_exporter_nats_connects_total`,
+`http_exporter_opcua_connections` and `http_exporter_opcua_connects_total`,
+`http_exporter_redis_connections` and `http_exporter_redis_connects_total`,
+and `http_exporter_kafka_connections`, a gauge alone, the connections a
+`kafka` collector made being in `http_exporter_kafka_broker_connects_total`.
+Each of these types, `mqtt` aside, MUST also have
+`http_exporter_<type>_limit_waits_total` and
+`http_exporter_<type>_limit_failures_total`, counters with the same labels:
+the scrapes that waited for a connection at
+`connections.max_per_target` before they had one, and those that failed
+there, none having been free before their deadline; `0` without the limit.
 `http_exporter_sql_connections`, `http_exporter_sql_idle_connections` and
 `http_exporter_sql_targets`, gauges, and `http_exporter_sql_connects_total`,
 `http_exporter_sql_keepalive_failures_total`,

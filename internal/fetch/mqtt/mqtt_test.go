@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -399,7 +400,7 @@ func TestAnMQTTKeptConnectionAnswersFromWhatCame(t *testing.T) {
 	// A window far longer than the bound below on a scrape of the kept
 	// connection, which tells one that waits it from one that does not
 	// with room for a loaded machine.
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepConnection: true, KeepAlive: model.Duration(time.Second), Window: model.Duration(800 * time.Millisecond)}, func(r *model.RequestConfig) { r.IdleTimeout = &idle })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepAlive: model.Duration(time.Second), Window: model.Duration(800 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &idle })
 	first := mqttDoc(t, c, b.Addr, nil)
 	if !first.Connection.Kept || !first.Connection.New || len(first.Messages) != 1 || !first.Messages[0].Retained {
 		t.Fatalf("the first scrape: %+v", first)
@@ -443,6 +444,28 @@ func TestAnMQTTKeptConnectionAnswersFromWhatCame(t *testing.T) {
 	}
 }
 
+// A debug run on a connection of its own takes another client identifier
+// than the collector's, with which the broker would end the kept one.
+func TestAnMQTTConnectionOfARunsOwnLeavesTheKeptOneAlone(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, ClientID: "exporter-9", Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true })
+	t.Cleanup(fetch.CloseConnections)
+	mqttDoc(t, c, b.Addr, nil)
+	ctx, cancel := context.WithTimeout(fetch.WithOwnConnection(t.Context()), 10*time.Second)
+	defer cancel()
+	if _, err := fetch.FetchCollector(ctx, b.Addr, c, fetch.RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	b.seen(func() {
+		if len(b.clientIDs) != 2 || b.clientIDs[0] != "exporter-9" || !strings.HasPrefix(b.clientIDs[1], "pue-") {
+			t.Errorf("the client identifiers are %q", b.clientIDs)
+		}
+	})
+	if third := mqttDoc(t, c, b.Addr, nil); third.Connection.New {
+		t.Error("the kept connection was made again")
+	}
+}
+
 // The scrape that makes a kept connection reads it for its window, which is
 // no idle time: an idle_timeout shorter than the window does not close the
 // connection under it, and the connection is kept for the next scrape.
@@ -452,7 +475,7 @@ func TestAnMQTTKeptConnectionIsNotIdleWhileItsFirstScrapeReadsIt(t *testing.T) {
 	// An idle_timeout half the window, and long enough that the second
 	// scrape, at once, comes within it on a loaded machine.
 	idle := model.Duration(time.Second)
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepConnection: true, KeepAlive: model.Duration(time.Second), Window: model.Duration(2 * time.Second)}, func(r *model.RequestConfig) { r.IdleTimeout = &idle })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepAlive: model.Duration(time.Second), Window: model.Duration(2 * time.Second)}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &idle })
 	first := mqttDoc(t, c, b.Addr, nil)
 	if !first.Connection.Kept || !first.Connection.New || len(first.Messages) != 1 {
 		t.Fatalf("the first scrape: %+v", first)
@@ -472,7 +495,7 @@ func TestTheMQTTConnectionsKeptAreBounded(t *testing.T) {
 	b := newMQTTBroker(t, false)
 	refusing := newMQTTBroker(t, false)
 	refusing.seen(func() { refusing.refuse = 3 })
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/{{param_line}}"}, KeepConnection: true, Window: model.Duration(10 * time.Millisecond)})
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/{{param_line}}"}, Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true })
 	line := func(name string) fetch.RequestOverrides {
 		return fetch.RequestOverrides{Params: map[string]string{"param_line": name}}
 	}
@@ -530,7 +553,7 @@ func TestTheMQTTMessagesKeptAreBoundedTogether(t *testing.T) {
 // gives up at its own deadline, and not at the other's.
 func TestAnMQTTScrapeWaitingForAKeptConnectionHoldsItsDeadline(t *testing.T) {
 	silent := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}, KeepConnection: true})
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}}, func(r *model.RequestConfig) { r.KeepConnection = true })
 	making := make(chan struct{})
 	go func() {
 		defer close(making)
@@ -554,7 +577,7 @@ func TestAnMQTTKeptConnectionKeepsWhatFitsTheDocument(t *testing.T) {
 	b.seen(func() {
 		b.retained = []mqttSent{{topic: "a", payload: payload}, {topic: "b", payload: payload}, {topic: "c", payload: payload}}
 	})
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"#"}, KeepConnection: true}, func(r *model.RequestConfig) { r.MaxResponseBytes = 1024 })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"#"}}, func(r *model.RequestConfig) { r.KeepConnection = true; r.MaxResponseBytes = 1024 })
 	doc := mqttDoc(t, c, b.Addr, nil)
 	if len(doc.Messages) != 1 || doc.Connection.Dropped != 2 || doc.Connection.Received != 3 {
 		t.Errorf("%d messages kept, %d dropped of %d; want one that fits and two dropped", len(doc.Messages), doc.Connection.Dropped, doc.Connection.Received)
@@ -666,7 +689,7 @@ func TestMQTTConfigurationRules(t *testing.T) {
 	negative := model.Duration(-time.Second)
 	// 0 keeps a connection as long as its collector is configured.
 	never := model.Duration(0)
-	mqttCollector(t, MQTTConfig{Topics: []string{"a"}, KeepConnection: true}, func(r *model.RequestConfig) { r.IdleTimeout = &never })
+	mqttCollector(t, MQTTConfig{Topics: []string{"a"}}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &never })
 	for name, tc := range map[string]struct {
 		own    MQTTConfig
 		change func(*model.RequestConfig)
@@ -679,9 +702,9 @@ func TestMQTTConfigurationRules(t *testing.T) {
 		"qos":            {MQTTConfig{Topics: []string{"a"}, QoS: 2}, nil, "request.qos 2 is not 0 or 1"},
 		"keep alive":     {MQTTConfig{Topics: []string{"a"}, KeepAlive: model.Duration(-time.Second)}, nil, "request.keep_alive is negative"},
 		"session no id":  {MQTTConfig{Topics: []string{"a"}, PersistentSession: true}, nil, "request.persistent_session without request.client_id"},
-		"both":           {MQTTConfig{Topics: []string{"a"}, PersistentSession: true, ClientID: "x", KeepConnection: true}, nil, "both request.persistent_session and request.keep_connection"},
+		"both":           {MQTTConfig{Topics: []string{"a"}, PersistentSession: true, ClientID: "x"}, func(r *model.RequestConfig) { r.KeepConnection = true }, "both request.persistent_session and request.keep_connection"},
 		"idle alone":     {MQTTConfig{Topics: []string{"a"}}, func(r *model.RequestConfig) { r.IdleTimeout = &second }, "request.idle_timeout without request.keep_connection"},
-		"idle negative":  {MQTTConfig{Topics: []string{"a"}, KeepConnection: true}, func(r *model.RequestConfig) { r.IdleTimeout = &negative }, "request.idle_timeout is negative"},
+		"idle negative":  {MQTTConfig{Topics: []string{"a"}}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &negative }, "request.idle_timeout is negative"},
 		"password alone": {MQTTConfig{Topics: []string{"a"}}, func(r *model.RequestConfig) { r.PasswordFile = "/p" }, "request.password_file without request.username"},
 	} {
 		c := &model.Collector{Name: "broker", Request: model.RequestConfig{Type: fetch.RequestTypeMQTT, Own: tc.own}}
@@ -717,7 +740,7 @@ func TestAnMQTTCollectorHoldsTheTargetPolicy(t *testing.T) {
 func TestAReloadClosesTheMQTTConnectionOfAChangedCollector(t *testing.T) {
 	b := newMQTTBroker(t, false)
 	idle := model.Duration(0)
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepConnection: true, Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.IdleTimeout = &idle })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &idle })
 	mqttDoc(t, c, b.Addr, nil)
 	target := model.StaticTarget{Name: "t", Collector: c.Name, Target: b.Addr}
 	target.Request.Username, target.Request.PasswordFile = "meter", writeMQTTPassword(t)
@@ -732,7 +755,7 @@ func TestAReloadClosesTheMQTTConnectionOfAChangedCollector(t *testing.T) {
 	if open, _ := fetch.CollectorConnections(fetch.RequestTypeMQTT, c.Name); open != 2 {
 		t.Fatalf("%d connections open after the same configuration, want both kept", open)
 	}
-	changed := mqttCollector(t, MQTTConfig{Topics: []string{"other/#"}, KeepConnection: true, Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.IdleTimeout = &idle })
+	changed := mqttCollector(t, MQTTConfig{Topics: []string{"other/#"}, Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &idle })
 	fetch.FollowConfiguration([]model.Collector{*changed}, nil)
 	testutil.WaitFor(t, "the connections of the old definition to close with a DISCONNECT", func() bool {
 		open, _ := fetch.CollectorConnections(fetch.RequestTypeMQTT, c.Name)
@@ -763,7 +786,7 @@ func TestAReloadWhileAnMQTTConnectionIsMadeClosesIt(t *testing.T) {
 	b := newMQTTBroker(t, false)
 	b.seen(func() { b.subscribing, b.hold = make(chan struct{}, 1), make(chan struct{}) })
 	idle := model.Duration(0)
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepConnection: true, Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.IdleTimeout = &idle })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &idle })
 	scraped := make(chan error, 1)
 	go func() {
 		_, err := fetch.FetchCollector(context.Background(), b.Addr, c, fetch.RequestOverrides{}, nil)
@@ -780,5 +803,17 @@ func TestAReloadWhileAnMQTTConnectionIsMadeClosesIt(t *testing.T) {
 		closed := false
 		b.seen(func() { closed = b.disconnects == 1 })
 		return open == 0 && closed
+	})
+}
+
+// However the broker ends a kept connection, a scrape makes another. One
+// that went silent is found by its unanswered pings, half as long again
+// after the broker's last word as keep_alive.
+func TestAnMQTTConnectionTheBrokerEndedIsMadeAgain(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	b.seen(func() { b.retained = []mqttSent{{topic: "line/speed", payload: "10", retained: true}} })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepAlive: model.Duration(time.Second), Window: model.Duration(50 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true })
+	fetchtest.CheckReopens(t, fetchtest.NewRelay(t, b.Addr), fetchtest.Kept{
+		Collector: c, Settles: 3 * time.Second, Target: func(addr string) string { return addr },
 	})
 }

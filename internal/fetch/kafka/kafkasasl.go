@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
@@ -94,7 +96,12 @@ func (c *kafkaConn) login(l kafkaLogin, authenticateVersion int16) error {
 		said, _ := r.nullableString()
 		answer := r.bytes()
 		if authenticateVersion >= 1 {
-			r.int64() // session_lifetime_ms
+			// How long the session lasts, as until its token expires; 0 for
+			// ever. The broker ends a connection used after it, so a kept
+			// one is replaced while some of it is left.
+			if lifetime := r.int64(); lifetime > 0 && r.err == nil {
+				c.expires = time.Now().Add(time.Duration(min(lifetime, math.MaxInt64/int64(time.Millisecond))) * time.Millisecond / 20 * 17)
+			}
 		}
 		if err := c.decoded(kafkaSaslAuthenticate, r); err != nil {
 			return nil, err

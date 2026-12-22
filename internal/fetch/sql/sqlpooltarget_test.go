@@ -41,7 +41,7 @@ func TestAHangingSQLKeepalivePingHoldsOnePlaceAtMaxPerTargetUntilItsInterval(t *
 	events := watchSQLEvents(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	one, interval := 1, model.Duration(500*time.Millisecond)
-	c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "q", Connections: &model.SQLConnections{MaxPerTarget: &one, Keepalive: &model.SQLKeepalive{Interval: &interval, Check: sqlCheckPing}}}}}
+	c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "q"}, Connections: &model.Connections{MaxPerTarget: &one, Keepalive: &model.SQLKeepalive{Interval: &interval, Check: sqlCheckPing}}}}
 	if _, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestASQLKeepaliveSkipsItsPingWhileTheScrapesHoldEveryPlace(t *testing.T) {
 	events := watchSQLEvents(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	one, interval := 1, model.Duration(5*time.Millisecond)
-	c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "q", Connections: &model.SQLConnections{MaxPerTarget: &one, Keepalive: &model.SQLKeepalive{Interval: &interval, Check: sqlCheckPing}}}}}
+	c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "q"}, Connections: &model.Connections{MaxPerTarget: &one, Keepalive: &model.SQLKeepalive{Interval: &interval, Check: sqlCheckPing}}}}
 	if _, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestTheSQLPoolsOfOneServersDatabasesAreOneTarget(t *testing.T) {
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
 		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
 		// A target keeps no more pools than its max_per_target.
-		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxTargets: &two, MaxPerTarget: &three} })
+		r.Connections = &model.Connections{MaxTargets: &two, MaxPerTarget: &three}
 	})
 	scrape := func(target, database string) {
 		t.Helper()
@@ -189,7 +189,7 @@ func TestMaxPerTargetBoundsTheConnectionsToAServerAcrossItsDatabases(t *testing.
 	two := 2
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
 		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
-		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two, MaxIdlePerTarget: &two} })
+		r.Connections = &model.Connections{MaxPerTarget: &two, MaxIdlePerTarget: &two}
 	})
 	of := func(database string) fetch.RequestOverrides {
 		return fetch.RequestOverrides{Params: map[string]string{"param_db": database}}
@@ -237,9 +237,9 @@ func TestAStaticTargetWithItsOwnConnectionSettingsIsATargetOfItsOwn(t *testing.T
 	// accounts.
 	two, three := 2, 3
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two} })
+		r.Connections = &model.Connections{MaxPerTarget: &two}
 	})
-	own := &model.StaticTarget{Name: "own", Collector: "db", Target: "db.example", Request: model.TargetRequestConfig{Username: "owner", Connections: &model.SQLConnections{MaxPerTarget: &three}}}
+	own := &model.StaticTarget{Name: "own", Collector: "db", Target: "db.example", Request: model.TargetRequestConfig{Username: "owner", Connections: &model.Connections{MaxPerTarget: &three}}}
 	account := &model.StaticTarget{Name: "account", Collector: "db", Target: "db.example", Request: model.TargetRequestConfig{Username: "reader"}}
 	if _, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)

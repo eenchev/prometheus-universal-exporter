@@ -475,6 +475,13 @@ func (s *Server) KnownHostsLine(keys ...ssh.Signer) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
+// WriteKnownHostsAt is WriteKnownHosts for the server as reached at addr, a
+// relay's to it.
+func (s *Server) WriteKnownHostsAt(t testing.TB, dir, addr string) string {
+	t.Helper()
+	return (&Server{Addr: addr, HostKeys: s.HostKeys}).WriteKnownHosts(t, dir)
+}
+
 // WriteKnownHosts writes a known_hosts file of KnownHostsLine into dir.
 func (s *Server) WriteKnownHosts(t testing.TB, dir string, keys ...ssh.Signer) string {
 	t.Helper()

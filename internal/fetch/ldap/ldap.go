@@ -51,9 +51,8 @@ import (
 //
 // The exporter dials the target through the target policy, as every type
 // that reaches a server does. It makes one connection for each scrape and
-// closes it when the scrape is over, for redis's reasons
-// (internal/fetch/redis): a scrape is a bind and a few searches at most
-// seconds apart.
+// closes it when the scrape is over, or, with request.keep_connection, keeps
+// it, bound, for the scrapes after (fetch/keptconns.go).
 //
 // The password is read from password_file at every scrape, as every
 // credential file is, and never shown: a debug report shows BIND dn ***.
@@ -130,15 +129,15 @@ func withLDAPTargetAccount(c *model.Collector, o fetch.RequestOverrides) *model.
 }
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(ldapConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeLDAP,
 		Counters:          []fetch.TypeCounter{{Suffix: "searches_total", Help: "Searches this collector sent, each page of a paged search counted."}, {Suffix: "entries_total", Help: "Entries those searches returned."}, {Suffix: "result_errors_total", Help: "Operations of this collector, binds, StartTLS and searches, that the server answered with a result code other than success."}},
-		Fields:            []string{"retry", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            LDAPConfig{},
 		KeyRules:          ldapKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout", "bind_dn", "password_file", "tls"},
+		TargetFields:      []string{"retry", "timeout", "bind_dn", "password_file", "tls", "connections"},
 		Requester:         ldapRequester{},
 		JSONAnswer:        true,
 		// ldap is said letter by letter.
@@ -156,7 +155,8 @@ func init() {
 		KeyAdvice:  map[string]string{"starttls": "an ldap collector asks for StartTLS on its plaintext connection with its own key, start_tls: true, the handshake taking the tls block's settings"},
 		Stage:      "ldap",
 		CheckFiles: checkLDAPFiles,
-	})
+		Families:   []string{"http_exporter_ldap_connections", "http_exporter_ldap_connects_total", "http_exporter_ldap_limit_waits_total", "http_exporter_ldap_limit_failures_total"},
+	}))
 	fetch.TemplateEscapers["ldap_dn"] = func(where, name, value string) (string, error) {
 		written, err := ldapEscapeDNValue(value)
 		if err != nil {
@@ -273,6 +273,9 @@ func validateLDAPRequest(x *model.Collector) error {
 		case t.CertFile == "" && !x.RequestNotMade:
 			return fmt.Errorf("collector %q sets request.sasl_external without request.tls.cert_file and key_file; a SASL EXTERNAL bind is as the client certificate presented over TLS, so name it", x.Name)
 		}
+	}
+	if err := fetch.CheckKeepConnection(x); err != nil {
+		return err
 	}
 	if len(own.Searches) == 0 {
 		return fmt.Errorf("collector %q has no request.searches; name at least one search, such as {name: people, base: \"ou=people,dc=example,dc=org\", filter: \"(objectClass=person)\"}", x.Name)
@@ -596,15 +599,6 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 			return nil, fmt.Errorf("request.password_file %s is empty; a simple bind with a DN and an empty password is an unauthenticated bind, which a server takes without checking anything, so it is never sent", c.Request.PasswordFile)
 		}
 	}
-	var cfg *tls.Config
-	if security != ldapPlain {
-		if cfg, err = fetch.TLSConfigOf(c.Request.TLS); err != nil {
-			return nil, fmt.Errorf("request.tls: %w", err)
-		}
-		if cfg.ServerName == "" {
-			cfg.ServerName = address.host
-		}
-	}
 	hostPort := address.hostPort(security)
 	// The host's name now; the address the connection is made to when it
 	// is made, as an http request's connections are checked.
@@ -612,69 +606,32 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 		return nil, err
 	}
 	label := address.url(security)
-	connecting := time.Now()
-	timedCtx, timing := fetch.WithConnTiming(ctx)
-	dialer := &net.Dialer{}
-	// Connecting, and the TLS handshake made at once, are retried under
-	// request.retry (fetch.ConnectRetried).
-	var raw net.Conn
-	conn, err := fetch.ConnectRetried(timedCtx, func(attempt context.Context) (net.Conn, error) {
-		dialed, err := fetch.PolicyDialer(dialer.DialContext)(attempt, "tcp", hostPort)
+	deadline, _ := ctx.Deadline()
+	var doc ldapDocument
+	key := ldapConns.Key(c, fetch.NetAddress{Scheme: label, Host: address.host, HostPort: hostPort})
+	err = ldapConns.Use(ctx, key, fetch.KeptLogin(c, password), func(ctx context.Context) (*ldapConn, *fetch.Kept, error) {
+		session, err := ldapConnect(ctx, c, address, security, password)
 		if err != nil {
-			if !errors.Is(err, fetch.ErrTargetRefused) {
-				err = fetch.NetFailure(attempt, fmt.Errorf("connecting to %s: %w", hostPort, err))
+			return nil, nil, err
+		}
+		return session, &fetch.Kept{Net: session.net, Goodbye: func(context.Context) { session.unbind() }}, nil
+	}, func(session *ldapConn, reused bool) error {
+		if reused {
+			session.limit, session.read = fetch.ResponseLimit(c), 0
+		}
+		doc = ldapDocument{Searches: map[string]*ldapSearchResult{}}
+		for _, call := range calls {
+			result, err := ldapSearch(ctx, session, label, call, deadline)
+			if err != nil {
+				return err
 			}
-			return nil, err
+			doc.Searches[call.search.Name] = result
 		}
-		if security != ldapImplicitTLS {
-			raw = dialed
-			return dialed, nil
-		}
-		tlsConn := tls.Client(dialed, cfg)
-		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(attempt) }); err != nil {
-			_ = dialed.Close()
-			return nil, fetch.NetFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
-		}
-		raw = dialed
-		return tlsConn, nil
+		return nil
 	})
 	if err != nil {
-		// The operation the connection was for, STARTTLS or BIND, failed:
-		// the report shows it, and the time spent connecting.
-		method, header := ldapFirstOperation(c, security)
-		fetch.TraceUnsent(ctx, method, label, header, connecting, "error: "+err.Error(), nil, 0)
 		return nil, err
 	}
-	defer func() { _ = conn.Close() }()
-	// Every read and write ends at the scrape's deadline, or as soon as it
-	// is cancelled.
-	deadline, _ := ctx.Deadline()
-	defer fetch.BindDeadline(ctx, raw)()
-	// The connection's phases are the first operation's, sent on it next:
-	// STARTTLS, whose handshake is added to them, or BIND.
-	fetch.TraceNextPhases(ctx, timing.Phases())
-	session := newLDAPConn(conn, fetch.ResponseLimit(c))
-	if security == ldapStartTLS {
-		if err := ldapStartTLSOn(ctx, session, label, cfg, hostPort); err != nil {
-			return nil, err
-		}
-	}
-	if ldapRequest(c).SASLExternal {
-		if err := ldapExternalBind(ctx, session, label); err != nil {
-			return nil, err
-		}
-	} else if err := ldapBind(ctx, session, label, ldapRequest(c).BindDN, password); err != nil {
-		return nil, err
-	}
-	doc := ldapDocument{Searches: map[string]*ldapSearchResult{}}
-	for _, call := range calls {
-		result, err := ldapSearch(ctx, session, label, call, deadline)
-		if err != nil {
-			return nil, err
-		}
-		doc.Searches[call.search.Name] = result
-	}
-	session.unbind()
 	body, err := json.Marshal(doc)
 	if err != nil {
 		return nil, err
@@ -686,6 +643,90 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 		return nil, model.MarkError(model.Errorf("the document of the searches is %d bytes as JSON, larger than the response limit of %d bytes, the values' control characters, quotes and backslashes taking more as JSON escapes them; raise request.max_response_bytes or limits.max_response_bytes, or narrow the searches", len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
 	return fetch.JSONBody(body, target, c, start), nil
+}
+
+// ldapOwn is what of a collector's own keys its connection is made with.
+type ldapOwn struct {
+	bindDN             string
+	startTLS, external bool
+}
+
+// ldapConns are the connections kept between scrapes.
+var ldapConns = fetch.NewKeptConns[*ldapConn](fetch.RequestTypeLDAP, func(c *model.Collector) any {
+	own := ldapRequest(c)
+	return ldapOwn{own.BindDN, own.StartTLS, own.SASLExternal}
+}).WithAccount(withLDAPTargetAccount)
+
+// ldapConnect makes a connection, secures it and binds.
+func ldapConnect(ctx context.Context, c *model.Collector, address ldapAddress, security ldapSecurity, password string) (*ldapConn, error) {
+	var cfg *tls.Config
+	if security != ldapPlain {
+		var err error
+		if cfg, err = fetch.TLSConfigOf(c.Request.TLS); err != nil {
+			return nil, fmt.Errorf("request.tls: %w", err)
+		}
+		if cfg.ServerName == "" {
+			cfg.ServerName = address.host
+		}
+	}
+	hostPort := address.hostPort(security)
+	label := address.url(security)
+	connecting := time.Now()
+	timedCtx, timing := fetch.WithConnTiming(ctx)
+	dialer := &net.Dialer{}
+	// Connecting, and the TLS handshake made at once, are retried under
+	// request.retry (fetch.ConnectRetried).
+	conn, err := fetch.ConnectRetried(timedCtx, func(attempt context.Context) (net.Conn, error) {
+		dialed, err := fetch.PolicyDialer(dialer.DialContext)(attempt, "tcp", hostPort)
+		if err != nil {
+			if !errors.Is(err, fetch.ErrTargetRefused) {
+				err = fetch.NetFailure(attempt, fmt.Errorf("connecting to %s: %w", hostPort, err))
+			}
+			return nil, err
+		}
+		if security != ldapImplicitTLS {
+			return dialed, nil
+		}
+		tlsConn := tls.Client(dialed, cfg)
+		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(attempt) }); err != nil {
+			_ = dialed.Close()
+			return nil, fetch.NetFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
+		}
+		return tlsConn, nil
+	})
+	if err != nil {
+		// The operation the connection was for, STARTTLS or BIND, failed:
+		// the report shows it, and the time spent connecting.
+		method, header := ldapFirstOperation(c, security)
+		fetch.TraceUnsent(ctx, method, label, header, connecting, "error: "+err.Error(), nil, 0)
+		return nil, err
+	}
+	// Every read and write ends at the scrape's deadline, or as soon as it
+	// is cancelled.
+	stop := fetch.BindDeadline(ctx, conn)
+	// The connection's phases are the first operation's, sent on it next:
+	// STARTTLS, whose handshake is added to them, or BIND.
+	fetch.TraceNextPhases(ctx, timing.Phases())
+	session := newLDAPConn(conn, fetch.ResponseLimit(c))
+	session.net.Stop = stop
+	if err := ldapBegin(ctx, session, c, label, hostPort, security, cfg, password); err != nil {
+		session.net.End()
+		return nil, err
+	}
+	return session, nil
+}
+
+// ldapBegin asks for StartTLS where the collector does, and binds.
+func ldapBegin(ctx context.Context, session *ldapConn, c *model.Collector, label, hostPort string, security ldapSecurity, cfg *tls.Config, password string) error {
+	if security == ldapStartTLS {
+		if err := ldapStartTLSOn(ctx, session, label, cfg, hostPort); err != nil {
+			return err
+		}
+	}
+	if ldapRequest(c).SASLExternal {
+		return ldapExternalBind(ctx, session, label)
+	}
+	return ldapBind(ctx, session, label, ldapRequest(c).BindDN, password)
 }
 
 // ldapSucceeded asks for the operation op, whose answer is a response, and
@@ -712,7 +753,7 @@ func ldapStartTLSOn(ctx context.Context, session *ldapConn, label string, cfg *t
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
-	tlsConn := tls.Client(session.conn, cfg)
+	tlsConn := tls.Client(session.net.Conn, cfg)
 	began := time.Now()
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
 		err = fetch.NetFailure(ctx, fmt.Errorf("STARTTLS: TLS handshake with %s: %w", hostPort, err))

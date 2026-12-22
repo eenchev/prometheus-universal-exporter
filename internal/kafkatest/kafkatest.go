@@ -51,6 +51,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // The API keys the stand-in answers.
@@ -106,6 +107,9 @@ type Cluster struct {
 	CheckToken   func(token string) string
 	Iterations   int
 	BadSignature bool
+	// SessionLifetime is how long a login lasts, as the brokers say it; 0 is
+	// for ever.
+	SessionLifetime time.Duration
 	// Versions narrow the versions ApiVersions says of an API, by its key;
 	// {-1, -1} leaves the API out.
 	Versions map[int16][2]int16
@@ -283,6 +287,17 @@ func (c *Cluster) closeAll() {
 	for _, conn := range c.conns {
 		_ = conn.Close()
 	}
+}
+
+// Disconnect closes every connection open, as brokers that restart do, and
+// takes new ones.
+func (c *Cluster) Disconnect() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, conn := range c.conns {
+		_ = conn.Close()
+	}
+	c.conns = nil
 }
 
 // Edit changes the cluster under its lock.
@@ -476,7 +491,7 @@ func (c *Cluster) saslAuthenticate(w *writer, version int16, r *reader, s *sessi
 	}
 	w.bytes(answer)
 	if version >= 1 {
-		w.i64(0)
+		w.i64(c.SessionLifetime.Milliseconds())
 	}
 }
 

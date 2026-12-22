@@ -328,6 +328,28 @@ func kafkaFrame(api kafkaAPI, version int16, correlation int32, body []byte) []b
 
 // roundTrip sends one request on c and reads its response's body.
 func (c *kafkaConn) roundTrip(api kafkaAPI, version int16, body []byte) (*kafkaReader, error) {
+	if err := c.begin(); err != nil {
+		return nil, err
+	}
+	defer c.end()
+	r, err := c.exchange(api, version, body)
+	if err == nil || c.held == nil || !c.held.Reused || !fetch.KeptRetryable(c.ctx, err) {
+		return r, err
+	}
+	// The broker closed the connection since an earlier scrape used it, or
+	// as this one did: every request reads, so it is sent again.
+	if renewErr := c.renew(err); renewErr != nil {
+		return nil, renewErr
+	}
+	return c.exchange(api, version, body)
+}
+
+// errKafkaUnread keeps no connection whose answer was not read whole.
+var errKafkaUnread = errors.New("the answer was not read")
+
+// exchange is roundTrip on the connection as it is.
+func (c *kafkaConn) exchange(api kafkaAPI, version int16, body []byte) (*kafkaReader, error) {
+	c.failure = errKafkaUnread
 	fetch.CountType(c.ctx, "requests_total", "", 1)
 	c.correlation++
 	if _, err := c.Write(kafkaFrame(api, version, c.correlation, body)); err != nil {
@@ -346,11 +368,14 @@ func (c *kafkaConn) roundTrip(api kafkaAPI, version int16, body []byte) (*kafkaR
 	}
 	frame := make([]byte, size)
 	if _, err := io.ReadFull(c.Reader, frame); err != nil {
+		// What did not come does not count, should it be asked for again.
+		c.budget.left.Add(size)
 		return nil, c.fail(api, "reading the answer to", err)
 	}
 	if got := int32(binary.BigEndian.Uint32(frame[:4])); got != c.correlation { //nolint:gosec // the field's bits
 		return nil, fmt.Errorf("%s answered %s with correlation ID %d, not %d, which is %w", c.broker, api.name, got, c.correlation, errKafkaProtocol)
 	}
+	c.failure = nil
 	r := &kafkaReader{b: frame[4:]}
 	if api.flexible {
 		r.skipTags() // the answer's header's
@@ -358,9 +383,20 @@ func (c *kafkaConn) roundTrip(api kafkaAPI, version int16, body []byte) (*kafkaR
 	return r, nil
 }
 
+// failed has the connection not kept, for err, unless it was given back
+// already, its answer read whole.
+func (c *kafkaConn) failed(err error) {
+	if c.cluster != nil {
+		c.cluster.mu.Lock()
+		defer c.cluster.mu.Unlock()
+	}
+	c.failure = err
+}
+
 // decoded is r's error, worded with what was being read.
 func (c *kafkaConn) decoded(api kafkaAPI, r *kafkaReader) error {
 	if r.err != nil {
+		c.failed(r.err)
 		return fmt.Errorf("%s answered %s with what does not decode: %w", c.broker, api.name, r.err)
 	}
 	return nil

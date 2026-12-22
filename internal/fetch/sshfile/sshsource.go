@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"os"
 	"path"
 	"strings"
@@ -385,5 +384,5 @@ func abandonRead(c *sshclient.ConnCache, entry *sshclient.Conn, src *sftpSource,
 
 // connLost says a read's error is its connection ending under it.
 func connLost(entry *sshclient.Conn, err error) bool {
-	return errors.Is(err, sftp.ErrSSHFxConnectionLost) || errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || sshclient.IsClosedChannel(entry.Ended)
+	return errors.Is(err, sftp.ErrSSHFxConnectionLost) || sshclient.Lost(entry, err)
 }

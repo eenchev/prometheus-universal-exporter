@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -33,6 +34,10 @@ type natsStandIn struct {
 	// subjects published to.
 	connects []map[string]any
 	subjects []string
+	// conns are the connections, and pongs how many PINGs of the server's
+	// were answered.
+	conns []net.Conn
+	pongs int
 }
 
 func (s *natsStandIn) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
@@ -44,6 +49,9 @@ func (s *natsStandIn) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 		}
 		conn = secured
 	}
+	s.mu.Lock()
+	s.conns = append(s.conns, conn)
+	s.mu.Unlock()
 	r := bufio.NewReader(conn)
 	inbox := ""
 	// The server asks whether the client is there, as a real one does.
@@ -69,6 +77,9 @@ func (s *natsStandIn) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 		case "PING":
 			_, _ = io.WriteString(conn, "PONG\r\n")
 		case "PONG":
+			s.mu.Lock()
+			s.pongs++
+			s.mu.Unlock()
 		case "SUB":
 			inbox = strings.Fields(rest)[0]
 		case "PUB":
@@ -345,5 +356,66 @@ func TestANATSTargetAndKeysAreChecked(t *testing.T) {
 	})
 	if warnings := fetch.FileWarnings(missing, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.bearer_token_file") {
 		t.Errorf("warnings %v", warnings)
+	}
+}
+
+// With keep_connection scrapes share a connection, and a changed token or
+// password logs in again.
+func TestAKeptNATSConnection(t *testing.T) {
+	s := newNATSStandIn()
+	s.check = func(o map[string]any) bool { return o["auth_token"] == "s3cret-token" || o["auth_token"] == "another" }
+	plain := testutil.NewStartTLSStub(t, s.serve)
+	secured := newNATSStandIn()
+	secured.info, secured.check = strings.Replace(natsInfo, "{", `{"tls_required":true,`, 1), s.check
+	stub := testutil.NewStartTLSStub(t, secured.serve)
+	for name, addr := range map[string]string{"nats": plain.Addr, "tls": stub.Addr} {
+		t.Run(name, func(t *testing.T) {
+			c := natsCollector(t, func(c *model.Collector, r *NATSConfig) {
+				c.Request.KeepConnection, c.Request.BearerTokenFile = true, natsFile(t, "s3cret-token")
+				if name == "tls" {
+					c.Request.TLS.CAFile = stub.CAFile
+				}
+				r.JetStream, r.Streams, r.Consumers = true, []string{"ORDERS", "GONE"}, []string{"ORDERS/billing"}
+			})
+			kept := fetchtest.Kept{Collector: c, Server: addr, Target: func(addr string) string { return name + "://" + addr }, Passing: []string{"connect_seconds", "duration_seconds", "rtt_seconds"}}
+			fetchtest.CheckKept(t, kept)
+			fetchtest.CheckKeptLogin(t, kept, func() {
+				if err := os.WriteFile(c.Request.BearerTokenFile, []byte("another"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			})
+			fetchtest.CheckKeptFields(t, *c)
+		})
+	}
+}
+
+// Between scrapes the server's PING is answered and its new INFO kept, and
+// a server that ends the connection with an error is asked on another.
+func TestAnIdleNATSConnectionAnswersItsServer(t *testing.T) {
+	t.Cleanup(fetch.CloseConnections)
+	s := newNATSStandIn()
+	stub := testutil.NewStartTLSStub(t, s.serve)
+	c := natsCollector(t, func(c *model.Collector, _ *NATSConfig) { c.Request.KeepConnection = true })
+	if _, err := natsDoc(t, c, stub.Addr); err != nil {
+		t.Fatal(err)
+	}
+	say := func(line string) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		_, _ = io.WriteString(s.conns[len(s.conns)-1], line+"\r\n")
+	}
+	pongs := func() int { s.mu.Lock(); defer s.mu.Unlock(); return s.pongs }
+	before := pongs()
+	say(`INFO {"server_name":"n1","ldm":true}`)
+	say("PING")
+	testutil.WaitFor(t, "a PONG", func() bool { return pongs() == before+1 })
+	doc, err := natsDoc(t, c, stub.Addr)
+	if err != nil || doc.Info["ldm"] != true || doc.Info["version"] != "2.10.18" || stub.Accepted() != 1 {
+		t.Errorf("document %+v, %v, %d connections", doc, err, stub.Accepted())
+	}
+	say("-ERR 'Stale Connection'")
+	testutil.WaitFor(t, "the connection to be given up", func() bool { open, _ := fetch.CollectorConnections(fetch.RequestTypeNATS, "bus"); return open == 0 })
+	if _, err := natsDoc(t, c, stub.Addr); err != nil || stub.Accepted() != 2 {
+		t.Errorf("after an error: %v, %d connections", err, stub.Accepted())
 	}
 }

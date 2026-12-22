@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -583,6 +584,12 @@ func (c *ConnCache) closeLocked(entry *Conn, why string) {
 	Event("closed: "+why, entry.Key.Address)
 }
 
+// Lost says a session's error is its connection ending under it.
+func Lost(entry *Conn, err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) ||
+		errors.Is(err, syscall.ETIMEDOUT) || IsClosedChannel(entry.Ended)
+}
+
 // watch notes a connection that ended, closed by either side or broken, so
 // no scrape is handed it again.
 func (c *ConnCache) watch(entry *Conn) {
@@ -831,6 +838,7 @@ func dialSSHTimed(ctx context.Context, key ConnKey, stage *atomic.Int32, attach 
 		}
 		return nil, nil, nil, fmt.Errorf("connecting to %s: %w", key.Address, err)
 	}
+	fetch.BoundUnacked(conn)
 	// The handshake and the start of the session take no context: the
 	// socket's deadline bounds them, and is brought forward when ctx ends.
 	stop := fetch.BindDeadline(ctx, conn)

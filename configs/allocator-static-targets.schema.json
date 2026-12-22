@@ -1119,7 +1119,7 @@
               },
               "connections": {
                 "additionalProperties": false,
-                "description": "sql: replaces, key by key, the collector's request.connections for this target; not max_targets, which is the collector's and refused here.",
+                "description": "sql, and the types with keep_connection but mqtt, which take max_per_target and max_idle_per_target: replaces, key by key, the collector's request.connections for this target; not max_targets, which is the collector's and refused here.",
                 "not": {
                   "required": [
                     "max_targets"
@@ -1170,7 +1170,7 @@
                     "type": "object"
                   },
                   "max_idle_per_target": {
-                    "description": "sql: how many connections to this target are kept idle; 0 keeps none.",
+                    "description": "How many connections to this target are kept idle; 0 keeps none.",
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -1185,7 +1185,7 @@
                     ]
                   },
                   "max_per_target": {
-                    "description": "sql: the most connections open to this target at once; 0 sets no limit.",
+                    "description": "The most connections open to this target at once; 0 sets no limit.",
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -4173,7 +4173,7 @@
               },
               "connections": {
                 "additionalProperties": false,
-                "description": "sql: replaces, key by key, the collector's request.connections for this target; not max_targets, which is the collector's and refused here.",
+                "description": "sql, and the types with keep_connection but mqtt, which take max_per_target and max_idle_per_target: replaces, key by key, the collector's request.connections for this target; not max_targets, which is the collector's and refused here.",
                 "not": {
                   "required": [
                     "max_targets"
@@ -4224,7 +4224,7 @@
                     "type": "object"
                   },
                   "max_idle_per_target": {
-                    "description": "sql: how many connections to this target are kept idle; 0 keeps none.",
+                    "description": "How many connections to this target are kept idle; 0 keeps none.",
                     "minimum": 0,
                     "type": "integer"
                   },
@@ -4239,7 +4239,7 @@
                     ]
                   },
                   "max_per_target": {
-                    "description": "sql: the most connections open to this target at once; 0 sets no limit.",
+                    "description": "The most connections open to this target at once; 0 sets no limit.",
                     "minimum": 0,
                     "type": "integer"
                   },

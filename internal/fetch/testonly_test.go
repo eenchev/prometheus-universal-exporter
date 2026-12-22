@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -13,6 +15,14 @@ func (s *rateLimiterSet) size() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.buckets)
+}
+
+// SetHTTP2Pings sets when an HTTP/2 connection is sent a ping and how long
+// its answer may take, in pools built until the test ends.
+func SetHTTP2Pings(t *testing.T, after, answer time.Duration) {
+	t.Helper()
+	t.Cleanup(http2PingAfter.Set(after))
+	t.Cleanup(http2PingAnswer.Set(answer))
 }
 
 // Keys are every request key the type accepts: the keys of the common part

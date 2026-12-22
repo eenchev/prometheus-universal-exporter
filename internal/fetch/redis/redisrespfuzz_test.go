@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // FuzzRedisReplyReadsAnyAnswer holds the reader of a RESP2 reply, and the
@@ -18,7 +20,7 @@ func FuzzRedisReplyReadsAnyAnswer(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
-		s := &redisConn{r: bufio.NewReader(bytes.NewReader(b)), limit: 1 << 16}
+		s := &redisConn{net: &fetch.NetConn{Reader: bufio.NewReader(bytes.NewReader(b))}, limit: 1 << 16}
 		reply, err := s.reply(0)
 		if s.read > s.limit+redisMaxLine {
 			t.Fatalf("%d bytes read of a budget of %d", s.read, s.limit)

@@ -33,7 +33,9 @@ import (
 // A scrape opens a connection, logs in with PLAIN, opens the virtual host,
 // and declares each queue passively. A passive declare creates nothing and
 // returns how many messages are ready in the queue and how many consumers
-// it has. The scrape then closes the connection as the protocol requires.
+// it has. The scrape then closes the connection as the protocol requires,
+// or, with request.keep_connection, keeps it with heartbeats for the next one
+// (fetch/keptconns.go).
 // The answer is one JSON document: what the broker says about itself, how
 // long the login took, and each queue with its counts. A queue the broker
 // does not have is not a failure. Its entry says exists: false, and a rule
@@ -48,6 +50,9 @@ type AMQPConfig struct {
 	VHost string `yaml:"vhost"`
 	// Queues are the queues asked about, by name.
 	Queues []string `yaml:"queues"`
+	// Heartbeat is the heartbeat asked of the broker for a connection kept
+	// between scrapes: nil is the default, 0 none.
+	Heartbeat *model.Duration `yaml:"heartbeat,omitempty"`
 }
 
 // amqpRequest is an amqp collector's own keys.
@@ -71,6 +76,13 @@ const (
 	// amqpDefaultUser is the account of a collector that names none, which
 	// a broker out of the box takes from its own host alone.
 	amqpDefaultUser = "guest"
+	// amqpDefaultHeartbeat is the heartbeat of a kept connection, and
+	// amqpLeastHeartbeat the shortest a collector sets: with one of less, a
+	// moment's delay on the network ends the connection. The protocol counts
+	// it in whole seconds, in two bytes.
+	amqpDefaultHeartbeat = time.Minute
+	amqpLeastHeartbeat   = 5 * time.Second
+	amqpMostHeartbeat    = 65535 * time.Second
 
 	amqpFrameMethod    = 1
 	amqpFrameHeartbeat = 8
@@ -98,15 +110,15 @@ const (
 var amqpPorts = map[string]int{"": 5672, "amqp": 5672, "amqps": 5671}
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(amqpConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeAMQP,
 		Counters:          []fetch.TypeCounter{{Suffix: "queues_asked_total", Help: "Queues this collector asked the broker about."}, {Suffix: "queue_errors_total", Help: "Those of them the broker refused to answer with another code than 404, as 403 for a queue not the account's."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            AMQPConfig{},
 		KeyRules:          amqpKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         amqpRequester{},
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "AMQP broker", "host, host:5672 or amqps://host" },
@@ -119,7 +131,8 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-	})
+		Families: []string{"http_exporter_amqp_connections", "http_exporter_amqp_connects_total", "http_exporter_amqp_limit_waits_total", "http_exporter_amqp_limit_failures_total"},
+	}))
 }
 
 // amqpRequester is the amqp request type's Requester.
@@ -159,6 +172,17 @@ func (amqpRequester) Validate(c *model.Collector) error {
 		}
 		seen[queue] = true
 	}
+	if beat := r.Heartbeat; beat != nil {
+		switch every := time.Duration(*beat); {
+		case !c.Request.KeepConnection:
+			return fmt.Errorf("collector %q sets request.heartbeat without request.keep_connection; a scrape's own connection ends before a heartbeat is due", c.Name)
+		case every != 0 && (every < amqpLeastHeartbeat || every > amqpMostHeartbeat || every%time.Second != 0):
+			return fmt.Errorf("collector %q request.heartbeat %s is not 0, for none, or whole seconds from %s to %s", c.Name, every, amqpLeastHeartbeat, amqpMostHeartbeat)
+		}
+	}
+	if err := fetch.CheckKeepConnection(c); err != nil {
+		return err
+	}
 	if err := fetch.CheckBrokerAccount(c); err != nil {
 		return err
 	}
@@ -170,9 +194,10 @@ func (amqpRequester) Validate(c *model.Collector) error {
 // collector's own keys.
 func amqpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"vhost":    {"maxLength": amqpMaxName, "pattern": `^[^\x00-\x1f\x7f]*$`, "description": "amqp: the virtual host opened; / when left out."},
-		"queues":   {"maxItems": amqpMaxQueues, "description": "amqp: the queues asked about, by name, at most 100: each is declared passively, which creates nothing and answers its ready messages and its consumers. Left out, the scrape logs in and asks about none."},
-		"queues[]": {"minLength": 1, "maxLength": amqpMaxName, "pattern": `^[^\x00-\x1f\x7f]+$`},
+		"vhost":     {"maxLength": amqpMaxName, "pattern": `^[^\x00-\x1f\x7f]*$`, "description": "amqp: the virtual host opened; / when left out."},
+		"queues":    {"maxItems": amqpMaxQueues, "description": "amqp: the queues asked about, by name, at most 100: each is declared passively, which creates nothing and answers its ready messages and its consumers. Left out, the scrape logs in and asks about none."},
+		"heartbeat": {"description": "amqp, with keep_connection: the heartbeat asked of the broker, 1m by default, in whole seconds from 5s to 65535s; the broker's own when that is shorter. While no scrape uses the connection one is sent twice in it, and the connection is given up when the broker sent nothing for two of them. 0 asks for none."},
+		"queues[]":  {"minLength": 1, "maxLength": amqpMaxName, "pattern": `^[^\x00-\x1f\x7f]+$`},
 	}
 }
 
@@ -243,13 +268,26 @@ func fetchAMQP(ctx context.Context, target string, c *model.Collector, overrides
 	}
 	secure := address.Scheme == "amqps"
 	r := amqpRequest(c)
-	at := fetch.TraceRequestAt(ctx, amqpMethod, address.URL(), http.Header{"Amqp-Vhost": {r.VHost}}, "", false)
-	doc, err := amqpAsk(ctx, c, address, secure, username, password, r)
+	var doc amqpDocument
+	err = amqpConns.UseTraced(ctx, amqpConns.Key(c, address), fetch.KeptLogin(c, password), func() fetch.TracedAt {
+		return fetch.TraceRequestAt(ctx, amqpMethod, address.URL(), http.Header{"Amqp-Vhost": {r.VHost}}, "", false)
+	}, func(ctx context.Context) (*amqpConn, *fetch.Kept, error) {
+		conn, err := amqpConnect(ctx, c, address, secure, username, password, r)
+		if err != nil {
+			return nil, nil, err
+		}
+		return conn, conn.kept(), nil
+	}, func(conn *amqpConn, _ bool) (string, error) {
+		conn.ctx = ctx
+		doc = conn.broker
+		if doc.Queues, err = conn.queues(r.Queues); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("%d queues asked of %s %s", len(doc.Queues), doc.Product, doc.Version), nil
+	})
 	if err != nil {
-		at.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	at.Outcome(fmt.Sprintf("%d queues asked of %s %s", len(doc.Queues), doc.Product, doc.Version), false)
 	_, port, _ := net.SplitHostPort(address.HostPort)
 	doc.Host, doc.TLS, doc.VHost = address.Host, secure, r.VHost
 	doc.Port, _ = strconv.Atoi(port)
@@ -262,6 +300,38 @@ type amqpConn struct {
 	*fetch.NetConn
 	ctx     context.Context
 	address fetch.NetAddress
+	// broker is what the broker said as the connection was made, which a
+	// scrape's document begins with.
+	broker amqpDocument
+	// channel is the channel the queues are asked on, which is open when
+	// opened is true, and channelMax the last one the broker allows, 0 for
+	// any.
+	channel, channelMax uint16
+	opened              bool
+	// heartbeat is the one agreed with the broker, 0 for none, and heard
+	// when the broker last sent anything.
+	heartbeat time.Duration
+	heard     time.Time
+}
+
+// amqpOwn is what of a collector's own keys its connection is made with.
+type amqpOwn struct {
+	vhost     string
+	heartbeat time.Duration
+}
+
+// amqpConns are the connections kept between scrapes.
+var amqpConns = fetch.NewKeptConns[*amqpConn](fetch.RequestTypeAMQP, func(c *model.Collector) any {
+	r := amqpRequest(c)
+	return amqpOwn{r.VHost, r.beat()}
+})
+
+// beat is the heartbeat asked for a kept connection.
+func (r AMQPConfig) beat() time.Duration {
+	if r.Heartbeat != nil {
+		return time.Duration(*r.Heartbeat)
+	}
+	return amqpDefaultHeartbeat
 }
 
 // errAMQPProtocol marks an answer that is not AMQP 0-9-1.
@@ -291,35 +361,94 @@ func (c *amqpConn) send(channel uint16, class, method uint16, arguments []byte) 
 	return nil
 }
 
+// frame reads the next frame: its type, its channel and its payload.
+func (c *amqpConn) frame() (kind byte, channel uint16, payload []byte, err error) {
+	var header [7]byte
+	if _, err := io.ReadFull(c.Reader, header[:]); err != nil {
+		return 0, 0, nil, c.fail("reading from", err)
+	}
+	size := binary.BigEndian.Uint32(header[3:])
+	if size > amqpMaxFrame {
+		return 0, 0, nil, fmt.Errorf("%s sent a frame of %d bytes, which is %w", c.address.HostPort, size, errAMQPProtocol)
+	}
+	payload = make([]byte, size+1)
+	if _, err := io.ReadFull(c.Reader, payload); err != nil {
+		return 0, 0, nil, c.fail("reading from", err)
+	}
+	if payload[size] != amqpFrameEnd {
+		return 0, 0, nil, fmt.Errorf("%s sent a frame without its end, which is %w", c.address.HostPort, errAMQPProtocol)
+	}
+	if c.heartbeat > 0 {
+		c.heard = time.Now()
+	}
+	return header[0], binary.BigEndian.Uint16(header[1:]), payload[:size], nil
+}
+
 // receive reads the next method frame, passing over heartbeats, and
 // returns its channel, class, method and arguments.
 func (c *amqpConn) receive() (channel, class, method uint16, arguments []byte, err error) {
 	for {
-		var header [7]byte
-		if _, err := io.ReadFull(c.Reader, header[:]); err != nil {
-			return 0, 0, 0, nil, c.fail("reading from", err)
+		kind, channel, payload, err := c.frame()
+		if err != nil {
+			return 0, 0, 0, nil, err
 		}
-		size := binary.BigEndian.Uint32(header[3:])
-		if size > amqpMaxFrame {
-			return 0, 0, 0, nil, fmt.Errorf("%s sent a frame of %d bytes, which is %w", c.address.HostPort, size, errAMQPProtocol)
-		}
-		payload := make([]byte, size+1)
-		if _, err := io.ReadFull(c.Reader, payload); err != nil {
-			return 0, 0, 0, nil, c.fail("reading from", err)
-		}
-		if payload[size] != amqpFrameEnd {
-			return 0, 0, 0, nil, fmt.Errorf("%s sent a frame without its end, which is %w", c.address.HostPort, errAMQPProtocol)
-		}
-		switch header[0] {
+		switch kind {
 		case amqpFrameHeartbeat:
-			continue
-		case amqpFrameMethod:
-			if size < 4 {
-				return 0, 0, 0, nil, fmt.Errorf("%s sent a method frame of %d bytes, which is %w", c.address.HostPort, size, errAMQPProtocol)
+			// The broker's is answered with one, so that a scrape that waits
+			// long for its answers does not seem gone.
+			if c.heartbeat > 0 {
+				if err := c.sendHeartbeat(); err != nil {
+					return 0, 0, 0, nil, err
+				}
 			}
-			return binary.BigEndian.Uint16(header[1:]), binary.BigEndian.Uint16(payload), binary.BigEndian.Uint16(payload[2:]), payload[4:size], nil
+		case amqpFrameMethod:
+			if len(payload) < 4 {
+				return 0, 0, 0, nil, fmt.Errorf("%s sent a method frame of %d bytes, which is %w", c.address.HostPort, len(payload), errAMQPProtocol)
+			}
+			return channel, binary.BigEndian.Uint16(payload), binary.BigEndian.Uint16(payload[2:]), payload[4:], nil
 		}
 		// A content frame of a method this scrape never asks for.
+	}
+}
+
+// sendHeartbeat sends a heartbeat.
+func (c *amqpConn) sendHeartbeat() error {
+	if _, err := c.Write([]byte{amqpFrameHeartbeat, 0, 0, 0, 0, 0, 0, amqpFrameEnd}); err != nil {
+		return c.fail("writing to", err)
+	}
+	return nil
+}
+
+// kept is how the connection is kept between scrapes and ended.
+func (c *amqpConn) kept() *fetch.Kept {
+	return &fetch.Kept{
+		Net: c.NetConn,
+		// A heartbeat is all a broker sends unasked of a connection that
+		// stays: any method closes it, or the channel.
+		Unasked: func() error {
+			kind, _, _, err := c.frame()
+			if err == nil && kind != amqpFrameHeartbeat {
+				err = fmt.Errorf("%s closes the connection", c.address.HostPort)
+			}
+			return err
+		},
+		Every: c.heartbeat / 2,
+		Beat: func() error {
+			if silent := time.Since(c.heard); silent > 2*c.heartbeat {
+				return fmt.Errorf("%s sent nothing for %s", c.address.HostPort, silent.Round(time.Second))
+			}
+			return c.sendHeartbeat()
+		},
+		// Close as the protocol has it; a broker that is slow to say
+		// Close-Ok has answered all the same.
+		Goodbye: func(ctx context.Context) {
+			c.ctx = ctx
+			closing := amqpShortString(binary.BigEndian.AppendUint16(nil, 200), "")
+			closing = append(closing, 0, 0, 0, 0)
+			if c.send(0, amqpConnection, amqpClose, closing) == nil {
+				_, _ = c.expect(amqpConnection, amqpCloseOk, "the close")
+			}
+		},
 	}
 }
 
@@ -431,29 +560,33 @@ func amqpLongString(b []byte, text string) []byte {
 // queues asks, with a passive Queue.Declare on a channel of its own, about
 // each of queues: whether it is there, its messages and its consumers. A
 // queue the broker refuses closes its channel, and the next is asked on a
-// new one, up to channelMax.
-func (conn *amqpConn) queues(queues []string, channelMax uint16) ([]amqpQueueState, error) {
+// new one, up to channelMax. The channel open at the end is the next
+// scrape's, on a connection that is kept.
+func (conn *amqpConn) queues(queues []string) ([]amqpQueueState, error) {
 	states := []amqpQueueState{}
 	// A channel a refusal closed is done with, so each queue after one
-	// is asked on the next.
-	channel, opened := uint16(1), false
+	// is asked on the next. The next scrape begins at the first again, whose
+	// closing the broker has read by then.
+	if !conn.opened {
+		conn.channel = 1
+	}
 	for _, queue := range queues {
-		if !opened {
-			if channelMax != 0 && channel > channelMax {
-				return states, fmt.Errorf("%s allows %d channels, fewer than the queues it does not have need", conn.address.HostPort, channelMax)
+		if !conn.opened {
+			if conn.channelMax != 0 && conn.channel > conn.channelMax {
+				return states, fmt.Errorf("%s allows %d channels, fewer than the queues it does not have need", conn.address.HostPort, conn.channelMax)
 			}
-			if err := conn.send(channel, amqpChannel, amqpChannelOpen, amqpShortString(nil, "")); err != nil {
+			if err := conn.send(conn.channel, amqpChannel, amqpChannelOpen, amqpShortString(nil, "")); err != nil {
 				return states, err
 			}
 			if _, err := conn.expect(amqpChannel, amqpChannelOpenOk, "a channel"); err != nil {
 				return states, err
 			}
-			opened = true
+			conn.opened = true
 		}
 		// reserved, the queue, passive alone of the bits, no arguments.
 		declare := amqpShortString([]byte{0, 0}, queue)
 		declare = amqpLongString(append(declare, 1), "")
-		if err := conn.send(channel, amqpQueue, amqpDeclare, declare); err != nil {
+		if err := conn.send(conn.channel, amqpQueue, amqpDeclare, declare); err != nil {
 			return states, err
 		}
 		state := amqpQueueState{Name: queue}
@@ -477,10 +610,10 @@ func (conn *amqpConn) queues(queues []string, channelMax uint16) ([]amqpQueueSta
 				state.Error = fmt.Sprintf("%d %s", code, fetch.BrokerSaid(text))
 				fetch.CountType(conn.ctx, "queue_errors_total", "", 1)
 			}
-			if err := conn.send(channel, amqpChannel, amqpChannelCloseOk, nil); err != nil {
+			if err := conn.send(conn.channel, amqpChannel, amqpChannelCloseOk, nil); err != nil {
 				return states, err
 			}
-			channel, opened = channel+1, false
+			conn.channel, conn.opened = conn.channel+1, false
 		default:
 			return states, err
 		}
@@ -489,48 +622,56 @@ func (conn *amqpConn) queues(queues []string, channelMax uint16) ([]amqpQueueSta
 	return states, nil
 }
 
-// amqpAsk connects, logs in, opens the virtual host, asks about each
-// queue and closes the connection.
-func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, secure bool, username, password string, r AMQPConfig) (amqpDocument, error) {
+// amqpConnect connects, logs in and opens the virtual host.
+func amqpConnect(ctx context.Context, c *model.Collector, address fetch.NetAddress, secure bool, username, password string, r AMQPConfig) (*amqpConn, error) {
 	start := time.Now()
-	var doc amqpDocument
 	var tlsSettings *tls.Config
 	if secure {
 		var err error
 		if tlsSettings, err = fetch.BrokerTLSConfig(c); err != nil {
-			return doc, err
+			return nil, err
 		}
 	}
 	plain, err := fetch.NetDial(ctx, address, tlsSettings)
 	if err != nil {
-		return doc, err
+		return nil, err
 	}
-	defer plain.End()
 	conn := &amqpConn{NetConn: plain, ctx: ctx, address: address}
-	doc.Address = conn.RemoteAddr().String()
+	if err := conn.login(username, password, r, c.Request.KeepConnection); err != nil {
+		conn.End()
+		return nil, err
+	}
+	conn.broker.Address, conn.broker.ConnectSeconds = conn.RemoteAddr().String(), time.Since(start).Seconds()
+	return conn, nil
+}
+
+// login logs in and opens the virtual host, agreeing on a heartbeat for a
+// connection to keep.
+func (conn *amqpConn) login(username, password string, r AMQPConfig, keep bool) error {
+	address, doc := conn.address, &conn.broker
 	if _, err := conn.Write([]byte{'A', 'M', 'Q', 'P', 0, 0, 9, 1}); err != nil {
-		return doc, conn.fail("writing to", err)
+		return conn.fail("writing to", err)
 	}
 	// A broker that speaks another protocol answers with the header of
 	// the one it speaks, and closes.
 	if first, err := conn.Reader.Peek(4); err == nil && string(first) == "AMQP" {
-		return doc, fmt.Errorf("%s does not speak AMQP 0-9-1: it answered the header of another version of the protocol", address.HostPort)
+		return fmt.Errorf("%s does not speak AMQP 0-9-1: it answered the header of another version of the protocol", address.HostPort)
 	}
 	arguments, err := conn.expect(amqpConnection, amqpStart, "the connection")
 	if err != nil {
-		return doc, amqpNotSpoken(address, err)
+		return amqpNotSpoken(address, err)
 	}
 	startArgs := amqpReader{b: arguments}
 	startArgs.take(2)
 	properties := startArgs.table()
 	mechanisms := strings.Fields(startArgs.longString())
 	if startArgs.bad {
-		return doc, fmt.Errorf("%s sent a Connection.Start that does not parse, which is %w", address.HostPort, errAMQPProtocol)
+		return fmt.Errorf("%s sent a Connection.Start that does not parse, which is %w", address.HostPort, errAMQPProtocol)
 	}
 	doc.ServerProperties, doc.Mechanisms = properties, mechanisms
 	doc.Product, doc.Version, doc.Platform, doc.ClusterName = properties["product"], properties["version"], properties["platform"], properties["cluster_name"]
 	if !strings.Contains(" "+strings.Join(mechanisms, " ")+" ", " PLAIN ") {
-		return doc, fmt.Errorf("%s offers the logins %s and not PLAIN, the one this type speaks", address.HostPort, fetch.BrokerSaid(strings.Join(mechanisms, ", ")))
+		return fmt.Errorf("%s offers the logins %s and not PLAIN, the one this type speaks", address.HostPort, fetch.BrokerSaid(strings.Join(mechanisms, ", ")))
 	}
 	// Start-Ok: who is connecting, saying a refused login may be answered
 	// with a Close that says so, and the PLAIN login.
@@ -543,43 +684,39 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	startOk = amqpLongString(startOk, "\x00"+username+"\x00"+password)
 	startOk = amqpShortString(startOk, "en_US")
 	if err := conn.send(0, amqpConnection, amqpStartOk, startOk); err != nil {
-		return doc, err
+		return err
 	}
 	arguments, err = conn.expect(amqpConnection, amqpTune, "the login of "+username)
 	if err != nil {
 		if strings.Contains(err.Error(), "closed the connection") {
 			err = fmt.Errorf("%s closed the connection at the login of %s, as a broker does to an account or a password it does not take", address.HostPort, username)
 		}
-		return doc, err
+		return err
 	}
 	tune := amqpReader{b: arguments}
-	channelMax, frameMax := tune.short(), tune.long()
+	channelMax, frameMax, beat := tune.short(), tune.long(), time.Duration(tune.short())*time.Second
+	conn.channelMax = channelMax
+	if asked := r.beat(); keep && asked > 0 {
+		// The shorter of the two, as the protocol has it, 0 being none.
+		if conn.heartbeat = asked; beat > 0 {
+			conn.heartbeat = min(asked, beat)
+		}
+		conn.heard = time.Now()
+	}
 	tuneOk := binary.BigEndian.AppendUint16(nil, channelMax)
 	tuneOk = binary.BigEndian.AppendUint32(tuneOk, frameMax)
-	tuneOk = binary.BigEndian.AppendUint16(tuneOk, 0)
+	tuneOk = binary.BigEndian.AppendUint16(tuneOk, uint16(conn.heartbeat/time.Second)) //nolint:gosec // G115: at most 65535 seconds, as Validate holds it
 	if err := conn.send(0, amqpConnection, amqpTuneOk, tuneOk); err != nil {
-		return doc, err
+		return err
 	}
 	open := append(amqpShortString(amqpShortString(nil, r.VHost), ""), 0)
 	if err := conn.send(0, amqpConnection, amqpOpen, open); err != nil {
-		return doc, err
+		return err
 	}
 	if _, err := conn.expect(amqpConnection, amqpOpenOk, "the virtual host "+strconv.Quote(r.VHost)); err != nil {
-		return doc, err
+		return err
 	}
-	doc.ConnectSeconds = time.Since(start).Seconds()
-	if doc.Queues, err = conn.queues(r.Queues, channelMax); err != nil {
-		return doc, err
-	}
-	// Close as the protocol has it; a broker that is slow to say Close-Ok
-	// has answered all the same.
-	closing := amqpShortString(binary.BigEndian.AppendUint16(nil, 200), "")
-	closing = append(closing, 0, 0, 0, 0)
-	if conn.send(0, amqpConnection, amqpClose, closing) == nil {
-		_ = fetch.ReadDeadline(ctx, conn, time.Now().Add(time.Second))
-		_, _ = conn.expect(amqpConnection, amqpCloseOk, "the close")
-	}
-	return doc, nil
+	return nil
 }
 
 // amqpNotSpoken words the failure of the first read: what answered is not

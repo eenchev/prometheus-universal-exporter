@@ -180,16 +180,19 @@ func TestTheDebugPagesStaticTargetsFollowAReload(t *testing.T) {
 	}
 }
 
-// The static targets offered say whose they are: those of the collector
-// chosen, or of the one the playground was copied from, which a copy scrapes
-// them through; the example playground, copied from none, names none.
+// The static targets a copy in the playground offers say whose they are:
+// those of the collector it was copied from, which it scrapes them through.
+// Those of a collector chosen do not, whose name is above them.
 func TestTheDebugPageSaysWhoseStaticTargetsItOffers(t *testing.T) {
 	server := staticTargetsPageServer(t)
-	requireContains(t, getPage(t, server, "/collectors?collector=rooms"), `<p class="note" id="static-through">Static targets of rooms, the collector chosen.</p>`)
+	chosen := getPage(t, server, "/collectors?collector=rooms")
+	requireContains(t, chosen, `<p class="note" id="static-through" hidden></p>`)
+	if strings.Contains(chosen, "Static targets of rooms") {
+		t.Error("the static targets of a collector chosen say whose they are")
+	}
 	page := getPage(t, server, "/collectors?playground=1")
-	requireContains(t, page, `<p class="note" id="static-through"></p>`,
+	requireContains(t, page, `<p class="note" id="static-through" hidden></p>`,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`)
 	requireContains(t, debugPageScript(page),
-		`"Static targets of " + through + ", the collector chosen."`,
 		`"Static targets of " + through + ", the collector this playground was copied from."`)
 }

@@ -2,6 +2,7 @@ package opcuawire
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -43,15 +44,21 @@ type StandIn struct {
 	Secure      bool
 	NoAnonymous bool
 	SilentClose bool
-	User        string
-	Password    string
-	Values      map[string]any
-	Value       func(node string) (any, bool)
-	Servers     []Server
+	// SessionTimeout and ChannelLifetime are what the server revises a
+	// session's timeout and a channel's lifetime to, the longest it takes
+	// when left out. A session ends that long after its last request.
+	SessionTimeout  time.Duration
+	ChannelLifetime time.Duration
+	User            string
+	Password        string
+	Values          map[string]any
+	Value           func(node string) (any, bool)
+	Servers         []Server
 
 	key      *rsa.PrivateKey
 	mu       sync.Mutex
 	sessions int
+	closed   int
 }
 
 // NewStandIn starts a stand-in, as configure set it, which the test's
@@ -99,6 +106,13 @@ func (s *StandIn) Sessions() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.sessions
+}
+
+// Closed is how many sessions were closed.
+func (s *StandIn) Closed() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
 }
 
 // SelfSigned makes an RSA key of 2048 bits and a certificate of it naming
@@ -190,7 +204,7 @@ func (s *StandIn) serve(conn net.Conn) {
 		return
 	}
 	var clientNonce, serverNonce, clientCertificate []byte
-	activated := false
+	activated, last := false, time.Time{}
 	for {
 		kind, requestID, body, err := c.readMessage()
 		if err != nil || kind == "CLO" {
@@ -212,7 +226,7 @@ func (s *StandIn) serve(conn net.Conn) {
 				c.local, c.remote = deriveKeys(clientNonce, serverNonce), deriveKeys(serverNonce, clientNonce)
 			}
 			writeResponseHeader(&e, idOpenChannelResp, handle, 0)
-			e.u32(0).u32(c.channelID).u32(c.tokenID).dateTime(time.Now()).u32(3600000).bstr(serverNonce)
+			e.u32(0).u32(c.channelID).u32(c.tokenID).dateTime(time.Now()).u32(uint32(cmp.Or(s.ChannelLifetime, channelLifetime).Milliseconds())).bstr(serverNonce) // #nosec G115 -- a test's
 			if c.writeMessage("OPN", requestID, e.bytes()) != nil {
 				return
 			}
@@ -239,7 +253,7 @@ func (s *StandIn) serve(conn net.Conn) {
 			clientCertificate = d.bstr()
 			serverNonce = nonce()
 			writeResponseHeader(&e, idCreateSessionResp, handle, 0)
-			e.nodeID(NumericNodeID(1, 1)).nodeID(NodeID{Namespace: 1, Kind: 'b', Bytes: []byte("token")}).f64(60000).bstr(serverNonce).bstr(s.Certificate)
+			e.nodeID(NumericNodeID(1, 1)).nodeID(NodeID{Namespace: 1, Kind: 'b', Bytes: []byte("token")}).f64(float64(cmp.Or(s.SessionTimeout, sessionTimeout).Milliseconds())).bstr(serverNonce).bstr(s.Certificate)
 			endpoints := s.endpoints()
 			e.i32(int32(len(endpoints))) // #nosec G115 -- a few
 			for _, ep := range endpoints {
@@ -261,7 +275,7 @@ func (s *StandIn) serve(conn net.Conn) {
 			tokenID, token := d.ext()
 			status := s.login(c, tokenID, token, serverNonce, clientCertificate, signature)
 			if status == 0 {
-				activated = true
+				activated, last = true, time.Now()
 				s.mu.Lock()
 				s.sessions++
 				s.mu.Unlock()
@@ -269,10 +283,11 @@ func (s *StandIn) serve(conn net.Conn) {
 			writeResponseHeader(&e, idActivateSessionResp, handle, status)
 			e.bstr(nonce()).i32(0).i32(0)
 		case idReadReq:
-			if !activated {
+			if !activated || s.SessionTimeout > 0 && time.Since(last) > s.SessionTimeout {
 				writeResponseHeader(&e, idServiceFault, handle, 0x80250000)
 				break
 			}
+			last = time.Now()
 			d.f64()
 			d.u32()
 			n := d.length(1)
@@ -288,6 +303,9 @@ func (s *StandIn) serve(conn net.Conn) {
 			}
 			e.i32(0)
 		case idCloseSessionReq:
+			s.mu.Lock()
+			s.closed++
+			s.mu.Unlock()
 			if s.SilentClose {
 				continue
 			}

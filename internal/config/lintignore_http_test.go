@@ -19,7 +19,7 @@ func TestLintIgnoreTakesTheRuleIDs(t *testing.T) {
 		t.Helper()
 		return Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", testutil.CollectorsDocument("app")+block))
 	}
-	cfg, err := load("    lint:\n      ignore: [counter-total, unit-suffix, unbounded-label, name-clash]\n")
+	cfg, err := load("    lint:\n      ignore: [" + strings.Join(model.LintRules, ", ") + "]\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestLintIgnoreTakesTheRuleIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for block, want := range map[string]string{
-		"    lint:\n      ignore: [unit_suffix]\n":  `collector "app" lint.ignore has unknown rule "unit_suffix"; want one of counter-total, unit-suffix, unbounded-label, name-clash`,
+		"    lint:\n      ignore: [unit_suffix]\n":  `collector "app" lint.ignore has unknown rule "unit_suffix"; want one of ` + strings.Join(model.LintRules, ", "),
 		"    lint:\n      ignore: [all]\n":          `unknown rule "all"`,
 		"    lint:\n      silence: [unit-suffix]\n": "silence",
 	} {

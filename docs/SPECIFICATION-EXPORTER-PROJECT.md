@@ -546,37 +546,58 @@ rules and their ids MUST be:
 
 - `counter-total`: a rule of type `counter` whose name does not end in
   `_total`, since the exporter writes it without the suffix in the text
-  format and with it in OpenMetrics (§ 21); and a rule of type `gauge`
-  whose name ends in `_total`.
-- `unit-suffix`: a name whose last word, or last before a counter's
-  `_total`, is `ms`, `millis`, `milliseconds`, `us`, `microseconds`, `ns`,
-  `nanoseconds`, `minutes`, `hours`, `days`, `kb`, `kilobytes`, `kib`,
-  `mb`, `megabytes`, `mib`, `gb`, `gigabytes`, `gib`, `percent` or
-  `percentage`, with the base unit and the scale that converts to it — `us`
-  and `ns` only in a name with a duration word; else a name with one of the
-  words `duration`, `latency`, `elapsed`, `uptime`, `age`, `time` or
-  `timestamp` and neither `seconds` nor `ratio`; else a name with the word
-  `memory` and neither `bytes` nor `ratio`. A name's words are its parts
-  between underscores, in any case. No other word MAY make it fire.
+  format and with it in OpenMetrics (§ 21), with the name to give it, in
+  which `_total` takes the place of a last `count` or `totals` or of an
+  earlier `total`; and a rule of type `gauge` whose name ends in `_total`.
+- `unit-suffix`: a name with a word that is a unit but not a base unit, of
+  those `docs/DEBUGGING.md` lists (Metric lint, unit-suffix), with the name to
+  give it and the conversion that what makes the value can do: a rule's
+  `scale`, a change of the `scale` it has, the script, the target, or for a
+  derived entry its operands. The advice for `kb`, `mb`, `gb` and `tb` and
+  their long forms MUST give the scale of 1024 beside that of 1000. The unit
+  MUST NOT be read from a name's first word when it has others; from `us`,
+  `ns` or `s` other than at the end of a name that reads as a duration; nor
+  from `minutes`, `hours`, `days` or `weeks` after a number, `last`, `past`,
+  `per` or `every`; and a power before `hours` MUST be read as an energy.
+  Else a rule with a `time_format` and no `scale` whose name lacks `seconds`;
+  else a name that says no unit and reads as a duration, a point in time or a
+  size, by the words that document gives. A counter MUST NOT be called a
+  point in time. No other word MAY make it fire.
+- `timestamp-value`, in a debug run only: a gauge or an untyped metric whose
+  name ends in `_timestamp_seconds` with a finite value of 1e11 or more, once
+  per metric, with the factor that converts it.
+- `reserved-suffix`: a gauge whose name ends in `_bucket`, `_count`, `_sum` or
+  `_created`.
+- `name-style`: a name with a capital letter or a colon, or whose last word is
+  its type. It MUST NOT be applied to the names of a `prometheus` transform,
+  nor to a name escaped as `U__`.
+- `missing-help`: a rule or a derived entry without a `description`, and in a
+  debug run a `python` script's series without a help. It MUST NOT be applied
+  to a `prometheus` transform.
+- `target-label`: a label `job` or `instance`, as `transform.remove_labels`
+  and `transform.rename_labels` leave the labels.
 - `unbounded-label`, in a debug run only: a label of a metric with more
   than 100 distinct values among the run's series, or else with a value
-  that is a UUID, a hexadecimal string of 16 or more digits, a number of 10
-  or more digits, or a date or an RFC 3339 time, quoted by its first 64
-  bytes; once per label of a metric. The shape of a value MUST NOT be held
-  against a metric of one series in the run, since one series cannot grow
-  its metric's series within a scrape (an info metric's
-  `revision="<git sha>"` is such a value); the count of distinct values
-  MUST be.
+  that is or contains a UUID, or is a hexadecimal string of 16 or more
+  digits, an e-mail address, a number of 10 or more digits, or a date, an
+  RFC 3339 time or an HTTP date, quoted by its first 64 bytes; once per label
+  of a metric. The shape of a value MUST NOT be held against a metric of one
+  series in the run, since one series cannot grow its metric's series within
+  a scrape (an info metric's `revision="<git sha>"` is such a value), nor, but
+  for a date or a time, against a label with one value in the run; the count
+  of distinct values MUST be.
 - `name-clash`: a metric name a collector's rules or derived entries make
   that a rule or a derived entry of another collector makes with another
   type, another help where both have a `description`, or other label names,
   the rules' and `transform.labels` as `transform.remove_labels` and
   `transform.rename_labels` leave them, and for a derived `sum` with `by`
   the labels of `by` and `transform.labels` so left; reported for each of
-  the two, naming the other. A side that cannot know one of these MUST NOT
+  the two, naming the other; other collectors that make the name alike share
+  one finding, which names the first three and counts the rest. A side that cannot know one of these MUST NOT
   be compared by it: the names of a `python` script and of a `prometheus`
   rule without a `name`, the type of a `prometheus` rule without a `type`,
-  the labels of a `prometheus` transform, and the labels of a derived
+  the labels of a `prometheus` transform or of a rule with `labels_from`, and
+  the labels of a derived
   entry's series by series operation (§ 18.1).
 
 `--dry-run` MUST apply the rules to the names the configuration gives, a
@@ -587,6 +608,12 @@ to the names of the series the run made too, showing a finding once.
 A collector's `lint.ignore` MUST silence the rules it lists for that
 collector, and MUST take the ids above only: another fails the
 configuration, as any wrong value does.
+
+A label that `transform.remove_labels` or `transform.rename_labels` names and
+that no rule nor `transform.labels` gives, or that is both removed and
+renamed, MUST be a configuration warning, at startup, on a reload and in
+`--dry-run`, except in a collector with a `python` or `prometheus` transform
+or a `labels_from`, whose labels are known only at a scrape.
 
 ---
 

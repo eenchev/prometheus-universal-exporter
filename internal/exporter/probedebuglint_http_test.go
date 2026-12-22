@@ -25,8 +25,8 @@ func lintCollector() model.Collector {
 		Decoder:   model.DecoderConfig{Type: "json"},
 		Transform: model.TransformConfig{Type: "jq"},
 		Metrics: []model.MetricRule{
-			{Name: "jobs", Type: model.CounterMetricType, Expression: ".jobs"},
-			{Name: "sessions", Items: ".sessions[]", Expression: ".n", Labels: []model.LabelRule{{Name: "session", Expression: ".id"}}},
+			{Name: "jobs", Description: "Jobs.", Type: model.CounterMetricType, Expression: ".jobs"},
+			{Name: "sessions", Description: "Sessions.", Items: ".sessions[]", Expression: ".n", Labels: []model.LabelRule{{Name: "session", Expression: ".id"}}},
 		},
 	}
 }
@@ -84,7 +84,7 @@ func TestADebugProbeReportsTheMetricLint(t *testing.T) {
 // and shows it.
 func TestTheDebugPageShowsTheMetricLint(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{lintOther()}})
-	written := "name: app\nrequest: {type: http}\ndecoder: {type: json}\ntransform: {type: jq}\nmetrics:\n  - {name: jobs, type: counter, expression: .jobs}\n"
+	written := "name: app\nrequest: {type: http}\ndecoder: {type: json}\ntransform: {type: jq}\nmetrics:\n  - {name: jobs, description: Jobs., type: counter, expression: .jobs}\n"
 	answer := postRun(t, server, pasted(written, lintBody), http.StatusOK)
 	if !answer.OK || len(answer.Lint) != 2 {
 		t.Fatalf("%+v", answer)

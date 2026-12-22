@@ -250,10 +250,11 @@ collectors:
         items: .[] | select(.measurement == "docks")
         expression: .fields.total
         labels: *house
-      - name: warehouse_power_kilowatts
+      - name: warehouse_power_watts
         description: Power each warehouse draws.
         items: .[] | select(.measurement == "power")
         expression: .fields.draw_kw
+        scale: 1000
         labels: *house
       - name: warehouse_on_battery
         description: 1 while a warehouse runs on its battery.
@@ -760,9 +761,9 @@ collectors:
       - name: cold_room_alarm
         description: 1 while the cold room is 0.8 °C over its set point.
         expression: if .alarm then 1 else 0 end
-      - name: energy_meter_power_kilowatts
+      - name: energy_meter_power_watts
         description: Power the warehouse draws, as its meter reads it.
-        expression: .power_kw * 10 | round / 10
+        expression: .power_kw * 10 | round * 100
       - name: energy_meter_energy_joules_total
         description: Energy the warehouse drew, the meter's Wh in joules; its rate is the power drawn, in watts.
         type: counter

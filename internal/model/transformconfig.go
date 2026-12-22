@@ -128,12 +128,20 @@ type LintConfig struct {
 const (
 	LintCounterTotal   = "counter-total"
 	LintUnitSuffix     = "unit-suffix"
+	LintTimestampValue = "timestamp-value"
+	LintReservedSuffix = "reserved-suffix"
+	LintNameStyle      = "name-style"
+	LintMissingHelp    = "missing-help"
+	LintTargetLabel    = "target-label"
 	LintUnboundedLabel = "unbounded-label"
 	LintNameClash      = "name-clash"
 )
 
 // LintRules are the ids of the metric lint's rules.
-var LintRules = []string{LintCounterTotal, LintUnitSuffix, LintUnboundedLabel, LintNameClash}
+var LintRules = []string{
+	LintCounterTotal, LintUnitSuffix, LintTimestampValue, LintReservedSuffix, LintNameStyle,
+	LintMissingHelp, LintTargetLabel, LintUnboundedLabel, LintNameClash,
+}
 
 // TransformTypes are the values of transform.type, which a collector must set.
 // Validation and the JSON Schema both read this list, and a test keeps the

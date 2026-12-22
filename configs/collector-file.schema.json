@@ -1198,6 +1198,11 @@
                   "enum": [
                     "counter-total",
                     "unit-suffix",
+                    "timestamp-value",
+                    "reserved-suffix",
+                    "name-style",
+                    "missing-help",
+                    "target-label",
                     "unbounded-label",
                     "name-clash"
                   ],

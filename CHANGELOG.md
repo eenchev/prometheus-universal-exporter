@@ -32,16 +32,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   - An expression with too many or too few arguments, such as
     `sum(//a, //b)`, is refused at load.
 
-### Fixed
-
-- A `sum()` inside a larger `xpath` expression, such as
-  `sum(//v) div count(//v)`, takes numbers with blanks around them. The rule
-  had no value over them.
-- `count(//div//td) * 2`, and a `count()` or `sum()` in a predicate, count a
-  node in nested markup once, not once for each `div` around it.
-- `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
-  their arguments as XPath says. They failed the rule.
-
 ### New
 
 - The collector editor wraps long lines on every screen, as it did on phones,
@@ -54,6 +44,13 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A `sum()` inside a larger `xpath` expression, such as
+  `sum(//v) div count(//v)`, takes numbers with blanks around them. The rule
+  had no value over them.
+- `count(//div//td) * 2`, and a `count()` or `sum()` in a predicate, count a
+  node in nested markup once, not once for each `div` around it.
+- `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
+  their arguments as XPath says. They failed the rule.
 - On a wide screen the labels of the Target Allocator's "This instance" table
   fill their column again, with no gap in the shading before the values.
 - The Playground's explanation in the list of collectors lines up with the

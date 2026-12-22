@@ -22,25 +22,28 @@ main .collector-list a[aria-current] { background: var(--surface-2); box-shadow:
 /* On a phone the form comes before the YAML of a configured collector. */
 @media (max-width: 760px) { .grid:has(.editor.readonly) #response-panel { order: -1; } }
 .back { margin: 0 0 var(--sp-3); }
-/* The list and the collector opened turn into one another in one motion:
-   the list narrows into the column beside the collector, or fades where it
-   gives way to it, while the collector comes in. The names are only on
-   while that runs (change), so nothing else of the page is laid out by
-   them; the bar has one to stay above the list. What goes is faded out
-   before what comes is faded in, so two texts never lie on each other. */
+/* The list and the collector opened take each other's place at once, and
+   what comes in rises a little (change). Where both are shown the list also
+   narrows into the column beside the collector, as a view transition: the
+   names are only on while that runs, so nothing else of the page is laid out
+   by them; the bar has one to stay above the list. What goes is not faded
+   out: the page would be blank between the two. */
 .turning #list { view-transition-name: list; }
 .turning #detail { view-transition-name: detail; }
 .turning header.top { view-transition-name: top; }
 ::view-transition { pointer-events: none; }
-::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 200ms; animation-timing-function: ease-out; }
+::view-transition-old(*) { display: none; }
+::view-transition-new(*) { animation: none; }
+::view-transition-group(*) { animation-duration: 200ms; animation-timing-function: ease-out; }
 ::view-transition-group(list) { overflow: clip; border-radius: var(--radius); background: var(--surface-1); }
-::view-transition-old(list), ::view-transition-new(list) { width: 100%; height: 100%; object-fit: none; object-position: left top; }
-::view-transition-old(list), ::view-transition-old(detail) { animation-duration: 80ms; }
-::view-transition-new(list), ::view-transition-new(detail) { animation-duration: 120ms; animation-delay: 80ms; animation-fill-mode: both; }
-::view-transition-new(detail):only-child { animation-name: detail-in; }
-::view-transition-old(detail):only-child { animation-name: detail-out; }
-@keyframes detail-in { from { opacity: 0; transform: translateX(16px); } }
-@keyframes detail-out { to { opacity: 0; transform: translateX(16px); } }
+::view-transition-new(list) { width: 100%; height: 100%; object-fit: none; object-position: left top; }
+::view-transition-new(detail) { animation: come-in 160ms ease-out; }
+@keyframes come-in { from { opacity: 0.4; transform: translateY(6px); } }
+.coming { animation: come-in 160ms ease-out; }
+/* What it holds is as the collector has it from its first frame: a button
+   does not fade from the colour it had for the last one. */
+.still * { transition: none !important; }
+#list a { touch-action: manipulation; }
 main[data-view="detail"] .browse { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 main[data-view="detail"] .collector-list a { grid-template-columns: minmax(0, 1fr); }
 /* Beside a collector the list is as high as the window at most and stays
@@ -404,10 +407,6 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 </div>
 <p class="note" id="fetch-unavailable"{{if or .Chosen .Dangerous}} hidden{{end}}>{{if .Full}}Choose a configured collector, or <em>Edit a copy</em> of one, to probe a target or scrape a static target.{{else}}Choose a configured collector to probe a target.{{end}}</p>
-{{- if .Full}}
-<p class="note" id="static-unavailable"{{if not .StaticNote}} hidden{{end}}>{{.StaticNote}}</p>
-<p class="note" id="static-elsewhere"{{if not .StaticElsewhere}} hidden{{end}}>{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</p>
-{{- end}}
 <div data-mode="paste"{{if .Chosen}} hidden{{end}}>
 <div class="row">
 <div id="content-type-part"{{if not .Form.ContentType}} hidden{{end}}><label for="content-type">Content-Type</label>
@@ -508,6 +507,10 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="narrow"><label for="timeout">Timeout, seconds</label>
 <input id="timeout" type="number" data-timeout min="1" max="{{.MaxTimeoutSeconds}}" step="any" value="{{.ProbeTimeoutSeconds}}" title="At most {{.MaxTimeoutSeconds}} seconds, --probe.max-timeout"></div>
 </div>
+{{- if .Full}}
+<p class="note" id="static-unavailable"{{if not .StaticNote}} hidden{{end}}>{{.StaticNote}}</p>
+<p class="note" id="static-elsewhere"{{if not .StaticElsewhere}} hidden{{end}}>{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</p>
+{{- end}}
 </section>
 </div>
 <section class="card panel" id="output" aria-live="polite">
@@ -660,6 +663,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 {{- if .Debug}}
 @@debugLib@@
 // The series tables sort and mark as every sortable table of the pages
@@ -941,7 +945,9 @@ function forgetCredential() {
 // A collector read again from /debug/collector brings its form with it,
 // which a reload may have changed.
 const learnForm = (name, answer) => {
-  if (answer && answer.form) { forms.collectors[name] = answer.form; showForm(); }
+  if (!answer || !answer.form || JSON.stringify(answer.form) === JSON.stringify(forms.collectors[name])) return;
+  forms.collectors[name] = answer.form;
+  showForm();
 };
 function showFetch() {
   const radio = $("mode-fetch"), through = fetcher(), chosen = $("configured").value !== "";
@@ -964,10 +970,17 @@ async function askCollector(name) {
   const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
   return answerOf(response, "Reading the configuration");
 }
-// ahead is the collector being opened, read before it is shown (goTo), so
-// the page draws it once, whole; readCollector gives that answer meanwhile.
-let ahead = null;
-const readCollector = (name) => ahead && ahead.name === name ? ahead.answer : askCollector(name);
+// ahead is the collector being opened, asked for as the finger or the mouse
+// goes down on its row (its pointerdown). What opens it asks readCollector, which
+// gives that answer, so opening a collector asks once.
+let ahead = { name: "", at: 0, answer: null };
+function readCollector(name) {
+  if (ahead.name === name && performance.now() - ahead.at < 5000) return ahead.answer;
+  const mine = ahead = { name, at: performance.now(), answer: askCollector(name) };
+  // One that failed is asked again by the next.
+  mine.answer.catch(() => { mine.at = -Infinity; });
+  return mine.answer;
+}
 // The static targets offered are those scraped through fetcher(), read from
 // /debug/collector whenever it changes, so they follow a reload of the
 // static target file; the page opens with those of the collector chosen.
@@ -984,27 +997,37 @@ async function showStaticTargets() {
     : "Static targets of " + through + ", the collector this playground was copied from.";
   if (through === listedFor) return;
   listedFor = through;
-  let targets = [], note = "", elsewhere = null;
-  if (through !== "") {
-    try {
-      const answer = await readCollector(through);
-      if (answer.error) note = answer.error;
-      else { targets = answer.static_targets || []; elsewhere = answer.elsewhere || null; learnForm(through, answer); }
-    } catch (error) {
-      note = "The static targets could not be read: " + error.message;
-    }
-    if (note === "" && targets.length === 0) note = elsewhere ? "No static target of " + through + " is in this exporter's share." : "No static target uses " + through + ".";
+  // Those read before are offered at once, and again only if they changed.
+  const none = { targets: [], elsewhere: null, note: "" }, known = through === "" ? none : offered.get(through);
+  offerStaticTargets(known || none, !known);
+  if (through === "") return;
+  const found = { ...none };
+  try {
+    const answer = await readCollector(through);
+    if (answer.error) found.note = answer.error;
+    else { found.targets = answer.static_targets || []; found.elsewhere = answer.elsewhere || null; learnForm(through, answer); }
+  } catch (error) {
+    found.note = "The static targets could not be read: " + error.message;
   }
-  if (listedFor !== through) return;
+  if (found.note === "") {
+    if (found.targets.length === 0) found.note = found.elsewhere ? "No static target of " + through + " is in this exporter's share." : "No static target uses " + through + ".";
+    offered.set(through, found);
+  }
+  if (listedFor === through && JSON.stringify(found) !== JSON.stringify(known)) offerStaticTargets(found, false);
+}
+const offered = new Map();
+// offerStaticTargets puts them in the page. While they are being read the
+// list is empty, and the input chosen stays as it is.
+function offerStaticTargets({ targets, elsewhere, note }, reading) {
+  const select = $("static-target"), radio = $("mode-static"), kept = select.value;
   showElsewhere(elsewhere);
-  const kept = select.value;
   select.replaceChildren(...targets.map((target) => new Option(target.target ? target.name + " — " + target.target : target.name, target.name)));
   pick(select, kept);
   select.disabled = targets.length === 0;
-  $("mode-static").disabled = targets.length === 0;
+  radio.disabled = targets.length === 0 && !(reading && radio.checked);
   $("static-unavailable").textContent = note;
   $("static-unavailable").hidden = note === "";
-  if ($("mode-static").disabled && $("mode-static").checked) choose("paste");
+  if (radio.disabled && radio.checked) choose("paste");
   showMode();
   refreshCopies();
 }
@@ -1778,10 +1801,13 @@ async function showCollector() {
   fitBody();
   if (name === "") { setEditor(written); return; }
   if (configuredYAML.has(name)) { setEditor(configuredYAML.get(name).yaml); return; }
-  // Said only when the answer is not in yet: one read ahead takes its place
-  // before the page is drawn.
-  setEditor("# Reading the configuration of " + name + "…");
+  // Said only of an answer that takes long: a text that is gone again at once
+  // would flicker.
+  setEditor("");
   let text;
+  wait(400).then(() => {
+    if (text === undefined && $("configured").value === name) setEditor("# Reading the configuration of " + name + "…");
+  });
   try {
     const answer = await readCollector(name);
     if (answer.error) text = "# " + answer.error;
@@ -1987,18 +2013,30 @@ function goAt(address) {
 addEventListener("pagehide", () => { history.scrollRestoration = "auto"; });
 let listTop = 0, turn = 0;
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
-// change makes update, which leaves the page showing view, in one motion
-// when that is not what it shows; at once for a visitor who asks for less
-// motion, and in a browser without view transitions.
+// Where the list stays beside a collector (the style's 1100px).
+const both = matchMedia("(min-width: 1101px)");
+// change makes update, which leaves the page showing view. When that is not
+// what it shows, what comes in is moved in: where the list and a collector
+// are both shown, with the list narrowing or widening, as a view transition;
+// elsewhere on its own, as a view transition holds the whole page still
+// first, which a phone takes a while for. A visitor who asks for less motion
+// gets none.
 function change(view, update) {
-  const root = document.documentElement;
-  if (main.dataset.view === view || stillness.matches || !document.startViewTransition) { update(); return; }
+  const root = document.documentElement, shown = $(view);
+  if (main.dataset.view === view || stillness.matches) { update(); return; }
+  shown.classList.add("still");
+  wait(300).then(() => shown.classList.remove("still"));
+  if (!both.matches || !document.startViewTransition) {
+    update();
+    shown.classList.add("coming");
+    return;
+  }
   root.classList.add("turning");
   const mine = change.running = document.startViewTransition(async () => {
     update();
-    // What was read ahead is put in by the promises that waited for it,
-    // before the page is drawn again.
-    await new Promise((done) => setTimeout(done));
+    // An answer that is in already is put in by the promises that waited for
+    // it, before the page is drawn again.
+    await wait(0);
   });
   // One that another change, or a hidden tab, cuts short has made its
   // update all the same.
@@ -2006,29 +2044,15 @@ function change(view, update) {
   mine.finished.finally(() => { if (change.running === mine) root.classList.remove("turning"); });
 }
 // goTo opens the collector name, "" for the playground, or the list for
-// null. The collector is read first, for 150 ms at most, so that it is
-// drawn once and not again as its parts come in.
-async function goTo(name, focus = false) {
+// null, at once: what /debug/collector has yet to answer is put in when it
+// comes, where it moves nothing.
+function goTo(name, focus = false) {
   const mine = ++turn;
-  // The browser makes a motion's update a moment later: one that another
-  // goTo has overtaken by then is not made.
+  // The browser makes a view transition's update a moment later: one that
+  // another goTo has overtaken by then is not made.
   const latest = (update) => () => { if (mine === turn) update(); };
-  if (name === null) { change("list", latest(() => showList(focus))); return; }
-{{- if .Debug}}
-  const reads = name !== "" && (!configuredYAML.has(name) || $("static-target")) ? { name, answer: askCollector(name) } : null;
-  if (reads) {
-    const settled = reads.answer.catch(() => {});
-    await Promise.race([settled, new Promise((done) => setTimeout(done, 150))]);
-    if (mine !== turn) return;
-  }
-  change("detail", latest(() => {
-    ahead = reads;
-    openCollector(name, focus);
-    ahead = null;
-  }));
-{{- else}}
-  change("detail", latest(() => openCollector(name, focus)));
-{{- end}}
+  if (name === null) change("list", latest(() => showList(focus)));
+  else change("detail", latest(() => openCollector(name, focus)));
 }
 // openCollector shows the configured collector name, or the playground for "".
 function openCollector(name, focus = false) {
@@ -2057,7 +2081,10 @@ function openCollector(name, focus = false) {
   showDetail();
   if (focus) $("detail-name").focus({ preventScroll: !detail });
   if (detail) return;
-  scrollTo(0, 0);
+  // The page scrolls up only as far as the collector's top needs, so the bar
+  // and the heading come into sight only if they were.
+  const bar = document.querySelector("header.top"), over = getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
+  scrollTo(0, Math.min(listTop, $("detail").getBoundingClientRect().top + scrollY - over - 12));
   // Its row is in sight in the narrow list too.
   const list = document.querySelector(".collector-list"), row = listed.find((link) => link.dataset.collector === name);
   if (row) list.scrollTop = Math.max(0, row.offsetTop - list.offsetTop - list.clientHeight / 2);
@@ -2079,6 +2106,14 @@ const showDetail = () => {
 };
 const plainClick = (event) => event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 for (const link of listed) {
+{{- if .Debug}}
+  // Reading starts as the row is pressed, a tenth of a second before the
+  // click. One read before is shown as it was read.
+  link.addEventListener("pointerdown", (event) => {
+    const name = link.dataset.collector;
+    if (event.button === 0 && name !== "" && !configuredYAML.has(name)) readCollector(name).catch(() => {});
+  }, { passive: true });
+{{- end}}
   link.addEventListener("click", (event) => {
     if (!plainClick(event)) return;
     event.preventDefault();
@@ -2097,6 +2132,7 @@ for (const link of [$("back"), document.querySelector('.chips a[aria-current="pa
     goTo(null, true);
   });
 }
+for (const shown of [$("list"), $("detail")]) shown.addEventListener("animationend", (event) => { if (event.target === shown) shown.classList.remove("coming"); });
 addEventListener("popstate", () => {
   const at = new URLSearchParams(location.search), name = at.get("collector");
   if (name && listed.some((link) => link.dataset.collector === name)) goTo(name);

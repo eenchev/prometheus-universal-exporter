@@ -2,7 +2,8 @@
 // sits in an element of the help class, and the script puts an ⓘ button
 // beside the card's title (its section's, or the page head's, h1 or h2)
 // that opens it as a popover under the button, with a Docs link when the
-// element names one in data-doc. Esc, a click or tap outside it, a scroll
+// element names one in data-doc. data-help="<id>" names another heading to
+// put it beside, one of a part of the card. Esc, a click or tap outside it, a scroll
 // of the page or another popover closes it. Without JavaScript the
 // explanation stays where it is written, as a paragraph. A page's refresh
 // swaps in new content, whose help elements are taken up as they come.
@@ -40,7 +41,14 @@
   }
   function place(button, pop) {
     const r = button.getBoundingClientRect();
-    pop.style.top = r.bottom + 4 + "px";
+    // Under the button, or above it where only that side holds it whole.
+    // Where neither does, it takes the larger side and its text scrolls: a
+    // scroll of the page would close it.
+    pop.style.maxHeight = "";
+    const below = innerHeight - r.bottom - 12, above = r.top - 12, height = pop.offsetHeight;
+    const under = height <= below || (height > above && below >= above);
+    pop.style.maxHeight = Math.max(under ? below : above, 80) + "px";
+    pop.style.top = (under ? r.bottom + 4 : Math.max(8, r.top - 4 - pop.offsetHeight)) + "px";
     pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px";
   }
   function show(button, pop) {
@@ -64,10 +72,11 @@
     pop.append(doc);
   }
   function take(help) {
-    const heading = help.closest("section, .page-head, .card") && help.closest("section, .page-head, .card").querySelector("h1, h2");
+    const card = help.closest("section, .page-head, .card");
+    const heading = help.dataset.help ? document.getElementById(help.dataset.help) : card && card.querySelector("h1, h2");
     if (!heading || help.dataset.helpTaken) return;
     help.dataset.helpTaken = "1";
-    // A card has one ⓘ: a second explanation of it is another paragraph
+    // A heading has one ⓘ: a second explanation of it is another paragraph
     // of the first's popover, above its Docs link.
     const first = taken.find((t) => t.heading === heading && t.button.isConnected);
     if (first) {

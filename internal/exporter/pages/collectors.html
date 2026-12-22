@@ -566,11 +566,13 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <p class="note" id="otlp-none">Not run yet. Once a collector has run, this shows what the next OTLP export would send of its series, made by the export's own code; nothing of a run is queued or sent.</p>
 <div id="otlp-shown" hidden>
 <ul class="otlp-notes" id="otlp-notes"></ul>
-<h3>Resource</h3>
+<h3 id="otlp-resource-heading">Resource</h3>
+<div data-help="otlp-resource-heading"><ul class="help-list" id="otlp-resource-help"></ul></div>
 <div class="table-box"><table class="series" id="otlp-resource"><tbody id="otlp-resource-rows"></tbody></table></div>
 <ul class="otlp-notes" id="otlp-resource-notes"></ul>
 <p class="note" id="otlp-scope"></p>
-<h3>Data points</h3>
+<h3 id="otlp-points-heading">Data points</h3>
+<div data-help="otlp-points-heading"><ul class="help-list" id="otlp-help"></ul></div>
 <div class="row series-filters">
 <div><label for="otlp-filter">Filter: name, attribute, value or note</label>
 <input id="otlp-filter" type="search" autocomplete="off" spellcheck="false"></div>
@@ -589,7 +591,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </details>
 {{- if .OTLPLogs}}
 <div id="otlp-logs-part" hidden>
-<h3>Log records</h3>
+<h3 id="otlp-logs-heading">Log records</h3>
+<div data-help="otlp-logs-heading"><ul class="help-list" id="otlp-logs-help"></ul></div>
 <ul class="otlp-notes" id="otlp-logs-notes"></ul>
 <p class="note" id="otlp-logs-count"></p>
 <div class="table-box" id="otlp-logs-box" hidden><table class="series" id="otlp-logs-table"><thead><tr><th scope="col">time</th><th scope="col">severity</th><th scope="col">body</th><th scope="col">attributes</th><th scope="col">trace</th><th scope="col">exported</th></tr></thead><tbody id="otlp-logs-rows"></tbody></table></div>
@@ -602,7 +605,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 {{- if .OTLPTraces}}
 <div id="otlp-traces-part" hidden>
-<h3>Spans</h3>
+<h3 id="otlp-traces-heading">Spans</h3>
+<div data-help="otlp-traces-heading"><ul class="help-list" id="otlp-traces-help"></ul></div>
 <p class="note span-verdict" id="otlp-traces-verdict"></p>
 <ul class="otlp-notes" id="otlp-traces-notes"></ul>
 <div class="table-box" id="otlp-traces-box" hidden><table class="series" id="otlp-traces-table"><thead><tr><th scope="col">span</th><th scope="col">kind</th><th scope="col">start</th><th scope="col">duration</th><th scope="col">timeline</th><th scope="col">status</th><th scope="col">attributes</th></tr></thead><tbody id="otlp-traces-rows"></tbody></table></div>
@@ -2893,7 +2897,10 @@ function showOTLP(otlp, ran) {
     otlpPoints = [];
     return;
   }
+  // What needs a look in this run is shown; what holds for every run is
+  // behind the ⓘ of its heading (help.js).
   listOf($("otlp-notes"), otlp.notes || []);
+  listOf($("otlp-help"), otlp.help || []);
   $("otlp-resource-rows").replaceChildren(...(otlp.resource || []).map((a) => {
     const tr = document.createElement("tr");
     const th = document.createElement("th");
@@ -2905,6 +2912,7 @@ function showOTLP(otlp, ran) {
     return tr;
   }));
   listOf($("otlp-resource-notes"), otlp.resource_notes || []);
+  listOf($("otlp-resource-help"), otlp.resource_help || []);
   $("otlp-scope").textContent = "Scope: " + otlp.scope.name + (otlp.scope.version ? " " + otlp.scope.version : " (no version)") + ". Metric names: " + otlp.metric_names + ".";
   otlpPoints = (otlp.points || []).map((point) => ({ ...point, haystack: otlpColumns.map((column) => otlpCell(point, column)).join("\n").toLowerCase() }));
   drawOTLPRows();
@@ -2919,6 +2927,7 @@ function showOTLP(otlp, ran) {
     $("otlp-logs-part").hidden = !logs;
     if (logs) {
       listOf($("otlp-logs-notes"), logs.notes || []);
+      listOf($("otlp-logs-help"), logs.help || []);
       const records = logs.records || [];
       const exported = records.filter((r) => r.exported).length;
       $("otlp-logs-count").textContent = records.length === 0 ? "The run logged nothing." : records.length + (records.length === 1 ? " line, " : " lines, ") + exported + " exported at otlp.logs.level " + logs.level;
@@ -2948,6 +2957,7 @@ function showOTLPTraces(traces) {
   verdict.textContent = (traces.exported ? "Would be exported: " : "Would not be exported: ") + traces.why + ". The run itself is never exported.";
   verdict.classList.toggle("exported", traces.exported);
   listOf($("otlp-traces-notes"), traces.notes || []);
+  listOf($("otlp-traces-help"), traces.help || []);
   const spans = traces.spans || [];
   const total = spans.length > 0 ? Math.max(spans[0].duration_ms, 0.001) : 1;
   const ms = (v) => (v < 1 ? v.toFixed(3) : v < 100 ? v.toFixed(2) : v.toFixed(0)) + " ms";

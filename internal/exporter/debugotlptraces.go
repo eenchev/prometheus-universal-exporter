@@ -41,7 +41,9 @@ type debugOTLPTraces struct {
 	Reason string          `json:"reason,omitempty"`
 	Why    string          `json:"why"`
 	Spans  []debugOTLPSpan `json:"spans"`
-	Notes  []string        `json:"notes,omitempty"`
+	// Notes and Help are as debugOTLP's.
+	Notes []string `json:"notes,omitempty"`
+	Help  []string `json:"help,omitempty"`
 	// Body is the ExportTraceServiceRequest of the spans.
 	Body string `json:"body"`
 }
@@ -108,12 +110,12 @@ func (s *Server) debugOTLPTracesOf(cfg model.OTLPConfig, report *debugReport) *d
 		out.Why += fmt.Sprintf(", unless otlp.traces.max_per_second %d is spent, which a run does not take part in", t.MaxPerSecond)
 	}
 	out.Spans = debugSpanTree(made)
-	out.Notes = []string{
+	out.Help = []string{
 		"The run itself is never exported: a probe or a scrape that took as long and ended as the run did would be, or not, as said above.",
 		"Ids are made anew for every trace, from crypto/rand; a probe's caller that sends a traceparent has its probe's span made a span of its trace.",
 	}
 	if p.kind == debugKindPage && p.static == nil {
-		out.Notes = append(out.Notes, "A probe's span has the probe's own method and status; the run's are GET and the status a probe would have answered.")
+		out.Help = append(out.Help, "A probe's span has the probe's own method and status; the run's are GET and the status a probe would have answered.")
 	}
 	plain := cfg
 	plain.Compression = model.OTLPCompressionNone

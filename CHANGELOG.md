@@ -18,6 +18,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### Fixed
+
+- The OTLP tab of a run's result is shorter, above all on a phone: its
+  explanations are behind the ⓘ beside each heading, and only notes about
+  this run stay in sight.
+- An ⓘ popover near the bottom of the window opens above its button, and one
+  taller than the window scrolls, instead of being cut off.
+
 ## chart 2.10.0
 
 ### What changed for you

@@ -130,9 +130,12 @@ func TestTheOTLPTabShowsEachKindUnderEitherNaming(t *testing.T) {
 					t.Errorf("%s has notes %q", key, p.Notes)
 				}
 			}
-			notes := strings.Join(answer.OTLP.Notes, "\n")
-			if !strings.Contains(notes, "Start times: each cumulative point, a counter's sum, a histogram or a summary, starts at its own time") {
-				t.Errorf("no start time note: %q", notes)
+			if len(answer.OTLP.Notes) > 0 {
+				t.Errorf("a run with nothing wrong has notes %q", answer.OTLP.Notes)
+			}
+			help := strings.Join(answer.OTLP.Help, "\n")
+			if !strings.Contains(help, "A counter's sum, a histogram or a summary starts at its point's own time") {
+				t.Errorf("no start time explanation: %q", help)
 			}
 			if !strings.Contains(answer.OTLP.Body, `"resourceMetrics": [`) || !strings.Contains(answer.OTLP.Body, "\n  ") {
 				t.Errorf("the body is not the indented request: %s", answer.OTLP.Body)
@@ -238,7 +241,7 @@ func TestTheOTLPTabShowsTheResourceOfTheRun(t *testing.T) {
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{
 		Name: "berlin", Collector: "rooms", Target: target.URL, ExportViaOTLP: true, Labels: map[string]string{"city": "berlin", "rack": "1"},
 		OTLP: model.TargetOTLPConfig{LabelsAsResource: []string{"city"}, InstanceID: true},
-	}}}
+	}, {Name: "oslo", Collector: "rooms", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
 	server.logger = testutil.QuietLogger(t)
 	server.SetDebug(DebugFull)
@@ -263,7 +266,7 @@ func TestTheOTLPTabShowsTheResourceOfTheRun(t *testing.T) {
 	if got := resource(playground); got != resource(probe) {
 		t.Errorf("the playground's resource is %s", got)
 	}
-	requireContains(t, strings.Join(playground.ResourceNotes, "\n"), "The playground is no collector of the configuration", "the run has no target, so no target attribute")
+	requireContains(t, strings.Join(playground.ResourceHelp, "\n"), "The playground is no collector of the configuration", "the run has no target, so no target attribute")
 	if _, ok := pointsByName(playground)["room_temperature_celsius{collector=rooms,room=attic}"]; !ok {
 		t.Errorf("the playground's points: %v", keysOf(pointsByName(playground)))
 	}
@@ -275,7 +278,15 @@ func TestTheOTLPTabShowsTheResourceOfTheRun(t *testing.T) {
 	if !ok || !reflect.DeepEqual(p.Notes, []string{"label city moved to the resource (otlp.labels_as_resource)"}) {
 		t.Errorf("the static target's point: %+v; points %v", p, keysOf(pointsByName(static)))
 	}
-	requireContains(t, strings.Join(static.ResourceNotes, "\n"), "otlp.labels_as_resource moves city", "service.instance.id is the target's name")
+	requireContains(t, strings.Join(static.ResourceHelp, "\n"), "otlp.labels_as_resource moves city", "service.instance.id is the target's name")
+	// A target whose scrapes are not exported has a note, and no other run.
+	oslo := postRun(t, server, map[string]any{"configured": "rooms", "static_target": "oslo"}, http.StatusOK).OTLP
+	if want := []string{"The target does not set export_via_otlp, so its scrapes are not exported: this is what they would be with it."}; !reflect.DeepEqual(oslo.ResourceNotes, want) {
+		t.Errorf("the resource notes are %q, want %q", oslo.ResourceNotes, want)
+	}
+	if len(static.ResourceNotes) > 0 || len(probe.ResourceNotes) > 0 || len(playground.ResourceNotes) > 0 {
+		t.Errorf("a resource with nothing wrong has notes: %q, %q, %q", static.ResourceNotes, probe.ResourceNotes, playground.ResourceNotes)
+	}
 	// Nothing of the runs is queued, and no start time is remembered.
 	server.otlpMu.Lock()
 	pending := len(server.otlpPending)

@@ -27,7 +27,7 @@ func localFileDecoderConfig(request, transform, decoder string) string {
 // file is checked when it is read.
 func TestAFileExtensionPickingADecoderTheTransformCannotReadIsRefused(t *testing.T) {
 	for name, tc := range map[string]struct{ request, transform, want string }{
-		"csv with jq":        {"      path: meters.csv\n", "jq", `collector "files" decodes with csv, chosen by the extension of its request.path "meters.csv" as decoder.type is auto, which its jq transform cannot read: it reads json, yaml, graphite, ndjson, logfmt, toml, ini, influx, binary, protobuf or none; set decoder.type to one of them, give the transform a pre_script that leaves its rules a mapping or a list, or use a transform that reads csv: csv or python`},
+		"csv with jq":        {"      path: meters.csv\n", "jq", `collector "files" decodes with csv, chosen by the extension of its request.path "meters.csv" as decoder.type is auto, which its jq transform cannot read: it reads json, yaml, graphite, ndjson, sse, logfmt, toml, ini, influx, binary, protobuf or none; set decoder.type to one of them, give the transform a pre_script that leaves its rules a mapping or a list, or use a transform that reads csv: csv or python`},
 		"xml with yq":        {"      path: dir/a.XML\n", "yq", `decodes with xml, chosen by the extension of its request.path "dir/a.XML"`},
 		"prom with jq":       {"      path: a.prom\n", "jq", `decodes with prometheus, chosen by the extension`},
 		"json with xpath":    {"      path: a.json\n", "xpath", `decodes with json, chosen by the extension of its request.path "a.json" as decoder.type is auto, which its xpath transform cannot read: it reads xml or html; set decoder.type to one of them, or use`},

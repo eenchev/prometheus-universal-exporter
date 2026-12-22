@@ -27,6 +27,7 @@ of them, in order.
 - [The request URL](#the-request-url)
   - [The Host header](#the-host-header)
   - [Compression and the response size](#compression-and-the-response-size)
+  - [Answers that never end](#answers-that-never-end)
 - [Path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters)
   - [In the body, headers and query](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query)
   - [In label values](REQUESTS-PATH-PARAMETERS.md#in-label-values)
@@ -256,3 +257,75 @@ value do.
   this request or to another on the same connection`. A collector that
   shares a target with one whose headers may be over the bound needs
   `retry.attempts` of at least 1 to get past it.
+
+### Answers that never end
+
+Some endpoints keep the answer open and send to it as things happen:
+server-sent events (`text/event-stream`), and watch APIs, which send a JSON
+value on each line. Read as any other answer, one of these fails the scrape
+at its timeout. `request.stream` reads it for a while, ends the request, and
+makes what came the answer:
+
+```yaml
+collectors:
+  - name: prometheus_notifications
+    request:
+      type: http
+      path: /api/v1/notifications/live
+      stream:
+        window: 2s
+    transform:
+      type: jq
+    metrics:
+      - name: prometheus_notifications_active
+        expression: '[.[].json.data[]? | select(.active)] | length'
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `window` | `5s` | How long the answer is read, from its headers on. |
+| `messages` | no bound | Reading ends once this many messages have come, before the window has passed. At most 10000. |
+
+`stream: {}` reads for 5 seconds. Reading ends with whichever comes first:
+the window, the number of messages, or the server ending the answer.
+
+- **A message** is an event in a `text/event-stream` answer. A comment, which
+  servers send to keep the connection open, is none. In any other answer it
+  is a line that is not blank.
+- **Only whole messages are read.** One still arriving when reading ends is
+  left out. An answer the server ends itself is kept as it came.
+- **No message is no failure.** The answer is then empty, which the `sse` and
+  `ndjson` decoders read as an empty list.
+- **The window ends in time.** It is cut to nine tenths of the time the
+  scrape has left, or its attempt with `retry.attempt_timeout`. Without
+  `messages`, every scrape of an endless answer takes the whole window.
+- **The response limit still holds.** Messages that pass
+  `max_response_bytes` before reading ends fail the scrape; lower `messages`
+  or `window`, or raise the limit.
+- **An answer with a status the collector does not accept** is read whole, as
+  without `stream`.
+- **Every scrape connects anew.** What is sent between two scrapes is not
+  seen, so `stream` suits an endpoint that sends the present state when a
+  client connects, as Prometheus's notifications and a Kubernetes watch do.
+- A server that sends its headers only with its first message is waited for
+  until the scrape's timeout, and fails it when none comes.
+
+The [`sse` decoder](DECODERS.md#server-sent-events) reads server-sent events,
+and is chosen by their `Content-Type`. A watch API often answers with
+`application/json`, so name the decoder:
+
+```yaml
+request:
+  type: http
+  path: /api/v1/pods
+  query:
+    watch: "1"
+  stream:
+    window: 2s
+decoder:
+  type: ndjson
+```
+
+`stream` is refused at startup with method `HEAD`, with `decoder.type: none`,
+and beside `pagination` or `then`. To check only that the endpoint answers,
+use [`decoder.type: none`](DECODERS.md#no-decoder) without `stream`.

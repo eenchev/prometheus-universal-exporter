@@ -128,6 +128,7 @@ With the decoder left to the response, these types and extensions select it:
 | `application/openmetrics-text`, `text/plain; version=0.0.4` | `.prom` | `prometheus` |
 | `text/x-graphite` | `.graphite`, `.carbon` | `graphite` |
 | `application/x-ndjson`, `application/jsonl` | `.ndjson`, `.jsonl` | `ndjson` |
+| `text/event-stream` | | `sse` |
 | `application/toml` | `.toml` | `toml` |
 | any other, and none | any other, and none | by the content |
 
@@ -152,7 +153,7 @@ Each transform reads what certain decoders produce:
 
 | Transform | Decoders it reads |
 | --- | --- |
-| `jq`, `yq` | `json`, `yaml`, `graphite`, `ndjson`, `logfmt`, `toml`, `ini`, `influx`, `binary`, `protobuf`, `none` |
+| `jq`, `yq` | `json`, `yaml`, `graphite`, `ndjson`, `sse`, `logfmt`, `toml`, `ini`, `influx`, `binary`, `protobuf`, `none` |
 | `regex` | `text` |
 | `csv` | `csv` |
 | `css` | `html` |
@@ -181,7 +182,7 @@ file it names ends in an extension that picks a decoder
 says the extension chose the decoder:
 
 ```text
-collector "meters" decodes with csv, chosen by the extension of its request.path "meters.csv" as decoder.type is auto, which its jq transform cannot read: it reads json, yaml, graphite, ndjson, logfmt, toml, ini, influx, binary, protobuf or none; set decoder.type to one of them, give the transform a pre_script that leaves its rules a mapping or a list, or use a transform that reads csv: csv or python
+collector "meters" decodes with csv, chosen by the extension of its request.path "meters.csv" as decoder.type is auto, which its jq transform cannot read: it reads json, yaml, graphite, ndjson, sse, logfmt, toml, ini, influx, binary, protobuf or none; set decoder.type to one of them, give the transform a pre_script that leaves its rules a mapping or a list, or use a transform that reads csv: csv or python
 ```
 
 A file whose extension a placeholder or a glob character can change, such as
@@ -209,7 +210,7 @@ decoder:
 ```
 
 Supported decoders are `json`, `yaml`, `xml`, `csv`, `html`,
-`prometheus`, `text`, `graphite`, `ndjson`, `logfmt`, `toml`, `ini`, `influx`,
+`prometheus`, `text`, `graphite`, `ndjson`, `sse`, `logfmt`, `toml`, `ini`, `influx`,
 `binary`, `protobuf`, `none` and `auto`:
 
 - `none` reads no body (see [No decoder](DECODERS.md#no-decoder)).
@@ -222,6 +223,8 @@ Supported decoders are `json`, `yaml`, `xml`, `csv`, `html`,
 - `ndjson`, `logfmt`, `toml` and `ini` read JSON Lines, key=value log lines,
   TOML and INI files into a document that jq, yq and Python read like JSON;
   see [NDJSON, logfmt, TOML and INI](DECODERS.md#ndjson-logfmt-toml-and-ini).
+- `sse` reads server-sent events into a list; see [Server-sent
+  events](DECODERS.md#server-sent-events).
 - `influx` reads InfluxDB line protocol into a list of its points; see
   [InfluxDB line protocol](DECODERS.md#influxdb-line-protocol).
 
@@ -482,6 +485,7 @@ and `method` defaults to `GET`:
 | `accept_status` | every 2xx | Statuses whose answers are decoded, such as `["2xx", 503]`, or `[any]` alone for every status from 100 to 599; a status written as a number is the one YAML reads, so `503.0` and `0x1F7` are 503. See [Accepting other statuses](REQUESTS-RETRIES.md#accepting-other-statuses). |
 | `allowed_targets`, `denied_targets` | none | Hosts, globs, addresses and networks its requests may and may not reach; see [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `pagination` | none | Fetch the further pages of a paginated answer — by the `Link` header, a next URL or cursor read from the page, or a page number or offset — and merge their items into one JSON document; at most `max_pages`, 10 by default. The decoder is `json`. See [Pagination](REQUESTS-PAGINATION.md#pagination). |
+| `stream` | none | Read an answer that may never end, such as server-sent events or a watch API, for `window`, 5s by default, or until `messages` have come. See [Answers that never end](REQUESTS.md#answers-that-never-end). |
 | `rate_limit` | none | The most requests a second sent to one origin of its targets, `requests_per_second`, greater than 0, and how many at once after a pause, `burst`, 1 by default; every attempt, page, redirect and login request counts, and a request whose turn would come past its deadline fails at once. Each collector has its own limit for an origin; the top-level [`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host) limit a host for every collector together, in addition. See [Rate limiting](REQUESTS-PAGINATION.md#rate-limiting). |
 | `proxy_url` | the environment's | The proxy every request of the collector, its login's included, goes through instead of the one `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` name: `http://host:port`, `https://host:port` or `socks5://host:port`, without credentials; `direct` for none. See [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy). |
 | `proxy_basic_auth_file` | none | With `proxy_url`: the files the `username` and the `password` sent to the proxy are read from, at every request. |

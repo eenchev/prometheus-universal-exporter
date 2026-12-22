@@ -19,6 +19,7 @@ prometheus
 text
 graphite
 ndjson
+sse
 logfmt
 toml
 ini
@@ -88,7 +89,7 @@ ambiguous or incorrectly labeled endpoints.
 
 Which decoder's document each transform reads MUST be held in one table, read
 by the scrape and by the load alike: `jq` and `yq` read `json`, `yaml`,
-`graphite`, `ndjson`, `logfmt`, `toml`, `ini`, `influx`, `binary`, `protobuf` and `none`; `regex` reads `text`; `csv` reads `csv`; `css` reads `html`;
+`graphite`, `ndjson`, `sse`, `logfmt`, `toml`, `ini`, `influx`, `binary`, `protobuf` and `none`; `regex` reads `text`; `csv` reads `csv`; `css` reads `html`;
 `xpath` reads `xml` and `html`; `prometheus` reads `prometheus`; `python`
 reads every decoder. An explicit `decoder.type` the collector's transform
 does not read MUST be refused when the configuration loads, with a message
@@ -290,6 +291,18 @@ does (§ 6.1a).
   section and a section of the same name MUST fail the decode naming both
   lines, and so MUST any line that is none of these.
 
+### 6.0b Server-sent events
+
+The `sse` decoder MUST read a body as the HTML standard reads an event
+stream: lines ended by CRLF, LF or CR, a leading byte order mark passed over.
+Its document MUST be the list of the events, in their order, each a mapping of
+`event` (`message` when none is named), `id` (the last one given, `""` for
+none), `data` (the data lines joined with a line feed) and `json` (the data
+read as the `json` decoder reads a body, null when it is not JSON). A comment,
+an event without data and one the body ends inside MUST be left out, and a
+body without an event MUST be the empty list. `auto` MUST select it for
+`text/event-stream` and for no content.
+
 ### 6.0d The influx decoder
 
 The `influx` decoder MUST read InfluxDB line protocol, a point a line, as
@@ -346,6 +359,7 @@ text/plain; version=0.0.4 -> potentially prometheus
 application/openmetrics-text -> prometheus, read as OpenMetrics (§ 14.1)
 application/x-ndjson      -> ndjson
 application/jsonl         -> ndjson
+text/event-stream         -> sse
 application/toml          -> toml
 ```
 

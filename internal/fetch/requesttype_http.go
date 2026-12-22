@@ -39,6 +39,9 @@ type HTTPConfig struct {
 	// Version 4 (httpsigv4_keys.go).
 	Signature *SignatureConfig `yaml:"signature,omitempty"`
 	AWSSigV4  *SigV4Config     `yaml:"aws_sigv4,omitempty"`
+	// Stream is request.stream, nil for none: the body is read as a stream
+	// that may never end (httpstream.go).
+	Stream *StreamConfig `yaml:"stream,omitempty"`
 	// Extract and Then are request.extract and request.then, nil for none:
 	// the values read from this request's answer, and the requests made
 	// after it, to the same target (chain.go).
@@ -162,7 +165,10 @@ func (httpRequester) Validate(c *model.Collector) error {
 	if err := validatePagination(c); err != nil {
 		return err
 	}
-	return validateChain(c)
+	if err := validateChain(c); err != nil {
+		return err
+	}
+	return validateStream(c)
 }
 
 // headUndecodable is the collector's decoder.type when it is one that fails
@@ -216,6 +222,9 @@ func httpOwnKeyRules() map[string]map[string]any {
 		"fastcgi":               {"description": "http: send the requests to a FastCGI application, such as PHP-FPM, in place of an HTTP server: the URL's host and port, 80 by default, or unix_socket, are where; its path is the script, SCRIPT_NAME; its query, headers and body are QUERY_STRING, HTTP_ parameters and the request's stdin. The CGI answer is read as an HTTP answer, its Status header the status. http:// targets alone; not with proxy_url, login or tls. {} sends the request as it is. See docs/REQUESTS-CONNECTIONS.md#fastcgi."},
 		"fastcgi.document_root": {"description": "The absolute path of the directory the application's scripts are in, SCRIPT_FILENAME being it and the URL's path; left out, SCRIPT_FILENAME is the path, as PHP-FPM's status page asks."},
 		"fastcgi.params":        {"propertyNames": map[string]any{"pattern": FastCGIParamPattern}, "description": "CGI parameters sent beside those made of the request, each in place of one of the same name, such as SCRIPT_FILENAME: /usr/share/php/status.php. No placeholder."},
+		"stream":                {"description": "http: read an answer that may never end, such as server-sent events or a watch API: until messages have come, window has passed or the server ends it, and the whole messages that came are the answer. A message is an event in a text/event-stream answer, and otherwise a line. {} reads for 5s."},
+		"stream.messages":       {"minimum": 0, "maximum": streamMaxMessages, "description": "Reading ends once this many messages have come, before the window has passed. No bound when left out."},
+		"stream.window":         {"description": "How long the body is read, at most nine tenths of the time the scrape has left. Defaults to 5s."},
 		"pagination.type":       {"enum": model.PaginationTypes, "description": "Required. How the next page is found. link: the URL of the Link header's rel=\"next\" (RFC 8288). next_url: the URL next reads from the page. cursor: the value next reads from the page, sent as the query parameter param. page: a page number in param, from start, one more each page. offset: an offset in param, from start, moved on by the items each page holds, or by size."},
 		"pagination.items":      {"not": SchemaOnlyBlanks(), "description": "Required. The jq path of the array each page holds its items in, such as .items, .data.results, or . for a page that is an array. The merged answer is the first page with this array holding the items of every page, in order."},
 		"pagination.next":       {"description": "Required with type next_url and cursor, and for no other: the jq expression of the next page's URL, absolute or relative to the page's, or of its cursor, read from the page, with $headers and $status as in a rule. null, false or \"\" ends the pages."},

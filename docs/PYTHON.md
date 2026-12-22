@@ -253,6 +253,7 @@ for row in data:
 | Decoder | `data` |
 | --- | --- |
 | `json`, `yaml` | The document: dicts, lists, strings, numbers, booleans and `None`. |
+| `sse` | The list of the events, each with `event`, `id`, `data` and `json` ([Server-sent events](DECODERS.md#server-sent-events)). |
 | `ndjson` | The list of the values of the lines, each as `json` gives it. |
 | `logfmt` | The list of the records, a dict per line of its keys and their values as strings, `None` for a key written alone. |
 | `toml` | The document, as for `json`, with each date and time a string ([NDJSON, logfmt, TOML and INI](DECODERS.md#ndjson-logfmt-toml-and-ini)). |

@@ -3,6 +3,7 @@ package exporter
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -90,7 +91,8 @@ type collectorsPage struct {
 	Example, ExampleBody string
 	// StaticTargets are the static targets scraped through Chosen, which
 	// the page offers to scrape, StaticTarget the one the page's address
-	// names, and StaticNote why none is offered, at full.
+	// names, and StaticNote how many there are, or why there is none, at
+	// full.
 	StaticTargets []debugStaticTarget
 	StaticTarget  string
 	StaticNote    string
@@ -299,11 +301,15 @@ func (s *Server) addDebugTools(r *http.Request, page *collectorsPage, followed *
 	page.StaticElsewhere = s.staticElsewhere(r.Context(), page.Chosen, page.StaticTargets)
 	switch {
 	case page.StaticElsewhere != nil && len(page.StaticTargets) == 0:
-		page.StaticNote = "No static target of " + page.Chosen + " is in this exporter's share."
+		page.StaticNote = "None on this exporter."
 	case len(staticTargetsOf(followed.targets)) == 0:
 		page.StaticNote = "No static target is configured."
 	case page.Chosen != "" && len(page.StaticTargets) == 0:
 		page.StaticNote = "No static target uses " + page.Chosen + "."
+	case len(page.StaticTargets) == 1:
+		page.StaticNote = "1 static target on this exporter."
+	case len(page.StaticTargets) > 1:
+		page.StaticNote = strconv.Itoa(len(page.StaticTargets)) + " static targets on this exporter."
 	}
 }
 

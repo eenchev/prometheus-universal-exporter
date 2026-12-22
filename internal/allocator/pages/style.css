@@ -134,8 +134,10 @@ form.explain input { min-width: 16em; }
 div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
 /* The facts of this instance, two to a line on a wide screen. */
 @media (min-width: 1000px) {
-  #this-instance table.facts tbody { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--sp-4); }
-  #this-instance table.facts tr { display: grid; grid-template-columns: 9em 1fr; }
+  #this-instance table.facts tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-4); }
+  #this-instance table.facts tr { display: grid; grid-template-columns: 9em minmax(0, 1fr); }
+  /* A width in percent would be of the 9em column, leaving a gap beside it. */
+  #this-instance table.facts th { width: auto; }
   /* Shaded by pairs of rows, the two of a line alike. */
   #this-instance table.facts tr:nth-child(even) > * { background: none; }
   #this-instance table.facts tr:nth-child(4n+3) > *, #this-instance table.facts tr:nth-child(4n+4) > * { background: var(--surface-2); }

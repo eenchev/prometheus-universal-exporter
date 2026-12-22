@@ -18,6 +18,23 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### New
+
+- The collector editor wraps long lines on every screen, as it did on phones,
+  instead of cutting them off at its edge until scrolled sideways.
+- The Collectors page has less empty space above its cards: the collector
+  opened, its type and the link back are on the heading's own row.
+- The note that says which static targets a collector has, and why *Scrape a
+  static target* is unavailable, is directly below that choice.
+- *Endpoints* comes before *Documentation* in the sidebar's Help group.
+
+### Fixed
+
+- On a wide screen the labels of the Target Allocator's "This instance" table
+  fill their column again, with no gap in the shading before the values.
+- The Playground's explanation in the list of collectors lines up with the
+  other rows when the collectors come from the Target Allocator.
+
 ## chart 2.11.0
 
 ### What changed for you

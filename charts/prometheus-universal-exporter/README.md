@@ -109,7 +109,7 @@ The chart is published to GitHub Container Registry as an OCI artifact:
 ```bash
 helm install prometheus-universal-exporter \
   oci://ghcr.io/eenchev/charts/prometheus-universal-exporter \
-  --version 2.10.0 \
+  --version 2.11.0 \
   --namespace monitoring \
   --create-namespace \
   -f values.yaml
@@ -144,7 +144,7 @@ helm install prometheus-universal-exporter \
 ```bash
 helm upgrade prometheus-universal-exporter \
   oci://ghcr.io/eenchev/charts/prometheus-universal-exporter \
-  --version 2.10.0 \
+  --version 2.11.0 \
   --namespace monitoring \
   -f values.yaml
 ```
@@ -2197,10 +2197,10 @@ allocator refuses.
 | `allocator.maxMembers` | `1000` | `--members.max`: how many live members the allocator takes; the heartbeat of a new pod beyond them is refused until one stops heartbeating. Keep it above the most exporter pods the autoscaler runs. |
 | `allocator.sameVersion` | `false` | `--members.same-version`: exporter pods whose version is not the allocator's are kept out of the member list. They stay listed on the allocator's page, marked *kept out: other version*, get no targets and no probes, and both the allocator and the pod log it, until they run the allocator's version. The allocator and the exporters share the image, so the versions differ only while `image.tag` and `allocator.image.tag` differ, or during a rollout, when only the pods of the allocator's version scrape, and none when no pod runs it: upgrade both together, or leave it off meanwhile ([Exporters of another version](../../docs/ALLOCATOR.md#exporters-of-another-version)). |
 | `allocator.logLevel` | `info` | `debug`, `info`, `warn` or `error`. |
-| `allocator.peerCheckInterval` | `""`: `2s` | With a discovery source: `--peers.check-interval`, how often each pod resolves the headless Service, checks the other pods and, as a follower, fetches the leader's snapshot, so how soon a follower serves what the leader found. A Go duration from `500ms` to `1m`. |
+| `allocator.peerCheckInterval` | `""`: `2s` | With a discovery source: `--peers.check-interval`, how often each pod resolves the headless Service, checks the other pods and, as a follower, starts a fetch of the leader's snapshot when none is under way. The leader answers that fetch as soon as its snapshot changes. A Go duration from `500ms` to `1m`. |
 | `allocator.peerCheckTimeout` | `""`: `1s` | With a discovery source: `--peers.check-timeout`, how long a check of another pod may take, from `100ms` to less than `peerCheckInterval`. |
 | `allocator.peerFailureThreshold` | `null`: `3` | With a discovery source: `--peers.failure-threshold`, the failed checks in a row, from 1 to 20, after which a pod stops being live: a leader that stops answering is replaced within that many check intervals and check timeouts, 9 seconds with the defaults; one that shuts down cleanly at the next check. |
-| `allocator.peerSnapshotTimeout` | `""`: `30s` | With a discovery source: `--peers.snapshot-timeout`, how long a follower's fetch of the leader's snapshot may take, from `peerCheckTimeout` to `5m`. |
+| `allocator.peerSnapshotTimeout` | `""`: `30s` | With a discovery source: `--peers.snapshot-timeout`, how long a follower's fetch of the leader's snapshot may take, besides the 10s for which the leader may hold it until the snapshot changes, from `peerCheckTimeout` to `5m`. |
 | `allocator.tokenSecret.name` / `key` | `""` / `token` | The Secret holding the shared bearer token, which the allocator always requires, the exporter pods send and the ScrapeConfigs present; empty, the chart generates one (see [The allocator's token](#the-allocators-token)). |
 | `allocator.staticTargets.data` | `""` | The static target document, as `staticTargets.data`; a target may add `shard_key`. |
 | `allocator.staticTargets.expandEnv` | `false` | `--static-targets.expand-env` on the exporter pods, which expand `${NAME}` references in their share of the document. |
@@ -2296,7 +2296,7 @@ The chart can be a dependency of your own chart. Its values then go under its na
 # Chart.yaml of the parent chart
 dependencies:
   - name: prometheus-universal-exporter
-    version: 2.10.0
+    version: 2.11.0
     repository: oci://ghcr.io/eenchev/charts
     condition: prometheus-universal-exporter.enabled
 ```

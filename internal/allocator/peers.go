@@ -48,11 +48,13 @@ const (
 //
 // Every check interval, an instance resolves its peers, every name at once
 // within one check timeout, and asks each at PeerPath within the check
-// timeout. A round therefore takes at most two check timeouts. A follower also fetches the leader's
-// snapshot within the snapshot timeout. A snapshot holds what every source
-// found and may be megabytes, while a check is a few bytes. A fetch cut short
-// would leave the follower on its last snapshot for as long as the snapshot
-// stays that large. The fetch runs beside the rounds, one at a time
+// timeout. A round therefore takes at most two check timeouts. A follower
+// also keeps a fetch of the leader's snapshot open: the leader holds it for
+// snapshotWait while the follower holds what the leader does, and answers at
+// once when that changes. The answer then has the snapshot timeout. A
+// snapshot holds what every source found and may be megabytes, while a check
+// is a few bytes. A fetch cut short would leave the follower on its last
+// snapshot for as long as the snapshot stays that large. The fetch runs beside the rounds, one at a time
 // (snapshotFetch), so a leader that hangs while it writes its snapshot delays
 // no check. The follower keeps checking every check interval. As soon as the
 // checks say so, it leads or follows another instance, which cancels the fetch.
@@ -68,6 +70,11 @@ const (
 	DefaultPeerSnapshotTimeout  = 30 * time.Second
 	DefaultPeerFailureThreshold = 3
 )
+
+// snapshotWait is how long the leader holds a follower's fetch that names
+// what the leader holds. It bounds how long a difference that the leader does
+// not tell of goes unseen, and how old a snapshot that is up to date looks.
+const snapshotWait = 10 * time.Second
 
 // The bounds of the peers' timings. The command line holds the timings to them.
 //   - A check interval of at least 500ms keeps the rounds and a follower's
@@ -121,6 +128,9 @@ func (o PeerOptions) withDefaults() PeerOptions {
 	if o.FailureThreshold == 0 {
 		o.FailureThreshold = DefaultPeerFailureThreshold
 	}
+	if o.SnapshotWait == 0 {
+		o.SnapshotWait = snapshotWait
+	}
 	return o
 }
 
@@ -151,8 +161,8 @@ type PeerOptions struct {
 	Resolve func(ctx context.Context, host string) ([]string, error)
 	// Client asks the peers. When nil, a client with no proxy is used. Each
 	// request is bounded through its context by CheckTimeout, or by
-	// SnapshotTimeout for a snapshot. So Client needs no timeout of its own,
-	// which would cut a snapshot short.
+	// SnapshotTimeout and the leader's wait for a snapshot. So Client needs
+	// no timeout of its own, which would cut a snapshot short.
 	Client *http.Client
 	// CheckInterval, CheckTimeout, SnapshotTimeout and FailureThreshold are
 	// the peers' timings: --peers.check-interval, --peers.check-timeout,
@@ -163,6 +173,10 @@ type PeerOptions struct {
 	CheckTimeout     time.Duration
 	SnapshotTimeout  time.Duration
 	FailureThreshold int
+	// SnapshotWait is how long a fetch of the leader's snapshot asks to be
+	// held: snapshotWait when 0. A test that runs the rounds by hand makes
+	// it negative, for fetches answered at once.
+	SnapshotWait time.Duration
 }
 
 // ParsePeers reads --peers: host:port entries, comma-separated, each with
@@ -586,9 +600,7 @@ func (p *peers) round(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	p.a.dmu.Lock()
-	discovering := p.a.discovering
-	p.a.dmu.Unlock()
+	discovering := p.a.discovering.Load()
 
 	now := p.a.clock.Now()
 	p.mu.Lock()
@@ -727,7 +739,11 @@ func (p *peers) stopFetch() {
 	}
 }
 
-// startFetch fetches addr's snapshot beside the rounds.
+// startFetch fetches addr's snapshot beside the rounds. A follower's fetch
+// is held by the leader until its snapshot changes, and goes on asking for as
+// long as it does not. Once it brought a snapshot, the next round starts the
+// next one. So a change reaches a follower at once, and changes that follow
+// one another closely send it a snapshot at most every check interval.
 func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort, seed bool) {
 	ctx, cancel := context.WithCancel(ctx)
 	f := &snapshotFetch{addr: addr, seed: seed, cancel: cancel, done: make(chan struct{})}
@@ -735,10 +751,20 @@ func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort, seed bool) 
 	go func() {
 		defer close(f.done)
 		defer cancel()
-		agreed, err := p.fetchSnapshot(ctx, addr)
+		wait := max(p.o.SnapshotWait, 0)
+		if seed {
+			wait = 0
+		}
+		agreed, held, err := p.fetchSnapshot(ctx, addr, wait)
+		for err == nil && held && ctx.Err() == nil {
+			p.fetched(addr, agreed)
+			agreed, held, err = p.fetchSnapshot(ctx, addr, wait)
+		}
 		switch {
 		case ctx.Err() != nil:
 			// Cancelled: the instance no longer follows addr, or shuts down.
+		case errors.Is(err, errHoldsOther):
+			// The next round's fetch names what it holds now.
 		case seed:
 			// A failure leaves the new leader to its sources.
 			p.mu.Lock()
@@ -852,40 +878,90 @@ type snapshotSource struct {
 // (a reload that reached one first, or the instance's own sources answering
 // while it led), the next fetch is answered with the snapshot and corrects
 // it. agreed says the instance holds what the snapshot holds once it is taken.
-func (p *peers) fetchSnapshot(ctx context.Context, addr netip.AddrPort) (agreed bool, err error) {
-	_, held := p.a.snapshotOf()
-	resp, err := p.get(ctx, addr, SnapshotPath, held, p.o.SnapshotTimeout)
+//
+// The leader holds the fetch for wait while it holds what the fetch names,
+// and held says it did so to the end. What this instance holds may change
+// meanwhile, which the fetch no longer names: it is then given up on, with
+// errHoldsOther.
+func (p *peers) fetchSnapshot(ctx context.Context, addr netip.AddrPort, wait time.Duration) (agreed, held bool, err error) {
+	_, holds := p.a.snapshotOf()
+	path := SnapshotPath
+	if wait > 0 {
+		path += "?wait=" + wait.String()
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	asked, answered := time.Now(), make(chan struct{})
+	var watch sync.WaitGroup
+	if wait > 0 {
+		watch.Go(func() { p.watchHeld(answered, holds, cancel) })
+	}
+	resp, err := p.get(ctx, addr, path, holds, wait+p.o.SnapshotTimeout)
+	close(answered)
+	watch.Wait()
+	if errors.Is(context.Cause(ctx), errHoldsOther) {
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return false, false, errHoldsOther
+	}
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	// The wait is over: what is left of the answer has the snapshot timeout.
+	timeout := time.AfterFunc(p.o.SnapshotTimeout, func() { cancel(context.DeadlineExceeded) })
+	defer timeout.Stop()
 	switch resp.StatusCode {
 	case http.StatusNotModified:
 		// The leader holds what this instance does, so it has every source
 		// this instance has: any this instance asked itself, the leader
 		// lacking it, is the leader's to ask now.
 		p.a.takeSnapshot(nil)
-		return true, nil
+		return true, wait > 0 && time.Since(asked) >= wait, nil
 	case http.StatusOK:
 	default:
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return false, fmt.Errorf("%s answered %s: %s", SnapshotPath, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(body))))
+		return false, false, fmt.Errorf("%s answered %s: %s", SnapshotPath, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(body))))
 	}
 	limit := p.a.maxSnapshotBytes()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
-		return false, err
+		return false, false, cmp.Or(context.Cause(ctx), err)
 	}
 	if len(raw) > limit {
-		return false, fmt.Errorf("the snapshot is larger than %d bytes, %d for each of this instance's discovery sources", limit, maxDiscoveryAnswerBytes)
+		return false, false, fmt.Errorf("the snapshot is larger than %d bytes, %d for each of this instance's discovery sources", limit, maxDiscoveryAnswerBytes)
 	}
 	var s peerSnapshot
 	if err := json.Unmarshal(raw, &s); err != nil {
-		return false, fmt.Errorf("the snapshot is not one an allocator serves: %w", err)
+		return false, false, fmt.Errorf("the snapshot is not one an allocator serves: %w", err)
 	}
 	p.a.takeSnapshot(&s)
-	_, held = p.a.snapshotOf()
-	return held == etagValue(resp.Header.Get("ETag")), nil
+	_, holds = p.a.snapshotOf()
+	return holds == etagValue(resp.Header.Get("ETag")), false, nil
+}
+
+// errHoldsOther ends a held fetch of the leader's snapshot that names what
+// this instance held before (watchHeld).
+var errHoldsOther = errors.New("this instance no longer holds what its fetch names")
+
+// watchHeld cancels a held fetch once this instance no longer holds what the
+// fetch names, holds, as after a reload of its input files or the end of a
+// drain. It looks every check interval, until the fetch is answered.
+func (p *peers) watchHeld(answered <-chan struct{}, holds string, cancel context.CancelCauseFunc) {
+	ticker := time.NewTicker(p.o.CheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-answered:
+			return
+		case <-ticker.C:
+			if _, now := p.a.snapshotOf(); now != holds {
+				cancel(errHoldsOther)
+				return
+			}
+		}
+	}
 }
 
 // fetched notes a snapshot fetched from the leader addr. After it, the
@@ -958,7 +1034,7 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 			}
 			continue
 		}
-		if s.cancel != nil && !a.discovering {
+		if s.cancel != nil && !a.discovering.Load() {
 			a.logger.Info("the leader's snapshot has the discovery source this instance asked itself; it takes the leader's targets of it again", attrs...)
 			s.cancel()
 			s.cancel = nil
@@ -1023,7 +1099,8 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 		if s.ok && sameDiscovered(s.found, found) {
 			continue
 		}
-		s.found, s.ok, s.endpoints = found, true, endpoints
+		s.hold(found)
+		s.endpoints = endpoints
 		changed = true
 	}
 	a.dmu.Unlock()
@@ -1120,7 +1197,7 @@ func (a *Allocator) snapshotOf() (peerSnapshot, string) {
 	a.mu.Unlock()
 	a.dmu.Lock()
 	defer a.dmu.Unlock()
-	s := peerSnapshot{ID: a.id, Discovering: a.discovering, Sources: map[string]snapshotSource{}, Draining: drains}
+	s := peerSnapshot{ID: a.id, Discovering: a.discovering.Load(), Sources: map[string]snapshotSource{}, Draining: drains}
 	digest := map[string]string{}
 	if len(drains) > 0 {
 		// What is left of each drain is not part of it: it changes from one
@@ -1139,15 +1216,32 @@ func (a *Allocator) snapshotOf() (peerSnapshot, string) {
 		id := src.spec.identity()
 		entry := snapshotSource{Answered: src.ok, RefreshIntervalSeconds: src.interval().Seconds()}
 		if src.ok {
-			entry.Groups = discovery.GroupsOf(src.found)
+			entry.Groups = src.groups
 		}
 		s.Sources[id] = entry
-		text, _ := json.Marshal(entry)
-		digest[id] = string(text)
+		digest[id] = fmt.Sprintf("%t %g %s", entry.Answered, entry.RefreshIntervalSeconds, src.digest)
 	}
 	return s, allocapi.Generation(digest)
 }
 
+// noteSnapshot wakes the followers' fetches held until the snapshot changes,
+// each of which looks whether it did.
+func (a *Allocator) noteSnapshot() {
+	a.snapshotMu.Lock()
+	defer a.snapshotMu.Unlock()
+	close(a.snapshotNews)
+	a.snapshotNews = make(chan struct{})
+}
+
+// snapshotChanges is closed when the snapshot next may have changed.
+func (a *Allocator) snapshotChanges() <-chan struct{} {
+	a.snapshotMu.Lock()
+	defer a.snapshotMu.Unlock()
+	return a.snapshotNews
+}
+
+// servePeer waits for none of the allocator's locks, which a change of the
+// inputs holds for as long as it takes: an instance busy with one is up.
 func (a *Allocator) servePeer(w http.ResponseWriter, _ *http.Request) {
 	if !a.Ready() {
 		// An instance shutting down is no candidate for leader any more: its
@@ -1156,26 +1250,46 @@ func (a *Allocator) servePeer(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "the allocator is shutting down", http.StatusServiceUnavailable)
 		return
 	}
-	a.dmu.Lock()
-	discovering := a.discovering
-	a.dmu.Unlock()
 	known := true
 	if p := a.peers; p != nil {
 		p.mu.Lock()
 		known = p.self.IsValid()
 		p.mu.Unlock()
 	}
-	writeJSON(w, peerAnswer{ID: a.id, Discovering: discovering, AddressKnown: known})
+	writeJSON(w, peerAnswer{ID: a.id, Discovering: a.discovering.Load(), AddressKnown: known})
 }
 
+// serveSnapshot answers GET /v1/peer/snapshot[?wait=<duration>]. An
+// If-None-Match naming what the instance holds makes it a long poll, as
+// serveBundle's is: it is answered once the instance holds something else,
+// and is 304 after wait, or as the instance shuts down.
 func (a *Allocator) serveSnapshot(w http.ResponseWriter, r *http.Request) {
-	s, etag := a.snapshotOf()
-	w.Header().Set("ETag", `"`+etag+`"`)
-	if etagValue(r.Header.Get("If-None-Match")) == etag {
+	expired, stop, ok := a.waitOf(w, r)
+	if !ok {
+		return
+	}
+	defer stop()
+	have := etagValue(r.Header.Get("If-None-Match"))
+	for {
+		changes := a.snapshotChanges()
+		s, etag := a.snapshotOf()
+		if etag != have {
+			w.Header().Set("ETag", `"`+etag+`"`)
+			writeJSONTo(w, r, s)
+			return
+		}
+		select {
+		case <-changes:
+			continue
+		case <-r.Context().Done():
+			return
+		case <-a.stopping:
+		case <-expired:
+		}
+		w.Header().Set("ETag", `"`+etag+`"`)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	writeJSONTo(w, r, s)
 }
 
 // writePeerMetrics writes the metrics of the peers, when there are.

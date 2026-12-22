@@ -16,20 +16,70 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.11.0
+
+### What changed for you
+
+- Deploys exporter 2.11.0: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.11.0
+
+### What changed for you
+
 - A secret of an `aws` secret store is read by its stage with `?stage=`, such
   as `secret://aws/prod/db?stage=AWSPREVIOUS#password`. `?version=` takes a
   version id alone, and a stage in it is refused at load.
+- `response.namespaces` is checked at load: an empty prefix, a prefix no
+  expression can write (`a:b`, `1a`) and a URI with blanks around it are
+  refused. They loaded before, and never matched anything.
 
 ### New
 
 - The sortable tables' headings are quiet buttons with drawn chevrons, in the
   look of the pages' dropdowns, and are easier to tap on a phone. The arrow
   characters they had show as emoji on some phones.
+- The Target Allocator takes less CPU and memory with many targets. A change
+  writes only the targets it changes and makes only the bundles whose share
+  changed, and an allocator with nothing to do no longer writes its whole
+  snapshot at every check.
+- A follower takes a change of the leader's discovered targets at once,
+  instead of at its next check. The `pue_allocator_snapshot_age_seconds` of a
+  follower that is up to date therefore reaches about 12 seconds with the
+  default timings, where it stayed near 2.
+- An exporter with many static targets takes less CPU. It looked at every
+  target each time one came due; with 20,000 targets scraped every minute that
+  took most of a core.
+- An exporter puts a new bundle from the Target Allocator in force in about
+  half the time, and a Target Allocator with many discovered targets starts
+  with about half the CPU. Large configuration, collector and static target
+  files load faster too.
 
 ### Fixed
 
+- A Target Allocator instance answers its peers' checks and `/ready` while it
+  puts a change in force. With 100,000 targets the checks failed meanwhile,
+  and the leader changed for a few seconds.
+- The *Timeline* of a debug run says why a request has no `dns`, `connect` or
+  `tls`: it reused an open connection, its target is an IP address, or it is
+  plain HTTP. It said "not timed", which read as a missing measurement.
 - A staging label of 32 characters or more was sent to AWS Secrets Manager as
   a version id, so the secret was not found.
+- A slow XPath expression is stopped when the probe's time is up. It ran to
+  its end, which over a large document could take minutes after Prometheus
+  had given up, and held one of the `max_concurrent_probes`.
+- An `xpath` rule takes each node once in nested markup. For `//div//td`, a
+  cell inside two nested `div`s made the same series twice, which failed the
+  scrape. `count(//div//td)` and `sum(//div//td)` no longer count it twice
+  either, in a rule or a label.
+- An `xpath` rule or label that selects a comment, such as `//comment()`,
+  reads what the comment says. It was a missing value.
+- Labels of a rule that selects attributes read the right one of two that
+  have the same name and value but different prefixes, as in
+  `a:id="1" b:id="1"`. Both read the first, and the scrape could fail with a
+  duplicate series.
 - A login that reads its token from a cookie (`token_cookie`, or a step's
   `cookie`) no longer takes the value of a cookie that the same answer
   deletes afterwards.
@@ -45,10 +95,16 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   line that names the shown configuration is right above the editor.
 - Every other long explanation on the exporter's and the Target Allocator's
   pages is behind an ⓘ too, such as those of *Recent probes*, *Timeline* and
-  the allocator's target filter.
+  the allocator's target filter, and so is the status page's line on
+  `?format=json`.
 - An ⓘ opens on hover with a mouse, and stays open after a click.
 - An ⓘ popover near the bottom of the window opens above its button, and one
   taller than the window scrolls, instead of being cut off.
+- The OTLP tab shows a histogram as a bar for each bucket, with its range,
+  count and share, in place of one line that ran past the table's edge and
+  labelled each bucket's own count `≤`, as if it included the buckets below.
+  A summary's quantiles are a small table. In the run's JSON answer, both
+  moved from the point's `value` to its new `distribution`.
 - The Collectors page opens a collector at once. It waited up to 150 ms for
   the collector's YAML and then faded the whole page out and in, which on a
   phone read as a lag and a redraw. The YAML and the static targets now come

@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
@@ -23,8 +25,13 @@ type sourceState struct {
 	// The rest is guarded by Allocator.dmu. found is the last good answer
 	// and ok says there is one: a source that never answered has no
 	// targets, and one that fails keeps those of its last good answer.
-	found []discovered
-	ok    bool
+	// hold sets it, with groups, found as target groups, and digest, the
+	// digest of those: worked out once here, and not each time the snapshot
+	// is asked for or the inputs are expanded.
+	found  []discovered
+	groups []TargetGroup
+	digest string
+	ok     bool
 	// endpoints are an observer's, which found encodes.
 	endpoints []discovery.Endpoint
 	// lastErr is the text of its failure since its last answer, "" after
@@ -57,6 +64,19 @@ func (s *sourceState) interval() time.Duration {
 		return s.leaderRefresh
 	}
 	return s.spec.cfg.refresh()
+}
+
+// hold makes found what the source found.
+func (s *sourceState) hold(found []discovered) {
+	s.found, s.ok = found, true
+	s.groups = discovery.GroupsOf(found)
+	s.digest = groupsDigest(s.groups)
+}
+
+// groupsDigest names groups by what they hold.
+func groupsDigest(groups []TargetGroup) string {
+	text, _ := json.Marshal(groups)
+	return allocapi.Generation(map[string]string{"groups": string(text)})
 }
 
 // fetch asks the source once; logger takes what is logged on the way.
@@ -108,11 +128,12 @@ func (a *Allocator) syncSources(in *Inputs) {
 			// The failure text is left behind: the new settings' first
 			// failure is logged, even one of the same text.
 			s.found, s.ok, s.endpoints = old.found, old.ok, old.endpoints
+			s.groups, s.digest = old.groups, old.digest
 			s.successes, s.failures, s.lastGood = old.successes, old.failures, old.lastGood
 			s.refreshed, s.fromSnapshot, s.leaderRefresh = old.refreshed, old.fromSnapshot, old.leaderRefresh
 		}
 		a.sources[spec.key] = s
-		if a.discovering {
+		if a.discovering.Load() {
 			a.startSource(s)
 		}
 	}
@@ -194,12 +215,17 @@ func (a *Allocator) sourcesAnswered() (bool, time.Duration) {
 // sources the leader lacks; its next snapshot starts them again. After
 // BeginShutdown it does nothing.
 func (a *Allocator) setDiscovering(on bool) {
-	a.dmu.Lock()
-	defer a.dmu.Unlock()
-	if a.discoveryStopped || a.discovering == on {
+	if a.discovering.Load() == on {
+		// As at nearly every round of the peers, which then waits for no
+		// source's answer being taken.
 		return
 	}
-	a.discovering = on
+	a.dmu.Lock()
+	defer a.dmu.Unlock()
+	if a.discoveryStopped || a.discovering.Load() == on {
+		return
+	}
+	a.discovering.Store(on)
 	for _, s := range a.sources {
 		switch {
 		case on:
@@ -219,7 +245,8 @@ func (a *Allocator) setDiscovering(on bool) {
 func (a *Allocator) stopDiscovery() {
 	a.dmu.Lock()
 	defer a.dmu.Unlock()
-	a.discovering, a.discoveryStopped = false, true
+	a.discovering.Store(false)
+	a.discoveryStopped = true
 	for _, s := range a.sources {
 		if s.cancel != nil {
 			s.cancel()
@@ -285,7 +312,7 @@ func (a *Allocator) takeAnswer(ctx context.Context, s *sourceState, found []disc
 	if s.ok && sameDiscovered(s.found, found) {
 		return false
 	}
-	s.found, s.ok = found, true
+	s.hold(found)
 	if s.spec.kind == observerKind {
 		// observe encoded them; they read back.
 		s.endpoints, _ = endpointsOf(found)
@@ -319,20 +346,22 @@ func (a *Allocator) sourceAnswered(s *sourceState) {
 	s.lastErr = ""
 }
 
+// sameDiscovered reports whether a and b are written alike in a snapshot,
+// where a target of no labels and one of an empty set of them differ.
 func sameDiscovered(a, b []discovered) bool {
-	x, _ := json.Marshal(discovery.GroupsOf(a))
-	y, _ := json.Marshal(discovery.GroupsOf(b))
-	return string(x) == string(y)
+	return slices.EqualFunc(a, b, func(x, y discovered) bool {
+		return x.Address == y.Address && (x.Labels == nil) == (y.Labels == nil) && maps.Equal(x.Labels, y.Labels)
+	})
 }
 
 // foundBySource is what every source that has answered found, by key.
 func (a *Allocator) foundBySource() sourcesFound {
 	a.dmu.Lock()
 	defer a.dmu.Unlock()
-	out := sourcesFound{targets: make(map[string][]discovered, len(a.sources)), endpoints: map[string][]discovery.Endpoint{}}
+	out := sourcesFound{targets: make(map[string][]discovered, len(a.sources)), digests: make(map[string]string, len(a.sources)), endpoints: map[string][]discovery.Endpoint{}}
 	for key, s := range a.sources {
 		if s.ok {
-			out.targets[key] = s.found
+			out.targets[key], out.digests[key] = s.found, s.digest
 			if s.spec.kind == observerKind {
 				out.endpoints[key] = s.endpoints
 			}
@@ -343,9 +372,11 @@ func (a *Allocator) foundBySource() sourcesFound {
 
 // sourcesFound is what the sources found, by source key: each one's
 // targets, and an observer's endpoints, which its targets encode, decoded
-// once as they were taken.
+// once as they were taken. digests are the digests of the targets
+// (sourceState.hold), where they are known.
 type sourcesFound struct {
 	targets   map[string][]discovered
+	digests   map[string]string
 	endpoints map[string][]discovery.Endpoint
 }
 
@@ -372,6 +403,9 @@ func (a *Allocator) currentInputs() *Inputs {
 // (takeDrains), even when the targets stay the same. It reports whether the
 // inputs in force changed. Called under reloadMu.
 func (a *Allocator) putInForce(base *Inputs, discovered bool, leader *peerSnapshot) bool {
+	// Whatever comes of it: the fetches it wakes look at the snapshot once
+	// reloadMu is free, when all of it is in force.
+	defer a.noteSnapshot()
 	in, skipped, checked := base.expand(a.foundBySource(), a.checked)
 	a.checked = checked
 	if text := strings.Join(skipped, "\n"); text != a.lastSkipped {
@@ -403,6 +437,7 @@ func (a *Allocator) putInForce(base *Inputs, discovered bool, leader *peerSnapsh
 	old, now := a.inputs, a.clock.Now()
 	if !same {
 		a.inputs = in
+		a.serving.Store(true)
 	}
 	if leader != nil {
 		if !a.takeDrains(leader.Draining, now) && same {

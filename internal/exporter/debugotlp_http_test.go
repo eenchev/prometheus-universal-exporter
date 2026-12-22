@@ -91,16 +91,16 @@ func TestTheOTLPTabShowsEachKindUnderEitherNaming(t *testing.T) {
 		{model.OTLPMetricNamesPrometheus, map[string]want{
 			"job_duration_seconds{job=a}": {"job_duration_seconds", "gauge", "", "1.5", ""},
 			"requests_total{code=200}":    {"requests_total", "sum (cumulative, monotonic)", "", "7", ""},
-			"latency_seconds{}":           {"latency_seconds", "histogram (cumulative)", "", "count 3, sum 1.25; buckets ≤0.1: 1, ≤1: 2, >1: 0", ""},
-			"rpc_seconds{}":               {"rpc_seconds", "summary", "", "count 40, sum 7; quantiles 0.5: 0.1, 0.9: 0.3", ""},
+			"latency_seconds{}":           {"latency_seconds", "histogram (cumulative)", "", "count 3, sum 1.25", ""},
+			"rpc_seconds{}":               {"rpc_seconds", "summary", "", "count 40, sum 7", ""},
 			"broken_bucket{le=2}":         {"broken_bucket", "gauge", "", "2", "exported as gauges under the names of its samples, as OpenMetrics' unknown: its bucket counts fall"},
 			"broken_count{}":              {"broken_count", "gauge", "", "5", "its bucket counts fall"},
 		}},
 		{model.OTLPMetricNamesOTel, map[string]want{
 			"job_duration{job=a}": {"job_duration_seconds", "gauge", "s", "1.5", "unit s from the suffix _seconds, taken off (otlp.metric_names: otel)"},
 			"requests{code=200}":  {"requests_total", "sum (cumulative, monotonic)", "", "7", "_total taken off (otlp.metric_names: otel)"},
-			"latency{}":           {"latency_seconds", "histogram (cumulative)", "s", "count 3, sum 1.25; buckets ≤0.1: 1, ≤1: 2, >1: 0", "unit s from the suffix _seconds"},
-			"rpc{}":               {"rpc_seconds", "summary", "s", "count 40, sum 7; quantiles 0.5: 0.1, 0.9: 0.3", "unit s from the suffix _seconds"},
+			"latency{}":           {"latency_seconds", "histogram (cumulative)", "s", "count 3, sum 1.25", "unit s from the suffix _seconds"},
+			"rpc{}":               {"rpc_seconds", "summary", "s", "count 40, sum 7", "unit s from the suffix _seconds"},
 			"broken_bucket{le=1}": {"broken_bucket", "gauge", "", "5", "its bucket counts fall"},
 		}},
 	} {
@@ -150,6 +150,25 @@ func keysOf[V any](m map[string]V) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// A histogram's point has each bucket's own count between its bounds, not
+// Prometheus' cumulative ones, and a summary's its quantiles; no other kind
+// has a distribution.
+func TestTheOTLPTabGivesADistributionItsBucketsAndQuantiles(t *testing.T) {
+	server := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", func(*model.OTLPConfig) {})
+	points := pointsByName(postRun(t, server, pastedText(passthroughYAML, kindsBody), http.StatusOK).OTLP)
+	for key, want := range map[string]*debugOTLPDistribution{
+		"requests_total{code=200}": nil,
+		"latency_seconds{}": {Count: "3", Sum: "1.25", Buckets: []debugOTLPBucket{
+			{UpTo: "0.1", Count: "1"}, {Over: "0.1", UpTo: "1", Count: "2"}, {Over: "1", Count: "0"},
+		}},
+		"rpc_seconds{}": {Count: "40", Sum: "7", Quantiles: []debugOTLPQuantile{{Quantile: "0.5", Value: "0.1"}, {Quantile: "0.9", Value: "0.3"}}},
+	} {
+		if got := points[key].Distribution; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: distribution %+v, want %+v", key, got, want)
+		}
+	}
 }
 
 // Without OTLP a run has no otlp field and the page no OTLP tab or test.

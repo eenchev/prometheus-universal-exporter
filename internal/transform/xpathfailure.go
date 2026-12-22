@@ -50,7 +50,9 @@ import (
 // Every panic is recovered, including runtime errors in the exporter's own
 // code. The engine panics with those too (a slice out of range in
 // `substring('abc', 0 div 0)`), and the two cannot be told apart here. The
-// message says so; for a runtime error it starts with "runtime error:".
+// message says so; for a runtime error it starts with "runtime error:". The
+// one panic that is no failure is the exporter's own, which ends an
+// evaluation once ctx is done (xpathstop.go): the transform then stops.
 func evaluateXPathRule[N comparable](ctx context.Context, out *model.MetricSet, root N, nodes xpathNodes[N], rule model.MetricRule, c *model.Collector, namespaces map[string]string, program *expr.XPathProgram) (err error) {
 	made := len(out.Metrics)
 	// How each label is read is decided here, once for the rule, and not
@@ -68,6 +70,11 @@ func evaluateXPathRule[N comparable](ctx context.Context, out *model.MetricSet, 
 		releaseSeries(ctx, rule.Name, len(out.Metrics)-made)
 		clear(out.Metrics[made:])
 		out.Metrics = out.Metrics[:made]
+		if _, stopped := failed.(xpathStopped); stopped {
+			// The probe's time is up, which is not the rule's failure.
+			err = interruptedAt(ctx, rule.Name)
+			return
+		}
 		failure := xpathEngineFailure(nodes.kind, rule, plan, failed)
 		if _, ours := failed.(runtime.Error); ours {
 			logEngineStack(ctx, c, rule, failure)

@@ -2,6 +2,8 @@ package exporter
 
 import (
 	"context"
+	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 )
@@ -133,5 +135,75 @@ func TestAStaticSlotWaitEndsWithItsScrapeAndAReloadGrants(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("a larger concurrency did not hand the waiter a slot")
+	}
+}
+
+// A freed slot goes to the scrape that looking at every waiting one finds:
+// of the collectors that may take a slot, the one holding the fewest, and
+// among those the first to wait.
+func TestAFreedStaticSlotGoesToTheScrapeAWalkOfAllFinds(t *testing.T) {
+	type waiter struct {
+		collector string
+		granted   chan struct{}
+	}
+	for seed := range uint64(8) {
+		random := rand.New(rand.NewPCG(seed, 2)) //nolint:gosec // G404: a test's choices
+		s := newStaticSlots()
+		names := []string{"a", "b", "c", "d"}
+		s.shape(1+random.IntN(6), len(names))
+		var waiting []*waiter
+		var holding []string
+		for range 200 {
+			if random.IntN(2) == 0 || len(holding) == 0 {
+				w := &waiter{collector: names[random.IntN(1+random.IntN(len(names)))], granted: make(chan struct{})}
+				before := s.arrivals
+				go func() {
+					if s.acquire(t.Context(), w.collector) == nil {
+						close(w.granted)
+					}
+				}()
+				waiting = append(waiting, w)
+				for asked := false; !asked; time.Sleep(10 * time.Microsecond) {
+					s.mu.Lock()
+					asked = s.arrivals > before || s.total > len(holding)
+					s.mu.Unlock()
+				}
+			} else {
+				i := random.IntN(len(holding))
+				s.release(holding[i])
+				holding = slices.Delete(holding, i, i+1)
+			}
+			// What a walk of every waiting scrape grants, from what is held.
+			walk := &staticSlots{limit: s.limit, collectors: s.collectors, held: map[string]int{}}
+			for _, name := range holding {
+				walk.held[name]++
+				walk.total++
+			}
+			for {
+				best := -1
+				for i, w := range waiting {
+					if walk.mayTakeLocked(w.collector) && (best < 0 || walk.held[w.collector] < walk.held[waiting[best].collector]) {
+						best = i
+					}
+				}
+				if best < 0 {
+					break
+				}
+				w := waiting[best]
+				select {
+				case <-w.granted:
+				case <-time.After(5 * time.Second):
+					t.Fatalf("seed %d: the scrape of %s a walk grants a slot waits still", seed, w.collector)
+				}
+				walk.held[w.collector]++
+				walk.total++
+				holding = append(holding, w.collector)
+				waiting = slices.Delete(waiting, best, best+1)
+			}
+			if s.mu.Lock(); s.total != len(holding) {
+				t.Errorf("seed %d: %d slots held, a walk grants %d", seed, s.total, len(holding))
+			}
+			s.mu.Unlock()
+		}
 	}
 }

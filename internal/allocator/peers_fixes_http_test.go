@@ -419,8 +419,8 @@ func TestInstancesThatDoNotKnowTheirAddressSettleOnOneLeader(t *testing.T) {
 		p := writeInputs(t, testConfig, "", twoJobs(stableSD(t).URL, false))
 		a, b := newPeerInstance(t, p, nil), newPeerInstance(t, p, nil)
 		token := func() (string, error) { return peerToken, nil }
-		a.a.UsePeers(PeerOptions{Peers: []string{b.addr.String()}, Token: token})
-		b.a.UsePeers(PeerOptions{Peers: []string{a.addr.String()}, Token: token})
+		a.a.UsePeers(PeerOptions{Peers: []string{b.addr.String()}, Token: token, SnapshotWait: -1})
+		b.a.UsePeers(PeerOptions{Peers: []string{a.addr.String()}, Token: token, SnapshotWait: -1})
 		for range DefaultPeerFailureThreshold + 2 {
 			if together {
 				var wg sync.WaitGroup

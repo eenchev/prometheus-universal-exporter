@@ -171,7 +171,7 @@ func engineReachesRoot(t *testing.T, root *xmlquery.Node, expression string) (re
 			// What an expression gives is not asked here, and neither is
 			// whether the engine can evaluate it at every kind of node.
 			defer func() { _ = recover() }()
-			if selected, nodes := e.Evaluate(&rootRecorder{*xmlNavigator(node).(*xmlquery.NodeNavigator), &reached}).(*xpath.NodeIterator); nodes {
+			if selected, nodes := e.Evaluate(&rootRecorder{xmlNavigator(node), &reached}).(*xpath.NodeIterator); nodes {
 				for selected.MoveNext() {
 				}
 			}

@@ -1,10 +1,12 @@
 package exporter
 
 import (
+	"container/heap"
 	"context"
 	"errors"
 	"hash/fnv"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -73,6 +75,14 @@ const firstScrapeWindow = 10 * time.Second
 const lateFirstScrapeShare = 10
 
 // targetSchedule is when each static target is next due.
+//
+// The loop plans at every scrape that comes due, which is hundreds of times a
+// second for tens of thousands of targets on a minute's interval. So a plan
+// between two reloads only looks at the targets that may have something to
+// do: those whose time has come, kept in order of it (looks), and those that
+// wait for a scrape in flight to end (awaiting). Every other target would be
+// found not yet due. A plan with another configuration or list looks at all
+// of them.
 type targetSchedule struct {
 	states map[string]*staticTargetState
 	// config and targets are what the schedule was last brought in step
@@ -80,10 +90,36 @@ type targetSchedule struct {
 	// same ones no target is compared with its state again.
 	config  *model.Config
 	targets []model.StaticTarget
+	// looks holds every state, the one to look at first at its head.
+	looks lookHeap
+	// awaiting are the states whose turn, or first scrape, waits for a
+	// scrape in flight.
+	awaiting []*staticTargetState
+}
+
+// lookHeap is a heap (container/heap) of states by when each is to be looked
+// at.
+type lookHeap []*staticTargetState
+
+func (h lookHeap) Len() int           { return len(h) }
+func (h lookHeap) Less(i, j int) bool { return h[i].look.Before(h[j].look) }
+func (h lookHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *lookHeap) Push(x any)        { *h = append(*h, x.(*staticTargetState)) } //nolint:forcetypeassert // only states are pushed
+func (h *lookHeap) Pop() any {
+	old := *h
+	last := old[len(old)-1]
+	old[len(old)-1] = nil
+	*h = old[:len(old)-1]
+	return last
 }
 
 // staticTargetState is one target's place in the schedule.
 type staticTargetState struct {
+	// index is the target's place in the schedule's targets, and look when
+	// it is to be looked at again, if the scrape it waits for, when it does,
+	// has not ended before.
+	index int
+	look  time.Time
 	// target is the definition the state was made for. collector is the
 	// fingerprint of its collector's definition (collectorFingerprint). A
 	// reload that changes either restarts the target (planFollowed). The
@@ -198,6 +234,9 @@ func (s *targetSchedule) planFollowed(cfg *model.Config, targets []model.StaticT
 	reloaded := cfg != s.config
 	changed := reloaded || len(targets) != len(s.targets) || len(targets) > 0 && &targets[0] != &s.targets[0]
 	s.config, s.targets = cfg, targets
+	if !changed {
+		return s.examine(s.toExamine(now), now)
+	}
 	fingerprints := map[string]string{}
 	fingerprint := func(collector string) string {
 		value, known := fingerprints[collector]
@@ -209,23 +248,24 @@ func (s *targetSchedule) planFollowed(cfg *model.Config, targets []model.StaticT
 		}
 		return value
 	}
-	seen := make(map[string]bool, len(targets))
-	for _, target := range targets {
+	states := make(map[string]*staticTargetState, len(targets))
+	all := make([]*staticTargetState, 0, len(targets))
+	for i := range targets {
+		target := &targets[i]
 		interval := time.Duration(target.Interval)
 		if interval <= 0 {
 			// Validation sets every loaded target's interval; this only
 			// keeps a target built some other way from spinning.
 			interval = time.Minute
 		}
-		seen[target.Name] = true
 		state := s.states[target.Name]
-		if state == nil || changed && (followed.stay(target.Name, target.Collector) > state.since || !model.SameStaticTarget(state.target, target) || reloaded && state.collector != fingerprint(target.Collector)) {
+		if state == nil || followed.stay(target.Name, target.Collector) > state.since || !model.SameStaticTarget(state.target, *target) || reloaded && state.collector != fingerprint(target.Collector) {
 			running, awaited := &atomic.Bool{}, &atomic.Bool{}
 			if state != nil {
 				running, awaited = state.running, state.awaited
 			}
 			state = &staticTargetState{
-				target:    target,
+				target:    *target,
 				collector: fingerprint(target.Collector),
 				since:     followed.stay(target.Name, target.Collector),
 				interval:  interval,
@@ -234,8 +274,35 @@ func (s *targetSchedule) planFollowed(cfg *model.Config, targets []model.StaticT
 				running:   running,
 				awaited:   awaited,
 			}
-			s.states[target.Name] = state
 		}
+		state.index = i
+		states[target.Name] = state
+		all = append(all, state)
+	}
+	// A state no target has any more is forgotten with the map it was in.
+	s.states, s.looks, s.awaiting = states, make(lookHeap, 0, len(all)), nil
+	return s.examine(all, now)
+}
+
+// toExamine takes from the schedule the states a plan at now may find
+// something to do for, in the order of their targets.
+func (s *targetSchedule) toExamine(now time.Time) []*staticTargetState {
+	examined := s.awaiting
+	s.awaiting = nil
+	for len(s.looks) > 0 && !now.Before(s.looks[0].look) {
+		state, _ := heap.Pop(&s.looks).(*staticTargetState)
+		examined = append(examined, state)
+	}
+	slices.SortFunc(examined, func(a, b *staticTargetState) int { return a.index - b.index })
+	return examined
+}
+
+// examine looks at states, which are in neither looks nor awaiting, and puts
+// each in one of them again. It returns the targets to scrape at now, those
+// whose turn was lost, and when the next target of the schedule is due.
+func (s *targetSchedule) examine(states []*staticTargetState, now time.Time) (due, skipped []dueTarget, next time.Time) {
+	for _, state := range states {
+		target, interval := &s.targets[state.index], state.interval
 		// look is when the target is to be looked at again; came says a
 		// turn of its cadence came at this very look.
 		look, came := state.next, false
@@ -264,7 +331,7 @@ func (s *targetSchedule) planFollowed(cfg *model.Config, targets []model.StaticT
 			if state.putOff || now.Sub(state.next) > interval/lateFirstScrapeShare {
 				began = now
 			}
-			due = append(due, dueTarget{target: target, state: state, config: cfg, deadline: now.Add(interval)})
+			due = append(due, dueTarget{target: *target, state: state, config: s.config, deadline: now.Add(interval)})
 			state.next = state.cadence
 			state.cadence = time.Time{}
 			for state.next.Sub(began) < interval {
@@ -275,7 +342,7 @@ func (s *targetSchedule) planFollowed(cfg *model.Config, targets []model.StaticT
 			// A turn of the cadence. One that still waits from the turn
 			// before is lost: the scrape it waited for outlasted it.
 			if state.waiting {
-				skipped = append(skipped, dueTarget{target: target, state: state})
+				skipped = append(skipped, dueTarget{target: *target, state: state})
 			}
 			for !state.next.After(now) {
 				state.next = state.next.Add(interval)
@@ -296,15 +363,21 @@ func (s *targetSchedule) planFollowed(cfg *model.Config, targets []model.StaticT
 				deadline = now.Add(interval)
 			}
 			state.waiting = false
-			due = append(due, dueTarget{target: target, state: state, config: cfg, deadline: deadline})
+			due = append(due, dueTarget{target: *target, state: state, config: s.config, deadline: deadline})
 		}
-		if next.IsZero() || look.Before(next) {
-			next = look
+		state.look = look
+		if state.waiting || state.putOff && !state.cadence.IsZero() {
+			s.awaiting = append(s.awaiting, state)
+		} else {
+			heap.Push(&s.looks, state)
 		}
 	}
-	for name := range s.states {
-		if !seen[name] {
-			delete(s.states, name)
+	if len(s.looks) > 0 {
+		next = s.looks[0].look
+	}
+	for _, state := range s.awaiting {
+		if next.IsZero() || state.look.Before(next) {
+			next = state.look
 		}
 	}
 	return due, skipped, next
@@ -386,8 +459,8 @@ func (s *Server) turnSkipped(generation uint64, d dueTarget) {
 // staticCollectors is the number of collectors targets name.
 func staticCollectors(targets []model.StaticTarget) int {
 	names := map[string]bool{}
-	for _, t := range targets {
-		names[t.Collector] = true
+	for i := range targets {
+		names[targets[i].Collector] = true
 	}
 	return len(names)
 }
@@ -408,6 +481,8 @@ func (s *Server) StaticScrapeLoop(ctx context.Context) {
 	// ended wakes the loop when a scrape the schedule waits for ends, so
 	// the turn waiting for it starts then rather than at the next check.
 	ended := make(chan struct{}, 1)
+	var counted *model.StaticTargetFile
+	collectors := 0
 	for {
 		// The configuration and the targets are read once, as one reload
 		// left them, and each scrape uses the configuration its target was
@@ -419,7 +494,12 @@ func (s *Server) StaticScrapeLoop(ctx context.Context) {
 		followed := s.followedInForce()
 		cfg, file, generation := followed.config, followed.targets, followed.generation
 		targets := staticTargetsOf(file)
-		slots.shape(file.ScrapeConcurrency(), staticCollectors(targets))
+		// A file in force does not change, so its collectors are counted
+		// once.
+		if file != counted {
+			counted, collectors = file, staticCollectors(targets)
+		}
+		slots.shape(file.ScrapeConcurrency(), collectors)
 		now := time.Now()
 		due, skipped, next := schedule.planFollowed(cfg, targets, followed, now)
 		for _, d := range skipped {

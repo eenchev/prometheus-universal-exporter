@@ -676,10 +676,10 @@ the run's start, a row each:
   database's TLS handshake and login; a datagram type's lookup alone), and
   its first byte as a mark;
 - beside it, its outcome, its time, when it began, each phase's time, and
-  the phases that were not timed, as on a connection kept from before, of
-  a request that failed before its first phase ended, such as one whose
-  connection was refused, or `dns` for an address: those are said to be
-  not timed, never drawn as 0;
+  why an HTTP request has no time for the others, which are never drawn as
+  0: `reused an open connection, so no dns or connect`, `no dns: the target
+  is an IP address`, or `ended before any phase finished`, as when the
+  connection was refused;
 - between two requests, the time no request was in flight, with what the
   trip waited for when the report says, `then waited 211ms, retry.backoff`;
   requests sent at once, as a chain's fan-out sends them, have no gap
@@ -688,8 +688,8 @@ the run's start, a row each:
 Retries, redirects, a login's requests, pages and a chain's steps are rows
 of their own, named as the *Requests* section names them. Below the rows,
 the answered request's [`$timings`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url),
-`$http_version`, `$remote_ip`, `$tls`, `$redirects` and `$url`, with
-`not timed` for a phase it did not have.
+`$http_version`, `$remote_ip`, `$tls`, `$redirects` and `$url`, with why it
+has no time for a phase, such as `no tls (plain HTTP)`.
 
 **When the exporter does not answer.** A run, reading a collector or its
 static targets, and an OTLP endpoint test each read the exporter's answer as
@@ -722,8 +722,15 @@ such as a target whose scrapes are not exported:
 - **Data points.** There is a row for each point, with its Prometheus name
   and its OTLP name (they differ under `otlp.metric_names: otel`), its kind
   (`gauge`, `sum (cumulative, monotonic)`, `sum (cumulative,
-  non-monotonic)`, `histogram (cumulative)` or `summary`), its unit, its attributes and its value: a histogram's count,
-  sum and each bucket's own count, or a summary's count, sum and quantiles.
+  non-monotonic)`, `histogram (cumulative)` or `summary`), its unit, its
+  attributes and its value.
+  - A histogram has its count, sum and average under its row, and a bar for
+    each bucket with the range of values it counts, its count and its share.
+    OTLP counts each value in one bucket, so the counts add up to the
+    histogram's. Prometheus' `le` buckets, which the *Table* and *Text* tabs
+    show, each include the buckets below them.
+  - A summary has its count, sum, average and quantiles there.
+  - With more than five histograms and summaries, these start folded.
   - A row that the export changed has a badge that opens to show why: a
     family exported as gauges because its bucket counts fall or a counter is
     NaN, an OpenMetrics `info` or `stateset` exported as a non-monotonic
@@ -951,19 +958,23 @@ The answer, and the page itself, are gzipped for a client that asks
 (`Accept-Encoding: gzip`), as browsers do, at `--web.gzip-level`.
 
 `otlp` has `metric_names`, `resource` (each a `key` and `value`),
-`resource_notes`, `scope`, `points` (each with `prometheus`, `name`, `kind`,
-`unit`, `attributes`, `value` and `notes`), `left_out` (each with its
-`reason`), `clashes`, `notes` and `body`. It also has:
+`resource_notes`, `resource_help`, `scope`, `points` (each with `prometheus`,
+`name`, `kind`, `unit`, `attributes`, `value`, `notes` and, for a histogram
+or a summary, `distribution`), `left_out` (each with its `reason`),
+`clashes`, `notes`, `help` and `body`. `notes` are about this run, and `help`
+explains what holds for every run. A `distribution` has `count`, `sum`, and
+`buckets` (each with `over`, `up_to` and its own `count`) or `quantiles`
+(each with `quantile` and `value`). `otlp` also has:
 
 - with `otlp.logs`, `logs`: `level`, `records` (each with `time`,
   `severity_number`, `severity_text`, `body`, `attributes`, `exported`,
-  `note` and, with `otlp.traces`, `trace_id`, `span_id` and `link`), `notes`
-  and `body`;
+  `note` and, with `otlp.traces`, `trace_id`, `span_id` and `link`), `notes`,
+  `help` and `body`;
 - with `otlp.traces`, `traces`: `threshold`, `errors`, `parent_based`,
   `sample_ratio`, `max_per_second`, `took`, `failed`, `exported`, `reason`
   when it would be exported (as `sampling.reason` names it), `why`, `spans`
   (each with `name`, `kind`, `depth`, `start_ms`, `duration_ms`, `status`
-  and `attributes`), `notes` and `body`.
+  and `attributes`), `notes`, `help` and `body`.
 
 A refused collector is answered `422` with `error`, a malformed run `400`, a
 run that is too large `413`, and a fetch or a scrape below `full` `403`.

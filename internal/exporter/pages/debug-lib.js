@@ -216,17 +216,46 @@ function csvOf(rows, labelNames) {
 // start to the answer's first byte, so it is shown as a mark, not a span.
 const waterfallPhases = ["dns", "connect", "tls"];
 
+// missingPhases says why an HTTP request has no time for a phase, a text
+// for each reason: timed is the names of the phases it has, ended whether
+// it failed or was cancelled. An answered request that made no connection
+// was sent on one still open from before; one that did make a connection
+// looked no name up when its target is an address. It says nothing for the
+// other types, whose connections have phases of their own.
+function missingPhases(url, timed, ended) {
+  if (!/^https?:\/\//i.test(url || "")) return [];
+  const tls = /^https:/i.test(url);
+  const phases = tls ? waterfallPhases : waterfallPhases.filter((name) => name !== "tls");
+  const last = phases.findLastIndex((name) => timed.has(name));
+  if (!timed.has("first_byte")) {
+    if (!ended) return [last < 0 ? "phases not timed" : "first byte not timed"];
+    return [last < 0 ? "ended before any phase finished" : "ended before " + (phases[last + 1] || "first byte")];
+  }
+  if (!timed.has("connect")) return ["reused an open connection, so no " + (tls ? "dns, connect or tls" : "dns or connect")];
+  const said = [];
+  if (!timed.has("dns")) said.push(hostIsAddress(url) ? "no dns: the target is an IP address" : "no dns lookup");
+  if (tls && !timed.has("tls")) said.push("tls not timed");
+  return said;
+}
+
+// hostIsAddress says whether url's host is an IP address, not a name.
+function hostIsAddress(url) {
+  try {
+    const host = new URL(url).hostname;
+    return host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host);
+  } catch (error) {
+    return false;
+  }
+}
+
 // waterfallOf lays a run's requests out on one time axis, from the run's
 // start (debugShownRequest): each request sent a row, from its start to
 // its end, with the phases it timed and the moment of its first byte; the
 // time between one request's end and the next one's start a row of its own,
 // which says what the trip waited for when the request before says
-// (wait). A phase that was not timed is listed as such, never drawn as 0:
-// an HTTP request on a kept connection times no dns, connect or tls, and a
-// plain HTTP one no tls. A request that was never sent is a row with no
-// bar, and one sent of which nothing was timed says whether that is because
-// its connection was kept (kept) or because it failed first. end is where
-// the axis ends, the last moment it shows.
+// (wait). A phase the request did not have is never drawn as 0: missing says
+// why it has none (missingPhases). A request that was never sent is a row
+// with no bar. end is where the axis ends, the last moment it shows.
 function waterfallOf(requests) {
   const rows = [];
   let end = 0, last = null;
@@ -241,23 +270,15 @@ function waterfallOf(requests) {
       end = Math.max(end, phase.end_ms);
     }
     if (!sent) {
-      rows.push({ kind: "request", request, sent: false, phases, firstByte, untimed: [] });
+      rows.push({ kind: "request", request, sent: false, phases, firstByte, missing: [] });
       continue;
     }
     const start = request.start_ms, stop = request.start_ms + request.duration_ms;
     if (last && start - last.stop >= 0.5) {
       rows.push({ kind: "gap", start: last.stop, end: start, wait: last.request.wait || "" });
     }
-    let untimed = [];
-    if (/^https?:\/\//i.test(request.url || "")) {
-      const expected = /^https:/i.test(request.url) ? waterfallPhases : waterfallPhases.filter((name) => name !== "tls");
-      untimed = [...expected, "first_byte"].filter((name) => !timed.has(name));
-    }
-    // kept: nothing was timed of a request that went through, as on a
-    // connection kept from before; one that failed with nothing timed, as
-    // a refused connection does, failed before its first phase ended.
-    const kept = untimed.length > 0 && phases.length === 0 && firstByte === null && !request.failed;
-    rows.push({ kind: "request", request, sent: true, start, end: stop, phases, firstByte, untimed, kept });
+    const missing = missingPhases(request.url, timed, Boolean(request.failed || request.cancelled));
+    rows.push({ kind: "request", request, sent: true, start, end: stop, phases, firstByte, missing });
     end = Math.max(end, stop);
     // A gap is time no request was in flight: requests sent at once, as a
     // chain's fan-out sends them, may end in another order than they are

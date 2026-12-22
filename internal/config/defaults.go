@@ -136,16 +136,11 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 
 // applyOwnDefaults gives the configuration's collectors its defaults block,
 // document being the configuration file as it was decoded.
-func applyOwnDefaults(c *model.Config, document []byte) error {
-	if c.Defaults == nil {
+func applyOwnDefaults(c *model.Config, document *yaml.Node) error {
+	if c.Defaults == nil || len(document.Content) == 0 {
 		return nil
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(document, &doc); err != nil || len(doc.Content) == 0 {
-		// Never the case for a document that decoded.
-		return err
-	}
-	return applyDefaults(c.Defaults, doc.Content[0], c.Collectors, true)
+	return applyDefaults(c.Defaults, document.Content[0], c.Collectors, true)
 }
 
 // collectorNodes are the entries of the collectors list of a file's root

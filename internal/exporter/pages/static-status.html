@@ -84,6 +84,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <main id="main" tabindex="-1">
 <div class="page-head">
 <h1>Status</h1>
+<p data-help>This page is also served as JSON with <code class="nowrap">?format=json</code>.</p>
 <form class="refresh" id="refresh" method="get">
 <a class="button" id="refresh-now" href="">Refresh</a>
 <label>Auto-refresh <select name="refresh" id="refresh-every">
@@ -327,7 +328,6 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <div class="tile"><span class="label">Probed</span><span class="value">{{.ProbeKeys}}</span><span class="sub">{{.FailingProbes}} failing their latest probe</span></div>
 <div class="tile"><span class="label">OTLP export</span><span class="value">{{if .OTLP.Enabled}}{{if .OTLP.Failing}}<span class="dot error" aria-hidden="true"></span> Failing{{else}}<span class="dot ok" aria-hidden="true"></span> On{{end}}{{else}}Off{{end}}</span><span class="sub">{{if .OTLP.Enabled}}{{.OTLP.Protocol}} every {{duration .OTLP.Interval}}{{else}}not configured{{end}}</span></div>
 </div>
-<p class="meta">This page is also served as JSON with <code>?format=json</code>.</p>
 
 <section class="card" id="static-targets">
 <h2>Static targets</h2>

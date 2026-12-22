@@ -1,8 +1,8 @@
 package exporter
 
 import (
+	"container/list"
 	"context"
-	"slices"
 	"sync"
 )
 
@@ -35,20 +35,27 @@ type staticSlots struct {
 	// limit is the file's concurrency, and collectors the number of
 	// collectors its targets name.
 	limit, collectors int
-	held              map[string]int
-	total             int
-	waiting           []*staticSlotWaiter
+	// held is how many slots each collector holds that holds any, and total
+	// their sum.
+	held  map[string]int
+	total int
+	// waiting are the scrapes that wait, by their collector, the first to
+	// wait first; a collector with none has no entry. Of one collector's
+	// only the first can be next, so a slot is given by looking at the
+	// collectors, not at every waiting scrape. arrivals numbers them all.
+	waiting  map[string]*list.List
+	arrivals uint64
 }
 
 // staticSlotWaiter is a scrape waiting for a slot: granted is closed once
 // it holds one.
 type staticSlotWaiter struct {
-	collector string
-	granted   chan struct{}
+	arrival uint64
+	granted chan struct{}
 }
 
 func newStaticSlots() *staticSlots {
-	return &staticSlots{held: map[string]int{}, limit: 1, collectors: 1}
+	return &staticSlots{held: map[string]int{}, waiting: map[string]*list.List{}, limit: 1, collectors: 1}
 }
 
 // shape sets the concurrency and the number of collectors, as a reload
@@ -73,11 +80,9 @@ func (s *staticSlots) mayTakeLocked(collector string) bool {
 	// Beyond its share: one slot stays free for each other collector the
 	// file names that holds none, half the slots at most, so that a file
 	// of more collectors than slots still lets one collector run several.
-	holding := 0
-	for name, n := range s.held {
-		if name != collector && n > 0 {
-			holding++
-		}
+	holding := len(s.held)
+	if s.held[collector] > 0 {
+		holding--
 	}
 	idle := min(max(0, s.collectors-1-holding), s.limit/2)
 	return free-1 >= idle
@@ -92,8 +97,14 @@ func (s *staticSlots) acquire(ctx context.Context, collector string) error {
 		s.mu.Unlock()
 		return nil
 	}
-	w := &staticSlotWaiter{collector: collector, granted: make(chan struct{})}
-	s.waiting = append(s.waiting, w)
+	queue := s.waiting[collector]
+	if queue == nil {
+		queue = list.New()
+		s.waiting[collector] = queue
+	}
+	s.arrivals++
+	w := &staticSlotWaiter{arrival: s.arrivals, granted: make(chan struct{})}
+	place := queue.PushBack(w)
 	// One waiting may take a slot that the queue ahead of it, all of
 	// collectors over their shares, may not.
 	s.grantLocked()
@@ -104,8 +115,10 @@ func (s *staticSlots) acquire(ctx context.Context, collector string) error {
 	case <-ctx.Done():
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if i := slices.Index(s.waiting, w); i >= 0 {
-			s.waiting = slices.Delete(s.waiting, i, i+1)
+		select {
+		case <-w.granted:
+		default:
+			s.leaveLocked(collector, place)
 			return ctx.Err()
 		}
 		// Granted as the context ended: the slot is given back.
@@ -130,28 +143,38 @@ func (s *staticSlots) releaseLocked(collector string) {
 	s.grantLocked()
 }
 
+// leaveLocked takes the scrape at place out of those of collector that wait.
+func (s *staticSlots) leaveLocked(collector string, place *list.Element) {
+	queue := s.waiting[collector]
+	queue.Remove(place)
+	if queue.Len() == 0 {
+		delete(s.waiting, collector)
+	}
+}
+
 // grantLocked hands free slots to the waiting scrapes that may take them.
 // Each goes to the scrape whose collector holds the fewest, and among those
 // to the first to wait. So a collector over its share does not win a slot
 // from one under it by having waited longer.
 func (s *staticSlots) grantLocked() {
-	for {
-		best := -1
-		for i, w := range s.waiting {
-			if !s.mayTakeLocked(w.collector) {
+	for s.total < s.limit {
+		var best *staticSlotWaiter
+		var from string
+		for collector, queue := range s.waiting {
+			if !s.mayTakeLocked(collector) {
 				continue
 			}
-			if best < 0 || s.held[w.collector] < s.held[s.waiting[best].collector] {
-				best = i
+			first, _ := queue.Front().Value.(*staticSlotWaiter)
+			if best == nil || s.held[collector] < s.held[from] || s.held[collector] == s.held[from] && first.arrival < best.arrival {
+				best, from = first, collector
 			}
 		}
-		if best < 0 {
+		if best == nil {
 			return
 		}
-		w := s.waiting[best]
-		s.held[w.collector]++
+		s.held[from]++
 		s.total++
-		close(w.granted)
-		s.waiting = slices.Delete(s.waiting, best, best+1)
+		close(best.granted)
+		s.leaveLocked(from, s.waiting[from].Front())
 	}
 }

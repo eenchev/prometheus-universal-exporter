@@ -8797,6 +8797,10 @@
                     "boolean"
                   ]
                 },
+                "description": "xpath: the prefixes of the collector's expressions, each with its namespace URI, such as {a: \"http://www.w3.org/2005/Atom\"}. A prefix is not empty: a document's default namespace gets one too. A prefix with the URI \"\" matches the names in no namespace.",
+                "propertyNames": {
+                  "pattern": "^[^\\s:0-9.-][^\\s:]*$"
+                },
                 "type": "object"
               },
               "protobuf": {

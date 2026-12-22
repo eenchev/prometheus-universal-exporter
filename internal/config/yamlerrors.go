@@ -199,6 +199,18 @@ func yamlFound(tag, value string) string {
 	return "!!" + tag
 }
 
+// parsedDocument is the first YAML document of b as nodes, one without any for
+// b that is not YAML or is empty. A file is read by several checks before and
+// beside the decoder, which reads the text. They share these nodes, and only
+// read them: a file of tens of thousands of targets takes long to parse.
+func parsedDocument(b []byte) *yaml.Node {
+	var doc yaml.Node
+	if yaml.Unmarshal(b, &doc) != nil {
+		return &yaml.Node{}
+	}
+	return &doc
+}
+
 // refuseNotScalarKeys is notScalarKeys; tests set it to one that refuses
 // nothing, to load a document as the loader did before it.
 var refuseNotScalarKeys = hook.New(notScalarKeys)
@@ -206,7 +218,7 @@ var refuseNotScalarKeys = hook.New(notScalarKeys)
 // notScalarKeys refuses a document with a mapping key that is a sequence or
 // a mapping, or an alias of one, anywhere in it, naming the line of every
 // such key. It returns nil for a document without one, and for one that is
-// not YAML, which the decoder refuses in its own words.
+// not YAML (parsedDocument), which the decoder refuses in its own words.
 //
 // The files are read as the JSON their schemas describe, whose keys are
 // text, and such a key has no text. The decoder refuses it in words that do
@@ -216,7 +228,7 @@ var refuseNotScalarKeys = hook.New(notScalarKeys)
 // tells keys apart by their text and these have none. A key in an x- block
 // that nobody merges in is refused too: the block is YAML of the file,
 // written to be reused.
-func notScalarKeys(document []byte) error {
+func notScalarKeys(doc *yaml.Node) error {
 	var problems []string
 	said := map[string]bool{}
 	var walk func(n *yaml.Node)
@@ -236,10 +248,7 @@ func notScalarKeys(document []byte) error {
 			walk(child)
 		}
 	}
-	var doc yaml.Node
-	if yaml.Unmarshal(document, &doc) == nil {
-		walk(&doc)
-	}
+	walk(doc)
 	if len(problems) == 0 {
 		return nil
 	}

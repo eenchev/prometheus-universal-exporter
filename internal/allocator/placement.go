@@ -66,6 +66,7 @@ type unit struct {
 type placement struct {
 	// in, members and caps are what it was made from (planFor).
 	in      *Inputs
+	units   []unit
 	members []string
 	caps    []int64
 	factor  int64
@@ -152,16 +153,26 @@ func (j *ProbeJob) weightOfTarget(target string) int64 {
 }
 
 // planFor is the placement of in over members of caps, the one made last
-// when it was made from the same.
+// when it was made from the same, or from other inputs of the same units: a
+// change of a label, or of the configuration, places nothing anew.
 func (a *Allocator) planFor(in *Inputs, members []string, caps []int64) *placement {
-	if p := a.plan; p != nil && p.in == in && p.factor == a.balanceFactor && slices.Equal(p.members, members) && slices.Equal(p.caps, caps) {
-		return p
+	last := a.plan
+	alike := last != nil && last.factor == a.balanceFactor && slices.Equal(last.members, members) && slices.Equal(last.caps, caps)
+	if alike && last.in == in {
+		return last
 	}
 	var units []unit
 	if in != nil {
 		units = in.units()
 	}
-	p := place(units, members, caps, a.balanceFactor)
+	var p *placement
+	if alike && slices.Equal(last.units, units) {
+		same := *last
+		p = &same
+	} else {
+		p = place(units, members, caps, a.balanceFactor)
+		p.units = units
+	}
 	p.in = in
 	a.plan = p
 	if in == a.inputs && slices.Equal(members, a.effective) {

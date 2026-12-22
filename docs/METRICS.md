@@ -551,7 +551,8 @@ surrounding whitespace, with two exceptions:
   reads `6`. A rule or a label that selects the `<script>` or the `<style>`
   itself, or a text node inside one, reads its text, so `script#state` and
   `//script[@type='application/ld+json']` still give the data a page keeps in
-  a script.
+  a script. The same goes for a comment, which only `xpath` can select:
+  `//td/comment()` reads what the comment says.
 - **Templates.** The content of a `<template>` is not part of the document,
   as in a browser. Selectors, `items`, XPath expressions and labels match
   nothing inside one, so a placeholder row such as

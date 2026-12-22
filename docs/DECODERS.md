@@ -939,6 +939,12 @@ Rules that select attributes:
   [`time_format`](METRICS.md#reading-a-date-or-a-time-as-the-value) and the label
   `../../../td[1]` reads the time of every row of a table.
 
+Rules that select comments:
+
+- A rule or a label that selects a comment, such as `//comment()` or
+  `/status/comment()[1]`, reads what the comment says. A comment is still no
+  part of the text of the element around it.
+
 HTML and XML differences:
 
 - In HTML, the text of a node is
@@ -968,6 +974,16 @@ Computed values:
   or `1,234` the sum has no value, and the rule is missing its value, with
   an error that names the text
   ([Adding up nodes with `sum()`](METRICS.md#adding-up-nodes-with-sum)).
+
+Nested markup:
+
+- A rule takes each node once, however many ways there are to it. For
+  `//div//td`, a cell inside two nested `div`s is one series. The same holds
+  for an expression that is one `count()` or one `sum()`, such as
+  `count(//div//td)`, in a rule and in a label.
+- In a larger expression, such as `count(//div//td) * 2`, and in a predicate,
+  the XPath engine counts such a cell once for each `div` around it. Write a
+  path there that comes to each node one way, such as `//td[ancestor::div]`.
 
 Whitespace in labels:
 
@@ -1187,7 +1203,9 @@ matches what the document writes without a prefix. A name with a prefix,
 such as `m:size`, is matched against the prefixes as the document writes
 them. That works until the target picks another prefix for the same
 namespace, and it cannot distinguish an `entry` in one default namespace
-from an `entry` in another.
+from an `entry` in another. It also fails in a document that binds two
+prefixes to one namespace, where only one of the two matches.
+`response.namespaces` solves all three.
 
 `response.namespaces` maps prefixes of your choice to namespace URIs, for all
 of the collector's XPath expressions, in metrics and labels alike. A prefixed
@@ -1232,6 +1250,12 @@ other. Once `response.namespaces` is set, the prefixes in the collector's
 expressions are the map's own. A prefix it does not map, such as the
 document's `m` here, is refused when the configuration loads, instead of
 matching nothing on every scrape.
+
+XPath has no default namespace, so an empty prefix is refused at load. Give
+the document's default namespace a prefix too, as `a` above. Also refused are
+a prefix that no expression can write, such as `a:b` or `1a`, and a URI with
+blanks around it. A prefix mapped to an empty URI (`n: ""`) matches the names
+that are in no namespace.
 
 The prefix `xml` needs no mapping and accepts none. XML reserves it for
 `http://www.w3.org/XML/1998/namespace`, which no document declares, so

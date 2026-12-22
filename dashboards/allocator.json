@@ -731,7 +731,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Seconds since a follower last held the leader's snapshot; 0 while it leads (pue_allocator_snapshot_age_seconds).",
+          "description": "Seconds since a follower last held the leader's snapshot; 0 while it leads. Up to about 12 seconds with the default timings while it is up to date (pue_allocator_snapshot_age_seconds).",
           "fieldConfig": {
             "defaults": {
               "unit": "s"

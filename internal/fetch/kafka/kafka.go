@@ -55,7 +55,8 @@ import (
 //     at once does not go below zero.
 //
 // The brokers are asked at once, each on its own connection, and every
-// connection is closed when the scrape ends. The answer is one JSON
+// connection is closed when the scrape ends, or, with
+// request.keep_connection, kept for the next one. The answer is one JSON
 // document: the brokers, the chosen topics with their partitions, and the
 // chosen groups with their lag by topic and by partition. A broker that
 // cannot be reached once the metadata is read does not fail the scrape:

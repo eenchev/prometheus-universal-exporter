@@ -554,6 +554,80 @@ request. A scrape overrides it with the `new_connection` parameter, and a
 static target in its own `request` block. A login's request is sent on a
 kept connection in either case.
 
+### Kept connections
+
+`amqp`, `gnmi`, `kafka`, `ldap`, `mongodb`, `mqtt`, `nats`, `opcua` and
+`redis` collectors make a connection for each scrape, log in, and close it
+when the scrape is over. `keep_connection: true` keeps it for the next scrape
+instead:
+
+```yaml
+request:
+  type: redis
+  username: exporter
+  password_file: /etc/exporter/redis-password
+  keep_connection: true
+  idle_timeout: 5m
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `keep_connection` | `false` | Keep the connection between scrapes. |
+| `idle_timeout` | `5m` | How long a connection no scrape used is kept. `0` keeps it as long as the collector is configured. Longer than the scrape interval, or every scrape makes a new one. |
+
+It is worth turning on when connecting costs more than asking: a TLS
+handshake, a SCRAM login, an OPC UA session, a server far away, or a server
+that logs or limits each new login. A server that has few connections to
+give is better off without it.
+
+What is kept, and what keeps it alive while no scrape uses it:
+
+| Type | What is kept | Between scrapes |
+| --- | --- | --- |
+| [`amqp`](AMQP.md) | The connection logged in, its virtual host open. | Sends and takes heartbeats (`heartbeat`, `1m`). |
+| [`gnmi`](GNMI.md) | The gRPC connection. The account is sent with each Get, as before. | Answers the device's HTTP/2 pings. |
+| [`kafka`](KAFKA.md) | A connection to each broker asked, logged in. | Logs in anew, on a new connection, before the broker ends the session of an expiring token. |
+| [`ldap`](LDAP.md) | The connection, its TLS begun, bound. | Nothing. |
+| [`mongodb`](MONGODB.md) | The connection logged in. | Nothing. |
+| [`mqtt`](MQTT.md#between-scrapes) | The connection and its subscription, whose messages are kept as they come. | Pings the broker (`keep_alive`). |
+| [`nats`](NATS.md) | The connection logged in. | Answers the server's pings. |
+| [`opcua`](OPCUA.md) | The secure channel and the session. | Reads the server's state before the session would time out. |
+| [`redis`](REDIS.md) | The connection logged in, its database selected, and the Sentinel's. | Nothing. |
+
+- **Scrapes at the same time** each have a connection of their own, except
+  `mqtt`'s, which read one together. Up to 8 idle ones are kept for one
+  target of a collector, and for all targets of a type a quarter of the files
+  the process may open. The one idle for the longest is closed first.
+- **A connection the server closed**, as an idle timeout of its own or of a
+  firewall makes it, is closed on the exporter's side at once. If a scrape
+  meets one that has just gone, it makes another and asks again within the
+  same scrape, so none is lost.
+- **A failed scrape** closes its connection, unless the server answered that
+  it refuses the request. The next scrape makes another.
+- **A changed credential or certificate file**, or a changed `tls`, account
+  or target list, is used from the next scrape on, over a new connection. A
+  reload closes the connections of collectors that are gone or changed.
+- **What a kept connection does not notice**: a name that has moved to
+  another address, and a server's certificate that has been replaced or has
+  expired, until the connection closes. A connection that vanished without
+  a word (a cable pulled, a firewall that forgot it) is noticed only when TCP
+  gives up on it; a scrape that meets one fails at its deadline, and the
+  next one connects again.
+- A connection the server is asked through has no lookup, handshake or login
+  to time: the `connection.*` phases are missing from the trace, and a
+  `connect_seconds` in the document is how long it took when it was made.
+
+`http_exporter_<type>_connections` is how many a collector keeps open, and
+`http_exporter_<type>_connects_total` how many it made to keep (for `kafka`,
+`http_exporter_kafka_broker_connects_total`), each on the type's
+[dashboard](../dashboards/README.md). A rate of new connections near the rate
+of scrapes means they do not last: raise `idle_timeout` over the scrape
+interval, or see why the server closes them.
+
+`http`, `grpc`, `sql`, `sshfile` and `sshexec` keep their connections
+without the key. A [debug run](DEBUGGING.md#debugging-on-the-collectors-page)
+makes a connection of its own unless it is told to reuse the kept one.
+
 ### Address families
 
 A name with both IPv4 and IPv6 addresses is connected to over either. Go

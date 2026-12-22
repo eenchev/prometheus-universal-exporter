@@ -834,17 +834,16 @@ What this collector does not do:
 
 ## One connection per scrape
 
-`ldap`, `redis` and `tcp` collectors make a connection for each scrape and
-close it when the scrape is over. They do not keep one between scrapes, as
-`http`, `grpc`, `sql`, `sshfile` and `sshexec` do.
+The types that speak a protocol of their own over TCP make a connection for
+each scrape and close it when the scrape is over. `http`, `grpc`, `sql`,
+`sshfile` and `sshexec` keep theirs, and `amqp`, `gnmi`, `kafka`, `ldap`,
+`mongodb`, `mqtt`, `nats`, `opcua` and `redis` do so with
+[`keep_connection`](REQUESTS-CONNECTIONS.md#kept-connections).
 
-A scrape of these types sends a few requests, at most seconds apart. A
-connection kept between scrapes, which are a minute or more apart, would
-need its own keepalive, idle timeout and limit, like the kept connections of
-the other types, and a way to distinguish a connection that the server
-closed while idle from one that failed. A scrape would gain nothing visible
-from this: each scrape costs a TCP handshake, a TLS handshake over TLS, and
-for `ldap` a bind, which is a few milliseconds compared with the scrape's
-interval. Exported traces show the cost as the `connection.*` spans of the
-scrape's first request
+The rest, such as `tcp`, `smtp`, `ftp` and `modbus`, have no such key: their
+servers often close a connection after an answer, serve few at once, or say
+something only when one is made. Each scrape costs a TCP handshake, a TLS
+handshake over TLS, and a login where there is one, which is a few
+milliseconds compared with the scrape's interval. Exported traces show the
+cost as the `connection.*` spans of the scrape's first request
 ([Traces of slow requests](OTLP.md#traces-of-slow-requests)).

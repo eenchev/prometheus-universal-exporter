@@ -176,6 +176,11 @@ of topics, with placeholders filled.
 - What is remembered is held in memory only: a restart begins again.
 - The exporter keeps at most 256 such connections.
 
+A [debug run](DEBUGGING.md#debugging-on-the-collectors-page) of a collector
+with `keep_connection` makes a connection of its own, without the
+`client_id`, with which the broker would close the kept one. *Reuse the
+persistent connection* has a static target's run read the kept one.
+
 With several replicas of the exporter, leave `client_id` out. A broker takes
 one connection per client identifier at a time, and two replicas with the
 same one cut each other off, scrape after scrape. For the same reason,

@@ -44,10 +44,8 @@ import (
 //
 // A scrape makes a connection of its own through the target policy
 // (fetch.NetDial), within its deadline and under retry's connection
-// attempts, and the call on it: the device is asked at the interval
-// Prometheus scrapes, so a kept connection would save little, and one made
-// for the scrape is timed in its trace, connection and handshake, as the
-// other types' are. The username and the password go as the gRPC metadata
+// attempts, and the call on it, or, with request.keep_connection, makes the
+// call on the connection of an earlier scrape. The username and the password go as the gRPC metadata
 // username and password, as gNMI servers read them. The messages are
 // encoded and decoded by hand (wire.go), so the type needs no generated
 // code and no dependency beyond grpc-go and protowire, which the grpc type

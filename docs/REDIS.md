@@ -76,6 +76,8 @@ collectors:
 | `max_response_bytes` | `10MiB` | The most bytes of the server's replies to one scrape's commands, together: see [Limits](#limits). |
 | `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
+| `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
+| `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 
 No other request key applies, and setting one is a startup error. No
 password is written in the configuration: there is no `password` key. The
@@ -187,9 +189,8 @@ before the next:
 
 A collector of `commands` alone therefore sends no `INFO`; give it
 `info_sections` too for both. The connection is closed when the scrape is
-over, and the next scrape makes its own. A scrape is a handful of commands
-at most every few seconds, and a connection kept between scrapes would need
-a keepalive, an idle timeout and a limit of its own for little gain.
+over, or with `keep_connection` kept for the next one, logged in and with its
+database selected ([Kept connections](REQUESTS-CONNECTIONS.md#kept-connections)).
 
 The answer is a JSON document:
 
@@ -491,9 +492,6 @@ a scrape is labelled `url="redis://host:port/db"` (`rediss://` over TLS) and:
   fails the scrape, naming the command, instead of being put in the
   document with U+FFFD in place of those bytes. Read such a key's size or
   kind instead, with `STRLEN`, `TYPE` or `OBJECT ENCODING`.
-- **One connection per scrape.** No connection is kept between scrapes, so
-  each costs a TCP handshake, a TLS one with TLS: see [One connection
-  per scrape](REQUESTS-RETRIES.md#one-connection-per-scrape) for why.
 - **No `CONFIG GET`, `CLIENT LIST` or `LATENCY`.** What they show beyond
   `INFO` holds secrets or other clients' addresses.
 
@@ -540,6 +538,7 @@ lists, handed to the transforms as one JSON document. Its keys:
 | `tls` | none | As `http`'s; written, even empty (`tls: {}`), the scrape speaks TLS. |
 | `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
+| `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
 
 - The client MUST speak RESP2 and MUST NOT send `HELLO`; it MUST link no
   Redis client library.
@@ -605,7 +604,7 @@ lists, handed to the transforms as one JSON document. Its keys:
   `sentinel.password_file` (read at every scrape, as `password_file` is,
   and by `--dry-run`), never the collector's, the scrape MUST send
   `SENTINEL GET-MASTER-ADDR-BY-NAME <master>` then
-  `SENTINEL MASTER <master>`, close that connection, and read the server
+  `SENTINEL MASTER <master>`, close or keep that connection, and read the server
   at the address answered as it reads a target, with the collector's
   account. A nil or empty answer MUST fail the scrape saying the Sentinel
   knows no primary of that name; an answer that is no address and port
@@ -630,7 +629,7 @@ lists, handed to the transforms as one JSON document. Its keys:
   connected to, as `http`'s are, a refused one answered `403`, counted in
   `http_exporter_targets_refused_total`, and never connected to.
 - Each scrape MUST make its own connection and close it when the scrape
-  is over. The connection, the TLS handshake and every read and write MUST
+  is over, unless `keep_connection` keeps it, and the Sentinel's. The connection, the TLS handshake and every read and write MUST
   end at the scrape's deadline, 30 seconds without one, or when it is
   cancelled, and a scrape ended so MUST fail with the deadline's error.
 - A failed scrape MUST be reported in the `redis` stage. The decoder MUST

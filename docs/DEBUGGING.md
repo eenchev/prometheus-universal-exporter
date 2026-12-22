@@ -584,9 +584,15 @@ The collector reads one of three responses:
     with no target in this exporter's share it says *None on this
     exporter.* directly below the choice of input, with those exporters,
     rather than that no target uses it.
-  - The panel says whose static targets it lists: *Static targets of
-    tls_cert, the collector chosen.*, or *…, the collector this playground
-    was copied from.*
+  - A playground says whose static targets it lists: *Static targets of
+    tls_cert, the collector this playground was copied from.*
+  - For a collector with
+    [`keep_connection`](REQUESTS-CONNECTIONS.md#kept-connections), a switch,
+    *Reuse the persistent connection*, off when the page opens. Off, the run
+    makes a connection of its own, whose connecting and login the timeline
+    then shows, and leaves the one kept between scrapes alone. On, it uses
+    the kept one, as the next scrape will, or makes it when there is none
+    yet, and leaves it open. The output says which it did.
   - The scrape is read by the collector chosen (the target's own) or by the
     playground (a copy of it that may have been edited).
   - `/collectors?static_target=<name>` opens the page with that target and

@@ -73,6 +73,8 @@ collectors:
 | `tls` | — | `cert_file` and `key_file`, the exporter's application certificate, with Basic256Sha256; `ca_file`, the server's certificate or its CA; `insecure_skip_verify`, any server's certificate. |
 | `username`, `password_file` | — | A user name login; both or neither, which logs in anonymously. |
 | `retry` | — | A connection that could not be made is made again. |
+| `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
+| `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters for the collector's
@@ -175,7 +177,9 @@ A scrape ends at its deadline: the probe's `timeout` or the scrape timeout,
 or 10 seconds when it has neither. Each scrape makes its own connection and
 session, two connections with Basic256Sha256, and closes them, waiting at
 most a second for the server to answer the close; a server that takes few
-sessions at once takes few scrapes at once. One Read holds
+sessions at once takes few scrapes at once. With `keep_connection` the
+session is kept for the next scrape, and takes one of those places all the
+while ([Kept connections](REQUESTS-CONNECTIONS.md#kept-connections)). One Read holds
 every node: a server that takes fewer nodes a Read answers
 `BadTooManyOperations`, and two collectors split them. A message of the
 server's is at most 16 MiB.
@@ -257,6 +261,7 @@ discovery, of the secure channel and the session, and Read.
 | `nodes[].node_id` | — | **Required.** A node ID as OPC 10000-6 5.3.1.10 writes it. |
 | `security_policy` | `None` | `None` or `Basic256Sha256`. |
 | `security_mode` | `None`; `SignAndEncrypt` with Basic256Sha256 | `None` with policy `None`; `Sign` or `SignAndEncrypt` with `Basic256Sha256`. |
+| `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
 
 Of the common part it takes `retry`, `tls`, `username`, `password_file`,
 `allowed_targets` and `denied_targets`; a static target's request block
@@ -272,6 +277,10 @@ MUST fail the scrape before anything is sent.
 - A scrape MUST send a Hello, open a secure channel of the collector's
   policy and mode, create and activate a session, read every node's Value
   in one Read, and close the session and the channel. With
+  `keep_connection` it MUST leave them open for the next scrape, which MUST
+  only read; the session MUST be kept from timing out between scrapes, and
+  a channel MUST NOT be used past three quarters of the lifetime the server
+  gave it. With
   `Basic256Sha256`, it MUST first ask the endpoints on a channel of policy
   None on a connection of its own, and use the certificate of the endpoint
   of its policy and mode; it MUST fail when there is none.

@@ -94,6 +94,8 @@ curl 'http://localhost:8080/probe?collector=mongodb&target=db1.example.com'
 | `max_response_bytes` | `limits.max_response_bytes` | The most the server's answers to one scrape may come to. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
+| `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
+| `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 
 The decoder is `json`, and the transform `jq`, `yq` or `python`.
 
@@ -153,7 +155,9 @@ target too; it has no replica set status.
 6. With `top`, it asks `top`.
 
 Every command goes on the one connection, which is closed when the scrape
-ends.
+ends, or with `keep_connection` kept, logged in, for the next one ([Kept
+connections](REQUESTS-CONNECTIONS.md#kept-connections)). A scrape on a kept one asks `hello` again, so
+a member that became the primary is told as one.
 
 ## The document
 
@@ -422,6 +426,7 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
 | `max_response_bytes` | `limits.max_response_bytes` | The bound on all the answers of a scrape together. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, the host's name before connecting and the address connected to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
+| `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
 
 - Any other request key, and a placeholder in `username` or
   `password_file`, MUST be refused at load. A probe MUST take `timeout` and
@@ -453,7 +458,8 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
   `codeName` and `errmsg`. `ok`, `$clusterTime`, `operationTime`,
   `$gleStats`, `lastCommittedOpTime`, `$configServerState` and
   `$topologyTime` MUST be taken out of every other answer.
-- A scrape MUST ask `hello` on `admin`, and `isMaster` when `hello` is
+- A scrape MUST ask `hello` on `admin`, on a kept connection too, where no
+  login MUST follow it, and `isMaster` when `hello` is
   answered with code 59; its failure MUST fail the scrape. With
   `compression: zlib`, either MUST carry `compression: ["zlib"]`, and the
   scrape MUST speak zlib only when the answer's `compression` lists it.

@@ -38,6 +38,7 @@ of them, in order.
   - [What a followed redirect carries](REQUESTS-CONNECTIONS.md#what-a-followed-redirect-carries)
 - [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets)
 - [Connections](REQUESTS-CONNECTIONS.md#connections)
+  - [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections)
   - [Address families](REQUESTS-CONNECTIONS.md#address-families)
   - [Proxies](REQUESTS-CONNECTIONS.md#proxies)
   - [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy)

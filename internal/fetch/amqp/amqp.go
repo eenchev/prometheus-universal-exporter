@@ -33,7 +33,9 @@ import (
 // A scrape opens a connection, logs in with PLAIN, opens the virtual host,
 // and declares each queue passively. A passive declare creates nothing and
 // returns how many messages are ready in the queue and how many consumers
-// it has. The scrape then closes the connection as the protocol requires.
+// it has. The scrape then closes the connection as the protocol requires,
+// or, with request.keep_connection, keeps it with heartbeats for the next one
+// (fetch/keptconns.go).
 // The answer is one JSON document: what the broker says about itself, how
 // long the login took, and each queue with its counts. A queue the broker
 // does not have is not a failure. Its entry says exists: false, and a rule

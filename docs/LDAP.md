@@ -86,6 +86,8 @@ by name, or with `+`.
 | `searches` | — | **Required.** The searches whose results the document holds: see [Searches](#searches). |
 | `tls` | none | Verify the server, and present a client certificate: see [TLS](#tls). |
 | `max_response_bytes` | `10MiB` | The most bytes of the server's messages to one scrape, every page of every search together: see [Limits](#limits). |
+| `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
+| `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 | `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 
 No other request key applies, and setting one is a startup error. No
@@ -540,9 +542,6 @@ start, and `http_method="SEARCH"`.
   holds the base, or for Active Directory a global catalog, port 3268.
 - **Text values only.** A value that is not UTF-8 fails the scrape: leave
   binary attributes out of `attributes`.
-- **One connection per scrape.** No connection is kept between scrapes, so
-  each costs a TCP handshake, a TLS one with TLS, and a bind: see [One connection
-  per scrape](REQUESTS-RETRIES.md#one-connection-per-scrape) for why.
 
 ## Troubleshooting
 
@@ -584,6 +583,7 @@ hands the transforms what its searches find as one JSON document. Its keys:
 | `searches` | — | Required, one or more: entries of `name`, `base`, `scope`, `filter`, `attributes`, `count_only` and `max_entries`. |
 | `tls` | none | As `http`'s. |
 | `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
+| `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
 
 - The client MUST speak LDAPv3 in BER as RFC 4511 restricts it and MUST
   link no LDAP client library.
@@ -621,7 +621,9 @@ hands the transforms what its searches find as one JSON document. Its keys:
   `sasl_external` a bind of SASL credentials of the mechanism `EXTERNAL`
   alone, no DN, password or authorization identity, shown as `BIND SASL
   EXTERNAL`, and then each search
-  in order, each answered before the next is sent, and end with an unbind.
+  in order, each answered before the next is sent, and end with an unbind,
+  or with `keep_connection` leave the connection bound for the next scrape,
+  which MUST only search on it, and unbind when it is closed.
   A search MUST ask for its `attributes`, or for `1.1` when it has none, and
   MUST carry the Simple Paged Results control (RFC 2696), not critical,
   asking for pages of 500 entries and sending each page after the first

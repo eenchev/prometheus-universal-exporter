@@ -75,6 +75,9 @@ collectors:
 | `tls` | — | For a connection over TLS (see [The target](#the-target)), how the broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the connection is made to. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
+| `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
+| `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
+| `heartbeat` | `1m` | With `keep_connection`, the heartbeat asked of the broker, in whole seconds from `5s`; the broker's own when that is shorter. `0` asks for none. |
 
 No other request key applies, and setting one is a startup error. The
 queues, the virtual host and the account take no placeholder. A probe takes
@@ -101,7 +104,8 @@ A scrape opens one connection, logs in with the PLAIN mechanism, opens the
 virtual host, and declares each queue *passively*: the broker creates
 nothing, and answers how many messages are ready in the queue and how many
 consumers it has. The scrape then closes the connection as the protocol
-requires. Nothing is published, consumed or acknowledged.
+requires, or with `keep_connection` leaves it open for the next one, with
+heartbeats ([Kept connections](REQUESTS-CONNECTIONS.md#kept-connections)). Nothing is published, consumed or acknowledged.
 
 A broker answers a queue it does not have by closing the channel, so each
 queue after such a one is asked on a new channel of the same connection.
@@ -246,6 +250,8 @@ opt-in, built only under the tag `request_type_amqp`.
 | `tls` | — | As for `http` (§ 42.14), used over TLS; `cert_file` and `key_file` together. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, on the broker's name before the connection and on the address it is made to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
+| `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
+| `heartbeat` | `1m` | `0`, or whole seconds from 5 to 65535; MUST be refused without `keep_connection`. |
 
 - Any other request key MUST be refused at load, and so MUST a placeholder
   in `queues`, `vhost`, `username` or `password_file`. A probe MUST take
@@ -260,10 +266,11 @@ opt-in, built only under the tag `request_type_amqp`.
 - A scrape MUST be one connection: the protocol header of 0-9-1,
   `Connection.Start-Ok` with the PLAIN mechanism and the capability
   `authentication_failure_close`, `Connection.Tune-Ok` with the broker's
-  limits and no heartbeat, `Connection.Open` of `vhost`, and, for each
+  limits and no heartbeat, or with `keep_connection` the shorter of
+  `heartbeat` and the broker's, `Connection.Open` of `vhost`, and, for each
   queue in the order named, `Queue.Declare` with the passive bit alone on a
   channel. It MUST send no other method but those that open and close a
-  channel and close the connection: nothing MUST be published, consumed,
+  channel and close the connection, and heartbeats on a kept one: nothing MUST be published, consumed,
   acknowledged or declared other than passively.
 - A queue's `Declare-Ok` MUST give its entry `exists: true` and its
   `messages` and `consumers`. A `Channel.Close` in its place MUST give

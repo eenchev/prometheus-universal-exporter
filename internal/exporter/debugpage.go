@@ -169,8 +169,8 @@ type debugRunRequest struct {
 	// ReuseConnection has a static target's scrape use the connection kept
 	// between its scrapes (request.keep_connection), or make one to keep;
 	// without it the run makes one of its own.
-	ReuseConnection bool `json:"reuse_connection"`
-	Params       debugValues `json:"params"`
+	ReuseConnection bool        `json:"reuse_connection"`
+	Params          debugValues `json:"params"`
 	// Authorization is a credential for the target, for a collector with
 	// request.forward_authorization: what a probe forwards as its
 	// Authorization header. The run's own Authorization header is the
@@ -273,7 +273,7 @@ type debugAnswer struct {
 	Series  string `json:"series"`
 	// SeriesMore says what of the series Series does not carry, when they
 	// are more than a page (debugseries.go).
-	SeriesMore *debugSeriesMore        `json:"series_more,omitempty"`
+	SeriesMore *debugSeriesMore `json:"series_more,omitempty"`
 	// Connection says whether the run used a kept connection, for a
 	// collector with request.keep_connection.
 	Connection string                  `json:"connection,omitempty"`

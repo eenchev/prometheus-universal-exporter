@@ -86,6 +86,8 @@ out, labelled with the interface's name.
 | `allow_plaintext` | `false` | Send the account over a plaintext (`grpc://`) Get, to a device that has no TLS. Without it such a scrape fails before anything is sent. |
 | `tls` | — | `ca_file`, `cert_file`, `key_file`, `insecure_skip_verify`, `server_name`, as for `http`. The block written, even empty, makes the Get use TLS, as a [`grpc`](GRPC.md) call's does. |
 | `retry` | — | A connection that could not be made is made again, as `modbus`'s is. |
+| `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
+| `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 | `max_response_bytes` | the limit | Bounds the answer, as the message arrives and as the document made of it. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
@@ -205,7 +207,8 @@ the devices a `file_sd` or `http_sd` source lists, with the port in a
 ## Limits
 
 A scrape ends at its deadline: the probe's `timeout` or the scrape timeout,
-or 10 seconds when it has neither. It makes one connection and one Get. The
+or 10 seconds when it has neither. It makes one Get, on a connection of its
+own, or with `keep_connection` on one [kept](REQUESTS-CONNECTIONS.md#kept-connections) for it. The
 answer is held to the response limit, `max_response_bytes` or the
 configuration's, both as the message arrives and as the JSON document made
 of it, and to a million leaves. Ask for narrower paths when a device's
@@ -244,9 +247,6 @@ headers, and the account's name, never its password. Its span is named
 ## Limitations
 
 - Get only. Subscribe, Set and Capabilities are not called.
-- One connection a scrape: the device is asked at the scrape's interval,
-  and a connection made for each scrape is timed in its trace. A device that
-  limits its sessions counts each scrape's.
 - A list entry's keys are told by the shape of a JSON value, not by the
   device's models, which the exporter does not read (see
   [Encodings](#encodings)).
@@ -325,6 +325,7 @@ and the protobuf runtime, and MUST call no other RPC.
 | `gnmi_target` | — | No placeholder and no control character. |
 | `encoding` | `json_ietf` | `json_ietf`, `json`, `proto`, `ascii` or `bytes`, as written. |
 | `data_type` | `all` | `all`, `config`, `state` or `operational`, as written. |
+| `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
 
 Of the common part it takes `username`, `password_file`,
 `allow_plaintext`, `tls`, `retry`, `max_response_bytes`, `allowed_targets`
@@ -340,7 +341,8 @@ connection that is not TLS MUST fail before anything is sent unless
   `grpcs://` or a `tls` block, whose ALPN MUST offer `h2` and whose
   requests MUST say the scheme `https`, and `grpc://` with a `tls` block
   MUST be refused.
-- A scrape MUST make one connection through the target policy, within its
+- A scrape MUST make one connection, or with `keep_connection` use the one
+  kept, through the target policy, within its
   deadline, 10 seconds when none is set, and send one GetRequest of the
   paths, the prefix with `gnmi_target` as its target, the data type and the
   encoding, as gnmi.proto encodes them; with an account, the metadata

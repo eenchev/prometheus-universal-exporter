@@ -94,17 +94,19 @@ of them, in order.
 ## Changelog
 
 A pull request that changes what someone running the exporter or installing
-the chart sees adds its lines to `## Unreleased` in
-[`CHANGELOG.md`](../CHANGELOG.md):
+the chart sees adds a file of its own, `changelog.d/exporter/<name>.md` or
+`changelog.d/chart/<name>.md`, and does not edit `CHANGELOG.md`, so that pull
+requests do not conflict. The file holds, each only when it has lines:
 
 - under `### What changed for you`, what an upgrade makes them do or notice
   (a key or value renamed or removed, a default changed, a metric renamed);
 - under `### New` and `### Fixed`, the rest.
 
-The section becomes a GitHub Release's description, so its lines are
+The lines become part of a GitHub Release's description, so they are
 written for users. A refactor, a test or a CI change adds none.
-[Releases](RELEASING.md#release-notes) describes how a release moves the
-lines into their own section.
+[`changelog.d/README.md`](../changelog.d/README.md) shows a file, and
+[Releases](RELEASING.md#release-notes) describes how a release combines the
+files into its section of [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## The specifications
 
@@ -846,8 +848,8 @@ configuration, and the schema. To add a type:
    to values or a pattern.
 6. **Documentation.** Its section of
    [AUTHENTICATION.md](AUTHENTICATION.md#secret-stores), with an example
-   that loads, its rule in § 42.6c of the specification, and a changelog
-   line.
+   that loads, its rule in § 42.6c of the specification, and a
+   [changelog file](#changelog).
 
 A test fails for a type without a constructor, with a key that
 `model.SecretStore` has no field for, or with a key that it does not

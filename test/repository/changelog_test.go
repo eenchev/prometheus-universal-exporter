@@ -21,10 +21,10 @@ import (
 // and the release workflows to using it.
 
 const (
-	changelogPath     = "CHANGELOG.md"
-	releaseNotesTool  = "tools/release-notes.sh"
-	unreleasedHeading = "## Unreleased"
-	whatChanged       = "### What changed for you"
+	changelogPath    = "CHANGELOG.md"
+	releaseNotesTool = "tools/release-notes.sh"
+	changelogTool    = "tools/changelog.py"
+	whatChanged      = "### What changed for you"
 )
 
 // changelogVersionHeading is a released section's heading.
@@ -55,8 +55,7 @@ func changelogSections(text string) (preamble []string, sections []changelogSect
 }
 
 // changelogProblems lists what is wrong with a changelog's shape: headings
-// other than one leading `## Unreleased` and `## exporter X.Y.Z` or
-// `## chart X.Y.Z`, versions of a component not strictly descending, and a
+// other than `## exporter X.Y.Z` or `## chart X.Y.Z`, versions of a component not strictly descending, and a
 // section that does not begin with What changed for you and a line under
 // it, or has subsections other than New and Fixed after it, in that order.
 func changelogProblems(text string) []string {
@@ -67,17 +66,13 @@ func changelogProblems(text string) []string {
 			problems = append(problems, fmt.Sprintf("line %d: %q comes before the first section; only the title, on the first line, may be a heading there", index+1, line))
 		}
 	}
-	if len(sections) == 0 || sections[0].heading != unreleasedHeading {
-		problems = append(problems, "the first section is not "+unreleasedHeading)
+	if len(sections) == 0 {
+		problems = append(problems, "there is no section")
 	}
 	last := map[string][3]int{}
-	for index, section := range sections {
-		if section.heading == unreleasedHeading {
-			if index != 0 {
-				problems = append(problems, fmt.Sprintf("line %d: %s again, or not first", section.line, unreleasedHeading))
-			}
-		} else if match := changelogVersionHeading.FindStringSubmatch(section.heading); match == nil {
-			problems = append(problems, fmt.Sprintf("line %d: %q is neither %s nor ## exporter X.Y.Z or ## chart X.Y.Z", section.line, section.heading, unreleasedHeading))
+	for _, section := range sections {
+		if match := changelogVersionHeading.FindStringSubmatch(section.heading); match == nil {
+			problems = append(problems, fmt.Sprintf("line %d: %q is neither ## exporter X.Y.Z nor ## chart X.Y.Z; what is not released yet goes into a file of changelog.d (changelog.d/README.md)", section.line, section.heading))
 		} else {
 			var version [3]int
 			for part := range version {
@@ -132,7 +127,7 @@ func TestTheChangelogHasOnlyReleaseSectionsInOrder(t *testing.T) {
 // The check itself refuses every shape the rules leave out, so a changelog
 // that passes it is not one it cannot see into.
 func TestTheChangelogCheckRefusesWhatTheRulesLeaveOut(t *testing.T) {
-	const good = "# Changelog\n\nintro\n\n## Unreleased\n\n### What changed for you\n\n- Nothing; you can upgrade without changes.\n\n" +
+	const good = "# Changelog\n\nintro\n\n" +
 		"## exporter 1.10.0\n\n### What changed for you\n\n- a\n\n### New\n\n- b\n\n### Fixed\n\n- c\n\n" +
 		"## chart 1.2.0\n\n### What changed for you\n\n- d\n\n" +
 		"## exporter 1.9.1\n\n### What changed for you\n\n- e\n\n### Fixed\n\n- f\n"
@@ -140,8 +135,8 @@ func TestTheChangelogCheckRefusesWhatTheRulesLeaveOut(t *testing.T) {
 		t.Fatalf("a good changelog was refused: %q", problems)
 	}
 	for name, text := range map[string]string{
-		"no Unreleased":           strings.Replace(good, "## Unreleased\n\n### What changed for you\n\n- Nothing; you can upgrade without changes.\n\n", "", 1),
-		"Unreleased twice":        good + "\n## Unreleased\n\n### What changed for you\n\n- x\n",
+		"no section":              "# Changelog\n\nintro\n",
+		"an Unreleased section":   strings.Replace(good, "intro\n\n", "intro\n\n## Unreleased\n\n### What changed for you\n\n- x\n\n", 1),
 		"another heading":         strings.Replace(good, "## chart 1.2.0", "## Chart 1.2.0", 1),
 		"a v in the version":      strings.Replace(good, "## chart 1.2.0", "## chart v1.2.0", 1),
 		"ascending versions":      strings.Replace(good, "## exporter 1.9.1", "## exporter 1.11.0", 1),
@@ -194,7 +189,7 @@ func releaseNotes(t *testing.T, changelog string, args ...string) (stdout, stder
 // begin with What changed for you and a line under it, saying which.
 func TestTheReleaseNotesScriptPrintsTheReleasesSection(t *testing.T) {
 	changelog := filepath.Join(t.TempDir(), "CHANGELOG.md")
-	const text = "# Changelog\n\n## Unreleased\n\n### What changed for you\n\n- Nothing; you can upgrade without changes.\n\n" +
+	const text = "# Changelog\n\n" +
 		"## exporter 1.9.0\n\n### What changed for you\n\n- A key was renamed.\n\n### New\n\n- A flag.\n\n" +
 		"## chart 1.9.0\n\n### What changed for you\n\n- Deploys exporter 1.9.0.\n\n" +
 		"## chart 1.8.0\n\n### New\n\n- A value.\n\n" +
@@ -254,12 +249,13 @@ func TestTheReleaseNotesScriptReadsTheChangelog(t *testing.T) {
 func TestTheReleaseWorkflowsDescribeTheReleaseFromTheChangelog(t *testing.T) {
 	const notes = `--notes-file "$RUNNER_TEMP/release-notes.md"`
 	for _, workflow := range []struct {
-		path, job, script, firstWork string
-		rerun                        bool
+		path, job, component, script, firstWork string
+		rerun                                   bool
 	}{
 		{
 			path:      ".github/workflows/release.yml",
 			job:       "release",
+			component: "exporter",
 			script:    `sh tools/release-notes.sh exporter "${TAG#exporter/prometheus-universal-exporter-v}" > "$RUNNER_TEMP/release-notes.md"`,
 			firstWork: "go test ./...",
 			rerun:     true,
@@ -267,6 +263,7 @@ func TestTheReleaseWorkflowsDescribeTheReleaseFromTheChangelog(t *testing.T) {
 		{
 			path:      ".github/workflows/release-chart.yml",
 			job:       "release-chart",
+			component: "chart",
 			script:    `sh tools/release-notes.sh chart "$VERSION" > "$RUNNER_TEMP/release-notes.md"`,
 			firstWork: "helm lint",
 		},
@@ -281,6 +278,9 @@ func TestTheReleaseWorkflowsDescribeTheReleaseFromTheChangelog(t *testing.T) {
 		if reads < 0 {
 			t.Errorf("%s does not read the release notes with %s", workflow.path, workflow.script)
 			continue
+		}
+		if combined := "python3 " + changelogTool + " combined " + workflow.component + "\n"; !strings.Contains(steps[reads]["run"].(string), combined) {
+			t.Errorf("%s does not refuse changelog files left out of the release with %q", workflow.path, combined)
 		}
 		if work < 0 || release < 0 || reads > work {
 			t.Errorf("%s reads the release notes in its step %d, not before %s (step %d) and the Release (step %d)", workflow.path, reads+1, workflow.firstWork, work+1, release+1)

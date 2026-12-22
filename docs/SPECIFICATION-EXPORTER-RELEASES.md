@@ -37,22 +37,28 @@ for the exporter and `chart/<chart-name>-X.Y.Z` for the chart.
 
 Each GitHub Release's description MUST be its section of `CHANGELOG.md` at the
 repository root, never notes generated from the merged pull requests. Its
-sections MUST be headed `## Unreleased`, which MUST come first and exactly
-once, `## exporter X.Y.Z` or `## chart X.Y.Z`, each component's versions
-strictly descending. Every section MUST begin with the subsection
-`### What changed for you`, holding at least one line: what someone upgrading
-has to do or will notice, such as a renamed or removed key or value, a changed
-default or a changed metric, or "Nothing; you can upgrade without changes.";
-the only other subsections MUST be `### New` and `### Fixed`, in that order.
-Every pull request that changes what a user sees MUST add its lines to
-`## Unreleased`, and a release MUST move the lines it ships into its own
-section. `tools/release-notes.sh <exporter|chart> <version>` MUST print the
-section's text without its heading and MUST fail, naming the section, when it
-is missing or does not begin with `### What changed for you` and a line under
-it. Both release workflows MUST run it before they build or check anything
-but the tag, and MUST pass what it prints to `gh release` with `--notes-file`.
-`CHANGELOG.md` MUST have a section for the chart version `Chart.yaml`
-declares and one for the exporter release its `appVersion` names.
+sections MUST be headed `## exporter X.Y.Z` or `## chart X.Y.Z`, each
+component's versions strictly descending. Every section MUST begin with the
+subsection `### What changed for you`, holding at least one line: what someone
+upgrading has to do or will notice, such as a renamed or removed key or value,
+a changed default or a changed metric, or "Nothing; you can upgrade without
+changes."; the only other subsections MUST be `### New` and `### Fixed`, in
+that order. Every pull request that changes what a user sees MUST write its
+lines, under the same subsections, to a file of its own,
+`changelog.d/exporter/<name>.md` or `changelog.d/chart/<name>.md`, and MUST
+NOT write them to `CHANGELOG.md`; a test MUST check the files' place and
+shape. A release MUST combine its component's files into its section and
+delete them, which `tools/changelog.py release <exporter|chart> <version>`
+does, and each release workflow MUST fail, before it builds or checks anything
+but the tag, while a file of its component is left (`tools/changelog.py
+combined <exporter|chart>`). `tools/release-notes.sh <exporter|chart>
+<version>` MUST print the section's text without its heading and MUST fail,
+naming the section, when it is missing or does not begin with `### What
+changed for you` and a line under it. Both release workflows MUST run it
+before they build or check anything but the tag, and MUST pass what it prints
+to `gh release` with `--notes-file`. `CHANGELOG.md` MUST have a section for
+the chart version `Chart.yaml` declares and one for the exporter release its
+`appVersion` names.
 
 Each release workflow MUST be triggered by every tag under its namespace, not
 only by well-formed ones, and MUST fail when the tag does not match the required

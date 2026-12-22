@@ -27,6 +27,8 @@ go:
   # writes and others hold to Grafana's model and the docs.
   - 'dashboards/**'
   - '*.md'
+  # The changelog files, which a test checks (tools/changelog.py).
+  - 'changelog.d/**'
   - 'Dockerfile'
   - '.dockerignore'
   - 'Makefile'

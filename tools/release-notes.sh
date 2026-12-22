@@ -70,7 +70,7 @@ notes="$(awk -v heading="$heading" '
 case "$status" in
 0) ;;
 3)
-	echo "release-notes: $changelog has no \"$heading\" section; move the release's lines from \"## Unreleased\" into one (docs/RELEASING.md)" >&2
+	echo "release-notes: $changelog has no \"$heading\" section; write it with python3 tools/changelog.py release $component $version (docs/RELEASING.md)" >&2
 	exit 1
 	;;
 4)

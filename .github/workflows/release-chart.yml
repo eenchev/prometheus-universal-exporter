@@ -89,11 +89,15 @@ jobs:
       # The Release's description is the version's section of CHANGELOG.md
       # (tools/release-notes.sh), read before the chart is checked and
       # packaged, so a release whose section is missing, or does not say what
-      # upgrading changes for a user, fails before anything is pushed.
+      # upgrading changes for a user, fails before anything is pushed. So does
+      # one with changelog files not combined into the section
+      # (tools/changelog.py).
       - name: Read the release notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: sh tools/release-notes.sh chart "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+        run: |
+          python3 tools/changelog.py combined chart
+          sh tools/release-notes.sh chart "$VERSION" > "$RUNNER_TEMP/release-notes.md"
 
       # Artifact Hub shows a version's changelog from its
       # artifacthub.io/changes annotation, not from CHANGELOG.md: the

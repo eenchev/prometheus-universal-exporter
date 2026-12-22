@@ -52,29 +52,45 @@ commit and tag that one instead.
 Each GitHub Release's description is its section of
 [`CHANGELOG.md`](../CHANGELOG.md), not a list of the pull requests merged
 since the last tag: a user upgrading needs to know what to do, and a pull
-request's title rarely says. The exporter's sections are headed
-`## exporter MAJOR.MINOR.PATCH` and the chart's `## chart MAJOR.MINOR.PATCH`,
-each component's newest first, below one `## Unreleased` at the top. Every
-section begins with `### What changed for you`: what someone upgrading has to
-do or will notice — a configuration key or chart value renamed or removed, a
-default changed, a metric renamed, a request refused that was accepted — or
-"Nothing; you can upgrade without changes." when there is nothing. `### New`
-and `### Fixed` follow, each left out when it would be empty; a section has
-no other subsections.
+request's title rarely says. The exporter's sections are headed `## exporter
+MAJOR.MINOR.PATCH` and the chart's `## chart MAJOR.MINOR.PATCH`, each
+component's newest first. Every section begins with `### What changed for
+you`: what someone upgrading has to do or will notice — a configuration key or
+chart value renamed or removed, a default changed, a metric renamed, a request
+refused that was accepted — or "Nothing; you can upgrade without changes."
+when there is nothing. `### New` and `### Fixed` follow, each left out when it
+would be empty; a section has no other subsections.
 
-Every pull request adds its lines to `## Unreleased`, under the subsection
-they belong in, replacing the "Nothing" line when it adds the first line to
-`### What changed for you`. Lines are written for the people who run the
-exporter or install the chart: an internal refactor, a test or a CI change
-gets none. A line about the chart alone names the chart value it is about.
+What is not released yet is not in `CHANGELOG.md`. Every pull request writes
+its lines to a file of its own, `changelog.d/exporter/<name>.md` or
+`changelog.d/chart/<name>.md`, with the same subsections, so two pull requests
+never edit the same lines
+([`changelog.d/README.md`](../changelog.d/README.md)). Lines are written for
+the people who run the exporter or install the chart: an internal refactor, a
+test or a CI change gets none. A line about the chart alone names the chart
+value it is about.
 
-Releasing begins with a commit that moves the lines the release ships out of
-`## Unreleased` into a new section for the release, under it:
-`## exporter 1.1.0` takes the exporter's lines, and `## chart 1.1.0` the lines
-about the chart and the exporter release it deploys. Lines the release does
-not ship, the chart's at an exporter release, stay under `## Unreleased`,
-which is left with "Nothing; you can upgrade without changes." when nothing
-stays.
+Releasing begins with a commit that combines the component's files into the
+release's section:
+
+```sh
+python3 tools/changelog.py release exporter 1.1.0
+python3 tools/changelog.py release chart 1.1.0
+```
+
+Each writes the section, `## exporter 1.1.0`, at the top of `CHANGELOG.md`
+from the component's files, in the order of their names, and deletes those
+files; the other component's stay. It writes "Nothing; you can upgrade
+without changes." when no file has a line for `### What changed for you`, and
+begins the chart's section with the exporter release that `appVersion`
+names, when no earlier chart deployed it, so set `appVersion` first. Read the
+section and reorder or join its lines where that helps, then commit it with
+the deletions. For a pull request merged after that, run the same command
+again before tagging: it adds the new files' lines to the section.
+
+A release whose component still has files in `changelog.d` fails before
+anything is built or checked (`python3 tools/changelog.py combined
+exporter|chart`), as those changes would ship without their lines.
 
 `tools/release-notes.sh exporter|chart VERSION` prints a section's text
 without its heading, and both release workflows run it, once the tag's
@@ -99,9 +115,9 @@ image to GHCR and a GitHub Release containing the archives and
 `prometheus-universal-exporter-<version>-sha256sums.txt`, their SHA-256
 checksums:
 
-Move the release's lines from `## Unreleased` into `## exporter 1.0.0` in
-`CHANGELOG.md` ([Release notes](#release-notes)), commit, push, and wait for
-CI; then tag that commit:
+Combine the exporter's changelog files into `CHANGELOG.md` with `python3
+tools/changelog.py release exporter 1.0.0` ([Release notes](#release-notes)),
+commit, push, and wait for CI; then tag that commit:
 
 ```sh
 git tag -a exporter/prometheus-universal-exporter-v1.0.0 -m "Exporter v1.0.0"
@@ -240,11 +256,12 @@ truth, and `release-chart.yml` refuses to publish a tag that disagrees with it.
 The documented install commands and the chart README's dependency example pin
 the same version, and so does the parent chart the chart checks render
 (`testdata/chart/parent/Chart.yaml`); tests fail until they follow, and
-until `CHANGELOG.md` has a `## chart 0.2.0` section with the lines moved from
-`## Unreleased` ([Release notes](#release-notes)):
+until `CHANGELOG.md` has a `## chart 0.2.0` section, which
+`python3 tools/changelog.py release chart 0.2.0` writes from the chart's
+changelog files ([Release notes](#release-notes)):
 
 ```sh
-# after setting version: 0.2.0 in Chart.yaml and adding ## chart 0.2.0
+# after setting version: 0.2.0 in Chart.yaml and writing ## chart 0.2.0
 git tag -a chart/prometheus-universal-exporter-0.2.0 -m "Chart 0.2.0"
 git push origin chart/prometheus-universal-exporter-0.2.0
 ```
@@ -288,16 +305,15 @@ the chart release checks it and refuses otherwise.
 
 A release of both, say 1.1.0:
 
-1. Move the exporter's lines from `## Unreleased` into `## exporter 1.1.0`
-   in `CHANGELOG.md`, commit, push, and wait for CI. Tag and push
-   `exporter/prometheus-universal-exporter-v1.1.0`, and wait for
-   `release.yml` to publish the image.
+1. Run `python3 tools/changelog.py release exporter 1.1.0`, commit, push, and
+   wait for CI. Tag and push `exporter/prometheus-universal-exporter-v1.1.0`,
+   and wait for `release.yml` to publish the image.
 2. In `Chart.yaml`, set `version` (the chart's own version) and `appVersion:
    "1.1.0"`, and the `artifacthub.io/images` tag to `1.1.0`. Update the
    `--version` in the `helm install` examples of `README.md` and the chart
-   README. Move the chart's lines from `## Unreleased` into
-   `## chart <version>`, which says it deploys exporter 1.1.0. Commit, push,
-   and wait for CI.
+   README. Run `python3 tools/changelog.py release chart <version>`, whose
+   section says that it deploys exporter 1.1.0. Commit, push, and wait for
+   CI.
 3. Tag and push `chart/prometheus-universal-exporter-<version>`.
 
 Both workflows trigger on every tag in their namespace, not only well-formed

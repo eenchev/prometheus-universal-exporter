@@ -66,7 +66,7 @@ func chartChanges(t *testing.T, version, changelog string) ([]artifactHubChange,
 // and written as their text in the description.
 func TestTheChartChangesAreTheChangelogsSection(t *testing.T) {
 	changelog := filepath.Join(t.TempDir(), "CHANGELOG.md")
-	const text = "# Changelog\n\n## Unreleased\n\n### What changed for you\n\n- Nothing; you can upgrade without changes.\n\n" +
+	const text = "# Changelog\n\n" +
 		"## chart 9.1.0\n\n### What changed for you\n\n- Deploys exporter 9.1.0: read its `### What changed for you`\n  before upgrading.\n\n" +
 		"### New\n\n- `server.x` renders `--x`\n  ([Probe deadlines](docs/RUNNING.md#probe-deadlines)).\n\n### Fixed\n\n- A \"quoted\" fix, see [the spec](https://example.com/spec).\n\n" +
 		"## chart 9.0.0\n\n### What changed for you\n\n- Nothing; you can upgrade without changes.\n"

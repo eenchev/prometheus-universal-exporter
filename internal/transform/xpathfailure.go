@@ -16,8 +16,8 @@ import (
 // expressions and then panics when it evaluates them, depending on what the
 // response holds. Examples:
 //   - `sum('abc')` and `sum(string(//a))` over text that is not a number
-//   - `//a[contains(@x, 5)]` once an `a` has an `x`
-//   - `substring(//a, '1')`, `replace(//a, '(', '')`, `substring(//a, 0 div 0)`
+//   - `//a[matches(@x, @y)]` once an `a` has an `x`
+//   - `ends-with(//a, 1)`, `replace(//a, '(', '')`
 //
 // Nothing recovered these panics. The panic left the transform and the
 // probe. The probe answered 500 or closed the connection, the series of
@@ -48,8 +48,8 @@ import (
 // during evaluation becomes a failure of the rule.
 //
 // Every panic is recovered, including runtime errors in the exporter's own
-// code. The engine panics with those too (a slice out of range in
-// `substring('abc', 0 div 0)`), and the two cannot be told apart here. The
+// code. The engine has panicked with those too, and the two cannot be told
+// apart here. The
 // message says so; for a runtime error it starts with "runtime error:". The
 // one panic that is no failure is the exporter's own, which ends an
 // evaluation once ctx is done (xpathstop.go): the transform then stops.
@@ -98,9 +98,8 @@ func evaluateXPathRule[N comparable](ctx context.Context, out *model.MetricSet, 
 // words, without a stack.
 //
 // The text of a runtime error after "runtime error:" changes with the
-// response: `slice bounds out of range [9223372036854775807:2]` for
-// `substring(//a, 0 div 0)` over text of two characters, another length at
-// the next. So the failure is recognised by its text up to that point
+// response: `slice bounds out of range [3:2]` names the length of one text,
+// and another length at the next. So the failure is recognised by its text up to that point
 // (model.SameFailureAs), and the log treats it as one failure however the
 // numbers change. A failure the engine raised itself, a string or its own
 // error, is recognised by its whole text.

@@ -60,7 +60,8 @@ import (
 //     target. text() skips a blank text node that is not the first child,
 //     and takes CDATA and a directive as text. Neither applies in HTML.
 //   - An attribute is found only on an element, by its name as written
-//     without a prefix. The first of that name is used.
+//     without a prefix. The first of that name is used. In XML, xmlns is
+//     no attribute.
 //
 // One walk differs from the engine. In HTML, a parent's attribute whose
 // name the engine cannot express is read by that name as written, like the

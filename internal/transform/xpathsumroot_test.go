@@ -30,12 +30,12 @@ func TestASumInALabelWithAnAbsolutePathAddsUpTheDocumentsNodes(t *testing.T) {
 		return transformXPath(context.Background(), root, collector.Metrics, collector, nil)
 	}
 
-	set, err := read(t, `<jobs><size> 2 </size><size>4</size><job><up>1</up></job></jobs>`)
+	set, err := read(t, `<jobs><size>n/a</size><size>4</size><job><up>1</up></job></jobs>`)
 	if err == nil {
-		t.Fatalf("a sum the engine computes over a number with blanks around it gave %v, want a failure", set.Metrics)
+		t.Fatalf("a sum over text that is no number gave %v, want a failure", set.Metrics)
 	}
-	if !strings.Contains(err.Error(), `label "share"`) || !strings.Contains(err.Error(), `" 2 "`) {
-		t.Fatalf("the failure is %q, want it to name the label share and the text \" 2 \"", err)
+	if !strings.Contains(err.Error(), `label "total"`) || !strings.Contains(err.Error(), `"n/a"`) {
+		t.Fatalf("the failure is %q, want it to name the label total and the text \"n/a\"", err)
 	}
 
 	set, err = read(t, `<jobs><size>2</size><size>4</size><job><up>1</up></job></jobs>`)

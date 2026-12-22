@@ -6,12 +6,10 @@ import (
 	"unicode/utf8"
 )
 
-// The XPath engine's sum() adds up the nodes whose text it reads as a number,
-// and silently leaves out the others: `1,234`, `n/a`, and a number with
-// blanks around it, as in pretty-printed markup and the cells of an HTML
-// table. The sum of a column was then a wrong number, often 0, with no
-// error, where XPath says it is NaN. The engine cannot be configured
-// otherwise, so the exporter reads the nodes of a sum() itself
+// The XPath engine's sum() is NaN as soon as one of its nodes is text that is
+// not a number: `1,234`, `n/a`, an empty cell. NaN does not say which node it
+// was, and in a larger expression it may not even show: `sum(//size) > 10` is
+// then false. The exporter reads the nodes of a sum() itself, to name the text
 // (transform/xpathsum.go), and for that the calls are found here, once per
 // expression, when it is compiled.
 //
@@ -26,19 +24,13 @@ import (
 // as written, and compiled as an expression of its own.
 type XPathSum struct {
 	Argument string
-	// Count says the call is count() instead, which is the number of the
-	// nodes and not the total of their text.
-	Count   bool
-	Program *XPathProgram
+	Program  *XPathProgram
 }
 
 // XPathSums are the calls of sum() in an expression's own context. Whole is
 // the call that is the whole expression, `sum(//size)`, nil when the
 // expression is more than one call; Parts are the others, each a part of a
-// larger expression, as in `sum(//size) div count(//size)`. An expression
-// that is one call of count(), whose argument may select a node more than
-// once (XPathMayRepeat), is a Whole too, for the engine counts such a node
-// each time: `count(//div//td)`.
+// larger expression, as in `sum(//size) div count(//size)`.
 type XPathSums struct {
 	Whole *XPathSum
 	Parts []XPathSum
@@ -54,9 +46,6 @@ func (p *XPathProgram) Sums() *XPathSums { return p.sums }
 // scan below reads an expression as the engine does only where the engine
 // takes it for what XPath says it is.
 func findXPathSums(expression string, namespaces map[string]string) *XPathSums {
-	if count := findXPathCount(expression, namespaces); count != nil {
-		return &XPathSums{Whole: count}
-	}
 	if !strings.Contains(expression, "sum") {
 		return nil
 	}
@@ -86,45 +75,6 @@ func findXPathSums(expression string, namespaces map[string]string) *XPathSums {
 	return sums
 }
 
-// findXPathCount is the call of count() that is the whole expression, nil
-// for any other expression and for one whose argument selects no node twice
-// or holds a sum(), which is then found as one.
-func findXPathCount(expression string, namespaces map[string]string) *XPathSum {
-	whole := xpathUnprefixed(strings.TrimSpace(expression))
-	if !strings.HasPrefix(whole, "count") || len(scanXPathCalls(whole, "sum")) > 0 {
-		return nil
-	}
-	calls := scanXPathCalls(whole, "count")
-	if len(calls) == 0 || calls[0].start != 0 || calls[0].end != len(whole) {
-		return nil
-	}
-	argument := strings.TrimSpace(whole[calls[0].argument:calls[0].argumentEnd])
-	if !XPathMayRepeat(argument) {
-		return nil
-	}
-	program, err := newXPathProgram(argument, namespaces)
-	if err != nil {
-		return nil
-	}
-	return &XPathSum{Argument: argument, Count: true, Program: program}
-}
-
-// XPathMayRepeat reports whether the engine may select a node more than once
-// for an expression. It gives a node once for each way there is to it: for
-// `//div//td`, once for each div around the td. That takes a step that can
-// come to one node from two: a second `//`, a `..` after another step, or an
-// axis. An expression without one, as nearly every one is, selects each node
-// once, and needs no looking after. What stands in a predicate or a literal
-// counts too, which only costs the looking.
-func XPathMayRepeat(expression string) bool {
-	path := strings.TrimSpace(expression)
-	for strings.HasPrefix(path, "../") && !strings.HasPrefix(path, "..//") {
-		path = path[len("../"):]
-	}
-	path = strings.TrimPrefix(path, "..")
-	return strings.Count(path, "//") > 1 || strings.Contains(path, "..") || strings.Contains(path, "::")
-}
-
 // xpathUnprefixed is an expression without the prefix it starts with, a
 // name and a colon before another name, as fn:sum(//size) has one.
 func xpathUnprefixed(expression string) string {
@@ -140,7 +90,7 @@ func xpathUnprefixed(expression string) string {
 	return expression[colon+1:]
 }
 
-// xpathCall is where a call of sum() or count() stands in an expression: the call
+// xpathCall is where a call of sum() stands in an expression: the call
 // from its name to its closing parenthesis, and its argument.
 type xpathCall struct {
 	start, end            int
@@ -157,8 +107,8 @@ type xpathCall struct {
 //   - a name after a slash, an axis, an @ or a $ is a step, an attribute or
 //     a variable, not a function.
 //
-// The argument is what stands before the first comma of the call, since the
-// engine adds up its first argument and skips the rest. An expression whose
+// The argument is what stands before the first comma of the call; the engine
+// refuses a sum() of more than one. An expression whose
 // parentheses or brackets do not pair has no calls.
 func scanXPathCalls(expression, function string) []xpathCall {
 	// open holds, for each parenthesis that is open, the index in calls of

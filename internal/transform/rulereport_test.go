@@ -83,13 +83,13 @@ func TestRulesOfOneMetricNameAreReportedEachByItself(t *testing.T) {
 		"an XPath engine failure in the second rule": {
 			c: model.Collector{Name: "cells", Decoder: model.DecoderConfig{Type: "xml"}, Transform: model.TransformConfig{Type: "xpath"}, Metrics: []model.MetricRule{
 				{Name: "cells", Type: model.GaugeMetricType, Expression: "//a/v", ErrorMode: model.ErrorModeLog, Labels: []model.LabelRule{static("kind", "value")}},
-				{Name: "cells", Type: model.GaugeMetricType, Expression: "count(//a[contains(@x, 5)])", ErrorMode: model.ErrorModeLog, Labels: []model.LabelRule{static("kind", "marked")}},
+				{Name: "cells", Type: model.GaugeMetricType, Expression: "count(//a[matches(@x, @x)])", ErrorMode: model.ErrorModeLog, Labels: []model.LabelRule{static("kind", "marked")}},
 			}},
 			contentType: "application/xml",
 			body:        `<r><a x="5"><v></v></a></r>`,
 			want: []reported{
 				{"cells", "//a/v", "", 1, 1, `metric "cells" value is missing for node 0: XPath "//a/v" selected a node without a value`, true},
-				{"cells", "count(//a[contains(@x, 5)])", "", 1, 0, `metric "cells" XPath "count(//a[contains(@x, 5)])" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`, true},
+				{"cells", "count(//a[matches(@x, @x)])", "", 1, 0, `metric "cells" XPath "count(//a[matches(@x, @x)])" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`, true},
 			},
 		},
 	} {

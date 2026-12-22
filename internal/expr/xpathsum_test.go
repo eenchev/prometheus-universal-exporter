@@ -36,8 +36,7 @@ func sumArguments(t *testing.T, expression string, namespaces map[string]string)
 // is none of them, nor is the word in a string, a name that only ends or
 // starts with it, or a step, an attribute or an element of that name. A
 // prefix before the name, which the engine passes over, is passed over
-// here: fn:sum(//a) alone is the whole expression, as sum(//a) is. Only the
-// first argument is the one added up, as in the engine.
+// here: fn:sum(//a) alone is the whole expression, as sum(//a) is.
 func TestTheSumsOfAnXPathExpressionAreFoundOutsideItsPredicates(t *testing.T) {
 	for _, test := range []struct {
 		expression string
@@ -51,7 +50,6 @@ func TestTheSumsOfAnXPathExpressionAreFoundOutsideItsPredicates(t *testing.T) {
 		{"sum(//a | //b)", "//a | //b", nil},
 		{"sum(//a[.=')'])", "//a[.=')']", nil},
 		{`sum(//a[.="sum("])`, `//a[.="sum("]`, nil},
-		{"sum(//a, //b)", "//a", nil},
 		{"sum(//a[contains(., ',')])", "//a[contains(., ',')]", nil},
 		{"sum(substring-after(//a, ','))", "substring-after(//a, ',')", nil},
 		{"fn:sum(//a)", "//a", nil},

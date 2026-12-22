@@ -535,6 +535,11 @@ type FollowerStatus struct {
 	Sources     int `json:"sources"`
 	SourcesHeld int `json:"sources_held"`
 	Targets     int `json:"targets"`
+	// Own are the sources whose targets are of this instance's own discovery,
+	// from when it led, and OwnTargets how many those hold: the page alone
+	// says so.
+	Own        int `json:"-"`
+	OwnTargets int `json:"-"`
 	// Members are those in this instance's own member list, and Live the
 	// exporters whose heartbeats it hears; Formed says its list has formed.
 	Members int  `json:"members"`
@@ -589,9 +594,13 @@ func (a *Allocator) Status() Status {
 	if s.Follower != nil {
 		for _, src := range a.sourcesStatus(now) {
 			s.Follower.Sources++
-			if src.From == "snapshot" {
+			switch src.From {
+			case "snapshot":
 				s.Follower.SourcesHeld++
 				s.Follower.Targets += src.Found
+			case "own":
+				s.Follower.Own++
+				s.Follower.OwnTargets += src.Found
 			}
 		}
 	}

@@ -20,7 +20,7 @@
 <li><a href="collectors">/collectors</a> — the collectors, and a form to probe through each{{if .Debug}}, or to run one and see each stage of its trip and the series it gives{{end}}</li>
 <li><code>/probe?collector=&lt;name&gt;&amp;target=&lt;target&gt;</code> — scrape a target through a collector</li>
 <li><a href="{{.StaticTargetsHref}}">{{.StaticTargetsPath}}</a> — the static targets' latest results</li>
-<li><a href="{{.StatusHref}}">{{.StatusPath}}</a> — the status page: each static target's last scrape, its result, its error and whether it is backing off, and the recent probes of each collector and target; <code>?format=json</code> as JSON</li>
+<li><a href="{{.StatusHref}}">{{.StatusPath}}</a> — the status page: each static target's last scrape, its result, its error and whether it is backing off, and the recent probes of each collector and target; <code class="nowrap">?format=json</code> as JSON</li>
 <li><a href="{{.SelfMetricsHref}}">{{.SelfMetricsPath}}</a> — the exporter's own metrics</li>
 <li><a href="health">/health</a> and <a href="ready">/ready</a> — liveness and readiness</li>
 {{- if .Lifecycle}}

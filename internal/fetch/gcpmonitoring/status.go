@@ -214,13 +214,13 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	for _, key := range keys {
 		s := status.targets[key]
 		target := fetch.StatusCell{Text: key.target, Note: key.reads, Wide: true}
-		slowest := fetch.StatusCell{Text: "—"}
+		slowest := fetch.StatusCell{Text: "–"}
 		if s.slowest != "" {
-			slowest = fetch.StatusCell{Text: s.slowest, Note: strconv.FormatFloat(s.slowestSeconds, 'f', 2, 64) + "s", Wide: true}
+			slowest = fetch.StatusCell{Text: s.slowest, Note: took(s.slowestSeconds), Wide: true}
 		}
 		errs := fetch.StatusCell{Text: strings.Join(s.errors, "\n"), Bad: len(s.errors) > 0, Long: true}
 		// A scrape that read no type, as one that failed, suggests none.
-		weight := fetch.StatusCell{Text: "—"}
+		weight := fetch.StatusCell{Text: "–"}
 		if s.typesRead > 0 {
 			weight.Text = strconv.FormatInt(weightOf(s.series), 10)
 		}
@@ -242,6 +242,19 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		})
 	}
 	return t
+}
+
+// took is how long a read took, to the millisecond, or to a hundredth of a
+// second from one second on.
+func took(seconds float64) string {
+	d := time.Duration(seconds * float64(time.Second))
+	switch {
+	case d < time.Millisecond:
+		return "<1ms"
+	case d < time.Second:
+		return pagekit.Duration(d.Round(time.Millisecond))
+	}
+	return pagekit.Duration(d.Round(10 * time.Millisecond))
 }
 
 // weightOf is the weight a target's series suggest for the Target
@@ -277,7 +290,7 @@ func listingsTable(now time.Time) fetch.StatusTable {
 		if !now.Before(l.expires) {
 			expires = fetch.StatusCell{Text: "expired", Note: "listed again at the next scrape"}
 		}
-		failure := fetch.StatusCell{Text: "—"}
+		failure := fetch.StatusCell{Text: "–"}
 		if l.err != "" {
 			failure = fetch.StatusCell{Text: l.err, Note: l.failed.UTC().Format(time.RFC3339), Bad: true, Long: true}
 		}

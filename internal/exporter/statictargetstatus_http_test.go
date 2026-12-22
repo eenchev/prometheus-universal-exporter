@@ -594,7 +594,7 @@ func TestTheStaticTargetsTableSortsAndFilters(t *testing.T) {
 		`<form class="filter table" id="static-filter-form" role="search" hidden>`,
 		`<input id="static-filter" type="search" autocomplete="off" spellcheck="false">`,
 		`<p class="note muted" data-rows-of="static-targets-table" role="status" aria-live="polite"></p>`,
-		`<table id="static-targets-table">`+"\n"+`<thead><tr><th data-sort="text">Target</th><th data-sort="num">Interval</th><th data-sort="num">Last scrape</th>`,
+		`<table id="static-targets-table">`+"\n"+`<thead><tr><th data-sort="text">Target</th><th data-sort="text">Result</th><th data-sort="num">Recent</th><th data-sort="num">Failures</th><th data-sort="num">Interval</th><th data-sort="num">Last scrape</th>`,
 		`<tr data-order="0" data-match="backing_off`+"\ndead\n",
 		`<td data-value="60">1m</td>`,
 		`<td class="strip" data-value="2">`,
@@ -623,7 +623,7 @@ func TestTheStatusPageWritesEachMomentAsATime(t *testing.T) {
 	row := statusRow(t, server, "ok")
 	b := statusRow(t, server, "backing_off")
 	requireContains(t, page,
-		`<td data-value="`, `<time datetime="`+row.LastScrape+`">`+row.LastScrape+`</time><br><span class="muted">`,
+		`<td data-value="`, `<time datetime="`+row.LastScrape+`">`+row.LastScrape+`</time><br><span class="muted nowrap">`,
 		`backing off until <time datetime="`+b.BackoffUntil+`">`+b.BackoffUntil+`</time>`,
 		`at <time datetime="`+b.LastErrorAt+`">`+b.LastErrorAt+`</time>`,
 		`data-at="`+row.Recent[0].At+`" title="`+row.Recent[0].At+` success"`,

@@ -296,7 +296,10 @@ func TestTwoInstancesNeverLeadAtOnce(t *testing.T) {
 		t.Run(strconv.Itoa(n), func(t *testing.T) {
 			r := rand.New(rand.NewPCG(uint64(n), 7))
 			c := newCluster(t, n, n)
-			c.lose = func() (answer, late bool) { x := r.IntN(100); return x < 5, x >= 95 }
+			// Requests run beside the test, so the network draws its own numbers,
+			// under the cluster's lock.
+			net := rand.New(rand.NewPCG(uint64(n), 8))
+			c.lose = func() (answer, late bool) { x := net.IntN(100); return x < 5, x >= 95 }
 			led := map[int]bool{}
 			for range steps {
 				switch x := r.IntN(100); {

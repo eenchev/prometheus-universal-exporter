@@ -16,6 +16,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.12.0
+
+### What changed for you
+
+- Deploys exporter 2.12.0: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.12.0
+
+### What changed for you
+
 - `xpath` rules and labels follow a newer XPath engine (antchfx/xpath 1.4.0),
   which keeps closer to the XPath standard:
   - In `number(//v)`, `//v * 1` and a `sum()`, the text `1_000` and `0x1p-2`

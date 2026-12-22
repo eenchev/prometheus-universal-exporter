@@ -967,10 +967,9 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		return mqttDocument{}, nil, fetch.NetFailure(ctx, fmt.Errorf("waiting for the connection to %s another scrape is making: %w", s.label, context.Cause(ctx)))
 	}
 	entry.mu.Lock()
-	alive := entry.link != nil && !mqttEnded(entry.done)
-	// What this scrape reads, also if the connection ends meanwhile, which
-	// lets go of it (end).
-	latest := entry.latest
+	// latest is what this scrape reads, also if the connection ends
+	// meanwhile, which lets go of it (end).
+	alive, latest := entry.link != nil && !mqttEnded(entry.done), entry.latest
 	entry.lastUsed = time.Now()
 	entry.mu.Unlock()
 	fresh := false

@@ -532,7 +532,7 @@ func TestTheMQTTMessagesKeptAreBoundedTogether(t *testing.T) {
 		return b
 	}
 	first, second, third := broker(), broker(), broker()
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"#"}, KeepConnection: true, Window: model.Duration(50 * time.Millisecond)})
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"#"}, Window: model.Duration(50 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true })
 	if doc := mqttDoc(t, c, first.Addr, nil); len(doc.Messages) != 1 {
 		t.Fatalf("the first broker's document %+v", doc)
 	}
@@ -593,7 +593,7 @@ func TestAnMQTTWindowTheDeadlineEndedIsCutShort(t *testing.T) {
 		kept   bool
 		cut    bool
 	}{{50 * time.Millisecond, false, false}, {time.Minute, false, true}, {time.Minute, true, true}} {
-		c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}, Window: model.Duration(tc.window), KeepConnection: tc.kept})
+		c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}, Window: model.Duration(tc.window)}, func(r *model.RequestConfig) { r.KeepConnection = tc.kept })
 		var cut atomic.Bool
 		ctx, cancel := context.WithTimeout(fetch.WithCutShort(context.Background(), &cut), time.Second)
 		_, err := fetch.FetchCollector(ctx, b.Addr, c, fetch.RequestOverrides{}, nil)

@@ -39,7 +39,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   line that names the shown configuration is right above the editor.
 - Every other long explanation on the exporter's and the Target Allocator's
   pages is behind an ⓘ too, such as those of *Recent probes*, *Timeline* and
-  the allocator's target filter.
+  the allocator's target filter, and so is the status page's line on
+  `?format=json`.
 - An ⓘ opens on hover with a mouse, and stays open after a click.
 - An ⓘ popover near the bottom of the window opens above its button, and one
   taller than the window scrolls, instead of being cut off.

@@ -10,6 +10,7 @@ down.
 
 - [OpenMetrics](#openmetrics)
 - [Response caching](#response-caching)
+  - [The cache's memory](#the-caches-memory)
   - [Serving the last good result when the target fails](#serving-the-last-good-result-when-the-target-fails)
   - [Revalidating expired responses](#revalidating-expired-responses)
 - [Identical probes share one request](#identical-probes-share-one-request)

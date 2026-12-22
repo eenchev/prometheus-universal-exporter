@@ -379,6 +379,9 @@ func TestAFailedGetSaysWhy(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v, want %q", err, c.want)
 		}
+		if refused := errors.Is(err, fetch.ErrCredentialRefused); refused != (c.code == "UNAUTHENTICATED") {
+			t.Errorf("%v: a refused credential %t", err, refused)
+		}
 		if got := counts.Counted()[fetch.TypeCount{Suffix: "gets_total", Value: c.code}]; got != 1 {
 			t.Errorf("%s: counted %v", c.want, counts.Counted())
 		}

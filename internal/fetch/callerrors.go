@@ -3,6 +3,7 @@ package fetch
 import (
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -11,6 +12,22 @@ import (
 // live outside every request type's build tag, and import nothing of any
 // type's, so the exporter reads them in any build: a build without the grpc
 // type simply never produces a CallStatusError.
+
+// ErrCredentialRefused marks a fetch that failed because the target, or the
+// login its credential comes from, refused the credential: HTTP 401 or 403,
+// or gRPC UNAUTHENTICATED or PERMISSION_DENIED. No earlier result stands in
+// for such a failure (cache.stale_if_error). A CallStatusError and a
+// response's own status say it themselves.
+var ErrCredentialRefused = errors.New("the credential was refused")
+
+// CredentialStatus marks err ErrCredentialRefused when status, the HTTP
+// status it is about, is 401 or 403.
+func CredentialStatus(status int, err error) error {
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return model.MarkError(err, ErrCredentialRefused)
+	}
+	return err
+}
 
 // StageError is a fetch that failed before the target was asked, at a stage
 // of its own, such as a grpc message that does not fit the method's input

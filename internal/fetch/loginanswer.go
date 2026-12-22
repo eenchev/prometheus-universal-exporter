@@ -187,9 +187,9 @@ func answeredError(status int, redirect bool, body []byte, sent ...string) error
 	}
 	answered := fmt.Sprintf("the login was answered with HTTP status %d", status)
 	if excerpt := loginExcerpt(withoutSecrets(body, sent)); excerpt != "" {
-		return model.WithOperatorDetail(fmt.Errorf("%s: %s", answered, excerpt), answered+loginAnswerLogged)
+		return CredentialStatus(status, model.WithOperatorDetail(fmt.Errorf("%s: %s", answered, excerpt), answered+loginAnswerLogged))
 	}
-	return errors.New(answered)
+	return CredentialStatus(status, errors.New(answered))
 }
 
 // loginSecretLeast is the shortest secret masked in a login's answer: a

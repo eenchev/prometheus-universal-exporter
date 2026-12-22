@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"sync"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -63,6 +64,10 @@ type probeResult struct {
 	// unauthorized says the target refused the trip's credential
 	// (collected.unauthorized): no stale result answers it.
 	unauthorized bool
+	// ranOutOf is the trip's budget when the trip ran out of it: it failed
+	// for that, or its result is cut short (collected.cut). A probe sharing
+	// the trip that has more time than that goes again (probeRun.shared).
+	ranOutOf time.Duration
 	// refused says the collector's allowed_targets or denied_targets refused
 	// the target (collected.refused): no stale result answers it either.
 	refused bool
@@ -140,6 +145,9 @@ type probeFlight struct {
 type flightKey struct {
 	probe   string
 	defined uint64
+	// longerThan is the budget that a trip these probes shared ran out of,
+	// 0 for a probe's first trip.
+	longerThan time.Duration
 }
 
 type probeFlights struct {

@@ -78,6 +78,8 @@ type HTTPResponse struct {
 	// Modified. The response is then the cached one, with its status and body,
 	// and its headers updated from the 304's.
 	Conditional, NotModified bool
+	// url is the URL the answer came from, the last redirect's.
+	url string
 	// Trip is what the request an http or graphite collector's answer
 	// came from was besides its answer (HTTPTrip); nil for every other
 	// request type, and for a response the Collectors page was given.
@@ -206,6 +208,10 @@ func FetchOverHTTP(ctx context.Context, target string, c *model.Collector, overr
 	t.cached = revalidationFrom(ctx)
 	if t.cached != nil && (overrides.pageURL != nil || (t.method != "" && t.method != http.MethodGet && t.method != http.MethodHead) || setsConditional(t.headers, forwarded)) {
 		t.cached = nil
+	}
+	if t.cached != nil {
+		// Its redirects are as conditional as it is (conditionalHop).
+		t.ctx = context.WithValue(t.ctx, conditionalKey{}, t.cached)
 	}
 	return t.send()
 }
@@ -487,7 +493,7 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 	}
 	// Set on every attempt, so a retry and the request sent again after a
 	// new login are as conditional as the first.
-	if t.cached != nil {
+	if t.cached.from(req.URL) {
 		setConditional(req, t.cached)
 	}
 
@@ -620,13 +626,17 @@ func (t *httpTrip) read(ctx context.Context, stop context.CancelCauseFunc, resp 
 // retry says that the attempt, which took took, is to be made again for its
 // status.
 func (t *httpTrip) answer(resp *http.Response, body []byte, trip *HTTPTrip, attempt int, took time.Duration) (response *HTTPResponse, retry bool) {
-	if t.cached != nil && resp.StatusCode == http.StatusNotModified {
+	conditional := resp.Request != nil && conditionalOn(t.cached, resp.Request)
+	if conditional && resp.StatusCode == http.StatusNotModified {
 		// The cached response is current: it is the answer, as if it had
 		// been downloaded again.
 		traceOutcomeNote(t.ctx, notModifiedNote(t.cached))
-		return &HTTPResponse{StatusCode: t.cached.StatusCode, Headers: revalidated(t.cached, resp.Header), Body: t.cached.Body, Target: t.target, Collector: t.c.Name, Duration: time.Since(t.start), Conditional: true, NotModified: true, Trip: trip}, false
+		return &HTTPResponse{StatusCode: t.cached.StatusCode, Headers: revalidated(t.cached, resp.Header), Body: t.cached.Body, Target: t.target, Collector: t.c.Name, Duration: time.Since(t.start), Conditional: true, NotModified: true, Trip: trip, url: t.cached.URL}, false
 	}
-	response = &HTTPResponse{StatusCode: resp.StatusCode, Headers: resp.Header.Clone(), Body: body, Target: t.target, Collector: t.c.Name, Duration: time.Since(t.start), Conditional: t.cached != nil, Trip: trip}
+	response = &HTTPResponse{StatusCode: resp.StatusCode, Headers: resp.Header.Clone(), Body: body, Target: t.target, Collector: t.c.Name, Duration: time.Since(t.start), Conditional: conditional, Trip: trip}
+	if resp.Request != nil {
+		response.url = resp.Request.URL.String()
+	}
 	// The answer of a request a redirect led to says so when the redirect
 	// left the collector's headers behind, so a 401 from there can be told
 	// from one the target gave.

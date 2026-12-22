@@ -365,6 +365,9 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 			continue
 		case err != nil && errors.Is(err, os.ErrDeadlineExceeded) && ctx.Err() == nil && !time.Now().Before(end):
 			closed = true
+			if window < time.Duration(own.ReadWindow) {
+				fetch.CutShort(ctx)
+			}
 			continue
 		case err != nil:
 			return fail(fetch.NetFailure(ctx, fmt.Errorf("reading from %s: %w", label, err)))
@@ -489,7 +492,7 @@ func webSocketHandshake(ctx context.Context, conn *fetch.NetConn, a fetch.NetAdd
 	// another status ends the scrape.
 	defer func() { _ = answer.Body.Close() }()
 	if answer.StatusCode != http.StatusSwitchingProtocols {
-		return "", fmt.Errorf("the server answered HTTP status %d, not 101: it does not serve a WebSocket there, or refuses this client", answer.StatusCode)
+		return "", fetch.CredentialStatus(answer.StatusCode, fmt.Errorf("the server answered HTTP status %d, not 101: it does not serve a WebSocket there, or refuses this client", answer.StatusCode))
 	}
 	sum := sha1.Sum([]byte(key + webSocketGUID)) //nolint:gosec // as above
 	switch {

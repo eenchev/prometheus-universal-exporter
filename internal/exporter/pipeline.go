@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -170,7 +171,8 @@ type collected struct {
 	// trip fails, and a probe is answered 403.
 	refused bool
 	// unauthorized is set when the target refused the credential the trip
-	// sent: HTTP 401 or 403, or gRPC UNAUTHENTICATED or PERMISSION_DENIED.
+	// sent: HTTP 401 or 403, of its login too, or gRPC UNAUTHENTICATED or
+	// PERMISSION_DENIED.
 	// Such a failure is never answered with a stale result
 	// (unauthorizedFailure).
 	unauthorized bool
@@ -184,6 +186,11 @@ type collected struct {
 	// only when the budget was at least its min_budget (backoff.go).
 	outOfBudget bool
 	budget      time.Duration
+	// cut is set when the result is whole but for want of time: the trip's
+	// budget ended what it read (fetch.CutShort), so a trip with more time
+	// may read more. It is cached for no probe with more time than this
+	// trip had (cacheEntry.cut).
+	cut bool
 	// skipped is set when failure_backoff kept the trip from the target
 	// (collectJob.backingOff).
 	skipped bool
@@ -221,7 +228,7 @@ func (s *Server) collect(ctx context.Context, j collectJob) collected {
 	if t.c.LabelParams != nil || t.c.ExpressionParams != nil || t.c.Transform.State {
 		ctx = transform.WithLabelParams(ctx, j.overrides.Params)
 	}
-	t.ctx = ctx
+	t.ctx = fetch.WithCutShort(ctx, &t.cutShort)
 	start := time.Now()
 	t.mark = start
 	defer func() {
@@ -311,6 +318,8 @@ type collectTrip struct {
 	// revalidates says the trip revalidates a cached response
 	// (revalidatesFor).
 	revalidates bool
+	// cutShort is set by a fetch that the trip's deadline ended early.
+	cutShort atomic.Bool
 	// chain is how the requests of an http collector's chain went, nil
 	// for a trip that made none (chainreport.go).
 	chain *fetch.ChainReport
@@ -419,6 +428,11 @@ func (t *collectTrip) fetch() (*fetch.HTTPResponse, *collected) {
 	if response != nil {
 		t.stages.spans.fetched(len(response.Body))
 	}
+	if err == nil && j.pasted == nil && errors.Is(t.ctx.Err(), context.DeadlineExceeded) {
+		// What was read when the deadline came may not be all there is:
+		// a type that keeps the good values answers without the rest.
+		fetch.CutShort(t.ctx)
+	}
 	grpcCode, grpc := fetch.GRPCStatusCode(requester, err)
 	if err != nil {
 		failure := t.fetchFailed(err, grpcCode, grpc)
@@ -471,7 +485,7 @@ func (t *collectTrip) fetchFailed(err error, grpcCode int, grpc bool) collected 
 		extra = append(extra, "grpc_code", status.CodeName)
 	}
 	failure := t.stageFailed(fetch.FetchErrorStage(t.requester, err), err, t.c.ErrorHandling.OnFetchError, extra...)
-	failure.unauthorized = status != nil && (status.CodeName == "UNAUTHENTICATED" || status.CodeName == "PERMISSION_DENIED")
+	failure.unauthorized = errors.Is(err, fetch.ErrCredentialRefused) || status != nil && (status.CodeName == "UNAUTHENTICATED" || status.CodeName == "PERMISSION_DENIED")
 	failure.fetchFailed = true
 	failure.outOfBudget, failure.budget = fetch.RanOut(t.ctx, err), t.j.budget
 	failure.step = chainFailedStep(t.chain)
@@ -636,13 +650,19 @@ func (t *collectTrip) validated(set *model.MetricSet, response *fetch.HTTPRespon
 	// far as anyone knows, and a cached copy would serve them as failed. A
 	// debug probe's result is not kept either, nor that of a collector that a
 	// reload removed or changed since the trip read it (PutFor).
-	if t.trace == nil && (response.Directory == nil || !response.Directory.CutShort) {
-		s.cache.PutFor(rec.read, j.cacheKey, c.Name, *set, kept, model.CacheTTL(c), model.StaleIfError(c), c.Limits.MaxCacheEntries, now)
+	unread := response.Directory != nil && response.Directory.CutShort
+	cut := j.budget > 0 && (unread || t.cutShort.Load())
+	if t.trace == nil && !unread {
+		var budget time.Duration
+		if cut {
+			budget = j.budget
+		}
+		s.cache.PutFor(rec.read, j.cacheKey, c.Name, *set, kept, budget, model.CacheTTL(c), model.StaleIfError(c), c.Limits.MaxCacheEntries, now)
 	}
 	if j.lastSuccess != "" && t.trace == nil && j.pasted == nil {
 		s.lastSuccesses.record(j.lastSuccess, t.clock.Now)
 	}
-	return collected{set: set, answer: answer, fetched: now}
+	return collected{set: set, answer: answer, fetched: now, cut: cut}
 }
 
 // revalidatesFor reports whether j's trip revalidates a cached response, and

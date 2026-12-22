@@ -61,7 +61,9 @@ left empty as one not given. `method=get` and `method=GET`, `timeout=5s` and
 `timeout=5000ms` MUST be one key, one cache entry and one shared trip; a
 parameter given more than once is refused before a key is made (§ 3.2). A
 static target's scrape and the probe making the same request MUST still share
-an entry.
+an entry. A static target whose own parameters use a clock placeholder, such
+as `{{date}}`, MUST NOT share a key with a probe that sends the placeholder's
+text: the exporter fills in the first and sends the second as it is.
 
 The presence and the absence of a parameter, a header, or a credential MUST
 produce different keys. Every list the key is built from — a parameter's
@@ -95,6 +97,16 @@ SHOULD shorten `cache` accordingly.
 Only a fully successful probe MAY be cached. Requests that fail at the HTTP,
 decode, transform, or validation stage MUST NOT be stored.
 
+A probe's budget comes from its caller's `X-Prometheus-Scrape-Timeout-Seconds`
+(§ 3) and is no part of the key. A successful result that holds only what came
+before that budget ended — a stream, a WebSocket or an MQTT read window it
+ended early, NTP samples not taken, a kubelet not waited for — is cut short,
+and MUST be stored apart from the whole result of the same request, with the
+budget it had. It MUST answer, fresh or stale, only a probe whose budget is no
+longer than that. It MUST NOT replace a whole result, and a whole result MUST
+replace it. A caller asking for little time could otherwise have every other
+probe answered with less than the target has.
+
 ### 42.13.1 Serving stale results when the target fails
 
 `stale_if_error` MUST keep each stored result for that long after its `ttl`
@@ -115,7 +127,9 @@ result is kept only to stand in for a failure. A collector whose definition
 changes MUST NOT serve a result stored under the previous one.
 
 A trip that failed because the target refused its credential — HTTP `401` or
-`403`, or gRPC `UNAUTHENTICATED` or `PERMISSION_DENIED` — MUST NOT be answered
+`403`, or gRPC `UNAUTHENTICATED` or `PERMISSION_DENIED`, whichever request
+type made the request, and the answer to `request.login`'s own request or to a
+WebSocket handshake included — MUST NOT be answered
 with a stale result, by a probe or a static target's scrape: the credential
 may have been revoked, and the stored result was given to another. Nor MUST
 a trip `failure_backoff` (§ 42.13c) keeps from a target whose last failed
@@ -200,7 +214,8 @@ MUST NOT be altered by a cache hit.
 An `http` or `graphite` collector that caches MUST keep, with each stored
 result, the response it was made from — status, headers and body as the
 target sent them, before the decode converted the body or rewrote a header —
-when that response carried an `ETag` or a `Last-Modified` header, the request
+when that response carried an `ETag` or a `Last-Modified` header, its status
+was 2xx other than `206`, the request
 was sent with `GET`, `HEAD` or no method of its own, the collector has no
 `request.pagination`, and `cache.revalidate` is not `false`. `revalidate` is
 a boolean key of the `cache` mapping and MUST default to `true`. A paginated
@@ -209,7 +224,10 @@ speaks for, and MUST be neither kept nor revalidated. Another method MUST NOT
 be made conditional: a matching `If-None-Match` on it asks for `412
 Precondition Failed` (RFC 9110 § 13.1.2); a `graphite` request sent as a form
 with `POST`, because its expressions are too long for a URL, is such a
-request.
+request. A response with another status, which `accept_status` may accept, MUST
+NOT be kept: a server compares validators only where it would answer 2xx (RFC
+9110 § 13.2.1), so a 304 speaks for the resource and never for its error page,
+and a target that recovered could go on looking failed.
 
 When an entry with a kept response is no longer fresh, the next trip of its
 cache key MUST send `If-None-Match` with the kept `ETag` value exactly as
@@ -219,6 +237,11 @@ Every attempt of the request MUST carry them: a retry, and the request sent
 again after a `401` made `request.login` log in again (§ 42.6a). A request
 that `request.headers` or a forwarded header already makes conditional MUST
 be sent as configured and its answer MUST NOT be taken for a revalidation.
+
+The validators MUST be sent only to the URL the kept response came from, which
+after a redirect is the last one: a request to another URL, whether the first
+of the trip or one a redirect leads to, MUST be sent without them. A 304 from
+a URL that was sent none is a 304 to a request that was not conditional.
 
 A `304 Not Modified` answer to the conditional request MUST be answered with
 the kept response: its status and body, and its headers with every field the
@@ -240,8 +263,10 @@ response, unless the collector accepts `304`.
 
 An entry with a kept response MUST NOT be removed when its `ttl` and
 `stale_if_error` have run out: it MUST answer no probe, and MUST stay for the
-next trip to revalidate until a new result replaces it, a reload drops the
-collector's entries, or `limits.max_cache_entries` needs its place. Over the
+next trip to revalidate for one hour more, unless a new result replaces it, a
+reload drops the collector's entries, or `limits.max_cache_entries` needs its
+place. The kept responses of all collectors together MUST NOT exceed 256 MiB:
+a result that would exceed it MUST be stored without its response. Over the
 limit, expired entries MUST still go first, an expired entry kept for
 revalidation among them. `http_exporter_cache_entries` MUST count it. An
 entry without a kept response MUST expire as § 42.13 and § 42.13.1 say.
@@ -280,6 +305,11 @@ rate-limited endpoint.
   key leaves out MUST. A probe without a key MUST NOT share. Nor MUST probes
   of different stays of a collector that reloads removed and brought back, or
   changed and changed back, while a trip was in flight (§ 24.1a).
+- The shared request has the budget of the probe that started it. When it ran
+  out of that budget, by failing or with a result cut short (§ 42.13), a
+  waiting probe with a longer one MUST NOT be answered with it: it MUST go to
+  the target again within what is left of its own budget, sharing that request
+  with the others that do.
 - It MUST work with the response cache off. With it on, the cache is checked
   first, and the shared request fills it once. The probe that starts a shared
   request MUST check the cache again before going to the target, since one that

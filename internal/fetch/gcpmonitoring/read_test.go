@@ -365,6 +365,9 @@ func TestGoogleSaid(t *testing.T) {
 	if !errors.As(err, new(*apiError)) || err.Error() != "Cloud Monitoring answered 403: PERMISSION_DENIED no?access" {
 		t.Errorf("%v", err)
 	}
+	if !errors.Is(err, fetch.ErrCredentialRefused) || errors.Is(&apiError{status: 503}, fetch.ErrCredentialRefused) {
+		t.Error("a 403, and it alone, is a refused credential")
+	}
 }
 
 // A point whose value is NaN or an infinity, which Cloud Monitoring's JSON

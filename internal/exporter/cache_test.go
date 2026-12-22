@@ -52,10 +52,10 @@ func TestResponseCacheExpiresAndEvictsBeyondLimit(t *testing.T) {
 
 	cache.Put("first", "collector", set, time.Minute, 0, 2, now)
 	cache.Put("second", "collector", set, 2*time.Minute, 0, 2, now)
-	if _, _, ok := cache.Get("first", now.Add(time.Second)); !ok {
+	if _, _, ok := cache.Get("first", 0, now.Add(time.Second)); !ok {
 		t.Fatal("first entry should still be live")
 	}
-	if _, _, ok := cache.Get("first", now.Add(2*time.Minute)); ok {
+	if _, _, ok := cache.Get("first", 0, now.Add(2*time.Minute)); ok {
 		t.Fatal("expired entry was served")
 	}
 
@@ -64,11 +64,11 @@ func TestResponseCacheExpiresAndEvictsBeyondLimit(t *testing.T) {
 	cache.Put("second", "collector", set, 2*time.Minute, 0, 2, now)
 	cache.Put("third", "collector", set, 3*time.Minute, 0, 2, now)
 	cache.Put("other", "different", set, time.Minute, 0, 2, now)
-	if _, _, ok := cache.Get("first", now); ok {
+	if _, _, ok := cache.Get("first", 0, now); ok {
 		t.Fatal("entry closest to expiry was not evicted")
 	}
 	for _, key := range []string{"second", "third", "other"} {
-		if _, _, ok := cache.Get(key, now); !ok {
+		if _, _, ok := cache.Get(key, 0, now); !ok {
 			t.Fatalf("entry %q was evicted unexpectedly", key)
 		}
 	}
@@ -100,20 +100,20 @@ func TestCachedMetricSetIsCopiedOnStoreAndSharedOnRead(t *testing.T) {
 	original.Metrics[0].Labels["zone"] = "mutated-source"
 	timestamp = 99
 
-	first, _, ok := cache.Get("key", now)
+	first, _, ok := cache.Get("key", 0, now)
 	if !ok {
 		t.Fatal("entry was not cached")
 	}
 	if first.Metrics[0].Labels["zone"] != "a" || *first.Metrics[0].Timestamp != 5 {
 		t.Fatalf("cache stored an aliased series: %+v", first.Metrics[0])
 	}
-	second, _, _ := cache.Get("key", now)
+	second, _, _ := cache.Get("key", 0, now)
 	a := append(first.Metrics, model.Metric{Name: "a"})
 	b := append(second.Metrics, model.Metric{Name: "b"})
 	if a[1].Name != "a" || b[1].Name != "b" {
 		t.Fatal("two reads appended into one array")
 	}
-	third, _, _ := cache.Get("key", now)
+	third, _, _ := cache.Get("key", 0, now)
 	if len(third.Metrics) != 1 {
 		t.Fatalf("an append reached the entry: %d series", len(third.Metrics))
 	}
@@ -124,19 +124,19 @@ func TestResponseCacheFreshAndStaleWindows(t *testing.T) {
 	now := time.Now()
 	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1}}}
 	cache.Put("key", "collector", set, time.Minute, 5*time.Minute, 10, now)
-	if _, fetched, ok := cache.Get("key", now.Add(30*time.Second)); !ok || !fetched.Equal(now) {
+	if _, fetched, ok := cache.Get("key", 0, now.Add(30*time.Second)); !ok || !fetched.Equal(now) {
 		t.Fatalf("a fresh entry was not served: %v %v", ok, fetched)
 	}
-	if _, _, ok := cache.Get("key", now.Add(2*time.Minute)); ok {
+	if _, _, ok := cache.Get("key", 0, now.Add(2*time.Minute)); ok {
 		t.Fatal("Get served an entry past its ttl")
 	}
-	if got, fetched, ok := cache.GetStale("key", now.Add(2*time.Minute)); !ok || !fetched.Equal(now) || got.Metrics[0].Value != 1 {
+	if got, fetched, ok := cache.GetStale("key", 0, now.Add(2*time.Minute)); !ok || !fetched.Equal(now) || got.Metrics[0].Value != 1 {
 		t.Fatalf("GetStale did not serve an entry within stale_if_error: %v", ok)
 	}
 	if n := cache.Stats(now.Add(2 * time.Minute))["collector"]; n != 1 {
 		t.Fatalf("a stale entry is not counted: %d", n)
 	}
-	if _, _, ok := cache.GetStale("key", now.Add(7*time.Minute)); ok {
+	if _, _, ok := cache.GetStale("key", 0, now.Add(7*time.Minute)); ok {
 		t.Fatal("GetStale served an entry past stale_if_error")
 	}
 	if n := cache.Stats(now.Add(7 * time.Minute))["collector"]; n != 0 {
@@ -145,14 +145,14 @@ func TestResponseCacheFreshAndStaleWindows(t *testing.T) {
 
 	// ttl 0 keeps a result only as a fallback.
 	cache.Put("fallback", "collector", set, 0, time.Minute, 10, now)
-	if _, _, ok := cache.Get("fallback", now); ok {
+	if _, _, ok := cache.Get("fallback", 0, now); ok {
 		t.Fatal("a ttl of 0 answered from the cache")
 	}
-	if _, _, ok := cache.GetStale("fallback", now.Add(30*time.Second)); !ok {
+	if _, _, ok := cache.GetStale("fallback", 0, now.Add(30*time.Second)); !ok {
 		t.Fatal("a ttl of 0 with stale_if_error kept nothing to fall back on")
 	}
 	cache.Put("none", "collector", set, 0, 0, 10, now)
-	if _, _, ok := cache.GetStale("none", now); ok {
+	if _, _, ok := cache.GetStale("none", 0, now); ok {
 		t.Fatal("a collector without a cache stored a result")
 	}
 }
@@ -191,7 +191,7 @@ func TestTheCacheIndexFollowsItsEntries(t *testing.T) {
 	}
 	cache.Put("a19", "a", set, time.Minute, 0, 5, now) // replaced in place
 	check("after a replacement")
-	if _, _, ok := cache.Get("b0", now.Add(2*time.Second)); ok {
+	if _, _, ok := cache.Get("b0", 0, now.Add(2*time.Second)); ok {
 		t.Fatal("an expired entry was served")
 	}
 	check("after an expiry")
@@ -348,13 +348,13 @@ func TestAnEntryKeptForRevalidationOutlivesItsExpiry(t *testing.T) {
 	now := time.Now()
 	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1}}}
 	kept := &fetch.CachedResponse{StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: []byte("value=1")}
-	cache.PutFor(configRead{}, "kept", "c", set, kept, time.Minute, 0, 2, now)
-	cache.PutFor(configRead{}, "plain", "c", set, nil, time.Minute, 0, 2, now)
+	cache.PutFor(configRead{}, "kept", "c", set, kept, 0, time.Minute, 0, 2, now)
+	cache.PutFor(configRead{}, "plain", "c", set, nil, 0, time.Minute, 0, 2, now)
 	if got := cache.Revalidation("kept", now); got != nil {
 		t.Fatal("a fresh entry was handed to a revalidation")
 	}
 	later := now.Add(2 * time.Minute)
-	if _, _, ok := cache.GetStale("kept", later); ok {
+	if _, _, ok := cache.GetStale("kept", 0, later); ok {
 		t.Fatal("an expired entry answered")
 	}
 	if got := cache.Revalidation("kept", later); got != kept {
@@ -363,12 +363,72 @@ func TestAnEntryKeptForRevalidationOutlivesItsExpiry(t *testing.T) {
 	if got := cache.Stats(later)["c"]; got != 1 {
 		t.Fatalf("%d entries after expiry, want the one kept", got)
 	}
-	cache.PutFor(configRead{}, "second", "c", set, nil, time.Minute, 0, 2, later)
-	cache.PutFor(configRead{}, "third", "c", set, nil, time.Minute, 0, 2, later)
+	cache.PutFor(configRead{}, "second", "c", set, nil, 0, time.Minute, 0, 2, later)
+	cache.PutFor(configRead{}, "third", "c", set, nil, 0, time.Minute, 0, 2, later)
 	if got := cache.Revalidation("kept", later); got != nil {
 		t.Fatal("the expired entry was kept over max_cache_entries")
 	}
 	if got := cache.Stats(later)["c"]; got != 2 {
 		t.Fatalf("%d entries, want 2", got)
+	}
+}
+
+// An expired entry waits an hour for its revalidation and no longer, and
+// lets go of its series at the first look at the cache, which it answers
+// nothing with any more.
+func TestAnEntryIsNotKeptForRevalidationForEver(t *testing.T) {
+	cache := newResponseCache()
+	now := time.Now()
+	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1}}}
+	kept := &fetch.CachedResponse{StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: []byte("value=1")}
+	cache.PutFor(configRead{}, "kept", "c", set, kept, 0, time.Minute, 0, 10, now)
+	expired := now.Add(time.Minute)
+	if got := cache.Stats(expired.Add(59 * time.Minute))["c"]; got != 1 || cache.entries["kept"].set.Metrics != nil {
+		t.Fatalf("%d entries within the hour, want one without its series", got)
+	}
+	if got := cache.Revalidation("kept", expired.Add(59*time.Minute)); got != kept {
+		t.Fatal("the response was not there to revalidate within the hour")
+	}
+	if got := cache.Revalidation("kept", expired.Add(time.Hour)); got != nil {
+		t.Fatal("the response was still there to revalidate after an hour")
+	}
+	if got := cache.Stats(expired.Add(time.Hour))["c"]; got != 0 || cache.kept != 0 {
+		t.Fatalf("%d entries of %d bytes after the hour, want none", got, cache.kept)
+	}
+}
+
+// The responses kept are bounded together, whatever max_cache_entries
+// allows: over the bound a result is kept without its response.
+func TestTheResponsesKeptAreBoundedTogether(t *testing.T) {
+	cache := newResponseCache()
+	now := time.Now()
+	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1}}}
+	// One body shared by every response counts for each, and costs the test
+	// its memory once.
+	half := make([]byte, maxKeptResponseBytes/2)
+	put := func(key, collector string) {
+		response := &fetch.CachedResponse{StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: half}
+		cache.PutFor(configRead{}, key, collector, set, response, 0, time.Minute, 0, 10, now)
+	}
+	put("one", "a")
+	put("two", "b")
+	put("three", "b")
+	later := now.Add(2 * time.Minute)
+	if cache.Revalidation("one", later) == nil || cache.Revalidation("two", later) == nil || cache.Revalidation("three", later) != nil {
+		t.Fatal("want the first two responses kept and the third left out")
+	}
+	if _, _, ok := cache.Get("three", 0, now); !ok {
+		t.Fatal("the result itself was not kept")
+	}
+	put("two", "b")
+	if cache.kept != maxKeptResponseBytes {
+		t.Fatalf("%d bytes counted after a replacement, want %d", cache.kept, maxKeptResponseBytes)
+	}
+	cache.mu.Lock()
+	cache.dropCollectorLocked("a")
+	cache.dropCollectorLocked("b")
+	cache.mu.Unlock()
+	if cache.kept != 0 {
+		t.Fatalf("%d bytes counted for no entry", cache.kept)
 	}
 }

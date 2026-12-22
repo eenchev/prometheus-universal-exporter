@@ -241,7 +241,8 @@ leaves such a probe unbounded at 0. Its error MUST name that flag rather than
 Prometheus's scrape timeout, so a probe that ran out says which deadline it
 had. A target that accepts the connection and never answers MUST NOT be able
 to hold a probe, and its collector's `max_concurrent_probes` slot, for ever. A cache hit needs no budget, and identical probes that
-share one trip (§ 42.13a) share the budget of the probe that started it.
+share one trip (§ 42.13a) share the budget of the probe that started it, but
+one with a longer budget MUST go again when the trip ran out of that one.
 Static targets are not affected.
 
 The `insecure_skip_verify` override MUST take precedence over

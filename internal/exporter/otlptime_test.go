@@ -174,7 +174,7 @@ func TestATripIsAsOfTheTimeItsCacheEntryHas(t *testing.T) {
 	if trip.failed() {
 		t.Fatalf("the trip failed in %s: %v", trip.stage, trip.err)
 	}
-	_, fetched, cached := server.cache.Get("key", time.Now())
+	_, fetched, cached := server.cache.Get("key", 0, time.Now())
 	if !cached || trip.fetched.IsZero() || !trip.fetched.Equal(fetched) {
 		t.Fatalf("the trip is as of %s, its cache entry (%v) of %s", trip.fetched, cached, fetched)
 	}

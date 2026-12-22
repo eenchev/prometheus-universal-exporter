@@ -219,7 +219,9 @@ Further rules:
   matters.
 
 Only fully successful probes are cached; HTTP, decode, transform and
-validation failures are not. `limits.max_cache_entries` bounds each
+validation failures are not. A result that the scrape's deadline cut short,
+such as the messages of an MQTT read window that ended early, answers only
+probes with no more time than the one that got it. `limits.max_cache_entries` bounds each
 collector's live entries and defaults to 1000. When the limit is reached,
 expired entries are dropped first, then the ones closest to expiry. An
 expired entry kept to be [revalidated](#revalidating-expired-responses)
@@ -254,7 +256,9 @@ goes to the target, and the last good result is kept only as a fallback.
 Two kinds of failure are never answered with a stale result:
 
 - **The target refuses the credential it was sent**: HTTP `401` or `403`, or
-  gRPC `UNAUTHENTICATED` or `PERMISSION_DENIED`. A credential forwarded with
+  gRPC `UNAUTHENTICATED` or `PERMISSION_DENIED`, from any request type, or
+  the same answer to [`request.login`](AUTHENTICATION.md#logging-in-to-a-target)'s
+  own request. A credential forwarded with
   `forward_authorization` is part of the cache key, but a token that has
   just been revoked would otherwise still be answered with the earlier
   result for as long as `stale_if_error` lasts. The probes that
@@ -357,13 +361,15 @@ treated as a revalidation.
 
 An expired entry whose response has a validator is not dropped when its
 `ttl` and `stale_if_error` have run out. It answers no probe, but stays for
-the next trip to revalidate, until a new result replaces it, a reload
-changes or removes the collector, or `limits.max_cache_entries` needs its
+the next trip to revalidate for another hour, unless a new result replaces it, a
+reload changes or removes the collector, or `limits.max_cache_entries` needs its
 place, in which case it is the first to go. It counts in
 `http_exporter_cache_entries`. An entry without a validator is dropped when
 it expires. The kept response holds the body as downloaded, up to
 the collector's response limit, so each kept entry costs about the size of
-its response in addition to its series.
+its response in addition to its series. The kept responses of all collectors
+together take at most 256 MiB. Beyond that, results are still cached, but
+without their responses, which are downloaded again.
 
 Revalidation and
 [`stale_if_error`](#serving-the-last-good-result-when-the-target-fails) work
@@ -380,6 +386,11 @@ together, in this order:
 
 Only a response that a single validator represents is revalidated:
 
+- Its status must be 2xx, and not `206`. An error page that `accept_status`
+  accepts is downloaded again each time, because a 304 never speaks for one.
+- The validators go only to the URL that the response came from. When the
+  target redirects, that is the last URL, and when it redirects somewhere
+  else than before, the new URL is asked without them.
 - It must have been fetched with `GET` or `HEAD`. That is the method of
   every `graphite` request except one too long for a URL, which is sent as a
   form with `POST`. A matching `If-None-Match` on another method asks the
@@ -437,7 +448,9 @@ With a cache, the probes that share a request fill the cache once.
 The shared request belongs to no single probe. If the probe that started it
 goes away, for example because its Prometheus timed out, the others still
 get their answer. The request is cancelled only when every probe waiting on
-it has gone.
+it has gone. The request has the time of the probe that started it. If it runs
+out of that time, the probes that have more ask the target again, together,
+instead of failing with it.
 
 The trip to the target is counted once in the self-metrics, however many
 probes shared it. Every probe still counts in `http_exporter_scrapes_total`
@@ -777,7 +790,8 @@ collector legacy_text http failed: HTTP request failed: ... context deadline exc
 - A probe answered from the [response cache](#response-caching) needs no
   budget. Identical probes that
   [share one request](#identical-probes-share-one-request) share the budget
-  of the probe that started it.
+  of the probe that started it. If that runs out, a probe that has more time
+  asks the target again.
 - The offset covers writing the answer and the network between the exporter
   and Prometheus. Raise it if Prometheus still times out first. `0` uses the
   whole scrape timeout, and a negative value is a command-line error.

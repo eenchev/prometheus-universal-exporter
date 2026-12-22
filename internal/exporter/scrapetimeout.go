@@ -25,7 +25,8 @@ import (
 // decoding, transforms and Python. A timeout probe parameter still bounds the
 // request alone, and whichever ends first wins. Probes answered from the cache
 // never need it. Identical probes that share one trip (probeflight.go) share
-// the budget of the probe that started it.
+// the budget of the probe that started it, and those with a longer one go again
+// when it runs out.
 //
 // A probe without Prometheus's header — from curl, a script or the
 // collectors page with its script off — gets --probe.default-timeout, so a

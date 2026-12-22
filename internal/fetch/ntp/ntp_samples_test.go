@@ -195,9 +195,13 @@ func TestAnNTPServersSamplesGoToOneAddressAndEndInTime(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
-	resp, err := fetch.FetchCollector(ctx, conn.LocalAddr().String(), c, fetch.RequestOverrides{}, nil)
+	var cut atomic.Bool
+	resp, err := fetch.FetchCollector(fetch.WithCutShort(ctx, &cut), conn.LocalAddr().String(), c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !cut.Load() {
+		t.Error("the answer is not marked as cut short, and would be cached for probes with more time")
 	}
 	if ctx.Err() != nil {
 		t.Error("the answer came once the scrape's time was over")

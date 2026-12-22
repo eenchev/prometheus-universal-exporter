@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -528,6 +529,26 @@ func TestAnMQTTKeptConnectionKeepsWhatFitsTheDocument(t *testing.T) {
 	doc := mqttDoc(t, c, b.Addr, nil)
 	if len(doc.Messages) != 1 || doc.Connection.Dropped != 2 || doc.Connection.Received != 3 {
 		t.Errorf("%d messages kept, %d dropped of %d; want one that fits and two dropped", len(doc.Messages), doc.Connection.Dropped, doc.Connection.Received)
+	}
+}
+
+// A window that ends early for the scrape's deadline is an answer cut short,
+// and one that ran its length is not.
+func TestAnMQTTWindowTheDeadlineEndedIsCutShort(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	for _, tc := range []struct {
+		window time.Duration
+		kept   bool
+		cut    bool
+	}{{50 * time.Millisecond, false, false}, {time.Minute, false, true}, {time.Minute, true, true}} {
+		c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}, Window: model.Duration(tc.window), KeepConnection: tc.kept})
+		var cut atomic.Bool
+		ctx, cancel := context.WithTimeout(fetch.WithCutShort(context.Background(), &cut), time.Second)
+		_, err := fetch.FetchCollector(ctx, b.Addr, c, fetch.RequestOverrides{}, nil)
+		cancel()
+		if err != nil || cut.Load() != tc.cut {
+			t.Errorf("a window of %s, kept %t: %v, cut short %t, want %t", tc.window, tc.kept, err, cut.Load(), tc.cut)
+		}
 	}
 }
 

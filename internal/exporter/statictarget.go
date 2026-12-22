@@ -230,7 +230,7 @@ func (sc *staticScrape) failed(err error) {
 	sc.status.err = err
 	if model.StaleIfError(c) > 0 && sc.cacheKey != "" {
 		now := time.Now()
-		if cached, cachedAt, ok := sc.s.cache.GetStale(sc.cacheKey, now); ok {
+		if cached, cachedAt, ok := sc.s.cache.GetStale(sc.cacheKey, time.Duration(sc.target.Interval), now); ok {
 			if answer, err := withFreshness(cached, c, true, cachedAt, now); err == nil {
 				sc.fetched = cachedAt
 				sc.status.stale = true
@@ -253,7 +253,7 @@ func (sc *staticScrape) answeredFromCache() bool {
 		return false
 	}
 	mark := time.Now()
-	cached, cachedAt, ok := sc.s.cache.Get(sc.cacheKey, mark)
+	cached, cachedAt, ok := sc.s.cache.Get(sc.cacheKey, time.Duration(sc.target.Interval), mark)
 	if !ok {
 		sc.spans.step("cache", "miss", mark, time.Now(), "")
 		return false
@@ -462,7 +462,7 @@ func targetCacheQuery(t *model.StaticTarget) url.Values {
 // and retry codes; the retried statuses; an sshfile, sql, redis or ldap
 // collector's account and credential files; a redis, ldap, tcp, sql, grpc,
 // http or graphite collector's tls block; an http or graphite collector's
-// login; an snmp collector's community or v3 passwords and its
+// login; that its params hold a clock placeholder; an snmp collector's community or v3 passwords and its
 // request_timeout and retries. Each section names itself and how many values
 // follow. So a value that looks like the next section's name cannot move the
 // boundary between two sections, and two different targets never share a key.
@@ -515,6 +515,11 @@ func targetOwnRequest(t *model.StaticTarget) []string {
 	// answer it takes.
 	if r := &t.Request; r.TLS != nil {
 		own = append(own, "tls", "1", fmt.Sprintf("%#v", *r.TLS))
+	}
+	// A clock placeholder of the target's params is filled in for each
+	// scrape. A probe that gives the same text sends the text as it is.
+	if fetch.TargetClockUse(t).Any {
+		own = append(own, "clock", "0")
 	}
 	// A target that logs in as it does itself is answered for that login.
 	if login := fetch.LoginFingerprint(t.Request.Login); login != "" {

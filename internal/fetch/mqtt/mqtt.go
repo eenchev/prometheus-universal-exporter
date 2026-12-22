@@ -785,7 +785,8 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 		return doc, nil, err
 	}
 	defer link.conn.End()
-	end := time.Now().Add(mqttWindow(ctx, window))
+	wait := mqttWindow(ctx, window)
+	end := time.Now().Add(wait)
 	_ = fetch.ReadDeadline(ctx, link.conn, end)
 	// A window longer than the keep alive is pinged through, or the broker
 	// would give the connection up in the middle of it.
@@ -816,6 +817,9 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 			// The window's end is how a read ends; anything else, the
 			// scrape's own deadline included, is a failure.
 			if errors.Is(err, os.ErrDeadlineExceeded) && ctx.Err() == nil && !time.Now().Before(end) {
+				if wait < window {
+					fetch.CutShort(ctx)
+				}
 				break
 			}
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
@@ -1015,6 +1019,9 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		fetch.TraceRequest(ctx, "READ", s.label, nil, "", false)
 		select {
 		case <-time.After(wait):
+			if wait < window {
+				fetch.CutShort(ctx)
+			}
 		case <-done:
 		case <-ctx.Done():
 		}

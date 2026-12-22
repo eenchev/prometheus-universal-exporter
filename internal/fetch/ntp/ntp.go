@@ -427,6 +427,9 @@ func ntpServer(ctx context.Context, address ntpAddress, r NTPConfig) (ntpDocumen
 				return ntpDocument{}, err
 			}
 			fetch.CountType(ctx, "unanswered_total", "", 1)
+			if deadline, ok := ctx.Deadline(); ok && !until.Before(deadline) {
+				fetch.CutShort(ctx)
+			}
 			last = err
 		} else {
 			at.Outcome(fmt.Sprintf("stratum %d, offset %gs, delay %gs", doc.Stratum, doc.OffsetSeconds, doc.DelaySeconds), false)
@@ -444,6 +447,7 @@ func ntpServer(ctx context.Context, address ntpAddress, r NTPConfig) (ntpDocumen
 		case <-timer.C:
 		}
 		if ctx.Err() != nil {
+			fetch.CutShort(ctx)
 			break
 		}
 	}

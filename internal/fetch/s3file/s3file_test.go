@@ -485,6 +485,9 @@ func TestS3FileFailuresNameTheObjectAndTheBucket(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "(in s3://"+tc.target+")") {
 			t.Errorf("%s/%s: err=%v, want %q and the bucket", tc.target, tc.path, err, tc.want)
 		}
+		if refused := errors.Is(err, fetch.ErrCredentialRefused); refused != (tc.target == "locked") {
+			t.Errorf("%s/%s: a refused credential %t: %v", tc.target, tc.path, refused, err)
+		}
 	}
 }
 

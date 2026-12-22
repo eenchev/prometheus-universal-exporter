@@ -667,7 +667,7 @@ func (s *Server) debugVerdict(result collected, p debugProbe) (string, *model.Me
 	}
 	if model.StaleIfError(p.collector) > 0 && p.staleKey != "" {
 		now := time.Now()
-		if cached, fetched, found := s.cache.GetStale(p.staleKey, now); found {
+		if cached, fetched, found := s.cache.GetStale(p.staleKey, p.budget, now); found {
 			if answer, err := withFreshness(cached, p.collector, true, fetched, now); err == nil {
 				age := now.Sub(fetched).Round(time.Second).String()
 				return fmt.Sprintf("200 with the last good result, %s old, marked stale (cache.stale_if_error), instead of %s",

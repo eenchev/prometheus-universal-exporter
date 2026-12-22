@@ -40,7 +40,7 @@ func (s *Server) staticDebugVerdict(result collected, p debugProbe) (string, *mo
 	}
 	if model.StaleIfError(p.collector) > 0 && p.staleKey != "" {
 		now := time.Now()
-		if cached, fetched, found := s.cache.GetStale(p.staleKey, now); found {
+		if cached, fetched, found := s.cache.GetStale(p.staleKey, p.budget, now); found {
 			if answer, err := withFreshness(cached, p.collector, true, fetched, now); err == nil {
 				return fmt.Sprintf("target up 0 with the last good result, %s old, marked stale (cache.stale_if_error): %s",
 					now.Sub(fetched).Round(time.Second), reason), labelled(answer)

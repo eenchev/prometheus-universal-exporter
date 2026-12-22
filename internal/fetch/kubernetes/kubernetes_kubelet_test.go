@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -147,7 +149,7 @@ func TestAKubeletCollectorWithNoKubeletAnsweringFails(t *testing.T) {
 	k.Forbid("/stats/summary")
 	s.Serve("/api/v1/nodes", kubetest.List{Kind: "NodeList", APIVersion: "v1", Items: []map[string]any{kubeletNodeObject(t, "node-0", k.URL)}})
 	_, err := kubeletDoc(t, kubeletCollector(t))
-	if err == nil || !strings.Contains(err.Error(), "no node's kubelet answered its stats/summary; the first: ") || !strings.Contains(err.Error(), "grant it get on nodes/stats, with the chart's kubernetesAccess.kubelet: stats") {
+	if err == nil || !strings.Contains(err.Error(), "no node's kubelet answered its stats/summary; the first: ") || !strings.Contains(err.Error(), "grant it get on nodes/stats, with the chart's kubernetesAccess.kubelet: stats") || !errors.Is(err, fetch.ErrCredentialRefused) {
 		t.Errorf("forbidden: %v", err)
 	}
 	if shown := model.CallerText(err); strings.Contains(shown, "127.0.0.1") || !strings.Contains(shown, "the first: the kubelet answered 403 Forbidden") {
@@ -226,7 +228,8 @@ func TestAKubeletThatDoesNotAnswerIsAmongTheFailed(t *testing.T) {
 	s.Serve("/api/v1/nodes", kubetest.List{Kind: "NodeList", APIVersion: "v1", Items: []map[string]any{kubeletNodeObject(t, "node-0", answering.URL), kubeletNodeObject(t, "node-1", silent.URL)}})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	resp, err := fetch.FetchCollector(ctx, "", kubeletCollector(t), fetch.RequestOverrides{}, nil)
+	var cut atomic.Bool
+	resp, err := fetch.FetchCollector(fetch.WithCutShort(ctx, &cut), "", kubeletCollector(t), fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,6 +239,9 @@ func TestAKubeletThatDoesNotAnswerIsAmongTheFailed(t *testing.T) {
 	}
 	if doc.Count != 1 || !slices.Equal(doc.Failed, []kubeletFailure{{Node: "node-1", Error: "the request to the kubelet failed: context deadline exceeded"}}) {
 		t.Errorf("document %+v", doc)
+	}
+	if !cut.Load() {
+		t.Error("the answer is not marked as cut short, and would be cached for probes with more time")
 	}
 	// A tenth of the second is left when the kubelet is given up on.
 	if deadline, _ := ctx.Deadline(); time.Until(deadline) < 50*time.Millisecond {

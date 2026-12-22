@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -281,6 +282,20 @@ func TestAWebSocketScrapeHoldsItsWindowAndTheResponseLimit(t *testing.T) {
 	if err != nil || string(resp.Body) != "[]" {
 		t.Errorf("several messages, none came: %s, %v", resp.Body, err)
 	}
+	// A window that ran its length is a whole answer; one that ended early
+	// for the scrape's deadline is one cut short.
+	for _, tc := range []struct {
+		window time.Duration
+		cut    bool
+	}{{60 * time.Millisecond, false}, {time.Minute, true}} {
+		var cut atomic.Bool
+		ctx, cancel := context.WithTimeout(fetch.WithCutShort(context.Background(), &cut), time.Second)
+		_, err := fetch.FetchCollector(ctx, s.Addr, wsCollector(t, WebSocketConfig{ReadWindow: model.Duration(tc.window), ReadMessages: 2}), fetch.RequestOverrides{}, nil)
+		cancel()
+		if err != nil || cut.Load() != tc.cut {
+			t.Errorf("a window of %s: %v, cut short %t, want %t", tc.window, err, cut.Load(), tc.cut)
+		}
+	}
 	s.set(func() { s.frames = []wsFrame{{0x80 | wsText, strings.Repeat("x", 70000)}} })
 	_, err = fetch.FetchCollector(context.Background(), s.Addr, wsCollector(t, WebSocketConfig{}, func(r *model.RequestConfig) { r.MaxResponseBytes = 65536 }), fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) {
@@ -299,6 +314,7 @@ func TestAWebSocketScrapeFailsOnWhatIsNoWebSocket(t *testing.T) {
 		want   string
 	}{
 		"status":      {func(s *wsServer) { s.status = 404 }, "the server answered HTTP status 404, not 101"},
+		"login":       {func(s *wsServer) { s.status = 401 }, "the server answered HTTP status 401, not 101"},
 		"no http":     {func(s *wsServer) { s.banner = "220 mail.test ESMTP\r\n" }, `the answer begins "220 mail.test ESMTP", which is no HTTP response`},
 		"accept":      {func(s *wsServer) { s.accept = "bm90IGl0" }, "Sec-WebSocket-Accept is not the one this handshake's key makes"},
 		"subprotocol": {func(s *wsServer) { s.protocol = "v9" }, `the server chose the subprotocol "v9"`},
@@ -311,6 +327,9 @@ func TestAWebSocketScrapeFailsOnWhatIsNoWebSocket(t *testing.T) {
 		_, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{}, nil)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
+		}
+		if refused := errors.Is(err, fetch.ErrCredentialRefused); refused != (name == "login") {
+			t.Errorf("%s: a refused credential %t: %v", name, refused, err)
 		}
 		// What the server said is not told to whoever called the probe.
 		if told := model.CallerText(err); strings.Contains(told, "v9") || strings.Contains(told, "mail.test") {

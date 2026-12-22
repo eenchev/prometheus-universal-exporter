@@ -61,7 +61,7 @@ func TestEveryAttemptOfARevalidationIsConditional(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	c := httpCollector(t, func(c *model.Collector) { c.Request.Retry = model.RetryConfig{Attempts: 1} })
-	cached := &CachedResponse{StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: []byte("value=1")}
+	cached := &CachedResponse{URL: server.URL, StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: []byte("value=1")}
 	response, err := FetchCollector(WithRevalidation(context.Background(), cached), server.URL, c, RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)

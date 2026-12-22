@@ -80,6 +80,12 @@ func (e *apiError) Error() string {
 	return fmt.Sprintf("Cloud Monitoring answered %d: %s", e.status, e.said)
 }
 
+// Is says that a 401 or a 403 refused the credential, so that no stale
+// result answers for it.
+func (e *apiError) Is(target error) bool {
+	return target == fetch.ErrCredentialRefused && (e.status == http.StatusUnauthorized || e.status == http.StatusForbidden)
+}
+
 // tokenError is a token that could not be had, which fails the whole
 // scrape: no call after it could be made either.
 type tokenError struct{ err error }

@@ -25,9 +25,9 @@ import (
 // After that it is stale until expires, kept only to stand in for a trip that
 // fails (cache.stale_if_error).
 //
-// An entry with a response is also kept past expires, until
-// max_cache_entries pushes it out or a new result replaces it. It answers
-// nothing: it is there for the next trip of its request to revalidate
+// An entry with a response is also kept past expires, for revalidateWithin,
+// unless max_cache_entries pushes it out or a new result replaces it. It
+// answers nothing: it is there for the next trip of its request to revalidate
 // (revalidation).
 type cacheEntry struct {
 	key        string
@@ -39,9 +39,49 @@ type cacheEntry struct {
 	// response is the response the result was made from, kept when it
 	// carried a validator and the collector revalidates (fetch.KeepResponse).
 	response *fetch.CachedResponse
+	// cut is the budget of the trip that made the result, when the trip ran
+	// short of time and the result holds only what came within it
+	// (collected.cut); 0 for a whole result.
+	cut time.Duration
 	// index is the entry's place in its collector's expiryHeap.
 	index int
 }
+
+// revalidateWithin is how long after it expired an entry is kept for its
+// response alone. A request made again and again is revalidated well within
+// it. One never made again, such as a probe of yesterday's date, would hold
+// its response for as long as the exporter runs.
+const revalidateWithin = time.Hour
+
+// maxKeptResponseBytes bounds the bodies of the responses kept for
+// revalidation, of every collector together. max_cache_entries bounds their
+// number alone, and each may be as large as the collector's response limit.
+// Over the bound a result is stored without its response, and the next trip
+// downloads it again.
+const maxKeptResponseBytes = 256 << 20
+
+// gone reports whether the entry is of no more use at now: past its stale
+// window, with no response left to revalidate.
+func (e *cacheEntry) gone(now time.Time) bool {
+	if e.response != nil {
+		return !e.expires.Add(revalidateWithin).After(now)
+	}
+	return !e.expires.After(now)
+}
+
+// keptBytes is what the entry counts toward maxKeptResponseBytes.
+func (e *cacheEntry) keptBytes() int {
+	if e.response == nil {
+		return 0
+	}
+	return cap(e.response.Body)
+}
+
+// cutKey is the key a result that ran short of time is stored under, beside
+// the whole result of the same request rather than in its place. A caller
+// chooses its own budget, and with a small one it could otherwise replace the
+// result every other probe is answered with, or falls back on.
+func cutKey(key string) string { return key + "/cut" }
 
 // responseCache is the process-local, in-memory probe cache. Entries are keyed
 // by a fingerprint covering the collector definition and every element of the
@@ -58,6 +98,9 @@ type responseCache struct {
 	// every one. Every change to entries goes through putLocked,
 	// removeLocked or dropCollectorLocked, which keep the two in step.
 	byCollector map[string]*expiryHeap
+	// kept is the size of the responses the entries hold
+	// (maxKeptResponseBytes).
+	kept int
 }
 
 func newResponseCache() *responseCache {
@@ -101,6 +144,10 @@ func (h *expiryHeap) Pop() any {
 func (c *responseCache) putLocked(key string, entry *cacheEntry) {
 	c.removeLocked(key)
 	entry.key = key
+	if c.kept+entry.keptBytes() > maxKeptResponseBytes {
+		entry.response = nil
+	}
+	c.kept += entry.keptBytes()
 	c.entries[key] = entry
 	entries := c.byCollector[entry.collector]
 	if entries == nil {
@@ -117,6 +164,7 @@ func (c *responseCache) removeLocked(key string) {
 		return
 	}
 	delete(c.entries, key)
+	c.kept -= entry.keptBytes()
 	entries := c.byCollector[entry.collector]
 	heap.Remove(entries, entry.index)
 	if entries.Len() == 0 {
@@ -133,6 +181,7 @@ func (c *responseCache) dropCollectorLocked(collector string) int {
 	}
 	for _, entry := range *entries {
 		delete(c.entries, entry.key)
+		c.kept -= entry.keptBytes()
 	}
 	delete(c.byCollector, collector)
 	return entries.Len()
@@ -141,35 +190,31 @@ func (c *responseCache) dropCollectorLocked(collector string) int {
 // Get returns a private copy of the cached metric set, and when it was
 // fetched from the target, when a fresh entry exists for key. An entry past
 // its freshness is a miss; one past its stale window too is removed.
-func (c *responseCache) Get(key string, now time.Time) (model.MetricSet, time.Time, bool) {
-	return c.lookup(key, now, false)
+//
+// budget is how long the probe may take, 0 for as long as it needs. A result
+// that ran short of time answers only a probe with no more time than its own
+// trip had, which would get no more from the target.
+func (c *responseCache) Get(key string, budget time.Duration, now time.Time) (model.MetricSet, time.Time, bool) {
+	return c.lookup(key, budget, now, false)
 }
 
 // GetStale is Get for a trip that failed: it also returns an entry past its
 // freshness, as long as it is within the collector's stale_if_error.
-func (c *responseCache) GetStale(key string, now time.Time) (model.MetricSet, time.Time, bool) {
-	return c.lookup(key, now, true)
+func (c *responseCache) GetStale(key string, budget time.Duration, now time.Time) (model.MetricSet, time.Time, bool) {
+	return c.lookup(key, budget, now, true)
 }
 
-func (c *responseCache) lookup(key string, now time.Time, stale bool) (model.MetricSet, time.Time, bool) {
+func (c *responseCache) lookup(key string, budget time.Duration, now time.Time, stale bool) (model.MetricSet, time.Time, bool) {
 	if key == "" {
 		return model.MetricSet{}, time.Time{}, false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	entry, ok := c.entries[key]
-	if !ok {
-		return model.MetricSet{}, time.Time{}, false
-	}
-	if !entry.expires.After(now) {
-		// Kept to be revalidated, not to answer (cacheEntry).
-		if entry.response == nil {
-			c.removeLocked(key)
+	entry := c.answeringLocked(key, now, stale)
+	if entry == nil {
+		if entry = c.answeringLocked(cutKey(key), now, stale); entry == nil || budget <= 0 || budget > entry.cut {
+			return model.MetricSet{}, time.Time{}, false
 		}
-		return model.MetricSet{}, time.Time{}, false
-	}
-	if !stale && !entry.freshUntil.After(now) {
-		return model.MetricSet{}, time.Time{}, false
 	}
 	// The entry's series are shared, not copied: nothing changes a stored
 	// set after Put, and every reader that adds to one, as withFreshness
@@ -178,6 +223,25 @@ func (c *responseCache) lookup(key string, now time.Time, stale bool) (model.Met
 	set := entry.set
 	set.Metrics = slices.Clip(set.Metrics)
 	return set, entry.fetched, true
+}
+
+// answeringLocked is the entry under key when it may answer at now, fresh or,
+// with stale, within its stale window; nil when there is none.
+func (c *responseCache) answeringLocked(key string, now time.Time, stale bool) *cacheEntry {
+	entry := c.entries[key]
+	switch {
+	case entry == nil:
+		return nil
+	case entry.gone(now):
+		c.removeLocked(key)
+		return nil
+	case !entry.expires.After(now):
+		// Kept to be revalidated, not to answer (cacheEntry).
+		return nil
+	case !stale && !entry.freshUntil.After(now):
+		return nil
+	}
+	return entry
 }
 
 // Revalidation returns the response of the entry under key to revalidate,
@@ -189,7 +253,7 @@ func (c *responseCache) Revalidation(key string, now time.Time) *fetch.CachedRes
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry, ok := c.entries[key]
-	if !ok || entry.freshUntil.After(now) {
+	if !ok || entry.freshUntil.After(now) || entry.gone(now) {
 		return nil
 	}
 	return entry.response
@@ -202,8 +266,9 @@ func (c *responseCache) Revalidation(key string, now time.Time) *fetch.CachedRes
 // the name with the same definition would be answered with it, and it would
 // count in the max_cache_entries of the collector now under the name.
 //
-// response, when not nil, is kept with the result for revalidation.
-func (c *responseCache) PutFor(read configRead, key, collector string, set model.MetricSet, response *fetch.CachedResponse, ttl, staleIfError time.Duration, maxEntries int, now time.Time) {
+// response, when not nil, is kept with the result for revalidation. cut, when
+// not 0, is the budget that the trip ran short of (cacheEntry.cut).
+func (c *responseCache) PutFor(read configRead, key, collector string, set model.MetricSet, response *fetch.CachedResponse, cut, ttl, staleIfError time.Duration, maxEntries int, now time.Time) {
 	if key == "" || ttl < 0 || staleIfError < 0 || ttl+staleIfError <= 0 {
 		return
 	}
@@ -212,8 +277,14 @@ func (c *responseCache) PutFor(read configRead, key, collector string, set model
 	if !read.stands(collector) {
 		return
 	}
+	if cut > 0 {
+		key, response = cutKey(key), nil
+	} else {
+		// Every probe the cut result could answer has a whole one now.
+		c.removeLocked(cutKey(key))
+	}
 	freshUntil := now.Add(ttl)
-	c.putLocked(key, &cacheEntry{collector: collector, fetched: now, freshUntil: freshUntil, expires: freshUntil.Add(staleIfError), set: model.CloneMetricSet(set), response: response})
+	c.putLocked(key, &cacheEntry{collector: collector, fetched: now, freshUntil: freshUntil, expires: freshUntil.Add(staleIfError), set: model.CloneMetricSet(set), response: response, cut: cut})
 	c.evictLocked(collector, maxEntries, now)
 }
 
@@ -235,7 +306,7 @@ func (c *responseCache) evictLocked(collector string, maxEntries int, now time.T
 	entries := c.byCollector[collector]
 	for entries != nil && entries.Len() > 0 {
 		first := (*entries)[0]
-		if entries.Len() <= maxEntries && (first.expires.After(now) || first.response != nil) {
+		if entries.Len() <= maxEntries && !first.gone(now) {
 			return
 		}
 		// Removing the collector's last entry drops its heap.
@@ -245,15 +316,19 @@ func (c *responseCache) evictLocked(collector string, maxEntries int, now time.T
 }
 
 // Stats sweeps expired entries and reports the entries held per collector,
-// stale ones and those kept for revalidation included.
+// stale ones and those kept for revalidation included. Of the latter it lets
+// go of the series, which answer nothing any more.
 func (c *responseCache) Stats(now time.Time) map[string]int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	counts := make(map[string]int, len(c.entries))
 	for key, entry := range c.entries {
-		if !entry.expires.After(now) && entry.response == nil {
+		if entry.gone(now) {
 			c.removeLocked(key)
 			continue
+		}
+		if !entry.expires.After(now) {
+			entry.set = model.MetricSet{}
 		}
 		counts[entry.collector]++
 	}

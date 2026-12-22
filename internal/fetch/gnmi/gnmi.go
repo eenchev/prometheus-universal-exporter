@@ -440,7 +440,7 @@ func callError(ctx context.Context, err error, limit int64, secure bool) error {
 	case codes.Unimplemented:
 		return fmt.Errorf("the device answered %s: %s; it serves no gNMI Get, or not in the encoding asked: request.encoding names another, json_ietf, json, proto, ascii or bytes", name, said)
 	case codes.Unauthenticated, codes.PermissionDenied:
-		return fmt.Errorf("the device answered %s: %s; check request.username and password_file, and the account's rights on the device", name, said)
+		return model.MarkError(fmt.Errorf("the device answered %s: %s; check request.username and password_file, and the account's rights on the device", name, said), fetch.ErrCredentialRefused)
 	case codes.NotFound, codes.InvalidArgument:
 		return fmt.Errorf("the device answered %s: %s; check request.paths and prefix against the models the device serves", name, said)
 	case codes.Unavailable:

@@ -464,10 +464,10 @@ func (s *Server) probeHandler(w http.ResponseWriter, r *http.Request) {
 		(*hook)(p.name)
 	}
 	run := s.startProbe(r, p, start)
+	run.budget, run.budgetSource = s.probeDeadline(r.Header, p.overrides)
 	if run.answeredFromCache(w) {
 		return
 	}
-	run.budget, run.budgetSource = s.probeDeadline(r.Header, p.overrides)
 	if !coalesceProbes(p.c) || run.key == "" {
 		// No key, when the collector's definition could not be
 		// fingerprinted, is no identity to share a trip by: every such
@@ -685,7 +685,7 @@ func (run *probeRun) answeredFromCache(w http.ResponseWriter) bool {
 		return false
 	}
 	mark := time.Now()
-	cached, fetched, ok := s.cache.Get(run.cacheKey, mark)
+	cached, fetched, ok := s.cache.Get(run.cacheKey, run.budget, mark)
 	if !ok {
 		// A miss is counted when the trip goes to the target (probeTrip);
 		// a probe that shares another's trip is counted as coalesced.
@@ -769,11 +769,32 @@ func (run *probeRun) shared(w http.ResponseWriter) {
 	// The trip records its own trace, which the trace of every probe that
 	// uses it gets a copy of: the probe that started it may leave before it
 	// ends (probeFlights.doTraced).
-	result, shared, tripTrace, err := s.flights.doTraced(run.ctx, flightKey{probe: run.key, defined: run.followed.defined[run.name]}, spans != nil, func(ctx context.Context) *probeResult {
-		result := run.upstream(ctx, trip)
-		trip.commit(result.refused || result.abandoned)
-		return result
-	})
+	key := flightKey{probe: run.key, defined: run.followed.defined[run.name]}
+	var result *probeResult
+	var shared bool
+	var tripTrace *tripSpans
+	var err error
+	for {
+		result, shared, tripTrace, err = s.flights.doTraced(run.ctx, key, spans != nil, func(ctx context.Context) *probeResult {
+			result := run.upstream(ctx, trip)
+			trip.commit(result.refused || result.abandoned)
+			return result
+		})
+		if err != nil || !shared || !run.outlasts(result, mark) {
+			break
+		}
+		// The trip ran out of the time of the probe that started it, and
+		// this one has more: it goes again, with the time it has left. It
+		// shares that trip with the others that waited like it, and joins no
+		// trip of a probe with as little time as the first.
+		now := time.Now()
+		spans.step("shared_trip", "cut short", mark, now, "the identical probe whose trip this one shared had less time to wait")
+		key.longerThan = result.ranOutOf
+		if run.budget > 0 {
+			run.budget -= now.Sub(mark)
+		}
+		mark = now
+	}
 	if err != nil {
 		// This caller went away while it waited. There is nobody to answer
 		// and no target policy verdict to go by. The probe starts no tracked
@@ -811,6 +832,13 @@ func (run *probeRun) shared(w http.ResponseWriter) {
 	elapsed := run.finish(result.ok, result.refused)
 	s.noteProbe(run.rec.read, run.recentKey(), reportedRecent(c, result, result.recentProbe(run.start, shared)))
 	writeProbeAnswer(w, run.r, c, result, elapsed, transform.UTF8Names(c))
+}
+
+// outlasts reports whether result is that of a trip that ran out of its
+// budget while the probe, which has waited for it since mark, has more time
+// left than that budget was.
+func (run *probeRun) outlasts(result *probeResult, mark time.Time) bool {
+	return result.ranOutOf > 0 && (run.budget <= 0 || run.budget-time.Since(mark) > result.ranOutOf)
 }
 
 // upstreamProbe is what one trip to the target needs.
@@ -887,7 +915,7 @@ func (s *Server) probeUpstream(ctx context.Context, p upstreamProbe) *probeResul
 		return result
 	}
 	now := time.Now()
-	cached, fetched, found := s.cache.GetStale(p.cacheKey, now)
+	cached, fetched, found := s.cache.GetStale(p.cacheKey, p.budget, now)
 	if !found {
 		return result
 	}
@@ -909,12 +937,13 @@ func (s *Server) probeUpstream(ctx context.Context, p upstreamProbe) *probeResul
 	// A stale answer is not a success: the trip failed.
 	stale := out.result(false)
 	stale.outcome, stale.failure, stale.stage, stale.step = probeStale, result.failure, result.stage, result.step
+	stale.ranOutOf = result.ranOutOf
 	return stale
 }
 
 // probeTrip is one trip to the target, or the fresh cache entry a probe that
 // finished while this one waited to start left behind.
-func (s *Server) probeTrip(ctx context.Context, p upstreamProbe) *probeResult {
+func (s *Server) probeTrip(ctx context.Context, p upstreamProbe) (answered *probeResult) {
 	c, name, rec, logTarget := p.collector, p.collector.Name, p.rec, p.logTarget
 	out := newProbeRecorder()
 	// A probe that finished while this one waited to start may have just
@@ -924,7 +953,7 @@ func (s *Server) probeTrip(ctx context.Context, p upstreamProbe) *probeResult {
 	// entry.
 	missed := false
 	if p.cacheKey != "" && model.CacheTTL(c) > 0 {
-		if cached, fetched, ok := s.cache.Get(p.cacheKey, time.Now()); ok {
+		if cached, fetched, ok := s.cache.Get(p.cacheKey, p.budget, time.Now()); ok {
 			rec.update(func(x *serverStats) {
 				x.cacheHits++
 				x.emitted += uint64(len(cached.Metrics))
@@ -990,6 +1019,9 @@ func (s *Server) probeTrip(ctx context.Context, p upstreamProbe) *probeResult {
 		}
 		result = s.collect(ctx, job)
 		s.settleBackoff(turn, rec.read, result, p.logAttrs())
+		if result.cut || p.budget > 0 && (result.failed() || result.carriedOn) && (result.outOfBudget || errors.Is(ctx.Err(), context.DeadlineExceeded)) {
+			defer func() { answered.ranOutOf = p.budget }()
+		}
 	}
 	switch {
 	case result.aborted:

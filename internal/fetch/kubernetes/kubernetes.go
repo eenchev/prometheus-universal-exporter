@@ -969,6 +969,9 @@ func (l *kubernetesListing) kubeletDocument(ctx context.Context) ([]byte, error)
 		}
 		if err != nil {
 			failures[i] = err
+			if asking.Err() != nil && ctx.Err() == nil {
+				fetch.CutShort(ctx)
+			}
 			// The scrape's own end, or a sibling's limit, ends them all:
 			// what failed is the scrape, not the node.
 			if ctx.Err() != nil {
@@ -999,6 +1002,7 @@ func (l *kubernetesListing) kubeletDocument(ctx context.Context) ([]byte, error)
 			// None is left unasked but by the scrape's end, which fails it
 			// above; this is that rule kept.
 			failures[i] = context.DeadlineExceeded
+			fetch.CutShort(ctx)
 		}
 		if failures[i] != nil {
 			doc.Failed = append(doc.Failed, kubeletFailure{Node: node.Metadata.Name, Error: kubeletShown(failures[i])})
@@ -1071,8 +1075,9 @@ func kubeletShown(err error) string {
 // the first said, which is the operator's, and what to do about it.
 func kubeletFailed(ctx context.Context, own KubernetesConfig, err error) error {
 	shown := kubeletShown(err)
-	hint := ""
+	hint, refused := "", 0
 	if status, ok := errors.AsType[*kubeapi.StatusError](err); ok {
+		refused = status.Code
 		switch {
 		case status.Code == http.StatusForbidden && own.KubeletViaAPIServer:
 			hint = "; the exporter's service account may not ask the kubelets through the API server: grant it get on nodes/proxy, with the chart's kubernetesAccess.kubelet: proxy (docs/KUBERNETES.md#kubelet-statistics)"
@@ -1089,7 +1094,7 @@ func kubeletFailed(ctx context.Context, own KubernetesConfig, err error) error {
 	if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
 		failure = fmt.Errorf("%w: %w", failure, ctx.Err())
 	}
-	return model.WithOperatorDetail(failure, "no node's kubelet answered its "+own.Kubelet+"; the first: "+shown+hint)
+	return fetch.CredentialStatus(refused, model.WithOperatorDetail(failure, "no node's kubelet answered its "+own.Kubelet+"; the first: "+shown+hint))
 }
 
 // kubernetesFailure describes a failed listing. An API server's refusal gets
@@ -1154,9 +1159,9 @@ func kubernetesFailure(ctx context.Context, c *model.Collector, namespace string
 		hint = "; the API server has no such resource: check resource, its plural name, group and version against kubectl api-resources, and that a custom resource's definition is installed; a cluster-scoped resource, such as nodes, is listed with all_namespaces: true"
 	}
 	if message == "" {
-		return errors.New(listing + hint)
+		return fetch.CredentialStatus(status.Code, errors.New(listing+hint))
 	}
-	return model.WithOperatorDetail(errors.New(what+hint), told+hint)
+	return fetch.CredentialStatus(status.Code, model.WithOperatorDetail(errors.New(what+hint), told+hint))
 }
 
 // checkKubernetesFiles reads, for --dry-run, the files a collector uses to

@@ -110,6 +110,7 @@ func readStream(ctx context.Context, stop context.CancelCauseFunc, resp *http.Re
 	if deadline, ok := ctx.Deadline(); ok {
 		window = min(window, time.Until(deadline)*9/10)
 	}
+	short := window < time.Duration(s.Window)
 	// Closing the body would wait for the read it is to end, so the
 	// request's context is cancelled.
 	timer := time.AfterFunc(window, func() { stop(errStreamStopped) })
@@ -129,6 +130,9 @@ func readStream(ctx context.Context, stop context.CancelCauseFunc, resp *http.Re
 		case readErr == io.EOF:
 			return body, scan.messages, true, nil
 		case readErr != nil && errors.Is(context.Cause(ctx), errStreamStopped):
+			if short {
+				CutShort(ctx)
+			}
 			return body[:scan.whole], scan.messages, false, nil
 		case readErr != nil:
 			return nil, 0, false, readErr

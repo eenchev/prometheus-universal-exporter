@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/textproto"
+	"net/url"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -27,7 +28,14 @@ type CachedResponse struct {
 	StatusCode int
 	Headers    http.Header
 	Body       []byte
+	// URL is where the response came from: the request's URL, or that of the
+	// last redirect. Validators speak for the response of one URL (RFC 9110
+	// § 8.8), so they are sent to it alone.
+	URL string
 }
+
+// from reports whether the response came from u; false for none kept.
+func (r *CachedResponse) from(u *url.URL) bool { return r != nil && r.URL == u.String() }
 
 // Validators are the response's ETag and Last-Modified, as the target sent
 // them; both empty when it has neither, and cannot be revalidated.
@@ -44,14 +52,18 @@ func HasValidator(h http.Header) bool {
 }
 
 // KeepResponse is what a response is kept as, to be revalidated later, or
-// nil when it has no validator. The body is shared, not copied. Nothing
+// nil when it has no validator, or its status is not a successful one. The
+// validators of an error's page are the page's, not the resource's (RFC 9110
+// § 8.8): once the target recovers, it would judge the resource by them, and
+// a 304 would bring the error back. A 206 holds a part of the resource, whose
+// validators are the whole's. The body is shared, not copied. Nothing
 // writes into a response's body: the decode replaces it rather than
 // converting it in place (decode/textencoding.go).
 func KeepResponse(r *HTTPResponse) *CachedResponse {
-	if r == nil || r.Directory != nil || r.Pages != nil || !HasValidator(r.Headers) {
+	if r == nil || r.Directory != nil || r.Pages != nil || !HasValidator(r.Headers) || r.StatusCode < 200 || r.StatusCode > 299 || r.StatusCode == http.StatusPartialContent {
 		return nil
 	}
-	return &CachedResponse{StatusCode: r.StatusCode, Headers: r.Headers.Clone(), Body: r.Body}
+	return &CachedResponse{StatusCode: r.StatusCode, Headers: r.Headers.Clone(), Body: r.Body, URL: r.url}
 }
 
 type revalidationKey struct{}
@@ -135,6 +147,41 @@ func setConditional(req *http.Request, cached *CachedResponse) {
 	if lastModified != "" {
 		req.Header.Set("If-Modified-Since", lastModified)
 	}
+}
+
+// conditionalKey holds the response a request is conditional on in the
+// request's context, for its redirects.
+type conditionalKey struct{}
+
+// conditionalHop makes the request a redirect leads to conditional on the
+// cached response when that response came from there, and takes the
+// validators off it when it came from elsewhere. An untrusted hop, which is
+// sent the neutral headers alone, is sent no validators either.
+func conditionalHop(ctx context.Context, req *http.Request, untrusted bool) {
+	cached, _ := ctx.Value(conditionalKey{}).(*CachedResponse)
+	if cached == nil {
+		return
+	}
+	for _, name := range conditionalHeaders {
+		req.Header.Del(name)
+	}
+	if !untrusted && cached.from(req.URL) {
+		setConditional(req, cached)
+	}
+}
+
+// conditionalOn reports whether req, the last request of an answer, was sent
+// with the validators of cached.
+func conditionalOn(cached *CachedResponse, req *http.Request) bool {
+	if !cached.from(req.URL) {
+		return false
+	}
+	for _, name := range conditionalHeaders {
+		if req.Header.Get(name) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // notUpdated are the header fields a 304 does not update in the stored

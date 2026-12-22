@@ -303,7 +303,7 @@ func TestAKubernetesListingsFailuresSayWhatToDo(t *testing.T) {
 	s.Serve("/api/v1/namespaces/monitoring/pods", kubetest.List{Kind: "PodList", APIVersion: "v1"})
 	s.Forbid("/apis/apps/v1/namespaces/monitoring/deployments")
 	_, err := listDoc(t, kubernetesCollector(t, "apps", "deployments"))
-	if err == nil || !strings.Contains(err.Error(), "listing deployments (apps/v1) in the namespace monitoring answered 403 Forbidden: deployments is forbidden: User") || !strings.Contains(err.Error(), "kubernetesAccess.rules") {
+	if err == nil || !strings.Contains(err.Error(), "listing deployments (apps/v1) in the namespace monitoring answered 403 Forbidden: deployments is forbidden: User") || !strings.Contains(err.Error(), "kubernetesAccess.rules") || !errors.Is(err, fetch.ErrCredentialRefused) {
 		t.Errorf("forbidden: %v", err)
 	}
 	_, err = listDoc(t, kubernetesCollector(t, "example.com", "widgets", func(c *model.Collector) {

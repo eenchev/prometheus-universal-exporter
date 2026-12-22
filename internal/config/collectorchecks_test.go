@@ -326,6 +326,7 @@ func TestASettingOfAnotherDecoderOrTransformIsRefused(t *testing.T) {
 		return document + "    transform: " + transform + "\n" + response + rule
 	}
 	jqRule := "    metrics:\n      - name: m\n        expression: .x\n"
+	xpathRule := "    metrics:\n      - name: m\n        expression: //x\n"
 	for name, test := range map[string]struct{ document, want string }{
 		"transform.script on jq":        {base("json", `{type: jq, script: "data = {'x': 1}"}`, "", jqRule), `collector "a" sets transform.script, which is the script of a python transform, but its transform is jq; set transform.type to python, or, to change the response before the jq rules read it, move the code to transform.pre_script`},
 		"transform.libraries on jq":     {base("json", "{type: jq, libraries: [lxml]}", "", jqRule), `collector "a" sets transform.libraries, which are imported for the collector's Python code, but it has neither a python transform nor a pre_script`},
@@ -334,16 +335,21 @@ func TestASettingOfAnotherDecoderOrTransformIsRefused(t *testing.T) {
 		"response.csv.trim_space alone": {base("text", "{type: regex}", "    response: {csv: {trim_space: true}}\n", "    metrics:\n      - name: m\n        expression: 'x=(\\d+)'\n"), `sets response.csv, which applies to the csv decoder, but its decoder is text`},
 		"response.namespaces on jq":     {base("json", "{type: jq}", "    response: {namespaces: {a: \"urn:x\"}}\n", jqRule), `collector "a" sets response.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is jq`},
 		"response.namespaces on python": {base("xml", "{type: python, script: \"metric(name='m', value=1)\"}", "    response: {namespaces: {a: \"urn:x\"}}\n", ""), `sets response.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is python`},
+		"namespaces, empty prefix":      {base("xml", "{type: xpath}", "    response: {namespaces: {\"\": \"urn:x\"}}\n", xpathRule), `response.namespaces has an empty prefix; XPath has no default namespace`},
+		"namespaces, colon in prefix":   {base("xml", "{type: xpath}", "    response: {namespaces: {\"a:b\": \"urn:x\"}}\n", xpathRule), `response.namespaces has the prefix "a:b", which no expression can write`},
+		"namespaces, digit first":       {base("xml", "{type: xpath}", "    response: {namespaces: {1a: \"urn:x\"}}\n", xpathRule), `response.namespaces has the prefix "1a", which no expression can write`},
+		"namespaces, blank by the URI":  {base("xml", "{type: xpath}", "    response: {namespaces: {a: \" urn:x\"}}\n", xpathRule), `response.namespaces.a is " urn:x", with blanks around the URI`},
 	} {
 		if _, err := Load(testutil.WriteFile(t, "config.yaml", test.document)); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: error %v, want %q", name, err, test.want)
 		}
 	}
 	for name, document := range map[string]string{
-		"libraries for a pre_script":      base("json", "{type: jq, libraries: [lxml], pre_script: \"data = data\"}", "", jqRule),
-		"response.csv with csv":           base("", "{type: csv}", "    response: {csv: {delimiter: \";\"}}\n", "    metrics:\n      - name: m\n        expression: x\n"),
-		"response.csv, decoder undecided": base("", "{type: python, script: \"metric(name='m', value=1)\"}", "    response: {csv: {header: false}}\n", ""),
-		"namespaces with xpath":           base("xml", "{type: xpath}", "    response: {namespaces: {a: \"urn:x\"}}\n", "    metrics:\n      - name: m\n        expression: //a:x\n"),
+		"libraries for a pre_script":                      base("json", "{type: jq, libraries: [lxml], pre_script: \"data = data\"}", "", jqRule),
+		"response.csv with csv":                           base("", "{type: csv}", "    response: {csv: {delimiter: \";\"}}\n", "    metrics:\n      - name: m\n        expression: x\n"),
+		"response.csv, decoder undecided":                 base("", "{type: python, script: \"metric(name='m', value=1)\"}", "    response: {csv: {header: false}}\n", ""),
+		"namespaces with xpath":                           base("xml", "{type: xpath}", "    response: {namespaces: {a: \"urn:x\"}}\n", "    metrics:\n      - name: m\n        expression: //a:x\n"),
+		"a prefix for no namespace, and one with accents": base("xml", "{type: xpath}", "    response: {namespaces: {a: \"\", é-1: \"urn:x\", xml: \"urn:y\"}}\n", "    metrics:\n      - name: m\n        expression: //a:x/é-1:y\n"),
 	} {
 		if _, err := Load(testutil.WriteFile(t, "config.yaml", document)); err != nil {
 			t.Errorf("%s: %v", name, err)

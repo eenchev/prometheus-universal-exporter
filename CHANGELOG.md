@@ -19,6 +19,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A secret of an `aws` secret store is read by its stage with `?stage=`, such
   as `secret://aws/prod/db?stage=AWSPREVIOUS#password`. `?version=` takes a
   version id alone, and a stage in it is refused at load.
+- `response.namespaces` is checked at load: an empty prefix, a prefix no
+  expression can write (`a:b`, `1a`) and a URI with blanks around it are
+  refused. They loaded before, and never matched anything.
 
 ### Fixed
 
@@ -30,6 +33,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The OAuth 2.0 tokens of `request.xoauth2` (`smtp`, `imap` and `pop3`) are
   dropped when a reload removes the collector or changes the block, and at
   most 1,000 are kept. They stayed in memory until a restart.
+- A slow XPath expression is stopped when the probe's time is up. It ran to
+  its end, which over a large document could take minutes after Prometheus
+  had given up, and held one of the `max_concurrent_probes`.
+- An `xpath` rule or label that selects a comment, such as `//comment()`,
+  reads what the comment says. It was a missing value.
+- Labels of a rule that selects attributes read the right one of two that
+  have the same name and value but different prefixes, as in
+  `a:id="1" b:id="1"`. Both read the first, and the scrape could fail with a
+  duplicate series.
 
 ## chart 2.10.0
 

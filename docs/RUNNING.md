@@ -754,8 +754,8 @@ collector legacy_text http failed: HTTP request failed: ... context deadline exc
 - The budget bounds the whole trip: the request or file read, decoding,
   transforms and Python scripts. The `timeout` probe parameter still bounds
   the request alone. Whichever ends first stops the probe.
-- A budget that runs out while a metric rule is being evaluated (a jq
-  expression that takes too long, or a response with more nodes or rows than
+- A budget that runs out while a metric rule is being evaluated (a jq or
+  XPath expression that takes too long, or a response with more nodes or rows than
   there is time to read) fails the probe in the `transform` stage. The error
   names the rule that it was at (`the transform was stopped at metric
   "queue_depth"`). It is not that rule's failure: its

@@ -110,8 +110,8 @@ func blanksKeys() []blanksKey {
 		{key: "collectors[].metrics_prefix", document: jqCollector, at: collector, setting: "    metrics_prefix: %s\n", blanks: bothRefuse("has invalid metrics_prefix"), empty: bothTake},
 		{key: "collectors[].name_escaping", document: jqCollector, at: collector, setting: "    name_escaping: %s\n", blanks: bothRefuse("name_escaping must be"), empty: bothTake},
 		{key: "collectors[].response.charset", document: jqCollector, at: collector, setting: "    response:\n      charset: %s\n", blanks: loaderRefuses("unsupported charset"), empty: bothTake},
-		{key: "collectors[].response.namespaces{}", document: xpath, at: collector, setting: "    response:\n      namespaces: {x: \"urn:x\", %s: \"urn:y\"}\n", blanks: bothTake, empty: bothTake},
-		{key: "collectors[].response.namespaces.*", document: xpath, at: collector, setting: "    response:\n      namespaces: {x: %s}\n", blanks: bothTake, empty: bothTake},
+		{key: "collectors[].response.namespaces{}", document: xpath, at: collector, setting: "    response:\n      namespaces: {x: \"urn:x\", %s: \"urn:y\"}\n", blanks: bothRefuse("which no expression can write"), empty: bothRefuse("has an empty prefix")},
+		{key: "collectors[].response.namespaces.*", document: xpath, at: collector, setting: "    response:\n      namespaces: {x: %s}\n", blanks: loaderRefuses("with blanks around the URI"), empty: bothTake},
 		{key: "collectors[].name", document: jqCollector, at: "    name: demo\n", setting: "    name: %s\n", blanks: bothRefuse("has invalid name"), empty: bothRefuse("has invalid name")},
 	}
 }
@@ -135,12 +135,12 @@ func blanksKeys() []blanksKey {
 // rest is as it was. Blanks
 // are refused where no text of blanks is what the key takes: a rule's
 // expression, name and items, a time_format and a time_zone, a key of a
-// value_map, and every key held to a set of values or a pattern. They are
+// value_map, a prefix and a URI of response.namespaces, and every key held to
+// a set of values or a pattern. They are
 // taken where the text is used as it is written: a label's value, a
 // constant of blanks; the names transform.rename,
-// remove_labels and rename_labels look for, which may be such names;
-// request.path; and a
-// namespace of response.namespaces. A pre_script of blanks is no script. A
+// remove_labels and rename_labels look for, which may be such names; and
+// request.path. A pre_script of blanks is no script. A
 // transform.type and a decoder.type of blanks are refused by both as no
 // type there is: the exporter took them as the key left out, refusing the
 // transform as missing and taking the decoder as the default, which the

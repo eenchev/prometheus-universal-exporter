@@ -465,6 +465,13 @@ func TestHTMLTextIsWhatWasReadButForScriptsAndStyles(t *testing.T) {
 	for name, page := range htmlFixturePages(t) {
 		for _, node := range everyHTMLNode(withoutScriptsAndStyles(t, page)) {
 			got := htmlText(node)
+			if node.Type == html.CommentNode {
+				// Neither library reads what a comment says.
+				if got != node.Data {
+					t.Fatalf("%s without scripts and styles: a comment that says %.200q reads %.200q", name, node.Data, got)
+				}
+				continue
+			}
 			if inner := htmlquery.InnerText(node); got != inner {
 				t.Fatalf("%s without scripts and styles: a %s reads %.200q, and htmlquery read %.200q", name, node.Data, got, inner)
 			}
@@ -479,6 +486,9 @@ func TestHTMLTextIsWhatWasReadButForScriptsAndStyles(t *testing.T) {
 		}
 		before := changed
 		for _, node := range everyHTMLNode(doc.Nodes[0]) {
+			if node.Type == html.CommentNode {
+				continue
+			}
 			got := htmlText(node)
 			if want := textByAncestors(node); got != want {
 				t.Fatalf("%s: a %s reads %.200q, want %.200q", name, node.Data, got, want)

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -263,10 +264,35 @@ func checkSettingsApply(x *model.Collector) error {
 	if len(x.Response.Namespaces) > 0 && t.Type != "xpath" {
 		return fmt.Errorf("collector %q sets response.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is %s", x.Name, t.Type)
 	}
+	if err := checkNamespaces(x); err != nil {
+		return err
+	}
 	if err := checkCSVDelimiter(x); err != nil {
 		return err
 	}
 	return checkCSVComment(x)
+}
+
+// xpathPrefix is a prefix an XPath expression can write before a name.
+var xpathPrefix = regexp.MustCompile(`^[\p{L}_][\p{L}\p{M}\p{N}_.-]*$`)
+
+// checkNamespaces refuses an entry of response.namespaces that no expression
+// can use, or that matches nothing: left to the scrape, its rules were
+// missing values with no hint of why. An empty URI is kept: a prefix mapped
+// to it matches the names that are in no namespace.
+func checkNamespaces(x *model.Collector) error {
+	for _, prefix := range slices.Sorted(maps.Keys(x.Response.Namespaces)) {
+		if prefix == "" {
+			return fmt.Errorf("collector %q response.namespaces has an empty prefix; XPath has no default namespace, so give the namespace a prefix, such as a, and write it in the expressions, as in //a:name", x.Name)
+		}
+		if !xpathPrefix.MatchString(prefix) {
+			return fmt.Errorf("collector %q response.namespaces has the prefix %q, which no expression can write; a prefix is letters, digits, _, . and -, and starts with a letter or _", x.Name, prefix)
+		}
+		if uri := x.Response.Namespaces[prefix]; strings.TrimSpace(uri) != uri {
+			return fmt.Errorf("collector %q response.namespaces.%s is %q, with blanks around the URI, which matches no namespace; remove them", x.Name, prefix, uri)
+		}
+	}
+	return nil
 }
 
 // checkCSVDelimiter requires response.csv.delimiter to be one character that

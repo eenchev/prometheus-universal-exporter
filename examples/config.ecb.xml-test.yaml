@@ -20,9 +20,9 @@
 #   </gesmes:Envelope>
 #
 # Two things make it a good XML example. Every element is in a namespace, the
-# `Cube`s in the document's default one, so a plain `//Cube` finds nothing:
-# response.namespaces gives each namespace a prefix of this collector's own
-# choosing. And the data is in attributes rather than in text, so the rule
+# `Cube`s in the document's default one. A plain `//Cube` finds them only for
+# as long as the ECB writes them without a prefix, so response.namespaces
+# gives each namespace a prefix of this collector's own choosing. And the data is in attributes rather than in text, so the rule
 # selects the `rate` attributes themselves and reads each one's currency from
 # the attribute beside it.
 collectors:

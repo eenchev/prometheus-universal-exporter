@@ -104,7 +104,10 @@ func readXPathSums[N comparable](nodes xpathNodes[N], node N, sums *expr.XPathSu
 func addXPathSum[N comparable](nodes xpathNodes[N], node N, call *expr.XPathSum, whole bool) (sum float64, nodeSet bool, fault *xpathSumFault) {
 	argument := call.Program.Get()
 	defer func() {
-		if recover() != nil {
+		if failed := recover(); failed != nil {
+			if _, stopped := failed.(xpathStopped); stopped {
+				panic(failed)
+			}
 			sum, nodeSet, fault = 0, false, nil
 			return
 		}

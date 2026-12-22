@@ -363,9 +363,13 @@ func fastXPathLabel[N comparable](nodes xpathNodes[N], node N, label *xpathLabel
 // nodeText is nodes.text(node): the text of everything beneath the node,
 // without comments. A node that is a single leaf, or holds one (as a value
 // or label element nearly always does), is read as that leaf's text
-// without building the same string again.
+// without building the same string again. Of a comment, which has no text
+// in the element around it, it is what the comment says.
 func nodeText[N comparable](nodes xpathNodes[N], node N) string {
 	if own, leaf := nodes.leaf(node); leaf {
+		if own == "" {
+			return nodes.text(node)
+		}
 		return own
 	}
 	first, ok := nodes.first(node)

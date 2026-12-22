@@ -38,10 +38,16 @@ type xpathNodes[N comparable] struct {
 	// navigate starts an evaluation at node, for an expression whose result
 	// is a number, a string or a boolean rather than nodes.
 	navigate func(node N) xpath.NodeNavigator
+	// rooted is the same with the document for the root of every evaluation
+	// (rootedXPathNodes). withXPathStop sets it, so that a label reaching the
+	// root does not make it anew at each node.
+	rooted *xpathNodes[N]
 	// parent, first and next are the tree's links. leaf is the text of a node
 	// that has its own text rather than its children's: a text node's text,
-	// and a comment's, which is none. text reads them, so that selectedTexts
-	// reads the text of nested nodes once.
+	// and a comment's, which is none, since a comment is no part of the text
+	// around it. text reads them, so that selectedTexts reads the text of
+	// nested nodes once. Of a comment that is itself selected, text gives
+	// what it says, as XPath's string() does.
 	parent, first, next func(node N) (N, bool)
 	leaf                func(node N) (string, bool)
 	// apart reports whether node's text is no part of the text of a node
@@ -74,13 +80,14 @@ func linked[N comparable](node N) (N, bool) {
 // its element. xmlquery hands over a selected attribute as a separate node,
 // and its navigator cannot start from that node: it panics, saying it does
 // not know the node's type. So the navigator starts on the element and moves
-// to the attribute with that name and value. From there `.` is the
+// to the attribute with that name, prefix, namespace and value (xmlSelected):
+// a:id="1" and b:id="1" are two attributes. From there `.` is the
 // attribute's value, `name()` its name and `..` its element, as in XPath, and
 // `text()` selects nothing. The label text() is given the value without the
 // engine (xpathLabels).
-func xmlNavigator(node *xmlquery.Node) xpath.NodeNavigator {
+func xmlNavigator(node *xmlquery.Node) xmlquery.NodeNavigator {
 	if node.Type != xmlquery.AttributeNode || node.Parent == nil {
-		return xmlquery.CreateXPathNavigator(node)
+		return *xmlquery.CreateXPathNavigator(node)
 	}
 	value := ""
 	if node.FirstChild != nil {
@@ -88,39 +95,42 @@ func xmlNavigator(node *xmlquery.Node) xpath.NodeNavigator {
 	}
 	at := xmlquery.CreateXPathNavigator(node.Parent)
 	for at.MoveToNextAttribute() {
-		if at.LocalName() == node.Data && at.Value() == value {
-			return at
+		if at.LocalName() == node.Data && at.Prefix() == node.Prefix && at.NamespaceURL() == node.NamespaceURI && at.Value() == value {
+			return *at
 		}
 	}
 	// The element no longer has the attribute, which nothing here brings
 	// about: its element stands in for it.
-	return xmlquery.CreateXPathNavigator(node.Parent)
+	return *xmlquery.CreateXPathNavigator(node.Parent)
+}
+
+// xmlSelected is the node an expression selected, where the engine stands at
+// it. An attribute becomes the node xmlquery makes of one, with the
+// attribute's prefix and namespace besides, which xmlNavigator finds it by.
+func xmlSelected(at *xmlquery.NodeNavigator) *xmlquery.Node {
+	if at.NodeType() != xpath.AttributeNode {
+		return at.Current()
+	}
+	value := &xmlquery.Node{Type: xmlquery.TextNode, Data: at.Value()}
+	return &xmlquery.Node{Parent: at.Current(), Type: xmlquery.AttributeNode, Data: at.LocalName(), Prefix: at.Prefix(), NamespaceURI: at.NamespaceURL(), FirstChild: value, LastChild: value}
 }
 
 var xmlNodes = xpathNodes[*xmlquery.Node]{
 	kind: "XPath",
-	all:  xmlquery.QuerySelectorAll,
-	one: func(node *xmlquery.Node, e *xpath.Expr) (*xmlquery.Node, bool) {
-		if node.Type != xmlquery.AttributeNode {
-			found := xmlquery.QuerySelector(node, e)
-			return found, found != nil
-		}
-		// From an attribute, as xmlquery.QuerySelector selects from any
-		// other node.
-		it := e.Select(xmlNavigator(node))
-		if !it.MoveNext() {
-			return nil, false
-		}
-		at := it.Current().(*xmlquery.NodeNavigator)
-		if at.NodeType() != xpath.AttributeNode {
-			return at.Current(), true
-		}
-		value := &xmlquery.Node{Type: xmlquery.TextNode, Data: at.Value()}
-		return &xmlquery.Node{Parent: at.Current(), Type: xmlquery.AttributeNode, Data: at.LocalName(), FirstChild: value, LastChild: value}, true
+	all: func(root *xmlquery.Node, e *xpath.Expr) []*xmlquery.Node {
+		return xmlStart{}.all(root, e)
 	},
-	attr:     func(node *xmlquery.Node, name string) string { return node.SelectAttr(name) },
-	text:     func(node *xmlquery.Node) string { return node.InnerText() },
-	navigate: xmlNavigator,
+	one: func(node *xmlquery.Node, e *xpath.Expr) (*xmlquery.Node, bool) {
+		return xmlStart{}.one(node, e)
+	},
+	attr: func(node *xmlquery.Node, name string) string { return node.SelectAttr(name) },
+	text: func(node *xmlquery.Node) string {
+		if node.Type == xmlquery.CommentNode {
+			return node.Data
+		}
+		return node.InnerText()
+	},
+	navigate: func(node *xmlquery.Node) xpath.NodeNavigator { return xmlStart{}.navigate(node) },
 	parent:   func(node *xmlquery.Node) (*xmlquery.Node, bool) { return linked(node.Parent) },
 	first:    func(node *xmlquery.Node) (*xmlquery.Node, bool) { return linked(node.FirstChild) },
 	next:     func(node *xmlquery.Node) (*xmlquery.Node, bool) { return linked(node.NextSibling) },
@@ -224,9 +234,7 @@ func htmlSelected(at *htmlquery.NodeNavigator) *html.Node {
 // selectedHTMLAttribute reports whether node is one that htmlSelected made of
 // an attribute, and not an element of the document. Such a node has its
 // element as parent but is not a child of it, which no node of a parsed
-// document is. A node that htmlquery made of an attribute (as the first node
-// a label's expression selects from an element is) has no parent, and is
-// read as the element it looks like, for its text.
+// document is.
 func selectedHTMLAttribute(node *html.Node) bool {
 	return node.Type == html.ElementNode && node.Parent != nil && node.PrevSibling == nil && node.Parent.FirstChild != node
 }
@@ -236,9 +244,9 @@ func selectedHTMLAttribute(node *html.Node) bool {
 // the attribute on its element, found by name and value. From there `.` is
 // the attribute's value, `name()` its name and `..` its element, as in
 // XPath. Any other node is started from as htmlquery starts.
-func htmlNavigator(node *html.Node) xpath.NodeNavigator {
+func htmlNavigator(node *html.Node) htmlquery.NodeNavigator {
 	if !selectedHTMLAttribute(node) {
-		return htmlquery.CreateXPathNavigator(node)
+		return *htmlquery.CreateXPathNavigator(node)
 	}
 	value := ""
 	if node.FirstChild != nil {
@@ -247,12 +255,12 @@ func htmlNavigator(node *html.Node) xpath.NodeNavigator {
 	at := htmlquery.CreateXPathNavigator(node.Parent)
 	for at.MoveToNextAttribute() {
 		if at.LocalName() == node.Data && at.Value() == value {
-			return at
+			return *at
 		}
 	}
 	// The element no longer has the attribute, which nothing here brings
 	// about: its element stands in for it.
-	return htmlquery.CreateXPathNavigator(node.Parent)
+	return *htmlquery.CreateXPathNavigator(node.Parent)
 }
 
 // htmlTextApart reports whether node is a script or a style element, whose
@@ -273,7 +281,11 @@ func htmlTextApart(node *html.Node) bool {
 // than before: one walk of what is beneath the node. For an element that
 // holds one text node and nothing else, as a value or label cell nearly
 // always does, that text is used as is, without building the string anew.
+// The text of a comment that is itself the node is what the comment says.
 func htmlText(node *html.Node) string {
+	if node.Type == html.CommentNode {
+		return node.Data
+	}
 	if only := node.FirstChild; only != nil && only.NextSibling == nil && only.Type == html.TextNode {
 		return only.Data
 	}
@@ -300,28 +312,11 @@ func writeHTMLText(text *strings.Builder, node *html.Node) {
 var htmlNodes = xpathNodes[*html.Node]{
 	kind: "HTML XPath",
 	html: true,
-	// As htmlquery.QuerySelectorAll selects, with each node made by
-	// htmlSelected.
 	all: func(root *html.Node, e *xpath.Expr) []*html.Node {
-		var selected []*html.Node
-		it := e.Select(htmlquery.CreateXPathNavigator(root))
-		for it.MoveNext() {
-			selected = append(selected, htmlSelected(it.Current().(*htmlquery.NodeNavigator)))
-		}
-		return selected
+		return htmlStart{}.all(root, e)
 	},
 	one: func(node *html.Node, e *xpath.Expr) (*html.Node, bool) {
-		if !selectedHTMLAttribute(node) {
-			found := htmlquery.QuerySelector(node, e)
-			return found, found != nil
-		}
-		// From an attribute, as htmlquery.QuerySelector selects from any
-		// other node.
-		it := e.Select(htmlNavigator(node))
-		if !it.MoveNext() {
-			return nil, false
-		}
-		return htmlSelected(it.Current().(*htmlquery.NodeNavigator)), true
+		return htmlStart{}.one(node, e)
 	},
 	attr: func(node *html.Node, name string) string {
 		if selectedHTMLAttribute(node) {
@@ -340,7 +335,7 @@ var htmlNodes = xpathNodes[*html.Node]{
 		return value
 	},
 	text:     htmlText,
-	navigate: htmlNavigator,
+	navigate: func(node *html.Node) xpath.NodeNavigator { return htmlStart{}.navigate(node) },
 	parent:   func(node *html.Node) (*html.Node, bool) { return linked(node.Parent) },
 	first:    func(node *html.Node) (*html.Node, bool) { return linked(node.FirstChild) },
 	next:     func(node *html.Node) (*html.Node, bool) { return linked(node.NextSibling) },
@@ -471,6 +466,12 @@ func (s *selectedTexts[N]) walk(top N) {
 		at, selected := s.index[node]
 		start := text.Len()
 		if own, leaf := s.nodes.leaf(node); leaf {
+			if own == "" && selected {
+				// A comment that is itself selected: what it says is no
+				// part of the text around it.
+				s.texts[at], s.have[at] = s.nodes.text(node), true
+				return
+			}
 			text.WriteString(own)
 		} else {
 			for child, ok := s.nodes.first(node); ok; child, ok = s.nodes.next(child) {
@@ -582,6 +583,8 @@ func addComputedXPathSeries[N comparable](ctx context.Context, out *model.Metric
 
 func transformXPathNodes[N comparable](ctx context.Context, root N, nodes xpathNodes[N], rules []model.MetricRule, c *model.Collector, namespaces map[string]string) (*model.MetricSet, error) {
 	out := &model.MetricSet{}
+	// The engine stops once the context is done (xpathstop.go).
+	nodes = withXPathStop(ctx, nodes)
 	err := forEachRule(ctx, c, rules, func(rule model.MetricRule) error {
 		program, err := expr.CompileXPath(rule.Expression, namespaces)
 		if err != nil {

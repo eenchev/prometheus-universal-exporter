@@ -84,6 +84,7 @@ func addComputedXPathSeriesBeforeSums[N comparable](ctx context.Context, out *mo
 }
 
 func transformXPathNodesBeforeSums[N comparable](ctx context.Context, root N, nodes xpathNodes[N], rules []model.MetricRule, c *model.Collector, namespaces map[string]string) (*model.MetricSet, error) {
+	nodes = withXPathStop(ctx, nodes)
 	out := &model.MetricSet{}
 	for _, rule := range rules {
 		program, err := expr.CompileXPath(rule.Expression, namespaces)

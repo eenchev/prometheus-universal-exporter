@@ -277,6 +277,7 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].transform.exclude[]", document: passthroughCollector, at: "      # transform\n", setting: "      exclude: [%s]\n", valid: `"^go_"`, invalid: `"\t"`, absent: true},
 		{key: "collectors[].transform.libraries[]", document: pythonCollector, at: "      # transform\n", setting: "      libraries: [%s]\n", valid: "lxml", invalid: "requests", absent: true},
 		{key: "collectors[].transform.required_libs[]", document: pythonCollector, at: "      # transform\n", setting: "      required_libs: [%s]\n", valid: "PyYAML", invalid: "requests", absent: true},
+		{key: "collectors[].response.namespaces{}", document: strings.NewReplacer("type: jq", "type: xpath", "expression: .", "expression: //").Replace(jqCollector), at: "    # collector\n", setting: "    response: {namespaces: {%s: \"urn:x\"}}\n", valid: "atom", invalid: `"a:b"`, absent: true},
 		{key: "collectors[].metrics[].value_map{}", document: jqCollector, at: metric, setting: "        value_map: {%s: 1}\n", valid: "up", invalid: `" up"`, absent: true},
 		{key: "collectors[].metrics[].labels[].value_map{}", document: jqCollector, at: label, setting: "            value_map: {%s: other}\n", valid: `"1"`, invalid: `"1 "`, absent: true},
 		// Names of headers and of query parameters, and entries of

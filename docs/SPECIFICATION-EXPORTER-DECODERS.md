@@ -1327,7 +1327,20 @@ MUST be matched against the prefixes as the document writes them. The prefix
 XML reserves it for and no document declares: an expression using it, as
 `@xml:lang` and `../@xml:lang` do, MUST load and match with
 `response.namespaces` set or not, without the map naming it and whatever the
-map holds for it.
+map holds for it. An empty prefix, one that no expression can write (`a:b`,
+`1a`) and a URI with blanks around it MUST be refused at load; an empty URI
+MUST be accepted, for the names in no namespace.
+
+Attributes are told apart by prefix and namespace as well as by name: of
+`a:id="1"` and `b:id="1"` on one element, each a rule selects MUST be the
+node its labels are read at. A comment that a rule or a label itself selects,
+in XML or HTML, MUST read what it says, and MUST stay no part of the text of
+an element around it.
+
+An evaluation of an XPath expression MUST stop when the probe's deadline
+(§ 3.2a) passes, within the expression too and not only between the nodes it
+selected. That is the transform's failure and not the rule's, whose
+`error_mode` MUST NOT apply to it.
 
 A label expression that is `@` followed by the name of one attribute of the
 node MUST be read from the node by that name as the document writes it,

@@ -16,6 +16,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.11.0
+
+### What changed for you
+
+- Deploys exporter 2.11.0: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.11.0
+
+### What changed for you
+
 - A secret of an `aws` secret store is read by its stage with `?stage=`, such
   as `secret://aws/prod/db?stage=AWSPREVIOUS#password`. `?version=` takes a
   version id alone, and a stage in it is refused at load.

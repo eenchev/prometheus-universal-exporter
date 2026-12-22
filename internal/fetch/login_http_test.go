@@ -1104,6 +1104,165 @@ func TestARotatedRefreshTokenIsSentToTheEndpointThatAnsweredIt(t *testing.T) {
 	}
 }
 
+// Logins that send one refresh token, of two collectors and with other
+// scopes, are made one at a time, each with the token the endpoint answered
+// last: an endpoint that sees one twice takes it for stolen.
+func TestLoginsOfOneRefreshTokenTakeTurns(t *testing.T) {
+	freshLogins(t)
+	var mu sync.Mutex
+	valid, asked := "rt-file", 0
+	var refused []string
+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if sent := r.PostForm.Get("refresh_token"); sent != valid {
+			refused = append(refused, sent)
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+			return
+		}
+		asked++
+		valid = fmt.Sprintf("rt-%d", asked)
+		_, _ = fmt.Fprintf(w, `{"access_token": "at", "token_type": "Bearer", "expires_in": 300, "refresh_token": %q}`, valid)
+	}))
+	defer idp.Close()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "value=1") }))
+	defer target.Close()
+	files := secretFiles(t, map[string]string{"refresh": "rt-file"})
+	var scrapes sync.WaitGroup
+	for i := range 6 {
+		c := loginCollector(t, model.LoginConfig{Type: "oauth2", URL: idp.URL + "/token", ClientID: "app", GrantType: "refresh_token", RefreshTokenFile: files["refresh"], Scopes: []string{fmt.Sprintf("scope%d", i/2)}})
+		c.Name = fmt.Sprintf("c%d", i)
+		scrapes.Go(func() {
+			if _, err := FetchCollector(context.Background(), target.URL, c, RequestOverrides{}, nil); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	scrapes.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if asked != 6 || len(refused) > 0 {
+		t.Errorf("%d logins taken, want 6; sent again %v", asked, refused)
+	}
+}
+
+// The refresh tokens kept are bounded: past the bound the one used longest
+// ago goes, never one in use. A login that gives up its wait leaves nothing.
+func TestTheRefreshTokensKeptAreBounded(t *testing.T) {
+	ResetRefreshTokens()
+	t.Cleanup(ResetRefreshTokens)
+	take := func(file string) *RefreshTurn {
+		t.Helper()
+		turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return turn
+	}
+	held := take("held")
+	gaveUp, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := TakeRefreshTurn(gaveUp, "https://idp.example", "held"); err == nil {
+		t.Error("a turn was given while another login had it")
+	}
+	take("unrotated").Release()
+	for i := range maxRefreshGrants {
+		turn := take(strconv.Itoa(i))
+		turn.Answered("new")
+		turn.Release()
+	}
+	if n := len(refreshGrants.byKey); n != maxRefreshGrants {
+		t.Errorf("%d kept, want %d", n, maxRefreshGrants)
+	}
+	held.Answered("held-2")
+	held.Release()
+	first, second, last := take("0"), take("held"), take("999")
+	if first.Token != "0" || second.Token != "held-2" || last.Token != "new" {
+		t.Errorf("tokens %q, %q and %q, want 0, whose place was taken, held-2 and new", first.Token, second.Token, last.Token)
+	}
+	for _, turn := range []*RefreshTurn{first, second, last} {
+		turn.Release()
+	}
+}
+
+// A login endpoint that hangs holds up no request while the token kept has
+// not expired: the requests are sent with it, and take the new one once the
+// login has ended. A token the target refuses meanwhile is not sent again.
+func TestAHangingLoginLeavesTheKeptTokenInUse(t *testing.T) {
+	advance := freshLogins(t)
+	saved := loginPatience.Get()
+	loginPatience.Set(20 * time.Millisecond)
+	t.Cleanup(func() { loginPatience.Set(saved) })
+	hold := make(chan struct{})
+	var accepted atomic.Value
+	accepted.Store("tok1")
+	server := newLoginServer(t, func(w http.ResponseWriter, n int64) {
+		if n > 1 {
+			<-hold
+		}
+		tokenAnswer(300)(w, n)
+	}, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer "+accepted.Load().(string) })
+	release := sync.OnceFunc(func() { close(hold) })
+	defer release()
+	c := loginCollector(t, model.LoginConfig{Type: "json", URL: "/login", FieldFiles: secretFiles(t, map[string]string{"p": "pw"}), Token: ".access_token", ExpiresIn: ".expires_in"})
+	fetch := func(timeout time.Duration) (int, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		response, err := FetchCollector(ctx, server.URL, c, RequestOverrides{}, nil)
+		if err != nil {
+			return 0, err
+		}
+		return response.StatusCode, nil
+	}
+	if status, err := fetch(10 * time.Second); err != nil || status != http.StatusOK {
+		t.Fatalf("status %d, %v", status, err)
+	}
+	advance(280 * time.Second)
+	for range 3 {
+		if status, err := fetch(10 * time.Second); err != nil || status != http.StatusOK {
+			t.Fatalf("while the login hangs: status %d, %v", status, err)
+		}
+	}
+	if n := server.logins.Load(); n != 2 {
+		t.Errorf("%d logins, want the first and the one that hangs", n)
+	}
+	accepted.Store("tok2")
+	if status, err := fetch(200 * time.Millisecond); err == nil {
+		t.Errorf("the refused token was taken: status %d", status)
+	}
+	release()
+	if status, err := fetch(10 * time.Second); err != nil || status != http.StatusOK {
+		t.Errorf("after the login ended: status %d, %v", status, err)
+	}
+}
+
+// A token the server answers with its scheme is not sent as Bearer Bearer; a
+// prefix the login sets is sent as it is.
+func TestATokenAnsweredWithItsSchemeIsSentOnce(t *testing.T) {
+	prefix := "Token "
+	for _, test := range []struct {
+		answered, want string
+		prefix         *string
+	}{
+		{"Bearer tok", "Bearer tok", nil},
+		{"bearer tok", "bearer tok", nil},
+		{"tok", "Bearer tok", nil},
+		{"Bearer tok", "Token Bearer tok", &prefix},
+	} {
+		freshLogins(t)
+		server := newLoginServer(t, func(w http.ResponseWriter, _ int64) { w.Header().Set("Authorization", test.answered) },
+			func(r *http.Request) bool { return r.Header.Get("Authorization") == test.want })
+		c := loginCollector(t, model.LoginConfig{Type: "json", URL: "/login", FieldFiles: secretFiles(t, map[string]string{"p": "pw"}), TokenHeader: "Authorization", Prefix: test.prefix})
+		if response, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil); err != nil || response.StatusCode != http.StatusOK {
+			t.Errorf("answered %q: %v, %+v; want %q sent", test.answered, err, response, test.want)
+		}
+		logins.reset()
+	}
+}
+
 func TestOAuth2LoginUsesTheRefreshTokenGrant(t *testing.T) {
 	for _, public := range []bool{false, true} {
 		t.Run(fmt.Sprintf("public=%v", public), func(t *testing.T) {

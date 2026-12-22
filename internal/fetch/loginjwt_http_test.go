@@ -20,6 +20,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -148,6 +149,23 @@ func TestAJWTLoginExchangesASignedJWTForAToken(t *testing.T) {
 				t.Errorf("%d exchanges, want 1 for two scrapes; %v", exchanges, problems)
 			}
 		})
+	}
+}
+
+// A JWT of the longest lifetime says it lasts an hour from when it says it
+// was issued, 30 seconds ago: Google refuses one that lasts longer.
+func TestAJWTLastsAnHourAtMost(t *testing.T) {
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	l := &model.LoginConfig{Type: "jwt", SigningKeyFile: testutil.WriteFile(t, "key.pem", pemKey(t, key)), Issuer: "me", Lifetime: model.Duration(time.Hour)}
+	assertion, expires, err := signJWT(l, &url.URL{Scheme: "https", Host: "idp.example"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, claims, _, _ := jwtParts(t, assertion)
+	iat, _ := claims["iat"].(float64)
+	exp, _ := claims["exp"].(float64)
+	if exp-iat != 3600 || int64(exp) != expires.Unix() {
+		t.Errorf("lasts %v seconds, until %v, want 3600 until %v", exp-iat, exp, expires.Unix())
 	}
 }
 

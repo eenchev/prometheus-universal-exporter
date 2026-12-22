@@ -169,6 +169,8 @@ key written before the first section to its value: `.pool.active` and
   written, including quotes. It does not continue on the next line.
 - A comment is a whole line that starts with `;` or `#`, so a value may
   contain either character, as a URL does. Blank lines are skipped.
+- A line ends at a line feed, at a carriage return followed by a line feed,
+  and at a carriage return alone.
 - When a key appears twice in one section, the later one is kept, because an
   INI file is often a defaults file with lines appended to override it. Keys
   and names keep their letter case.
@@ -865,6 +867,11 @@ files that tools write do to a rule.
 - A selector reads the text of the element it selects and never an
   attribute. A value or a label that is in an attribute, such as
   `data-value` or the `datetime` of a `<time>`, needs `xpath`.
+- A selector is of CSS level 3, with `:has()`, `:contains('text')`,
+  `:containsOwn('text')` and `:matches(regex)` besides. `:is()`, `:where()`,
+  `:scope` and pseudo-elements such as `::before` are refused at load. A
+  pseudo-class of a reader's state, such as `:hover` or `:visited`, loads and
+  matches nothing.
 - [The text of an HTML element](METRICS.md#the-text-of-an-html-element) defines what
   that text is, and
   [Reading HTML: what to expect](METRICS.md#reading-html-what-to-expect) describes

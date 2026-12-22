@@ -72,6 +72,8 @@ type OTLPStatusDetails struct {
 	// otlp.max_pending_points.
 	Pending    int `json:"pending_points"`
 	MaxPending int `json:"max_pending_points"`
+	// Sent is http_exporter_otlp_points_sent_total.
+	Sent int `json:"points_sent"`
 	// Dropped is http_exporter_otlp_points_dropped_total, DroppedBy the
 	// same by why.
 	Dropped   int             `json:"points_dropped"`
@@ -83,6 +85,8 @@ type OTLPStatusDetails struct {
 	// LastErrorAt.
 	LastSuccessAge string `json:"-"`
 	LastErrorAge   string `json:"-"`
+	// Settings is what the export is made with (otlpsettings.go).
+	Settings otlpSettings `json:"settings"`
 	// Logs is the export of the exporter's own log (otlplogs.go).
 	Logs otlpLogsSection `json:"logs"`
 	// Traces is the export of the traces of slow and failed probes and
@@ -349,6 +353,7 @@ func (s *Server) otlpStatusSectionFor(cfg model.OTLPConfig, exportedTargets int,
 		Allocator:    s.allocatorStatus != nil,
 		MaxPending:   maxPending,
 		UnreadyAfter: max(cfg.UnreadyAfterFailures, 0),
+		Settings:     s.otlpSettingsFor(cfg),
 		Logs:         s.otlpLogsSectionFor(cfg, now),
 		Traces:       s.otlpTracesSectionFor(cfg, now),
 	}
@@ -361,7 +366,7 @@ func (s *Server) otlpStatusSectionFor(cfg model.OTLPConfig, exportedTargets int,
 
 	o := s.otlp
 	o.mu.Lock()
-	d.Retries, d.Succeeded, d.FailedAll = o.retries, o.successes, o.failures
+	d.Retries, d.Sent, d.Succeeded, d.FailedAll = o.retries, o.sent, o.successes, o.failures
 	d.Dropped = o.droppedLocked()
 	d.DroppedBy = otlpDroppedKind{Refused: o.dropped[otlpDropRefused], Rejected: o.dropped[otlpDropRejected], PendingCap: o.dropped[otlpDropPendingCap], Shutdown: o.dropped[otlpDropShutdown]}
 	// The record of another endpoint, before the first export since a

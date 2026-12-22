@@ -366,7 +366,9 @@ The token is read from exactly one of three places:
 `header` and `prefix` change how a token is sent: `header: X-Auth-Token`
 with `prefix: ""` sends `X-Auth-Token: <token>`. When `header` is left out
 it is `Authorization`, and `prefix` is then `"Bearer "`; with another header
-the prefix is empty. The header's name must look like a credential's (it
+the prefix is empty. A token that the answer already gives with `Bearer `
+before it, as an `Authorization` header of the answer does, does not get the
+default prefix a second time. The header's name must look like a credential's (it
 contains `auth`, `token`, `key`, `session`, `cookie` or similar), because
 every place that shows a request's headers, above all a debug report,
 withholds only the values of such headers. `X-Tenant` is refused when the
@@ -482,11 +484,17 @@ may then refuse the old token.
 - The token is kept for the endpoint that returned it. A `url` that is a
   path is a different endpoint for each target and each virtual host, and
   each is sent the file's token until it returns one of its own.
+- Logins that send the same file's token to the same endpoint share the
+  token that replaced it, whatever their collectors, `scopes` and other
+  settings, and are made one at a time. An endpoint that sees a refresh
+  token twice may take it for stolen, and revoke every token that came of
+  it. The mail types' `request.xoauth2` shares them too.
+- A reload keeps the new token, also one that changes the `login` block.
 - The file is never written, because a Secret is mounted read-only. A
-  restart, a second replica, or a reload that changes the `login` block
-  therefore sends the file's token again. With an endpoint that refuses a
-  refresh token once it has been used, put a new token in the file when the
-  exporter restarts, or run one replica of the collector.
+  restart or a second replica therefore sends the file's token again. With an
+  endpoint that refuses a refresh token once it has been used, put a new
+  token in the file when the exporter restarts, or run one replica of the
+  collector.
 - Google does not rotate refresh tokens.
 
 **Getting a refresh token for Gmail.** Create an OAuth client in a Google
@@ -572,7 +580,7 @@ collectors:
 | `key_id` | the key file's `private_key_id` | The `kid` of the JWT's header. |
 | `scopes` | — | The JWT's `scope` claim, the scopes joined by blanks. |
 | `claims` | — | Further claims, each text; not those the login sets itself. |
-| `lifetime` | `5m` | How long the JWT is valid, at most `1h`. It is issued 30 seconds in the past, for a server whose clock is behind. |
+| `lifetime` | `5m` | How long the JWT is valid, at most `1h`. It is issued 30 seconds in the past, for a server whose clock is behind, and expires an hour after that at the latest, the most that Google accepts. |
 | `exchange` | `form` | `form` posts the JWT as the `assertion` of a JWT bearer grant (RFC 7523), and the token is the answer's `access_token`, kept for its `expires_in`. `bearer` posts with the JWT in `Authorization: Bearer` and no body, and the token is the answer's `token`. |
 | `token`, `expires_in` | by `exchange` | jq expressions of the token and of its lifetime in seconds in the answer, for an endpoint that names them otherwise. |
 
@@ -714,8 +722,9 @@ read with `cookie` is sent back with `header: Cookie` and
 `Authorization` header. It uses the consumer's key and secret and, once a
 step has read them, the token and its secret; each is written literally or
 is a value. The signature covers the method, the URL, the query and a `form`
-body, with a new nonce and the current time. No step may set `Authorization`
-beside it.
+body, with a new nonce and the current time. A step sent with the request's
+`Host` override is signed for that host, not for the target's address. No
+step may set `Authorization` beside it.
 
 #### Refreshing with values kept
 
@@ -855,8 +864,11 @@ deadline. The login has its own bound, 30 seconds, whatever the deadline of
 the probe that started it. A probe with a short timeout that gives up, or
 goes away, leaves the login to the probes still waiting, and that is not a
 failed login. A login that fails while the kept token has not yet expired
-leaves that token in use, and is counted as a failed login. Once the token
-has expired, the probe fails.
+leaves that token in use, and is counted as a failed login. A login that
+hangs does not hold up probes while the kept token lasts: a probe waits for it
+for 2 seconds, or for half the time it has left when that is less, and is then
+sent with the kept token, while the login goes on. Once the token has
+expired, probes wait for the login, and fail when it does.
 
 **Refused tokens.** A target that answers `401` has the token it was sent
 dropped, and the request is sent once more with the token of a new login,

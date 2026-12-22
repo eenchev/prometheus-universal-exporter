@@ -64,6 +64,7 @@ table.signals td.err { min-width: 11em; }
   table.signals td[data-label]:not(.last)::before { content: attr(data-label); display: block; color: var(--text-secondary); font: var(--fs-sm)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   table.signals td.id br, table.signals td.pending br, table.signals td.last br:first-of-type { display: none; }
   table.signals td.id .muted { margin-left: var(--sp-1); }
+  #otlp details.sec table.facts th { white-space: normal; }
   table.signals td.last time + br + .muted::before { content: " · "; }
 }
 .card > .scroll, .card > form.filter.table { margin-top: var(--sp-2); }
@@ -554,6 +555,16 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 </table>
 </details>
 {{- end}}{{end}}
+<details class="sec" id="otlp-settings">
+<summary>Settings <span class="count">timeout {{duration .Settings.Timeout}}, batch size {{.Settings.BatchMaxSize}}</span></summary>
+<table class="facts">
+<tbody>
+{{- range .Settings.Rows}}
+<tr><th title="{{.Key}}" data-tap-title>{{.Name}}</th><td>{{if eq .Key "otlp.timeout"}}{{duration .Value}}{{else}}{{.Value}}{{end}}{{if .Default}} <span class="muted">(default)</span>{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</details>
 {{- else}}
 <p class="empty">OTLP export is off.</p>
 {{- end}}

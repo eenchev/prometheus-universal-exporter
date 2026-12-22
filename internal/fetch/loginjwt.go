@@ -210,12 +210,18 @@ func signJWT(l *model.LoginConfig, u *url.URL, now time.Time) (string, time.Time
 	if l.Lifetime > 0 {
 		lifetime = time.Duration(l.Lifetime)
 	}
+	issued := now.Add(-jwtBackdate)
 	expires := now.Add(lifetime)
+	// A server counts the lifetime from when the JWT says it was issued, and
+	// Google refuses one of more than an hour.
+	if latest := issued.Add(jwtMaxLifetime); expires.After(latest) {
+		expires = latest
+	}
 	header := map[string]string{"alg": signer.algorithm, "typ": "JWT"}
 	if keyID != "" {
 		header["kid"] = keyID
 	}
-	claims := map[string]any{"iss": issuer, "iat": now.Add(-jwtBackdate).Unix(), "exp": expires.Unix()}
+	claims := map[string]any{"iss": issuer, "iat": issued.Unix(), "exp": expires.Unix()}
 	// The audience is the endpoint the JWT is handed to, as RFC 7523 has
 	// it, unless the login names another.
 	claims["aud"] = u.String()

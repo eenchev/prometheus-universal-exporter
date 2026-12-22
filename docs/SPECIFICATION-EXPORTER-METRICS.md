@@ -935,6 +935,7 @@ http_exporter_rule_failures_total
 
 http_exporter_otlp_exports_total
 http_exporter_otlp_export_retries_total
+http_exporter_otlp_points_sent_total
 http_exporter_otlp_points_dropped_total
 http_exporter_otlp_export_duration_seconds
 http_exporter_otlp_last_export_success_timestamp_seconds
@@ -1150,6 +1151,7 @@ export is enabled, and only then, the exporter MUST publish:
 ```text
 http_exporter_otlp_exports_total{result}                   counter
 http_exporter_otlp_export_retries_total                    counter
+http_exporter_otlp_points_sent_total                       counter
 http_exporter_otlp_points_dropped_total                    counter
 http_exporter_otlp_export_duration_seconds                 gauge
 http_exporter_otlp_last_export_success_timestamp_seconds   gauge
@@ -1160,7 +1162,9 @@ however many requests it is sent in (§ 42.1a):
 `http_exporter_otlp_exports_total` MUST count it once, with `result`
 `success` when the endpoint accepted every request and `failure` when it did
 not, both published from the start. Retries of every request MUST be counted
-in `http_exporter_otlp_export_retries_total`. Data points dropped because the
+in `http_exporter_otlp_export_retries_total`, and the data points of the
+requests the endpoint accepted, less those it rejected, in
+`http_exporter_otlp_points_sent_total`. Data points dropped because the
 endpoint refused them, because an export it accepted rejected them
 (`partialSuccess`, § 42.1a), because they were the oldest waiting past
 `otlp.max_pending_points` (§ 42.1a), or because the last export at shutdown

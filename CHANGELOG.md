@@ -41,6 +41,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The note that says which static targets a collector has, and why *Scrape a
   static target* is unavailable, is directly below that choice.
 - *Endpoints* comes before *Documentation* in the sidebar's Help group.
+- The status page's *OTLP export* card has a folded *Settings* list: the
+  timeout, batch size, compression and the other settings in force, with the
+  defaults marked. It is read only and shows no header, credential or
+  resource attribute value. The JSON has the same under `otlp.settings`.
+- `http_exporter_otlp_points_sent_total` counts the data points the OTLP
+  endpoint accepted, as the log records and spans sent are counted. The
+  status page shows it in the *Metrics* row, and the Grafana dashboard in a
+  *Data points* panel beside the dropped ones.
+- The diagram on a Target Allocator follower's status page is whole: it
+  draws the exporters too, each with its targets, its share of their weight
+  and its last heartbeat to the follower. It left them to the leader's page.
+  The rest of the follower's page, its `/metrics` and `/v1/status` stay as
+  they were.
 
 ### Fixed
 
@@ -49,12 +62,38 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   had no value over them.
 - `count(//div//td) * 2`, and a `count()` or `sum()` in a predicate, count a
   node in nested markup once, not once for each `div` around it.
+- A refresh token that an endpoint rotates (Microsoft, Okta, Auth0) is sent
+  once. Collectors, `scopes` or static targets sharing one
+  `refresh_token_file` sent it side by side, in an `oauth2` login as in the
+  mail types' `xoauth2`, and an endpoint that watches for reuse revoked it. The
+  rotated token is now shared, and a reload that changes the login keeps it.
+- A login endpoint that hangs no longer fails probes whose kept token is still
+  valid. After 2 seconds they are sent with it, and the login goes on.
+- A `jwt` login with `lifetime: 1h` is accepted by Google. Its JWT lasted 30
+  seconds more than the hour allowed.
+- A token that a login's answer gives as `Bearer ...`, as a `token_header` of
+  `Authorization` often does, is no longer sent as `Bearer Bearer ...`.
+- An `oauth1` step of a `steps` login is signed correctly when one parameter's
+  name begins with another's, such as `ticket` and `ticket2`, and when the
+  request has a `Host` override.
+- A mail type's `xoauth2` token is kept when the endpoint writes `expires_in`
+  as text. The endpoint was asked at every scrape.
+- The answer of a refused login, as the log shows it, masks a secret written
+  with HTML's or a URL's escapes, and one that holds another secret.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
 - On a wide screen the labels of the Target Allocator's "This instance" table
   fill their column again, with no gap in the shading before the values.
 - The Playground's explanation in the list of collectors lines up with the
   other rows when the collectors come from the Target Allocator.
+- A slow CSS selector is stopped when the probe's time is up. One that counts
+  or looks back over the rows, such as `tr:nth-child(2n)`, took 20 seconds or
+  more over a table of 40,000 rows, long after Prometheus had given up.
+- A CSS selector matches elements alone. `:contains('5')` on its own, or after
+  another selector, matched the text in an element too, and a rule then failed
+  because one element was two matches.
+- The `ini` decoder reads a file whose lines end with a carriage return alone.
+  The whole file was one line to it.
 
 ## chart 2.11.0
 

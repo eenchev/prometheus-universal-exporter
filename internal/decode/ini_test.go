@@ -59,3 +59,19 @@ func TestINIRefusesWhatIsNotINI(t *testing.T) {
 		t.Errorf("the same mistake on another line is another failure: %q, %q", model.SameFailureText(first), model.SameFailureText(later))
 	}
 }
+
+// A line ends at a line feed, at carriage returns before one and at a
+// carriage return alone. A file of the last was one line: its first key's
+// value held the rest of the file, or its first section was refused.
+func TestINILinesEndAtACarriageReturnToo(t *testing.T) {
+	want := map[string]any{"a": "1", "s": map[string]any{"b": "2", "c": ""}}
+	for _, ending := range []string{"\n", "\r\n", "\r", "\r\r\n"} {
+		body := strings.Join([]string{"a=1", "", "; note", "[s]", "b = 2", "c =", ""}, ending)
+		if d, err := decodeKind(t, "ini", body); err != nil || !reflect.DeepEqual(d.Data, want) {
+			t.Errorf("lines ending %q: %#v, %v", ending, d, err)
+		}
+		if _, err := decodeKind(t, "ini", body+"bad"); err == nil || !strings.Contains(err.Error(), "INI decode: line 7: ") {
+			t.Errorf("lines ending %q: err=%v, want line 7 named", ending, err)
+		}
+	}
+}

@@ -179,10 +179,12 @@ func CRAMMD5Response(user, password, challenge string) (string, error) {
 // until the next reload.
 const maxTokenEntries = 1000
 
-// netTokenCache keeps, for each collector and grant (netTokenKey), what the
-// token endpoint answered. An entry is there while it holds a token or a
-// refresh token, or while a scrape uses it. A reload drops those the
-// configuration no longer has (Follow).
+// netTokenCache keeps, for each collector and grant (netTokenKey), the
+// access token the token endpoint answered. An entry is there while it holds
+// one, or while a scrape uses it. A reload drops those the configuration no
+// longer has (Follow). The refresh token an endpoint answers in place of the
+// file's is kept apart, for every collector that sends the same one
+// (fetch.TakeRefreshTurn).
 type netTokenCache struct {
 	mu      sync.Mutex
 	entries map[string]*netTokenEntry
@@ -193,16 +195,11 @@ type netTokenCache struct {
 type netTokenEntry struct {
 	// token is the access token, kept until shortly before it expires.
 	token netToken
-	// rotated is the refresh token the endpoint answered in place of the
-	// file's.
-	rotated netRotation
 	// asking is a channel of one place that the scrape asking the endpoint
-	// takes. The others wait for its token: an endpoint that rotates refresh
-	// tokens takes one sent twice for a stolen one, and revokes them all.
+	// takes. The others wait for its token.
 	asking chan struct{}
 	// users are the scrapes that ask or wait. The entry stays while there
-	// are any, so that no other scrape sends the same refresh token beside
-	// them and what the endpoint answers them is not lost.
+	// are any.
 	users int
 	// stale says the configuration in force no longer has the grant: the
 	// entry goes with its last user.
@@ -210,27 +207,9 @@ type netTokenEntry struct {
 	used  time.Time
 }
 
-// netRotation is a refresh token answered in place of the file's, as an
-// oauth2 login keeps it (fetch.oauth2Rotated): current is sent until the
-// file holds something else than file, what it held then.
-type netRotation struct {
-	file, current string
-}
-
 type netToken struct {
 	value   string
 	expires time.Time
-}
-
-// refreshToken is the refresh token to send for e: file, the file's, or the
-// one the endpoint answered in its place.
-func (c *netTokenCache) refreshToken(e *netTokenEntry, file string) string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if e.rotated.current != "" && e.rotated.file == file {
-		return e.rotated.current
-	}
-	return file
 }
 
 // kept is the token kept for key while it lasts.
@@ -281,7 +260,7 @@ func (c *netTokenCache) leave(key string, e *netTokenEntry) {
 
 // dropLocked drops e when no scrape uses it and it is stale or empty.
 func (c *netTokenCache) dropLocked(key string, e *netTokenEntry) {
-	if e.users == 0 && (e.stale || e.token.value == "" && e.rotated.current == "") {
+	if e.users == 0 && (e.stale || e.token.value == "") {
 		delete(c.entries, key)
 	}
 }
@@ -304,15 +283,11 @@ func (c *netTokenCache) evictLocked() {
 	}
 }
 
-// answered keeps what the endpoint answered for e: the access token when it
-// says how long it lasts, and the refresh token when it is another than sent,
-// the one sent for file's.
-func (c *netTokenCache) answered(e *netTokenEntry, access netToken, file, sent, refresh string) {
+// answered keeps the access token the endpoint answered for e, when it says
+// how long it lasts.
+func (c *netTokenCache) answered(e *netTokenEntry, access netToken) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if file != "" && refresh != "" && refresh != sent {
-		e.rotated = netRotation{file: file, current: refresh}
-	}
 	if !access.expires.IsZero() {
 		e.token = access
 	}
@@ -338,7 +313,10 @@ func (c *netTokenCache) Follow(collectors []model.Collector, _ []model.StaticTar
 }
 
 // Reset forgets every token, for the exporter's shutdown.
-func (c *netTokenCache) Reset() { c.Follow(nil, nil) }
+func (c *netTokenCache) Reset() {
+	c.Follow(nil, nil)
+	fetch.ResetRefreshTokens()
+}
 
 // Tokens are the tokens got at a token_url, kept by collector and grant.
 var Tokens = &netTokenCache{entries: map[string]*netTokenEntry{}}
@@ -388,7 +366,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	if token, ok := Tokens.kept(key); ok {
 		return token, nil
 	}
-	refreshFile := ""
+	var turn *fetch.RefreshTurn
 	form := url.Values{"grant_type": {netGrantRefreshToken}}
 	if o.Grant == netGrantClientCredentials {
 		form.Set("grant_type", netGrantClientCredentials)
@@ -406,7 +384,11 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 			return "", err
 		}
 		if file.key == "refresh_token" {
-			refreshFile, value = value, Tokens.refreshToken(entry, value)
+			if turn, err = fetch.TakeRefreshTurn(ctx, o.TokenURL, value); err != nil {
+				return "", err
+			}
+			defer turn.Release()
+			value = turn.Token
 		}
 		form.Set(file.key, value)
 	}
@@ -447,11 +429,13 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	}
 	fetch.TraceAnswer(ctx, resp.Status, resp.StatusCode >= 400)
 	var answer struct {
-		AccessToken  string  `json:"access_token"`
-		RefreshToken string  `json:"refresh_token"`
-		ExpiresIn    float64 `json:"expires_in"`
-		Error        string  `json:"error"`
-		Description  string  `json:"error_description"`
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		// ExpiresIn is a number, or the text of one, as some endpoints
+		// write it.
+		ExpiresIn   any    `json:"expires_in"`
+		Error       string `json:"error"`
+		Description string `json:"error_description"`
 	}
 	_ = json.Unmarshal(raw, &answer)
 	if resp.StatusCode != http.StatusOK || answer.AccessToken == "" {
@@ -465,10 +449,13 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		return "", model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(fetch.NetShown(why)))
 	}
 	access := netToken{value: answer.AccessToken}
-	if lifetime := time.Duration(answer.ExpiresIn * float64(time.Second)); lifetime > 0 {
+	if lifetime, ok := fetch.TokenSeconds(answer.ExpiresIn); ok {
 		access.expires = time.Now().Add(lifetime)
 	}
-	Tokens.answered(entry, access, refreshFile, form.Get("refresh_token"), answer.RefreshToken)
+	if turn != nil {
+		turn.Answered(answer.RefreshToken)
+	}
+	Tokens.answered(entry, access)
 	return answer.AccessToken, nil
 }
 

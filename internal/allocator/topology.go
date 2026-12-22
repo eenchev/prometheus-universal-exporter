@@ -19,6 +19,9 @@ import (
 // grey. A member heartbeats every instance, so its line says how long ago
 // its last heartbeat to this instance came, on a follower's page as on the
 // leader's; a peer's line says how long ago this instance last checked it.
+// So a follower draws the whole too, from what it hears and holds itself
+// (Status.heard), and goes on drawing it while the leader does not answer.
+// Its members' boxes open no view, which is on the leader's page alone.
 // A line is dashed, and its text says why, for an overdue heartbeat, a
 // member silent, gone, shutting down, kept out for the request types its
 // build lacks or for running another version, heartbeating from two exporters or refusing its bundle,
@@ -75,11 +78,11 @@ type topologyView struct {
 	// MoreX and MoreY are where the text saying how many more members
 	// there are ends.
 	MoreX, MoreY int
-	// Label is the diagram's text alternative. HasMembers says the page
-	// has the members, which a follower leaves
-	// to the leader.
-	Label      string
-	HasMembers bool
+	// Label is the diagram's text alternative. Follows says this instance
+	// follows a leader, whose page has the members' table and views, and
+	// from which it has the discovered targets.
+	Label   string
+	Follows bool
 	// HasLeader says a box is the leader's: none is before the instances
 	// have checked each other.
 	HasLeader bool
@@ -106,7 +109,8 @@ type topologyTitle struct {
 // Allocator", as a peer's is, and its FullName this instance's whole
 // address. Sub is its second line, and Note the third of the hub and of a
 // peer, the instance's address cut to fit. Member is the member's ID, whose
-// view the box opens, "" for the hub and a peer. Allocator marks a peer, an allocator instance drawn apart
+// view the box opens, "" for the hub, a peer and every box of an instance
+// that does not lead, which serves no view. Allocator marks a peer, an allocator instance drawn apart
 // from the members, Master the leader, and Down a peer or member not live,
 // or shutting down.
 type topologyNode struct {
@@ -171,6 +175,9 @@ func (e topologyEdge) D() string {
 // topologyOf lays out the diagram of s, nil when there is neither a peer
 // nor a member to draw.
 func topologyOf(s Status) *topologyView {
+	if s.Partial {
+		s.Members, s.Spread = s.heard, s.heardSpread
+	}
 	var members []MemberStatus
 	if s.Members != nil {
 		members = s.Members.List
@@ -186,7 +193,7 @@ func topologyOf(s Status) *topologyView {
 	if len(members) == 0 && len(peers) == 0 {
 		return nil
 	}
-	v := &topologyView{}
+	v := &topologyView{Follows: s.Partial && s.Peers.Role == "follower"}
 	shown := shownMembers(members)
 	v.MoreMembers = len(members) - len(shown)
 	for _, m := range members {
@@ -255,6 +262,9 @@ func topologyOf(s Status) *topologyView {
 		n.Edge = edgeOf(hubX, hubMidY, n.X+n.W, y+topologyPeerH/2)
 		n.Edge.To, n.Edge.Width = n.Key, "2"
 		n.Edge.Text, n.Edge.Tip, n.Edge.Class = peerEdgeText(p)
+		if p.Leader && v.Follows {
+			n.Edge.Tip += "; this instance has the discovered targets from it"
+		}
 		n.Edge.At = p.LastCheck
 		v.Peers = append(v.Peers, n)
 	}
@@ -262,7 +272,9 @@ func topologyOf(s Status) *topologyView {
 		y := rowY(i, memberRows, memberH)
 		n := topologyNode{X: membersX, Y: y, W: topologyNodeW, H: memberH, Down: !m.Live || m.ShuttingDown}
 		n.Name, n.FullName, n.Sub = cutName(m.ID), m.ID, cutName(m.Address)
-		n.Member = m.ID
+		if !s.Partial {
+			n.Member = m.ID
+		}
 		n.Key = "member:" + m.ID
 		if memberH > topologyNodeH {
 			n.Targets, n.Share, n.ShareTip, n.Over = memberShare(s.Spread, m.ID)
@@ -278,15 +290,8 @@ func topologyOf(s Status) *topologyView {
 		// edge, below the last member's box, where no line runs.
 		v.MoreX, v.MoreY = v.Width-topologyMargin, rowY(len(shown), memberRows, memberH)+memberH/2+4
 	}
-	if len(peers) > 0 {
-		v.Titles = append(v.Titles, topologyTitle{X: topologyMargin, Text: "Peers"})
-	}
-	v.Titles = append(v.Titles, topologyTitle{X: hubX, Text: "This instance"})
-	if len(members) > 0 {
-		v.Titles = append(v.Titles, topologyTitle{X: membersX, Text: "Members"})
-	}
+	v.Titles = topologyTitles(hubX, membersX, len(peers) > 0, len(members) > 0)
 	v.Label = topologyLabel(s, len(peers), len(members))
-	v.HasMembers = s.Members != nil
 	v.HasShares = memberH > topologyNodeH && len(v.Members) > 0
 	v.HasLeader = v.Hub.Master
 	v.FocusX, v.FocusY = v.Hub.MidX(), v.Hub.Y+v.Hub.H/2
@@ -297,6 +302,20 @@ func topologyOf(s Status) *topologyView {
 		}
 	}
 	return v
+}
+
+// topologyTitles name the columns there are: the peers' at the margin, this
+// instance's at hubX and the members' at membersX.
+func topologyTitles(hubX, membersX int, peers, members bool) []topologyTitle {
+	var out []topologyTitle
+	if peers {
+		out = append(out, topologyTitle{X: topologyMargin, Text: "Peers"})
+	}
+	out = append(out, topologyTitle{X: hubX, Text: "This instance"})
+	if members {
+		out = append(out, topologyTitle{X: membersX, Text: "Members"})
+	}
+	return out
 }
 
 // memberShare is a member's third and fourth lines: the static targets it
@@ -504,6 +523,9 @@ func topologyLabel(s Status, peers, members int) string {
 	}
 	if s.Members != nil {
 		label += " and " + strconv.Itoa(members) + " member" + model.Plural(members)
+	}
+	if s.Partial {
+		return label + "; the table below lists the peers, the leader's page the members."
 	}
 	return label + "; the tables below list the same."
 }

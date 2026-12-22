@@ -571,6 +571,15 @@ Of the OTLP export:
   as a target is shown, and MUST NOT show `otlp.headers`; the protocol, `http/json`;
   `otlp.interval`; and what the exports carry: the probes' results, the
   number of static targets with `export_via_otlp`, and the self-metrics.
+- It MUST show, read only and folded at first, the settings the export is
+  made with, each as the value in force with a default marked as one, and in
+  the JSON as `settings`: the timeout, the batch bounds, the compression, the
+  retry jitter, the service name, the scope, `metric_names`,
+  `exponential_histograms`, `probe_attributes`, and, while the signal is on,
+  `otlp.logs.level` and `otlp.traces.propagate`. Of `otlp.headers` it MUST
+  give the number alone, of `otlp.resource_attributes` the names alone, and
+  of `otlp.tls` only whether the certificate is verified and whether a client
+  certificate is presented.
 - It MUST show the last export to the endpoint: when it began, how long ago,
   how long it took, its result — `success`, `failed`, or `partial success`
   when the endpoint took it and rejected data points in its
@@ -597,10 +606,11 @@ Of the OTLP export:
   endpoint's userinfo or a credential in its query, and neither MUST the
   warning that logs it.
 - It MUST show the data points waiting for the next export and
-  `otlp.max_pending_points`; and, since the start, the data points dropped,
-  in all and by why (refused, rejected in a `partialSuccess`, over
+  `otlp.max_pending_points`; and, since the start, the data points sent,
+  those dropped, in all and by why (refused, rejected in a `partialSuccess`, over
   `otlp.max_pending_points`, of the last export at shutdown), the retries,
   and the exports that succeeded and failed. These MUST be the counters
+  `http_exporter_otlp_points_sent_total`,
   `http_exporter_otlp_points_dropped_total`,
   `http_exporter_otlp_export_retries_total` and
   `http_exporter_otlp_exports_total` are read from, and MUST equal them.

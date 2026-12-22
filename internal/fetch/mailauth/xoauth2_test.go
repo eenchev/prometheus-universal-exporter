@@ -208,6 +208,61 @@ func rotatingEndpoint(t *testing.T, arrived, hold chan struct{}) *model.XOAuth2C
 	return &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", RefreshTokenFile: testutil.WriteFile(t, "refresh", "file-1\n")}
 }
 
+// Two collectors that log in with the same refresh token, as an imap and an
+// smtp one of a mailbox do, send each of an endpoint's refresh tokens once
+// between them: an endpoint that sees one twice revokes them all.
+func TestCollectorsOfOneRefreshTokenTakeTurns(t *testing.T) {
+	grant := rotatingEndpoint(t, nil, nil)
+	sending := *grant
+	sending.Scopes = []string{"smtp"}
+	var scrapes sync.WaitGroup
+	for range 4 {
+		scrapes.Go(func() {
+			if _, err := AccessToken(context.Background(), "imap", grant); err != nil {
+				t.Error(err)
+			}
+		})
+		scrapes.Go(func() {
+			if _, err := AccessToken(context.Background(), "smtp", &sending); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	scrapes.Wait()
+	// A reload that changes the grant keeps the refresh token.
+	changed := *grant
+	changed.Scopes = []string{"mail"}
+	Tokens.Follow(mailCollector(&changed), nil)
+	if token, err := AccessToken(context.Background(), "mail", &changed); err != nil || token != "access-3" {
+		t.Errorf("after a reload: token %q, %v; want access-3", token, err)
+	}
+}
+
+// expires_in is a number, or the text of one: the token is kept either way.
+func TestALifetimeWrittenAsTextIsRead(t *testing.T) {
+	for _, lifetime := range []string{`3600`, `"3600"`, `1e300`} {
+		asked := 0
+		endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			asked++
+			_, _ = fmt.Fprintf(w, `{"access_token":"at","expires_in":%s}`, lifetime)
+		}))
+		saved := OAuthClient.Get()
+		OAuthClient.Set(endpoint.Client())
+		grant := &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", Grant: model.XOAuth2GrantClientCredentials, ClientSecretFile: testutil.WriteFile(t, "secret", "s3cret")}
+		for range 2 {
+			if token, err := AccessToken(context.Background(), "text", grant); err != nil || token != "at" {
+				t.Errorf("%s: token %q, %v", lifetime, token, err)
+			}
+		}
+		if asked != 1 {
+			t.Errorf("expires_in %s: asked %d times, want 1", lifetime, asked)
+		}
+		OAuthClient.Set(saved)
+		Tokens.Reset()
+		endpoint.Close()
+	}
+}
+
 func mailCollector(o *model.XOAuth2Config) []model.Collector {
 	return []model.Collector{{Name: "mail", Request: model.RequestConfig{XOAuth2: o}}}
 }
@@ -294,7 +349,7 @@ func TestTheTokensKeptAreBounded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.answered(e, netToken{value: "t", expires: start.Add(time.Hour)}, "", "", "")
+		c.answered(e, netToken{value: "t", expires: start.Add(time.Hour)})
 		e.used = start.Add(-age)
 		return release
 	}

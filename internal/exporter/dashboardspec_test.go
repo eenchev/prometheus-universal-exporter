@@ -154,10 +154,13 @@ func exporterDashboard() dashboard {
 				counterPanel("Python states dropped", h("http_exporter_python_states_dropped_total"), "", "collector", c("http_exporter_python_states_dropped_total")),
 			}},
 			{title: "OTLP export · groups.integrations.otlp", collapsed: true, panels: []dashPanel{
-				counterPanel("Metric exports", h("http_exporter_otlp_exports_total"), "", "instance, result", sel("http_exporter_otlp_exports_total")),
-				{title: "Metric export retries and drops", description: h("http_exporter_otlp_export_retries_total") + " " + h("http_exporter_otlp_points_dropped_total"), unit: "ops", targets: []dashTarget{
+				{title: "Metric exports", description: h("http_exporter_otlp_exports_total") + " " + h("http_exporter_otlp_export_retries_total"), unit: "ops", targets: []dashTarget{
+					{sumBy("instance, result", rate(sel("http_exporter_otlp_exports_total"))), "{{instance}} {{result}}"},
 					{sumBy("instance", rate(sel("http_exporter_otlp_export_retries_total"))), "{{instance}} retries"},
-					{sumBy("instance", rate(sel("http_exporter_otlp_points_dropped_total"))), "{{instance}} points dropped"},
+				}},
+				{title: "Data points", description: h("http_exporter_otlp_points_sent_total") + " " + h("http_exporter_otlp_points_dropped_total"), unit: "ops", targets: []dashTarget{
+					{sumBy("instance", rate(sel("http_exporter_otlp_points_sent_total"))), "{{instance}} sent"},
+					{sumBy("instance", rate(sel("http_exporter_otlp_points_dropped_total"))), "{{instance}} dropped"},
 				}},
 				gaugePanel("Metric export duration", h("http_exporter_otlp_export_duration_seconds"), "s", "instance", sel("http_exporter_otlp_export_duration_seconds")),
 				{title: "Since the last metric export", description: h("http_exporter_otlp_last_export_success_timestamp_seconds"), unit: "s", targets: []dashTarget{{"time() - " + maxBy("instance", sel("http_exporter_otlp_last_export_success_timestamp_seconds")), "{{instance}}"}}},

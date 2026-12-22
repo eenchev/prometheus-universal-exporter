@@ -1,0 +1,185 @@
+package fetch
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"math/big"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// What the logins that trade a refresh token for an access token share: an
+// oauth2 login of an http or graphite collector (loginoauth2.go), and the
+// xoauth2 of the mail types (internal/fetch/mailauth). It is outside the
+// build tags of the types that log in.
+
+// maxRefreshGrants bounds the refresh tokens kept in place of a file's.
+const maxRefreshGrants = 1000
+
+// refreshGrants holds the refresh tokens that token endpoints returned in
+// place of the ones sent, by the endpoint and the token the file holds
+// (refreshGrantKey). An endpoint that rotates refresh tokens (Microsoft's
+// identity platform, and Okta and Auth0 with rotation on) expects the new
+// one from then on and may refuse the old. One that is sent a token twice may
+// take it for stolen and revoke every token that came of it. So every login
+// that sends the same file's token to the same endpoint, of whichever
+// collector and scopes, shares one entry, and they are made one at a time.
+//
+// The new token is sent until the file changes, which means the operator put
+// another one in place. The file itself is never written, since it lives in
+// a Secret mounted read-only.
+var refreshGrants = struct {
+	sync.Mutex
+	byKey map[string]*refreshGrant
+}{byKey: map[string]*refreshGrant{}}
+
+// refreshGrant is one refresh token of a file, at one endpoint. Its fields
+// are locked by refreshGrants, asking excepted.
+type refreshGrant struct {
+	// current is the token the endpoint answered in place of the file's, ""
+	// while it has answered none.
+	current string
+	// asking is a channel of one place that the login asking the endpoint
+	// takes.
+	asking chan struct{}
+	// users are the logins that ask or wait: the entry stays while there
+	// are any.
+	users int
+	used  time.Time
+}
+
+// RefreshTurn is a login's turn to send a refresh token, until Release.
+type RefreshTurn struct {
+	key   string
+	grant *refreshGrant
+	// Token is the refresh token to send.
+	Token string
+}
+
+// TakeRefreshTurn waits, within ctx, for the logins sending the refresh token
+// file, a file's content, to the endpoint, and returns the token to send: the
+// file's, or the one the endpoint answered last in its place. endpoint is the
+// URL the token is sent to, with the virtual host it is asked for when that
+// is another.
+func TakeRefreshTurn(ctx context.Context, endpoint, file string) (*RefreshTurn, error) {
+	key := endpoint + "\x00" + file
+	refreshGrants.Lock()
+	g := refreshGrants.byKey[key]
+	if g == nil {
+		evictRefreshGrantLocked()
+		g = &refreshGrant{asking: make(chan struct{}, 1)}
+		refreshGrants.byKey[key] = g
+	}
+	g.users++
+	g.used = time.Now()
+	refreshGrants.Unlock()
+	t := &RefreshTurn{key: key, grant: g, Token: file}
+	select {
+	case g.asking <- struct{}{}:
+	case <-ctx.Done():
+		t.leave()
+		return nil, fmt.Errorf("waiting for another login that sends the same refresh token: %w", context.Cause(ctx))
+	}
+	refreshGrants.Lock()
+	defer refreshGrants.Unlock()
+	if g.current != "" {
+		t.Token = g.current
+	}
+	return t, nil
+}
+
+// Answered keeps the refresh token the endpoint answered, when it is another
+// than the one sent, for the next login.
+func (t *RefreshTurn) Answered(token string) {
+	if token == "" || token == t.Token {
+		return
+	}
+	refreshGrants.Lock()
+	defer refreshGrants.Unlock()
+	t.grant.current = token
+}
+
+// Release ends the turn, and lets the next login have its own.
+func (t *RefreshTurn) Release() {
+	<-t.grant.asking
+	t.leave()
+}
+
+// leave takes the login off its grant, and drops the grant after the last
+// one when the file's token is still the one to send.
+func (t *RefreshTurn) leave() {
+	refreshGrants.Lock()
+	defer refreshGrants.Unlock()
+	t.grant.users--
+	t.grant.used = time.Now()
+	if t.grant.users == 0 && t.grant.current == "" && refreshGrants.byKey[t.key] == t.grant {
+		delete(refreshGrants.byKey, t.key)
+	}
+}
+
+// evictRefreshGrantLocked makes room for one more grant when there are
+// maxRefreshGrants, by dropping the one used longest ago that no login uses.
+func evictRefreshGrantLocked() {
+	if len(refreshGrants.byKey) < maxRefreshGrants {
+		return
+	}
+	oldest := ""
+	var at time.Time
+	for key, g := range refreshGrants.byKey {
+		if g.users == 0 && (oldest == "" || g.used.Before(at)) {
+			oldest, at = key, g.used
+		}
+	}
+	if oldest != "" {
+		delete(refreshGrants.byKey, oldest)
+	}
+}
+
+// ResetRefreshTokens forgets every refresh token kept, for the exporter's
+// shutdown.
+func ResetRefreshTokens() {
+	refreshGrants.Lock()
+	defer refreshGrants.Unlock()
+	clear(refreshGrants.byKey)
+}
+
+// TokenSeconds reads a lifetime in seconds: a number above 0, or text of
+// one, as some servers write expires_in.
+func TokenSeconds(value any) (time.Duration, bool) {
+	var seconds float64
+	switch v := value.(type) {
+	case json.Number:
+		f, err := v.Float64()
+		if err != nil {
+			return 0, false
+		}
+		seconds = f
+	case int:
+		seconds = float64(v)
+	case float64:
+		seconds = v
+	case *big.Int:
+		f, _ := new(big.Float).SetInt(v).Float64()
+		seconds = f
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		if err != nil {
+			return 0, false
+		}
+		seconds = f
+	default:
+		return 0, false
+	}
+	if math.IsNaN(seconds) || seconds <= 0 {
+		return 0, false
+	}
+	// A lifetime too long for a duration is as good as none.
+	if seconds > float64(math.MaxInt64/int64(time.Second)) {
+		return time.Duration(math.MaxInt64), true
+	}
+	return time.Duration(seconds * float64(time.Second)), true
+}

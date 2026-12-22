@@ -277,6 +277,7 @@ func TestTheStatusPagesOTLPNumbersAreTheSelfMetrics(t *testing.T) {
 		t.Errorf("%d of at most %d points are shown pending; %d are, of 10", d.Pending, d.MaxPending, pending)
 	}
 	for series, shown := range map[string]float64{
+		"http_exporter_otlp_points_sent_total":               float64(d.Sent),
 		"http_exporter_otlp_points_dropped_total":            float64(d.Dropped),
 		"http_exporter_otlp_export_retries_total":            float64(d.Retries),
 		`http_exporter_otlp_exports_total{result="success"}`: float64(d.Succeeded),
@@ -296,8 +297,12 @@ func TestTheStatusPagesOTLPNumbersAreTheSelfMetrics(t *testing.T) {
 	if last := d.LastExport; last.Result != statusPartialSuccess || last.Rejected != 2 {
 		t.Errorf("the export of which points were rejected is shown as %+v", last)
 	}
+	// Of the exports, one got through: its points less the rejected.
+	if want := d.LastExport.DataPoints - 2; d.Sent != want {
+		t.Errorf("%d points are shown sent, want %d", d.Sent, want)
+	}
 	page := getPage(t, server, "/static-targets/status")
-	requireContains(t, page, `<span class="pill warn">partial success</span>`, " data points, 2 rejected, ", `<span class="v">2 <br><span class="muted">of 10</span>`, strconv.Itoa(by.Refused)+" refused, 2 rejected, 2 over the pending bound</span>")
+	requireContains(t, page, strconv.Itoa(d.Sent)+" sent, "+retriesText(d.Retries), `<span class="pill warn">partial success</span>`, " data points, 2 rejected, ", `<span class="v">2 <br><span class="muted">of 10</span>`, strconv.Itoa(by.Refused)+" refused, 2 rejected, 2 over the pending bound</span>")
 }
 
 // With otlp.unready_after_failures set the section shows the readiness it
@@ -449,7 +454,7 @@ func TestTheStatusPagesOTLPJSON(t *testing.T) {
 	// last_error, last_error_at and unready_since are left out when empty;
 	// logs is {"enabled": false} while otlp.logs is off, and traces while
 	// otlp.traces is.
-	want := []string{"allocator_mode", "consecutive_failures", "enabled", "endpoint", "exported", "exports_failed", "exports_succeeded", "failing", "interval", "last_export", "last_success", "logs", "max_pending_points", "pending_points", "points_dropped", "points_dropped_by_reason", "protocol", "readiness", "retries", "traces", "unready_after_failures"}
+	want := []string{"allocator_mode", "consecutive_failures", "enabled", "endpoint", "exported", "exports_failed", "exports_succeeded", "failing", "interval", "last_export", "last_success", "logs", "max_pending_points", "pending_points", "points_dropped", "points_dropped_by_reason", "points_sent", "protocol", "readiness", "retries", "settings", "traces", "unready_after_failures"}
 	if !slices.Equal(keys, want) {
 		t.Errorf("the otlp object has the fields\n%v\nwant\n%v", keys, want)
 	}

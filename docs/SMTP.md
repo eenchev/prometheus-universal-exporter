@@ -216,7 +216,8 @@ system's certificates and the proxy that the environment names;
 
 An endpoint may answer with a new refresh token in place of the one sent, as
 Microsoft's does. The new one is sent from then on, until the file holds
-another. It is kept in memory alone, so a restart sends the file's again.
+another. It is kept in memory alone, so a restart sends the file's again, and
+so does a reload that changes the collector's `xoauth2` or its name.
 
 The refresh token is made once, outside the exporter, by a consent for the
 scope with a client of your Google Cloud project. A client left in
@@ -406,7 +407,10 @@ to with the collector's token.
   it; one of `token_file` MUST be read at every scrape. A refresh token the
   endpoint answers in place of the one sent MUST be sent from then on, until
   `refresh_token_file` holds another than it did, and scrapes that need a
-  token at once MUST wait for one request for it.
+  token at once MUST wait for one request for it. A reload MUST drop the
+  tokens of a collector it removed or whose `xoauth2` it changed, those a
+  scrape is asking for once it is done, and at most 1,000 grants' tokens
+  MUST be kept.
 - A placeholder's value written into an address MUST hold no blank, angle
   bracket or control character, and the address filled MUST be an address;
   otherwise the scrape MUST fail before anything is sent.

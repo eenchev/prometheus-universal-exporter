@@ -265,9 +265,11 @@ type RequestType struct {
 	// Follow is given the collectors and static targets in force whenever the
 	// per-collector state follows a configuration (FollowConfiguration). A
 	// type that keeps connections across scrapes then closes those that
-	// nothing in force uses any more. Unset, the type keeps none.
+	// nothing in force uses any more, as one that keeps tokens drops them.
+	// Unset, the type keeps none.
 	Follow func(collectors []model.Collector, targets []model.StaticTarget)
-	// CloseConnections closes every connection the type keeps, at shutdown.
+	// CloseConnections closes every connection the type keeps, at shutdown,
+	// and forgets its tokens.
 	// Unset, it keeps none.
 	CloseConnections func()
 	// Connections reports, of a collector, the connections the type keeps

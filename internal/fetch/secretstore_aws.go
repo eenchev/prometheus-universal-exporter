@@ -44,11 +44,12 @@ type awsBackend struct {
 
 func init() {
 	RegisterSecretStoreType(&SecretStoreType{
-		Name:     "aws",
-		Keys:     awsStoreKeys,
-		Check:    func(e *model.SecretStore) error { return checkSecretStoreURL("endpoint", e.Endpoint) },
-		New:      newAWSBackend,
-		KeyRules: awsStoreKeyRules,
+		Name:           "aws",
+		Keys:           awsStoreKeys,
+		Check:          func(e *model.SecretStore) error { return checkSecretStoreURL("endpoint", e.Endpoint) },
+		New:            newAWSBackend,
+		KeyRules:       awsStoreKeyRules,
+		CheckReference: checkAWSReference,
 	})
 }
 
@@ -94,10 +95,8 @@ func (b *awsBackend) Read(ctx context.Context, ref SecretReference) (SecretDocum
 	}
 	ask := map[string]string{"SecretId": ref.Path}
 	switch {
-	// A version id has at least 32 characters, a stage of one's own is
-	// a word.
-	case ref.Version != "" && (strings.HasPrefix(ref.Version, "AWS") || len(ref.Version) < 32):
-		ask["VersionStage"] = ref.Version
+	case ref.Stage != "":
+		ask["VersionStage"] = ref.Stage
 	case ref.Version != "":
 		ask["VersionId"] = ref.Version
 	}

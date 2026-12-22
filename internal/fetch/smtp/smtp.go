@@ -114,6 +114,8 @@ func init() {
 			return fetch.UnusedParamsIn(c, unused, "its request.mail_from, request.rcpt_to or label values")
 		},
 		CheckTargetRequest: mailauth.CheckTargetLogin,
+		Follow:             mailauth.Tokens.Follow,
+		CloseConnections:   mailauth.Tokens.Reset,
 		CheckFiles:         checkSMTPFiles,
 		SchemaRule:         mailauth.SchemaRule,
 	})

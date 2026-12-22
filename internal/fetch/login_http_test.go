@@ -220,6 +220,32 @@ func TestJSONLoginTakesTheTokenFromAHeaderOrACookie(t *testing.T) {
 	}
 }
 
+// A cookie the login's answer sets and then deletes is no token, whether the
+// deletion has an empty value or another: the login fails, and the deleted
+// session is not sent.
+func TestJSONLoginTakesNoTokenFromACookieDeletedAfterwards(t *testing.T) {
+	for name, deletion := range map[string]string{
+		"empty with Max-Age=0": "SESSION=; Max-Age=0",
+		"empty alone":          "SESSION=",
+		"a value that expired": "SESSION=deleted; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+	} {
+		t.Run(name, func(t *testing.T) {
+			freshLogins(t)
+			server := newLoginServer(t, func(w http.ResponseWriter, _ int64) {
+				w.Header().Add("Set-Cookie", "SESSION=old-token; Max-Age=600")
+				w.Header().Add("Set-Cookie", deletion)
+			}, func(*http.Request) bool { return true })
+			c := loginCollector(t, model.LoginConfig{Type: "json", URL: "/login", TokenCookie: "SESSION", FieldFiles: secretFiles(t, map[string]string{"password": "p"})})
+			if _, err := FetchCollector(context.Background(), server.URL+"/data", c, RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "the login's answer sets no cookie SESSION") {
+				t.Errorf("err=%v, want the deleted cookie to be none", err)
+			}
+			if n := server.requests.Load(); n != 0 {
+				t.Errorf("%d requests were sent with a deleted session", n)
+			}
+		})
+	}
+}
+
 // A token is fetched again before it expires: at 100 seconds, 30 seconds
 // before, since a tenth of its life is less. A login that fails then, while
 // the token has not expired, leaves the token in use and is counted as a

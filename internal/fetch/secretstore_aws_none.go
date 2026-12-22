@@ -18,10 +18,11 @@ var errNoAWSStore = errors.New("is of type aws, and this build has no aws secret
 // schema's in every build, and refuses every entry.
 func init() {
 	RegisterSecretStoreType(&SecretStoreType{
-		Name:     "aws",
-		Keys:     awsStoreKeys,
-		Check:    func(*model.SecretStore) error { return errNoAWSStore },
-		New:      func(model.SecretStore, time.Duration) (SecretBackend, error) { return nil, errNoAWSStore },
-		KeyRules: awsStoreKeyRules,
+		Name:           "aws",
+		Keys:           awsStoreKeys,
+		Check:          func(*model.SecretStore) error { return errNoAWSStore },
+		New:            func(model.SecretStore, time.Duration) (SecretBackend, error) { return nil, errNoAWSStore },
+		KeyRules:       awsStoreKeyRules,
+		CheckReference: checkAWSReference,
 	})
 }

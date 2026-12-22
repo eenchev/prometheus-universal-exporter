@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -172,4 +174,155 @@ func TestARotatedRefreshTokenIsSentNext(t *testing.T) {
 	}
 	Tokens.Forget("rotating", grant)
 	want("access-3")
+}
+
+// rotatingEndpoint is a token endpoint that takes each refresh token once,
+// the first file-1, and answers the next. Each request waits for hold when it
+// is not nil, once it has said so on arrived.
+func rotatingEndpoint(t *testing.T, arrived, hold chan struct{}) *model.XOAuth2Config {
+	t.Helper()
+	var mu sync.Mutex
+	valid, asked := "file-1", 0
+	endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if hold != nil {
+			arrived <- struct{}{}
+			<-hold
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if r.PostForm.Get("refresh_token") != valid {
+			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+			return
+		}
+		asked++
+		valid = fmt.Sprintf("rotated-%d", asked)
+		_, _ = fmt.Fprintf(w, `{"access_token":"access-%d","expires_in":3600,"refresh_token":%q}`, asked, valid)
+	}))
+	t.Cleanup(endpoint.Close)
+	saved := OAuthClient.Get()
+	OAuthClient.Set(endpoint.Client())
+	t.Cleanup(func() { OAuthClient.Set(saved) })
+	Tokens.Reset()
+	t.Cleanup(Tokens.Reset)
+	return &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", RefreshTokenFile: testutil.WriteFile(t, "refresh", "file-1\n")}
+}
+
+func mailCollector(o *model.XOAuth2Config) []model.Collector {
+	return []model.Collector{{Name: "mail", Request: model.RequestConfig{XOAuth2: o}}}
+}
+
+func tokenEntries() int {
+	Tokens.mu.Lock()
+	defer Tokens.mu.Unlock()
+	return len(Tokens.entries)
+}
+
+// A reload keeps the tokens of a grant it left as it was, the rotated refresh
+// token with them, and drops those of one it changed or removed.
+func TestAReloadDropsTheTokensOfAGrantThatIsGone(t *testing.T) {
+	grant := rotatingEndpoint(t, nil, nil)
+	if token, err := AccessToken(context.Background(), "mail", grant); err != nil || token != "access-1" {
+		t.Fatalf("token %q, %v", token, err)
+	}
+	same := *grant
+	Tokens.Follow(mailCollector(&same), nil)
+	Tokens.Forget("mail", grant)
+	if token, err := AccessToken(context.Background(), "mail", grant); err != nil || token != "access-2" {
+		t.Fatalf("after a reload that changed nothing: token %q, %v; want the rotated refresh token sent", token, err)
+	}
+	changed := *grant
+	changed.Scopes = []string{"mail"}
+	Tokens.Follow(mailCollector(&changed), nil)
+	if n := tokenEntries(); n != 0 {
+		t.Errorf("%d entries kept after the grant changed, want none", n)
+	}
+}
+
+// A reload while a scrape asks for a token leaves its entry until the scrape
+// is done: when the grant is back by then, what the endpoint answered is
+// kept, and a second scrape waits instead of sending the same refresh token.
+// When it is not, the entry goes with the scrape.
+func TestAReloadDuringARefreshLosesNoRotatedToken(t *testing.T) {
+	for _, back := range []bool{true, false} {
+		t.Run(fmt.Sprintf("back %v", back), func(t *testing.T) {
+			arrived, hold := make(chan struct{}, 2), make(chan struct{})
+			grant := rotatingEndpoint(t, arrived, hold)
+			var scrapes sync.WaitGroup
+			scrape := func() {
+				if token, err := AccessToken(context.Background(), "mail", grant); err != nil || token != "access-1" {
+					t.Errorf("token %q, %v; want access-1", token, err)
+				}
+			}
+			scrapes.Go(scrape)
+			<-arrived
+			Tokens.Follow(nil, nil)
+			if n := tokenEntries(); n != 1 {
+				t.Errorf("%d entries during the refresh, want 1", n)
+			}
+			want := 0
+			if back {
+				Tokens.Follow(mailCollector(grant), nil)
+				scrapes.Go(scrape)
+				want = 1
+			}
+			close(hold)
+			scrapes.Wait()
+			if n := tokenEntries(); n != want {
+				t.Errorf("%d entries after the refresh, want %d", n, want)
+			}
+			if !back {
+				return
+			}
+			Tokens.Forget("mail", grant)
+			if token, err := AccessToken(context.Background(), "mail", grant); err != nil || token != "access-2" {
+				t.Errorf("the next refresh: token %q, %v; want the rotated refresh token sent", token, err)
+			}
+		})
+	}
+}
+
+// The cache holds maxTokenEntries at most: past it the entry used longest ago
+// goes, but never one a scrape uses. An entry the endpoint gave nothing for,
+// and one whose wait was given up, is not kept.
+func TestTheTokensKeptAreBounded(t *testing.T) {
+	c := &netTokenCache{entries: map[string]*netTokenEntry{}}
+	start := time.Now()
+	fill := func(key string, age time.Duration) func() {
+		t.Helper()
+		e, release, err := c.ask(context.Background(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.answered(e, netToken{value: "t", expires: start.Add(time.Hour)}, "", "", "")
+		e.used = start.Add(-age)
+		return release
+	}
+	inUse := fill("in use", 3*time.Hour)
+	fill("oldest", 2*time.Hour)()
+	for i := range maxTokenEntries {
+		fill(strconv.Itoa(i), time.Hour)()
+	}
+	if n := len(c.entries); n != maxTokenEntries {
+		t.Errorf("%d entries, want %d", n, maxTokenEntries)
+	}
+	if c.entries["in use"] == nil || c.entries["oldest"] != nil {
+		t.Error("the entry evicted is not the one used longest ago that no scrape uses")
+	}
+	inUse()
+
+	c = &netTokenCache{entries: map[string]*netTokenEntry{}}
+	_, release, err := c.ask(context.Background(), "failed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	given, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := c.ask(given, "failed"); err == nil {
+		t.Error("a scrape whose time is up took the place of another")
+	}
+	release()
+	if len(c.entries) != 0 {
+		t.Errorf("%d entries kept for a grant that gave nothing", len(c.entries))
+	}
 }

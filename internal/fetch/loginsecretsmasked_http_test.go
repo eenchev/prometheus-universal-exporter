@@ -56,3 +56,27 @@ func TestTheSecretsALoginSentAreMaskedInARefusalsAnswer(t *testing.T) {
 		logins.reset()
 	}
 }
+
+// A secret is masked however the answer writes it, and whole when another
+// secret is part of it.
+func TestASecretIsMaskedAsAnswersWriteIt(t *testing.T) {
+	const secret = `p"w'/<é> &+x`
+	for _, body := range []string{
+		secret,
+		`p%22w%27%2F%3C%C3%A9%3E+%26%2Bx`,
+		`p%22w%27%2f%3c%c3%a9%3e%20%26%2bx`,
+		`p\"w'/\u003cé\u003e \u0026+x`,
+		`p\"w'/<é> &+x`,
+		`p\"w'\/<é> &+x`,
+		`p&#34;w&#39;/&lt;é&gt; &amp;+x`,
+		`p&quot;w&#039;/&lt;é&gt; &amp;+x`,
+		`p&quot;w&#x27;/&lt;é&gt; &amp;+x`,
+	} {
+		if got := string(withoutSecrets([]byte("sent ["+body+"]"), []string{secret})); got != "sent [<redacted>]" {
+			t.Errorf("%s is shown as %s", body, got)
+		}
+	}
+	if got := string(withoutSecrets([]byte("pw=admin-2026!"), []string{"admin", "admin-2026!"})); got != "pw=<redacted>" {
+		t.Errorf("a secret that begins with another is shown as %s", got)
+	}
+}

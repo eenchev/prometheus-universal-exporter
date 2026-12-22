@@ -4,6 +4,7 @@ package fetch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -24,7 +25,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -449,7 +449,7 @@ func stepsToken(l *model.LoginConfig, values map[string]loginValue, start time.T
 	switch {
 	case l.ExpiresIn != "":
 		if text := values[l.ExpiresIn].Text; text != "" {
-			seconds, ok := loginSeconds(text)
+			seconds, ok := TokenSeconds(text)
 			if !ok {
 				return loginToken{}, fmt.Errorf("login.expires_in %s is no lifetime in seconds, a number above 0", l.ExpiresIn)
 			}
@@ -650,7 +650,15 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 			consumerKey: fillLoginValues(o.ConsumerKey, values), consumerSecret: fillLoginValues(o.ConsumerSecret, values),
 			token: fillLoginValues(o.Token, values), tokenSecret: fillLoginValues(o.TokenSecret, values),
 		}
-		req.Header.Set("Authorization", signed.authorization(method, u, form, oauth1Nonce(), loginNow.Get()().Unix()))
+		// The server signs what it was asked for: the Host the step is sent
+		// with, not the address it is sent to.
+		signedURL := u
+		if req.Host != "" && req.Host != u.Host {
+			copied := *u
+			copied.Host = req.Host
+			signedURL = &copied
+		}
+		req.Header.Set("Authorization", signed.authorization(method, signedURL, form, oauth1Nonce(), loginNow.Get()().Unix()))
 	}
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
@@ -799,8 +807,10 @@ func (o oauth1Signer) authorization(method string, u *url.URL, form url.Values, 
 	if o.token != "" {
 		oauth["oauth_token"] = o.token
 	}
-	var pairs []string
-	add := func(name, value string) { pairs = append(pairs, oauth1Escape(name)+"="+oauth1Escape(value)) }
+	var parameters [][2]string
+	add := func(name, value string) {
+		parameters = append(parameters, [2]string{oauth1Escape(name), oauth1Escape(value)})
+	}
 	for name, value := range oauth {
 		add(name, value)
 	}
@@ -814,7 +824,15 @@ func (o oauth1Signer) authorization(method string, u *url.URL, form url.Values, 
 			add(name, value)
 		}
 	}
-	sort.Strings(pairs)
+	// Sorted by name and then by value (RFC 5849 § 3.4.1.3.2). As one text,
+	// a1=x would come before a=x, since 1 sorts before =.
+	slices.SortFunc(parameters, func(a, b [2]string) int {
+		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]))
+	})
+	pairs := make([]string, 0, len(parameters))
+	for _, p := range parameters {
+		pairs = append(pairs, p[0]+"="+p[1])
+	}
 	baseURL := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
 	if port := u.Port(); (port == "80" && strings.EqualFold(u.Scheme, "http")) || (port == "443" && strings.EqualFold(u.Scheme, "https")) {
 		baseURL = strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Hostname())

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"sync"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -43,14 +42,22 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 	for name, value := range l.EndpointParams {
 		params.Set(name, value)
 	}
-	var refresh oauth2Refresh
+	var turn *RefreshTurn
+	sent := ""
 	if l.GrantType == "refresh_token" {
-		var err error
-		if refresh, err = oauth2RefreshToken(l, u, host); err != nil {
+		file, err := RequiredCredential("login.refresh_token_file", l.RefreshTokenFile)
+		if err != nil {
 			return loginToken{}, err
 		}
+		// A relative login.url is a different endpoint at each target, and
+		// at each virtual host of one, with its own refresh tokens.
+		if turn, err = TakeRefreshTurn(ctx, u.String()+"\x00"+host, file); err != nil {
+			return loginToken{}, err
+		}
+		defer turn.Release()
+		sent = turn.Token
 		params.Set("grant_type", "refresh_token")
-		params.Set("refresh_token", refresh.sent)
+		params.Set("refresh_token", sent)
 	}
 	config := clientcredentials.Config{ClientID: id, ClientSecret: secret, TokenURL: u.String(), Scopes: l.Scopes, EndpointParams: params, AuthStyle: style}
 	token, err := config.Token(context.WithValue(ctx, oauth2.HTTPClient, client))
@@ -59,9 +66,9 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		if errors.As(err, &refused) && refused.Response != nil {
 			status := refused.Response.StatusCode
 			if refused.ErrorCode != "" {
-				return loginToken{}, oauth2RefusedError(status, refused.ErrorCode, refused.ErrorDescription, secret, refresh.sent)
+				return loginToken{}, oauth2RefusedError(status, refused.ErrorCode, refused.ErrorDescription, secret, sent)
 			}
-			return loginToken{}, answeredError(status, refused.Response.Header.Get("Location") != "", refused.Body, secret, refresh.sent)
+			return loginToken{}, answeredError(status, refused.Response.Header.Get("Location") != "", refused.Body, secret, sent)
 		}
 		// The library's own words: a connection that failed quotes the
 		// URL, whose query values are masked; a token missing from the
@@ -82,8 +89,8 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		// is the operator's.
 		return loginToken{}, model.WithOperatorDetail(said, "the token endpoint's answer could not be read as a token"+loginAnswerLogged)
 	}
-	if l.GrantType == "refresh_token" {
-		refresh.answered(token.RefreshToken)
+	if turn != nil {
+		turn.Answered(token.RefreshToken)
 	}
 	out := loginToken{value: token.AccessToken}
 	if !token.Expiry.IsZero() {
@@ -93,65 +100,6 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		out.expires = start.Add(time.Until(token.Expiry))
 	}
 	return out, nil
-}
-
-// oauth2Refresh is the refresh token a login sends: the file's, or the
-// one the endpoint answered a login of the same file with in its place,
-// and where the login's key is kept.
-type oauth2Refresh struct {
-	key, file, sent string
-}
-
-// oauth2Rotated holds the refresh tokens that token endpoints returned in
-// place of the ones sent, keyed by login block and endpoint. An endpoint that
-// rotates refresh tokens (Microsoft's identity platform, and Okta and Auth0
-// with rotation on) expects the new one from then on and may refuse the old.
-// The new one is sent until the file changes, which means the operator put
-// another one in place. The file itself is never written, since it lives in
-// a Secret mounted read-only. At most maxLoginEntries are kept, as for
-// tokens.
-var oauth2Rotated = struct {
-	sync.Mutex
-	byLogin map[string]oauth2Rotation
-}{byLogin: map[string]oauth2Rotation{}}
-
-// oauth2Rotation is a refresh token answered in place of the file's.
-type oauth2Rotation struct {
-	file, current string
-}
-
-// oauth2RefreshToken reads the refresh token that a login of l sends to the
-// endpoint u, at the virtual host host when it is not "". This is the file's
-// token, unless that endpoint has since returned a replacement and the file
-// still holds what it held then. A relative login.url is a different
-// endpoint at each target, and at each virtual host of one, with its own
-// refresh tokens.
-func oauth2RefreshToken(l *model.LoginConfig, u *url.URL, host string) (oauth2Refresh, error) {
-	file, err := RequiredCredential("login.refresh_token_file", l.RefreshTokenFile)
-	if err != nil {
-		return oauth2Refresh{}, err
-	}
-	r := oauth2Refresh{key: loginFingerprint(l) + "\x00" + u.String() + "\x00" + host, file: file, sent: file}
-	oauth2Rotated.Lock()
-	defer oauth2Rotated.Unlock()
-	if rotation, ok := oauth2Rotated.byLogin[r.key]; ok && rotation.file == file {
-		r.sent = rotation.current
-	}
-	return r, nil
-}
-
-// answered keeps the refresh token the endpoint answered, when it is
-// another than the one sent, for the next login.
-func (r oauth2Refresh) answered(token string) {
-	if token == "" || token == r.sent {
-		return
-	}
-	oauth2Rotated.Lock()
-	defer oauth2Rotated.Unlock()
-	if _, known := oauth2Rotated.byLogin[r.key]; !known && len(oauth2Rotated.byLogin) >= maxLoginEntries {
-		clear(oauth2Rotated.byLogin)
-	}
-	oauth2Rotated.byLogin[r.key] = oauth2Rotation{file: r.file, current: token}
 }
 
 // oauth2EmptyAnswer is the library's error for an answer without a token,

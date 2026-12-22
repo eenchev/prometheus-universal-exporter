@@ -22,6 +22,9 @@ func LoginHeader(l *model.LoginConfig) string {
 	return "Authorization"
 }
 
+// bearerPrefix is what a bearer token is sent after in Authorization.
+const bearerPrefix = "Bearer "
+
 // LoginPrefix is what the token is sent after: login.prefix, the cookie's
 // name and = with token_cookie, "Bearer " in Authorization, and nothing in
 // any other header.
@@ -32,7 +35,7 @@ func LoginPrefix(l *model.LoginConfig) string {
 	case l.Prefix != nil:
 		return *l.Prefix
 	case strings.EqualFold(LoginHeader(l), "Authorization"):
-		return "Bearer "
+		return bearerPrefix
 	}
 	return ""
 }

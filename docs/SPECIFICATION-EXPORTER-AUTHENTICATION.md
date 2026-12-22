@@ -239,8 +239,10 @@ kinds MUST be supported, `steps` as § 42.6b says:
   then be sent as a form parameter, and `auth_style: header` MUST be refused
   without it. A refresh token the answer gives MUST be sent at the next login
   to the same endpoint, at the same virtual host, in place of the file's
-  while the file's content is unchanged, kept in memory only and never
-  written to the file; the login of a relative `url` at another target MUST
+  while the file's content is unchanged, by every login that sends the same
+  content there, whatever its collector and its other keys, and across a
+  reload; it MUST be kept in memory only and never written to the file. Such
+  logins MUST be made one at a time, so that no refresh token is sent twice; the login of a relative `url` at another target MUST
   send the file's until its own endpoint answers one. `refresh_token_file` MUST be
   refused without `grant_type: refresh_token`, and a `grant_type` other than
   `client_credentials`, the default, and `refresh_token` MUST be refused.
@@ -255,7 +257,7 @@ kinds MUST be supported, `steps` as § 42.6b says:
   `audience` or else the login's URL; `sub`, when `subject` is set;
   `scope`, the `scopes` joined by blanks, when there are any; `iat`, 30
   seconds before the login, and `exp`, `lifetime` after it, 5m unless set
-  and at most 1h; and each of `claims`, which MUST NOT name one of those.
+  and at most 1h, and never more than an hour after `iat`; and each of `claims`, which MUST NOT name one of those.
   With `exchange: form`, the default, it MUST be posted to `url` as the
   `assertion` of a form with `grant_type`
   `urn:ietf:params:oauth:grant-type:jwt-bearer` (RFC 7523), and with
@@ -276,7 +278,8 @@ login or a request would fail on.
 
 The token MUST be sent in `header`, `Authorization` when left out, after
 `prefix`, `"Bearer "` in `Authorization` and nothing in another header when
-left out. `header`'s name MUST read as a credential's, as the redaction of
+left out; a token that begins with `Bearer `, in any case, MUST NOT be given
+the prefix left out again. `header`'s name MUST read as a credential's, as the redaction of
 § 42.17 reads names, or be refused at load, so that whatever shows a
 request's headers withholds the token. `token_cookie` MUST NOT be set with
 `header` or `prefix`. A login sent in `Authorization` MUST be refused beside
@@ -321,7 +324,10 @@ while its login is made MUST wait for that one login, each within its own
 deadline, and the login MUST NOT be cut short by the request that began it
 going away or reaching its deadline: it MUST run within a bound of its own,
 30 seconds, and a request that stops waiting MUST NOT fail it. A login that fails while the token kept has not expired MUST
-leave that token in use, counted as a failure. A target that answers `401`,
+leave that token in use, counted as a failure. While the token kept has not
+expired, a request MUST wait for the login for 2 seconds at most, or half the
+time it has left when that is less, and MUST then be sent with that token, the
+login going on. A target that answers `401`,
 or, with `relogin_on`, one of the statuses it lists in its place, each
 `4xx` and anything else refused at load, to a request that carried the token — the last request of a followed
 redirect, which MUST NOT be taken for a refusal of the token when a hop to
@@ -339,8 +345,8 @@ went, with its query's values masked, and why: for an answer that is not
 reads as a credential masked (§ 42.17) and, for a `json` or a `steps` login,
 with every secret the login read from a file, and every value a step read
 or the login kept, of four bytes or more, masked wherever the body holds
-it, as it is, as a form writes it or as JSON does, whatever name the body
-gives it; a value `fields` or `values` writes MUST stay. For `oauth2` it
+it, as it is, or as a form, a URL, JSON or HTML writes it, whatever name the body
+gives it, a secret that holds another masked whole; a value `fields` or `values` writes MUST stay. For `oauth2` it
 MUST say the error code and
 description RFC 6749 has the server send. The start of the body, the error
 code and the description MUST be in the log, and with `--web.debug=full` in

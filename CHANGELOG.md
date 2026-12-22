@@ -39,6 +39,24 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   had no value over them.
 - `count(//div//td) * 2`, and a `count()` or `sum()` in a predicate, count a
   node in nested markup once, not once for each `div` around it.
+- A refresh token that an endpoint rotates (Microsoft, Okta, Auth0) is sent
+  once. Collectors, `scopes` or static targets sharing one
+  `refresh_token_file` sent it side by side, in an `oauth2` login as in the
+  mail types' `xoauth2`, and an endpoint that watches for reuse revoked it. The
+  rotated token is now shared, and a reload that changes the login keeps it.
+- A login endpoint that hangs no longer fails probes whose kept token is still
+  valid. After 2 seconds they are sent with it, and the login goes on.
+- A `jwt` login with `lifetime: 1h` is accepted by Google. Its JWT lasted 30
+  seconds more than the hour allowed.
+- A token that a login's answer gives as `Bearer ...`, as a `token_header` of
+  `Authorization` often does, is no longer sent as `Bearer Bearer ...`.
+- An `oauth1` step of a `steps` login is signed correctly when one parameter's
+  name begins with another's, such as `ticket` and `ticket2`, and when the
+  request has a `Host` override.
+- A mail type's `xoauth2` token is kept when the endpoint writes `expires_in`
+  as text. The endpoint was asked at every scrape.
+- The answer of a refused login, as the log shows it, masks a secret written
+  with HTML's or a URL's escapes, and one that holds another secret.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
 

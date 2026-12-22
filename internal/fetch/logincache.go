@@ -23,6 +23,11 @@ const maxLoginEntries = 1000
 // still returns at its own deadline.
 var loginTimeout = hook.New(30 * time.Second)
 
+// loginPatience is how long a request that has an unexpired token waits for
+// the login that is to replace it, or half the time it has left when that is
+// less, before it is sent with the token it has.
+var loginPatience = hook.New(2 * time.Second)
+
 // loginNow is the clock a token's lifetime is read by; a test sets it.
 var loginNow = hook.New(time.Now)
 
@@ -64,6 +69,9 @@ type loginCall struct {
 	// counted says the login is counted in the collector's self-metrics:
 	// made for a request that is no debug run's, or waited for by one.
 	counted bool
+	// slow says a request has waited loginPatience for it: those that have
+	// an unexpired token wait for it no more.
+	slow bool
 }
 
 var logins = &loginCache{entries: map[string]*loginEntry{}, made: map[string]uint64{}, failed: map[string]uint64{}, refreshed: map[string]uint64{}}
@@ -83,7 +91,9 @@ func loginRefreshAt(start, expires time.Time) time.Time {
 // that goes away, or whose deadline is near, leaves it to the others still
 // waiting. Each waits within its own deadline. If a login fails while the
 // kept token has not expired, that token stays in use, and the failure is
-// counted as a failed login.
+// counted as a failed login. A login that takes longer than loginPatience
+// holds up no request while the kept token lasts: they are sent with it, and
+// the login goes on.
 func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string, login func(context.Context) (loginToken, error)) (string, error) {
 	c.mu.Lock()
 	now := loginNow.Get()()
@@ -127,13 +137,40 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 		call.counted = true
 		c.made[collector]++
 	}
-	c.mu.Unlock()
-	select {
-	case <-call.done:
-		return call.value, call.err
-	case <-ctx.Done():
-		return "", context.Cause(ctx)
+	if value, ok := e.unexpired(now); ok && call.slow {
+		c.mu.Unlock()
+		return value, nil
 	}
+	c.mu.Unlock()
+	patience := loginPatience.Get()
+	if deadline, ok := ctx.Deadline(); ok {
+		patience = min(patience, time.Until(deadline)/2)
+	}
+	waited := time.NewTimer(patience)
+	defer waited.Stop()
+	for {
+		select {
+		case <-call.done:
+			return call.value, call.err
+		case <-ctx.Done():
+			return "", context.Cause(ctx)
+		case <-waited.C:
+			// The token is read again: a target may have refused it
+			// meanwhile, and then the login alone gives another.
+			c.mu.Lock()
+			value, ok := e.unexpired(loginNow.Get()())
+			call.slow = call.slow || ok && patience >= loginPatience.Get()
+			c.mu.Unlock()
+			if ok {
+				return value, nil
+			}
+		}
+	}
+}
+
+// unexpired is the entry's token while it has not expired, fresh or due.
+func (e *loginEntry) unexpired(now time.Time) (string, bool) {
+	return e.value, e.value != "" && (e.expires.IsZero() || now.Before(e.expires))
 }
 
 // finish records what a login begun at start gave, ending at end, and
@@ -146,8 +183,8 @@ func (c *loginCache) finish(e *loginEntry, call *loginCall, start, end time.Time
 		if _, followed := c.made[e.collector]; followed && call.counted {
 			c.failed[e.collector]++
 		}
-		if e.value != "" && (e.expires.IsZero() || end.Before(e.expires)) {
-			call.value = e.value
+		if value, ok := e.unexpired(end); ok {
+			call.value = value
 		} else {
 			call.err = err
 		}
@@ -255,9 +292,7 @@ func (c *loginCache) reset() {
 	c.entries = map[string]*loginEntry{}
 	c.made, c.failed, c.refreshed = map[string]uint64{}, map[string]uint64{}, map[string]uint64{}
 	stepsStates.reset()
-	oauth2Rotated.Lock()
-	clear(oauth2Rotated.byLogin)
-	oauth2Rotated.Unlock()
+	ResetRefreshTokens()
 }
 
 // refreshes reports how many logins of a collector refresh_steps made.

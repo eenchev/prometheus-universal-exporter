@@ -406,7 +406,11 @@ func logIn(ctx context.Context, c *model.Collector, l *model.LoginConfig, u *url
 // claim says, else ttl's.
 func finishLoginToken(l *model.LoginConfig, token loginToken, start time.Time) (loginToken, error) {
 	defaultExpiry(&token, l, start)
-	token.value = LoginPrefix(l) + token.value
+	// Some servers answer the token with its scheme, as an Authorization
+	// header of their own does: the default prefix is not put before it again.
+	if l.Prefix != nil || LoginPrefix(l) != bearerPrefix || len(token.value) < len(bearerPrefix) || !strings.EqualFold(token.value[:len(bearerPrefix)], bearerPrefix) {
+		token.value = LoginPrefix(l) + token.value
+	}
 	if err := CheckHeaderValue(token.value); err != nil {
 		return loginToken{}, errors.New("the token the login gave holds a control character, which a header may not hold")
 	}

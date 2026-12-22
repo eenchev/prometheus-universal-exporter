@@ -4,17 +4,18 @@ package fetch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"maps"
-	"math"
-	"math/big"
 	"net/http"
 	"net/url"
-	"strconv"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -111,7 +112,7 @@ func loginAnswerToken(ctx context.Context, l *model.LoginConfig, resp *http.Resp
 			if cookie.Value == "" {
 				continue
 			}
-			lifetime, lasts := loginSeconds(float64(cookie.MaxAge))
+			lifetime, lasts := TokenSeconds(float64(cookie.MaxAge))
 			switch {
 			case cookie.MaxAge < 0:
 				continue
@@ -156,7 +157,7 @@ func loginAnswerToken(ctx context.Context, l *model.LoginConfig, resp *http.Resp
 			return loginToken{}, fmt.Errorf("login.expires_in %q %w", l.ExpiresIn, err)
 		}
 		if value != nil {
-			seconds, ok := loginSeconds(value)
+			seconds, ok := TokenSeconds(value)
 			if !ok {
 				return loginToken{}, fmt.Errorf("login.expires_in %q gave %s; it must give the token's lifetime in seconds, a number above 0, or null when the answer does not say", l.ExpiresIn, kind)
 			}
@@ -196,21 +197,63 @@ func answeredError(status int, redirect bool, body []byte, sent ...string) error
 const loginSecretLeast = 4
 
 // withoutSecrets is body with each of secrets masked, as it is and as a
-// form or JSON writes it.
+// form, JSON or HTML writes it (writtenForms). The longest is masked first:
+// masking a secret that is part of another, such as a password that begins
+// with the user's name, would otherwise leave the rest of the longer one.
 func withoutSecrets(body []byte, secrets []string) []byte {
+	var written []string
 	for _, secret := range secrets {
-		if len(secret) < loginSecretLeast {
-			continue
+		if len(secret) >= loginSecretLeast {
+			written = append(written, writtenForms(secret)...)
 		}
-		quoted, _ := json.Marshal(secret)
-		for _, written := range []string{secret, url.QueryEscape(secret), strings.TrimSuffix(strings.TrimPrefix(string(quoted), `"`), `"`)} {
-			if bytes.Contains(body, []byte(written)) {
-				body = bytes.ReplaceAll(body, []byte(written), []byte("<redacted>"))
-			}
-		}
+	}
+	slices.SortFunc(written, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
+	for _, text := range slices.Compact(written) {
+		body = bytes.ReplaceAll(body, []byte(text), []byte("<redacted>"))
 	}
 	return body
 }
+
+// htmlQuotes are the ways pages write the quotes html.EscapeString writes as
+// &#34; and &#39;.
+var htmlQuotes = []*strings.Replacer{
+	strings.NewReplacer(),
+	strings.NewReplacer("&#34;", "&quot;"),
+	strings.NewReplacer("&#34;", "&quot;", "&#39;", "&#039;"),
+	strings.NewReplacer("&#34;", "&quot;", "&#39;", "&#x27;"),
+	strings.NewReplacer("&#34;", "&quot;", "&#39;", "&apos;"),
+	strings.NewReplacer("&#34;", "&quot;", "&#39;", "'"),
+	strings.NewReplacer("&#34;", `"`, "&#39;", "'"),
+}
+
+// writtenForms is secret as it is, and as a server may write it in an
+// answer: in a form or a URL, with a blank as + or %20 and its escapes in
+// either case; in JSON, with or without the escapes of HTML's characters and
+// of a slash; and in HTML.
+func writtenForms(secret string) []string {
+	forms := []string{secret}
+	form := url.QueryEscape(secret)
+	for _, escaped := range []string{form, strings.ReplaceAll(form, "+", "%20"), url.PathEscape(secret)} {
+		forms = append(forms, escaped, percentEscape.ReplaceAllStringFunc(escaped, strings.ToLower))
+	}
+	var plain bytes.Buffer
+	encoder := json.NewEncoder(&plain)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(secret)
+	quoted, _ := json.Marshal(secret)
+	for _, text := range []string{string(quoted), strings.TrimSpace(plain.String())} {
+		text = strings.TrimSuffix(strings.TrimPrefix(text, `"`), `"`)
+		forms = append(forms, text, strings.ReplaceAll(text, "/", `\/`))
+	}
+	page := html.EscapeString(secret)
+	for _, quotes := range htmlQuotes {
+		forms = append(forms, quotes.Replace(page))
+	}
+	return forms
+}
+
+// percentEscape is one escaped byte of a form or a URL.
+var percentEscape = regexp.MustCompile(`%[0-9A-F]{2}`)
 
 // loginAnswerLogged is what a probe's caller is told of the answer a
 // refused login had: where it is.
@@ -301,41 +344,4 @@ func jqOne(ctx context.Context, expression string, page any, resp *http.Response
 		return nil, "", errors.New("gave more than one value; it must give one")
 	}
 	return value, jsonKind(value), nil
-}
-
-// loginSeconds reads a lifetime in seconds: a number above 0, or text of
-// one, as some servers write expires_in.
-func loginSeconds(value any) (time.Duration, bool) {
-	var seconds float64
-	switch v := value.(type) {
-	case json.Number:
-		f, err := v.Float64()
-		if err != nil {
-			return 0, false
-		}
-		seconds = f
-	case int:
-		seconds = float64(v)
-	case float64:
-		seconds = v
-	case *big.Int:
-		f, _ := new(big.Float).SetInt(v).Float64()
-		seconds = f
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		if err != nil {
-			return 0, false
-		}
-		seconds = f
-	default:
-		return 0, false
-	}
-	if math.IsNaN(seconds) || seconds <= 0 {
-		return 0, false
-	}
-	// A lifetime too long for a duration is as good as none.
-	if seconds > float64(math.MaxInt64/int64(time.Second)) {
-		return time.Duration(math.MaxInt64), true
-	}
-	return time.Duration(seconds * float64(time.Second)), true
 }

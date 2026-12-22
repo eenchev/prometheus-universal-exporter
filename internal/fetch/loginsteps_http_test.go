@@ -436,6 +436,71 @@ func TestTheOAuth1SignatureIsRFC5849s(t *testing.T) {
 	}
 }
 
+// The parameters signed are sorted by name and then by value, a name before
+// the longer one it begins (RFC 5849 § 3.4.1.3.2).
+func TestTheOAuth1ParametersAreSortedByName(t *testing.T) {
+	u, _ := url.Parse("http://EXAMPLE.com:80/request?b5=%3D%253D&a3=a&c%40=&a2=r%20b")
+	form := url.Values{"c2": {""}, "a3": {"2 q"}, "a": {"z"}, "a-b": {"y"}, "a1": {"x"}}
+	signer := oauth1Signer{consumerKey: "k", consumerSecret: "s", token: "t", tokenSecret: "ts"}
+	base := "POST&http%3A%2F%2Fexample.com%2Frequest&" + oauth1Escape("a=z&a-b=y&a1=x&a2=r%20b&a3=2%20q&a3=a&b5=%3D%253D&c%40=&c2=&oauth_consumer_key=k&oauth_nonce=n&oauth_signature_method=HMAC-SHA1&oauth_timestamp=7&oauth_token=t&oauth_version=1.0")
+	mac := hmac.New(sha1.New, []byte("s&ts"))
+	mac.Write([]byte(base))
+	want := `oauth_signature="` + oauth1Escape(base64.StdEncoding.EncodeToString(mac.Sum(nil))) + `"`
+	if header := signer.authorization(http.MethodPost, u, form, "n", 7); !strings.Contains(header, want) {
+		t.Errorf("signed %s, want %s", header, want)
+	}
+}
+
+// A step sent to the target with a Host override is signed for that host,
+// which is what the server knows itself by, and the session cookies of the
+// host come back to it.
+func TestAStepWithAHostOverrideIsSignedForTheHost(t *testing.T) {
+	freshLogins(t)
+	var mu sync.Mutex
+	var problems []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/start":
+			http.SetCookie(w, &http.Cookie{Name: "sid", Value: "s1", Domain: "app.example"})
+			_, _ = io.WriteString(w, "nonce=n1")
+		case "/token":
+			if cookie, err := r.Cookie("sid"); err != nil || cookie.Value != "s1" {
+				problems = append(problems, fmt.Sprintf("the session cookie: %v %v", cookie, err))
+			}
+			sent := r.Header.Get("Authorization")
+			value := func(name string) string {
+				_, rest, _ := strings.Cut(sent, name+`="`)
+				text, _, _ := strings.Cut(rest, `"`)
+				return text
+			}
+			at, _ := strconv.ParseInt(value("oauth_timestamp"), 10, 64)
+			signer := oauth1Signer{consumerKey: "k", consumerSecret: "s"}
+			if want := signer.authorization(r.Method, &url.URL{Scheme: "http", Host: r.Host, Path: r.URL.Path}, nil, value("oauth_nonce"), at); sent != want {
+				problems = append(problems, fmt.Sprintf("signed %s, want %s for %s", sent, want, r.Host))
+			}
+			_, _ = io.WriteString(w, "token=tok")
+		default:
+			_, _ = io.WriteString(w, "value=1")
+		}
+	}))
+	defer server.Close()
+	c := loginCollector(t, model.LoginConfig{Type: "steps", Token: "token", Steps: []model.LoginStep{
+		{URL: "/start", Extract: map[string]model.LoginExtract{"nonce": {Form: "nonce"}}},
+		{URL: "/token", Method: http.MethodPost, OAuth1: &model.LoginOAuth1{ConsumerKey: "k", ConsumerSecret: "s"}, Extract: map[string]model.LoginExtract{"token": {Form: "token"}}},
+	}})
+	c.Request.Headers = map[string]string{"Host": "app.example"}
+	if _, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, p := range problems {
+		t.Error(p)
+	}
+}
+
 // A step's answer that is not one it takes fails the login naming the
 // step, a redirect saying how it is read; and what a step reads that is
 // not there names the value, never what the answer held.

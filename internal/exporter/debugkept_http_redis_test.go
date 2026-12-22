@@ -19,6 +19,8 @@ import (
 // there is none, which the next one uses, and its answer and its report say
 // which it did. The page offers it of a collector with keep_connection only.
 func TestADebugRunReusesTheKeptConnectionWhenAsked(t *testing.T) {
+	// Another test's configuration, followed before, keeps none for this one.
+	fetch.CloseConnections()
 	t.Cleanup(fetch.CloseConnections)
 	redis := redistest.New(t)
 	redis.SetInfo(redistest.Section{Name: "Memory", Lines: []string{"used_memory:1048576"}})

@@ -30,7 +30,7 @@ released=$(go mod download -json "github.com/itchyny/gojq@$version" | sed -n 's/
 
 # The copy's own files stay; gojq's go, and the release's come.
 for file in "$copy"/*.go "$copy"/LICENSE; do
-	case "$(basename "$file")" in maxvalue.go) ;; *) rm -f "$file" ;; esac
+	case "$(basename "$file")" in maxvalue.go | deadline.go | reduce.go) ;; *) rm -f "$file" ;; esac
 done
 {
 	echo "# gojq $version: the SHA-256 of each of its Go sources and its licence as upstream released them,"

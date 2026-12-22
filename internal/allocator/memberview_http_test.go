@@ -125,7 +125,7 @@ func TestTheMemberViewListsItsTargets(t *testing.T) {
 	requireIn(t, page, "<title>Member r1 · PUE Target Allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
 		`<h1>Member <span class="member-id">r1</span></h1>`, `<a class="btn" href="v1/status?member=r1">JSON</a>`,
 		`<input type="hidden" name="member" value="r1">`, `<input id="target-filter" name="filter" type="search"`,
-		`<table class="targets" id="owned">`, `<table class="targets" id="draining">`, `<table class="targets" id="probes">`,
+		`<table class="targets" id="owned">`, `<table class="targets" id="draining">`, `<table class="targets routed" id="probes">`,
 		`<a href="?member=r3">r3</a>`, `<span class="label">team=`, "https://redacted:redacted@t", "/metrics?token=&lt;redacted&gt;&amp;tenant=a",
 		fmt.Sprintf("Static targets owned <span class=\"count\">%d</span>", v.Static.Total))
 	body := ask(h, StatusPath+"?member=r1", basic).Body.String()
@@ -305,7 +305,7 @@ func TestAWrappedLabelKeepsTheNameOnItsFirstLine(t *testing.T) {
 	beat(t, a, "r1")
 	keepBeating(t, a, clock, 20*time.Second, "r1")
 	page := ask(a.Handler(""), "/?member=r1", "").Body.String()
-	requireIn(t, page, `span.label { display: inline-flex;`, `table.targets td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; }`)
+	requireIn(t, page, `span.label { display: inline-flex;`, `table:is(.targets, .jobs) td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; }`)
 	if strings.Contains(page, `span.label { display: inline-block;`) {
 		t.Error("a label is an inline block, whose baseline is its last line's")
 	}

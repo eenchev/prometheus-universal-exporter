@@ -341,6 +341,9 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- end}}
 {{- if .OTLP.Enabled}}{{if .OTLP.Failing}}
 <p class="banner error">OTLP export is failing: the last {{.OTLP.Failures}} export{{if ne .OTLP.Failures 1}}s{{end}} failed{{if eq .OTLP.Readiness "unready"}}, and the exporter is unready{{end}}. See <a href="#otlp">OTLP export</a>.</p>
+{{- end}}
+{{- with .OTLP.SharedIdentity}}
+<p class="banner warn" id="otlp-shared">{{.Others}} other exporter{{if ne .Others 1}}s send{{else}} sends{{end}} OTLP under the same identity: {{range $i, $n := .Names}}{{if $i}}, {{end}}<strong>{{$n}}</strong>{{end}}{{with .More}} and {{.}} more{{end}}. The backend cannot tell their series apart. Switch on <code>otlp.exporter_instance</code>.</p>
 {{- end}}{{end}}
 {{- if .DiscoveryFailing}}
 <p class="banner error" id="discovery-failing">Discovery is failing: {{range $i, $n := .DiscoveryFailing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}. Each keeps what it last found. See <a href="#discovery">Discovery</a>.</p>

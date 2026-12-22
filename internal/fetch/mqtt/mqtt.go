@@ -280,7 +280,7 @@ func mqttTarget(c *model.Collector, target string) (fetch.NetAddress, bool, erro
 		return a, false, err
 	}
 	secure := a.Scheme == "mqtts" || a.Scheme == "" && c.Request.TLS != model.TLSConfig{}
-	return a, secure, nil
+	return a, secure, fetch.RefusePlaintextBesideTLS(c, a, "mqtt", "mqtts://")
 }
 
 // CheckTarget checks an mqtt collector's target.

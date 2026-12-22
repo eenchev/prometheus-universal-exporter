@@ -128,7 +128,7 @@ func TestALabelAScriptGivesEmptyIsInNoAnswer(t *testing.T) {
 		t.Errorf("%d series were queued for OTLP, want the three", exported)
 	}
 	twice := probeOnce(t, server, probePath("empty_twice", target.URL, ""), nil)
-	if twice.Code == http.StatusOK || !strings.HasSuffix(twice.Body.String(), "duplicate metric series \"m\"\n") {
+	if twice.Code == http.StatusOK || !strings.HasSuffix(twice.Body.String(), "duplicate metric series \"m\" without labels\n") {
 		t.Errorf("two series told apart by an empty label: answered %d %q, want the duplicate refused", twice.Code, twice.Body)
 	}
 }

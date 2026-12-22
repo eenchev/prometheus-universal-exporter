@@ -238,8 +238,11 @@ type Allocator struct {
 	snapshotNews chan struct{}
 	// id names the allocator's process, for an instance to know itself
 	// among its peers; peers are those, nil without --peers.
-	id    string
-	peers *peers
+	id string
+	// otlpIdentity is what the instance's own metrics are sent as over OTLP
+	// (OTLPResource), empty while they are not.
+	otlpIdentity string
+	peers        *peers
 	// address, version, revision and watchInterval are Options'.
 	address, version, revision string
 	watchInterval              time.Duration
@@ -283,6 +286,9 @@ type member struct {
 	// said none; versionLogged is "other:" and the version last logged as
 	// kept out for, empty while it is not (logKeptOut).
 	version, versionLogged string
+	// otlpIdentity is what its last heartbeat said its OTLP export is sent
+	// as, empty when it said none.
+	otlpIdentity string
 }
 
 // otherVersion reports whether m is kept out of the member list for its
@@ -456,6 +462,7 @@ func New(in *Inputs, opts Options) *Allocator {
 	if a.logger == nil {
 		a.logger = slog.Default()
 	}
+	a.otlpIdentity = OTLPResource(a.selfMetrics.OTLP, a.id).Identity()
 	if a.heartbeatInterval <= 0 {
 		a.heartbeatInterval = allocapi.DefaultHeartbeatInterval
 	}
@@ -551,6 +558,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 	m.staticTargetsPath = linkablePath(hb.StaticTargetsPath)
 	m.requestTypes = hb.RequestTypes
 	m.version = keptVersion(hb.Version)
+	m.otlpIdentity = keptOTLPIdentity(hb.OTLPIdentity)
 	switch {
 	case hb.Refused == nil:
 		// The replica keeps reporting a refusal until it puts a later
@@ -569,6 +577,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 	a.update()
 	reply := a.replyLocked(hb.Member)
 	reply.SameName = a.twice(m, m.lastSeen)
+	reply.OTLPShared = a.otlpSharedLocked(hb.Member, m, m.lastSeen)
 	return reply, nil
 }
 

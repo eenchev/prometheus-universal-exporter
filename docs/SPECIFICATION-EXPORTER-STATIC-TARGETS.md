@@ -1146,6 +1146,15 @@ while it lasts, naming the member and both addresses, MUST show
 count the member in `pue_allocator_members_same_name`, until no such
 heartbeat has come for the member TTL. An exporter whose heartbeat is
 answered `same_name` MUST log so, once while the answers keep saying it.
+A heartbeat of an exporter that pushes over OTLP MUST say what its export is
+sent as (`otlp_identity`), a digest of the endpoint's scheme, host and path,
+the service name and the resource attributes, `otlp.exporter_instance`
+included, and of no credential. A live member MUST be answered with the
+other live members of its identity (`otlp_shared`). The status page of each
+such exporter and that of the allocator MUST warn of them by name, and
+neither MUST log it. Allocator instances MUST compare what their own metrics
+are sent as alike, by `/v1/peer`, and warn on their pages. An exporter and an
+allocator MUST NOT be compared.
 A heartbeat MUST say the request types of the exporter's build
 (`request_types`). A live member whose types lack one of the
 configuration's collectors' MUST be kept out of the member list, MUST be

@@ -514,6 +514,9 @@ type peerAnswer struct {
 	// yet, having just started (startElection).
 	Electable bool `json:"electable"`
 	Waiting   bool `json:"waiting"`
+	// OTLPIdentity is what the instance's own metrics are sent as over
+	// OTLP (model.OTLPConfig.Identity), empty while they are not.
+	OTLPIdentity string `json:"otlp_identity,omitempty"`
 }
 
 // errShuttingDown is a peer's answer that it is shutting down.
@@ -1299,7 +1302,7 @@ func (a *Allocator) servePeer(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "the allocator is shutting down", http.StatusServiceUnavailable)
 		return
 	}
-	answer := peerAnswer{ID: a.id, Discovering: a.discovering.Load(), Leading: true, AddressKnown: true}
+	answer := peerAnswer{ID: a.id, Discovering: a.discovering.Load(), Leading: true, AddressKnown: true, OTLPIdentity: a.otlpIdentity}
 	if p := a.peers; p != nil {
 		now := a.clock.Now()
 		p.mu.Lock()

@@ -218,7 +218,7 @@ func TestCSVFinishedSetIsCheckedRuleByRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := set.Validate(c.Limits); err == nil || err.Error() != `duplicate metric series "m_a"` {
+	if err := set.Validate(c.Limits); err == nil || err.Error() != `duplicate metric series "m_a" with labels l="x"` {
 		t.Errorf("validation: %v, want the first rule's duplicate series", err)
 	}
 	r := &fetch.HTTPResponse{StatusCode: http.StatusOK, Body: []byte("la,lb,a,b\nok,bad\xff,1,2\nbad\xfe,ok,3,4\n"), Headers: http.Header{"Content-Type": {"text/csv; charset=utf-8"}}}

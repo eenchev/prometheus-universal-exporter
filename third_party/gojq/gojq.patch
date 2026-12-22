@@ -18,7 +18,13 @@
  
 --- a/execute.go
 +++ b/execute.go
-@@ -189,6 +189,9 @@
+@@ -184,11 +184,14 @@
+ 				for i := range argcnt {
+ 					args[i] = env.pop()
+ 				}
+-				w := v[0].(func(any, []any) any)(x, args)
++				w := env.call(v[0].(func(any, []any) any), v[2].(string), x, args) // prometheus-universal-exporter: see deadline.go
+ 				if e, ok := w.(error); ok {
  					err = e
  					break loop
  				}
@@ -28,3 +34,22 @@
  				env.push(w)
  				if !env.paths.empty() && env.expdepth == 0 {
  					switch v[2].(string) {
+--- a/compiler.go
++++ b/compiler.go
+@@ -761,6 +761,7 @@
+ 	}
+ 	f()
+ 	c.append(&code{op: opstore, v: v})
++	update := c.compileUpdate(e.Update, v) // prometheus-universal-exporter: see reduce.go
+ 	setfork := c.lazy(func() *code {
+ 		return &code{op: opfork, v: len(c.codes)}
+ 	})
+@@ -770,7 +771,7 @@
+ 	if err := c.compilePatterns(e.Patterns, func() error {
+ 		c.append(&code{op: opload, v: v})
+ 		f := c.newScopeDepth()
+-		if err := c.compileQuery(e.Update); err != nil {
++		if err := update(); err != nil {
+ 			return err
+ 		}
+ 		f()

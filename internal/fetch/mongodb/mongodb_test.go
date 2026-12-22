@@ -311,13 +311,16 @@ func TestAMongoDBCollectorIsValidated(t *testing.T) {
 }
 
 // A target without a scheme of a collector with a tls block is TLS, so its
-// login never goes in the clear; mongodb:// stays plaintext.
+// login never goes in the clear; mongodb://, which asks for plaintext, is refused.
 func TestAMongoDBTargetIsTLSWithATLSBlock(t *testing.T) {
 	c := mongoCollector(t, func(c *model.Collector, _ *MongoDBConfig) { c.Request.TLS.Set = true })
-	for target, want := range map[string]string{"db1": "tls://db1:27017", "tls://db1": "tls://db1:27017", "mongodb://db1": "mongodb://db1:27017"} {
+	for target, want := range map[string]string{"db1": "tls://db1:27017", "tls://db1": "tls://db1:27017"} {
 		if label, err := fetch.RequestLabelFor(target, c, fetch.RequestOverrides{}); err != nil || label != want {
 			t.Errorf("%s: label %q, %v, want %q", target, label, err, want)
 		}
+	}
+	if label, err := fetch.RequestLabelFor("mongodb://db1", c, fetch.RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "target asks for plaintext with mongodb://, but request.tls is set") {
+		t.Errorf("mongodb:// beside a tls block: label %q, %v", label, err)
 	}
 	var first [1]byte
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = io.ReadFull(conn, first[:]) })

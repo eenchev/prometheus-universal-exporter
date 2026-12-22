@@ -84,7 +84,7 @@ func TestTheDebugPageOffersTheStaticTargetsOfTheCollectorChosen(t *testing.T) {
 	requireContains(t, debugPageScript(page),
 		`const select = $("static-target"), through = fetcher();`,
 		`const answer = await readCollector(through);`,
-		`else { found.targets = answer.static_targets || []; found.elsewhere = answer.elsewhere || null; learnForm(through, answer); }`,
+		`found = staticTargetsIn(answer, through, known);`,
 		`new Option(target.target ? target.name + " — " + target.target : target.name, target.name)`,
 		"  showStaticTargets();\n")
 	// At edit nothing is scraped, so neither the page nor /debug/collector
@@ -113,7 +113,7 @@ func TestTheDebugPageSaysWhenNoStaticTargetUsesTheCollector(t *testing.T) {
 	if targets, ok := debugCollectorStaticTargets(t, server, "lonely"); !ok || targets == nil || len(targets) != 0 {
 		t.Errorf("/debug/collector?name=lonely answers static_targets %+v (%v), want []", targets, ok)
 	}
-	requireContains(t, debugPageScript(lonely), `: found.elsewhere ? "None on this exporter." : "No static target uses " + through + ".";`)
+	requireContains(t, debugPageScript(lonely), `"No static target uses " + through + "."`)
 	playground := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, playground,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,

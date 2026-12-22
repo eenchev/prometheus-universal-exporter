@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
@@ -128,15 +130,54 @@ func expandEnvironment(path string, raw []byte, flag string) ([]byte, error) {
 	// indentation of its line, and an empty one may leave a last line
 	// blank, which the block drops. So the document is read back, and a
 	// value it does not hold where the reference stood is refused.
+	names := map[*yaml.Node][]string{}
 	for i, ref := range scalars {
+		names[ref.node] = referenceNames(ref.node.Value)
 		ref.node.Value = values[i]
 	}
-	if expanded, ok := parseDocument(text); ok {
-		if n := firstDifference(doc, expanded); n != nil {
-			return nil, fmt.Errorf("%s: line %d: an environment variable's value does not read back as itself where its reference stands, as one that starts with a blank or is empty in a block value (| or >) does not; quote the reference instead, as in \"${NAME}\"", path, n.Line)
+	expanded, ok := parseDocument(text)
+	if !ok {
+		// No value is known to do this: those that a block value cannot
+		// take are refused before (blockEdit).
+		var all []string
+		for _, ref := range scalars {
+			all = append(all, names[ref.node]...)
 		}
+		return nil, fmt.Errorf("%s: the file is no YAML with the value of %s in it; quote each reference, as in \"${NAME}\"", path, variables(all))
+	}
+	if n := firstDifference(doc, expanded); n != nil {
+		who := "an environment variable's value"
+		if names[n] != nil {
+			who = "the value of " + variables(names[n])
+		}
+		return nil, fmt.Errorf("%s: line %d: %s does not read back as itself where its reference stands, as one that starts with a blank or is empty in a block value (| or >) does not; quote the reference instead, as in \"${NAME}\"", path, n.Line, who)
 	}
 	return []byte(text), nil
+}
+
+// referenceNames are the names of the variables text refers to.
+func referenceNames(text string) []string {
+	var names []string
+	for _, match := range envReference.FindAllStringSubmatch(text, -1) {
+		if match[1] != "" {
+			names = append(names, match[1])
+		}
+	}
+	return names
+}
+
+// variables names environment variables for an error, each once and in
+// order. An error never holds their values, which may be secret.
+func variables(names []string) string {
+	names = slices.Compact(slices.Sorted(slices.Values(names)))
+	return "environment variable" + model.Plural(len(names)) + " " + quoteAll(names)
+}
+
+// unprintable reports whether r is a character that no YAML document may
+// hold as it is: a control character other than a tab or a line's end, and
+// a few others. In double quotes it is written as an escape (encodeScalar).
+func unprintable(r rune) bool {
+	return r < 0x20 && r != '\t' && r != '\n' && r != '\r' || r >= 0x7f && r <= 0x9f && r != 0x85 || r == 0xfeff || r == 0xfffe || r == 0xffff
 }
 
 // firstDifference is the first node of want that got does not hold the same
@@ -358,8 +399,9 @@ func blockIndentation(header string) int {
 
 // blockEdit expands the references in the lines of a literal or folded block
 // scalar, whose text is its value line by line. A value with a line break
-// would need the block's indentation on each new line, and more lines, so it
-// is refused there; a quoted value can take one.
+// would need the block's indentation on each new line, and more lines, and
+// one with a control character an escape, which a block has not; both are
+// refused there, naming the variable, and a quoted value can take them.
 //
 // The block's lines are those indented at least as far as its content. That
 // is as far as its first non-blank line or, when the header says how far (as
@@ -405,16 +447,28 @@ func blockEdit(text string, lineStarts []int, n *yaml.Node, header string, paren
 	if last+1 < len(lineStarts) {
 		end = lineStarts[last+1] - 1
 	}
-	var lineBreak error
+	var refused error
 	expanded := envReference.ReplaceAllStringFunc(text[start:end], func(match string) string {
 		value := expand(match)
-		if strings.ContainsAny(value, "\n\r") {
-			lineBreak = errors.New("an environment variable with a line break cannot go into a block value (| or >); quote the reference instead, as in \"${NAME}\"")
+		if match == "$$" || refused != nil {
+			return value
+		}
+		holds := ""
+		switch {
+		case strings.ContainsAny(value, "\n\r"):
+			holds = "a line break"
+		case !utf8.ValidString(value):
+			holds = "bytes that are not UTF-8"
+		case strings.ContainsFunc(value, unprintable):
+			holds = "a control character"
+		}
+		if holds != "" {
+			refused = fmt.Errorf("%s holds %s, which cannot go into a block value (| or >); quote the reference instead, as in \"${NAME}\"", variables(referenceNames(match)), holds)
 		}
 		return value
 	})
-	if lineBreak != nil {
-		return textEdit{}, lineBreak
+	if refused != nil {
+		return textEdit{}, refused
 	}
 	return textEdit{start, end, expanded}, nil
 }

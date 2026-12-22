@@ -255,8 +255,8 @@ func TestAnAMQPScrapeOverTLS(t *testing.T) {
 			t.Errorf("%q: label %q, %v", scheme, label, err)
 		}
 	}
-	if label, err := fetch.RequestLabelFor("amqp://broker.example.com", c, fetch.RequestOverrides{}); err != nil || label != "amqp://broker.example.com:5672" {
-		t.Errorf("label %q, %v", label, err)
+	if label, err := fetch.RequestLabelFor("amqp://broker.example.com", c, fetch.RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "target asks for plaintext with amqp://, but request.tls is set") {
+		t.Errorf("amqp:// beside a tls block: label %q, %v", label, err)
 	}
 	if warnings := fetch.FileWarnings(c, nil); len(warnings) != 0 {
 		t.Errorf("warnings %v", warnings)

@@ -541,9 +541,9 @@ func TestTheNestedTablesFixtureIsReadByCSSAndXPath(t *testing.T) {
 				`ups_battery_cell_volts{cell="Cell 1"} 13.4`,
 				`ups_battery_cell_volts{cell="Cell 2"} 12.9`,
 			},
-			probeFailure: `collector ups_css_cells validation failed: duplicate metric series "ups_battery_cell_volts"`,
+			probeFailure: `collector ups_css_cells validation failed: duplicate metric series "ups_battery_cell_volts" with labels cell (values in the exporter's log)`,
 			probeLogs: []string{
-				`ERROR probe failed stage=validation error=duplicate metric series "ups_battery_cell_volts"`,
+				`ERROR probe failed stage=validation error=duplicate metric series "ups_battery_cell_volts" with labels cell="Cell 1"`,
 			},
 		},
 		{

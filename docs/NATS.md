@@ -97,7 +97,7 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 The target is the server: `host` or `host:port`, port 4222 when it names
 none; `nats://host`, for plaintext; or `tls://host`, for TLS. A target
 without a scheme is TLS when the collector has a `tls` block, and plaintext
-otherwise. A path, a query, a user or
+otherwise. `nats://` beside a `tls` block is refused. A path, a query, a user or
 another scheme is refused with `400` before anything is sent, a static
 target's when it loads.
 
@@ -272,6 +272,8 @@ MUST be opt-in, built only under the tag `request_type_nats`.
   `tls://host[:port]`, port 4222. Another scheme, a path, a query or a
   user MUST be refused, a probe's with `400` before anything is sent and a
   static target's at load.
+  The plaintext scheme, `nats://`, beside a `tls` block MUST be refused
+  alike.
 - A scrape MUST be one connection. The server's `INFO` MUST be read first;
   what begins otherwise MUST fail the scrape as no NATS server. The
   connection MUST be turned to TLS, before anything is sent, when `INFO`

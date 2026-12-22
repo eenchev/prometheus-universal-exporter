@@ -79,7 +79,7 @@ func TestSeriesAScriptTellsApartByAnEmptyLabelAreDuplicates(t *testing.T) {
 		if err != nil || len(set.Metrics) != 2 {
 			t.Fatalf("%s: %v, %+v", script, err, set)
 		}
-		if err := set.Validate(model.Limits{}); err == nil || err.Error() != `duplicate metric series "m"` {
+		if err := set.Validate(model.Limits{}); err == nil || !strings.HasPrefix(err.Error(), `duplicate metric series "m" with`) || strings.Contains(err.Error(), "empty value") {
 			t.Errorf("%s: checked as %v, want the duplicate refused", script, err)
 		}
 	}
@@ -89,7 +89,7 @@ func TestSeriesAScriptTellsApartByAnEmptyLabelAreDuplicates(t *testing.T) {
 	if err != nil || len(set.Metrics) != 2 {
 		t.Fatalf("%v, %+v", err, set)
 	}
-	if err := set.Validate(model.Limits{}); err == nil || err.Error() != `duplicate metric series "m"` {
+	if err := set.Validate(model.Limits{}); err == nil || err.Error() != `duplicate metric series "m" without labels` {
 		t.Errorf("checked as %v, want the duplicate refused", err)
 	}
 }
@@ -149,14 +149,14 @@ func TestAnEmptyLabelOfATargetsExpositionIsLeftOff(t *testing.T) {
 	if err != nil || len(set.Metrics) != 2 || len(set.Metrics[0].Labels) != 0 {
 		t.Fatalf("%v, %+v, want two series without labels", err, set)
 	}
-	if err := set.Validate(model.Limits{}); err == nil || err.Error() != `duplicate metric series "m"` {
+	if err := set.Validate(model.Limits{}); err == nil || err.Error() != `duplicate metric series "m" without labels` {
 		t.Errorf("checked as %v, want the duplicate refused", err)
 	}
 	// The check itself is what it was: series that differ only in a label
 	// with an empty value, which no decoder and no script hands on now, are
 	// duplicates, and the error says why.
 	apart := model.MetricSet{Metrics: []model.Metric{{Name: "m", Type: model.GaugeMetricType, Labels: map[string]string{"l": ""}}, {Name: "m", Type: model.GaugeMetricType}}}
-	if err := apart.Validate(model.Limits{}); err == nil || err.Error() != `duplicate metric series "m": Prometheus reads a label with an empty value as no label, so series that differ only in one are the same series` {
+	if err := apart.Validate(model.Limits{}); err == nil || err.Error() != `duplicate metric series "m" without labels: Prometheus reads a label with an empty value as no label, so series that differ only in one are the same series` {
 		t.Errorf("checked as %v, want the duplicate refused for the empty label", err)
 	}
 }

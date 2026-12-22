@@ -59,25 +59,29 @@
 <section class="card" id="probe-targets">
 <h2><b class="swatch seg-probe"></b>Probe targets routed <span class="count">{{.Probes.Total}}</span></h2>
 {{- if .Probes.Jobs}}
+<h3>By probe job</h3>
 <div class="scroll">
-<table class="jobs">
-<thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>
+<table class="jobs routed">
+<thead><tr><th>Probe job</th><th>Collector</th><th>Targets</th><th class="num">Weight</th></tr></thead>
 <tbody>
 {{- range .Probes.Jobs}}
-<tr><td class="id"><a href="?job={{.Job}}" title="the probe job {{.Job}}">{{.Job}}</a></td><td>{{.Collector}}</td><td class="num">{{.Targets}}</td><td class="num">{{weight .Weight}}</td></tr>
+<tr><td class="id"><a href="?job={{.Job}}" title="the probe job {{.Job}}">{{.Job}}</a></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td data-label="Targets"><span class="v">{{.Targets}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
 {{- end}}
 </tbody>
 </table>
 </div>
 {{- end}}
+{{- if .Probes.Total}}
+<h3>By target</h3>
+{{- end}}
 {{- with .Probes}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "probes")}}{{end}}
 {{- if .Probes.List}}
 <div class="scroll">
-<table class="targets" id="probes">
-<thead><tr><th>Target</th><th>Probe job</th><th>Collector</th><th class="num">Weight</th></tr></thead>
+<table class="targets routed" id="probes">
+<thead><tr><th>Target</th><th>Collector</th><th>Probe job</th><th class="num">Weight</th></tr></thead>
 <tbody>
 {{- range .Probes.List}}
-<tr data-match="{{match .}}"><td class="target id">{{template "target" .Target}}</td><td data-label="Probe job"><span class="v"><a href="?job={{.Job}}">{{.Job}}</a></span></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
+<tr data-match="{{match .}}"><td class="target id">{{template "target" .Target}}</td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td data-label="Probe job"><span class="v"><a href="?job={{.Job}}">{{.Job}}</a></span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
 {{- end}}
 </tbody>
 </table>

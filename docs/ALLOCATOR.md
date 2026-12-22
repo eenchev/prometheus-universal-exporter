@@ -1454,7 +1454,7 @@ an address, are not affected.
 | `GET /v1/bundle?member=<id>` | replica | The replica's bundle, with long polling. |
 | `GET /v1/sd/<job>` | Prometheus | The job's probe targets in the HTTP service discovery format. |
 | `GET /v1/owners?collector=<name>` | replica | `{"collector": "…", "targets": [{"name": "…", "member": "…", "address": "…"}]}`: each static target of the collector, by name, with the member that owns it and the address it advertises; no target's address or settings. A replica's [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page) asks it to link the exporter that scrapes each static target its own share leaves out. `400` without `collector`, `503` until the member list has formed. |
-| `GET /v1/peer` | another instance | `{"id": "…", "discovering": true, "leading": true, "address_known": true, "electable": true, "waiting": false}`: the instance's process id, whether it asks its discovery sources, whether it leads, whether it knows its own address (each true without `--peers`), whether it saw a majority live at its last round, and whether it has only just started and does not vote yet; `503` while it shuts down. |
+| `GET /v1/peer` | another instance | `{"id": "…", "discovering": true, "leading": true, "address_known": true, "electable": true, "waiting": false, "otlp_identity": "…"}`: the instance's process id, whether it asks its discovery sources, whether it leads, whether it knows its own address (each true without `--peers`), whether it saw a majority live at its last round, whether it has only just started and does not vote yet, and what its own metrics are sent as over OTLP, left out while they are not; `503` while it shuts down. |
 | `POST /v1/peer/vote` | another instance | `{"granted": true}`, or `false`: the instance's vote for the one of the body's `id`, `{"id": "…", "sequence": 7, "hold_seconds": 11, "held": true}`, held that long, or given back with `hold_seconds` 0 ([Electing the leader](#electing-the-leader)); `503` while it shuts down. |
 | `GET /v1/peer/snapshot` | another instance | Every discovery source of the instance's input files, whether it has answered, the target groups it last found and how often it is asked, and the static targets a change of them moved that drain, with the digest of it as its `ETag`. An `If-None-Match` naming it is answered `304`: at once, or with `?wait=<duration>`, 60s at most, once the wait is over without a change. |
 | `GET /` | a person | The [status page](#status-page). |
@@ -1470,7 +1470,8 @@ an address, are not affected.
 {"member": "exporter-0", "advertise": "10.0.3.7:9115",
  "instance": "J7KTZ3TQWK76RFHIUQJRRUD646", "sequence": 42, "generation": "8117cfab…",
  "shutting_down": false, "refused": {"generation": "…", "error": "…"}, "interval_seconds": 10,
- "static_targets_path": "/static-targets"}
+ "static_targets_path": "/static-targets",
+ "otlp_identity": "3f0c9a…"}
 ```
 
 `member`, `advertise` (a `host:port`: a host name of letters, digits, dots,
@@ -1487,6 +1488,11 @@ probe's `__address__`), `instance` (the replica process's name, of 1 to 64 bytes
     links none of its pages.
   - The links are also left out when the advertised address would not be
     the link's host alone, as one with a `/` or an `@` in it.
+- `otlp_identity` says what the replica's OTLP export is sent as: a digest,
+  of 32 hexadecimal digits, of the endpoint without its credentials and
+  query, the service name and the resource attributes. It is left out while
+  the replica exports nothing. Live members of one identity look like one
+  writer to the backend.
 - A heartbeat whose sequence is not greater than the last one applied for
   its member and instance, or whose instance is the one that its member's
   current instance replaced, is answered as any other but changes nothing.
@@ -1511,7 +1517,9 @@ The answer is `{"generation": "…", "heartbeat_interval_seconds": 10,
 member list has not formed), `--heartbeat.interval` in seconds, and the name
 of the instance that answered, random and made at its start. It also has
 `"same_name": true` while another process heartbeats under the member's
-name ([Members and allocation](#members-and-allocation)). A replica whose
+name ([Members and allocation](#members-and-allocation)), and
+`"otlp_shared": {"others": 4, "names": […]}` while other live members have
+its `otlp_identity`, with the first three by name. A replica whose
 bundle differs fetches it, and heartbeats at the interval from its next
 heartbeat on ([Members and allocation](#members-and-allocation)).
 
@@ -1633,6 +1641,11 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   the *Leader* or a *Follower* (*Choosing* while the instances elect one,
   and *No leader* while fewer are live than a leader needs;
   without `--peers` it leads), and how many instances are live;
+- a warning above the tiles, while two or more exporters push over OTLP
+  under one identity, or two or more allocator instances do, which happens
+  when the self-metrics file sets one `service.instance.id` for all
+  ([The exporter instance](OTLP.md#the-exporter-instance)). It is shown here
+  and on the exporters' status pages, and is not logged;
 - right under the summary tiles, a diagram of this instance, its peers and
   its members:
   - this instance is in the middle, its peers on the left and the members
@@ -1875,7 +1888,9 @@ with its age in seconds beside it. The fields are:
   `snapshot_timeout_seconds`; `live_instances`, `leader_changes`,
   `snapshot_age_seconds`, `snapshot_taken`, `holds_leader_state` and the
   failures; `instances`, each with its `address`, `self`, `leader`, `live`,
-  `id`, `discovering`, `address_known`, `last_check` and `failures`; and
+  `id`, `discovering`, `address_known`, `last_check` and `failures`;
+  `otlp_shared`, the live instances that push over OTLP under one identity,
+  a list of addresses for each such identity, left out with none; and
   `metrics`, each a `series` and its `value`;
 - `partial`: true on a follower, whose `members`, `spread` and `sources`
   are `null`;
@@ -1885,7 +1900,9 @@ with its age in seconds beside it. The fields are:
   and `formed` of its own member list, the exporters it hears;
 - `members`: `formed`, `in_list`, `live`, `heartbeat_interval_seconds`,
   `member_ttl_seconds`, `settle_seconds`, `required_version` (the
-  allocator's version, there with `--members.same-version`), and `list`, each member with `id`,
+  allocator's version, there with `--members.same-version`), `otlp_shared`
+  (the live members that push over OTLP under one identity, a list of ids
+  for each such identity, left out with none), and `list`, each member with `id`,
   `address`, `static_targets_path` (the one its last heartbeat said, left
   out when it said none that the page can link), `last_heartbeat` and how
   long ago it was, `last_heartbeat_age_seconds`, `late`,

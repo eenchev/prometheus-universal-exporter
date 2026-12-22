@@ -344,12 +344,12 @@ func TestHTMLExpectedOfNamesRepairedIntoOne(t *testing.T) {
 	sameLogLines(t, logs, nil)
 
 	status, _, failure := probeHTML(t, server, site, "depots", "/depots")
-	if want := `collector depots validation failed: duplicate metric series "depot_pallets"`; status != 502 || failure != want {
+	if want := `collector depots validation failed: duplicate metric series "depot_pallets" with labels city (values in the exporter's log)`; status != 502 || failure != want {
 		t.Errorf("the probe answered %d %s, want 502 %s", status, failure, want)
 	}
 	sameLogLines(t, logs, []string{
 		`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset values=2 first_metric=depot_pallets`,
-		`ERROR probe failed stage=validation error=duplicate metric series "depot_pallets"`,
+		`ERROR probe failed stage=validation error=duplicate metric series "depot_pallets" with labels city="�"`,
 	})
 
 	status, series, failure := probeHTML(t, server, site, "depots_with_charset", "/depots")

@@ -50,3 +50,4 @@
 <p class="muted" data-none-of="{{.Table}}" hidden>No row below holds what is typed in the filter; Search all looks through every target.</p>
 {{- end}}
 {{- end}}
+{{- define "sharers"}}{{range $i, $n := .}}{{if lt $i 3}}{{if $i}} {{end}}<span class="sharer">{{$n}}{{if and (lt $i 2) (lt (plus $i 1) (len $))}},{{end}}</span>{{end}}{{end}}{{if gt (len .) 3}} and {{plus (len .) -3}} more{{end}}{{end}}

@@ -356,8 +356,8 @@ func TestAWSSTargetIsTLS(t *testing.T) {
 	if host != s.Addr {
 		t.Errorf("the Host is %q", host)
 	}
-	if _, err := fetch.FetchCollector(context.Background(), "ws://"+s.Addr, c, fetch.RequestOverrides{}, nil); err == nil {
-		t.Error("a plaintext handshake with a TLS server was answered")
+	if _, err := fetch.FetchCollector(context.Background(), "ws://"+s.Addr, c, fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "target asks for plaintext with ws://, but request.tls is set") {
+		t.Errorf("ws:// beside a tls block: %v", err)
 	}
 }
 

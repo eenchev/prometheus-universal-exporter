@@ -631,7 +631,7 @@ a script, or a constant written `""`.
   are removed when empty.
 - Two series that a target distinguishes only by such a label are the same
   series twice (`m{l=""}` beside `m`), and the scrape fails for the duplicate
-  as it does for `m` written twice (`duplicate metric series "m"`).
+  as it does for `m` written twice (`duplicate metric series "m" without labels`).
 - The samples of a histogram or a summary written this way belong to one
   series. A histogram whose buckets carry `l=""` and whose `_sum` and `_count`
   do not is one histogram. Two whole histograms distinguished by `l=""` alone

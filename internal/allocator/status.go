@@ -163,6 +163,10 @@ type PeersStatus struct {
 	// Instances are every address of the peers, this instance's included,
 	// in the order the leader is chosen by.
 	Instances []PeerStatus `json:"instances"`
+	// OTLPShared are the live instances, by address, that push their own
+	// metrics over OTLP under one identity, a list for each identity that
+	// more than one has.
+	OTLPShared [][]string `json:"otlp_shared,omitempty"`
 	// Metrics are the series of the peers' families in /metrics, as
 	// /metrics has them.
 	Metrics []MetricSample `json:"metrics"`
@@ -218,6 +222,10 @@ type MembersStatus struct {
 	RequiredVersion string `json:"required_version,omitempty"`
 	// List is every member known, by id.
 	List []MemberStatus `json:"list"`
+	// OTLPShared are the live members that push over OTLP under one
+	// identity (allocapi.Heartbeat's OTLPIdentity), a list of names for
+	// each identity that more than one has.
+	OTLPShared [][]string `json:"otlp_shared,omitempty"`
 }
 
 // MemberStatus is one member.
@@ -646,6 +654,7 @@ func (a *Allocator) membersStatusLocked(now time.Time) *MembersStatus {
 		out.List = append(out.List, ms)
 	}
 	sort.Slice(out.List, func(i, j int) bool { return out.List[i].ID < out.List[j].ID })
+	out.OTLPShared = a.otlpGroupsLocked(now)
 	return out
 }
 
@@ -1036,6 +1045,7 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 	discovering := a.discovering.Load()
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	sentAs := map[string][]string{}
 	st := &PeersStatus{Role: p.role(now), ExpectedInstances: p.o.Count, Quorum: p.quorum, Discovering: discovering, AddressKnown: p.self.IsValid(),
 		LiveInstances: 1, LeaderChanges: p.leaderChanges, SnapshotTaken: p.took, SnapshotFailuresInARow: p.snapshotFails,
 		CheckFailures: p.checkFailures, SnapshotFailures: p.snapshotFailures, Instances: []PeerStatus{},
@@ -1071,7 +1081,12 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 			c.LastCheck, c.LastCheckAgeSeconds = whenAndAge(ps.checked, now)
 		}
 		st.Instances = append(st.Instances, c)
+		if !ps.self && ps.live {
+			sentAs[ps.answer.OTLPIdentity] = append(sentAs[ps.answer.OTLPIdentity], c.Address)
+		}
 	}
+	sentAs[a.otlpIdentity] = append(sentAs[a.otlpIdentity], addrText(p.self))
+	st.OTLPShared = sharedGroups(sentAs)
 	if !selfListed {
 		// An instance that does not know its own address is listed too, so the
 		// list always shows it.

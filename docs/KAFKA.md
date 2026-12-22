@@ -124,7 +124,8 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 The target is a broker of the cluster, to begin with: `host` or
 `host:port`, port 9092 when it names none; `kafka://host:port`, for
 plaintext; or `tls://host:port` for a listener that speaks TLS. A target
-without a scheme is TLS when the collector has a `tls` block. A path, a query, a user or
+without a scheme is TLS when the collector has a `tls` block, beside which
+`kafka://` is refused. A path, a query, a user or
 another scheme is refused with `400` before anything is sent, and a static
 target's is refused when it loads.
 
@@ -707,6 +708,8 @@ committed offsets, and MUST send no request that changes the cluster.
   the collector, MUST be TLS, and nothing else. Another scheme, a path, a query or a
   user MUST be refused, a probe's with `400` before anything is sent and a
   static target's at load.
+  The plaintext scheme, `kafka://`, beside a `tls` block MUST be refused
+  alike.
 - Every request MUST be sent at one version: Metadata 7, ListOffsets 4,
   OffsetFetch 5, DescribeGroups 2, ListGroups 2, ConsumerGroupDescribe 0, DescribeConfigs 2,
   DescribeLogDirs 1, Fetch 4, ApiVersions 2, SaslHandshake 1, and SaslAuthenticate 1 where the broker

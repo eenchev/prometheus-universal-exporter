@@ -140,7 +140,12 @@ func TestAKafkaScrapeLogsInToMSKWithIAM(t *testing.T) {
 	if _, err := kafkaDoc(t, iam(&KafkaConfig{AWSRegion: "eu-west-1"}), target); err == nil || !strings.Contains(err.Error(), `refused the AWS_MSK_IAM login of the AWS credentials: {"status":"invalid_token"}`) {
 		t.Errorf("a token not taken: %v", err)
 	}
-	if _, err := kafkaDoc(t, iam(&KafkaConfig{AWSRegion: "eu-west-1"}), "kafka://"+k.Brokers[0].Addr); err == nil || !strings.Contains(err.Error(), "MSK takes over TLS only: write the target tls://host:9098") {
+	if _, err := kafkaDoc(t, iam(&KafkaConfig{AWSRegion: "eu-west-1"}), "kafka://"+k.Brokers[0].Addr); err == nil || !strings.Contains(err.Error(), "target asks for plaintext with kafka://, but request.tls is set") {
+		t.Errorf("kafka:// beside a tls block: %v", err)
+	}
+	withoutTLS := iam(&KafkaConfig{AWSRegion: "eu-west-1"})
+	withoutTLS.Request.TLS = model.TLSConfig{}
+	if _, err := kafkaDoc(t, withoutTLS, "kafka://"+k.Brokers[0].Addr); err == nil || !strings.Contains(err.Error(), "MSK takes over TLS only: write the target tls://host:9098") {
 		t.Errorf("a target without TLS: %v", err)
 	}
 	k.Edit(func(c *kafkatest.Cluster) { c.Mechanisms = []string{"SCRAM-SHA-512"} })

@@ -1,8 +1,8 @@
 ### What changed for you
 
 - A `kafka`, `nats`, `amqp` or `mongodb` collector with a `tls` block now
-  speaks TLS to a target written without a scheme, `amqp` on port 5671. Write
-  `kafka://`, `nats://`, `amqp://` or `mongodb://` for plaintext.
+  speaks TLS to a target written without a scheme, `amqp` on port 5671. For
+  plaintext, take the `tls` block out.
 - The first scrape of an `mqtt` collector with `persistent_session` after the
   exporter starts subscribes to its topics again, and the broker sends their
   retained messages once more.

@@ -169,6 +169,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	stopAllocClient := func() {}
 	if o.alloc != nil {
 		o.alloc.staticTargetsPath = o.staticTargetsEndpoint
+		o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
 		var err error
 		allocClient, stopAllocClient, err = o.alloc.startClient(manager, generation, logger)
 		if err != nil {

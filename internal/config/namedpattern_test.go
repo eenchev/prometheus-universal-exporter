@@ -248,7 +248,8 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 			continue
 		}
 		series, invalid := seriesOf(t, before, "text/plain", exposition)
-		if said := fmt.Sprint(invalid); len(series) != tc.series || (invalid == nil) != (tc.invalid == "") || invalid != nil && said != tc.invalid {
+		// Its labels follow the metric's name.
+		if said, _, _ := strings.Cut(fmt.Sprint(invalid), " with"); len(series) != tc.series || (invalid == nil) != (tc.invalid == "") || invalid != nil && said != tc.invalid {
 			t.Errorf("%s: a scrape makes %d series, %+v, of which validation says %v\nwant %d series and %q", name, len(series), series, invalid, tc.series, tc.invalid)
 		}
 		err := validateMetricRules(now)
@@ -427,7 +428,7 @@ func TestOnlyAPatternOfHistogramsOrSummariesIsTakenBesideANameItMatches(t *testi
 				series, invalid, failed := scrapeOf(t, before, target.exposition)
 				made := map[bool]string{true: none, false: once}[len(series) == 0]
 				if invalid != nil {
-					made = invalid.Error()
+					made, _, _ = strings.Cut(invalid.Error(), " with") // its labels follow
 				}
 				// Which rule made a series that is there once is told by
 				// error_mode fail alone: that of the rule with the expression

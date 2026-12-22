@@ -291,8 +291,9 @@ func (s *cssStop) done() bool {
 // Only elements are asked about: the library matches text too for a selector
 // such as `:contains('5')`, which then found the text as well as the element
 // that holds it, two matches for one.
-func cssSelect(ctx context.Context, doc *goquery.Document, selector goquery.Matcher, rule model.MetricRule) ([]*html.Node, error) {
+func cssSelect(ctx context.Context, doc *goquery.Document, selector *expr.CSSSelector, rule model.MetricRule) ([]*html.Node, error) {
 	root := doc.Nodes[0]
+	query := selector.Query()
 	stop := cssStop{ctx: ctx}
 	var selected []*html.Node
 	for node := root; ; {
@@ -300,7 +301,7 @@ func cssSelect(ctx context.Context, doc *goquery.Document, selector goquery.Matc
 			if stop.done() {
 				return nil, interruptedAt(ctx, rule.Name)
 			}
-			if selector.Match(node) {
+			if query.Match(node) {
 				selected = append(selected, node)
 			}
 		}
@@ -338,10 +339,10 @@ type cssWithin struct {
 // holds them, so the walk meets nested items in that order. Only elements
 // are matched, as in cssSelect, and the walk ends with the transform's
 // failure when its context is done.
-func cssWithinItems(ctx context.Context, items []*html.Node, selector goquery.Matcher, rule model.MetricRule) (*cssWithin, error) {
+func cssWithinItems(ctx context.Context, items []*html.Node, selector *expr.CSSSelector, rule model.MetricRule) (*cssWithin, error) {
 	w := &cssWithinWalk{
 		items:    items,
-		selector: selector,
+		selector: selector.Query(),
 		stop:     cssStop{ctx: ctx},
 		matched:  make([]*html.Node, 0, len(items)),
 		within:   &cssWithin{count: make([]int, len(items)), first: make([]*html.Node, len(items))},
@@ -361,7 +362,7 @@ func cssWithinItems(ctx context.Context, items []*html.Node, selector goquery.Ma
 // meets next.
 type cssWithinWalk struct {
 	items    []*html.Node
-	selector goquery.Matcher
+	selector *expr.CSSQuery
 	stop     cssStop
 	matched  []*html.Node
 	next     int

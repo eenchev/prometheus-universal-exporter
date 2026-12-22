@@ -91,7 +91,7 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 The target is the broker: `host` or `host:port`, on port 5672 when it names
 none; `amqp://host`, for plaintext; or `amqps://host` for TLS, on port
 5671. A target without a scheme is as `amqps://` when the collector has a
-`tls` block. A path, a query, a user or another scheme is refused with `400` before
+`tls` block, beside which `amqp://` is refused. A path, a query, a user or another scheme is refused with `400` before
 anything is sent, and a static target's when it loads. The virtual host is
 the collector's `vhost`, not a path of the target.
 
@@ -257,6 +257,8 @@ opt-in, built only under the tag `request_type_amqp`.
   anything is sent and a static target's at load. An `amqps` target,
   and one without a scheme of a collector with a `tls` block, whose port is
   `amqps`'s, MUST be spoken to over TLS from the first byte, and no other.
+  The plaintext scheme, `amqp://`, beside a `tls` block MUST be refused
+  alike.
 - A scrape MUST be one connection: the protocol header of 0-9-1,
   `Connection.Start-Ok` with the PLAIN mechanism and the capability
   `authentication_failure_close`, `Connection.Tune-Ok` with the broker's

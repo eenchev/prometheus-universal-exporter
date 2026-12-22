@@ -9,7 +9,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/andybalholm/cascadia"
 	"github.com/antchfx/xpath"
 	"github.com/itchyny/gojq"
 )
@@ -335,10 +334,10 @@ func MatchesAny(expressions []*regexp.Regexp, text string) bool {
 // cssSelectors are compiled with cascadia, which goquery uses underneath.
 // goquery's own Find swallows a selector that does not compile and matches
 // nothing, which turned a typo into "matched no nodes" on every scrape.
-var cssSelectors = newExprCache(cascadia.Compile)
+var cssSelectors = newExprCache(compileCSS)
 
 // CompileCSS compiles a CSS selector, once per distinct selector.
-func CompileCSS(selector string) (cascadia.Selector, error) { return cssSelectors.get(selector) }
+func CompileCSS(selector string) (*CSSSelector, error) { return cssSelectors.get(selector) }
 
 // xpathPrograms are keyed by the expression and the namespace bindings, which
 // change what a prefix in the expression means.

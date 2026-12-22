@@ -76,10 +76,24 @@ type AllocatorStatus struct {
 	// RequiredVersion is the allocator's version, said while it keeps this
 	// exporter, of another, out of the members (--members.same-version).
 	RequiredVersion string
+	// OTLPShared are the other exporters that push over OTLP under this
+	// one's identity, for the status page's warning.
+	OTLPShared OTLPShared
 	// ReloadError says why the allocator's latest bundle is not in force,
 	// refused or not written; empty while it is.
 	ReloadError string
 }
+
+// OTLPShared are the other exporters the allocator hears whose OTLP export
+// has this one's identity (model.OTLPConfig.Identity), so that a backend takes
+// them all for one writer: how many, 0 for none, and the first few's names.
+type OTLPShared struct {
+	Others int      `json:"others"`
+	Names  []string `json:"names"`
+}
+
+// More is how many of them Names leaves out.
+func (o OTLPShared) More() int { return max(o.Others-len(o.Names), 0) }
 
 // SetAllocatorStatus makes status the source of the allocator self-metrics,
 // which an exporter outside allocator mode does not have.

@@ -180,7 +180,7 @@ func TestSeriesToldApartByAnEmptyLabelAreOneSeries(t *testing.T) {
 				t.Errorf("%q: the series has the label %s with an empty value", body, name)
 			}
 		}
-		if err := (&model.MetricSet{Metrics: metrics}).Validate(model.Limits{}); err == nil || err.Error() != `duplicate metric series "m"` {
+		if err := (&model.MetricSet{Metrics: metrics}).Validate(model.Limits{}); err == nil || !strings.HasPrefix(err.Error(), `duplicate metric series "m" with`) || strings.Contains(err.Error(), "empty value") {
 			t.Errorf("%q: checked as %v, want the duplicate refused", body, err)
 		}
 	}

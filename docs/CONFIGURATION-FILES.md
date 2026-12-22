@@ -394,8 +394,9 @@ of a longer one. The variable is always exactly that value.
 - A block value (`|` or `>`) is expanded in every line, also when its header
   specifies the indentation, as in `|2`.
 - Two places cannot take every value. A block value takes only a value
-  without a line break, and an unquoted value folded over several lines is
-  refused; quote the reference there, as in `"${NAME}"`.
+  without line breaks and control characters, and the error names the
+  variable that has one. An unquoted value folded over several lines is
+  refused. Quote the reference there, as in `"${NAME}"`.
 - A literal `$${NAME}` in a flow collection must be quoted, because its
   braces are not valid YAML there.
 - Errors name the line numbers of the file as you wrote it.

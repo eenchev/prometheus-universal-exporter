@@ -78,6 +78,17 @@ func CheckNetTargetAccount(t *model.StaticTarget) error {
 	return CheckTargetTLS(t)
 }
 
+// RefusePlaintextBesideTLS refuses a target of c written with plain, its
+// type's scheme for plaintext, while the tls block is set: the two contradict
+// each other, and a password or a token would go in the clear. secure is what
+// to write instead.
+func RefusePlaintextBesideTLS(c *model.Collector, a NetAddress, plain, secure string) error {
+	if a.Scheme != plain || c.Request.TLS == (model.TLSConfig{}) {
+		return nil
+	}
+	return fmt.Errorf("target asks for plaintext with %s://, but request.tls is set; use %s or a bare host:port, or leave request.tls out", plain, secure)
+}
+
 // WithoutControls is text with each control character written as ?.
 func WithoutControls(text string) string {
 	return strings.Map(func(r rune) rune {

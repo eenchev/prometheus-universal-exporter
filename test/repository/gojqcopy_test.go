@@ -13,11 +13,11 @@ import (
 
 // gojqCopy is where the copy of gojq that go.mod replaces the module with
 // is, and gojqOwn the files there that are the exporter's and not gojq's:
-// its one new source, what says how the copy is made, and the two files of
+// its three new sources, what says how the copy is made, and the two files of
 // a module that builds by itself.
 const gojqCopy = "third_party/gojq"
 
-var gojqOwn = []string{"PATCH.md", "UPSTREAM.sha256", "go.mod", "go.sum", "gojq.patch", "maxvalue.go"}
+var gojqOwn = []string{"PATCH.md", "UPSTREAM.sha256", "deadline.go", "go.mod", "go.sum", "gojq.patch", "maxvalue.go", "reduce.go"}
 
 // gojqUnpatched is the text of a file of the copy with gojq.patch taken out
 // of it: each of the patch's hunks for the file found once, as it is after

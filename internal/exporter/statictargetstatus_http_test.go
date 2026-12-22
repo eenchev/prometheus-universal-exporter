@@ -326,6 +326,27 @@ func TestTheStatusPageLinksTheAllocatorsViewAndSaysTheBundleInForce(t *testing.T
 	}
 }
 
+// The page warns of other exporters that push over OTLP under this one's
+// identity, while the allocator says there are any and OTLP is on.
+func TestTheStatusPageWarnsOfASharedOTLPIdentity(t *testing.T) {
+	cfg := weatherConfig()
+	cfg.OTLP = model.OTLPConfig{Enabled: true, Endpoint: "http://otel:4318/v1/metrics"}
+	server := newStaticServer(t, cfg, &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "w", Collector: "weather", Target: "http://127.0.0.1:1/"}}})
+	st := AllocatorStatus{SyncErrors: map[string]uint64{}, URL: "http://pue-allocator:9116/", Member: "r1"}
+	server.SetAllocatorStatus(func() AllocatorStatus { return st })
+	if strings.Contains(getPage(t, server, "/static-targets/status"), "otlp-shared") {
+		t.Error("the page warns while the allocator names none")
+	}
+	st.OTLPShared = OTLPShared{Others: 5, Names: []string{"r2", "r3", "r4"}}
+	requireContains(t, getPage(t, server, "/static-targets/status"),
+		`<p class="banner warn" id="otlp-shared">5 other exporters send OTLP under the same identity: <strong>r2</strong>, <strong>r3</strong>, <strong>r4</strong> and 2 more.`)
+	if got := statusJSON(t, server, "/static-targets/status").OTLP.SharedIdentity; got == nil || got.Others != 5 || !slices.Equal(got.Names, st.OTLPShared.Names) {
+		t.Errorf("the JSON says %+v", got)
+	}
+	st.OTLPShared = OTLPShared{Others: 1, Names: []string{"r2"}}
+	requireContains(t, getPage(t, server, "/static-targets/status"), `1 other exporter sends OTLP under the same identity: <strong>r2</strong>. The backend`)
+}
+
 // newStaticServerJSON is the status page's JSON of an exporter outside
 // allocator mode.
 func newStaticServerJSON(t *testing.T) string {

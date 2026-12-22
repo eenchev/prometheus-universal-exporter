@@ -184,7 +184,7 @@ loop:
 				for i := range argcnt {
 					args[i] = env.pop()
 				}
-				w := v[0].(func(any, []any) any)(x, args)
+				w := env.call(v[0].(func(any, []any) any), v[2].(string), x, args) // prometheus-universal-exporter: see deadline.go
 				if e, ok := w.(error); ok {
 					err = e
 					break loop

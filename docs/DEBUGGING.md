@@ -574,16 +574,18 @@ The collector reads one of three responses:
     example playground, copied from no collector, scrapes none, as it
     fetches none.
   - In [allocator mode](ALLOCATOR.md) an exporter holds only its own share
-    of the static targets, so it lists only those. The page names the
-    collector's other static targets with the exporter that scrapes each
-    one, *Scraped by other exporters: catalog_db by exporter-1.*, the
-    exporter's name linking its own page with that target chosen. The
-    Target Allocator is asked for them (`/v1/owners`) when the page opens
-    and whenever the collector changes; when it does not answer within 2
-    seconds the page shows only its own share. For a collector
-    with no target in this exporter's share it says *None on this
-    exporter.* directly below the choice of input, with those exporters,
-    rather than that no target uses it.
+    of the static targets, so it lists only those. At the foot of the panel
+    a table, *Static targets on other exporters*, has the collector's other
+    static targets, each with the exporter that scrapes it, whose name links
+    its own page with that target chosen. It shows while *Scrape a static
+    target* is chosen, and for a collector with no target in this exporter's
+    share, of which the page says *None on this exporter* directly below the
+    choice of input.
+  - The Target Allocator is asked for them (`/v1/owners`) when the page
+    opens, whenever the collector changes, and every 30 seconds while the
+    page is in view, so targets that move between exporters change place in
+    both lists. When it does not answer within 2 seconds the page opens with
+    only its own share, and an open page keeps the table as it is.
   - The panel says whose static targets it lists: *Static targets of
     tls_cert, the collector chosen.*, or *…, the collector this playground
     was copied from.*

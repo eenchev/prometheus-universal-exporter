@@ -33,6 +33,15 @@ p.notice { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--rad
 div.notice.warning { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--warn-bg); color: var(--text-primary); }
 div.notice.warning strong:first-child { color: var(--warn); }
 div.notice.warning p { margin: 0; }
+/* A warning at the top of the page. A name in it is broken only where it is
+   longer than the line. */
+p.notice.warning { background: var(--warn-bg); box-shadow: inset 2px 0 0 var(--warn); }
+p.notice.warning strong:first-child { color: var(--warn); }
+.sharer { display: inline-block; max-width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+/* The shared rates' tables, one for each entry, line up under each other. */
+#shared-rates table { table-layout: fixed; }
+#shared-rates .scroll + .scroll { margin-top: var(--sp-4); }
+#shared-rates :is(th, td):first-child { width: 50%; overflow-wrap: anywhere; }
 div.notice.warning ul { margin: 6px 0 0; padding-left: 20px; }
 code.shard-key { overflow-wrap: anywhere; }
 /* The bars' series: static targets in the main series colour, probe

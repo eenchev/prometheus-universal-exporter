@@ -227,9 +227,10 @@ var otlpMetricsKey = subjectKey{bytes: subjectBytes(metricExportSubject, "")}
 // that says it of every export is not logged at every export. It says
 // whether it logged one.
 func (s *Server) otlpAccepted(export *otlpExport, partial otlpPartialSuccess, points, tries int) bool {
+	partial.rejected = min(max(partial.rejected, 0), int64(points))
+	s.otlp.accept(points - int(partial.rejected))
 	switch {
 	case partial.rejected > 0:
-		partial.rejected = min(partial.rejected, int64(points))
 		export.rejected += partial.rejected
 		s.otlp.drop(int(partial.rejected), otlpDropRejected)
 		why := partial.message

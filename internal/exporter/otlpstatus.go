@@ -16,6 +16,7 @@ import (
 //
 //	http_exporter_otlp_exports_total{result}
 //	http_exporter_otlp_export_retries_total
+//	http_exporter_otlp_points_sent_total
 //	http_exporter_otlp_points_dropped_total
 //	http_exporter_otlp_export_duration_seconds
 //	http_exporter_otlp_last_export_success_timestamp_seconds
@@ -35,6 +36,8 @@ type otlpStatus struct {
 	mu                  sync.Mutex
 	successes, failures uint64
 	retries             int
+	// sent counts the data points the endpoint accepted.
+	sent int
 	// dropped counts the data points given up on, by why
 	// (otlpDropReason); http_exporter_otlp_points_dropped_total is their
 	// sum.
@@ -154,6 +157,13 @@ func (o *otlpStatus) record(endpoint string, export otlpExport, err error) {
 	}
 }
 
+// accept counts data points the endpoint accepted.
+func (o *otlpStatus) accept(points int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.sent += points
+}
+
 // drop counts data points given up on, and why.
 func (o *otlpStatus) drop(points int, why otlpDropReason) {
 	o.mu.Lock()
@@ -198,6 +208,7 @@ func (s *Server) otlpStatusMetrics() []model.Metric {
 		metric("http_exporter_otlp_exports_total", model.CounterMetricType, float64(o.successes), map[string]string{"result": "success"}),
 		metric("http_exporter_otlp_exports_total", model.CounterMetricType, float64(o.failures), map[string]string{"result": "failure"}),
 		metric("http_exporter_otlp_export_retries_total", model.CounterMetricType, float64(o.retries), nil),
+		metric("http_exporter_otlp_points_sent_total", model.CounterMetricType, float64(o.sent), nil),
 		metric("http_exporter_otlp_points_dropped_total", model.CounterMetricType, float64(o.droppedLocked()), nil),
 		metric("http_exporter_otlp_export_duration_seconds", model.GaugeMetricType, o.lastDuration.Seconds(), nil),
 		metric("http_exporter_otlp_last_export_success_timestamp_seconds", model.GaugeMetricType, model.ScrapeTimestamp(o.lastSuccess), nil),

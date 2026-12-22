@@ -79,8 +79,9 @@ func (d *OTLPStatusDetails) SignalRows() []otlpSignalRow {
 		}
 		metrics.LastDetail = strings.Join(append(parts, "took "+last.DurationText), ", ")
 	}
+	metrics.SinceStart = reasonsText(reasonCount{d.Sent, "sent"})
 	if d.Retries > 0 {
-		metrics.SinceStart = retriesText(d.Retries)
+		metrics.SinceStart = strings.TrimPrefix(metrics.SinceStart+", "+retriesText(d.Retries), ", ")
 	}
 	metrics.DroppedWhy = reasonsText(
 		reasonCount{d.DroppedBy.Refused, "refused"}, reasonCount{d.DroppedBy.Rejected, "rejected"},

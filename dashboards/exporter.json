@@ -2112,7 +2112,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "OTLP exports, each a delivery of everything pending with its retries, by result: success or failure.",
+          "description": "OTLP exports, each a delivery of everything pending with its retries, by result: success or failure. OTLP export attempts repeated after a network error, 429, 502, 503 or 504.",
           "fieldConfig": {
             "defaults": {
               "unit": "ops"
@@ -2148,6 +2148,16 @@
               "legendFormat": "{{instance}} {{result}}",
               "range": true,
               "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (instance) (rate(http_exporter_otlp_export_retries_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+              "legendFormat": "{{instance}} retries",
+              "range": true,
+              "refId": "B"
             }
           ],
           "title": "Metric exports",
@@ -2158,7 +2168,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "OTLP export attempts repeated after a network error, 429, 502, 503 or 504. Data points given up on: refused by the OTLP endpoint with a status that is not retried, rejected by an export it accepted (partialSuccess), the oldest waiting past otlp.max_pending_points, or those of the last export before exiting when it failed.",
+          "description": "Data points the OTLP endpoint accepted. Data points given up on: refused by the OTLP endpoint with a status that is not retried, rejected by an export it accepted (partialSuccess), the oldest waiting past otlp.max_pending_points, or those of the last export before exiting when it failed.",
           "fieldConfig": {
             "defaults": {
               "unit": "ops"
@@ -2190,8 +2200,8 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "sum by (instance) (rate(http_exporter_otlp_export_retries_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
-              "legendFormat": "{{instance}} retries",
+              "expr": "sum by (instance) (rate(http_exporter_otlp_points_sent_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+              "legendFormat": "{{instance}} sent",
               "range": true,
               "refId": "A"
             },
@@ -2201,12 +2211,12 @@
                 "uid": "${datasource}"
               },
               "expr": "sum by (instance) (rate(http_exporter_otlp_points_dropped_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
-              "legendFormat": "{{instance}} points dropped",
+              "legendFormat": "{{instance}} dropped",
               "range": true,
               "refId": "B"
             }
           ],
-          "title": "Metric export retries and drops",
+          "title": "Data points",
           "type": "timeseries"
         },
         {

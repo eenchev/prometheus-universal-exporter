@@ -324,6 +324,7 @@ var exporterMetricHelp = map[string]string{
 	"http_exporter_debug_runs_total":                           "Runs of the debug engine (--web.debug), by kind (probe: /probe?debug=true, static: /static-targets?debug=<name>, page: the Collectors page) and result: success (the trip went through whole), failure (it ran, or was taken and could not run, and did not go through whole) or invalid (it was refused before it ran); present only with --web.debug on, for the kinds its level serves.",
 	"http_exporter_otlp_exports_total":                         "OTLP exports, each a delivery of everything pending with its retries, by result: success or failure.",
 	"http_exporter_otlp_export_retries_total":                  "OTLP export attempts repeated after a network error, 429, 502, 503 or 504.",
+	"http_exporter_otlp_points_sent_total":                     "Data points the OTLP endpoint accepted.",
 	"http_exporter_otlp_points_dropped_total":                  "Data points given up on: refused by the OTLP endpoint with a status that is not retried, rejected by an export it accepted (partialSuccess), the oldest waiting past otlp.max_pending_points, or those of the last export before exiting when it failed.",
 	"http_exporter_otlp_export_duration_seconds":               "Duration of the most recent OTLP export, its retries included.",
 	"http_exporter_otlp_last_export_success_timestamp_seconds": "Unix time of the last OTLP export that got through; 0 before the first.",

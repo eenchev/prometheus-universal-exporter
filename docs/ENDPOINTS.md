@@ -415,13 +415,14 @@ shows:
   refusal's, such as `the OTLP endpoint answered 400`;
 - the data points pending — waiting for the next export, not those of an
   export in progress — and `otlp.max_pending_points`;
-- since the start: the data points dropped, by reason (refused by the
+- since the start: the data points sent; those dropped, by reason (refused by the
   endpoint, rejected in a `partialSuccess`, the oldest over
   `otlp.max_pending_points`, and those of the last export at shutdown when
   it failed); the retries; and the exports that succeeded and failed.
 
 The numbers since the start are the
 [self-metrics'](SELF-METRICS.md#otlp-export-status)
+`http_exporter_otlp_points_sent_total`,
 `http_exporter_otlp_points_dropped_total`,
 `http_exporter_otlp_export_retries_total` and
 `http_exporter_otlp_exports_total`, read where they are kept. The page
@@ -477,6 +478,17 @@ dropped are folded under **Trace sampling**:
 It says nothing about readiness, which the trace export does not affect. A
 reload that changes `otlp.traces.endpoint` starts its record again. With
 `otlp.traces` off, the row says `off`.
+
+The settings that the export is made with are folded under **Settings**, read
+only: the timeout, the batch bounds, the compression, the retry jitter, the
+service name, the scope and how metrics are named, and, for the signals that
+are on, the log level and the trace propagation. The signals share the rest.
+Each is the value in force, marked `(default)` when it is the default, and
+its tooltip is its key in the configuration. No credential is shown: of
+`otlp.headers` only how many there are, of `otlp.resource_attributes` only
+the names, and of `otlp.tls`, for an `https` endpoint, only whether the
+certificate is verified and whether a client certificate is presented. The
+JSON has the same under `otlp.settings`.
 
 A reload that changes `otlp.endpoint` shows the new endpoint at once, and
 starts that record again: there is no last export, last success, failures

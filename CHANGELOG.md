@@ -18,6 +18,17 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### New
+
+- The status page's *OTLP export* card has a folded *Settings* list: the
+  timeout, batch size, compression and the other settings in force, with the
+  defaults marked. It is read only and shows no header, credential or
+  resource attribute value. The JSON has the same under `otlp.settings`.
+- `http_exporter_otlp_points_sent_total` counts the data points the OTLP
+  endpoint accepted, as the log records and spans sent are counted. The
+  status page shows it in the *Metrics* row, and the Grafana dashboard in a
+  *Data points* panel beside the dropped ones.
+
 ## chart 2.11.0
 
 ### What changed for you

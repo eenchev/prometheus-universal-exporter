@@ -2,8 +2,10 @@
 // browser's: a small card above what the pointer rests on, or what the
 // keyboard focuses, with its title, or an SVG shape's <title>. The title
 // is taken off while the card shows, so the browser does not show its own
-// as well, and put back when it hides. Without JavaScript, and on a touch
-// screen, the browser's own tooltip stays.
+// as well, and put back when it hides. On a touch screen, which has no
+// hover, a tap shows the title of an element marked data-tap-title, and a
+// second tap or one elsewhere hides it. Without JavaScript, the browser's own
+// tooltip stays.
 (() => {
   "use strict";
   const tip = document.createElement("div");
@@ -69,8 +71,20 @@
     const found = find(el);
     if (found && found.el === el) show(found);
   });
-  document.addEventListener("focusout", hide);
-  document.addEventListener("pointerdown", hide);
+  // A tap takes the focus from where it was after the pointer comes up.
+  document.addEventListener("focusout", () => { if (!shown || !shown.tapped) hide(); });
+  let tapped = null;
+  document.addEventListener("pointerdown", () => {
+    tapped = shown && shown.el;
+    hide();
+  });
+  // A pointer that scrolls is cancelled, and never comes up. A click would
+  // not do: Safari on iOS sends none from what is not a control.
+  document.addEventListener("pointerup", (event) => {
+    if (event.pointerType === "mouse" || !(event.target instanceof Element)) return;
+    const el = event.target.closest("[data-tap-title][title]");
+    if (el && el !== tapped) show({ el, text: el.getAttribute("title"), tapped: true });
+  });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && shown) hide(); });
   addEventListener("scroll", hide, true);
 })();

@@ -767,8 +767,12 @@ and `resource_notes`, that a static target's scrapes are not exported;
 the name the exposition writes it under, `name`, `kind` (`gauge`, `sum
 (cumulative, monotonic)`, `sum (cumulative, non-monotonic)`, `histogram
 (cumulative)` or `summary`), `unit`,
-`attributes`, `value` (a histogram's count, sum and each bucket's own
-count, a summary's count, sum and quantiles) and `notes`, one for each
+`attributes`, `value` (a histogram's or a summary's count and sum),
+`distribution`, a histogram's or a summary's alone, its `count`, its `sum`
+unless it has none, a histogram's `buckets`, each with its own `count` and
+the bounds `over` (excluded, absent of the first) and `up_to` (included,
+absent of the last), and a summary's `quantiles`, each a `quantile` and a
+`value`, all as text; and `notes`, one for each
 change the export made of its series — a family exported as gauges and
 why, `_total` taken off, a unit from a suffix, an attribute added by
 `otlp.probe_attributes`, a label moved to the resource, a series' own
@@ -782,7 +786,8 @@ its points at the run's time in whole milliseconds as the export's queue
 keeps a point's,
 indented, `{"resourceMetrics": []}` for none. The tab MUST show the
 resource, the scope, the points as a table that sorts by a column's
-header and keeps the rows that hold a filter's text, `notes` and
+header and keeps the rows that hold a filter's text, a histogram's
+buckets as bars with each one's range, count and share, `notes` and
 `resource_notes` in sight, `help` and `resource_help`, and those of the
 log records and the spans, behind an ⓘ button beside the heading of their
 part, a badge on a row with

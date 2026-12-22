@@ -66,8 +66,9 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
   The page's `<select>` stays behind it, hidden, and is what a form sends;
   without JavaScript the `<select>` shows instead.
 - A tooltip shows above what the mouse rests on, or what the keyboard
-  focuses, and is tied to it with `aria-describedby`. Esc hides it. On a
-  touch screen and without JavaScript the browser's own tooltip shows.
+  focuses, and is tied to it with `aria-describedby`. Esc hides it.
+  On a touch screen a tap shows that of a histogram's bar on the OTLP tab.
+  Without JavaScript the browser's own tooltip shows.
 - On a touch screen (`pointer: coarse`) the buttons, fields, chips and menu
   links are at least 40 px high, and check boxes and radio buttons 20 px.
 

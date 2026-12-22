@@ -81,16 +81,44 @@ type debugOTLPAttribute struct {
 
 // debugOTLPPoint is a data point. Prometheus is the name the exposition
 // writes it under. Name, Kind and Unit are its metric's. Value is its value,
-// or for a histogram or a summary its count, sum and buckets or quantiles.
-// Notes lists each change the export made to its series.
+// or for a histogram or a summary its count and sum, which Distribution has
+// with its buckets or quantiles. Notes lists each change the export made to
+// its series.
 type debugOTLPPoint struct {
-	Prometheus string               `json:"prometheus"`
-	Name       string               `json:"name"`
-	Kind       string               `json:"kind"`
-	Unit       string               `json:"unit,omitempty"`
-	Attributes []debugOTLPAttribute `json:"attributes,omitempty"`
-	Value      string               `json:"value"`
-	Notes      []string             `json:"notes,omitempty"`
+	Prometheus   string                 `json:"prometheus"`
+	Name         string                 `json:"name"`
+	Kind         string                 `json:"kind"`
+	Unit         string                 `json:"unit,omitempty"`
+	Attributes   []debugOTLPAttribute   `json:"attributes,omitempty"`
+	Value        string                 `json:"value"`
+	Distribution *debugOTLPDistribution `json:"distribution,omitempty"`
+	Notes        []string               `json:"notes,omitempty"`
+}
+
+// debugOTLPDistribution is what a histogram's or a summary's point holds.
+// Its numbers are text, as the request body writes them: a count may be more
+// than a JavaScript number holds, and a sum may be NaN. Sum is empty for a
+// histogram without one.
+type debugOTLPDistribution struct {
+	Count     string              `json:"count"`
+	Sum       string              `json:"sum,omitempty"`
+	Buckets   []debugOTLPBucket   `json:"buckets,omitempty"`
+	Quantiles []debugOTLPQuantile `json:"quantiles,omitempty"`
+}
+
+// debugOTLPBucket is a histogram's bucket. Count is its own, not that of
+// the buckets below it too, as a Prometheus le bucket's is: OTLP counts each
+// value in one bucket. The values are above Over and up to and including
+// UpTo. The first bucket has no Over, and the last no UpTo.
+type debugOTLPBucket struct {
+	Over  string `json:"over,omitempty"`
+	UpTo  string `json:"up_to,omitempty"`
+	Count string `json:"count"`
+}
+
+type debugOTLPQuantile struct {
+	Quantile string `json:"quantile"`
+	Value    string `json:"value"`
 }
 
 // debugOTLPLeftOut is a point the export would leave out, and why.
@@ -231,7 +259,7 @@ func (s *Server) debugOTLPOf(report *debugReport, at time.Time) *debugOTLP {
 				point.Prometheus = metric.Name
 			}
 			var attributes []otlpAttribute
-			point.Value, attributes = debugOTLPValue(metric, j)
+			point.Value, point.Distribution, attributes = debugOTLPValue(metric, j)
 			point.Attributes = debugAttributes(attributes)
 			point.Notes = debugPointNotes(answer.Metrics[i], exported, metric, exploded, untyped)
 			out.Points = append(out.Points, point)
@@ -288,47 +316,45 @@ func debugAttributes(attributes []otlpAttribute) []debugOTLPAttribute {
 }
 
 // debugOTLPValue is the j'th point of a metric as the tab shows its value,
-// and the point's attributes.
-func debugOTLPValue(metric otlpMetric, j int) (string, []otlpAttribute) {
+// what it holds when it is a histogram's or a summary's, and the point's
+// attributes.
+func debugOTLPValue(metric otlpMetric, j int) (string, *debugOTLPDistribution, []otlpAttribute) {
 	double := func(v otlpDouble) string {
 		b, _ := v.MarshalJSON()
 		return strings.Trim(string(b), `"`)
 	}
 	switch point := otlpMetricPoint(metric, j).(type) {
 	case otlpHistogramDataPoint:
-		parts := []string{"count " + point.Count}
+		d := &debugOTLPDistribution{Count: point.Count}
+		text := "count " + d.Count
 		if point.Sum != nil {
-			parts = append(parts, "sum "+double(*point.Sum))
+			d.Sum = double(*point.Sum)
+			text += ", sum " + d.Sum
 		}
-		var buckets []string
 		for k, n := range point.BucketCounts {
-			switch {
-			case k < len(point.ExplicitBounds):
-				buckets = append(buckets, "≤"+double(point.ExplicitBounds[k])+": "+n)
-			case k > 0:
-				buckets = append(buckets, ">"+double(point.ExplicitBounds[k-1])+": "+n)
-			default:
-				buckets = append(buckets, "all: "+n)
+			bucket := debugOTLPBucket{Count: n}
+			if k > 0 {
+				bucket.Over = double(point.ExplicitBounds[k-1])
 			}
+			if k < len(point.ExplicitBounds) {
+				bucket.UpTo = double(point.ExplicitBounds[k])
+			}
+			d.Buckets = append(d.Buckets, bucket)
 		}
-		return strings.Join(parts, ", ") + "; buckets " + strings.Join(buckets, ", "), point.Attributes
+		return text, d, point.Attributes
 	case otlpSummaryDataPoint:
-		text := "count " + point.Count + ", sum " + double(point.Sum)
-		var quantiles []string
+		d := &debugOTLPDistribution{Count: point.Count, Sum: double(point.Sum)}
 		for _, q := range point.QuantileValues {
-			quantiles = append(quantiles, double(q.Quantile)+": "+double(q.Value))
+			d.Quantiles = append(d.Quantiles, debugOTLPQuantile{Quantile: double(q.Quantile), Value: double(q.Value)})
 		}
-		if len(quantiles) > 0 {
-			text += "; quantiles " + strings.Join(quantiles, ", ")
-		}
-		return text, point.Attributes
+		return "count " + d.Count + ", sum " + d.Sum, d, point.Attributes
 	case otlpNumberDataPoint:
 		if point.AsDouble != nil {
-			return double(*point.AsDouble), point.Attributes
+			return double(*point.AsDouble), nil, point.Attributes
 		}
-		return point.AsInt, point.Attributes
+		return point.AsInt, nil, point.Attributes
 	}
-	return "", nil
+	return "", nil, nil
 }
 
 // debugPointNotes says what the export made of a point's series: original

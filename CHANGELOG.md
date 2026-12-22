@@ -25,6 +25,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   this run stay in sight.
 - An ⓘ popover near the bottom of the window opens above its button, and one
   taller than the window scrolls, instead of being cut off.
+- The OTLP tab shows a histogram as a bar for each bucket, with its range,
+  count and share, in place of one line that ran past the table's edge and
+  labelled each bucket's own count `≤`, as if it included the buckets below.
+  A summary's quantiles are a small table. In the run's JSON answer, both
+  moved from the point's `value` to its new `distribution`.
 
 ## chart 2.10.0
 

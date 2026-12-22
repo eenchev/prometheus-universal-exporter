@@ -218,6 +218,25 @@ table.series td.value { text-align: right; white-space: nowrap; }
 table.series td.type { color: var(--text-secondary); font-family: inherit; }
 table.series td.lint { font-family: inherit; min-width: 9em; }
 table.series td.otlp-notes { font-family: inherit; min-width: 12em; }
+/* What a histogram's or a summary's point holds, in a row of its own under
+   the point's. It keeps to the part of the table in sight, so it reads
+   without scrolling sideways where the table is wider than its box. */
+#otlp-box { container-type: inline-size; }
+#otlp-table tr.has-distribution > td { border-bottom: 0; padding-bottom: 2px; }
+#otlp-table tr.distribution > td { max-width: none; padding: 0 0 10px; }
+#otlp-table tr.distribution:hover > td { background: transparent; }
+.distribution-part { position: sticky; left: 0; box-sizing: border-box; width: 100cqw; padding: 0 10px; }
+.distribution-part summary .facts { margin-left: 6px; color: var(--text-secondary); font-weight: 400; }
+table.buckets { width: 100%; max-width: 560px; margin-top: 4px; border-collapse: collapse; font-size: var(--fs-sm); }
+table.series table.buckets :is(th, td) { position: static; padding: 2px 12px 2px 0; border: 0; background: transparent; white-space: nowrap; font-weight: 400; text-align: right; vertical-align: middle; }
+table.series table.buckets thead th { color: var(--text-secondary); }
+table.series table.buckets tbody th { font-family: var(--mono); }
+table.series table.buckets :is(th, td):last-child { padding-right: 0; }
+table.series table.buckets tbody tr:hover > :is(th, td) { background: var(--surface-2); }
+table.series table.buckets .bucket-bar { width: 100%; min-width: 48px; }
+@container (max-width: 300px) { table.series table.buckets :is(th, td) { padding-right: 8px; } }
+.bucket-bar span { display: block; height: 12px; min-width: 2px; border-radius: 0 3px 3px 0; background: var(--series-1); }
+table.series table.buckets.quantiles { width: auto; }
 #otlp-logs-table td { white-space: pre-line; }
 ul.otlp-notes { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
 #otlp-resource th { position: static; width: 1%; }
@@ -2827,6 +2846,90 @@ const listOf = (list, items) => {
   list.replaceChildren(...items.map((text) => { const li = document.createElement("li"); li.textContent = text; return li; }));
   list.hidden = items.length === 0;
 };
+// bucketRange names the values a bucket counts, over excluded and up_to
+// included.
+function bucketRange(bucket) {
+  if (bucket.over === undefined) return bucket.up_to === undefined ? "any" : "\u2264 " + bucket.up_to;
+  return bucket.up_to === undefined ? "> " + bucket.over : bucket.over + " to " + bucket.up_to;
+}
+function shareOf(count, total) {
+  if (!(total > 0)) return "";
+  const percent = 100 * count / total;
+  return percent > 0 && percent < 0.1 ? "<0.1%" : percent.toFixed(1) + "%";
+}
+function smallTable(className, heads, rows) {
+  const table = document.createElement("table");
+  table.className = className;
+  const head = table.createTHead().insertRow(), body = table.createTBody();
+  for (const text of heads) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = text;
+    head.append(th);
+  }
+  for (const [name, ...cells] of rows) {
+    const tr = body.insertRow(), th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = name;
+    tr.append(th);
+    for (const cell of cells) tr.insertCell().append(cell);
+  }
+  return table;
+}
+// A histogram's buckets as bars, the longest the fullest bucket's, each with
+// its count and its share of all. A row's title, on hover or a tap, says so in
+// words, and how many values are at its upper bound or below.
+function bucketsOf(buckets, unit) {
+  const counts = buckets.map((bucket) => Number(bucket.count));
+  const total = counts.reduce((sum, count) => sum + count, 0), most = Math.max(...counts);
+  const table = smallTable("buckets", [unit ? "range (" + unit + ")" : "range", "", "count", "share"], buckets.map((bucket, i) => {
+    const bar = document.createElement("span");
+    bar.style.width = (most > 0 ? 100 * counts[i] / most : 0) + "%";
+    bar.hidden = counts[i] === 0;
+    return [bucketRange(bucket), bar, bucket.count, shareOf(counts[i], total)];
+  }));
+  let below = 0;
+  [...table.tBodies[0].rows].forEach((tr, i) => {
+    tr.cells[1].className = "bucket-bar";
+    below += counts[i];
+    if (total === 0) return;
+    tr.title = bucketRange(buckets[i]) + (unit ? " " + unit : "") + ": " + buckets[i].count + " of " + total + " values (" + shareOf(counts[i], total) + ")";
+    if (i > 0 && buckets[i].up_to !== undefined) tr.title += "\n" + buckets[i].up_to + " or less: " + shareOf(below, total) + " of all values";
+    tr.dataset.tapTitle = "";
+  });
+  return table;
+}
+// distributionOf is what a histogram's or a summary's point holds, folded
+// where open is false. The point keeps whether it was opened or closed, so
+// that filtering and sorting leave it so.
+function distributionOf(point, open) {
+  const d = point.distribution, buckets = d.buckets || [], quantiles = d.quantiles || [];
+  const facts = ["count " + d.count];
+  if (d.sum !== undefined) {
+    facts.push("sum " + d.sum);
+    const average = numberOf(d.sum) / Number(d.count);
+    if (Number.isFinite(average)) facts.push("average " + Number(average.toPrecision(4)));
+  }
+  const line = document.createElement("span");
+  line.className = "facts";
+  line.textContent = facts.join(" \u00b7 ");
+  const part = document.createElement(buckets.length + quantiles.length > 0 ? "details" : "div");
+  part.className = "distribution-part";
+  if (part.localName === "div") {
+    part.append(line);
+    return part;
+  }
+  const summary = document.createElement("summary");
+  const many = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
+  summary.append(buckets.length > 0 ? many(buckets.length, "bucket") : many(quantiles.length, "quantile"), line);
+  part.append(summary, buckets.length > 0 ? bucketsOf(buckets, point.unit)
+    : smallTable("buckets quantiles", ["quantile", point.unit ? "value (" + point.unit + ")" : "value"], quantiles.map((q) => [q.quantile, q.value])));
+  part.open = point.open ?? open;
+  summary.addEventListener("click", () => { point.open = !part.open; });
+  return part;
+}
+// More distributions than this in the table start folded.
+const openDistributions = 5;
 function drawOTLPRows() {
   const needle = $("otlp-filter").value.trim().toLowerCase();
   let rows = otlpPoints.filter((point) => needle === "" || point.haystack.includes(needle));
@@ -2840,7 +2943,8 @@ function drawOTLPRows() {
   }
   const heads = [...$("otlp-columns").children];
   markSorted(heads, heads.find((th) => th.dataset.column === otlpSort) || null, otlpDown);
-  $("otlp-rows").replaceChildren(...rows.slice(0, tableRows).map((point) => {
+  const open = otlpPoints.filter((point) => point.distribution).length <= openDistributions;
+  $("otlp-rows").replaceChildren(...rows.slice(0, tableRows).flatMap((point) => {
     const tr = document.createElement("tr");
     for (const column of otlpColumns) {
       const td = document.createElement("td");
@@ -2850,11 +2954,18 @@ function drawOTLPRows() {
         td.className = "otlp-notes";
         if ((point.notes || []).length > 0) td.append(otlpNotesOf(point.notes));
       } else {
-        td.textContent = otlpCell(point, column);
+        td.textContent = column === "value" && point.distribution ? "count " + point.distribution.count : otlpCell(point, column);
       }
       tr.append(td);
     }
-    return tr;
+    if (!point.distribution) return [tr];
+    tr.className = "has-distribution";
+    const under = document.createElement("tr"), td = document.createElement("td");
+    under.className = "distribution";
+    td.colSpan = otlpColumns.length;
+    td.append(distributionOf(point, open));
+    under.append(td);
+    return [tr, under];
   }));
   $("otlp-box").hidden = otlpPoints.length === 0;
   $("otlp-count").textContent = otlpPoints.length === 0 ? "(no data points)" : rows.length + " of " + otlpPoints.length + " data points" + (rows.length > tableRows ? "; showing the first " + tableRows + ", filter to narrow" : "");

@@ -722,8 +722,15 @@ such as a target whose scrapes are not exported:
 - **Data points.** There is a row for each point, with its Prometheus name
   and its OTLP name (they differ under `otlp.metric_names: otel`), its kind
   (`gauge`, `sum (cumulative, monotonic)`, `sum (cumulative,
-  non-monotonic)`, `histogram (cumulative)` or `summary`), its unit, its attributes and its value: a histogram's count,
-  sum and each bucket's own count, or a summary's count, sum and quantiles.
+  non-monotonic)`, `histogram (cumulative)` or `summary`), its unit, its
+  attributes and its value.
+  - A histogram has its count, sum and average under its row, and a bar for
+    each bucket with the range of values it counts, its count and its share.
+    OTLP counts each value in one bucket, so the counts add up to the
+    histogram's. Prometheus' `le` buckets, which the *Table* and *Text* tabs
+    show, each include the buckets below them.
+  - A summary has its count, sum, average and quantiles there.
+  - With more than five histograms and summaries, these start folded.
   - A row that the export changed has a badge that opens to show why: a
     family exported as gauges because its bucket counts fall or a counter is
     NaN, an OpenMetrics `info` or `stateset` exported as a non-monotonic

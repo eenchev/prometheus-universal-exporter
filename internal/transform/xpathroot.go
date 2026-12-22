@@ -104,14 +104,11 @@ func (s xmlStart) one(node *xmlquery.Node, e *xpath.Expr) (*xmlquery.Node, bool)
 	return xmlSelected(&it.Current().(*xmlCursor).NodeNavigator), true
 }
 
-// all are the nodes e selects from root, in the engine's order.
+// all are the nodes e selects from root, each once, in the engine's order.
 func (s xmlStart) all(root *xmlquery.Node, e *xpath.Expr) []*xmlquery.Node {
-	var selected []*xmlquery.Node
-	for it := e.Select(s.navigate(root)); it.MoveNext(); {
-		s.stop.check()
-		selected = append(selected, xmlSelected(&it.Current().(*xmlCursor).NodeNavigator))
-	}
-	return selected
+	return selectedOnce(e, s.navigate(root), s.stop, func(at xpath.NodeNavigator) *xmlquery.Node {
+		return xmlSelected(&at.(*xmlCursor).NodeNavigator)
+	})
 }
 
 // htmlCursor is htmlquery's navigator, as xmlCursor is xmlquery's.
@@ -166,14 +163,11 @@ func (s htmlStart) one(node *html.Node, e *xpath.Expr) (*html.Node, bool) {
 	return htmlSelected(&it.Current().(*htmlCursor).NodeNavigator), true
 }
 
-// all are the nodes e selects from root, in the engine's order.
+// all are the nodes e selects from root, each once, in the engine's order.
 func (s htmlStart) all(root *html.Node, e *xpath.Expr) []*html.Node {
-	var selected []*html.Node
-	for it := e.Select(s.navigate(root)); it.MoveNext(); {
-		s.stop.check()
-		selected = append(selected, htmlSelected(&it.Current().(*htmlCursor).NodeNavigator))
-	}
-	return selected
+	return selectedOnce(e, s.navigate(root), s.stop, func(at xpath.NodeNavigator) *html.Node {
+		return htmlSelected(&at.(*htmlCursor).NodeNavigator)
+	})
 }
 
 // startedXPathNodes is nodes with the engine started as start says.

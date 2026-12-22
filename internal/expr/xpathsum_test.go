@@ -139,7 +139,7 @@ func TestTheScanForSumsReadsAnExpressionAsTheEngineDoes(t *testing.T) {
 		"sum(a[contains(.,',')], b)": {"sum(a[contains(.,',')], b)"},
 	} {
 		var got []string
-		for _, call := range scanXPathSums(expression) {
+		for _, call := range scanXPathCalls(expression, "sum") {
 			got = append(got, expression[call.start:call.end])
 		}
 		if !reflect.DeepEqual(got, want) {
@@ -154,7 +154,7 @@ func TestTheScanForSumsReadsAnExpressionAsTheEngineDoes(t *testing.T) {
 		"sum((a | b)[c], d)":         "(a | b)[c]",
 		"sum(a[.=','])":              "a[.=',']",
 	} {
-		calls := scanXPathSums(expression)
+		calls := scanXPathCalls(expression, "sum")
 		if len(calls) != 1 || expression[calls[0].argument:calls[0].argumentEnd] != want {
 			t.Errorf("%s: the calls %+v, want one with the argument %q", expression, calls, want)
 		}

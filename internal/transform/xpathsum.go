@@ -88,9 +88,11 @@ func readXPathSums[N comparable](nodes xpathNodes[N], node N, sums *expr.XPathSu
 }
 
 // addXPathSum adds up the nodes the argument of one sum() selects at node,
-// as the engine does: in the order it gives them, a node twice if it gives
-// it twice, each text read with strconv.ParseFloat. whole first trims the
-// blanks around each text. nodeSet is false for an argument that computes
+// as the engine does: in the order it gives them, each text read with
+// strconv.ParseFloat. whole first trims the blanks around each text, and
+// takes a node once however often the engine gives it (xpathonce.go); in a
+// part of a larger expression it is read as often as the engine will read
+// it. For a call of count() the total is the number of nodes. nodeSet is false for an argument that computes
 // a value, which is not read here.
 //
 // The engine may panic on the argument, as on `//a[contains(@x, 5)]` once
@@ -118,8 +120,18 @@ func addXPathSum[N comparable](nodes xpathNodes[N], node N, call *expr.XPathSum,
 		return 0, false, nil
 	}
 	count, bad, first := 0, 0, ""
+	var once *onceNodes[N]
+	if whole {
+		once = onlyOnce[N](call.Argument)
+	}
 	for selected.MoveNext() {
+		if once.seen(selected.Current()) {
+			continue
+		}
 		count++
+		if call.Count {
+			continue
+		}
 		text := selected.Current().Value()
 		if whole {
 			text = strings.TrimSpace(text)
@@ -136,6 +148,9 @@ func addXPathSum[N comparable](nodes xpathNodes[N], node N, call *expr.XPathSum,
 	}
 	if bad > 0 {
 		return 0, true, &xpathSumFault{call: call, whole: whole, text: first, bad: bad, nodes: count}
+	}
+	if call.Count {
+		sum = float64(count)
 	}
 	return sum, true, nil
 }

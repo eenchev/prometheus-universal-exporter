@@ -36,6 +36,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A slow XPath expression is stopped when the probe's time is up. It ran to
   its end, which over a large document could take minutes after Prometheus
   had given up, and held one of the `max_concurrent_probes`.
+- An `xpath` rule takes each node once in nested markup. For `//div//td`, a
+  cell inside two nested `div`s made the same series twice, which failed the
+  scrape. `count(//div//td)` and `sum(//div//td)` no longer count it twice
+  either, in a rule or a label.
 - An `xpath` rule or label that selects a comment, such as `//comment()`,
   reads what the comment says. It was a missing value.
 - Labels of a rule that selects attributes read the right one of two that

@@ -975,6 +975,16 @@ Computed values:
   an error that names the text
   ([Adding up nodes with `sum()`](METRICS.md#adding-up-nodes-with-sum)).
 
+Nested markup:
+
+- A rule takes each node once, however many ways there are to it. For
+  `//div//td`, a cell inside two nested `div`s is one series. The same holds
+  for an expression that is one `count()` or one `sum()`, such as
+  `count(//div//td)`, in a rule and in a label.
+- In a larger expression, such as `count(//div//td) * 2`, and in a predicate,
+  the XPath engine counts such a cell once for each `div` around it. Write a
+  path there that comes to each node one way, such as `//td[ancestor::div]`.
+
 Whitespace in labels:
 
 - A label read from an element's text or from an attribute, or computed as a

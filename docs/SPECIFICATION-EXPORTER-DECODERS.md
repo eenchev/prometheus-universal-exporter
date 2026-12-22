@@ -1337,6 +1337,12 @@ node its labels are read at. A comment that a rule or a label itself selects,
 in XML or HTML, MUST read what it says, and MUST stay no part of the text of
 an element around it.
 
+A rule MUST take each node its expression selects once, however many ways
+there are to it (`//div//td` over nested `div`s), attributes included. So
+MUST an expression, a rule's or a label's, that is one `count()` or one
+`sum()`. In a larger expression and in a predicate the engine counts a node
+once for each way to it, and the documentation MUST say so.
+
 An evaluation of an XPath expression MUST stop when the probe's deadline
 (§ 3.2a) passes, within the expression too and not only between the nodes it
 selected. That is the transform's failure and not the rule's, whose

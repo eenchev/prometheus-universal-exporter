@@ -10,6 +10,12 @@
 {{- $other := false}}{{range .List}}{{if and .Live .OtherVersion}}{{$other = true}}{{end}}{{end}}
 {{- if $other}}
 <p class="notice" id="members-other-version"><span class="bad">Exporters of another version kept out of the member list:</span> {{$i := 0}}{{range .List}}{{if and .Live .OtherVersion}}{{if $i}}; {{end}}{{$i = 1}}<a href="?member={{.ID}}"><strong>{{.ID}}</strong></a>, {{if .Version}}version <code>{{.Version}}</code>{{else}}which says no version{{end}}{{end}}{{end}}. With <code class="flag">--members.same-version</code>, only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, get targets; run them at it.</p>
+{{- end}}
+{{- with .OTLPShared}}
+<p class="notice warning" id="members-otlp-shared"><strong>Exporters sending OTLP under one identity:</strong> {{range $i, $g := .}}{{if $i}}; {{end}}{{template "sharers" $g}}{{end}}. The backend cannot tell their series apart. Switch on <code>otlp.exporter_instance</code> in the exporters' configuration.</p>
+{{- end}}{{end}}
+{{- with .Peers}}{{with .OTLPShared}}
+<p class="notice warning" id="peers-otlp-shared"><strong>Allocator instances sending OTLP under one identity:</strong> {{range $i, $g := .}}{{if $i}}; {{end}}{{template "sharers" $g}}{{end}}. The backend cannot tell their series apart. Give each a <code>service.instance.id</code> of its own in the self-metrics file, or leave it out.</p>
 {{- end}}{{end}}
 {{- $failing := false}}{{range .Sources}}{{if eq .Result "failing"}}{{$failing = true}}{{end}}{{end}}
 {{- if $failing}}

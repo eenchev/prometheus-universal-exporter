@@ -46,6 +46,9 @@ type allocatorMode struct {
 	// staticTargetsPath is --web.static-targets-path, which the heartbeats
 	// say, for the allocator's page to link this replica's pages.
 	staticTargetsPath string
+	// otlpIdentity is what the configuration in force sends its OTLP export
+	// as, which the heartbeats say.
+	otlpIdentity func() string
 }
 
 // configFile and staticTargetsFile are the files of the bundle in the cache
@@ -292,7 +295,7 @@ func (a *allocatorMode) startClient(manager allocclient.Reloader, generation str
 		Version:           exporter.BuildVersion().Version,
 		StaticTargetsPath: a.staticTargetsPath,
 		Manager:           manager, Logger: logger, Generation: generation,
-		RateShare: fetch.SetRateShare,
+		RateShare: fetch.SetRateShare, OTLPIdentity: a.otlpIdentity,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -314,7 +317,11 @@ func (a *allocatorMode) startClient(manager allocclient.Reloader, generation str
 func allocatorStatus(client *allocclient.Client, allocatorURL, member string) func() exporter.AllocatorStatus {
 	return func() exporter.AllocatorStatus {
 		st := client.Status()
-		return exporter.AllocatorStatus{LastSync: st.LastSync, SyncErrors: st.SyncErrors, Refused: st.Refused,
+		var shared exporter.OTLPShared
+		if s := st.OTLPShared; s != nil {
+			shared = exporter.OTLPShared{Others: s.Others, Names: s.Names}
+		}
+		return exporter.AllocatorStatus{OTLPShared: shared, LastSync: st.LastSync, SyncErrors: st.SyncErrors, Refused: st.Refused,
 			URL: allocatorURL, Member: member, Generation: st.Generation, InForceAt: st.InForceAt, MissingRequestTypes: st.MissingRequestTypes,
 			RequiredVersion: st.RequiredVersion, ReloadError: st.ReloadError}
 	}

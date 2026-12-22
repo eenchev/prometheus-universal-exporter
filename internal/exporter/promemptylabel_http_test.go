@@ -169,9 +169,9 @@ func TestAPassThroughPreScriptAnswersAsTheCollectorWithoutIt(t *testing.T) {
 // histogram with its samples twice, refused where it is read.
 func TestATargetsSeriesToldApartByAnEmptyLabelAreRefused(t *testing.T) {
 	for body, want := range map[string]string{
-		"# TYPE m gauge\nm{l=\"\"} 1\nm 2\n":                                           `collector pass validation failed: duplicate metric series "m"` + "\n",
-		"# TYPE m gauge\nm 1\nm 2\n":                                                   `collector pass validation failed: duplicate metric series "m"` + "\n",
-		"# TYPE m gauge\nm{l=\"\",k=\"v\"} 1\nm{k=\"v\",j=\"\"} 2\n":                   `collector pass validation failed: duplicate metric series "m"` + "\n",
+		"# TYPE m gauge\nm{l=\"\"} 1\nm 2\n":                                           `collector pass validation failed: duplicate metric series "m" without labels` + "\n",
+		"# TYPE m gauge\nm 1\nm 2\n":                                                   `collector pass validation failed: duplicate metric series "m" without labels` + "\n",
+		"# TYPE m gauge\nm{l=\"\",k=\"v\"} 1\nm{k=\"v\",j=\"\"} 2\n":                   `collector pass validation failed: duplicate metric series "m" with labels k (values in the exporter's log)` + "\n",
 		"# TYPE h histogram\nh_sum{l=\"\"} 1\nh_count{l=\"\"} 1\nh_sum 1\nh_count 1\n": "collector pass decode failed: decoding Prometheus exposition: text format parsing error in line 4: second " + model.WithheldMark + "_sum sample for the " + model.WithheldMark + "\n",
 	} {
 		target := testutil.Serving(t, "text/plain; version=0.0.4", body)

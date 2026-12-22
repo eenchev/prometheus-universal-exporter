@@ -86,6 +86,8 @@ type debugCollectorAnswer struct {
 	// Elsewhere are the collector's static targets that other exporters
 	// scrape, in allocator mode (debugelsewhere.go).
 	Elsewhere *debugElsewhere `json:"elsewhere,omitempty"`
+	// ElsewhereUnknown says the allocator could not be asked for them.
+	ElsewhereUnknown bool `json:"elsewhere_unknown,omitempty"`
 	// Form is what the page asks a run of the collector to fill
 	// (collectorForm), read again with the collector so it follows a reload.
 	Form  *collectorForm `json:"form,omitempty"`
@@ -458,7 +460,8 @@ func (s *Server) debugCollectorHandler(w http.ResponseWriter, r *http.Request) {
 		// they follow a reload of the static target file.
 		targets := debugStaticTargets(followed, x.Name)
 		a.StaticTargets = &targets
-		a.Elsewhere = s.staticElsewhere(r.Context(), x.Name, targets)
+		elsewhere, known := s.staticElsewhere(r.Context(), x.Name, targets)
+		a.Elsewhere, a.ElsewhereUnknown = elsewhere, !known
 	}
 	answer(http.StatusOK, a)
 }

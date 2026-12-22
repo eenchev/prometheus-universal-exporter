@@ -132,7 +132,7 @@ func ftpTarget(c *model.Collector, target string) (fetch.NetAddress, string, err
 	case a.Scheme == "ftpes" || a.Scheme == "" && c.Request.TLS != model.TLSConfig{}:
 		return a, "explicit", nil
 	}
-	return a, "", nil
+	return a, "", fetch.RefusePlaintextBesideTLS(c, a, "ftp", "ftpes://, ftps://")
 }
 
 // CheckTarget checks an ftp collector's target.

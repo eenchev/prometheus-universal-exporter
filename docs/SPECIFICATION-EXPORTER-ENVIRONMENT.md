@@ -66,9 +66,11 @@ in a reference's place while reading MUST be kept as written. A block value
 (`|` or `>`) MUST be expanded in every one of its lines, also when its header
 carries an indentation indicator, as in `|2`, and its first line is indented
 further than the rest. Where a value cannot be rewritten
-in place — a block value given a line break, an unquoted value folded over
+in place — a block value given a line break, a control character YAML does not
+allow or bytes that are not UTF-8, an unquoted value folded over
 lines, an explicitly tagged one — the document MUST be refused naming the
-line and how to write it. The expanded document MUST keep the file's line
+line and how to write it, and the variable, never its value, that holds the
+character. The expanded document MUST keep the file's line
 numbers, which its errors name.
 
 A reload MUST read the documents the way startup did. A reload that stopped

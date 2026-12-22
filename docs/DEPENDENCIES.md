@@ -168,10 +168,12 @@ The exporter's direct dependencies are:
 
 - **`gojq`** (jq and yq expressions), built from the copy in
   `third_party/gojq` that `go.mod` replaces the module with. It is the
-  upstream release with one change, so that a value past
+  upstream release with three changes: a value past
   [`limits.max_expression_memory`](RUNNING.md#memory) stops its
-  program when it is made.
-  - `third_party/gojq/PATCH.md` describes the change and how to move to a
+  program when it is made, a comparison of two long lists stops when the
+  probe's time is spent, and a `reduce` that builds an object or a list adds
+  to it in place.
+  - `third_party/gojq/PATCH.md` describes the changes and how to move to a
     newer release, which Dependabot does not propose and
     `tools/gojq-copy.sh` performs.
   - A test holds the copy to the release's checksums with the patch taken
@@ -183,7 +185,8 @@ The exporter's direct dependencies are:
 - **`goquery`** (CSS selectors) and **`andybalholm/cascadia`**, the selector
   compiler that goquery uses underneath. The exporter calls cascadia itself
   to compile each CSS selector once and keep it
-  (`internal/expr/exprcache.go`).
+  (`internal/expr/exprcache.go`), and counts the siblings for `:nth-child`
+  and its kin itself, once per parent (`internal/expr/cssnth.go`).
 - **`gopkg.in/yaml.v3`**.
 - **`github.com/BurntSushi/toml`**, which the `toml` decoder reads a document
   with (`internal/decode/toml.go`, see

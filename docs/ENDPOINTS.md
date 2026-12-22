@@ -545,6 +545,10 @@ export is off, and otherwise:
 ```
 
 `exporter_instance` is left out while `otlp.exporter_instance` is off.
+`shared_identity`, `{"others": 4, "names": ["exporter-1", …]}`, is there
+while the allocator hears other exporters that push under the same identity:
+how many, and the first three by name. The page then names them in a warning
+at its top ([The exporter instance](OTLP.md#the-exporter-instance)).
 `logs` is `{"enabled": false}` alone while `otlp.logs` is off. Its
 `last_export`, `last_result`, `last_records`, `last_success`, `last_error` and
 `last_error_at` are left out when there is nothing to say. So is `traces` while

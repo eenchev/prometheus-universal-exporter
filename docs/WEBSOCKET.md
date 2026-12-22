@@ -76,9 +76,9 @@ placeholders of `send_text`, the header values and the collector's
 
 The target is the endpoint's URL: `ws://host:port/path?query` or `wss://`,
 ports 80 and 443. A target without a scheme is `ws://`, or `wss://` when
-the collector has a `tls` block. A user, a fragment or another scheme is
-refused with `400` before anything is sent. Logs and labels show the URL
-without its query, which may hold a token.
+the collector has a `tls` block, beside which `ws://` is refused. A user, a
+fragment or another scheme is refused with `400` before anything is sent.
+Logs and labels show the URL without its query, which may hold a token.
 
 ## The answer
 
@@ -206,7 +206,8 @@ takes `timeout`, `retry` and `tls`.
 - A target MUST be `ws://host[:port][/path][?query]` or `wss://`, ports 80
   and 443, or the same without a scheme, which MUST be `wss` for a
   collector with a `tls` block and `ws` otherwise. A user, a fragment, a
-  blank in the path and another scheme MUST be refused, a probe's with
+  blank in the path, another scheme and `ws://` beside a `tls` block MUST be
+  refused, a probe's with
   `400` before anything is sent.
 - The handshake MUST be a `GET` of the target's path and query with
   `Upgrade: websocket`, `Connection: Upgrade`, `Sec-WebSocket-Version: 13`,

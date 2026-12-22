@@ -292,11 +292,11 @@ func TestAnFTPScrapeOverExplicitTLS(t *testing.T) {
 	if strings.Contains(shown, "hunter2") || !strings.Contains(shown, "PASS ***") {
 		t.Errorf("the error and the trace are %s", shown)
 	}
-	// A plaintext ftp:// target of the same collector sends no AUTH TLS.
+	// A plaintext ftp:// target contradicts the tls block, and is sent nothing.
 	s.mu.Lock()
 	s.commands = nil
 	s.mu.Unlock()
-	if _, err := fetch.FetchCollector(context.Background(), "ftp://"+s.Addr, c, berlin, nil); err != nil || strings.Contains(s.sent(), "AUTH") {
+	if _, err := fetch.FetchCollector(context.Background(), "ftp://"+s.Addr, c, berlin, nil); err == nil || !strings.Contains(err.Error(), "target asks for plaintext with ftp://, but request.tls is set") || s.sent() != "" {
 		t.Errorf("ftp://: %v, sent %s", err, s.sent())
 	}
 }

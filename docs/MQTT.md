@@ -95,7 +95,8 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 
 The target is `host`, `host:port`, `mqtt://host:port` or
 `mqtts://host:port`: port 1883, and 8883 for `mqtts://`, which is TLS. A
-target without a scheme is TLS too when the collector has a `tls` block. A
+target without a scheme is TLS too when the collector has a `tls` block,
+beside which `mqtt://` is refused, and so it is beside a static target's own. A
 path, a user or another scheme is refused with `400` before anything is
 sent. MQTT over WebSocket is not spoken.
 
@@ -278,8 +279,8 @@ negative, 5m when left out, 0 never closing an idle connection); a static target
 - A target MUST be `host`, `host:port`, `mqtt://host:port` or
   `mqtts://host:port`, port 1883, and 8883 for `mqtts://`. `mqtts://`, and
   a target without a scheme of a collector with a `tls` block, MUST be
-  TLS. Anything else MUST be refused, a probe's with `400` before anything
-  is sent.
+  TLS. Anything else, and `mqtt://` beside a `tls` block, MUST be refused, a
+  probe's with `400` before anything is sent.
 - A placeholder's value written into a topic MUST be one level: empty, or
   with a `/`, `+`, `#` or control character, it MUST fail the scrape before
   anything is sent.

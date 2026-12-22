@@ -607,13 +607,16 @@ changes, so that they follow a reload. With none, the page MUST offer
 *Scrape a static target* disabled, saying that no static target uses the
 collector, that none is configured, or, for a playground copied from none,
 to choose a configured collector or *Edit a copy* of one. In allocator mode
-the page MUST name the collector's static targets that other members own,
-as `GET /v1/owners?collector=<name>` of the Target Allocator gives them,
+the page MUST have a table of the collector's static targets that other
+members own, shown only while there are any, as `GET /v1/owners?collector=<name>` of the Target Allocator gives them,
 each with its member linked to `http://<address>/collectors?static_target=<name>`
 (the member's name alone when its address is not known), at most 20 of them
 and the rest counted; it MUST say that no static target of the collector is
 in the exporter's share when it holds none of them, and MUST draw the page
-without them when the allocator does not answer within 2 seconds. `?static_target=<name>`
+without them when the allocator does not answer within 2 seconds. While the
+page is in view it MUST read both lists again every 30 seconds, and MUST
+change in place only the rows that differ; when the allocator does not
+answer, the table MUST stay as it is. `?static_target=<name>`
 MUST open the page with that target chosen and the collector it is scraped
 through chosen, whatever collector the address names besides; a
 name no static target in force has MUST be ignored. A scrape MUST be

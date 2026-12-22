@@ -174,15 +174,13 @@ func staticTargetNamesByScan(file *model.StaticTargetFile) map[string]bool {
 
 // withStaticTargetLabel is set with every series labelled static_target, the
 // target's name, over any label of that name the series had, as the endpoint
-// labels it (mergeStaticTargets). set itself is left alone.
+// labels it (mergeStaticTargets). set itself is left alone. Series with the
+// same labels share one map (model.SharedLabels), so none may be changed.
 func withStaticTargetLabel(set model.MetricSet, name string) model.MetricSet {
 	out := model.MetricSet{Metrics: make([]model.Metric, len(set.Metrics))}
+	var labels model.SharedLabels
 	for i, m := range set.Metrics {
-		m.Labels = model.CloneLabels(m.Labels)
-		if m.Labels == nil {
-			m.Labels = map[string]string{}
-		}
-		m.Labels[config.StaticTargetLabel] = name
+		m.Labels = labels.With(m.Labels, config.StaticTargetLabel, name)
 		out.Metrics[i] = m
 	}
 	return out

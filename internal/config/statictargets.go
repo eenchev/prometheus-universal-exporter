@@ -550,6 +550,13 @@ func checkTargetsAgainst(targets []model.StaticTarget, c *model.Config) error {
 		if err := fetch.CheckTargetRequest(t, collector); err != nil {
 			return err
 		}
+		// A tls block of the target's own may contradict its scheme, as the
+		// collector's may.
+		if t.Request.TLS != nil {
+			if err := fetch.CheckTarget(fetch.WithTargetAccount(collector, fetch.TargetOverrides(t)), t.Target, true); err != nil {
+				return fmt.Errorf("target %q: %w", t.Name, err)
+			}
+		}
 		if err := checkTargetFileDecoder(t, collector); err != nil {
 			return err
 		}

@@ -19,7 +19,7 @@ func cssCollector(rule model.MetricRule) model.Collector {
 // seconds. It is the transform's failure whatever the rule's error_mode.
 func TestASlowCSSSelectorStopsAtTheDeadline(t *testing.T) {
 	page := "<table>" + strings.Repeat("<tr><td>1</td></tr>", 40000) + "</table>"
-	const slow = "tr:nth-last-child(2n+1)"
+	const slow = "tr:not(.none ~ tr)"
 	for name, rule := range map[string]model.MetricRule{
 		"the expression": {Expression: slow + ":contains('zz')"},
 		"items":          {Items: slow, Expression: "td"},
@@ -38,7 +38,7 @@ func TestASlowCSSSelectorStopsAtTheDeadline(t *testing.T) {
 				t.Errorf("stopped after %v", took)
 			}
 			if set != nil || !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), `the transform was stopped at metric "slow"`) {
-				t.Errorf("series %v, error %v", set, err)
+				t.Errorf("series %.200v, error %v", set, err)
 			}
 		})
 	}

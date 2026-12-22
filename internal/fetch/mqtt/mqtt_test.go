@@ -605,8 +605,8 @@ func TestAnMQTTSTargetIsTLS(t *testing.T) {
 	if label, err := fetch.RequestLabelFor(b.Addr, c, fetch.RequestOverrides{}); err != nil || label != "mqtts://"+b.Addr {
 		t.Errorf("the label is %q, %v", label, err)
 	}
-	if _, err := fetch.FetchCollector(context.Background(), "mqtt://"+b.Addr, c, fetch.RequestOverrides{}, nil); err == nil {
-		t.Error("a plaintext connection to a TLS broker was answered")
+	if _, err := fetch.FetchCollector(context.Background(), "mqtt://"+b.Addr, c, fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "target asks for plaintext with mqtt://, but request.tls is set") {
+		t.Errorf("mqtt:// beside a tls block: %v", err)
 	}
 }
 

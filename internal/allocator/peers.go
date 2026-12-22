@@ -502,6 +502,9 @@ type peerAnswer struct {
 	// follows. An instance that does not know its own address follows such
 	// an instance first (chooseLeader).
 	AddressKnown bool `json:"address_known"`
+	// OTLPIdentity is what the instance's own metrics are sent as over
+	// OTLP (model.OTLPConfig.Identity), empty while they are not.
+	OTLPIdentity string `json:"otlp_identity,omitempty"`
 }
 
 // errShuttingDown is a peer's answer that it is shutting down.
@@ -1256,7 +1259,7 @@ func (a *Allocator) servePeer(w http.ResponseWriter, _ *http.Request) {
 		known = p.self.IsValid()
 		p.mu.Unlock()
 	}
-	writeJSON(w, peerAnswer{ID: a.id, Discovering: a.discovering.Load(), AddressKnown: known})
+	writeJSON(w, peerAnswer{ID: a.id, Discovering: a.discovering.Load(), AddressKnown: known, OTLPIdentity: a.otlpIdentity})
 }
 
 // serveSnapshot answers GET /v1/peer/snapshot[?wait=<duration>]. An

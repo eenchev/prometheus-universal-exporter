@@ -50,6 +50,10 @@ type OTLPStatusDetails struct {
 	// ExporterInstance is the attribute otlp.exporter_instance gives every
 	// resource the replica sends, and its value; nil while it is off.
 	ExporterInstance *otlpExporterInstanceStatus `json:"exporter_instance,omitempty"`
+	// SharedIdentity are the other exporters that push under this one's
+	// identity, as the allocator hears them; nil while there are none, and
+	// outside allocator mode, where nothing tells the exporter of them.
+	SharedIdentity *OTLPShared `json:"shared_identity,omitempty"`
 	// Failing says the last export to the endpoint failed.
 	Failing     bool            `json:"failing"`
 	LastExport  *otlpLastExport `json:"last_export,omitempty"`
@@ -359,6 +363,11 @@ func (s *Server) otlpStatusSectionFor(cfg model.OTLPConfig, exportedTargets int,
 	}
 	if e := cfg.ExporterInstance; e.Enabled && e.Attribute != "" && e.Value != "" {
 		d.ExporterInstance = &otlpExporterInstanceStatus{Attribute: e.Attribute, Value: e.Value}
+	}
+	if s.allocatorStatus != nil {
+		if shared := s.allocatorStatus().OTLPShared; shared.Others > 0 {
+			d.SharedIdentity = &shared
+		}
 	}
 	s.otlpMu.Lock()
 	d.Pending = s.otlpPoints

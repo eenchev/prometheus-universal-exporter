@@ -942,6 +942,14 @@ parts they encode and whose text they leave. `@base32d` MUST read text with
 its padding or without, and MUST fail on text that is not base32. None of
 the functions MUST be the name of a gojq builtin.
 
+A jq program MUST stop when its probe's or scrape's time is spent, also inside
+one function that compares each item of an array with each of another
+(subtraction, `contains`, `inside`, `indices`, `index` and `rindex`), whose
+results and errors MUST otherwise be gojq's. A `reduce` whose update adds to
+its result with `. + {(k): v}`, `. + [v]`, `.[k] = v`, `.[k] += v` or
+`.[k] |= f`, alone or in a pipe, an `if` or an `as` binding, MUST NOT copy the
+result at every step, and MUST give what one that copies gives.
+
 A jq program MUST reach none of the exporter's environment or files: `$ENV`
 and `env` MUST be empty objects whatever the exporter was started with, and
 `import`, `include` and `input`/`inputs` MUST NOT read a module, a file or any
@@ -1954,6 +1962,10 @@ and `log`. A missing or null label MUST leave that label off the series,
 unless it is required (§ 18.1). An
 `items` expression that selects nothing MUST be a missing metric when the metric
 is required and produce nothing otherwise.
+
+A selector with `:nth-child`, `:nth-last-child`, `:nth-of-type` or
+`:nth-last-of-type` MUST count the children of an element once in a walk of the
+document, not once for each of them, and MUST match what cascadia matches.
 
 For `css`, `items` is a CSS selector choosing the elements the metric is
 about, typically table rows, and the value expression and every label

@@ -6,9 +6,8 @@ import (
 	"unsafe"
 )
 
-// This file, and the three lines that use it in env.go and execute.go, are
-// the whole of what prometheus-universal-exporter changes in gojq: see
-// PATCH.md beside it.
+// This file, and the lines that use it in env.go and execute.go, are
+// prometheus-universal-exporter's: see PATCH.md beside it.
 
 // maxValue is the most bytes one value a function gives may take, and what
 // is told when one takes more.
@@ -62,7 +61,18 @@ func (m *maxValue) made(v, x any, args []any, name string) {
 	case map[string]any:
 		size = 48 * len(v)
 	}
-	if size <= m.bytes || name == "getpath" || given(v, x) {
+	if size <= m.bytes || name == "getpath" {
+		return
+	}
+	if name == accumulateAdd || name == accumulateIndex {
+		// The result so far of a reduction, added to in place, is x and
+		// grown by this step alike (reduce.go).
+		if args[len(args)-1].(*accumulator).owns(v) {
+			m.exceeded()
+			return
+		}
+	}
+	if given(v, x) {
 		return
 	}
 	for _, arg := range args {

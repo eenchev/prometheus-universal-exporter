@@ -36,7 +36,9 @@ func FuzzExpandEnvironmentWritesWhatTheValuesHold(f *testing.F) {
 	} {
 		f.Add(seed, "v")
 		f.Add(seed, "a: #b\n'\"")
+		f.Add(seed, "\f")
 	}
+	f.Add(">\n ${FUZZ_V}", "\f")
 	f.Fuzz(func(t *testing.T, document, value string) {
 		// A variable's value is text, which a YAML document holds.
 		if strings.ContainsRune(value, 0) || !utf8.ValidString(value) || strings.Contains(document, "x-") || strings.Contains(document, "---") {

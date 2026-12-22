@@ -761,6 +761,7 @@ func (c *compiler) compileReduce(e *Reduce) error {
 	}
 	f()
 	c.append(&code{op: opstore, v: v})
+	update := c.compileUpdate(e.Update, v) // prometheus-universal-exporter: see reduce.go
 	setfork := c.lazy(func() *code {
 		return &code{op: opfork, v: len(c.codes)}
 	})
@@ -770,7 +771,7 @@ func (c *compiler) compileReduce(e *Reduce) error {
 	if err := c.compilePatterns(e.Patterns, func() error {
 		c.append(&code{op: opload, v: v})
 		f := c.newScopeDepth()
-		if err := c.compileQuery(e.Update); err != nil {
+		if err := update(); err != nil {
 			return err
 		}
 		f()

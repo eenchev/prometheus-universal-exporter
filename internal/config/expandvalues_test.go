@@ -130,7 +130,7 @@ func TestBlockValuesExpandInTheirLines(t *testing.T) {
 		t.Fatal("the block swallowed what follows it")
 	}
 	t.Setenv("DEMO_SERVICE", "two\nlines")
-	if _, err := LoadStaticTargets(path, WithStaticTargetsEnvExpansion()); err == nil || !strings.Contains(err.Error(), "line 7: an environment variable with a line break cannot go into a block value") {
+	if _, err := LoadStaticTargets(path, WithStaticTargetsEnvExpansion()); err == nil || !strings.Contains(err.Error(), `line 7: environment variable "DEMO_SERVICE" holds a line break, which cannot go into a block value`) {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -320,8 +320,28 @@ func TestAValueThatWouldChangeABlockValueIsRefused(t *testing.T) {
 	} {
 		t.Setenv("DEMO_V", tc.value)
 		out, err := expandEnvironment("test.yaml", []byte(tc.document), staticTargetsEnvFlag)
-		if err == nil || !strings.Contains(err.Error(), "test.yaml: line 1: an environment variable's value does not read back as itself") || !strings.Contains(err.Error(), "quote the reference") {
+		if err == nil || !strings.Contains(err.Error(), `test.yaml: line 1: the value of environment variable "DEMO_V" does not read back as itself`) || !strings.Contains(err.Error(), "quote the reference") {
 			t.Errorf("%q with %q: err=%v, expanded to %q", tc.document, tc.value, err, out)
+		}
+	}
+	// A character no YAML document holds as it is made the whole file
+	// unreadable, with an error that named neither the variable nor why.
+	t.Setenv("DEMO_OTHER", "fine")
+	for value, holds := range map[string]string{"secret\f": "a control character", "secret\x1b[0m": "a control character", "secret\u0090": "a control character", "\ufeffsecret": "a control character", "secret\xff": "bytes that are not UTF-8", "secret\n": "a line break"} {
+		t.Setenv("DEMO_V", value)
+		for _, block := range []string{"|", ">"} {
+			_, err := expandEnvironment("test.yaml", []byte("k: 1\na: "+block+"\n  $$ ${DEMO_OTHER}\n  ${DEMO_V} ${DEMO_V}\n"), staticTargetsEnvFlag)
+			want := `test.yaml: line 2: environment variable "DEMO_V" holds ` + holds + `, which cannot go into a block value (| or >); quote the reference instead, as in "${NAME}"`
+			if err == nil || err.Error() != want {
+				t.Errorf("%q in %s: %v\nwant %s", value, block, err, want)
+			}
+		}
+		if holds == "a control character" {
+			out, err := expandEnvironment("test.yaml", []byte("a: \"${DEMO_V}\"\n"), staticTargetsEnvFlag)
+			var read map[string]string
+			if err != nil || yaml.Unmarshal(out, &read) != nil || read["a"] != value {
+				t.Errorf("%q in quotes: %q, %v", value, out, err)
+			}
 		}
 	}
 	t.Setenv("DEMO_V", "")

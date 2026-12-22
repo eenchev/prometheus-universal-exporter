@@ -83,7 +83,7 @@ func TestANameAndEveryHistogramCollideOnAHistogramOfThatName(t *testing.T) {
 	target := testutil.Serving(t, "text/plain; version=0.0.4", "# TYPE up histogram\nup_bucket{le=\"1\"} 1\nup_bucket{le=\"+Inf\"} 1\nup_sum 0.5\nup_count 1\n"+histogramsOfATarget)
 	server, _ := upAndEveryHistogramServer(t, "        error_mode: ignore\n")
 	answer := probeOnce(t, server, "/probe?collector=app&target="+url.QueryEscape(target.URL), nil)
-	if want := `collector app validation failed: duplicate metric series "up"` + "\n"; answer.Code != http.StatusBadGateway || !strings.HasSuffix(answer.Body.String(), want) {
+	if want := `collector app validation failed: duplicate metric series "up" without labels` + "\n"; answer.Code != http.StatusBadGateway || !strings.HasSuffix(answer.Body.String(), want) {
 		t.Errorf("the probe is answered %d %q, want it refused with %q", answer.Code, answer.Body, want)
 	}
 

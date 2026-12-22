@@ -473,6 +473,15 @@ func CollectorPolicy(c *model.Collector) RequestPolicy {
 	return RequestPolicy{}
 }
 
+// OwnSession is what the report of a debug run of c says of the session the
+// run has of its own (RequestType.OwnSession); "" when it needs none.
+func OwnSession(c *model.Collector) string {
+	if rt := RequestTypeOf(c); rt != nil && rt.OwnSession != nil {
+		return rt.OwnSession(c)
+	}
+	return ""
+}
+
 // methodBody is the method and the body of a collector's request made over
 // HTTP, as its configuration writes them (RequestType.MethodBody).
 func methodBody(c *model.Collector) (method, body string) {

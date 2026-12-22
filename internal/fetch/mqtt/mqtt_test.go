@@ -337,7 +337,7 @@ func TestAnMQTTPersistentSessionReadsWhatTheBrokerQueued(t *testing.T) {
 func TestAnMQTTRunOfItsOwnLeavesThePersistentSessionAlone(t *testing.T) {
 	b := newMQTTBroker(t, false)
 	c := mqttCollector(t, MQTTConfig{Topics: []string{"jobs/done"}, QoS: 1, ClientID: "exporter-1", PersistentSession: true, Window: model.Duration(10 * time.Millisecond)})
-	if says := fetch.RequestTypeOf(c).OwnSession(c); !strings.Contains(says, "a session of its own") {
+	if says := fetch.OwnSession(c); !strings.Contains(says, "a session of its own") {
 		t.Errorf("a run's report says %q", says)
 	}
 	ctx, cancel := context.WithTimeout(fetch.WithOwnConnection(t.Context()), 10*time.Second)

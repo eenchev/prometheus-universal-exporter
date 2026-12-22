@@ -640,10 +640,8 @@ func debugConnection(ctx context.Context, p debugProbe) (context.Context, func()
 		return ctx, func() string { return "" }
 	}
 	if !through.Request.KeepConnection {
-		if rt := fetch.RequestTypeOf(through); rt != nil && rt.OwnSession != nil {
-			if says := rt.OwnSession(through); says != "" {
-				return fetch.WithOwnConnection(ctx), func() string { return says }
-			}
+		if says := fetch.OwnSession(through); says != "" {
+			return fetch.WithOwnConnection(ctx), func() string { return says }
 		}
 		return ctx, func() string { return "" }
 	}

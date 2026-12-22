@@ -23,7 +23,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The collector editor wraps long lines on every screen, as it did on phones,
   instead of cutting them off at its edge until scrolled sideways.
 - The Collectors page has less empty space above its cards: the collector
-  opened, its type and the link back are on the heading's own row.
+  opened and its type are on the heading's own row, above its cards.
 - The note that says which static targets a collector has, and why *Scrape a
   static target* is unavailable, is directly below that choice.
 - *Endpoints* comes before *Documentation* in the sidebar's Help group.

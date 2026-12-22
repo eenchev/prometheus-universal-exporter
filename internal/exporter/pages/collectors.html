@@ -24,11 +24,15 @@ main .collector-list a[aria-current] { background: var(--surface-2); box-shadow:
 #list-filter { margin: 0 0 var(--sp-2); }
 /* On a phone the form comes before the YAML of a configured collector. */
 @media (max-width: 760px) { .grid:has(.editor.readonly) #response-panel { order: -1; } }
-/* The collector opened is named on the page's heading's own row, with the
-   link back to the list, so the cards start right below it. */
+/* The collector opened is named on the page's heading's own row, so the
+   cards start right below it. Beside the list the row has the columns the
+   cards have: the heading and the link back above the list, the
+   collector's name and type from the left edge of its cards. */
 .page-head { justify-content: flex-start; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
-#detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); min-width: 0; }
-#detail-head > * { margin: 0; min-width: 0; }
+#list-head, #detail-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); min-width: 0; }
+#detail-head { justify-content: flex-start; }
+:is(#list-head, #detail-head) > * { margin: 0; min-width: 0; }
+@media (min-width: 1101px) { main[data-view="detail"] .page-head { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); } }
 /* The list and the collector opened take each other's place at once, and
    what comes in rises a little (change). Where both are shown the list also
    narrows into the column beside the collector, as a view transition: the
@@ -65,7 +69,7 @@ main[data-view="detail"] .collector-list::-webkit-scrollbar-thumb { border-radiu
 #list-count { margin: var(--sp-2) 0 0; padding-top: var(--sp-2); border-top: 1px solid var(--border); }
 main[data-view="list"] #skip-list { display: none; }
 #skip-list:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-main[data-view="list"] :is(#detail, #detail-head) { display: none; }
+main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
 @media (max-width: 1100px) {
   main[data-view="detail"] .browse { display: block; }
   main[data-view="detail"] #list { display: none; }
@@ -337,15 +341,15 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <body>
 {{template "chrome" .Chrome}}
 <main id="main" tabindex="-1" data-view="{{if .Detail}}detail{{else}}list{{end}}"{{if .BasicAuth}} data-basic-auth{{end}}{{if .Full}} data-full{{end}}{{if .Dangerous}} data-dangerous{{end}}>
-<div class="page-head"><div>
+<div class="page-head"><div id="list-head">
 <h1>Collectors</h1>
 <p data-help>Pick a collector and press Probe: the answer is what Prometheus would scrape.{{if not .Debug}} With <code>--web.debug=edit</code> this page also shows a collector's YAML and runs one on a pasted response, stage by stage, and with <code>full</code> it debugs a probe of a target.{{else}} A run shows each stage and the series a probe would answer, and puts nothing in force, caches nothing and counts against no collector.{{if not .Full}} Debugging is at <code>edit</code>: collectors run on a pasted response only, and nothing a target answers is shown but its series. A debug run of a target needs <code>--web.debug=full</code>.{{end}}{{end}}</p>
 {{- with .FromAllocator}}
 <p id="from-allocator" data-help>These collectors come from the Target Allocator{{with .URL}} at <code>{{.}}</code>{{end}}, in the bundle {{if .Generation}}<code>{{.Generation}}</code>{{else}}it has not sent yet{{end}} for the member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}}, not from a configuration file of this exporter.</p>
 {{- end}}
+<p class="back"><a href="collectors" id="back">← All collectors</a></p>
 </div>
 <div id="detail-head">
-<p class="back"><a href="collectors" id="back">← All collectors</a></p>
 <h2 id="detail-name" tabindex="-1">{{if .Chosen}}<code>{{.Chosen}}</code>{{else}}Playground{{end}}</h2>
 <p class="kind" id="detail-kind">{{if .Chosen}}{{.Form.Kind}}{{else}}a collector written in the editor, never put in force{{end}}</p>
 </div></div>

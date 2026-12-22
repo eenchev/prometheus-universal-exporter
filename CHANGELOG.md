@@ -16,6 +16,27 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.10.0
+
+### What changed for you
+
+- Deploys exporter 2.10.0: read its `### What changed for you` before
+  upgrading.
+- `server.debug` adds its tools to the Collectors page, `/collectors`: the
+  exporter has no `/debug` page any more.
+
+### Fixed
+
+- The values schema refuses every path the exporter does for
+  `selfMetrics.path` and the static targets' path, such as `/endpoints` and
+  `/debug/otlp`.
+
+## exporter 2.10.0
+
+### What changed for you
+
 - The debug page is now part of the Collectors page. `/debug` is gone
   (`404`), and *Debug* left the top bar: a bookmark of
   `/debug?collector=<name>` becomes `/collectors?collector=<name>`, one of
@@ -123,8 +144,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   only those that start with `AWS`.
 - The Target Allocator takes `bearer` in any letter case in `Authorization`.
 - `--web.self-metrics-path` and `--web.static-targets-path` took `/endpoints`,
-  whose page then hid the metrics, and `/debug/otlp`. Both are refused now, and
-  the chart's values schema refuses every path the exporter does.
+  whose page then hid the metrics, and `/debug/otlp`. Both are refused now.
 - The *Chain step duration* panel of the exporter dashboard has a description.
 
 ## chart 2.9.1

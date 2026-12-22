@@ -51,6 +51,7 @@ func (a *Allocator) handler(token func() (string, error)) http.Handler {
 	api.HandleFunc("GET "+allocapi.OwnersPath, a.serveOwners)
 	api.HandleFunc("GET /metrics", a.serveMetrics)
 	api.HandleFunc("GET "+PeerPath, a.servePeer)
+	api.HandleFunc("POST "+VotePath, a.serveVote)
 	api.HandleFunc("GET "+SnapshotPath, a.serveSnapshot)
 	api.HandleFunc("GET /{$}", a.serveStatusPage)
 	api.HandleFunc("GET "+StatusPath, a.serveStatus)

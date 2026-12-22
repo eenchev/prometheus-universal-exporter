@@ -24,14 +24,33 @@ metadata:
     {{- include "prometheus-universal-exporter.metadataAnnotations" (list .) | nindent 4 }}
 spec:
   {{- $replicas := include "prometheus-universal-exporter.wholeNumber" (list "allocator.replicas" $allocator.replicas 1 2147483647) }}
-  {{- /* With a discovery source the instances are peers: the live instance of the
-         lowest pod IP leads and alone asks the sources, and the others serve
-         what it found, so any number of them serve the same targets, and a
-         RollingUpdate is safe (--peers below). */}}
-  replicas: {{ $replicas | default 2 }}
+  {{- /* With a discovery source the instances are peers: one leads and alone asks
+         the sources, and the others serve what it found, so any number of
+         them serve the same targets (--peers below). */}}
+  {{- $replicas = $replicas | default 2 }}
+  replicas: {{ $replicas }}
+  {{- if include "prometheus-universal-exporter.allocatorDiscovers" . }}
+  {{- /* A leader needs a majority of the replicas. A pod more leaves no room
+         for two majorities of an even number, so the new pod comes first; of
+         an odd number it would, so an old pod goes first, and the others
+         still are a majority. A single pod is replaced as an even number is,
+         by one that waits for the old one's vote. */}}
+  {{- $odd := and (gt (int64 $replicas) 1) (eq (mod (int64 $replicas) 2) 1) }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ ternary 0 1 $odd }}
+      maxUnavailable: {{ ternary 1 0 $odd }}
+  {{- end }}
   {{- /* /ready holds before the new pod allocates anything; see the
          helper. */}}
-  minReadySeconds: {{ include "prometheus-universal-exporter.allocatorMinReadySeconds" . }}
+  {{- $minReady := include "prometheus-universal-exporter.allocatorMinReadySeconds" . }}
+  minReadySeconds: {{ $minReady }}
+  {{- /* Kubernetes refuses one that is not above minReadySeconds, and takes
+         600 when there is none. */}}
+  {{- if ge (int64 $minReady) 600 }}
+  progressDeadlineSeconds: {{ add $minReady 600 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "prometheus-universal-exporter.allocatorSelectorLabels" . | nindent 6 }}
@@ -160,6 +179,9 @@ spec:
                    itself among its addresses by its pod IP, even before the
                    Service lists it. */}}
             - {{ printf "--peers=%s.%s.svc:%s" (include "prometheus-universal-exporter.allocatorFullname" .) (include "prometheus-universal-exporter.namespace" .) (include "prometheus-universal-exporter.allocatorPort" .) | quote }}
+            {{- /* How many there are to be, of which a leader needs a
+                   majority: a missing pod is missing from the name too. */}}
+            - {{ printf "--peers.count=%v" $replicas | quote }}
             - "--peers.self=$(POD_IP)"
             {{- /* Empty, or null for the threshold, leaves the allocator's
                    default. */}}

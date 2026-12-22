@@ -25,8 +25,8 @@ import (
 )
 
 // Instances of the allocator that discover run as peers (--peers). They find
-// each other by a DNS name or a list and take the live instance of the lowest
-// address as their leader. Only the leader asks the discovery sources. Every
+// each other by a DNS name or a list and elect one leader by majority
+// (election.go). Only the leader asks the discovery sources. Every
 // other instance (a follower) takes what the leader found from its snapshot
 // (SnapshotPath) instead of asking the sources itself. So every instance
 // expands the same input files with the same discovered targets, and serves
@@ -37,6 +37,8 @@ import (
 const (
 	// PeerPath answers whether the instance is up, and which process it is.
 	PeerPath = "/v1/peer"
+	// VotePath takes a request for the instance's vote (election.go).
+	VotePath = "/v1/peer/vote"
 	// SnapshotPath answers what the instance's discovery sources found.
 	SnapshotPath = "/v1/peer/snapshot"
 )
@@ -48,7 +50,9 @@ const (
 //
 // Every check interval, an instance resolves its peers, every name at once
 // within one check timeout, and asks each at PeerPath within the check
-// timeout. A round therefore takes at most two check timeouts. A follower
+// timeout. The leader, or an instance standing for it, then asks those that
+// answered for their votes, within one more. A round therefore takes at most
+// two check timeouts, and the leader's three. A follower
 // also keeps a fetch of the leader's snapshot open: the leader holds it for
 // snapshotWait while the follower holds what the leader does, and answers at
 // once when that changes. The answer then has the snapshot timeout. A
@@ -128,6 +132,9 @@ func (o PeerOptions) withDefaults() PeerOptions {
 	if o.FailureThreshold == 0 {
 		o.FailureThreshold = DefaultPeerFailureThreshold
 	}
+	if o.Count == 0 {
+		o.Count = len(o.Peers)
+	}
 	if o.SnapshotWait == 0 {
 		o.SnapshotWait = snapshotWait
 	}
@@ -149,6 +156,10 @@ type PeerOptions struct {
 	// addresses every CheckInterval, as the chart's headless Service's, or
 	// an IP address. ParsePeers reads --peers into them.
 	Peers []string
+	// Count is how many instances there should be, --peers.count, of which
+	// a leader needs a majority (election.go). Left zero, it is the number
+	// of Peers, which is right when each is one instance's address.
+	Count int
 	// Self is this instance's address as its peers reach it. Left zero, the
 	// instance finds itself among the addresses it resolved by asking them:
 	// the one answering with its own instance is itself.
@@ -177,6 +188,9 @@ type PeerOptions struct {
 	// held: snapshotWait when 0. A test that runs the rounds by hand makes
 	// it negative, for fetches answered at once.
 	SnapshotWait time.Duration
+	// lease is how long a vote lets its instance lead (voteLease) when not
+	// 0: a test that moves its clock by hand between rounds makes it long.
+	lease time.Duration
 }
 
 // ParsePeers reads --peers: host:port entries, comma-separated, each with
@@ -191,6 +205,31 @@ func ParsePeers(raw string) ([]string, error) {
 		out = append(out, entry)
 	}
 	return out, nil
+}
+
+// MaxPeerCount bounds --peers.count.
+const MaxPeerCount = 1000
+
+// CheckPeerCount checks --peers.count beside the entries of --peers: 0, for
+// their number, only when each is an IP address, since a name may have any
+// number of addresses, and otherwise no fewer than the entries.
+func CheckPeerCount(peers []string, count int) error {
+	if count < 0 || count > MaxPeerCount {
+		return fmt.Errorf("--peers.count must be from 1 to %d, got %d", MaxPeerCount, count)
+	}
+	if count > 0 && count < len(peers) {
+		return fmt.Errorf("--peers.count is %d, but --peers has %d entries: it is how many instances there are to be, all of them included", count, len(peers))
+	}
+	if count > 0 {
+		return nil
+	}
+	for _, entry := range peers {
+		host, _, _ := net.SplitHostPort(entry)
+		if _, err := netip.ParseAddr(host); err != nil {
+			return fmt.Errorf("--peers entry %q is a name, which may have any number of addresses: give --peers.count, how many instances there are to be, of which a leader needs a majority", entry)
+		}
+	}
+	return nil
 }
 
 // ParseSelf reads --peers.self: an IP address, taking the port of
@@ -212,57 +251,19 @@ func ParseSelf(raw, listenAddress string) (netip.AddrPort, error) {
 	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()), nil
 }
 
-// comparePeers orders the instances' addresses. The leader is the live
-// instance with the lowest address. IPv4 addresses come before IPv6, each
+// comparePeers orders the instances' addresses. Without a leader, the
+// electable instance with the lowest address stands. IPv4 addresses come before IPv6, each
 // ordered by its bytes, then by port. The order is total, and every instance
 // computes it the same way from the same addresses. So instances that see the
-// same live peers agree on their leader.
+// same live peers agree on who stands.
 func comparePeers(a, b netip.AddrPort) int { return a.Compare(b) }
 
 // livePeer is a live peer and its last answer at PeerPath.
 type livePeer struct {
 	addr   netip.AddrPort
 	answer peerAnswer
-}
-
-// chooseLeader picks the leader among this instance and the live peers
-// others, in order. self is this instance's address, id its process id, and
-// discovering says whether it is discovering. leading says the leader is
-// this instance.
-//
-// An instance that knows its address takes the lowest of its own and the
-// others' addresses. An instance that does not cannot place itself among
-// them, for example when --peers leaves its own address out or it cannot
-// reach itself. If it followed the lowest other, two such instances would
-// follow each other and neither would discover. So it follows only an
-// instance that discovers: first the lowest one that knows its own address,
-// which leads by the order alone. Otherwise it follows the one with the
-// lowest id among those that do not, but keeps leading itself when its own
-// id is lower still. With no instance discovering, it leads. So two
-// instances with unknown addresses settle on one leader, the one with the
-// lower id, even when both begin to lead in the same round.
-func chooseLeader(self netip.AddrPort, id string, discovering bool, others []livePeer) (leader netip.AddrPort, leading bool) {
-	if self.IsValid() {
-		if len(others) == 0 || comparePeers(self, others[0].addr) < 0 {
-			return self, true
-		}
-		return others[0].addr, false
-	}
-	var unranked *livePeer
-	for i := range others {
-		o := &others[i]
-		switch {
-		case !o.answer.Discovering:
-		case o.answer.AddressKnown:
-			return o.addr, false
-		case unranked == nil || o.answer.ID < unranked.answer.ID:
-			unranked = o
-		}
-	}
-	if unranked == nil || (discovering && id < unranked.answer.ID) {
-		return netip.AddrPort{}, true
-	}
-	return unranked.addr, false
+	// fresh says it answered the last check too.
+	fresh bool
 }
 
 // peerState is what an instance knows of one of its peers.
@@ -308,12 +309,15 @@ type peers struct {
 	self        netip.AddrPort
 	rounds      int
 	selfMissing bool
-	// decided says a leader has been chosen; leader is it, invalid when it
-	// is this instance and its address is not known, and leading says it is
-	// this instance.
-	decided bool
-	leader  netip.AddrPort
-	leading bool
+	// decided says there is a leader; leader is it, invalid when it is this
+	// instance and its address is not known. leading says it is this
+	// instance, which holds only until its votes run out (leads).
+	// hadLeader says there was one at any time since the start.
+	decided   bool
+	leader    netip.AddrPort
+	leading   bool
+	hadLeader bool
+	election
 	// took says the instance has fetched a snapshot. snapshotAt is when it
 	// last held what the leader's snapshot holds, after taking it or
 	// finding it the same as its own; zero before the first time.
@@ -356,6 +360,7 @@ func (a *Allocator) UsePeers(o PeerOptions) {
 	o = o.withDefaults()
 	a.peers = &peers{a: a, o: o, resolved: map[string][]netip.AddrPort{}, resolveErr: map[string]*fetch.FailureOnce{},
 		known: map[netip.AddrPort]*peerState{}, gone: map[netip.AddrPort]goneInstance{}, self: o.Self}
+	a.peers.startElection()
 }
 
 // RunPeers runs the peers' rounds, the first at once and then every
@@ -363,10 +368,10 @@ func (a *Allocator) UsePeers(o PeerOptions) {
 // snapshot fetch still running too.
 func (a *Allocator) RunPeers(ctx context.Context) {
 	defer a.peers.stopFetch()
-	// Within the failure threshold's checks an instance leads, or follows a
-	// leader whose snapshot it takes within the snapshot timeout.
-	o := a.peers.o
-	a.awaitFirstAnswers(time.Duration(o.FailureThreshold)*o.CheckInterval + o.CheckTimeout + o.SnapshotTimeout)
+	// Before the fetch is waited for, so the others can elect the next
+	// leader at once.
+	defer a.peers.resign()
+	a.awaitFirstLeader()
 	for {
 		a.peers.round(ctx)
 		timer := time.NewTimer(a.peers.o.CheckInterval)
@@ -504,11 +509,18 @@ type peerAnswer struct {
 	// Discovering says the instance asks its discovery sources itself: it
 	// leads, or runs without peers.
 	Discovering bool `json:"discovering"`
-	// AddressKnown says the instance knows its own address, so it leads by
-	// the order of the addresses alone, or it runs without peers and never
-	// follows. An instance that does not know its own address follows such
-	// an instance first (chooseLeader).
+	// Leading says the instance leads, by the votes of a majority, or runs
+	// without peers. It leads before it discovers, while it first takes
+	// another instance's snapshot (act).
+	Leading bool `json:"leading"`
+	// AddressKnown says the instance knows its own address, so it stands by
+	// the order of the addresses (stands), or it runs without peers.
 	AddressKnown bool `json:"address_known"`
+	// Electable says the instance saw a majority of the instances live in
+	// its last round, so it could lead, and Waiting that it does not vote
+	// yet, having just started (startElection).
+	Electable bool `json:"electable"`
+	Waiting   bool `json:"waiting"`
 	// OTLPIdentity is what the instance's own metrics are sent as over
 	// OTLP (model.OTLPConfig.Identity), empty while they are not.
 	OTLPIdentity string `json:"otlp_identity,omitempty"`
@@ -520,8 +532,13 @@ var errShuttingDown = errors.New("the instance is shutting down")
 // get asks addr for path, with the token, If-None-Match etag when not "",
 // within timeout, reading the body included.
 func (p *peers) get(ctx context.Context, addr netip.AddrPort, path, etag string, timeout time.Duration) (*http.Response, error) {
+	return p.send(ctx, http.MethodGet, addr, path, etag, nil, timeout)
+}
+
+// send is get with method and body.
+func (p *peers) send(ctx context.Context, method string, addr netip.AddrPort, path, etag string, body io.Reader, timeout time.Duration) (*http.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr.String()+path, nil)
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+addr.String()+path, body)
 	if err != nil {
 		cancel()
 		return nil, err
@@ -584,7 +601,7 @@ func (p *peers) check(ctx context.Context, addr netip.AddrPort) (peerAnswer, err
 
 // round resolves the peers, checks each, chooses the leader and, as a
 // follower, takes the leader's snapshot; as the leader it asks its
-// discovery sources.
+// discovery sources. With no leader it does neither.
 func (p *peers) round(ctx context.Context) {
 	addrs := p.resolve(ctx)
 	p.mu.Lock()
@@ -610,7 +627,6 @@ func (p *peers) round(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	discovering := p.a.discovering.Load()
 
 	now := p.a.clock.Now()
 	p.mu.Lock()
@@ -655,34 +671,67 @@ func (p *peers) round(ctx context.Context) {
 	p.rounds++
 	if !self.IsValid() && p.rounds >= p.o.FailureThreshold && !p.selfMissing {
 		p.selfMissing = true
-		p.a.logger.Error("no address of --peers answers as this instance, so it cannot place itself among its peers: list every instance in --peers, this one included, or give --peers.self; meanwhile it follows only an instance that discovers", "peers", strings.Join(p.o.Peers, ","))
+		p.a.logger.Error("no address of --peers answers as this instance, so it cannot place itself among its peers: list every instance in --peers, this one included, or give --peers.self; meanwhile it stands for leader only when no instance that knows its address can", "peers", strings.Join(p.o.Peers, ","))
 	}
 
 	var others []livePeer
 	for _, addr := range addrs {
 		if st := known[addr]; st.live && !st.self {
-			others = append(others, livePeer{addr, st.answer})
+			others = append(others, livePeer{addr, st.answer, st.fails == 0})
 		}
 	}
-	leader, leading := chooseLeader(self, p.a.id, discovering, others)
+	wasDecided, wasLeading, wasLeader, hadSnapshot := p.decided, p.leading, p.leader, p.took
+	p.mu.Unlock()
+
+	leader, leading, decided := p.elect(ctx, self, others)
+	if ctx.Err() != nil {
+		return
+	}
+	p.mu.Lock()
+	if leading && !p.leads(p.a.clock.Now()) {
+		// The votes ran out, or the shutdown began, since.
+		leading, decided = false, false
+	}
 	// Leading, an instance whose own address became known has not changed
 	// leader.
-	changed := !p.decided || leading != p.leading || (!leading && leader != p.leader)
+	changed := decided != wasDecided || leading != wasLeading || (decided && !leading && leader != wasLeader)
 	if changed && p.decided {
 		p.leaderChanges++
 	}
-	wasLeading, hadSnapshot := p.decided && p.leading, p.took
-	p.decided, p.leader, p.leading = true, leader, leading
+	p.decided, p.leader, p.leading = decided, leader, leading
+	first := decided && !p.hadLeader
+	p.hadLeader = p.hadLeader || decided
+	live, quorum := 1+len(others), p.quorum
 	p.mu.Unlock()
+	p.watchLease()
 
-	if changed {
-		if leading {
-			p.a.logger.Info("this allocator instance leads: it asks the discovery sources, and the other instances take what it finds", "self", addrText(self), "live_peers", len(others))
-		} else {
-			p.a.logger.Info("this allocator instance follows: it takes the discovered targets of the leader in place of asking the discovery sources", "leader", leader.String(), "self", addrText(self))
-		}
+	if first {
+		p.a.firstLeaderFound()
+	}
+	if changed || p.quorumNews(decided, live, quorum) {
+		p.logLeader(self, leader, leading, decided, live, quorum)
+	}
+	if !decided {
+		// Nobody leads: what the sources found last stays in force.
+		p.stopFetch()
+		p.a.setDiscovering(false)
+		return
 	}
 	p.act(ctx, leader, leading, !wasLeading && !hadSnapshot, others)
+}
+
+// logLeader logs who leads after a round that changed it, or why nobody does.
+func (p *peers) logLeader(self, leader netip.AddrPort, leading, decided bool, live, quorum int) {
+	switch {
+	case leading:
+		p.a.logger.Info("this allocator instance leads: it asks the discovery sources, and the other instances take what it finds", "self", addrText(self), "live_peers", live-1)
+	case !decided && live < quorum:
+		p.a.logger.Warn("no allocator instance leads: fewer are live than the majority a leader needs, so none asks the discovery sources, and this instance keeps the discovered targets it has", "live", live, "needed", quorum)
+	case !decided:
+		p.a.logger.Info("no allocator instance leads for the moment; the instances elect one", "live", live, "needed", quorum)
+	default:
+		p.a.logger.Info("this allocator instance follows: it takes the discovered targets of the leader in place of asking the discovery sources", "leader", leader.String(), "self", addrText(self))
+	}
 }
 
 // act does what the round decided: leading, it asks its discovery sources,
@@ -781,7 +830,7 @@ func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort, seed bool) 
 		case seed:
 			// A failure leaves the new leader to its sources.
 			p.mu.Lock()
-			leading := p.leading
+			leading := p.leads(p.a.clock.Now())
 			p.mu.Unlock()
 			if leading {
 				p.a.setDiscovering(true)
@@ -1263,13 +1312,15 @@ func (a *Allocator) servePeer(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "the allocator is shutting down", http.StatusServiceUnavailable)
 		return
 	}
-	known := true
+	answer := peerAnswer{ID: a.id, Discovering: a.discovering.Load(), Leading: true, AddressKnown: true, OTLPIdentity: a.otlpIdentity}
 	if p := a.peers; p != nil {
+		now := a.clock.Now()
 		p.mu.Lock()
-		known = p.self.IsValid()
+		answer.Leading, answer.AddressKnown = p.leads(now), p.self.IsValid()
+		answer.Electable, answer.Waiting = p.electable, now.Before(p.votesFrom)
 		p.mu.Unlock()
 	}
-	writeJSON(w, peerAnswer{ID: a.id, Discovering: a.discovering.Load(), AddressKnown: known, OTLPIdentity: a.otlpIdentity})
+	writeJSON(w, answer)
 }
 
 // serveSnapshot answers GET /v1/peer/snapshot[?wait=<duration>]. An

@@ -158,9 +158,11 @@ func TestChartSchemaChecksProbeJobDiscovery(t *testing.T) {
 
 // An allocator with a discovery source, in a probe job or in the static
 // target document's discovered_targets, runs its pods as peers: two by
-// default, or allocator.replicas, rolled out with the default strategy,
+// default, or allocator.replicas, rolled out so that no two majorities of
+// them run beside each other, a pod more with an even number and one fewer
+// with an odd one from 3,
 // each given --peers with the headless Service's name, the one the exporter
-// pods heartbeat to, and --peers.self with its pod IP from the downward API;
+// pods heartbeat to, --peers.count with the replicas, and --peers.self with its pod IP from the downward API;
 // its NetworkPolicy admits the allocator's own pods, which check each other
 // and fetch the leader's discovered targets, and its disruption budget stays
 // maxUnavailable 1. An allocator of files alone gets neither the flags nor
@@ -181,7 +183,6 @@ func TestChartRunsAllocatorPeersWithDiscovery(t *testing.T) {
           discovery:
             - file_sd: {files: [/etc/pue-sd/nodes.json]}
 `)
-	peerArgs := []string{"--peers=" + name + ".monitoring.svc:9116", "--peers.self=$(POD_IP)"}
 	allocatorSelector := []string{"app.kubernetes.io/instance=test", "app.kubernetes.io/name=prometheus-universal-exporter-allocator"}
 	// fromSelectors are the label selectors the allocator's NetworkPolicy
 	// admits, each as its sorted key=value pairs.
@@ -213,12 +214,20 @@ func TestChartRunsAllocatorPeersWithDiscovery(t *testing.T) {
 	} {
 		docs := manifests(t, helm, append([]string{"--namespace", "monitoring"}, c.args...)...)
 		spec := path(manifest(t, docs, "Deployment/"+name), "spec")
-		if replicas, strategy := text(path(spec, "replicas")), text(path(spec, "strategy", "type")); replicas != c.replicas || strategy != "" {
-			t.Errorf("with %s the allocator has %s replicas and the strategy %q, want %s and the default, a RollingUpdate", what, replicas, strategy, c.replicas)
+		surge, unavailable := "1", "0"
+		if c.replicas == "3" {
+			surge, unavailable = "0", "1"
 		}
+		if replicas := text(path(spec, "replicas")); replicas != c.replicas {
+			t.Errorf("with %s the allocator has %s replicas, want %s", what, replicas, c.replicas)
+		}
+		if s, u := text(path(spec, "strategy", "rollingUpdate", "maxSurge")), text(path(spec, "strategy", "rollingUpdate", "maxUnavailable")); s != surge || u != unavailable {
+			t.Errorf("with %s the rollout's maxSurge is %q and maxUnavailable %q, want %s and %s", what, s, u, surge, unavailable)
+		}
+		peerArgs := []string{"--peers=" + name + ".monitoring.svc:9116", "--peers.count=" + c.replicas, "--peers.self=$(POD_IP)"}
 		container := path(spec, "template", "spec", "containers", "0")
-		if args := scalars(path(container, "args")); !slices.Equal(args[len(args)-2:], peerArgs) {
-			t.Errorf("with %s the allocator's arguments end %v, want %v", what, args[len(args)-2:], peerArgs)
+		if args := scalars(path(container, "args")); !slices.Equal(args[len(args)-3:], peerArgs) {
+			t.Errorf("with %s the allocator's arguments end %v, want %v", what, args[len(args)-3:], peerArgs)
 		}
 		env := path(container, "env", "0")
 		if text(path(env, "name")) != "POD_IP" || text(path(env, "valueFrom", "fieldRef", "fieldPath")) != "status.podIP" {
@@ -239,6 +248,9 @@ func TestChartRunsAllocatorPeersWithDiscovery(t *testing.T) {
 		t.Errorf("without discovery the allocator has %s replicas, want 2", replicas)
 	}
 	container := path(spec, "template", "spec", "containers", "0")
+	if path(spec, "strategy") != nil {
+		t.Error("without discovery the allocator's Deployment sets a strategy")
+	}
 	if args := strings.Join(scalars(path(container, "args")), " "); strings.Contains(args, "--peers") || path(container, "env") != nil {
 		t.Errorf("without discovery the allocator is run as a peer: %s", args)
 	}
@@ -257,8 +269,8 @@ func TestChartRunsTheAllocatorPeers(t *testing.T) {
 	discoveryJob := `allocator.probeJobs=[{"name":"websites","collector":"example","discovery":[{"http_sd":{"url":"https://cmdb.example/sd"}}]}]`
 	docs := manifests(t, helm, "--namespace", "monitoring", "--set", "allocator.enabled=true", "--set-json", discoveryJob)
 	args := scalars(path(manifest(t, docs, "Deployment/"+name), "spec", "template", "spec", "containers", "0", "args"))
-	if want := []string{"--peers=" + name + ".monitoring.svc:9116", "--peers.self=$(POD_IP)"}; !slices.Equal(args[len(args)-2:], want) {
-		t.Errorf("the allocator's arguments end %v, want %v", args[len(args)-2:], want)
+	if want := []string{"--peers=" + name + ".monitoring.svc:9116", "--peers.count=2", "--peers.self=$(POD_IP)"}; !slices.Equal(args[len(args)-3:], want) {
+		t.Errorf("the allocator's arguments end %v, want %v", args[len(args)-3:], want)
 	}
 }
 
@@ -277,17 +289,31 @@ func TestChartSetsThePeersTimings(t *testing.T) {
 		args  []string
 		flags []string
 		grace string
+		// ready is minReadySeconds, which covers the time a new pod does
+		// not vote: 11s with the defaults, within the 130 of any allocator.
+		ready string
 	}{
-		{nil, nil, "30"},
-		{[]string{"--set", "allocator.peerCheckInterval=5s", "--set", "allocator.peerFailureThreshold=5"}, []string{"--peers.check-interval=5s", "--peers.failure-threshold=5"}, "30"},
+		{nil, nil, "30", "130"},
+		{[]string{"--set", "allocator.peerCheckInterval=5s", "--set", "allocator.peerFailureThreshold=5"}, []string{"--peers.check-interval=5s", "--peers.failure-threshold=5"}, "30", "130"},
 		{[]string{"--set", "allocator.peerCheckInterval=20s", "--set", "allocator.peerCheckTimeout=500ms", "--set", "allocator.peerSnapshotTimeout=2m"},
-			[]string{"--peers.check-interval=20s", "--peers.check-timeout=500ms", "--peers.snapshot-timeout=2m"}, "36"},
+			[]string{"--peers.check-interval=20s", "--peers.check-timeout=500ms", "--peers.snapshot-timeout=2m"}, "36", "130"},
 		{[]string{"--set", "allocator.peerCheckInterval=1m", "--set", "allocator.peerCheckTimeout=59.5s", "--set", "allocator.peerSnapshotTimeout=5m", "--set", "allocator.peerFailureThreshold=20"},
-			[]string{"--peers.check-interval=1m", "--peers.check-timeout=59.5s", "--peers.snapshot-timeout=5m", "--peers.failure-threshold=20"}, "194"},
-		{[]string{"--set", "allocator.peerCheckInterval=", "--set", "allocator.peerFailureThreshold=null"}, nil, "30"},
+			[]string{"--peers.check-interval=1m", "--peers.check-timeout=59.5s", "--peers.snapshot-timeout=5m", "--peers.failure-threshold=20"}, "194", "2705"},
+		{[]string{"--set", "allocator.peerCheckInterval=", "--set", "allocator.peerFailureThreshold=null"}, nil, "30", "130"},
 	} {
 		docs := manifests(t, helm, append([]string{"--namespace", "monitoring", "--set", "allocator.enabled=true", "--set-json", discoveryJob}, c.args...)...)
 		spec := path(manifest(t, docs, "Deployment/"+name), "spec", "template", "spec")
+		if got := text(path(manifest(t, docs, "Deployment/"+name), "spec", "minReadySeconds")); got != c.ready {
+			t.Errorf("%v: the allocator's minReadySeconds is %q, want %s", c.args, got, c.ready)
+		}
+		// Kubernetes refuses a deadline, 600 by default, not above it.
+		deadline := ""
+		if c.ready == "2705" {
+			deadline = "3305"
+		}
+		if got := text(path(manifest(t, docs, "Deployment/"+name), "spec", "progressDeadlineSeconds")); got != deadline {
+			t.Errorf("%v: the allocator's progressDeadlineSeconds is %q, want %q", c.args, got, deadline)
+		}
 		args := scalars(path(spec, "containers", "0", "args"))
 		at := slices.Index(args, "--peers.self=$(POD_IP)")
 		if at < 0 || !slices.Equal(args[at+1:], c.flags) {

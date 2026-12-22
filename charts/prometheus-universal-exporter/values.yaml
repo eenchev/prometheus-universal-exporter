@@ -913,9 +913,13 @@ allocator:
   # heartbeats to each of them, so two give availability. With a discovery
   # source (a probe job's discovery, or discovered_targets in
   # staticTargets.data) the pods are peers, found by the allocator's
-  # headless Service: the one of the lowest pod IP leads and alone asks the
-  # sources, and the others serve the targets it found, so every pod serves
-  # the same ones.
+  # headless Service: one leads and alone asks the sources, and the others
+  # serve the targets it found, so every pod serves the same ones. A leader
+  # needs a majority of the replicas, 2 of 2, 2 of 3 or 3 of 4, so there are
+  # never two. With 2, no new targets are discovered while either pod is
+  # missing; the ones known are served on. Use 3 for discovery to go on with
+  # one missing. Change the number here, not with kubectl scale, since each
+  # pod is told it.
   replicas:
   # Empty fields take the exporter's image values above: the allocator binary
   # is in the same image.
@@ -1009,8 +1013,8 @@ allocator:
   # the snapshot changes, within peerSnapshotTimeout
   # (--peers.snapshot-timeout, from the check timeout to 5m). A pod that
   # fails peerFailureThreshold checks in a row (--peers.failure-threshold,
-  # 1 to 20) stops being live, so a leader that stopped answering is
-  # replaced about that many intervals later. A stopping pod keeps serving
+  # 1 to 20) stops being live, and a leader that stopped answering is
+  # replaced once its votes have run out, about that many intervals later. A stopping pod keeps serving
   # an interval and two check timeouts for its peers to see it go, which the
   # pods' terminationGracePeriodSeconds covers. Empty, or null for the
   # threshold, leaves the flag out and the allocator's default in force:

@@ -108,7 +108,7 @@ func TestTheDiagramSaysWhenNoInstanceLeads(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := b.String()
-	for _, want := range []string{"<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">No instance leads yet; purple boxes are allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance;", `<svg role="group" aria-label="Diagram: this instance, choosing, 1 peer and 1 member;`,
+	for _, want := range []string{"<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">No instance leads; purple boxes are allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance;", `<svg role="group" aria-label="Diagram: this instance, no leader, 1 peer and 1 member;`,
 		`<g class="node hub allocator" data-node="hub"><title>` + address + `</title>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %q", want)

@@ -96,6 +96,7 @@ func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 
 	// A leader that stops answering: its line says so, and the exporters,
 	// which the follower hears itself, stay drawn.
+	follower.leaderGone(t, leader.addr)
 	leader.failPeer.Store(true)
 	follower.round()
 	if v := topologyOf(follower.a.Status()); v.Hub.Master || len(v.Members) != 2 || v.Members[0].Edge.Class != "" || v.Peers[0].Edge.Class != "late" {

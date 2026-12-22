@@ -25,7 +25,9 @@ func usePeersWith(o PeerOptions, instances ...*peerInstance) {
 	}
 	for _, c := range instances {
 		o.Peers, o.Self, o.Token = list, c.addr, func() (string, error) { return peerToken, nil }
+		o.lease = longLease
 		c.a.UsePeers(o)
+		c.votesAtOnce()
 	}
 }
 
@@ -40,15 +42,17 @@ func TestAFollowerLeadsAfterTheConfiguredFailedChecks(t *testing.T) {
 	p := peerInputs(t, srv)
 	leader, follower := sortedPair(newPeerInstance(t, p, nil), newPeerInstance(t, p, nil))
 	usePeersWith(PeerOptions{CheckInterval: interval, CheckTimeout: 50 * time.Millisecond, FailureThreshold: threshold}, leader, follower)
+	follower.leaderGone(t, leader.addr)
 	ctx := t.Context()
 	leaderCtx, stopLeader := context.WithCancel(ctx)
 	go leader.a.RunPeers(leaderCtx)
+	testutil.WaitFor(t, "the leader to lead", leader.discovering)
 	go follower.a.RunPeers(ctx)
 	testutil.WaitFor(t, "the follower to take the leader's targets", func() bool {
 		return leader.discovering() && !follower.discovering() && serves(follower, t, "first")
 	})
-	stopLeader()
 	leader.server.Close()
+	stopLeader()
 	closed := time.Now()
 	testutil.WaitFor(t, "the follower to lead", follower.discovering)
 	took := time.Since(closed)
@@ -64,23 +68,23 @@ func TestAFollowerLeadsAfterTheConfiguredFailedChecks(t *testing.T) {
 // and knowing its own address.
 func slowPeer(t *testing.T, delay time.Duration) netip.AddrPort {
 	t.Helper()
-	srv := testutil.SlowTarget(t, delay, http.StatusOK, "", `{"id":"slow","discovering":true,"address_known":true}`)
+	srv := testutil.SlowTarget(t, delay, http.StatusOK, "", `{"id":"slow","discovering":true,"leading":true,"address_known":true}`)
 	return netip.MustParseAddrPort(srv.Listener.Addr().String())
 }
 
 // A check is bounded by CheckTimeout: a peer of a lower address that
 // answers after 300ms is not live with a timeout of 100ms, so the instance
-// leads, and with the default of 1s it is, so the instance follows it.
+// does not follow it, and with the default of 1s it is, so it does.
 func TestACheckIsBoundedByTheConfiguredTimeout(t *testing.T) {
 	p := writeInputs(t, testConfig, "", twoJobs(stableSD(t).URL, false))
 	peer := slowPeer(t, 300*time.Millisecond)
-	for timeout, leads := range map[time.Duration]bool{100 * time.Millisecond: true, 0: false} {
+	for timeout, role := range map[time.Duration]string{100 * time.Millisecond: "deciding", 0: "follower"} {
 		c := newPeerInstance(t, p, nil)
 		c.a.UsePeers(PeerOptions{Peers: []string{peer.String()}, Self: netip.MustParseAddrPort("127.255.255.254:1"), CheckTimeout: timeout, FailureThreshold: 1,
 			Token: func() (string, error) { return peerToken, nil }})
 		c.a.peers.round(context.Background())
-		if c.discovering() != leads {
-			t.Errorf("with a check timeout of %s the instance leads %v, want %v", timeout, c.discovering(), leads)
+		if got := c.a.Status().Peers.Role; got != role {
+			t.Errorf("with a check timeout of %s the instance is %s, want %s", timeout, got, role)
 		}
 		c.a.peers.stopFetch()
 	}

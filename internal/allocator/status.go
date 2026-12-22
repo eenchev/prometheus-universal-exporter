@@ -128,11 +128,18 @@ type InstanceStatus struct {
 
 // PeersStatus is the instance's part among its peers.
 type PeersStatus struct {
-	// Role is leader or follower, or deciding before the first round.
+	// Role is leader or follower, or deciding while no instance leads, as
+	// before the first round.
 	Role string `json:"role"`
 	// Leader is the leader's address, "self" while this instance leads
-	// without knowing its own, "" before the first round.
+	// without knowing its own, "" while no instance leads.
 	Leader string `json:"leader"`
+	// ExpectedInstances are how many there should be (PeerOptions.Count),
+	// and Quorum how many of them a leader needs live, itself included, 0
+	// before the first round. HasQuorum says as many are live.
+	ExpectedInstances int  `json:"expected_instances"`
+	Quorum            int  `json:"quorum"`
+	HasQuorum         bool `json:"has_quorum"`
 	// Discovering says this instance asks its discovery sources, and
 	// AddressKnown that it knows its own address.
 	Discovering  bool `json:"discovering"`
@@ -1049,22 +1056,18 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	sentAs := map[string][]string{}
-	st := &PeersStatus{Role: "deciding", Discovering: discovering, AddressKnown: p.self.IsValid(),
+	st := &PeersStatus{Role: p.role(now), ExpectedInstances: p.o.Count, Quorum: p.quorum, Discovering: discovering, AddressKnown: p.self.IsValid(),
 		LiveInstances: 1, LeaderChanges: p.leaderChanges, SnapshotTaken: p.took, SnapshotFailuresInARow: p.snapshotFails,
 		CheckFailures: p.checkFailures, SnapshotFailures: p.snapshotFailures, Instances: []PeerStatus{},
 		CheckIntervalSeconds: p.o.CheckInterval.Seconds(), CheckTimeoutSeconds: p.o.CheckTimeout.Seconds(),
 		FailureThreshold: p.o.FailureThreshold, SnapshotTimeoutSeconds: p.o.SnapshotTimeout.Seconds()}
-	if p.decided {
-		st.Role = "follower"
-		if p.leading {
-			st.Role = "leader"
-		}
+	leading, decided := st.Role == "leader", st.Role != "deciding"
+	if decided {
 		st.Leader = "self"
 		if p.leader.IsValid() {
 			st.Leader = p.leader.String()
 		}
 	}
-	leading := p.decided && p.leading
 	st.HoldsLeaderState = leading || (p.took && !p.snapshotAt.IsZero() && p.differ == 0)
 	if !leading {
 		since := p.snapshotAt
@@ -1075,7 +1078,7 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 	}
 	selfListed := false
 	for addr, ps := range p.known {
-		c := PeerStatus{Address: addr.String(), Self: ps.self, Leader: p.decided && addr == p.leader, Failures: ps.fails}
+		c := PeerStatus{Address: addr.String(), Self: ps.self, Leader: decided && addr == p.leader, Failures: ps.fails}
 		if ps.self {
 			selfListed = true
 			c.Live, c.ID, c.Discovering, c.AddressKnown = true, a.id, discovering, true
@@ -1111,6 +1114,7 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 		}
 		return comparePeers(x, y) < 0
 	})
+	st.HasQuorum = st.Quorum > 0 && st.LiveInstances >= st.Quorum
 	var b strings.Builder
 	writePeerFamilies(&b, func(string, string, string) {}, st)
 	sc := bufio.NewScanner(strings.NewReader(b.String()))
@@ -1126,6 +1130,8 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 func writePeerFamilies(b *strings.Builder, family func(name, kind, help string), st *PeersStatus) {
 	family("pue_allocator_peers", "gauge", "Allocator instances live among the peers, this one included.")
 	fmt.Fprintf(b, "pue_allocator_peers %d\n", st.LiveInstances)
+	family("pue_allocator_peers_needed", "gauge", "Allocator instances that must be live, this one included, for one to lead: a majority of --peers.count, or of the instances found when those are more. With fewer live, none leads. 0 before the first round of checks.")
+	fmt.Fprintf(b, "pue_allocator_peers_needed %d\n", st.Quorum)
 	family("pue_allocator_peer_up", "gauge", "1 for each other allocator instance among the peers that is live, by its address, 0 for one that has stopped answering.")
 	for _, c := range st.Instances {
 		if c.Self {
@@ -1137,17 +1143,17 @@ func writePeerFamilies(b *strings.Builder, family func(name, kind, help string),
 		}
 		fmt.Fprintf(b, "pue_allocator_peer_up{peer=\"%s\"} %d\n", escape(c.Address), up)
 	}
-	family("pue_allocator_is_leader", "gauge", "1 while this allocator instance leads its peers and asks the discovery sources, 0 while it follows the leader.")
+	family("pue_allocator_is_leader", "gauge", "1 while this allocator instance leads its peers and asks the discovery sources, 0 while it follows the leader or none leads.")
 	isLeader := 0
 	if st.Role == "leader" {
 		isLeader = 1
 	}
 	fmt.Fprintf(b, "pue_allocator_is_leader %d\n", isLeader)
-	family("pue_allocator_leader", "gauge", "1, with the address of the instance this one takes for the leader; self when it leads and its own address is not known.")
+	family("pue_allocator_leader", "gauge", "1, with the address of the instance this one takes for the leader; self when it leads and its own address is not known. No series while none leads.")
 	if st.Leader != "" {
 		fmt.Fprintf(b, "pue_allocator_leader{peer=\"%s\"} 1\n", escape(st.Leader))
 	}
-	family("pue_allocator_leader_changes_total", "counter", "Changes of the instance this one takes for the leader, after the first choice.")
+	family("pue_allocator_leader_changes_total", "counter", "Changes of the instance this one takes for the leader, after the first; losing it and finding the next is one.")
 	fmt.Fprintf(b, "pue_allocator_leader_changes_total %d\n", st.LeaderChanges)
 	family("pue_allocator_snapshot_age_seconds", "gauge", "Seconds since this instance last held the discovered targets of the leader's snapshot, having fetched it, or since its start before the first time; 0 while it leads.")
 	fmt.Fprintf(b, "pue_allocator_snapshot_age_seconds %s\n", strconv.FormatFloat(st.SnapshotAgeSeconds, 'f', -1, 64))

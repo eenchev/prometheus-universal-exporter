@@ -921,16 +921,17 @@ are skipped and the text checks of the templates still run:
      interval.
    - With a discovery source, of a probe job or of a `discovered_targets`
      entry, the allocator's Deployment has 2 replicas, or `allocator.replicas`,
-     3 and 1 included, and the default strategy; its arguments end with
-     `--peers=<fullname>-allocator.monitoring.svc:9116` and
-     `--peers.self=$(POD_IP)`, its first environment variable is `POD_IP` from
+     3 and 1 included, `maxSurge` 1 and `maxUnavailable` 0, or 0 and 1 with 3
+     replicas; its arguments end with
+     `--peers=<fullname>-allocator.monitoring.svc:9116`, `--peers.count` with
+     the replicas and `--peers.self=$(POD_IP)`, its first environment variable is `POD_IP` from
      `status.podIP`, its NetworkPolicy admits the allocator's own pods and its
      disruption budget stays `maxUnavailable: 1`; without discovery the
      allocator has 2 replicas and no `--peers`, no `env` and no rule for its
      own pods.
    - With a discovery source the allocator's arguments end with
-     `--peers=<fullname>-allocator.<namespace>.svc:<port>` and
-     `--peers.self=$(POD_IP)`.
+     `--peers=<fullname>-allocator.<namespace>.svc:<port>`,
+     `--peers.count=2` and `--peers.self=$(POD_IP)`.
    - With a discovery source the peers' timings render their flags after
      `--peers.self` when set and nothing when empty or null, and the allocator
      pods' `terminationGracePeriodSeconds` is 30 by default, 36 for a `20s`

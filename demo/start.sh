@@ -60,7 +60,8 @@ rm -rf /tmp/pue-demo-files
 go run ./feed -kube-dir "$SA" -files-dir /tmp/pue-demo-files >"$OUT/feed.log" 2>&1 &
 wait_for http://127.0.0.1:8190/sd/nodes 120 "$OUT/feed.log"
 cd conf
-# The leader is the live instance with the lowest address: 127.0.0.1:8090.
+# Both vote for the instance with the lowest address, 127.0.0.1:8090, which
+# leads about 11 seconds after they start.
 # The follower takes what the leader's discovery sources found from its
 # snapshot, so both serve the same bundles and service discovery answers.
 for role in leader follower; do

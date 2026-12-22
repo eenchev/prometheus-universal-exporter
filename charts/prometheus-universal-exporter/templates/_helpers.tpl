@@ -1647,7 +1647,19 @@ true
 {{- $interval := .Values.allocator.heartbeatInterval | default "" | toString | default "10s" -}}
 {{- $settleSeconds := ceil (divf (include "prometheus-universal-exporter.goDurationMilliseconds" $settle) 1000) | int64 -}}
 {{- $intervalSeconds := ceil (divf (include "prometheus-universal-exporter.goDurationMilliseconds" $interval) 1000) | int64 -}}
-{{- add (max $settleSeconds 120) $intervalSeconds -}}
+{{- /* Among peers a new pod does not vote for a while either
+       (PeerOptions.voteHold in internal/allocator): the failure threshold
+       times the check interval and timeout, plus a timeout, and a tenth
+       more. A rollout is to replace the next old pod only once the new one
+       counts for a majority. */ -}}
+{{- $hold := int64 0 -}}
+{{- if include "prometheus-universal-exporter.allocatorDiscovers" . -}}
+{{- $checkInterval := include "prometheus-universal-exporter.goDurationMilliseconds" (include "prometheus-universal-exporter.allocatorDuration" .Values.allocator.peerCheckInterval | default "2s") -}}
+{{- $checkTimeout := include "prometheus-universal-exporter.goDurationMilliseconds" (include "prometheus-universal-exporter.allocatorDuration" .Values.allocator.peerCheckTimeout | default "1s") -}}
+{{- $threshold := include "prometheus-universal-exporter.wholeNumber" (list "allocator.peerFailureThreshold" .Values.allocator.peerFailureThreshold 1 20) | default "3" -}}
+{{- $hold = ceil (divf (mulf (addf (mulf $threshold (addf $checkInterval $checkTimeout)) $checkTimeout) 1.1) 1000) | int64 -}}
+{{- end -}}
+{{- add (max $settleSeconds 120 $hold) $intervalSeconds -}}
 {{- end }}
 {{- /* The allocator pods' grace period among peers. On SIGTERM a peer
        answers its peers that it is stopping and keeps serving for its
@@ -1657,9 +1669,7 @@ true
        the default 2s and 1s, which Kubernetes' default of 30 covers, and up
        to 194 with the longest interval and timeout the allocator takes, so
        the grace period is the larger of 30 and that sum, the delay rounded
-       up to whole seconds. The peers' timings do not touch minReadySeconds: a new
-       pod checks its peers and fetches the leader's snapshot from its
-       start, and its rounds, at most 1m apart, run well within it. */ -}}
+       up to whole seconds. */ -}}
 {{- define "prometheus-universal-exporter.allocatorTerminationGracePeriodSeconds" -}}
 {{- /* A stopping instance needs its preStop hook's sleep, which Kubernetes
        runs before telling it to stop, its shutdown delay, a check interval

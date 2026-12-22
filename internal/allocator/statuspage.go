@@ -258,14 +258,7 @@ func (a *Allocator) pageRole() (role string, every float64) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	role = "deciding"
-	if p.decided {
-		role = "follower"
-		if p.leading {
-			role = "leader"
-		}
-	}
-	return role, p.o.CheckInterval.Seconds()
+	return p.role(a.clock.Now()), p.o.CheckInterval.Seconds()
 }
 
 // filterForm is a view's filter. It is outside the content, so a refresh

@@ -69,10 +69,11 @@ pue-allocator \
 | `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is` and `solarman_scan`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
 | `--peers` | none | The allocator instances to run beside, as `host:port` entries, comma-separated: a name, resolved to every address it has every `--peers.check-interval`, or an IP address. List every instance, this one included, so each finds its own address among them. The instances are then peers, of which only the leader asks the discovery sources ([Instances with discovery](#instances-with-discovery)). |
+| `--peers.count` | the entries of `--peers` | How many instances there are to be, this one included, of which a leader needs a majority ([Electing the leader](#electing-the-leader)). It may be left out only when every entry of `--peers` is an IP address. Only with `--peers`. |
 | `--peers.self` | none | This instance's address as its peers reach it: an IP address, taking the port of `--web.listen-address`, or `ip:port`. Left out, the instance finds itself among its peers' addresses by asking them. Only with `--peers`. |
 | `--peers.check-interval` | `2s` | How often each instance resolves `--peers`, checks every other instance and, as a follower, starts a fetch of the leader's snapshot when none is under way, from `500ms` to `1m` ([Instances with discovery](#instances-with-discovery)). Only with `--peers`. |
 | `--peers.check-timeout` | `1s` | How long a check of another instance, and a lookup of a `--peers` name, may take, from `100ms` to less than `--peers.check-interval`. Only with `--peers`. |
-| `--peers.failure-threshold` | `3` | How many checks in a row an instance must fail before it stops being live, from 1 to 20; a follower whose snapshot fetches fail, or leave it holding other targets than the leader, as many times in a row logs so once. Only with `--peers`. |
+| `--peers.failure-threshold` | `3` | How many checks in a row an instance must fail before it stops being live, and how many rounds a leader that cannot renew its votes leads on, from 1 to 20; a follower whose snapshot fetches fail, or leave it holding other targets than the leader, as many times in a row logs so once. Only with `--peers`. |
 | `--peers.snapshot-timeout` | `30s` | How long a follower's fetch of the leader's snapshot may take, besides the 10s for which the leader may hold it until the snapshot changes, from `--peers.check-timeout` to `5m`. Only with `--peers`. |
 | `--self-metrics.config-file` | none | A YAML file of the allocator's own metrics, read at the start: `groups` switches each group of `/metrics` on or off, and `otlp`, the exporter's `otlp` block for metrics alone, sends them over OTLP ([Metrics](#metrics)). A file that does not check stops the allocator with exit status `1`. |
 | `--log.level` | `info` | `debug`, `info`, `warn` or `error`. Every line is JSON, as the exporter's. |
@@ -702,27 +703,74 @@ fails or runs out of time keeps the addresses it resolved to last.
 
 - An instance that answered is live until the failure threshold,
   `--peers.failure-threshold` (3), of checks in a row have failed, so one
-  slow answer does not move the leader. One that answers `503`, as an
+  slow answer does not make it one that is gone. One that answers `503`, as an
   instance shutting down does, stops being live at once.
 - An instance knows its own address from `--peers.self`, or else by asking:
   the address that answers with its own instance ID is itself.
-- The leader is the live instance with the lowest address, itself included:
-  IPv4 addresses before IPv6, each ordered by its bytes, so `10.0.0.9` comes
-  before `10.0.0.10`, then by port. Every instance that sees the same live
-  instances therefore chooses the same leader.
 
 An instance whose own address is not known, because `--peers` leaves it out
 and no `--peers.self` gives it, or because the instance cannot reach itself,
-cannot place itself in that order. It follows only an instance that
-discovers, which `/v1/peer` tells, as it tells whether the instance knows
-its own address. It follows the lowest such instance that knows its own
-address, or else the one with the lowest instance ID among those that do
-not, unless it leads itself and its own ID is lower still. With no instance
-discovering, it leads. Two such instances therefore settle on one leader
-within two checks, instead of each following the other with neither asking
-the sources. After the failure threshold's rounds without finding its own
-address, an instance logs an error once: list every instance in `--peers`,
-this one included, or give `--peers.self`.
+logs an error once after the failure threshold's rounds: list every instance
+in `--peers`, this one included, or give `--peers.self`.
+
+#### Electing the leader
+
+There are never two leaders, whatever a network split cuts off from what: an
+instance leads only while it holds the votes of a majority of the instances,
+its own included.
+
+| Instances | A leader needs | Of which may be missing |
+|---|---|---|
+| 1 | 1 | 0 |
+| 2 | 2 | 0 |
+| 3 | 2 | 1 |
+| 4 | 3 | 1 |
+| 5 | 3 | 2 |
+
+The number of instances is `--peers.count`, how many there are to be, and not
+how many are found: a missing instance may be missing from DNS too. When more
+are found, as while a rolling update runs a new instance beside the old ones,
+the majority is of those.
+
+With too few live, no instance leads. None asks the discovery sources, and
+each goes on serving the targets discovered last, its input files, and
+heartbeats. So with two instances, one going away stops the discovery of new
+targets until it is back, and nothing else. **Run three instances for
+discovery to go on while one is missing.** A fourth adds nothing to that.
+
+- The leader asks every live instance for its vote at every round, at `POST
+  /v1/peer/vote`. An instance votes for one instance at a time, and holds
+  its vote for that one for a tenth longer than the leader counts it.
+- The leader counts a vote for the failure threshold times a check interval
+  and a check timeout, plus a check timeout: 10s with the defaults, from
+  before it asked. When it can no longer renew a majority it stops leading by
+  its own clock, before any of its voters may vote for another instance.
+- While none leads, the live instance with the lowest address stands: IPv4
+  addresses before IPv6, each ordered by its bytes, so `10.0.0.9` comes
+  before `10.0.0.10`, then by port. One that sees no majority live is passed
+  over. Instances that do not know their own address stand only when none
+  that does can, the one of the lowest ID first.
+- A leader stays: an instance with a lower address that comes later follows
+  it.
+- Votes are kept in memory. An instance that has just started may have voted
+  before, so it votes only once such a vote has run out, 11s with the
+  defaults. Only a leader that already holds its address's vote gets it at
+  once, so an instance that restarts does not end the leading. Instances that
+  all start together therefore elect their first leader after those 11s.
+- An instance that starts while none leads forms no member list
+  ([Members and allocation](#members-and-allocation)): it knows nothing of the discovered
+  targets, and the replicas keep their last bundle rather than losing them.
+
+What the majority cannot cover is a number of instances that is not the real
+one. Give every instance the same `--peers.count`, and change it by restarting
+them one at a time. On Kubernetes, when most of the pods are on nodes that the
+control plane cannot reach, it starts others in their place while the old ones
+may still run, cut off with each other. Those two groups can each be a
+majority, until the nodes are back. Spread the pods over nodes and zones
+(`allocator.topologySpreadConstraints`) so that no one failure cuts off most
+of them.
+
+#### Following the leader
 
 Only the leader asks the discovery sources. Every other instance, a follower,
 fetches the leader's snapshot at `GET /v1/peer/snapshot?wait=10s`, what each
@@ -749,7 +797,7 @@ them, instead of working out its own.
   the leader's lasts, so the two snapshots agree; the follower's own drain
   goes on after that.
 - The drains are part of the snapshot's digest, so instances that found the
-  same targets but drain other ones, as two that both led for a moment may,
+  same targets but drain other ones, as one that led before may,
   are told apart, and the follower takes the leader's.
 - Each drain carries an incarnation, which the leader changes each time it
   makes the drain, makes it again or puts it off, and which stays the same
@@ -787,7 +835,7 @@ a check takes the check timeout.
 - The fetch runs beside the checks, one at a time, so a leader that hangs
   while it writes its snapshot delays none of them. The follower goes on
   checking every check interval, and when the leader stops being live, it
-  leads, or follows the next instance, at once, cancelling the fetch.
+  cancels the fetch.
 - A fetch that fails puts the next fetch from that leader off: a check
   interval after the first failure in a row, twice as long after each next
   one, up to 30s (or the check interval, when that is longer). A snapshot
@@ -825,24 +873,20 @@ therefore still take the old leader's targets for it.
   threshold's fetches in a row, the follower logs so once, until the two
   agree again.
 
-When the leader goes away, the instance with the next address leads from its
-next check: at once when the leader is shutting down, and after the failure
-threshold's failed checks when it stops answering. That is within the
-failure threshold times a check interval plus a check timeout after its last
-answer: 9s with the defaults (three rounds of 2s and a 1s check), and 18s
-with `--peers.check-interval=5s`. A lookup of `--peers` that hangs adds at
-most a check timeout to each round, 12s with the defaults. It is sooner when the leader's address
-leaves what `--peers` resolves to, as a deleted pod's does.
+When the leader goes away, the others elect the next one, as long as they are
+a majority. A leader that shuts down gives its votes back, so that is at the
+next check. One that stops answering is replaced once its votes have run out
+and the failure threshold's checks of it have failed: within about 15s with
+the defaults, 11s for the votes, a check interval and a round of checks. A
+leader that is cut off from the majority stops leading within 10s.
 
 - The new leader starts asking the sources, and serves the targets of the
   snapshot that it took last until each source first answers, as for a
   source whose settings a reload changed, so the targets never leave the
   bundles.
-- An instance that comes to lead without ever having taken a snapshot, as a
-  new instance with the lowest address does, first takes that of the lowest
+- An instance that comes to lead without ever having taken a snapshot, as one
+  that starts just when the leader goes may, first takes that of the lowest
   other live instance.
-- An instance that sees a lower instance come back stops asking its sources
-  and follows it.
 - A follower that cannot fetch the leader's snapshot keeps serving the one
   that it took last, never nothing. After the failure threshold's failures
   in a row it logs so once, and `pue_allocator_snapshot_age_seconds` tells
@@ -855,18 +899,17 @@ check that was under way, before its server
 stops. Meanwhile `/ready` answers `503`, a bundle long poll is answered at
 once, and heartbeats, bundles, service discovery answers and its snapshot
 are served as before. Every peer therefore sees it shutting down at its next
-check, and the next instance leads at once instead of after the failure
-threshold's refused connections. Instances being replaced one at a time, as
+check, and the next instance can be elected at once instead of after the
+failure threshold's refused connections. Instances being replaced one at a time, as
 in a rolling update, therefore keep the targets.
 
-Peers are not a consensus. A network split that leaves two groups of
-instances unable to reach each other gives each group a leader, each asking
-the sources on its own timer. While the split lasts, the replicas' bundles
-and the job's targets can flip between the two groups' findings, as they
-would between instances without peers. It heals at the next check after the
-instances reach each other again, with the higher leader then following the
-lower. `pue_allocator_leader{peer}` shows the leader that each instance
-follows, and instances that disagree on it are split.
+`pue_allocator_peers` below `pue_allocator_peers_needed` says that too few
+instances are live for a leader, and a maximum of `pue_allocator_is_leader` of 0
+that there is none, which an alert can watch:
+
+```promql
+max(pue_allocator_is_leader) == 0
+```
 
 #### Leader-only metrics
 
@@ -880,7 +923,8 @@ follower always serves what is its own alone, whatever
 - A follower answers `200` with the reloads of its own input files,
   `pue_allocator_reloads_total`, and the peers' families:
   `pue_allocator_is_leader` (`0`), `pue_allocator_leader{peer}`,
-  `pue_allocator_peers`, `pue_allocator_peer_up{peer}`,
+  `pue_allocator_peers`, `pue_allocator_peers_needed`,
+  `pue_allocator_peer_up{peer}`,
   `pue_allocator_leader_changes_total`, `pue_allocator_snapshot_age_seconds`
   and `pue_allocator_peer_failures_total`, then its `runtime` and `otlp`
   groups, which are its own process's. It serves none of the members, the
@@ -895,7 +939,8 @@ follower always serves what is its own alone, whatever
   The change shows as a gap of a scrape or two, and a counter starting again
   from the new leader's count. The OTLP export of the allocator's metrics
   sends what `/metrics` serves, so it follows the role in the same way.
-- Before its first check, an instance counts as a follower.
+- While no instance leads, and before its first check, an instance counts as a
+  follower.
 
 A follower's [status page](#status-page) is likewise short: it names the
 leader by its address, shows what it holds of the leader (*From the
@@ -984,9 +1029,9 @@ keeps nothing on disk, so a restarted one knows nothing of what its sources
 found, and a list formed before they answered would take their targets out
 of every bundle and service discovery answer until they did. It waits no
 longer than the longest `timeout` of the sources after the start, with
-`--peers` also the time an instance takes to find its leader and fetch its
-snapshot (the failure threshold's check intervals, a check timeout and the
-snapshot timeout, 47s in all with the defaults). Past that it forms all the
+`--peers` the longest `timeout` and the snapshot timeout after there is first
+a leader (40s in all with the defaults), and it does not form before there is
+one ([Electing the leader](#electing-the-leader)). Past that it forms all the
 same, logging `member list formed before every discovery source answered`,
 and a source's targets are added once it answers. Meanwhile the replicas
 keep their bundles and Prometheus its last answers, as while the allocator
@@ -1410,7 +1455,8 @@ an address, are not affected.
 | `GET /v1/bundle?member=<id>` | replica | The replica's bundle, with long polling. |
 | `GET /v1/sd/<job>` | Prometheus | The job's probe targets in the HTTP service discovery format. |
 | `GET /v1/owners?collector=<name>` | replica | `{"collector": "…", "targets": [{"name": "…", "member": "…", "address": "…"}]}`: each static target of the collector, by name, with the member that owns it and the address it advertises; no target's address or settings. A replica's [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page) asks it to link the exporter that scrapes each static target its own share leaves out. `400` without `collector`, `503` until the member list has formed. |
-| `GET /v1/peer` | another instance | `{"id": "…", "discovering": true, "address_known": true, "otlp_identity": "…"}`: the instance's process id, whether it asks its discovery sources, and whether it knows its own address (or runs without `--peers`), and what its own metrics are sent as over OTLP, left out while they are not; `503` while it shuts down. |
+| `GET /v1/peer` | another instance | `{"id": "…", "discovering": true, "leading": true, "address_known": true, "electable": true, "waiting": false, "otlp_identity": "…"}`: the instance's process id, whether it asks its discovery sources, whether it leads, whether it knows its own address (each true without `--peers`), whether it saw a majority live at its last round, whether it has only just started and does not vote yet, and what its own metrics are sent as over OTLP, left out while they are not; `503` while it shuts down. |
+| `POST /v1/peer/vote` | another instance | `{"granted": true}`, or `false`: the instance's vote for the one of the body's `id`, `{"id": "…", "sequence": 7, "hold_seconds": 11, "held": true}`, held that long, or given back with `hold_seconds` 0 ([Electing the leader](#electing-the-leader)); `503` while it shuts down. |
 | `GET /v1/peer/snapshot` | another instance | Every discovery source of the instance's input files, whether it has answered, the target groups it last found and how often it is asked, and the static targets a change of them moved that drain, with the digest of it as its `ETag`. An `If-None-Match` naming it is answered `304`: at once, or with `?wait=<duration>`, 60s at most, once the wait is over without a change. |
 | `GET /` | a person | The [status page](#status-page). |
 | `GET /v1/status` | a person, a script | What the status page shows, as JSON. |
@@ -1570,7 +1616,7 @@ Prometheus asking again. Each wait has its own setting:
 | The input files: the configuration, its collector files, the static and probe target files | the next read of them, every `1m` | `--config.watch-interval`; the chart's `allocator.configWatchInterval`. On Kubernetes the kubelet also takes up to about a minute to update a mounted ConfigMap. |
 | A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is` and `solarman_scan`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
 | A follower's targets, among peers | at once, by the fetch of the leader's snapshot that it keeps open; within `2s` right after another change | `--peers.check-interval`; the chart's `allocator.peerCheckInterval` ([Instances with discovery](#instances-with-discovery)) |
-| The leader, among peers, when it stops answering | the failure threshold's failed checks, at most `3` check intervals and check timeouts, `9s` | `--peers.failure-threshold`, `--peers.check-interval` and `--peers.check-timeout`; the chart's `allocator.peerFailureThreshold`, `allocator.peerCheckInterval` and `allocator.peerCheckTimeout`. A leader shutting down cleanly is replaced at the next check. |
+| The leader, among peers, when it stops answering | once its votes have run out, within about `15s`; never while fewer than a majority are live | `--peers.failure-threshold`, `--peers.check-interval` and `--peers.check-timeout`; the chart's `allocator.peerFailureThreshold`, `allocator.peerCheckInterval` and `allocator.peerCheckTimeout`. A leader shutting down cleanly is replaced at the next check. |
 | The members: a replica joining, shutting down or gone | the settle time for a replica joining and for one shutting down cleanly, whose last heartbeat says so (on `SIGTERM`); for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--heartbeat.interval` (`10s`) and `--settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |
 | A bundle, to a replica | nothing: the long poll answers at once | |
 | A probe target, to Prometheus | Prometheus's next ask of `/v1/sd/<job>`, every `1m` by its default | the scrape configuration's `http_sd_configs` `refresh_interval`; the chart's `allocator.scrapeConfig.refreshInterval` (`30s`) |
@@ -1593,8 +1639,9 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
 
 - summary tiles: the members, static targets, probe targets, discovery
   sources and this instance, whose tile says, beside *Ready*, whether it is
-  the *Leader* or a *Follower* (*Choosing* before its first round of
-  checks; without `--peers` it leads), and how many instances are live;
+  the *Leader* or a *Follower* (*Choosing* while the instances elect one,
+  and *No leader* while fewer are live than a leader needs;
+  without `--peers` it leads), and how many instances are live;
 - a warning above the tiles, while two or more exporters push over OTLP
   under one identity, or two or more allocator instances do, which happens
   when the self-metrics file sets one `service.instance.id` for all
@@ -1617,7 +1664,7 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     their lines left-aligned, and curved lines from this instance;
   - the leader, the instance that asks the discovery sources, is the box
     raised and outlined in the accent colour. Without `--peers` this
-    instance is the leader. Before the instances have checked each other,
+    instance is the leader. While no instance leads,
     no box is marked. The allocator instances that do not lead, this one
     included when it follows, are purple boxes, and the members plain ones;
   - a line that is well, a heartbeat or a check that came in time, has dots
@@ -1679,7 +1726,8 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     there. The window keeps the height it was first drawn at, so a zoom
     changes the drawing, never the window;
 - with `--peers`:
-  - whether it leads or follows, and which instance leads;
+  - whether it leads or follows, and which instance leads, how many are live
+    and how many a leader needs;
   - the peers' timings: how often the instances check each other and within
     what timeout, after how many failed checks in a row an instance stops
     being live, and within what timeout a follower fetches the leader's
@@ -1847,7 +1895,9 @@ with its age in seconds beside it. The fields are:
   `uptime_seconds`, `ready`, and `watch_interval_seconds` (`0` for files
   read once);
 - `peers`, `null` without `--peers`: `role` (`leader` or `follower`, or
-  `deciding` before the first check); `leader`, the leader's address;
+  `deciding` while none leads); `leader`, the leader's address, empty while
+  none leads; `expected_instances`, `--peers.count`; `quorum`, how many a
+  leader needs live, and `has_quorum`, whether as many are;
   the peers' timings `check_interval_seconds`,
   `check_timeout_seconds`, `failure_threshold` and
   `snapshot_timeout_seconds`; `live_instances`, `leader_changes`,
@@ -2197,10 +2247,11 @@ file's JSON Schema, `configs/allocator-self-metrics.schema.json`.
 | `pue_allocator_discovery_refreshes_total{kind,owner,source,result}` | counter | Answers of each discovery source taken (`success`), and its failures (`failure`), each counted. |
 | `pue_allocator_discovery_last_success_timestamp_seconds{kind,owner,source}` | gauge | When each discovery source last answered, in Unix seconds; `0` before it does. |
 | `pue_allocator_peers` | gauge | With `--peers`: the live instances, this one included. |
+| `pue_allocator_peers_needed` | gauge | With `--peers`: how many instances must be live, this one included, for one to lead: a majority of `--peers.count`, or of the instances found when those are more. `0` before the first check. |
 | `pue_allocator_peer_up{peer}` | gauge | With `--peers`: `1` for each other instance that is live, by its address, `0` for one that has stopped answering, until its name no longer resolves to it. |
-| `pue_allocator_is_leader` | gauge | With `--peers`: `1` while this instance leads and asks the discovery sources, `0` while it follows. |
-| `pue_allocator_leader{peer}` | gauge | With `--peers`: `1`, with the address of the instance this one takes for the leader, `self` while it leads without knowing its own address. Instances that disagree on it are split. |
-| `pue_allocator_leader_changes_total` | counter | With `--peers`: changes of the leader after the first choice. |
+| `pue_allocator_is_leader` | gauge | With `--peers`: `1` while this instance leads and asks the discovery sources, `0` while it follows or none leads. |
+| `pue_allocator_leader{peer}` | gauge | With `--peers`: `1`, with the address of the instance this one takes for the leader, `self` while it leads without knowing its own address. No series while none leads. |
+| `pue_allocator_leader_changes_total` | counter | With `--peers`: changes of the leader after the first; losing it and finding the next is one. |
 | `pue_allocator_snapshot_age_seconds` | gauge | With `--peers`: seconds since this instance last held what the leader's snapshot holds, having fetched it, or since its start before the first time; `0` while it leads. Up to about 10 seconds plus `--peers.check-interval` while the follower is up to date, since the leader holds a fetch that brings nothing new. It grows beyond that while the snapshot cannot be fetched, and while the instances' input files differ in their discovery sources. |
 | `pue_allocator_peer_failures_total{request}` | counter | With `--peers`: requests to the other instances that failed, `check` or `snapshot`. |
 | `pue_allocator_otlp_exports_total{result}` | counter | With an OTLP export: exports of the allocator's own metrics, by `result`, `success` or `failure`. |
@@ -2341,9 +2392,11 @@ or on how busy they are, `autoscaling.targetBusy`
 
 ## Without Kubernetes
 
-Run `pue-allocator` on one or two hosts, each given `--peers` with both
-hosts' addresses, or a name resolving to both, when there is a discovery
-source ([Instances with discovery](#instances-with-discovery)). Start each
+Run `pue-allocator` on one host, or on several, each given `--peers` with
+every host's IP address when there is a discovery source, or a name resolving
+to all of them and `--peers.count`
+([Instances with discovery](#instances-with-discovery)). With two, both must
+be up for new targets to be discovered; with three, two. Start each
 exporter with `--allocator.url=http://allocator.internal:9116`, and point
 Prometheus's `http_sd_configs` at the same address, with one scrape
 configuration per probe job. systemd units, Compose and plain VMs need

@@ -147,7 +147,9 @@ func TestAFollowerTakesTheLeadersTargetsOfASourceItReloadsLater(t *testing.T) {
 // leader's, so it is answered with the snapshot, not 304.
 func TestAFollowerThatLedBrieflyTakesTheLeadersTargetsAgain(t *testing.T) {
 	leader, follower, srv := leaderAndFollower(t)
+	third := follower.leaderGone(t, leader.addr)
 	leader.failPeer.Store(true)
+	leader.a.peers.resign()
 	for range DefaultPeerFailureThreshold {
 		follower.round()
 	}
@@ -157,6 +159,10 @@ func TestAFollowerThatLedBrieflyTakesTheLeadersTargetsAgain(t *testing.T) {
 	srv.free()
 	testutil.WaitFor(t, "the brief leader's sources to answer", func() bool { return serves(follower, t, "later") })
 	leader.failPeer.Store(false)
+	follower.a.peers.resign()
+	leader.leaderGone(t, leader.addr)
+	third.a.BeginShutdown()
+	leader.round()
 	follower.round()
 	if follower.discovering() {
 		t.Fatal("the follower still leads")
@@ -334,7 +340,7 @@ func fakeLeader(t *testing.T, body string, delay time.Duration) netip.AddrPort {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == PeerPath {
-			fmt.Fprint(w, `{"id":"leader","discovering":true,"address_known":true}`)
+			fmt.Fprint(w, `{"id":"leader","discovering":true,"leading":true,"address_known":true}`)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -410,17 +416,18 @@ func TestASnapshotIsHeldToTheSourcesMaxTargetsAndChecks(t *testing.T) {
 }
 
 // Two instances whose --peers name only the other, neither given --peers.self,
-// cannot place themselves among their peers. Each follows only an instance that
-// discovers, so they settle on one leader, even when their rounds run
-// together and both may begin to lead in the same round, rather than each
-// following the other with neither discovering; each logs once that its own address is missing.
+// cannot place themselves among their peers. The one of the lower id stands,
+// so they settle on one leader, even when their rounds run together and both
+// may stand in the same round, rather than each waiting for the other; each logs once that its own address is missing.
 func TestInstancesThatDoNotKnowTheirAddressSettleOnOneLeader(t *testing.T) {
 	for _, together := range []bool{false, true} {
 		p := writeInputs(t, testConfig, "", twoJobs(stableSD(t).URL, false))
 		a, b := newPeerInstance(t, p, nil), newPeerInstance(t, p, nil)
 		token := func() (string, error) { return peerToken, nil }
-		a.a.UsePeers(PeerOptions{Peers: []string{b.addr.String()}, Token: token, SnapshotWait: -1})
-		b.a.UsePeers(PeerOptions{Peers: []string{a.addr.String()}, Token: token, SnapshotWait: -1})
+		a.a.UsePeers(PeerOptions{Peers: []string{b.addr.String()}, Token: token, SnapshotWait: -1, lease: longLease, Count: 2})
+		b.a.UsePeers(PeerOptions{Peers: []string{a.addr.String()}, Token: token, SnapshotWait: -1, lease: longLease, Count: 2})
+		a.votesAtOnce()
+		b.votesAtOnce()
 		for range DefaultPeerFailureThreshold + 2 {
 			if together {
 				var wg sync.WaitGroup

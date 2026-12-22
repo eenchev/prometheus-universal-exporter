@@ -18,12 +18,10 @@ import (
 
 // The instances' addresses are ordered by address and then port, IPv4 before
 // IPv6, numerically rather than as text, so 10.0.0.9 comes before 10.0.0.10
-// on every instance; the leader is the lowest of the live instances and this
-// one. An instance whose own address is not known follows only an instance
-// that discovers: the lowest that knows its own address, or else the lowest
-// instance of those that do not, unless it leads itself and its own instance
-// is lower; with none discovering it leads.
-func TestPeersAreOrderedAndTheLowestLiveInstanceLeads(t *testing.T) {
+// on every instance. While none leads, the electable instance of the lowest
+// address stands. One whose own address is not known stands only when no
+// electable instance knows its own, and then that of the lowest id.
+func TestPeersAreOrderedAndTheLowestElectableInstanceStands(t *testing.T) {
 	addrs := []netip.AddrPort{
 		netip.MustParseAddrPort("[fd00::1]:9116"),
 		netip.MustParseAddrPort("10.0.0.10:9116"),
@@ -44,41 +42,49 @@ func TestPeersAreOrderedAndTheLowestLiveInstanceLeads(t *testing.T) {
 
 	self := netip.MustParseAddrPort("10.0.0.10:9116")
 	unknown := netip.AddrPort{}
-	// peer is a live peer: its address, then d when it discovers, k when
-	// it knows its own address, and its instance after a colon.
+	// peer is a live peer: its address, then e when it is electable, w when
+	// it does not vote yet, k when it knows its own address, l when it leads
+	// and f when it answered the last check, and its id after a colon.
 	peer := func(spec string) livePeer {
 		addr, rest, _ := strings.Cut(spec, " ")
-		flags, instance, _ := strings.Cut(rest, ":")
-		return livePeer{netip.MustParseAddrPort(addr), peerAnswer{ID: instance, Discovering: strings.Contains(flags, "d"), AddressKnown: strings.Contains(flags, "k")}}
+		flags, id, _ := strings.Cut(rest, ":")
+		has := func(f string) bool { return strings.Contains(flags, f) }
+		return livePeer{netip.MustParseAddrPort(addr), peerAnswer{ID: id, Electable: has("e"), Waiting: has("w"), AddressKnown: has("k"), Leading: has("l")}, has("f")}
 	}
 	for what, c := range map[string]struct {
-		self        netip.AddrPort
-		instance    string
-		discovering bool
-		others      []string
-		leader      string
-		leading     bool
+		self   netip.AddrPort
+		waited bool
+		others []string
+		stands bool
 	}{
-		"alone":                        {self, "m", false, nil, "10.0.0.10:9116", true},
-		"lower than every live peer":   {self, "m", false, []string{"10.0.0.11:9116 dk:a", "[fd00::1]:9116 k:b"}, "10.0.0.10:9116", true},
-		"a live peer lower":            {self, "m", false, []string{"10.0.0.9:9116 k:z", "10.0.0.11:9116 dk:a"}, "10.0.0.9:9116", false},
-		"unknown, and no peer is live": {unknown, "m", false, nil, "invalid AddrPort", true},
-		// An instance of unknown address follows no instance that does not
-		// discover.
-		"unknown, no peer discovers":                        {unknown, "m", false, []string{"10.0.0.9:9116 k:a", "10.0.0.11:9116 :b"}, "invalid AddrPort", true},
-		"unknown, a ranked peer discovers":                  {unknown, "a", true, []string{"10.0.0.9:9116 d:b", "10.0.0.11:9116 dk:z"}, "10.0.0.11:9116", false},
-		"unknown, a lower instance discovers":               {unknown, "m", true, []string{"10.0.0.9:9116 d:z", "10.0.0.11:9116 d:b"}, "10.0.0.11:9116", false},
-		"unknown, leading, of the lowest instance":          {unknown, "a", true, []string{"10.0.0.9:9116 d:z", "10.0.0.11:9116 d:b"}, "invalid AddrPort", true},
-		"unknown, not leading, a higher instance discovers": {unknown, "a", false, []string{"10.0.0.9:9116 d:z"}, "10.0.0.9:9116", false},
+		"lower than every other":               {self, false, []string{"10.0.0.11:9116 ek:a", "[fd00::1]:9116 ek:b"}, true},
+		"an electable one lower":               {self, false, []string{"10.0.0.9:9116 ek:z", "10.0.0.11:9116 ek:a"}, false},
+		"a lower one that sees no majority":    {self, false, []string{"10.0.0.9:9116 k:a"}, true},
+		"a lower one that does not vote yet":   {self, false, []string{"10.0.0.9:9116 ewk:a"}, true},
+		"as all start together":                {self, true, []string{"10.0.0.9:9116 ewk:a"}, false},
+		"a lower one of unknown address":       {self, false, []string{"10.0.0.9:9116 e:a"}, true},
+		"unknown, another knows its own":       {unknown, false, []string{"10.0.0.11:9116 ek:z"}, false},
+		"unknown, another of a lower id":       {unknown, false, []string{"10.0.0.11:9116 e:a"}, false},
+		"unknown, of the lowest id":            {unknown, false, []string{"10.0.0.9:9116 e:z"}, true},
+		"unknown, the others not electable":    {unknown, false, []string{"10.0.0.9:9116 k:a", "10.0.0.11:9116 :b"}, true},
+		"another process, electable and equal": {self, false, []string{"10.0.0.10:9117 ek:a"}, true},
 	} {
 		var others []livePeer
 		for _, o := range c.others {
 			others = append(others, peer(o))
 		}
-		leader, leading := chooseLeader(c.self, c.instance, c.discovering, others)
-		if leader.String() != c.leader || leading != c.leading {
-			t.Errorf("%s: the leader is %s, leading %v; want %s, %v", what, leader, leading, c.leader, c.leading)
+		if got := stands(c.self, "m", others, c.waited); got != c.stands {
+			t.Errorf("%s: stands %v, want %v", what, got, c.stands)
 		}
+	}
+
+	if _, ok := leaderAmong([]livePeer{peer("10.0.0.9:9116 ekf:a")}); ok {
+		t.Error("an instance that does not lead was taken for the leader")
+	}
+	// The old leader, gone, answered that it leads before it went.
+	leader, ok := leaderAmong([]livePeer{peer("10.0.0.9:9116 lk:a"), peer("10.0.0.11:9116 lkf:b")})
+	if !ok || leader.String() != "10.0.0.11:9116" {
+		t.Errorf("the leader is %s, %v; want the one that answered last, 10.0.0.11:9116", leader, ok)
 	}
 }
 

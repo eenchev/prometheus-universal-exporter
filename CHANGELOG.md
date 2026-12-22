@@ -42,6 +42,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   endpoint accepted, as the log records and spans sent are counted. The
   status page shows it in the *Metrics* row, and the Grafana dashboard in a
   *Data points* panel beside the dropped ones.
+- The diagram on a Target Allocator follower's status page is whole: it
+  draws the exporters too, each with its targets, its share of their weight
+  and its last heartbeat to the follower. It left them to the leader's page.
+  The rest of the follower's page, its `/metrics` and `/v1/status` stay as
+  they were.
 
 ### Fixed
 
@@ -60,14 +65,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   because one element was two matches.
 - The `ini` decoder reads a file whose lines end with a carriage return alone.
   The whole file was one line to it.
-
-### New
-
-- The diagram on a Target Allocator follower's status page is whole: it
-  draws the exporters too, each with its targets, its share of their weight
-  and its last heartbeat to the follower. It left them to the leader's page.
-  The rest of the follower's page, its `/metrics` and `/v1/status` stay as
-  they were.
 
 ## chart 2.11.0
 

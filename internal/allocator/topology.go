@@ -325,22 +325,14 @@ func topologyOf(s Status) *topologyView {
 		// edge, below the last member's box, where no line runs.
 		v.MoreX, v.MoreY = v.Width-topologyMargin, rowY(moreRow, memberRows, memberH)+memberH/2+4
 	}
-	for i, g := range gonePeers {
-		n := goneNode(g, true)
-		n.X, n.Y, n.W, n.H = topologyMargin, rowY(len(peers)+i, peerRows, topologyPeerH), topologyNodeW, topologyPeerH
-		v.Gone = append(v.Gone, n.joined(g, hubX, hubMidY, n.X+n.W, s.now))
-	}
-	for i, g := range goneMembers {
-		n := goneNode(g, false)
-		n.X, n.Y, n.W, n.H = membersX, rowY(len(shown)+i, memberRows, topologyNodeH), topologyNodeW, topologyNodeH
-		v.Gone = append(v.Gone, n.joined(g, hubX+topologyHubW, hubMidY, membersX, s.now))
-	}
-	if moreGonePeers != "" {
-		v.MoreGone = append(v.MoreGone, topologyText{X: topologyMargin, Y: rowY(peerRows-1, peerRows, 0) + 4, Text: moreGonePeers})
-	}
-	if moreGoneMembers != "" {
-		v.MoreGone = append(v.MoreGone, topologyText{X: membersX, Y: rowY(memberRows-1, memberRows, 0) + 4, Text: moreGoneMembers})
-	}
+	v.drawGone(gonePeers, moreGonePeers, true, func(i, h int) int { return rowY(len(peers)+i, peerRows, h) }, topologyMargin, hubX, hubMidY, s.now)
+	// The members' text for those left out is the column's last row.
+	v.drawGone(goneMembers, moreGoneMembers, false, func(i, h int) int {
+		if i == len(goneMembers) {
+			return rowY(memberRows-1, memberRows, h)
+		}
+		return rowY(len(shown)+i, memberRows, h)
+	}, membersX, hubX+topologyHubW, hubMidY, s.now)
 	v.GoneFor = pagekit.Duration(s.showGone)
 	v.Titles = topologyTitles(hubX, membersX, hasPeers, hasMembers)
 	v.Label = topologyLabel(s, len(peers), len(members))
@@ -354,6 +346,24 @@ func topologyOf(s Status) *topologyView {
 		}
 	}
 	return v
+}
+
+// drawGone adds a column's gone boxes at x, joined to the hub's (hubX, hubY),
+// and more, the text for those left out, in the row after them. rowY is the
+// top of a box h high in the i-th of those rows.
+func (v *topologyView) drawGone(gone []goneInstance, more string, peer bool, rowY func(i, h int) int, x, hubX, hubY int, now time.Time) {
+	side, h := x, topologyNodeH
+	if peer {
+		side, h = x+topologyNodeW, topologyPeerH
+	}
+	for i, g := range gone {
+		n := goneNode(g, peer)
+		n.X, n.Y, n.W, n.H = x, rowY(i, h), topologyNodeW, h
+		v.Gone = append(v.Gone, n.joined(g, hubX, hubY, side, now))
+	}
+	if more != "" {
+		v.MoreGone = append(v.MoreGone, topologyText{X: x, Y: rowY(len(gone), 0) + 4, Text: more})
+	}
 }
 
 // joined is n, the box of g, with its line from the hub's (x, y) to its side

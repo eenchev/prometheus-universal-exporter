@@ -99,14 +99,18 @@ func loginAnswerToken(ctx context.Context, l *model.LoginConfig, resp *http.Resp
 		}
 	case l.TokenCookie != "":
 		for _, cookie := range resp.Cookies() {
-			if cookie.Name != l.TokenCookie || cookie.Value == "" {
+			if cookie.Name != l.TokenCookie {
 				continue
 			}
 			// The last cookie of the name is the one a browser keeps. A
 			// server that starts a new session may first delete the old
-			// one's, with a value such as "deleted" that expired long ago:
-			// neither that value nor its expiry is the token's.
+			// one's, with an empty value, or one such as "deleted" that
+			// expired long ago: neither that value nor its expiry is the
+			// token's. One deleted after it was set is no token either.
 			token = loginToken{}
+			if cookie.Value == "" {
+				continue
+			}
 			lifetime, lasts := loginSeconds(float64(cookie.MaxAge))
 			switch {
 			case cookie.MaxAge < 0:

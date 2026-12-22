@@ -684,6 +684,13 @@ func TestADeletedCookieIsNotRead(t *testing.T) {
 	if _, err := extractLoginValue(context.Background(), model.LoginExtract{Cookie: "SESSION"}, gone, nil, start); err == nil {
 		t.Fatal("a deleted cookie was read")
 	}
+	// Nor is one the same answer deletes after it set it.
+	for _, deletion := range []string{"SESSION=; Max-Age=0", "SESSION=deleted; Max-Age=0"} {
+		resp.Header["Set-Cookie"] = []string{"SESSION=old; Max-Age=600", deletion}
+		if value, err := extractLoginValue(context.Background(), model.LoginExtract{Cookie: "SESSION"}, resp, nil, start); err == nil {
+			t.Errorf("after %q: read %+v, want nothing", deletion, value)
+		}
+	}
 }
 
 // A steps login whose first step goes to an identity provider, absolute,

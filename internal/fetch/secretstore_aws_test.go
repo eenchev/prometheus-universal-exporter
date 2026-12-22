@@ -17,9 +17,11 @@ import (
 // An aws store asks Secrets Manager for a secret's value with a request
 // signed for the service and the region with the credentials the SDK's
 // chain finds; the SecretString is the credential, or, with a field, a
-// member of the JSON object it is, and ?version= names a stage or a
-// version id.
+// member of the JSON object it is, ?stage= names a stage, however long its
+// label is, and ?version= a version id.
 func TestACredentialIsReadFromAWSSecretsManager(t *testing.T) {
+	// As long as a version id, and of the characters of one.
+	const longStage = "release-candidate-for-the-reporting-team"
 	var mu sync.Mutex
 	var asked []map[string]string
 	aws := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -40,6 +42,8 @@ func TestACredentialIsReadFromAWSSecretsManager(t *testing.T) {
 			_, _ = io.WriteString(w, `{"Name":"prod/db","SecretString":"{\"password\":\"before\"}"}`)
 		case ask["SecretId"] == "prod/db" && ask["VersionStage"] == "blue":
 			_, _ = io.WriteString(w, `{"Name":"prod/db","SecretString":"{\"password\":\"bl\"}"}`)
+		case ask["SecretId"] == "prod/db" && ask["VersionStage"] == longStage && ask["VersionId"] == "":
+			_, _ = io.WriteString(w, `{"Name":"prod/db","SecretString":"{\"password\":\"long\"}"}`)
 		case ask["SecretId"] == "prod/db" && ask["VersionId"] == "a1b2c3d4-5678-90ab-cdef-EXAMPLE11111":
 			_, _ = io.WriteString(w, `{"Name":"prod/db","SecretString":"{\"password\":\"by-id\"}"}`)
 		case ask["SecretId"] == "prod/db":
@@ -60,8 +64,9 @@ func TestACredentialIsReadFromAWSSecretsManager(t *testing.T) {
 	storesInForce(t, model.SecretStore{Name: "aws", Type: "aws", Region: "eu-west-1", Endpoint: aws.URL})
 	for ref, want := range map[string]string{
 		"secret://aws/prod/db#password":                                              "p4ss",
-		"secret://aws/prod/db?version=AWSPREVIOUS#password":                          "before",
-		"secret://aws/prod/db?version=blue#password":                                 "bl",
+		"secret://aws/prod/db?stage=AWSPREVIOUS#password":                            "before",
+		"secret://aws/prod/db?stage=blue#password":                                   "bl",
+		"secret://aws/prod/db?stage=" + longStage + "#password":                      "long",
 		"secret://aws/prod/db?version=a1b2c3d4-5678-90ab-cdef-EXAMPLE11111#password": "by-id",
 		"secret://aws/prod/token":                                                    "tok-123",
 	} {
@@ -74,7 +79,7 @@ func TestACredentialIsReadFromAWSSecretsManager(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(asked) != 6 {
+	if len(asked) != 7 {
 		t.Errorf("%d requests, want one for each secret and version: %v", len(asked), asked)
 	}
 }

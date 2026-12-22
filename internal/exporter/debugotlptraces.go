@@ -111,7 +111,7 @@ func (s *Server) debugOTLPTracesOf(cfg model.OTLPConfig, report *debugReport) *d
 	}
 	out.Spans = debugSpanTree(made)
 	out.Help = []string{
-		"The run itself is never exported: a probe or a scrape that took as long and ended as the run did would be, or not, as said above.",
+		"The run itself is never exported: what is said is whether a probe or a scrape that took as long and ended as the run did would be.",
 		"Ids are made anew for every trace, from crypto/rand; a probe's caller that sends a traceparent has its probe's span made a span of its trace.",
 	}
 	if p.kind == debugKindPage && p.static == nil {

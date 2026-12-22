@@ -171,8 +171,6 @@ textarea[readonly] { background: var(--surface-2); }
 .editor-hint { margin: 4px 0 0; }
 pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
 {{- end}}
-.collector-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
-.collector-head label { flex: 1 1 200px; }
 .row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .row > div { flex: 1 1 160px; min-width: 0; }
 .row > div.narrow { flex: 0 1 120px; }
@@ -392,19 +390,17 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- if .Debug}}
 <section class="card panel" id="collector-panel">
 <h2>Collector</h2>
+<p data-help>A configured collector is shown as its file writes it: credentials and file paths withheld, the keys it takes from its file's defaults marked. <em>Edit a copy</em> makes the playground a copy of it, which runs in its place and fetches a target through it.</p>
 {{- if not .Dangerous}}
 <p class="note" id="playground-note"{{if .Chosen}} hidden{{end}}>The playground never runs Python, and one that names a file of the server's is refused.</p>
 {{- end}}
-<div class="collector-head">
-<label for="collector" id="collector-label">{{if .Chosen}}The configuration of {{.Chosen}}, which runs as configured (read-only){{else}}Playground: the YAML of a collector, which runs{{end}}</label>
 <div class="editor-tools">
 <button type="button" class="secondary" data-yaml-all="open" aria-controls="collector-editor">Expand all</button><button type="button" class="secondary" data-yaml-all="close" aria-controls="collector-editor">Collapse all</button>
 <button type="button" class="secondary" id="edit-copy"{{if not .Chosen}} hidden{{end}}>Edit a copy</button>
 <button type="button" class="secondary" id="back-to-example" hidden>Back to the example</button>
 </div>
-</div>
-<p class="note" id="collector-note"{{if not .Chosen}} hidden{{end}}>As its file writes it: credentials and file paths withheld, the keys it takes from its file's defaults marked. <em>Edit a copy</em> makes the playground a copy of it, which runs in its place and fetches a target through it.</p>
 <p class="note" id="copy-note" role="status" hidden></p>
+<label for="collector" id="collector-label">{{if .Chosen}}The configuration of {{.Chosen}}, which runs as configured (read-only){{else}}Playground: the YAML of a collector, which runs{{end}}</label>
 <div class="editor{{if .Chosen}} readonly{{end}}" id="collector-editor">
 <div class="gutter"><div class="gutter-lines" id="collector-gutter"></div></div>
 <div class="text"><div class="bands" id="collector-bands" aria-hidden="true"></div>
@@ -463,8 +459,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 <p class="note" id="no-target"{{if not .Form.NoTarget}} hidden{{end}}>This collector names its own target.</p>
 <div id="params-part" role="group" aria-labelledby="params-title"{{if not (or .Form.Params .Form.OtherParams)}} hidden{{end}}>
-<div class="kv-title" id="params-title">Probe parameters</div>
-<p class="note" id="params-note">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes. They appear in the URL: not for secrets.</p>
+<div class="kv-title" id="params-heading"><span id="params-title">Probe parameters</span></div>
+<p data-help="params-heading">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes. They appear in the URL: not for secrets.</p>
 <datalist id="params-names"></datalist>
 <div class="kv" id="params-rows"></div>
 <button type="button" class="secondary" id="params-add">+ Add parameter</button>
@@ -1791,7 +1787,6 @@ async function showCollector() {
   // what the page says of it, no collector to copy.
   $("edit-copy").disabled = name !== "" && !configuredYAML.has(name);
   $("back-to-example").hidden = name !== "" || copiedFrom === "";
-  $("collector-note").hidden = name === "";
   if ($("playground-note")) $("playground-note").hidden = name !== "";
   $("collector-label").textContent = name !== "" ? "The configuration of " + name + ", which runs as configured (read-only)"
     : copiedFrom !== "" ? "Playground, a copy of " + copiedFrom + ": the YAML of a collector, which runs"
@@ -3060,15 +3055,16 @@ function showOTLP(otlp, ran) {
 }
 // The run's trace (debugotlptraces.go): its spans as a tree, indented by
 // depth, each with a bar of its time within the run's, and whether the
-// export would send a probe's or a scrape's trace like it.
+// export would send a probe's or a scrape's trace like it, with the reason
+// behind the heading's ⓘ.
 function showOTLPTraces(traces) {
   $("otlp-traces-part").hidden = !traces;
   if (!traces) return;
   const verdict = $("otlp-traces-verdict");
-  verdict.textContent = (traces.exported ? "Would be exported: " : "Would not be exported: ") + traces.why + ". The run itself is never exported.";
+  verdict.textContent = traces.exported ? "Would be exported" : "Would not be exported";
   verdict.classList.toggle("exported", traces.exported);
   listOf($("otlp-traces-notes"), traces.notes || []);
-  listOf($("otlp-traces-help"), traces.help || []);
+  listOf($("otlp-traces-help"), [verdict.textContent + ": " + traces.why + ".", ...(traces.help || [])]);
   const spans = traces.spans || [];
   const total = spans.length > 0 ? Math.max(spans[0].duration_ms, 0.001) : 1;
   const ms = (v) => (v < 1 ? v.toFixed(3) : v < 100 ? v.toFixed(2) : v.toFixed(0)) + " ms";

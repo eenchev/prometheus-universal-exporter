@@ -219,7 +219,8 @@ kinds MUST be supported, `steps` as § 42.6b says:
   MUST NOT be in both. The token MUST be read from exactly one of: `token`, a
   jq expression on the answer's JSON body with `$status` and `$headers` as in
   a rule, which MUST give text that is not empty; `token_header`, a header of
-  the answer; `token_cookie`, a cookie the answer sets, which MUST be sent
+  the answer; `token_cookie`, a cookie the answer sets, the last of that name, which
+  MUST be no token when it is empty or expired, and which MUST be sent
   back as that cookie in the `Cookie` header. `expires_in`, a jq expression,
   MAY give the token's lifetime in seconds, a number above 0 or text of one,
   or `null` when the answer does not say.
@@ -500,6 +501,7 @@ types registered.
 
 - A key that names a credential file, of a collector and of a static
   target, MUST take a reference, `secret://<store>/<path>[?version=<v>][#<field>]`,
+  or `?stage=<label>` in place of `?version=` for an `aws` store,
   wherever the file is read as a credential at a scrape, and the credential
   MUST then be read from the store, trimmed as a file's content is. At
   load MUST be refused, naming the key: a reference in a key whose file is
@@ -507,12 +509,14 @@ types registered.
   `private_key_file`, `known_hosts_file`, `protoset_file`, `proto_files`,
   `statement_file`, `keep_file`) or in a key that names no file; one not
   written as a reference is; one that names no store of the configuration;
-  one to a `vault` store without a field; and one in `web.basic_auth` or in
+  one to a `vault` store without a field; one with a `?stage=` to a store
+  of a type other than `aws`; one to an `aws` store with a `?version=` of
+  fewer than 32 or more than 64 characters, which is no version id; and one in `web.basic_auth` or in
   a key a store itself is reached with. The keys of a block that names
   credential files, `basic_auth_file`'s `username` and `password`, MUST take
   one as a key that names a file does. A static target file MUST be held
   to the stores of the configuration it is checked against.
-- A secret read MUST be kept in memory, by store, path and version, and
+- A secret read MUST be kept in memory, by store, path and version or stage, and
   MUST NOT be written to disk. A read within `cache_ttl` of it, 5m unless
   set, MUST NOT ask the store, whatever field it reads. Past it the store
   MUST be asked; when that fails, the secret kept MUST be used until it is
@@ -545,8 +549,8 @@ types registered.
   signed with the service account's key is exchanged for, kept until a
   minute before it expires.
 - `aws` MUST call Secrets Manager's `GetSecretValue` for the secret the
-  reference names, its version a stage when it starts with `AWS` and a
-  version id otherwise, signed with the credentials the AWS SDK's default
+  reference names, its `?stage=` sent as `VersionStage` and its
+  `?version=` as `VersionId`, whatever either looks like, signed with the credentials the AWS SDK's default
   chain finds, and take its `SecretString`, or the bytes of its
   `SecretBinary`, as the secret's text. It MUST add no module to the
   binary, MUST be in the builds that have the `s3file` request type, and

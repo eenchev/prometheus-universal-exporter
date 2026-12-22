@@ -1399,7 +1399,8 @@ collectors:
 A reference is `secret://<store>/<path>#<field>`: the store's `name`, the
 secret's path in the store, and the field to read from a secret that holds
 several. `?version=` before the `#` reads a version other than the current
-one.
+one; for an `aws` store, `?stage=` in its place reads the version with that
+staging label.
 
 - It works wherever a credential is read from a file at a scrape:
   `password_file`, `bearer_token_file`, the username and password of
@@ -1534,7 +1535,9 @@ collectors:
 The reference names the secret by its name or its ARN. Its `SecretString`
 is the credential; with `#field` it is a member of the JSON object that the
 string contains, which is how the console writes a secret of keys and
-values. `?version=` names a stage, such as `AWSPREVIOUS` or a staging label of your own, or a version id.
+values. `?stage=` reads the version that a stage names: `AWSPREVIOUS`, or a
+staging label of your own. `?version=` reads a version by its id. Without
+either, the current version, `AWSCURRENT`, is read.
 The credentials are those that the AWS SDK's default chain finds, as for an
 [`s3file`](S3FILE.md) collector: a role for the service account (IRSA), EKS
 Pod Identity, the instance's role or the environment. The role needs

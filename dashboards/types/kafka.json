@@ -211,10 +211,10 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Connections this collector made to brokers, the bootstrap broker's and each broker it asked.",
+      "description": "Connections to brokers this kafka collector keeps open now, with request.keep_connection; 0 without it.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -225,6 +225,52 @@
         "y": 18
       },
       "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (http_exporter_kafka_connections{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"})",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Connections",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Connections this collector made to brokers, the bootstrap broker's and each broker it asked.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "id": 7,
       "options": {
         "legend": {
           "calcs": [],
@@ -267,10 +313,10 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 18
+        "x": 0,
+        "y": 26
       },
-      "id": 7,
+      "id": 8,
       "options": {
         "legend": {
           "calcs": [],
@@ -370,14 +416,14 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(http_exporter_kafka_broker_connects_total{job=~\"$job\",instance=~\"$instance\"}, collector)",
+        "definition": "label_values(http_exporter_kafka_connections{job=~\"$job\",instance=~\"$instance\"}, collector)",
         "hide": 0,
         "includeAll": true,
         "label": "Collector",
         "multi": true,
         "name": "collector",
         "query": {
-          "query": "label_values(http_exporter_kafka_broker_connects_total{job=~\"$job\",instance=~\"$instance\"}, collector)",
+          "query": "label_values(http_exporter_kafka_connections{job=~\"$job\",instance=~\"$instance\"}, collector)",
           "refId": "collector"
         },
         "refresh": 2,

@@ -199,6 +199,16 @@ pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent
 .modes label:has(input:checked) { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
 .modes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (max-width: 600px) { .modes { display: flex; } .modes label { flex: 1 1 0; justify-content: center; text-align: center; } }
+/* A switch: a checkbox drawn as one, its label beside it, both pressed. */
+.slider { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 28px; max-width: 100%; margin: var(--sp-3) 0 0; color: var(--text-primary); font-size: var(--fs); cursor: pointer; touch-action: manipulation; }
+.slider input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--field); border-radius: 10px; background: var(--surface-2); cursor: pointer; transition: background-color 120ms ease-out, border-color 120ms ease-out; }
+.slider input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-secondary); transition: transform 120ms ease-out; }
+.slider input:checked { border-color: var(--accent); background: var(--accent); }
+.slider input:checked::before { background: var(--on-accent); transform: translateX(16px); }
+.slider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .slider input, .slider input::before { transition: none; } }
+@media (forced-colors: active) { .slider input::before { background: ButtonText; } .slider input:checked::before { background: Highlight; } }
+#reuse-note { margin: var(--sp-1) 0 0; }
 .modes input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
 .actions { display: flex; align-items: flex-end; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
 .actions > div { flex: 0 1 140px; }
@@ -516,7 +526,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- if .Full}}
 <div data-mode="static" hidden>
 <p data-help="static-target-heading">The static target is scraped once as its schedule scrapes it, with its own settings and credentials, through the collector chosen, or the one the playground was copied from, and read by the collector chosen. Nothing is published.</p>
-<p class="note" id="static-through">{{if .Chosen}}Static targets of {{.Chosen}}, the collector chosen.{{end}}</p>
+<p class="note" id="static-through" hidden></p>
 <div class="help-label" id="static-target-heading"><label for="static-target">Static target</label></div>
 <select id="static-target" data-for="{{.Chosen}}"{{if not .StaticTargets}} disabled{{end}}>
 {{- range .StaticTargets}}
@@ -524,6 +534,10 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 </select>
 <p class="note" id="static-others">{{if .StaticTargets}}<span id="static-elsewhere">{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</span>{{end}}</p>
+<div id="reuse-part"{{if not .Form.KeepConnection}} hidden{{end}}>
+<label class="slider"><input type="checkbox" role="switch" id="reuse-connection" autocomplete="off" aria-describedby="reuse-note"><span>Reuse the persistent connection</span></label>
+<p class="note" id="reuse-note">On, the run uses the connection kept between scrapes, or makes it if there is none yet, and leaves it open. Off, it makes one of its own and closes it.</p>
+</div>
 <div class="copy-as" id="static-copy" role="group" aria-labelledby="static-copy-title">
 <div class="copy-row"><span class="kv-title" id="static-copy-title">Copy as</span>
 <button type="button" class="secondary" data-copy="url" data-what="static targets URL" aria-controls="static-copy-text" aria-pressed="false">URL</button>
@@ -556,6 +570,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 {{- if .Debug}}
 <p class="note result-context" id="result-context" hidden></p>
+<p class="note result-context" id="result-connection" hidden></p>
 <p class="stale" id="result-stale" role="status" hidden><strong>Stale:</strong> the collector, the response, the target or a parameter changed since this result was made, so it is not what a run would give now. It stays here until a run answers; press Run to update it.</p>
 <div class="copy-row result-actions" id="result-actions" role="group" aria-label="Copy or export the result" hidden>
 <button type="button" class="secondary" id="copy-report">Copy the report</button>
@@ -962,6 +977,7 @@ function showForm() {
   $("target-label").textContent = through.target_label || "Target";
   $("target").placeholder = through.target_hint || "";
   $("auth-part").hidden = !through.forward_authorization;
+  if ($("reuse-part")) $("reuse-part").hidden = !through.keep_connection;
   $("sends-note").hidden = sends.length === 0;
   $("sends-note").textContent = sends.length === 0 ? "" : "The exporter sends the target " + sends.join(", ") + (through.forward_authorization ? ", unless you give one above." : "; nothing to enter here.");
   showParams(through);
@@ -1039,11 +1055,11 @@ let listedFor = $("static-target") ? $("static-target").dataset.for : "";
 async function showStaticTargets() {
   const select = $("static-target"), through = fetcher();
   if (!select) return;
-  // Whose they are is said whenever the collector chosen changes, the list
-  // being the same when a copy is made of it.
-  $("static-through").textContent = through === "" ? "" : $("configured").value !== ""
-    ? "Static targets of " + through + ", the collector chosen."
-    : "Static targets of " + through + ", the collector this playground was copied from.";
+  // Whose they are is said for a playground, which the page names no
+  // collector over, whenever the collector chosen changes, the list being
+  // the same when a copy is made of it.
+  $("static-through").hidden = through === "" || $("configured").value !== "";
+  $("static-through").textContent = $("static-through").hidden ? "" : "Static targets of " + through + ", the collector this playground was copied from.";
   if (through === listedFor) return;
   listedFor = through;
   // Those read before are offered at once, and again only if they changed.
@@ -2145,6 +2161,7 @@ function openCollector(name, focus = false) {
   if (before !== name && !(name === "" && before === copiedFrom)) {
     $("target").value = "";
     forgetCredential();
+    if ($("reuse-connection")) $("reuse-connection").checked = false;
   }
   if (before !== name) dropProbe();
   if (before === "" && name !== "") choose("fetch");
@@ -2291,7 +2308,7 @@ async function probe() {
   runs.shown = null;
   result = null;
   markLines([]);
-  for (const part of ["output-body", "result-context", "result-stale", "result-actions"]) $(part).hidden = true;
+  for (const part of ["output-body", "result-context", "result-connection", "result-stale", "result-actions"]) $(part).hidden = true;
   $("output").classList.remove("stale-result");
 {{- end}}
   if (probing) probing.abort();
@@ -2356,6 +2373,7 @@ function requestOf(check) {
     if (authorization() !== "") request.authorization = authorization();
   } else if (mode() === "static") {
     request.static_target = $("static-target").value;
+    if (!$("reuse-part").hidden && $("reuse-connection").checked) request.reuse_connection = true;
   } else {
     const reads = readerForm();
     request.body = $("body").value;
@@ -2379,7 +2397,7 @@ function contextOf(inputs, at) {
   const request = inputs.request, parts = [], names = Object.keys(request.params || {});
   if (request.configured !== undefined) parts.push("collector " + request.configured + ", as configured");
   else parts.push(inputs.copiedFrom !== "" ? "the playground, a copy of " + inputs.copiedFrom : "the playground");
-  if (request.static_target !== undefined) parts.push("static target " + request.static_target);
+  if (request.static_target !== undefined) parts.push("static target " + request.static_target + (request.reuse_connection ? " on its persistent connection" : ""));
   else if (request.target !== undefined) {
     parts.push(request.target === "" ? "the collector's own target" : "target " + request.target);
     if (request.authorization) parts.push("a credential");
@@ -3462,6 +3480,8 @@ function show(answer, response, took, sent, made) {
   showMore();
   $("result-context").textContent = contextOf(made.inputs, made.at);
   $("result-context").hidden = false;
+  $("result-connection").textContent = answer.connection || "";
+  $("result-connection").hidden = !answer.connection;
   $("result-stale").hidden = true;
   $("output").classList.remove("stale-result");
   showResultActions();

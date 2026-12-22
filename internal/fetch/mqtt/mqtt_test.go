@@ -442,6 +442,28 @@ func TestAnMQTTKeptConnectionAnswersFromWhatCame(t *testing.T) {
 	}
 }
 
+// A debug run on a connection of its own takes another client identifier
+// than the collector's, with which the broker would end the kept one.
+func TestAnMQTTConnectionOfARunsOwnLeavesTheKeptOneAlone(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, ClientID: "exporter-9", Window: model.Duration(10 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true })
+	t.Cleanup(fetch.CloseConnections)
+	mqttDoc(t, c, b.Addr, nil)
+	ctx, cancel := context.WithTimeout(fetch.WithOwnConnection(t.Context()), 10*time.Second)
+	defer cancel()
+	if _, err := fetch.FetchCollector(ctx, b.Addr, c, fetch.RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	b.seen(func() {
+		if len(b.clientIDs) != 2 || b.clientIDs[0] != "exporter-9" || !strings.HasPrefix(b.clientIDs[1], "pue-") {
+			t.Errorf("the client identifiers are %q", b.clientIDs)
+		}
+	})
+	if third := mqttDoc(t, c, b.Addr, nil); third.Connection.New {
+		t.Error("the kept connection was made again")
+	}
+}
+
 // The scrape that makes a kept connection reads it for its window, which is
 // no idle time: an idle_timeout shorter than the window does not close the
 // connection under it, and the connection is kept for the next scrape.

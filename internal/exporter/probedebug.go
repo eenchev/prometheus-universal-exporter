@@ -160,6 +160,9 @@ type probeTrace struct {
 	// chain is how the requests of a chained collector's trip went, nil
 	// for a trip that made no chain (chaindiagram.go).
 	chain *fetch.ChainReport
+	// connection says whether the trip used a kept connection, "" for a
+	// collector that keeps none (debugConnection).
+	connection string
 }
 
 // sentResponse is a copy of a response as it was fetched. A report shows it
@@ -373,6 +376,9 @@ type debugProbe struct {
 	// from the target the probe or scrape run would make (backoff.go),
 	// which the run itself contacts all the same.
 	backingOff string
+	// reuseConnection has the run use the connection its collector keeps
+	// between scrapes, or make one to keep.
+	reuseConnection bool
 }
 
 // whose is what a report is of, in its first line.
@@ -614,12 +620,42 @@ func (s *Server) debugTrip(ctx context.Context, trace *probeTrace, p debugProbe)
 	} else if runsPython(p.collector) {
 		job.python = transform.PythonWorkers().Departed()
 	}
+	ctx, connected := debugConnection(ctx, p)
 	result := s.collect(ctx, job)
+	trace.record(func(t *probeTrace) { t.connection = connected() })
 	verdict, answer, staleAge := s.debugVerdict(result, p)
 	if p.static == nil {
 		verdict, answer = reportedVerdict(p.collector, result, verdict, answer, staleAge, time.Since(start))
 	}
 	return verdict, answer, !result.failed() && !result.carriedOn && !result.aborted, result.failed() || result.aborted
+}
+
+// debugConnection is the context of a run's trip, and what the trip did of
+// the connections its collector keeps, asked once it is over. A run leaves
+// them alone, so that it changes nothing for the scrapes and shows a whole
+// trip, its connecting and login among it, unless it was asked to use them.
+func debugConnection(ctx context.Context, p debugProbe) (context.Context, func() string) {
+	through := p.slotOf()
+	if through == nil || !through.Request.KeepConnection {
+		return ctx, func() string { return "" }
+	}
+	if !p.reuseConnection {
+		return fetch.WithOwnConnection(ctx), func() string {
+			return "The run made a connection of its own, and left the persistent one alone."
+		}
+	}
+	ctx, report := fetch.WithKeptReport(ctx)
+	return ctx, func() string {
+		switch reused, made := report.Counts(); {
+		case reused > 0 && made > 0:
+			return fmt.Sprintf("The run reused %d persistent connections and made %d new, which it left open for later scrapes.", reused, made)
+		case reused > 0:
+			return "The run reused the persistent connection."
+		case made > 0:
+			return "There was no persistent connection yet: the run made it, and left it open for later scrapes."
+		}
+		return "There was no persistent connection, and the run made none."
+	}
 }
 
 // debugVerdict is what a probe would have answered, as probeTrip and

@@ -211,6 +211,98 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
+      "description": "Connections to LDAP servers this ldap collector keeps open now, with request.keep_connection; 0 without it.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (http_exporter_ldap_connections{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"})",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Connections",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Connections this ldap collector made to keep, with request.keep_connection: the first to a server, one more for each scrape made at the same time as another, and each made again after one ended or was closed idle.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (rate(http_exporter_ldap_connects_total{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Connects",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Searches this collector sent, each page of a paged search counted.",
       "fieldConfig": {
         "defaults": {
@@ -222,9 +314,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 26
       },
-      "id": 6,
+      "id": 8,
       "options": {
         "legend": {
           "calcs": [],
@@ -268,9 +360,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 26
       },
-      "id": 7,
+      "id": 9,
       "options": {
         "legend": {
           "calcs": [],
@@ -314,9 +406,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 34
       },
-      "id": 8,
+      "id": 10,
       "options": {
         "legend": {
           "calcs": [],
@@ -416,14 +508,14 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(http_exporter_ldap_searches_total{job=~\"$job\",instance=~\"$instance\"}, collector)",
+        "definition": "label_values(http_exporter_ldap_connections{job=~\"$job\",instance=~\"$instance\"}, collector)",
         "hide": 0,
         "includeAll": true,
         "label": "Collector",
         "multi": true,
         "name": "collector",
         "query": {
-          "query": "label_values(http_exporter_ldap_searches_total{job=~\"$job\",instance=~\"$instance\"}, collector)",
+          "query": "label_values(http_exporter_ldap_connections{job=~\"$job\",instance=~\"$instance\"}, collector)",
           "refId": "collector"
         },
         "refresh": 2,

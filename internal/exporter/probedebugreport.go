@@ -53,6 +53,10 @@ func (t *probeTrace) reportHead(b *bytes.Buffer, p debugProbe, verdict string, a
 	uncut := 0
 	c := p.collector
 	writeReportHead(b, p, verdict, took)
+	if t.connection != "" {
+		b.WriteString(t.connection)
+		b.WriteString("\n")
+	}
 	configured := fetch.ConfiguredQuery(p.slotOf())
 	writeRequests(b, p, t.requests.Requests(), configured)
 

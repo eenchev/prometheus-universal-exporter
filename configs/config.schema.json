@@ -3814,6 +3814,16 @@
                 },
                 "type": "object"
               },
+              "heartbeat": {
+                "description": "amqp, with keep_connection: the heartbeat asked of the broker, 1m by default, in whole seconds from 5s to 65535s; the broker's own when that is shorter. While no scrape uses the connection one is sent twice in it, and the connection is given up when the broker sent nothing for two of them. 0 asks for none.",
+                "maximum": 0,
+                "minimum": 0,
+                "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              },
               "hello": {
                 "description": "smtp: the name given in EHLO. Left out, the exporter's address as an address literal, such as [192.0.2.7].",
                 "type": [
@@ -3834,7 +3844,7 @@
                 "type": "array"
               },
               "idle_timeout": {
-                "description": "sshfile and sshexec, and mqtt with keep_connection: how long a connection nothing uses is kept. Defaults to 5m; 0 keeps it as long as the collector is configured.",
+                "description": "sshfile and sshexec, and a type with keep_connection: how long a connection nothing uses is kept. Defaults to 5m; 0 keeps it as long as the collector is configured.",
                 "maximum": 0,
                 "minimum": 0,
                 "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
@@ -3939,7 +3949,7 @@
                 ]
               },
               "keep_connection": {
-                "description": "mqtt: true keeps the connection between scrapes and remembers the last message of each topic that came on it, which a scrape answers with at once; closed after request.idle_timeout without a scrape, 5m by default, and with 0 kept as long as the collector is configured. See docs/MQTT.md#between-scrapes.",
+                "description": "amqp, gnmi, kafka, ldap, mongodb, mqtt, nats, opcua and redis: true keeps the connection, logged in, for the next scrapes, instead of making one for each; false, the default, when left out. Closed after request.idle_timeout without a scrape. mqtt then also remembers the last message of each topic. See docs/REQUESTS-CONNECTIONS.md#kept-connections.",
                 "type": "boolean"
               },
               "keepalive_count_max": {

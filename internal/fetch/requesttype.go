@@ -1103,6 +1103,11 @@ func FetchCollector(ctx context.Context, target string, c *model.Collector, over
 	if rt == nil {
 		return nil, fmt.Errorf("collector %q has no registered request type", c.Name)
 	}
+	if c.Request.KeepConnection && OwnConnection(ctx) {
+		alone := *c
+		alone.Request.KeepConnection = false
+		c = &alone
+	}
 	// Every clock placeholder of the trip, and of the target's parameter
 	// values, is filled from one reading of the clock (clockplaceholders.go).
 	if c.Clock.Any || overrides.targetClock {

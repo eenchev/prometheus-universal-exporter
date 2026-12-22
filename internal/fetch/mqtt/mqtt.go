@@ -728,6 +728,11 @@ func (mqttRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if c.Request.KeepConnection {
 		doc, state, err = mqttConns.read(ctx, s, window)
 	} else {
+		if fetch.OwnConnection(ctx) {
+			// A broker ends the connection of a client when another comes
+			// with its identifier, which would be the kept one.
+			s.own.ClientID = ""
+		}
 		doc, state, err = mqttReadOnce(ctx, s, window)
 	}
 	if err != nil {
@@ -990,6 +995,7 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		}
 		done := entry.done
 		entry.mu.Unlock()
+		fetch.ReportKept(ctx, false)
 		cache.mu.Lock()
 		cache.made[c.Name]++
 		// Its place may have been given up while it was made, as one
@@ -1012,6 +1018,7 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		case <-ctx.Done():
 		}
 	} else {
+		fetch.ReportKept(ctx, true)
 		fetch.TraceRequest(ctx, "READ", s.label, nil, "", false)
 	}
 	<-entry.making

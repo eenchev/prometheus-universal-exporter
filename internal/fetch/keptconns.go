@@ -344,6 +344,21 @@ func (h *Held[T]) use(ctx context.Context, use func(T, bool) error) (sound bool,
 	return err == nil, err
 }
 
+type ownConnectionKey struct{}
+
+// WithOwnConnection has the scrape of ctx make a connection of its own and
+// end it, and leave alone the one that request.keep_connection keeps, as a
+// debug run does unless it is asked to use that one.
+func WithOwnConnection(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ownConnectionKey{}, true)
+}
+
+// OwnConnection says whether ctx is of WithOwnConnection.
+func OwnConnection(ctx context.Context) bool {
+	own, _ := ctx.Value(ownConnectionKey{}).(bool)
+	return own
+}
+
 // KeptReport is what a scrape did of kept connections, for a debug run to
 // say: how many it used that an earlier scrape had made, and how many it
 // made to keep.

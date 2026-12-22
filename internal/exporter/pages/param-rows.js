@@ -123,6 +123,16 @@ function editor(rowsBox, addButton, noun, check, hint, names) {
     },
   };
 }
+// withoutEmpty is values (an editor's) less those left empty: a parameter
+// without a value takes its default, and is not sent.
+const withoutEmpty = (values) => {
+  const out = {};
+  for (const [name, given] of Object.entries(values)) {
+    const kept = [given].flat().filter((value) => value !== "");
+    if (kept.length > 0) out[name] = kept.length === 1 ? kept[0] : kept;
+  }
+  return out;
+};
 // A probe parameter is given once, as /probe takes it, but header_<name>,
 // every value of which is forwarded; target, collector and debug are the
 // page's own.

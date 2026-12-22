@@ -295,10 +295,22 @@ func TestTheDebugPagesTimelineSaysWhyAPhaseIsMissing(t *testing.T) {
 	}
 }
 
+// A parameter left empty is not sent, by Probe, a run or what is copied; a
+// header_<name> given again keeps the values it has.
+func TestTheDebugPageSendsNoEmptyParameter(t *testing.T) {
+	out := runDebugLib(t, pageFile("param-rows.js")+`
+process.stdout.write(JSON.stringify(withoutEmpty({ param_a: "", param_b: "0", header_x: ["", "1", "2"], header_y: ["", "3"], header_z: ["", ""] })));
+`)
+	if want := `{"param_b":"0","header_x":["1","2"],"header_y":"3"}`; strings.TrimSpace(out) != want {
+		t.Errorf("sent %s, want %s", out, want)
+	}
+}
+
 // The page's runs: an answer is shown and becomes the result the inputs are
 // compared with; a failure, a timeout or Cancel leaves the result shown as
 // it was; Cancel aborts the run in progress and nothing when none is; a new
-// run aborts the one before it, which then ends superseded, never shown.
+// run aborts the one before it, which then ends superseded, never shown, and
+// so does a run dropped for a probe.
 func TestTheDebugPagesRunsEndAsTheyShould(t *testing.T) {
 	out := runDebugLib(t, `
 const state = new RunState(), log = [];
@@ -311,10 +323,14 @@ const c = state.start("C", {});
 log.push(state.cancel(), c.controller.signal.aborted, state.end(c, new DOMException("Cancelled", "AbortError")), state.shown.key);
 const d = state.start("D", {}), e = state.start("E", {});
 log.push(d.controller.signal.aborted, state.end(d, new DOMException("x", "AbortError")), state.end(e, null), state.shown.key, state.running === null);
+const f = state.start("F", {});
+state.drop();
+log.push(f.controller.signal.aborted, state.running === null, state.end(f, new DOMException("x", "AbortError")), state.shown.key);
+state.drop();
 log.push(stableKey({ b: [1, { y: 2, x: 1 }], a: "q" }) === stableKey({ a: "q", b: [1, { x: 1, y: 2 }] }));
 process.stdout.write(JSON.stringify(log));
 `)
-	want := `[false,"answered","A",false,true,"failed","A",true,false,true,true,"cancelled","A",true,"superseded","answered","E",true,true]`
+	want := `[false,"answered","A",false,true,"failed","A",true,false,true,true,"cancelled","A",true,"superseded","answered","E",true,true,true,"superseded","E",true]`
 	if strings.TrimSpace(out) != want {
 		t.Errorf("the runs went\n%s\nwant\n%s", out, want)
 	}

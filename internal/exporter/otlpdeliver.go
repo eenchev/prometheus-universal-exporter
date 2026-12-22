@@ -86,21 +86,14 @@ func (s *Server) otlpRequestsOf(cfg model.OTLPConfig, resources []otlpResourceSe
 		}
 	}
 	for k, pieces := range split {
-		part := otlpPayload{}
-		for p, piece := range pieces {
-			rm := &payload.ResourceMetrics[piece.resource]
-			if p == 0 || pieces[p-1].resource != piece.resource {
-				part.ResourceMetrics = append(part.ResourceMetrics, otlpResourceMetrics{Resource: rm.Resource, ScopeMetrics: []otlpScopeMetrics{{Scope: rm.ScopeMetrics[0].Scope}}})
-			}
-			scope := &part.ResourceMetrics[len(part.ResourceMetrics)-1].ScopeMetrics[0]
-			scope.Metrics = append(scope.Metrics, otlpMetricPart(rm.ScopeMetrics[0].Metrics[piece.metric], piece.from, piece.to))
+		for _, piece := range pieces {
 			requests.points[k] += piece.to - piece.from
 			series := sources[piece.resource].of[piece.metric]
 			for _, i := range series[piece.from:piece.to] {
 				requests.last[made[piece.resource]][i] = k
 			}
 		}
-		raw, err := json.Marshal(part)
+		raw, err := json.Marshal(otlpPayloadPart(payload, pieces))
 		if err != nil {
 			return otlpRequests{}, fmt.Errorf("encoding the export: %w", err)
 		}
@@ -539,6 +532,21 @@ func compressOTLP(raw []byte, compression string) ([]byte, error) {
 // to, of the metric'th metric of the resource'th resource of the payload.
 type otlpPiece struct {
 	resource, metric, from, to int
+}
+
+// otlpPayloadPart is what one request carries of payload: its pieces, under
+// the resources and scopes they are of.
+func otlpPayloadPart(payload otlpPayload, pieces []otlpPiece) otlpPayload {
+	part := otlpPayload{}
+	for p, piece := range pieces {
+		rm := &payload.ResourceMetrics[piece.resource]
+		if p == 0 || pieces[p-1].resource != piece.resource {
+			part.ResourceMetrics = append(part.ResourceMetrics, otlpResourceMetrics{Resource: rm.Resource, ScopeMetrics: []otlpScopeMetrics{{Scope: rm.ScopeMetrics[0].Scope}}})
+		}
+		scope := &part.ResourceMetrics[len(part.ResourceMetrics)-1].ScopeMetrics[0]
+		scope.Metrics = append(scope.Metrics, otlpMetricPart(rm.ScopeMetrics[0].Metrics[piece.metric], piece.from, piece.to))
+	}
+	return part
 }
 
 // splitOTLP is the requests a payload is sent in, each within maxPoints data

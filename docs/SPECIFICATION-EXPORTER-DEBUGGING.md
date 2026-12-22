@@ -417,7 +417,9 @@ with nothing MUST be left out with it, its comment naming each of its keys,
 so that a copy of a collector without Python loads as a playground; a
 mapping written in flow style (`tls: {ca_file: …, server_name: …}`) that
 loses a key, and each mapping that holds it, MUST be written in block
-style, so that every comment has a line of its own; the
+style, so that every comment has a line of its own. The `value_map_file` of
+a metric rule and of its labels MUST be left out in the same way, and the
+page MUST say that a copy with `response.protobuf`'s files is refused. The
 page MUST say above the editor which keys the copy left out, and, for a
 collector that runs Python, that a run of the copy is refused until the
 script is taken out. With `--web.debug.dangerous` the copy MUST keep a
@@ -428,7 +430,8 @@ place. `/debug/collector` MUST answer the copy as `copy` and the note as
 for *Edit a copy*. *Edit a copy* MUST be disabled while the collector's YAML
 is being read and after a read of it failed, when the editor holds what the
 page says of it, and MUST copy nothing but the copy `/debug/collector`
-answered.
+answered. A configured collector opened again, or run, MUST be read again,
+and shown anew when a reload has changed it.
 
 The editor MUST number its lines in a gutter beside it, for a configured
 collector's YAML and for the playground alike, each number level with its
@@ -539,7 +542,8 @@ as rows, each a name and a value input with a button removing the row, and a
 button adding a row (*+ Add header*, *+ Add parameter*), every input and
 button labelled for assistive technology with its row's number (`Header name
 1`, `Remove parameter 2`). The headers MUST start with one empty row. A row
-whose name and value are both blank MUST NOT be sent; one with a value and no
+whose name and value are both blank MUST NOT be sent, nor a probe parameter
+whose value is empty, by *Probe*, a run or *Copy as*; one with a value and no
 name, a header name that is not an HTTP token, worded as the server words
 it, and a probe parameter `/probe` would refuse — `target`, `collector` or
 `debug`, or a name given again but a `header_<name>` — MUST be marked on its
@@ -555,7 +559,15 @@ keep a row's inputs and its button one height, on one line while the name
 and value fit side by side, and the page without sideways scrolling at a
 phone's width.
 
-A pasted response MUST NOT make any request. It MUST go through the trip a
+A pasted response MUST NOT make any request, so a parameter that only its
+collector's request takes MUST NOT be required, but for a chain's, whose
+URLs the report shows; one a label value needs MUST be, and one nothing of
+the collector names MUST be refused. The page MUST offer the parameter rows
+for a pasted response when the collector's placeholders or expressions read
+any. A `steps` entry that names no step of the collector's chain MUST be
+refused with `400`. A collector run on what another fetched MUST be given
+its own labels' and expressions' parameters beside those of the request
+made, and MUST NOT need those of its own request, which is not made. It MUST go through the trip a
 probe makes: the collector's `accept_status`, its response limit, which a
 body over fails as a fetched one does, the decode, the transform and the
 validation under the collector's limits. A response pasted for a `sql`
@@ -643,8 +655,8 @@ a key that YAML would read as other than its text quoted as well. With
 `web.basic_auth` on, the command MUST add `-u USER`, the job MUST carry a
 commented `basic_auth` to fill in, and the page MUST say so; the page MUST
 NOT be given or copy the credential. The buttons MUST be disabled, saying
-why, while the target is empty for a collector that takes one or a
-parameter row is wrong. *Scrape a static target* MUST offer *Copy as* the
+why, while the target is empty for a collector that needs one or a
+parameter row is wrong; an optional target left empty MUST be left out. *Scrape a static target* MUST offer *Copy as* the
 `/static-targets?targets=<name>` URL of the target chosen and its `curl`
 command. A button MUST show what it copies in a box that can be selected,
 copy it with the browser's clipboard where the browser allows it, and say
@@ -680,9 +692,9 @@ logged; `lint`, the findings of the metric lint (§ 30.1a), each an object of
 `collector`, `rule`, `metric` and `message`, which the page MUST show; and
 `report`, the text report of a debug probe, whose first line names it a
 debug run, the collector, whether it was written on the page, and what it
-read. When the report's last section, its series, is `series` to the byte,
-`report` MUST leave it out and `report_series` MUST be true, the whole
-report being `report` and `series` one after the other. The page and the
+read. `report` MUST leave out the series of its last section and
+`report_series` MUST be true when there are any, the whole report being
+`report` and `series` one after the other, no line of `series` cut. The page and the
 answer MUST be gzipped for a client that accepts it, at `--web.gzip-level`,
 and counted in no answer metric.
 
@@ -761,7 +773,11 @@ own series. A cumulative point's start time (a counter's sum's, a
 histogram's, a summary's) MUST be its own time, as at a series' first
 export, which the tab MUST say. Making it MUST NOT queue
 anything, ask for or remember a series' start time, count in the
-export's self-metrics or status, or send anything. `otlp` MUST be an object
+export's self-metrics or status, or send anything. It MUST be bounded: of
+many points, `points` and `body` MUST have the first alone, the same ones,
+at most 2000 and a request of at most 1 MiB of JSON (or one larger point),
+and `left_out` at most 2000, a note saying how many there are.
+`otlp` MUST be an object
 of `metric_names`; `resource`, the resource's attributes, each a `key` and
 a `value`, `service.name` first, `resource_help`, where they come from,
 and `resource_notes`, that a static target's scrapes are not exported;

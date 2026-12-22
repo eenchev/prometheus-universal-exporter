@@ -432,6 +432,14 @@ func (r *debugReport) text() []byte {
 	return r.trace.report(r.probe, r.verdict, r.answer, r.took, r.lint)
 }
 
+// head is the report without its series, of which it says "none" when there
+// are none: the Collectors page sends them beside it.
+func (r *debugReport) head() []byte {
+	var b bytes.Buffer
+	r.trace.reportHead(&b, r.probe, r.verdict, r.answer, 0, r.took, r.lint)
+	return b.Bytes()
+}
+
 // runDebug makes a run's trip, with its trace, and reports it. The caller has
 // resolved everything the run needs and checked it as /probe checks a probe.
 // A probe or a page's fetch is answered at once when the collector that makes

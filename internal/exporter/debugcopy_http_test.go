@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -121,6 +122,61 @@ transform: {type: jq}
 	}
 	if answer := getCollectorYAML(t, server, "scripted", 200); answer.CopyNote != "" {
 		t.Errorf("dangerous: a copy with Python is noted %q", answer.CopyNote)
+	}
+}
+
+// The value_map_file of a rule and of a label is left out too, wherever it
+// stands in the rule, and the files of response.protobuf, without which it
+// does not load, are noted: a run of the copy is refused for them.
+func TestEditACopyLeavesOutTheValueMapFiles(t *testing.T) {
+	states := testutil.WriteFile(t, "states.yaml", "up: 1\ndown: 0\n")
+	names := testutil.WriteFile(t, "names.yaml", "a: Alpha\n")
+	proto := testutil.WriteFile(t, "m.proto", "syntax = \"proto3\";\npackage p;\nmessage M { int64 v = 1; }\n")
+	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", `collectors:
+  - name: mapped
+    request: {type: http}
+    transform: {type: jq}
+    metrics:
+      - value_map_file: `+states+`
+        name: up
+        expression: .up
+        labels:
+          - {name: site, expression: .site, value_map_file: `+names+`}
+      - {name: raw, expression: .raw}
+  - name: message
+    request: {type: http}
+    decoder: {type: protobuf}
+    response: {protobuf: {message: p.M, proto_files: [`+proto+`]}}
+    transform: {type: jq}
+    metrics: [{name: v, expression: .v}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapped, message := &cfg.Collectors[0], &cfg.Collectors[1]
+	copied, note, err := copiedCollectorYAML(mapped, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dropped := "# value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (--web.debug.dangerous lets it)\n"
+	want := "metrics:\n  - name: up\n    " + dropped + "    expression: .up\n    labels:\n      - name: site\n        expression: .site\n        " + dropped + "  - {name: raw, expression: .raw}\n"
+	if !strings.Contains(copied, want) {
+		t.Errorf("the copy is\n%s\nwant it to hold\n%s", copied, want)
+	}
+	if !strings.Contains(note, "It leaves out the value_map_file of up, site of up, a file of the server's too: write the entries it needs in value_map") {
+		t.Errorf("the note: %q", note)
+	}
+	if _, err := config.ParseCollector([]byte(copied), refusedOnDebugPage); err != nil {
+		t.Errorf("the copy does not load as a playground: %v", err)
+	}
+	if _, note, _ := copiedCollectorYAML(message, false); !strings.Contains(note, "a run of the copy is refused, so run the collector by its name") {
+		t.Errorf("the note of a protobuf collector: %q", note)
+	}
+	for _, c := range []*model.Collector{mapped, message} {
+		copied, note, err := copiedCollectorYAML(c, true)
+		if err != nil || strings.Contains(copied, "<redacted>") || !strings.Contains(copied, "dropped: the page does not show the path it names; write it here") || !strings.Contains(note, "in place of its comment") {
+			t.Errorf("dangerous, %s: %v %q\n%s", c.Name, err, note, copied)
+		}
 	}
 }
 

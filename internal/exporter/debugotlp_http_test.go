@@ -814,3 +814,35 @@ func TestTheOTLPEndpointTestIsGuarded(t *testing.T) {
 		t.Errorf("after the refusals: %+v", answer)
 	}
 }
+
+// The tab shows the first points of a run that makes many, and the request
+// body of those alone, bounded in bytes too, and says how many there are.
+func TestTheOTLPTabIsBounded(t *testing.T) {
+	server := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", nil)
+	points := func(run debugAnswer) (int, int) {
+		var body otlpPayload
+		if err := json.Unmarshal([]byte(run.OTLP.Body), &body); err != nil {
+			t.Fatal(err)
+		}
+		return len(run.OTLP.Points), otlpPayloadPoints(body)
+	}
+	restore := debugOTLPMaxPoints.Set(5)
+	run := postRun(t, server, pastedTo("rooms", roomsBody(12)), http.StatusOK)
+	restore()
+	if shown, sent := points(run); shown != 5 || sent != 5 {
+		t.Errorf("%d points and %d in the body, want 5 of each", shown, sent)
+	}
+	if !strings.Contains(strings.Join(run.OTLP.Notes, "\n"), "The run makes 12 data points; the table and the request body show the first 5.") {
+		t.Errorf("the notes: %q", run.OTLP.Notes)
+	}
+	restore = debugOTLPMaxBytes.Set(1000)
+	run = postRun(t, server, pastedTo("rooms", roomsBody(12)), http.StatusOK)
+	restore()
+	if shown, sent := points(run); shown == 0 || shown > 8 || sent != shown {
+		t.Errorf("%d points and %d in a body of 1000 bytes", shown, sent)
+	}
+	run = postRun(t, server, pastedTo("rooms", roomsBody(12)), http.StatusOK)
+	if shown, sent := points(run); shown != 12 || sent != 12 || strings.Contains(strings.Join(run.OTLP.Notes, "\n"), "show the first") {
+		t.Errorf("%d points and %d in the body, want all 12, noted %q", shown, sent, run.OTLP.Notes)
+	}
+}

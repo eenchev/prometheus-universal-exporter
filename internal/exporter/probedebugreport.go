@@ -20,19 +20,41 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-// report renders the trace. Its lines are cut where they are longer than a
-// line may be (cutLongLines), but for the body's: those before the body
-// when the body is to be written, and those after it at the end.
+// report renders the trace, with the series the run made last.
 func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSet, took time.Duration, findings []transform.LintFinding) []byte {
+	// The exposition is what a probe serves, to the byte, unless a line of it
+	// is cut, which makes it no exposition; the section then says so before
+	// it. It is not written to the report to be cut there, because the report
+	// would then hold every long line of it twice.
+	var exposition []byte
+	if answer != nil && len(answer.Metrics) > 0 {
+		exposition = debugExposition(answer)
+	}
+	long := longLines(exposition)
+	var b bytes.Buffer
+	t.reportHead(&b, p, verdict, answer, long, took, findings)
+	if long == 0 {
+		b.Write(exposition)
+	} else {
+		appendCutLines(&b, exposition)
+	}
+	return b.Bytes()
+}
+
+// reportHead renders the trace up to the series the run made, and says that
+// long lines of them are cut, or that there are none. Its lines are cut
+// where they are longer than a line may be (cutLongLines), but for the
+// body's: those before the body when the body is to be written, and those
+// after it at the end.
+func (t *probeTrace) reportHead(b *bytes.Buffer, p debugProbe, verdict string, answer *model.MetricSet, long int, took time.Duration, findings []transform.LintFinding) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	var b bytes.Buffer
 	// uncut is where the lines not yet looked at for their length start.
 	uncut := 0
 	c := p.collector
-	writeReportHead(&b, p, verdict, took)
+	writeReportHead(b, p, verdict, took)
 	configured := fetch.ConfiguredQuery(p.slotOf())
-	writeRequests(&b, p, t.requests.Requests(), configured)
+	writeRequests(b, p, t.requests.Requests(), configured)
 
 	if t.chain != nil {
 		// The chain step by step, with what each read: the text form of
@@ -47,10 +69,10 @@ func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSe
 	b.WriteString("\nResponse\n")
 	if t.response == nil {
 		b.WriteString("  none\n")
-	} else if writeResponse(&b, t.response, configured, fetch.ResponseLimit(c)) {
+	} else if writeResponse(b, t.response, configured, fetch.ResponseLimit(c)) {
 		// The body is shown as it is, up to its own bound.
-		cutLongLines(&b, uncut)
-		writeBody(&b, t.response.Body, t.convertedFrom)
+		cutLongLines(b, uncut)
+		writeBody(b, t.response.Body, t.convertedFrom)
 		uncut = b.Len()
 	}
 
@@ -66,7 +88,7 @@ func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSe
 
 	if t.transform != nil || len(t.failures) > 0 {
 		b.WriteString("\nTransform\n")
-		writeTransform(&b, c, t.transform, t.failures, t.derivedAbsent, t.decoded)
+		writeTransform(b, c, t.transform, t.failures, t.derivedAbsent, t.decoded)
 	}
 
 	b.WriteString("\nLogs\n")
@@ -81,7 +103,7 @@ func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSe
 		}
 	}
 
-	writeLint(&b, c, findings)
+	writeLint(b, c, findings)
 
 	if p.static != nil {
 		b.WriteString("\nMetrics the scrape would have published, without its health series\n")
@@ -90,29 +112,14 @@ func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSe
 	}
 	if answer == nil || len(answer.Metrics) == 0 {
 		b.WriteString("  none\n")
-		cutLongLines(&b, uncut)
-		return b.Bytes()
-	}
-	// The exposition is what a probe serves, to the byte, unless a line of it
-	// is cut, which makes it no exposition; the section then says so before
-	// it. It is not written to the report to be cut there, because the report
-	// would then hold every long line of it twice.
-	exposition := debugExposition(answer)
-	long := longLines(exposition)
-	if long > 0 {
+	} else if long > 0 {
 		served := "a probe serves them whole"
 		if p.static != nil {
 			served = "the endpoint serves them whole"
 		}
-		fmt.Fprintf(&b, "  Lines longer than %d bytes are cut below (%d of them), so this is not valid exposition as it stands; %s.\n", debugLineLimit, long, served)
+		fmt.Fprintf(b, "  Lines longer than %d bytes are cut below (%d of them), so this is not valid exposition as it stands; %s.\n", debugLineLimit, long, served)
 	}
-	cutLongLines(&b, uncut)
-	if long == 0 {
-		b.Write(exposition)
-	} else {
-		appendCutLines(&b, exposition)
-	}
-	return b.Bytes()
+	cutLongLines(b, uncut)
 }
 
 // writeReportHead writes whose the run is, how long it took, what it would

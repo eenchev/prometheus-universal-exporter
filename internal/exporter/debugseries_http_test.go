@@ -92,6 +92,25 @@ func TestALargeRunsSeriesComeAPageAtATime(t *testing.T) {
 	}
 }
 
+// Series with a line longer than a report shows are paged as any are, and
+// are not sent again in the report, which says nothing of a cut: the page
+// has the lines whole.
+func TestARunsLongLinesAreNotInItsReport(t *testing.T) {
+	t.Cleanup(debugSeriesPage.Set(300))
+	long := strings.Repeat("n", debugLineLimit)
+	body := strings.Replace(roomsBody(40), "room-0039", long, 1)
+	c := roomsCollector("rooms")
+	c.Limits.MaxLabelValueLength = 2 * debugLineLimit
+	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{c}})
+	answer := postRun(t, server, pastedTo("rooms", body), http.StatusOK)
+	if !answer.OK || answer.SeriesMore == nil || answer.SeriesMore.Bytes < debugLineLimit || !answer.ReportSeries {
+		t.Fatalf("the run: %s, %+v", answer.Verdict, answer.SeriesMore)
+	}
+	if !strings.HasSuffix(answer.Report, "Metrics a probe would have served\n") || strings.Contains(answer.Report, "are cut below") {
+		t.Errorf("the report ends %q", answer.Report[max(0, len(answer.Report)-300):])
+	}
+}
+
 // A page is whole lines up to its bytes, or one longer line alone; the
 // last page says there is none after it.
 func TestASeriesPageIsWholeLines(t *testing.T) {

@@ -259,10 +259,10 @@ func (req debugRunRequest) sources() (debugSource, int) {
 //     request with when it began and its timed phases, from the run's start;
 //   - Stages and Notes are the stages and the log lines;
 //   - Lint is the metric lint's advice;
-//   - Report is the whole report as /probe?debug=true writes it. Its last
-//     section, the series, is Series to the byte unless a line of it is
-//     cut; it is then left out of Report, and ReportSeries says to put
-//     Series after it, so the series are not sent twice.
+//   - Report is the report as /probe?debug=true writes it, but for its last
+//     section's series. ReportSeries says to put Series after it, so the
+//     series are sent once, and a page at a time when they are many. A
+//     debug probe cuts their long lines; here they are whole.
 type debugAnswer struct {
 	OK      bool   `json:"ok"`
 	Verdict string `json:"verdict,omitempty"`
@@ -370,12 +370,10 @@ type debugShownResponse struct {
 
 // debugAnswerOf writes report as the page's JSON.
 func debugAnswerOf(report *debugReport) debugAnswer {
-	out := debugAnswer{OK: report.ok, Verdict: report.verdict, Lint: report.lint, Report: string(report.text())}
+	out := debugAnswer{OK: report.ok, Verdict: report.verdict, Lint: report.lint, Report: string(report.head())}
 	if report.answer != nil {
 		out.Series = string(debugExposition(report.answer))
-	}
-	if head, found := strings.CutSuffix(out.Report, out.Series); found && out.Series != "" {
-		out.Report, out.ReportSeries = head, true
+		out.ReportSeries = out.Series != ""
 	}
 	t, p := report.trace, report.probe
 	t.mu.Lock()
@@ -776,7 +774,7 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 			return p, nil, code, err
 		}
 	}
-	overrides, err := checkDebugRunParams(query, requester, c)
+	overrides, err := checkDebugRunParams(query, requester, c, source == debugSourcePasted)
 	if err != nil {
 		return p, nil, http.StatusBadRequest, err
 	}
@@ -885,7 +883,11 @@ func (s *Server) debugRunRequester(followed *followedConfig, p *debugProbe, req 
 
 // checkDebugRunParams holds a debug run's parameters to what /probe takes
 // of the requester and of the collector run, and reads what they override.
-func checkDebugRunParams(query url.Values, requester, c *model.Collector) (fetch.RequestOverrides, error) {
+// A parameter that only a request needs may be missing where that request
+// is not made: that of a collector run on a pasted response, and that of
+// one run on what another fetches. The steps of a chain are shown with the
+// URLs they would ask, so a chain needs all of its parameters.
+func checkDebugRunParams(query url.Values, requester, c *model.Collector, pasted bool) (fetch.RequestOverrides, error) {
 	if err := checkProbeParams(query, probeRequestParam(requester)); err != nil {
 		return fetch.RequestOverrides{}, err
 	}
@@ -899,10 +901,16 @@ func checkDebugRunParams(query url.Values, requester, c *model.Collector) (fetch
 	if err := checkForwardedHeaderParams(query, requester.Request); err != nil {
 		return fetch.RequestOverrides{}, err
 	}
-	for _, x := range []*model.Collector{requester, c} {
-		if err := fetch.CheckPathParams(x, overrides); err != nil {
-			return fetch.RequestOverrides{}, err
-		}
+	switch {
+	case pasted && fetch.CollectorPolicy(c).Chain == nil:
+		err = fetch.CheckPastedParams(c, overrides)
+	case requester != c:
+		err = fetch.CheckReadThroughParams(requester, c, overrides)
+	default:
+		err = fetch.CheckPathParams(c, overrides)
+	}
+	if err != nil {
+		return fetch.RequestOverrides{}, err
 	}
 	return overrides, nil
 }
@@ -926,6 +934,9 @@ func pasteDebugResponse(p *debugProbe, req debugRunRequest) error {
 		status = http.StatusOK
 	}
 	p.pasted = &fetch.HTTPResponse{StatusCode: status, Headers: headers, Body: []byte(*req.Body), Collector: c.Name}
+	if err := checkPastedSteps(c, req.Steps); err != nil {
+		return err
+	}
 	for _, name := range model.SortedKeys(req.Steps) {
 		if p.pastedSteps == nil {
 			p.pastedSteps = map[string]*fetch.HTTPResponse{}
@@ -943,6 +954,28 @@ func pasteDebugResponse(p *debugProbe, req debugRunRequest) error {
 		p.pasted.Rows, p.pasted.Columns = rows, columns
 	}
 	p.source = "a pasted response"
+	return nil
+}
+
+// checkPastedSteps refuses an answer pasted for a step that the chain of c
+// does not have, which nothing would read.
+func checkPastedSteps(c *model.Collector, steps map[string]string) error {
+	if len(steps) == 0 {
+		return nil
+	}
+	chain := fetch.CollectorPolicy(c).Chain
+	if chain == nil {
+		return fmt.Errorf("steps are the answers pasted for a chain's steps, and collector %q has no request.chain", c.Name)
+	}
+	names := make([]string, len(chain))
+	for i := range chain {
+		names[i] = chain[i].Name
+	}
+	for _, name := range model.SortedKeys(steps) {
+		if !slices.Contains(names, name) {
+			return fmt.Errorf("steps has an answer for %q, which is no step of collector %q; its steps are %s", name, c.Name, strings.Join(names, ", "))
+		}
+	}
 	return nil
 }
 

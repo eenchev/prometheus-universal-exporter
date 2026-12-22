@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 // login, which reads its secrets from files. A copy of such a collector
 // would be refused until those lines were removed by hand
 // (refusedOnDebugPage), and the page shows their paths as <redacted> too.
+// The value_map_file of a metric rule or a label is such a file as well.
 // So the copy leaves them out. Each line is replaced by a comment that says
 // what was dropped and why. A mapping left empty (tls: with only its
 // ca_file) is dropped with it, so that the copy loads. With
@@ -35,12 +37,23 @@ func copiedCollectorYAML(x *model.Collector, dangerous bool) (string, string, er
 	}
 	var notes []string
 	if len(drops.dropped) > 0 {
-		names := "request." + strings.Join(drops.dropped, ", request.")
+		names := strings.Join(drops.dropped, ", ")
 		if dangerous {
 			notes = append(notes, "The copy leaves out "+names+": the page withholds the paths they name, so write each in place of its comment.")
 		} else {
 			notes = append(notes, "The copy leaves out "+names+": the playground reads no file of the server's, and the comments in their place say so. A target probed through the collector it was copied from is fetched with them.")
 		}
+	}
+	if len(drops.valueMaps) > 0 {
+		names := strings.Join(drops.valueMaps, ", ")
+		if dangerous {
+			notes = append(notes, "It leaves out the value_map_file of "+names+": the page withholds its path, so write it in place of its comment.")
+		} else {
+			notes = append(notes, "It leaves out the value_map_file of "+names+", a file of the server's too: write the entries it needs in value_map, or its values are as the expression gives them.")
+		}
+	}
+	if p := x.Response.Protobuf; !dangerous && (p.ProtosetFile != "" || len(p.ProtoFiles) > 0 || len(p.ProtoImportPaths) > 0) {
+		notes = append(notes, "Its response.protobuf is described by files of the server's, which the playground does not read: a run of the copy is refused, so run the collector by its name.")
 	}
 	if runsPython(x) && !dangerous {
 		notes = append(notes, "It runs Python, which the playground never runs: a run of the copy is refused until transform.pre_script, or the python transform, is taken out.")
@@ -57,23 +70,102 @@ const droppedKey = "pue-dropped-"
 // what it left out.
 type copyDrops struct {
 	dangerous bool
-	// dropped are the keys left out, by their paths under request, in the
-	// order of the block.
-	dropped []string
+	// dropped are the keys left out, by their paths in the collector, in the
+	// order they stood in. valueMaps are the metric rules and labels whose
+	// value_map_file was left out, as the note names them.
+	dropped, valueMaps []string
 	// comments are, by droppedKey<i>, the comments that stand in its place.
 	comments [][]string
 }
 
 // dropFrom leaves out of the collector's mapping n what the playground
-// refuses of its request block.
+// refuses of its request block and of its rules. The files that describe a
+// protobuf message are left out only when dangerous, to be written in: a
+// response.protobuf without them does not load.
 func (d *copyDrops) dropFrom(n *yaml.Node) {
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		if n.Content[i].Value == "request" && n.Content[i+1].Kind == yaml.MappingNode {
-			d.dropped, _ = d.dropIn(n.Content[i+1], "")
+	if request := mappingValue(n, "request"); request != nil && request.Kind == yaml.MappingNode {
+		paths, _ := d.dropIn(request, "")
+		for _, path := range paths {
+			d.dropped = append(d.dropped, "request."+path)
 		}
 	}
-	if len(d.dropped) > 0 {
+	if response := mappingValue(n, "response"); response != nil && d.dangerous {
+		if protobuf := mappingValue(response, "protobuf"); protobuf != nil && protobuf.Kind == yaml.MappingNode {
+			if paths, _ := d.dropIn(protobuf, "response.protobuf"); len(paths) > 0 {
+				d.dropped = append(d.dropped, paths...)
+				response.Style &^= yaml.FlowStyle
+			}
+		}
+	}
+	if rules := mappingValue(n, "metrics"); rules != nil {
+		d.dropValueMaps(rules, "")
+	}
+	if len(d.comments) > 0 {
 		n.Style &^= yaml.FlowStyle
+	}
+}
+
+// mappingValue is the value of key in the mapping n, nil when n has none or
+// is no mapping.
+func mappingValue(n *yaml.Node, key string) *yaml.Node {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if n.Content[i].Value == key {
+				return n.Content[i+1]
+			}
+		}
+	}
+	return nil
+}
+
+// dropValueMaps leaves out the value_map_file of each item of list, the
+// metric rules, and of each label they have. of names the rule whose labels
+// list is, "" for the rules themselves.
+func (d *copyDrops) dropValueMaps(list *yaml.Node, of string) {
+	if list.Kind != yaml.SequenceNode {
+		return
+	}
+	before := len(d.comments)
+	for i, item := range list.Content {
+		if item.Kind != yaml.MappingNode {
+			continue
+		}
+		name := "rule " + strconv.Itoa(i+1)
+		if of != "" {
+			name = "label " + strconv.Itoa(i+1) + of
+		}
+		if written := mappingValue(item, "name"); written != nil && written.Value != "" {
+			name = written.Value + of
+		}
+		at := len(d.comments)
+		for k := 0; k+1 < len(item.Content); k += 2 {
+			if item.Content[k].Value != "value_map_file" {
+				continue
+			}
+			d.valueMaps = append(d.valueMaps, name)
+			why := "value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (--web.debug.dangerous lets it)"
+			if d.dangerous {
+				why = d.why("value_map_file", "value_map_file")
+			}
+			stand := d.stand([]string{why})
+			if rest := slices.Delete(slices.Clone(item.Content), k, k+2); k == 0 && len(rest) > 0 {
+				// The first key of a list's item stands on the line of its
+				// dash, which a comment cannot: it goes after the next.
+				item.Content = slices.Insert(rest, 2, stand...)
+			} else {
+				item.Content = slices.Insert(rest, k, stand...)
+			}
+			break
+		}
+		if labels := mappingValue(item, "labels"); labels != nil && of == "" {
+			d.dropValueMaps(labels, " of "+name)
+		}
+		if len(d.comments) > at {
+			item.Style &^= yaml.FlowStyle
+		}
+	}
+	if len(d.comments) > before {
+		list.Style &^= yaml.FlowStyle
 	}
 }
 

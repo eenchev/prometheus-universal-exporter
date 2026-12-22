@@ -58,6 +58,8 @@ The demo is a recording. It has no backend.
    OTLP endpoint tests. A visitor can then run any static target on the
    Collectors page and see its series in each tab, **Table**, **Text** and
    **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
+   A run without an answer, or an answer that could not be read, fails the
+   recording.
 4. The recorder follows every link of the four instances' pages and gets
    each page 12 times, one time each 5 seconds (a frame). A page that
    refreshes itself also gets its fragment (`?format=fragment`), which its
@@ -283,7 +285,9 @@ SERVE=1 npm run check
 Then open <http://127.0.0.1:8788>. `npm run check` without `SERVE=1` checks
 the recording instead: it opens every recorded page and fails when one asks
 for an answer that is not recorded, shows the demo notice without a click,
-or has a script error. With `SHOTS=<folder>`, it also takes screenshots at a
+or has a script error. It also clicks **Probe** and **Debug** of each
+collector and **Run** of each static target on both exporters, and fails when
+the demo refuses one. With `SHOTS=<folder>`, it also takes screenshots at a
 desktop's and a phone's size.
 
 ## Change the demo

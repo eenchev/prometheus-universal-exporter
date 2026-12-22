@@ -122,8 +122,9 @@ jobs:
           WARMUP_S: ${{ github.event_name == 'pull_request' && '20' || '60' }}
           FRAMES: ${{ github.event_name == 'pull_request' && '3' || '12' }}
         run: npm run record
-      # Opens every recorded page like a visitor: no missing answer, no
-      # demo notice without a click, no script error.
+      # Opens every recorded page like a visitor, and runs every static
+      # target: no missing answer, no demo notice without a click, no script
+      # error.
       - name: Check the recording
         working-directory: demo
         run: npm run check

@@ -14,7 +14,7 @@ import (
 
 // The status page draws this instance, which leads when it runs without
 // peers, filled, and a line to each member saying how long ago its last
-// heartbeat came: dashed and marked for one overdue or shutting down. Its
+// heartbeat came: dashed and marked for one overdue, grey for one shutting down. Its
 // tooltip begins with the moment, which the page's script writes in the
 // browser's time. A member's box leads to its view, its ID escaped as a
 // query value, and every name is escaped.
@@ -42,7 +42,7 @@ func TestTheStatusPageDrawsTheMembersAroundTheLeader(t *testing.T) {
 		`<text x="8" y="14" class="column-title">This instance</text>`, `class="column-title">Members</text>`, `"></path><path class="edge-flow" d="M`,
 		`<path class="edge late"`, `<title data-at="`+r2.LastHeartbeat+`">`+r2.LastHeartbeat+`, the last heartbeat; a heartbeat is overdue</title>7s ago, overdue</text>`,
 		`const tip = mark.localName === "title" ? "textContent" : "title";`,
-		`<path class="edge down"`, `>shutting down, 0s ago</text>`, `<g class="node down" data-node="member:`,
+		`<path class="edge stopped"`, `>shutting down, 0s ago</text>`, `<g class="node stopped" data-node="member:`,
 		`r&lt;img src=x&gt;`, "<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">This instance leads; the boxes under Members are the exporters. Each line gives the time since the last heartbeat. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>")
 	if strings.Contains(page, "<img src=x>") {
 		t.Error("a member's name is written unescaped")

@@ -278,6 +278,10 @@ type peerState struct {
 	// checked, whatever the check's outcome; zero for this instance.
 	answer  peerAnswer
 	checked time.Time
+	// answered is when it last answered, and shutting says that it then
+	// answered that it is shutting down (noteGonePeers).
+	answered time.Time
+	shutting bool
 }
 
 // peers runs an instance's part among its peers.
@@ -296,6 +300,9 @@ type peers struct {
 
 	mu    sync.Mutex
 	known map[netip.AddrPort]*peerState
+	// gone are the peers that left known of late, for the status page's
+	// diagram alone (gone.go).
+	gone map[netip.AddrPort]goneInstance
 	// self is this instance's address, invalid until it is known. rounds
 	// counts the rounds, and selfMissing says the address was still not
 	// known after FailureThreshold of them, which is logged once.
@@ -352,7 +359,7 @@ func (a *Allocator) UsePeers(o PeerOptions) {
 	}
 	o = o.withDefaults()
 	a.peers = &peers{a: a, o: o, resolved: map[string][]netip.AddrPort{}, resolveErr: map[string]*fetch.FailureOnce{},
-		known: map[netip.AddrPort]*peerState{}, self: o.Self}
+		known: map[netip.AddrPort]*peerState{}, gone: map[netip.AddrPort]goneInstance{}, self: o.Self}
 	a.peers.startElection()
 }
 
@@ -645,11 +652,13 @@ func (p *peers) round(ctx context.Context) {
 				p.a.logger.Info("an allocator instance answers again", "peer", addr.String())
 			}
 			st.live, st.fails, st.answer = true, 0, r.answer
+			st.answered, st.shutting = now, false
 		default:
 			st.fails++
 			p.checkFailures++
 			if errors.Is(r.err, errShuttingDown) {
 				st.fails = max(st.fails, p.o.FailureThreshold)
+				st.shutting, st.answered = true, now
 			}
 			if st.live && st.fails >= p.o.FailureThreshold {
 				st.live = false
@@ -657,6 +666,7 @@ func (p *peers) round(ctx context.Context) {
 			}
 		}
 	}
+	p.noteGonePeers(known, now)
 	p.known = known
 	p.rounds++
 	if !self.IsValid() && p.rounds >= p.o.FailureThreshold && !p.selfMissing {

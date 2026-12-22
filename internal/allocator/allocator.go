@@ -81,6 +81,10 @@ type Options struct {
 	// SameVersion is --members.same-version: a replica whose version is
 	// not Version is kept out of the member list (otherVersion).
 	SameVersion bool
+	// ShowGone is --web.show-gone, how long the status page's diagram draws
+	// an exporter or an allocator instance after it went (gone.go); 0 draws
+	// none.
+	ShowGone time.Duration
 	// SelfMetrics is --self-metrics.config-file's, SelfMetricsFile its
 	// path: which groups /metrics publishes, and the OTLP export of them,
 	// which the command runs.
@@ -126,6 +130,11 @@ type Allocator struct {
 	started time.Time
 	inputs  *Inputs
 	members map[string]*member
+	// goneMembers are the members forgotten of late, by name, for the
+	// status page's diagram alone (gone.go).
+	goneMembers map[string]goneInstance
+	// showGone is Options.ShowGone.
+	showGone time.Duration
 	// proposed are the live members, sorted, and proposedAt is when they last
 	// changed. effective is the member list that allocation uses. It becomes
 	// proposed once proposed has held for the settle time. settled says it
@@ -430,6 +439,8 @@ func New(in *Inputs, opts Options) *Allocator {
 		maxMembers:        opts.MaxMembers,
 		inputs:            in,
 		members:           map[string]*member{},
+		goneMembers:       map[string]goneInstance{},
+		showGone:          opts.ShowGone,
 		draining:          map[drainKey]drain{},
 		bundles:           map[string]*allocapi.Bundle{},
 		collectorsOf:      map[string]map[string]bool{},
@@ -547,6 +558,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 		a.full = false
 		m = &member{}
 		a.members[hb.Member] = m
+		delete(a.goneMembers, hb.Member)
 	}
 	if m.instance != hb.Instance {
 		m.retired, m.instance = m.instance, hb.Instance
@@ -708,6 +720,14 @@ func (a *Allocator) logKeptOut(name string, m *member, now time.Time) {
 	}
 }
 
+// forgettable reports whether the allocator lets go of the member name: it is
+// not live and not in the member list. One shutting down is kept for the
+// member TTL, though not live: a heartbeat it sent before, arriving late, is
+// then known for what it is rather than taken as a new member's.
+func (a *Allocator) forgettable(name string, m *member, now time.Time) bool {
+	return !a.live(m, now) && !slices.Contains(a.effective, name) && now.Sub(m.lastSeen) >= a.memberTTL
+}
+
 // update brings the member list, the draining targets and the bundles up to
 // the clock, and arranges the next wake. It is called under mu after
 // every event: a heartbeat, a reload, a wake.
@@ -718,12 +738,8 @@ func (a *Allocator) update() {
 		a.logKeptOut(name, m, now)
 		if a.live(m, now) && !a.keptOut(m) {
 			liveMembers = append(liveMembers, name)
-		} else if !a.live(m, now) && !slices.Contains(a.effective, name) && now.Sub(m.lastSeen) >= a.memberTTL {
-			// A member shutting down is kept for the member TTL, though
-			// not live: a heartbeat it sent before, arriving late, is then
-			// known for what it is rather than taken as a new member's.
-			delete(a.members, name)
-			delete(a.refusals, name)
+		} else if a.forgettable(name, m, now) {
+			a.forgetMember(name, m, now)
 		}
 	}
 	sort.Strings(liveMembers)
@@ -770,6 +786,13 @@ func (a *Allocator) update() {
 		if !now.Before(d.until) {
 			delete(a.draining, key)
 			rebuild = true
+		}
+	}
+	// A member that the list just dropped is forgotten now, not at the next
+	// heartbeat, which may never come.
+	for name, m := range a.members {
+		if a.forgettable(name, m, now) {
+			a.forgetMember(name, m, now)
 		}
 	}
 	if unconfirmed > 0 {
@@ -999,8 +1022,9 @@ func (a *Allocator) schedule() {
 		}
 	}
 	for _, m := range a.members {
-		if a.live(m, now) {
-			consider(m.lastSeen.Add(a.memberTTL))
+		// One shutting down is let go of then (forgettable).
+		if at := m.lastSeen.Add(a.memberTTL); at.After(now) {
+			consider(at)
 		}
 	}
 	if !a.settled || !a.proposedInEffect() {

@@ -158,6 +158,9 @@ spec:
             {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.discoveryRefreshInterval }}
             - {{ printf "--discovery.refresh-interval=%s" . | quote }}
             {{- end }}
+            {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.showGone }}
+            - {{ printf "--web.show-gone=%s" . | quote }}
+            {{- end }}
             {{- /* Unset takes the allocator's default, 1000; 0 is refused, not
                    taken for unset. */}}
             - {{ printf "--members.max=%s" (include "prometheus-universal-exporter.wholeNumber" (list "allocator.maxMembers" (ternary 1000 $allocator.maxMembers (kindIs "invalid" $allocator.maxMembers)) 1 2147483647)) | quote }}

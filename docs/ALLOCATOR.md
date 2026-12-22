@@ -59,6 +59,7 @@ pue-allocator \
 | `--probe-targets-file` | none | The probe targets file, served to Prometheus at `/v1/sd/<job>`. |
 | `--web.token-file` | none | A file holding a bearer token every request but `/health` and `/ready` must carry, read again when it changes, so a rotated Secret takes effect without a restart. The status page, `/v1/status` and `/metrics` also take it as the password of Basic auth, for a browser ([Status page](#status-page)). |
 | `--web.allowed-hosts` | none | Without `--web.token-file`, host names, comma-separated, or globs such as `*.example.com`, by which the allocator may be reached besides IP addresses, `localhost`, names of one label and names under `svc`, `local`, `internal`, `lan`, `home`, `home.arpa`, `intranet`, `corp` and `private`. Any other name is refused with `403` without a token, since a page of another site could point it at the allocator ([DNS rebinding](AUTHENTICATION.md#dns-rebinding)). An entry that is no name stops the allocator with exit status `2`. |
+| `--web.show-gone` | `1h` | How long the diagram of the [status page](#status-page) goes on drawing an exporter or an allocator instance that has gone, at most `24h`; `0` drops it at once. |
 | `--config.watch-interval` | `1m` | How often the input files are read again for changes, at most `24h`; `0` reads them once. |
 | `--settle` | `15s` | How long a changed member list must hold before targets move, at most `1h`. |
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
@@ -1682,13 +1683,27 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     it receives, as the leader's does to the leader. It therefore draws them
     while the leader does not answer, too;
   - a line is dashed and red, and its text says why, for an overdue
-    heartbeat, a member that is silent, gone or shutting down, kept out for
+    heartbeat, a member that is silent or gone, kept out for
     the request types its build lacks or for running another version
     (`other version`), refusing its bundle, or whose name
     two exporters heartbeat under, and a peer whose last check failed, that
-    is down or that is not yet checked. The box of a member that is not live
-    or is shutting down, and of a peer that is not live, has a dashed red
-    outline;
+    is down or that is not yet checked. The box of a member or a peer that is
+    not live has a dashed red outline;
+  - what stopped on purpose is grey, faded and dashed, and nothing else is: an
+    exporter or an allocator instance that said that it was shutting down, as
+    each does on `SIGTERM`, and an allocator instance that left the addresses
+    of `--peers` while it still answered;
+  - an exporter or an allocator instance that has gone stays drawn below the
+    live ones, with how long ago it was last heard from, for
+    `--web.show-gone`, `1h` by default: grey and `stopped` when it stopped on
+    purpose, red and `gone` when it stopped answering, as after a crash. One
+    that comes back, under its name or at its address, takes its old box's
+    place. A rollout leaves many behind, so a column draws at most 5, those
+    lost first and then the last to go, and says how many more there are.
+    They are in the diagram alone: they are no members and no peers, and
+    count in no table, share, choice of a leader or metric, nor are they in
+    `/v1/status`. Each instance draws what it saw go itself, and nothing from
+    before its own start;
   - when the page shows how the targets are spread, a member's box has two
     more lines: the static targets it owns and the probe targets service
     discovery routes to it, told apart, such as `9 static · 3 probe`, and

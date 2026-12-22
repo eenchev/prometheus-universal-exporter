@@ -976,6 +976,12 @@ allocator:
   # and http_sd, 30s for kubernetes and dns_sd, 10s for an observer of the
   # discovery rules.
   discoveryRefreshInterval: ""
+  # How long the diagram of the allocator's status page goes on drawing an
+  # exporter or allocator pod that stopped, in grey, or that stopped
+  # answering, in red (--web.show-gone). A Go duration from 0 to 24h, 0
+  # dropping it at once; empty leaves the flag out and the allocator's
+  # default, 1h, in force.
+  showGone: ""
   # How many live members the allocator takes (--members.max): the heartbeat
   # of a new pod beyond them is refused until one stops heartbeating. A whole
   # number from 1; keep it above the most exporter pods the autoscaler runs.

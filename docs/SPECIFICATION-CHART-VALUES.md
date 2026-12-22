@@ -361,7 +361,9 @@ unless it is empty (a Go duration from `1s` to `24h`, the allocator's
 bounds, or rendering MUST fail), each taken as written when it is not
 `null`, so that an integer `0`, which only a skipped values schema lets
 through, is the text `0` and not taken for empty, and a duration longer than
-any Go duration holds fails rendering rather than the allocator's start, and
+any Go duration holds fails rendering rather than the allocator's start,
+`--web.show-gone` from `allocator.showGone` unless it is empty (a Go duration
+from zero to `24h`, the allocator's bound, or rendering MUST fail), and
 `--members.max` from `allocator.maxMembers`, 1000 by default, a
 whole number from 1 to 2147483647, and `--allocation.balance-factor` from
 `allocator.balanceFactor` unless it is empty or `null`, the default, which

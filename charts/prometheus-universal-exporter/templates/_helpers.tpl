@@ -1802,6 +1802,10 @@ true
 {{- if and $watch (or (not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $watch)) (gt (include "prometheus-universal-exporter.goDurationMilliseconds" $watch | float64) 86400000.0)) -}}
 {{- fail (printf "allocator.configWatchInterval %q must be a Go duration from 0 to 24h, for example \"1m\"; 0 reads the input files once" $watch) -}}
 {{- end -}}
+{{- $showGone := include "prometheus-universal-exporter.allocatorDuration" $allocator.showGone -}}
+{{- if and $showGone (or (not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $showGone)) (gt (include "prometheus-universal-exporter.goDurationMilliseconds" $showGone | float64) 86400000.0)) -}}
+{{- fail (printf "allocator.showGone %q must be a Go duration from 0 to 24h, for example \"1h\"; 0 draws nothing that has gone" $showGone) -}}
+{{- end -}}
 {{- $refresh := include "prometheus-universal-exporter.allocatorDuration" $allocator.discoveryRefreshInterval -}}
 {{- if $refresh -}}
 {{- $milliseconds := include "prometheus-universal-exporter.goDurationMilliseconds" $refresh | float64 -}}

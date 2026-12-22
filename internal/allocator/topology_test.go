@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
@@ -129,6 +130,15 @@ func TestTheDiagramSaysWhenNoInstanceLeads(t *testing.T) {
 func TestTheLongestLineTextFitsItsGap(t *testing.T) {
 	const old = 3599
 	member := []MemberStatus{{ShuttingDown: true, LastHeartbeatAgeSeconds: old}, {InList: true, LastHeartbeatAgeSeconds: old}, {LastHeartbeatAgeSeconds: old}, {Live: true, Late: true, LastHeartbeatAgeSeconds: old}, {Live: true, SameName: true, LastHeartbeatAgeSeconds: old}}
+	for _, stopped := range []bool{true, false} {
+		for peer, gap := range map[bool]int{true: topologyPeerGap, false: topologyMemberGap} {
+			now := time.Now()
+			text, _, _ := goneEdgeText(goneInstance{Stopped: stopped, Heard: now.Add(-MaxShowGone + time.Second)}, peer, now)
+			if width := 13 * len([]rune(text)) / 2; width > gap-2*topologyLabelGap {
+				t.Errorf("%q is about %dpx, wider than the %dpx gap leaves it", text, width, gap)
+			}
+		}
+	}
 	peer := []PeerStatus{{LastCheck: "x", LastCheckAgeSeconds: old}, {LastCheck: "x", Live: true, Failures: 1, LastCheckAgeSeconds: old}, {}}
 	for _, gap := range []int{topologyMemberGap, topologyAlone, topologyPeerGap} {
 		var all []string
@@ -200,7 +210,8 @@ func TestTheDiagramReadsInBothThemes(t *testing.T) {
 		return m[1]
 	}
 	for _, rule := range []string{".topology path.edge { fill: none; stroke: var(--accent);", ".topology path.edge.late, .topology path.edge.down { stroke: var(--bad);",
-		".topology .node rect { fill: var(--surface-1); stroke: var(--accent);", ".topology .node.master rect { fill: var(--surface-2); stroke: var(--accent);", ".topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator);", "border: 1px solid var(--field);"} {
+		".topology .node rect { fill: var(--surface-1); stroke: var(--accent);", ".topology .node.master rect { fill: var(--surface-2); stroke: var(--accent);", ".topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator);", "border: 1px solid var(--field);",
+		".topology .node.stopped rect { fill: var(--bg); stroke: var(--field);", ".topology .node.stopped text.name { fill: var(--text-secondary);", ".topology path.edge.stopped { stroke: var(--field);"} {
 		if !strings.Contains(statusStyle, rule) {
 			t.Errorf("the diagram's style lacks %q", rule)
 		}

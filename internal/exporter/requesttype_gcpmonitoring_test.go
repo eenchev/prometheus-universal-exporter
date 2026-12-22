@@ -161,8 +161,10 @@ func TestTheStatusPageHasACloudMonitoringSection(t *testing.T) {
 		t.Fatalf("%d %s", recorder.Code, recorder.Body)
 	}
 	page := probeOnce(t, server, "/static-targets/status", nil).Body.String()
-	for _, want := range []string{`<section class="card" id="gcpmonitoring">
-<h2>GCP Cloud Monitoring</h2>`, `<table id="gcpmonitoring-projects">`, `<td>projects/prod-a</td>`, `<table id="gcpmonitoring-listings">`, `<td>compute.googleapis.com/<br><span class="muted">active only</span></td>`} {
+	for _, want := range []string{`<section class="card typed" id="gcpmonitoring">
+<h2>GCP Cloud Monitoring</h2>
+<p data-help>`, `<h3 id="gcpmonitoring-projects-title">Billing</h3>
+<p data-help="gcpmonitoring-projects-title">`, `<table class="typed" id="gcpmonitoring-projects"`, `data-label="Project billed">projects/prod-a</td>`, `<table class="typed" id="gcpmonitoring-listings"`, `class="wide">compute.googleapis.com/<br><span class="muted">active only</span></td>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in the status page", want)
 		}

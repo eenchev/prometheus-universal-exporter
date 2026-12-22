@@ -67,6 +67,28 @@ table.signals td.err { min-width: 11em; }
   #otlp details.sec table.facts th { white-space: normal; }
   table.signals td.last time + br + .muted::before { content: " · "; }
 }
+/* A request type's tables: only a cell of long names may break anywhere. On
+   a narrow card a row is a block, its first cell and the long ones on lines
+   of their own and the others in two columns, each under its heading. */
+section.typed { container-type: inline-size; }
+table.typed td { white-space: nowrap; }
+table.typed td.wide { min-width: 16em; white-space: normal; overflow-wrap: anywhere; }
+table.typed td.err { white-space: pre-wrap; }
+table.typed td.err.none { min-width: 0; }
+@container (max-width: 720px) {
+  table.typed, table.typed tbody { display: block; }
+  table.typed thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.typed tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+  table.typed tr:last-child { border-bottom: 0; }
+  table.typed :is(td, td.wide, td.err) { min-width: 0; max-width: none; padding: 0; border: 0; }
+  table.typed td { white-space: normal; overflow-wrap: anywhere; }
+  table.typed :is(td:first-child, td.wide, td.err) { grid-column: 1 / -1; }
+  table.typed td:first-child { font-weight: 600; }
+  table.typed td:first-child .muted { font-weight: 400; }
+  table.typed td.err.none { display: none; }
+  table.typed tr:hover > td { background: none; }
+  table.typed td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--text-secondary); font: var(--fs-sm)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+}
 .card > .scroll, .card > form.filter.table { margin-top: var(--sp-2); }
 @@pagekit.RefreshStyle@@@@pagekit.SortableStyle@@p.note:empty { display: none; }
 dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 25%); }
@@ -381,18 +403,19 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- end}}
 
 {{- range $section := .TypeSections}}
-<section class="card" id="{{$section.ID}}">
+<section class="card typed" id="{{$section.ID}}">
 <h2>{{$section.Title}}</h2>
-<p>{{$section.About}}</p>
-{{- range $section.Tables}}
-<p class="muted">{{.Caption}}</p>
+<p data-help>{{$section.About}}</p>
+{{- range $table := $section.Tables}}
+<h3 id="{{$section.ID}}-{{.Name}}-title">{{.Title}}</h3>
+<p data-help="{{$section.ID}}-{{.Name}}-title">{{.Caption}}</p>
 {{- if .Rows}}
 <div class="scroll">
-<table id="{{$section.ID}}-{{.Name}}">
-<thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
-<tbody>
+<table class="typed" id="{{$section.ID}}-{{.Name}}" role="table" aria-labelledby="{{$section.ID}}-{{.Name}}-title">
+<thead role="rowgroup"><tr role="row">{{range .Columns}}<th role="columnheader">{{.}}</th>{{end}}</tr></thead>
+<tbody role="rowgroup">
 {{- range .Rows}}
-<tr>{{range .}}<td{{if .Long}} class="err"{{end}}>{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .Text}}{{.Text}}{{else}}<span class="muted">—</span>{{end}}{{if .Note}}<br><span class="muted">{{.Note}}</span>{{end}}</td>{{end}}</tr>
+<tr role="row">{{range $i, $cell := .}}<td role="cell" data-label="{{index $table.Columns $i}}"{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}>{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">—</span>{{end}}{{if .Note}}<br><span class="muted">{{.Note}}</span>{{end}}</td>{{end}}</tr>
 {{- end}}
 </tbody>
 </table>

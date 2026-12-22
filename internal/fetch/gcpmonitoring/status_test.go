@@ -71,6 +71,15 @@ func TestTheStatusSection(t *testing.T) {
 	if len(targets) != 1 || targets[0][0] != "gcp" || targets[0][1] != "projects/prod-a" || targets[0][3] != "2 of 2" || targets[0][4] != "3" {
 		t.Errorf("targets %v", targets)
 	}
+	// Billed to user_project, not to the target, so the row says to which.
+	if note := section.Tables[2].Rows[0][4].Note; note != "billed to projects/central" {
+		t.Errorf("the calls' note %q", note)
+	}
+	for _, table := range section.Tables {
+		if table.Title == "" || table.Caption == "" {
+			t.Errorf("table %s has no title or no caption", table.Name)
+		}
+	}
 	listing := section.Tables[3].Rows
 	if len(listing) != 1 || listing[0][1].Text != "compute.googleapis.com/" || listing[0][2].Text != "2" || !listing[0][5].Bad || !strings.Contains(listing[0][5].Text, "429") {
 		t.Errorf("listings %+v", listing)

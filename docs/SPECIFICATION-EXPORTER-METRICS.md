@@ -1743,10 +1743,11 @@ Recommended behavior:
   that probes a target through it and shows the answer in place. Above 1100 px
   wide the list MUST stay beside the form; below, the form MUST take
   the list's place; either way with a link back to it. The change between
-  the two MUST be one motion of at most a quarter of a second, or at once
-  when the browser asks for reduced motion, and the collector MUST NOT be
-  drawn in parts that read or move again as its configuration comes in
-  within 150 ms. The list beside a form MUST scroll within the window, its
+  the two MUST begin at once, waiting for no answer of the exporter, MUST be
+  one motion of at most a quarter of a second, or none when the browser asks
+  for reduced motion, and MUST NOT blank the page on the way. The collector's
+  configuration and static targets, put in when they are answered, MUST NOT
+  move the form. The list beside a form MUST scroll within the window, its
   filter and its count staying in sight. Choosing one MUST NOT load the
   page again, MUST change its address to the collector's own, and the
   browser's Back MUST undo it; without the page's script the links MUST do

@@ -49,7 +49,7 @@ func TestTheDebugPageHasNoRunAsYouType(t *testing.T) {
 			t.Errorf("the page still has %q", gone)
 		}
 	}
-	// Its timers only wait for a collector to be read and drawn.
+	// Its one timer only waits, for a collector to be read and drawn.
 	if timers, waits := strings.Count(own, "setTimeout("), strings.Count(own, "setTimeout(done"); timers != waits {
 		t.Errorf("the page has %d timers, %d of which only wait", timers, waits)
 	}

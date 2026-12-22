@@ -114,6 +114,9 @@ story:
 
 - A region's orders are the sum of its countries' orders, in the shop's
   JSON and in Postgres alike, and its revenue is orders times its basket.
+  Every split of a counter into shares, here and below, gives parts that add
+  up to it and never go down (`split` in `demo/feed/fulfilment.go`, and the
+  same in both SQL files): a part that did would be a counter's reset.
 - A shop's stock of a product is the sum of the quantities in its region's
   warehouses in the inventory CSV. The warehouses count their stock every
   five minutes, and both serve the last count.
@@ -139,10 +142,11 @@ story:
   telemetry's open docks.
 - On Google Cloud, a warehouse's Pub/Sub subscription holds the orders that
   MySQL says wait to be packed, the load balancers take twelve requests for
-  each visit the shop counts, with more 5xx while `wallet` is degraded, and
-  the GKE containers are the fake cluster's pods, whose CPU time grows at the
-  CPU use of the pods' own metrics. Cloud Monitoring has a point a minute, a
-  minute late (`demo/feed/googlecloud.go`).
+  each visit the shop counts, with more 5xx while `wallet` is degraded, their
+  latency is the shop's own and 15 ms more, and the GKE containers are the
+  fake cluster's pods, whose CPU time grows at the CPU use of the pods' own
+  metrics. Cloud Monitoring has a point a minute, a minute late
+  (`demo/feed/googlecloud.go`).
 - The MongoDB catalogue has the shop's three products, its three regions
   and its four warehouses.
 

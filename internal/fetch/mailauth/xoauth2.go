@@ -384,7 +384,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 			return "", err
 		}
 		if file.key == "refresh_token" {
-			if turn, err = fetch.TakeRefreshTurn(ctx, o.TokenURL, value); err != nil {
+			if turn, err = fetch.TakeRefreshTurn(ctx, o.TokenURL, "", value); err != nil {
 				return "", err
 			}
 			defer turn.Release()

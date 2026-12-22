@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -206,6 +207,31 @@ func rotatingEndpoint(t *testing.T, arrived, hold chan struct{}) *model.XOAuth2C
 	Tokens.Reset()
 	t.Cleanup(Tokens.Reset)
 	return &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", RefreshTokenFile: testutil.WriteFile(t, "refresh", "file-1\n")}
+}
+
+// An http collector's oauth2 login and a mail collector's xoauth2 that send
+// one refresh token to one endpoint share it: the mail collector sends the
+// token the http one was answered, and the other way round. The endpoint's host
+// named again as the virtual host is the same endpoint.
+func TestAMailCollectorSendsTheRefreshTokenAnotherLoginWasAnswered(t *testing.T) {
+	grant := rotatingEndpoint(t, nil, nil)
+	if _, err := AccessToken(context.Background(), "imap", grant); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(grant.TokenURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"", u.Host} {
+		turn, err := fetch.TakeRefreshTurn(context.Background(), u.String(), host, "file-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if turn.Token != "rotated-1" {
+			t.Errorf("host %q: the login would send %q, want rotated-1", host, turn.Token)
+		}
+		turn.Release()
+	}
 }
 
 // Two collectors that log in with the same refresh token, as an imap and an

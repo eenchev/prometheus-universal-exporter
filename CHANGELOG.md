@@ -81,10 +81,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `count(//div//td) * 2`, and a `count()` or `sum()` in a predicate, count a
   node in nested markup once, not once for each `div` around it.
 - A refresh token that an endpoint rotates (Microsoft, Okta, Auth0) is sent
-  once. Collectors, `scopes` or static targets sharing one
-  `refresh_token_file` sent it side by side, in an `oauth2` login as in the
-  mail types' `xoauth2`, and an endpoint that watches for reuse revoked it. The
-  rotated token is now shared, and a reload that changes the login keeps it.
+  once. Collectors, an `http` and a mail one too, `scopes` or static targets
+  sharing one `refresh_token_file` sent it side by side, in an `oauth2` login as
+  in the mail types' `xoauth2`, and an endpoint that watches for reuse revoked
+  it. The rotated token is now shared, and a reload that changes the login
+  keeps it.
 - A login endpoint that hangs no longer fails probes whose kept token is still
   valid. After 2 seconds they are sent with it, and the login goes on.
 - A `jwt` login with `lifetime: 1h` is accepted by Google. Its JWT lasted 30

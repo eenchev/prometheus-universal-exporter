@@ -17,22 +17,24 @@ CREATE FUNCTION world_seconds() RETURNS float8 LANGUAGE sql STABLE AS
 CREATE FUNCTION wave(period float8, phase float8) RETURNS float8 LANGUAGE sql STABLE AS
   $$ SELECT 0.5 + 0.5 * sin(2 * pi() * world_seconds() / period + phase) $$;
 
--- Each country its share of its region's orders, rounded down, and the last
--- country of a region the rest, as the shop splits them.
+-- Each country in turn takes its share of what the ones before it left of its
+-- region's orders, rounded down, and the last the rest, as the shop splits
+-- them (split in demo/feed/fulfilment.go): they add up, and no country's
+-- orders ever go down.
 CREATE VIEW order_totals AS
-  WITH r AS (SELECT region, basket, floor(rate * world_seconds())::bigint AS total FROM regions),
-  c AS (
-    SELECT c.region, c.country, c.position, r.total, r.basket,
-      floor(r.total * c.share)::bigint AS part,
-      max(c.position) OVER (PARTITION BY c.region) AS last
-    FROM countries c JOIN r USING (region)
+  WITH RECURSIVE parts AS (
+    SELECT region, basket, 0 AS position, NULL::text AS country, 0::bigint AS orders,
+      floor(rate * world_seconds())::bigint AS rest, 1::float8 AS shares
+    FROM regions
+    UNION ALL
+    SELECT p.region, p.basket, c.position, c.country, n.orders, p.rest - n.orders, p.shares - c.share
+    FROM parts p
+      JOIN countries c ON c.region = p.region AND c.position = p.position + 1
+      CROSS JOIN LATERAL (SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM countries l WHERE l.region = c.region AND l.position > c.position)
+        THEN floor(p.rest * (c.share / p.shares))::bigint ELSE p.rest END AS orders) n
   )
-  SELECT region, country,
-    CASE WHEN position = last
-      THEN total - coalesce(sum(part) OVER (PARTITION BY region ORDER BY position ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)
-      ELSE part END AS orders,
-    basket
-  FROM c;
+  SELECT region, country, orders, basket FROM parts WHERE position > 0;
 CREATE VIEW order_revenue AS
   SELECT region, country, orders, round((orders * basket)::numeric, 2)::float8 AS revenue FROM order_totals;
 

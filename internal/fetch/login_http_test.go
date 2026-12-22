@@ -1156,7 +1156,7 @@ func TestTheRefreshTokensKeptAreBounded(t *testing.T) {
 	t.Cleanup(ResetRefreshTokens)
 	take := func(file string) *RefreshTurn {
 		t.Helper()
-		turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", file)
+		turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1165,7 +1165,7 @@ func TestTheRefreshTokensKeptAreBounded(t *testing.T) {
 	held := take("held")
 	gaveUp, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := TakeRefreshTurn(gaveUp, "https://idp.example", "held"); err == nil {
+	if _, err := TakeRefreshTurn(gaveUp, "https://idp.example", "", "held"); err == nil {
 		t.Error("a turn was given while another login had it")
 	}
 	take("unrotated").Release()

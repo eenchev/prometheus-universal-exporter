@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,10 +64,10 @@ type RefreshTurn struct {
 // TakeRefreshTurn waits, within ctx, for the logins sending the refresh token
 // file, a file's content, to the endpoint, and returns the token to send: the
 // file's, or the one the endpoint answered last in its place. endpoint is the
-// URL the token is sent to, with the virtual host it is asked for when that
-// is another.
-func TakeRefreshTurn(ctx context.Context, endpoint, file string) (*RefreshTurn, error) {
-	key := endpoint + "\x00" + file
+// URL the token is sent to, and host the virtual host it is asked for, "" for
+// the URL's own.
+func TakeRefreshTurn(ctx context.Context, endpoint, host, file string) (*RefreshTurn, error) {
+	key := refreshGrantKey(endpoint, host, file)
 	refreshGrants.Lock()
 	g := refreshGrants.byKey[key]
 	if g == nil {
@@ -119,6 +120,20 @@ func (t *RefreshTurn) leave() {
 	if t.grant.users == 0 && t.grant.current == "" && refreshGrants.byKey[t.key] == t.grant {
 		delete(refreshGrants.byKey, t.key)
 	}
+}
+
+// refreshGrantKey is what a grant is kept by. Every type of login makes it
+// here, so that an http collector's and a mail collector's that send one
+// token to one endpoint find the same grant.
+func refreshGrantKey(endpoint, host, file string) string {
+	if u, err := url.Parse(endpoint); err == nil {
+		if strings.EqualFold(host, u.Host) {
+			host = ""
+		}
+		u.Host = strings.ToLower(u.Host)
+		endpoint = u.String()
+	}
+	return endpoint + "\x00" + strings.ToLower(host) + "\x00" + file
 }
 
 // evictRefreshGrantLocked makes room for one more grant when there are

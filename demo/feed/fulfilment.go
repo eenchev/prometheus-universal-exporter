@@ -37,23 +37,28 @@ type carrier struct {
 }
 
 // carriers take a warehouse's shipped parcels, in the order the split goes;
-// conf/init-mysql.sql has the same.
+// conf/init-mysql.sql has the same, the last at position 3.
 var carriers = []carrier{{"dhl", 0.5}, {"ups", 0.3}, {"local", 0.2}}
 
 // ordersAt is a region's orders at t seconds of the world.
 func ordersAt(r region, t float64) int { return int(math.Floor(r.rate * max(t, 0))) }
 
-// split splits total by shares as conf/init.sql and conf/init-mysql.sql
-// do: each its share, rounded down, and the last the rest.
+// split splits total by shares as conf/init.sql and conf/init-mysql.sql do:
+// each name in turn takes its share of what the names before it left,
+// rounded down, and the last the rest. So the parts add up to total, and as
+// total grows none of them ever goes down, which would be a counter's reset.
+// Rounding down each one's share of the whole total would not do: the last
+// loses one when two others gain one at once.
 func split(total int, names []string, share func(string) float64) map[string]int {
-	out, given := map[string]int{}, 0
+	out, left, shares := map[string]int{}, total, 1.0
 	for i, name := range names {
-		n := int(math.Floor(float64(total) * share(name)))
-		if i == len(names)-1 {
-			n = total - given
+		n := left
+		if i < len(names)-1 {
+			n = int(math.Floor(float64(left) * (share(name) / shares)))
 		}
 		out[name] = n
-		given += n
+		left -= n
+		shares -= share(name)
 	}
 	return out
 }

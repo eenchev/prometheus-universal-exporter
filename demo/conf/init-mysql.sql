@@ -44,17 +44,24 @@ CREATE VIEW fulfilment AS
   FROM warehouse_parts
   WINDOW earlier AS (PARTITION BY region ORDER BY position ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING);
 
--- Each warehouse's shipped parcels by carrier, split the same way.
-CREATE VIEW carrier_parts AS
-  SELECT f.warehouse, c.carrier, c.position, f.shipped,
-    FLOOR(f.shipped * c.share) AS part,
-    MAX(c.position) OVER (PARTITION BY f.warehouse) AS last
-  FROM fulfilment f CROSS JOIN carriers c;
+-- Each warehouse's shipped parcels by carrier: each carrier in turn takes its
+-- share of what the ones before it left, rounded down, and the last the rest,
+-- as the feed splits them (split in demo/feed/fulfilment.go). They add up, and
+-- no carrier's parcels ever go down. A region's warehouses are two at most,
+-- for which the views above are the same.
 CREATE VIEW carrier_parcels AS
-  SELECT warehouse, carrier,
-    CASE WHEN position = last THEN shipped - COALESCE(SUM(part) OVER earlier, 0) ELSE part END AS parcels
-  FROM carrier_parts
-  WINDOW earlier AS (PARTITION BY warehouse ORDER BY position ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING);
+  WITH RECURSIVE parts AS (
+    SELECT warehouse, 0 AS position, CAST('' AS CHAR(16)) AS carrier,
+      CAST(0 AS DOUBLE) AS parcels, CAST(shipped AS DOUBLE) AS rest, CAST(1 AS DOUBLE) AS shares
+    FROM fulfilment
+    UNION ALL
+    SELECT p.warehouse, c.position, c.carrier,
+      IF(c.position = 3, p.rest, FLOOR(p.rest * (c.share / p.shares))),
+      p.rest - IF(c.position = 3, p.rest, FLOOR(p.rest * (c.share / p.shares))),
+      p.shares - c.share
+    FROM parts p JOIN carriers c ON c.position = p.position + 1
+  )
+  SELECT warehouse, carrier, parcels FROM parts WHERE position > 0;
 
 -- The exporter's account reads, from anywhere: the database's container
 -- sees the runner's connections come from its gateway.

@@ -100,8 +100,8 @@ func index(list []string, s string) int {
 // orders is a region's orders since epoch0.
 func orders(r region) int { return ordersAt(r, worldSeconds()) }
 
-// countryOrders splits a region's orders between its countries as
-// conf/init.sql does: each its share, rounded down, and the last the rest.
+// countryOrders splits a region's orders between its countries, as
+// conf/init.sql does.
 func countryOrders(r region) map[string]int {
 	codes, shares := make([]string, len(r.countries)), map[string]float64{}
 	for i, c := range r.countries {
@@ -204,8 +204,8 @@ func shop(w http.ResponseWriter, r *http.Request) {
 	phase := float64(index([]string{"eu", "us", "apac"}, name))
 	users := activeUsers(reg, int(phase))
 	visits := users * visitsPerUser
-	carts := int(float64(visits) * (0.18 + 0.04*wave(97, phase)))
-	checkouts := int(float64(carts) * (0.42 + 0.08*wave(131, phase)))
+	carts := int(float64(visits) * (0.18 + 0.04*wave(1200, phase)))
+	checkouts := int(float64(carts) * (0.42 + 0.08*wave(1500, phase)))
 	stock := make([]map[string]any, 0, len(products))
 	for j, p := range products {
 		count := 0
@@ -228,10 +228,20 @@ func shop(w http.ResponseWriter, r *http.Request) {
 		"revenue":      math.Round(float64(n)*reg.basket*100) / 100,
 		"active_users": users,
 		"funnel":       map[string]int{"visits": visits, "carts": carts, "checkouts": checkouts},
-		"latency":      map[string]string{"p50": fmt.Sprintf("%dms", 30+int(20*wave(61, phase))), "p95": fmt.Sprintf("%dms", 140+int(90*wave(73, phase)))},
+		"latency":      map[string]string{"p50": shopLatency(int(phase), 0.5), "p95": shopLatency(int(phase), 0.95)},
 		"stock":        stock,
 		"countries":    countries,
 	})
+}
+
+// edgeLatency is what the load balancer adds to the shop's latency, in ms.
+const edgeLatency = 15
+
+// shopLatency is a quantile of the shop's response time in a region, its
+// index in regions: what the region's load balancer measures (latencyMean)
+// less the way through it.
+func shopLatency(i int, quantile float64) string {
+	return fmt.Sprintf("%dms", int(-latencyMean(i, worldSeconds())*math.Log(1-quantile))-edgeLatency)
 }
 
 func inventory(w http.ResponseWriter, _ *http.Request) {

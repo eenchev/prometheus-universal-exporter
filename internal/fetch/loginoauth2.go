@@ -51,7 +51,7 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		}
 		// A relative login.url is a different endpoint at each target, and
 		// at each virtual host of one, with its own refresh tokens.
-		if turn, err = TakeRefreshTurn(ctx, u.String()+"\x00"+host, file); err != nil {
+		if turn, err = TakeRefreshTurn(ctx, u.String(), host, file); err != nil {
 			return loginToken{}, err
 		}
 		defer turn.Release()

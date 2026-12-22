@@ -23,6 +23,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   expression can write (`a:b`, `1a`) and a URI with blanks around it are
   refused. They loaded before, and never matched anything.
 
+### New
+
+- The sortable tables' headings are quiet buttons with drawn chevrons, in the
+  look of the pages' dropdowns, and are easier to tap on a phone. The arrow
+  characters they had show as emoji on some phones.
+
 ### Fixed
 
 - A staging label of 32 characters or more was sent to AWS Secrets Manager as
@@ -46,6 +52,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   have the same name and value but different prefixes, as in
   `a:id="1" b:id="1"`. Both read the first, and the scrape could fail with a
   duplicate series.
+- The Collectors page opens a collector at once. It waited up to 150 ms for
+  the collector's YAML and then faded the whole page out and in, which on a
+  phone read as a lag and a redraw. The YAML and the static targets now come
+  in beside the form without moving it.
 
 ## chart 2.10.0
 

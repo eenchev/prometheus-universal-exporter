@@ -581,7 +581,7 @@ func TestTheStaticTargetsTableSortsAndFilters(t *testing.T) {
 		`const arrangeTargets = sortable(content, "static-targets-table", "static-filter", "static targets");`,
 		`arrangeTargets(() => { content.innerHTML = fragment; });`,
 		`box.setSelectionRange(typing[0], typing[1]);`,
-		`table.sortable th:not(.num) button::after { content: "\00a0\2195";`)
+		`table.sortable th:not(.num) button::after, table.sortable th.num button::before { content: "";`)
 	_, table, _ := strings.Cut(page, `id="static-targets-table"`)
 	table, _, _ = strings.Cut(table, "</table>")
 	if strings.Contains(table, "<button") || strings.Contains(table, "aria-sort") {

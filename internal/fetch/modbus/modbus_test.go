@@ -187,7 +187,7 @@ func TestAModbusScrapeReadsRegistersAndBits(t *testing.T) {
 	want := map[string]string{
 		"word": "65534", "signed": "-2", "volts": "230.5", "volts_cdab": "230.5", "volts_badc": "230.5", "volts_dcba": "230.5",
 		"pair": "[65538,-1]", "counter": "65538", "big": "9223372036854775807", "serial": `"SN-42"`, "serial_swapped": `"ABCDE"`, "missing": "null",
-		"bits": "[true,false,true,false,false,false,false,false,false,true]", "bit": "true",
+		"bits": "[true,false,true,false,false,false,false,false,false,true]", "bit": "true", "errors": "[]",
 	}
 	for name, value := range want {
 		got, _ := json.Marshal(doc[name])
@@ -242,9 +242,29 @@ func TestAModbusTargetNamesItsUnit(t *testing.T) {
 	}
 }
 
-// An exception fails the scrape, naming the read; so does an answer that
-// is not the request's: another transaction, another function, or fewer
-// bytes than the registers asked take.
+// A read the device answers with an exception is null and named among the
+// errors, and the other reads are kept; the exceptions of a gateway that
+// does not reach the unit end the scrape at the first.
+func TestAModbusScrapeKeepsTheGoodValues(t *testing.T) {
+	reads := []ModbusRead{{Name: "gone", Address: 99}, {Name: "value", Address: 9}}
+	d := newModbusDevice(t, func(d *modbusDevice) { d.holding[9] = 7 })
+	doc := modbusDoc(t, modbusCollector(t, ModbusConfig{Read: reads}), d.Addr)
+	want := "request.read[0] (gone) of modbus://" + d.Addr + "/1: the device answered with exception 2, illegal data address"
+	failures, _ := doc["errors"].([]any)
+	if gone, listed := doc["gone"]; gone != nil || !listed || doc["value"].(json.Number) != "7" || len(failures) != 1 || !strings.HasPrefix(failures[0].(string), want) {
+		t.Errorf("document %v", doc)
+	}
+	_, err := fetch.FetchCollector(context.Background(), "modbus://"+d.Addr+"/9", modbusCollector(t, ModbusConfig{Read: reads}), fetch.RequestOverrides{}, nil)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err == nil || !strings.Contains(err.Error(), "exception 11") || len(d.requests) != 3 {
+		t.Errorf("a unit that is not there: %v after %d requests, want the first exception to end it", err, len(d.requests))
+	}
+}
+
+// A scrape fails when every read is answered with an exception, naming the
+// first; so does an answer that is not the request's: another transaction,
+// another function, or fewer bytes than the registers asked take.
 func TestAModbusScrapeFailsOnWhatIsNoAnswer(t *testing.T) {
 	c := modbusCollector(t, ModbusConfig{Read: []ModbusRead{{Name: "value", Address: 9, Count: 2}}})
 	for name, tc := range map[string]struct {
@@ -285,6 +305,7 @@ func TestModbusConfigurationRules(t *testing.T) {
 		"no read":      {ModbusConfig{}, "request.read is required"},
 		"unit":         {ModbusConfig{Unit: &unit, Read: []ModbusRead{{Name: "a"}}}, "request.unit 300 is not a unit id"},
 		"name":         {ModbusConfig{Read: []ModbusRead{{Name: "1a"}}}, `request.read[0].name "1a" is not a name`},
+		"errors":       {ModbusConfig{Read: []ModbusRead{{Name: "errors"}}}, `request.read[0].name "errors" is the document's list`},
 		"twice":        {ModbusConfig{Read: []ModbusRead{{Name: "a"}, {Name: "a", Address: 1}}}, `request.read[1].name "a" is another read's too`},
 		"table":        {ModbusConfig{Read: []ModbusRead{{Name: "a", Table: "holdings"}}}, `request.read[0].table "holdings" is not holding, input, coil or discrete`},
 		"type":         {ModbusConfig{Read: []ModbusRead{{Name: "a", Type: "u8"}}}, `request.read[0].type "u8" is not u16`},

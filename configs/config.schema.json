@@ -6453,7 +6453,10 @@
                   "additionalProperties": false,
                   "properties": {
                     "name": {
-                      "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's nodes.",
+                      "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, not errors, unique among the collector's nodes.",
+                      "not": {
+                        "const": "errors"
+                      },
                       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                       "type": "string"
                     },
@@ -6770,7 +6773,10 @@
                   "additionalProperties": false,
                   "properties": {
                     "name": {
-                      "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's points.",
+                      "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, not errors, unique among the collector's points.",
+                      "not": {
+                        "const": "errors"
+                      },
                       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                       "type": "string"
                     },
@@ -7047,7 +7053,10 @@
                       "type": "integer"
                     },
                     "name": {
-                      "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's reads.",
+                      "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, not errors, unique among the collector's reads.",
+                      "not": {
+                        "const": "errors"
+                      },
                       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                       "type": "string"
                     },

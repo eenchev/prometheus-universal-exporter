@@ -3,7 +3,6 @@ package modbusrtu
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -320,17 +319,13 @@ func (rtuRequester) Fetch(ctx context.Context, raw string, c *model.Collector, o
 		fetch.TraceOutcome(ctx, "connected")
 		line = rtuLine{Writer: conn, r: conn.Reader}
 	}
-	values, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
+	body, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
 		return exchange(ctx, line, target.unit, read)
 	})
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(values)
-	if err != nil {
-		return nil, err
-	}
-	fetch.TraceFacts(ctx, fetch.IntFact("modbusrtu.reads", len(values)), fetch.IntFact("modbusrtu.unit", int(target.unit)))
+	fetch.TraceFacts(ctx, fetch.IntFact("modbusrtu.reads", len(c.Request.Read)), fetch.IntFact("modbusrtu.unit", int(target.unit)))
 	return fetch.JSONBody(body, raw, c, start), nil
 }
 

@@ -1,10 +1,8 @@
 package bacnet
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -40,8 +38,8 @@ import (
 // answer comes, and hands the transforms one JSON document with each
 // point's value under its name: a number, true or false, text, a list of
 // bits for a bit string, null for no value, or a list of them for a
-// property of several values. An error the device answers for a point
-// fails the scrape, naming the point.
+// property of several values. A point the device answers with an error is
+// null, and errors says why; the scrape fails when every point is.
 //
 // The answers are not segmented: a request whose answer would not fit one
 // message is refused by the device, and a smaller points_per_request
@@ -234,7 +232,7 @@ func (bacnetRequester) Fetch(ctx context.Context, raw string, c *model.Collector
 	var invoke [1]byte
 	_, _ = rand.Read(invoke[:])
 	label := target.label()
-	values := map[string]any{}
+	var doc fetch.ValueDocument
 	for first := 0; first < len(refs); first += own.PointsPerRequest {
 		last := min(first+own.PointsPerRequest, len(refs))
 		var names []string
@@ -247,20 +245,30 @@ func (bacnetRequester) Fetch(ctx context.Context, raw string, c *model.Collector
 		fetch.CountType(ctx, "requests_total", "", uint64(sent)) // #nosec G115 -- a few
 		fetch.CountType(ctx, "resends_total", "", uint64(max(sent-1, 0)))
 		if err == nil {
-			err = bacnetValues(ctx, values, own.Points[first:last], refs[first:last], results)
+			err = bacnetValues(ctx, &doc, own.Points[first:last], refs[first:last], results)
 		}
 		if err != nil {
 			err = fmt.Errorf("points %d to %d of %s: %w", first, last-1, label, err)
 			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-			return nil, err
+			// A device may answer one error to all the points of a request,
+			// which says nothing of those of the others.
+			if !errors.As(err, new(*bacnetwire.Error)) {
+				return nil, err
+			}
+			fetch.CountType(ctx, "point_errors_total", "", uint64(last-first)) // #nosec G115 -- at most bacnetMaxPerBatch
+			for _, p := range own.Points[first:last] {
+				doc.Null(p.Name)
+			}
+			doc.List(err)
+			continue
 		}
 		fetch.TraceOutcome(ctx, fmt.Sprintf("%d values after %d sent", last-first, sent))
 	}
-	body, err := json.Marshal(values)
+	body, err := doc.JSON()
 	if err != nil {
 		return nil, err
 	}
-	fetch.TraceFacts(ctx, fetch.IntFact("bacnet.points", len(values)))
+	fetch.TraceFacts(ctx, fetch.IntFact("bacnet.points", len(own.Points)))
 	return fetch.JSONBody(body, raw, c, start), nil
 }
 
@@ -304,35 +312,37 @@ func readBatch(ctx context.Context, conn net.Conn, to bacnetwire.Address, invoke
 	}
 }
 
-// bacnetValues puts each point's value into values, one value, null for
-// none, or a list of several. A point the device answered with an error
-// fails the scrape, every such point counted.
-func bacnetValues(ctx context.Context, values map[string]any, points []BACnetPoint, refs []bacnetwire.Reference, results []bacnetwire.Result) error {
+// bacnetValues puts each point's value into doc, one value, null for none,
+// or a list of several. A point the device answered with an error, or with a
+// structure, is one of doc's errors. Results that are not of the points
+// asked are an error, before any is put.
+func bacnetValues(ctx context.Context, doc *fetch.ValueDocument, points []BACnetPoint, refs []bacnetwire.Reference, results []bacnetwire.Result) error {
 	if len(results) != len(refs) {
 		return fmt.Errorf("the device answered %d results to %d points asked", len(results), len(refs))
 	}
-	var failure error
 	for i, r := range results {
-		p := points[i]
-		if r.Reference != refs[i] {
+		if p := points[i]; r.Reference != refs[i] {
 			return fmt.Errorf("result %d is of %s %s, not of point %s, %s %s", i, r.Reference.Object, bacnetwire.PropertyName(r.Reference.Property), p.Name, p.Object, p.Property)
 		}
+	}
+	for i, r := range results {
+		p := points[i]
 		where := fmt.Sprintf("point %s (%s %s)", p.Name, p.Object, p.Property)
 		switch {
 		case errors.Is(r.Err, bacnetwire.ErrConstructed):
-			failure = cmp.Or(failure, fmt.Errorf("%s: %w; read one of its parts, or another property", where, r.Err))
+			doc.Fail(p.Name, fmt.Errorf("%s: %w; read one of its parts, or another property", where, r.Err))
 		case r.Err != nil:
 			fetch.CountType(ctx, "point_errors_total", "", 1)
-			failure = cmp.Or(failure, fmt.Errorf("%s: the device answered %w", where, r.Err))
+			doc.Fail(p.Name, fmt.Errorf("%s: the device answered %w", where, r.Err))
 		case len(r.Values) == 0:
-			values[p.Name] = nil
+			doc.Set(p.Name, nil)
 		case len(r.Values) == 1:
-			values[p.Name] = r.Values[0]
+			doc.Set(p.Name, r.Values[0])
 		default:
-			values[p.Name] = r.Values
+			doc.Set(p.Name, r.Values)
 		}
 	}
-	return failure
+	return nil
 }
 
 // bacnetKeyRules is what the configuration schema says of a bacnet
@@ -341,7 +351,7 @@ func bacnetKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"points":             {"minItems": 1, "maxItems": bacnetMaxPoints, "description": "bacnet, required: the properties a scrape reads, each a point whose value the document holds under its name. See docs/BACNET.md#points."},
 		"points[]":           {"required": []string{"name", "object"}},
-		"points[].name":      {"pattern": model.DocumentName.String(), "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's points."},
+		"points[].name":      {"pattern": model.DocumentName.String(), "not": map[string]any{"const": model.DocumentErrors}, "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, not errors, unique among the collector's points."},
 		"points[].object":    {"pattern": `^[a-z0-9-]+:[0-9]+$`, "description": "The object, type:instance, the type by its name, such as analog-input, binary-value or device, or its number: " + strings.Join(bacnetwire.ObjectTypeNames(), ", ") + "."},
 		"points[].property":  {"pattern": `^([a-z0-9-]+)?$`, "description": "The property read, present-value when left out, by its name or number: " + strings.Join(bacnetwire.PropertyNames(), ", ") + "."},
 		"points_per_request": {"minimum": 0, "maximum": bacnetMaxPerBatch, "description": "bacnet: how many points one ReadPropertyMultiple asks for, " + strconv.Itoa(bacnetDefaultPerBatch) + " when left out or 0; lower it for a device whose answer would not fit one message."},

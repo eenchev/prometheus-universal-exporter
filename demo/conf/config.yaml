@@ -757,10 +757,10 @@ collectors:
         expression: .set_point / 10
       - name: cold_room_compressor_running
         description: 1 while the compressor runs, above the set point.
-        expression: if .compressor then 1 else 0 end
+        expression: .compressor
       - name: cold_room_alarm
         description: 1 while the cold room is 0.8 °C over its set point.
-        expression: if .alarm then 1 else 0 end
+        expression: .alarm
       - name: energy_meter_power_watts
         description: Power the warehouse draws, as its meter reads it.
         expression: .power_kw * 10 | round * 100
@@ -819,7 +819,7 @@ collectors:
         expression: .waiting
       - name: packing_line_running
         description: 1 while the line runs.
-        expression: if .running then 1 else 0 end
+        expression: .running
         labels:
           - name: state
             expression: .state

@@ -62,7 +62,7 @@ func TestABACnetScrapeReadsItsPoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := json.Marshal(doc)
-	if string(got) != `{"fan":1,"name":"AHU-1","temp":21.5,"temp_flags":[false,true,false,false]}` {
+	if string(got) != `{"errors":[],"fan":1,"name":"AHU-1","temp":21.5,"temp_flags":[false,true,false,false]}` {
 		t.Errorf("document %s", got)
 	}
 	if d.Requests() != 2 {
@@ -70,8 +70,8 @@ func TestABACnetScrapeReadsItsPoints(t *testing.T) {
 	}
 }
 
-// A request no answer comes to is sent again, and a point the device
-// answers with an error fails the scrape, naming it.
+// A request no answer comes to is sent again, and a scrape whose every point
+// the device answers with an error fails, naming the first.
 func TestABACnetScrapeSendsAgainAndFailsOnAPointsError(t *testing.T) {
 	d := bacnettest.NewStandIn(t, func(d *bacnettest.StandIn) {
 		thermostat(d)
@@ -86,15 +86,27 @@ func TestABACnetScrapeSendsAgainAndFailsOnAPointsError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "point x (analog-value:99 present-value): the device answered error class property, code unknown-property") {
 		t.Errorf("an unknown point: %v", err)
 	}
-	// A structure of tagged parts fails the scrape, naming its point.
+}
+
+// A point the device answers with an error, and one whose value is a
+// structure, are null and named among the errors, and the other points'
+// values are kept.
+func TestABACnetScrapeKeepsTheGoodValues(t *testing.T) {
 	s := bacnettest.NewStandIn(t, func(d *bacnettest.StandIn) {
 		thermostat(d)
 		d.Properties["analog-value:7 present-value"] = []byte{0x0e, 0x09, 0x01, 0x0f}
 	})
-	structured := bacnetCollector(t, BACnetConfig{Points: []BACnetPoint{{Name: "temp", Object: "analog-input:3"}, {Name: "plan", Object: "analog-value:7"}}})
-	_, err = scrape(t, structured, s.Addr, 5*time.Second)
-	if err == nil || !strings.Contains(err.Error(), "point plan (analog-value:7 present-value): the value is a structure") {
-		t.Errorf("a structure: %v", err)
+	structured := bacnetCollector(t, BACnetConfig{Points: []BACnetPoint{{Name: "temp", Object: "analog-input:3"}, {Name: "plan", Object: "analog-value:7"}, {Name: "x", Object: "analog-value:99"}}})
+	doc, err := scrape(t, structured, s.Addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures, _ := doc["errors"].([]any)
+	plan, listed := doc["plan"]
+	if doc["temp"] != 21.5 || plan != nil || !listed || len(failures) != 2 ||
+		!strings.Contains(failures[0].(string), "point plan (analog-value:7 present-value): the value is a structure") ||
+		!strings.Contains(failures[1].(string), "point x (analog-value:99 present-value): the device answered error") {
+		t.Errorf("document %v", doc)
 	}
 }
 
@@ -124,6 +136,7 @@ func TestBACnetConfigurationRules(t *testing.T) {
 		"no point":        {},
 		"a bad name":      {Points: []BACnetPoint{{Name: "1a", Object: "analog-input:1"}}},
 		"a name twice":    {Points: []BACnetPoint{{Name: "a", Object: "analog-input:1"}, {Name: "a", Object: "analog-input:2"}}},
+		"named errors":    {Points: []BACnetPoint{{Name: "errors", Object: "analog-input:1"}}},
 		"no object":       {Points: []BACnetPoint{{Name: "a"}}},
 		"an unknown type": {Points: []BACnetPoint{{Name: "a", Object: "thermostat:1"}}},
 		"a big instance":  {Points: []BACnetPoint{{Name: "a", Object: "analog-input:4194304"}}},
@@ -144,6 +157,43 @@ func TestBACnetConfigurationRules(t *testing.T) {
 		if err := fetch.CheckTarget(c, target, false); (err != nil) != refused {
 			t.Errorf("target %q: %v", target, err)
 		}
+	}
+}
+
+// A device that answers a whole request with one error, as some do for one
+// unknown object, loses the points of that request alone.
+func TestABACnetErrorOfAWholeRequestKeepsTheOthers(t *testing.T) {
+	var lc net.ListenConfig
+	device, err := lc.ListenPacket(context.Background(), "udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = device.Close() })
+	go func() {
+		buf := make([]byte, 1500)
+		for asked := 0; ; asked++ {
+			n, from, err := device.ReadFrom(buf)
+			if err != nil || n < 9 {
+				return
+			}
+			// error class object, code unknown-object
+			apdu := []byte{0x50, buf[8], 14, 0x91, 1, 0x91, 31}
+			if asked == 1 {
+				// analog-input:3 present-value 21.5
+				apdu = []byte{0x30, buf[8], 14, 0x0c, 0x00, 0x00, 0x00, 0x03, 0x1e, 0x29, 85, 0x4e, 0x44, 0x41, 0xac, 0x00, 0x00, 0x4f, 0x1f}
+			}
+			reply := append([]byte{0x81, 0x0a, 0, byte(6 + len(apdu)), 0x01, 0x00}, apdu...)
+			_, _ = device.WriteTo(reply, from)
+		}
+	}()
+	points := []BACnetPoint{{Name: "a", Object: "analog-value:1"}, {Name: "temp", Object: "analog-input:3"}}
+	doc, err := scrape(t, bacnetCollector(t, BACnetConfig{PointsPerRequest: 1, Points: points}), device.LocalAddr().String(), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures, _ := doc["errors"].([]any)
+	if a, listed := doc["a"]; a != nil || !listed || doc["temp"] != 21.5 || len(failures) != 1 || !strings.Contains(failures[0].(string), "points 0 to 0 of bacnet://") || !strings.Contains(failures[0].(string), "unknown-object") {
+		t.Errorf("document %v", doc)
 	}
 }
 
@@ -198,7 +248,7 @@ func TestABACnetPointOfNoneOrSeveralValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := json.Marshal(doc); string(got) != `{"none":null,"two":[1.5,2.5]}` {
+	if got, _ := json.Marshal(doc); string(got) != `{"errors":[],"none":null,"two":[1.5,2.5]}` {
 		t.Errorf("document %s", got)
 	}
 }
@@ -211,12 +261,11 @@ func TestABACnetAnswerOfOtherResultsFails(t *testing.T) {
 	object, _ := bacnetwire.ParseObject("analog-input:3")
 	property, _ := bacnetwire.ParseProperty("present-value")
 	refs := []bacnetwire.Reference{{Object: object, Property: property}}
-	if err := bacnetValues(context.Background(), map[string]any{}, points, refs, nil); err == nil || !strings.Contains(err.Error(), "the device answered 0 results to 1 points asked") {
+	if err := bacnetValues(context.Background(), &fetch.ValueDocument{}, points, refs, nil); err == nil || !strings.Contains(err.Error(), "the device answered 0 results to 1 points asked") {
 		t.Errorf("no results: %v", err)
 	}
 	other := []bacnetwire.Result{{Reference: bacnetwire.Reference{Object: object, Property: property + 1}, Values: []any{1.0}}}
-	values := map[string]any{}
-	if err := bacnetValues(context.Background(), values, points, refs, other); err == nil || !strings.Contains(err.Error(), "result 0 is of analog-input:3") || len(values) != 0 {
-		t.Errorf("another property's result: %v, %v", err, values)
+	if err := bacnetValues(context.Background(), &fetch.ValueDocument{}, points, refs, other); err == nil || !strings.Contains(err.Error(), "result 0 is of analog-input:3") {
+		t.Errorf("another property's result: %v", err)
 	}
 }

@@ -22,7 +22,8 @@ import (
 // or a sharded cluster, its serverStatus, the replica set's status as the
 // server sees it, each database's size, and, when asked, each collection's.
 // Its target is one server, host or host:port (port 27017), or
-// tls://host:port; a scrape speaks to that server alone, as a direct
+// tls://host:port, which host:port is too when the collector has a tls
+// block; a scrape speaks to that server alone, as a direct
 // connection does, so each member of a replica set is a target of its own.
 // A scrape:
 //   - asks hello (isMaster on a server before 4.4.2), and buildInfo;
@@ -135,28 +136,15 @@ func init() {
 
 // mongoRequester is the mongodb request type's Requester.
 type mongoRequester struct {
-	fetch.ParsedTarget[mongoTarget]
+	fetch.BrokerTarget[mongoTarget]
 }
 
-// mongoTarget reads a mongodb target: label returns the url label of a
-// request of it.
+// mongoTarget is how the targets of the type are written.
 type mongoTarget struct{}
 
-func (mongoTarget) Label(target string) (string, error) {
-	address, err := fetch.ParseNetTarget("mongodb", target, mongoPorts, false)
-	if err != nil {
-		return "", err
-	}
-	return mongoLabel(address), nil
-}
-
-// mongoLabel is the url label of a request to address: mongodb:// and the
-// server, tls:// for a target written so.
-func mongoLabel(address fetch.NetAddress) string {
-	if address.Scheme == "tls" {
-		return "tls://" + address.HostPort
-	}
-	return "mongodb://" + address.HostPort
+// Syntax is the two schemes of a target and their ports.
+func (mongoTarget) Syntax() fetch.BrokerSyntax {
+	return fetch.BrokerSyntax{Type: "mongodb", TLS: "tls", Ports: mongoPorts}
 }
 
 // Method is the http_method label of a mongodb request: what a scrape asks
@@ -213,7 +201,7 @@ func mongoKeyRules() map[string]map[string]any {
 // Fetch performs one request of a mongodb collector.
 func (mongoRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	start := time.Now()
-	address, err := fetch.ParseNetTarget("mongodb", target, mongoPorts, false)
+	address, err := mongoTarget{}.Syntax().Parse(c, target)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +220,7 @@ func (mongoRequester) Fetch(ctx context.Context, target string, c *model.Collect
 			return nil, err
 		}
 	}
-	at := fetch.TraceRequestAt(ctx, mongoMethod, mongoLabel(address), nil, "", false)
+	at := fetch.TraceRequestAt(ctx, mongoMethod, address.URL(), nil, "", false)
 	doc, err := mongoScrape(ctx, c, address, cfg, password)
 	if err != nil {
 		at.Outcome("error: "+err.Error(), true)

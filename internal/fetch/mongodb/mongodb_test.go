@@ -299,7 +299,7 @@ func TestAMongoDBCollectorIsValidated(t *testing.T) {
 		"db1:27017/?ssl=true": "path",
 		"db1,db2:27017":       "a character that no host name or address has",
 	} {
-		label, err := mongoTarget{}.Label(target)
+		label, err := mongoRequester{}.Label(target, c, fetch.RequestOverrides{})
 		got := label
 		if err != nil {
 			got = err.Error()
@@ -307,6 +307,22 @@ func TestAMongoDBCollectorIsValidated(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q: %q, want %q", target, got, want)
 		}
+	}
+}
+
+// A target without a scheme of a collector with a tls block is TLS, so its
+// login never goes in the clear; mongodb:// stays plaintext.
+func TestAMongoDBTargetIsTLSWithATLSBlock(t *testing.T) {
+	c := mongoCollector(t, func(c *model.Collector, _ *MongoDBConfig) { c.Request.TLS.Set = true })
+	for target, want := range map[string]string{"db1": "tls://db1:27017", "tls://db1": "tls://db1:27017", "mongodb://db1": "mongodb://db1:27017"} {
+		if label, err := fetch.RequestLabelFor(target, c, fetch.RequestOverrides{}); err != nil || label != want {
+			t.Errorf("%s: label %q, %v, want %q", target, label, err, want)
+		}
+	}
+	var first [1]byte
+	stub := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = io.ReadFull(conn, first[:]) })
+	if _, _, err := mongoDoc(t, c, stub.Addr); err == nil || !strings.Contains(err.Error(), "TLS handshake with "+stub.Addr) {
+		t.Errorf("a server in plaintext: %v", err)
 	}
 }
 

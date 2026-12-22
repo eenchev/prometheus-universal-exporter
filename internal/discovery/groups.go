@@ -3,6 +3,7 @@ package discovery
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -150,10 +152,28 @@ func ReadBounded(r io.Reader, what string) ([]byte, error) {
 	return raw, nil
 }
 
-// RefreshFileSD reads every file f's patterns match, in name order, each
-// once.
-func RefreshFileSD(f *model.FileSDConfig) ([]TargetGroup, error) {
-	seen := map[string]bool{}
+// Files is what a source keeps of the file_sd files it read last: a file
+// whose content is the same at the next refresh is not parsed again, which
+// takes far longer than reading it for a file of many targets. The zero
+// Files has read none.
+type Files struct {
+	mu   sync.Mutex
+	read map[string]parsedFile
+}
+
+// parsedFile is a file's groups, and the digest of the content they were
+// parsed from. Nothing changes the groups (Flatten).
+type parsedFile struct {
+	digest [sha256.Size]byte
+	groups []TargetGroup
+}
+
+// Refresh reads every file f's patterns match, in name order, each once,
+// and forgets those it no longer reads.
+func (k *Files) Refresh(f *model.FileSDConfig) ([]TargetGroup, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	read := map[string]parsedFile{}
 	var groups []TargetGroup
 	for _, pattern := range f.Files {
 		matches, err := filepath.Glob(pattern)
@@ -162,34 +182,43 @@ func RefreshFileSD(f *model.FileSDConfig) ([]TargetGroup, error) {
 		}
 		sort.Strings(matches)
 		for _, path := range matches {
-			if seen[path] {
+			if _, seen := read[path]; seen {
 				continue
 			}
-			seen[path] = true
-			found, err := readFileSD(path)
+			file, err := readFileSD(path, k.read[path])
 			if err != nil {
 				return nil, fmt.Errorf("file_sd file %s: %w", path, err)
 			}
-			groups = append(groups, found...)
+			read[path] = file
+			groups = append(groups, file.groups...)
 		}
 	}
+	k.read = read
 	return groups, nil
 }
 
-func readFileSD(path string) ([]TargetGroup, error) {
+// readFileSD reads path, which is last when its content still is.
+func readFileSD(path string, last parsedFile) (parsedFile, error) {
 	file, err := os.Open(path) // #nosec G304 -- a file the discovery source names
 	if err != nil {
-		return nil, err
+		return parsedFile{}, err
 	}
 	defer func() { _ = file.Close() }()
 	raw, err := ReadBounded(file, "the file")
 	if err != nil {
-		return nil, err
+		return parsedFile{}, err
 	}
+	// No file has the digest of the zero parsedFile.
+	digest := sha256.Sum256(raw)
+	if digest == last.digest {
+		return last, nil
+	}
+	parse := ParseGroupsYAML
 	if strings.EqualFold(filepath.Ext(path), ".json") {
-		return ParseGroupsJSON(raw)
+		parse = ParseGroupsJSON
 	}
-	return ParseGroupsYAML(raw)
+	groups, err := parse(raw)
+	return parsedFile{digest: digest, groups: groups}, err
 }
 
 // RefreshHTTPSD asks h's URL for its target groups, within timeout.

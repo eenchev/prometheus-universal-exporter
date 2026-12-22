@@ -380,6 +380,10 @@ func netShownLine(text string) string {
 // whoisBracketed is a line that names its key in brackets, as JPRS writes.
 var whoisBracketed = regexp.MustCompile(`^(?:[a-z]\. )?\[([^\]]{1,64})\]\s*(.*)$`)
 
+// whoisSentence is a line that writes a date after its key with no colon
+// between them, as TWNIC and MONIC do: "Record expires on 2027-05-31".
+var whoisSentence = regexp.MustCompile(`^(?i:(record (?:expires|created|last updated) on))\s+([0-9].*)$`)
+
 // whoisFields reads the `key: value` lines of an answer, by key in lower
 // case. A key whose value is on the indented lines below it takes those
 // lines as its values, and so does a heading written without a colon. A field under either is stored
@@ -422,6 +426,11 @@ func whoisFields(text string) map[string][]string {
 		if m := whoisBracketed.FindStringSubmatch(line); m != nil {
 			open = ""
 			add(whoisKey(m[1]), strings.TrimSpace(m[2]))
+			continue
+		}
+		if m := whoisSentence.FindStringSubmatch(line); m != nil {
+			open = ""
+			add(whoisKey(m[1]), m[2])
 			continue
 		}
 		key, value, isField := whoisCut(line)
@@ -483,13 +492,13 @@ func whoisKey(key string) string {
 // The keys registries write a registration's facts under, each list in the
 // order of preference: a registry's own date before the registrar's.
 var (
-	whoisExpiresKeys     = []string{"registry expiry date", "registrar registration expiration date", "expiration date", "expiry date", "expires", "expires on", "expire date", "expire", "expiry", "expiration time", "paid-till", "renewal date", "valid until", "domain expiration date", "record expires on", "有効期限"}
-	whoisCreatedKeys     = []string{"creation date", "created", "created on", "created date", "registered on", "registered", "registered date", "registration date", "registration time", "domain registration date", "record created", "domain record activated", "登録年月日"}
-	whoisUpdatedKeys     = []string{"updated date", "last updated", "last updated on", "last updated date", "last modified", "last-update", "last update", "modified", "changed", "domain record last updated", "最終更新"}
+	whoisExpiresKeys     = []string{"registry expiry date", "registrar registration expiration date", "expiration date", "expiry date", "expires", "expires on", "expire date", "expire", "expiry", "expiration time", "paid-till", "renewal date", "valid until", "domain expiration date", "domain expires", "record expires on", "record will expire on", "expire-date", "exp date", "validity", "有効期限"}
+	whoisCreatedKeys     = []string{"creation date", "created", "created on", "created date", "registered on", "registered", "registered date", "registration date", "registration time", "domain registration date", "record created", "record created on", "domain record activated", "domain name commencement date", "domain registered", "登録年月日"}
+	whoisUpdatedKeys     = []string{"updated date", "last updated", "last updated on", "last updated date", "last modified", "last-update", "last-updated", "last update", "modified", "changed", "domain record last updated", "最終更新"}
 	whoisRegistrarKeys   = []string{"registrar", "sponsoring registrar", "registrar organization", "registrar name"}
 	whoisStatusKeys      = []string{"domain status", "status", "state"}
 	whoisNameServerKeys  = []string{"name server", "name servers", "nameserver", "nameservers", "nserver"}
-	whoisNotFoundPhrases = []string{"no match", "not found", "no data found", "no entries found", "no object found", "nothing found", "no such domain", "is available", "is free", "status: free", "status: available", "not registered", "no information available"}
+	whoisNotFoundPhrases = []string{"no match", "not found", "no data found", "no entries found", "no object found", "nothing found", "no such domain", "no found", "object does not exist", "returned 0 objects", "domain name not known", "is available", "is free", "status: free", "status: available", "query_status: 220 available", "not registered", "not been registered", "no information available"}
 )
 
 // read fills the document from an answer's text.
@@ -508,7 +517,7 @@ func (d *whoisDocument) read(text string) {
 	date := func(keys []string) (*string, *float64) {
 		for _, key := range keys {
 			for _, value := range fields[key] {
-				if at, ok := parseWhoisDate(value); ok {
+				if at, ok := parseWhoisDate(value, d.Domain); ok {
 					written, seconds := at.UTC().Format(time.RFC3339), float64(at.Unix())
 					return &written, &seconds
 				}
@@ -549,7 +558,8 @@ func (d *whoisDocument) read(text string) {
 	// without any, the answer is asked whether it says there is none.
 	d.Registered = true
 	if d.Expires == nil && d.Created == nil && d.Registrar == "" && len(d.NameServers) == 0 {
-		lower := strings.ToLower(text)
+		// A phrase's words may stand in columns: "Status:      AVAILABLE".
+		lower := strings.ToLower(strings.Join(strings.Fields(text), " "))
 		for _, phrase := range whoisNotFoundPhrases {
 			if strings.Contains(lower, phrase) {
 				d.Registered = false
@@ -562,7 +572,8 @@ func (d *whoisDocument) read(text string) {
 // whoisDateLayouts are the formats registries write dates in. The day comes
 // before the month only where the month is a name or the parts are dotted.
 // A date of numbers and slashes or dashes that starts with the day reads
-// as a different date in half the world, so it is not guessed at.
+// as a different date in half the world, so it is not guessed at:
+// whoisRegistryLayouts has the registries known to write one.
 var whoisDateLayouts = []string{
 	time.RFC3339Nano,
 	"2006-01-02T15:04:05.999999999Z0700",
@@ -584,8 +595,9 @@ var whoisDateLayouts = []string{
 	"02-Jan-2006 15:04:05",
 	"02-Jan-2006",
 	"2-Jan-2006",
-	"02.01.2006 15:04:05",
-	"02.01.2006",
+	"2006-Jan-02",
+	"2.1.2006 15:04:05",
+	"2.1.2006",
 	"2 Jan 2006",
 	"2 January 2006",
 	"January 2 2006",
@@ -594,11 +606,26 @@ var whoisDateLayouts = []string{
 	"Mon Jan 2 2006",
 }
 
-// parseWhoisDate reads a date as a registry wrote it, in UTC when it names
-// no zone: the whole value, then without what follows in brackets, then its
-// first words alone, since a date is often followed by a remark.
-func parseWhoisDate(value string) (time.Time, bool) {
+// whoisRegistryLayouts are the dates whose day and month only their registry
+// tells apart, by top-level domain.
+var whoisRegistryLayouts = map[string]string{
+	"hk":          "02-01-2006",
+	"xn--j6w193g": "02-01-2006", // .香港, the same registry's
+	"il":          "02-01-2006",
+	"pt":          "02/01/2006",
+	"tk":          "01/02/2006",
+}
+
+// parseWhoisDate reads a date as the registry of domain wrote it, in UTC
+// when it names no zone: the whole value, then without what follows in
+// brackets, then its first words alone, since a date is often followed by a
+// remark. A full stop at its end is not the date's.
+func parseWhoisDate(value, domain string) (time.Time, bool) {
 	value = strings.TrimSpace(value)
+	layouts := whoisDateLayouts
+	if own, known := whoisRegistryLayouts[domain[strings.LastIndexByte(domain, '.')+1:]]; known {
+		layouts = append([]string{own + " 15:04:05", own}, layouts...)
+	}
 	tries := []string{value}
 	if i := strings.IndexAny(value, "(["); i > 0 {
 		tries = append(tries, strings.TrimSpace(value[:i]))
@@ -606,8 +633,11 @@ func parseWhoisDate(value string) (time.Time, bool) {
 	if words := strings.Fields(value); len(words) > 1 {
 		tries = append(tries, strings.Join(words[:min(len(words), 3)], " "), strings.Join(words[:2], " "), words[0])
 	}
+	if bare := strings.TrimSuffix(value, "."); bare != value {
+		tries = append(tries, bare)
+	}
 	for _, text := range tries {
-		for _, layout := range whoisDateLayouts {
+		for _, layout := range layouts {
 			if at, err := time.Parse(layout, text); err == nil && at.Year() >= 1980 && at.Year() < 2200 {
 				return at, true
 			}

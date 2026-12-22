@@ -72,7 +72,7 @@ collectors:
 | `queues` | — | The queues asked about, by name, at most 100, each at most 255 bytes. Left out, the scrape logs in and asks about none, which still says whether the broker takes the login and how long it took. |
 | `vhost` | `/` | The virtual host opened, at most 255 bytes. |
 | `username`, `password_file` | `guest` and `guest` | The account logged in with, both or neither. The file is read at each scrape. A broker out of the box takes `guest` from its own host alone. On RabbitMQ the account needs access to the virtual host and no permission in it. |
-| `tls` | — | For an `amqps://` target, how the broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
+| `tls` | — | For a connection over TLS (see [The target](#the-target)), how the broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the connection is made to. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
@@ -89,8 +89,9 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 ## The target
 
 The target is the broker: `host` or `host:port`, on port 5672 when it names
-none; `amqp://host`, which is the same; or `amqps://host` for TLS, on port
-5671. A path, a query, a user or another scheme is refused with `400` before
+none; `amqp://host`, for plaintext; or `amqps://host` for TLS, on port
+5671. A target without a scheme is as `amqps://` when the collector has a
+`tls` block. A path, a query, a user or another scheme is refused with `400` before
 anything is sent, and a static target's when it loads. The virtual host is
 the collector's `vhost`, not a path of the target.
 
@@ -242,7 +243,7 @@ opt-in, built only under the tag `request_type_amqp`.
 | `queues` | — | At most 100 names, each of 1 to 255 bytes with no control character, none twice. |
 | `vhost` | `/` | At most 255 bytes, no control character. |
 | `username`, `password_file` | `guest`, `guest` | Both or neither; the file is read at each scrape, and an empty one fails it. |
-| `tls` | — | As for `http` (§ 42.14), used for an `amqps://` target; `cert_file` and `key_file` together. |
+| `tls` | — | As for `http` (§ 42.14), used over TLS; `cert_file` and `key_file` together. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, on the broker's name before the connection and on the address it is made to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
@@ -253,8 +254,9 @@ opt-in, built only under the tag `request_type_amqp`.
 - A target MUST be `host`, `host:port`, `amqp://host[:port]` or
   `amqps://host[:port]`, port 5672, and 5671 for `amqps`. Another scheme, a
   path, a query or a user MUST be refused, a probe's with `400` before
-  anything is sent and a static target's at load. An `amqps` target MUST be
-  spoken to over TLS from the first byte, and no other.
+  anything is sent and a static target's at load. An `amqps` target,
+  and one without a scheme of a collector with a `tls` block, whose port is
+  `amqps`'s, MUST be spoken to over TLS from the first byte, and no other.
 - A scrape MUST be one connection: the protocol header of 0-9-1,
   `Connection.Start-Ok` with the PLAIN mechanism and the capability
   `authentication_failure_close`, `Connection.Tune-Ok` with the broker's

@@ -28,6 +28,8 @@ type discoverySourceState struct {
 	// entry is the inline entry the source is of, "" for an observer.
 	key, entry string
 	source     model.DiscoverySource
+	// files is what a file_sd source keeps of its files between asks.
+	files discovery.Files
 	// next is when it is asked again, and running says it is being asked.
 	next    time.Time
 	running bool
@@ -253,9 +255,9 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 	var found []discovery.Target
 	var err error
 	if s.entry == "" {
-		found, err = discovery.Observe(ctx, &s.source, refresh, discoveryTimeout(&s.source), limit, m.logger)
+		found, err = discovery.Observe(ctx, &s.source, &s.files, refresh, discoveryTimeout(&s.source), limit, m.logger)
 	} else {
-		found, err = discovery.Refresh(ctx, &s.source, refresh, discoveryTimeout(&s.source), limit, m.logger)
+		found, err = discovery.Refresh(ctx, &s.source, &s.files, refresh, discoveryTimeout(&s.source), limit, m.logger)
 	}
 	if ctx.Err() != nil {
 		return

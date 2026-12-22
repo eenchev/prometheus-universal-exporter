@@ -97,7 +97,7 @@ collectors:
 | `topic_configs` | — | The names of the settings of each chosen topic to report in its `configs`, such as `retention.ms`, `retention.bytes` and `cleanup.policy`, at most 100 (`DescribeConfigs`). The login needs the `DESCRIBE_CONFIGS` permission on the topics. |
 | `offset_commits` | `false` | Read the groups' offset commits in Kafka's own topic, `__consumer_offsets`, and count them by group and topic in `offset_commits` ([Offset commits](#offset-commits)). The login needs the `READ` permission on that topic. |
 | `lag_timestamps` | `false` | Read a lagging group's `lag_seconds` from the time the message at its committed offset was written, in place of the estimate from the scrapes' offsets ([Lag in seconds](#lag-in-seconds)). The login needs the `READ` permission on the topics. |
-| `tls` | — | How each broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), when the target says `tls://`. |
+| `tls` | — | How each broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), over TLS (see [The target](#the-target)). |
 | `max_response_bytes` | `10MiB` | The most bytes the brokers' answers come to, together, in one scrape. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). They apply to every broker, by the name the cluster gives it and by the address it is reached at. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
@@ -122,8 +122,9 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 ## The target
 
 The target is a broker of the cluster, to begin with: `host` or
-`host:port`, port 9092 when it names none; `kafka://host:port`, the same; or
-`tls://host:port` for a listener that speaks TLS. A path, a query, a user or
+`host:port`, port 9092 when it names none; `kafka://host:port`, for
+plaintext; or `tls://host:port` for a listener that speaks TLS. A target
+without a scheme is TLS when the collector has a `tls` block. A path, a query, a user or
 another scheme is refused with `400` before anything is sent, and a static
 target's is refused when it loads.
 
@@ -490,7 +491,8 @@ made at each scrape and is good for 15 minutes.
 - **The region** is `aws_region`, else the one in the target's name, as
   `eu-west-1` is in `b-1.prod.abc123.c2.kafka.eu-west-1.amazonaws.com`,
   provisioned or serverless, else the AWS SDK's configuration's.
-- **The target** must be written `tls://`: the token is a credential, and
+- **The target** must be written `tls://`, or without a scheme beside a
+  `tls` block: the token is a credential, and
   MSK takes it over TLS only.
 - `username`, `password_file` and `bearer_token_file` are refused beside
   it.
@@ -570,7 +572,7 @@ Requests
 
 With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="kafka://kafka1.example.com:9092"`, `tls://` for
-a target written so, and `http_method="METADATA"`.
+a target that is TLS, and `http_method="METADATA"`.
 
 ## kafka_exporter's series
 
@@ -615,7 +617,7 @@ done here: see [Limitations](#limitations).
 
 - **`closed the connection while reading the answer to ApiVersions … a
   target of one is written tls://host:port`.** The listener speaks TLS;
-  write the target with `tls://`.
+  write the target with `tls://`, or give the collector a `tls` block.
 - **`closed the connection while reading the answer to Metadata`.** The
   broker takes only logged-in clients; set the account or the token, and
   `sasl_mechanism`.
@@ -692,7 +694,7 @@ committed offsets, and MUST send no request that changes the cluster.
 | `offset_commits` | `false` | Read the records of `__consumer_offsets` (Fetch) and count the offset commits in them. |
 | `lag_timestamps` | `false` | Read `lag_seconds` from the headers of the batches at the groups' committed offsets (Fetch). |
 | `topic_configs` | — | At most 100 distinct names of topics' settings, each 1 to 100 bytes of `a-z`, `0-9`, `.`, `_` and `-`, beginning with a letter or a digit, to ask of the chosen topics (DescribeConfigs). |
-| `tls` | — | As for `http` (§ 42.14), used when the target's scheme is `tls`, on every connection; `cert_file` and `key_file` together. |
+| `tls` | — | As for `http` (§ 42.14), used over TLS, on every connection; `cert_file` and `key_file` together. |
 | `max_response_bytes` | § 20 | The most bytes the answers of one scrape come to, together. |
 | `allowed_targets`, `denied_targets` | — | As for `http` (§ 26.1), on the target's name, on each other broker's name before its connection, and on every address a connection is made to. |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
@@ -701,7 +703,8 @@ committed offsets, and MUST send no request that changes the cluster.
   in the account's keys. A probe MUST take `timeout` and `param_<name>`
   parameters, and a static target's request block `timeout` and `retry`.
 - A target MUST be `host`, `host:port`, `kafka://host[:port]` or
-  `tls://host[:port]`, port 9092. Another scheme, a path, a query or a
+  `tls://host[:port]`, port 9092. `tls`, or no scheme and a `tls` block of
+  the collector, MUST be TLS, and nothing else. Another scheme, a path, a query or a
   user MUST be refused, a probe's with `400` before anything is sent and a
   static target's at load.
 - Every request MUST be sent at one version: Metadata 7, ListOffsets 4,
@@ -738,7 +741,7 @@ committed offsets, and MUST send no request that changes the cluster.
   payload, the session token in the query, and an unsigned `User-Agent`
   of the client ID added after. The credentials MUST be those of the AWS
   SDK's default chain, and the token MUST be made once a scrape. A target
-  not written `tls://` MUST fail the scrape before anything is sent, and a
+  that is not TLS MUST fail the scrape before anything is sent, and a
   region known neither way MUST fail it naming `aws_region`.
 - A scrape MUST ask the target the cluster's metadata for every topic,
   without creating one. It MUST then ask every broker the metadata lists
@@ -903,7 +906,7 @@ committed offsets, and MUST send no request that changes the cluster.
   transform other than `jq`, `yq` and `python`, MUST be refused at load.
 - A failure MUST be reported in the `kafka` stage. The scrape MUST be one
   request of a debug report and of an exported trace, shown as `METADATA`
-  and `kafka://host:port`, `tls://` for a target written so, with the
+  and `kafka://host:port`, `tls://` for a target that is TLS, with the
   brokers, topics and groups it found, never with the password or the
   token. The per-request `url` label MUST be the same address, and
   `http_method` MUST be `METADATA`.

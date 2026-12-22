@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -199,6 +200,18 @@ type Held struct {
 	Arrived  <-chan struct{}
 	requests atomic.Int64
 	release  func()
+	mu       sync.Mutex
+	paths    []string
+}
+
+// Paths are the paths of the requests the target has been sent, in the
+// order they arrived. A test that holds the target to a number of requests
+// counts those of its own path: a port is given again, and a process that
+// still asks whoever had it before sends its requests here.
+func (h *Held) Paths() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.paths)
 }
 
 // HeldTarget is a Held that answers 200, of contentType when it is not
@@ -214,6 +227,9 @@ func HeldTarget(t testing.TB, contentType, body string, hold func(request int64)
 	answer := answering(http.StatusOK, nil, contentType, body)
 	h.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := h.requests.Add(1)
+		h.mu.Lock()
+		h.paths = append(h.paths, r.URL.Path)
+		h.mu.Unlock()
 		select {
 		case arrived <- struct{}{}:
 		default:

@@ -22,6 +22,8 @@ type sourceState struct {
 	limit int
 	// cancel stops its refresh loop; nil while none runs.
 	cancel context.CancelFunc
+	// files is what a file_sd source keeps of its files between refreshes.
+	files discovery.Files
 	// The rest is guarded by Allocator.dmu. found is the last good answer
 	// and ok says there is one: a source that never answered has no
 	// targets, and one that fails keeps those of its last good answer.
@@ -84,9 +86,9 @@ func (s *sourceState) fetch(ctx context.Context, logger *slog.Logger) ([]discove
 	d := &s.spec.cfg
 	switch {
 	case d.observer:
-		return observe(ctx, d, s.limit, logger)
+		return observe(ctx, d, &s.files, s.limit, logger)
 	default:
-		return discovery.Refresh(ctx, &d.DiscoverySource, d.refresh(), d.timeout(), s.limit, logger)
+		return discovery.Refresh(ctx, &d.DiscoverySource, &s.files, d.refresh(), d.timeout(), s.limit, logger)
 	}
 }
 

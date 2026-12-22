@@ -134,8 +134,13 @@ the number of topics, and a scrape ends as soon as it has them all.
 still connects and disconnects, but the broker keeps the session: what is
 published at QoS 1 while no scrape is connected is queued by the broker and
 delivered to the next scrape. `messages` then holds every message since the
-last scrape, in order, for a transform that counts or sums them. The
-broker's queue has a limit of its own, and the session outlives the
+last scrape, in order, for a transform that counts or sums them. Topics
+that you add to the collector are subscribed to at its next scrape, and
+those that you remove are unsubscribed from. A broker does not say what a
+session is subscribed to, so the first scrape after the exporter starts
+subscribes to all of the topics again, and the broker sends their retained
+messages (`retained` is `true`) once more. A topic removed while the
+exporter was stopped stays with the session. The broker's queue has a limit of its own, and the session outlives the
 collector: a broker keeps queueing for a `client_id` that never returns,
 until its session expiry clears it.
 
@@ -284,8 +289,11 @@ negative, 5m when left out, 0 never closing an idle connection); a static target
   A CONNACK that refuses MUST fail the scrape with its code's meaning,
   a code MQTT 3.1.1 does not define not being told to a probe's caller
   (§ 19.4).
-  The topics MUST then be subscribed at `qos` in one SUBSCRIBE, unless the
-  broker said a session was present; a subscription the broker refuses
+  The topics MUST then be subscribed at `qos` in one SUBSCRIBE. When the
+  broker said a session was present, only those that this process has not
+  subscribed the session to MUST be, those it has and the collector no
+  longer names MUST be unsubscribed from, and no message past
+  `max_messages` MUST be acknowledged. A subscription the broker refuses
   MUST fail the scrape naming its topic. A message of QoS 1 MUST be
   acknowledged.
 - Without `keep_connection`, a scrape MUST make its own connection, read

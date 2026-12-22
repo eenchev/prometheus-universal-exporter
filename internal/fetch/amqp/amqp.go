@@ -21,7 +21,8 @@ import (
 // that speak its protocol) how deep its queues are, over AMQP itself. So
 // where the management API is closed, a client allowed to connect can
 // still ask. Its target is the broker: host or host:port (port 5672), or
-// amqps://host for TLS on port 5671.
+// amqps://host for TLS on port 5671, which host alone is too when the
+// collector has a tls block.
 //
 //	request:
 //	  type: amqp
@@ -122,18 +123,14 @@ func init() {
 }
 
 // amqpRequester is the amqp request type's Requester.
-type amqpRequester struct{ fetch.ParsedTarget[amqpTarget] }
+type amqpRequester struct{ fetch.BrokerTarget[amqpTarget] }
 
-// amqpTarget reads an amqp target: label returns the url label of a
-// request of it.
+// amqpTarget is how the targets of the type are written.
 type amqpTarget struct{}
 
-func (amqpTarget) Label(target string) (string, error) {
-	address, err := fetch.ParseNetTarget("amqp", target, amqpPorts, false)
-	if err != nil {
-		return "", err
-	}
-	return amqpLabel(address), nil
+// Syntax is the two schemes of a target and their ports.
+func (amqpTarget) Syntax() fetch.BrokerSyntax {
+	return fetch.BrokerSyntax{Type: "amqp", TLS: "amqps", Ports: amqpPorts}
 }
 
 // Validate checks an amqp collector's request and fills in its defaults:
@@ -184,15 +181,6 @@ func (amqpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	return fetchAMQP(ctx, target, c, overrides)
 }
 
-// amqpLabel is the url label of a request to address: amqp:// or amqps://
-// and the broker.
-func amqpLabel(address fetch.NetAddress) string {
-	if address.Scheme == "amqps" {
-		return "amqps://" + address.HostPort
-	}
-	return "amqp://" + address.HostPort
-}
-
 // Method is the http_method label of an amqp request: what a scrape does.
 func (amqpRequester) Method(*model.Collector, fetch.RequestOverrides) string { return amqpMethod }
 
@@ -237,7 +225,7 @@ type amqpDocument struct {
 // fetchAMQP asks a broker about a scrape's queues and answers as JSON.
 func fetchAMQP(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides) (*fetch.HTTPResponse, error) {
 	start := time.Now()
-	address, err := fetch.ParseNetTarget("amqp", target, amqpPorts, false)
+	address, err := amqpTarget{}.Syntax().Parse(c, target)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +243,7 @@ func fetchAMQP(ctx context.Context, target string, c *model.Collector, overrides
 	}
 	secure := address.Scheme == "amqps"
 	r := amqpRequest(c)
-	at := fetch.TraceRequestAt(ctx, amqpMethod, amqpLabel(address), http.Header{"Amqp-Vhost": {r.VHost}}, "", false)
+	at := fetch.TraceRequestAt(ctx, amqpMethod, address.URL(), http.Header{"Amqp-Vhost": {r.VHost}}, "", false)
 	doc, err := amqpAsk(ctx, c, address, secure, username, password, r)
 	if err != nil {
 		at.Outcome("error: "+err.Error(), true)

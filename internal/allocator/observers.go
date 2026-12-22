@@ -104,8 +104,8 @@ func observerOf(d *DiscoveryConfig) discovery.Observer {
 
 // observe asks an observer once: its endpoints, as an answer
 // (discovery.Observe).
-func observe(ctx context.Context, d *DiscoveryConfig, limit int, logger *slog.Logger) ([]discovered, error) {
-	return discovery.Observe(ctx, &d.DiscoverySource, d.refresh(), d.timeout(), limit, logger)
+func observe(ctx context.Context, d *DiscoveryConfig, files *discovery.Files, limit int, logger *slog.Logger) ([]discovered, error) {
+	return discovery.Observe(ctx, &d.DiscoverySource, files, d.refresh(), d.timeout(), limit, logger)
 }
 
 // endpointsOf reads an observer's answer back into endpoints

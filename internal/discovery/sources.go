@@ -211,11 +211,11 @@ func CheckSource(d *model.DiscoverySource, base string, refresh time.Duration, r
 // Refresh asks d, a source of targets, once: refresh is how often it is
 // asked, which an http_sd source tells its server, timeout bounds the ask,
 // and an answer of more than limit targets is a failure. logger takes what
-// is logged on the way.
-func Refresh(ctx context.Context, d *model.DiscoverySource, refresh, timeout time.Duration, limit int, logger *slog.Logger) ([]Target, error) {
+// is logged on the way, and files is what the source keeps between the asks.
+func Refresh(ctx context.Context, d *model.DiscoverySource, files *Files, refresh, timeout time.Duration, limit int, logger *slog.Logger) ([]Target, error) {
 	switch Kind(d) {
 	case KindFileSD:
-		groups, err := RefreshFileSD(d.FileSD)
+		groups, err := files.Refresh(d.FileSD)
 		if err != nil {
 			return nil, err
 		}

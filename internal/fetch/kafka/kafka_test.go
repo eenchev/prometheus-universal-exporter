@@ -429,15 +429,18 @@ func TestAKafkaScrapeRefusesWhatIsNotKafka21(t *testing.T) {
 	}
 }
 
-// A target written tls:// is spoken to over TLS, and so is every broker,
+// A target written tls://, or without a scheme when the collector has a tls
+// block, is spoken to over TLS, and so is every broker,
 // each certificate verified by the tls block; a target not verified fails
 // the scrape.
 func TestAKafkaScrapeSpeaksTLS(t *testing.T) {
 	k := kafkaCluster3(t, true)
 	c := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) { c.Request.TLS.CAFile = k.Brokers[0].CAFile })
-	doc, err := kafkaDoc(t, c, "tls://"+k.Brokers[0].Addr)
-	if err != nil || !doc.TLS || len(doc.Brokers) != 3 || len(doc.Errors) != 1 || len(doc.Groups) != 3 {
-		t.Fatalf("over TLS: %+v, %v", doc, err)
+	for _, scheme := range []string{"tls://", ""} {
+		doc, err := kafkaDoc(t, c, scheme+k.Brokers[0].Addr)
+		if err != nil || !doc.TLS || len(doc.Brokers) != 3 || len(doc.Errors) != 1 || len(doc.Groups) != 3 {
+			t.Fatalf("over TLS, %q: %+v, %v", scheme, doc, err)
+		}
 	}
 	asked := map[int32]bool{}
 	for _, a := range k.Asked() {

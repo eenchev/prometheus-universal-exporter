@@ -50,7 +50,7 @@ type mqttBroker struct {
 	clientIDs, usernames, passwords []string
 	cleanSessions                   []bool
 	keepAlives                      []uint16
-	subscribed                      [][]string
+	subscribed, unsubscribed        [][]string
 	subscribedQoS                   []byte
 	acks, pings, disconnects        int
 	clients                         map[net.Conn]bool
@@ -169,6 +169,15 @@ func (b *mqttBroker) serve(conn net.Conn) {
 				}
 			}
 			b.clients[conn] = true
+		case mqttUnsubscribe:
+			var topics []string
+			for rest = rest[2:]; len(rest) > 0; {
+				var topic string
+				topic, rest = text(rest)
+				topics = append(topics, topic)
+			}
+			b.unsubscribed = append(b.unsubscribed, topics)
+			_, _ = conn.Write(mqttPacket(11<<4, []byte{0, 2}))
 		case mqttPuback:
 			b.acks++
 		case mqttPingreq:
@@ -319,6 +328,62 @@ func TestAnMQTTPersistentSessionReadsWhatTheBrokerQueued(t *testing.T) {
 			t.Errorf("client ids %v, clean %v, %d subscriptions at QoS %v, %d acknowledgements", b.clientIDs, b.cleanSessions, len(b.subscribed), b.subscribedQoS, b.acks)
 		}
 	})
+}
+
+// A session the broker kept is brought to the collector's topics: one added
+// is subscribed to, one removed unsubscribed from, and those it has left
+// alone. A process that has not seen the session subscribes to them all.
+func TestAnMQTTPersistentSessionFollowsTheTopics(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	own := MQTTConfig{Topics: []string{"a", "b"}, QoS: 1, ClientID: "exporter-2", PersistentSession: true}
+	seen := func(what, subscribed, unsubscribed string) {
+		t.Helper()
+		b.seen(func() {
+			if fmt.Sprint(b.subscribed) != subscribed || fmt.Sprint(b.unsubscribed) != unsubscribed {
+				t.Errorf("%s: subscribed to %v and unsubscribed from %v, want %s and %s", what, b.subscribed, b.unsubscribed, subscribed, unsubscribed)
+			}
+		})
+	}
+	mqttDoc(t, mqttCollector(t, own), b.Addr, nil)
+	b.seen(func() {
+		b.session = true
+		b.queued = []mqttSent{{topic: "a", payload: "1", qos: 1}, {topic: "a", payload: "2", qos: 1}}
+	})
+	own.Topics = []string{"b", "c"}
+	c := mqttCollector(t, own)
+	for range 2 {
+		if doc := mqttDoc(t, c, b.Addr, nil); len(doc.Messages) != 2 {
+			t.Errorf("the messages are %+v", doc.Messages)
+		}
+		seen("topics changed", "[[a b] [c]]", "[[a]]")
+	}
+
+	// Another process, whose first scrape has room for one message: the
+	// second is left with the broker, not acknowledged. The next scrape
+	// asks again, as no SUBACK was read, and is refused.
+	mqttSessions.mu.Lock()
+	mqttSessions.topics = nil
+	mqttSessions.mu.Unlock()
+	b.seen(func() { b.acks = 0 })
+	own.MaxMessages = 1
+	if doc := mqttDoc(t, mqttCollector(t, own), b.Addr, nil); len(doc.Messages) != 1 {
+		t.Errorf("the messages are %+v", doc.Messages)
+	}
+	testutil.WaitFor(t, "the scrape's DISCONNECT", func() bool {
+		done := false
+		b.seen(func() { done = b.disconnects == 4 })
+		return done
+	})
+	seen("another process", "[[a b] [c] [b c]]", "[[a]]")
+	b.seen(func() {
+		if b.acks != 1 {
+			t.Errorf("%d messages acknowledged, want the one read", b.acks)
+		}
+		b.queued, b.subackRefuse = nil, true
+	})
+	if _, err := fetch.FetchCollector(context.Background(), b.Addr, c, fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), `the broker refused the subscription to "b"`) {
+		t.Errorf("a refused subscription: %v", err)
+	}
 }
 
 // keep_connection makes one connection and keeps it: the next scrape

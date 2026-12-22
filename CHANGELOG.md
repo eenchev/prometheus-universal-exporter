@@ -20,6 +20,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   Collectors page has five more rules, and a more careful `unit-suffix`. It
   is still only advice: nothing fails because of it. Silence a rule for a
   collector with `lint.ignore`.
+- A `kafka`, `nats`, `amqp` or `mongodb` collector with a `tls` block now
+  speaks TLS to a target written without a scheme, `amqp` on port 5671. Write
+  `kafka://`, `nats://`, `amqp://` or `mongodb://` for plaintext.
+- The first scrape of an `mqtt` collector with `persistent_session` after the
+  exporter starts subscribes to its topics again, and the broker sends their
+  retained messages once more.
 - A label that `transform.remove_labels` or `transform.rename_labels` names,
   and that the collector does not produce, is logged as a configuration
   warning.
@@ -45,6 +51,22 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `memory_mb_used_bytes`; a `scale` for a Python script and for a rule that
   has one; and a duration or a size for `time_zone_offset` and
   `memory_errors_total`.
+- `kafka`, `nats`, `amqp` and `mongodb` ignored the `tls` block for a target
+  without a scheme and said nothing of it. A password or a token could go to
+  the server in the clear.
+- `whois` read no expiry date from the registries of `.edu`, `.hk`, `.il`,
+  `.ir`, `.mo`, `.pt`, `.th`, `.tk`, `.tr` and `.tw`, nor a `.fi` date with a
+  one-digit day or month.
+- `whois` reported unregistered domains as registered for registries that say
+  so in other words, those of `.hk`, `.int`, `.it`, `.nz`, `.top` and `.tw`
+  among them.
+- `kubernetes` with `kubelet`: four nodes that did not answer kept every other
+  node from being asked, and the scrape failed. Slow nodes no longer count
+  among the four asked at a time.
+- `mqtt` with `persistent_session`: a topic added to the collector was not
+  subscribed to while the broker kept the session. A topic removed is now
+  unsubscribed from.
+- A `file_sd` file that did not change was parsed again at every refresh.
 - `counter-total` suggested `requests_count_total`; it is now `requests_total`.
 - `unbounded-label` no longer reports an id that all of a metric's series
   share, such as a device's serial number.
@@ -53,9 +75,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   each other collector even where they all produce the name alike.
 - The `sshexec`, USGS and Open-Meteo examples export base units, as the lint
   asks.
-
-### Fixed
-
 - An exporter with more targets than files it may open (`ulimit -n`) no longer
   runs out of them. Each target's idle connection held one for 90 seconds, so
   scrapes failed with `too many open files`, and `/health` and the pages could

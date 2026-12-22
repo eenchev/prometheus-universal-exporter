@@ -442,7 +442,8 @@ else the kind's own default below.
 **`file_sd`** reads Prometheus file_sd files, JSON (`.json`) or YAML (`.yml`,
 `.yaml`) lists of `{targets: [...], labels: {...}}`, from `files`, paths or
 patterns relative to the directory of the file that names them. They are
-read again every `refresh_interval`, `1m` by default.
+read again every `refresh_interval`, `1m` by default, and a file is parsed
+again only when its content changed.
 
 **`http_sd`** asks `url`, an `http` or `https` URL without credentials, every
 `refresh_interval` (`1m` by default) for the same JSON list as Prometheus's

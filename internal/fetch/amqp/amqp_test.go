@@ -245,11 +245,17 @@ func TestAnAMQPScrapeOverTLS(t *testing.T) {
 	c := amqpCollector(t, "s3cret-pw", func(c *model.Collector, r *AMQPConfig) {
 		r.Queues, c.Request.TLS.CAFile = []string{"orders"}, stub.CAFile
 	})
-	doc, err := amqpDoc(t, c, "amqps://"+stub.Addr)
-	if err != nil || !doc.TLS || len(doc.Queues) != 1 || *doc.Queues[0].Messages != 42 {
-		t.Fatalf("%+v, %v", doc, err)
+	// A tls block makes a target without a scheme TLS too.
+	for _, scheme := range []string{"amqps://", ""} {
+		doc, err := amqpDoc(t, c, scheme+stub.Addr)
+		if err != nil || !doc.TLS || len(doc.Queues) != 1 || *doc.Queues[0].Messages != 42 {
+			t.Fatalf("%q: %+v, %v", scheme, doc, err)
+		}
+		if label, err := fetch.RequestLabelFor(scheme+"Broker.example.com", c, fetch.RequestOverrides{}); err != nil || label != "amqps://broker.example.com:5671" {
+			t.Errorf("%q: label %q, %v", scheme, label, err)
+		}
 	}
-	if label, err := fetch.RequestLabelFor("amqps://Broker.example.com", c, fetch.RequestOverrides{}); err != nil || label != "amqps://broker.example.com:5671" {
+	if label, err := fetch.RequestLabelFor("amqp://broker.example.com", c, fetch.RequestOverrides{}); err != nil || label != "amqp://broker.example.com:5672" {
 		t.Errorf("label %q, %v", label, err)
 	}
 	if warnings := fetch.FileWarnings(c, nil); len(warnings) != 0 {

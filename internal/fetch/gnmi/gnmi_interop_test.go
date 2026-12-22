@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // The interoperability test runs the gnmi request type against gnmi_target,
@@ -296,12 +297,7 @@ func writeInteropPKI(t *testing.T, dir string) interopPKI {
 // given flags and returns its address once it accepts connections.
 func startGNMITarget(t *testing.T, binary string, flags ...string) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	_ = listener.Close()
+	addr := testutil.FreeTCPAddress(t)
 	var output strings.Builder
 	cmd := exec.Command(binary, slices.Concat([]string{"-bind_address", addr, "-logtostderr"}, flags)...)
 	cmd.Stdout, cmd.Stderr = &output, &output

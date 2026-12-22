@@ -37,7 +37,7 @@ type natsStandIn struct {
 
 func (s *natsStandIn) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 	_, _ = io.WriteString(conn, "INFO "+s.info+"\r\n")
-	if strings.Contains(s.info, `"tls_required":true`) && upgrade != nil {
+	if (strings.Contains(s.info, `"tls_required":true`) || strings.Contains(s.info, `"tls_available":true`)) && upgrade != nil {
 		secured, err := upgrade()
 		if err != nil {
 			return
@@ -235,8 +235,8 @@ func TestANATSScrapeAsksJetStream(t *testing.T) {
 
 // A server that requires TLS is spoken to over it after its INFO, its
 // certificate verified by the tls block, and so is one the target names
-// with tls://; a target that says tls:// of a server that offers none
-// fails, and nothing is logged in with.
+// with tls://, or without a scheme when the collector has a tls block; a
+// server that offers none fails either, and nothing is logged in with.
 func TestANATSScrapeTurnsToTLS(t *testing.T) {
 	s := newNATSStandIn()
 	s.info = strings.Replace(natsInfo, `"auth_required":true`, `"tls_required":true`, 1)
@@ -256,8 +256,21 @@ func TestANATSScrapeTurnsToTLS(t *testing.T) {
 	}
 	plain := newNATSStandIn()
 	plainStub := testutil.NewStartTLSStub(t, plain.serve)
-	if _, err := natsDoc(t, c, "tls://"+plainStub.Addr); err == nil || !strings.Contains(err.Error(), "offers no TLS, and the target says tls://") || len(plain.connects) != 0 {
-		t.Errorf("tls:// of a server without TLS: %v, %d logins", err, len(plain.connects))
+	for _, target := range []string{plainStub.Addr, "tls://" + plainStub.Addr} {
+		if _, err := natsDoc(t, c, target); err == nil || !strings.Contains(err.Error(), "offers no TLS, which the target, with tls://, or request.tls asks for") || len(plain.connects) != 0 {
+			t.Errorf("%s of a server without TLS: %v, %d logins", target, err, len(plain.connects))
+		}
+	}
+	if doc, err := natsDoc(t, c, "nats://"+plainStub.Addr); err != nil || doc.TLS {
+		t.Errorf("nats:// of a server without TLS: %+v, %v", doc, err)
+	}
+	// A server that offers TLS and does not require it is spoken to over it.
+	offers := newNATSStandIn()
+	offers.info = strings.Replace(natsInfo, `"auth_required":true`, `"tls_available":true`, 1)
+	offersStub := testutil.NewStartTLSStub(t, offers.serve)
+	c = natsCollector(t, func(c *model.Collector, _ *NATSConfig) { c.Request.TLS.CAFile = offersStub.CAFile })
+	if doc, err := natsDoc(t, c, offersStub.Addr); err != nil || !doc.TLS {
+		t.Errorf("a server that offers TLS: %+v, %v", doc, err)
 	}
 }
 

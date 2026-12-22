@@ -95,16 +95,18 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 ## The target
 
 The target is the server: `host` or `host:port`, port 4222 when it names
-none; `nats://host`, the same; or `tls://host`. A path, a query, a user or
+none; `nats://host`, for plaintext; or `tls://host`, for TLS. A target
+without a scheme is TLS when the collector has a `tls` block, and plaintext
+otherwise. A path, a query, a user or
 another scheme is refused with `400` before anything is sent, a static
 target's when it loads.
 
 A NATS connection starts in plaintext, and the server says whether it is to
 be TLS. The connection is turned to TLS when the server requires it, and
-when the target says `tls://`. A `tls://` target of a server that offers no
-TLS fails the scrape, so a credential is not sent in the clear to a server
-expected to be secure. To a server that does not require TLS, with a target
-without `tls://`, the user's password or the token goes as the protocol
+when the target asks for it, by `tls://` or the `tls` block. When the server
+then offers no TLS, the scrape fails, so a credential is not sent in the
+clear to a server expected to be secure. To a server that does not require
+TLS, with a target that does not ask for it, the user's password or the token goes as the protocol
 sends it: in the clear.
 
 ## What a scrape does
@@ -202,7 +204,7 @@ Requests
 
 With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="nats://nats1.example.com:4222"`, `tls://` for a
-target written so, and `http_method="PING"`.
+target that asks for TLS, and `http_method="PING"`.
 
 ## Limitations
 
@@ -228,8 +230,9 @@ target written so, and `http_method="PING"`.
 - **A consumer has `found` false.** Its name is the durable's, written
   after its stream's and a slash; an ephemeral consumer has a name the
   server made, which changes.
-- **`offers no TLS, and the target says tls://`.** The server has no TLS
-  configured; write the target without the scheme, or give the server a
+- **`offers no TLS, which the target, with tls://, or request.tls asks for`.**
+  The server has no TLS
+  configured; write the target `nats://host`, or give the server a
   certificate.
 
 ## Specification
@@ -272,8 +275,9 @@ MUST be opt-in, built only under the tag `request_type_nats`.
 - A scrape MUST be one connection. The server's `INFO` MUST be read first;
   what begins otherwise MUST fail the scrape as no NATS server. The
   connection MUST be turned to TLS, before anything is sent, when `INFO`
-  says `tls_required` or the target's scheme is `tls`, verifying the
-  target's host unless `tls.server_name` names another; a `tls` target of
+  says `tls_required`, or the target's scheme is `tls`, or the target has
+  no scheme and the collector a `tls` block, verifying the target's host
+  unless `tls.server_name` names another; a target that asks for TLS so, of
   a server whose `INFO` says neither `tls_required` nor `tls_available`
   MUST fail the scrape with nothing sent.
 - `CONNECT` MUST carry the user and password, or the token as
@@ -315,7 +319,7 @@ MUST be opt-in, built only under the tag `request_type_nats`.
   transform other than `jq`, `yq` and `python`, MUST be refused at load.
 - A failure MUST be reported in the `nats` stage. The scrape MUST be one
   request of a debug report and of an exported trace, shown as `PING` and
-  `nats://host:port`, `tls://` for a target written so, never with the
+  `nats://host:port`, `tls://` for a target that asks for TLS, never with the
   password or the token. The per-request `url` label MUST be the same address,
   and `http_method` MUST be `PING`.
 - `--dry-run` MUST warn of a password file, a token file, and the tls

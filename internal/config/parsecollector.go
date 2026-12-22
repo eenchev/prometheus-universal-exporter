@@ -67,12 +67,12 @@ func ParseCollector(document []byte, refuse func(*model.Collector) error, opts .
 	for _, opt := range opts {
 		opt(&options)
 	}
-	if err := refuseNotScalarKeys.Get()(document); err != nil {
-		return nil, err
-	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(document, &doc); err != nil {
 		return nil, yamlError(err)
+	}
+	if err := refuseNotScalarKeys.Get()(&doc); err != nil {
+		return nil, err
 	}
 	if len(doc.Content) == 0 || doc.Content[0].Kind == yaml.ScalarNode && doc.Content[0].Tag == "!!null" {
 		return nil, errors.New("the collector is empty; write one collector as it is written under collectors:, a mapping that starts with its name")
@@ -91,7 +91,7 @@ func ParseCollector(document []byte, refuse func(*model.Collector) error, opts .
 	var x model.Collector
 	dec := yaml.NewDecoder(bytes.NewReader(document))
 	dec.KnownFields(true)
-	if err := withValueProblems(dec.Decode(&x), document, &x); err != nil && !errors.Is(err, io.EOF) {
+	if err := withValueProblems(dec.Decode(&x), &doc, &x); err != nil && !errors.Is(err, io.EOF) {
 		return nil, yamlError(err)
 	}
 	if err := oneDocument(dec); err != nil {

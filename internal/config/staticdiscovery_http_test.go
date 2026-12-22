@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -176,6 +177,50 @@ func TestAnEntryMakesTargetsOfWhatItsSourcesFound(t *testing.T) {
 	}
 	if out.Written != 1 || len(f.Targets) != 1 {
 		t.Errorf("the file read is changed: %d written, %d targets", out.Written, len(f.Targets))
+	}
+}
+
+// Many discovered targets are checked together, and come out as when each is
+// checked on its own: the same targets, in the same order, and the same words
+// for each that is refused.
+func TestTargetsCheckedTogetherAreAsCheckedAlone(t *testing.T) {
+	f, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", discoveringTargets("127.0.0.1:53")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, c := &f.Discovered[0], loadText(t, oneCollector)
+	var list []discovery.Target
+	for i := range 2*DiscoveredTogether + 40 {
+		address := fmt.Sprintf("10.0.%d.%d:9100", i/250, i%250)
+		if i == DiscoveredTogether+3 {
+			address = "bad host:9100"
+		}
+		list = append(list, discovery.Target{Address: address, Labels: map[string]string{"rack": "yes", "note": "a: 'b'\n#c", "n": strconv.Itoa(i)}})
+	}
+	found := map[string][]discovery.Target{discoverySourceKey(e, &e.Sources[0]): list}
+	out, skipped, checks := expandDiscovered(f, found, c, discoveryChecks{})
+	head := mappingOf(e.Head)
+	alone := discoveryChecks{config: c, targets: map[string]discoveryCheck{}}
+	candidates := discoveredCandidates(e, mappingOf(e.Keys), found, nil)
+	for _, d := range candidates {
+		target, err := CheckDiscoveredTarget(head, d.node)
+		if err == nil {
+			err = checkTargetsAgainst([]model.StaticTarget{*target}, c)
+		}
+		alone.targets[d.text] = discoveryCheck{target: target, err: err}
+	}
+	want, wantSkipped, _ := expandDiscovered(f, found, c, alone)
+	if len(out.Targets) != len(f.Targets)+len(list)-1 || !reflect.DeepEqual(out.Targets, want.Targets) {
+		t.Errorf("%d targets checked together differ from the %d checked alone", len(out.Targets), len(want.Targets))
+	}
+	if len(skipped) != 1 || !slices.Equal(skipped, wantSkipped) {
+		t.Errorf("skipped %q, want %q", skipped, wantSkipped)
+	}
+	if good := checkCandidates(head, candidates, nil, c); len(good) != DiscoveredTogether+40 {
+		t.Errorf("%d targets were found good together, want those of the two files without the refused one", len(good))
+	}
+	if left := checkCandidates(head, candidates, checks.targets, c); len(left) != 0 {
+		t.Errorf("%d targets checked before were checked again", len(left))
 	}
 }
 

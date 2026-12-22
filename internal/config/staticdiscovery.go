@@ -91,20 +91,19 @@ var discoveredTargetsDocument = func() reflect.Type {
 // discoveredValueProblems are the values written in raw's
 // discovered_targets that are not of the kind their keys take, such as a
 // boolean where a name goes, each with its line in raw.
-func discoveredValueProblems(raw []byte) error {
+func discoveredValueProblems(raw []byte, document *yaml.Node) error {
 	// Decoded on its own, which other keys of the file it leaves alone, the
 	// document says what is of the wrong kind for the decoder too, such as
 	// a boolean where a port goes.
 	v := reflect.New(discoveredTargetsDocument)
-	return yamlError(withValueProblems(yaml.Unmarshal(raw, v.Interface()), raw, v.Interface()))
+	return yamlError(withValueProblems(yaml.Unmarshal(raw, v.Interface()), document, v.Interface()))
 }
 
-// fileHead are the top-level keys of a static target file's text and their
+// fileHead are the top-level keys of a static target file and their
 // values, other than targets and the file's x- keys: those every target of
 // an entry is read with.
-func fileHead(raw []byte) []*yaml.Node {
-	var doc yaml.Node
-	if yaml.Unmarshal(raw, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+func fileHead(doc *yaml.Node) []*yaml.Node {
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil
 	}
 	root := doc.Content[0]
@@ -391,20 +390,49 @@ func DiscoveredTargetNode(keys []*yaml.Node, name, target string, found map[stri
 // its top-level keys and their values, with the loader and the checks of
 // the file alone, and returns it as loaded.
 func CheckDiscoveredTarget(head []*yaml.Node, target *yaml.Node) (*model.StaticTarget, error) {
-	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: slices.Clone(head)}
-	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "targets"}, &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{target}})
-	raw, err := yaml.Marshal(root)
+	raw, err := yaml.Marshal(fileOf(head, []*yaml.Node{target}))
 	if err != nil {
 		return nil, err
 	}
-	f, err := ParseStaticTargets("(discovered target)", raw)
-	if err == nil {
-		err = ValidateStaticTargets(f)
-	}
+	f, err := validStaticTargets("(discovered target)", raw)
 	if err != nil {
 		return nil, err
 	}
 	return &f.Targets[0], nil
+}
+
+// fileOf is the static target file of head, its top-level keys and their
+// values, and targets.
+func fileOf(head, targets []*yaml.Node) *yaml.Node {
+	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: slices.Clone(head)}
+	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "targets"}, &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: targets})
+	return root
+}
+
+// DiscoveredTogether is how many discovered targets are checked as one file
+// (CheckDiscoveredTogether). One that is refused has only so many others
+// checked again on their own.
+const DiscoveredTogether = 256
+
+// CheckDiscoveredTogether reads file, a static target file of n discovered
+// targets, and checks them against c. It returns them as loaded, or nil when
+// any of them is refused: each is then to be checked on its own
+// (CheckDiscoveredTarget), which says which and why. A source may find tens
+// of thousands of targets at once, and reading each as a file of its own takes
+// several times as long, most of all with many collectors to look its own up
+// among.
+func CheckDiscoveredTogether(file []byte, n int, c *model.Config) []*model.StaticTarget {
+	f, err := validStaticTargets("(discovered targets)", file)
+	if err != nil || len(f.Targets) != n || checkTargetsAgainst(f.Targets, c) != nil {
+		return nil
+	}
+	out := make([]*model.StaticTarget, n)
+	for i := range f.Targets {
+		// A copy, so that a target kept does not keep the others.
+		target := f.Targets[i]
+		out[i] = &target
+	}
+	return out
 }
 
 // discoveryChecks are the discovered targets checked, by their text, with
@@ -457,44 +485,90 @@ func expandDiscovered(f *model.StaticTargetFile, found map[string][]discovery.Ta
 	for i := range f.Discovered {
 		e := &f.Discovered[i]
 		head, keys := mappingOf(e.Head), mappingOf(e.Keys)
-		addresses := map[string]bool{}
-		for j := range e.Sources {
-			s := &e.Sources[j]
-			for _, d := range found[discoverySourceKey(e, s)] {
-				if addresses[d.Address] {
-					continue
-				}
-				addresses[d.Address] = true
-				target := discovery.FromTemplate(e.Template, d.Address)
-				name := discovery.Name(e.Name, d.Address)
-				if writtenNames[name] {
-					name = e.Name + "_" + discovery.HashedAddress(d.Address)
-				}
-				if taken[name] {
-					skipped = append(skipped, fmt.Sprintf("%s entry %q: target %q from %s is named %s, as another target is", DiscoveredTargetsKey, e.Name, target, d.Address, name))
-					continue
-				}
-				node := DiscoveredTargetNode(keys, name, target, discovery.StaticLabels(d.Labels))
-				text, _ := yaml.Marshal(node)
-				result, known := before[string(text)]
-				if !known {
-					t, err := CheckDiscoveredTarget(head, node)
-					if err == nil {
-						err = checkTargetsAgainst([]model.StaticTarget{*t}, c)
-					}
-					result = discoveryCheck{target: t, err: err}
-				}
-				now.targets[string(text)] = result
-				if result.err != nil {
-					skipped = append(skipped, fmt.Sprintf("%s entry %q: target %q from %s: %v", DiscoveredTargetsKey, e.Name, target, d.Address, result.err))
-					continue
-				}
-				taken[name] = true
-				out.Targets = append(out.Targets, *result.target)
+		candidates := discoveredCandidates(e, keys, found, writtenNames)
+		together := checkCandidates(head, candidates, before, c)
+		for _, d := range candidates {
+			if taken[d.name] {
+				skipped = append(skipped, fmt.Sprintf("%s entry %q: target %q from %s is named %s, as another target is", DiscoveredTargetsKey, e.Name, d.target, d.address, d.name))
+				continue
 			}
+			result, known := before[d.text]
+			if !known {
+				result, known = together[d.text]
+			}
+			if !known {
+				t, err := CheckDiscoveredTarget(head, d.node)
+				if err == nil {
+					err = checkTargetsAgainst([]model.StaticTarget{*t}, c)
+				}
+				result = discoveryCheck{target: t, err: err}
+			}
+			now.targets[d.text] = result
+			if result.err != nil {
+				skipped = append(skipped, fmt.Sprintf("%s entry %q: target %q from %s: %v", DiscoveredTargetsKey, e.Name, d.target, d.address, result.err))
+				continue
+			}
+			taken[d.name] = true
+			out.Targets = append(out.Targets, *result.target)
 		}
 	}
 	return &out, skipped, now
+}
+
+// discoveredCandidate is a target an entry makes of a discovered address,
+// not checked yet: its node, and the text it is remembered by.
+type discoveredCandidate struct {
+	name, target, address string
+	node                  *yaml.Node
+	text                  string
+}
+
+// discoveredCandidates are the targets e makes of found, each address once.
+func discoveredCandidates(e *model.DiscoveredEntry, keys []*yaml.Node, found map[string][]discovery.Target, writtenNames map[string]bool) []discoveredCandidate {
+	var out []discoveredCandidate
+	addresses := map[string]bool{}
+	for j := range e.Sources {
+		for _, d := range found[discoverySourceKey(e, &e.Sources[j])] {
+			if addresses[d.Address] {
+				continue
+			}
+			addresses[d.Address] = true
+			target := discovery.FromTemplate(e.Template, d.Address)
+			name := discovery.Name(e.Name, d.Address)
+			if writtenNames[name] {
+				name = e.Name + "_" + discovery.HashedAddress(d.Address)
+			}
+			node := DiscoveredTargetNode(keys, name, target, discovery.StaticLabels(d.Labels))
+			text, _ := yaml.Marshal(node)
+			out = append(out, discoveredCandidate{name: name, target: target, address: d.Address, node: node, text: string(text)})
+		}
+	}
+	return out
+}
+
+// checkCandidates checks the candidates that are not in before many at a
+// time, and returns those that were found good, by their text. The others
+// are left to be checked each on its own.
+func checkCandidates(head []*yaml.Node, candidates []discoveredCandidate, before map[string]discoveryCheck, c *model.Config) map[string]discoveryCheck {
+	good := map[string]discoveryCheck{}
+	unchecked := slices.DeleteFunc(slices.Clone(candidates), func(d discoveredCandidate) bool {
+		_, known := before[d.text]
+		return known
+	})
+	for some := range slices.Chunk(unchecked, DiscoveredTogether) {
+		nodes := make([]*yaml.Node, len(some))
+		for i := range some {
+			nodes[i] = some[i].node
+		}
+		file, err := yaml.Marshal(fileOf(head, nodes))
+		if err != nil {
+			continue
+		}
+		for i, target := range CheckDiscoveredTogether(file, len(some), c) {
+			good[some[i].text] = discoveryCheck{target: target}
+		}
+	}
+	return good
 }
 
 // ResolvedNode is a copy of n with every alias replaced by a copy of what it

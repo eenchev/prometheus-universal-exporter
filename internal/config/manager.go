@@ -142,6 +142,10 @@ type Manager struct {
 	// bundle. What a reload puts in force carries it (install). It changes
 	// with the files, under reloadMu (ReloadReplacing, SetGeneration).
 	generation string
+	// checkedTargets is the static target file CheckReplacement last found
+	// good, for the reload that puts it in place (keepChecked), under
+	// reloadMu; nil otherwise.
+	checkedTargets *checkedTargets
 	// discovery is the discovery sources of the static target file's
 	// discovered_targets (staticdiscoveryrun.go).
 	discovery staticDiscovery

@@ -222,6 +222,7 @@ here, as they hold only for the code they measured.
 | `Exposition` | `internal/exporter/exposition_test.go` | Writing an answer in the text format and in OpenMetrics. |
 | `CachePut`, `ProbeCacheKey` | `internal/exporter/cache_test.go`, `fingerprint_test.go` | Storing a response in the cache and computing its key. |
 | `FollowReload`, `FollowReloadProbeWait`, `FollowReloadSchedule` | `internal/exporter/reloadfollow_bench_test.go` | Following a reload of 50, 500 and 2,000 collectors, unchanged, changed or added; how long a probe that arrives meanwhile waits; and the static target schedule. Each reports `locked-ns/op`, the time under the lock. |
+| `PlanOfManyTargets` | `internal/exporter/statictargetlooks_test.go` | One look of the static target schedule at 20,000 targets, which it makes each time one comes due. |
 | `StaticTargetLookup`, `SelfMetricsSeedStatic`, `VerboseSelfMetricsRead` | `internal/exporter/staticlookups_bench_test.go` | The lookups by name of a static target's scrape and of the debug scrape, seeding the self-metrics, and a read of the per-request self-metrics, for 100 to 10,000 static targets. |
 | `CollectorStats` | `internal/exporter/collectorstats_bench_test.go` | The read of every collector's statistics that each scrape of the self-metrics makes, steady and after a reload. |
 | `NoteProbe`, `LogRuleFailures` | `internal/exporter/recentprobes_http_test.go`, `ruleperrule_http_test.go` | Recording a probe for the status page, and logging failing rules (`/full_log` while the log is full). |

@@ -391,6 +391,38 @@ type candidate struct {
 	// weight_label gave none, from source, when it did not.
 	weight           int64
 	fallback, source string
+	// key is what it is remembered by once checked (checkedKey).
+	key string
+}
+
+// node is the static target c is written as.
+func (c *candidate) node() *yaml.Node {
+	return config.DiscoveredTargetNode(c.entry.keys, c.name, c.target, c.labels)
+}
+
+// checkTogether checks the candidates that are not in checked many at a time,
+// as the file an exporter would get of them, and returns those that were
+// found good, by their key. The others are left to be checked each on its own.
+func (in *Inputs) checkTogether(candidates []*candidate, checked map[string]checkedTarget) map[string]checkedTarget {
+	good := map[string]checkedTarget{}
+	unchecked := slices.DeleteFunc(slices.Clone(candidates), func(c *candidate) bool {
+		_, known := checked[c.key]
+		return known
+	})
+	for some := range slices.Chunk(unchecked, config.DiscoveredTogether) {
+		texts := make([]string, len(some))
+		var err error
+		for i := 0; i < len(some) && err == nil; i++ {
+			texts[i], err = renderItem(some[i].node())
+		}
+		if err != nil {
+			continue
+		}
+		for i, target := range config.CheckDiscoveredTogether([]byte(renderShare(in.static.headText, texts)), len(some), in.Config) {
+			good[some[i].key] = checkedTarget{target: target, text: texts[i]}
+		}
+	}
+	return good
 }
 
 func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map[string]checkedTarget, skipped *[]string) {
@@ -429,7 +461,9 @@ func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map
 		if _, written := in.targetIndex[c.name]; written {
 			c.name = c.entry.name + "_" + discovery.HashedAddress(c.address)
 		}
+		c.key = checkedKey(c.entry.name, c.name, c.target, c.labels)
 	}
+	together := in.checkTogether(candidates, checked)
 	targets := &model.StaticTargetFile{Interval: in.Targets.Interval, Concurrency: in.Targets.Concurrency, Targets: slices.Clone(in.Targets.Targets)}
 	static := &staticDocument{head: in.static.head, headText: in.static.headText, targets: slices.Clone(in.static.targets)}
 	shardKeys := slices.Clone(in.shardKeys)
@@ -443,10 +477,12 @@ func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map
 			*skipped = append(*skipped, fmt.Sprintf("%s entry %q: target %q from %s is named %s, as another target is", config.DiscoveredTargetsKey, c.entry.name, c.target, c.address, c.name))
 			continue
 		}
-		key := checkedKey(c.entry.name, c.name, c.target, c.labels)
-		result, known := checked[key]
+		result, known := checked[c.key]
 		if !known {
-			node := config.DiscoveredTargetNode(c.entry.keys, c.name, c.target, c.labels)
+			result, known = together[c.key]
+		}
+		if !known {
+			node := c.node()
 			result = checkTarget(node, func() (*model.StaticTarget, error) {
 				t, err := config.CheckDiscoveredTarget(in.static.head, node)
 				if err == nil {
@@ -455,7 +491,7 @@ func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map
 				return t, err
 			})
 		}
-		now[key] = result
+		now[c.key] = result
 		if result.err != nil {
 			*skipped = append(*skipped, fmt.Sprintf("%s entry %q: target %q from %s: %v", config.DiscoveredTargetsKey, c.entry.name, c.target, c.address, result.err))
 			continue

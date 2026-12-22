@@ -33,6 +33,13 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   instead of at its next check. The `pue_allocator_snapshot_age_seconds` of a
   follower that is up to date therefore reaches about 12 seconds with the
   default timings, where it stayed near 2.
+- An exporter with many static targets takes less CPU. It looked at every
+  target each time one came due; with 20,000 targets scraped every minute that
+  took most of a core.
+- An exporter puts a new bundle from the Target Allocator in force in about
+  half the time, and a Target Allocator with many discovered targets starts
+  with about half the CPU. Large configuration, collector and static target
+  files load faster too.
 
 ### Fixed
 

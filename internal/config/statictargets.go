@@ -35,6 +35,19 @@ func LoadStaticTargets(path string, opts ...LoadOption) (*model.StaticTargetFile
 	return ParseStaticTargets(path, b)
 }
 
+// validStaticTargets is LoadStaticTargets with the checks of the file alone
+// (ValidateStaticTargets), of a document that was read.
+func validStaticTargets(path string, document []byte) (*model.StaticTargetFile, error) {
+	f, err := ParseStaticTargets(path, document)
+	if err == nil {
+		err = ValidateStaticTargets(f)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
 // DiscoveredTargetsKey is the static target file's key for the targets that
 // discovery finds. The target allocator (cmd/pue-allocator) reads every kind
 // of source, and expands each entry into written targets before it hands a
@@ -48,10 +61,11 @@ const DiscoveredTargetsKey = "discovered_targets"
 // a sample address.
 func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) {
 	var err error
-	if err = refuseAllocatorKeys(b); err != nil {
+	document := parsedDocument(b)
+	if err = refuseAllocatorKeys(document); err != nil {
 		return nil, err
 	}
-	if err = refuseNotScalarKeys.Get()(b); err != nil {
+	if err = refuseNotScalarKeys.Get()(document); err != nil {
 		return nil, err
 	}
 	// The file is decoded as written, discovered_targets apart, so that a
@@ -60,7 +74,7 @@ func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 	var w staticTargetDocument
 	dec := yaml.NewDecoder(strings.NewReader(string(b)))
 	dec.KnownFields(true)
-	if err = withValueProblems(withoutExtensionKeys(dec.Decode(&w)), b, &w.StaticTargetFile); err != nil {
+	if err = withValueProblems(withoutExtensionKeys(dec.Decode(&w)), document, &w.StaticTargetFile); err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("static target file %s is empty; it must define targets", path)
 		}
@@ -73,13 +87,13 @@ func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 	f.Written = len(f.Targets)
 	var rules []*yaml.Node
 	if w.Entries.Kind != 0 {
-		if err = discoveredValueProblems(b); err != nil {
+		if err = discoveredValueProblems(b, document); err != nil {
 			return nil, err
 		}
 		var inline *yaml.Node
 		inline, rules = SplitRules(ResolvedNode(&w.Entries))
 		if inline != nil {
-			if f.Discovered, err = readDiscoveredEntries(inline, fileHead(b), filepath.Dir(path)); err != nil {
+			if f.Discovered, err = readDiscoveredEntries(inline, fileHead(document), filepath.Dir(path)); err != nil {
 				return nil, err
 			}
 		}
@@ -93,7 +107,7 @@ func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 		for i := range f.Discovered {
 			inline[i] = f.Discovered[i].Name
 		}
-		if f.Observers, f.Rules, err = readFileRules(observers, rules, fileHead(b), inline, filepath.Dir(path)); err != nil {
+		if f.Observers, f.Rules, err = readFileRules(observers, rules, fileHead(document), inline, filepath.Dir(path)); err != nil {
 			return nil, err
 		}
 	}
@@ -115,9 +129,7 @@ type staticTargetDocument struct {
 // weight_label on a target under targets or an entry of discovered_targets.
 // A document that is not a YAML mapping is left to the decoder, which says
 // what is wrong with it. The same goes for a key merged in from an anchor.
-func refuseAllocatorKeys(b []byte) error {
-	var doc yaml.Node
-	_ = yaml.Unmarshal(b, &doc)
+func refuseAllocatorKeys(doc *yaml.Node) error {
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil
 	}

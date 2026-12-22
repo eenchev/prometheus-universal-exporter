@@ -73,7 +73,7 @@ func TestADocumentWithoutAKeyThatIsNoScalarLoadsAsBefore(t *testing.T) {
 			if (i/every+j)%2 == 1 {
 				opts = []LoadOption{WithEnvExpansion(), WithStaticTargetsEnvExpansion()}
 			}
-			refuseNotScalarKeys.Set(func([]byte) error { return nil })
+			refuseNotScalarKeys.Set(func(*yaml.Node) error { return nil })
 			was, wasErr := loads[name](path, opts)
 			refuseNotScalarKeys.Set(notScalarKeys)
 			now, err := loads[name](path, opts)

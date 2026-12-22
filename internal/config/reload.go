@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -329,14 +330,15 @@ func (m *Manager) loadTargets() (*model.StaticTargetFile, error) {
 	if m.absentTargets && targetsAbsent(m.targetPath) {
 		return &model.StaticTargetFile{}, nil
 	}
-	f, err := LoadStaticTargets(m.targetPath, m.staticTargetsLoadOptions()...)
-	if err == nil {
-		err = ValidateStaticTargets(f)
-	}
+	document, err := readDocument(m.targetPath, m.staticTargetsLoadOptions())
 	if err != nil {
 		return nil, err
 	}
-	return f, nil
+	if checked := m.checkedTargets; checked != nil && bytes.Equal(document, checked.document) {
+		m.checkedTargets = nil
+		return checked.file, nil
+	}
+	return validStaticTargets(m.targetPath, document)
 }
 
 // install puts c and f in force in one step; either may be nil to keep the

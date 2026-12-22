@@ -141,13 +141,14 @@ func load(path string, opts []LoadOption, decoded func(*model.Config)) (*model.C
 	if err != nil {
 		return nil, err
 	}
-	if err = refuseNotScalarKeys.Get()(b); err != nil {
+	document := parsedDocument(b)
+	if err = refuseNotScalarKeys.Get()(document); err != nil {
 		return nil, err
 	}
 	var c model.Config
 	dec := yaml.NewDecoder(strings.NewReader(string(b)))
 	dec.KnownFields(true)
-	if err = withValueProblems(withoutExtensionKeys(dec.Decode(&c)), b, &c); err != nil {
+	if err = withValueProblems(withoutExtensionKeys(dec.Decode(&c)), document, &c); err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("configuration file %s is empty; it must define collectors", path)
 		}
@@ -158,7 +159,7 @@ func load(path string, opts []LoadOption, decoded func(*model.Config)) (*model.C
 	}
 	// The configuration's defaults are its own collectors', given before
 	// the collector files' join them.
-	ownDefaultsErr := applyOwnDefaults(&c, b)
+	ownDefaultsErr := applyOwnDefaults(&c, document)
 	recordWritten(raw, c.Collectors)
 	err = model.JoinProblems(ownDefaultsErr, mergeCollectorFiles(&c, path, opts))
 	if decoded != nil {

@@ -60,6 +60,7 @@ func targetsAbsent(path string) bool {
 // and nothing is recorded. An exporter in allocator mode uses it to check a
 // bundle where it was written, before it replaces the files in force.
 func (m *Manager) CheckReplacement(configPath, targetsPath string) error {
+	m.keepChecked(nil)
 	c, err := Load(configPath, m.loadOptions()...)
 	if err != nil {
 		return err
@@ -70,9 +71,10 @@ func (m *Manager) CheckReplacement(configPath, targetsPath string) error {
 	if targetsAbsent(targetsPath) {
 		return nil
 	}
-	f, err := LoadStaticTargets(targetsPath, m.staticTargetsLoadOptions()...)
+	var f *model.StaticTargetFile
+	document, err := readDocument(targetsPath, m.staticTargetsLoadOptions())
 	if err == nil {
-		err = ValidateStaticTargets(f)
+		f, err = validStaticTargets(targetsPath, document)
 	}
 	if err == nil {
 		err = ValidateStaticTargetsAgainst(f, c)
@@ -80,7 +82,29 @@ func (m *Manager) CheckReplacement(configPath, targetsPath string) error {
 	if err != nil {
 		return &targetsError{path: targetsPath, err: err}
 	}
+	// What discovers its targets is read relative to the file's directory,
+	// which is another once the file is in place.
+	if len(f.Discovered) == 0 && f.Rules == nil && len(f.Observers) == 0 {
+		m.keepChecked(&checkedTargets{document: document, file: f})
+	}
 	return nil
+}
+
+// checkedTargets is a static target file CheckReplacement read: its text,
+// with the environment expanded, and what it loaded as.
+type checkedTargets struct {
+	document []byte
+	file     *model.StaticTargetFile
+}
+
+// keepChecked keeps checked for the reload that follows its check. That
+// reload reads the file again, where it was put in place, and only when it
+// says the same is it not parsed and checked a second time, which for tens of
+// thousands of targets takes seconds.
+func (m *Manager) keepChecked(checked *checkedTargets) {
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
+	m.checkedTargets = checked
 }
 
 // targetsError names the static target file a problem was found in, as a
@@ -130,6 +154,7 @@ func (m *Manager) SetGeneration(generation string) {
 func (m *Manager) ReloadReplacing(trigger, generation string, replace func() (restore func() error, err error)) error {
 	m.reloadMu.Lock()
 	defer m.reloadMu.Unlock()
+	defer func() { m.checkedTargets = nil }()
 	restore, err := replace()
 	if err != nil {
 		return err

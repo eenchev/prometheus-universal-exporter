@@ -199,7 +199,7 @@ var yamlBooleanWords = map[string]bool{
 // whole numbers written with a point or an exponent as the numbers they are,
 // and the entries of request.accept_status written as a number as the
 // statuses they are.
-func withValueProblems(err error, document []byte, decoded any) error {
+func withValueProblems(err error, document *yaml.Node, decoded any) error {
 	problems, readAgain := checkValues(document, reflect.ValueOf(decoded).Elem())
 	var typeErr *yaml.TypeError
 	// What the decoder said of a number that is read again here is said
@@ -278,13 +278,12 @@ func keysOfAnotherType(n *yaml.Node) func(key string) bool {
 // a point or an exponent, and a number at a text place that takes one.
 // readAgain holds the decoder's messages about such values, which are
 // reported here instead.
-func checkValues(document []byte, decoded reflect.Value) (problems []string, readAgain map[string]bool) {
-	var doc yaml.Node
-	if yaml.Unmarshal(document, &doc) != nil || len(doc.Content) == 0 {
+func checkValues(document *yaml.Node, decoded reflect.Value) (problems []string, readAgain map[string]bool) {
+	if len(document.Content) == 0 {
 		return nil, nil
 	}
 	w := valueWalk{readAgain: map[string]bool{}, visiting: map[*yaml.Node]bool{}}
-	w.walk(doc.Content[0], decoded.Type(), decoded, writtenAt{key: "the document"}, schemaKinds(decoded.Type()))
+	w.walk(document.Content[0], decoded.Type(), decoded, writtenAt{key: "the document"}, schemaKinds(decoded.Type()))
 	return w.problems, w.readAgain
 }
 

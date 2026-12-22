@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+	"gopkg.in/yaml.v3"
 )
 
 // What the manager does for an exporter in allocator mode
@@ -225,5 +227,57 @@ func TestSettingTheTargetsKeepsTheGeneration(t *testing.T) {
 	m.SetTargets(filepath.Join(t.TempDir(), "static-targets.yaml"), &model.StaticTargetFile{})
 	if got := m.Generation(); got != "g1" {
 		t.Errorf("generation after SetTargets: %q, want g1", got)
+	}
+}
+
+// The reload of a bundle that was checked takes the static targets the check
+// loaded, and does not read them a second time. One whose file changed in
+// between, and any reload after it, reads the file.
+func TestAReloadTakesTheStaticTargetsItsCheckLoaded(t *testing.T) {
+	p := newPair(t, oneCollector, oneTarget)
+	read := 0
+	refuseNotScalarKeys.Set(func(document *yaml.Node) error {
+		for _, entry := range model.MappingEntries(document.Content[0]) {
+			if entry.Key.Value == "targets" {
+				read++
+			}
+		}
+		return notScalarKeys(document)
+	})
+	t.Cleanup(func() { refuseNotScalarKeys.Set(notScalarKeys) })
+	staged := t.TempDir()
+	for _, c := range []struct {
+		name, inPlace string
+		reads         int
+	}{
+		{"the file checked", twoTargets, 1},
+		{"another file", oneTarget, 2},
+	} {
+		config, targets := testutil.WriteIn(t, staged, "config.yaml", twoCollectors), testutil.WriteIn(t, staged, "targets.yaml", twoTargets)
+		read = 0
+		if err := p.manager.CheckReplacement(config, targets); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.manager.ReloadReplacing("allocator", "g", func() (func() error, error) {
+			p.write(t, p.configPath, twoCollectors)
+			p.write(t, p.targetsAt, c.inPlace)
+			return nil, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if read != c.reads {
+			t.Errorf("%s: the static targets were read %d times, want %d", c.name, read, c.reads)
+		}
+		want, err := LoadStaticTargets(p.targetsAt)
+		if err == nil {
+			err = ValidateStaticTargets(want)
+		}
+		if err != nil || !reflect.DeepEqual(p.manager.StaticTargetFile(), want) {
+			t.Errorf("%s: %+v in force, want %+v, %v", c.name, p.manager.StaticTargetFile(), want, err)
+		}
+		read = 0
+		if err := p.manager.Reload("allocator"); err != nil || read != 1 {
+			t.Errorf("%s: the reload after it read the static targets %d times, %v", c.name, read, err)
+		}
 	}
 }

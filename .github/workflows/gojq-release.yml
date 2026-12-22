@@ -44,4 +44,4 @@ jobs:
           fi
           gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "gojq $latest has been released: https://github.com/itchyny/gojq/releases/tag/$latest
 
-          The exporter is built from a copy of gojq $copied in \`third_party/gojq\`, with one change, so Dependabot does not propose this update and \`govulncheck\` matches no advisory to the copy. Read the release's notes for fixes that matter here, and move the copy as \`third_party/gojq/PATCH.md\` says: \`sh tools/gojq-copy.sh $latest\`."
+          The exporter is built from a copy of gojq $copied in \`third_party/gojq\`, with the changes its \`PATCH.md\` lists, so Dependabot does not propose this update and \`govulncheck\` matches no advisory to the copy. Read the release's notes for fixes that matter here, and move the copy as \`third_party/gojq/PATCH.md\` says: \`sh tools/gojq-copy.sh $latest\`."

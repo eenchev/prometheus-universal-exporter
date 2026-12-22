@@ -740,8 +740,8 @@ func (p *peers) logLeader(self, leader netip.AddrPort, leading, decided bool, li
 func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, fresh bool, others []livePeer) {
 	if leading {
 		if fresh && len(others) > 0 {
-			// An instance that leads before it ever followed (as a new
-			// instance with the lowest address does) starts from what another
+			// An instance that leads before it ever followed (as one that
+			// starts just when the leader goes may) starts from what another
 			// instance has. So its discovered targets do not leave the bundles
 			// until its sources first answer. It asks its sources once the
 			// fetch ends, whether it took the snapshot or not.

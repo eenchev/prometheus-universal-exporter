@@ -66,9 +66,10 @@ collectors:
         labels:
           - name: phase
             expression: .key + 1
-      - name: inverter_energy_watt_hours_total
+      - name: inverter_energy_joules_total
         type: counter
-        expression: .energy_total
+        expression: .energy_total   # watt-hours
+        scale: 3600
       - name: inverter_grid_connected
         expression: .grid_connected
 ```

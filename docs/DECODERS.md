@@ -363,8 +363,9 @@ collectors:
     transform:
       type: jq
     metrics:
-      - name: influx_cpu_idle_percent
+      - name: influx_cpu_idle_ratio
         type: gauge
+        scale: 0.01
         items: .results[0].series[]?
         expression: .values[0][1]
         labels:
@@ -415,8 +416,9 @@ collectors:
     transform:
       type: csv
     metrics:
-      - name: influx_cpu_idle_percent
+      - name: influx_cpu_idle_ratio
         type: gauge
+        scale: 0.01
         expression: _value
         labels:
           - name: host

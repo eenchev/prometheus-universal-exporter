@@ -28,9 +28,9 @@ const KindRows = "sql"
 
 // Decoded is a response decoded for a transform. Kind names the decoder.
 // Data holds what it produced: normalized JSON or YAML values, the same
-// values for NDJSON, logfmt, TOML, INI and InfluxDB line protocol
-// (ndjson.go, logfmt.go, toml.go, ini.go, influx.go), CSV rows, an
-// *xmlquery.Node, an *HTMLDecoded, a model.MetricSet for Prometheus text,
+// values for NDJSON, server-sent events, logfmt, TOML, INI and InfluxDB line
+// protocol (ndjson.go, sse.go, logfmt.go, toml.go, ini.go, influx.go), CSV
+// rows, an *xmlquery.Node, an *HTMLDecoded, a model.MetricSet for Prometheus text,
 // the Graphite series document (graphite.go), the body as a string, or nil
 // for decoder none. Raw is the body the decoder read.
 type Decoded struct {

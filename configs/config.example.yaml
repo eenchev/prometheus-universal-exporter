@@ -93,7 +93,8 @@ collectors:
     # interval is answered from memory instead of contacting the target. The
     # cached entry is keyed on the whole request, so a probe with different (or
     # missing) parameters, headers, or credentials never reads it. Omit or set
-    # 0s to disable caching, which is the default.
+    # 0s to disable caching, which is the default. The results of every
+    # collector together take at most a quarter of the memory limit.
     cache:
       ttl: 60s
     # How many trips to its targets this collector makes at once; a probe over
@@ -105,9 +106,10 @@ collectors:
     # (underscores) or U__http_2e_server_2e_duration (values).
     # name_escaping: underscores
     request:
-      # Required. How this collector reaches its data: http, graphite,
-      # grpc or localfile (a build may leave some out), and each type accepts
-      # its own request keys and probe parameters.
+      # Required. How this collector reaches its data: http, or another of
+      # the types docs/CONFIGURATION.md lists, such as grpc, sql or localfile
+      # (a build may leave some out). Each type accepts its own request keys
+      # and probe parameters.
       type: http
       method: GET
       path: /api/status

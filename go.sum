@@ -34,8 +34,9 @@ github.com/antchfx/htmlquery v1.4.0 h1:CGAP7qF7z6kJ2ipvY3ky1WJg2SFmvwWGsOUFSJ9vg
 github.com/antchfx/htmlquery v1.4.0/go.mod h1:A0wCaehSF7/InVqgmbmkTDYjH269KTBxHhxUQAdKSow=
 github.com/antchfx/xmlquery v1.6.0 h1:F28Fr41pHbo/b6uA8VDir+CIKa+xVHYJ5kS1ICwEJ2M=
 github.com/antchfx/xmlquery v1.6.0/go.mod h1:9BibvaqT+8Aj17FnBbbOVdi0CPidHW0LEsz+V1DXN8c=
-github.com/antchfx/xpath v1.4.0 h1:Tvlfhz9rO8UpGHHiUKC1+dqV5ajacWbQM+89ySFhF6k=
 github.com/antchfx/xpath v1.4.0/go.mod h1:i54GszH55fYfBmoZXapTHN8T8tkcHfRgLyVwwqzXNcs=
+github.com/antchfx/xpath v1.4.1 h1:aoEtnUUaSIaXzHJuZI6XwWpUgA+BI/W7w4FLCdUdCXk=
+github.com/antchfx/xpath v1.4.1/go.mod h1:i54GszH55fYfBmoZXapTHN8T8tkcHfRgLyVwwqzXNcs=
 github.com/apache/arrow-go/v18 v18.4.0 h1:/RvkGqH517iY8bZKc4FD5/kkdwXJGjxf28JIXbJ/oB0=
 github.com/apache/arrow-go/v18 v18.4.0/go.mod h1:Aawvwhj8x2jURIzD9Moy72cF0FyJXOpkYpdmGRHcw14=
 github.com/apache/thrift v0.22.0 h1:r7mTJdj51TMDe6RtcmNdQxgn9XcyfGDOzegMDRg47uc=

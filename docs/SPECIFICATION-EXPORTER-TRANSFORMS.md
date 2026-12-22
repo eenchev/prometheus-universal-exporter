@@ -81,7 +81,7 @@ any case, joined by `, `, as jq's `$headers` has them, and `default` when the
 response has none.
 
 `data` MUST be the decoded response: `None` for `none`; the document for JSON, YAML,
-graphite, NDJSON, logfmt, TOML, INI and InfluxDB line protocol; the rows for CSV, dicts by header or lists without one; the body as
+graphite, NDJSON, server-sent events, logfmt, TOML, INI and InfluxDB line protocol; the rows for CSV, dicts by header or lists without one; the body as
 a string for text, HTML and XML; and, for Prometheus exposition,
 `{"metrics": [...]}` with a dict per series of its `name`, `type`, `help`,
 `labels`, and `value` — or a histogram's `buckets` (`le`, `count`), `sum` and

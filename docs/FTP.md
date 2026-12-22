@@ -46,8 +46,9 @@ collectors:
     transform:
       type: csv
     metrics:
-      - name: meter_energy_kwh
+      - name: meter_energy_joules
         expression: kwh
+        scale: 3600000
         labels:
           - name: meter
             expression: meter

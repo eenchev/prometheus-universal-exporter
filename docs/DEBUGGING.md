@@ -1037,7 +1037,12 @@ A name that the configuration does not have is answered `404` with `error`.
   - `target` with `params` and, for `collector`, `request_from`: the
     configured collector to fetch through, which the page fills with the one
     the playground was copied from;
-  - `static_target`.
+  - `static_target`, without `params`. With `reuse_connection: true` the run
+    uses the connection that the target's collector keeps between scrapes, or
+    makes one to keep, as the page's switch does. It is refused for a
+    collector without
+    [`keep_connection`](REQUESTS-CONNECTIONS.md#kept-connections), and with
+    any other source.
 
 `headers` and `params` are objects of names. Each name has a string, or a
 list of strings for a name given more than once,
@@ -1068,6 +1073,8 @@ refuses it.
 - for a chain, `chain`: `diagram`, the workflow diagram as the elements the
   page makes of it (each a `tag`, its `attrs`, `text` and `children`), and
   `steps`, each step's details by its `id`, `title` and `lines`;
+- `connection`, only for a collector with `keep_connection`: whether the run
+  used the kept connection, made one to keep, or left it alone;
 - `lint`, the findings of the [metric lint](#metric-lint), each with its
   `collector`, `rule`, `metric` and `message`;
 - `report`, the text report without the series of its last section:

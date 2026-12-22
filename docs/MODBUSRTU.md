@@ -57,9 +57,10 @@ collectors:
     metrics:
       - name: meter_volts
         expression: .volts
-      - name: meter_energy_kwh_total
+      - name: meter_energy_joules_total
         type: counter
         expression: .energy_kwh
+        scale: 3600000
 ```
 
 ```text

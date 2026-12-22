@@ -84,6 +84,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Use a client certificate or my own CA | [TLS](REQUESTS-PAGINATION.md#tls) |
 | Go through a proxy | [Proxies](REQUESTS-CONNECTIONS.md#proxies) |
 | Retry, or take a status other than 2xx | [Retries](REQUESTS-RETRIES.md#retries) and [Accepting other statuses](REQUESTS-RETRIES.md#accepting-other-statuses) |
+| Keep a connection open between scrapes, instead of logging in at each | [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections) |
 | Stay under an API's rate limit | [Rate limiting](REQUESTS-PAGINATION.md#rate-limiting) and [Response caching](RUNNING.md#response-caching) |
 | Keep serving the last good result while a source is down | [Serving the last good result](RUNNING.md#serving-the-last-good-result-when-the-target-fails) |
 | Stop the exporter reaching hosts it should not | [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets) |

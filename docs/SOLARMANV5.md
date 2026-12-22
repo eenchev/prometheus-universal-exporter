@@ -47,8 +47,9 @@ collectors:
     transform:
       type: jq
     metrics:
-      - name: inverter_battery_soc_percent
-        expression: .battery_soc
+      - name: inverter_battery_charge_ratio
+        expression: .battery_soc   # percent
+        scale: 0.01
       - name: inverter_load_watts
         expression: .load_watts
 ```

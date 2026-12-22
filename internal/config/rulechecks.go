@@ -48,7 +48,7 @@ func validateMetricRules(x *model.Collector) error {
 // alike in everything that decides which series a rule makes and from what.
 // Each then makes every series the other makes, with one name and one set of
 // labels, and every scrape fails on the first of them with `validation
-// failed: duplicate metric series "up"`. A configuration mistake, such as a
+// failed: duplicate metric series "up" without labels`. A configuration mistake, such as a
 // rule pasted twice, is then reported as a scrape failure for as long as the
 // exporter runs.
 //
@@ -138,7 +138,7 @@ func checkRulesDiffer(x *model.Collector, sound []bool) []error {
 //	  - expression: '^up'
 //
 // Each of them then makes every series of the metric. A scrape that has a
-// series twice fails with `validation failed: duplicate metric series "up"`,
+// series twice fails with `validation failed: duplicate metric series "up" without labels`,
 // on every scrape of a target that has the metric. For a target without it,
 // the rule of the name makes nothing and, unless it is not required, reports
 // the metric missing. So the rule of the name, which is only about that

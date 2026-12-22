@@ -48,7 +48,7 @@ func brokenLeaf(n int) (said string) {
 // brokenNodes are the nodes of an XML document with a fault in reading the
 // text of an <a>: it slices past the text's end, a runtime error whose words
 // have the text's length in them. No expression is known to make a runtime
-// error of the engine (antchfx/xpath v1.4.0), and one may again.
+// error of the engine (antchfx/xpath v1.4.1), and one may again.
 func brokenNodes() xpathNodes[*xmlquery.Node] {
 	nodes := xmlNodes
 	leaf := nodes.leaf

@@ -169,6 +169,9 @@ See [Python](PYTHON.md).
   [Compression and the response size](REQUESTS.md#compression-and-the-response-size).
 - `limits.max_output_bytes`, the metric limits and the probe's deadline
   bound what a collector makes of an answer. See [Running the exporter](RUNNING.md).
+- The cached results of all collectors together take at most a quarter of the
+  memory limit, however many targets are probed and however long `cache.ttl`
+  is. See [The cache's memory](RUNNING.md#the-caches-memory).
 
 ## The container and the chart
 

@@ -9,7 +9,7 @@ require (
 	github.com/andybalholm/cascadia v1.3.5
 	github.com/antchfx/htmlquery v1.4.0
 	github.com/antchfx/xmlquery v1.6.0
-	github.com/antchfx/xpath v1.4.0
+	github.com/antchfx/xpath v1.4.1
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/aws-sdk-go-v2/config v1.34.2
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2

@@ -68,7 +68,7 @@ func TestQueryingInfluxDBExamples(t *testing.T) {
 		server := exporter.NewServer(config.NewManager(cfg, path, testutil.QuietLogger(t)), "python3", testutil.QuietLogger(t))
 		recorder := httptest.NewRecorder()
 		server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/probe?collector="+name+"&target="+url.QueryEscape(influx.URL), nil))
-		for _, want := range []string{`influx_cpu_idle_percent{host="web01"} 97.5`, `influx_cpu_idle_percent{host="web02"} 88`} {
+		for _, want := range []string{`influx_cpu_idle_ratio{host="web01"} 0.975`, `influx_cpu_idle_ratio{host="web02"} 0.88`} {
 			if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), want) {
 				t.Errorf("%s: missing %q: %d\n%s", name, want, recorder.Code, recorder.Body)
 			}

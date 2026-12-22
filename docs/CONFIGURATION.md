@@ -1412,7 +1412,7 @@ different place or giving them a different label. Two rules that are alike
 in everything that determines which series a rule makes are a different
 case: they are the same rule, written twice. Each produces every series the
 other produces, with one name and one set of labels, and a scrape that has a
-series twice fails (`validation failed: duplicate metric series "up"`) on
+series twice fails (`validation failed: duplicate metric series "up" without labels`) on
 every scrape, for as long as the configuration runs. The pair is therefore
 refused when the configuration loads. The error names both rules by their
 positions among the collector's rules, counted from 1, and the metric:
@@ -1471,7 +1471,7 @@ metrics:
 ```
 
 Each rule produces every series of `up`, and a scrape that has a series
-twice fails (`validation failed: duplicate metric series "up"`) on every
+twice fails (`validation failed: duplicate metric series "up" without labels`) on every
 scrape of a target that has the metric. On a target that does not have it,
 the first rule produces nothing and reports the metric as missing, unless it
 has `required: false`. The first rule, which is about that one metric, thus
@@ -1572,7 +1572,7 @@ are not histograms are logged as a warning.
 The pair still produces a series twice where the target's metric of that
 name is itself a histogram (or a summary, under `type: summary`). Each rule
 then produces it, and the scrape of that target fails with
-`validation failed: duplicate metric series "up"`. The type of a metric is
+`validation failed: duplicate metric series "up" without labels`. The type of a metric is
 decided by the target, and the load cannot know it. For a name whose metric
 is a histogram, write the expression so that it does not match the name, or
 remove the rule with the name, because the other rule already produces that

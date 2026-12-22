@@ -26,7 +26,7 @@ import (
 // tree the node is in. Copy gives another navigator of the same kind. MoveTo
 // takes the other navigator's place whole; the library's version refuses
 // this for a navigator with another root. Nothing else in the engine
-// (antchfx/xpath v1.4.0) asks a navigator for its root. An absolute path is
+// (antchfx/xpath v1.4.1) asks a navigator for its root. An absolute path is
 // the only caller of MoveToRoot, and node order is found by walking to the
 // top through MoveToParent.
 //

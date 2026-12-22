@@ -959,8 +959,8 @@ func (t *ScriptTimer) Seconds() (float64, bool) {
 }
 
 // pythonScriptData is what a script gets as data, by decoder:
-//   - JSON, YAML, graphite, NDJSON, logfmt, TOML, INI and InfluxDB line
-//     protocol: the parsed document;
+//   - JSON, YAML, graphite, NDJSON, server-sent events, logfmt, TOML, INI
+//     and InfluxDB line protocol: the parsed document;
 //   - CSV: rows, as mappings by header, or lists without one;
 //   - text, HTML and XML: the text;
 //   - Prometheus exposition: {"metrics": [...]}. Each series is a mapping

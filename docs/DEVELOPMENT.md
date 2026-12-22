@@ -725,27 +725,23 @@ until those are written (step 4 below).
   committed.
 
 The script ends by printing what is left to do:
-`TestANewRequestTypeIsWiredByTheScaffold` (`test/repository`) runs the
-script on a copy of the tree, for an opt-in type and a type of every build,
-and holds the copy to building and vetting in those builds, to the
-generated tests and to the tests that compare the lists of the types. It
-needs a few minutes of a
-cold build cache, so it runs in the default build only, and not under
-`-short` or the race detector; CI runs it in a job of its own, `scaffold`,
-when a file the scaffold touches changed, and `make test-scaffold` runs it alone. It holds the article and the
-places of the type in the lists too, scaffolding a type of the default
-build read with "an" and an opt-in one read with "a". Every place left to
-a person says `TODO(<name>)`, and the type's file fails its scrapes with
-`the <name> request type is not implemented yet`;
-`TestNoScaffoldPlaceholderIsLeftInTheTree` (`test/repository`) fails while
-either is left for a type of the tree, so a type is not committed half
-written. The script ends by printing what is left:
 
 1. the logic, in the type's file: its keys and their `KeyRules`, `Fields`,
    `Overrides`, `TargetFields`, the `Requester`'s methods and the hooks the
    type has, then `make schemas` again, and `make dashboards` once it
    counts in families of its own, which then have a dashboard
-   ([Dashboards](DEVELOPMENT-TOOLS.md#dashboards));
+   ([Dashboards](DEVELOPMENT-TOOLS.md#dashboards)). What the caches and
+   the kept connections need of a type's `Fetch`:
+   - a read that ends early for the scrape's deadline, and still answers
+     with what came, calls `fetch.CutShort`, so that the answer is not cached
+     for a probe with more time;
+   - a refused login is an error marked `fetch.ErrCredentialRefused`, or
+     through `fetch.CredentialStatus` for an HTTP status, so that
+     `cache.stale_if_error` does not hide it;
+   - a type whose connections are worth keeping takes `keep_connection`,
+     `idle_timeout` and `connections` through `internal/fetch/keptconns.go`,
+     and its tests call `fetchtest.CheckKept`, `CheckKeptLogin` and
+     `CheckKeptFields`, or `CheckReopens` for one that keeps them its own way;
 2. its tests, in place of the not-implemented ones, and a schema row of
    each key the schema holds to allowed values, a pattern or a length;
 3. its page and the TODOs of the marked lists, the indexes and spec § 35;

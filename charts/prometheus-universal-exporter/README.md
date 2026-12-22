@@ -1036,7 +1036,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 
 `server.probeMaxTimeout` is the longest a probe may take, however long the scrape timeout it is sent says: whoever reaches `/probe` sends that header. Raise it for a monitor whose `scrapeTimeout` is longer than the exporter's default, 5 minutes. It takes a positive Go duration, no shorter than `probeDefaultTimeout`, and is rendered only when set. A `probeDefaultTimeout` longer than it, or than 5 minutes when it is left out, fails rendering, as the exporter would refuse it at startup.
 
-`server.gzipLevel` is the gzip level for the responses of `/probe`, the self-metrics endpoint and the static targets endpoint to a scrape that accepts gzip, as Prometheus's scrapes do (see [Endpoints](../../docs/ENDPOINTS.md)):
+`server.gzipLevel` is the gzip level for the responses of `/probe`, the self-metrics endpoint, the static targets endpoint, the pages and the Collectors page's debug runs to a client that accepts gzip, as Prometheus's scrapes and browsers do (see [Endpoints](../../docs/ENDPOINTS.md)):
 
 - `1`, the exporter's default, is the fastest.
 - `9` produces the smallest responses, for a scrape over a slow link.
@@ -2093,9 +2093,8 @@ To prevent that, each pod runs with
 exporter pods heartbeat to, `--peers.count`, the number of replicas, and
 `--peers.self=$(POD_IP)`, its pod IP from the downward API. One pod, elected
 by a majority of them, is the leader and is the only one that queries the
-sources. The others serve the targets it found, which
-they fetch from it every `allocator.peerCheckInterval` (2 seconds by
-default). Every pod therefore serves the same bundles and the same targets.
+sources. The others serve the targets it found: each keeps a fetch of them
+open, which the leader answers as soon as they change. Every pod therefore serves the same bundles and the same targets.
 
 A leader needs the votes of a majority of `allocator.replicas`, so a network
 split never makes two:
@@ -2218,7 +2217,7 @@ allocator refuses.
 | `allocator.logLevel` | `info` | `debug`, `info`, `warn` or `error`. |
 | `allocator.peerCheckInterval` | `""`: `2s` | With a discovery source: `--peers.check-interval`, how often each pod resolves the headless Service, checks the other pods and, as a follower, starts a fetch of the leader's snapshot when none is under way. The leader answers that fetch as soon as its snapshot changes. A Go duration from `500ms` to `1m`. |
 | `allocator.peerCheckTimeout` | `""`: `1s` | With a discovery source: `--peers.check-timeout`, how long a check of another pod may take, from `100ms` to less than `peerCheckInterval`. |
-| `allocator.peerFailureThreshold` | `null`: `3` | With a discovery source: `--peers.failure-threshold`, the failed checks in a row, from 1 to 20, after which a pod stops being live: a leader that stops answering is replaced within that many check intervals and check timeouts, 9 seconds with the defaults; one that shuts down cleanly at the next check. |
+| `allocator.peerFailureThreshold` | `null`: `3` | With a discovery source: `--peers.failure-threshold`, the failed checks in a row, from 1 to 20, after which a pod stops being live: a leader that stops answering is replaced once its votes have run out, within about 15 seconds with the defaults; one that shuts down cleanly at the next check. |
 | `allocator.peerSnapshotTimeout` | `""`: `30s` | With a discovery source: `--peers.snapshot-timeout`, how long a follower's fetch of the leader's snapshot may take, besides the 10s for which the leader may hold it until the snapshot changes, from `peerCheckTimeout` to `5m`. |
 | `allocator.tokenSecret.name` / `key` | `""` / `token` | The Secret holding the shared bearer token, which the allocator always requires, the exporter pods send and the ScrapeConfigs present; empty, the chart generates one (see [The allocator's token](#the-allocators-token)). |
 | `allocator.staticTargets.data` | `""` | The static target document, as `staticTargets.data`; a target may add `shard_key`. |

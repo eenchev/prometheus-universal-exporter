@@ -698,8 +698,9 @@ Every check interval, `--peers.check-interval` (2s), each instance resolves
 with the API's token, within the check timeout, `--peers.check-timeout`
 (1s). It looks every name of `--peers` up at once, all within one check
 timeout, so a round takes at most two check timeouts, its lookups and its
-checks, however many names are slow to answer or fail; a name whose lookup
-fails or runs out of time keeps the addresses it resolved to last.
+checks, and a third for the votes of one that leads or stands to, however
+many names are slow to answer or fail; a name whose lookup fails or runs out
+of time keeps the addresses it resolved to last.
 
 - An instance that answered is live until the failure threshold,
   `--peers.failure-threshold` (3), of checks in a row have failed, so one

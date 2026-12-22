@@ -500,6 +500,9 @@ would send of a run's series:
 - the resource, the scope, and each data point with what was made of it;
 - the points left out, and why;
 - the request's JSON;
+- of a run that makes many points, the first 2000, or fewer when their
+  request would be more than 1 MiB of JSON, in the table and in the
+  request alike, with how many there are in all;
 - with `otlp.logs`, the run's log lines as log records, and with
   `otlp.traces`, the run's spans ([below](#traces-of-slow-requests)).
 

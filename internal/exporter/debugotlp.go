@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -44,6 +45,37 @@ import (
 // With otlp.traces on, the run's trace is shown as the spans the trace
 // export would make of it (debugotlptraces.go), and is never queued.
 
+// The tab shows the first data points of a run that makes many, and the
+// request body of those alone: at most debugOTLPMaxPoints of them, whose
+// request is at most debugOTLPMaxBytes of JSON on one line, or one larger
+// point alone. It lists as many of the points left out. A point takes
+// several times the bytes of its series' text, so a run of tens of
+// thousands of series would otherwise answer tens of megabytes. Both are
+// hooks so that a test can make them small.
+var (
+	debugOTLPMaxPoints = hook.New(2000)
+	debugOTLPMaxBytes  = hook.New(1 << 20)
+)
+
+// firstOTLPPoints is the payload's first points, as many as the tab shows.
+func firstOTLPPoints(payload otlpPayload) (otlpPayload, error) {
+	var pieces []otlpPiece
+	left := debugOTLPMaxPoints.Get()
+	for r := range payload.ResourceMetrics {
+		for m, metric := range payload.ResourceMetrics[r].ScopeMetrics[0].Metrics {
+			if n := min(left, otlpMetricPoints(metric)); n > 0 {
+				pieces, left = append(pieces, otlpPiece{resource: r, metric: m, to: n}), left-n
+			}
+		}
+	}
+	first := otlpPayloadPart(payload, pieces)
+	split, err := splitOTLP(first, math.MaxInt32, debugOTLPMaxBytes.Get())
+	if err != nil || len(split) < 2 {
+		return first, err
+	}
+	return otlpPayloadPart(first, split[0]), nil
+}
+
 // debugOTLP is the otlp field of a run's answer.
 type debugOTLP struct {
 	// MetricNames is otlp.metric_names: prometheus or otel.
@@ -56,7 +88,8 @@ type debugOTLP struct {
 	Scope         otlpScope            `json:"scope"`
 	// Points are the data points the export would send, each with what
 	// the export made of its series; LeftOut those it would not, and
-	// Clashes what it would log of them.
+	// Clashes what it would log of them. Of many, each has the first, and
+	// Notes says how many there are.
 	Points  []debugOTLPPoint   `json:"points"`
 	LeftOut []debugOTLPLeftOut `json:"left_out,omitempty"`
 	Clashes []string           `json:"clashes,omitempty"`
@@ -65,7 +98,8 @@ type debugOTLP struct {
 	// behind an ⓘ button.
 	Notes []string `json:"notes,omitempty"`
 	Help  []string `json:"help,omitempty"`
-	// Body is the ExportMetricsServiceRequest, as JSON indented to be read.
+	// Body is the ExportMetricsServiceRequest of Points, as JSON indented
+	// to be read.
 	Body string `json:"body"`
 	// Logs is the run's log as records, with otlp.logs on.
 	Logs *debugOTLPLogs `json:"logs,omitempty"`
@@ -244,12 +278,22 @@ func (s *Server) debugOTLPOf(report *debugReport, at time.Time) *debugOTLP {
 				Reason: "a later point of the same series replaces it where it waits for the export"})
 		}
 	}
+	shown := payload
+	if len(places) > 0 {
+		var err error
+		if shown, err = firstOTLPPoints(payload); err != nil {
+			// Not reached: the export encodes every point it makes.
+			shown = payload
+		}
+	}
 	untyped := untypedFamilies(set)
 	cumulative := false
+	unshown := otlpPayloadPoints(shown)
 	for m, metric := range made.ScopeMetrics[0].Metrics {
 		kind := otlpKind(metric)
 		cumulative = cumulative || otlpStarts(kind)
-		for j := range otlpMetricPoints(metric) {
+		for j := range min(unshown, otlpMetricPoints(metric)) {
+			unshown--
 			i := places[sources.of[m][j]]
 			exported := set.Metrics[i]
 			point := debugOTLPPoint{Name: metric.Name, Kind: debugOTLPKind(kind), Unit: metric.Unit, Prometheus: exported.Name}
@@ -276,8 +320,16 @@ func (s *Server) debugOTLPOf(report *debugReport, at time.Time) *debugOTLP {
 			Reason: debugLeftOutReason(left, clashOf[left.name]),
 		})
 	}
-	out.Notes, out.Help = debugOTLPNotes(cfg, payload, p, cumulative)
-	body, err := json.MarshalIndent(payload, "", "  ")
+	out.Notes, out.Help = debugOTLPNotes(cfg, payload, len(out.Points), p, cumulative)
+	most := debugOTLPMaxPoints.Get()
+	if n := len(out.LeftOut); n > most {
+		out.Notes = append(out.Notes, fmt.Sprintf("The export would leave out %d points; the first %d are listed.", n, most))
+		out.LeftOut = out.LeftOut[:most:most]
+	}
+	if n := len(out.Clashes); n > most {
+		out.Clashes = append(out.Clashes[:most:most], fmt.Sprintf("... (%d lines)", n))
+	}
+	body, err := json.MarshalIndent(shown, "", "  ")
 	if err != nil {
 		// Not reached: the export encodes every point it makes.
 		body = []byte(err.Error())
@@ -501,8 +553,9 @@ func probeResourceHelp(p debugProbe, cfg model.OTLPConfig) []string {
 }
 
 // debugOTLPNotes say what is particular to the run's export, and explain
-// what holds for every point of any run's.
-func debugOTLPNotes(cfg model.OTLPConfig, payload otlpPayload, p debugProbe, cumulative bool) (notes, help []string) {
+// what holds for every point of any run's. shown is how many of the
+// payload's points the tab shows.
+func debugOTLPNotes(cfg model.OTLPConfig, payload otlpPayload, shown int, p debugProbe, cumulative bool) (notes, help []string) {
 	if len(payload.ResourceMetrics) == 0 {
 		if p.static != nil {
 			notes = append(notes, "The run gave no series: a scheduled scrape would export the target's health series alone.")
@@ -516,9 +569,14 @@ func debugOTLPNotes(cfg model.OTLPConfig, payload otlpPayload, p debugProbe, cum
 	if points := otlpPayloadPoints(payload); points > 0 {
 		help = append(help, "Points have the time of the run (a probe's, of its fetch), unless a series has a timestamp of its own.")
 		help = append(help, "Only this run's points are checked against one another, not those that other probes, static targets or the exporter itself send in the same export.")
+		body := "all of them"
+		if shown < points {
+			body = "the first " + strconv.Itoa(shown) + " of them"
+			notes = append(notes, fmt.Sprintf("The run makes %d data points; the table and the request body show the first %d.", points, shown))
+		}
 		maxPoints, maxBytes := otlpBatchBounds(cfg)
 		if split, err := splitOTLP(payload, maxPoints, maxBytes); err == nil && len(split) > 1 {
-			notes = append(notes, fmt.Sprintf("Its %d points are more than one request holds (otlp.batch_max_size %d, otlp.batch_max_bytes %d): the export sends them in %d requests; the body below is all of them.", points, maxPoints, maxBytes, len(split)))
+			notes = append(notes, fmt.Sprintf("Its %d points are more than one request holds (otlp.batch_max_size %d, otlp.batch_max_bytes %d): the export sends them in %d requests; the body below is %s.", points, maxPoints, maxBytes, len(split), body))
 		}
 	}
 	if cfg.Compression == model.OTLPCompressionNone {

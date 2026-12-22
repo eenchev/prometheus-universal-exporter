@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -121,6 +122,56 @@ transform: {type: jq}
 	}
 	if answer := getCollectorYAML(t, server, "scripted", 200); answer.CopyNote != "" {
 		t.Errorf("dangerous: a copy with Python is noted %q", answer.CopyNote)
+	}
+}
+
+// The value_map_file of a rule and of a label is left out too, wherever it
+// stands in the rule.
+func TestEditACopyLeavesOutTheValueMapFiles(t *testing.T) {
+	states := testutil.WriteFile(t, "states.yaml", "up: 1\ndown: 0\n")
+	names := testutil.WriteFile(t, "names.yaml", "a: Alpha\n")
+	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", `collectors:
+  - name: mapped
+    request: {type: http}
+    transform: {type: jq}
+    metrics:
+      - value_map_file: `+states+`
+        name: up
+        expression: .up
+        labels:
+          - {name: site, expression: .site, value_map_file: `+names+`}
+      - {name: raw, expression: .raw}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapped := &cfg.Collectors[0]
+	copied, note, err := copiedCollectorYAML(mapped, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dropped := "# value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (--web.debug.dangerous lets it)\n"
+	want := "metrics:\n  - name: up\n    " + dropped + "    expression: .up\n    labels:\n      - name: site\n        expression: .site\n        " + dropped + "  - {name: raw, expression: .raw}\n"
+	if !strings.Contains(copied, want) {
+		t.Errorf("the copy is\n%s\nwant it to hold\n%s", copied, want)
+	}
+	if !strings.Contains(note, "It leaves out the value_map_file of up, site of up, a file of the server's too: write the entries it needs in value_map") {
+		t.Errorf("the note: %q", note)
+	}
+	if _, err := config.ParseCollector([]byte(copied), refusedOnDebugPage); err != nil {
+		t.Errorf("the copy does not load as a playground: %v", err)
+	}
+	requireWithheldPathsDropped(t, mapped)
+}
+
+// requireWithheldPathsDropped checks the copy of c with
+// --web.debug.dangerous: a path the page withholds is left out, and its
+// comment and the note say to write it in.
+func requireWithheldPathsDropped(t *testing.T, c *model.Collector) {
+	t.Helper()
+	copied, note, err := copiedCollectorYAML(c, true)
+	if err != nil || strings.Contains(copied, "<redacted>") || !strings.Contains(copied, "dropped: the page does not show the path it names; write it here") || !strings.Contains(note, "in place of its comment") {
+		t.Errorf("dangerous, %s: %v %q\n%s", c.Name, err, note, copied)
 	}
 }
 

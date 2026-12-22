@@ -315,6 +315,13 @@ class RunState {
     this.running.controller.abort(new DOMException("Cancelled", "AbortError"));
     return true;
   }
+  // drop aborts the run in progress for something else that takes its place,
+  // as a probe does, so that its end says nothing.
+  drop() {
+    const task = this.running;
+    this.running = null;
+    if (task) task.controller.abort(new DOMException("A probe took its place", "AbortError"));
+  }
   // end says how the run task ended, error being why it got no answer: "answered"
   // (its result is shown, refused or not), "cancelled", "superseded" by a
   // newer run, whose own end says what is shown, or "failed". Only an

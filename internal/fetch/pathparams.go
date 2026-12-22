@@ -1,9 +1,11 @@
 package fetch
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -188,8 +190,82 @@ func applyPathParams(raw string, values []string) string {
 // placeholders.
 func CheckPathParams(c *model.Collector, overrides RequestOverrides) error {
 	unused, err := CheckRequestParams(c, overrides)
-	if err != nil || len(unused) == 0 {
+	if err != nil {
 		return err
+	}
+	return unusedParamsError(c, overrides, unused)
+}
+
+// CheckPastedParams is CheckPathParams for a collector run on a response
+// that was pasted, whose request is not made. A parameter that only the
+// request needs may be missing, and is taken when given. The label values
+// need theirs, as a probe's do.
+func CheckPastedParams(c *model.Collector, overrides RequestOverrides) error {
+	used := map[string]bool{}
+	for _, p := range RequestParams(c) {
+		used[p.Name] = true
+	}
+	if err := checkReaderParams(c, overrides, used); err != nil {
+		return err
+	}
+	return unusedParamsError(c, overrides, paramsNotIn(overrides.Params, used))
+}
+
+// CheckReadThroughParams is CheckPathParams for a collector, reader, run on
+// what the request of another, requester, answers. That request needs its
+// parameters, and so do the label values of reader. The request of reader
+// is not made and the label values of requester are not written, so neither
+// needs one. Any parameter that requester takes may still be given, since
+// the page offers them all.
+func CheckReadThroughParams(requester, reader *model.Collector, overrides RequestOverrides) error {
+	unused, err := CheckRequestParams(requester, overrides)
+	if missing, ok := errors.AsType[*MissingParamError](err); ok && missing.Label {
+		// Every placeholder of the request is bound before the labels are.
+		used := map[string]bool{}
+		for _, p := range RequestParams(requester) {
+			used[p.Name] = true
+		}
+		useExpressionParams(requester, overrides.Params, used)
+		unused, err = paramsNotIn(overrides.Params, used), nil
+	}
+	if err != nil {
+		return err
+	}
+	used := map[string]bool{}
+	if err := checkReaderParams(reader, overrides, used); err != nil {
+		return err
+	}
+	return unusedParamsError(requester, overrides, slices.DeleteFunc(unused, func(name string) bool { return used[name] }))
+}
+
+// checkReaderParams binds the placeholders of c's label values, and notes
+// in used the parameters that they and c's expressions take.
+func checkReaderParams(c *model.Collector, overrides RequestOverrides, used map[string]bool) error {
+	if c.LabelParams != nil {
+		if err := checkLabelParams(c.LabelParams, overrides.Params, used); err != nil {
+			return err
+		}
+	}
+	useExpressionParams(c, overrides.Params, used)
+	return nil
+}
+
+// paramsNotIn are the names of params that used does not have, sorted.
+func paramsNotIn(params map[string]string, used map[string]bool) []string {
+	var unused []string
+	for _, name := range model.SortedKeys(params) {
+		if !used[name] && !isClockParam(name) {
+			unused = append(unused, name)
+		}
+	}
+	return unused
+}
+
+// unusedParamsError refuses the parameters unused, which nothing of c
+// takes; nil for none.
+func unusedParamsError(c *model.Collector, overrides RequestOverrides, unused []string) error {
+	if len(unused) == 0 {
+		return nil
 	}
 	if overrides.PathSet {
 		return fmt.Errorf("probe parameters %s are not used: the path probe parameter replaces request.path, and nothing else in the request and no label value of the collector names them", strings.Join(unused, ", "))

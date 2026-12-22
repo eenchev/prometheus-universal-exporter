@@ -134,6 +134,9 @@ func labelPlaceholders(labels *model.LabelParams) []PathPlaceholder {
 // value that is not valid UTF-8, whoever gave it.
 func labelPlaceholderValue(t *model.LabelTemplate, p model.LabelPlaceholder, params map[string]string) (string, error) {
 	value, err := placeholderValue(t.Where, PathPlaceholder{Name: p.Param, Default: p.Default, HasDefault: p.HasDefault}, params)
+	if missing, ok := errors.AsType[*MissingParamError](err); ok {
+		missing.Label = true
+	}
 	if err != nil {
 		return "", err
 	}

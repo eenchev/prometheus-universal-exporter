@@ -160,7 +160,11 @@ func placeholderValue(where string, p PathPlaceholder, params map[string]string)
 }
 
 // MissingParamError is a placeholder with neither a value nor a default.
-type MissingParamError struct{ Where, Name string }
+// Label says the placeholder is a label value's, not the request's.
+type MissingParamError struct {
+	Where, Name string
+	Label       bool
+}
 
 func (e *MissingParamError) Error() string {
 	return fmt.Sprintf("%s needs %s, which the probe did not supply and which has no default; add &%s=<value> to the probe, or give it a default as {{%s:<default>}}", e.Where, e.Name, e.Name, e.Name)
@@ -582,13 +586,7 @@ func checkParsedRequestParams(c *model.Collector, parsed *requestPlaceholders, o
 		}
 	}
 	useExpressionParams(c, overrides.Params, used)
-	for name := range overrides.Params {
-		if !used[name] && !isClockParam(name) {
-			unused = append(unused, name)
-		}
-	}
-	sort.Strings(unused)
-	return unused, nil
+	return paramsNotIn(overrides.Params, used), nil
 }
 
 // RenderedValues is a request's header or query values with their

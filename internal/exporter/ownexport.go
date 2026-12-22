@@ -55,16 +55,7 @@ func ExportOwnMetrics(ctx context.Context, cfg model.OTLPConfig, metrics []model
 	}
 	points, first := 0, error(nil)
 	for _, pieces := range split {
-		part := otlpPayload{}
-		for p, piece := range pieces {
-			rm := &payload.ResourceMetrics[piece.resource]
-			if p == 0 || pieces[p-1].resource != piece.resource {
-				part.ResourceMetrics = append(part.ResourceMetrics, otlpResourceMetrics{Resource: rm.Resource, ScopeMetrics: []otlpScopeMetrics{{Scope: rm.ScopeMetrics[0].Scope}}})
-			}
-			scope := &part.ResourceMetrics[len(part.ResourceMetrics)-1].ScopeMetrics[0]
-			scope.Metrics = append(scope.Metrics, otlpMetricPart(rm.ScopeMetrics[0].Metrics[piece.metric], piece.from, piece.to))
-		}
-		taken, err := postOwnMetrics(ctx, cfg, part, timeout)
+		taken, err := postOwnMetrics(ctx, cfg, otlpPayloadPart(payload, pieces), timeout)
 		points += taken
 		if err != nil && first == nil {
 			first = err

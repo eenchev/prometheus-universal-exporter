@@ -426,6 +426,9 @@ instead, under the rules for the playground.
   `tls: {ca_file: /etc/ca.pem, server_name: api.example}`, is written out
   with one key per line so that the comment has its own line. A note above
   the editor lists what was left out.
+- **Value maps.** The `value_map_file` of a metric rule or a label is left
+  out in the same way. Write the entries it needs in `value_map`; without
+  them the values are as the expression gives them.
 - **Fetching.** A target probed, or a static target scraped, through the
   collector it was copied from is still fetched with the omitted keys.
 - **Dangerous debug mode.** In
@@ -438,7 +441,8 @@ instead, under the rules for the playground.
 - **`protobuf` descriptors.** The files of a
   [`protobuf` decoder](DECODERS.md#protobuf-responses) (`response.protobuf`) are also
   files of the server. A playground that names them is refused in the same
-  way, so run a collector with that decoder by its name.
+  way, and the note above the editor says so, so run a collector with that
+  decoder by its name.
 - **Redacted values.** Any other value shown as `<redacted>` must be left
   out or written again.
 - **Request types.** A copy of a collector of any request type runs. A
@@ -446,6 +450,8 @@ instead, under the rules for the playground.
   answers when a target is probed or a static target scraped through it.
 - The page remembers which collector the playground was copied from, through
   edits, while it is open, and fetches a target through it.
+- A collector opened again, or run, after a reload of the configuration
+  shows its new YAML, which *Edit a copy* then copies.
 - *Edit a copy* waits for the collector's YAML: it is disabled while the
   page reads it, and stays disabled when it could not be read. *Back to the
   example*, shown while the playground is a copy, restores the example.
@@ -620,8 +626,16 @@ The probe parameters are rows of a name and a value, like the headers.
 - *+ Add parameter* adds a row. Its name box suggests the other parameters
   that the type takes from a probe, with `header_<name>` for each header it
   forwards.
-- A blank row is not sent. A row with an empty value is sent empty, which a
-  `param_<name>` treats as not given.
+- A row with an empty value is not sent, by *Probe*, by a run or in what
+  *Copy as* gives.
+- A pasted response is offered the rows too, for a collector whose
+  placeholders or expressions read a parameter. No request is made, so only
+  a parameter that a label value needs must be filled in, or for a
+  [chain](REQUESTS-PAGINATION.md#chained-requests), whose steps' URLs are
+  shown, every one without a default.
+- With a playground copied from a collector, the request takes that
+  collector's parameters, and the labels and expressions take the
+  playground's own: add a row for one that an edit reads.
 - The page marks on its row what `/probe` would refuse: a value with no
   name; `target`, `collector` or `debug`, which the page sets itself; and a
   repeated parameter, `Probe parameter path is given 2 times; give it
@@ -667,8 +681,9 @@ rebuilt as the target and the rows change:
 - **Debug report URL**: the URL with `debug=true`, the
   [debug probe](#debug-probes).
 
-- The buttons are disabled, with a note that says why, while the target is
-  empty or a parameter row is wrong.
+- The buttons are disabled, with a note that says why, while a target that
+  the collector needs is empty or a parameter row is wrong. A `localfile`
+  collector that can do without one is copied without it.
 - With the playground as a copy of a collector, they probe through the
   collector it was copied from, as configured. `/probe` runs only the
   configured collectors, so the playground's edits are not part of what is
@@ -728,7 +743,8 @@ another is in progress replaces it. *Cancel*, beside *Run*, is enabled while
 a run is in progress and stops it; the page then says `Cancelled after 1250
 ms: the run was stopped, not failed`, which is not a failure of the
 collector. A run with no answer within the timeout plus 5 seconds is given
-up on, and says so.
+up on, and says so. A static target's scrape is bounded by the target's
+interval instead, so the page offers no timeout for it.
 
 **Whose result it is.** Above the output, a line says what the result shown
 was made of: the collector (configured, the playground, or a copy of one),
@@ -1008,7 +1024,8 @@ A name that the configuration does not have is answered `404` with `error`.
   - `body` with `content_type`, `status` and `headers`, and for a
     [chain](REQUESTS-PAGINATION.md#chained-requests) `steps`: the answer pasted for
     each step after the first, a JSON body by step name, a fan-out step's
-    used for every item;
+    used for every item. A name that is no step of the chain is refused;
+    `params` may be given with it as well;
   - `target` with `params` and, for `collector`, `request_from`: the
     configured collector to fetch through, which the page fills with the one
     the playground was copied from;
@@ -1045,10 +1062,10 @@ refuses it.
   `steps`, each step's details by its `id`, `title` and `lines`;
 - `lint`, the findings of the [metric lint](#metric-lint), each with its
   `collector`, `rule`, `metric` and `message`;
-- `report`, the text report. Its last section, the series, is `series` to
-  the byte unless a line of it is cut; it is then left out of `report`, and
+- `report`, the text report without the series of its last section:
   `report_series: true` says that the whole report is `report` followed by
-  `series`;
+  `series`. A debug probe's report cuts a series' line longer than 8 KiB;
+  here it is whole;
 - `otlp`, only with OTLP enabled: what the *OTLP* tab shows.
 
 The answer, and the page itself, are gzipped for a client that asks

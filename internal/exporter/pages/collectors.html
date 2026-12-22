@@ -471,6 +471,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <input id="target" type="text" spellcheck="false" placeholder="{{.Form.TargetHint}}" autocomplete="off">
 </div>
 <p class="note" id="no-target"{{if not .Form.NoTarget}} hidden{{end}}>This collector names its own target.</p>
+</div>
+<div data-mode="fetch paste">
 <div id="params-part" role="group" aria-labelledby="params-title"{{if not (or .Form.Params .Form.OtherParams)}} hidden{{end}}>
 <div class="kv-title" id="params-heading"><span id="params-title">Probe parameters</span></div>
 <p data-help="params-heading">A parameter left empty takes its default, shown greyed in its box; a name box suggests the parameters the collector takes. They appear in the URL: not for secrets.</p>
@@ -479,6 +481,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <button type="button" class="secondary" id="params-add">+ Add parameter</button>
 </div>
 <p class="note" id="no-params"{{if or .Form.Params .Form.OtherParams}} hidden{{end}}>This collector takes no probe parameters.</p>
+</div>
+<div data-mode="fetch"{{if and .Debug (not .Chosen)}} hidden{{end}}>
 <div id="auth-part" role="group" aria-labelledby="auth-title"{{if not .Form.ForwardAuthorization}} hidden{{end}}>
 <div class="kv-title" id="auth-heading"><span id="auth-title">Target credential</span></div>
 <p data-help="auth-heading">Forwarded to the target as the probe's <code>Authorization</code> header, as Prometheus forwards a monitor's. It is never put in the URL.</p>
@@ -538,7 +542,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 <button type="button" class="secondary" id="cancel" title="Stop waiting for the answer in progress; the output stays as it was" disabled>Cancel</button>
 <p class="note run-hint kbd-hint" id="run-hint"><span class="off-mac">Ctrl+Enter</span><span class="on-mac">⌘+Enter</span><span id="run-hint-what">{{if and .Debug (not .Chosen)}}runs{{else}}probes{{end}}</span></p>
-<div class="narrow"><label for="timeout">Timeout, seconds</label>
+<div class="narrow" id="timeout-part"><label for="timeout">Timeout, seconds</label>
 <input id="timeout" type="number" data-timeout min="1" max="{{.MaxTimeoutSeconds}}" step="any" value="{{.ProbeTimeoutSeconds}}" title="At most {{.MaxTimeoutSeconds}} seconds, --probe.max-timeout"></div>
 </div>
 </section>
@@ -736,7 +740,10 @@ const mode = () => {
 // there for one of them. The debug run beside it, at full, is Debug; for a
 // pasted response and a static target it is the one button, Run.
 const showMode = () => {
-  for (const part of document.querySelectorAll("[data-mode]")) part.hidden = part.dataset.mode !== mode();
+  for (const part of document.querySelectorAll("[data-mode]")) part.hidden = !part.dataset.mode.split(" ").includes(mode());
+  // A static target's scrape has its interval, not the page's timeout.
+  $("timeout-part").hidden = mode() === "static";
+  showParamsPart();
   const probes = mode() === "fetch" && $("configured").value !== "";
   $("probe").hidden = !probes;
   $("run-hint-what").textContent = probes ? "probes" : "runs";
@@ -849,11 +856,23 @@ const params = editor($("params-rows"), $("params-add"), "parameter", paramCheck
 // probed through: a row of each of its own, with its default shown, and the
 // others it takes offered as names. A change of collector makes them again,
 // keeping what was typed for a name the new one takes too.
-let paramsOf = null;
+let paramsOf = null, paramsTaken = { own: 0, all: 0 };
+// showParamsPart shows the rows where a parameter may be given: one of any
+// kind to a probe, and to a pasted response, which has no request, one that
+// the collector's own placeholders and expressions read. The playground may
+// have been given some that the collector it was copied from does not have.
+function showParamsPart() {
+  let takes = (mode() === "paste" ? paramsTaken.own : paramsTaken.all) > 0;
+{{- if .Debug}}
+  if ($("configured").value === "" && /\{\{param_|\$?\bparams\b/.test(written)) takes = true;
+{{- end}}
+  $("params-part").hidden = !takes;
+  $("no-params").hidden = takes || mode() === "paste";
+}
 function showParams(through) {
   const own = through.params || [], others = through.other_params || [];
-  $("params-part").hidden = own.length + others.length === 0;
-  $("no-params").hidden = own.length + others.length > 0;
+  paramsTaken = { own: own.length, all: own.length + others.length };
+  showParamsPart();
   const of = JSON.stringify([own, others]);
   if (of === paramsOf) return;
   paramsOf = of;
@@ -1787,9 +1806,35 @@ function indent(out) {
 // Each is kept as /debug/collector answers it: the YAML shown, and the copy
 // Edit a copy makes of it, which leaves out what the playground refuses,
 // with the note that says what (debugcopy.go).
-const configuredYAML = new Map();
+const configuredYAML = new Map(), readAt = new Map();
 if ($("collector").dataset.shown) {
   configuredYAML.set($("collector").dataset.shown, { yaml: $("collector").value, copy: $("collector").dataset.copy, note: $("collector").dataset.copyNote || "" });
+  readAt.set($("collector").dataset.shown, performance.now());
+}
+// rereadCollector reads again the configured collector name, which the page
+// has shown before and a reload of the configuration may have changed since,
+// and shows it anew if it did. One read in the last seconds is not.
+async function rereadCollector(name) {
+  if (performance.now() - (readAt.get(name) ?? -Infinity) < 5000) return;
+  readAt.set(name, performance.now());
+  let answer;
+  try {
+    answer = await readCollector(name);
+  } catch (error) {
+    // What was read before stays, and the next opening asks again.
+    readAt.delete(name);
+    return;
+  }
+  const was = configuredYAML.get(name);
+  if (answer.error) configuredYAML.delete(name);
+  else {
+    configuredYAML.set(name, { yaml: answer.yaml, copy: answer.copy || answer.yaml, note: answer.copy_note || "" });
+    learnForm(name, answer);
+  }
+  if ($("configured").value !== name) return;
+  $("edit-copy").disabled = !configuredYAML.has(name);
+  if (answer.error) setEditor("# " + answer.error);
+  else if (!was || was.yaml !== answer.yaml) setEditor(answer.yaml);
 }
 let copyNote = "";
 async function showCollector() {
@@ -1816,7 +1861,7 @@ async function showCollector() {
   showStaticTargets();
   fitBody();
   if (name === "") { setEditor(written); return; }
-  if (configuredYAML.has(name)) { setEditor(configuredYAML.get(name).yaml); return; }
+  if (configuredYAML.has(name)) { setEditor(configuredYAML.get(name).yaml); rereadCollector(name); return; }
   // Said only of an answer that takes long: a text that is gone again at once
   // would flicker.
   setEditor("");
@@ -1829,6 +1874,7 @@ async function showCollector() {
     if (answer.error) text = "# " + answer.error;
     else {
       configuredYAML.set(name, { yaml: answer.yaml, copy: answer.copy || answer.yaml, note: answer.copy_note || "" });
+      readAt.set(name, performance.now());
       text = answer.yaml;
       learnForm(name, answer);
     }
@@ -1930,11 +1976,14 @@ const probeCopy = copier($("probe-copy"), () => {
   const through = fetcher();
   if (through === "") return { blocked: true, note: dangerous ? "/probe runs only the configured collectors, so the playground's own request is run on this page alone; choose a configured collector, or Edit a copy of one, to copy a probe." : "Choose a configured collector" + (debugging ? ", or Edit a copy of one," : "") + " to copy a probe." };
   const form = formOf(through);
-  const target = form.no_target ? null : $("target").value;
-  if (target !== null && target.trim() === "") return { blocked: true, note: "Give the target to copy the probe." };
+  // One that names its own target, or was given none it can do without, is
+  // probed with none.
+  const blank = $("target").value.trim() === "";
+  if (!form.no_target && blank && form.target_required) return { blocked: true, note: "Give the target to copy the probe." };
+  const target = form.no_target || blank ? null : $("target").value;
   const own = $("params-part").hidden ? null : params;
   if (own && own.wrong()) return { blocked: true, note: "A probe parameter row is wrong; put it right to copy the probe." };
-  const given = own ? Object.entries(own.values((name) => name)).flatMap(([name, values]) => [values].flat().map((value) => [name, value])) : [];
+  const given = own ? Object.entries(withoutEmpty(own.values((name) => name))).flatMap(([name, values]) => [values].flat().map((value) => [name, value])) : [];
   const url = new URL("probe", document.baseURI);
   url.searchParams.append("collector", through);
   if (target !== null) url.searchParams.append("target", target);
@@ -1958,6 +2007,10 @@ function refreshCopies() {
   probeCopy();
 {{- if .Full}}
   staticCopy();
+{{- end}}
+{{- if .Debug}}
+  // Another collector, target or mode may be none of the result's.
+  checkStale();
 {{- end}}
 }
 $("target").addEventListener("input", probeCopy);
@@ -1984,6 +2037,7 @@ $("collector").addEventListener("input", () => {
     const now = requestTypeOf(written);
     if (now !== writtenType) { writtenType = now; showForm(); }
     showSteps();
+    showParamsPart();
   });
 });
 // The copy leaves out what the playground would refuse, the lines that name
@@ -2124,10 +2178,10 @@ const plainClick = (event) => event.button === 0 && !event.ctrlKey && !event.met
 for (const link of listed) {
 {{- if .Debug}}
   // Reading starts as the row is pressed, a tenth of a second before the
-  // click. One read before is shown as it was read.
+  // click. One read before is shown as it was read, and read again.
   link.addEventListener("pointerdown", (event) => {
     const name = link.dataset.collector;
-    if (event.button === 0 && name !== "" && !configuredYAML.has(name)) readCollector(name).catch(() => {});
+    if (event.button === 0 && name !== "") readCollector(name).catch(() => {});
   }, { passive: true });
 {{- end}}
   link.addEventListener("click", (event) => {
@@ -2221,19 +2275,19 @@ async function probe() {
       if (target.trim() === "" && form.target_required) { $("target").focus(); throw new Error("Give the target to probe."); }
       if (target !== "") query.append("target", target);
     }
-    const given = filled(params, "probe parameter", (key) => key);
+    const given = withoutEmpty(filled(params, "probe parameter", (key) => key));
     for (const required of paramsRequired) {
-      if (given[required] === undefined || given[required] === "") {
+      if (given[required] === undefined) {
         const row = params.rows.find((each) => each.name.value.trim() === required);
         (row ? row.value : $("params-add")).focus();
         throw new Error("The collector needs " + required + ".");
       }
     }
-    for (const [key, values] of Object.entries(given)) for (const value of [values].flat()) if (value !== "") query.append(key, value);
+    for (const [key, values] of Object.entries(given)) for (const value of [values].flat()) query.append(key, value);
   } catch (error) { fail(error.message); return; }
 {{- if .Debug}}
   // The answer takes the place of a debug run's result.
-  runs.cancel();
+  runs.drop();
   runs.shown = null;
   result = null;
   markLines([]);
@@ -2285,6 +2339,9 @@ $("cancel").addEventListener("click", () => { if (probing) probing.abort(); });
 function requestOf(check) {
   const take = (list, what, same) => check ? filled(list, what, same) : list.values(same);
   const request = {};
+  // A parameter's name is the same in one case only, as /probe reads it. One
+  // left empty is not given, as Probe does not give it.
+  const parameters = () => $("params-part").hidden ? {} : withoutEmpty(take(params, "probe parameter", (name) => name));
   if ($("configured").value !== "") request.configured = $("configured").value;
   else request.collector = $("collector").value;
   if (mode() === "fetch") {
@@ -2295,9 +2352,7 @@ function requestOf(check) {
     // playground's own request.
     if (request.collector !== undefined) request.request_from = copiedFrom;
     request.target = through.no_target ? "" : $("target").value;
-    // A parameter's name is the same in one case only, as /probe reads
-    // it.
-    request.params = $("params-part").hidden ? {} : take(params, "probe parameter", (name) => name);
+    request.params = parameters();
     if (authorization() !== "") request.authorization = authorization();
   } else if (mode() === "static") {
     request.static_target = $("static-target").value;
@@ -2310,6 +2365,7 @@ function requestOf(check) {
     const steps = {};
     for (const area of $("steps-rows").querySelectorAll("textarea")) if (area.value !== "") steps[area.dataset.step] = area.value;
     if (Object.keys(steps).length > 0) request.steps = steps;
+    request.params = parameters();
   }
   return request;
 }
@@ -2320,18 +2376,17 @@ const inputsKey = () => stableKey({ mode: mode(), request: requestOf(false) });
 // collector, what it ran on, the parameters' names (their values may be
 // credentials) and when it began.
 function contextOf(inputs, at) {
-  const request = inputs.request, parts = [];
+  const request = inputs.request, parts = [], names = Object.keys(request.params || {});
   if (request.configured !== undefined) parts.push("collector " + request.configured + ", as configured");
   else parts.push(inputs.copiedFrom !== "" ? "the playground, a copy of " + inputs.copiedFrom : "the playground");
   if (request.static_target !== undefined) parts.push("static target " + request.static_target);
   else if (request.target !== undefined) {
     parts.push(request.target === "" ? "the collector's own target" : "target " + request.target);
-    const names = Object.keys(request.params || {});
-    if (names.length > 0) parts.push("parameters " + names.join(", "));
     if (request.authorization) parts.push("a credential");
   } else {
     parts.push("a pasted response of " + new Blob([request.body || ""]).size + " bytes" + (request.status ? ", status " + request.status : ""));
   }
+  if (names.length > 0) parts.push("parameters " + names.join(", "));
   return "Result of " + parts.join(", ") + "; run at " + at.toLocaleString() + ".";
 }
 const runs = new RunState();
@@ -2373,6 +2428,9 @@ async function run() {
   statusLine.className = "status";
   statusLine.textContent = "Running…";
   const started = performance.now();
+  // A static target's scrape is bounded by its interval, by the exporter.
+  const signals = [current.controller.signal];
+  if (request.static_target === undefined) signals.push(AbortSignal.timeout((timeout + 5) * 1000));
   let response, answer;
   try {
     // Relative, so the page works under a proxy's path prefix. The header
@@ -2382,7 +2440,7 @@ async function run() {
       headers: { "Content-Type": "application/json", "X-Debug-Run": "run", "X-Prometheus-Scrape-Timeout-Seconds": String(timeout) },
       body: JSON.stringify(request),
       cache: "no-store", credentials: "same-origin",
-      signal: AbortSignal.any([current.controller.signal, AbortSignal.timeout((timeout + 5) * 1000)]),
+      signal: AbortSignal.any(signals),
     });
     answer = await answerOf(response, "The run");
   } catch (error) {
@@ -2407,6 +2465,9 @@ async function run() {
   if (runs.end(current, null) === "superseded") return;
   $("cancel").disabled = true;
   show(answer, response, Math.round(performance.now() - started), request.collector, runs.shown);
+  // The inputs may have changed while it ran, and the configuration too.
+  checkStale();
+  if (request.configured !== undefined && configuredYAML.has(request.configured)) rereadCollector(request.configured);
 }
 $("cancel").addEventListener("click", () => runs.cancel());
 // The series are shown as a table, by default, or as the text a probe

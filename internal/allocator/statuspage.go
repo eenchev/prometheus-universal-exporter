@@ -214,7 +214,7 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 	// address and the page's query.
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", pagekit.Policy)
-	_, _ = w.Write(body.Bytes())
+	writeCompressed(w, r, body.Bytes())
 }
 
 // pageFrame is what frames a page's content: the bar, the heading, the

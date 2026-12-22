@@ -75,6 +75,24 @@ func TestABundleIsGzippedForAClientThatAcceptsIt(t *testing.T) {
 	}
 }
 
+// The pages are gzipped for a browser too, as each carries the design's
+// style and script.
+func TestThePagesAreGzippedForABrowser(t *testing.T) {
+	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, testConfig, staticTargets(5), "")), "r1")
+	handler := a.Handler("")
+	for _, path := range []string{"/", "/?format=fragment&member=r1", EndpointsPath} {
+		for _, encoding := range []string{"", "gzip"} {
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			r.Header.Set("Accept-Encoding", encoding)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != http.StatusOK || w.Header().Get("Content-Encoding") != encoding || w.Header().Get("Vary") != "Accept-Encoding" {
+				t.Errorf("%s with Accept-Encoding %q: %d, Content-Encoding %q, Vary %q", path, encoding, w.Code, w.Header().Get("Content-Encoding"), w.Header().Get("Vary"))
+			}
+		}
+	}
+}
+
 func TestAcceptsGzip(t *testing.T) {
 	for header, want := range map[string]bool{
 		"": false, "gzip": true, "GZIP": true, "x-gzip": true, "deflate": false, "*": true,

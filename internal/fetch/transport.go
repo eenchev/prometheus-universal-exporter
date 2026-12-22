@@ -36,7 +36,9 @@ import (
 // new pool at the next request, and the old pool's idle connections are
 // closed. A pool unused for TransportIdleTTL is closed and forgotten, so
 // settings dropped by a reload do not keep connections open. Idle
-// connections inside a pool close after transportIdleConnTimeout.
+// connections inside a pool close after transportIdleConnTimeout, and sooner
+// when there are more of them than the process's open files allow
+// (openfiles.go).
 //
 // Like curl and most Go programs, every transport sends its requests through
 // the proxy the environment names, unless an http or graphite collector
@@ -234,6 +236,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		TLSClientConfig:     tlsCfg,
 		ForceAttemptHTTP2:   settings.EnableHTTP2,
 		DialContext:         pinnedDialer(dial),
+		MaxIdleConns:        maxIdleConns(openFilesLimit.Get()()),
 		MaxIdleConnsPerHost: transportMaxIdlePerHost,
 		IdleConnTimeout:     transportIdleConnTimeout,
 		TLSHandshakeTimeout: handshakeTimeout(),

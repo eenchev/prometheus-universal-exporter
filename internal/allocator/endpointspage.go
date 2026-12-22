@@ -23,7 +23,7 @@ type endpointsPageData struct {
 
 var endpointsTemplate = template.Must(template.New("endpoints").Parse(statusPageFile("endpoints.html")))
 
-func (a *Allocator) serveEndpointsPage(w http.ResponseWriter, _ *http.Request) {
+func (a *Allocator) serveEndpointsPage(w http.ResponseWriter, r *http.Request) {
 	s := a.Status()
 	data := endpointsPageData{
 		pageFrame:  pageFrame{Version: s.Instance.Version, Revision: s.Instance.Revision, Docs: statusDocs, JSON: StatusPath[1:], Endpoints: true},
@@ -42,5 +42,5 @@ func (a *Allocator) serveEndpointsPage(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", pagekit.Policy)
-	_, _ = w.Write(body.Bytes())
+	writeCompressed(w, r, body.Bytes())
 }

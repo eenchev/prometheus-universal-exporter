@@ -23,8 +23,8 @@ the [command-line flags](FLAGS.md).
 
 `/probe`, the self-metrics path and the static targets path answer
 gzip-compressed when the client accepts it, as Prometheus does on every
-scrape. So do the Collectors page and its debug runs (`/collectors`, `/debug/run`
-and `/debug/series`), for the browser, which accepts it too.
+scrape. So do the pages and the Collectors page's debug runs (`/debug/run` and
+`/debug/series`), for the browser, which accepts it too.
 
 - They are compressed at `--web.gzip-level`, by default `1`, the fastest. An
   answer is compressed on every scrape and read once, and level `1`
@@ -36,7 +36,7 @@ and `/debug/series`), for the browser, which accepts it too.
 
 The self-metrics count the bytes of these answers before and after
 compression, by endpoint ([Answer sizes](SELF-METRICS.md#answer-sizes)), the
-Collectors page's apart: they are no scrape's.
+pages' apart: they are no scrape's.
 
 The HTML pages (`/`, `/collectors`, `/debug/otlp` and the status page) share one layout. A top bar over the whole width has the logo and name, which lead back to
 the landing page, a chip for each page, *Overview*, *Status* and

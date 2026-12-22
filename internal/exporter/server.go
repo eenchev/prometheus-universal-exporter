@@ -76,6 +76,9 @@ type Server struct {
 	staticGeneration uint64
 	staticViewMu     sync.Mutex
 	staticView       *staticTargetsView
+	// staticSizeText and staticSizeOM are the sizes of the endpoint's last
+	// exposition in each format, which the next one's buffer starts with.
+	staticSizeText, staticSizeOM atomic.Int64
 	// staticClashes are the targets' metrics the last read of the endpoint
 	// left out for their type (statictargetsendpoint.go).
 	staticClashMu sync.Mutex
@@ -387,16 +390,16 @@ func (s *Server) Handler() http.Handler {
 	// Their bytes are counted there too, before and after compression.
 	mux.HandleFunc(s.selfMetricsEndpoint(), s.compression.wrap(&s.answers[answerSelfMetrics], browsable(anyRequest, s.metricsHandler)))
 	mux.HandleFunc(s.staticTargetsEndpoint(), s.compression.wrap(&s.answers[answerStaticTargets], browsable(withoutDebug, s.staticTargetsHandler)))
-	mux.HandleFunc(s.staticTargetsStatusEndpoint(), browsable(anyRequest, s.staticTargetsStatusHandler))
+	// The pages are gzipped for a browser that asks, and counted in no
+	// answer metric: they are no scrape's. Uncompressed, the status page
+	// of 20,000 static targets is 22 MB, sent again at every refresh.
+	mux.HandleFunc(s.staticTargetsStatusEndpoint(), s.compression.wrap(nil, browsable(anyRequest, s.staticTargetsStatusHandler)))
 	mux.HandleFunc("/probe", s.compression.wrap(&s.answers[answerProbe], protected(s.probeHandler)))
 	mux.HandleFunc("/-/reload", protected(s.reloadHandler))
 	// Only / itself: any other unknown path is still a 404.
-	mux.HandleFunc("GET /{$}", browsable(anyRequest, s.landingHandler))
-	// The collectors page holds each collector's form and, with --web.debug
-	// on, the debug tools, so it is gzipped for a browser that asks, and
-	// counted in no answer metric.
+	mux.HandleFunc("GET /{$}", s.compression.wrap(nil, browsable(anyRequest, s.landingHandler)))
 	mux.HandleFunc("GET "+pageCollectors, s.compression.wrap(nil, browsable(withoutTarget, s.collectorsHandler)))
-	mux.HandleFunc("GET "+pageEndpoints, browsable(anyRequest, s.endpointsHandler))
+	mux.HandleFunc("GET "+pageEndpoints, s.compression.wrap(nil, browsable(anyRequest, s.endpointsHandler)))
 	// With --web.debug off the debug tools' paths are not found, as any
 	// other path the exporter does not serve.
 	if s.debug != DebugOff {
@@ -405,7 +408,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc(debugSeriesPath, s.compression.wrap(nil, protected(s.debugSeriesHandler)))
 		mux.HandleFunc(debugCollectorPath, protected(s.debugCollectorHandler))
 		mux.HandleFunc(debugOTLPTestPath, protected(s.debugOTLPTestHandler))
-		mux.HandleFunc("GET "+debugOTLPPagePath, protected(s.otlpTestPageHandler))
+		mux.HandleFunc("GET "+debugOTLPPagePath, s.compression.wrap(nil, protected(s.otlpTestPageHandler)))
 	}
 	return s.countInProgress(s.writeBounded(mux))
 }

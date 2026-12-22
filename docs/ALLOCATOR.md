@@ -1490,7 +1490,7 @@ A bundle is a tree of files, keyed by path:
 
 The answer carries the generation as its `ETag`, quoted. It is gzipped for a
 client that accepts gzip, as the exporter's does, once it is over 1 KiB; the
-service discovery answers and the peers' snapshot are too.
+service discovery answers, the peers' snapshot and the pages are too.
 
 - A request whose `If-None-Match` names the generation that the replica has
   is answered `304` when the bundle is still that one. Its `If-None-Match` is

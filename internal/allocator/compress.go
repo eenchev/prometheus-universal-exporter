@@ -40,9 +40,16 @@ func writeJSONTo(w http.ResponseWriter, r *http.Request, v any) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	body = append(body, '\n')
+	w.Header().Set("Content-Type", "application/json")
+	writeCompressed(w, r, append(body, '\n'))
+}
+
+// writeCompressed writes body, gzipped when r accepts gzip and body is larger
+// than minGzipBytes. The headers already set on w are kept. The pages are
+// written with it too: each carries the design's style and script, about
+// 100 KB that shrink to a fifth.
+func writeCompressed(w http.ResponseWriter, r *http.Request, body []byte) {
 	h := w.Header()
-	h.Set("Content-Type", "application/json")
 	h.Add("Vary", "Accept-Encoding")
 	if len(body) <= minGzipBytes || !acceptsGzip(r.Header.Get("Accept-Encoding")) {
 		_, _ = w.Write(body)

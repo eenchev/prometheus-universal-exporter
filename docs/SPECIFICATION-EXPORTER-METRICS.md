@@ -1898,7 +1898,8 @@ their answer with gzip when the request's `Accept-Encoding` accepts `gzip` (or
 uncompressed otherwise, and for `HEAD`. A compressed answer MUST carry
 `Content-Encoding: gzip` and no `Content-Length`; each of these answers, compressed or
 not, MUST carry `Vary: Accept-Encoding`. Errors are compressed like any other
-answer. `/health`, `/ready` and `/-/reload` MUST NOT be compressed: their
+answer. The HTML pages, and the status page's JSON and fragment, MUST be
+compressed in the same way, and MUST NOT be counted in the answer metrics. `/health`, `/ready` and `/-/reload` MUST NOT be compressed: their
 answers are a line or two, and a load balancer checking health may not decode
 gzip.
 

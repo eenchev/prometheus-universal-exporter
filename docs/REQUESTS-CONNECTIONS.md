@@ -527,6 +527,14 @@ five minutes, such as one left behind by a reload, is closed with its
 connections. OTLP exports keep their connection to the collector in the same
 way.
 
+A pool keeps at most as many idle connections as a quarter of the files the
+process may open (`ulimit -n`). Past that, it closes the one idle for the
+longest, and its target gets a new connection at its next scrape. So an
+exporter with more targets than open files does not run out of them, which
+would keep it from answering its own `/health` as well as from scraping. To
+keep a connection to each of many targets, raise the limit to more than four
+times their number.
+
 **A connection per request.** A kept connection answers with what it was
 made with: the address that the name had when it was looked up, and the
 certificate that the target presented then. A target that has moved to

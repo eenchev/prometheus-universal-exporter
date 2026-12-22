@@ -372,6 +372,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <section class="card panel" id="collector-panel">
 <h2>Collector</h2>
 <p data-help>A configured collector is shown as its file writes it: credentials and file paths withheld, the keys it takes from its file's defaults marked. <em>Edit a copy</em> makes the playground a copy of it, which runs in its place and fetches a target through it.</p>
+<p data-help><span class="kbd-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</span></p>
 {{- if not .Dangerous}}
 <p class="note" id="playground-note"{{if .Chosen}} hidden{{end}}>The playground never runs Python, and one that names a file of the server's is refused.</p>
 {{- end}}
@@ -389,7 +390,6 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <textarea id="collector" spellcheck="false" autocomplete="off" wrap="off" data-example="{{.Example}}"{{if .Chosen}} readonly data-shown="{{.Chosen}}" data-copy="{{.ChosenCopy}}" data-copy-note="{{.ChosenCopyNote}}"{{end}}>{{if .Chosen}}{{.ChosenYAML}}{{else}}{{.Example}}{{end}}</textarea>
 </div>
 </div>
-<p class="note editor-hint kbd-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</p>
 <p class="note editor-hint" id="fold-note" role="status" hidden>A block of the playground is folded, and the playground cannot be edited while one is: click the text, press Enter, or <em>Expand all</em> to edit it. Run, Copy as and the line marks read the whole YAML.</p>
 </section>
 {{- end}}
@@ -423,8 +423,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <label for="body">Body</label>
 <textarea id="body" rows="14" spellcheck="false" autocomplete="off" placeholder="{{.Form.Answer}}" data-example="{{.ExampleBody}}">{{if not .Chosen}}{{.ExampleBody}}{{end}}</textarea>
 <div id="steps-part" role="group" aria-labelledby="steps-title" hidden>
-<div class="kv-title" id="steps-title">The answers of the chain's steps</div>
-<p class="note">The body above is the first request's answer. Paste each step's answer, JSON with status 200; a fan-out step's is used for every item. The report shows the URLs the chain would ask.</p>
+<div class="kv-title" id="steps-heading"><span id="steps-title">The answers of the chain's steps</span></div>
+<p data-help="steps-heading">The body above is the first request's answer. Paste each step's answer, JSON with status 200; a fan-out step's is used for every item. The report shows the URLs the chain would ask.</p>
 <div id="steps-rows"></div>
 </div>
 </div>
@@ -448,8 +448,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 <p class="note" id="no-params"{{if or .Form.Params .Form.OtherParams}} hidden{{end}}>This collector takes no probe parameters.</p>
 <div id="auth-part" role="group" aria-labelledby="auth-title"{{if not .Form.ForwardAuthorization}} hidden{{end}}>
-<div class="kv-title" id="auth-title">Target credential</div>
-<p class="note">Forwarded to the target as the probe's <code>Authorization</code> header, as Prometheus forwards a monitor's. It is never put in the URL.</p>
+<div class="kv-title" id="auth-heading"><span id="auth-title">Target credential</span></div>
+<p data-help="auth-heading">Forwarded to the target as the probe's <code>Authorization</code> header, as Prometheus forwards a monitor's. It is never put in the URL.</p>
 <div class="row">
 <div class="narrow"><label for="auth-scheme">Scheme</label>
 <select id="auth-scheme" data-auth="scheme">
@@ -479,9 +479,9 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 {{- if .Full}}
 <div data-mode="static" hidden>
-<p class="note">The static target is scraped once as its schedule scrapes it, with its own settings and credentials, through the collector chosen, or the one the playground was copied from, and read by the collector chosen. Nothing is published.</p>
+<p data-help="static-target-heading">The static target is scraped once as its schedule scrapes it, with its own settings and credentials, through the collector chosen, or the one the playground was copied from, and read by the collector chosen. Nothing is published.</p>
 <p class="note" id="static-through">{{if .Chosen}}Static targets of {{.Chosen}}, the collector chosen.{{end}}</p>
-<label for="static-target">Static target</label>
+<div class="help-label" id="static-target-heading"><label for="static-target">Static target</label></div>
 <select id="static-target" data-for="{{.Chosen}}"{{if not .StaticTargets}} disabled{{end}}>
 {{- range .StaticTargets}}
 <option value="{{.Name}}"{{if eq .Name $.StaticTarget}} selected{{end}}>{{.Name}}{{if .Target}} — {{.Target}}{{end}}</option>
@@ -559,7 +559,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 {{- if .OTLP}}
 <div id="series-otlp-part" role="tabpanel" aria-labelledby="view-otlp" hidden>
-<p class="note" id="otlp-none">Not run yet. Once a collector has run, this shows what the next OTLP export would send of its series, made by the export's own code; nothing of a run is queued or sent.</p>
+<p class="note" id="otlp-none">Not run yet. A run shows here what the next OTLP export would send of its series; nothing is sent.</p>
 <div id="otlp-shown" hidden>
 <ul class="otlp-notes" id="otlp-notes"></ul>
 <h3 id="otlp-resource-heading">Resource</h3>
@@ -632,8 +632,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div id="chain"></div>
 </div>
 <div id="timeline-part" hidden>
-<h3>Timeline</h3>
-<p class="note">Each request from the run's start, as long as it took, with the phases it timed: a phase that was not timed, as on a connection kept from before, is said to be, never drawn as nothing. A gap is time when no request was in flight, with what the trip waited for when it says.</p>
+<h3 id="timeline-heading">Timeline</h3>
+<p data-help="timeline-heading">Each request from the run's start, as long as it took, with the phases it timed: a phase that was not timed, as on a connection kept from before, is said to be, never drawn as nothing. A gap is time when no request was in flight, with what the trip waited for when it says.</p>
 <div class="timeline" id="timeline"></div>
 <p class="tl-key" aria-hidden="true"><span><i></i>request</span><span><i class="tl-dns"></i>dns</span><span><i class="tl-connect"></i>connect</span><span><i class="tl-tls"></i>tls or handshake</span><span><i class="tl-first-byte"></i>first byte</span><span><i class="tl-gap"></i>between requests</span></p>
 <p class="note" id="answer-facts" hidden></p>

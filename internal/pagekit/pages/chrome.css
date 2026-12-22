@@ -103,6 +103,8 @@ dialog.palette .palette-foot { padding: 6px var(--sp-3); border-top: 1px solid v
 /* Help (ⓘ) popovers (help.js), as OTEL SwissKnife's: the button beside a
    card's title, the explanation under it. Without JavaScript the
    explanation is a paragraph where it is written. */
+/* A label with an ⓘ of its own, which stays out of the label. */
+.help-label { display: flex; align-items: center; }
 .help { display: inline-flex; vertical-align: middle; }
 .help-btn { min-height: 0; margin-left: var(--sp-1); padding: 2px; border: 0; background: transparent; color: var(--text-muted); }
 .help-btn:hover, .help-btn[aria-expanded="true"] { background: transparent; color: var(--text-primary); }

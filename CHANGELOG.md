@@ -37,6 +37,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   what *Edit a copy* does, behind the ⓘ beside *Collector*, and how probe
   parameters are filled in behind the one beside *Probe parameters*. The
   line that names the shown configuration is right above the editor.
+- Every other long explanation on the exporter's and the Target Allocator's
+  pages is behind an ⓘ too, such as those of *Recent probes*, *Timeline* and
+  the allocator's target filter.
 - An ⓘ opens on hover with a mouse, and stays open after a click.
 - An ⓘ popover near the bottom of the window opens above its button, and one
   taller than the window scrolls, instead of being cut off.

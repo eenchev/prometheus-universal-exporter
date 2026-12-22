@@ -5,8 +5,10 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
 // The status page draws this instance, its peers and the members that
@@ -30,7 +32,10 @@ import (
 // the spread, a member's box has two more lines, the static targets it owns
 // and the probe targets routed to it, and its share of their weight, red
 // for an overloaded member (memberShare). The members
-// table, the peers table and the spread's table say the same in text.
+// table, the peers table and the spread's table say the same in text. Below
+// them, a column draws what has gone in the last Options.ShowGone (gone.go),
+// at most goneMost of each, grey when it stopped on purpose and red when it
+// was lost. No table has those: the diagram's label names them.
 
 // The diagram's sizes, in pixels: a node's box, the hub's, the gaps a line
 // spans between the peers and the hub and between the hub and the members,
@@ -73,8 +78,14 @@ type topologyView struct {
 	Hub           topologyNode
 	Peers         []topologyNode
 	Members       []topologyNode
-	MoreMembers   int
-	MoreNotWell   int
+	// Gone are the boxes of what has gone, under the peers' and the
+	// members', and MoreGone the texts for those of it left out.
+	Gone     []topologyNode
+	MoreGone []topologyText
+	// GoneFor is how long those are drawn.
+	GoneFor     string
+	MoreMembers int
+	MoreNotWell int
 	// MoreX and MoreY are where the text saying how many more members
 	// there are ends.
 	MoreX, MoreY int
@@ -97,6 +108,12 @@ type topologyView struct {
 	Titles []topologyTitle
 }
 
+// topologyText is a line of text of the diagram and where it starts.
+type topologyText struct {
+	X, Y int
+	Text string
+}
+
 // topologyTitle is a column's name and where it starts.
 type topologyTitle struct {
 	X    int
@@ -112,7 +129,8 @@ type topologyTitle struct {
 // view the box opens, "" for the hub, a peer and every box of an instance
 // that does not lead, which serves no view. Allocator marks a peer, an allocator instance drawn apart
 // from the members, Master the leader, and Down a peer or member not live,
-// or shutting down.
+// or shutting down. Stopped marks one that stopped on purpose, or is
+// shutting down, drawn grey.
 type topologyNode struct {
 	X, Y, W, H     int
 	Name, FullName string
@@ -120,6 +138,7 @@ type topologyNode struct {
 	Member         string
 	Allocator      bool
 	Master, Down   bool
+	Stopped        bool
 	// Targets and Share are a member's third and fourth lines, the
 	// static and probe targets it holds and its share of their weight
 	// (memberShare), "" when the page has no spread; ShareTip is what its
@@ -135,7 +154,8 @@ type topologyNode struct {
 // topologyEdge is a line from the hub to a node, and its text, put along
 // it near the node, where the lines are furthest apart (edgeOf). LX and LY
 // are where the text is anchored and Anchor how, start or end, so that it
-// ends short of the node's box. Class is "", late or down. At is the
+// ends short of the node's box. Class is "", late,
+// down or stopped. At is the
 // moment of the last heartbeat or check, RFC 3339 in UTC, "" for a peer
 // never checked, and Tip what the tooltip says after it; the page's script
 // writes the moment in the browser's time (pagekit.LocalTimesScript).
@@ -190,7 +210,10 @@ func topologyOf(s Status) *topologyView {
 			}
 		}
 	}
-	if len(members) == 0 && len(peers) == 0 {
+	goneMembers, moreGoneMembers := shownGone(s.gone.Members)
+	gonePeers, moreGonePeers := shownGone(s.gone.Peers)
+	hasMembers, hasPeers := len(members)+len(goneMembers) > 0, len(peers)+len(gonePeers) > 0
+	if !hasMembers && !hasPeers {
 		return nil
 	}
 	v := &topologyView{Follows: s.Partial && s.Peers.Role == "follower"}
@@ -206,9 +229,19 @@ func topologyOf(s Status) *topologyView {
 			v.MoreNotWell--
 		}
 	}
-	memberRows := len(shown)
+	// What has gone is below the live, and the texts for what is left out
+	// below that, where no line runs.
+	memberRows := len(shown) + len(goneMembers)
+	moreRow := memberRows
 	if v.MoreMembers > 0 {
 		memberRows++
+	}
+	if moreGoneMembers != "" {
+		memberRows++
+	}
+	peerRows := len(peers) + len(gonePeers)
+	if moreGonePeers != "" {
+		peerRows++
 	}
 	// With the spread, a member's box has two more lines, and the rows are
 	// as much higher.
@@ -218,21 +251,21 @@ func topologyOf(s Status) *topologyView {
 	}
 	// A peer's box has a third line, its address, under its name and role,
 	// as the hub's has.
-	if len(peers) > 0 {
+	if hasPeers {
 		rowH = max(rowH, topologyPeerH+topologyRowH-topologyNodeH)
 	}
-	rows := max(memberRows, len(peers), 1)
+	rows := max(memberRows, peerRows, 1)
 	inner := max(rows*rowH, topologyHubH+rowH/2)
 	v.Height = inner + 2*topologyMargin + topologyTitleH
 	top := topologyMargin + topologyTitleH
 
 	hubX, membersX := topologyMargin, topologyMargin+topologyHubW+topologyAlone
-	if len(peers) > 0 {
+	if hasPeers {
 		hubX = topologyMargin + topologyNodeW + topologyPeerGap
 		membersX = hubX + topologyHubW + topologyMemberGap
 	}
 	v.Width = membersX + topologyNodeW + topologyMargin
-	if len(members) == 0 {
+	if !hasMembers {
 		v.Width = hubX + topologyHubW + topologyMargin
 	}
 	hubY := top + (inner-topologyHubH)/2
@@ -248,49 +281,32 @@ func topologyOf(s Status) *topologyView {
 		return first + i*rowH + (rowH-h)/2
 	}
 	for i, p := range peers {
-		y := rowY(i, len(peers), topologyPeerH)
-		n := topologyNode{X: topologyMargin, Y: y, W: topologyNodeW, H: topologyPeerH, Allocator: true, Master: p.Leader, Down: !p.Live}
-		n.Name, n.FullName, n.Note = "Target Allocator", p.Address, cutName(p.Address)
-		n.Key = "peer:" + p.Address
-		n.Sub = "follower"
-		if p.Leader {
-			n.Sub = "leader"
-		}
-		if !p.Live {
-			n.Sub += ", down"
-		}
-		n.Edge = edgeOf(hubX, hubMidY, n.X+n.W, y+topologyPeerH/2)
-		n.Edge.To, n.Edge.Width = n.Key, "2"
-		n.Edge.Text, n.Edge.Tip, n.Edge.Class = peerEdgeText(p)
-		if p.Leader && v.Follows {
-			n.Edge.Tip += "; this instance has the discovered targets from it"
-		}
-		n.Edge.At = p.LastCheck
+		n := peerNode(p, v.Follows)
+		n.Y = rowY(i, peerRows, topologyPeerH)
+		n.join(hubX, hubMidY, n.X+n.W)
 		v.Peers = append(v.Peers, n)
 	}
 	for i, m := range shown {
-		y := rowY(i, memberRows, memberH)
-		n := topologyNode{X: membersX, Y: y, W: topologyNodeW, H: memberH, Down: !m.Live || m.ShuttingDown}
-		n.Name, n.FullName, n.Sub = cutName(m.ID), m.ID, cutName(m.Address)
-		if !s.Partial {
-			n.Member = m.ID
-		}
-		n.Key = "member:" + m.ID
-		if memberH > topologyNodeH {
-			n.Targets, n.Share, n.ShareTip, n.Over = memberShare(s.Spread, m.ID)
-		}
-		n.Edge = edgeOf(hubX+topologyHubW, hubMidY, membersX, y+memberH/2)
-		n.Edge.To, n.Edge.Width = n.Key, edgeWidth(s.Spread, m.ID)
-		n.Edge.Text, n.Edge.Tip, n.Edge.Class = memberEdgeText(m)
-		n.Edge.At = m.LastHeartbeat
+		n := memberNode(m, s, memberH)
+		n.X, n.Y = membersX, rowY(i, memberRows, memberH)
+		n.join(hubX+topologyHubW, hubMidY, membersX)
 		v.Members = append(v.Members, n)
 	}
 	if v.MoreMembers > 0 {
 		// The text, longer than a box is wide, ends at the diagram's right
 		// edge, below the last member's box, where no line runs.
-		v.MoreX, v.MoreY = v.Width-topologyMargin, rowY(len(shown), memberRows, memberH)+memberH/2+4
+		v.MoreX, v.MoreY = v.Width-topologyMargin, rowY(moreRow, memberRows, memberH)+memberH/2+4
 	}
-	v.Titles = topologyTitles(hubX, membersX, len(peers) > 0, len(members) > 0)
+	v.drawGone(gonePeers, moreGonePeers, true, func(i, h int) int { return rowY(len(peers)+i, peerRows, h) }, topologyMargin, hubX, hubMidY, s.now)
+	// The members' text for those left out is the column's last row.
+	v.drawGone(goneMembers, moreGoneMembers, false, func(i, h int) int {
+		if i == len(goneMembers) {
+			return rowY(memberRows-1, memberRows, h)
+		}
+		return rowY(len(shown)+i, memberRows, h)
+	}, membersX, hubX+topologyHubW, hubMidY, s.now)
+	v.GoneFor = pagekit.Duration(s.showGone)
+	v.Titles = topologyTitles(hubX, membersX, hasPeers, hasMembers)
 	v.Label = topologyLabel(s, len(peers), len(members))
 	v.HasShares = memberH > topologyNodeH && len(v.Members) > 0
 	v.HasLeader = v.Hub.Master
@@ -302,6 +318,74 @@ func topologyOf(s Status) *topologyView {
 		}
 	}
 	return v
+}
+
+// drawGone adds a column's gone boxes at x, joined to the hub's (hubX, hubY),
+// and more, the text for those left out, in the row after them. rowY is the
+// top of a box h high in the i-th of those rows.
+func (v *topologyView) drawGone(gone []goneInstance, more string, peer bool, rowY func(i, h int) int, x, hubX, hubY int, now time.Time) {
+	side, h := x, topologyNodeH
+	if peer {
+		side, h = x+topologyNodeW, topologyPeerH
+	}
+	for i, g := range gone {
+		n := goneNode(g, peer)
+		n.X, n.Y, n.W, n.H = x, rowY(i, h), topologyNodeW, h
+		n.Edge = &topologyEdge{Width: "2", At: g.Heard.UTC().Format(time.RFC3339)}
+		n.Edge.Text, n.Edge.Tip, n.Edge.Class = goneEdgeText(g, peer, now)
+		n.join(hubX, hubY, side)
+		v.Gone = append(v.Gone, n)
+	}
+	if more != "" {
+		v.MoreGone = append(v.MoreGone, topologyText{X: x, Y: rowY(len(gone), 0) + 4, Text: more})
+	}
+}
+
+// peerNode is the box of the peer p, and its line, without their
+// heights in the diagram. follows says this instance follows a leader.
+func peerNode(p PeerStatus, follows bool) topologyNode {
+	n := topologyNode{X: topologyMargin, W: topologyNodeW, H: topologyPeerH, Allocator: true, Master: p.Leader, Down: !p.Live && !p.stopped, Stopped: p.stopped}
+	n.Name, n.FullName, n.Note = "Target Allocator", p.Address, cutName(p.Address)
+	n.Key = "peer:" + p.Address
+	n.Sub = "follower"
+	if p.Leader {
+		n.Sub = "leader"
+	}
+	if p.stopped {
+		n.Sub = "stopped"
+	} else if !p.Live {
+		n.Sub += ", down"
+	}
+	n.Edge = &topologyEdge{Width: "2", At: p.LastCheck}
+	n.Edge.Text, n.Edge.Tip, n.Edge.Class = peerEdgeText(p)
+	if p.Leader && follows {
+		n.Edge.Tip += "; this instance has the discovered targets from it"
+	}
+	return n
+}
+
+// memberNode is the box, h high, of the member m of s, and its line, without
+// their places.
+func memberNode(m MemberStatus, s Status, h int) topologyNode {
+	n := topologyNode{W: topologyNodeW, H: h, Down: !m.Live && !m.ShuttingDown, Stopped: m.ShuttingDown}
+	n.Name, n.FullName, n.Sub = cutName(m.ID), m.ID, cutName(m.Address)
+	if !s.Partial {
+		n.Member = m.ID
+	}
+	n.Key = "member:" + m.ID
+	if h > topologyNodeH {
+		n.Targets, n.Share, n.ShareTip, n.Over = memberShare(s.Spread, m.ID)
+	}
+	n.Edge = &topologyEdge{Width: edgeWidth(s.Spread, m.ID), At: m.LastHeartbeat}
+	n.Edge.Text, n.Edge.Tip, n.Edge.Class = memberEdgeText(m)
+	return n
+}
+
+// join places n's line, from the hub's (x, y) to its side at x2 (edgeOf).
+func (n *topologyNode) join(x, y, x2 int) {
+	at := edgeOf(x, y, x2, n.Y+n.H/2)
+	e := n.Edge
+	e.X1, e.Y1, e.X2, e.Y2, e.LX, e.LY, e.Anchor, e.To = at.X1, at.Y1, at.X2, at.Y2, at.LX, at.LY, at.Anchor, n.Key
 }
 
 // topologyTitles name the columns there are: the peers' at the margin, this
@@ -421,7 +505,7 @@ func memberEdgeText(m MemberStatus) (text, tip, class string) {
 	tip = ", the last heartbeat"
 	switch {
 	case m.ShuttingDown:
-		return "shutting down, " + ago, tip + "; the member said it is shutting down", "down"
+		return "shutting down, " + ago, tip + "; the member said it is shutting down", "stopped"
 	case !m.Live && m.InList:
 		return "silent, " + ago, tip + "; the member is silent and leaves the member list", "down"
 	case !m.Live:
@@ -494,6 +578,8 @@ func peerEdgeText(p PeerStatus) (text, tip, class string) {
 	tip = ", the last check"
 	failed := "; " + strconv.Itoa(p.Failures) + " failed check" + model.Plural(p.Failures) + " in a row"
 	switch {
+	case p.stopped:
+		return longAge(time.Duration(p.stoppedAge*float64(time.Second))) + " ago", tip + "; its last answer, as long ago as the line says, was that it is shutting down", "stopped"
 	case !p.Live:
 		return "down, " + ago, tip + failed, "down"
 	case p.Failures > 0:
@@ -523,6 +609,22 @@ func topologyLabel(s Status, peers, members int) string {
 	}
 	if s.Members != nil {
 		label += " and " + strconv.Itoa(members) + " member" + model.Plural(members)
+	}
+	var went []string
+	for _, column := range []struct {
+		gone []goneInstance
+		peer bool
+	}{{s.gone.Peers, true}, {s.gone.Members, false}} {
+		shown, more := shownGone(column.gone)
+		for _, g := range shown {
+			went = append(went, g.name(column.peer)+" "+g.how())
+		}
+		if more != "" {
+			went = append(went, more)
+		}
+	}
+	if len(went) > 0 {
+		label += "; went in the last " + pagekit.Duration(s.showGone) + ": " + strings.Join(went, ", ")
 	}
 	if s.Partial {
 		return label + "; the table below lists the peers, the leader's page the members."

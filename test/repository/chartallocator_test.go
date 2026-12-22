@@ -351,7 +351,8 @@ func TestChartRendersAScrapeConfigPerProbeJob(t *testing.T) {
 // to 24h, the flags' bound, and left out when empty
 // (TestChartRendersTheAllocatorAndTheExporterInAllocatorMode). With the
 // values schema skipped, an integer 0 is a value of its own, not taken for
-// unset: it reads the input files once.
+// unset: it reads the input files once. allocator.showGone is
+// --web.show-gone in the same way, from 0 to 24h.
 func TestChartSetsHowOftenTheAllocatorLooksForChanges(t *testing.T) {
 	helm := requireHelm(t)
 	requireSchemaSkipping(t, helm)
@@ -364,11 +365,14 @@ func TestChartSetsHowOftenTheAllocatorLooksForChanges(t *testing.T) {
 		{[]string{"--set-string", "allocator.configWatchInterval=", "--set-string", "allocator.discoveryRefreshInterval=2m"}, []string{"--discovery.refresh-interval=2m"}},
 		{[]string{"--set-string", "allocator.configWatchInterval=24h", "--set-string", "allocator.discoveryRefreshInterval=1440m"}, []string{"--config.watch-interval=24h", "--discovery.refresh-interval=1440m"}},
 		{[]string{"--skip-schema-validation", "--set", "allocator.configWatchInterval=0"}, []string{"--config.watch-interval=0"}},
+		{[]string{"--set-string", "allocator.showGone=0s"}, []string{"--web.show-gone=0s"}},
+		{[]string{"--set-string", "allocator.showGone=24h"}, []string{"--web.show-gone=24h"}},
+		{[]string{"--set-string", "allocator.showGone="}, nil},
 	} {
 		docs := manifests(t, helm, append([]string{"--set", "allocator.enabled=true"}, c.args...)...)
 		var got []string
 		for _, arg := range scalars(path(manifest(t, docs, "Deployment/test-prometheus-universal-exporter-allocator"), "spec", "template", "spec", "containers", "0", "args")) {
-			if strings.HasPrefix(arg, "--config.watch-interval=") || strings.HasPrefix(arg, "--discovery.refresh-interval=") {
+			if strings.HasPrefix(arg, "--config.watch-interval=") || strings.HasPrefix(arg, "--discovery.refresh-interval=") || strings.HasPrefix(arg, "--web.show-gone=") {
 				got = append(got, arg)
 			}
 		}
@@ -518,6 +522,10 @@ func TestChartRefusesWhatTheAllocatorCannotRunWith(t *testing.T) {
 			"", `allocator.configWatchInterval "99999999h" must be a Go duration from 0 to 24h`},
 		"a watch interval of a number": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.configWatchInterval=30"},
 			"allocator.configWatchInterval", `allocator.configWatchInterval "30" must be a Go duration from 0 to 24h`},
+		"a time to show the gone that is no duration": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.showGone=always"},
+			"allocator.showGone", `allocator.showGone "always" must be a Go duration from 0 to 24h`},
+		"a time to show the gone over 24h": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.showGone=25h"},
+			"", `allocator.showGone "25h" must be a Go duration from 0 to 24h`},
 		"a refresh interval that is no duration": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.discoveryRefreshInterval=often"},
 			"allocator.discoveryRefreshInterval", `allocator.discoveryRefreshInterval "often" must be a Go duration from 1s to 24h`},
 		"a refresh interval under 1s": {[]string{"--set", "allocator.enabled=true", "--set", "allocator.discoveryRefreshInterval=500ms"},

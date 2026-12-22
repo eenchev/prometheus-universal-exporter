@@ -28,6 +28,8 @@ func TestAMalformedCommandLineExits2(t *testing.T) {
 		"--settle=2h":                                   "--settle must be from 0 to 1h, got 2h0m0s",
 		"--settle=1h0m0.001s":                           "--settle must be from 0 to 1h, got 1h0m0.001s",
 		"--settle=2562047h":                             "--settle must be from 0 to 1h, got 2562047h0m0s",
+		"--web.show-gone=-1s":                           "--web.show-gone must be from 0 to 24h, got -1s",
+		"--web.show-gone=25h":                           "--web.show-gone must be from 0 to 24h, got 25h0m0s",
 		"--members.max=0":                               "--members.max must be 1 or more",
 		"--allocation.balance-factor=0.99":              "--allocation.balance-factor must be from 1 to 10 with at most three decimals, got 0.99",
 		"--allocation.balance-factor=10.5":              "--allocation.balance-factor must be from 1 to 10 with at most three decimals, got 10.5",
@@ -97,7 +99,7 @@ func TestVersionAndHelp(t *testing.T) {
 	if code := run([]string{"-h"}, &stdout, &stderr); code != 0 {
 		t.Errorf("-h exited %d", code)
 	}
-	for _, flag := range []string{"-web.listen-address", "-config.file", "-static-targets-file", "-probe-targets-file", "-web.token-file", "-log.level", "-config.watch-interval", "-settle", "-heartbeat.interval", "-allocation.balance-factor", "-members.max", "-discovery.max-targets", "-discovery.refresh-interval", "-peers", "-peers.self", "-peers.check-interval", "-peers.check-timeout", "-peers.failure-threshold", "-peers.snapshot-timeout", "-version", "-static-targets-file-schema", "-probe-targets-file-schema"} {
+	for _, flag := range []string{"-web.listen-address", "-config.file", "-static-targets-file", "-probe-targets-file", "-web.token-file", "-log.level", "-config.watch-interval", "-settle", "-heartbeat.interval", "-allocation.balance-factor", "-members.max", "-web.show-gone", "-discovery.max-targets", "-discovery.refresh-interval", "-peers", "-peers.self", "-peers.check-interval", "-peers.check-timeout", "-peers.failure-threshold", "-peers.snapshot-timeout", "-version", "-static-targets-file-schema", "-probe-targets-file-schema"} {
 		if !strings.Contains(stdout.String(), "  "+flag+" ") && !strings.Contains(stdout.String(), "  "+flag+"\n") {
 			t.Errorf("-h does not list %s:\n%s", flag, stdout.String())
 		}

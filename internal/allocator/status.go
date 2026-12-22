@@ -60,6 +60,11 @@ type Status struct {
 	// JSON leaves them to the leader, as Partial says.
 	heard       *MembersStatus
 	heardSpread *SpreadStatus
+	// gone is what has gone of late and now when the status was taken, for
+	// the page's diagram alone too (gone.go).
+	gone     goneStatus
+	showGone time.Duration
+	now      time.Time
 }
 
 // SharedRate is a rate_limits entry with share: cluster: its whole rate,
@@ -184,6 +189,10 @@ type PeerStatus struct {
 	LastCheckAgeSeconds float64 `json:"last_check_age_seconds,omitempty"`
 	// Failures are the checks in a row it failed.
 	Failures int `json:"failures"`
+	// stoppedAge is, for the page's diagram, how many seconds ago it answered
+	// that it is shutting down, when that was its last answer; stopped says so.
+	stopped    bool
+	stoppedAge float64
 }
 
 // MetricSample is one series of /metrics and its value, as written there.
@@ -531,10 +540,11 @@ type FollowerStatus struct {
 // (Partial).
 func (a *Allocator) Status() Status {
 	now := a.clock.Now()
-	s := Status{GeneratedAt: now.UTC().Format(time.RFC3339)}
+	s := Status{GeneratedAt: now.UTC().Format(time.RFC3339), now: now, showGone: a.showGone}
 	a.mu.Lock()
 	ready := a.inputs != nil && !a.stopped
 	s.Peers = a.peersStatusLocked(now)
+	s.gone = a.goneLocked(now)
 	s.Partial = s.Peers != nil && s.Peers.Role != "leader"
 	fallbacks := map[string]int{}
 	if s.Partial {
@@ -1076,6 +1086,9 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 				st.LiveInstances++
 			}
 			c.LastCheck, c.LastCheckAgeSeconds = whenAndAge(ps.checked, now)
+			if c.stopped = ps.shutting; c.stopped {
+				_, c.stoppedAge = whenAndAge(ps.answered, now)
+			}
 		}
 		st.Instances = append(st.Instances, c)
 		if !ps.self && ps.live {

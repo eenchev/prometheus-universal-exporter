@@ -53,7 +53,7 @@ collectors:
       - name: mill_spindle_rpm
         expression: .spindle_rpm
       - name: mill_running
-        expression: if .running then 1 else 0 end
+        expression: .running
 ```
 
 ```text
@@ -61,7 +61,7 @@ collectors:
 ```
 
 ```json
-{"running": true, "spindle_rpm": 1200.5}
+{"errors": [], "running": true, "spindle_rpm": 1200.5}
 ```
 
 | Key | Default | Notes |
@@ -83,7 +83,7 @@ A probe takes `timeout` and `param_<name>` parameters for the collector's
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `name` | — | **Required.** Letters, digits and `_`, unique among the collector's nodes. |
+| `name` | — | **Required.** Letters, digits and `_`, not `errors`, unique among the collector's nodes. |
 | `node_id` | — | **Required.** The node's ID as OPC UA writes it: `[ns=<namespace>;]i=<number>`, `s=<string>`, `g=<guid>` or `b=<base64>`, such as `ns=2;s=Mill1/Spindle/Speed` or `i=2258`, the server's current time. |
 
 Each node's Value is read. A value is a number, `true` or `false`, text (a
@@ -182,13 +182,22 @@ server's is at most 16 MiB.
 
 ## Errors and self-metrics
 
-A node whose status is bad fails the scrape, naming it:
+A node whose status is bad does not fail the scrape: its value is `null`,
+`errors` says why, and the other nodes are kept:
 
 ```text
 node running (ns=2;s=Mill1/Running): the server answered BadNodeIdUnknown
 ```
 
-So does a value that is a structure, and each step that fails, by its name:
+So is a value that is a structure. A metric of a `null` value is left out, as
+its rule's [`error_mode`](METRICS.md#when-a-metric-cannot-be-extracted) says,
+and the collector's other metrics are exported. Export a boolean as itself,
+`.running`, 1 for `true` and 0 for `false`, and not as
+`if .running then 1 else 0 end`, which is 0 for one that could not be read
+too. A rule such as `.errors | length` tells a partial answer apart.
+
+The scrape fails when no node could be read, and on each step that fails, by
+its name:
 `CreateSession: BadSecurityChecksFailed: the server does not trust the
 exporter's certificate yet; move it to the server's trusted certificates`.
 With the `types.opcua` [self-metric group](SELF-METRICS.md#groups), on by
@@ -207,7 +216,7 @@ a scrape is labelled with its endpoint URL and `READ`.
 - No login with a certificate or an issued token.
 - The Value attribute alone, read whole: no other attribute, no index
   range, no history, no subscription.
-- A structure is not decoded.
+- A structure is not decoded: it is `null`, and among the `errors`.
 
 ## Troubleshooting
 
@@ -244,7 +253,7 @@ discovery, of the secure channel and the session, and Read.
 | Key | Default | Rule |
 | --- | --- | --- |
 | `nodes` | — | **Required.** 1 to 1000 nodes. |
-| `nodes[].name` | — | **Required.** Letters, digits and `_`, not starting with a digit, unique. |
+| `nodes[].name` | — | **Required.** Letters, digits and `_`, not starting with a digit, not `errors`, unique. |
 | `nodes[].node_id` | — | **Required.** A node ID as OPC 10000-6 5.3.1.10 writes it. |
 | `security_policy` | `None` | `None` or `Basic256Sha256`. |
 | `security_mode` | `None`; `SignAndEncrypt` with Basic256Sha256 | `None` with policy `None`; `Sign` or `SignAndEncrypt` with `Basic256Sha256`. |
@@ -272,9 +281,12 @@ MUST fail the scrape before anything is sent.
   MUST verify with that certificate.
 - A password MUST be sent encrypted for the server's certificate as the
   user token policy asks, or as it is only on a channel that encrypts.
-- A node whose status is bad, or whose value is a structure, MUST fail the
-  scrape, naming the node and the status. The answer MUST be a JSON
-  document with each node's value under its name; a float that is no number
+- A node whose status is bad, or whose value is a structure, MUST be `null`
+  and among `errors`, naming the node and the status, and the other nodes
+  MUST be kept; when every node is so, the scrape MUST fail, naming the
+  first. The answer MUST be a JSON document with each node's value under its
+  name, and `errors`, a list of sentences, empty when every node was read; a
+  float that is no number
   MUST be `null`. The decoder MUST be `json`.
 - The deadline MUST bound the whole scrape, 10 seconds when none is set.
   Once the values are read, the CloseSession response MUST be waited for

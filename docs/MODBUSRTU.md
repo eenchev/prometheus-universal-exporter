@@ -145,13 +145,17 @@ scrapes of the other units on it wait; give the targets of a shared line a
 
 ## Errors and self-metrics
 
-A device's exception fails the scrape, naming the read:
+A read the device answers with an exception does not fail the scrape: its
+value is `null`, the document's `errors` say why, and the other reads are
+kept, as [`modbus`'s](MODBUS.md#errors-and-self-metrics) are:
 
 ```text
 request.read[1] (energy_kwh) of modbusrtu:/dev/ttyUSB0/17: the device answered with exception 2, illegal data address: the device has no such address, or the read runs past its last one
 ```
 
-So does a unit that does not answer (`unit 17 did not answer`), an answer
+The scrape fails when every read is answered so, on exception 10 or 11 of a
+gateway that does not reach the unit, on a unit that does not answer
+(`unit 17 did not answer`), an answer
 whose CRC does not match, and an answer of another unit or function. An
 answer whose count of data bytes is not what the read asks for fails as
 soon as its first three bytes arrive, without waiting for the bytes it
@@ -234,8 +238,9 @@ block takes `timeout` and `retry`.
 - A frame MUST be the unit, the function, the address, the quantity and the
   CRC-16 (0xA001, from 0xFFFF), low byte first. An answer MUST be taken only
   when its CRC matches and its unit and function are the request's, and it
-  holds as many bytes as the registers or bits asked take; otherwise, and
-  for an exception, the scrape MUST fail as `modbus`'s does. An answer of
+  holds as many bytes as the registers or bits asked take; otherwise the
+  scrape MUST fail, and an exception MUST be taken, as `modbus`'s are. An
+  answer of
   the request's function whose byte count is not that MUST fail once its
   first three bytes are read, without waiting for the bytes the count
   says.

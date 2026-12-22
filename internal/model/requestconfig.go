@@ -627,11 +627,19 @@ const ModbusMaxReads = 64
 // node's.
 var DocumentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// DocumentErrors is the key of such a document that lists the values the
+// device refused, so no value's name.
+const DocumentErrors = "errors"
+
 // CheckDocumentName refuses name, the name at where of one of what, when it
-// is no DocumentName or seen holds it already; it adds it to seen.
+// is no DocumentName, is DocumentErrors or seen holds it already; it adds
+// it to seen.
 func CheckDocumentName(where, name, what string, seen map[string]bool) error {
 	if !DocumentName.MatchString(name) {
 		return fmt.Errorf("%s.name %q is not a name: letters, digits and _, not starting with a digit", where, name)
+	}
+	if name == DocumentErrors {
+		return fmt.Errorf("%s.name %q is the document's list of what could not be read; choose another name", where, name)
 	}
 	if seen[name] {
 		return fmt.Errorf("%s.name %q is another %s's too", where, name, what)

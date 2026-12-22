@@ -144,7 +144,7 @@ func TestASolarmanV5ScrapeReadsTheInvertersRegisters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := json.Marshal(doc); string(got) != `{"energy":100000,"soc":87}` {
+	if got, _ := json.Marshal(doc); string(got) != `{"energy":100000,"errors":[],"soc":87}` {
 		t.Errorf("document %s", got)
 	}
 	l = logger{unit: 3, holding: map[uint16]uint16{588: 55}}

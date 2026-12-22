@@ -31,6 +31,10 @@ const (
 	// 6.1 to 6.4).
 	maxRegisters = 125
 	maxBits      = 2000
+
+	// The exceptions of a gateway that does not reach the unit asked.
+	gatewayNoPath   = 10
+	gatewayNoAnswer = 11
 )
 
 // tables are the tables and the function that reads each, and whether the
@@ -51,15 +55,15 @@ var widths = map[string]int{"u16": 1, "i16": 1, "u32": 2, "i32": 2, "f32": 2, "u
 
 // exceptions are the exception codes a device answers with.
 var exceptions = map[byte]string{
-	1:  "illegal function: the device does not have this table, or does not let it be read",
-	2:  "illegal data address: the device has no such address, or the read runs past its last one",
-	3:  "illegal data value: the device does not take a read of this many",
-	4:  "server device failure",
-	5:  "acknowledge: the device is still working on the request",
-	6:  "server device busy",
-	8:  "memory parity error",
-	10: "gateway path unavailable: the gateway has no path to this unit",
-	11: "gateway target device failed to respond: no device answers as this unit",
+	1:               "illegal function: the device does not have this table, or does not let it be read",
+	2:               "illegal data address: the device has no such address, or the read runs past its last one",
+	3:               "illegal data value: the device does not take a read of this many",
+	4:               "server device failure",
+	5:               "acknowledge: the device is still working on the request",
+	6:               "server device busy",
+	8:               "memory parity error",
+	gatewayNoPath:   "gateway path unavailable: the gateway has no path to this unit",
+	gatewayNoAnswer: "gateway target device failed to respond: no device answers as this unit",
 }
 
 // Check checks the reads of collector, of request.type typeName, and fills
@@ -144,28 +148,37 @@ func UnitAfter(target, rest string, unit, lowest, highest int, example string) (
 
 // ReadAll performs reads one after another, each a request of the trace
 // to label, exchange sending it and returning the data bytes of its
-// answer, and returns each read's values under its name. It counts each
-// read (reads_total) and each exception (exceptions_total); a failure
-// ends it, naming the read.
-func ReadAll(ctx context.Context, label string, reads []Read, exchange func(Read) ([]byte, error)) (map[string]any, error) {
-	values := map[string]any{}
+// answer, and returns the JSON document of each read's values under its
+// name. It counts each read (reads_total) and each exception
+// (exceptions_total). An exception leaves its read null and is one of the
+// document's errors, unless every read is answered so; any other failure
+// ends it, naming the read, and so does an exception of a gateway that
+// does not reach the unit, which the other reads would wait for in turn.
+func ReadAll(ctx context.Context, label string, reads []Read, exchange func(Read) ([]byte, error)) ([]byte, error) {
+	var doc fetch.ValueDocument
 	for i, read := range reads {
 		shown := fmt.Sprintf("%s %s %d", read.Name, read.Table, read.Address)
 		fetch.TraceRequest(ctx, "READ", label, http.Header{"Modbus-Read": {shown}}, "", false)
 		fetch.CountType(ctx, "reads_total", "", 1)
 		data, err := exchange(read)
 		if err != nil {
-			if errors.As(err, new(Exception)) {
+			var refused Exception
+			isException := errors.As(err, &refused)
+			if isException {
 				fetch.CountType(ctx, "exceptions_total", "", 1)
 			}
 			err = fmt.Errorf("request.read[%d] (%s) of %s: %w", i, read.Name, label, err)
 			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-			return nil, err
+			if !isException || refused.Code == gatewayNoPath || refused.Code == gatewayNoAnswer {
+				return nil, err
+			}
+			doc.Fail(read.Name, err)
+			continue
 		}
 		fetch.TraceOutcome(ctx, strconv.Itoa(len(data))+" bytes")
-		values[read.Name] = Values(read, data)
+		doc.Set(read.Name, Values(read, data))
 	}
-	return values, nil
+	return doc.JSON()
 }
 
 // quantity is how many registers or bits a read asks for.

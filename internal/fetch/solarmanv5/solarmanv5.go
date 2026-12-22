@@ -3,7 +3,6 @@ package solarmanv5
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -202,18 +201,14 @@ func (v5Requester) Fetch(ctx context.Context, raw string, c *model.Collector, ov
 	defer conn.End()
 	fetch.TraceOutcome(ctx, "connected")
 	sequence := rand.N(byte(255)) // #nosec G404 -- tells the answers apart, no secret
-	values, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
+	body, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
 		sequence++
 		return exchange(ctx, conn, target, sequence, read)
 	})
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(values)
-	if err != nil {
-		return nil, err
-	}
-	fetch.TraceFacts(ctx, fetch.IntFact("solarmanv5.reads", len(values)), fetch.IntFact("solarmanv5.unit", int(target.unit)))
+	fetch.TraceFacts(ctx, fetch.IntFact("solarmanv5.reads", len(c.Request.Read)), fetch.IntFact("solarmanv5.unit", int(target.unit)))
 	return fetch.JSONBody(body, raw, c, start), nil
 }
 

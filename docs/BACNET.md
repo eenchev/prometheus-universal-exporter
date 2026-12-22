@@ -48,7 +48,7 @@ collectors:
       - name: ahu_supply_temperature_celsius
         expression: .supply_temp
       - name: ahu_supply_temperature_fault
-        expression: if .supply_temp_flags[1] then 1 else 0 end
+        expression: .supply_temp_flags[1]
       - name: ahu_fan_running
         expression: .fan
 ```
@@ -58,7 +58,7 @@ collectors:
 ```
 
 ```json
-{"fan": 1, "supply_temp": 18.5, "supply_temp_flags": [false, false, false, false]}
+{"errors": [], "fan": 1, "supply_temp": 18.5, "supply_temp_flags": [false, false, false, false]}
 ```
 
 | Key | Default | Notes |
@@ -76,7 +76,7 @@ A probe takes `timeout` and `param_<name>` parameters for the collector's
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `name` | — | **Required.** Letters, digits and `_`, unique among the collector's points. |
+| `name` | — | **Required.** Letters, digits and `_`, not `errors`, unique among the collector's points. |
 | `object` | — | **Required.** `type:instance`: the type by its name, such as `analog-input`, `analog-value`, `binary-input`, `binary-value`, `multi-state-value` or `device`, or by its number for another, such as `130:1`. |
 | `property` | `present-value` | The property, by its name, such as `status-flags`, `out-of-service`, `units`, `object-name` or `reliability`, or by its number. |
 
@@ -155,13 +155,25 @@ splits it.
 
 ## Errors and self-metrics
 
-An error a device answers for a point fails the scrape, naming it:
+A point the device answers with an error does not fail the scrape: its value
+is `null`, `errors` says why, and the other points are kept:
 
 ```text
-points 0 to 2 of bacnet://10.20.0.15:47808: point fan (binary-value:12 present-value): the device answered error class object, code unknown-object
+point fan (binary-value:12 present-value): the device answered error class object, code unknown-object
 ```
 
-So does a rejected or aborted request, a router that has no route to the
+A metric of a `null` value is left out, as its rule's
+[`error_mode`](METRICS.md#when-a-metric-cannot-be-extracted) says, and the
+collector's other metrics are exported. Export a flag as itself,
+`.supply_temp_flags[1]`, 1 for `true` and 0 for `false`, and not as
+`if .supply_temp_flags[1] then 1 else 0 end`, which is 0 for one that could
+not be read too. A rule such as `.errors | length` tells a partial answer
+apart. Some devices answer a whole request with one error when one of its
+points is unknown: every point of that request is then `null`, under one
+error naming them by number, and `points_per_request: 1` finds which it is.
+
+The scrape fails when every point is answered with an error. So does a
+rejected or aborted request, a router that has no route to the
 network (`a router has no route to network 2001`), and no answer by the
 deadline (`no answer to 3 requests sent`). With the `types.bacnet`
 [self-metric group](SELF-METRICS.md#groups), on by default,
@@ -178,7 +190,7 @@ sent again, and the points answered with an error. With
 - No segmented answer is taken, and no array index is asked for: a
   property is read whole.
 - A property made of tagged parts, such as a date range or a schedule, is
-  not read, and fails the scrape.
+  not read: it is `null`, and among the `errors`.
 - Nothing is written, subscribed to or commanded.
 
 ## Troubleshooting
@@ -214,7 +226,7 @@ service but ReadPropertyMultiple.
 | Key | Default | Rule |
 | --- | --- | --- |
 | `points` | — | **Required.** 1 to 1000 points. |
-| `points[].name` | — | **Required.** Letters, digits and `_`, not starting with a digit, unique. |
+| `points[].name` | — | **Required.** Letters, digits and `_`, not starting with a digit, not `errors`, unique. |
 | `points[].object` | — | **Required.** `type:instance`, the type a name the type knows or 0 to 1023, the instance 0 to 4194303. |
 | `points[].property` | `present-value` | A name the type knows or a number. |
 | `points_per_request` | `20` | 1 to 100. |
@@ -233,11 +245,16 @@ static target's request block takes `timeout`.
   again every 3 seconds while no answer comes, until the deadline.
 - An answer MUST be taken only when it answers the request's invoke ID and,
   for a routed target, comes from the routed address. Its results MUST be
-  the points asked, in their order. An error of a point, an Error, a
-  Reject or an Abort PDU, a segmented answer and a router's
-  Reject-Message-To-Network MUST fail the scrape, naming what failed.
+  the points asked, in their order. A point answered with an error, or whose
+  value is made of tagged parts, MUST be `null` and among `errors`, naming
+  the point; so MUST every point of a request answered with an Error PDU, as
+  one error; and the other points MUST be kept. The scrape MUST fail, naming
+  the first, when every point is so. A Reject or an Abort PDU, a segmented
+  answer and a router's Reject-Message-To-Network MUST fail the scrape,
+  naming what failed.
 - The answer MUST be a JSON document with each point's value under its
-  name, as [Points](#points) says; a REAL or Double that is no number MUST
+  name, as [Points](#points) says, and `errors`, a list of sentences, empty
+  when every point was read; a REAL or Double that is no number MUST
   be `null`. The decoder MUST be `json`.
 - The deadline MUST bound the whole scrape, 10 seconds when none is set.
   The per-request `url` label MUST be `bacnet://host:port`, with the routed

@@ -70,17 +70,30 @@ func writePEM(t *testing.T, dir, name, kind string, der []byte) string {
 }
 
 // Anonymously, over a channel of policy None, a scrape reads every node's
-// value under its name; a node the server has not fails it, naming it.
+// value under its name; when the server has none of the nodes, the scrape
+// fails, naming the first.
 func TestAnOPCUAScrapeOfPolicyNone(t *testing.T) {
 	s := machine(t, nil)
 	c := opcuaCollector(t, OPCUAConfig{Nodes: millNodes}, nil)
 	doc, err := scrape(t, c, s.Addr)
-	if err != nil || doc != `{"phases":[230,231],"running":true,"speed":1200.5}` {
+	if err != nil || doc != `{"errors":[],"phases":[230,231],"running":true,"speed":1200.5}` {
 		t.Fatalf("%s %v", doc, err)
 	}
 	missing := opcuaCollector(t, OPCUAConfig{Nodes: []OPCUANode{{Name: "x", NodeID: "ns=2;s=Nope"}}}, nil)
 	if _, err := scrape(t, missing, "opc.tcp://"+s.Addr); err == nil || err.Error() != "node x (ns=2;s=Nope): the server answered BadNodeIdUnknown" {
 		t.Errorf("a node it has not: %v", err)
+	}
+}
+
+// A node the server answers with a bad status, and one whose value is a
+// structure, are null and named among the errors, and the other nodes'
+// values are kept.
+func TestAnOPCUAScrapeKeepsTheGoodValues(t *testing.T) {
+	s := machine(t, nil)
+	c := opcuaCollector(t, OPCUAConfig{Nodes: []OPCUANode{{Name: "gone", NodeID: "ns=2;s=Nope"}, millNodes[0], millNodes[1]}}, nil)
+	doc, err := scrape(t, c, s.Addr)
+	if err != nil || doc != `{"errors":["node gone (ns=2;s=Nope): the server answered BadNodeIdUnknown"],"gone":null,"running":true,"speed":1200.5}` {
+		t.Errorf("%s %v", doc, err)
 	}
 }
 
@@ -112,7 +125,7 @@ func TestAnOPCUAScrapeOfBasic256Sha256(t *testing.T) {
 			r.TLS = model.TLSConfig{CertFile: certFile, KeyFile: keyFile, CAFile: serverFile}
 			r.Username, r.PasswordFile = "monitor", password
 		})
-		if doc, err := scrape(t, c, s.Addr); err != nil || doc != `{"phases":[230,231],"running":true,"speed":1200.5}` {
+		if doc, err := scrape(t, c, s.Addr); err != nil || doc != `{"errors":[],"phases":[230,231],"running":true,"speed":1200.5}` {
 			t.Errorf("%s: %s %v", mode, doc, err)
 		}
 	}
@@ -138,6 +151,7 @@ func TestOPCUAConfigurationRules(t *testing.T) {
 		"no node":                   {OPCUAConfig{}, nil},
 		"a bad node ID":             {OPCUAConfig{Nodes: []OPCUANode{{Name: "a", NodeID: "Temperature"}}}, nil},
 		"a name twice":              {OPCUAConfig{Nodes: []OPCUANode{{Name: "a", NodeID: "i=1"}, {Name: "a", NodeID: "i=2"}}}, nil},
+		"a node named errors":       {OPCUAConfig{Nodes: []OPCUANode{{Name: "errors", NodeID: "i=1"}}}, nil},
 		"an unknown policy":         {OPCUAConfig{SecurityPolicy: "Basic128Rsa15", Nodes: millNodes}, nil},
 		"a mode without a policy":   {OPCUAConfig{SecurityMode: "Sign", Nodes: millNodes}, nil},
 		"a policy without its cert": {OPCUAConfig{SecurityPolicy: "Basic256Sha256", Nodes: millNodes}, nil},
@@ -205,7 +219,7 @@ func TestASecuredOPCUAScrapeFailsSayingWhy(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Request.TLS.CAFile, c.Request.TLS.InsecureSkipVerify = "", true
-	if doc, err := scrape(t, c, s.Addr); err != nil || doc != `{"phases":[230,231],"running":true,"speed":1200.5}` {
+	if doc, err := scrape(t, c, s.Addr); err != nil || doc != `{"errors":[],"phases":[230,231],"running":true,"speed":1200.5}` {
 		t.Errorf("insecure_skip_verify: %s %v", doc, err)
 	}
 	if err := os.Remove(password); err != nil {

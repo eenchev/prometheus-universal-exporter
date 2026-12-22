@@ -5,7 +5,6 @@ import (
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -44,7 +43,8 @@ import (
 // as request.tls says. The answer handed to the transforms is one JSON
 // document of each node's value under its name: a number, true or false,
 // text, or a list for an array. A node whose status is bad, or whose value
-// is a structure, fails the scrape, naming it.
+// is a structure, is null, and errors says why; the scrape fails when every
+// node is.
 //
 // A password is sent only encrypted: for the server's certificate as its
 // token policy asks, or on a channel that encrypts. The type needs nothing
@@ -271,30 +271,24 @@ func (opcuaRequester) Fetch(ctx context.Context, raw string, c *model.Collector,
 	if err != nil {
 		return nil, fmt.Errorf("reading the nodes: %w", explain(err))
 	}
-	// Every bad value is counted; the first failure fails the scrape.
-	doc := map[string]any{}
-	var failure error
+	var doc fetch.ValueDocument
 	for i, v := range values {
 		n := own.Nodes[i]
 		switch {
 		case opcuawire.Bad(v.Status):
 			fetch.CountType(ctx, "bad_values_total", "", 1)
-			if failure == nil {
-				failure = fmt.Errorf("node %s (%s): the server answered %s", n.Name, n.NodeID, opcuawire.StatusName(v.Status))
-			}
-		case v.Err != nil && failure == nil:
-			failure = fmt.Errorf("node %s (%s): %w", n.Name, n.NodeID, v.Err)
+			doc.Fail(n.Name, fmt.Errorf("node %s (%s): the server answered %s", n.Name, n.NodeID, opcuawire.StatusName(v.Status)))
+		case v.Err != nil:
+			doc.Fail(n.Name, fmt.Errorf("node %s (%s): %w", n.Name, n.NodeID, v.Err))
+		default:
+			doc.Set(n.Name, v.Value)
 		}
-		doc[n.Name] = v.Value
 	}
-	if failure != nil {
-		return nil, failure
-	}
-	body, err := json.Marshal(doc)
+	body, err := doc.JSON()
 	if err != nil {
 		return nil, err
 	}
-	fetch.TraceFacts(ctx, fetch.IntFact("opcua.nodes", len(doc)))
+	fetch.TraceFacts(ctx, fetch.IntFact("opcua.nodes", len(own.Nodes)))
 	return fetch.JSONBody(body, raw, c, start), nil
 }
 
@@ -431,7 +425,7 @@ func opcuaKeyRules() map[string]map[string]any {
 		"security_mode":   {"enum": fetch.SchemaOptionalEnum(opcuaModes), "description": "opcua: None with security_policy None; Sign or SignAndEncrypt, the default, with Basic256Sha256."},
 		"nodes":           {"minItems": 1, "maxItems": opcuaMaxNodes, "description": "opcua, required: the nodes a scrape reads the Value of, in one Read, each under its name in the document. See docs/OPCUA.md#nodes."},
 		"nodes[]":         {"required": []string{"name", "node_id"}},
-		"nodes[].name":    {"pattern": model.DocumentName.String(), "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's nodes."},
+		"nodes[].name":    {"pattern": model.DocumentName.String(), "not": map[string]any{"const": model.DocumentErrors}, "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, not errors, unique among the collector's nodes."},
 		"nodes[].node_id": {"pattern": `^(ns=[0-9]+;)?[isgb]=.+$`, "description": "The node, as OPC UA writes its ID: [ns=<namespace>;]i=<number>, s=<string>, g=<guid> or b=<base64>, such as ns=2;s=Machine1/Temperature."},
 	}
 }

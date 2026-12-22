@@ -3,7 +3,6 @@ package modbus
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -36,10 +35,11 @@ import (
 // are sent one after another on one connection that the scrape opens and
 // closes. The answer handed to the transforms is one JSON document with
 // each read's value under its name: a number, true or false for a bit, text
-// for a string, or a list of them when count is more than 1.
+// for a string, or a list of them when count is more than 1. A read the
+// device answers with an exception is null, and errors says why; the scrape
+// fails when every read is, or when a gateway does not reach the unit.
 //
-// The type only reads: the code has no function that writes. A device's
-// exception fails the scrape, naming the read and the exception.
+// The type only reads: the code has no function that writes.
 //
 // The target is host, host:port or modbus://host:port, with port 502. Use
 // modbus://host:port/<unit> for a unit other than the collector's, which is
@@ -163,18 +163,14 @@ func (modbusRequester) Fetch(ctx context.Context, target string, c *model.Collec
 	defer conn.End()
 	fetch.TraceOutcome(ctx, "connected")
 	var transaction uint16
-	values, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
+	body, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
 		transaction++
 		return modbusExchange(ctx, conn, transaction, unit, read)
 	})
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(values)
-	if err != nil {
-		return nil, err
-	}
-	fetch.TraceFacts(ctx, fetch.IntFact("modbus.reads", len(values)), fetch.IntFact("modbus.unit", int(unit)))
+	fetch.TraceFacts(ctx, fetch.IntFact("modbus.reads", len(c.Request.Read)), fetch.IntFact("modbus.unit", int(unit)))
 	return fetch.JSONBody(body, target, c, start), nil
 }
 

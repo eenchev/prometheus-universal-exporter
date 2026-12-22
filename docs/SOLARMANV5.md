@@ -137,13 +137,16 @@ reads in few, wide reads, up to 125 registers each.
 
 ## Errors and self-metrics
 
-A device's exception fails the scrape, naming the read:
+A read the device answers with an exception does not fail the scrape: its
+value is `null`, the document's `errors` say why, and the other reads are
+kept, as [`modbus`'s](MODBUS.md#errors-and-self-metrics) are:
 
 ```text
 request.read[1] (load_watts) of solarmanv5://192.168.1.50:8899/2712345678/1: the device answered with exception 2, illegal data address: the device has no such address, or the read runs past its last one
 ```
 
-So does a logger that answers without the device's answer (`nothing
+The scrape fails when every read is answered so, on exception 10 or 11, and
+on a logger that answers without the device's answer (`nothing
 answered as unit 1 on its RS-485 port`), one that does not answer at all,
 which is most often a wrong serial number, a frame whose checksum is wrong,
 and an RTU answer whose CRC does not match or that is of another unit or

@@ -78,7 +78,7 @@ collectors:
 ```
 
 ```json
-{"ac_power_watts": 4211.5, "phase_volts": [230.1, 229.8, 231.0], "energy_total": 18230411, "grid_connected": true}
+{"ac_power_watts": 4211.5, "phase_volts": [230.1, 229.8, 231.0], "energy_total": 18230411, "grid_connected": true, "errors": []}
 ```
 
 | Key | Default | Notes |
@@ -105,7 +105,7 @@ connection, and its value is in the document under its `name`.
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `name` | — | **Required.** Letters, digits and `_`, unique among the collector's reads. |
+| `name` | — | **Required.** Letters, digits and `_`, not `errors`, unique among the collector's reads. |
 | `table` | `holding` | `holding` (function 3), `input` (4), `coil` (1) or `discrete` (2). |
 | `address` | `0` | The first address, as the protocol numbers it, from 0. |
 | `type` | `u16` | Of a register table: `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32`, `f64` or `string`. Left out for `coil` and `discrete`, whose values are `true` and `false`. |
@@ -156,14 +156,24 @@ answers.
 
 ## Errors and self-metrics
 
-A device's exception fails the scrape, naming the read:
+A read the device answers with an exception does not fail the scrape: its
+value is `null`, `errors` says why, and the other reads are kept:
 
 ```text
 request.read[2] (energy_total) of modbus://10.0.4.20:502/1: the device answered with exception 2, illegal data address: the device has no such address, or the read runs past its last one
 ```
 
-So does an answer that is not the request's: another transaction, unit or
-function, or fewer bytes than the registers asked for take. With the
+A metric of a `null` value is left out, as its rule's
+[`error_mode`](METRICS.md#when-a-metric-cannot-be-extracted) says, and the
+collector's other metrics are exported. Export a bit as itself,
+`.grid_connected`, 1 for `true` and 0 for `false`, and not as
+`if .grid_connected then 1 else 0 end`, which is 0 for one that could not be
+read too. A rule such as `.errors | length` tells a partial answer apart.
+
+The scrape fails, with the first exception, when every read is answered with
+one, and at once on exception 10 or 11, a gateway that does not reach the
+unit. So does an answer that is not the request's: another transaction, unit
+or function, or fewer bytes than the registers asked for take. With the
 `types.modbus` [self-metric group](SELF-METRICS.md#groups), on by default,
 `http_exporter_modbus_reads_total` and
 `http_exporter_modbus_exceptions_total` count the reads and the exceptions
@@ -214,7 +224,7 @@ MUST send no function but 1, 2, 3 and 4.
 | --- | --- | --- |
 | `unit` | `1` | 0 to 255. |
 | `read` | — | **Required.** 1 to 64 reads. |
-| `read[].name` | — | **Required.** Letters, digits and `_`, not starting with a digit, unique. |
+| `read[].name` | — | **Required.** Letters, digits and `_`, not starting with a digit, not `errors`, unique. |
 | `read[].table` | `holding` | `holding` (function 3), `input` (4), `coil` (1) or `discrete` (2). |
 | `read[].address` | `0` | The protocol's address, from 0; the read MUST end within 65535. |
 | `read[].type` | `u16` | `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32`, `f64` or `string`; MUST be left out, or `bool`, for a table of bits. |
@@ -234,9 +244,12 @@ Of the common part it takes `retry`, `allowed_targets` and
   close it.
 - An answer MUST be taken only when its protocol identifier is 0 and its
   transaction identifier, unit and function are the request's, and it
-  holds as many bytes as the registers or bits asked take. An exception
-  MUST fail the scrape naming the read, the exception's code and its
-  meaning; any other answer MUST fail it naming what differs. What such
+  holds as many bytes as the registers or bits asked take. A read answered
+  with an exception MUST be `null` and among `errors`, which MUST name the
+  read, the exception's code and its meaning, and the other reads MUST be
+  kept. The scrape MUST fail, naming the first, when every read is answered
+  with one, and at once for exception 10 or 11, a unit the gateway does not
+  reach; any other answer MUST fail it naming what differs. What such
   an answer held, and an exception code the protocol does not define, MUST
   NOT be told to a probe's caller (§ 19.4).
 - A register's bytes MUST be read by `order`: `badc` and `dcba` swap the
@@ -246,7 +259,8 @@ Of the common part it takes `retry`, `allowed_targets` and
   MUST be the lowest bit of the first byte.
 - The answer MUST be a JSON document with each read's value under its
   name: a number, `true` or `false`, or text, and a list of them when
-  `count` is more than 1. A float that is no number MUST be `null`. The
+  `count` is more than 1; and `errors`, a list of sentences, empty when
+  every read was answered. A float that is no number MUST be `null`. The
   decoder MUST be `json`.
 - The deadline MUST bound the whole scrape, 10 seconds when none is set.
   The per-request `url` label MUST be `modbus://host:port/<unit>` and

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -193,11 +194,67 @@ func (in *Inputs) discoverySources() []sourceSpec {
 // observerKind is the kind of source an observer is.
 const observerKind = "observer"
 
-// checkedTarget is a discovered static target as checked: the target
-// loaded, or why it was refused.
+// checkedTarget is a discovered static target as checked: the target loaded
+// and its text in a share (renderItem), or why it was refused.
 type checkedTarget struct {
 	target *model.StaticTarget
+	text   string
 	err    error
+}
+
+// checkTarget checks node, a discovered static target, by check, and writes
+// its text.
+func checkTarget(node *yaml.Node, check func() (*model.StaticTarget, error)) checkedTarget {
+	t, err := check()
+	if err != nil {
+		return checkedTarget{err: err}
+	}
+	text, err := renderItem(node)
+	return checkedTarget{target: t, text: text, err: err}
+}
+
+// checkedKey is what a target of entry is remembered by in the targets
+// checked: its name, its target and its labels. The rest of it is the
+// entry's, which stays the same for as long as the input files do, and the
+// targets checked are forgotten when those change (Reload). Every part is
+// written with its length, so no two targets have one key.
+func checkedKey(entry, name, target string, labels map[string]string) string {
+	b := make([]byte, 0, 256)
+	b = append(b, "entry"...)
+	for _, part := range []string{entry, name, target} {
+		b = appendPart(b, part)
+	}
+	for _, label := range model.SortedKeys(labels) {
+		b = appendPart(appendPart(b, label), labels[label])
+	}
+	return string(b)
+}
+
+// nodeKey is what a target of a discovery rule, which may write any key of a
+// static target, is remembered by: everything its text is made from.
+func nodeKey(node *yaml.Node) string {
+	return string(appendNode(append(make([]byte, 0, 512), "node"...), node))
+}
+
+func appendNode(b []byte, n *yaml.Node) []byte {
+	b = strconv.AppendUint(append(b, ' '), uint64(n.Kind), 10)
+	b = strconv.AppendUint(append(b, ' '), uint64(n.Style), 10)
+	for _, part := range []string{n.Tag, n.Value, n.Anchor, n.HeadComment, n.LineComment, n.FootComment} {
+		b = appendPart(b, part)
+	}
+	b = strconv.AppendInt(append(b, ' '), int64(len(n.Content)), 10)
+	for _, c := range n.Content {
+		b = appendNode(b, c)
+	}
+	if n.Alias != nil {
+		b = appendNode(append(b, '*'), n.Alias)
+	}
+	return b
+}
+
+func appendPart(b []byte, part string) []byte {
+	b = strconv.AppendInt(append(b, ' '), int64(len(part)), 10)
+	return append(append(b, ':'), part...)
 }
 
 // expand is in with the targets that the discovery sources found added.
@@ -212,7 +269,7 @@ type checkedTarget struct {
 //   - A target the checks refuse is left out.
 //
 // skipped says what was left out. checked holds the targets checked before,
-// by their text. The targets checked now are returned in its place, so a
+// by their checkedKey or nodeKey. The targets checked now are returned in its place, so a
 // discovery that changes little checks little.
 func (in *Inputs) expand(found sourcesFound, checked map[string]checkedTarget) (out *Inputs, skipped []string, now map[string]checkedTarget) {
 	return in.expandTraced(found, checked, nil)
@@ -228,8 +285,11 @@ func (in *Inputs) expandTraced(found sourcesFound, checked map[string]checkedTar
 	digest := map[string]string{"files": in.digest}
 	for _, s := range in.sources {
 		if list, ok := found.targets[s.key]; ok {
-			text, _ := json.Marshal(discovery.GroupsOf(list))
-			digest["source/"+s.key] = string(text)
+			known, ok := found.digests[s.key]
+			if !ok {
+				known = groupsDigest(discovery.GroupsOf(list))
+			}
+			digest["source/"+s.key] = known
 		}
 	}
 	cp := *in
@@ -371,7 +431,7 @@ func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map
 		}
 	}
 	targets := &model.StaticTargetFile{Interval: in.Targets.Interval, Concurrency: in.Targets.Concurrency, Targets: slices.Clone(in.Targets.Targets)}
-	static := &staticDocument{head: in.static.head, targets: slices.Clone(in.static.targets)}
+	static := &staticDocument{head: in.static.head, headText: in.static.headText, targets: slices.Clone(in.static.targets)}
 	shardKeys := slices.Clone(in.shardKeys)
 	weights := slices.Clone(in.weights)
 	origins := make([]string, len(in.Targets.Targets), len(in.Targets.Targets)+len(candidates))
@@ -383,29 +443,31 @@ func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map
 			*skipped = append(*skipped, fmt.Sprintf("%s entry %q: target %q from %s is named %s, as another target is", config.DiscoveredTargetsKey, c.entry.name, c.target, c.address, c.name))
 			continue
 		}
-		node := config.DiscoveredTargetNode(c.entry.keys, c.name, c.target, c.labels)
-		text, _ := yaml.Marshal(node)
-		result, known := checked[string(text)]
+		key := checkedKey(c.entry.name, c.name, c.target, c.labels)
+		result, known := checked[key]
 		if !known {
-			t, err := config.CheckDiscoveredTarget(in.static.head, node)
-			if err == nil {
-				err = config.ValidateStaticTargetsAgainst(&model.StaticTargetFile{Targets: []model.StaticTarget{*t}}, in.Config)
-			}
-			result = checkedTarget{target: t, err: err}
+			node := config.DiscoveredTargetNode(c.entry.keys, c.name, c.target, c.labels)
+			result = checkTarget(node, func() (*model.StaticTarget, error) {
+				t, err := config.CheckDiscoveredTarget(in.static.head, node)
+				if err == nil {
+					err = config.ValidateStaticTargetsAgainst(&model.StaticTargetFile{Targets: []model.StaticTarget{*t}}, in.Config)
+				}
+				return t, err
+			})
 		}
-		now[string(text)] = result
+		now[key] = result
 		if result.err != nil {
 			*skipped = append(*skipped, fmt.Sprintf("%s entry %q: target %q from %s: %v", config.DiscoveredTargetsKey, c.entry.name, c.target, c.address, result.err))
 			continue
 		}
 		index[c.name] = len(targets.Targets)
 		targets.Targets = append(targets.Targets, *result.target)
-		static.targets = append(static.targets, node)
-		key := c.name
+		static.targets = append(static.targets, result.text)
+		shardKey := c.name
 		if c.entry.byAddress {
-			key = c.address
+			shardKey = c.address
 		}
-		shardKeys = append(shardKeys, key)
+		shardKeys = append(shardKeys, shardKey)
 		weights = append(weights, c.weight)
 		origins = append(origins, c.entry.name)
 		if c.fallback != "" {

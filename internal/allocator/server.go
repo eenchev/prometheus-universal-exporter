@@ -246,23 +246,12 @@ func (a *Allocator) serveBundle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the member parameter is required: the replica's id, as its heartbeats give it", http.StatusBadRequest)
 		return
 	}
-	var wait time.Duration
-	if raw := r.URL.Query().Get("wait"); raw != "" {
-		var err error
-		if wait, err = time.ParseDuration(raw); err != nil || wait < 0 {
-			http.Error(w, fmt.Sprintf("the wait parameter %q is not a duration such as 30s", raw), http.StatusBadRequest)
-			return
-		}
-		wait = min(wait, MaxWait)
+	expired, stop, ok := a.waitOf(w, r)
+	if !ok {
+		return
 	}
+	defer stop()
 	have := etagValue(r.Header.Get("If-None-Match"))
-	expired := make(chan struct{})
-	if wait > 0 {
-		timer := a.clock.AfterFunc(wait, func() { close(expired) })
-		defer timer.Stop()
-	} else {
-		close(expired)
-	}
 	for {
 		changes := a.changes()
 		b := a.Bundle(member)
@@ -291,6 +280,27 @@ func (a *Allocator) serveBundle(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+}
+
+// waitOf reads the wait parameter of a long poll, for MaxWait at most:
+// expired is closed once it is over, at once without one, and stop ends the
+// wait. ok is false when it is no duration, which has then been answered.
+func (a *Allocator) waitOf(w http.ResponseWriter, r *http.Request) (expired <-chan struct{}, stop func(), ok bool) {
+	var wait time.Duration
+	if raw := r.URL.Query().Get("wait"); raw != "" {
+		var err error
+		if wait, err = time.ParseDuration(raw); err != nil || wait < 0 {
+			http.Error(w, fmt.Sprintf("the wait parameter %q is not a duration such as 30s", raw), http.StatusBadRequest)
+			return nil, nil, false
+		}
+	}
+	over := make(chan struct{})
+	if wait == 0 {
+		close(over)
+		return over, func() {}, true
+	}
+	timer := a.clock.AfterFunc(min(wait, MaxWait), func() { close(over) })
+	return over, func() { timer.Stop() }, true
 }
 
 // etagValue is the generation an If-None-Match names: the first entity tag,

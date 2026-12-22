@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
@@ -191,6 +192,15 @@ type Allocator struct {
 	timer    Timer
 	stopping chan struct{}
 	stopped  bool
+	// serving says the allocator has inputs, and leaving that it is
+	// shutting down, for Ready: without mu, which a change of the inputs
+	// holds for as long as it takes to put it in force. An instance that
+	// answered its peers' checks only after that would be taken for one
+	// that stopped answering, and the leader would move.
+	serving, leaving atomic.Bool
+	// built is what each bundle of bundles was made from, by member, so a
+	// rebuild makes only those whose share or files changed (builtFrom).
+	built map[string]builtFrom
 	// refusals are the bundle generations each member last reported it
 	// refused, so each refusal is logged once.
 	refusals map[string]string
@@ -213,8 +223,15 @@ type Allocator struct {
 	dmu              sync.Mutex
 	sources          map[string]*sourceState
 	maxDiscovered    int
-	discovering      bool
 	discoveryStopped bool
+	// discovering is changed under dmu, and read without it where a peer's
+	// check or a round must not wait for a source's answer being taken.
+	discovering atomic.Bool
+	// snapshotNews is closed, and replaced, when the snapshot may have
+	// changed (noteSnapshot), which wakes the followers' fetches held for
+	// it. snapshotMu guards it alone.
+	snapshotMu   sync.Mutex
+	snapshotNews chan struct{}
 	// id names the allocator's process, for an instance to know itself
 	// among its peers; peers are those, nil without --peers.
 	id    string
@@ -408,6 +425,7 @@ func New(in *Inputs, opts Options) *Allocator {
 		collectorsOf:      map[string]map[string]bool{},
 		sharesOf:          map[string]map[string]bool{},
 		changed:           make(chan struct{}),
+		snapshotNews:      make(chan struct{}),
 		stopping:          make(chan struct{}),
 		refusals:          map[string]string{},
 		sources:           map[string]*sourceState{},
@@ -449,6 +467,7 @@ func New(in *Inputs, opts Options) *Allocator {
 	if in != nil {
 		a.syncSources(in)
 		a.inputs, _, a.checked = in.expand(sourcesFound{}, nil)
+		a.serving.Store(true)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -602,16 +621,16 @@ func (a *Allocator) changes() <-chan struct{} {
 }
 
 // Ready says the allocator serves: it has inputs, which it always has once
-// made, and is not shutting down.
-func (a *Allocator) Ready() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.inputs != nil && !a.stopped
-}
+// made, and is not shutting down. It waits for no lock, so it answers while
+// a change is being put in force.
+func (a *Allocator) Ready() bool { return a.serving.Load() && !a.leaving.Load() }
 
 // BeginShutdown makes /ready answer 503 and ends every long poll, so the
 // HTTP server's graceful shutdown waits for none of them.
 func (a *Allocator) BeginShutdown() {
+	// Before the lock, so the peers hear of it though a change is being put
+	// in force.
+	a.leaving.Store(true)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.stopped {
@@ -702,10 +721,10 @@ func (a *Allocator) update() {
 	if !slices.Equal(liveMembers, a.proposed) || !slices.Equal(caps, a.proposedCaps) {
 		a.proposed, a.proposedCaps, a.proposedAt = liveMembers, caps, now
 	}
-	rebuild := false
+	rebuild, renewed := false, false
 	if a.settleDue(now) {
 		a.takeEffect(now)
-		rebuild = true
+		rebuild, renewed = true, true
 	}
 	unconfirmed := 0
 	for key, d := range a.draining {
@@ -722,12 +741,14 @@ func (a *Allocator) update() {
 					// from now.
 					d.until = now.Add(a.targetInterval(key.target))
 					a.renew(&d)
+					renewed = true
 				}
 			case now.Before(d.until):
 			case now.Before(d.limit):
 				// The new owner does not have it yet: drain on.
 				d.until, d.extended = minTime(now.Add(a.heartbeatInterval), d.limit), true
 				a.renew(&d)
+				renewed = true
 			default:
 				unconfirmed++
 			}
@@ -743,6 +764,12 @@ func (a *Allocator) update() {
 	}
 	if rebuild {
 		a.rebuild()
+	}
+	if renewed {
+		// A drain that only ended is no news: it ends on the followers by
+		// their own clocks, and telling them would send each the whole
+		// snapshot for it.
+		a.noteSnapshot()
 	}
 	a.schedule()
 }
@@ -985,9 +1012,20 @@ func (a *Allocator) wake() {
 	}
 }
 
-// rebuild makes every bundle again from the inputs, the effective member
-// list and the draining targets, and wakes the long polls when one of them
-// changed.
+// builtFrom is what a member's bundle was made from. The texts of the
+// targets that a change leaves alone are the same strings, which compare by
+// their addresses, so finding that a share did not change reads none of it.
+type builtFrom struct {
+	configFiles map[string]string
+	head        string
+	items       []string
+	rate        float64
+	bundle      *allocapi.Bundle
+}
+
+// rebuild brings the bundles up to the inputs, the effective member list and
+// the draining targets, making again only those whose share or files
+// changed, and wakes the long polls when one of them did.
 func (a *Allocator) rebuild() {
 	in := a.inputs
 	if in == nil {
@@ -1006,14 +1044,23 @@ func (a *Allocator) rebuild() {
 			}
 		}
 	}
-	bundles := map[string]*allocapi.Bundle{}
+	bundles, built := map[string]*allocapi.Bundle{}, map[string]builtFrom{}
 	rates := a.rateSharesLocked()
 	for i, name := range a.effective {
 		share := shares[name]
 		sort.Ints(share)
 		share = slices.Compact(share)
-		b := a.bundleOf(share, rates[i])
-		bundles[name] = b
+		from := builtFrom{configFiles: in.configFiles, rate: rates[i]}
+		if len(share) > 0 {
+			from.head, from.items = in.static.headText, in.static.itemsAt(share)
+		}
+		if was, ok := a.built[name]; ok && was.rate == from.rate && was.head == from.head && slices.Equal(was.items, from.items) && maps.Equal(was.configFiles, from.configFiles) {
+			from.bundle = was.bundle
+		} else {
+			from.bundle = a.bundleOf(from)
+		}
+		b := from.bundle
+		bundles[name], built[name] = b, from
 		if _, known := a.sharesOf[b.Generation]; !known {
 			names := make(map[string]bool, len(share))
 			for _, i := range share {
@@ -1022,14 +1069,14 @@ func (a *Allocator) rebuild() {
 			a.sharesOf[b.Generation] = names
 		}
 	}
-	joining := a.bundleOf(nil, 0)
+	joining := a.bundleOf(builtFrom{configFiles: in.configFiles})
 	changed := a.joining == nil || a.joining.Generation != joining.Generation || len(bundles) != len(a.bundles)
 	for name, b := range bundles {
 		if old := a.bundles[name]; old == nil || old.Generation != b.Generation {
 			changed = true
 		}
 	}
-	a.bundles, a.joining = bundles, joining
+	a.bundles, a.built, a.joining = bundles, built, joining
 	a.remember()
 	if changed {
 		close(a.changed)
@@ -1037,31 +1084,22 @@ func (a *Allocator) rebuild() {
 	}
 }
 
-// bundleOf is the bundle of the configuration and the static targets at
-// share: without static-targets.yaml when share is empty, since a static
-// target file must hold a target. rate is the member's share of the rate
-// of each rate_limits entry with share: cluster (rateSharesLocked); 0 for
-// a joining member, whose bundle has none.
-func (a *Allocator) bundleOf(share []int, rate float64) *allocapi.Bundle {
-	in := a.inputs
-	files := make(map[string]string, len(in.configFiles)+1)
-	maps.Copy(files, in.configFiles)
-	if len(share) > 0 {
-		text, err := in.static.render(share)
-		if err != nil {
-			// The nodes were read from YAML a moment ago; writing them
-			// back cannot fail but for a bug, which leaves the share out
-			// rather than serving half of it.
-			a.logger.Error("writing a replica's share of the static targets failed", "error", err)
-		} else {
-			files[allocapi.StaticTargetsFile] = text
-		}
+// bundleOf is the bundle of from, the configuration and a share's static
+// targets: without static-targets.yaml when the share is empty, since a
+// static target file must hold a target. from.rate is the member's share of
+// the rate of each rate_limits entry with share: cluster (rateSharesLocked);
+// 0 for a joining member, whose bundle has none.
+func (a *Allocator) bundleOf(from builtFrom) *allocapi.Bundle {
+	files := make(map[string]string, len(from.configFiles)+1)
+	maps.Copy(files, from.configFiles)
+	if len(from.items) > 0 {
+		files[allocapi.StaticTargetsFile] = renderShare(from.head, from.items)
 	}
 	if a.balanceFactor != factorMilli(DefaultBalanceFactor) {
 		files[allocapi.AllocationFile] = allocationFile(a.balanceFactor)
 	}
-	if rate > 0 && sharesRates(in.Config) {
-		files[allocapi.RateShareFile] = allocapi.RateShareText(rate)
+	if from.rate > 0 && sharesRates(a.inputs.Config) {
+		files[allocapi.RateShareFile] = allocapi.RateShareText(from.rate)
 	}
 	b := &allocapi.Bundle{Files: files}
 	b.Seal()

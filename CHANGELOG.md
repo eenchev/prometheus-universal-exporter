@@ -25,9 +25,20 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The sortable tables' headings are quiet buttons with drawn chevrons, in the
   look of the pages' dropdowns, and are easier to tap on a phone. The arrow
   characters they had show as emoji on some phones.
+- The Target Allocator takes less CPU and memory with many targets. A change
+  writes only the targets it changes and makes only the bundles whose share
+  changed, and an allocator with nothing to do no longer writes its whole
+  snapshot at every check.
+- A follower takes a change of the leader's discovered targets at once,
+  instead of at its next check. The `pue_allocator_snapshot_age_seconds` of a
+  follower that is up to date therefore reaches about 12 seconds with the
+  default timings, where it stayed near 2.
 
 ### Fixed
 
+- A Target Allocator instance answers its peers' checks and `/ready` while it
+  puts a change in force. With 100,000 targets the checks failed meanwhile,
+  and the leader changed for a few seconds.
 - A staging label of 32 characters or more was sent to AWS Secrets Manager as
   a version id, so the secret was not found.
 - A login that reads its token from a cookie (`token_cookie`, or a step's

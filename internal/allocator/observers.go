@@ -279,7 +279,7 @@ type staticRuleHost struct {
 	in           *Inputs
 	index        map[string]int
 	checked, now map[string]checkedTarget
-	loaded       map[*discovery.Made]*model.StaticTarget
+	loaded       map[*discovery.Made]checkedTarget
 }
 
 func (h *staticRuleHost) Written(name string) bool {
@@ -288,15 +288,14 @@ func (h *staticRuleHost) Written(name string) bool {
 }
 
 func (h *staticRuleHost) Check(m *discovery.Made) error {
-	text, _ := yaml.Marshal(m.Node)
-	result, known := h.checked[string(text)]
+	key := nodeKey(m.Node)
+	result, known := h.checked[key]
 	if !known {
-		t, err := h.in.checkStaticRuleTarget(m)
-		result = checkedTarget{target: t, err: err}
+		result = checkTarget(m.Node, func() (*model.StaticTarget, error) { return h.in.checkStaticRuleTarget(m) })
 	}
-	h.now[string(text)] = result
+	h.now[key] = result
 	if result.err == nil {
-		h.loaded[m] = result.target
+		h.loaded[m] = result
 	}
 	return result.err
 }
@@ -340,7 +339,7 @@ func (in *Inputs) expandRules(out *Inputs, found sourcesFound, checked, now map[
 		}
 	}
 	if in.rules.static != nil {
-		host := &staticRuleHost{in: in, index: cloneIndex(out.targetIndex), checked: checked, now: now, loaded: map[*discovery.Made]*model.StaticTarget{}}
+		host := &staticRuleHost{in: in, index: cloneIndex(out.targetIndex), checked: checked, now: now, loaded: map[*discovery.Made]checkedTarget{}}
 		ev := in.rules.static.Evaluate(endpoints, host, claimed, trace)
 		in.addStaticRuleTargets(out, ev, host)
 		outcomes.rules = append(outcomes.rules, ev.Rules...)
@@ -362,7 +361,7 @@ func (in *Inputs) expandRules(out *Inputs, found sourcesFound, checked, now map[
 // with its shard key and weight, the rule its origin.
 func (in *Inputs) addStaticRuleTargets(out *Inputs, ev *discovery.Evaluation, host *staticRuleHost) {
 	targets := &model.StaticTargetFile{Interval: out.Targets.Interval, Concurrency: out.Targets.Concurrency, Targets: slices.Clone(out.Targets.Targets)}
-	static := &staticDocument{head: out.static.head, targets: slices.Clone(out.static.targets)}
+	static := &staticDocument{head: out.static.head, headText: out.static.headText, targets: slices.Clone(out.static.targets)}
 	shardKeys, weights := slices.Clone(out.shardKeys), slices.Clone(out.weights)
 	origins := make([]string, len(out.Targets.Targets))
 	copy(origins, out.origins)
@@ -370,8 +369,8 @@ func (in *Inputs) addStaticRuleTargets(out *Inputs, ev *discovery.Evaluation, ho
 	for _, r := range ev.Rules {
 		for _, m := range r.Made {
 			index[m.Name] = len(targets.Targets)
-			targets.Targets = append(targets.Targets, *host.loaded[m])
-			static.targets = append(static.targets, m.Node)
+			targets.Targets = append(targets.Targets, *host.loaded[m].target)
+			static.targets = append(static.targets, host.loaded[m].text)
 			shardKeys = append(shardKeys, cmp.Or(m.ShardKey, m.Name))
 			weights = append(weights, in.ruleWeight(m))
 			origins = append(origins, r.Name)

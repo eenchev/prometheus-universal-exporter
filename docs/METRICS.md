@@ -1067,16 +1067,16 @@ transform:
         row["price"] = row["price"].replace(".", "").replace(",", ".")
 ```
 
-Two kinds of value are already numbers before the exporter reads any text,
-and keep the number their source produced:
+Where an XPath function or operator computes a number (`number(//v)`,
+`//v * 1`), the XPath engine converts the text. It reads decimal numbers
+only, with a `-` and an exponent but no `+`: `+5`, `Inf`, `1_000` and
+`0x1p-2` are not numbers to it. Select the node itself, `//v`, to have its
+text read by the rules above.
 
-- A number that an XPath function or operator computes (`number(//v)`,
-  `sum(//v)`, `//v * 1`) is converted by the XPath engine, which reads
-  `1_000` as 1000 and `0x1p-2` as 0.25. Select the node itself, `//v`, to
-  have its text read by the rules above.
-- An unquoted value of a YAML response is a number by YAML's own syntax:
-  `v: 1_000` is 1000, `v: 0x10` is 16 and `v: 017` is 15. Only a quoted
-  YAML string, like a JSON string, is text to a rule.
+An unquoted value of a YAML response is already a number before the exporter
+reads any text, by YAML's own syntax: `v: 1_000` is 1000, `v: 0x10` is 16 and
+`v: 017` is 15. Only a quoted YAML string, like a JSON string, is text to a
+rule.
 
 The numbers in the configuration itself follow YAML: `scale: 1_000` is 1000
 there.
@@ -1089,9 +1089,10 @@ that an XPath expression computes is different: `number(//v)` over
 That is the rule's [missing value](#when-a-metric-cannot-be-extracted), with
 the error `metric "v" XPath "number(//v)" computed NaN, not a number`. The
 first is what the source says, and the second is what the engine says about
-text that was not a number. A `sum()` over nodes of which one is `NaN`
-results in NaN and is computed, so it is a missing value too. A `sum()` over
-infinities of one sign is that infinity, and is exported.
+text that was not a number. An expression that is one `sum()` over nodes of
+which one is `NaN` results in NaN and is computed, so it is a missing value
+too. Such a `sum()` over infinities of one sign is that infinity, and is
+exported.
 
 `scale` multiplies the value, whether mapped or read as a number: `0.001`
 for milliseconds to seconds, `100` for a fraction to a percentage. A scale
@@ -1180,18 +1181,15 @@ the limit (see [Long label values](#long-label-values)).
 
 ### Adding up nodes with `sum()`
 
-The XPath engine's `sum()` silently leaves out every node it cannot read as
-a number. A number with blanks around it, such as the cell of a table
-printed one cell per line, is one it cannot read. The sum of a column was
-therefore a wrong number, often `0`, with no error, although XPath itself
-defines the sum of text that is not a number as NaN. The exporter therefore
-reads the nodes of a `sum()` itself, and a sum has a value only when every
-node it adds up is a number:
+XPath defines the sum of text that is not a number as NaN. That does not say
+which node it was, and a comparison hides it: `sum(//v) > 10` is then false.
+The exporter therefore reads the nodes of a `sum()` itself, and a sum has a
+value only when every node it adds up is a number. Blanks around a number do
+not count:
 
 - An expression that is one `sum(...)` and nothing else, such as
-  `sum(//td[@class='bytes'])`, is added up by the exporter. It takes each
-  node's text without surrounding blanks and reads it as the engine reads a
-  number. A node that is not a number (`n/a`, `1,234`, `12 MB`, an empty
+  `sum(//td[@class='bytes'])`, is added up by the exporter, which reads
+  each node's text as it reads the text of a node a rule selects. A node that is not a number (`n/a`, `1,234`, `12 MB`, an empty
   cell) leaves the rule
   [missing its value](#when-a-metric-cannot-be-extracted), handled by
   `required` and `error_mode` like any missing value:
@@ -1203,14 +1201,10 @@ node it adds up is a number:
   turns the text into numbers, and add the series up in PromQL.
 - Where `sum()` is part of a larger expression, as in
   `sum(//v) div count(//v)` or `round(sum(//v))`, the engine computes it
-  with the rest and reads each node as it is. The rule is missing its value
-  when the engine would leave a node out, and here blanks around a number
-  count: `metric "mean" XPath "sum(//v) div count(//v)" cannot be
-  computed: sum(//v) leaves out text it cannot read as a number, first
-  " 12 " (1 of 3 nodes), and blanks around a number count`. XPath 1.0
-  cannot trim each node of a set (`normalize-space()` takes one node), so
-  select the nodes with a rule of their own and add the series up in
-  PromQL, or rewrite the text in a `pre_script`.
+  with the rest. The rule is missing its value when a node is not a number to
+  the engine, which `+5` and `Inf` are not either: `metric "mean" XPath
+  "sum(//v) div count(//v)" cannot be computed: sum(//v) adds up text that is
+  not a number, first "n/a" (1 of 3 nodes)`.
 - A label follows the same rule: `sum(../td)` is the sum of all its cells,
   and a label with a cell that is not a number cannot be read. A label has
   no missing value, so its series fails, as the metric's `error_mode` says,
@@ -1221,8 +1215,8 @@ This covers the calls of `sum()` that are evaluated where the expression is,
 that is, outside every predicate.
 
 - A `sum()` inside a predicate, as in `//row[sum(v) > 10]`, is evaluated by
-  the engine for each node the predicate is applied to, and still leaves out
-  what it cannot read.
+  the engine for each node the predicate is applied to. With a node that is not
+  a number it is NaN there, and the comparison is false.
 - An argument that is a number or a string, not a node-set, is also left to
   the engine. `sum(count(//v))` is that number. A string, as in
   `sum(string(//v))` or `sum(translate(//v, ',', ''))`, is the number it
@@ -1240,9 +1234,7 @@ The nodes of a sum are read whether or not the engine would actually
 evaluate it, as on the right of an `or` whose left side is true. Where the
 engine fails on reading them, as it does on a predicate that it cannot
 evaluate over the response, the sum is left to the engine. The rule then has
-its value when the engine never reaches the call, and fails when it does. A
-sum whose nodes are all numbers without blanks gives the same number as
-before.
+its value when the engine never reaches the call, and fails when it does.
 
 ## Reading a date or a time as the value
 
@@ -2128,11 +2120,10 @@ no mode applies to it. The probe fails as a whole (see
 The XPath engine accepts some expressions at startup that it later cannot
 evaluate, once a response contains what they fail on. Examples:
 
-- `//a[contains(@x, 5)]`, as soon as an `a` has an `x`, because the second
-  argument must be a string, `'5'`;
+- `//a[matches(@x, @y)]`, as soon as an `a` has an `x`, because the second
+  argument must be a string, `string(@y)`;
 - `sum(string(//v))` over text that is not a number;
-- `substring(//v, '1')`, `replace(//v, '(', '')` and
-  `substring(//v, 0 div 0)`.
+- `ends-with(//v, 1)` and `replace(//v, '(', '')`.
 
 That is a failure of the rule whose expression or label it is, handled by
 its `error_mode` like any other:
@@ -2149,18 +2140,16 @@ The error names the metric, the expression (for a label's expression, with
 the label's name) and what the engine reported:
 
 ```text
-metric "marked" XPath "//a[contains(@x, 5)]" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string
-metric "job_up" label "kind": XPath "substring(../@kind, '1')" cannot be evaluated: the XPath engine failed on it: substring() function first argument type must be number
+metric "marked" XPath "//a[matches(@x, @y)]" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string
+metric "job_up" label "kind": XPath "ends-with(../@kind, 1)" cannot be evaluated: the XPath engine failed on it: ends-with() function argument type must be string
 ```
 
 The text after `failed on it:` is the engine's own. Where it starts with
-`runtime error:`, as for `substring(//v, 0 div 0)`, a position that is not a
-number, the fault is in the engine or in the exporter, not in an argument.
-Write the expression another way.
+`runtime error:`, the fault is in the engine or in the exporter, not in an
+argument. Write the expression another way.
 
-The text after `runtime error:` may change with the response:
-`substring(//v, 0 div 0)` over a text of two characters fails with `slice
-bounds out of range [9223372036854775807:2]`, and with another length over
+The text after `runtime error:` may change with the response: `slice bounds
+out of range [3:2]` has the length of a text in it, which is another over
 another text. The log therefore treats such a failure as the same one
 whatever follows, and suppresses its repeats.
 

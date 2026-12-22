@@ -5,9 +5,7 @@ package exporter
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -29,7 +27,7 @@ func enginePanicCollector(name, mode string, coalesce *bool) model.Collector {
 	c.Coalesce = coalesce
 	c.Metrics = []model.MetricRule{
 		{Name: "cells", Type: model.GaugeMetricType, Expression: "count(//a)"},
-		{Name: "marked", Type: model.GaugeMetricType, Expression: "count(//a[contains(@x, 5)])", ErrorMode: mode},
+		{Name: "marked", Type: model.GaugeMetricType, Expression: "count(//a[matches(@x, @x)])", ErrorMode: mode},
 		{Name: "total", Type: model.GaugeMetricType, Expression: "sum(//a)"},
 	}
 	c.ErrorHandling = model.ErrorHandling{OnFetchError: "fail", OnDecodeError: "fail", OnTransformError: "ignore"}
@@ -95,7 +93,7 @@ func TestAnEnginePanicThroughAProbeIsItsRulesFailure(t *testing.T) {
 
 	// One it panics on, three times over.
 	body = `<r><a x="5">7</a><a>2</a></r>`
-	const said = `metric "marked" XPath "count(//a[contains(@x, 5)])" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`
+	const said = `metric "marked" XPath "count(//a[matches(@x, @x)])" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`
 	const probes = 3
 	for _, c := range collectors {
 		for range probes {
@@ -210,7 +208,7 @@ func TestAnEngineFailureAfterNodesThatFailedIsTheOneLoggedAndCounted(t *testing.
 		c.Transform = model.TransformConfig{Type: "xpath"}
 		c.Metrics = []model.MetricRule{
 			{Name: "cells", Type: model.GaugeMetricType, Expression: "count(//td)"},
-			{Name: "load", Type: model.GaugeMetricType, Expression: "//td", ErrorMode: mode, Labels: []model.LabelRule{{Name: "host", Expression: "@h"}, {Name: "marked", Expression: "contains(@x, 5)"}}},
+			{Name: "load", Type: model.GaugeMetricType, Expression: "//td", ErrorMode: mode, Labels: []model.LabelRule{{Name: "host", Expression: "@h"}, {Name: "marked", Expression: "matches(@x, @x)"}}},
 		}
 		collectors = append(collectors, c)
 	}
@@ -233,7 +231,7 @@ func TestAnEngineFailureAfterNodesThatFailedIsTheOneLoggedAndCounted(t *testing.
 	const (
 		probes = 2
 		blank  = `metric "load" value is missing for node 1: XPath "//td" selected a node without a value`
-		engine = `metric "load" label "marked": XPath "contains(@x, 5)" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`
+		engine = `metric "load" label "marked": XPath "matches(@x, @x)" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`
 	)
 	for day, stumbles := range []bool{false, true} {
 		if stumbles {
@@ -282,81 +280,5 @@ func TestAnEngineFailureAfterNodesThatFailedIsTheOneLoggedAndCounted(t *testing.
 	}
 	if len(logged) != 2 || logged[0] != blank || logged[1] != engine {
 		t.Errorf("the failures logged are %q, want the cell without a value and then the engine's", logged)
-	}
-}
-
-// substringNaNFailure is the runtime error the XPath engine fails with on
-// substring() with the position NaN and no length, over a text of n
-// characters: antchfx/xpath v1.3.9 slices the text's characters from the
-// position less one with no check of NaN (func.go:529), and which number NaN
-// converts to is the platform's, so the bounds are asked of the same slicing
-// here (as in internal/transform's tests).
-func substringNaNFailure(n int) (said string) {
-	defer func() { said = fmt.Sprint(recover()) }()
-	characters, start := make([]rune, n), math.NaN()
-	_ = characters[int(start)-1:]
-	return ""
-}
-
-// A runtime error the engine fails with on a rule under ignore leaves no
-// line in the log at the level the exporter runs at, and no stack anywhere a
-// scraper or the log's reader sees; a debug probe's report, which has the
-// lines of every level, shows the line with the stack, by which a fault of
-// the exporter's own can be found. The same failure with other numbers, over
-// a text of another length, is logged once under log: its repeat is held
-// back.
-func TestARuntimeErrorOfTheEngineThroughAProbe(t *testing.T) {
-	logs := testutil.CaptureLogs(t)
-	body := `<r><a>ab</a></r>`
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/xml")
-		_, _ = io.WriteString(w, body)
-	}))
-	defer target.Close()
-	var collectors []model.Collector
-	for _, mode := range []string{model.ErrorModeLog, model.ErrorModeIgnore} {
-		c := testutil.Collector("cut_"+mode, "xml")
-		c.Transform = model.TransformConfig{Type: "xpath"}
-		c.Metrics = []model.MetricRule{
-			{Name: "cells", Type: model.GaugeMetricType, Expression: "count(//a)"},
-			{Name: "cut", Type: model.GaugeMetricType, Expression: "substring(//a, 0 div 0)", ErrorMode: mode},
-		}
-		collectors = append(collectors, c)
-	}
-	server := newStaticServer(t, &model.Config{Collectors: collectors}, nil)
-	probe := func(collector, extra string) string {
-		t.Helper()
-		response := probeOnce(t, server, "/probe?collector="+collector+"&target="+url.QueryEscape(target.URL)+extra, nil)
-		if response.Code != http.StatusOK {
-			t.Fatalf("%s%s: %d %s", collector, extra, response.Code, response.Body.String())
-		}
-		return response.Body.String()
-	}
-	for _, text := range []string{"ab", "abcde", "abc"} {
-		body = `<r><a>` + text + `</a></r>`
-		for _, c := range collectors {
-			if answer := probe(c.Name, ""); !strings.Contains(answer, "\ncells 1\n") || strings.Contains(answer, "goroutine ") || strings.Contains(answer, "runtime error") {
-				t.Errorf("%s over %q: %s", c.Name, text, answer)
-			}
-		}
-	}
-	server.SetDebug(DebugFull)
-	report := probe("cut_ignore", "&debug=true")
-	if !strings.Contains(report, "the XPath engine failed with a runtime error") || !strings.Contains(report, "goroutine ") || !strings.Contains(report, substringNaNFailure(3)) {
-		t.Errorf("the debug probe's report has no line with the stack:\n%s", report)
-	}
-	var logged []string
-	for _, record := range logRecords(t, logs) {
-		text := jsonText(t, record)
-		if strings.Contains(text, "goroutine ") || record["collector"] == "cut_ignore" && record["msg"] != "probe debug report served" {
-			t.Errorf("the log has the line %s", text)
-		}
-		if record["msg"] == "metric extraction failed" {
-			failure, _ := record["error"].(string)
-			logged = append(logged, failure)
-		}
-	}
-	if want := `metric "cut" XPath "substring(//a, 0 div 0)" cannot be evaluated: the XPath engine failed on it: ` + substringNaNFailure(2); len(logged) != 1 || logged[0] != want {
-		t.Errorf("the failures logged are %q, want %q once", logged, want)
 	}
 }

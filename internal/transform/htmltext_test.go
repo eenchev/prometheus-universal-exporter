@@ -622,8 +622,8 @@ func TestNestedSelectedNodesAroundAScriptReadTheSameText(t *testing.T) {
 // series over a page of two thousand rows: a css series cost 11 while the
 // text of every cell was built anew, and costs 9 now that the text of an
 // element that holds one text node is that node's; a cell with elements in
-// it is built as it was (11.5); an xpath series over HTML costs the 45 it
-// did, and a series of a rule that selects attributes, with the attribute
+// it is built as it was (11.5); an xpath series over HTML costs 49, where
+// it cost 45 before the engine kept note of the nodes it had given, and a series of a rule that selects attributes, with the attribute
 // itself for a label, the 6 it did. The figures are those of a build
 // without the race detector.
 func TestReadingHTMLCostsARuleNoMoreThanItDid(t *testing.T) {
@@ -650,8 +650,8 @@ func TestReadingHTMLCostsARuleNoMoreThanItDid(t *testing.T) {
 	}{
 		{"css, cells of one text", css, plain.String(), 9.5},
 		{"css, cells with elements", css, mixed.String(), 12},
-		{"xpath, cells of one text", xpath, plain.String(), 45.5},
-		{"xpath, cells with elements", xpath, mixed.String(), 48},
+		{"xpath, cells of one text", xpath, plain.String(), 49.5},
+		{"xpath, cells with elements", xpath, mixed.String(), 52},
 		{"xpath, a rule that selects attributes", attributes, plain.String(), 6.5},
 	} {
 		allocs, bytes := transformCost(t, tc.collector, tc.page, boundSeries)

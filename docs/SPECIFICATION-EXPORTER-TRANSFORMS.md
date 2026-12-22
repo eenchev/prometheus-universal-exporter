@@ -1351,12 +1351,12 @@ number, as it is to the Prometheus decoder (§ 14) and in a carbon line
 text — a thousands separator, a decimal comma, a unit, a word. The numbers
 of the configuration (`scale`, the values of `value_map`, limits) are YAML's
 and are not affected, and a value a Python script gives `metric(...)` is the
-number the script made. So is a number an XPath function or operator
-computes (`number(//v)`, `sum(//v)`, `//v * 1`), which the XPath engine
-converts, reading `1_000` as 1000 and `0x1p-2` as 0.25, and an unquoted
-scalar of a YAML response that YAML's syntax makes a number (`1_000`, `0x10`,
-`017`), which the YAML decoder reads, as 1000, 16 and 15: neither is text an
-expression gives, and CONFIGURATION.md MUST say so of both.
+number the script made. So is an unquoted scalar of a YAML response that
+YAML's syntax makes a number (`1_000`, `0x10`, `017`), which the YAML decoder
+reads, as 1000, 16 and 15: it is no text an expression gives, and METRICS.md
+MUST say so. Text an XPath function or operator converts (`number(//v)`,
+`//v * 1`) is read by the XPath engine, to which `1_000` and `0x1p-2` are no
+numbers either.
 
 An error saying a value is not a number MUST name the value as a person reads
 it, never in Go's syntax or with Go's parser's wording: text quoted, cut to its

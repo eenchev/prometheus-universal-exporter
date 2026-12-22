@@ -26,7 +26,7 @@ import (
 // tree the node is in. Copy gives another navigator of the same kind. MoveTo
 // takes the other navigator's place whole; the library's version refuses
 // this for a navigator with another root. Nothing else in the engine
-// (antchfx/xpath v1.3.9) asks a navigator for its root. An absolute path is
+// (antchfx/xpath v1.4.0) asks a navigator for its root. An absolute path is
 // the only caller of MoveToRoot, and node order is found by walking to the
 // top through MoveToParent.
 //
@@ -106,7 +106,7 @@ func (s xmlStart) one(node *xmlquery.Node, e *xpath.Expr) (*xmlquery.Node, bool)
 
 // all are the nodes e selects from root, each once, in the engine's order.
 func (s xmlStart) all(root *xmlquery.Node, e *xpath.Expr) []*xmlquery.Node {
-	return selectedOnce(e, s.navigate(root), s.stop, func(at xpath.NodeNavigator) *xmlquery.Node {
+	return selectedNodes(e, s.navigate(root), s.stop, func(at xpath.NodeNavigator) *xmlquery.Node {
 		return xmlSelected(&at.(*xmlCursor).NodeNavigator)
 	})
 }
@@ -165,9 +165,20 @@ func (s htmlStart) one(node *html.Node, e *xpath.Expr) (*html.Node, bool) {
 
 // all are the nodes e selects from root, each once, in the engine's order.
 func (s htmlStart) all(root *html.Node, e *xpath.Expr) []*html.Node {
-	return selectedOnce(e, s.navigate(root), s.stop, func(at xpath.NodeNavigator) *html.Node {
+	return selectedNodes(e, s.navigate(root), s.stop, func(at xpath.NodeNavigator) *html.Node {
 		return htmlSelected(&at.(*htmlCursor).NodeNavigator)
 	})
+}
+
+// selectedNodes are the nodes e selects from a navigator, in the engine's
+// order, as node makes one of where the engine is.
+func selectedNodes[N comparable](e *xpath.Expr, from xpath.NodeNavigator, stop *xpathStop, node func(xpath.NodeNavigator) N) []N {
+	var selected []N
+	for it := e.Select(from); it.MoveNext(); {
+		stop.check()
+		selected = append(selected, node(it.Current()))
+	}
+	return selected
 }
 
 // startedXPathNodes is nodes with the engine started as start says.

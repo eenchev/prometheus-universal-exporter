@@ -221,6 +221,16 @@ func TestAFanOutAsksEachEntryWithinItsConcurrencyAndMaxItems(t *testing.T) {
 	}
 }
 
+// A panic in an item, here of a run without a collector, is raised on the
+// trip's own goroutine, whose recovery it is.
+func TestAFanOutRaisesAnItemsPanic(t *testing.T) {
+	run := &chainRun{ctx: t.Context(), values: map[string]chainValueRead{"jobs": {value: []any{"a"}}}}
+	step := model.ChainStep{ForEach: "jobs", MaxItems: 1, Concurrency: 1}
+	if p, ok := testutil.Caught(func() { _, _, _ = run.fanOut(step, &ChainStepReport{}) }).(*GoroutinePanic); !ok {
+		t.Errorf("raised %v", p)
+	}
+}
+
 // Under on_item_error: fail, an item answered with a status the step does
 // not accept fails the trip with that answer, its report naming the item.
 // Under skip, the item is an error in the document and the trip goes on.

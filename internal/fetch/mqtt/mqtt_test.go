@@ -331,6 +331,27 @@ func TestAnMQTTPersistentSessionReadsWhatTheBrokerQueued(t *testing.T) {
 	})
 }
 
+// A debug run of a persistent_session collector takes a session of its own,
+// which the broker does not keep: the collector's, with what is queued in it
+// for the next scrape, is left alone.
+func TestAnMQTTRunOfItsOwnLeavesThePersistentSessionAlone(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"jobs/done"}, QoS: 1, ClientID: "exporter-1", PersistentSession: true, Window: model.Duration(10 * time.Millisecond)})
+	if says := fetch.RequestTypeOf(c).OwnSession(c); !strings.Contains(says, "a session of its own") {
+		t.Errorf("a run's report says %q", says)
+	}
+	ctx, cancel := context.WithTimeout(fetch.WithOwnConnection(t.Context()), 10*time.Second)
+	defer cancel()
+	if _, err := fetch.FetchCollector(ctx, b.Addr, c, fetch.RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	b.seen(func() {
+		if len(b.clientIDs) != 1 || !strings.HasPrefix(b.clientIDs[0], "pue-") || !b.cleanSessions[0] {
+			t.Errorf("the run connected as %q, clean session %v", b.clientIDs, b.cleanSessions)
+		}
+	})
+}
+
 // A session the broker kept is brought to the collector's topics: one added
 // is subscribed to, one removed unsubscribed from, and those it has left
 // alone. A process that has not seen the session subscribes to them all.

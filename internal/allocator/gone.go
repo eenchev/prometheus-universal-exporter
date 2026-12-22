@@ -99,13 +99,13 @@ func (a *Allocator) forgetMember(name string, m *member, now time.Time) {
 
 // noteGonePeers remembers the peers of p.known that known, the next round's,
 // no longer has, and forgets those that are back. A peer that never answered
-// was only an address. Called under p.mu.
+// was only an address, and one at two addresses is remembered once. Called under p.mu.
 func (p *peers) noteGonePeers(known map[netip.AddrPort]*peerState, now time.Time) {
 	for addr := range known {
 		delete(p.gone, addr)
 	}
 	for addr, st := range p.known {
-		if known[addr] != nil || st.self || st.answered.IsZero() {
+		if known[addr] != nil || st.self || st.sameAs.IsValid() || st.answered.IsZero() {
 			continue
 		}
 		g := goneInstance{ID: st.answer.ID, Address: addr.String(), Stopped: st.shutting || st.fails == 0, Left: !st.shutting, Heard: st.answered, At: now}

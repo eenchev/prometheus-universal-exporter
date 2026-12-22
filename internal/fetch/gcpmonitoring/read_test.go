@@ -16,6 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/gcpmonitoringtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // With scope scope, one read of a scoping project gives the series of
@@ -415,6 +416,35 @@ func TestANullNumberReadsAsNothing(t *testing.T) {
 	var v number
 	if err := json.Unmarshal([]byte(`"-Infinity"`), &v); err != nil || !math.IsInf(float64(v), -1) {
 		t.Errorf("-Infinity: %v, %v", v, err)
+	}
+}
+
+// A distribution's number of buckets is an answer's word: a negative or a
+// vast one leaves the point out, without room made for it. A panic in a
+// request made beside others is raised on the scrape's own goroutine, whose
+// recovery it is.
+func TestAnOddDistributionEndsNoProcess(t *testing.T) {
+	for _, kind := range []string{"linearBuckets", "exponentialBuckets"} {
+		for n, want := range map[string]bool{"-5": false, "2000000000000": false, "2": true} {
+			var d distribution
+			if err := json.Unmarshal([]byte(`{"count": "1", "bucketOptions": {"`+kind+`": {"numFiniteBuckets": `+n+`}}}`), &d); err != nil {
+				t.Fatal(err)
+			}
+			if h, ok := histogramOf(&d); ok != want || (ok && len(h.Buckets) != 4) {
+				t.Errorf("%s of %s buckets: %+v, %v", kind, n, h, ok)
+			}
+		}
+	}
+	raised := testutil.Caught(func() {
+		_, _, _ = eachAtOnce(t.Context(), 3, 2, func(_ context.Context, i int) error {
+			if i == 1 {
+				panic("an odd answer")
+			}
+			return nil
+		})
+	})
+	if p, ok := raised.(*fetch.GoroutinePanic); !ok || !strings.Contains(p.Error(), "an odd answer") {
+		t.Errorf("raised %v", raised)
 	}
 }
 

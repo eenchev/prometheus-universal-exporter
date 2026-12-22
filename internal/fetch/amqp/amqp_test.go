@@ -425,6 +425,30 @@ func TestAKeptAMQPConnection(t *testing.T) {
 	}
 }
 
+// A queue that is not there costs a kept connection a channel at each scrape.
+// Past the last channel the broker allows, 3 here, the first is taken again.
+func TestAKeptAMQPConnectionRunsOutOfNoChannels(t *testing.T) {
+	t.Cleanup(fetch.CloseConnections)
+	stub := testutil.NewTCPStub(t, newAMQPStandIn().serve)
+	queues := func(names ...string) *model.Collector {
+		return amqpCollector(t, "s3cret-pw", func(c *model.Collector, r *AMQPConfig) { c.Request.KeepConnection, r.Queues = true, names })
+	}
+	c := queues("missing", "orders")
+	for i := range 8 {
+		doc, err := amqpDoc(t, c, stub.Addr)
+		if err != nil || len(doc.Queues) != 2 || doc.Queues[1].Name != "orders" {
+			t.Fatalf("scrape %d on a kept connection: %+v, %v", i+1, doc.Queues, err)
+		}
+	}
+	if open, made := fetch.CollectorConnections(fetch.RequestTypeAMQP, "broker"); open != 1 || made != 1 {
+		t.Fatalf("%d connections are open and %d were made, want the one for every scrape", open, made)
+	}
+	// Three closed in one scrape are all there are.
+	if _, err := amqpDoc(t, queues("a", "b", "c", "orders"), stub.Addr); err == nil || !strings.Contains(err.Error(), "allows 3 channels") {
+		t.Fatalf("four queues, three of them missing, over three channels: %v", err)
+	}
+}
+
 // A kept connection agrees on the shorter heartbeat and keeps to it, and a
 // broker that sends nothing is given up.
 func TestAKeptAMQPConnectionSendsHeartbeats(t *testing.T) {

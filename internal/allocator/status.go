@@ -1078,7 +1078,11 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 	}
 	selfListed := false
 	for addr, ps := range p.known {
-		c := PeerStatus{Address: addr.String(), Self: ps.self, Leader: decided && addr == p.leader, Failures: ps.fails}
+		if ps.sameAs.IsValid() {
+			// Another address of an instance that is listed.
+			continue
+		}
+		c := PeerStatus{Address: addr.String(), Self: ps.self, Leader: decided && p.sameInstance(addr, p.leader), Failures: ps.fails}
 		if ps.self {
 			selfListed = true
 			c.Live, c.ID, c.Discovering, c.AddressKnown = true, a.id, discovering, true

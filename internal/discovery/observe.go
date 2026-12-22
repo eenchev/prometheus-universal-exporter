@@ -23,9 +23,11 @@ import (
 var EndpointLabel = "__pue_endpoint_v" + strconv.Itoa(EndpointVersion)
 
 // Observe asks d, an observer, once: its endpoints, as an answer
-// (EndpointLabel). refresh is how often it is asked, timeout bounds the ask, and an answer of more than limit
-// endpoints is a failure. logger takes what is logged on the way.
-func Observe(ctx context.Context, d *model.DiscoverySource, files *Files, refresh, timeout time.Duration, limit int, logger *slog.Logger) ([]Target, error) {
+// (EndpointLabel). refresh is how often it is asked, timeout bounds the ask,
+// and an answer of more than limit endpoints is a failure, as a panic is
+// (failOnPanic). logger takes what is logged on the way.
+func Observe(ctx context.Context, d *model.DiscoverySource, files *Files, refresh, timeout time.Duration, limit int, logger *slog.Logger) (answer []Target, err error) {
+	defer failOnPanic(&err)
 	if Rules == nil {
 		return nil, RulesNotBuilt("an observer")
 	}
@@ -35,7 +37,6 @@ func Observe(ctx context.Context, d *model.DiscoverySource, files *Files, refres
 		if addressType == "any" {
 			addressType = ""
 		}
-		var err error
 		endpoints, err = Rules.ListKubernetes(ctx, KubernetesQuery{
 			Observer: d.Name, Role: cmp.Or(d.Role, "endpointslice"), Namespaces: k.Namespaces, AllNamespaces: k.AllNamespaces,
 			LabelSelector: k.LabelSelector, IncludeNotReady: k.IncludeNotReady, AddressType: addressType,

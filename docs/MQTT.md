@@ -180,7 +180,10 @@ of topics, with placeholders filled.
 A [debug run](DEBUGGING.md#debugging-on-the-collectors-page) of a collector
 with `keep_connection` makes a connection of its own, without the
 `client_id`, with which the broker would close the kept one. *(Re)use a
-persistent connection* has a static target's run read the kept one.
+persistent connection* has a static target's run read the kept one. A run of
+a collector with `persistent_session` has a session of its own too, which the
+broker does not keep: it reads the retained messages and what comes within
+the window, and leaves what is queued to the next scrape.
 
 With several replicas of the exporter, leave `client_id` out. A broker takes
 one connection per client identifier at a time, and two replicas with the
@@ -291,7 +294,9 @@ negative, 5m when left out, 0 never closing an idle connection); a static target
   anything is sent.
 - A connection MUST be made with protocol level 4, the keep alive, the
   client identifier, the collector's own or `pue-` and 16 random
-  hexadecimal digits, and clean session set unless `persistent_session`.
+  hexadecimal digits, and clean session set unless `persistent_session`. A
+  debug run of a collector with `persistent_session`, or that uses no kept
+  connection, MUST take an identifier of its own and a clean session.
   A CONNACK that refuses MUST fail the scrape with its code's meaning,
   a code MQTT 3.1.1 does not define not being told to a probe's caller
   (§ 19.4).

@@ -341,6 +341,7 @@ func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Con
 	var mu sync.Mutex
 	slots := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
+	var panicked fetch.GoroutinePanics
 	merges := make([]func(), n)
 	defer func() {
 		for _, merge := range merges {
@@ -362,6 +363,7 @@ func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Con
 		wg.Add(1)
 		go func() {
 			defer func() { <-slots; wg.Done() }()
+			defer panicked.Keep()
 			err := do(item, i)
 			failures[i] = err
 			if err != nil && fatal(err) {
@@ -375,6 +377,7 @@ func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Con
 		}()
 	}
 	wg.Wait()
+	panicked.Raise()
 	if at >= 0 {
 		return failures, at, nil
 	}
@@ -622,7 +625,10 @@ func histogramOf(d *distribution) (*histogram, bool) {
 	if err != nil {
 		return nil, false
 	}
-	bounds := boundsOf(d)
+	bounds, ok := boundsOf(d)
+	if !ok {
+		return nil, false
+	}
 	h := &histogram{Count: count, Sum: number(count * float64(d.Mean))}
 	// bucketCounts[0] is the underflow bucket, below the first bound, and
 	// the last the overflow; a list shorter than the buckets leaves the
@@ -653,27 +659,38 @@ func orZero(s string) string {
 	return s
 }
 
+// maxFiniteBuckets bounds the buckets taken from their number alone, which an
+// answer states in a few bytes. Cloud Monitoring's own limit is 200.
+const maxFiniteBuckets = 10000
+
 // boundsOf is the upper bounds of a distribution's finite buckets: the
-// underflow bucket's, then each finite bucket's.
-func boundsOf(d *distribution) []float64 {
+// underflow bucket's, then each finite bucket's. It is false for a number of
+// buckets that no distribution has (maxFiniteBuckets).
+func boundsOf(d *distribution) ([]float64, bool) {
 	o := d.BucketOptions
 	switch {
 	case o.LinearBuckets != nil:
 		b := o.LinearBuckets
+		if b.NumFiniteBuckets < 0 || b.NumFiniteBuckets > maxFiniteBuckets {
+			return nil, false
+		}
 		out := make([]float64, 0, b.NumFiniteBuckets+1)
 		for i := 0; i <= b.NumFiniteBuckets; i++ {
 			out = append(out, b.Offset+b.Width*float64(i))
 		}
-		return out
+		return out, true
 	case o.ExponentialBuckets != nil:
 		b := o.ExponentialBuckets
+		if b.NumFiniteBuckets < 0 || b.NumFiniteBuckets > maxFiniteBuckets {
+			return nil, false
+		}
 		out := make([]float64, 0, b.NumFiniteBuckets+1)
 		for i := 0; i <= b.NumFiniteBuckets; i++ {
 			out = append(out, b.Scale*math.Pow(b.GrowthFactor, float64(i)))
 		}
-		return out
+		return out, true
 	case o.ExplicitBuckets != nil:
-		return slices.Clone(o.ExplicitBuckets.Bounds)
+		return slices.Clone(o.ExplicitBuckets.Bounds), true
 	}
-	return nil
+	return nil, true
 }

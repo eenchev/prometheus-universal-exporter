@@ -1042,7 +1042,8 @@ request goes to the socket and the URL's host only names it.
 - **The request is the collector's.**
   - The decoded path of its URL is the script, `SCRIPT_NAME`. With
     `document_root` in front, it is the script's file, `SCRIPT_FILENAME`
-    (without `document_root`, the path alone).
+    (without `document_root`, the path alone). Dots in the path, as in
+    `/../x.php`, do not lead out of `document_root`.
   - Its query is `QUERY_STRING`, and its method is `REQUEST_METHOD`.
   - Each header is an `HTTP_` parameter (`X-Pool` is `HTTP_X_POOL`).
     `Content-Type` and the body's length are `CONTENT_TYPE` and

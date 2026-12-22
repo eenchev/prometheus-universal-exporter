@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -212,7 +213,9 @@ func CheckSource(d *model.DiscoverySource, base string, refresh time.Duration, r
 // asked, which an http_sd source tells its server, timeout bounds the ask,
 // and an answer of more than limit targets is a failure. logger takes what
 // is logged on the way, and files is what the source keeps between the asks.
-func Refresh(ctx context.Context, d *model.DiscoverySource, files *Files, refresh, timeout time.Duration, limit int, logger *slog.Logger) ([]Target, error) {
+// A panic is a failure of the ask (failOnPanic).
+func Refresh(ctx context.Context, d *model.DiscoverySource, files *Files, refresh, timeout time.Duration, limit int, logger *slog.Logger) (found []Target, err error) {
+	defer failOnPanic(&err)
 	switch Kind(d) {
 	case KindFileSD:
 		groups, err := files.Refresh(d.FileSD)
@@ -240,6 +243,18 @@ func Refresh(ctx context.Context, d *model.DiscoverySource, files *Files, refres
 		return RefreshSolarman(ctx, d.SolarmanScan, d.Labels, limit, timeout)
 	}
 	return nil, errors.New("the source sets no kind")
+}
+
+// failOnPanic, deferred in an ask, makes a panic of it its error. A source is
+// asked on a goroutine of its own, and reads what a file, a server or a
+// device says: a panic there would end the process, with every scrape and
+// every member it serves.
+func failOnPanic(err *error) {
+	if recovered := recover(); recovered != nil {
+		text := model.CutTo(fmt.Sprint(recovered), model.MaxFailureBytes, false)
+		slog.Default().Error("asking a discovery source panicked", "panic", text, "stack", string(debug.Stack()))
+		*err = errors.New("asking the source panicked: " + text)
+	}
 }
 
 // CheckFileSD checks a file_sd source, taking its files against base.

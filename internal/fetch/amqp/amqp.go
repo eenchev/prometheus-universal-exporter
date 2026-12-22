@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"strconv"
@@ -565,15 +566,23 @@ func amqpLongString(b []byte, text string) []byte {
 func (conn *amqpConn) queues(queues []string) ([]amqpQueueState, error) {
 	states := []amqpQueueState{}
 	// A channel a refusal closed is done with, so each queue after one
-	// is asked on the next. The next scrape begins at the first again, whose
-	// closing the broker has read by then.
+	// is asked on the next, and past the last on the first again, which a
+	// scrape before closed, and the broker knows it. closed counts those of
+	// this scrape.
+	last, closed := conn.channelMax, 0
+	if last == 0 {
+		last = math.MaxUint16
+	}
 	if !conn.opened {
 		conn.channel = 1
 	}
 	for _, queue := range queues {
 		if !conn.opened {
-			if conn.channelMax != 0 && conn.channel > conn.channelMax {
-				return states, fmt.Errorf("%s allows %d channels, fewer than the queues it does not have need", conn.address.HostPort, conn.channelMax)
+			if closed >= int(last) {
+				return states, fmt.Errorf("%s allows %d channels, fewer than the queues it does not have need", conn.address.HostPort, last)
+			}
+			if conn.channel == 0 || conn.channel > last {
+				conn.channel = 1
 			}
 			if err := conn.send(conn.channel, amqpChannel, amqpChannelOpen, amqpShortString(nil, "")); err != nil {
 				return states, err
@@ -613,7 +622,7 @@ func (conn *amqpConn) queues(queues []string) ([]amqpQueueState, error) {
 			if err := conn.send(conn.channel, amqpChannel, amqpChannelCloseOk, nil); err != nil {
 				return states, err
 			}
-			conn.channel, conn.opened = conn.channel+1, false
+			conn.channel, conn.opened, closed = conn.channel+1, false, closed+1
 		default:
 			return states, err
 		}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -264,6 +265,8 @@ type livePeer struct {
 	answer peerAnswer
 	// fresh says it answered the last check too.
 	fresh bool
+	// place is the lowest address it was found at, by which it is ordered.
+	place netip.AddrPort
 }
 
 // peerState is what an instance knows of one of its peers.
@@ -274,6 +277,9 @@ type peerState struct {
 	fails int
 	// self says the address is this instance's own.
 	self bool
+	// sameAs is the address this instance takes the peer by when addr is
+	// another address of it, invalid when it is not (markSame).
+	sameAs netip.AddrPort
 	// answer is the peer's last answer, and checked when it was last
 	// checked, whatever the check's outcome; zero for this instance.
 	answer  peerAnswer
@@ -666,6 +672,7 @@ func (p *peers) round(ctx context.Context) {
 			}
 		}
 	}
+	places := markSame(known, self)
 	p.noteGonePeers(known, now)
 	p.known = known
 	p.rounds++
@@ -676,14 +683,14 @@ func (p *peers) round(ctx context.Context) {
 
 	var others []livePeer
 	for _, addr := range addrs {
-		if st := known[addr]; st.live && !st.self {
-			others = append(others, livePeer{addr, st.answer, st.fails == 0})
+		if st := known[addr]; st.live && !st.self && !st.sameAs.IsValid() {
+			others = append(others, livePeer{addr, st.answer, st.fails == 0, places[addr]})
 		}
 	}
 	wasDecided, wasLeading, wasLeader, hadSnapshot := p.decided, p.leading, p.leader, p.took
 	p.mu.Unlock()
 
-	leader, leading, decided := p.elect(ctx, self, others)
+	leader, leading, decided := p.elect(ctx, self, places[self], others)
 	if ctx.Err() != nil {
 		return
 	}
@@ -693,8 +700,8 @@ func (p *peers) round(ctx context.Context) {
 		leading, decided = false, false
 	}
 	// Leading, an instance whose own address became known has not changed
-	// leader.
-	changed := decided != wasDecided || leading != wasLeading || (decided && !leading && leader != wasLeader)
+	// leader. Nor has a leader taken by another of its addresses.
+	changed := decided != wasDecided || leading != wasLeading || (decided && !leading && !p.sameInstance(leader, wasLeader))
 	if changed && p.decided {
 		p.leaderChanges++
 	}
@@ -718,6 +725,58 @@ func (p *peers) round(ctx context.Context) {
 		return
 	}
 	p.act(ctx, leader, leading, !wasLeading && !hadSnapshot, others)
+}
+
+// markSame finds the addresses in known that are of one instance, as those of
+// a name with both an IPv4 and an IPv6 address are: they answered with the
+// same process id, or are this instance's own. It is counted and asked once,
+// at one of them, the one that answers, or else the lowest, and this instance
+// is at self. The others get that address in sameAs. It returns the lowest
+// address of each instance by the one it is taken by, so that all the
+// instances order them alike. Called under mu.
+func markSame(known map[netip.AddrPort]*peerState, self netip.AddrPort) map[netip.AddrPort]netip.AddrPort {
+	places := make(map[netip.AddrPort]netip.AddrPort, len(known))
+	taken := map[string]netip.AddrPort{}
+	addrs := slices.SortedFunc(maps.Keys(known), comparePeers)
+	better := func(x, y *peerState) bool {
+		if x.live != y.live {
+			return x.live
+		}
+		return x.fails == 0 && y.fails != 0
+	}
+	for _, addr := range addrs {
+		st := known[addr]
+		st.sameAs = netip.AddrPort{}
+		if st.self || st.answer.ID == "" {
+			continue
+		}
+		if at, ok := taken[st.answer.ID]; !ok || better(st, known[at]) {
+			taken[st.answer.ID] = addr
+		}
+	}
+	for _, addr := range addrs {
+		st, at := known[addr], addr
+		switch {
+		case st.self:
+			at = self
+		case st.answer.ID != "":
+			at = taken[st.answer.ID]
+		}
+		if at != addr {
+			st.sameAs = at
+		}
+		if _, ok := places[at]; !ok {
+			places[at] = addr
+		}
+	}
+	return places
+}
+
+// sameInstance reports whether the addresses x and y are of one instance.
+// Called under mu.
+func (p *peers) sameInstance(x, y netip.AddrPort) bool {
+	a, b := p.known[x], p.known[y]
+	return x == y || (a != nil && b != nil && (a.sameAs == y || b.sameAs == x || (a.sameAs.IsValid() && a.sameAs == b.sameAs)))
 }
 
 // logLeader logs who leads after a round that changed it, or why nobody does.

@@ -631,12 +631,18 @@ func (s *Server) debugTrip(ctx context.Context, trace *probeTrace, p debugProbe)
 }
 
 // debugConnection is the context of a run's trip, and what the trip did of
-// the connections its collector keeps, asked once it is over. A run leaves
-// them alone, so that it changes nothing for the scrapes and shows a whole
+// the connections its collector keeps, or of the session its target keeps for
+// it, asked once it is over. A run leaves them alone, so that it changes nothing for the scrapes and shows a whole
 // trip, its connecting and login among it, unless it was asked to use them.
 func debugConnection(ctx context.Context, p debugProbe) (context.Context, func() string) {
 	through := p.slotOf()
-	if through == nil || !through.Request.KeepConnection {
+	if through == nil {
+		return ctx, func() string { return "" }
+	}
+	if !through.Request.KeepConnection {
+		if says := fetch.OwnSession(through); says != "" {
+			return fetch.WithOwnConnection(ctx), func() string { return says }
+		}
 		return ctx, func() string { return "" }
 	}
 	if !p.reuseConnection {

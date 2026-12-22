@@ -957,8 +957,10 @@ saw a majority live (`electable`) and whether it does not vote yet
 (`waiting`). There
 MUST never be two leaders: an instance MUST lead only while it holds the
 votes of a majority, `n/2 + 1` rounded down, of the instances, its own
-included, where `n` is the larger of `--peers.count` and the addresses it
-finds, its own included. `--peers.count` MUST be from the entries of `--peers`
+included, where `n` is the larger of `--peers.count` and the instances it
+finds, its own included. The addresses that answer with one process id MUST be
+taken for one instance, with one vote, and one that never answered for one of
+its own. `--peers.count` MUST be from the entries of `--peers`
 to 1000, MUST be given when an entry of `--peers` is a name, and is else the
 number of entries; anything else, and the flag without `--peers`, MUST exit 2.
 An instance MUST vote for one instance at a time, hold the vote for a tenth

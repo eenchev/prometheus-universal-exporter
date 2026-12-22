@@ -49,7 +49,8 @@ func TestPeersAreOrderedAndTheLowestElectableInstanceStands(t *testing.T) {
 		addr, rest, _ := strings.Cut(spec, " ")
 		flags, id, _ := strings.Cut(rest, ":")
 		has := func(f string) bool { return strings.Contains(flags, f) }
-		return livePeer{netip.MustParseAddrPort(addr), peerAnswer{ID: id, Electable: has("e"), Waiting: has("w"), AddressKnown: has("k"), Leading: has("l")}, has("f")}
+		at := netip.MustParseAddrPort(addr)
+		return livePeer{at, peerAnswer{ID: id, Electable: has("e"), Waiting: has("w"), AddressKnown: has("k"), Leading: has("l")}, has("f"), at}
 	}
 	for what, c := range map[string]struct {
 		self   netip.AddrPort

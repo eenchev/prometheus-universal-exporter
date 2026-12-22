@@ -161,10 +161,16 @@ func init() {
 		},
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return fetch.CheckNetTargetAccount(t) },
 		CheckFiles:         fetch.AccountFileWarnings,
-		Follow:             mqttConns.follow,
-		CloseConnections:   mqttConns.closeAll,
-		Connections:        mqttConns.counts,
-		Families:           []string{"http_exporter_mqtt_connections", "http_exporter_mqtt_connects_total"},
+		OwnSession: func(c *model.Collector) string {
+			if !mqttRequest(c).PersistentSession {
+				return ""
+			}
+			return "The run had a session of its own, and left the persistent one alone, with what the broker queued in it for the next scrape."
+		},
+		Follow:           mqttConns.follow,
+		CloseConnections: mqttConns.closeAll,
+		Connections:      mqttConns.counts,
+		Families:         []string{"http_exporter_mqtt_connections", "http_exporter_mqtt_connects_total"},
 	})
 	// A value written into a topic is one level of it: it adds no level
 	// and no wildcard, so a probe reads no topic the collector did not
@@ -740,8 +746,10 @@ func (mqttRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	} else {
 		if fetch.OwnConnection(ctx) {
 			// A broker ends the connection of a client when another comes
-			// with its identifier, which would be the kept one.
-			s.own.ClientID = ""
+			// with its identifier, which would be the kept one, or a scrape
+			// in progress, whose persistent session has the messages of the
+			// next scrape. The broker keeps none for this one.
+			s.own.ClientID, s.cleanSession = "", true
 		}
 		doc, state, err = mqttReadOnce(ctx, s, window)
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -152,7 +153,7 @@ func leaderAmong(others []livePeer) (netip.AddrPort, bool) {
 
 // stands reports whether this instance, being electable while none leads,
 // asks for the votes, or leaves it to one of others. The electable instance
-// of the lowest address stands. One that does not know its own address cannot
+// of the lowest address (livePeer.place) stands. One that does not know its own address cannot
 // be placed among them: it stands only when no other knows its own, and then
 // that of the lowest id does. waited says the instances that do not vote yet
 // count as electable, as they all are when they start together.
@@ -160,7 +161,7 @@ func stands(self netip.AddrPort, id string, others []livePeer, waited bool) bool
 	for _, o := range others {
 		switch {
 		case !o.answer.Electable || (o.answer.Waiting && !waited):
-		case o.answer.AddressKnown && (!self.IsValid() || comparePeers(o.addr, self) < 0):
+		case o.answer.AddressKnown && (!self.IsValid() || comparePeers(o.place, self) < 0):
 			return false
 		case !o.answer.AddressKnown && !self.IsValid() && o.answer.ID < id:
 			return false
@@ -266,21 +267,24 @@ func (p *peers) askVote(ctx context.Context, addr netip.AddrPort, r voteRequest)
 // elect is a round's part in the election: the leader renews its votes, an
 // instance that finds a leader follows it, and with none, the one that stands
 // asks for the votes. It returns the leader, whether it is this instance, and
-// whether there is one. Only the round calls it.
-func (p *peers) elect(ctx context.Context, self netip.AddrPort, others []livePeer) (leader netip.AddrPort, leading, decided bool) {
+// whether there is one. place is the lowest address of this instance, which is
+// at self. Only the round calls it.
+func (p *peers) elect(ctx context.Context, self, place netip.AddrPort, others []livePeer) (leader netip.AddrPort, leading, decided bool) {
 	now := p.a.clock.Now()
 	p.mu.Lock()
-	found := len(p.known)
-	if !self.IsValid() {
-		// Not among those found.
-		found++
+	// This instance, and each other at one of its addresses.
+	found := 1
+	for _, st := range p.known {
+		if !st.self && !st.sameAs.IsValid() {
+			found++
+		}
 	}
 	p.quorum = quorumOf(p.o.Count, found)
 	p.electable = 1+len(others) >= p.quorum
 	stand := p.leads(now)
 	if !stand {
 		leader, decided = leaderAmong(others)
-		stand = !decided && p.electable && !now.Before(p.votesFrom) && stands(self, p.a.id, others, !p.hadLeader)
+		stand = !decided && p.electable && !now.Before(p.votesFrom) && stands(place, p.a.id, others, !p.hadLeader)
 	}
 	if !stand {
 		giveBack := p.giveBack()
@@ -290,15 +294,23 @@ func (p *peers) elect(ctx context.Context, self netip.AddrPort, others []livePee
 	}
 	// The vote of an instance no longer found counts no more: another may be
 	// there in its place, and vote too. That of one found but not live does,
-	// until it runs out: its address votes for no other before.
-	held := map[netip.AddrPort]bool{}
+	// until it runs out: its address votes for no other before. A vote is
+	// the instance's, whichever of its addresses it was asked at, so it
+	// counts once.
+	held := map[netip.AddrPort]time.Time{}
 	for addr, until := range p.votes {
-		if p.known[addr] == nil || !unexpired(now, until) {
-			delete(p.votes, addr)
+		st := p.known[addr]
+		if st == nil || st.self || !unexpired(now, until) {
 			continue
 		}
-		held[addr] = true
+		if st.sameAs.IsValid() {
+			addr = st.sameAs
+		}
+		if until.After(held[addr]) {
+			held[addr] = until
+		}
 	}
+	p.votes = maps.Clone(held)
 	p.sequence++
 	request := voteRequest{ID: p.a.id, Sequence: p.sequence, HoldSeconds: p.o.voteHold().Seconds()}
 	own := p.vote(request, now)
@@ -318,7 +330,7 @@ func (p *peers) elect(ctx context.Context, self netip.AddrPort, others []livePee
 		}
 		wg.Go(func() {
 			r := request
-			r.Held = held[o.addr]
+			r.Held = !held[o.addr].IsZero()
 			results[i].granted, results[i].err = p.askVote(ctx, o.addr, r)
 		})
 	}
@@ -383,7 +395,7 @@ func (p *peers) giveBack() func() {
 	request := voteRequest{ID: p.a.id, Sequence: p.sequence}
 	var voters []netip.AddrPort
 	for addr, st := range p.known {
-		if st.live && !st.self {
+		if st.live && !st.self && !st.sameAs.IsValid() {
 			voters = append(voters, addr)
 		}
 	}

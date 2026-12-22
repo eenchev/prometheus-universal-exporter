@@ -253,6 +253,11 @@ type RequestType struct {
 	// by status or code, and not its connections, retries, as dns retries
 	// a question; it takes the keys RetriesConnecting's does.
 	RetryOn string
+	// OwnSession says, for a collector whose scrapes share what the target
+	// keeps for them, that a debug run has one of its own (OwnConnection),
+	// as the run's report tells it, and "" for any other collector. Unset,
+	// no collector's do.
+	OwnSession func(c *model.Collector) string
 	// NamedFiles lists the files a collector's request names that checking it
 	// reads when the configuration loads, such as grpc's descriptor files. The
 	// configuration watch stamps them (NamedFiles). Unset, it names none.
@@ -466,6 +471,15 @@ func CollectorPolicy(c *model.Collector) RequestPolicy {
 		return rt.Policy(c)
 	}
 	return RequestPolicy{}
+}
+
+// OwnSession is what the report of a debug run of c says of the session the
+// run has of its own (RequestType.OwnSession); "" when it needs none.
+func OwnSession(c *model.Collector) string {
+	if rt := RequestTypeOf(c); rt != nil && rt.OwnSession != nil {
+		return rt.OwnSession(c)
+	}
+	return ""
 }
 
 // methodBody is the method and the body of a collector's request made over

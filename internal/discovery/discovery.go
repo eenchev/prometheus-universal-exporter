@@ -7,7 +7,6 @@ package discovery
 
 import (
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -35,16 +34,20 @@ const DefaultTimeout = 10 * time.Second
 var ReservedTargetLabels = map[string]bool{"job": true, "instance": true, "static_target": true}
 
 // MapLabels is labels with mapping applied: each label mapping names set
-// to the value of the source label it names, when that is not empty.
+// to the value of the source label it names, when that is not empty. A value
+// a device wrote in no UTF-8 has U+FFFD where it is none: an exposition holds
+// nothing else, and one label would fail all of it.
 func MapLabels(labels, mapping map[string]string) map[string]string {
 	if len(labels) == 0 {
 		return nil
 	}
 	out := make(map[string]string, len(labels)+len(mapping))
-	maps.Copy(out, labels)
+	for name, value := range labels {
+		out[name] = strings.ToValidUTF8(value, "\uFFFD")
+	}
 	for name, from := range mapping {
 		if value := labels[from]; value != "" {
-			out[name] = value
+			out[name] = strings.ToValidUTF8(value, "\uFFFD")
 		}
 	}
 	return out

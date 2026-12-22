@@ -111,6 +111,16 @@ func TestAnHTTPCollectorSpeaksFastCGI(t *testing.T) {
 	if env["SCRIPT_FILENAME"] != "/srv/www/missing" || env["DOCUMENT_ROOT"] != "/srv/www" || env["SERVER_NAME"] != "fpm.example" || env["APP_ENV"] != "prod" || env["LONG"] != strings.Repeat("x", 200) {
 		t.Errorf("document_root and params: %v", env)
 	}
+	// Dots a probe writes in its target, escaped or not, stay below the root.
+	dots := fastcgiCollector(t, &FastCGIConfig{DocumentRoot: "/srv/www"})
+	for _, path := range []string{"/../../etc/x.php", "/a/%2e%2e/%2e%2e/%2e%2e/etc/x.php", "/..%2f..%2fetc/x.php"} {
+		if _, err := FetchCollector(ctx, target+path, dots, RequestOverrides{}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if env := <-params; env["SCRIPT_FILENAME"] != "/srv/www/etc/x.php" {
+			t.Errorf("%s asks for the file %q, want one below /srv/www", path, env["SCRIPT_FILENAME"])
+		}
+	}
 }
 
 // A collector of request.fastcgi and request.unix_socket speaks FastCGI on

@@ -91,6 +91,11 @@ func TestASolarmanScanTakesTheLoggersThatAnswer(t *testing.T) {
 	if len(found) != 1 || found[0].Address != "solarmanv5://127.0.0.1:8899/1234" {
 		t.Fatalf("found %+v", found)
 	}
+	// What is no UTF-8, which no exposition can hold, is replaced.
+	odd := &model.SolarmanScanConfig{Broadcast: answering(t, []byte("10.0.0.5,AA\xff,7")), Wait: model.Duration(time.Second)}
+	if found, err := RefreshSolarman(context.Background(), odd, map[string]string{"mac": "__meta_solarman_mac"}, 10, 10*time.Second); err != nil || len(found) != 1 || found[0].Labels["mac"] != "aa\uFFFD" || found[0].Labels["__meta_solarman_mac"] != "aa\uFFFD" {
+		t.Errorf("a MAC address that is no UTF-8: %+v, %v", found, err)
+	}
 	if l := found[0].Labels; l["__meta_solarman_mac"] != "aa:bb:cc:00:11:22" || l["serial"] != "1234" || l["__meta_solarman_address"] != "127.0.0.1" {
 		t.Errorf("labels %v", l)
 	}

@@ -5,6 +5,7 @@ package allocator
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -24,10 +25,15 @@ import (
 // cluster is a number of instances on one clock, each a peer of all, whose
 // requests to each other go over a network the test cuts.
 type cluster struct {
-	t         *testing.T
-	in        *Inputs
-	clock     *fakeClock
-	addrs     []netip.AddrPort
+	t     *testing.T
+	in    *Inputs
+	clock *fakeClock
+	addrs []netip.AddrPort
+	// second, when set, are the instances' other addresses, those of a name
+	// with an IPv4 and an IPv6 address for each. deaf is one that nothing
+	// reaches.
+	second    []netip.AddrPort
+	deaf      netip.AddrPort
 	count     int
 	instances []*Allocator
 
@@ -60,7 +66,8 @@ type link struct {
 }
 
 func (l link) RoundTrip(r *http.Request) (*http.Response, error) {
-	to := slices.Index(l.c.addrs, netip.MustParseAddrPort(r.URL.Host))
+	host := netip.MustParseAddrPort(r.URL.Host)
+	to := max(slices.Index(l.c.addrs, host), slices.Index(l.c.second, host))
 	var body []byte
 	if r.Body != nil {
 		body, _ = io.ReadAll(r.Body)
@@ -74,7 +81,7 @@ func (l link) RoundTrip(r *http.Request) (*http.Response, error) {
 		return rec
 	}
 	l.c.mu.Lock()
-	cut := to < 0 || l.c.side[l.from] != l.c.side[to]
+	cut := to < 0 || host == l.c.deaf || l.c.side[l.from] != l.c.side[to]
 	lost := false
 	if !cut && l.c.lose != nil {
 		var late bool
@@ -98,7 +105,7 @@ func (l link) RoundTrip(r *http.Request) (*http.Response, error) {
 func (c *cluster) start(i int) {
 	a := New(c.in, Options{Clock: c.clock, Logger: slog.New(slog.DiscardHandler)})
 	var list []string
-	for _, addr := range c.addrs {
+	for _, addr := range slices.Concat(c.addrs, c.second) {
 		list = append(list, addr.String())
 	}
 	a.UsePeers(PeerOptions{Peers: list, Self: c.addrs[i], Count: c.count, SnapshotWait: -1, Client: &http.Client{Transport: link{c, i}}})
@@ -165,6 +172,49 @@ func TestALeaderNeedsAMajority(t *testing.T) {
 	for _, c := range [][3]int{{1, 1, 1}, {2, 1, 2}, {2, 2, 2}, {2, 3, 2}, {3, 3, 2}, {3, 4, 3}, {4, 4, 3}, {4, 2, 3}, {5, 5, 3}, {6, 6, 4}, {1, 2, 2}, {0, 0, 1}} {
 		if got := quorumOf(c[0], c[1]); got != c[2] {
 			t.Errorf("of %d instances, %d found, a leader needs %d, want %d", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+// An instance found at two addresses, as those of a name with an IPv4 and an
+// IPv6 address for each are, is one: it votes once, and is counted and shown
+// once, by whichever address answers.
+func TestAnInstanceAtTwoAddressesIsOne(t *testing.T) {
+	for n := 2; n <= 4; n++ {
+		c := newCluster(t, n, n)
+		for i := range n {
+			// The order of the second addresses is not that of the first.
+			c.second = append(c.second, netip.AddrPortFrom(netip.MustParseAddr(fmt.Sprintf("fd00::%d", 9-i)), 9116))
+		}
+		for i := range n {
+			c.start(i)
+		}
+		if got := c.run(aWhile); !slices.Equal(got, []int{0}) {
+			t.Fatalf("of %d instances at two addresses each, %v lead, want the first", n, got)
+		}
+		for i, a := range c.instances {
+			a.mu.Lock()
+			st := a.peersStatusLocked(c.clock.Now())
+			a.mu.Unlock()
+			if st.LiveInstances != n || len(st.Instances) != n || st.Quorum != n/2+1 || !st.HasQuorum {
+				t.Errorf("the instance %d of %d shows %d live, %d listed and a majority of %d", i, n, st.LiveInstances, len(st.Instances), st.Quorum)
+			}
+		}
+		changes := c.instances[1].peers.leaderChanges
+		c.mu.Lock()
+		c.deaf = c.addrs[0]
+		c.mu.Unlock()
+		if got := c.run(aWhile); !slices.Equal(got, []int{0}) {
+			t.Fatalf("with the leader reached at its second address only, %v lead", got)
+		}
+		if now := c.instances[1].peers.leaderChanges; now != changes {
+			t.Errorf("the leader's other address was taken for another leader: %d changes, %d before", now, changes)
+		}
+		// Of four, two together hold two votes, though each has two addresses.
+		c.cut(0, 0, 1, 1)
+		want := map[int]int{2: 1, 3: 1, 4: 0}[n]
+		if got := c.run(aWhile); len(got) != want {
+			t.Errorf("of %d instances with the first two cut off from the rest, %v lead, want %d", n, got, want)
 		}
 	}
 }

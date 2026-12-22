@@ -1,7 +1,7 @@
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- if .Partial}}
-<p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}finds no leader{{end}}: the members and the probe jobs' targets are on the leader's page, this job's at <code>/?job=…</code> there.</p>
+<p class="notice">{{if .Leader}}This instance follows the leader, <strong>{{.Leader}}</strong>: the members and the probe jobs' targets are on the leader's page, this job's at <code>/?job=…</code> there.{{else}}<span class="bad">No instance leads:</span> the members and the probe jobs' targets are shown once one does, on its page.{{end}}</p>
 {{- else if not .Known}}
 <p class="notice" id="unknown-job">The probe targets file has no probe job <strong>{{.Job}}</strong>: it was renamed or taken out, or the allocator has no probe targets file.</p>
 {{- else}}

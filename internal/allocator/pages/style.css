@@ -3,7 +3,10 @@ th.num, td.num { white-space: nowrap; }
 td.id { overflow-wrap: anywhere; min-width: 9em; }
 /* An address is not broken inside its port. */
 td.id .addr { white-space: nowrap; }
-.tile .value.addr { font-size: 1.15rem; line-height: 1.4; overflow-wrap: anywhere; }
+/* Nor is a word of its kind, under its name. */
+td.id .kind { overflow-wrap: normal; }
+/* Its line is as high as the other tiles' values, so their notes line up. */
+.tile .value.addr { font-size: 1.15rem; line-height: 33px; overflow-wrap: anywhere; }
 #from-leader table.facts .addr { overflow-wrap: anywhere; }
 /* A source's kind, under its name, its owner's, and where its targets
    came from are short phrases that read badly broken over lines. The
@@ -14,6 +17,12 @@ td.id .addr { white-space: nowrap; }
 table.sources span.kind, table.sources td:last-child { white-space: nowrap; }
 table.sources td.owner { overflow-wrap: anywhere; min-width: 9em; }
 table.sources td.result { overflow-wrap: anywhere; min-width: 12em; }
+/* On a phone, where the tables scroll sideways, a source's address has room
+   for its words, and an instance's ID is cut short, whole in its title. */
+@media (max-width: 640px) {
+  table.sources td:has(> code.what) { min-width: 17em; }
+  td.id code:not(.what) { display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+}
 table.sources code.what { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 tfoot td { background: var(--surface-2); }
 tbody tr:last-child > :is(th, td) { border-bottom: 1px solid var(--border); }
@@ -27,6 +36,9 @@ td.series { overflow-wrap: anywhere; }
 td.series code { overflow-wrap: anywhere; }
 code.gen, code.flag, p.notice code { white-space: nowrap; }
 p.notice { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--surface-2); box-shadow: inset 2px 0 0 var(--accent); }
+/* A notice that opens with what is wrong is a fault's. */
+p.notice:has(> .bad:first-child) { background: var(--bad-bg); box-shadow: inset 2px 0 0 var(--bad); }
+p.notice:has(> .bad:first-child) a { color: inherit; text-decoration: underline; }
 /* The heavy units' warning: a notice marked as a fault is, its units a
    list, each shard key, a target's address or URL, broken where it must
    be rather than push the box past the page's edge. */

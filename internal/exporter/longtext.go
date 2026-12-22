@@ -46,7 +46,18 @@ func clipLong(kind, text string) longText {
 }
 
 // pageFuncs are the functions the pages' templates may call.
-var pageFuncs = template.FuncMap{"long": clipLong, "lastError": statusLastError, "duration": pagekit.DurationText}
+var pageFuncs = template.FuncMap{"long": clipLong, "lastError": statusLastError, "duration": pagekit.DurationText,
+	"slashed": slashed}
+
+// slashed is s in parts that each end after a slash, where a long name may
+// go on to the next line.
+func slashed(s string) []string {
+	parts := strings.SplitAfter(s, "/")
+	if last := len(parts) - 1; last > 0 && parts[last] == "" {
+		return parts[:last]
+	}
+	return parts
+}
 
 // longTemplate writes a cell's text, {{template "long" (long "error" .Err)}}.
 // The summary's name says what it does, since its text is only the start

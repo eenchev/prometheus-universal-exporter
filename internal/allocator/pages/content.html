@@ -82,7 +82,7 @@
 <tr><th>Leader</th><td>{{if eq $p.Role "follower"}}<span class="addr">{{$p.Leader}}</span>{{else if and $p.Quorum (not $p.HasQuorum)}}<span class="bad">none</span>{{else}}<span class="muted">not chosen yet</span>{{end}}</td></tr>
 <tr><th>Snapshot</th><td>{{if $p.HoldsLeaderState}}<span class="pill ok">held</span> {{age $p.SnapshotAgeSeconds}} ago{{else if $p.SnapshotTaken}}<span class="pill error">not held</span> <span class="muted">discovery sources differ from the leader's, agreed {{age $p.SnapshotAgeSeconds}} ago</span>{{else}}<span class="pill warn">not fetched</span> <span class="muted">{{age $p.SnapshotAgeSeconds}} since the start</span>{{end}}</td></tr>
 <tr><th>Failed fetches</th><td>{{if $p.SnapshotFailuresInARow}}<span class="bad">{{$p.SnapshotFailures}}, {{$p.SnapshotFailuresInARow}} in a row</span>{{else}}{{$p.SnapshotFailures}}{{end}}</td></tr>
-<tr><th>Discovered</th><td>{{if .Sources}}{{.Targets}} target{{if ne .Targets 1}}s{{end}} · {{if lt .SourcesHeld .Sources}}<span class="bad">{{.SourcesHeld}} of {{.Sources}} sources</span>{{else}}{{.Sources}} source{{if ne .Sources 1}}s{{end}}{{end}}{{else}}<span class="muted">no sources</span>{{end}}</td></tr>
+<tr><th>Discovered</th><td>{{if .Own}}{{.OwnTargets}} target{{if ne .OwnTargets 1}}s{{end}} · {{.Own}} source{{if ne .Own 1}}s{{end}} <span class="muted">found while this instance led</span>{{else if .Sources}}{{.Targets}} target{{if ne .Targets 1}}s{{end}} · {{if lt .SourcesHeld .Sources}}<span class="bad">{{.SourcesHeld}} of {{.Sources}} sources</span>{{else}}{{.Sources}} source{{if ne .Sources 1}}s{{end}}{{end}}{{else}}<span class="muted">no sources</span>{{end}}</td></tr>
 <tr><th>Members heard</th><td>{{.Live}} live · {{if .Formed}}{{.Members}} in its list{{else}}<span class="bad">list not formed</span>{{end}}</td></tr>
 </table>
 </section>
@@ -100,8 +100,8 @@
 <tbody>
 {{- $led := .Leader}}{{range .Instances}}
 <tr>
-<td class="id"><span class="addr">{{.Address}}</span>{{if .Self}} <span class="muted">(this instance)</span>{{end}}{{if .ID}}<br><span class="muted">ID</span> <code>{{.ID}}</code>{{end}}</td>
-<td>{{if .Leader}}<strong>leader</strong>{{else if $led}}follower{{else}}<span class="muted">–</span>{{end}}</td>
+<td class="id"><span class="addr">{{.Address}}</span>{{if .Self}} <span class="muted">(this instance)</span>{{end}}{{if .ID}}<br><span class="muted">ID</span> <code title="{{.ID}}" data-tap-title>{{.ID}}</code>{{end}}</td>
+<td>{{if .Leader}}<span class="pill ok">leader</span>{{else if $led}}<span class="pill">follower</span>{{else}}<span class="muted">–</span>{{end}}</td>
 <td>{{if .Live}}<span class="pill ok">live</span>{{else}}<span class="pill error">down</span>{{end}}</td>
 <td>{{if .Discovering}}yes{{else}}<span class="muted">no</span>{{end}}</td>
 <td>{{if .AddressKnown}}yes{{else}}<span class="bad">no</span>{{end}}</td>
@@ -166,7 +166,7 @@
 <tr><th>Started</th><td><time datetime="{{.Instance.StartedAt}}">{{.Instance.StartedAt}}</time> <span class="muted">(up {{age .Instance.UptimeSeconds}})</span></td></tr>
 <tr><th>Input files</th><td>{{if .Instance.WatchIntervalSeconds}}read again every {{interval .Instance.WatchIntervalSeconds}} for changes{{else}}<span class="muted">read once, at the start</span> (<code class="flag">--config.watch-interval=0</code>){{end}}</td></tr>
 <tr><th>Ready</th><td>{{if .Instance.Ready}}<span class="pill ok">ready</span>{{else}}<span class="pill error">shutting down</span>{{end}}</td></tr>
-<tr><th>Peers</th><td>{{with .Peers}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else if and .Quorum (not .HasQuorum)}}<span class="bad">no leader: {{.LiveInstances}} live of the {{.Quorum}} needed</span>{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
+<tr><th>Peers</th><td>{{with .Peers}}{{if eq .Role "leader"}}<span class="pill ok">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}<span class="pill">follower</span> of {{.Leader}}{{else if and .Quorum (not .HasQuorum)}}<span class="pill error">no leader</span> {{.LiveInstances}} live of the {{.Quorum}} needed{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
 </table>
 </section>
 {{- with .SelfMetrics}}
@@ -398,7 +398,7 @@
 {{- range .Rules}}
 <tr>
 <td class="id"><strong>{{template "ruleLink" .}}</strong></td>
-<td>{{if eq .File "probe"}}<b class="swatch seg-probe"></b>probe targets{{else}}<b class="swatch seg-static"></b>static targets{{end}}</td>
+<td class="nowrap">{{if eq .File "probe"}}<b class="swatch seg-probe"></b>probe targets{{else}}<b class="swatch seg-static"></b>static targets{{end}}</td>
 <td>{{range $i, $o := .Observers}}{{if $i}}, {{end}}<a href="#observer-{{$o}}" title="the observer {{$o}} among the discovery sources">{{$o}}</a>{{end}}</td>
 <td class="num">{{.Matched}}</td>
 <td class="num">{{.Targets}}</td>

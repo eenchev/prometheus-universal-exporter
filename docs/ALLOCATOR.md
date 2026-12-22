@@ -731,7 +731,10 @@ its own included.
 The number of instances is `--peers.count`, how many there are to be, and not
 how many are found: a missing instance may be missing from DNS too. When more
 are found, as while a rolling update runs a new instance beside the old ones,
-the majority is of those.
+the majority is of those. An instance found at two addresses, as with a name
+that has an IPv4 and an IPv6 address for each, is one instance: it is counted,
+shown and asked for its vote once. An address that never answered counts as an
+instance.
 
 With too few live, no instance leads. None asks the discovery sources, and
 each goes on serving the targets discovered last, its input files, and

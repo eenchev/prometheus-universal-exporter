@@ -189,8 +189,8 @@ connection of its own to the URL's host and port, 80 without one, or to
 `unix_socket`, through the pool's dialer and so the target policy: the
 parameters MUST be `GATEWAY_INTERFACE` `CGI/1.1`, `REQUEST_METHOD`,
 `REQUEST_URI`, as the request writes it, `SCRIPT_NAME` and `DOCUMENT_URI` the URL's path decoded,
-`SCRIPT_FILENAME` the path joined to `document_root`, the path alone
-without one, `DOCUMENT_ROOT`, `QUERY_STRING`, `SERVER_NAME`, `SERVER_PORT`,
+`SCRIPT_FILENAME` the path joined to `document_root`, its `..` resolved
+first so that it MUST NOT leave it, the path alone without one, `DOCUMENT_ROOT`, `QUERY_STRING`, `SERVER_NAME`, `SERVER_PORT`,
 `SERVER_ADDR`, `REMOTE_ADDR`, `CONTENT_LENGTH` with a body, `CONTENT_TYPE`
 from its header, each header but `Content-Type`, `Content-Length` and
 `Proxy` as `HTTP_` and its name in upper case with `_` for `-`, and each of

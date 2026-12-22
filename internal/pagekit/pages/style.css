@@ -91,6 +91,8 @@ main [id] { scroll-margin-top: 64px; }
 caption { caption-side: top; text-align: left; padding: 0 10px var(--sp-2); color: var(--text-secondary); }
 table.facts { width: 100%; }
 table.facts th { width: 38%; max-width: 260px; color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
+/* On a wide card the values stay near their names. */
+@media (min-width: 761px) { table.facts th { width: 16em; } }
 table.facts td > code { padding: 0; background: none; }
 table.facts td { overflow-wrap: anywhere; }
 table.facts tr:nth-child(even) > * { background: var(--surface-2); }
@@ -147,7 +149,8 @@ legend { padding: 0; color: var(--text-secondary); font-size: var(--fs-sm); font
 .banner.ok { background: var(--good-bg); color: var(--good); }
 .banner.info { border-left: 2px solid var(--accent); }
 .banner a { color: inherit; text-decoration: underline; }
-.banner code { background: transparent; }
+.banner code { padding: 0; background: transparent; }
+.stack > .banner { margin: 0; }
 .empty { margin: 0; color: var(--text-secondary); }
 
 /* Key and value rows and sections that close. */

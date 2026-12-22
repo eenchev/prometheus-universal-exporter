@@ -17,8 +17,8 @@ p.note { margin: 0 0 var(--sp-2); }
 p.note:empty { display: none; }
 td.target { overflow-wrap: anywhere; min-width: 14em; }
 /* The target takes no more than its share, so a name keeps its line and
-   the labels theirs, and the target wraps. */
-@media (min-width: 641px) { table#owned td.target, table#draining td.target { width: 40%; } }
+   the labels theirs, side by side, and the target wraps. */
+@media (min-width: 641px) { table#owned :is(td.target, td.labels) { width: 27%; } table#draining td.target { width: 40%; } }
 table.targets td.id { min-width: 13em; }
 /* A job's target, a URL, keeps its line where it fits: its labels, the
    source labels among them with ?meta=1, wrap first, and the target breaks

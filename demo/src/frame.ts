@@ -245,7 +245,8 @@ export const FRAME_JS = `(() => {
     }
   }
 
-  // Each collector opened gets the target the recording probed it with.
+  // Each collector opened gets the target the recording probed it with, told
+  // to the page as typed, so its Copy as buttons offer the probe.
   let filled;
   function fill() {
     const c = document.getElementById("configured");
@@ -253,7 +254,9 @@ export const FRAME_JS = `(() => {
     if (!c || !t || c.value === filled) return;
     filled = c.value;
     const v = TARGETS[c.value];
-    if (v && !t.value) t.value = v;
+    if (!v || t.value) return;
+    t.value = v;
+    t.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   function links() {

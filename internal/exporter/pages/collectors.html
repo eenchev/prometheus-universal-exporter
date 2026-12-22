@@ -19,6 +19,8 @@
 main .collector-list a { align-items: center; gap: 2px var(--sp-3); padding: 8px 10px; border-radius: var(--radius); color: var(--text-primary); }
 main .collector-list a:hover { text-decoration: none; background: var(--surface-2); }
 main .collector-list a[aria-current] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+/* On the shaded row a pill of the same shade would lose its outline. */
+main .collector-list a[aria-current] .pill { background: var(--surface-1); }
 .collector-list code { padding: 0; background: none; font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
 .collector-list .kind { color: var(--text-secondary); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 #list-filter { margin: 0 0 var(--sp-2); }
@@ -74,7 +76,14 @@ main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
   main[data-view="detail"] .browse { display: block; }
   main[data-view="detail"] #list { display: none; }
 }
-@media (max-width: 600px) { .collector-list { grid-template-columns: minmax(0, 1fr); } }
+/* On a phone a row is its name over its kind, and where it comes from beside
+   them. */
+@media (max-width: 600px) {
+  .collector-list { grid-template-columns: minmax(0, 1fr) auto; }
+  .collector-list .kind { grid-column: 1; }
+  .collector-list strong + .kind { grid-column: 1 / -1; }
+  .collector-list .kind + span { grid-area: 1 / 2 / 3; }
+}
 #detail-name code { padding: 0; background: none; font-family: var(--mono); font-size: 16px; overflow-wrap: anywhere; }
 #detail-kind { color: var(--text-secondary); font-size: var(--fs-sm); }
 /* What the static targets are, below the inputs to choose from. It always
@@ -206,7 +215,7 @@ pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent
 .modes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (max-width: 600px) { .modes { display: flex; } .modes label { flex: 1 1 0; justify-content: center; text-align: center; } }
 /* A switch: a checkbox drawn as one, its label beside it, both pressed. */
-.slider { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 28px; max-width: 100%; margin: var(--sp-3) 0 0; color: var(--text-primary); font-size: var(--fs); cursor: pointer; touch-action: manipulation; }
+.slider { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 28px; max-width: 100%; margin: 0; color: var(--text-primary); font-size: var(--fs); cursor: pointer; touch-action: manipulation; }
 .slider input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--field); border-radius: 10px; background: var(--surface-2); cursor: pointer; transition: background-color 120ms ease-out, border-color 120ms ease-out; }
 .slider input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-secondary); transition: transform 120ms ease-out; }
 .slider input:checked { border-color: var(--accent); background: var(--accent); }
@@ -214,7 +223,8 @@ pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent
 .slider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .slider input, .slider input::before { transition: none; } }
 @media (forced-colors: active) { .slider input::before { background: ButtonText; } .slider input:checked::before { background: Highlight; } }
-#reuse-note { margin: var(--sp-1) 0 0; }
+#reuse-heading { margin: var(--sp-3) 0 0; }
+#static-target-heading { margin: var(--sp-2) 0 var(--sp-1); }
 .modes input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
 .actions { display: flex; align-items: flex-end; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
 .actions > div { flex: 0 1 140px; }
@@ -378,7 +388,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="browse">
 <section class="card" id="list" aria-label="All collectors">
 <a id="skip-list" href="#detail">Skip the list</a>
-<input id="list-filter" type="search" placeholder="Filter: name, type or transform" aria-label="Filter the collectors" autocomplete="off" spellcheck="false"{{if lt (len .Collectors) 2}} hidden{{end}}>
+<input id="list-filter" type="search" placeholder="Filter by name or type" aria-label="Filter the collectors" autocomplete="off" spellcheck="false"{{if lt (len .Collectors) 2}} hidden{{end}}>
 <ul class="collector-list">
 {{- if .Debug}}
 <li><a class="open" href="collectors?playground=1" data-collector=""{{if and .Detail (not .Chosen)}} aria-current="true"{{end}}><strong>Playground</strong><span class="kind">a collector written in the editor, never put in force</span></a></li>
@@ -540,8 +550,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 </select>
 <div id="reuse-part"{{if not .Form.KeepConnection}} hidden{{end}}>
-<label class="slider"><input type="checkbox" role="switch" id="reuse-connection" autocomplete="off" aria-describedby="reuse-note"><span>(Re)use a persistent connection</span></label>
-<p class="note" id="reuse-note">On, the run uses the connection kept between scrapes, or opens it if there is none yet, and leaves it open.</p>
+<div class="help-label" id="reuse-heading"><label class="slider"><input type="checkbox" role="switch" id="reuse-connection" autocomplete="off" aria-describedby="reuse-note"><span>(Re)use a persistent connection</span></label></div>
+<p data-help="reuse-heading" id="reuse-note">On, the run uses the connection kept between scrapes, or opens it if there is none yet, and leaves it open.</p>
 </div>
 <div class="copy-as" id="static-copy" role="group" aria-labelledby="static-copy-title">
 <div class="copy-row"><span class="kv-title" id="static-copy-title">Copy as</span>

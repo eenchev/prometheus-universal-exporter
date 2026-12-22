@@ -1,11 +1,13 @@
 package discovery
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -29,6 +31,14 @@ func TestTargetGroupsAreOneList(t *testing.T) {
 		if groups, err := ParseGroupsYAML([]byte(raw)); err != nil || len(groups) != want {
 			t.Errorf("%q: %v, %v", raw, groups, err)
 		}
+	}
+}
+
+// A panic of an ask is its failure, not the end of the process.
+func TestASourceThatPanicsFails(t *testing.T) {
+	d := &model.DiscoverySource{FileSD: &model.FileSDConfig{Files: []string{filepath.Join(t.TempDir(), "*.json")}}}
+	if found, err := Refresh(t.Context(), d, nil, time.Minute, time.Second, 10, slog.Default()); found != nil || err == nil || !strings.HasPrefix(err.Error(), "asking the source panicked: ") {
+		t.Errorf("found %v, %v", found, err)
 	}
 }
 

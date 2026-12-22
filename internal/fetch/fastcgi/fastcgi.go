@@ -189,14 +189,15 @@ func paramsOf(req *http.Request, documentRoot string, params map[string]string, 
 		"REQUEST_SCHEME":    "http",
 		"REQUEST_URI":       req.URL.RequestURI(),
 		"SCRIPT_NAME":       script,
-		"SCRIPT_FILENAME":   path.Join(documentRoot, script),
-		"DOCUMENT_URI":      script,
-		"DOCUMENT_ROOT":     documentRoot,
-		"QUERY_STRING":      req.URL.RawQuery,
-		"SERVER_NAME":       req.URL.Hostname(),
-		"SERVER_PORT":       port,
-		"SERVER_ADDR":       serverAddr,
-		"REMOTE_ADDR":       host,
+		// Dots in the path stay below the root: a probe names its target.
+		"SCRIPT_FILENAME": path.Join(documentRoot, path.Clean("/"+script)),
+		"DOCUMENT_URI":    script,
+		"DOCUMENT_ROOT":   documentRoot,
+		"QUERY_STRING":    req.URL.RawQuery,
+		"SERVER_NAME":     req.URL.Hostname(),
+		"SERVER_PORT":     port,
+		"SERVER_ADDR":     serverAddr,
+		"REMOTE_ADDR":     host,
 	}
 	if documentRoot == "" {
 		values["SCRIPT_FILENAME"] = script

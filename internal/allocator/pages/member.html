@@ -1,7 +1,7 @@
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- if .Partial}}
-<p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}finds no leader{{end}}: the members and their targets are on the leader's page, this member's at <code>/?member=…</code> there.</p>
+<p class="notice">{{if .Leader}}This instance follows the leader, <strong>{{.Leader}}</strong>: the members and their targets are on the leader's page, this member's at <code>/?member=…</code> there.{{else}}<span class="bad">No instance leads:</span> the members and their targets are shown once one does, on its page.{{end}}</p>
 {{- else if not .Known}}
 <p class="notice" id="unknown-member">The allocator knows no member <strong>{{.Member}}</strong>: no replica of that id has heartbeated, or it stopped long enough ago to be forgotten.</p>
 {{- else}}
@@ -62,10 +62,10 @@
 <h3>By probe job</h3>
 <div class="scroll">
 <table class="jobs routed">
-<thead><tr><th>Probe job</th><th>Collector</th><th>Targets</th><th class="num">Weight</th></tr></thead>
+<thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>
 <tbody>
 {{- range .Probes.Jobs}}
-<tr><td class="id"><a href="?job={{.Job}}" title="the probe job {{.Job}}">{{.Job}}</a></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td data-label="Targets"><span class="v">{{.Targets}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
+<tr><td class="id"><a href="?job={{.Job}}" title="the probe job {{.Job}}">{{.Job}}</a></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td class="num" data-label="Targets"><span class="v">{{.Targets}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
 {{- end}}
 </tbody>
 </table>

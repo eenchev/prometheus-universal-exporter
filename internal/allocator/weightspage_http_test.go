@@ -137,7 +137,7 @@ func TestTheViewsShowEachTargetsWeight(t *testing.T) {
 	}
 	view := ask(h, "/?member="+prober, "").Body.String()
 	requireIn(t, view,
-		`<thead><tr><th>Probe job</th><th>Collector</th><th>Targets</th><th class="num">Weight</th></tr></thead>`,
+		`<thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>`,
 		`<thead><tr><th>Target</th><th>Collector</th><th>Probe job</th><th class="num">Weight</th></tr></thead>`,
 		`<td data-label="Probe job"><span class="v"><a href="?job=websites">websites</a></span></td><td class="num" data-label="Weight"><span class="v">2</span></td></tr>`)
 	mv, _ := a.MemberView(prober, "")

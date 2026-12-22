@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/bacnetwire"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/opcuawire"
@@ -242,7 +243,7 @@ func RefreshOPCUA(ctx context.Context, o *model.OPCUAFindServersConfig, mapping 
 			continue // a client or a discovery server
 		}
 		for _, discoveryURL := range s.DiscoveryURLs {
-			if !strings.HasPrefix(discoveryURL, "opc.tcp://") {
+			if !strings.HasPrefix(discoveryURL, "opc.tcp://") || !utf8.ValidString(discoveryURL) {
 				continue
 			}
 			if _, seen := found[discoveryURL]; seen {

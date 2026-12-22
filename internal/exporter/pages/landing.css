@@ -1,5 +1,8 @@
 
 table.changes td.what { white-space: nowrap; }
+/* The card is flush: its outer cells start and end where its text does. */
+table.changes :is(th, td):first-child { padding-left: var(--sp-4); }
+table.changes :is(th, td):last-child { padding-right: var(--sp-4); }
 /* A name too long for a phone's width breaks rather than push the table
    past the card's edge. */
 table.changes td.names { min-width: 8em; overflow-wrap: anywhere; }

@@ -744,6 +744,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 	defer cancel()
 	turns := make(chan struct{}, step.Concurrency)
 	var wg sync.WaitGroup
+	var panicked GoroutinePanics
 	var failedOnce sync.Once
 	failedAt := -1
 	requests := new(atomic.Int64)
@@ -761,6 +762,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 		items[i].started = true
 		wg.Go(func() {
 			defer func() { <-turns }()
+			defer panicked.Keep()
 			done := r.item(ctx, step, i, entry, requests)
 			done.started = true
 			items[i] = done
@@ -773,6 +775,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 		})
 	}
 	wg.Wait()
+	panicked.Raise()
 	for i := range items {
 		if items[i].merge != nil {
 			items[i].merge()

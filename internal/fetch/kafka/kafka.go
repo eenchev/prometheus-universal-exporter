@@ -121,10 +121,10 @@ const (
 var kafkaPorts = map[string]int{"": 9092, "kafka": 9092, "tls": 9092}
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(kafkaConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeKafka,
 		Counters:          []fetch.TypeCounter{{Suffix: "broker_connects_total", Help: "Connections this collector made to brokers, the bootstrap broker's and each broker it asked."}, {Suffix: "requests_total", Help: "Requests this collector sent to brokers, its login's included."}},
-		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
 		Config:            KafkaConfig{},
 		KeyRules:          kafkaKeyRules,
 		RetriesConnecting: true,
@@ -144,7 +144,10 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-	})
+		// How many it made is among broker_connects_total, which counts every
+		// connection to a broker, kept or not.
+		Families: []string{"http_exporter_kafka_connections"},
+	}))
 }
 
 // kafkaRequester is the kafka request type's Requester.
@@ -230,6 +233,9 @@ func (kafkaRequester) Validate(c *model.Collector) error {
 		if slices.Index(r.TopicConfigs, name) != i {
 			return fmt.Errorf("collector %q request.topic_configs names %q twice", c.Name, name)
 		}
+	}
+	if err := fetch.CheckKeepConnection(c); err != nil {
+		return err
 	}
 	return fetch.CheckBrokerAccount(c)
 }
@@ -460,24 +466,21 @@ func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collect
 	if login.token, err = fetch.NetToken(c); err != nil {
 		return nil, err
 	}
-	if login.mechanism == kafkaAWSMSKIAM {
-		if address.Scheme != "tls" {
-			return nil, errors.New("an AWS_MSK_IAM login sends a signed token, which MSK takes over TLS only: write the target tls://host:9098, or set request.tls")
-		}
-		if login.token, err = fetch.KafkaMSKToken(ctx, kafkaAWSRegion(c, address.Host), kafkaClientID); err != nil {
-			return nil, err
-		}
+	if login.mechanism == kafkaAWSMSKIAM && address.Scheme != "tls" {
+		return nil, errors.New("an AWS_MSK_IAM login sends a signed token, which MSK takes over TLS only: write the target tls://host:9098, or set request.tls")
 	}
-	k := &kafkaCluster{ctx: ctx, c: c, target: address.URL(), login: login, limit: fetch.ResponseLimit(c), nodes: map[int32]*kafkaNode{}}
+	k := &kafkaCluster{ctx: ctx, c: c, target: address.URL(), bootAddress: address, login: login, limit: fetch.ResponseLimit(c), nodes: map[int32]*kafkaNode{}}
+	k.credentials = sync.OnceValues(k.readCredentials)
+	k.kept = fetch.KeptLogin(c, login.password, login.token)
 	k.budget.left.Store(k.limit)
-	if address.Scheme == "tls" {
-		if k.tls, err = fetch.BrokerTLSConfig(c); err != nil {
+	if !c.Request.KeepConnection {
+		if _, err := k.credentials(); err != nil {
 			return nil, err
 		}
 	}
 	defer k.close()
 	at := fetch.TraceRequestAt(ctx, kafkaMethod, address.URL(), nil, "", false)
-	doc, err := k.scrape(address)
+	doc, err := k.scrape()
 	if err != nil {
 		at.Outcome("error: "+err.Error(), true)
 		return nil, err
@@ -494,19 +497,63 @@ type kafkaCluster struct {
 	c   *model.Collector
 	// target is the target's url label, which with the collector and the
 	// cluster's ID names the history of its offsets (kafkalag.go).
-	target string
-	login  kafkaLogin
-	tls    *tls.Config
-	limit  int64
-	budget kafkaBudget
+	target      string
+	bootAddress fetch.NetAddress
+	login       kafkaLogin
+	// kept is the login as a kept connection is compared with, and
+	// credentials what one that is made needs besides: a scrape that finds
+	// every connection it uses reads no certificate and signs no token.
+	kept        string
+	credentials func() (kafkaCredentials, error)
+	limit       int64
+	budget      kafkaBudget
 
 	mu    sync.Mutex
 	nodes map[int32]*kafkaNode
 	boot  *kafkaConn
+	// bootShared says a node uses boot, and held are the connections of the
+	// scrape, which close gives back.
+	bootShared bool
+	held       []*fetch.Held[*kafkaConn]
 	// offsetsTopic are the partitions of __consumer_offsets, chosen or not,
 	// whose commits request.offset_commits reads (kafkacommits.go).
 	offsetsTopic []kafkaPartitionDoc
 }
+
+// kafkaCredentials is what a connection is made with that changes from one
+// to the next: the TLS settings, nil in plaintext, and the token of an
+// AWS_MSK_IAM login.
+type kafkaCredentials struct {
+	tls   *tls.Config
+	token string
+}
+
+func (k *kafkaCluster) readCredentials() (out kafkaCredentials, err error) {
+	out.token = k.login.token
+	if k.login.mechanism == kafkaAWSMSKIAM {
+		if out.token, err = fetch.KafkaMSKToken(k.ctx, kafkaAWSRegion(k.c, k.bootAddress.Host), kafkaClientID); err != nil {
+			return out, err
+		}
+	}
+	if k.bootAddress.Scheme == "tls" {
+		out.tls, err = fetch.BrokerTLSConfig(k.c)
+	}
+	return out, err
+}
+
+// kafkaOwn is what of a collector's own keys its connections are made with,
+// those that say which requests a broker must speak among them (greet).
+type kafkaOwn struct {
+	mechanism, region       string
+	logDirs, configs, fetch bool
+}
+
+// kafkaConns are the connections kept between scrapes, one to each broker
+// for a scrape at a time.
+var kafkaConns = fetch.NewKeptConns[*kafkaConn](fetch.RequestTypeKafka, func(c *model.Collector) any {
+	own := kafkaRequest(c)
+	return kafkaOwn{kafkaMechanism(c), own.AWSRegion, own.LogDirs, len(own.TopicConfigs) > 0, own.OffsetCommits || own.LagTimestamps}
+})
 
 // kafkaNode is a broker of the cluster and its connection, made the first
 // time it is asked for. bad says why its address cannot be connected to.
@@ -531,6 +578,14 @@ type kafkaConn struct {
 	// are the versions it said of each API, by key.
 	greeted bool
 	spoken  map[int16][2]int16
+	// expires is when the broker ends the session of the login, zero for
+	// never.
+	expires time.Time
+	// failure is why the connection is not kept: a request on it failed, or
+	// has not ended. renew replaces a connection an earlier scrape made with
+	// a new one, nil for one that is new.
+	failure error
+	renew   func(failure error) error
 }
 
 // speaks says whether c's broker speaks api at the version it is sent at.
@@ -552,45 +607,89 @@ func (c *kafkaConn) fail(api kafkaAPI, doing string, err error) error {
 	return fetch.NetFailure(c.ctx, fmt.Errorf("%s %s to %s: %w", doing, api.name, c.broker, err))
 }
 
-// close closes every connection of the scrape.
+// close gives back every connection of the scrape, which ends those that
+// are not kept.
 func (k *kafkaCluster) close() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.boot != nil {
-		k.boot.End()
-	}
-	for _, n := range k.nodes {
-		if n.conn != nil {
-			n.conn.End()
-		}
+	for _, held := range k.held {
+		held.Put(k.ctx, held.Conn.failure)
 	}
 }
 
-// dial connects to a broker through the target policy, which judges its
-// name as it judges the target's, asks which versions it speaks, and logs
-// in.
-func (k *kafkaCluster) dial(address fetch.NetAddress) (*kafkaConn, error) {
-	if guard, ok := k.ctx.Value(fetch.PolicyGuardKey{}).(*fetch.PolicyGuard); ok {
-		if err := guard.Check(k.ctx, &url.URL{Scheme: "kafka", Host: address.HostPort}); err != nil {
-			return nil, err
+// hold keeps held for close, and has its connection take part in the
+// scrape: its reads count against the scrape's budget, and one that an
+// earlier scrape made is replaced when it turns out to be gone.
+func (k *kafkaCluster) hold(held *fetch.Held[*kafkaConn], key fetch.KeptKey, address fetch.NetAddress) *kafkaConn {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	at := len(k.held)
+	k.held = append(k.held, held)
+	conn := held.Conn
+	conn.ctx, conn.budget, conn.limit = k.ctx, &k.budget, k.limit
+	if held.Reused {
+		conn.renew = func(failure error) error {
+			fresh, err := kafkaConns.Fresh(k.ctx, key, k.kept, func(context.Context) (*kafkaConn, *fetch.Kept, error) { return k.connect(address) })
+			if err != nil {
+				return err
+			}
+			k.mu.Lock()
+			held := k.held[at]
+			k.held[at] = fresh
+			k.mu.Unlock()
+			// The scrape goes on with conn, which is now the new connection.
+			old := *conn
+			held.Conn = &old
+			held.Put(k.ctx, failure)
+			*conn = *fresh.Conn
+			fresh.Conn = conn
+			return nil
 		}
 	}
-	plain, err := fetch.NetDial(k.ctx, address, k.tls)
+	return conn
+}
+
+// dial gives the scrape a connection to a broker: one kept since an earlier
+// scrape, or a new one.
+func (k *kafkaCluster) dial(address fetch.NetAddress) (*kafkaConn, error) {
+	// A broker is one, named as the target or as the metadata names it.
+	key := kafkaConns.Key(k.c, fetch.NetAddress{Scheme: k.bootAddress.Scheme, Host: address.Host, HostPort: address.HostPort})
+	held, err := kafkaConns.Get(k.ctx, key, k.kept, func(context.Context) (*kafkaConn, *fetch.Kept, error) { return k.connect(address) })
 	if err != nil {
 		return nil, err
 	}
+	return k.hold(held, key, address), nil
+}
+
+// connect connects to a broker through the target policy, which judges its
+// name as it judges the target's, asks which versions it speaks, and logs
+// in.
+func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaConn, *fetch.Kept, error) {
+	if guard, ok := k.ctx.Value(fetch.PolicyGuardKey{}).(*fetch.PolicyGuard); ok {
+		if err := guard.Check(k.ctx, &url.URL{Scheme: "kafka", Host: address.HostPort}); err != nil {
+			return nil, nil, err
+		}
+	}
+	credentials, err := k.credentials()
+	if err != nil {
+		return nil, nil, err
+	}
+	plain, err := fetch.NetDial(k.ctx, address, credentials.tls)
+	if err != nil {
+		return nil, nil, err
+	}
 	fetch.CountType(k.ctx, "broker_connects_total", "", 1)
 	conn := &kafkaConn{NetConn: plain, ctx: k.ctx, broker: address.HostPort, budget: &k.budget, limit: k.limit}
-	if err := k.greet(conn); err != nil {
+	if err := k.greet(conn, credentials.token); err != nil {
 		conn.End()
-		return nil, err
+		return nil, nil, err
 	}
-	return conn, nil
+	return conn, &fetch.Kept{Net: plain, Expires: conn.expires}, nil
 }
 
 // greet asks conn's broker which versions of each API it speaks, refuses
 // one that does not speak those a scrape sends, and logs in.
-func (k *kafkaCluster) greet(conn *kafkaConn) error {
+func (k *kafkaCluster) greet(conn *kafkaConn, token string) error {
 	r, err := conn.roundTrip(kafkaAPIVersions, kafkaAPIVersions.version, nil)
 	if err != nil {
 		if strings.Contains(err.Error(), "closed the connection") {
@@ -645,7 +744,9 @@ func (k *kafkaCluster) greet(conn *kafkaConn) error {
 	if spoken[kafkaSaslAuthenticate.key][1] >= 1 {
 		authenticate = 1
 	}
-	return conn.login(k.login, authenticate)
+	login := k.login
+	login.token = token
+	return conn.login(login, authenticate)
 }
 
 // node is the connection to broker id, made now if it was not.
@@ -660,12 +761,26 @@ func (k *kafkaCluster) node(id int32) (*kafkaConn, error) {
 		return nil, n.bad
 	}
 	n.once.Do(func() {
-		conn, err := k.dial(n.address)
-		k.mu.Lock()
-		n.conn, n.err = conn, err
-		k.mu.Unlock()
+		if n.conn = k.shareBoot(n.address); n.conn == nil {
+			n.conn, n.err = k.dial(n.address)
+		}
 	})
 	return n.conn, n.err
+}
+
+// shareBoot is the connection to the target when it is the one to address
+// too and connections are kept, so that one is kept to the broker rather than
+// two. The scrape uses it for the target only while it asks no broker as one
+// of the cluster's. It is nil for another address, and for all but the first
+// of brokers that say they have the same.
+func (k *kafkaCluster) shareBoot(address fetch.NetAddress) *kafkaConn {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if !k.c.Request.KeepConnection || k.bootShared || address.HostPort != k.bootAddress.HostPort {
+		return nil
+	}
+	k.bootShared = true
+	return k.boot
 }
 
 // learn records where broker id is. An address that cannot be connected
@@ -727,15 +842,15 @@ type kafkaPartitionKey struct {
 }
 
 // scrape asks the cluster what a scrape reports.
-func (k *kafkaCluster) scrape(address fetch.NetAddress) (*kafkaDocument, error) {
-	boot, err := k.dial(address)
+func (k *kafkaCluster) scrape() (*kafkaDocument, error) {
+	boot, err := k.dial(k.bootAddress)
 	if err != nil {
 		return nil, err
 	}
 	k.mu.Lock()
 	k.boot = boot
 	k.mu.Unlock()
-	doc := &kafkaDocument{Address: boot.RemoteAddr().String(), TLS: k.tls != nil, VersionAtLeast: kafkaVersionAtLeast(boot.spoken), Brokers: []kafkaBrokerDoc{}, Topics: []kafkaTopicDoc{}, Groups: []kafkaGroupDoc{}, Errors: []string{}}
+	doc := &kafkaDocument{Address: boot.RemoteAddr().String(), TLS: k.bootAddress.Scheme == "tls", VersionAtLeast: kafkaVersionAtLeast(boot.spoken), Brokers: []kafkaBrokerDoc{}, Topics: []kafkaTopicDoc{}, Groups: []kafkaGroupDoc{}, Errors: []string{}}
 	if err := k.metadata(boot, doc); err != nil {
 		return nil, err
 	}

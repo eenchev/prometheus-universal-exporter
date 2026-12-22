@@ -98,6 +98,10 @@ type RequestConfig struct {
 	KeepaliveCountMax  *int      `yaml:"keepalive_count_max"`
 	IdleTimeout        *Duration `yaml:"idle_timeout"`
 	MaxOpenConnections int       `yaml:"max_open_connections"`
+	// KeepConnection keeps the connection of a scrape for the next ones, of
+	// the types that otherwise make one for each scrape (fetch/keptconns.go,
+	// and mqtt its own way). IdleTimeout then applies to it too.
+	KeepConnection bool `yaml:"keep_connection,omitempty"`
 	// Unit and Read belong to modbus, modbusrtu and solarmanv5, which carry
 	// the same requests: the unit asked, and the reads of a scrape, one request each
 	// (fetch/modbusregs). Both are omitted from YAML when unset.

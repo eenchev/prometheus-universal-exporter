@@ -11,10 +11,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kafkatest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -326,6 +328,7 @@ func TestAKafkaScramLoginIsRFC7677s(t *testing.T) {
 func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 	k := kafkaCluster3(t, false)
 	k.Stop(3)
+	k.Disconnect()
 	doc, err := kafkaDoc(t, kafkaCollector(t, nil), k.Brokers[0].Addr)
 	if err != nil {
 		t.Fatal(err)
@@ -561,4 +564,140 @@ func forgetKafkaClusters() {
 	} {
 		forget()
 	}
+}
+
+// keptKafka is a cluster of three brokers with a login, and a collector
+// that keeps its connections to it.
+func keptKafka(t *testing.T, secure bool) (*kafkatest.Cluster, *model.Collector) {
+	t.Helper()
+	t.Cleanup(fetch.CloseConnections)
+	k := kafkaCluster3(t, secure)
+	k.Edit(func(c *kafkatest.Cluster) {
+		c.Mechanisms, c.Token = []string{"OAUTHBEARER"}, "s3cret-token"
+		c.CheckToken = func(token string) string {
+			if token != "s3cret-token" && token != "another" {
+				return "refused"
+			}
+			return ""
+		}
+	})
+	return k, kafkaCollector(t, func(c *model.Collector, r *KafkaConfig) {
+		c.Request.KeepConnection, c.Request.BearerTokenFile = true, kafkaFile(t, "s3cret-token")
+		if secure {
+			c.Request.TLS.CAFile = k.Brokers[0].CAFile
+		}
+		r.LogDirs, r.TopicConfigs = true, []string{"retention.ms"}
+	})
+}
+
+// kafkaLogins is how many logins the brokers were sent.
+func kafkaLogins(k *kafkatest.Cluster) (n int) {
+	for _, asked := range k.Asked() {
+		if asked.API == kafkatest.SaslAuthenticate {
+			n++
+		}
+	}
+	return n
+}
+
+// With keep_connection scrapes share a connection to each broker, and a
+// changed token logs in again.
+func TestKeptKafkaConnections(t *testing.T) {
+	for scheme, secure := range map[string]bool{"kafka": false, "tls": true} {
+		t.Run(scheme, func(t *testing.T) {
+			k, c := keptKafka(t, secure)
+			// The target is the relay's address, which is none of a broker's.
+			kept := fetchtest.Kept{Collector: c, Server: k.Brokers[0].Addr, Target: func(addr string) string { return scheme + "://" + addr }, Beside: 3, Passing: []string{"duration_seconds", "lag_seconds"}}
+			fetchtest.CheckKept(t, kept)
+			fetchtest.CheckKeptLogin(t, kept, func() {
+				if err := os.WriteFile(c.Request.BearerTokenFile, []byte("another"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			})
+			fetchtest.CheckKeptFields(t, *c)
+		})
+	}
+}
+
+// A target that is one of the brokers has one connection, not two. Brokers
+// that all closed theirs are asked on others, and nothing of the document is
+// missing.
+func TestAKeptKafkaScrapeAfterTheBrokersRestart(t *testing.T) {
+	k, c := keptKafka(t, false)
+	counts := func(open int, made uint64) {
+		t.Helper()
+		testutil.WaitFor(t, fmt.Sprintf("%d connections, %d made", open, made), func() bool {
+			o, m := fetch.CollectorConnections(fetch.RequestTypeKafka, "kafka")
+			return o == open && m == made
+		})
+	}
+	for i := range 3 {
+		doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+		if err != nil || len(doc.Brokers) != 3 || len(doc.Topics) != 2 {
+			t.Fatalf("scrape %d: %+v, %v", i, doc, err)
+		}
+	}
+	counts(3, 3)
+	if n := kafkaLogins(k); n != 3 {
+		t.Errorf("three scrapes logged in %d times, want once to each broker", n)
+	}
+	whole, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Closed while the scrape holds them: each broker's next answer is its
+	// connection's end.
+	for range 3 {
+		first := sync.Once{}
+		k.Edit(func(c *kafkatest.Cluster) {
+			c.Wait = func(_ int32, api int16) {
+				if api == kafkatest.ListOffsets {
+					first.Do(k.Disconnect)
+				}
+			}
+		})
+		doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := kafkaJSON(t, doc.Errors), kafkaJSON(t, whole.Errors); got != want {
+			t.Errorf("after the brokers closed every connection the scrape's errors are %s, want %s", got, want)
+		}
+		if got, want := kafkaJSON(t, doc.Topics), kafkaJSON(t, whole.Topics); got != want {
+			t.Errorf("after the brokers closed every connection the topics are\n%s\nwant\n%s", got, want)
+		}
+	}
+	k.Edit(func(c *kafkatest.Cluster) { c.Wait = nil })
+	// One broker down is an error of the document, as without the key.
+	k.Stop(3)
+	k.Disconnect()
+	doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+	if err != nil || len(doc.Errors) <= len(whole.Errors) {
+		t.Errorf("with a broker down: %v, errors %q", err, doc.Errors)
+	}
+	counts(2, func() uint64 { _, made := fetch.CollectorConnections(fetch.RequestTypeKafka, "kafka"); return made }())
+}
+
+// A connection whose session the broker ends, as a token's does, is replaced
+// before then.
+func TestAKeptKafkaConnectionWhoseSessionEnds(t *testing.T) {
+	k, c := keptKafka(t, false)
+	k.Edit(func(c *kafkatest.Cluster) { c.SessionLifetime = time.Hour })
+	for range 2 {
+		if _, err := kafkaDoc(t, c, k.Brokers[0].Addr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := kafkaLogins(k); n != 3 {
+		t.Errorf("two scrapes within a session logged in %d times, want 3", n)
+	}
+	fetch.CloseConnections()
+	k.Edit(func(c *kafkatest.Cluster) { c.SessionLifetime = 40 * time.Millisecond })
+	if _, err := kafkaDoc(t, c, k.Brokers[0].Addr); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WaitFor(t, "the connections to be closed as their sessions end", func() bool {
+		open, _ := fetch.CollectorConnections(fetch.RequestTypeKafka, "kafka")
+		return open == 0
+	})
 }

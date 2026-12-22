@@ -110,10 +110,10 @@ const mongoDatabaseName = `[^/\\. "$\x00]{1,63}`
 var mongoDatabaseNameRE = regexp.MustCompile("^" + mongoDatabaseName + "$")
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(mongoConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeMongoDB,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included."}, {Suffix: "command_errors_total", Help: "Those of them answered with an error, or that got no answer."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
 		Config:            MongoDBConfig{},
 		KeyRules:          mongoKeyRules,
 		RetriesConnecting: true,
@@ -131,7 +131,8 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-	})
+		Families: []string{"http_exporter_mongodb_connections", "http_exporter_mongodb_connects_total"},
+	}))
 }
 
 // mongoRequester is the mongodb request type's Requester.
@@ -181,6 +182,9 @@ func (mongoRequester) Validate(c *model.Collector) error {
 		}
 	}
 	c.Request.Own = r
+	if err := fetch.CheckKeepConnection(c); err != nil {
+		return err
+	}
 	return fetch.CheckBrokerAccount(c)
 }
 
@@ -214,19 +218,31 @@ func (mongoRequester) Fetch(ctx context.Context, target string, c *model.Collect
 	if err != nil {
 		return nil, err
 	}
-	var cfg *tls.Config
-	if address.Scheme == "tls" {
-		if cfg, err = fetch.BrokerTLSConfig(c); err != nil {
-			return nil, err
+	var doc *mongoDocument
+	err = mongoConns.UseTraced(ctx, mongoConns.Key(c, address), fetch.KeptLogin(c, password), func() fetch.TracedAt {
+		return fetch.TraceRequestAt(ctx, mongoMethod, address.URL(), nil, "", false)
+	}, func(ctx context.Context) (*mongoConn, *fetch.Kept, error) {
+		conn, err := mongoConnect(ctx, c, address, password)
+		if err != nil {
+			return nil, nil, err
 		}
-	}
-	at := fetch.TraceRequestAt(ctx, mongoMethod, address.URL(), nil, "", false)
-	doc, err := mongoScrape(ctx, c, address, cfg, password)
+		return conn, &fetch.Kept{Net: conn.NetConn}, nil
+	}, func(conn *mongoConn, reused bool) (string, error) {
+		if reused {
+			conn.ctx, conn.limit, conn.left = ctx, fetch.ResponseLimit(c), fetch.ResponseLimit(c)
+			// The server's role is what it is now.
+			if err := conn.greet(); err != nil {
+				return "", err
+			}
+		}
+		if doc, err = mongoScrape(conn, mongoRequest(c)); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("%d databases, %d errors", len(doc.Databases), len(doc.Errors)), nil
+	})
 	if err != nil {
-		at.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	at.Outcome(fmt.Sprintf("%d databases, %d errors", len(doc.Databases), len(doc.Errors)), false)
 	_, port, _ := net.SplitHostPort(address.HostPort)
 	doc.Host = address.Host
 	doc.Port, _ = strconv.Atoi(port)
@@ -335,39 +351,67 @@ type mongoCollectionDoc struct {
 	IndexSizes     map[string]float64 `json:"index_sizes"`
 }
 
-// mongoScrape connects, logs in and asks the server what the collector
-// reads.
-func mongoScrape(ctx context.Context, c *model.Collector, address fetch.NetAddress, cfg *tls.Config, password string) (*mongoDocument, error) {
+// mongoOwn is what of a collector's own keys its connection is made with.
+type mongoOwn struct{ source, mechanism, compression string }
+
+// mongoConns are the connections kept between scrapes.
+var mongoConns = fetch.NewKeptConns[*mongoConn](fetch.RequestTypeMongoDB, func(c *model.Collector) any {
+	r := mongoRequest(c)
+	return mongoOwn{r.AuthSource, r.AuthMechanism, r.Compression}
+})
+
+// mongoConnect connects and logs in.
+func mongoConnect(ctx context.Context, c *model.Collector, address fetch.NetAddress, password string) (*mongoConn, error) {
+	var cfg *tls.Config
+	if address.Scheme == "tls" {
+		var err error
+		if cfg, err = fetch.BrokerTLSConfig(c); err != nil {
+			return nil, err
+		}
+	}
 	plain, err := fetch.NetDial(ctx, address, cfg)
 	if err != nil {
 		return nil, err
 	}
-	defer plain.End()
-	limit := fetch.ResponseLimit(c)
+	limit, r := fetch.ResponseLimit(c), mongoRequest(c)
 	conn := &mongoConn{NetConn: plain, ctx: ctx, server: address.HostPort, user: c.Request.Username, tls: cfg != nil, limit: limit, left: limit}
-	doc := &mongoDocument{Address: plain.RemoteAddr().String(), TLS: cfg != nil, Errors: []string{}}
-	r := mongoRequest(c)
 	// hello needs no login, says whether the server is one, and agrees on a
 	// compressor: the server names the one it takes of those offered.
-	hello := bsonDoc{{"hello", 1}}
+	conn.asks = bsonDoc{{"hello", 1}}
 	if r.Compression == "zlib" {
-		hello = append(hello, bsonElem{"compression", []string{"zlib"}})
+		conn.asks = append(conn.asks, bsonElem{"compression", []string{"zlib"}})
 	}
-	if doc.Hello, err = conn.command("admin", hello); codeOf(err) == codeCommandNotFound {
-		hello[0].key = "isMaster"
-		doc.Hello, err = conn.command("admin", hello)
+	if err = conn.greet(); codeOf(err) == codeCommandNotFound {
+		conn.asks[0].key = "isMaster"
+		err = conn.greet()
+	}
+	if err == nil && conn.user != "" {
+		err = conn.login(r.AuthSource, r.AuthMechanism, conn.user, password)
 	}
 	if err != nil {
+		conn.End()
 		return nil, err
 	}
-	if agreed, _ := doc.Hello["compression"].([]any); slices.Contains(agreed, any("zlib")) {
-		conn.compress, doc.Compression = true, "zlib"
+	return conn, nil
+}
+
+// greet asks the server what it is, and agrees on the compressor.
+func (c *mongoConn) greet() (err error) {
+	if c.hello, err = c.command("admin", c.asks); err != nil {
+		return err
 	}
-	if c.Request.Username != "" {
-		if err := conn.login(r.AuthSource, r.AuthMechanism, c.Request.Username, password); err != nil {
-			return nil, err
-		}
+	agreed, _ := c.hello["compression"].([]any)
+	c.compress = slices.Contains(agreed, any("zlib"))
+	return nil
+}
+
+// mongoScrape asks the server what the collector reads.
+func mongoScrape(conn *mongoConn, r MongoDBConfig) (*mongoDocument, error) {
+	doc := &mongoDocument{Address: conn.RemoteAddr().String(), TLS: conn.tls, Hello: conn.hello, Errors: []string{}}
+	if conn.compress {
+		doc.Compression = "zlib"
 	}
+	var err error
 	// A command the server refuses is the document's error; one that does
 	// not come back fails the scrape.
 	note := func(err error) error {

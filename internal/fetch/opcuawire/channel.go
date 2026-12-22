@@ -52,6 +52,7 @@ const (
 	idCloseSessionResp    = 476
 	idReadReq             = 631
 	idReadResp            = 634
+	idServerState         = 2259 // the node Server_ServerStatus_State
 	idAnonymousToken      = 321
 	idUserNameToken       = 324
 )
@@ -68,6 +69,8 @@ type channel struct {
 	seq           uint32
 	requestID     uint32
 	local, remote keys
+	// lifetime is how long the server takes requests under tokenID.
+	lifetime time.Duration
 	// sendLimit is the most the other side takes in one chunk.
 	sendLimit int
 	// server is set on the test stand-in's channel, which learns the
@@ -484,7 +487,7 @@ func (c *channel) open(ctx context.Context) error {
 		mode = ModeNone
 	}
 	d, err := c.call(ctx, "OPN", NodeID{}, idOpenChannelReq, idOpenChannelResp, func(e *encoder) {
-		e.u32(0).u32(0).u32(uint32(mode)).bstr(clientNonce).u32(3600000)
+		e.u32(0).u32(0).u32(uint32(mode)).bstr(clientNonce).u32(uint32(channelLifetime.Milliseconds()))
 	})
 	if err != nil {
 		return err
@@ -492,7 +495,7 @@ func (c *channel) open(ctx context.Context) error {
 	d.u32() // the server's protocol version
 	c.channelID, c.tokenID = d.u32(), d.u32()
 	d.dateTime()
-	d.u32()
+	c.lifetime = revised(float64(d.u32()), channelLifetime)
 	serverNonce := d.bstr()
 	if d.err != nil {
 		return d.err

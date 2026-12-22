@@ -59,6 +59,9 @@ type mongoConn struct {
 	// compress says the server took zlib, which commands but the login's
 	// and hello are then sent in, and answered in.
 	compress bool
+	// asks is the hello the server is greeted with, and hello its answer.
+	asks  bsonDoc
+	hello map[string]any
 }
 
 // uncompressed are the commands MongoDB's compression spec sends as they

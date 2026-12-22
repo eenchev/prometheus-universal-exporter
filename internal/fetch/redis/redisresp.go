@@ -78,15 +78,14 @@ func redisText(b []byte) (string, error) {
 // redisConn is one connection to a server, with the budget of what its
 // replies may still take.
 type redisConn struct {
-	conn  net.Conn
-	r     *bufio.Reader
+	net   *fetch.NetConn
 	w     *bufio.Writer
 	limit int64
 	read  int64
 }
 
 func newRedisConn(conn net.Conn, limit int64) *redisConn {
-	return &redisConn{conn: conn, r: bufio.NewReader(conn), w: bufio.NewWriter(conn), limit: limit}
+	return &redisConn{net: &fetch.NetConn{Conn: conn, Reader: bufio.NewReader(conn), Stop: func() bool { return true }}, w: bufio.NewWriter(conn), limit: limit}
 }
 
 // do sends a command and reads its reply.
@@ -128,7 +127,7 @@ func (s *redisConn) overLimit() error {
 func (s *redisConn) line() ([]byte, error) {
 	var buf []byte
 	for {
-		chunk, err := s.r.ReadSlice('\n')
+		chunk, err := s.net.Reader.ReadSlice('\n')
 		if chargeErr := s.charge(int64(len(chunk))); chargeErr != nil {
 			return nil, chargeErr
 		}
@@ -191,7 +190,7 @@ func (s *redisConn) reply(depth int) (any, error) {
 		// send costs what it did send.
 		var data bytes.Buffer
 		data.Grow(int(min(n+2, 64<<10)))
-		if _, err := io.CopyN(&data, s.r, n+2); err != nil {
+		if _, err := io.CopyN(&data, s.net.Reader, n+2); err != nil {
 			return nil, err
 		}
 		if err := s.charge(n + 2); err != nil {

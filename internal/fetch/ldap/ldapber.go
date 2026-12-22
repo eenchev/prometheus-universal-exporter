@@ -157,25 +157,24 @@ func berDecodeInt(content []byte) (int64, error) {
 // ldapConn is one connection to a directory server, with the budget of what
 // its messages may still take and the ID of the next request.
 type ldapConn struct {
-	conn  net.Conn
-	r     *bufio.Reader
+	net   *fetch.NetConn
 	limit int64
 	read  int64
 	id    int64
 }
 
 func newLDAPConn(conn net.Conn, limit int64) *ldapConn {
-	return &ldapConn{conn: conn, r: bufio.NewReader(conn), limit: limit}
+	return &ldapConn{net: &fetch.NetConn{Conn: conn, Reader: bufio.NewReader(conn), Stop: func() bool { return true }}, limit: limit}
 }
 
 // StartTLS puts the connection over tlsConn, after StartTLS succeeded: no
 // byte of the server's may be waiting, since what came before the
 // handshake would be read as if it came over TLS.
 func (s *ldapConn) startTLS(tlsConn net.Conn) error {
-	if s.r.Buffered() > 0 {
-		return fmt.Errorf("%w: the server sent %d bytes after its StartTLS response, before the TLS handshake", errLDAPProtocol, s.r.Buffered())
+	if s.net.Reader.Buffered() > 0 {
+		return fmt.Errorf("%w: the server sent %d bytes after its StartTLS response, before the TLS handshake", errLDAPProtocol, s.net.Reader.Buffered())
 	}
-	s.conn, s.r = tlsConn, bufio.NewReader(tlsConn)
+	s.net.Conn, s.net.Reader = tlsConn, bufio.NewReader(tlsConn)
 	return nil
 }
 
@@ -187,7 +186,7 @@ func (s *ldapConn) send(op []byte, controls ...[]byte) (int64, error) {
 	if len(controls) > 0 {
 		parts = append(parts, ber.Element(ldapControls, controls...))
 	}
-	_, err := s.conn.Write(ber.Element(berSequence, parts...))
+	_, err := s.net.Write(ber.Element(berSequence, parts...))
 	return s.id, err
 }
 
@@ -215,7 +214,7 @@ type ldapMessage struct {
 
 // readMessage reads the next message, held to the budget as it comes.
 func (s *ldapConn) readMessage() (*ldapMessage, error) {
-	tag, err := s.r.ReadByte()
+	tag, err := s.net.Reader.ReadByte()
 	if err != nil {
 		return nil, err
 	}
@@ -225,14 +224,14 @@ func (s *ldapConn) readMessage() (*ldapMessage, error) {
 	if tag != berSequence {
 		return nil, fmt.Errorf("%w: a message begins with 0x%02x, which no LDAP message does; is the target an LDAP server?", errLDAPProtocol, tag)
 	}
-	first, err := s.r.ReadByte()
+	first, err := s.net.Reader.ReadByte()
 	if err != nil {
 		return nil, err
 	}
 	header := []byte{first}
 	if first > 0x80 && first&0x7f <= ldapMaxLengthBytes {
 		more := make([]byte, first&0x7f)
-		if _, err := io.ReadFull(s.r, more); err != nil {
+		if _, err := io.ReadFull(s.net.Reader, more); err != nil {
 			return nil, err
 		}
 		header = append(header, more...)
@@ -251,7 +250,7 @@ func (s *ldapConn) readMessage() (*ldapMessage, error) {
 	// costs what it did send.
 	var data bytes.Buffer
 	data.Grow(int(min(n, 64<<10)))
-	if _, err := io.CopyN(&data, s.r, n); err != nil {
+	if _, err := io.CopyN(&data, s.net.Reader, n); err != nil {
 		return nil, err
 	}
 	if err := s.charge(n); err != nil {
@@ -303,7 +302,7 @@ func (s *ldapConn) await(id int64) (*ldapMessage, error) {
 // unbind tells the server the scrape is over. It has no answer.
 func (s *ldapConn) unbind() {
 	s.id++
-	_, _ = s.conn.Write(ber.Element(berSequence, ber.Int(berInteger, s.id), []byte{ldapUnbindRequest, 0}))
+	_, _ = s.net.Write(ber.Element(berSequence, ber.Int(berInteger, s.id), []byte{ldapUnbindRequest, 0}))
 }
 
 // ldapResult is the LDAPResult that ends an operation: its code, and the

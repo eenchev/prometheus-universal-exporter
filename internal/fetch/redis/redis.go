@@ -46,11 +46,9 @@ import (
 // tls block, asks for TLS, and redis:// with a tls block is refused. The
 // exporter dials the target through the target policy, as every type that
 // reaches a server does. It makes one connection for each scrape, closed
-// when the scrape is over. A scrape sends a few commands at most seconds
-// apart, and a connection costs a TCP handshake and AUTH, plus TLS's
-// handshake. A connection kept between scrapes would need its own
-// keepalive, idle timeout and limit, as sshfile's and sql's do, and there
-// is no need for any of them here.
+// when the scrape is over, or, with request.keep_connection, keeps it,
+// logged in and with the database selected, for the scrapes after
+// (fetch/keptconns.go), a Sentinel's as well.
 //
 // Only the commands of redisAllowedCommands may be listed: commands that
 // read, whose reply is bounded by the key they read, and that reveal no
@@ -99,10 +97,10 @@ func redisRequest(c *model.Collector) RedisConfig {
 }
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(redisConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeRedis,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, logins and the Sentinel's included."}, {Suffix: "command_errors_total", Help: "Those of them answered with an error reply, or that got no reply."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
 		Config:            RedisConfig{},
 		KeyRules:          redisKeyRules,
 		RetriesConnecting: true,
@@ -120,7 +118,8 @@ func init() {
 		CheckTargetRequest: checkRedisTargetRequest,
 		Stage:              "redis",
 		CheckFiles:         checkRedisFiles,
-	})
+		Families:           []string{"http_exporter_redis_connections", "http_exporter_redis_connects_total"},
+	}))
 }
 
 // redisRequester is the redis request type's Requester.
@@ -292,6 +291,9 @@ func validateRedisRequest(x *model.Collector) error {
 	}
 	if own.DB < 0 {
 		return fmt.Errorf("collector %q request.db is %d; a logical database is numbered from 0", x.Name, own.DB)
+	}
+	if err := fetch.CheckKeepConnection(x); err != nil {
+		return err
 	}
 	seen := map[string]bool{}
 	for i, section := range own.InfoSections {
@@ -638,17 +640,12 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	if err != nil {
 		return nil, err
 	}
-	var cfg *tls.Config
-	if secure {
-		if cfg, err = fetch.TLSConfigOf(c.Request.TLS); err != nil {
-			return nil, fmt.Errorf("request.tls: %w", err)
-		}
-	}
+	dial := redisDialer{address: address, secure: secure, c: c}
 	own := redisRequest(c)
 	var sentinel map[string]any
 	limit := fetch.ResponseLimit(c)
 	if own.Sentinel != nil {
-		primary, view, used, err := redisAskSentinel(ctx, address, secure, cfg, limit, *own.Sentinel)
+		primary, view, used, err := redisAskSentinel(ctx, &dial, limit, *own.Sentinel)
 		if err != nil {
 			return nil, err
 		}
@@ -663,24 +660,15 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		}
 		// The Sentinel's replies and the primary's are held to the
 		// response limit together.
-		address, sentinel, limit = primary, view, limit-used
+		dial.address, sentinel, limit = primary, view, limit-used
 	}
-	label := redisURL(address, secure, own.DB)
-	session, done, err := redisDial(ctx, address, label, secure, cfg, limit)
+	label := redisURL(dial.address, secure, own.DB)
+	var doc redisDocument
+	err = dial.use(ctx, label, limit, c.Request.Username, password, own.DB, func(session *redisConn) error {
+		doc = redisDocument{Sentinel: sentinel}
+		return redisAsk(ctx, session, label, calls, &doc)
+	})
 	if err != nil {
-		return nil, err
-	}
-	defer done()
-	if err := redisLogin(ctx, session, label, c.Request.Username, password); err != nil {
-		return nil, err
-	}
-	if own.DB != 0 {
-		if _, err := redisSend(ctx, session, label, []string{"SELECT", strconv.Itoa(own.DB)}); err != nil {
-			return nil, err
-		}
-	}
-	doc := redisDocument{Sentinel: sentinel}
-	if err := redisAsk(ctx, session, label, calls, &doc); err != nil {
 		return nil, err
 	}
 	body, err := json.Marshal(doc)
@@ -694,6 +682,65 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		return nil, model.MarkError(model.Errorf("the document of the replies is %d bytes as JSON, larger than the response limit of %d bytes, the replies' control characters, quotes and backslashes taking more as JSON escapes them; raise request.max_response_bytes or limits.max_response_bytes, or ask for less", len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
 	return fetch.JSONBody(body, target, c, start), nil
+}
+
+// redisOwn is what of a collector's own keys its connections are made with.
+type redisOwn struct {
+	db                                     int
+	sentinelUsername, sentinelPasswordFile string
+}
+
+// redisConns are the connections kept between scrapes, to servers and to
+// Sentinels.
+var redisConns = fetch.NewKeptConns[*redisConn](fetch.RequestTypeRedis, func(c *model.Collector) any {
+	own := redisOwn{db: redisRequest(c).DB}
+	if s := redisRequest(c).Sentinel; s != nil {
+		own.sentinelUsername, own.sentinelPasswordFile = s.Username, s.PasswordFile
+	}
+	return own
+})
+
+// redisDialer makes a scrape's connections, to the Sentinel's address and
+// then to the primary's.
+type redisDialer struct {
+	address redisAddress
+	secure  bool
+	c       *model.Collector
+	// cfg is the tls block's, read once, when a connection is first made.
+	cfg *tls.Config
+}
+
+// use runs use on a connection to d's address logged in as username with the
+// database db selected: a new one, or one kept since an earlier scrape. use
+// may run twice (fetch.KeptConns.Use).
+func (d *redisDialer) use(ctx context.Context, label string, limit int64, username, password string, db int, use func(*redisConn) error) error {
+	key := redisConns.Key(d.c, fetch.NetAddress{Scheme: label, Host: d.address.host, HostPort: d.address.hostPort})
+	return redisConns.Use(ctx, key, fetch.KeptLogin(d.c, username, password), func(ctx context.Context) (*redisConn, *fetch.Kept, error) {
+		if d.secure && d.cfg == nil {
+			var err error
+			if d.cfg, err = fetch.TLSConfigOf(d.c.Request.TLS); err != nil {
+				return nil, nil, fmt.Errorf("request.tls: %w", err)
+			}
+		}
+		session, err := redisDial(ctx, d.address, label, d.secure, d.cfg, limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		err = redisLogin(ctx, session, label, username, password)
+		if err == nil && db != 0 {
+			_, err = redisSend(ctx, session, label, []string{"SELECT", strconv.Itoa(db)})
+		}
+		if err != nil {
+			session.net.End()
+			return nil, nil, err
+		}
+		return session, &fetch.Kept{Net: session.net}, nil
+	}, func(session *redisConn, reused bool) error {
+		if reused {
+			session.limit, session.read = limit, 0
+		}
+		return use(session)
+	})
 }
 
 // redisAsk sends the scrape's calls, one by one, and puts each reply in doc:
@@ -742,28 +789,23 @@ func redisAsk(ctx context.Context, session *redisConn, label string, calls []red
 // redisDial makes a connection to address, over TLS when secure. cfg's
 // server name is the address's host unless the tls block names one. Every
 // read and write on the connection ends at the scrape's deadline, or as
-// soon as it is cancelled; done closes it. Its lookup, connection and
+// soon as it is cancelled. Its lookup, connection and
 // handshake are the phases of the first command sent on it. Connecting and
 // the handshake are retried under request.retry (fetch.ConnectRetried).
 //
 // An attempt that fails is a request of the trace, CONNECT to label, not
 // sent, with the phases timed before it failed (redisNotConnected).
-func redisDial(ctx context.Context, address redisAddress, label string, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), error) {
-	type dialed struct {
-		session *redisConn
-		done    func()
-	}
+func redisDial(ctx context.Context, address redisAddress, label string, secure bool, cfg *tls.Config, limit int64) (*redisConn, error) {
 	attempts := 0
-	d, err := fetch.ConnectRetried(ctx, func(attempt context.Context) (dialed, error) {
+	return fetch.ConnectRetried(ctx, func(attempt context.Context) (*redisConn, error) {
 		began := time.Now()
-		session, done, phases, err := redisDialOnce(ctx, attempt, address, secure, cfg, limit)
+		session, phases, err := redisDialOnce(ctx, attempt, address, secure, cfg, limit)
 		if err != nil {
 			redisNotConnected(ctx, label, began, err, phases, attempts)
 		}
 		attempts++
-		return dialed{session, done}, err
+		return session, err
 	})
-	return d.session, d.done, err
 }
 
 // redisNotConnected records CONNECT to label, begun at began, as a request
@@ -793,7 +835,7 @@ func redisSentinelURL(address redisAddress, secure bool) string {
 // redisDialOnce is an attempt of redisDial, which attempt bounds; the
 // connection's reads and writes end with ctx. It gives the phases timed
 // of an attempt that failed.
-func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), []fetch.TracedPhase, error) {
+func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, []fetch.TracedPhase, error) {
 	timedCtx, timing := fetch.WithConnTiming(attempt)
 	dialer := &net.Dialer{}
 	conn, err := fetch.PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
@@ -801,7 +843,7 @@ func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bo
 		if !errors.Is(err, fetch.ErrTargetRefused) {
 			err = fetch.NetFailure(attempt, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
 		}
-		return nil, nil, timing.Phases(), err
+		return nil, timing.Phases(), err
 	}
 	stop := fetch.BindDeadline(ctx, conn)
 	if secure {
@@ -813,13 +855,15 @@ func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bo
 		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(attempt) }); err != nil {
 			stop()
 			_ = conn.Close()
-			return nil, nil, timing.Phases(), fetch.NetFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
+			return nil, timing.Phases(), fetch.NetFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
 		}
 		conn = tlsConn
 	}
 	// The connection's phases are the first command's, sent on it next.
 	fetch.TraceNextPhases(ctx, timing.Phases())
-	return newRedisConn(conn, limit), func() { stop(); _ = conn.Close() }, nil, nil
+	session := newRedisConn(conn, limit)
+	session.net.Stop = stop
+	return session, nil, nil
 }
 
 // redisLogin sends AUTH, with the username when there is one, when there
@@ -841,38 +885,39 @@ func redisLogin(ctx context.Context, session *redisConn, label, username, passwo
 // knows of that primary (SENTINEL MASTER): its fields, each number a JSON
 // number as INFO's are, and the address read, as the document's sentinel
 // holds them. The Sentinel's connection is its own, logged in with the
-// Sentinel's account, and closed before the primary is dialed. It answers
+// Sentinel's account, and given back before the primary is dialed. It answers
 // the bytes the Sentinel's replies took of the response limit.
-func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64, s RedisSentinel) (redisAddress, map[string]any, int64, error) {
-	var primary redisAddress
+func redisAskSentinel(ctx context.Context, d *redisDialer, limit int64, s RedisSentinel) (primary redisAddress, view map[string]any, used int64, err error) {
 	var password string
 	if s.PasswordFile != "" {
-		var err error
 		if password, err = fetch.RequiredCredential("request.sentinel.password_file", s.PasswordFile); err != nil {
 			return primary, nil, 0, err
 		}
 	}
-	label := redisSentinelURL(address, secure)
-	session, done, err := redisDial(ctx, address, label, secure, cfg, limit)
-	if err != nil {
-		return primary, nil, 0, err
-	}
-	defer done()
-	if err := redisLogin(ctx, session, label, s.Username, password); err != nil {
-		return primary, nil, 0, err
-	}
-	ask := []string{"SENTINEL", "GET-MASTER-ADDR-BY-NAME", s.Master}
+	label := redisSentinelURL(d.address, d.secure)
+	err = d.use(ctx, label, limit, s.Username, password, 0, func(session *redisConn) error {
+		primary, view, err = redisPrimary(ctx, session, label, d.address, s.Master)
+		used = session.read
+		return err
+	})
+	return primary, view, used, err
+}
+
+// redisPrimary asks a Sentinel, at address, the primary of master.
+func redisPrimary(ctx context.Context, session *redisConn, label string, address redisAddress, master string) (redisAddress, map[string]any, error) {
+	var primary redisAddress
+	ask := []string{"SENTINEL", "GET-MASTER-ADDR-BY-NAME", master}
 	reply, err := redisSend(ctx, session, label, ask)
 	if err != nil {
-		return primary, nil, 0, err
+		return primary, nil, err
 	}
-	unusable := func(err error) (redisAddress, map[string]any, int64, error) {
+	unusable := func(err error) (redisAddress, map[string]any, error) {
 		fetch.TraceUnusable(ctx, err)
-		return primary, nil, 0, err
+		return primary, nil, err
 	}
 	pair, ok := reply.([]any)
 	if reply == nil || (ok && len(pair) == 0) {
-		return unusable(fmt.Errorf("the Sentinel at %s knows no primary named %q; SENTINEL MASTERS lists those it watches", address.hostPort, s.Master))
+		return unusable(fmt.Errorf("the Sentinel at %s knows no primary named %q; SENTINEL MASTERS lists those it watches", address.hostPort, master))
 	}
 	var host, port []byte
 	if ok && len(pair) == 2 {
@@ -885,13 +930,13 @@ func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cf
 	if primary, err = parseRedisTarget(net.JoinHostPort(string(host), string(port))); err != nil {
 		return unusable(fmt.Errorf("%s: the Sentinel answered an address that is none: %w", redisShownCommand(ask), err))
 	}
-	ask = []string{"SENTINEL", "MASTER", s.Master}
+	ask = []string{"SENTINEL", "MASTER", master}
 	if reply, err = redisSend(ctx, session, label, ask); err != nil {
-		return primary, nil, 0, err
+		return primary, nil, err
 	}
 	view, err := redisObject(reply)
 	if err != nil {
-		return primary, nil, 0, fmt.Errorf("%s: %w", redisShownCommand(ask), err)
+		return primary, nil, fmt.Errorf("%s: %w", redisShownCommand(ask), err)
 	}
 	for name, value := range view {
 		if text, ok := value.(string); ok {
@@ -899,7 +944,7 @@ func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cf
 		}
 	}
 	view["address"] = primary.hostPort
-	return primary, view, session.read, nil
+	return primary, view, nil
 }
 
 // redisSend sends one command and reads its reply, recording both in a

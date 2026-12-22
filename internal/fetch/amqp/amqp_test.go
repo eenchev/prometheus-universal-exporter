@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -36,6 +37,13 @@ type amqpStandIn struct {
 	// asked on, and closed says the client closed as the protocol has it.
 	declared []string
 	closed   bool
+	// heartbeat is what the broker proposes, in seconds, beats what each
+	// connection agreed on, and beaten how many the client sent. deaf says
+	// the broker sends none itself.
+	heartbeat byte
+	agreed    []uint16
+	beaten    int
+	deaf      bool
 }
 
 func amqpFrame(channel uint16, class, method uint16, arguments []byte) []byte {
@@ -57,15 +65,26 @@ func (s *amqpStandIn) serve(conn net.Conn) {
 		return
 	}
 	read := func() (channel, class, method uint16, arguments []byte, ok bool) {
-		head := make([]byte, 7)
-		if _, err := io.ReadFull(r, head); err != nil {
-			return 0, 0, 0, nil, false
+		for {
+			head := make([]byte, 7)
+			if _, err := io.ReadFull(r, head); err != nil {
+				return 0, 0, 0, nil, false
+			}
+			payload := make([]byte, binary.BigEndian.Uint32(head[3:])+1)
+			if _, err := io.ReadFull(r, payload); err != nil {
+				return 0, 0, 0, nil, false
+			}
+			if head[0] != 8 {
+				return binary.BigEndian.Uint16(head[1:]), binary.BigEndian.Uint16(payload), binary.BigEndian.Uint16(payload[2:]), payload[4 : len(payload)-1], true
+			}
+			s.mu.Lock()
+			s.beaten++
+			deaf := s.deaf
+			s.mu.Unlock()
+			if !deaf {
+				_, _ = conn.Write([]byte{8, 0, 0, 0, 0, 0, 0, 0xCE})
+			}
 		}
-		payload := make([]byte, binary.BigEndian.Uint32(head[3:])+1)
-		if _, err := io.ReadFull(r, payload); err != nil {
-			return 0, 0, 0, nil, false
-		}
-		return binary.BigEndian.Uint16(head[1:]), binary.BigEndian.Uint16(payload), binary.BigEndian.Uint16(payload[2:]), payload[4 : len(payload)-1], true
 	}
 	// Start: version 0-9, the properties, the logins, the locales. A
 	// heartbeat first, which a client passes over.
@@ -93,10 +112,13 @@ func (s *amqpStandIn) serve(conn net.Conn) {
 		}
 		return
 	}
-	_, _ = conn.Write(amqpFrame(0, 10, 30, []byte{0, 3, 0, 2, 0, 0, 0, 60}))
-	if _, class, method, _, ok = read(); !ok || class != 10 || method != 31 {
+	_, _ = conn.Write(amqpFrame(0, 10, 30, []byte{0, 3, 0, 2, 0, 0, 0, s.heartbeat}))
+	if _, class, method, arguments, ok = read(); !ok || class != 10 || method != 31 {
 		return
 	}
+	s.mu.Lock()
+	s.agreed = append(s.agreed, binary.BigEndian.Uint16(arguments[6:]))
+	s.mu.Unlock()
 	_, class, method, arguments, ok = read()
 	open := amqpReader{b: arguments}
 	if vhost := open.shortString(); !ok || class != 10 || method != 40 || vhost != "/prod" {
@@ -151,7 +173,7 @@ func (s *amqpStandIn) serve(conn net.Conn) {
 }
 
 func newAMQPStandIn() *amqpStandIn {
-	return &amqpStandIn{queues: map[string][2]uint32{"orders": {42, 3}, "emails": {0, 1}}, password: "s3cret-pw", mechanisms: "AMQPLAIN PLAIN"}
+	return &amqpStandIn{queues: map[string][2]uint32{"orders": {42, 3}, "emails": {0, 1}}, password: "s3cret-pw", mechanisms: "AMQPLAIN PLAIN", heartbeat: 60}
 }
 
 // amqpCollector is a validated amqp collector of the account monitor,
@@ -369,5 +391,98 @@ func TestAnAMQPTargetAndKeysAreChecked(t *testing.T) {
 	missing := amqpCollector(t, "x", func(c *model.Collector, _ *AMQPConfig) { c.Request.PasswordFile = filepath.Join(t.TempDir(), "none") })
 	if warnings := fetch.FileWarnings(missing, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.password_file") {
 		t.Errorf("warnings %v", warnings)
+	}
+}
+
+// With keep_connection scrapes share a connection logged in to the virtual
+// host, on which a queue that is not there costs no channel for good.
+func TestAKeptAMQPConnection(t *testing.T) {
+	s := newAMQPStandIn()
+	for name, stub := range map[string]*testutil.TCPStub{"amqp": testutil.NewTCPStub(t, s.serve), "amqps": testutil.NewTLSTCPStub(t, s.serve)} {
+		t.Run(name, func(t *testing.T) {
+			c := amqpCollector(t, "s3cret-pw", func(c *model.Collector, r *AMQPConfig) {
+				c.Request.KeepConnection = true
+				if name == "amqps" {
+					c.Request.TLS.CAFile = stub.CAFile
+				}
+				r.Queues = []string{"orders", "missing", "emails", "secret"}
+			})
+			kept := fetchtest.Kept{Collector: c, Server: stub.Addr, Target: func(addr string) string { return name + "://" + addr }, Passing: []string{"connect_seconds", "duration_seconds"}}
+			fetchtest.CheckKept(t, kept)
+			fetchtest.CheckKeptLogin(t, kept, func() {
+				if err := os.WriteFile(c.Request.PasswordFile, []byte("another"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				s.mu.Lock()
+				s.password = "another"
+				s.mu.Unlock()
+			})
+			s.mu.Lock()
+			s.password = "s3cret-pw"
+			s.mu.Unlock()
+			fetchtest.CheckKeptFields(t, *c)
+		})
+	}
+}
+
+// A kept connection agrees on the shorter heartbeat and keeps to it, and a
+// broker that sends nothing is given up.
+func TestAKeptAMQPConnectionSendsHeartbeats(t *testing.T) {
+	t.Cleanup(fetch.CloseConnections)
+	s := newAMQPStandIn()
+	stub := testutil.NewTCPStub(t, s.serve)
+	agreed := func(proposed byte, asked *model.Duration, keep bool) uint16 {
+		t.Helper()
+		fetch.CloseConnections()
+		s.mu.Lock()
+		s.heartbeat = proposed
+		s.mu.Unlock()
+		if _, err := amqpDoc(t, amqpCollector(t, "s3cret-pw", func(c *model.Collector, r *AMQPConfig) { c.Request.KeepConnection, r.Heartbeat = keep, asked }), stub.Addr); err != nil {
+			t.Fatal(err)
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.agreed[len(s.agreed)-1]
+	}
+	none, ten := model.Duration(0), model.Duration(10*time.Second)
+	for _, tc := range []struct {
+		proposed byte
+		asked    *model.Duration
+		keep     bool
+		want     uint16
+	}{{60, nil, false, 0}, {60, nil, true, 60}, {30, nil, true, 30}, {0, nil, true, 60}, {60, &ten, true, 10}, {5, &ten, true, 5}, {60, &none, true, 0}} {
+		if got := agreed(tc.proposed, tc.asked, tc.keep); got != tc.want {
+			t.Errorf("the broker proposed %d and the collector asked %v: %d was agreed, want %d", tc.proposed, tc.asked, got, tc.want)
+		}
+	}
+	agreed(1, nil, true)
+	open := func() int { n, _ := fetch.CollectorConnections(fetch.RequestTypeAMQP, "broker"); return n }
+	testutil.WaitFor(t, "three heartbeats", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.beaten >= 3
+	})
+	if open() != 1 {
+		t.Error("the connection did not stay open over its heartbeats")
+	}
+	s.mu.Lock()
+	s.deaf = true
+	s.mu.Unlock()
+	testutil.WaitFor(t, "a broker that sends nothing to be given up", func() bool { return open() == 0 })
+}
+
+// The heartbeat is a kept connection's, in whole seconds the protocol can
+// say.
+func TestAnAMQPHeartbeatIsChecked(t *testing.T) {
+	for heartbeat, want := range map[time.Duration]string{0: "", 5 * time.Second: "", time.Second: "is not 0", -time.Second: "is not 0", 5500 * time.Millisecond: "is not 0", 20 * time.Hour: "is not 0"} {
+		beat := model.Duration(heartbeat)
+		c := &model.Collector{Name: "broker", Request: model.RequestConfig{Type: fetch.RequestTypeAMQP, KeepConnection: true, Own: AMQPConfig{Heartbeat: &beat}}}
+		if err := fetch.ValidateRequest(c); (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", heartbeat, err)
+		}
+		c.Request.KeepConnection = false
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), "request.heartbeat without request.keep_connection") {
+			t.Errorf("%s without keep_connection: %v", heartbeat, err)
+		}
 	}
 }

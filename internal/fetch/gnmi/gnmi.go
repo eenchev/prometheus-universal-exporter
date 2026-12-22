@@ -16,6 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/mem"
 	"google.golang.org/grpc/metadata"
@@ -84,13 +85,13 @@ func gnmiRequest(c *model.Collector) GNMIConfig {
 }
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(gnmiConns.Register(&fetch.RequestType{
 		Name: fetch.RequestTypeGNMI,
 		Counters: []fetch.TypeCounter{
 			{Suffix: "gets_total", Label: "code", Values: model.GRPCCodeNames, Help: "Get calls this collector made, by the gRPC status code they ended with, such as OK or UNAUTHENTICATED."},
 			{Suffix: "updates_total", Help: "Leaves the answers to them held, once flattened."},
 		},
-		Fields:            []string{"username", "password_file", "allow_plaintext", "tls", "retry", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"username", "password_file", "allow_plaintext", "tls", "retry", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
 		Config:            GNMIConfig{},
 		KeyRules:          gnmiKeyRules,
 		RetriesConnecting: true,
@@ -113,7 +114,8 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-	})
+		Families: []string{"http_exporter_gnmi_connections", "http_exporter_gnmi_connects_total"},
+	}))
 }
 
 // gnmiRequester is the gnmi request type's Requester.
@@ -153,6 +155,9 @@ func (gnmiRequester) Validate(c *model.Collector) error {
 		}
 	}
 	c.Request.Own = r
+	if err := fetch.CheckKeepConnection(c); err != nil {
+		return err
+	}
 	return fetch.CheckBrokerAccount(c)
 }
 
@@ -310,48 +315,47 @@ func (gnmiRequester) Fetch(ctx context.Context, raw string, c *model.Collector, 
 	if err != nil {
 		return nil, err
 	}
-	var cfg *tls.Config
-	if address.secure {
-		if cfg, err = fetch.BrokerTLSConfig(c); err != nil {
-			return nil, err
-		}
-		// gRPC is HTTP/2, which a server's TLS must agree on by ALPN.
-		cfg.NextProtos = []string{"h2"}
-	}
-	md := metadata.MD{}
-	if c.Request.Username != "" {
-		md.Set("username", c.Request.Username)
-		md.Set("password", password)
-	}
-	span := propagate(ctx, md)
 	shown := http.Header{"Gnmi-Paths": {strings.Join(r.Paths, ", ")}, "Gnmi-Encoding": {r.Encoding}}
 	if c.Request.Username != "" {
 		shown.Set("Username", c.Request.Username)
 	}
-	at := fetch.TraceRequestAt(ctx, "GET", address.label(), shown, "", false)
-	fetch.TraceSpanID(ctx, span)
-	at.Facts(fetch.RPCFacts("grpc", "gnmi.gNMI", "Get")...)
-	notifications, err := get(ctx, c, address, cfg, md, request)
+	var md metadata.MD
+	var doc *document
+	var body []byte
+	err = gnmiConns.UseTraced(ctx, gnmiConns.Key(c, address.NetAddress), fetch.KeptLogin(c, password), func() fetch.TracedAt {
+		md = metadata.MD{}
+		if c.Request.Username != "" {
+			md.Set("username", c.Request.Username)
+			md.Set("password", password)
+		}
+		span := propagate(ctx, md)
+		at := fetch.TraceRequestAt(ctx, "GET", address.label(), shown, "", false)
+		fetch.TraceSpanID(ctx, span)
+		at.Facts(fetch.RPCFacts("grpc", "gnmi.gNMI", "Get")...)
+		return at
+	}, func(ctx context.Context) (*grpc.ClientConn, *fetch.Kept, error) {
+		return connect(ctx, c, address)
+	}, func(client *grpc.ClientConn, _ bool) (string, error) {
+		notifications, err := get(ctx, client, c, address, md, request)
+		if err != nil {
+			return "", err
+		}
+		if doc, err = answerDocument(notifications); err != nil {
+			return "", fetch.Refused(&fetch.CallAnswerError{Err: err})
+		}
+		if body, err = json.Marshal(doc); err != nil {
+			return "", fetch.Refused(err)
+		}
+		if limit := fetch.ResponseLimit(c); int64(len(body)) > limit {
+			err := model.MarkError(model.Errorf("the answer is %d bytes as JSON, over the response limit of %d; ask for narrower paths, or raise request.max_response_bytes or limits.max_response_bytes", model.Size(len(body)), limit), model.ErrLimitExceeded)
+			return "", fetch.Refused(&fetch.CallAnswerError{Err: err})
+		}
+		return fmt.Sprintf("grpc OK, %d notifications, %d updates", doc.Notifications, len(doc.Updates)), nil
+	})
 	if err != nil {
-		at.Outcome("error: "+err.Error(), true)
 		return nil, err
-	}
-	doc, err := answerDocument(notifications)
-	if err != nil {
-		at.Outcome("error: "+err.Error(), true)
-		return nil, &fetch.CallAnswerError{Err: err}
-	}
-	body, err := json.Marshal(doc)
-	if err != nil {
-		return nil, err
-	}
-	if limit := fetch.ResponseLimit(c); int64(len(body)) > limit {
-		err := model.MarkError(model.Errorf("the answer is %d bytes as JSON, over the response limit of %d; ask for narrower paths, or raise request.max_response_bytes or limits.max_response_bytes", model.Size(len(body)), limit), model.ErrLimitExceeded)
-		at.Outcome("error: "+err.Error(), true)
-		return nil, &fetch.CallAnswerError{Err: err}
 	}
 	fetch.CountType(ctx, "updates_total", "", uint64(len(doc.Updates)))
-	at.Outcome(fmt.Sprintf("grpc OK, %d notifications, %d updates", doc.Notifications, len(doc.Updates)), false)
 	fetch.TraceFacts(ctx, fetch.IntFact("rpc.grpc.status_code", int(codes.OK)), fetch.IntFact("gnmi.notifications", doc.Notifications), fetch.IntFact("gnmi.updates", len(doc.Updates)))
 	return fetch.JSONBody(body, raw, c, start), nil
 }
@@ -377,13 +381,24 @@ func requestOf(r GNMIConfig) ([]byte, error) {
 	return getRequest(prefix, r.GNMITarget, paths, dataTypes[r.DataType], encodings[r.Encoding]), nil
 }
 
-// get makes the scrape's connection and its call, and reads the answer.
-func get(ctx context.Context, c *model.Collector, address gnmiAddress, cfg *tls.Config, md metadata.MD, request []byte) ([]notification, error) {
+// gnmiConns are the connections kept between scrapes.
+var gnmiConns = fetch.NewKeptConns[*grpc.ClientConn](fetch.RequestTypeGNMI, nil)
+
+// connect makes a connection to the device.
+func connect(ctx context.Context, c *model.Collector, address gnmiAddress) (*grpc.ClientConn, *fetch.Kept, error) {
+	var cfg *tls.Config
+	if address.secure {
+		var err error
+		if cfg, err = fetch.BrokerTLSConfig(c); err != nil {
+			return nil, nil, err
+		}
+		// gRPC is HTTP/2, which a server's TLS must agree on by ALPN.
+		cfg.NextProtos = []string{"h2"}
+	}
 	conn, err := fetch.NetDial(ctx, address.NetAddress, cfg)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer conn.End()
 	// grpc-go is handed the connection made, once: it makes none of its
 	// own, so the target policy, the trace and the deadline hold for the
 	// one it uses. The handshake is the connection's, done above; grpc-go
@@ -391,30 +406,62 @@ func get(ctx context.Context, c *model.Collector, address gnmiAddress, cfg *tls.
 	var handed atomic.Bool
 	dial := func(context.Context, string) (net.Conn, error) {
 		if handed.Swap(true) {
-			return nil, errors.New("the scrape's connection was closed")
+			return nil, errors.New("the connection was closed")
 		}
 		return conn.Conn, nil
 	}
 	client, err := grpc.NewClient("passthrough:///"+address.HostPort,
 		grpc.WithContextDialer(dial),
 		grpc.WithTransportCredentials(madeCredentials{secure: address.secure}),
+		// The connection is idle for as long as request.idle_timeout says.
+		grpc.WithIdleTimeout(0),
 	)
 	if err != nil {
-		return nil, err
+		conn.End()
+		return nil, nil, err
 	}
-	defer func() { _ = client.Close() }()
+	end := func() {
+		_ = client.Close()
+		conn.End()
+	}
+	if c.Request.KeepConnection {
+		// grpc-go reads the connection all the while, so it has no
+		// deadline of this scrape's; each call has its own.
+		if !conn.Stop() || conn.SetDeadline(time.Time{}) != nil {
+			end()
+			return nil, nil, fetch.NetFailure(ctx, context.Cause(ctx))
+		}
+	}
+	return client, &fetch.Kept{Watch: func(ctx context.Context) error { return watch(ctx, client) }, End: end}, nil
+}
+
+// watch returns an error once the device closed client's connection or said
+// it would, and nil when ctx ends first.
+func watch(ctx context.Context, client *grpc.ClientConn) error {
+	if state := client.GetState(); state != connectivity.Ready || client.WaitForStateChange(ctx, connectivity.Ready) {
+		return errors.New("the device closed the connection")
+	}
+	return nil
+}
+
+// get makes the scrape's call on client, and reads the answer.
+func get(ctx context.Context, client *grpc.ClientConn, c *model.Collector, address gnmiAddress, md metadata.MD, request []byte) ([]notification, error) {
 	limit := fetch.ResponseLimit(c)
 	var answer []byte
-	err = client.Invoke(metadata.NewOutgoingContext(ctx, md), getMethod, &request, &answer,
+	err := client.Invoke(metadata.NewOutgoingContext(ctx, md), getMethod, &request, &answer,
 		grpc.ForceCodecV2(rawCodec{}), grpc.MaxCallRecvMsgSize(int(min(limit, int64(1<<31-1)))), grpc.WaitForReady(false))
 	code := status.Code(err)
 	fetch.CountType(ctx, "gets_total", codeName(code), 1)
-	if err != nil {
+	switch {
+	case err == nil:
+	case ctx.Err() != nil || code == codes.Unavailable || code == codes.Internal || code == codes.Unknown:
 		return nil, callError(ctx, err, limit, address.secure)
+	default:
+		return nil, fetch.Refused(callError(ctx, err, limit, address.secure))
 	}
 	notifications, err := getResponse(answer)
 	if err != nil {
-		return nil, &fetch.CallAnswerError{Err: err}
+		return nil, fetch.Refused(&fetch.CallAnswerError{Err: err})
 	}
 	return notifications, nil
 }

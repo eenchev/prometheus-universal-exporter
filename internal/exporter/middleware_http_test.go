@@ -83,6 +83,31 @@ func TestErrorAnswersAreGzippedToo(t *testing.T) {
 	}
 }
 
+// The pages are gzipped for a browser, and served as they are at
+// --web.gzip-level=0.
+func TestThePagesAreGzippedWhenAccepted(t *testing.T) {
+	server, _ := newCacheTestServer(t, testutil.Collector("app", "text"))
+	pages := []string{"/", "/collectors", "/endpoints", "/static-targets/status", "/static-targets/status?format=json", "/static-targets/status?format=fragment"}
+	for _, path := range pages {
+		r := get(server, http.MethodGet, path, "gzip, deflate, br")
+		if r.Code != http.StatusOK || r.Header().Get("Content-Encoding") != "gzip" {
+			t.Fatalf("%s: %d, Content-Encoding %q", path, r.Code, r.Header().Get("Content-Encoding"))
+		}
+		if body := gunzip(t, r.Body.Bytes()); body == "" {
+			t.Errorf("%s decompresses to nothing", path)
+		}
+		if plain := get(server, http.MethodGet, path, ""); plain.Header().Get("Content-Encoding") != "" || plain.Header().Get("Vary") != "Accept-Encoding" {
+			t.Errorf("%s without gzip: Content-Encoding %q, Vary %q", path, plain.Header().Get("Content-Encoding"), plain.Header().Get("Vary"))
+		}
+	}
+	server.SetGzipLevel(0)
+	for _, path := range pages {
+		if r := get(server, http.MethodGet, path, "gzip"); r.Header().Get("Content-Encoding") != "" {
+			t.Errorf("%s was compressed at level 0", path)
+		}
+	}
+}
+
 func TestHealthAndReadyAreNeverGzipped(t *testing.T) {
 	server, _ := newCacheTestServer(t, testutil.Collector("app", "text"))
 	for _, path := range []string{"/health", "/ready"} {

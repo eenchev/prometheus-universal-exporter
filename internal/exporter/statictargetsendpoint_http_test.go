@@ -437,6 +437,11 @@ func TestTheStaticTargetsEndpointKeepsItsMergeBetweenScrapes(t *testing.T) {
 	if view == nil || view.rendered == nil {
 		t.Fatal("the read kept no rendered merge")
 	}
+	// Only the format a read asked for is written: with many targets each
+	// is tens of megabytes.
+	if view.renderedOM != nil {
+		t.Error("a read of the text format wrote OpenMetrics too")
+	}
 	if again := getStaticTargets(t, server, "/static-targets"); again != first || server.staticView != view {
 		t.Fatal("a second read with nothing published merged again")
 	}

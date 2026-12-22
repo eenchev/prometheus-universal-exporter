@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
@@ -241,13 +243,18 @@ func (s *Server) storedStaticResults(file *model.StaticTargetFile, now time.Time
 // again. merged holds the series as stored. aged holds the series whose value
 // is the data's age, set at each read. rendered and renderedOM are the
 // exposition of merged, in the text format and in OpenMetrics, when merged
-// has no such series. They are served as they are to unfiltered reads.
+// has no such series. They are served as they are to unfiltered reads. Each
+// is written at the first read that asks for its format (rendering): one
+// Prometheus reads one format, and with many targets each is tens of
+// megabytes and seconds of work.
 type staticTargetsView struct {
 	generation uint64
 	file       *model.StaticTargetFile
 	merged     model.MetricSet
 	aged       []agedSeries
+	textOnce   sync.Once
 	rendered   []byte
+	omOnce     sync.Once
 	renderedOM []byte
 	// utf8Names says merged holds a name that is not classic, of a
 	// collector that keeps or kept UTF-8 names: it is then written for each
@@ -289,12 +296,40 @@ func (s *Server) currentStaticView() *staticTargetsView {
 	// takes a collector off utf8 keeps its targets' results, UTF-8 names
 	// and all, until they are scraped again.
 	v.utf8Names = hasUTF8Names(&v.merged)
-	if len(v.aged) == 0 && !v.utf8Names {
-		v.rendered = appendMetricSet(nil, &v.merged)
-		v.renderedOM = appendOpenMetrics(&v.merged)
-	}
 	s.staticView = v
 	return v
+}
+
+// keepsRendering reports whether the view's exposition is the same for every
+// unfiltered read of a format, so that it is written once and kept.
+func (v *staticTargetsView) keepsRendering() bool { return len(v.aged) == 0 && !v.utf8Names }
+
+// rendering is the view's exposition in OpenMetrics or in the text format,
+// written at the first read that asks for it; a read that comes meanwhile
+// waits for it. It is for a view that keepsRendering. The buffer is made as
+// large as the last view's exposition was, and a little more: growing it to
+// tens of megabytes would copy it, and leave garbage, several times over.
+func (v *staticTargetsView) rendering(s *Server, openMetrics bool) []byte {
+	if openMetrics {
+		v.omOnce.Do(func() {
+			var e expositionWriter
+			v.renderedOM = e.appendOpenMetrics(sizedAsBefore(&s.staticSizeOM), &v.merged)
+			s.staticSizeOM.Store(int64(len(v.renderedOM)))
+		})
+		return v.renderedOM
+	}
+	v.textOnce.Do(func() {
+		v.rendered = appendMetricSet(sizedAsBefore(&s.staticSizeText), &v.merged)
+		s.staticSizeText.Store(int64(len(v.rendered)))
+	})
+	return v.rendered
+}
+
+// sizedAsBefore is an empty buffer with room for an exposition of the size
+// noted, and a sixteenth more for values that got longer since.
+func sizedAsBefore(noted *atomic.Int64) []byte {
+	size := noted.Load()
+	return make([]byte, 0, size+size/16)
 }
 
 // read is the view's series for one read: the view's own when none is
@@ -392,13 +427,10 @@ func (s *Server) staticTargetsHandler(w http.ResponseWriter, r *http.Request) {
 	// exactly the named targets' part of an unfiltered read. The merge is
 	// kept between scrapes (currentStaticView), so most reads only write it.
 	view := s.currentStaticView()
-	if names == nil && view.rendered != nil {
+	if names == nil && view.keepsRendering() {
 		format := negotiateFormat(r.Header.Get("Accept"))
 		format.escaping = ""
-		rendered := view.rendered
-		if format.openMetrics {
-			rendered = view.renderedOM
-		}
+		rendered := view.rendering(s, format.openMetrics)
 		w.Header().Set("Content-Type", format.contentType())
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Add("Vary", "Accept")
@@ -544,7 +576,11 @@ func (s *Server) mergeStaticTargets(results []namedSet) model.MetricSet {
 		}
 	}
 	s.settleStaticClashes(clashes, results)
-	var out model.MetricSet
+	series := 0
+	for _, f := range families {
+		series += len(f.metrics)
+	}
+	out := model.MetricSet{Metrics: make([]model.Metric, 0, series)}
 	for _, name := range order {
 		out.Metrics = append(out.Metrics, families[name].metrics...)
 	}

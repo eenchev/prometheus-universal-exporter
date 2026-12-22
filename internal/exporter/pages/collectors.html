@@ -79,14 +79,20 @@ main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
 #detail-kind { color: var(--text-secondary); font-size: var(--fs-sm); }
 /* What the static targets are, below the inputs to choose from. It always
    says something of a collector, on the line it keeps while they are read,
-   so the form below stays where it is when they come. In allocator mode the
-   other exporters' are named too when this one has none, which takes two
-   lines but on a wide screen; when it has some, they are named below its
-   own, where one is chosen. */
-#static-others:has(> :empty) { display: none; }
+   so the form below stays where it is when they come. */
 #static-notes { min-height: 1.5em; line-height: 1.5; overflow-wrap: anywhere; }
-#static-notes a { white-space: nowrap; }
-@media (max-width: 1560px) { #static-notes.shared { min-height: 3em; } }
+/* The static targets other exporters scrape, in allocator mode, at the foot
+   of the panel, where rows that come and go move nothing of the form. A name
+   longer than its column wraps, and many rows scroll. */
+#static-elsewhere { margin-top: var(--sp-4); }
+#static-elsewhere h3 { margin: 0 0 var(--sp-1); }
+#static-elsewhere .rows { max-height: 420px; overflow-y: auto; }
+#static-elsewhere .rows::-webkit-scrollbar { width: 8px; }
+#static-elsewhere .rows::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--text-muted); }
+#static-elsewhere table { table-layout: fixed; }
+#static-elsewhere :is(th, td) { padding: 5px 10px; text-align: left; overflow-wrap: anywhere; }
+#static-elsewhere th:first-child { width: 62%; }
+#static-elsewhere th { position: sticky; top: 0; background: var(--surface-1); }
 /* Level with Run and the timeout's box, at the foot of the row, and not
    with the row's middle, which the timeout's label above its box lowers. */
 .actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; gap: 0.3em; min-height: 30px; margin: 0; }
@@ -447,7 +453,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 </div>
 {{- if .Full}}
-<p class="note{{if .FromAllocator}} shared{{end}}" id="static-notes"{{if not .StaticNote}} hidden{{end}}><span id="static-note">{{.StaticNote}}</span> {{if not .StaticTargets}}<span id="static-elsewhere">{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</span>{{end}}</p>
+<p class="note" id="static-notes"{{if not .StaticNote}} hidden{{end}}><span id="static-note">{{.StaticNote}}</span></p>
 {{- end}}
 <p class="note" id="fetch-unavailable"{{if or .Chosen .Dangerous}} hidden{{end}}>{{if .Full}}Choose a configured collector, or <em>Edit a copy</em> of one, to probe a target or scrape a static target.{{else}}Choose a configured collector to probe a target.{{end}}</p>
 <div data-mode="paste"{{if .Chosen}} hidden{{end}}>
@@ -533,10 +539,9 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <option value="{{.Name}}"{{if eq .Name $.StaticTarget}} selected{{end}}>{{.Name}}{{if .Target}} — {{.Target}}{{end}}</option>
 {{- end}}
 </select>
-<p class="note" id="static-others">{{if .StaticTargets}}<span id="static-elsewhere">{{with .StaticElsewhere}}Scraped by other exporters: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t.Name}} by {{if $t.Href}}<a href="{{$t.Href}}">{{$t.Member}}</a>{{else if $t.Member}}{{$t.Member}}{{else}}none for now{{end}}{{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}</span>{{end}}</p>
 <div id="reuse-part"{{if not .Form.KeepConnection}} hidden{{end}}>
 <label class="slider"><input type="checkbox" role="switch" id="reuse-connection" autocomplete="off" aria-describedby="reuse-note"><span>Reuse the persistent connection</span></label>
-<p class="note" id="reuse-note">On, the run uses the connection kept between scrapes, or makes it if there is none yet, and leaves it open. Off, it makes one of its own and closes it.</p>
+<p class="note" id="reuse-note">On, the run uses the connection kept between scrapes, or opens it if there is none yet, and leaves it open.</p>
 </div>
 <div class="copy-as" id="static-copy" role="group" aria-labelledby="static-copy-title">
 <div class="copy-row"><span class="kv-title" id="static-copy-title">Copy as</span>
@@ -559,6 +564,24 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="narrow" id="timeout-part"><label for="timeout">Timeout, seconds</label>
 <input id="timeout" type="number" data-timeout min="1" max="{{.MaxTimeoutSeconds}}" step="any" value="{{.ProbeTimeoutSeconds}}" title="At most {{.MaxTimeoutSeconds}} seconds, --probe.max-timeout"></div>
 </div>
+{{- if and .Full .FromAllocator}}
+<div id="static-elsewhere"{{if or (not .StaticElsewhere) .StaticTargets}} hidden{{end}}>
+<h3 id="static-elsewhere-title">Static targets on other exporters</h3>
+<div class="rows" role="region" tabindex="0" aria-labelledby="static-elsewhere-title">
+<table>
+<thead><tr><th>Target</th><th>Exporter</th></tr></thead>
+<tbody id="static-elsewhere-rows">
+{{- with .StaticElsewhere}}
+{{- range .Targets}}
+<tr data-target="{{.Name}}"><td>{{.Name}}</td><td>{{if .Href}}<a href="{{.Href}}">{{.Member}}</a>{{else if .Member}}{{.Member}}{{else}}<span class="muted">none for now</span>{{end}}</td></tr>
+{{- end}}
+{{- end}}
+</tbody>
+</table>
+</div>
+<p class="note" id="static-elsewhere-more"{{if not .StaticElsewhere}} hidden{{else if not .StaticElsewhere.More}} hidden{{end}}>{{with .StaticElsewhere}}{{if .More}}and {{.More}} more{{end}}{{end}}</p>
+</div>
+{{- end}}
 </section>
 </div>
 <section class="card panel" id="output" aria-live="polite">
@@ -759,6 +782,11 @@ const showMode = () => {
   // A static target's scrape has its interval, not the page's timeout.
   $("timeout-part").hidden = mode() === "static";
   showParamsPart();
+{{- if and .Full .FromAllocator}}
+  // The targets on other exporters matter where one is chosen, and where
+  // this exporter has none to choose.
+  $("static-elsewhere").hidden = $("static-elsewhere-rows").rows.length === 0 || (mode() !== "static" && $("static-target").options.length > 0);
+{{- end}}
   const probes = mode() === "fetch" && $("configured").value !== "";
   $("probe").hidden = !probes;
   $("run-hint-what").textContent = probes ? "probes" : "runs";
@@ -1066,31 +1094,42 @@ async function showStaticTargets() {
   const none = { targets: [], elsewhere: null, note: through === "" ? "" : "Reading the static targets…" }, known = through === "" ? none : offered.get(through);
   offerStaticTargets(known || none, !known);
   if (through === "") return;
-  const found = { ...none, note: "" };
+  let found;
   try {
     const answer = await readCollector(through);
-    if (answer.error) found.note = answer.error;
-    else { found.targets = answer.static_targets || []; found.elsewhere = answer.elsewhere || null; learnForm(through, answer); }
+    found = staticTargetsIn(answer, through, known);
+    if (!answer.error) learnForm(through, answer);
   } catch (error) {
-    found.note = "The static targets could not be read: " + error.message;
-  }
-  if (found.note === "") {
-    const count = found.targets.length;
-    found.note = count > 0 ? count + (count === 1 ? " static target" : " static targets") + " on this exporter."
-      : found.elsewhere ? "None on this exporter." : "No static target uses " + through + ".";
-    offered.set(through, found);
+    found = { ...none, note: "The static targets could not be read: " + error.message };
   }
   if (listedFor === through && JSON.stringify(found) !== JSON.stringify(known)) offerStaticTargets(found, false);
 }
+// staticTargetsIn are the static targets an answer of /debug/collector holds,
+// with the note that says how many, kept in offered. When the allocator could
+// not be asked which other exporters have, those of known stay.
+function staticTargetsIn(answer, through, known) {
+  if (answer.error) return { targets: [], elsewhere: null, note: answer.error };
+  const targets = answer.static_targets || [], count = targets.length;
+  const elsewhere = answer.elsewhere_unknown && known ? known.elsewhere : answer.elsewhere || null;
+  const found = { targets, elsewhere, note: count > 0 ? count + (count === 1 ? " static target" : " static targets") + " on this exporter."
+    : elsewhere ? "None on this exporter: others scrape them, as listed below." : "No static target uses " + through + "." };
+  offered.set(through, found);
+  return found;
+}
 const offered = new Map();
+let listedTargets = null;
 // offerStaticTargets puts them in the page. While they are being read the
 // list is empty, and the input chosen stays as it is.
 function offerStaticTargets({ targets, elsewhere, note }, reading) {
   const select = $("static-target"), radio = $("mode-static"), kept = select.value;
   showElsewhere(elsewhere);
-  $(targets.length > 0 ? "static-others" : "static-notes").append($("static-elsewhere"));
-  select.replaceChildren(...targets.map((target) => new Option(target.target ? target.name + " — " + target.target : target.name, target.name)));
-  pick(select, kept);
+  // A list that stays the same is left alone, open or not.
+  const listed = JSON.stringify(targets);
+  if (listed !== listedTargets) {
+    listedTargets = listed;
+    select.replaceChildren(...targets.map((target) => new Option(target.target ? target.name + " — " + target.target : target.name, target.name)));
+    pick(select, kept);
+  }
   select.disabled = targets.length === 0;
   radio.disabled = targets.length === 0 && !(reading && radio.checked);
   $("static-note").textContent = note;
@@ -1099,28 +1138,68 @@ function offerStaticTargets({ targets, elsewhere, note }, reading) {
   showMode();
   refreshCopies();
 }
+{{- if .FromAllocator}}
 // In allocator mode the collector's static targets that other exporters
-// scrape are named, each with the exporter that has it, linked to that
-// exporter's Collectors page with the target chosen (debugelsewhere.go).
+// scrape are a table, each with the exporter that has it, linked to that
+// exporter's Collectors page with the target chosen (debugelsewhere.go). A
+// row is kept for as long as its target is there, and only what changed is
+// written, so the table never blinks, nor loses the focus of a link.
 function showElsewhere(elsewhere) {
-  const parts = [];
-  if (elsewhere && elsewhere.targets && elsewhere.targets.length > 0) {
-    parts.push("Scraped by other exporters: ");
-    elsewhere.targets.forEach((t, i) => {
-      if (i > 0) parts.push(", ");
-      parts.push(t.name + " by ");
-      if (t.href) {
-        const a = document.createElement("a");
-        a.href = t.href;
-        a.textContent = t.member;
-        parts.push(a);
-      } else parts.push(t.member || "none for now");
-    });
-    if (elsewhere.more) parts.push(", and " + elsewhere.more + " more");
-    parts.push(".");
-  }
-  $("static-elsewhere").replaceChildren(...parts);
+  const body = $("static-elsewhere-rows"), rows = new Map([...body.rows].map((row) => [row.dataset.target, row]));
+  const targets = elsewhere ? elsewhere.targets : [], names = new Set(targets.map((t) => t.name));
+  // Those gone go first, so the rows that stay are not moved past them.
+  for (const [name, row] of rows) if (!names.has(name)) row.remove();
+  targets.forEach((t, i) => {
+    let row = rows.get(t.name);
+    if (!row) {
+      row = document.createElement("tr");
+      row.dataset.target = t.name;
+      row.append(document.createElement("td"), document.createElement("td"));
+      row.cells[0].textContent = t.name;
+    }
+    const cell = row.cells[1], has = cell.querySelector("a"), href = has ? has.getAttribute("href") : "";
+    if (cell.textContent !== (t.member || "none for now") || href !== (t.href || "")) {
+      const said = document.createElement(t.href ? "a" : "span");
+      if (t.href) said.href = t.href;
+      else if (!t.member) said.className = "muted";
+      said.textContent = t.member || "none for now";
+      cell.replaceChildren(said);
+    }
+    if (body.rows[i] !== row) body.insertBefore(row, body.rows[i] || null);
+  });
+  const more = elsewhere && elsewhere.more ? "and " + elsewhere.more + " more" : "";
+  $("static-elsewhere-more").textContent = more;
+  $("static-elsewhere-more").hidden = more === "";
 }
+// The allocator moves targets between the exporters, so both lists are read
+// again every half minute while the page is in view, and as soon as it comes
+// back to it. A reading that fails, or finds the same, changes nothing.
+const movesEvery = 30000;
+let movesRead = performance.now();
+async function readMoves() {
+  const through = fetcher();
+  if (document.hidden || through === "" || listedFor !== through || performance.now() - movesRead < movesEvery) return;
+  movesRead = performance.now();
+  try {
+    const answer = await askCollector(through), known = offered.get(through);
+    if (answer.error || listedFor !== through) return;
+    const found = staticTargetsIn(answer, through, known || { elsewhere: shownElsewhere() });
+    if (JSON.stringify(found) !== JSON.stringify(known)) offerStaticTargets(found, true);
+  } catch { /* The next reading tries again. */ }
+}
+// shownElsewhere is the table as the page came with it.
+function shownElsewhere() {
+  const targets = [...$("static-elsewhere-rows").rows].map((row) => {
+    const a = row.querySelector("a");
+    return { name: row.dataset.target, member: row.cells[1].querySelector(".muted") ? "" : row.cells[1].textContent, href: a ? a.getAttribute("href") : "" };
+  });
+  return targets.length > 0 ? { targets, more: parseInt($("static-elsewhere-more").textContent.slice(4), 10) || 0 } : null;
+}
+setInterval(readMoves, 1000);
+document.addEventListener("visibilitychange", readMoves);
+{{- else}}
+function showElsewhere() {}
+{{- end}}
 // The example body fits the example collector alone: with a configured
 // collector, or a copy of one, the body starts empty, waiting for what its
 // target answers. A body the visitor wrote is left as it is.

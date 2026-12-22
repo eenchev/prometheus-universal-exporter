@@ -11,11 +11,12 @@ import (
 // In allocator mode an exporter holds only its own share of the static
 // targets, so its Collectors page can scrape only those. The others of the
 // collector chosen are scraped by other exporters, with their own copy of
-// the targets' settings and credentials: the page says which exporter has
-// each one, and links that exporter's Collectors page with the target chosen
-// (/collectors?static_target=<name>), so a run is one click away. The allocator
-// is asked (allocapi.OwnersPath) when the page is drawn and whenever the
-// collector chosen changes, as the page's own share is read then too.
+// the targets' settings and credentials: the page has a table of which
+// exporter has each one, and links that exporter's Collectors page with the
+// target chosen (/collectors?static_target=<name>), so a run is one click
+// away. The allocator is asked (allocapi.OwnersPath) when the page is drawn,
+// whenever the collector chosen changes and every half minute while the page
+// is in view, as the page's own share is read then too.
 
 // elsewhereTimeout bounds the question to the allocator. The page is drawn
 // without the other exporters' targets when it takes longer.
@@ -52,18 +53,19 @@ type debugElsewhereTarget struct {
 
 // staticElsewhere is the static targets of collector that are not in held,
 // this exporter's own, as the allocator places them: nil outside allocator
-// mode, and when the allocator cannot be asked, which is logged at debug
-// level, the page then saying only what it holds.
-func (s *Server) staticElsewhere(ctx context.Context, collector string, held []debugStaticTarget) *debugElsewhere {
+// mode, and when there are none. When the allocator cannot be asked, which is
+// logged at debug level, they are not known: the page then says only what it
+// holds, and one already open keeps the table it has.
+func (s *Server) staticElsewhere(ctx context.Context, collector string, held []debugStaticTarget) (elsewhere *debugElsewhere, known bool) {
 	if s.staticOwners == nil || collector == "" {
-		return nil
+		return nil, true
 	}
 	ctx, cancel := context.WithTimeout(ctx, elsewhereTimeout)
 	defer cancel()
 	owners, err := s.staticOwners(ctx, collector)
 	if err != nil {
 		s.logger.Debug("asking the target allocator which exporters scrape a collector's static targets failed", "collector", collector, "error", err)
-		return nil
+		return nil, false
 	}
 	own := make(map[string]bool, len(held))
 	for _, t := range held {
@@ -85,7 +87,7 @@ func (s *Server) staticElsewhere(ctx context.Context, collector string, held []d
 		out.Targets = append(out.Targets, e)
 	}
 	if len(out.Targets) == 0 {
-		return nil
+		return nil, true
 	}
-	return out
+	return out, true
 }

@@ -127,7 +127,8 @@ rest is read ([Errors](#errors-and-self-metrics)).
 A probe's target is one server: `host`, `host:port` or `[v6]:port`, port
 27017 when left out; `mongodb://host:port`, for plaintext; or
 `tls://host:port` for a server that takes TLS. A target without a scheme is
-TLS when the collector has a `tls` block. A path, a query, a user, a list of hosts or
+TLS when the collector has a `tls` block, beside which `mongodb://` is
+refused. A path, a query, a user, a list of hosts or
 another scheme is refused with `400` before anything is sent, and a static
 target's when it loads. Logs and the per-request self-metrics show it as
 `mongodb://host:port` or `tls://host:port`.
@@ -438,7 +439,8 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
   over TLS from the first byte, and no other. A path, a query, a user,
   another scheme, a list of hosts and a port outside 1–65535 MUST be
   refused, a probe's with `400` before anything is
-  sent and a static target's at load.
+  sent and a static target's at load. The plaintext scheme, `mongodb://`, beside a `tls` block MUST
+  be refused alike.
 - Every command MUST be an OP_MSG (opcode 2013) of flags 0 and one body
   section, the command's document with `$db`, the command's name its first
   element, and a request ID counted on from 1. Once the server agreed on

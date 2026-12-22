@@ -301,10 +301,10 @@ func (s *Server) addDebugTools(r *http.Request, page *collectorsPage, followed *
 		return
 	}
 	page.StaticTargets = debugStaticTargets(followed, page.Chosen)
-	page.StaticElsewhere = s.staticElsewhere(r.Context(), page.Chosen, page.StaticTargets)
+	page.StaticElsewhere, _ = s.staticElsewhere(r.Context(), page.Chosen, page.StaticTargets)
 	switch {
 	case page.StaticElsewhere != nil && len(page.StaticTargets) == 0:
-		page.StaticNote = "None on this exporter."
+		page.StaticNote = "None on this exporter: others scrape them, as listed below."
 	case len(staticTargetsOf(followed.targets)) == 0:
 		page.StaticNote = "No static target is configured."
 	case page.Chosen != "" && len(page.StaticTargets) == 0:

@@ -42,12 +42,56 @@ func duplicateError(metrics []Metric) string {
 	for i := range metrics {
 		switch duplicate, empty := sameSeriesAs(metrics, i); {
 		case duplicate && empty:
-			return fmt.Sprintf("duplicate metric series %q: Prometheus reads a label with an empty value as no label, so series that differ only in one are the same series", metrics[i].Name)
+			return fmt.Sprintf("duplicate metric series %q "+labelsShown(metrics[i])+": Prometheus reads a label with an empty value as no label, so series that differ only in one are the same series", metrics[i].Name)
 		case duplicate:
-			return fmt.Sprintf("duplicate metric series %q", metrics[i].Name)
+			return fmt.Sprintf("duplicate metric series %q "+labelsShown(metrics[i]), metrics[i].Name)
 		}
 	}
 	return ""
+}
+
+// labelsShown is what the error for a duplicate says of its labels, for a
+// format.
+func labelsShown(m Metric) string {
+	var labels []string
+	for _, k := range SortedKeys(m.Labels) {
+		if v := m.Labels[k]; v != "" {
+			labels = append(labels, k+"="+strings.ReplaceAll(QuoteValue(v), "%", "%%"))
+		}
+	}
+	if more := len(labels) - maxShownLabels; more > 0 {
+		labels = append(labels[:maxShownLabels], fmt.Sprintf("and %d more", more))
+	}
+	if len(labels) == 0 {
+		return "without labels"
+	}
+	return "with labels " + strings.Join(labels, ", ")
+}
+
+// The error for a duplicate shows ten labels and says how many more there
+// are, a long value by its start. A probe's caller is told the names alone,
+// and the log knows the failure again by them.
+func TestTheErrorForADuplicateSeriesShowsItsLabels(t *testing.T) {
+	labels := map[string]string{"b": strings.Repeat("x", 100), "a": "one \"two\"", "empty": ""}
+	err := (&MetricSet{Metrics: []Metric{{Name: "m", Type: GaugeMetricType, Labels: labels}, {Name: "m", Type: GaugeMetricType, Labels: maps.Clone(labels)}}}).Validate(Limits{})
+	want := `duplicate metric series "m" with labels a="one \"two\"", b="` + strings.Repeat("x", 64) + `"... (100 bytes): Prometheus reads`
+	if err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("%v\nwant %s", err, want)
+	}
+	if got := CallerText(err); !strings.HasPrefix(got, `duplicate metric series "m" with labels a, b (values in the exporter's log): Prometheus reads`) {
+		t.Errorf("a probe's caller is told %s", got)
+	}
+	if got := SameFailureText(err); !strings.HasPrefix(got, `duplicate metric series "m" with labels a, b: Prometheus reads`) {
+		t.Errorf("the failure is known by %s", got)
+	}
+	many := map[string]string{}
+	for i := range 12 {
+		many[fmt.Sprintf("l%02d", i)] = "v"
+	}
+	err = (&MetricSet{Metrics: []Metric{{Name: "m", Type: GaugeMetricType, Labels: many}, {Name: "m", Type: GaugeMetricType, Labels: many}}}).Validate(Limits{})
+	if err == nil || !strings.HasSuffix(err.Error(), `, l09="v", and 2 more`) {
+		t.Errorf("of twelve labels: %v", err)
+	}
 }
 
 // weakSeriesHashes are hashes a test gives a seriesSet in place of its own,

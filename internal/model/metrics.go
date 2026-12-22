@@ -390,8 +390,10 @@ const (
 // labelHash is the hash of one label, to be added to those of the series'
 // other labels in any order. A label with an empty value is not hashed: it
 // is no label.
-func (s *seriesSet) labelHash(name, value string) uint64 {
-	hi, lo := bits.Mul64(maphash.String(s.seed, name)^labelNameSalt, maphash.String(s.seed, value)^labelValueSalt)
+func (s *seriesSet) labelHash(name, value string) uint64 { return labelHash(s.seed, name, value) }
+
+func labelHash(seed maphash.Seed, name, value string) uint64 {
+	hi, lo := bits.Mul64(maphash.String(seed, name)^labelNameSalt, maphash.String(seed, value)^labelValueSalt)
 	return hi ^ lo
 }
 
@@ -573,12 +575,51 @@ func (s *MetricSet) validate(l Limits, seen *seriesSet, utf8Names bool) error {
 		}
 		if duplicate, empty := seen.addHashed(i, labels); duplicate {
 			if empty {
-				return nameErrorf("duplicate metric series %q: Prometheus reads a label with an empty value as no label, so series that differ only in one are the same series", shownName(m.Name))
+				return duplicateErrorf(m, ": Prometheus reads a label with an empty value as no label, so series that differ only in one are the same series")
 			}
-			return nameErrorf("duplicate metric series %q", shownName(m.Name))
+			return duplicateErrorf(m, "")
 		}
 	}
 	return checkDerivedNames(types)
+}
+
+// maxShownLabels is how many labels of a series an error shows.
+const maxShownLabels = 10
+
+// duplicateErrorf is the error of a set that has the series m twice. It
+// names the series by its labels too, sorted, since it is by them that the
+// rule or the rows that made it twice are found. A probe's caller is told
+// the names alone, and by them the log knows the failure again, whichever
+// series of the metric is the first one twice.
+func duplicateErrorf(m *Metric, why string) error {
+	var names []string
+	for k, v := range m.Labels {
+		if v != "" {
+			names = append(names, k)
+		}
+	}
+	if len(names) == 0 {
+		return nameErrorf("duplicate metric series %q without labels%s", shownName(m.Name), why)
+	}
+	slices.Sort(names)
+	more := ""
+	if n := len(names) - maxShownLabels; n > 0 {
+		names, more = names[:maxShownLabels], ", and "+strconv.Itoa(n)+" more"
+	}
+	var shown, told strings.Builder
+	for i, k := range names {
+		if i > 0 {
+			shown.WriteString(", ")
+			told.WriteString(", ")
+		}
+		k = ShownName(k)
+		told.WriteString(k)
+		shown.WriteString(k)
+		shown.WriteByte('=')
+		shown.WriteString(QuoteValue(m.Labels[names[i]]))
+	}
+	list := told.String() + more
+	return Errorf("duplicate metric series %q with labels %s%s", shownName(m.Name), ShownAs(shown.String()+more, list).ForCaller(list+" (values in the exporter's log)"), why)
 }
 
 // checkDerivedNames refuses a family named like a series of a histogram or a

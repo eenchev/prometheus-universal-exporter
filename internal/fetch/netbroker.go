@@ -34,7 +34,8 @@ type BrokerSyntax struct {
 
 // Parse reads a target of c, whose Scheme is then Type or TLS. One written
 // without a scheme is TLS when the collector has a tls block, as a block that
-// said nothing of the connection would leave a password going in the clear.
+// said nothing of the connection would leave a password going in the clear,
+// and one written with the plaintext scheme beside a block is refused.
 func (s BrokerSyntax) Parse(c *model.Collector, target string) (NetAddress, error) {
 	ports, bare := s.Ports, s.Type
 	if c.Request.TLS != (model.TLSConfig{}) {
@@ -43,10 +44,13 @@ func (s BrokerSyntax) Parse(c *model.Collector, target string) (NetAddress, erro
 		ports[""] = ports[bare]
 	}
 	a, err := ParseNetTarget(s.Type, target, ports, false)
-	if err == nil && a.Scheme == "" {
+	if err != nil {
+		return a, err
+	}
+	if a.Scheme == "" {
 		a.Scheme = bare
 	}
-	return a, err
+	return a, RefusePlaintextBesideTLS(c, a, s.Type, s.TLS+"://")
 }
 
 // URL is the address as a request's url label has it: scheme://host:port.

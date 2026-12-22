@@ -228,7 +228,23 @@ type Heartbeat struct {
 	// another version, or of none said, out of the member list
 	// (HeartbeatReply.RequiredVersion).
 	Version string `json:"version,omitempty"`
+	// OTLPIdentity is what the replica's OTLP export is sent as
+	// (model.OTLPConfig.Identity), a digest, empty while it sends none. Live
+	// members of one identity push their series to one backend as one
+	// writer, which the allocator tells them (HeartbeatReply.OTLPShared).
+	OTLPIdentity string `json:"otlp_identity,omitempty"`
 }
+
+// OTLPShared are the live members that send their OTLP export under one
+// identity with a replica, that replica left out: how many, and the names of
+// the first of them, at most MaxOTLPSharedNames.
+type OTLPShared struct {
+	Others int      `json:"others"`
+	Names  []string `json:"names"`
+}
+
+// MaxOTLPSharedNames bounds the names of an OTLPShared.
+const MaxOTLPSharedNames = 3
 
 // Refusal is a bundle a replica would not load.
 type Refusal struct {
@@ -259,6 +275,9 @@ type HeartbeatReply struct {
 	// the replica's member name: two exporters were given one name, each
 	// has the member's bundle, and each scrapes its share.
 	SameName bool `json:"same_name,omitempty"`
+	// OTLPShared are the other members that push over OTLP under the
+	// replica's identity, left out while there are none.
+	OTLPShared *OTLPShared `json:"otlp_shared,omitempty"`
 	// MissingRequestTypes are the request types of the configuration's
 	// collectors that the replica's build lacks (Heartbeat.RequestTypes).
 	// While there are any, the replica is no member: it has no share of

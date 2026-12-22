@@ -130,6 +130,9 @@ type Options struct {
 	// the bundle of Generation: its allocapi.RateShareFile's, or 1, the
 	// whole rate, for a bundle without one (fetch.SetRateShare).
 	RateShare func(share float64)
+	// OTLPIdentity, when set, is what the exporter's OTLP export is sent as
+	// now (model.OTLPConfig.Identity), which each heartbeat says.
+	OTLPIdentity func() string
 
 	// The rest are for tests; left zero they are the defaults.
 
@@ -208,6 +211,10 @@ type Status struct {
 	// said it requires, which keeps this exporter, of another, out of the
 	// members (--members.same-version); empty while none does.
 	RequiredVersion string
+	// OTLPShared are the other members that push over OTLP under this
+	// exporter's identity, as the allocator instances' last answers said;
+	// nil while there are none. It is not logged: the status page shows it.
+	OTLPShared *allocapi.OTLPShared
 	// ReloadError says why the allocator's latest bundle is not in force:
 	// it was refused, or it could not be written to the cache directory.
 	// It is empty while the latest bundle is in force.
@@ -331,6 +338,8 @@ type said struct {
 	// required the version it requires, which this exporter does not run.
 	missing  []string
 	required string
+	// otlpShared are the other members of this exporter's OTLP identity.
+	otlpShared *allocapi.OTLPShared
 }
 
 // logKey is what an error is logged once for: a stage, and for a heartbeat
@@ -440,7 +449,7 @@ func (c *Client) Status() Status {
 	} else if _, failing := c.lastLogged[logKey{StageWrite, ""}]; failing {
 		reloadError = "the latest bundle could not be written to the cache directory"
 	}
-	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal, MissingRequestTypes: missing, RequiredVersion: c.required, ReloadError: reloadError}
+	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal, MissingRequestTypes: missing, RequiredVersion: c.required, OTLPShared: c.otlpSharedSaid(), ReloadError: reloadError}
 }
 
 // event tells Options.Event of e.
@@ -710,6 +719,10 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	// one that a shutdown sends at once may be, used to state no generation,
 	// or the previous one, for an exporter already answering with the new one.
 	generation := c.o.Manager.Generation()
+	identity := ""
+	if c.o.OTLPIdentity != nil {
+		identity = c.o.OTLPIdentity()
+	}
 	c.mu.Lock()
 	if generation == "" {
 		generation = c.inForce
@@ -717,7 +730,7 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	c.sequence++
 	hb := allocapi.Heartbeat{Member: c.o.Member, Advertise: c.o.Advertise, Instance: c.instance, Sequence: c.sequence,
 		ShuttingDown: c.shuttingDown, Generation: generation, Refused: c.refused, IntervalSeconds: c.reported.Seconds(), Capacity: c.o.Capacity, StaticTargetsPath: c.o.StaticTargetsPath,
-		RequestTypes: fetch.BuiltRequestTypes(), Version: c.o.Version}
+		RequestTypes: fetch.BuiltRequestTypes(), Version: c.o.Version, OTLPIdentity: identity}
 	c.mu.Unlock()
 	var reply allocapi.HeartbeatReply
 	body, err := json.Marshal(hb)
@@ -753,7 +766,7 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 		if key == "" {
 			key = "address " + addr
 		}
-		s := &said{address: addr, at: c.now(), answered: true, missing: reply.MissingRequestTypes, required: reply.RequiredVersion}
+		s := &said{address: addr, at: c.now(), answered: true, missing: reply.MissingRequestTypes, required: reply.RequiredVersion, otlpShared: reply.OTLPShared}
 		if reply.HeartbeatIntervalSeconds != 0 {
 			s.interval = allocapi.ClampHeartbeatInterval(reply.HeartbeatIntervalSeconds)
 		}
@@ -819,6 +832,19 @@ func (c *Client) requiredSaid() string {
 		}
 	}
 	return required
+}
+
+// otlpSharedSaid are the other members of this exporter's OTLP identity, by
+// the answer that named the most: an instance that has just started hears
+// the members one after another. Called under mu.
+func (c *Client) otlpSharedSaid() *allocapi.OTLPShared {
+	var shared *allocapi.OTLPShared
+	for _, s := range c.says {
+		if s.otlpShared != nil && s.answered && (shared == nil || s.otlpShared.Others > shared.Others) {
+			shared = s.otlpShared
+		}
+	}
+	return shared
 }
 
 // missingSaid are the request types that any instance's last answer said

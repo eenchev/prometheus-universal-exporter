@@ -272,8 +272,8 @@ func TestANATSScrapeTurnsToTLS(t *testing.T) {
 			t.Errorf("%s of a server without TLS: %v, %d logins", target, err, len(plain.connects))
 		}
 	}
-	if doc, err := natsDoc(t, c, "nats://"+plainStub.Addr); err != nil || doc.TLS {
-		t.Errorf("nats:// of a server without TLS: %+v, %v", doc, err)
+	if _, err := natsDoc(t, c, "nats://"+plainStub.Addr); err == nil || !strings.Contains(err.Error(), "target asks for plaintext with nats://, but request.tls is set") || len(plain.connects) != 0 {
+		t.Errorf("nats:// beside a tls block: %v, %d logins", err, len(plain.connects))
 	}
 	// A server that offers TLS and does not require it is spoken to over it.
 	offers := newNATSStandIn()

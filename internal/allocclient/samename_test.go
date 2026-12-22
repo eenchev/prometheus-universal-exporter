@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // lockedBuffer is a log the client writes while the test reads it.
@@ -198,5 +199,35 @@ func TestAnExporterToldToRunTheAllocatorsVersionSaysSo(t *testing.T) {
 	}
 	if got := c.Status().RequiredVersion; got != "" || !strings.Contains(logs.String(), taken) {
 		t.Errorf("the status requires %q once taken, and the log:\n%s", got, logs)
+	}
+}
+
+// The heartbeats say what the OTLP export is sent as, and the status says
+// which other exporters the allocator hears under it until its answers stop
+// saying so. It is not logged: the status page shows it.
+func TestTheStatusSaysWhoSharesTheOTLPIdentity(t *testing.T) {
+	a := newFakeAllocator(t)
+	a.mu.Lock()
+	a.otlpShared = &allocapi.OTLPShared{Others: 4, Names: []string{"r2", "r3", "r4"}}
+	a.mu.Unlock()
+	logs := &lockedBuffer{}
+	c := startClient(t, a, func(o *Options) {
+		o.Logger = slog.New(slog.NewJSONHandler(logs, nil))
+		o.HeartbeatInterval = 20 * time.Millisecond
+		o.OTLPIdentity = func() string { return "abc" }
+	})
+	if hb := a.nextHeartbeat(t); hb.OTLPIdentity != "abc" {
+		t.Errorf("the heartbeat says the identity %q", hb.OTLPIdentity)
+	}
+	testutil.WaitFor(t, "the status to say it", func() bool { return c.Status().OTLPShared != nil })
+	if got := c.Status().OTLPShared; got.Others != 4 || !slices.Equal(got.Names, []string{"r2", "r3", "r4"}) {
+		t.Errorf("the status says %+v", got)
+	}
+	a.mu.Lock()
+	a.otlpShared = nil
+	a.mu.Unlock()
+	testutil.WaitFor(t, "the status to say it no more", func() bool { return c.Status().OTLPShared == nil })
+	if strings.Contains(strings.ToLower(logs.String()), "otlp") {
+		t.Errorf("it is logged:\n%s", logs)
 	}
 }

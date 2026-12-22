@@ -14,7 +14,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // Relay is a TCP relay to a server, which counts the connections made
@@ -207,7 +206,7 @@ func CheckKept(t *testing.T, k Kept) {
 		t.Helper()
 		var o int
 		var m uint64
-		testutil.WaitFor(t, fmt.Sprintf("%d connections counted open and %d made", open, count), func() bool {
+		waitFor(t, fmt.Sprintf("%d connections counted open and %d made", open, count), func() bool {
 			o, m = fetch.CollectorConnections(k.Collector.Request.Type, k.Collector.Name)
 			return o == open && m == uint64(count) //nolint:gosec // a few
 		})
@@ -221,7 +220,7 @@ func CheckKept(t *testing.T, k Kept) {
 	if before < 2*many {
 		t.Errorf("two scrapes without keep_connection made %d connections", before)
 	}
-	testutil.WaitFor(t, "the connections of scrapes without keep_connection to close", func() bool { return relay.Open() == 0 })
+	waitFor(t, "the connections of scrapes without keep_connection to close", func() bool { return relay.Open() == 0 })
 	counted(0, 0)
 
 	for i := range 4 {
@@ -264,7 +263,7 @@ func CheckKept(t *testing.T, k Kept) {
 	}
 
 	fetch.CloseConnections()
-	testutil.WaitFor(t, "every connection to close at shutdown", func() bool { return relay.Open() == 0 })
+	waitFor(t, "every connection to close at shutdown", func() bool { return relay.Open() == 0 })
 }
 
 // CheckKeptLogin has a kept connection replaced once change has changed the
@@ -299,5 +298,18 @@ func CheckKeptFields(t *testing.T, c model.Collector) {
 	c.Request.KeepConnection = true
 	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Errorf("idle_timeout with keep_connection: %v", err)
+	}
+}
+
+// waitFor waits for a condition that a server or a close in the background
+// brings about.
+func waitFor(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for !done() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(2 * time.Millisecond)
 	}
 }

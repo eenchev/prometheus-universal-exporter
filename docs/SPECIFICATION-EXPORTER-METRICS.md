@@ -484,7 +484,9 @@ that label and the series would be written with it on `_sum` and `_count`,
 which no parser reads as intended; on a series of another type both MUST be
 labels like any other. Series that differ
 only in a label with an empty value MUST be duplicates, since Prometheus reads
-such a label as absent, and the error MUST say so.
+such a label as absent, and the error MUST say so. The error for a duplicate
+MUST name the series' labels, sorted, at most ten of them and the start of a
+long value; a probe's caller MUST be told their names and not their values.
 
 A label name longer than `limits.max_label_name_length` (200 bytes by default,
 the default of `limits.max_metric_name_length`; 0 or left out is the default,

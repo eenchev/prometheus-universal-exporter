@@ -55,6 +55,9 @@ type fakeAllocator struct {
 	// and required the version they say the allocator requires.
 	missing  []string
 	required string
+	// otlpShared are the exporters heartbeat replies say share the
+	// replica's OTLP identity.
+	otlpShared *allocapi.OTLPShared
 	// heartbeats and bundleRequests are what the allocator was sent.
 	heartbeats     chan sentHeartbeat
 	bundleRequests chan *http.Request
@@ -88,9 +91,9 @@ func (a *fakeAllocator) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.mu.Lock()
-		generation, announce, sameName, missing, required := a.bundle.Generation, a.announce, a.sameName, a.missing, a.required
+		generation, announce, sameName, missing, required, shared := a.bundle.Generation, a.announce, a.sameName, a.missing, a.required, a.otlpShared
 		a.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(allocapi.HeartbeatReply{Generation: generation, HeartbeatIntervalSeconds: announce, SameName: sameName, MissingRequestTypes: missing, RequiredVersion: required})
+		_ = json.NewEncoder(w).Encode(allocapi.HeartbeatReply{Generation: generation, HeartbeatIntervalSeconds: announce, SameName: sameName, MissingRequestTypes: missing, RequiredVersion: required, OTLPShared: shared})
 	case allocapi.BundlePath:
 		select {
 		case a.bundleRequests <- r.Clone(context.Background()):

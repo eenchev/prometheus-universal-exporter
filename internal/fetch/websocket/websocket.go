@@ -218,6 +218,9 @@ func webSocketTarget(c *model.Collector, target string) (fetch.NetAddress, bool,
 	if err != nil {
 		return a, false, nil, err
 	}
+	if err := fetch.RefusePlaintextBesideTLS(c, a, "ws", "wss://"); err != nil {
+		return a, false, nil, err
+	}
 	secure := a.Scheme == "wss" || a.Scheme == "" && c.Request.TLS != model.TLSConfig{}
 	rest := a.Rest
 	if !strings.HasPrefix(rest, "/") {

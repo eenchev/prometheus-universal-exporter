@@ -68,7 +68,6 @@ func TestAKeptOPCUASessionIsKeptAlive(t *testing.T) {
 		"a channel's lifetime": {func(s *opcuawire.StandIn) { s.ChannelLifetime = 400 * time.Millisecond }, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
 			s := machine(t, tc.configure)
 			c := opcuaCollector(t, OPCUAConfig{Nodes: millNodes}, func(r *model.RequestConfig) { r.KeepConnection = true })
 			c.Name = name

@@ -151,3 +151,25 @@ func TestStaticTargetLabelsLeaveAHistogramItsLeAndASummaryItsQuantile(t *testing
 		t.Errorf("the labelled set is refused: %v", err)
 	}
 }
+
+// The series that a scrape stores for the endpoint share a label map where
+// their labels are the same, which nearly all of a target's are: a map for
+// each was most of the memory of an exporter with many static targets.
+func TestStoredSeriesOfTheSameLabelsShareTheirMap(t *testing.T) {
+	disk := func(name, device string) model.Metric {
+		return model.Metric{Name: name, Type: model.GaugeMetricType, Labels: map[string]string{"device": device}}
+	}
+	out := withStaticTargetLabel(model.MetricSet{Metrics: []model.Metric{
+		disk("reads", "sda"), disk("reads", "sdb"), disk("writes", "sda"), {Name: "up"}, {Name: "load", Labels: map[string]string{}},
+	}}, "host")
+	maps := map[uintptr]int{}
+	for _, m := range out.Metrics {
+		maps[reflect.ValueOf(m.Labels).Pointer()]++
+		if m.Labels["static_target"] != "host" {
+			t.Errorf("%s has the labels %v, without its target", m.Name, m.Labels)
+		}
+	}
+	if len(maps) != 3 || out.Metrics[1].Labels["device"] != "sdb" || out.Metrics[2].Labels["device"] != "sda" {
+		t.Errorf("five series of three label sets have %d maps: %v", len(maps), out.Metrics)
+	}
+}

@@ -92,7 +92,8 @@ is refused when the configuration loads, as for
 
 A path, a user or another scheme in the target is refused with `400`
 before anything is sent: the file is `request.path`'s, and the account
-`request.username`'s. `ftp://` is plaintext, the password with it.
+`request.username`'s. `ftp://` is plaintext, the password with it, and is
+refused beside a `tls` block.
 
 ## What a scrape does
 
@@ -192,8 +193,8 @@ static target's request block takes `path`, `timeout`, `retry`,
 - A target MUST be `host`, `host:port` or `ftp://host:port`, port 21, in
   plaintext; `ftpes://host:port`, explicit TLS, which a target without a
   scheme MUST be too for a collector with a `tls` block; or
-  `ftps://host:port`, port 990, TLS from the first byte. A path, a user
-  and another scheme MUST be refused, a probe's with `400` before anything
+  `ftps://host:port`, port 990, TLS from the first byte. A path, a user,
+  another scheme and `ftp://` beside a `tls` block MUST be refused, a probe's with `400` before anything
   is sent.
 - The file MUST be named as a `localfile` collector's is (§ 5.1): a
   placeholder's value one path element, and neither the path nor the

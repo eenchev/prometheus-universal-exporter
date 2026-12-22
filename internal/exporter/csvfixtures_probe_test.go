@@ -1400,7 +1400,7 @@ func TestCSVFixtureProbeRowsARuleCannotReadAreLoggedOrFailTheProbe(t *testing.T)
 	}
 
 	for collector, want := range map[string]string{
-		"readings_by_sensor": `collector readings_by_sensor validation failed: duplicate metric series "reading_temperature_celsius"`,
+		"readings_by_sensor": `collector readings_by_sensor validation failed: duplicate metric series "reading_temperature_celsius" with labels sensor (values in the exporter's log)`,
 		"usage": `collector usage decode failed: CSV header names column ` + model.WithheldMark + ` twice, as columns 2 and 4; ` +
 			`rename one, or set response.csv.header: false and read the columns by number`,
 	} {

@@ -22,7 +22,7 @@ func TestMetricSetValidationRejectsDuplicateAndInconsistentSeries(t *testing.T) 
 			// Prometheus reads a label with an empty value as no label.
 			name: "duplicate through an empty label",
 			set:  MetricSet{Metrics: []Metric{{Name: "value", Type: GaugeMetricType, Value: 1, Labels: map[string]string{"a": ""}}, {Name: "value", Type: GaugeMetricType, Value: 2}}},
-			want: "duplicate metric series \"value\": Prometheus reads a label with an empty value as no label",
+			want: "duplicate metric series \"value\" without labels: Prometheus reads a label with an empty value as no label",
 		},
 		{
 			name: "a reserved label name",

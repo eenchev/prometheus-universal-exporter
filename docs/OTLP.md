@@ -686,6 +686,13 @@ configuration loads, instead of the attribute being left out silently:
 cannot be read (...); set the value, such as ${POD_NAME} with
 --config.expand-env`.
 
+**Exporters under one identity.** Without the attribute, a backend takes
+replicas that push to one endpoint for one writer, and mixes the series that
+more than one of them sends, such as the exporter's own metrics. With the
+[allocator](ALLOCATOR.md), the status page of each such exporter and the
+allocator's status page name them in a warning. Exporters without an
+allocator do not know of each other, so nothing warns of them.
+
 The attribute is part of each resource's identity, as every attribute is
 ([above](#static-targets)): static targets with different identities are
 still exported apart, and the [two writers](#two-writers-of-one-series-or-one-name)

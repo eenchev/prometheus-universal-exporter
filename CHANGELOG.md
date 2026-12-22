@@ -20,6 +20,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   as `secret://aws/prod/db?stage=AWSPREVIOUS#password`. `?version=` takes a
   version id alone, and a stage in it is refused at load.
 
+### New
+
+- The sortable tables' headings are quiet buttons with drawn chevrons, in the
+  look of the pages' dropdowns, and are easier to tap on a phone. The arrow
+  characters they had show as emoji on some phones.
+
 ### Fixed
 
 - A staging label of 32 characters or more was sent to AWS Secrets Manager as

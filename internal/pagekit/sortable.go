@@ -37,11 +37,11 @@ var SortableScript = SortOrderScript + pageFile("sortable.js")
 var SortOrderScript = pageFile("sort-order.js")
 
 // SortableStyle styles a table that SortableScript made sortable, and its
-// filter form, form.filter.table. Each heading's button shows the order it
-// is sorted by: ↕ for a column not sorted by, and ↑ or ↓ for the one sorted
-// by. A number column (th.num) has the mark before its name, so the name
-// ends where the column's numbers end. The space between a mark and the name
-// is \00a0, a no-break space: a space after an escape such as \2195 ends the
-// escape and is not part of the text, so "\2195 " is the mark alone, flush
-// with the name.
+// filter form, form.filter.table. Each heading is a quiet button in OTEL
+// SwissKnife's look, whose mark is the select's chevron: a pair, up and down,
+// for a column not sorted by, and one in the accent colour, up or down, for
+// the one sorted by. The marks are SVG masks, not the characters ↕ ↑ ↓, which
+// some phones draw as emoji, and all take the same room, so sorting moves no
+// column. A number column (th.num) has the mark before its name, so the name
+// ends where the column's numbers end.
 var SortableStyle = pageFile("sortable.css")

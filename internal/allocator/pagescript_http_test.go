@@ -30,19 +30,17 @@ func TestTheLatestRefreshWins(t *testing.T) {
 	}
 }
 
-// A sort mark is apart from its column's name by a no-break space, \00a0:
-// a space after an escape such as \2195 ends the escape, so "\2195 " is
-// the mark alone, flush with the name.
-func TestTheSortMarksStandApartFromTheirNames(t *testing.T) {
+// A sort mark is a drawn chevron, after a column's name and before a number
+// column's, and no arrow character, which some phones draw as an emoji.
+func TestTheSortMarksAreDrawnChevrons(t *testing.T) {
 	page := ask(jobAllocator(t).Handler(""), "/", "").Body.String()
-	requireIn(t, page, `table.sortable th:not(.num) button::after { content: "\00a0\2195";`,
-		`table.sortable th.num button::before { content: "\2195\00a0";`,
-		`table.sortable th[aria-sort="ascending"]:not(.num) button::after { content: "\00a0\2191";`,
-		`table.sortable th[aria-sort="descending"]:not(.num) button::after { content: "\00a0\2193";`,
-		`table.sortable th.num[aria-sort="ascending"] button::before { content: "\2191\00a0";`,
-		`table.sortable th.num[aria-sort="descending"] button::before { content: "\2193\00a0";`)
-	if eaten := regexp.MustCompile(`content: "[^"]*\\[0-9a-fA-F]{1,6} [^"]*"`).FindAllString(page, -1); len(eaten) > 0 {
-		t.Errorf("a content's space ends an escape and is lost: %q", eaten)
+	requireIn(t, page, `--sort-none: url("data:image/svg+xml,`,
+		`table.sortable th:not(.num) button::after, table.sortable th.num button::before { content: "";`,
+		`mask: var(--sort-mark, var(--sort-none))`,
+		`table.sortable th[aria-sort="ascending"] { --sort-mark: var(--sort-up); }`,
+		`table.sortable th[aria-sort="descending"] { --sort-mark: var(--sort-down); }`)
+	if arrows := regexp.MustCompile(`content: "[^"]*(\\219[135]|[↑↓↕])`).FindAllString(page, -1); len(arrows) > 0 {
+		t.Errorf("a sort mark is an arrow character: %q", arrows)
 	}
 }
 

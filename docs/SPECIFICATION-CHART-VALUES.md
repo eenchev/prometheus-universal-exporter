@@ -306,13 +306,16 @@ unless `allocator.image` names another, running `/bin/pue-allocator`, the
 binary beside the exporter's in the image. While a probe job or a `discovered_targets` entry of
 `allocator.staticTargets.data` has a discovery source, the allocator MUST
 also be run with `--peers=<fullname>-allocator.<namespace>.svc:9116`, the
-headless Service below, and `--peers.self=$(POD_IP)`, with the environment
+headless Service below, `--peers.count` with the number of replicas, and
+`--peers.self=$(POD_IP)`, with the environment
 variable `POD_IP` set from the pod's `status.podIP` by the downward API, so
 its pods are peers of which only the leader asks the sources; the
-Deployment MUST then keep `allocator.replicas`, 2 when it is empty, and the
-default strategy, and the values schema and the templates MUST NOT refuse
-`allocator.replicas` above 1 for it. Without a discovery source the two
-flags and the variable MUST NOT be rendered. The chart has no leader-only
+Deployment MUST then keep `allocator.replicas`, 2 when it is empty, and
+be rolled out so that two majorities never run beside each other: with an
+odd number of replicas from 3, `maxSurge: 0` and `maxUnavailable: 1`, and
+else `maxSurge: 1` and `maxUnavailable: 0`; and the values schema and the templates MUST NOT refuse
+`allocator.replicas` above 1 for it. Without a discovery source the
+strategy, the three flags and the variable MUST NOT be rendered. The chart has no leader-only
 value: a follower serves its own metrics alone in any case, so the
 allocator's ServiceMonitor, which scrapes every pod, has the leader's series
 of the allocation only.
@@ -336,7 +339,9 @@ takes to stop its server and 5 for its exit, so Kubernetes does not kill a
 peer still telling its peers it stops; without one it MUST NOT be rendered
 while that need, of no check, is 30 seconds or less. A preStop sleep and
 `allocator.terminationGracePeriodSeconds` change it as § 42.6e says.
-The peers' timings MUST NOT change `minReadySeconds`. The chart
+With a discovery source `minReadySeconds` MUST also cover the time for which a
+new instance does not vote, the failure threshold times the check interval and
+the check timeout, plus a check timeout, and a tenth more. The chart
 README MUST say how to reach an allocator pod's status page with `kubectl
 port-forward`, give the token as a browser asks for it, and find the leader's
 pod by the address every pod's page and `pue_allocator_leader{peer}` name.

@@ -2090,16 +2090,33 @@ views, and so would Prometheus's service discovery answers.
 
 To prevent that, each pod runs with
 `--peers=<fullname>-allocator.<namespace>.svc:9116`, the headless Service the
-exporter pods heartbeat to, and `--peers.self=$(POD_IP)`, its pod IP from the
-downward API. The live pod with the lowest IP is the leader and is the only
-one that queries the sources. The others serve the targets it found, which
+exporter pods heartbeat to, `--peers.count`, the number of replicas, and
+`--peers.self=$(POD_IP)`, its pod IP from the downward API. One pod, elected
+by a majority of them, is the leader and is the only one that queries the
+sources. The others serve the targets it found, which
 they fetch from it every `allocator.peerCheckInterval` (2 seconds by
 default). Every pod therefore serves the same bundles and the same targets.
 
-When the leader goes away, the pod with the next IP takes over and serves the
-targets it last fetched until its own sources answer. It takes over at its
-next check when the leader shuts down, and after
-`allocator.peerFailureThreshold` failed checks (3 by default) when the leader
+A leader needs the votes of a majority of `allocator.replicas`, so a network
+split never makes two:
+
+| `allocator.replicas` | A leader needs | Pods that may be missing |
+| --- | --- | --- |
+| 1 | 1 | 0 |
+| 2 (default) | 2 | 0 |
+| 3 | 2 | 1 |
+| 4 | 3 | 1 |
+
+While too few pods are live there is no leader, and no new targets are
+discovered. Every pod goes on serving the targets discovered last. With the
+default of 2, that is while either pod is missing, as when a node is drained,
+so set `allocator.replicas: 3` if discovery has to go on then. Change the
+number in the values and not with `kubectl scale`, since each pod is told it.
+
+When the leader goes away, the other pods elect the next one, if they are a
+majority. It serves the targets it last fetched until its own sources answer.
+That is at the next check when the leader shuts down, and within about 15
+seconds with the default timings when the leader
 stops answering. A stopping pod first keeps serving for one check interval
 and two check timeouts, so that its peers see it leave, their lookups of the
 headless Service included. The pods'
@@ -2110,12 +2127,12 @@ value, and the sleep of `allocator.preStop` adds to both (see
 [Shutting down](#shutting-down)).
 
 `allocator.replicas` is 2 by default, as without discovery, and any number is
-safe. The Deployment rolls out with the default strategy, one pod at a time,
-under the disruption budget of `maxUnavailable: 1`. The allocator's
+safe. The Deployment replaces one pod at a time: the new one first
+(`maxSurge: 1`, `maxUnavailable: 0`), or with an odd number of replicas from 3
+the old one first (`maxSurge: 0`, `maxUnavailable: 1`), so that old and new
+pods never have a majority each. The disruption budget is `maxUnavailable: 1`. The allocator's
 NetworkPolicy also admits the allocator's own pods, which check each other
-and fetch the leader's targets. A network split that keeps the pods from
-reaching each other gives each side a leader, and the targets can then flip
-between the two until the split heals. See
+and fetch the leader's targets. See
 [Instances with discovery](../../docs/ALLOCATOR.md#instances-with-discovery).
 
 Every pod holds the same allocation, but only the leader's `/metrics` has
@@ -2186,7 +2203,7 @@ allocator refuses.
 | Value | Default | Purpose |
 | --- | --- | --- |
 | `allocator.enabled` | `false` | Deploy the allocator and run the exporter in allocator mode. |
-| `allocator.replicas` | empty: `2` | Allocator pods, from 1. They keep no state. With a discovery source they are peers, run with `--peers` and `--peers.self`: the leader alone asks the sources and the others serve what it found. |
+| `allocator.replicas` | empty: `2` | Allocator pods, from 1. They keep no state. With a discovery source they are peers, run with `--peers`, `--peers.count` and `--peers.self`: the leader alone asks the sources and the others serve what it found. A leader needs a majority, so with 2 no new targets are discovered while either is missing; 3 allows one to be. |
 | `allocator.image` | the exporter's | `repository`, `tag`, `pullPolicy`; each empty field takes `image`'s. |
 | `allocator.resources` | 50m/64Mi, 500m/256Mi | The allocator's requests and limits. |
 | `allocator.livenessProbe` / `allocator.readinessProbe` | as `livenessProbe` / `readinessProbe` | Timings of the allocator container's probes; the chart sets what they check, as for the exporter's (see [Probes](#probes)). |

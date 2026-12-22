@@ -305,6 +305,7 @@ func TestThePeersStatusAgreesWithTheMetrics(t *testing.T) {
 	hasLine(t, follower, fmt.Sprintf("pue_allocator_peer_up{peer=%q} 1\n", leader.addr.String()))
 	hasLine(t, leader, fmt.Sprintf("pue_allocator_peer_up{peer=%q} 1\n", follower.addr.String()))
 
+	follower.leaderGone(t, leader.addr)
 	leader.failPeer.Store(true)
 	for range DefaultPeerFailureThreshold {
 		follower.round()
@@ -338,7 +339,7 @@ func familiesOf(metrics string) map[string]bool {
 // naming the leader. A follower that comes to lead serves the whole.
 func TestAFollowerServesThePeersPartAlone(t *testing.T) {
 	leader, follower, _ := leaderAndFollower(t)
-	peerFamilies := map[string]bool{"pue_allocator_reloads_total": true, "pue_allocator_peers": true, "pue_allocator_peer_up": true, "pue_allocator_is_leader": true, "pue_allocator_leader": true,
+	peerFamilies := map[string]bool{"pue_allocator_reloads_total": true, "pue_allocator_peers": true, "pue_allocator_peers_needed": true, "pue_allocator_peer_up": true, "pue_allocator_is_leader": true, "pue_allocator_leader": true,
 		"pue_allocator_leader_changes_total": true, "pue_allocator_snapshot_age_seconds": true, "pue_allocator_peer_failures_total": true}
 	lf, ff := familiesOf(leader.metrics(t)), familiesOf(follower.metrics(t))
 	for name := range peerFamilies {
@@ -374,7 +375,7 @@ func TestAFollowerServesThePeersPartAlone(t *testing.T) {
 	requireIn(t, page, `<p class="notice" id="follower-notice">`, "Follower of <strong class=\"addr\">"+leader.addr.String()+"</strong>", "<h2>Peers</h2>", "<h2>From the leader</h2>", "Leader election metrics",
 		// The peers' series are folded away, and one opened stays open over
 		// a refresh.
-		`<details class="sec" id="peer-metrics">`+"\n"+`<summary>Leader election metrics <span class="count">8</span></summary>`,
+		`<details class="sec" id="peer-metrics">`+"\n"+`<summary>Leader election metrics <span class="count">9</span></summary>`,
 		`const opened = [...content.querySelectorAll("details[id][open]")].map((d) => d.id);`)
 	for _, full := range []string{"<h2>Members</h2>", "<h2>Targets</h2>", "<h2>Discovery sources</h2>"} {
 		if strings.Contains(page, full) {
@@ -385,6 +386,7 @@ func TestAFollowerServesThePeersPartAlone(t *testing.T) {
 		t.Error("the leader's page is not the whole")
 	}
 
+	follower.leaderGone(t, leader.addr)
 	leader.failPeer.Store(true)
 	for range DefaultPeerFailureThreshold {
 		follower.round()
@@ -532,8 +534,8 @@ func TestTheAllocatorsAnswersSayInstance(t *testing.T) {
 		s.Peers.Instances[0]["id"] != leaderID || s.Peers.Instances[1]["id"] != followerID {
 		t.Errorf("%s answered %s; want instance.id %v, live_instances 2 and instances with the ids %v and %v", StatusPath, status, followerID, leaderID, followerID)
 	}
-	if keys := jsonKeys(t, peerBody); len(keys) != 3 || !keys["id"] || !keys["discovering"] || !keys["address_known"] {
-		t.Errorf("%s has the keys %v, want id, discovering and address_known", PeerPath, keys)
+	if keys := jsonKeys(t, peerBody); len(keys) != 6 || !keys["id"] || !keys["discovering"] || !keys["leading"] || !keys["address_known"] || !keys["electable"] || !keys["waiting"] {
+		t.Errorf("%s has the keys %v, want id, discovering, leading, address_known, electable and waiting", PeerPath, keys)
 	}
 	for path, body := range map[string][]byte{StatusPath: status, PeerPath: peerBody, SnapshotPath: snapshotBody} {
 		for k := range jsonKeys(t, body) {
@@ -581,6 +583,7 @@ func TestThePageAsksForTheRoleAndReloadsWhenItChanges(t *testing.T) {
 	if view := ask(follower.a.Handler(""), "/?member=r1", "").Body.String(); !strings.Contains(view, `data-role="follower"`) {
 		t.Error("a follower's member view does not carry its role")
 	}
+	follower.leaderGone(t, leader.addr)
 	leader.failPeer.Store(true)
 	for range DefaultPeerFailureThreshold {
 		follower.round()

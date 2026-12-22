@@ -171,8 +171,20 @@ func usePeers(instances ...*peerInstance) {
 		list = append(list, c.addr.String())
 	}
 	for _, c := range instances {
-		c.a.UsePeers(PeerOptions{Peers: list, Self: c.addr, Token: func() (string, error) { return peerToken, nil }, SnapshotWait: -1})
+		c.a.UsePeers(PeerOptions{Peers: list, Self: c.addr, Token: func() (string, error) { return peerToken, nil }, SnapshotWait: -1, lease: longLease})
+		c.votesAtOnce()
 	}
+}
+
+// longLease keeps a leader leading while a test moves its instances' clocks
+// apart, which run the rounds by hand.
+const longLease = 24 * time.Hour
+
+// votesAtOnce makes the instance one that has run for long enough to vote.
+func (c *peerInstance) votesAtOnce() {
+	c.a.peers.mu.Lock()
+	defer c.a.peers.mu.Unlock()
+	c.a.peers.votesFrom = time.Time{}
 }
 
 // round runs a round of the instance's peers, and waits for the snapshot fetch
@@ -182,6 +194,33 @@ func (c *peerInstance) round() {
 	if f := c.a.peers.fetch; f != nil {
 		<-f.done
 	}
+}
+
+// leaderGone makes the instance one that may lead once its leader's checks
+// fail: a third instance has come, so that the two are a majority of three,
+// and the votes they gave the leader have run out. It returns the third,
+// whose address is above the leader's and which runs no rounds.
+func (c *peerInstance) leaderGone(t *testing.T, leader netip.AddrPort) *peerInstance {
+	t.Helper()
+	var ln net.Listener
+	for ln == nil {
+		l, err := net.Listen("tcp", leader.Addr().String()+":0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = l.Close() })
+		if comparePeers(netip.MustParseAddrPort(l.Addr().String()), leader) > 0 {
+			ln = l
+		}
+	}
+	third := newPeerInstance(t, writeInputs(t, testConfig, "", ""), ln)
+	usePeers(third)
+	p := c.a.peers
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.o.Peers = append(slices.Clone(p.o.Peers), third.addr.String())
+	p.votesFrom, p.ballot = time.Time{}, ballot{}
+	return third
 }
 
 func (c *peerInstance) metrics(t *testing.T) string {
@@ -506,6 +545,7 @@ func shareOf(t *testing.T, a *Allocator, members ...string) string {
 // until they answer: there is no moment without them.
 func TestTheNextInstanceLeadsWhenTheLeaderShutsDown(t *testing.T) {
 	leader, follower, srv := leaderAndFollower(t)
+	follower.leaderGone(t, leader.addr)
 	leader.a.BeginShutdown()
 	follower.round()
 	if !follower.discovering() {
@@ -519,7 +559,7 @@ func TestTheNextInstanceLeadsWhenTheLeaderShutsDown(t *testing.T) {
 	srv.free()
 	testutil.WaitFor(t, "the new leader to serve what its sources found", func() bool { return serves(follower, t, "later") })
 	metrics := follower.metrics(t)
-	for _, line := range []string{"pue_allocator_is_leader 1\n", "pue_allocator_leader_changes_total 1\n", "pue_allocator_peers 1\n"} {
+	for _, line := range []string{"pue_allocator_is_leader 1\n", "pue_allocator_leader_changes_total 1\n", "pue_allocator_peers 2\n"} {
 		if !strings.Contains(metrics, line) {
 			t.Errorf("the metrics have no %q:\n%s", line, metrics)
 		}
@@ -561,6 +601,7 @@ func TestAFollowerThatLosesTheLeaderKeepsItsLastSnapshot(t *testing.T) {
 		t.Errorf("a snapshot fetched again is not taken as fresh:\n%s", follower.logs.String())
 	}
 
+	follower.leaderGone(t, leader.addr)
 	leader.server.Close()
 	for i := 1; i <= DefaultPeerFailureThreshold; i++ {
 		follower.round()
@@ -577,7 +618,8 @@ func TestAFollowerThatLosesTheLeaderKeepsItsLastSnapshot(t *testing.T) {
 }
 
 // The peer endpoints are the API's: without its token they answer 401, and
-// an instance of another token is never counted live, so it leads alone.
+// an instance of another token is never counted live, so neither of two finds the
+// majority to lead by.
 func TestThePeerEndpointsNeedTheToken(t *testing.T) {
 	srv := newSDServer(t)
 	p := peerInputs(t, srv)
@@ -605,7 +647,7 @@ func TestThePeerEndpointsNeedTheToken(t *testing.T) {
 	other.a.UsePeers(PeerOptions{Peers: list, Self: other.addr, Token: func() (string, error) { return "wrong", nil }})
 	c.round()
 	other.round()
-	if !c.discovering() || !other.discovering() {
+	if c.discovering() || other.discovering() {
 		t.Error("an instance counted a peer live that refused its token")
 	}
 	if !strings.Contains(c.metrics(t), "pue_allocator_peer_failures_total{request=\"check\"} 1\n") {
@@ -635,27 +677,28 @@ func listenPair(t *testing.T) (low, high net.Listener) {
 // Instances given only a name, which resolves to all of them, find their own
 // address by asking each, the one answering with their own instance being
 // themselves; an instance that comes to lead without ever having followed, as
-// a new instance of the lowest address does, starts from another instance's
-// snapshot, so it serves the discovered targets before its own sources
-// answer.
+// one that starts just when the leader goes may, starts from another
+// instance's snapshot, so it serves the discovered targets before its own
+// sources answer.
 func TestInstancesFindThemselvesAmongTheAddressesOfTheirName(t *testing.T) {
 	srv := newSDServer(t)
 	p := peerInputs(t, srv)
 	lowLn, highLn := listenPair(t)
 	port := lowLn.Addr().(*net.TCPAddr).Port
 	high := newPeerInstance(t, p, highLn)
-	opts := PeerOptions{SnapshotWait: -1,
+	addresses := []string{"127.0.0.2"}
+	opts := PeerOptions{SnapshotWait: -1, lease: longLease,
 		Peers: []string{fmt.Sprintf("allocators.test:%d", port)},
 		Token: func() (string, error) { return peerToken, nil },
 		Resolve: func(_ context.Context, host string) ([]string, error) {
 			if host != "allocators.test" {
 				return nil, fmt.Errorf("no such host %s", host)
 			}
-			return []string{"127.0.0.2", "127.0.0.1"}, nil
+			return addresses, nil
 		},
 	}
 	high.a.UsePeers(opts)
-	// Nothing listens on 127.0.0.1 yet: the instance there has not started.
+	// The instance on 127.0.0.1 has not started.
 	_ = lowLn.Close()
 	high.round()
 	if !high.discovering() || high.a.peers.self != high.addr {
@@ -668,6 +711,8 @@ func TestInstancesFindThemselvesAmongTheAddressesOfTheirName(t *testing.T) {
 		t.Skipf("cannot listen again on %s: %v", lowLn.Addr(), err)
 	}
 	low := newPeerInstance(t, p, lowLn)
+	addresses = []string{"127.0.0.2", "127.0.0.1"}
+	high.a.peers.resign()
 	low.a.UsePeers(opts)
 	low.round()
 	if low.a.peers.self != low.addr || !low.discovering() {

@@ -139,7 +139,11 @@ type Allocator struct {
 	// source's first answer, or failure, here or in a leader's snapshot,
 	// for at most sourcesWait after the start, once the sources are asked
 	// (StartDiscovery, RunPeers). sourcesHeard says every one has been.
+	// awaitLeader says it also waits, however long, for the instances to
+	// have elected a leader, from when sourcesWait then runs
+	// (awaitFirstLeader).
 	awaitSources, sourcesHeard bool
+	awaitLeader                bool
 	sourcesWait                time.Duration
 	// proposedCaps and effectiveCaps are the capacities of the members of
 	// proposed and of effective, in their order, in thousandths. A capacity
@@ -827,6 +831,10 @@ func (a *Allocator) firstSettle() time.Time {
 	}
 	if due := a.started.Add(a.sourcesWait); a.awaitSources && !a.sourcesHeard && due.After(at) {
 		at = due
+	}
+	if a.awaitLeader && !a.sourcesHeard {
+		// firstLeaderFound ends it; no clock does.
+		at = a.clock.Now().Add(noLeaderYet)
 	}
 	return at
 }

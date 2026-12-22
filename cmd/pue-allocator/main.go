@@ -183,6 +183,7 @@ type options struct {
 	maxDiscovered            int
 	peerList                 string
 	peerSelf                 string
+	peerCount                int
 	peerCheckInterval        time.Duration
 	peerCheckTimeout         time.Duration
 	peerFailureThreshold     int
@@ -220,11 +221,12 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.BoolVar(&o.sameVersion, "members.same-version", false, "Keep out of the member list every exporter whose version is not the allocator's, or that says none: it is listed, but gets no targets and no probes until it runs the allocator's version, and both sides log it")
 	flags.DurationVar(&o.discoveryRefresh, "discovery.refresh-interval", 0, "How often to ask a discovery source that sets no refresh_interval, from 1s to 24h; 0 leaves each kind its own default: 1m for file_sd and http_sd, 30s for kubernetes and dns_sd, 10s for an observer")
 	flags.IntVar(&o.maxDiscovered, "discovery.max-targets", allocator.DefaultMaxDiscoveredTargets, "How many targets one answer of a discovery source may hold, for a source that sets no max_targets; an answer with more is refused and the source keeps its last good targets")
-	flags.StringVar(&o.peerList, "peers", "", "Optional allocator instances to run beside, as host:port entries, comma-separated: a name resolved to every address it has, as a headless Service's, or an IP address. List every instance, this one included, so each finds its own address among them. The live instance of the lowest address leads and alone asks the discovery sources; the others serve what it found")
+	flags.StringVar(&o.peerList, "peers", "", "Optional allocator instances to run beside, as host:port entries, comma-separated: a name resolved to every address it has, as a headless Service's, or an IP address. List every instance, this one included, so each finds its own address among them. One of them, elected by a majority of them, leads and alone asks the discovery sources; the others serve what it found")
+	flags.IntVar(&o.peerCount, "peers.count", 0, "With --peers, how many instances there are to be, this one included. An instance leads only by the votes of a majority of them, 2 of 2, 2 of 3 or 3 of 4, so there are never two leaders; with fewer live, none leads, and the targets discovered last are served on. 0 is the number of --peers' entries, and is refused when one is a name, which may have any number of addresses")
 	flags.StringVar(&o.peerSelf, "peers.self", "", "This instance's address as its peers reach it, an IP address (the port of --web.listen-address) or ip:port; left out, the instance finds itself among the peers' addresses by asking them")
 	flags.DurationVar(&o.peerCheckInterval, "peers.check-interval", allocator.DefaultPeerCheckInterval, "With --peers, how often each instance resolves --peers, checks every other instance and, as a follower, starts a fetch of the leader's snapshot when none is under way, from 500ms to 1m")
 	flags.DurationVar(&o.peerCheckTimeout, "peers.check-timeout", allocator.DefaultPeerCheckTimeout, "With --peers, how long a check of another instance, and a lookup of --peers, may take, from 100ms to less than --peers.check-interval")
-	flags.IntVar(&o.peerFailureThreshold, "peers.failure-threshold", allocator.DefaultPeerFailureThreshold, "With --peers, how many checks in a row an instance must fail before it stops being live, the leader then being replaced, from 1 to 20; a follower whose snapshot fetches fail as often logs so")
+	flags.IntVar(&o.peerFailureThreshold, "peers.failure-threshold", allocator.DefaultPeerFailureThreshold, "With --peers, how many checks in a row an instance must fail before it stops being live, and how many rounds a leader that cannot renew its votes leads on, from 1 to 20; a follower whose snapshot fetches fail as often logs so")
 	flags.DurationVar(&o.peerSnapshotTimeout, "peers.snapshot-timeout", allocator.DefaultPeerSnapshotTimeout, "With --peers, how long a follower's fetch of the leader's snapshot may take, besides the 10s for which the leader may hold it until the snapshot changes, from --peers.check-timeout to 5m")
 	flags.BoolVar(&o.showVersion, "version", false, "Print the version, revision, Go version and request types of this build, and exit")
 	flags.BoolVar(&o.printStaticTargetsSchema, "static-targets-file-schema", false, "Print the JSON Schema of the static target file, which may have discovered_targets, for editors, and exit")
@@ -298,12 +300,12 @@ func (o *options) checkFlags() error {
 
 // readPeers reads --peers and the flags only it takes into o.peers.
 func (o *options) readPeers(flags *flag.FlagSet) error {
-	// The peers' timings given, by name, which only --peers takes.
-	timingsGiven := []string{}
+	// The peers' other flags given, by name, which only --peers takes.
+	flagsGiven := []string{}
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "peers.check-interval", "peers.check-timeout", "peers.failure-threshold", "peers.snapshot-timeout":
-			timingsGiven = append(timingsGiven, f.Name)
+		case "peers.count", "peers.check-interval", "peers.check-timeout", "peers.failure-threshold", "peers.snapshot-timeout":
+			flagsGiven = append(flagsGiven, f.Name)
 		}
 	})
 	switch {
@@ -315,7 +317,10 @@ func (o *options) readPeers(flags *flag.FlagSet) error {
 		if err := checkPeerTimings(o.peerCheckInterval, o.peerCheckTimeout, o.peerFailureThreshold, o.peerSnapshotTimeout); err != nil {
 			return err
 		}
-		o.peers = &allocator.PeerOptions{Peers: entries,
+		if err := allocator.CheckPeerCount(entries, o.peerCount); err != nil {
+			return err
+		}
+		o.peers = &allocator.PeerOptions{Peers: entries, Count: o.peerCount,
 			CheckInterval: o.peerCheckInterval, CheckTimeout: o.peerCheckTimeout, FailureThreshold: o.peerFailureThreshold, SnapshotTimeout: o.peerSnapshotTimeout}
 		if o.peerSelf != "" {
 			if o.peers.Self, err = allocator.ParseSelf(o.peerSelf, o.listenAddress); err != nil {
@@ -324,8 +329,8 @@ func (o *options) readPeers(flags *flag.FlagSet) error {
 		}
 	case o.peerSelf != "":
 		return errors.New("--peers.self is given without --peers")
-	case len(timingsGiven) > 0:
-		return fmt.Errorf("--%s is given without --peers: an instance without peers checks none", timingsGiven[0])
+	case len(flagsGiven) > 0:
+		return fmt.Errorf("--%s is given without --peers: an instance without peers checks none", flagsGiven[0])
 	}
 	return nil
 }
@@ -354,7 +359,7 @@ func (o *options) startupFields(version string, token bool) []any {
 	return []any{"version", version, "address", o.listenAddress,
 		"config_file", o.configFile, "static_targets_file", o.staticTargetsFile, "probe_targets_file", o.probeTargetsFile,
 		"watch_interval", o.watchInterval.String(), "settle", o.settle.String(), "heartbeat_interval", o.heartbeatInterval.String(), "max_members", o.maxMembers, "same_version", o.sameVersion, "max_discovered_targets", o.maxDiscovered, "discovery_refresh_interval", o.discoveryRefresh.String(), "token", token,
-		"peers", o.peerList, "peers_self", o.peerSelf, "peers_check_interval", o.peerCheckInterval.String(), "peers_check_timeout", o.peerCheckTimeout.String(),
+		"peers", o.peerList, "peers_self", o.peerSelf, "peers_count", o.peerCount, "peers_check_interval", o.peerCheckInterval.String(), "peers_check_timeout", o.peerCheckTimeout.String(),
 		"peers_failure_threshold", o.peerFailureThreshold, "peers_snapshot_timeout", o.peerSnapshotTimeout.String(),
 		"self_metrics_file", o.selfMetricsFile}
 }

@@ -951,16 +951,33 @@ API on, as it does during a shutdown otherwise, for its shutdown delay
 a check under way, the wait and the next round's lookups, 4s with the
 defaults) before its server shuts down, so
 every peer's next check gets the `503` rather than a refused connection; and
-otherwise its process's id (`id`), whether it discovers, and whether it
-knows its own address (`true` without `--peers`). The leader of a instance
-that knows its own address MUST be the lowest of the live instances and the
-instance itself, ordered by `netip.AddrPort.Compare` (IPv4 before IPv6, then
-by the address's bytes, then by port). An instance that does not know its
-own address MUST NOT follow an instance that does not discover: it MUST
-follow the lowest live instance that discovers and knows its own address,
-else the live instance of the lowest id among those that discover, unless it
-discovers itself and its own id is lower, and lead when no live instance
-discovers; it MUST log an error once when its own address is still not known
+otherwise its process's id (`id`), whether it discovers, whether it leads,
+whether it knows its own address (each `true` without `--peers`), whether it
+saw a majority live (`electable`) and whether it does not vote yet
+(`waiting`). There
+MUST never be two leaders: an instance MUST lead only while it holds the
+votes of a majority, `n/2 + 1` rounded down, of the instances, its own
+included, where `n` is the larger of `--peers.count` and the addresses it
+finds, its own included. `--peers.count` MUST be from the entries of `--peers`
+to 1000, MUST be given when an entry of `--peers` is a name, and is else the
+number of entries; anything else, and the flag without `--peers`, MUST exit 2.
+An instance MUST vote for one instance at a time, hold the vote for a tenth
+longer than the asker counts it (the failure threshold times a check interval
+and a check timeout, plus a check timeout, from before it asked), refuse every
+other until then or until the vote is given back, and heed no request that
+arrives after a later one of the same instance (`POST /v1/peer/vote`). An
+instance of a count above 1 MUST NOT vote for as long after its start, itself
+included, but for one that says it holds an unexpired vote of its address. The
+leader MUST ask for the votes every round, stop leading when those of a
+majority have run out, by the monotonic and by the wall clock, whatever its
+round waits for, and give them back when it shuts down. While none of the live
+instances leads, the lowest live instance that sees a majority live MUST ask
+for the votes, ordered by `netip.AddrPort.Compare` (IPv4 before IPv6, then
+by the address's bytes, then by port), one that does not know its own address
+only when none that knows its own can, then by id; one that gets no majority
+MUST give back those it got. A leader MUST NOT give way to a lower address.
+With no leader no instance MUST ask the sources, and each MUST keep the
+discovered targets it holds. An instance MUST log an error once when its own address is still not known
 after the failure threshold's rounds. `--peers`'s help MUST say to list every
 instance, this one included. Only the leader MUST run the discovery sources'
 refresh loops; a follower MUST stop them, keeping what they found, and fetch
@@ -1041,6 +1058,7 @@ instance that does not lead, before its first round included, MUST answer
 `/metrics` with `200`, whatever its self-metrics file switches on, and the
 reloads of its own input files and the families of the peers alone
 (`pue_allocator_reloads_total`, `pue_allocator_peers`,
+`pue_allocator_peers_needed`,
 `pue_allocator_peer_up`, `pue_allocator_is_leader`, `pue_allocator_leader`,
 `pue_allocator_leader_changes_total`, `pue_allocator_snapshot_age_seconds`
 and `pue_allocator_peer_failures_total`), with the runtime and otlp groups'
@@ -1057,10 +1075,8 @@ of an instance with peers MUST ask `/?format=role`, which answers
 it is shown, and load itself again when the role is not the one it was
 drawn for. `docs/ALLOCATOR.md` MUST describe
 the peers, their flags, timings and metrics, how long a failover takes
-with the timings (at most the failure threshold times a check interval and
-a check timeout after the leader's last answer), and that a network split gives
-each side a leader, the targets then flipping between the two until it
-heals.
+with the timings, how many instances a leader needs of how many, that with
+two instances both are needed, and what the majority does not cover.
 
 **Own metrics.** `--self-metrics.config-file` MUST name an optional YAML
 file, read at the start, whose unknown keys stop the allocator with exit 1:
@@ -1167,9 +1183,9 @@ not changed for `--settle`, and MUST NOT form before a member is live,
 before `max(--settle, --heartbeat.interval)` after the start, while a
 discovery source of an instance that asks its sources, or follows a leader,
 has neither answered nor failed, here or in the leader's snapshot, unless
-the longest `timeout` of the sources (with `--peers`, plus the failure
-threshold's check intervals, a check timeout and the snapshot timeout) has
-passed since the start, nor before
+the longest `timeout` of the sources has passed since the start (with
+`--peers`, that and the snapshot timeout since the instance first found a
+leader, before which it MUST NOT form), nor before
 `I` after the first heartbeat heard, where `I` is the longest
 `interval_seconds` a heartbeat heard before it formed said, brought within
 `1s` and `2m`, 0 when none said one; a heartbeat without
@@ -1345,7 +1361,9 @@ MUST show; under `peers`, with `--peers`
 (else `null`), its role, the leader, the peers' timings in force
 (`check_interval_seconds`, `check_timeout_seconds`, `failure_threshold`,
 `snapshot_timeout_seconds`), which the page's Peers section MUST say, the
-live instances (`live_instances`),
+live instances (`live_instances`), how many there are to be
+(`expected_instances`), how many a leader needs (`quorum`) and whether as many
+are live (`has_quorum`), which the page MUST say when they are not,
 the leader changes, the snapshot's age, whether it has taken one and holds
 the leader's targets, its check and snapshot failures, every address of its
 peers, its own included (`instances`), with liveness, the last answer's
@@ -1548,6 +1566,7 @@ in the status or on the status page),
 `pue_allocator_discovery_refreshes_total{result}` and
 `pue_allocator_discovery_last_success_timestamp_seconds`, and with
 `--peers` `pue_allocator_peers` (the live instances, itself included),
+`pue_allocator_peers_needed` (how many a leader needs),
 `pue_allocator_peer_up{peer}` (`1` for each other address of the peers
 that is live, `0` for one that is not),
 `pue_allocator_is_leader`, `pue_allocator_leader{peer}` (the leader's

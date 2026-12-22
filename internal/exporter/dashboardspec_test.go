@@ -403,8 +403,9 @@ func allocatorDashboard() dashboard {
 					{maxBy("instance", sel("pue_allocator_is_leader")), "{{instance}} leads"},
 					{maxBy("instance, peer", sel("pue_allocator_leader")), "{{instance}} follows {{peer}}"},
 				}},
-				{title: "Peers", description: "Instances live among the peers, and each other instance's liveness as each instance sees it (pue_allocator_peers, pue_allocator_peer_up).", targets: []dashTarget{
+				{title: "Peers", description: "Instances live among the peers, how many must be for one to lead, and each other instance's liveness as each instance sees it (pue_allocator_peers, pue_allocator_peers_needed, pue_allocator_peer_up). With fewer live than needed, none leads and no new targets are discovered.", targets: []dashTarget{
 					{maxBy("instance", sel("pue_allocator_peers")), "{{instance}} live peers"},
+					{maxBy("", sel("pue_allocator_peers_needed")), "needed for a leader"},
 					{maxBy("instance, peer", sel("pue_allocator_peer_up")), "{{instance}} sees {{peer}}"},
 				}},
 				{title: "Leader changes and peer failures", description: "Changes of the leader, and requests to the peers that failed, by request (pue_allocator_leader_changes_total, pue_allocator_peer_failures_total).", unit: "ops", targets: []dashTarget{

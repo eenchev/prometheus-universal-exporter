@@ -30,7 +30,7 @@ func TestAHangingSnapshotDoesNotDelayFailover(t *testing.T) {
 				http.Error(w, "the allocator is shutting down", http.StatusServiceUnavailable)
 				return
 			}
-			fmt.Fprint(w, `{"id":"leader","discovering":true,"address_known":true}`)
+			fmt.Fprint(w, `{"id":"leader","discovering":true,"leading":true,"address_known":true}`)
 			return
 		}
 		fetches.Add(1)
@@ -46,6 +46,7 @@ func TestAHangingSnapshotDoesNotDelayFailover(t *testing.T) {
 
 	c := newPeerInstance(t, writeInputs(t, testConfig, "", twoJobs(stableSD(t).URL, false)), nil)
 	followFake(c, leader)
+	c.leaderGone(t, leader)
 	round := func(when string) {
 		t.Helper()
 		done := make(chan struct{})
@@ -69,9 +70,7 @@ func TestAHangingSnapshotDoesNotDelayFailover(t *testing.T) {
 	shuttingDown.Store(true)
 	round("the leader shutting down")
 	hasLine(t, c, "pue_allocator_is_leader 1\n")
-	if !c.discovering() {
-		t.Error("the instance leads but does not ask its sources")
-	}
+	testutil.WaitFor(t, "the new leader to ask its sources", c.discovering)
 	select {
 	case <-cancelled:
 	case <-time.After(5 * time.Second):

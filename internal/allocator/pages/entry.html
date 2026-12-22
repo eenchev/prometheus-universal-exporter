@@ -1,7 +1,7 @@
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- if .Partial}}
-<p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}: the members and the static targets are on the leader's page, this {{if .Rule}}rule's at <code>/?rule=…</code>{{else}}entry's at <code>/?entry=…</code>{{end}} there.</p>
+<p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}finds no leader{{end}}: the members and the static targets are on the leader's page, this {{if .Rule}}rule's at <code>/?rule=…</code>{{else}}entry's at <code>/?entry=…</code>{{end}} there.</p>
 {{- else if not .Known}}
 <p class="notice" id="unknown-entry">The static target file has no <code>discovered_targets</code> {{if .Rule}}rule{{else}}entry{{end}} <strong>{{.Entry}}</strong>: it was renamed or taken out, or the allocator has no static target file.</p>
 {{- else}}

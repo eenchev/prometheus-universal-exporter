@@ -390,7 +390,7 @@ func hubRole(p *PeersStatus) (string, bool) {
 	case p.Role == "follower":
 		return "this instance, follower", false
 	default:
-		return "this instance, choosing", false
+		return "this instance, no leader", false
 	}
 }
 

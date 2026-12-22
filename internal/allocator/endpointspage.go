@@ -18,7 +18,7 @@ const EndpointsPath = "/endpoints"
 // paths as the allocator serves them.
 type endpointsPageData struct {
 	pageFrame
-	StatusPath, HeartbeatPath, BundlePath, SDPathPrefix, OwnersPath, PeerPath, SnapshotPath string
+	StatusPath, HeartbeatPath, BundlePath, SDPathPrefix, OwnersPath, PeerPath, VotePath, SnapshotPath string
 }
 
 var endpointsTemplate = template.Must(template.New("endpoints").Parse(statusPageFile("endpoints.html")))
@@ -28,7 +28,7 @@ func (a *Allocator) serveEndpointsPage(w http.ResponseWriter, r *http.Request) {
 	data := endpointsPageData{
 		pageFrame:  pageFrame{Version: s.Instance.Version, Revision: s.Instance.Revision, Docs: statusDocs, JSON: StatusPath[1:], Endpoints: true},
 		StatusPath: StatusPath, HeartbeatPath: allocapi.HeartbeatPath, BundlePath: allocapi.BundlePath,
-		SDPathPrefix: allocapi.SDPathPrefix, OwnersPath: allocapi.OwnersPath, PeerPath: PeerPath, SnapshotPath: SnapshotPath,
+		SDPathPrefix: allocapi.SDPathPrefix, OwnersPath: allocapi.OwnersPath, PeerPath: PeerPath, VotePath: VotePath, SnapshotPath: SnapshotPath,
 	}
 	var body bytes.Buffer
 	if err := endpointsTemplate.Execute(&body, data); err != nil {

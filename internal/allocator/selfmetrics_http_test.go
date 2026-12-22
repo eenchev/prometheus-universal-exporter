@@ -162,6 +162,7 @@ func TestAFollowersSelfMetricsCardLeavesDiscoveryOut(t *testing.T) {
 	if strings.Contains(ask(leader.a.Handler(""), "/", "").Body.String(), `id="self-metrics-follower"`) {
 		t.Error("the leader's card says it follows")
 	}
+	follower.leaderGone(t, leader.addr)
 	leader.failPeer.Store(true)
 	for range DefaultPeerFailureThreshold {
 		follower.round()
@@ -182,5 +183,5 @@ func TestAFollowersPeersCardCountsItsFailures(t *testing.T) {
 	leader.round()
 	follower.round()
 	page := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, page, "<p class=\"summary\">2 live · 0 leader changes · 0 failed checks · checked every 2s</p>", "<tr><th>Failed fetches</th><td>0</td></tr>", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
+	requireIn(t, page, "<p class=\"summary\">2 live, 2 needed · 0 leader changes · 0 failed checks · checked every 2s</p>", "<tr><th>Failed fetches</th><td>0</td></tr>", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
 }

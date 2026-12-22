@@ -37,6 +37,7 @@
 <h2>For the other allocator instances</h2>
 <ul class="links">
 <li><code>GET {{.PeerPath}}</code> — this instance's identity, which its peers check</li>
+<li><code>POST {{.VotePath}}</code> — this instance's vote, which an instance that leads, or would, asks for</li>
 <li><code>GET {{.SnapshotPath}}</code> — the leader's snapshot of what it discovered, which a follower takes</li>
 </ul>
 <p data-help="endpoints-heading">With <code>--web.token-file</code> every endpoint but <code>/health</code> and <code>/ready</code> needs the token: as a bearer token, or as the password of Basic auth in a browser.</p>

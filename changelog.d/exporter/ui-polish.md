@@ -7,5 +7,5 @@
 
 ### Fixed
 
-- A Target Allocator that led before no longer says *0 targets* in This
-  instance: it counts those found while it led.
+- A Target Allocator that led before no longer says it discovered *0 targets*
+  under From the leader: it counts those found while it led.

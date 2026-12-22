@@ -729,6 +729,23 @@ func TestTheTokensKeptAreBounded(t *testing.T) {
 	}
 }
 
+// A token, or what a steps login keeps, larger than any header fails the
+// login: a target that is logged in to writes them, and they are kept.
+func TestATokenLargerThanAHeaderIsRefused(t *testing.T) {
+	long := strings.Repeat("x", maxLoginValueBytes)
+	if _, err := finishLoginToken(&model.LoginConfig{}, loginToken{value: long}, time.Now()); err == nil || !strings.Contains(err.Error(), "more than the 65536 a token may have") {
+		t.Errorf("a long token: %v", err)
+	}
+	if _, err := finishLoginToken(&model.LoginConfig{}, loginToken{value: long[:1000]}, time.Now()); err != nil {
+		t.Errorf("a token of 1000 bytes: %v", err)
+	}
+	l := &model.LoginConfig{Token: "token", Keep: map[string]model.Duration{"a": 0, "b": 0}}
+	values := map[string]loginValue{"token": {Text: "t"}, "a": {Text: long}, "b": {Text: "b"}}
+	if _, err := stepsToken(l, values, time.Now()); err == nil || !strings.Contains(err.Error(), "the values login.keep names are 65537 bytes") {
+		t.Errorf("long kept values: %v", err)
+	}
+}
+
 // A debug trace records a login request marked as one, before the
 // request it was made for, and never its body.
 func TestALoginRequestIsTraced(t *testing.T) {

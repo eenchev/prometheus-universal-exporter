@@ -175,7 +175,8 @@ of topics, with placeholders filled.
   its messages, and `dropped` those of topics beyond `max_messages` or
   beyond `max_response_bytes`, counted as the document holds them.
 - What is remembered is held in memory only: a restart begins again.
-- The exporter keeps at most 256 such connections.
+- The exporter keeps at most 256 such connections, and at most 64 MiB of
+  messages on all of them together. Messages past that count as `dropped`.
 
 With several replicas of the exporter, leave `client_id` out. A broker takes
 one connection per client identifier at a time, and two replicas with the
@@ -309,7 +310,7 @@ negative, 5m when left out, 0 never closing an idle connection); a static target
   MUST make it again, and one that waits for another scrape to make it
   MUST give up at its own deadline. The exporter MUST keep the last message of each
   topic, of at most `max_messages` topics and the response limit in bytes
-  as the document holds them,
+  as the document holds them, and of 64 MiB over all kept connections,
   counting what it could not keep as `dropped`; MUST send a PINGREQ every
   half `keep_alive`, and give the connection up when the broker sent
   nothing for one and a half; MUST close it with DISCONNECT once no scrape

@@ -136,13 +136,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.watchConfig {
 		manager.SetWatchInterval(o.watchInterval)
 	}
+	// Before the server is made, whose response cache takes a share of it.
+	exporter.ApplyMemoryLimitRatio(o.memoryLimitRatio, logger)
 	server := newServer(o, manager, logger, otlpLogs)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	go manager.ReloadLoop(ctx)
 	go manager.DiscoveryLoop(ctx)
-	exporter.ApplyMemoryLimitRatio(o.memoryLimitRatio, logger)
 	transform.PythonWorkers().SetMaxWorkers(o.pythonMaxWorkers)
 	transform.PythonWorkers().SetMaxIdleWorkers(o.pythonMaxIdleWorkers)
 	transform.PythonWorkers().SetIdleTimeout(o.pythonIdleTimeout)

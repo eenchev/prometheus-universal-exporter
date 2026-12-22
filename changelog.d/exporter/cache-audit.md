@@ -5,13 +5,23 @@
   own request, to a `websocket` handshake, and to a `gnmi`, `kubernetes`,
   `gcpmonitoring` or `s3file` request. Such probes fail, as those of `http`
   collectors did.
+- The response cache takes at most a quarter of the memory limit, the
+  container's or `GOMEMLIMIT`, or 512 MiB without one, over all collectors.
+  Past that, the collector whose results take the most gives up those closest
+  to expiry, and the log says so. A long `cache.ttl` and probes of many targets
+  could use up the memory, since only the number of entries was bounded.
 - A response kept to be revalidated is dropped an hour after its result
-  expired, and all of them together take at most 256 MiB. They were kept until
-  `limits.max_cache_entries` was reached, each as large as the collector's
-  response limit.
+  expired. It was kept until `limits.max_cache_entries` was reached.
+- The messages that all `mqtt` connections with `keep_connection` hold are
+  bounded at 64 MiB together. Past that, messages are dropped and counted in
+  the document's `connection.dropped`.
+- A login fails when its token, or the values `login.keep` names together, are
+  over 64 KiB.
 
 ### Fixed
 
+- `ipmi` keeps at most 400,000 sensor and event log records of each kind over
+  all targets. A thousand targets with very long lists could take gigabytes.
 - The response cache and the requests that identical probes share:
   - A probe with a short scrape timeout failed the probes that shared its
     request, however much time they had. They now ask the target again.

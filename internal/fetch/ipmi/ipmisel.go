@@ -46,7 +46,7 @@ type ipmiSELKept struct {
 }
 
 // ipmiSELCache keeps the entries read of each target.
-var ipmiSELCache = newIPMICache[ipmiSELStamp, ipmiSELKept]()
+var ipmiSELCache = newIPMICache[ipmiSELStamp](func(log ipmiSELKept) int { return len(log.entries) })
 
 // ipmiSELEntry is an entry of the log as read, and, for a system event, the
 // controller that generated it, its address and LUN.

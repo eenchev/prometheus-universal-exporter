@@ -3,6 +3,7 @@ package exporter
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -392,43 +393,83 @@ func TestAnEntryIsNotKeptForRevalidationForEver(t *testing.T) {
 	if got := cache.Revalidation("kept", expired.Add(time.Hour)); got != nil {
 		t.Fatal("the response was still there to revalidate after an hour")
 	}
-	if got := cache.Stats(expired.Add(time.Hour))["c"]; got != 0 || cache.kept != 0 {
-		t.Fatalf("%d entries of %d bytes after the hour, want none", got, cache.kept)
+	if got := cache.Stats(expired.Add(time.Hour))["c"]; got != 0 || cache.total != 0 {
+		t.Fatalf("%d entries of %d bytes after the hour, want none", got, cache.total)
 	}
 }
 
-// The responses kept are bounded together, whatever max_cache_entries
-// allows: over the bound a result is kept without its response.
-func TestTheResponsesKeptAreBoundedTogether(t *testing.T) {
+// The cache is bounded in bytes over all collectors, whatever ttl and
+// max_cache_entries allow: past the bound the collector that holds the most
+// gives up what expires first, the others keep theirs, and the log is told
+// once.
+func TestTheCacheIsBoundedInBytes(t *testing.T) {
 	cache := newResponseCache()
+	cache.most = 1 << 20
+	var told []string
+	cache.full = func(collector string, most int64) { told = append(told, fmt.Sprint(collector, most)) }
 	now := time.Now()
-	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1}}}
-	// One body shared by every response counts for each, and costs the test
-	// its memory once.
-	half := make([]byte, maxKeptResponseBytes/2)
-	put := func(key, collector string) {
-		response := &fetch.CachedResponse{StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: half}
-		cache.PutFor(configRead{}, key, collector, set, response, 0, time.Minute, 0, 10, now)
+	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1, Labels: map[string]string{"text": strings.Repeat("x", 9000)}}}}
+	put := func(collector string, i int, response *fetch.CachedResponse) {
+		cache.PutFor(configRead{}, fmt.Sprint(collector, i), collector, set, response, 0, 24*time.Hour, 0, 100000, now.Add(time.Duration(i)*time.Millisecond))
 	}
-	put("one", "a")
-	put("two", "b")
-	put("three", "b")
-	later := now.Add(2 * time.Minute)
-	if cache.Revalidation("one", later) == nil || cache.Revalidation("two", later) == nil || cache.Revalidation("three", later) != nil {
-		t.Fatal("want the first two responses kept and the third left out")
+	held := func(key string) bool {
+		_, _, ok := cache.Get(key, 0, now.Add(time.Minute))
+		return ok
 	}
-	if _, _, ok := cache.Get("three", 0, now); !ok {
-		t.Fatal("the result itself was not kept")
+	for i := range 10 {
+		put("quiet", i, nil)
 	}
-	put("two", "b")
-	if cache.kept != maxKeptResponseBytes {
-		t.Fatalf("%d bytes counted after a replacement, want %d", cache.kept, maxKeptResponseBytes)
+	for i := range 2000 {
+		put("flooded", i, nil)
+		if cache.total > cache.most {
+			t.Fatalf("%d bytes after %d targets, more than %d", cache.total, i, cache.most)
+		}
 	}
-	cache.mu.Lock()
-	cache.dropCollectorLocked("a")
-	cache.dropCollectorLocked("b")
-	cache.mu.Unlock()
-	if cache.kept != 0 {
-		t.Fatalf("%d bytes counted for no entry", cache.kept)
+	if counts := cache.Stats(now); counts["quiet"] != 10 || counts["flooded"] < 50 {
+		t.Errorf("entries %v, want the quiet collector's ten, and the flooded one's in the rest", counts)
+	}
+	if held("flooded0") || !held("flooded1999") {
+		t.Error("want the flooded collector's oldest results dropped, and its newest kept")
+	}
+	if len(told) != 1 || told[0] != fmt.Sprint("flooded", cache.most) {
+		t.Errorf("the log was told %q, want one line of the flooded collector", told)
+	}
+	// A response that does not fit is left out of its entry; a result that
+	// does not is not kept, and pushes nothing out.
+	put("large", 0, &fetch.CachedResponse{StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: make([]byte, 2<<20)})
+	if !held("large0") || cache.entries["large0"].response != nil {
+		t.Error("want the result kept without its response")
+	}
+	set.Metrics[0].Labels = map[string]string{"text": strings.Repeat("x", 2<<20)}
+	put("large", 1, nil)
+	if held("large1") || !held("large0") || !held("quiet0") {
+		t.Error("want the result that does not fit left out, and the others kept")
+	}
+	// What the entries are counted at goes with them.
+	for _, collector := range []string{"quiet", "flooded", "large"} {
+		cache.dropCollectorLocked(collector)
+	}
+	if cache.total != 0 || len(cache.used) != 0 {
+		t.Errorf("%d bytes counted in an empty cache, %v", cache.total, cache.used)
+	}
+}
+
+// The cache takes a quarter of the smaller of the container's memory limit and
+// the Go runtime's, and a fixed amount without either.
+func TestTheCachesMemoryFollowsTheMemoryLimit(t *testing.T) {
+	limited := writeCgroupFiles(t, map[string]string{"proc/self/cgroup": "0::/\n", "sys/fs/cgroup/memory.max": "400000000\n"})
+	for _, tc := range []struct {
+		root    string
+		goLimit int64
+		want    int64
+	}{
+		{limited, math.MaxInt64, 100000000},
+		{limited, 320000000, 80000000},
+		{t.TempDir(), 200000000, 50000000},
+		{t.TempDir(), math.MaxInt64, cacheMemoryDefault},
+	} {
+		if got := cacheMemory(tc.root, tc.goLimit); got != tc.want {
+			t.Errorf("a Go limit of %d: %d, want %d", tc.goLimit, got, tc.want)
+		}
 	}
 }

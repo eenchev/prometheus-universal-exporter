@@ -16,6 +16,11 @@ import (
 // a probe chooses the target.
 const maxLoginEntries = 1000
 
+// maxLoginValueBytes bounds a token, and the values a steps login keeps, all
+// together. Both are kept for each login, and a target that is logged in to
+// writes them. Few servers take a header as long as this.
+const maxLoginValueBytes = 64 << 10
+
 // loginTimeout bounds a login. A login is shared by every request that needs
 // its token while it runs, so it has its own bound instead of the deadline of
 // the request that started it. Otherwise a probe with a short timeout, or a

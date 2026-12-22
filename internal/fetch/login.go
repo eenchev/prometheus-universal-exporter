@@ -414,6 +414,11 @@ func finishLoginToken(l *model.LoginConfig, token loginToken, start time.Time) (
 	if err := CheckHeaderValue(token.value); err != nil {
 		return loginToken{}, errors.New("the token the login gave holds a control character, which a header may not hold")
 	}
+	if len(token.value) > maxLoginValueBytes {
+		return loginToken{}, fmt.Errorf("the token the login gave is %d bytes, more than the %d a token may have", len(token.value), maxLoginValueBytes)
+	}
+	// Kept as a copy, since it may be a part of the whole answer in memory.
+	token.value = strings.Clone(token.value)
 	return token, nil
 }
 

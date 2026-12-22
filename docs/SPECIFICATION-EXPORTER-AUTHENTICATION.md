@@ -334,7 +334,8 @@ redirect, which MUST NOT be taken for a refusal of the token when a hop to
 another origin left it behind — MUST have the token it was sent dropped, unless a newer one replaced it
 meanwhile, and the request MUST be sent once more with the token of a new
 login, whatever its method; that request MUST NOT be one of
-`retry.attempts`, and MUST be made within the trip's deadline. At most 1000
+`retry.attempts`, and MUST be made within the trip's deadline. A token over 64 KiB, and kept values over 64 KiB
+together, MUST fail the login. At most 1000
 tokens MUST be kept, the one used longest ago dropped first, and a reload
 MUST drop the tokens of a login it changes or removes, or whose `tls` block
 it changes.

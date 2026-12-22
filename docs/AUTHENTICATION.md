@@ -886,7 +886,8 @@ the probe's answer, failing in the `http_status` stage.
   `401` is the probe's answer, and no new login is made.
 
 At most 1000 tokens are kept, across collectors; the one used longest ago is
-dropped first. A reload drops the tokens of a login that it changes or
+dropped first. A token over 64 KiB fails the login, as do values named by
+`keep` that are over 64 KiB together. A reload drops the tokens of a login that it changes or
 removes, or whose `tls` block it changes. A secret file is read at each
 login, so a rotated secret is used at the next login, and the kept token is
 used until then.

@@ -227,6 +227,22 @@ expired entries are dropped first, then the ones closest to expiry. An
 expired entry kept to be [revalidated](#revalidating-expired-responses)
 counts towards the limit too.
 
+### The cache's memory
+
+Anyone who may call `/probe` can fill the cache by naming many targets, and a
+long `ttl` keeps every result. The cache is therefore also bounded in bytes,
+over all collectors: it takes at most a quarter of the memory limit, which is
+the smaller of the container's limit and the Go memory limit (`GOMEMLIMIT` or
+[`--runtime.memory-limit-ratio`](#memory)), or 512 MiB when there is
+neither. A higher memory limit gives the cache more room.
+
+Past the bound, the collector whose results take the most gives up those
+closest to expiry. A flood of one collector's targets thus does not push out
+the few results of another. Its dropped results are fetched again when they
+are probed again, and `stale_if_error` has nothing to answer for them. The log
+says so at most once an hour, as `the response cache is full`, with the
+collector and the bound.
+
 ### Serving the last good result when the target fails
 
 A target that is briefly unavailable (restarting, overloaded, behind an
@@ -367,9 +383,8 @@ place, in which case it is the first to go. It counts in
 `http_exporter_cache_entries`. An entry without a validator is dropped when
 it expires. The kept response holds the body as downloaded, up to
 the collector's response limit, so each kept entry costs about the size of
-its response in addition to its series. The kept responses of all collectors
-together take at most 256 MiB. Beyond that, results are still cached, but
-without their responses, which are downloaded again.
+its response in addition to its series. Both count towards the
+[cache's memory](#the-caches-memory).
 
 Revalidation and
 [`stale_if_error`](#serving-the-last-good-result-when-the-target-fails) work
@@ -693,6 +708,7 @@ cost is their product:
 | The series | `max_metrics`, and `max_series_per_metric` of one name | 10,000 |
 | A series' labels | `max_labels_per_metric` × (`max_label_name_length` + `max_label_value_length`) | 20 × 700 bytes |
 | The answer to Prometheus | the series × their labels | about 140 MB at most |
+| The cached results, all together | [a quarter of the memory limit](#the-caches-memory) | 512 MiB without a memory limit |
 | The scrapes at once | `max_concurrent_probes` a collector, `--probe.max-concurrent` in all | 32, unbounded |
 
 The defaults are generous, for targets you run. For a `/probe` whose

@@ -176,6 +176,20 @@ Stored metric sets MUST be copied when written and when read, so a cached entry
 can never be mutated by the probe that produced it or by a later reader, and
 concurrent probes MUST be safe.
 
+The cache MUST also be bounded in bytes over all collectors, since whoever may
+call `/probe` names the targets: the series, their text and the kept responses
+(§ 42.13.2) together MUST NOT take more than a quarter of the memory limit,
+the smaller of the container's (as `--runtime.memory-limit-ratio` reads it)
+and the Go runtime's, or 512 MiB without one. When a store would exceed it,
+the collector whose entries take the most MUST give up its entries in the
+order below, until the cache fits, so that probes of one collector cannot push
+out another's smaller share. A result larger than the bound MUST be stored
+without its response, and not at all when it is still larger; the probe MUST
+be answered with it all the same. The log MUST warn of unexpired results
+dropped so, naming the collector and the bound, at most once an hour. Stored
+text MUST be a copy, so that a label's value does not keep in memory the
+response it was read from.
+
 The cache MUST be bounded per collector by `limits.max_cache_entries`. When the
 limit is exceeded, the exporter MUST drop expired entries first and then the
 entries closest to expiry — by the end of the stale window, not of `ttl` —
@@ -265,8 +279,7 @@ An entry with a kept response MUST NOT be removed when its `ttl` and
 `stale_if_error` have run out: it MUST answer no probe, and MUST stay for the
 next trip to revalidate for one hour more, unless a new result replaces it, a
 reload drops the collector's entries, or `limits.max_cache_entries` needs its
-place. The kept responses of all collectors together MUST NOT exceed 256 MiB:
-a result that would exceed it MUST be stored without its response. Over the
+place, or the cache's bound in bytes does (§ 42.13.1). Over the
 limit, expired entries MUST still go first, an expired entry kept for
 revalidation among them. `http_exporter_cache_entries` MUST count it. An
 entry without a kept response MUST expire as § 42.13 and § 42.13.1 say.

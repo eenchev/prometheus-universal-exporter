@@ -190,6 +190,10 @@ type Server struct {
 // Python scripts with the interpreter at p.
 func NewServer(m *config.Manager, p string, l *slog.Logger) *Server {
 	s := &Server{manager: m, pythonPath: p, logger: l, stats: map[string]*serverStats{}, otlpPending: map[string]*otlpBatch{}, cache: newResponseCache(), requests: newRequestTracker(), flights: newProbeFlights(), recent: newRecentProbes(), trips: newTripLimiter(), backoffs: newFailureBackoffs(), otlp: &otlpStatus{}, otlpTraces: &otlpTraces{}, otlpStarts: newOTLPStartTimes(), failures: newFailureLog(), fingerprints: &fingerprintMemo{}, timeoutOffset: DefaultTimeoutOffset, defaultProbeTimeout: DefaultProbeTimeout, maxProbeTimeout: DefaultMaxProbeTimeout, answerWriteTimeout: AnswerWriteTimeout, compression: newAnswerCompression(DefaultGzipLevel), fetchCollector: fetch.FetchCollector}
+	s.cache.full = func(collector string, most int64) {
+		l.Warn("the response cache is full: results are dropped before their cache.ttl and stale_if_error run out, first those of the collector that holds the most; a shorter ttl or a smaller limits.max_cache_entries keeps fewer, and a higher memory limit gives the cache more room",
+			"collector", collector, "cache_max_bytes", most)
+	}
 	// The collectors the exporter starts with count from its start; one a
 	// reload adds, from when its statistics are made (selfcreated.go).
 	cfg, targets := m.InForce()

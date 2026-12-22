@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -100,6 +101,15 @@ const (
 // mqttMaxKept is the most connections kept at once (keep_connection); a
 // test lowers it.
 var mqttMaxKept = hook.New(256)
+
+// mqttMaxKeptBytes bounds the messages the kept connections hold, all
+// together. Each is bounded by its collector's response limit, but a probe
+// names the broker, and maybe the topics. Past the bound, a message is dropped
+// and counted as one over the response limit is.
+var mqttMaxKeptBytes = hook.New(int64(64 << 20))
+
+// mqttKeptBytes is what the kept connections hold now.
+var mqttKeptBytes atomic.Int64
 
 // MQTT control packet types, in the high four bits of the first byte.
 const (
@@ -960,6 +970,9 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 	}
 	entry.mu.Lock()
 	alive := entry.link != nil && !mqttEnded(entry.done)
+	// What this scrape reads, also if the connection ends meanwhile, which
+	// lets go of it (end).
+	latest := entry.latest
 	entry.lastUsed = time.Now()
 	entry.mu.Unlock()
 	fresh := false
@@ -999,6 +1012,7 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		for _, m := range early {
 			entry.keepLocked(m, s.own.MaxMessages, limit)
 		}
+		latest = entry.latest
 		done := entry.done
 		entry.mu.Unlock()
 		cache.mu.Lock()
@@ -1049,8 +1063,8 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		return mqttDocument{}, nil, err
 	}
 	now := time.Now()
-	doc := mqttDocument{Messages: make([]mqttMessage, 0, len(entry.latest))}
-	for _, m := range entry.latest {
+	doc := mqttDocument{Messages: make([]mqttMessage, 0, len(latest))}
+	for _, m := range latest {
 		out := *m
 		out.AgeSeconds = now.Sub(m.at).Seconds()
 		doc.Messages = append(doc.Messages, out)
@@ -1078,10 +1092,14 @@ func (e *mqttKept) keepLocked(m mqttMessage, most int, limit int64) {
 		grown -= old.size
 		m.Count = old.Count
 	}
-	if old == nil && len(e.latest) >= most || grown > limit {
+	if e.latest == nil {
+		return // the connection has ended
+	}
+	if old == nil && len(e.latest) >= most || grown > limit || grown > e.bytes && mqttKeptBytes.Load()+grown-e.bytes > mqttMaxKeptBytes.Get() {
 		e.dropped++
 		return
 	}
+	mqttKeptBytes.Add(grown - e.bytes)
 	m.Count++
 	e.latest[m.Topic], e.bytes = &m, grown
 }
@@ -1095,6 +1113,8 @@ func (e *mqttKept) end(link *mqttLink, done chan struct{}, why error) {
 	}
 	if e.done == done {
 		e.failure = why
+		mqttKeptBytes.Add(-e.bytes)
+		e.latest, e.bytes = nil, 0
 	}
 	close(done)
 	_ = link.conn.Close()

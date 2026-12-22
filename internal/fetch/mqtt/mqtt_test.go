@@ -497,6 +497,35 @@ func TestTheMQTTConnectionsKeptAreBounded(t *testing.T) {
 	}
 }
 
+// The kept connections' messages are bounded all together: past the bound a
+// message is dropped and counted, and a connection that ends makes room.
+func TestTheMQTTMessagesKeptAreBoundedTogether(t *testing.T) {
+	saved := mqttMaxKeptBytes.Get()
+	mqttMaxKeptBytes.Set(mqttKeptBytes.Load() + 3000)
+	t.Cleanup(func() { mqttMaxKeptBytes.Set(saved) })
+	broker := func() *mqttBroker {
+		b := newMQTTBroker(t, false)
+		b.seen(func() { b.retained = []mqttSent{{topic: "a", payload: strings.Repeat("x", 2000)}} })
+		return b
+	}
+	first, second, third := broker(), broker(), broker()
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"#"}, KeepConnection: true, Window: model.Duration(50 * time.Millisecond)})
+	if doc := mqttDoc(t, c, first.Addr, nil); len(doc.Messages) != 1 {
+		t.Fatalf("the first broker's document %+v", doc)
+	}
+	if doc := mqttDoc(t, c, second.Addr, nil); len(doc.Messages) != 0 || doc.Connection.Dropped != 1 {
+		t.Errorf("past the bound: %d messages, %d dropped, want the one dropped", len(doc.Messages), doc.Connection.Dropped)
+	}
+	first.Close()
+	testutil.WaitFor(t, "the first connection to end", func() bool {
+		open, _ := fetch.CollectorConnections(fetch.RequestTypeMQTT, c.Name)
+		return open == 1
+	})
+	if doc := mqttDoc(t, c, third.Addr, nil); len(doc.Messages) != 1 {
+		t.Errorf("after the first connection ended: %+v, want its room taken", doc)
+	}
+}
+
 // A scrape that waits for a kept connection another scrape is making
 // gives up at its own deadline, and not at the other's.
 func TestAnMQTTScrapeWaitingForAKeptConnectionHoldsItsDeadline(t *testing.T) {

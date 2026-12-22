@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -36,6 +38,8 @@ type cacheEntry struct {
 	freshUntil time.Time
 	expires    time.Time
 	set        model.MetricSet
+	// setBytes is about how much memory set takes (model.KeepMetricSet).
+	setBytes int
 	// response is the response the result was made from, kept when it
 	// carried a validator and the collector revalidates (fetch.KeepResponse).
 	response *fetch.CachedResponse
@@ -53,12 +57,45 @@ type cacheEntry struct {
 // its response for as long as the exporter runs.
 const revalidateWithin = time.Hour
 
-// maxKeptResponseBytes bounds the bodies of the responses kept for
-// revalidation, of every collector together. max_cache_entries bounds their
-// number alone, and each may be as large as the collector's response limit.
-// Over the bound a result is stored without its response, and the next trip
-// downloads it again.
-const maxKeptResponseBytes = 256 << 20
+// The cache as a whole is bounded in bytes, by cacheMemory. max_cache_entries
+// bounds each collector's number of entries alone, and an entry may be as large
+// as the collector's limits let a result be, with a response as large as they
+// let that be. Whoever may call /probe names the targets, so a long cache.ttl
+// would otherwise let them fill the memory with results. Past the bound, the
+// collector that holds the most gives up the entries closest to expiry, so a
+// flood of one collector's targets does not push out the others' results.
+
+const (
+	// cacheMemoryShare is the part of the memory limit the cache may take, one
+	// over it. The heap may grow to twice what is in use before the garbage
+	// is collected, and the trips in progress need room too.
+	cacheMemoryShare = 4
+	// cacheMemoryDefault is the bound where there is no memory limit.
+	cacheMemoryDefault = 512 << 20
+	// cacheEntryBytes is about what an entry takes besides its result and its
+	// response: itself, its key and its places in the map and the heap.
+	cacheEntryBytes = 512
+	// cacheFullRepeat is how often the log says that the bound took results
+	// out of the cache.
+	cacheFullRepeat = time.Hour
+)
+
+// cacheMemory is how many bytes the cache may hold: a quarter of the
+// container's memory limit or of the Go runtime's (GOMEMLIMIT,
+// --runtime.memory-limit-ratio), whichever is smaller.
+func cacheMemory(root string, goLimit int64) int64 {
+	limit := int64(math.MaxInt64)
+	if container, _, ok := containerMemoryLimit(root); ok {
+		limit = container
+	}
+	if goLimit > 0 {
+		limit = min(limit, goLimit)
+	}
+	if limit == math.MaxInt64 {
+		return cacheMemoryDefault
+	}
+	return limit / cacheMemoryShare
+}
 
 // gone reports whether the entry is of no more use at now: past its stale
 // window, with no response left to revalidate.
@@ -69,13 +106,29 @@ func (e *cacheEntry) gone(now time.Time) bool {
 	return !e.expires.After(now)
 }
 
-// keptBytes is what the entry counts toward maxKeptResponseBytes.
-func (e *cacheEntry) keptBytes() int {
-	if e.response == nil {
+// bytes is about how much memory the entry takes.
+func (e *cacheEntry) bytes() int64 {
+	return cacheEntryBytes + int64(e.setBytes) + responseBytes(e.response)
+}
+
+// responseBytes is about how much memory a kept response takes.
+func responseBytes(r *fetch.CachedResponse) int64 {
+	if r == nil {
 		return 0
 	}
-	return cap(e.response.Body)
+	size := int64(cap(r.Body))
+	for name, values := range r.Headers {
+		size += int64(len(name)) + cacheHeaderBytes
+		for _, value := range values {
+			size += int64(len(value)) + cacheHeaderBytes
+		}
+	}
+	return size
 }
+
+// cacheHeaderBytes is about what a header's name or value takes beside its
+// text.
+const cacheHeaderBytes = 32
 
 // cutKey is the key a result that ran short of time is stored under, beside
 // the whole result of the same request rather than in its place. A caller
@@ -98,13 +151,59 @@ type responseCache struct {
 	// every one. Every change to entries goes through putLocked,
 	// removeLocked or dropCollectorLocked, which keep the two in step.
 	byCollector map[string]*expiryHeap
-	// kept is the size of the responses the entries hold
-	// (maxKeptResponseBytes).
-	kept int
+	// used is about how many bytes each collector's entries take, total all
+	// of them, and most what total may be (cacheMemory).
+	used  map[string]int64
+	total int64
+	most  int64
+	// full is told of a collector whose results the bound in bytes keeps out
+	// or took out before they expired, at most once in cacheFullRepeat;
+	// fullSaid is when it last was. It may be nil.
+	full     func(collector string, most int64)
+	fullSaid time.Time
 }
 
 func newResponseCache() *responseCache {
-	return &responseCache{entries: map[string]*cacheEntry{}, byCollector: map[string]*expiryHeap{}}
+	return &responseCache{entries: map[string]*cacheEntry{}, byCollector: map[string]*expiryHeap{}, used: map[string]int64{}, most: cacheMemory("/", debug.SetMemoryLimit(-1))}
+}
+
+// countLocked adds delta bytes to what collector's entries take.
+func (c *responseCache) countLocked(collector string, delta int64) {
+	c.total += delta
+	if c.used[collector] += delta; c.used[collector] == 0 {
+		delete(c.used, collector)
+	}
+}
+
+// fullLocked tells full of collector, when it is time to.
+func (c *responseCache) fullLocked(collector string, now time.Time) {
+	if c.full == nil || !c.fullSaid.IsZero() && now.Sub(c.fullSaid) < cacheFullRepeat {
+		return
+	}
+	c.fullSaid = now
+	c.full(collector, c.most)
+}
+
+// fitLocked keeps the cache within its bound in bytes (cacheMemory). The
+// collector that holds the most gives up its entries in the order evictLocked
+// does, until the cache fits.
+func (c *responseCache) fitLocked(now time.Time) {
+	for c.total > c.most {
+		largest := ""
+		for collector, used := range c.used {
+			if largest == "" || used > c.used[largest] || used == c.used[largest] && collector < largest {
+				largest = collector
+			}
+		}
+		if largest == "" {
+			return
+		}
+		first := (*c.byCollector[largest])[0]
+		if first.expires.After(now) {
+			c.fullLocked(largest, now)
+		}
+		c.removeLocked(first.key)
+	}
 }
 
 // expiryHeap is a collector's entries as a min-heap in eviction order: the
@@ -144,10 +243,7 @@ func (h *expiryHeap) Pop() any {
 func (c *responseCache) putLocked(key string, entry *cacheEntry) {
 	c.removeLocked(key)
 	entry.key = key
-	if c.kept+entry.keptBytes() > maxKeptResponseBytes {
-		entry.response = nil
-	}
-	c.kept += entry.keptBytes()
+	c.countLocked(entry.collector, entry.bytes())
 	c.entries[key] = entry
 	entries := c.byCollector[entry.collector]
 	if entries == nil {
@@ -164,7 +260,7 @@ func (c *responseCache) removeLocked(key string) {
 		return
 	}
 	delete(c.entries, key)
-	c.kept -= entry.keptBytes()
+	c.countLocked(entry.collector, -entry.bytes())
 	entries := c.byCollector[entry.collector]
 	heap.Remove(entries, entry.index)
 	if entries.Len() == 0 {
@@ -181,7 +277,7 @@ func (c *responseCache) dropCollectorLocked(collector string) int {
 	}
 	for _, entry := range *entries {
 		delete(c.entries, entry.key)
-		c.kept -= entry.keptBytes()
+		c.countLocked(collector, -entry.bytes())
 	}
 	delete(c.byCollector, collector)
 	return entries.Len()
@@ -272,6 +368,8 @@ func (c *responseCache) PutFor(read configRead, key, collector string, set model
 	if key == "" || ttl < 0 || staleIfError < 0 || ttl+staleIfError <= 0 {
 		return
 	}
+	// Copied before the lock is taken, which every lookup waits for.
+	kept, setBytes := model.KeepMetricSet(set)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !read.stands(collector) {
@@ -284,8 +382,20 @@ func (c *responseCache) PutFor(read configRead, key, collector string, set model
 		c.removeLocked(cutKey(key))
 	}
 	freshUntil := now.Add(ttl)
-	c.putLocked(key, &cacheEntry{collector: collector, fetched: now, freshUntil: freshUntil, expires: freshUntil.Add(staleIfError), set: model.CloneMetricSet(set), response: response, cut: cut})
+	entry := &cacheEntry{collector: collector, fetched: now, freshUntil: freshUntil, expires: freshUntil.Add(staleIfError), set: kept, setBytes: setBytes, response: response, cut: cut}
+	if entry.bytes() > c.most {
+		// The response is worth less than the result, which alone may fit.
+		entry.response = nil
+	}
+	if entry.bytes() > c.most {
+		// It would push out everything and still not fit.
+		c.removeLocked(key)
+		c.fullLocked(collector, now)
+		return
+	}
+	c.putLocked(key, entry)
 	c.evictLocked(collector, maxEntries, now)
+	c.fitLocked(now)
 }
 
 // evictLocked keeps a collector within its configured entry budget. Expired
@@ -328,7 +438,8 @@ func (c *responseCache) Stats(now time.Time) map[string]int {
 			continue
 		}
 		if !entry.expires.After(now) {
-			entry.set = model.MetricSet{}
+			c.countLocked(entry.collector, -int64(entry.setBytes))
+			entry.set, entry.setBytes = model.MetricSet{}, 0
 		}
 		counts[entry.collector]++
 	}

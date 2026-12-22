@@ -445,6 +445,13 @@ func stepsToken(l *model.LoginConfig, values map[string]loginValue, start time.T
 	if !ok || value.Text == "" {
 		return loginToken{}, fmt.Errorf("login.token %s is empty", l.Token)
 	}
+	keeps := 0
+	for name := range l.Keep {
+		keeps += len(values[name].Text)
+	}
+	if keeps > maxLoginValueBytes {
+		return loginToken{}, fmt.Errorf("the values login.keep names are %d bytes, more than the %d they may have together", keeps, maxLoginValueBytes)
+	}
 	token := loginToken{value: value.Text}
 	switch {
 	case l.ExpiresIn != "":
@@ -977,7 +984,7 @@ func (s *stepsState) update(l *model.LoginConfig, token loginToken, read map[str
 				expires = at
 			}
 		}
-		s.kept[name] = loginValue{Text: value.Text, Expires: expires}
+		s.kept[name] = loginValue{Text: strings.Clone(value.Text), Expires: expires}
 	}
 	s.last = token.value
 	saved := keptLogin{Token: token.value, Expires: token.expires, Kept: copyLoginValues(s.kept)}

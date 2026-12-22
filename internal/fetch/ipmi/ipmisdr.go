@@ -74,15 +74,18 @@ func (s ipmiSDRStamp) known() bool {
 
 // ipmiSDRCache keeps the records read of each target, by collector and
 // target, with the stamp they were read at.
-var ipmiSDRCache = newIPMICache[ipmiSDRStamp, []ipmiSDR]()
+var ipmiSDRCache = newIPMICache[ipmiSDRStamp](func(records []ipmiSDR) int { return len(records) })
 
 // ipmiCache keeps what was read of each target, by collector and target,
 // and the stamp that says it is still the BMC's; one not read for
-// ipmiCacheIdle is dropped, and past ipmiCacheTargets the least recently
-// read is.
+// ipmiCacheIdle is dropped, and past ipmiCacheTargets, or ipmiCacheRecords of
+// them all, the least recently read is.
 type ipmiCache[S comparable, T any] struct {
 	sync.Mutex
 	targets map[string]*ipmiKept[S, T]
+	// count is how many records a value has, and records how many are kept.
+	count   func(T) int
+	records int
 }
 
 type ipmiKept[S comparable, T any] struct {
@@ -94,10 +97,21 @@ type ipmiKept[S comparable, T any] struct {
 const (
 	ipmiCacheIdle    = time.Hour
 	ipmiCacheTargets = 1000
+	// ipmiCacheRecords is room for a few hundred records of each target, as
+	// BMCs have, in some 100 MiB. A target may answer up to sdrMaxRecords.
+	ipmiCacheRecords = 400_000
 )
 
-func newIPMICache[S comparable, T any]() *ipmiCache[S, T] {
-	return &ipmiCache[S, T]{targets: map[string]*ipmiKept[S, T]{}}
+func newIPMICache[S comparable, T any](count func(T) int) *ipmiCache[S, T] {
+	return &ipmiCache[S, T]{targets: map[string]*ipmiKept[S, T]{}, count: count}
+}
+
+// dropLocked forgets key.
+func (c *ipmiCache[S, T]) dropLocked(key string) {
+	if kept := c.targets[key]; kept != nil {
+		c.records -= c.count(kept.value)
+		delete(c.targets, key)
+	}
 }
 
 // get is what is kept of key and its stamp; false when nothing is.
@@ -118,18 +132,21 @@ func (c *ipmiCache[S, T]) keep(key string, stamp S, value T, now time.Time) {
 	defer c.Unlock()
 	for k, kept := range c.targets {
 		if now.Sub(kept.used) > ipmiCacheIdle {
-			delete(c.targets, k)
+			c.dropLocked(k)
 		}
 	}
-	for len(c.targets) >= ipmiCacheTargets && c.targets[key] == nil {
+	c.dropLocked(key)
+	records := c.count(value)
+	for len(c.targets) > 0 && (len(c.targets) >= ipmiCacheTargets || c.records+records > ipmiCacheRecords) {
 		oldest := ""
 		for k, kept := range c.targets {
 			if oldest == "" || kept.used.Before(c.targets[oldest].used) {
 				oldest = k
 			}
 		}
-		delete(c.targets, oldest)
+		c.dropLocked(oldest)
 	}
+	c.records += records
 	c.targets[key] = &ipmiKept[S, T]{stamp: stamp, value: value, used: now}
 }
 

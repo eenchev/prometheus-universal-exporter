@@ -17,8 +17,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
-// MaxWait is the longest a bundle request's wait parameter holds it: a
-// longer one is shortened to it.
+// MaxWait is the longest the wait parameter of a request for a bundle, or
+// for a snapshot, holds it: a longer one is shortened to it.
 const MaxWait = 60 * time.Second
 
 // maxHeartbeatBytes bounds a heartbeat's body.

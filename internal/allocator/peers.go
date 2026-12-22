@@ -48,13 +48,13 @@ const (
 //
 // Every check interval, an instance resolves its peers, every name at once
 // within one check timeout, and asks each at PeerPath within the check
-// timeout. A round therefore takes at most two check timeouts. A follower also
-// keeps a fetch of the leader's snapshot open: the leader holds it for
+// timeout. A round therefore takes at most two check timeouts. A follower
+// also keeps a fetch of the leader's snapshot open: the leader holds it for
 // snapshotWait while the follower holds what the leader does, and answers at
-// once when that changes. The answer then has the snapshot timeout. A snapshot holds what every source
-// found and may be megabytes, while a check is a few bytes. A fetch cut short
-// would leave the follower on its last snapshot for as long as the snapshot
-// stays that large. The fetch runs beside the rounds, one at a time
+// once when that changes. The answer then has the snapshot timeout. A
+// snapshot holds what every source found and may be megabytes, while a check
+// is a few bytes. A fetch cut short would leave the follower on its last
+// snapshot for as long as the snapshot stays that large. The fetch runs beside the rounds, one at a time
 // (snapshotFetch), so a leader that hangs while it writes its snapshot delays
 // no check. The follower keeps checking every check interval. As soon as the
 // checks say so, it leads or follows another instance, which cancels the fetch.
@@ -161,8 +161,8 @@ type PeerOptions struct {
 	Resolve func(ctx context.Context, host string) ([]string, error)
 	// Client asks the peers. When nil, a client with no proxy is used. Each
 	// request is bounded through its context by CheckTimeout, or by
-	// SnapshotTimeout for a snapshot. So Client needs no timeout of its own,
-	// which would cut a snapshot short.
+	// SnapshotTimeout and the leader's wait for a snapshot. So Client needs
+	// no timeout of its own, which would cut a snapshot short.
 	Client *http.Client
 	// CheckInterval, CheckTimeout, SnapshotTimeout and FailureThreshold are
 	// the peers' timings: --peers.check-interval, --peers.check-timeout,

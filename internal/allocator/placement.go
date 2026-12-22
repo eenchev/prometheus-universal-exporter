@@ -156,15 +156,17 @@ func (j *ProbeJob) weightOfTarget(target string) int64 {
 // when it was made from the same, or from other inputs of the same units: a
 // change of a label, or of the configuration, places nothing anew.
 func (a *Allocator) planFor(in *Inputs, members []string, caps []int64) *placement {
-	if p := a.plan; p != nil && p.in == in && p.factor == a.balanceFactor && slices.Equal(p.members, members) && slices.Equal(p.caps, caps) {
-		return p
+	last := a.plan
+	alike := last != nil && last.factor == a.balanceFactor && slices.Equal(last.members, members) && slices.Equal(last.caps, caps)
+	if alike && last.in == in {
+		return last
 	}
 	var units []unit
 	if in != nil {
 		units = in.units()
 	}
 	var p *placement
-	if last := a.plan; last != nil && last.factor == a.balanceFactor && slices.Equal(last.members, members) && slices.Equal(last.caps, caps) && slices.Equal(last.units, units) {
+	if alike && slices.Equal(last.units, units) {
 		same := *last
 		p = &same
 	} else {

@@ -270,7 +270,6 @@ func (a *Allocator) startSource(s *sourceState) {
 				a.applyDiscoveryLocked()
 			}
 			a.reloadMu.Unlock()
-			a.noteSnapshot()
 			a.noteSourcesHeard()
 			timer := time.NewTimer(s.spec.cfg.refresh())
 			select {

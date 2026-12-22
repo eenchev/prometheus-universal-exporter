@@ -958,19 +958,23 @@ The answer, and the page itself, are gzipped for a client that asks
 (`Accept-Encoding: gzip`), as browsers do, at `--web.gzip-level`.
 
 `otlp` has `metric_names`, `resource` (each a `key` and `value`),
-`resource_notes`, `scope`, `points` (each with `prometheus`, `name`, `kind`,
-`unit`, `attributes`, `value` and `notes`), `left_out` (each with its
-`reason`), `clashes`, `notes` and `body`. It also has:
+`resource_notes`, `resource_help`, `scope`, `points` (each with `prometheus`,
+`name`, `kind`, `unit`, `attributes`, `value`, `notes` and, for a histogram
+or a summary, `distribution`), `left_out` (each with its `reason`),
+`clashes`, `notes`, `help` and `body`. `notes` are about this run, and `help`
+explains what holds for every run. A `distribution` has `count`, `sum`, and
+`buckets` (each with `over`, `up_to` and its own `count`) or `quantiles`
+(each with `quantile` and `value`). `otlp` also has:
 
 - with `otlp.logs`, `logs`: `level`, `records` (each with `time`,
   `severity_number`, `severity_text`, `body`, `attributes`, `exported`,
-  `note` and, with `otlp.traces`, `trace_id`, `span_id` and `link`), `notes`
-  and `body`;
+  `note` and, with `otlp.traces`, `trace_id`, `span_id` and `link`), `notes`,
+  `help` and `body`;
 - with `otlp.traces`, `traces`: `threshold`, `errors`, `parent_based`,
   `sample_ratio`, `max_per_second`, `took`, `failed`, `exported`, `reason`
   when it would be exported (as `sampling.reason` names it), `why`, `spans`
   (each with `name`, `kind`, `depth`, `start_ms`, `duration_ms`, `status`
-  and `attributes`), `notes` and `body`.
+  and `attributes`), `notes`, `help` and `body`.
 
 A refused collector is answered `422` with `error`, a malformed run `400`, a
 run that is too large `413`, and a fetch or a scrape below `full` `403`.

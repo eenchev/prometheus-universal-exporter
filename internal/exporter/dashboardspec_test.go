@@ -408,7 +408,7 @@ func allocatorDashboard() dashboard {
 					{sumBy("instance", rate(sel("pue_allocator_leader_changes_total"))), "{{instance}} leader changes"},
 					{sumBy("instance, request", rate(sel("pue_allocator_peer_failures_total"))), "{{instance}} {{request}} failures"},
 				}},
-				gaugePanel("Snapshot age", "Seconds since a follower last held the leader's snapshot; 0 while it leads (pue_allocator_snapshot_age_seconds).", "s", "instance", sel("pue_allocator_snapshot_age_seconds")),
+				gaugePanel("Snapshot age", "Seconds since a follower last held the leader's snapshot; 0 while it leads. Up to about 12 seconds with the default timings while it is up to date (pue_allocator_snapshot_age_seconds).", "s", "instance", sel("pue_allocator_snapshot_age_seconds")),
 			}},
 			{title: "Discovery · allocator discovery sources", collapsed: true, panels: []dashPanel{
 				{title: "Targets found", description: "Targets in the last good answer of each discovery source (pue_allocator_discovered_targets).", targets: []dashTarget{{maxBy("kind, owner, source", sel("pue_allocator_discovered_targets")), "{{kind}} {{owner}} {{source}}"}}},

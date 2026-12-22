@@ -572,7 +572,7 @@ func debugOTLPLogsOf(cfg model.OTLPConfig, records *debugLogRecords) *debugOTLPL
 		out.Body = err.Error()
 	case len(requests) == 0:
 		out.Body = `{"resourceLogs": []}`
-		out.Help = append(out.Help, "No record would be exported: the log export sends nothing for them.")
+		out.Notes = append(out.Notes, "No record would be exported: the log export sends nothing for them.")
 	default:
 		out.Body = debugRequestBodies(requests, "records", "log", &out.Notes)
 	}

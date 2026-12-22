@@ -1031,9 +1031,11 @@ func (a *Allocator) rebuild() {
 	if in == nil {
 		return
 	}
+	// Made whatever the inputs hold, so a probe target too heavy for any
+	// member is logged as the change is made (noteHeavy).
+	plan := a.currentPlan()
 	shares := map[string][]int{}
 	if in.Targets != nil && len(a.effective) > 0 {
-		plan := a.currentPlan()
 		for i := range in.Targets.Targets {
 			owner := plan.owner[in.shardKeys[i]]
 			shares[owner] = append(shares[owner], i)
@@ -1044,6 +1046,8 @@ func (a *Allocator) rebuild() {
 			}
 		}
 	}
+	joining := a.bundleOf(builtFrom{configFiles: in.configFiles})
+	changed := a.joining == nil || a.joining.Generation != joining.Generation || len(a.effective) != len(a.bundles)
 	bundles, built := map[string]*allocapi.Bundle{}, map[string]builtFrom{}
 	rates := a.rateSharesLocked()
 	for i, name := range a.effective {
@@ -1061,19 +1065,15 @@ func (a *Allocator) rebuild() {
 		}
 		b := from.bundle
 		bundles[name], built[name] = b, from
+		if old := a.bundles[name]; old == nil || old.Generation != b.Generation {
+			changed = true
+		}
 		if _, known := a.sharesOf[b.Generation]; !known {
 			names := make(map[string]bool, len(share))
 			for _, i := range share {
 				names[in.Targets.Targets[i].Name] = true
 			}
 			a.sharesOf[b.Generation] = names
-		}
-	}
-	joining := a.bundleOf(builtFrom{configFiles: in.configFiles})
-	changed := a.joining == nil || a.joining.Generation != joining.Generation || len(bundles) != len(a.bundles)
-	for name, b := range bundles {
-		if old := a.bundles[name]; old == nil || old.Generation != b.Generation {
-			changed = true
 		}
 	}
 	a.bundles, a.built, a.joining = bundles, built, joining
@@ -1088,7 +1088,7 @@ func (a *Allocator) rebuild() {
 // targets: without static-targets.yaml when the share is empty, since a
 // static target file must hold a target. from.rate is the member's share of
 // the rate of each rate_limits entry with share: cluster (rateSharesLocked);
-// 0 for a joining member, whose bundle has none.
+// 0 without such an entry and for a joining member, whose bundle says none.
 func (a *Allocator) bundleOf(from builtFrom) *allocapi.Bundle {
 	files := make(map[string]string, len(from.configFiles)+1)
 	maps.Copy(files, from.configFiles)
@@ -1098,7 +1098,7 @@ func (a *Allocator) bundleOf(from builtFrom) *allocapi.Bundle {
 	if a.balanceFactor != factorMilli(DefaultBalanceFactor) {
 		files[allocapi.AllocationFile] = allocationFile(a.balanceFactor)
 	}
-	if from.rate > 0 && sharesRates(a.inputs.Config) {
+	if from.rate > 0 {
 		files[allocapi.RateShareFile] = allocapi.RateShareText(from.rate)
 	}
 	b := &allocapi.Bundle{Files: files}
@@ -1110,10 +1110,16 @@ func (a *Allocator) bundleOf(from builtFrom) *allocapi.Bundle {
 // in a.effective's order: each one's weight as placed, static and probe,
 // over the weight of every member, so a member's share follows the targets
 // it scrapes. A member counts for a weight of at least 1, so one that holds
-// none still has a share in its bundle, and does not take the whole rate. Before any target is placed, the shares are the members'
-// capacities over the total; 0 for every one when there is none.
+// none still has a share in its bundle, and does not take the whole rate.
+// Before any target is placed, the shares are the members' capacities over
+// the total; 0 for every one when there is none. They are 0 too when no
+// entry has share: cluster: nearly every change of the targets changes every
+// member's share, which would then make every bundle again for nothing.
 func (a *Allocator) rateSharesLocked() []float64 {
 	rates := make([]float64, len(a.effective))
+	if !sharesRates(a.inputs.Config) {
+		return rates
+	}
 	plan := a.currentPlan()
 	if plan.total > 0 {
 		var total int64

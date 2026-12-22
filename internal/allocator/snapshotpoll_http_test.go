@@ -198,9 +198,9 @@ func TestAFollowerGivesUpAFetchThatNamesWhatItNoLongerHolds(t *testing.T) {
 // A change makes again only the bundles whose share it changes, and writes
 // only the targets it changes: every other bundle is the one made before.
 func TestAChangeMakesOnlyTheBundlesItChanges(t *testing.T) {
-	groups := func(changed string) string {
+	groups := func(changed string, n int) string {
 		var b strings.Builder
-		for i := range 40 {
+		for i := range n {
 			label := "same"
 			if i == 7 {
 				label = changed
@@ -219,14 +219,14 @@ discovered_targets:
 `
 	p := writeInputs(t, testConfig, static, "")
 	dir := filepath.Dir(p.StaticTargets)
-	testutil.WriteIn(t, dir, "nodes.yaml", groups("same"))
+	testutil.WriteIn(t, dir, "nodes.yaml", groups("same", 40))
 	members := []string{"r1", "r2", "r3", "r4"}
 	a, _ := settledAllocator(t, mustLoad(t, p), members...)
 	a.refreshDiscovery(t.Context())
 	before := a.bundles
 	plan := a.plan
 
-	testutil.WriteIn(t, dir, "nodes.yaml", groups("other"))
+	testutil.WriteIn(t, dir, "nodes.yaml", groups("other", 40))
 	a.refreshDiscovery(t.Context())
 	var again []string
 	for _, m := range members {
@@ -242,6 +242,24 @@ discovered_targets:
 	}
 	if &plan.units[0] != &a.plan.units[0] {
 		t.Error("a changed label placed the targets anew")
+	}
+
+	// A new target changes every member's part of the total weight, which no
+	// bundle says without a rate limit that the members share.
+	before = a.bundles
+	testutil.WriteIn(t, dir, "nodes.yaml", groups("other", 41))
+	a.refreshDiscovery(t.Context())
+	kept := 0
+	for _, m := range members {
+		if a.bundles[m] == before[m] {
+			kept++
+		}
+	}
+	if kept == 0 {
+		t.Error("a new target made every bundle again")
+	}
+	if n := len(allTargets(t, a, members...)); n != 41 {
+		t.Errorf("the bundles hold %d targets, want 41", n)
 	}
 }
 

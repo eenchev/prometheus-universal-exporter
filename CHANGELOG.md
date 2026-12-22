@@ -23,6 +23,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The OTLP tab of a run's result is shorter, above all on a phone: its
   explanations are behind the ⓘ beside each heading, and only notes about
   this run stay in sight.
+- The Collectors page says how a configured collector's YAML is shown, and
+  what *Edit a copy* does, behind the ⓘ beside *Collector*; the line that
+  names the shown configuration is right above the editor.
 - An ⓘ popover near the bottom of the window opens above its button, and one
   taller than the window scrolls, instead of being cut off.
 

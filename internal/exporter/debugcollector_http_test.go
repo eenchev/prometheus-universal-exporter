@@ -166,7 +166,7 @@ metrics:
 	}
 	requireContains(t, page, `<input type="hidden" id="configured" value="rooms" data-chosen="rooms" autocomplete="off">`, `data-collector="rooms" aria-current="true"><code>rooms</code>`,
 		`<button type="button" class="secondary" id="edit-copy">Edit a copy</button>`,
-		"The configuration of rooms, which runs as configured (read-only)")
+		"The configuration of rooms, which runs as configured (read-only)</label>\n<div class=\"editor readonly\" id=\"collector-editor\">")
 	if answer := getCollectorYAML(t, server, "rooms", http.StatusOK); answer.YAML != want || answer.Name != "rooms" || strings.Join(answer.FromDefaults, ",") != "limits.max_metrics,request.max_response_bytes" {
 		t.Errorf("/debug/collector answered %+v", answer)
 	}

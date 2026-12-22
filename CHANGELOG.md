@@ -41,9 +41,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   node in nested markup once, not once for each `div` around it.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
-
-### Fixed
-
 - A slow CSS selector is stopped when the probe's time is up. One that counts
   or looks back over the rows, such as `tr:nth-child(2n)`, took 20 seconds or
   more over a table of 40,000 rows, long after Prometheus had given up.

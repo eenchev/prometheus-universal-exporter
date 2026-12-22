@@ -62,8 +62,8 @@ func changelogProblems(text string) []string {
 	var problems []string
 	preamble, sections := changelogSections(text)
 	for index, line := range preamble {
-		if strings.HasPrefix(line, "#") && (index != 0 || !strings.HasPrefix(line, "# ")) {
-			problems = append(problems, fmt.Sprintf("line %d: %q comes before the first section; only the title, on the first line, may be a heading there", index+1, line))
+		if strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "#") && (index != 0 || !strings.HasPrefix(line, "# ")) {
+			problems = append(problems, fmt.Sprintf("line %d: %q comes before the first section, where a pull request's lines end up when they are merged from an Unreleased section; move them into a file of changelog.d (changelog.d/README.md)", index+1, line))
 		}
 	}
 	if len(sections) == 0 {
@@ -147,6 +147,7 @@ func TestTheChangelogCheckRefusesWhatTheRulesLeaveOut(t *testing.T) {
 		"Fixed before New":        strings.Replace(good, "### New\n\n- b\n\n### Fixed\n\n- c", "### Fixed\n\n- c\n\n### New\n\n- b", 1),
 		"text before subsections": strings.Replace(good, "## chart 1.2.0\n\n", "## chart 1.2.0\n\nloose\n\n", 1),
 		"a heading in the intro":  strings.Replace(good, "intro", "### intro", 1),
+		"a line in the intro":     strings.Replace(good, "intro", "- a change", 1),
 	} {
 		if len(changelogProblems(text)) == 0 {
 			t.Errorf("%s: the changelog check accepted\n%s", name, text)

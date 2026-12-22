@@ -54,6 +54,12 @@ type Status struct {
 	// SelfMetrics is what the instance publishes of itself: the groups of
 	// /metrics and the OTLP export of them (selfmetrics.go).
 	SelfMetrics *SelfMetricsStatus `json:"self_metrics"`
+	// heard and heardSpread are a follower's own members, by the
+	// heartbeats it receives, and how the targets it holds are spread over
+	// them. Only the page's diagram has them (topologyOf): the status as
+	// JSON leaves them to the leader, as Partial says.
+	heard       *MembersStatus
+	heardSpread *SpreadStatus
 }
 
 // SharedRate is a rate_limits entry with share: cluster: its whole rate,
@@ -524,8 +530,8 @@ func (a *Allocator) Status() Status {
 	s.Partial = s.Peers != nil && s.Peers.Role != "leader"
 	fallbacks := map[string]int{}
 	if s.Partial {
-		m := a.membersStatusLocked(now)
-		s.Follower = &FollowerStatus{Members: m.InList, Live: m.Live, Formed: m.Formed}
+		s.heard, s.heardSpread = a.membersStatusLocked(now), a.spreadLocked()
+		s.Follower = &FollowerStatus{Members: s.heard.InList, Live: s.heard.Live, Formed: s.heard.Formed}
 	}
 	if !s.Partial {
 		s.Members = a.membersStatusLocked(now)

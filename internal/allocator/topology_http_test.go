@@ -3,6 +3,7 @@
 package allocator
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -54,8 +55,8 @@ func TestTheStatusPageDrawsTheMembersAroundTheLeader(t *testing.T) {
 // and the caption says each instance draws the heartbeats it receives,
 // every exporter heartbeating every instance. A peer's line says how
 // long ago this instance last checked it.
-// A follower draws itself and its peers alone, and says the
-// members are on the leader's page.
+// A follower draws the exporters too, as it hears them itself, without
+// links to their views, which are on the leader's page.
 func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 	leader, follower, _ := leaderAndFollower(t)
 	for _, c := range []*peerInstance{leader, follower} {
@@ -71,12 +72,57 @@ func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 	followerPage := ask(follower.a.Handler(""), "/", "").Body.String()
 	requireIn(t, followerPage, `<g class="node hub allocator" data-node="hub">`, `>this instance, follower</text>`,
 		`<g class="node allocator master" data-node="peer:`+leader.addr.String()+`"><title>`+leader.addr.String()+`</title>`, `>leader</text>`)
-	partial := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, partial, `aria-label="Diagram: this instance, follower, 1 peer; the tables below list the same."`,
-		"<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">The box in the accent leads; purple boxes are the other allocator instances. Each line gives the time since the last check; the exporters are on the leader's page. Moving dots mark a line that is well; dashed red needs attention, and the line says why.</figcaption>")
-	if _, caption, _ := strings.Cut(partial, "<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">"); strings.Contains(strings.SplitN(caption, "</figcaption>", 2)[0], "heartbeat") {
-		t.Error("the follower's caption speaks of members' lines it does not draw")
+	requireIn(t, followerPage, `aria-label="Diagram: this instance, follower, 1 peer and 2 members; the table below lists the peers, the leader&#39;s page the members."`,
+		`, the last check; this instance has the discovered targets from it</title>`, `class="column-title">Members</text>`,
+		`<g class="node" data-node="member:r1"><title>r1: `, `, the last heartbeat</title>0s ago</text>`,
+		"The box in the accent leads; purple boxes are the other allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives. This instance has the discovered targets from the leader, so both give an exporter the same targets. Each line gives the time since the last heartbeat or check.")
+	if strings.Contains(followerPage, `href="?member=`) {
+		t.Error("a follower's diagram opens members' views, which it does not serve")
 	}
+	if strings.Contains(leaderPage, "This instance has the discovered targets") {
+		t.Error("the leader's caption says it has its targets from a leader")
+	}
+	// The follower gives each exporter the targets and the share the
+	// leader's page does.
+	lt, ft := topologyOf(leader.a.Status()), topologyOf(follower.a.Status())
+	if len(lt.Members) != 2 || len(ft.Members) != 2 {
+		t.Fatalf("%d members on the leader's diagram, %d on the follower's, want 2", len(lt.Members), len(ft.Members))
+	}
+	for i, m := range lt.Members {
+		if f := ft.Members[i]; f.Name != m.Name || f.Targets != m.Targets || f.Share != m.Share || f.Targets == "" {
+			t.Errorf("member %s: %q, %q on the leader, %s: %q, %q on the follower", m.Name, m.Targets, m.Share, f.Name, f.Targets, f.Share)
+		}
+	}
+
+	// A leader that stops answering: its line says so, and the exporters,
+	// which the follower hears itself, stay drawn.
+	leader.failPeer.Store(true)
+	follower.round()
+	if v := topologyOf(follower.a.Status()); v.Hub.Master || len(v.Members) != 2 || v.Members[0].Edge.Class != "" || v.Peers[0].Edge.Class != "late" {
+		t.Errorf("with a leader that failed a check the follower draws %+v", v)
+	}
+	// Once it is down the follower leads, and its page is the leader's.
+	for range DefaultPeerFailureThreshold {
+		follower.round()
+	}
+	if v := topologyOf(follower.a.Status()); !v.Hub.Master || v.Follows || len(v.Members) != 2 || v.Members[0].Member == "" || !v.Peers[0].Down {
+		t.Errorf("the follower that came to lead draws %+v", v)
+	}
+}
+
+// Of more than 50 exporters a follower draws 50 too, and says that the rest
+// are on the leader's page, where the members' table is.
+func TestAFollowersDiagramSendsTheRestToTheLeader(t *testing.T) {
+	_, follower, _ := leaderAndFollower(t)
+	for i := range 60 {
+		beat(t, follower.a, fmt.Sprintf("exporter-%02d", i))
+	}
+	s := follower.a.Status()
+	if v := topologyOf(s); len(v.Members) != topologyMost || v.MoreMembers != len(s.heard.List)-topologyMost {
+		t.Fatalf("%d drawn, %d more", len(v.Members), v.MoreMembers)
+	}
+	page := ask(follower.a.Handler(""), "/", "").Body.String()
+	requireIn(t, page, fmt.Sprintf(">and %d more on the leader's page, ", len(s.heard.List)-topologyMost))
 }
 
 // memberOf is the member id of the status s.

@@ -179,7 +179,7 @@ of topics, with placeholders filled.
 
 A [debug run](DEBUGGING.md#debugging-on-the-collectors-page) of a collector
 with `keep_connection` makes a connection of its own, without the
-`client_id`, with which the broker would close the kept one. *Reuse the
+`client_id`, with which the broker would close the kept one. *(Re)use a
 persistent connection* has a static target's run read the kept one.
 
 With several replicas of the exporter, leave `client_id` out. A broker takes

@@ -102,6 +102,9 @@ type RequestConfig struct {
 	// the types that otherwise make one for each scrape (fetch/keptconns.go,
 	// and mqtt its own way). IdleTimeout then applies to it too.
 	KeepConnection bool `yaml:"keep_connection,omitempty"`
+	// Connections is how many connections a sql collector, or one with
+	// KeepConnection but mqtt's, holds to a target, and how sql keeps them.
+	Connections *Connections `yaml:"connections,omitempty"`
 	// Unit and Read belong to modbus, modbusrtu and solarmanv5, which carry
 	// the same requests: the unit asked, and the reads of a scrape, one request each
 	// (fetch/modbusregs). Both are omitted from YAML when unset.
@@ -345,11 +348,12 @@ var (
 	LoginGrantTypes = []string{"client_credentials", "refresh_token"}
 )
 
-// SQLConnections is a sql collector's request.connections, and a static
-// target's: how many connections the collector keeps to a target, how
-// long, and how they are kept alive. A key left out is nil, the default,
-// or, in a static target's block, the collector's.
-type SQLConnections struct {
+// Connections is a collector's request.connections, and a static target's:
+// how many connections the collector holds to a target, and, for sql, how
+// long and how they are kept alive. The types with request.keep_connection
+// take MaxPerTarget and MaxIdlePerTarget. A key left out is nil, the
+// default, or, in a static target's block, the collector's.
+type Connections struct {
 	MaxPerTarget     *int          `yaml:"max_per_target"`
 	MaxIdlePerTarget *int          `yaml:"max_idle_per_target"`
 	MaxTargets       *int          `yaml:"max_targets"`

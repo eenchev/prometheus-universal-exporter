@@ -540,7 +540,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 </select>
 <div id="reuse-part"{{if not .Form.KeepConnection}} hidden{{end}}>
-<label class="slider"><input type="checkbox" role="switch" id="reuse-connection" autocomplete="off" aria-describedby="reuse-note"><span>Reuse the persistent connection</span></label>
+<label class="slider"><input type="checkbox" role="switch" id="reuse-connection" autocomplete="off" aria-describedby="reuse-note"><span>(Re)use a persistent connection</span></label>
 <p class="note" id="reuse-note">On, the run uses the connection kept between scrapes, or opens it if there is none yet, and leaves it open.</p>
 </div>
 <div class="copy-as" id="static-copy" role="group" aria-labelledby="static-copy-title">
@@ -2163,7 +2163,16 @@ $("back-to-example").addEventListener("click", () => {
   $("collector").focus();
 });
 for (const radio of document.querySelectorAll('input[name="mode"]')) radio.addEventListener("change", showMode);
+// Reusing the kept connection is asked for each time: the switch is off when
+// the static targets are opened, for another target, and on a page the
+// browser brings back as it was left.
+for (const radio of document.querySelectorAll('input[name="mode"]')) radio.addEventListener("change", ownConnection);
+$("static-target").addEventListener("change", ownConnection);
+addEventListener("pageshow", ownConnection);
 {{- end}}
+function ownConnection() {
+  if ($("reuse-connection")) $("reuse-connection").checked = false;
+}
 // The list opens a collector in place, so what was written in the
 // playground is kept, at the address its link has, which the browser's Back
 // leaves again. A link followed into a new tab opens the page on it.
@@ -2240,7 +2249,7 @@ function openCollector(name, focus = false) {
   if (before !== name && !(name === "" && before === copiedFrom)) {
     $("target").value = "";
     forgetCredential();
-    if ($("reuse-connection")) $("reuse-connection").checked = false;
+    ownConnection();
   }
   if (before !== name) dropProbe();
   if (before === "" && name !== "") choose("fetch");
@@ -2476,7 +2485,7 @@ function contextOf(inputs, at) {
   const request = inputs.request, parts = [], names = Object.keys(request.params || {});
   if (request.configured !== undefined) parts.push("collector " + request.configured + ", as configured");
   else parts.push(inputs.copiedFrom !== "" ? "the playground, a copy of " + inputs.copiedFrom : "the playground");
-  if (request.static_target !== undefined) parts.push("static target " + request.static_target + (request.reuse_connection ? " on its persistent connection" : ""));
+  if (request.static_target !== undefined) parts.push("static target " + request.static_target + (request.reuse_connection ? " on a persistent connection" : ""));
   else if (request.target !== undefined) {
     parts.push(request.target === "" ? "the collector's own target" : "target " + request.target);
     if (request.authorization) parts.push("a credential");

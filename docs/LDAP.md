@@ -88,6 +88,8 @@ by name, or with `+`.
 | `max_response_bytes` | `10MiB` | The most bytes of the server's messages to one scrape, every page of every search together: see [Limits](#limits). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
+| `connections.max_per_target` | `0` | With `keep_connection`, the most connections open to one target at once; a scrape beyond waits for one within its deadline. `0` is no limit. |
+| `connections.max_idle_per_target` | `8` | With `keep_connection`, how many connections to one target stay open between scrapes. `0` keeps none. |
 | `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 
 No other request key applies, and setting one is a startup error. No
@@ -391,7 +393,7 @@ no value at all.
 
 A [static target](STATIC-TARGETS.md) of an `ldap` collector names the server
 as its `target`, which it requires, and may set under its `request`
-`timeout`, `retry` and its own account and TLS settings: `bind_dn` and
+`timeout`, `retry`, `connections` and its own account and TLS settings: `bind_dn` and
 `password_file`, and `tls`. `start_tls` and the searches are the
 collector's, and `params` fills its placeholders:
 
@@ -584,6 +586,7 @@ hands the transforms what its searches find as one JSON document. Its keys:
 | `tls` | none | As `http`'s. |
 | `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
+| `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |
 
 - The client MUST speak LDAPv3 in BER as RFC 4511 restricts it and MUST
   link no LDAP client library.
@@ -706,7 +709,7 @@ hands the transforms what its searches find as one JSON document. Its keys:
   search's name, base, scope, filter and attributes, and how each ended as
   its outcome. The per-request `url` label MUST be `ldap://host:port` or
   `ldaps://host:port`, and `http_method` MUST be `SEARCH`.
-- A static target MAY set `timeout`, `retry`, its own account, `bind_dn` and
+- A static target MAY set `timeout`, `retry`, `connections`, its own account, `bind_dn` and
   `password_file`, and its own `tls` block (§ 42.14); a probe MAY set
   `timeout` and `param_<name>`. A target's `password_file` MUST replace the
   collector's, as the password of the collector's `bind_dn`, or of the

@@ -113,12 +113,12 @@ func init() {
 	fetch.RegisterRequestType(mongoConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeMongoDB,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included."}, {Suffix: "command_errors_total", Help: "Those of them answered with an error, or that got no answer."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            MongoDBConfig{},
 		KeyRules:          mongoKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         mongoRequester{},
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "MongoDB server", "host, host:27017 or tls://host" },
@@ -131,7 +131,7 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-		Families: []string{"http_exporter_mongodb_connections", "http_exporter_mongodb_connects_total"},
+		Families: []string{"http_exporter_mongodb_connections", "http_exporter_mongodb_connects_total", "http_exporter_mongodb_limit_waits_total", "http_exporter_mongodb_limit_failures_total"},
 	}))
 }
 

@@ -84,12 +84,12 @@ func init() {
 	fetch.RegisterRequestType(natsConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeNATS,
 		Counters:          []fetch.TypeCounter{{Suffix: "jetstream_requests_total", Help: "Requests this collector sent to the JetStream API, of the account, its streams and its consumers."}},
-		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            NATSConfig{},
 		KeyRules:          natsKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         natsRequester{},
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "NATS server", "host, host:4222 or tls://host" },
@@ -102,7 +102,7 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-		Families: []string{"http_exporter_nats_connections", "http_exporter_nats_connects_total"},
+		Families: []string{"http_exporter_nats_connections", "http_exporter_nats_connects_total", "http_exporter_nats_limit_waits_total", "http_exporter_nats_limit_failures_total"},
 	}))
 }
 

@@ -424,7 +424,7 @@ func TestASQLPoolHasTheCollectorsConnectionSettings(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	three := 3
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &three} })
+		r.Connections = &model.Connections{MaxPerTarget: &three}
 	})
 	for range 3 {
 		if _, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil); err != nil {
@@ -432,7 +432,7 @@ func TestASQLPoolHasTheCollectorsConnectionSettings(t *testing.T) {
 		}
 	}
 	five := 5
-	target := &model.StaticTarget{Name: "t", Collector: "db", Target: "other.example", Request: model.TargetRequestConfig{Connections: &model.SQLConnections{MaxPerTarget: &five}}}
+	target := &model.StaticTarget{Name: "t", Collector: "db", Target: "other.example", Request: model.TargetRequestConfig{Connections: &model.Connections{MaxPerTarget: &five}}}
 	if _, err := fetch.FetchCollector(context.Background(), target.Target, c, fetch.TargetOverrides(target), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +468,7 @@ func TestASQLScrapeWaitsAtMaxPerTarget(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	one := 1
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
+		r.Connections = &model.Connections{MaxPerTarget: &one}
 	})
 	first := make(chan error, 1)
 	go func() {
@@ -506,7 +506,7 @@ func TestASQLCollectorKeepsAtMostMaxTargetsPools(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	two := 2
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxTargets: &two} })
+		r.Connections = &model.Connections{MaxTargets: &two}
 	})
 	for _, target := range []string{"a.example", "b.example", "a.example", "c.example"} {
 		if _, err := fetch.FetchCollector(context.Background(), target, c, fetch.RequestOverrides{}, nil); err != nil {
@@ -594,7 +594,7 @@ func TestASQLPoolPingsAnIdleConnectionWithCheckPing(t *testing.T) {
 	events := watchSQLEvents(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	interval := model.Duration(5 * time.Millisecond)
-	c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "q", Connections: &model.SQLConnections{Keepalive: &model.SQLKeepalive{Interval: &interval, Check: sqlCheckPing}}}}}
+	c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "q"}, Connections: &model.Connections{Keepalive: &model.SQLKeepalive{Interval: &interval, Check: sqlCheckPing}}}}
 	if _, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -808,20 +808,16 @@ func TestASQLCollectorsRequestIsCheckedWhenItLoads(t *testing.T) {
 		"half a certificate": {func(r *model.RequestConfig) { r.TLS.CertFile = "/c" }, "request.tls sets only one of cert_file and key_file"},
 		"negative max_rows":  {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.MaxRows = -1 }) }, "request.max_rows must not be negative"},
 		"a negative limit": {func(r *model.RequestConfig) {
-			testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &negative} })
+			r.Connections = &model.Connections{MaxPerTarget: &negative}
 		}, "request.connections.max_per_target must not be negative"},
 		"a negative lifetime": {func(r *model.RequestConfig) {
-			testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxLifetime: &half} })
+			r.Connections = &model.Connections{MaxLifetime: &half}
 		}, "request.connections.max_lifetime must not be negative"},
 		"a short keepalive": {func(r *model.RequestConfig) {
-			testutil.EditOwn(r, func(o *SQLConfig) {
-				o.Connections = &model.SQLConnections{Keepalive: &model.SQLKeepalive{Interval: &short}}
-			})
+			r.Connections = &model.Connections{Keepalive: &model.SQLKeepalive{Interval: &short}}
 		}, "request.connections.keepalive.interval 500ms is under the least, 1s"},
 		"an unknown check": {func(r *model.RequestConfig) {
-			testutil.EditOwn(r, func(o *SQLConfig) {
-				o.Connections = &model.SQLConnections{Keepalive: &model.SQLKeepalive{Check: "icmp"}}
-			})
+			r.Connections = &model.Connections{Keepalive: &model.SQLKeepalive{Check: "icmp"}}
 		}, `request.connections.keepalive.check is "icmp"; want tcp`},
 		"a retry of answers": {func(r *model.RequestConfig) { r.Retry.Statuses = []string{"503"} }, `sets request.retry.statuses, which does not apply to request.type "sql"; a sql request retries only a connection that could not be made`},
 	} {
@@ -833,9 +829,7 @@ func TestASQLCollectorsRequestIsCheckedWhenItLoads(t *testing.T) {
 	}
 	// Taken: no limits at all, and a keepalive switched off.
 	c := f.collector(t, "db", " PostgreS ", "q", func(r *model.RequestConfig) {
-		testutil.EditOwn(r, func(o *SQLConfig) {
-			o.Connections = &model.SQLConnections{MaxPerTarget: &zero, MaxTargets: &zero, Keepalive: &model.SQLKeepalive{Interval: new(model.Duration)}}
-		})
+		r.Connections = &model.Connections{MaxPerTarget: &zero, MaxTargets: &zero, Keepalive: &model.SQLKeepalive{Interval: new(model.Duration)}}
 	})
 	if sqlRequest(c).Driver != fetch.SQLDriverPostgres {
 		t.Errorf("driver %q", sqlRequest(c).Driver)
@@ -845,7 +839,7 @@ func TestASQLCollectorsRequestIsCheckedWhenItLoads(t *testing.T) {
 		request model.TargetRequestConfig
 		want    string
 	}{
-		{model.TargetRequestConfig{Connections: &model.SQLConnections{MaxTargets: &zero}}, "request.connections.max_targets is the most targets a collector keeps connections to, so a static target cannot set it"},
+		{model.TargetRequestConfig{Connections: &model.Connections{MaxTargets: &zero}}, "request.connections.max_targets is the most targets a collector keeps connections to, so a static target cannot set it"},
 		{model.TargetRequestConfig{PassphraseFile: "/p"}, `target "t" sets request.passphrase_file, which does not apply to collector "db"`},
 		{model.TargetRequestConfig{Username: " "}, "request.username is written with blanks alone"},
 	} {
@@ -1028,7 +1022,7 @@ func TestACollectorIsWrittenWithoutTheSQLKeysItLeavesOut(t *testing.T) {
 	}
 	one := 1
 	written, err = yaml.Marshal(&model.Collector{Name: "db", Request: model.RequestConfig{Type: "sql", Own: SQLConfig{Driver: "postgres", Database: "app", Statement: "SELECT 1", Args: []string{"a"},
-		Options: map[string]string{"sslmode": "disable"}, ServiceName: "s", MaxRows: 5, Connections: &model.SQLConnections{MaxPerTarget: &one}}}})
+		Options: map[string]string{"sslmode": "disable"}, ServiceName: "s", MaxRows: 5}, Connections: &model.Connections{MaxPerTarget: &one}}})
 	if err != nil {
 		t.Fatal(err)
 	}

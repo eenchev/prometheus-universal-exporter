@@ -981,6 +981,7 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		}
 		link.conn.Stop = func() bool { return true }
 		_ = link.conn.SetDeadline(time.Time{})
+		fetch.BoundUnacked(link.conn.Conn)
 		// The scrape reads the connection for its window, which is no
 		// idle time: idle_timeout counts from the window's end.
 		wait := mqttWindow(ctx, window)

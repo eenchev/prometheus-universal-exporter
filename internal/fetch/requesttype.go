@@ -1108,6 +1108,7 @@ func FetchCollector(ctx context.Context, target string, c *model.Collector, over
 		alone.Request.KeepConnection = false
 		c = &alone
 	}
+	c = withTargetConnections(c, overrides.Connections)
 	// Every clock placeholder of the trip, and of the target's parameter
 	// values, is filled from one reading of the clock (clockplaceholders.go).
 	if c.Clock.Any || overrides.targetClock {

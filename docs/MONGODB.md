@@ -96,6 +96,8 @@ curl 'http://localhost:8080/probe?collector=mongodb&target=db1.example.com'
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
+| `connections.max_per_target` | `0` | With `keep_connection`, the most connections open to one target at once; a scrape beyond waits for one within its deadline. `0` is no limit. |
+| `connections.max_idle_per_target` | `8` | With `keep_connection`, how many connections to one target stay open between scrapes. `0` keeps none. |
 
 The decoder is `json`, and the transform `jq`, `yq` or `python`.
 
@@ -289,7 +291,7 @@ uncompressed.
 
 A [static target](STATIC-TARGETS.md) of a `mongodb` collector names the
 MongoDB server, `host`, `host:port` or `tls://host:port`, and may set
-`timeout` and `retry` under its `request`:
+`timeout`, `retry` and `connections` under its `request`:
 
 ```yaml
 interval: 1m
@@ -428,6 +430,7 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
 | `allowed_targets`, `denied_targets` | — | As for `http`, the host's name before connecting and the address connected to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
+| `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |
 
 - Any other request key, and a placeholder in `username` or
   `password_file`, MUST be refused at load. A probe MUST take `timeout` and

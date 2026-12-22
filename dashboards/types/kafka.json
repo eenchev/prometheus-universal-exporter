@@ -257,7 +257,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Connections this collector made to brokers, the bootstrap broker's and each broker it asked.",
+      "description": "Scrapes of this kafka collector that waited for a connection to a broker at request.connections.max_per_target before they had one; 0 without the limit.",
       "fieldConfig": {
         "defaults": {
           "unit": "ops"
@@ -271,6 +271,98 @@
         "y": 18
       },
       "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (rate(http_exporter_kafka_limit_waits_total{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Limit waits",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Scrapes of this kafka collector that failed at request.connections.max_per_target, no connection having been free before their deadline.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (rate(http_exporter_kafka_limit_failures_total{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Limit failures",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Connections this collector made to brokers, the bootstrap broker's and each broker it asked.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "id": 9,
       "options": {
         "legend": {
           "calcs": [],
@@ -314,9 +406,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 34
       },
-      "id": 8,
+      "id": 10,
       "options": {
         "legend": {
           "calcs": [],

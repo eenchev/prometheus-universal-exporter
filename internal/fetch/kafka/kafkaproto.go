@@ -328,8 +328,12 @@ func kafkaFrame(api kafkaAPI, version int16, correlation int32, body []byte) []b
 
 // roundTrip sends one request on c and reads its response's body.
 func (c *kafkaConn) roundTrip(api kafkaAPI, version int16, body []byte) (*kafkaReader, error) {
+	if err := c.begin(); err != nil {
+		return nil, err
+	}
+	defer c.end()
 	r, err := c.exchange(api, version, body)
-	if err == nil || c.renew == nil || !fetch.KeptRetryable(c.ctx, err) {
+	if err == nil || c.held == nil || !c.held.Reused || !fetch.KeptRetryable(c.ctx, err) {
 		return r, err
 	}
 	// The broker closed the connection since an earlier scrape used it, or
@@ -379,10 +383,20 @@ func (c *kafkaConn) exchange(api kafkaAPI, version int16, body []byte) (*kafkaRe
 	return r, nil
 }
 
+// failed has the connection not kept, for err, unless it was given back
+// already, its answer read whole.
+func (c *kafkaConn) failed(err error) {
+	if c.cluster != nil {
+		c.cluster.mu.Lock()
+		defer c.cluster.mu.Unlock()
+	}
+	c.failure = err
+}
+
 // decoded is r's error, worded with what was being read.
 func (c *kafkaConn) decoded(api kafkaAPI, r *kafkaReader) error {
 	if r.err != nil {
-		c.failure = r.err
+		c.failed(r.err)
 		return fmt.Errorf("%s answered %s with what does not decode: %w", c.broker, api.name, r.err)
 	}
 	return nil

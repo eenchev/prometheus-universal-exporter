@@ -634,8 +634,9 @@ only (`400` otherwise, before anything is fetched), and decodes, transforms
 and validates it as its type reads an answer. A playground MUST say whose
 static targets it lists: `Static targets of <name>, the collector this
 playground was copied from.` For a collector with `keep_connection` the page
-MUST offer a switch, *Reuse the persistent connection*, off when the page
-opens and when another collector is chosen, and MUST offer it of no other.
+MUST offer a switch, *(Re)use a persistent connection*, off when the page
+opens, is reloaded or is gone back to, and when another collector or static
+target is chosen, and MUST offer it of no other.
 
 *Probe a target* MUST offer *Copy as*, made from the form as it stands and
 made again as the target and the parameter rows change: the `/probe` URL,

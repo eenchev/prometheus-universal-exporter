@@ -558,7 +558,7 @@ func runExec(c *sshclient.ConnCache, ctx context.Context, key sshclient.ConnKey,
 			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, err
 		}
-		if result.err != nil && !result.started && attempt == 0 && ctx.Err() == nil && lostExec(entry, result.err) {
+		if result.err != nil && !result.started && attempt == 0 && ctx.Err() == nil && sshclient.Lost(entry, result.err) {
 			c.Drop(entry, "lost")
 			fetch.TraceFailedOutcome(ctx, "the connection was lost: "+result.err.Error())
 			continue
@@ -586,20 +586,32 @@ type sshExecDone struct {
 // ended by then is one the host will not end: OpenSSH refuses a signal to a
 // forced command, and answers the close only after the command has exited.
 // Its connection is retired rather than dropped (retireStalled), so the
-// other scrapes' commands on it can finish. The connection is released when
+// other scrapes' commands on it can finish, unless the host answers nothing
+// at all: a connection that is gone is dropped, and a scrape already waiting
+// on it makes another. The connection is released when
 // the run returns, or when it is retired.
 func abandonExec(c *sshclient.ConnCache, entry *sshclient.Conn, es *sshExecSession, done <-chan sshExecDone) {
 	es.abandon()
 	// The grace is started here, by the scrape, not by the goroutine that
 	// outlives it, which would read AbandonGrace while a test sets it.
 	grace := time.NewTimer(sshclient.AbandonGrace.Get())
+	var alive atomic.Bool
+	go func() {
+		if _, _, err := entry.Client.SendRequest("keepalive@openssh.com", true, nil); err == nil {
+			alive.Store(true)
+		}
+	}()
 	go func() {
 		defer grace.Stop()
 		select {
 		case <-done:
 			c.Release(entry)
 		case <-grace.C:
-			retireStalled(c, entry)
+			if alive.Load() {
+				retireStalled(c, entry)
+			} else {
+				c.Drop(entry, "stalled")
+			}
 			c.Release(entry)
 			<-done
 		}
@@ -626,11 +638,6 @@ func retireStalled(c *sshclient.ConnCache, entry *sshclient.Conn) {
 	entry.Retired = true
 	sshclient.Event("retired: stalled", entry.Key.Address)
 	slog.Default().Warn("an sshexec command did not end when its scrape ended it, at its deadline or at the response limit; its connection takes no new session and is closed once the commands of other scrapes on it have ended. A host that refuses the signal, as OpenSSH does for a forced command, leaves the command running: bound it with timeout on the host", "address", entry.Key.Address, "user", entry.Key.Username)
-}
-
-// lostExec says a session's error is its connection ending under it.
-func lostExec(entry *sshclient.Conn, err error) bool {
-	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || sshclient.IsClosedChannel(entry.Ended)
 }
 
 // sshExecSession is the session a command runs in, which abandon ends from

@@ -113,12 +113,12 @@ func init() {
 	fetch.RegisterRequestType(amqpConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeAMQP,
 		Counters:          []fetch.TypeCounter{{Suffix: "queues_asked_total", Help: "Queues this collector asked the broker about."}, {Suffix: "queue_errors_total", Help: "Those of them the broker refused to answer with another code than 404, as 403 for a queue not the account's."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            AMQPConfig{},
 		KeyRules:          amqpKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         amqpRequester{},
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "AMQP broker", "host, host:5672 or amqps://host" },
@@ -131,7 +131,7 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-		Families: []string{"http_exporter_amqp_connections", "http_exporter_amqp_connects_total"},
+		Families: []string{"http_exporter_amqp_connections", "http_exporter_amqp_connects_total", "http_exporter_amqp_limit_waits_total", "http_exporter_amqp_limit_failures_total"},
 	}))
 }
 

@@ -590,7 +590,7 @@ The collector reads one of three responses:
     tls_cert, the collector this playground was copied from.*
   - For a collector with
     [`keep_connection`](REQUESTS-CONNECTIONS.md#kept-connections), a switch,
-    *Reuse the persistent connection*, off when the page opens. Off, the run
+    *(Re)use a persistent connection*, off when the page opens. Off, the run
     makes a connection of its own, whose connecting and login the timeline
     then shows, and leaves the one kept between scrapes alone. On, it uses
     the kept one, as the next scrape will, or makes it when there is none

@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"golang.org/x/net/http/httpproxy"
 )
@@ -119,6 +120,10 @@ func handshakeTimeout() time.Duration {
 type TransportSettings struct {
 	TLS         model.TLSConfig
 	EnableHTTP2 bool
+	// LargeBodies says the requests may carry more than a socket buffers,
+	// as an OTLP delivery does. A receiver busy with one acknowledges
+	// nothing more for a while, and is not given up for it (giveUpSilent).
+	LargeBodies bool
 	// policy is the collector's allowed_targets and denied_targets
 	// (targetpolicy.go). A connection is checked against them only once,
 	// when it is made, so collectors with different policies must not share
@@ -246,6 +251,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		// A proxy's refusal to tunnel fails as one (proxy.go).
 		OnProxyConnectResponse: refuseProxyConnect,
 	}
+	giveUpSilent(transport, settings)
 	if settings.newConnections {
 		transport.DisableKeepAlives = true
 	}
@@ -257,6 +263,35 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 	}
 	c.entries[settings] = &cachedTransport{stamp: stamp, transport: transport, lastUsed: now}
 	return transport, nil
+}
+
+// http2PingAfter is how long an HTTP/2 connection is silent before it is sent
+// a ping, and http2PingAnswer how long the answer may take.
+var http2PingAfter, http2PingAnswer = hook.New(5 * time.Second), hook.New(5 * time.Second)
+
+// giveUpSilent has transport give up connections that went silent, so that a
+// pool of them does not fail one scrape each. What is sent has to be
+// acknowledged soon (BoundUnacked): a request on a connection that is gone
+// then fails while there is time for another, which net/http makes itself. A
+// request that times out ends an HTTP/1.1 connection, but over HTTP/2 only
+// its stream, and the next request would wait on the connection in vain
+// too. So an HTTP/2 connection is also pinged once nothing came on it for
+// http2PingAfter.
+func giveUpSilent(transport *http.Transport, settings TransportSettings) {
+	if settings.EnableHTTP2 {
+		transport.HTTP2 = &http.HTTP2Config{SendPingTimeout: http2PingAfter.Get(), PingTimeout: http2PingAnswer.Get()}
+	}
+	if settings.LargeBodies {
+		return
+	}
+	dial := transport.DialContext
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := dial(ctx, network, address)
+		if err == nil {
+			BoundUnacked(conn)
+		}
+		return conn, err
+	}
 }
 
 // responseHeadersTooLarge reports whether err is Go's error for a response

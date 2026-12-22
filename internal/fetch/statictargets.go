@@ -124,7 +124,7 @@ func TargetOverrides(t *model.StaticTarget) RequestOverrides {
 		settings := *t.Request.TLS
 		out.TLS = &settings
 	}
-	out.SQLConnections = t.Request.Connections
+	out.Connections = t.Request.Connections
 	out.Login = t.Request.Login
 	out.RateLimit = t.Request.RateLimit
 	if t.Request.InsecureSkipVerify != nil {

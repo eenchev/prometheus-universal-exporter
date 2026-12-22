@@ -82,11 +82,10 @@ type SQLConfig struct {
 	// ArgTypes are the types args are bound as, one for each, by its
 	// place: text, int, float or bool (sqlArgTypes). Left out, every arg
 	// is bound as text.
-	ArgTypes    []string              `yaml:"arg_types,omitempty"`
-	Options     map[string]string     `yaml:"options,omitempty"`
-	ServiceName string                `yaml:"service_name,omitempty"`
-	MaxRows     int                   `yaml:"max_rows,omitempty"`
-	Connections *model.SQLConnections `yaml:"connections,omitempty"`
+	ArgTypes    []string          `yaml:"arg_types,omitempty"`
+	Options     map[string]string `yaml:"options,omitempty"`
+	ServiceName string            `yaml:"service_name,omitempty"`
+	MaxRows     int               `yaml:"max_rows,omitempty"`
 	// Statements are several statements, each with its own name and args,
 	// run in order on one connection. They replace statement,
 	// statement_file, args and arg_types. The document holds each
@@ -125,7 +124,7 @@ func init() {
 		Name: fetch.RequestTypeSQL,
 		Fields: []string{
 			"retry", "username", "password_file", "private_key_file", "tls", "max_response_bytes",
-			"allowed_targets", "denied_targets",
+			"allowed_targets", "denied_targets", "connections",
 		},
 		Config:            SQLConfig{},
 		KeyRules:          sqlKeyRules,
@@ -374,7 +373,7 @@ func sqlBaseOf(c *model.Collector, overrides fetch.RequestOverrides) sqlBase {
 		database:       own.Database,
 		serviceName:    own.ServiceName,
 		tls:            r.TLS,
-		conns:          sqlConnSettingsOf(own.Connections, overrides.SQLConnections),
+		conns:          sqlConnSettingsOf(c.Request.Connections, overrides.Connections),
 		policy:         fetch.PolicyOf(c),
 		limit:          fetch.ResponseLimit(c),
 	}
@@ -403,12 +402,12 @@ func sqlBaseOf(c *model.Collector, overrides fetch.RequestOverrides) sqlBase {
 
 // sqlConnSettingsOf is the connection settings of a collector's block with
 // a static target's over it, key by key, and the defaults under both.
-func sqlConnSettingsOf(collector, target *model.SQLConnections) sqlConnSettings {
+func sqlConnSettingsOf(collector, target *model.Connections) sqlConnSettings {
 	s := sqlConnSettings{
 		maxPerTarget: defaultSQLMaxPerTarget, maxIdle: defaultSQLMaxIdlePerTarget, maxTargets: defaultSQLMaxTargets,
 		idleTimeout: defaultSQLIdleTimeout, maxLifetime: defaultSQLMaxLifetime, keepalive: defaultSQLKeepalive, check: sqlCheckTCP,
 	}
-	for _, conns := range []*model.SQLConnections{collector, target} {
+	for _, conns := range []*model.Connections{collector, target} {
 		if conns == nil {
 			continue
 		}
@@ -695,29 +694,20 @@ func escapeSQLDatabase(where, name, value string) (string, error) {
 // collector's own keys.
 func sqlKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"driver":                          {"type": "string", "pattern": fetch.SchemaCaselessOneOf(fetch.BuiltSQLDrivers()...), "description": "sql, required: the database's driver, in any case and with blanks around it or not, as the exporter matches it. mysql, postgres and sqlserver are built in; oracle, clickhouse, snowflake and vertica only in a build with SQL_DRIVERS naming them. See docs/SQL.md."},
-		"database":                        {"not": fetch.SchemaOnlyBlanks(), "description": "sql: the database the statement runs on; the account's default when left out. Not for oracle, which names it by service_name. May contain {{param_name}} placeholders, filled with letters, digits and _ - . $ only."},
-		"statement_file":                  {"not": fetch.SchemaOnlyBlanks(), "pattern": "^/", "description": "sql: the absolute path of a file holding the one statement run, in place of statement, which it may not be written beside: read when the configuration loads, and again at each reload, which an edit of it triggers with --config.watch. A regular UTF-8 file of at most 1MiB, the statement with no {{param_...}} placeholder; a byte order mark and the blanks around the statement are taken off. Not read by the target allocator: mount it on every replica at the same path. See docs/SQL.md#the-statement."},
-		"statement":                       {"not": fetch.SchemaOnlyBlanks(), "description": "sql, required unless statement_file names the file of it: the one statement run, written with the driver's own placeholders for args ($1 for postgres, ? for mysql, clickhouse, snowflake and vertica, @p1 for sqlserver, :1 for oracle). Its rows are read by a csv transform by column name, and by jq, yq and python as a list of objects. See docs/SQL.md#the-statement."},
-		"args":                            {"description": "sql: the values of the statement's placeholders, in order, as text; sent as values, never as SQL (bound, or written in quoted as literals by the clickhouse driver). May contain {{param_name}} placeholders. Bound as text unless arg_types says otherwise."},
-		"arg_types":                       {"items": map[string]any{"enum": sqlArgTypes}, "description": "sql: the type each of args is bound as, one for each, in their order: text (as written), int (a whole number of 64 bits), float (a finite number) or bool (true or false, in any case). Left out, every arg is text. A value that is not of its type fails: when the configuration loads for an arg with no placeholder, or whose placeholders all have defaults; and a probe's parameter answered 400, a static target's params refused when its file loads. See docs/SQL.md#typed-args."},
-		"options":                         {"description": "sql: the driver's settings, from a short list for each: postgres sslmode and application_name; mysql tls; sqlserver encrypt; oracle ssl; clickhouse protocol, compress and secure; snowflake warehouse, role and schema; vertica tlsmode. See docs/SQL.md#drivers."},
-		"service_name":                    {"not": fetch.SchemaOnlyBlanks(), "description": "sql, required for the oracle driver and for no other: the service of the database."},
-		"max_rows":                        {"minimum": 0, "description": "sql: the most rows the statement may return; one more fails the scrape. Defaults to 10000."},
-		"statements":                      {"maxItems": maxSQLStatements, "description": "sql: several statements, in place of statement, statement_file, args and arg_types, run in order on one connection, each in a transaction of its own as the one statement is: the document is an object of each one's rows, a list of objects, under its name, which jq, yq and python read, and not a csv transform. At most 16. See docs/SQL.md#several-statements."},
-		"statements[]":                    {"required": []string{"name", "statement"}},
-		"statements[].name":               {"pattern": sqlStatementName.String(), "description": "The name the statement's rows are under in the document: letters, digits and _, not starting with a digit, unique among the collector's statements."},
-		"statements[].statement":          {"minLength": 1, "not": fetch.SchemaOnlyBlanks(), "description": "The statement, with the driver's own placeholders for its args, as request.statement is written."},
-		"statements[].args":               {"description": "The values of the statement's placeholders, in order, as request.args are of the one statement. May contain {{param_name}} placeholders."},
-		"statements[].arg_types":          {"items": map[string]any{"enum": sqlArgTypes}, "description": "The type each of the statement's args is bound as, as request.arg_types."},
-		"connections":                     {"description": "sql: how the collector keeps connections to a target, a server or Snowflake account, in a pool for each of its databases and accounts, the limits counting across them. A static target may set each key but max_targets for itself. See docs/SQL.md#connections."},
-		"connections.max_per_target":      {"minimum": 0, "description": "The most connections open to one target at once, across its databases and accounts, keepalive pings counted; a scrape beyond waits within its deadline for one. It bounds the target's pools, one for each database and account, too. Defaults to 2; 0 sets no limit to the connections and keeps at most 64 pools."},
-		"connections.max_idle_per_target": {"minimum": 0, "description": "How many connections to a target are kept idle between scrapes, across its databases and accounts. Defaults to 1; 0 keeps none."},
-		"connections.max_targets":         {"minimum": 0, "description": "The most targets, servers or Snowflake accounts, the collector keeps connections to, whatever databases and accounts it reaches there; at the limit the pools of the target used longest ago are closed. Defaults to 50; 0 sets no limit."},
-		"connections.idle_timeout":        {"description": "How long an idle connection is kept. Defaults to 5m; 0 keeps it as long as the collector is configured."},
-		"connections.max_lifetime":        {"description": "How long a connection is used before it is closed and made again. Defaults to 1h; 0 uses it as long as it works."},
-		"connections.keepalive":           {"description": "How a kept connection is found broken."},
-		"connections.keepalive.interval":  {"not": fetch.SchemaLeastDuration(sqlMinKeepalive, true), "description": "How often: the TCP keepalive interval, or how often the idle connections are pinged. At least 1s; defaults to 30s; 0 checks none."},
-		"connections.keepalive.check":     {"enum": fetch.SchemaOptionalEnum(model.SQLKeepaliveChecks), "description": "tcp, the default: TCP keepalives on every connection. ping: every idle connection is pinged every interval."},
+		"driver":                 {"type": "string", "pattern": fetch.SchemaCaselessOneOf(fetch.BuiltSQLDrivers()...), "description": "sql, required: the database's driver, in any case and with blanks around it or not, as the exporter matches it. mysql, postgres and sqlserver are built in; oracle, clickhouse, snowflake and vertica only in a build with SQL_DRIVERS naming them. See docs/SQL.md."},
+		"database":               {"not": fetch.SchemaOnlyBlanks(), "description": "sql: the database the statement runs on; the account's default when left out. Not for oracle, which names it by service_name. May contain {{param_name}} placeholders, filled with letters, digits and _ - . $ only."},
+		"statement_file":         {"not": fetch.SchemaOnlyBlanks(), "pattern": "^/", "description": "sql: the absolute path of a file holding the one statement run, in place of statement, which it may not be written beside: read when the configuration loads, and again at each reload, which an edit of it triggers with --config.watch. A regular UTF-8 file of at most 1MiB, the statement with no {{param_...}} placeholder; a byte order mark and the blanks around the statement are taken off. Not read by the target allocator: mount it on every replica at the same path. See docs/SQL.md#the-statement."},
+		"statement":              {"not": fetch.SchemaOnlyBlanks(), "description": "sql, required unless statement_file names the file of it: the one statement run, written with the driver's own placeholders for args ($1 for postgres, ? for mysql, clickhouse, snowflake and vertica, @p1 for sqlserver, :1 for oracle). Its rows are read by a csv transform by column name, and by jq, yq and python as a list of objects. See docs/SQL.md#the-statement."},
+		"args":                   {"description": "sql: the values of the statement's placeholders, in order, as text; sent as values, never as SQL (bound, or written in quoted as literals by the clickhouse driver). May contain {{param_name}} placeholders. Bound as text unless arg_types says otherwise."},
+		"arg_types":              {"items": map[string]any{"enum": sqlArgTypes}, "description": "sql: the type each of args is bound as, one for each, in their order: text (as written), int (a whole number of 64 bits), float (a finite number) or bool (true or false, in any case). Left out, every arg is text. A value that is not of its type fails: when the configuration loads for an arg with no placeholder, or whose placeholders all have defaults; and a probe's parameter answered 400, a static target's params refused when its file loads. See docs/SQL.md#typed-args."},
+		"options":                {"description": "sql: the driver's settings, from a short list for each: postgres sslmode and application_name; mysql tls; sqlserver encrypt; oracle ssl; clickhouse protocol, compress and secure; snowflake warehouse, role and schema; vertica tlsmode. See docs/SQL.md#drivers."},
+		"service_name":           {"not": fetch.SchemaOnlyBlanks(), "description": "sql, required for the oracle driver and for no other: the service of the database."},
+		"max_rows":               {"minimum": 0, "description": "sql: the most rows the statement may return; one more fails the scrape. Defaults to 10000."},
+		"statements":             {"maxItems": maxSQLStatements, "description": "sql: several statements, in place of statement, statement_file, args and arg_types, run in order on one connection, each in a transaction of its own as the one statement is: the document is an object of each one's rows, a list of objects, under its name, which jq, yq and python read, and not a csv transform. At most 16. See docs/SQL.md#several-statements."},
+		"statements[]":           {"required": []string{"name", "statement"}},
+		"statements[].name":      {"pattern": sqlStatementName.String(), "description": "The name the statement's rows are under in the document: letters, digits and _, not starting with a digit, unique among the collector's statements."},
+		"statements[].statement": {"minLength": 1, "not": fetch.SchemaOnlyBlanks(), "description": "The statement, with the driver's own placeholders for its args, as request.statement is written."},
+		"statements[].args":      {"description": "The values of the statement's placeholders, in order, as request.args are of the one statement. May contain {{param_name}} placeholders."},
+		"statements[].arg_types": {"items": map[string]any{"enum": sqlArgTypes}, "description": "The type each of the statement's args is bound as, as request.arg_types."},
 	}
 }

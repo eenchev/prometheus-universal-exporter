@@ -132,12 +132,12 @@ func init() {
 	fetch.RegisterRequestType(ldapConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeLDAP,
 		Counters:          []fetch.TypeCounter{{Suffix: "searches_total", Help: "Searches this collector sent, each page of a paged search counted."}, {Suffix: "entries_total", Help: "Entries those searches returned."}, {Suffix: "result_errors_total", Help: "Operations of this collector, binds, StartTLS and searches, that the server answered with a result code other than success."}},
-		Fields:            []string{"retry", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"retry", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            LDAPConfig{},
 		KeyRules:          ldapKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout", "bind_dn", "password_file", "tls"},
+		TargetFields:      []string{"retry", "timeout", "bind_dn", "password_file", "tls", "connections"},
 		Requester:         ldapRequester{},
 		JSONAnswer:        true,
 		// ldap is said letter by letter.
@@ -155,7 +155,7 @@ func init() {
 		KeyAdvice:  map[string]string{"starttls": "an ldap collector asks for StartTLS on its plaintext connection with its own key, start_tls: true, the handshake taking the tls block's settings"},
 		Stage:      "ldap",
 		CheckFiles: checkLDAPFiles,
-		Families:   []string{"http_exporter_ldap_connections", "http_exporter_ldap_connects_total"},
+		Families:   []string{"http_exporter_ldap_connections", "http_exporter_ldap_connects_total", "http_exporter_ldap_limit_waits_total", "http_exporter_ldap_limit_failures_total"},
 	}))
 	fetch.TemplateEscapers["ldap_dn"] = func(where, name, value string) (string, error) {
 		written, err := ldapEscapeDNValue(value)

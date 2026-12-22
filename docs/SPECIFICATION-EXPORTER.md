@@ -387,13 +387,20 @@ MUST make its connection and close it. With it:
   logging in to no other. A scrape MUST read the same document either way,
   but for what tells how long connecting took.
 - A connection MUST be used by one scrape at a time, and scrapes at the same
-  time MUST NOT wait for each other. (`mqtt`'s is read by all, as its page
-  says.)
+  time MUST NOT wait for each other below `connections.max_per_target`.
+  (`mqtt`'s is read by all, as its page says.)
 - A connection the server closed, or on which it sent what no scrape asked
   for and the protocol does not provide for, MUST be closed at once and given
   to no scrape. A scrape that fails on a connection of an earlier one MUST ask again
   once, on a new one, within its deadline, unless its time is over or an
   answer passed a limit.
+- However a connection ended (closed, reset, in the middle of an answer, or
+  silent), the scrape after the one that met it MUST make another. A scrape
+  that ran out of time MUST close its connection. Where the system can, a
+  connection on which what was sent went unacknowledged for 3 seconds MUST be
+  given up. The same holds of the connections `http`, `grpc`, `sql`,
+  `sshfile` and `sshexec` keep; an HTTP/2 connection that was silent for 5
+  seconds MUST be pinged, and closed when no answer came within 5 more.
 - A connection MUST be used only by a scrape whose account, credential files'
   contents, `tls` block and its files, target lists and type's own login keys
   are those it was made with.
@@ -401,8 +408,17 @@ MUST make its connection and close it. With it:
   scrape has used it for `idle_timeout` (`0` for never), once a configuration
   no longer has its collector so, and at shutdown, which it MUST NOT hold up
   for more than two seconds.
-- Those idle MUST be at most 8 for one target of a collector and, of one
-  type, a quarter of the files the process may open.
+- With `connections.max_per_target` (`0`, no limit, by default) that many at
+  most MUST be open to one target of a collector, for `kafka` to one broker,
+  in use, idle or being made. A scrape that finds no room MUST close an idle
+  one it cannot use, or wait for one within its deadline, and then fail saying
+  the limit. While it waits it MUST NOT hold idle connections others wait for.
+- Those idle MUST be at most `connections.max_idle_per_target` (`8`, `0` for
+  none) for one target of a collector and, of one type, a quarter of the
+  files the process may open.
+- `connections` MUST be refused without `keep_connection`, by `mqtt`, with a
+  negative value, and with a key of `sql`'s other than these two. A static
+  target MAY set both for itself.
 - A debug run MUST make a connection of its own and leave the kept ones
   alone, unless it is a static target's that asks for them
   ([Debugging](SPECIFICATION-EXPORTER-DEBUGGING.md)).

@@ -75,6 +75,8 @@ collectors:
 | `retry` | — | A connection that could not be made is made again. |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
+| `connections.max_per_target` | `0` | With `keep_connection`, the most connections open to one target at once; a scrape beyond waits for one within its deadline. `0` is no limit. |
+| `connections.max_idle_per_target` | `8` | With `keep_connection`, how many connections to one target stay open between scrapes. `0` keeps none. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters for the collector's
@@ -137,8 +139,8 @@ endpoint URL, `opc.tcp://host:port/path`.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of an `opcua` collector is a server's
-endpoint, written as a probe's target is. Its `request` may set `timeout`
-and `retry`.
+endpoint, written as a probe's target is. Its `request` may set `timeout`,
+`retry` and `connections`.
 
 ## Discovering the servers
 
@@ -262,6 +264,7 @@ discovery, of the secure channel and the session, and Read.
 | `security_policy` | `None` | `None` or `Basic256Sha256`. |
 | `security_mode` | `None`; `SignAndEncrypt` with Basic256Sha256 | `None` with policy `None`; `Sign` or `SignAndEncrypt` with `Basic256Sha256`. |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
+| `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |
 
 Of the common part it takes `retry`, `tls`, `username`, `password_file`,
 `allowed_targets` and `denied_targets`; a static target's request block

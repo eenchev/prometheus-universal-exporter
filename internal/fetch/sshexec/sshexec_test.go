@@ -664,3 +664,11 @@ func TestSSHExecConfigurationRules(t *testing.T) {
 		}
 	}
 }
+
+// However the server ends its connection, the next scrape makes another.
+func TestAnSSHExecConnectionTheServerEndedIsMadeAgain(t *testing.T) {
+	f := newExecFixture(t, scripted(`{"up": 1}`, "", 0))
+	relay := fetchtest.NewRelay(t, f.server.Addr)
+	f.knownHosts = f.server.WriteKnownHostsAt(t, f.dir, relay.Addr)
+	fetchtest.CheckReopens(t, relay, fetchtest.Kept{Collector: f.collector(t, "reopens", []string{"status"}), Target: func(addr string) string { return addr }})
+}

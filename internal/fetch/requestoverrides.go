@@ -68,9 +68,9 @@ type RequestOverrides struct {
 	PrivPasswordFile string
 	RequestTimeout   *time.Duration
 	Retries          *int
-	// SQLConnections is a static target's request.connections, whose keys
-	// replace a sql collector's; no probe parameter sets it.
-	SQLConnections *model.SQLConnections
+	// Connections is a static target's request.connections, whose keys
+	// replace the collector's; no probe parameter sets it.
+	Connections *model.Connections
 	// FormPost sends the query as a form body with POST instead of in the
 	// URL, for a graphite request whose expressions are too long for a URL
 	// (internal/fetch/graphite). Only the type's own fetch sets it.

@@ -82,9 +82,9 @@ soon as the file is read, before its collector is looked up.)
 | [`ntp`](NTP.md#static-targets) | the server | `timeout` |
 | [`kubernetes`](KUBERNETES.md#static-targets) | none at all | `timeout` |
 | [`s3file`](S3FILE.md#static-targets) | the bucket, required | `path` and `timeout` |
-| [`redis`](REDIS.md#static-targets) | the server, required | `timeout`, and its own account and TLS settings: `username` and `password_file`, and `tls` |
+| [`redis`](REDIS.md#static-targets) | the server, required | `timeout`, and its own account and TLS settings: `username` and `password_file`, and `tls`; and `connections` |
 | [`tcp`](TCP.md#static-targets) | the service, `host:port`, or a host alone with `ports` or `unix_socket`, required | `timeout`, and its own `tls` |
-| [`ldap`](LDAP.md#static-targets) | the server, required | `timeout`, and its own account and TLS settings: `bind_dn` and `password_file`, and `tls` |
+| [`ldap`](LDAP.md#static-targets) | the server, required | `timeout`, and its own account and TLS settings: `bind_dn` and `password_file`, and `tls`; and `connections` |
 | [`sshexec`](SSHEXEC.md#static-targets) | the host, required | `timeout`, and its own account and credential files: `username`, `private_key_file`, `passphrase_file` and `password_file`; nothing of the command |
 | [`icmp`](ICMP.md#static-targets) | the host, required | `timeout` |
 | [`snmp`](SNMP.md#static-targets) | the agent, required | `timeout`, `request_timeout` and `retries`, and its own account: `community_file`, or of v3 `username`, `auth_password_file` and `priv_password_file` |
@@ -98,19 +98,19 @@ soon as the file is read, before its collector is looked up.)
 | [`radius`](RADIUS.md#static-targets), opt-in | the RADIUS server, required | `timeout` |
 | [`whois`](WHOIS.md#static-targets), opt-in | the domain, required | `timeout` |
 | [`sip`](SIP.md#static-targets), opt-in | the SIP server, required | `timeout` |
-| [`amqp`](AMQP.md#static-targets), opt-in | the AMQP broker, required | `timeout` |
-| [`nats`](NATS.md#static-targets), opt-in | the NATS server, required | `timeout` |
-| [`kafka`](KAFKA.md#static-targets), opt-in | a broker of the cluster, required | `timeout` |
+| [`amqp`](AMQP.md#static-targets), opt-in | the AMQP broker, required | `timeout` and `connections` |
+| [`nats`](NATS.md#static-targets), opt-in | the NATS server, required | `timeout` and `connections` |
+| [`kafka`](KAFKA.md#static-targets), opt-in | a broker of the cluster, required | `timeout` and `connections` |
 | [`ipmi`](IPMI.md#static-targets), opt-in | the BMC, required | `timeout` |
-| [`mongodb`](MONGODB.md#static-targets), opt-in | the MongoDB server, required | `timeout` |
+| [`mongodb`](MONGODB.md#static-targets), opt-in | the MongoDB server, required | `timeout` and `connections` |
 | [`jmx`](JMX.md#static-targets), opt-in | the Jolokia agent's base URL, required | `path`, `timeout`, `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`, `headers`, its own account and `tls` block, and `rate_limit` |
 | [`gcpmonitoring`](GCPMONITORING.md#static-targets), opt-in | a project, a folder or an organization, required | `timeout`, `insecure_skip_verify`, `retry`, `rate_limit`, `tls` and `ip_family` |
 | [`modbusrtu`](MODBUSRTU.md#static-targets), opt-in | the gateway, required, or the unit of a serial port's collector | `timeout` and `retry` |
 | [`solarmanv5`](SOLARMANV5.md#static-targets), opt-in | the logger and its serial number, required | `timeout` and `retry` |
 | [`bacnet`](BACNET.md#static-targets), opt-in | the device, required | `timeout` |
-| [`opcua`](OPCUA.md#static-targets), opt-in | the server's endpoint, required | `timeout` and `retry` |
+| [`opcua`](OPCUA.md#static-targets), opt-in | the server's endpoint, required | `timeout` and `retry`, and `connections` |
 | [`chrony`](CHRONY.md#static-targets), opt-in | chronyd's host, required, or a name for the service with `unix_socket` | `timeout` |
-| [`gnmi`](GNMI.md#static-targets), opt-in | the device, required | `timeout` and `retry` |
+| [`gnmi`](GNMI.md#static-targets), opt-in | the device, required | `timeout` and `retry`, and `connections` |
 
 **Credentials.** An `http`, `graphite` or `jmx` target also takes static
 `headers`, and an `http`, `graphite`, `jmx` or `grpc` target its own target credentials, inline

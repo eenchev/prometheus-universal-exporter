@@ -91,12 +91,12 @@ func init() {
 			{Suffix: "requests_total", Help: "Requests this collector sent to its servers: each Hello, channel, session and Read, and GetEndpoints before a secured channel."},
 			{Suffix: "bad_values_total", Help: "Nodes whose value a server answered with a bad status, such as BadNodeIdUnknown."},
 		},
-		Fields:            []string{"retry", "tls", "username", "password_file", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"retry", "tls", "username", "password_file", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            OPCUAConfig{},
 		KeyRules:          opcuaKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         opcuaRequester{},
 		JSONAnswer:        true,
 		Stage:             "opcua",
@@ -117,7 +117,7 @@ func init() {
 			}
 			return nil
 		},
-		Families: []string{"http_exporter_opcua_connections", "http_exporter_opcua_connects_total"},
+		Families: []string{"http_exporter_opcua_connections", "http_exporter_opcua_connects_total", "http_exporter_opcua_limit_waits_total", "http_exporter_opcua_limit_failures_total"},
 	}))
 }
 

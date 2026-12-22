@@ -100,12 +100,12 @@ func init() {
 	fetch.RegisterRequestType(redisConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeRedis,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, logins and the Sentinel's included."}, {Suffix: "command_errors_total", Help: "Those of them answered with an error reply, or that got no reply."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            RedisConfig{},
 		KeyRules:          redisKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout", "username", "password_file", "tls"},
+		TargetFields:      []string{"retry", "timeout", "username", "password_file", "tls", "connections"},
 		Requester:         redisRequester{},
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "Server", "host, host:port or rediss://host:port" },
@@ -118,7 +118,7 @@ func init() {
 		CheckTargetRequest: checkRedisTargetRequest,
 		Stage:              "redis",
 		CheckFiles:         checkRedisFiles,
-		Families:           []string{"http_exporter_redis_connections", "http_exporter_redis_connects_total"},
+		Families:           []string{"http_exporter_redis_connections", "http_exporter_redis_connects_total", "http_exporter_redis_limit_waits_total", "http_exporter_redis_limit_failures_total"},
 	}))
 }
 

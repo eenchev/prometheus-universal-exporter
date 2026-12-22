@@ -416,7 +416,7 @@ func TestASnowflakeResultInMoreThanOneChunkCannotHangTheScrape(t *testing.T) {
 	t.Cleanup(func() { snowflakeLogContext.Store(nil) })
 	one := 1
 	limit := func(r *model.RequestConfig) {
-		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
+		r.Connections = &model.Connections{MaxPerTarget: &one}
 	}
 	columns := []map[string]any{{"name": "N", "type": "fixed", "precision": 9, "scale": 0}}
 	s.results["SELECT many"] = snowflakeRows(columns, [][]string{{"1"}}, map[string]any{

@@ -385,7 +385,7 @@ func (e *otlpTLSError) Unwrap() error { return e.err }
 // (sendOTLPOf) and the Collectors page's endpoint test (debugotlptest.go) use it,
 // so both are sent the same way.
 func postOTLP(ctx context.Context, cfg model.OTLPConfig, tlsSettings model.TLSConfig, body []byte, timeout time.Duration) (otlpResponse, error) {
-	client, err := fetch.HTTPClient(fetch.TransportSettings{TLS: tlsSettings}, false, timeout)
+	client, err := fetch.HTTPClient(fetch.TransportSettings{TLS: tlsSettings, LargeBodies: true}, false, timeout)
 	if err != nil {
 		return otlpResponse{}, &otlpTLSError{err: err}
 	}

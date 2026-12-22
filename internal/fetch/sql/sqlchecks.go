@@ -63,7 +63,7 @@ func validateSQLRequest(x *model.Collector) error {
 	if own.MaxRows < 0 {
 		return fmt.Errorf("collector %q request.max_rows must not be negative; 0, or leaving it out, is %d", x.Name, defaultSQLMaxRows)
 	}
-	if err := checkSQLConnections(own.Connections, false); err != nil {
+	if err := checkSQLConnections(r.Connections, false); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	return nil
@@ -191,7 +191,7 @@ func sqlVerifyingValue(d *sqlDriver) string {
 // below 0, a keepalive interval of 0 or at least a second, and a check of
 // tcp or ping. A static target's block (target set) may not set
 // max_targets, which is the collector's limit across its targets.
-func checkSQLConnections(conns *model.SQLConnections, target bool) error {
+func checkSQLConnections(conns *model.Connections, target bool) error {
 	if conns == nil {
 		return nil
 	}

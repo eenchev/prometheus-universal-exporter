@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sshtest"
@@ -1234,4 +1235,13 @@ func TestSSHFileSaysWhyTheKeyOfAnUntrustedCertificateIsNotTaken(t *testing.T) {
 			t.Errorf("%s: %s, want it to say %q", label, msg, test.want)
 		}
 	}
+}
+
+// However the server ends its connection, the next scrape makes another.
+func TestAnSSHConnectionTheServerEndedIsMadeAgain(t *testing.T) {
+	f := newSSHFixture(t)
+	sshtest.WriteFile(t, f.root, "up.json", `{"up": 1}`)
+	relay := fetchtest.NewRelay(t, f.server.Addr)
+	f.knownHosts = f.server.WriteKnownHostsAt(t, f.dir, relay.Addr)
+	fetchtest.CheckReopens(t, relay, fetchtest.Kept{Collector: f.collector(t, "reopens", "up.json"), Target: func(addr string) string { return addr }})
 }

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -752,5 +753,17 @@ func TestAReloadWhileAnMQTTConnectionIsMadeClosesIt(t *testing.T) {
 		closed := false
 		b.seen(func() { closed = b.disconnects == 1 })
 		return open == 0 && closed
+	})
+}
+
+// However the broker ends a kept connection, a scrape makes another. One
+// that went silent is found by its unanswered pings, half as long again
+// after the broker's last word as keep_alive.
+func TestAnMQTTConnectionTheBrokerEndedIsMadeAgain(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	b.seen(func() { b.retained = []mqttSent{{topic: "line/speed", payload: "10", retained: true}} })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepAlive: model.Duration(time.Second), Window: model.Duration(50 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true })
+	fetchtest.CheckReopens(t, fetchtest.NewRelay(t, b.Addr), fetchtest.Kept{
+		Collector: c, Settles: 3 * time.Second, Target: func(addr string) string { return addr },
 	})
 }

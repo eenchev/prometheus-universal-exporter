@@ -400,7 +400,7 @@ func TestAKeptConnectionOfAnotherLoginIsNotUsed(t *testing.T) {
 func TestScrapesAtTheSameTimeShareNoKeptConnection(t *testing.T) {
 	s := newKeptServer(t)
 	k := newKeptType(t, s.Addr, 0)
-	const scrapes = keptMaxIdlePerKey + 4
+	const scrapes = defaultKeptIdlePerTarget + 4
 	var inside, all sync.WaitGroup
 	inside.Add(scrapes)
 	for range scrapes {
@@ -422,7 +422,7 @@ func TestScrapesAtTheSameTimeShareNoKeptConnection(t *testing.T) {
 		})
 	}
 	all.Wait()
-	k.wantCounts(t, keptMaxIdlePerKey, scrapes)
+	k.wantCounts(t, defaultKeptIdlePerTarget, scrapes)
 
 	// Many at once, over the same connections, each reads its own answers.
 	for range 8 {
@@ -436,7 +436,7 @@ func TestScrapesAtTheSameTimeShareNoKeptConnection(t *testing.T) {
 		})
 	}
 	all.Wait()
-	k.wantCounts(t, keptMaxIdlePerKey, scrapes)
+	k.wantCounts(t, defaultKeptIdlePerTarget, scrapes)
 }
 
 // Over all targets, the connections idle for the longest are closed past the

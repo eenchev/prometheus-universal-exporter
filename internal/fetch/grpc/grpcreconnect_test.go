@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -686,4 +687,12 @@ func TestARetryEndsTheWaitOfAFailureNotYetSaid(t *testing.T) {
 	if conn.resets == 0 {
 		t.Error("the connection's wait was not ended")
 	}
+}
+
+// However the server ends its connection, the next probe makes another.
+func TestAGRPCConnectionTheServerEndedIsMadeAgain(t *testing.T) {
+	server := grpctest.Start(t, grpctest.Options{Answer: statsAnswer})
+	fetchtest.CheckReopens(t, fetchtest.NewRelay(t, server.Addr), fetchtest.Kept{
+		Collector: validGRPC(t, protosetCollector(t)), Target: func(addr string) string { return addr },
+	})
 }

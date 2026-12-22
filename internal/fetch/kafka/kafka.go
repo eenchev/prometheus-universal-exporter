@@ -125,12 +125,12 @@ func init() {
 	fetch.RegisterRequestType(kafkaConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeKafka,
 		Counters:          []fetch.TypeCounter{{Suffix: "broker_connects_total", Help: "Connections this collector made to brokers, the bootstrap broker's and each broker it asked."}, {Suffix: "requests_total", Help: "Requests this collector sent to brokers, its login's included."}},
-		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            KafkaConfig{},
 		KeyRules:          kafkaKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         kafkaRequester{},
 		JSONAnswer:        true,
 		TargetHint: func(*model.Collector) (string, string) {
@@ -147,7 +147,7 @@ func init() {
 		},
 		// How many it made is among broker_connects_total, which counts every
 		// connection to a broker, kept or not.
-		Families: []string{"http_exporter_kafka_connections"},
+		Families: []string{"http_exporter_kafka_connections", "http_exporter_kafka_limit_waits_total", "http_exporter_kafka_limit_failures_total"},
 	}))
 }
 
@@ -512,10 +512,12 @@ type kafkaCluster struct {
 	mu    sync.Mutex
 	nodes map[int32]*kafkaNode
 	boot  *kafkaConn
-	// bootShared says a node uses boot, and held are the connections of the
-	// scrape, which close gives back.
+	// bootShared says a node uses boot, and conns are the connections of the
+	// scrape, which close gives back. waiting is how many of its goroutines
+	// wait for one (waits).
 	bootShared bool
-	held       []*fetch.Held[*kafkaConn]
+	conns      []*kafkaConn
+	waiting    int
 	// offsetsTopic are the partitions of __consumer_offsets, chosen or not,
 	// whose commits request.offset_commits reads (kafkacommits.go).
 	offsetsTopic []kafkaPartitionDoc
@@ -551,7 +553,7 @@ type kafkaOwn struct {
 
 // kafkaConns are the connections kept between scrapes, one to each broker
 // for a scrape at a time.
-var kafkaConns = fetch.NewKeptConns[*kafkaConn](fetch.RequestTypeKafka, func(c *model.Collector) any {
+var kafkaConns = fetch.NewKeptConns[*kafkaSession](fetch.RequestTypeKafka, func(c *model.Collector) any {
 	own := kafkaRequest(c)
 	return kafkaOwn{kafkaMechanism(c), own.AWSRegion, own.LogDirs, len(own.TopicConfigs) > 0, own.OffsetCommits || own.LagTimestamps}
 })
@@ -566,13 +568,10 @@ type kafkaNode struct {
 	err     error
 }
 
-// kafkaConn is a connection to a broker.
-type kafkaConn struct {
+// kafkaSession is a connection to a broker, logged in.
+type kafkaSession struct {
 	*fetch.NetConn
-	ctx         context.Context
 	broker      string
-	budget      *kafkaBudget
-	limit       int64
 	correlation int32
 	// greeted says the broker has answered ApiVersions, before which an
 	// answer larger than kafkaMaxGreeting is no Kafka broker's, and spoken
@@ -582,11 +581,29 @@ type kafkaConn struct {
 	// expires is when the broker ends the session of the login, zero for
 	// never.
 	expires time.Time
-	// failure is why the connection is not kept: a request on it failed, or
-	// has not ended. renew replaces a connection an earlier scrape made with
-	// a new one, nil for one that is new.
+}
+
+// kafkaConn is a scrape's way to a broker. The session it has is replaced
+// when it turns out to be gone, and given back between two requests when the
+// scrape waits for a connection to another broker (kafkaCluster.waits).
+type kafkaConn struct {
+	*kafkaSession
+	ctx    context.Context
+	budget *kafkaBudget
+	limit  int64
+	// failure is why the session is not kept: a request on it failed, or
+	// has not ended.
 	failure error
-	renew   func(failure error) error
+
+	// cluster is the scrape's, nil for a session being made. address and key
+	// are the broker's. held is the session as it was taken, nil while it is
+	// given back, and busy says a request is on it; the cluster's mu guards
+	// both, and failure while busy is not set.
+	cluster *kafkaCluster
+	address fetch.NetAddress
+	key     fetch.KeptKey
+	held    *fetch.Held[*kafkaSession]
+	busy    bool
 }
 
 // speaks says whether c's broker speaks api at the version it is sent at.
@@ -613,59 +630,110 @@ func (c *kafkaConn) fail(api kafkaAPI, doing string, err error) error {
 func (k *kafkaCluster) close() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	for _, held := range k.held {
-		held.Put(k.ctx, held.Conn.failure)
+	for _, conn := range k.conns {
+		conn.giveBackLocked()
 	}
 }
 
-// hold keeps held for close, and has its connection take part in the
-// scrape: its reads count against the scrape's budget, and one that an
-// earlier scrape made is replaced when it turns out to be gone.
-func (k *kafkaCluster) hold(held *fetch.Held[*kafkaConn], key fetch.KeptKey, address fetch.NetAddress) *kafkaConn {
+// waits gives back the connections no request is on, and each other one once
+// its request ends, for as long as the scrape waits for a connection. So a
+// scrape that waits at max_per_target holds none that another waits for,
+// but one whose request will end.
+func (k *kafkaCluster) waits() func() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	at := len(k.held)
-	k.held = append(k.held, held)
-	conn := held.Conn
-	conn.ctx, conn.budget, conn.limit = k.ctx, &k.budget, k.limit
-	if held.Reused {
-		conn.renew = func(failure error) error {
-			fresh, err := kafkaConns.Fresh(k.ctx, key, k.kept, func(context.Context) (*kafkaConn, *fetch.Kept, error) { return k.connect(address) })
-			if err != nil {
-				return err
-			}
-			k.mu.Lock()
-			held := k.held[at]
-			k.held[at] = fresh
-			k.mu.Unlock()
-			// The scrape goes on with conn, which is now the new connection.
-			old := *conn
-			held.Conn = &old
-			held.Put(k.ctx, failure)
-			*conn = *fresh.Conn
-			fresh.Conn = conn
-			return nil
+	k.waiting++
+	for _, conn := range k.conns {
+		if !conn.busy {
+			conn.giveBackLocked()
 		}
 	}
-	return conn
+	return func() {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		k.waiting--
+	}
 }
 
 // dial gives the scrape a connection to a broker: one kept since an earlier
 // scrape, or a new one.
 func (k *kafkaCluster) dial(address fetch.NetAddress) (*kafkaConn, error) {
 	// A broker is one, named as the target or as the metadata names it.
-	key := kafkaConns.Key(k.c, fetch.NetAddress{Scheme: k.bootAddress.Scheme, Host: address.Host, HostPort: address.HostPort})
-	held, err := kafkaConns.Get(k.ctx, key, k.kept, func(context.Context) (*kafkaConn, *fetch.Kept, error) { return k.connect(address) })
-	if err != nil {
+	conn := &kafkaConn{ctx: k.ctx, budget: &k.budget, limit: k.limit, cluster: k, address: address,
+		key: kafkaConns.Key(k.c, fetch.NetAddress{Scheme: k.bootAddress.Scheme, Host: address.Host, HostPort: address.HostPort})}
+	if err := conn.take(false); err != nil {
 		return nil, err
 	}
-	return k.hold(held, key, address), nil
+	k.mu.Lock()
+	k.conns = append(k.conns, conn)
+	k.mu.Unlock()
+	conn.end()
+	return conn, nil
+}
+
+// take gives conn a session, a fresh one or any, for a request.
+func (c *kafkaConn) take(fresh bool) error {
+	k := c.cluster
+	held, err := kafkaConns.Take(k.ctx, c.key, k.kept, fetch.KeptTake{Fresh: fresh, Waits: k.waits}, func(context.Context) (*kafkaSession, *fetch.Kept, error) { return k.connect(c.address) })
+	if err != nil {
+		return err
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	c.kafkaSession, c.held, c.failure, c.busy = held.Conn, held, nil, true
+	return nil
+}
+
+// begin has conn a session for a request, taking one again when it was given
+// back, and end ends the request.
+func (c *kafkaConn) begin() error {
+	if c.cluster == nil {
+		return nil
+	}
+	c.cluster.mu.Lock()
+	c.busy = c.held != nil
+	has := c.busy
+	c.cluster.mu.Unlock()
+	if has {
+		return nil
+	}
+	return c.take(false)
+}
+
+func (c *kafkaConn) end() {
+	if c.cluster == nil {
+		return
+	}
+	c.cluster.mu.Lock()
+	defer c.cluster.mu.Unlock()
+	c.busy = false
+	if c.cluster.waiting > 0 {
+		c.giveBackLocked()
+	}
+}
+
+// renew replaces conn's session, on which a request failed so, with a new
+// one. The old one is ended first, since it counts at max_per_target.
+func (c *kafkaConn) renew(failure error) error {
+	c.cluster.mu.Lock()
+	c.failure = failure
+	c.giveBackLocked()
+	c.cluster.mu.Unlock()
+	return c.take(true)
+}
+
+// giveBackLocked gives conn's session back, if it has one.
+func (c *kafkaConn) giveBackLocked() {
+	if c.held != nil {
+		c.held.Put(c.ctx, c.failure)
+		c.held, c.busy = nil, false
+	}
 }
 
 // connect connects to a broker through the target policy, which judges its
 // name as it judges the target's, asks which versions it speaks, and logs
 // in.
-func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaConn, *fetch.Kept, error) {
+func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaSession, *fetch.Kept, error) {
 	if guard, ok := k.ctx.Value(fetch.PolicyGuardKey{}).(*fetch.PolicyGuard); ok {
 		if err := guard.Check(k.ctx, &url.URL{Scheme: "kafka", Host: address.HostPort}); err != nil {
 			return nil, nil, err
@@ -680,12 +748,12 @@ func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaConn, *fetch.Kep
 		return nil, nil, err
 	}
 	fetch.CountType(k.ctx, "broker_connects_total", "", 1)
-	conn := &kafkaConn{NetConn: plain, ctx: k.ctx, broker: address.HostPort, budget: &k.budget, limit: k.limit}
+	conn := &kafkaConn{kafkaSession: &kafkaSession{NetConn: plain, broker: address.HostPort}, ctx: k.ctx, budget: &k.budget, limit: k.limit}
 	if err := k.greet(conn, credentials.token); err != nil {
 		conn.End()
 		return nil, nil, err
 	}
-	return conn, &fetch.Kept{Net: plain, Expires: conn.expires}, nil
+	return conn.kafkaSession, &fetch.Kept{Net: plain, Expires: conn.expires}, nil
 }
 
 // greet asks conn's broker which versions of each API it speaks, refuses

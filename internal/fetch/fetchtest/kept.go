@@ -1,10 +1,10 @@
 package fetchtest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"strings"
 	"sync"
@@ -22,9 +22,14 @@ type Relay struct {
 	Addr string
 
 	mu    sync.Mutex
-	conns map[net.Conn]*atomic.Bool
+	conns map[net.Conn]*relayed
 	made  int
 }
+
+// relayed is what is to become of a connection: cut closes it once the
+// client sends anything more, halve once the server's next answer has begun,
+// and silent has it pass nothing on, and say nothing, for good.
+type relayed struct{ cut, halve, silent atomic.Bool }
 
 // NewRelay relays to upstream until the test ends.
 func NewRelay(t testing.TB, upstream string) *Relay {
@@ -33,7 +38,7 @@ func NewRelay(t testing.TB, upstream string) *Relay {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &Relay{Addr: listener.Addr().String(), conns: map[net.Conn]*atomic.Bool{}}
+	r := &Relay{Addr: listener.Addr().String(), conns: map[net.Conn]*relayed{}}
 	var serving sync.WaitGroup
 	serving.Go(func() {
 		for {
@@ -41,12 +46,12 @@ func NewRelay(t testing.TB, upstream string) *Relay {
 			if err != nil {
 				return
 			}
-			cut := &atomic.Bool{}
+			fate := &relayed{}
 			r.mu.Lock()
-			r.conns[conn] = cut
+			r.conns[conn] = fate
 			r.made++
 			r.mu.Unlock()
-			serving.Go(func() { r.relay(conn, upstream, cut) })
+			serving.Go(func() { r.relay(conn, upstream, fate) })
 		}
 	})
 	t.Cleanup(func() {
@@ -57,7 +62,7 @@ func NewRelay(t testing.TB, upstream string) *Relay {
 	return r
 }
 
-func (r *Relay) relay(conn net.Conn, upstream string, cut *atomic.Bool) {
+func (r *Relay) relay(conn net.Conn, upstream string, fate *relayed) {
 	defer func() {
 		_ = conn.Close()
 		r.mu.Lock()
@@ -71,14 +76,33 @@ func (r *Relay) relay(conn net.Conn, upstream string, cut *atomic.Bool) {
 	back := make(chan struct{})
 	go func() {
 		defer close(back)
-		_, _ = io.Copy(conn, server)
-		_ = conn.Close()
+		defer func() { _ = conn.Close() }()
+		answer := make([]byte, 32<<10)
+		for {
+			n, err := server.Read(answer)
+			if err != nil {
+				return
+			}
+			switch {
+			case fate.silent.Load():
+				continue
+			case fate.halve.Load():
+				_, _ = conn.Write(answer[:n/2])
+				return
+			}
+			if _, err := conn.Write(answer[:n]); err != nil {
+				return
+			}
+		}
 	}()
 	buffer := make([]byte, 32<<10)
 	for {
 		n, err := conn.Read(buffer)
-		if err != nil || cut.Load() {
+		if err != nil || fate.cut.Load() {
 			break
+		}
+		if fate.silent.Load() {
+			continue
 		}
 		if _, err := server.Write(buffer[:n]); err != nil {
 			break
@@ -103,24 +127,39 @@ func (r *Relay) Open() int {
 	return len(r.conns)
 }
 
-// Cut closes every connection.
-func (r *Relay) Cut() {
+// each does what to every connection open.
+func (r *Relay) each(what func(net.Conn, *relayed)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for conn := range r.conns {
-		_ = conn.Close()
+	for conn, fate := range r.conns {
+		what(conn, fate)
 	}
+}
+
+// Cut closes every connection.
+func (r *Relay) Cut() { r.each(func(conn net.Conn, _ *relayed) { _ = conn.Close() }) }
+
+// Reset resets every connection, as a server does that was killed with
+// something unread.
+func (r *Relay) Reset() {
+	r.each(func(conn net.Conn, _ *relayed) {
+		if tcp, ok := conn.(*net.TCPConn); ok {
+			_ = tcp.SetLinger(0)
+		}
+		_ = conn.Close()
+	})
 }
 
 // CutAtNext closes each connection once the client sends anything more on
 // it.
-func (r *Relay) CutAtNext() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, cut := range r.conns {
-		cut.Store(true)
-	}
-}
+func (r *Relay) CutAtNext() { r.each(func(_ net.Conn, fate *relayed) { fate.cut.Store(true) }) }
+
+// CutMidAnswer closes each connection in the middle of the next answer.
+func (r *Relay) CutMidAnswer() { r.each(func(_ net.Conn, fate *relayed) { fate.halve.Store(true) }) }
+
+// Silence has every connection pass nothing on any more and stay open, as
+// one that a firewall forgot. The connections made after it work.
+func (r *Relay) Silence() { r.each(func(_ net.Conn, fate *relayed) { fate.silent.Store(true) }) }
 
 // Kept is a request type's kept connections as CheckKept checks them.
 type Kept struct {
@@ -141,10 +180,17 @@ type Kept struct {
 	// Beside is how many more a scrape makes to the server itself, not
 	// through the address of the target.
 	Beside int
+	// Settles is how long after a scrape met a connection that ended the
+	// next comes (CheckReopens).
+	Settles time.Duration
 }
 
 func (k Kept) scrape(ctx context.Context, c *model.Collector, addr string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	return k.scrapeWithin(ctx, c, addr, 20*time.Second)
+}
+
+func (k Kept) scrapeWithin(ctx context.Context, c *model.Collector, addr string, most time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, most)
 	defer cancel()
 	resp, err := fetch.FetchCollector(ctx, k.Target(addr), c, fetch.RequestOverrides{}, nil)
 	if err != nil {
@@ -245,25 +291,95 @@ func CheckKept(t *testing.T, k Kept) {
 	scrape(k.Collector, "after it")
 	made("after the server closed the connection as a scrape asked", before+3*many)
 
-	var all sync.WaitGroup
-	for range 6 {
-		all.Go(func() {
-			for range 15 {
-				doc, err := k.scrape(t.Context(), k.Collector, relay.Addr)
-				if err != nil || doc != alone {
-					t.Errorf("a scrape beside others read %s, %v", doc, err)
-					return
-				}
+	// However else a connection ends, the scrape that meets it asks on a
+	// new one.
+	for how, end := range map[string]func(){"reset it": relay.Reset, "closed it in the middle of an answer": relay.CutMidAnswer} {
+		end()
+		for range 2 {
+			if doc := scrape(k.Collector, "after the server "+how); doc != alone {
+				t.Errorf("a scrape after the server %s read\n%s", how, doc)
 			}
-		})
+		}
 	}
-	all.Wait()
-	if got := relay.Made(); got > before+(3+6)*many {
-		t.Errorf("six scrapes at a time made %d connections", got-before-3*many)
+	// One that says nothing any more costs the scrape that waits on it, and
+	// no other.
+	relay.Silence()
+	if _, err := k.scrapeWithin(t.Context(), k.Collector, relay.Addr, 300*time.Millisecond); err == nil {
+		t.Error("a scrape on a connection that went silent read a document")
+	}
+	for range 2 {
+		if doc := scrape(k.Collector, "after one whose connection went silent"); doc != alone {
+			t.Errorf("a scrape after one whose connection went silent read\n%s", doc)
+		}
+	}
+
+	atOnce := func(c *model.Collector) {
+		t.Helper()
+		var all sync.WaitGroup
+		for range 6 {
+			all.Go(func() {
+				for range 15 {
+					doc, err := k.scrape(t.Context(), c, relay.Addr)
+					if err != nil || doc != alone {
+						t.Errorf("a scrape beside others read %s, %v", doc, err)
+						return
+					}
+				}
+			})
+		}
+		all.Wait()
+	}
+	before = relay.Made()
+	atOnce(k.Collector)
+	if got := relay.Made() - before; got > 6*many {
+		t.Errorf("six scrapes at a time made %d connections", got)
+	}
+	// With one connection to a target they take turns on it, a scrape that
+	// uses several too.
+	one := 1
+	single := *k.Collector
+	single.Request.Connections = &model.Connections{MaxPerTarget: &one}
+	before = relay.Made()
+	atOnce(&single)
+	if got := relay.Made() - before; k.Ended == 0 && got > many {
+		t.Errorf("six scrapes at a time with max_per_target 1 made %d connections, want %d", got, many)
+	}
+	if waited, failed := fetch.CollectorConnectionLimit(k.Collector.Request.Type, k.Collector.Name); waited == 0 || failed != 0 {
+		t.Errorf("%d scrapes are counted that waited at max_per_target and %d that failed", waited, failed)
 	}
 
 	fetch.CloseConnections()
 	waitFor(t, "every connection to close at shutdown", func() bool { return relay.Open() == 0 })
+}
+
+// CheckReopens has a request type that keeps connections its own way make
+// another once the server ended one, however it did: the scrape that meets
+// the end may fail, and the next one works. relay is to the server, and
+// Collector and Target are all k needs, and Settles.
+func CheckReopens(t *testing.T, relay *Relay, k Kept) {
+	t.Helper()
+	t.Cleanup(fetch.CloseConnections)
+	for _, end := range []struct {
+		how string
+		end func()
+	}{{"closed", relay.Cut}, {"reset", relay.Reset}, {"closed as a scrape asks", relay.CutAtNext}, {"closed in the middle of an answer", relay.CutMidAnswer}, {"silent", relay.Silence}} {
+		if _, err := k.scrape(t.Context(), k.Collector, relay.Addr); err != nil {
+			t.Fatalf("a scrape before the connection was %s failed: %v", end.how, err)
+		}
+		made := relay.Made()
+		if _, err := k.scrape(t.Context(), k.Collector, relay.Addr); err != nil || relay.Made() != made {
+			t.Fatalf("a second scrape made %d more connections, %v; want it on the first's", relay.Made()-made, err)
+		}
+		end.end()
+		_, met := k.scrapeWithin(t.Context(), k.Collector, relay.Addr, time.Second)
+		time.Sleep(k.Settles)
+		if _, err := k.scrapeWithin(t.Context(), k.Collector, relay.Addr, 10*time.Second); err != nil {
+			t.Errorf("the scrape after the one that met a connection %s (%v) failed too: %v", end.how, met, err)
+		}
+		if relay.Made() == made {
+			t.Errorf("no connection was made after one was %s", end.how)
+		}
+	}
 }
 
 // CheckKeptLogin has a kept connection replaced once change has changed the
@@ -298,6 +414,35 @@ func CheckKeptFields(t *testing.T, c model.Collector) {
 	c.Request.KeepConnection = true
 	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Errorf("idle_timeout with keep_connection: %v", err)
+	}
+	less, two := -1, 2
+	for want, conns := range map[string]*model.Connections{
+		"request.connections.max_per_target must not be negative":      {MaxPerTarget: &less},
+		"request.connections.max_idle_per_target must not be negative": {MaxIdlePerTarget: &less},
+		"request.connections.max_targets, which only the sql type":     {MaxTargets: &two},
+		"request.connections.idle_timeout, which only the sql type":    {IdleTimeout: &second},
+	} {
+		c.Request.Connections = conns
+		if err := fetch.ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q: %v", want, err)
+		}
+		target := &model.StaticTarget{Name: "t", Collector: c.Name, Request: model.TargetRequestConfig{Connections: conns}}
+		if err := fetch.CheckTargetRequest(target, &c); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("of a static target, want %q: %v", want, err)
+		}
+	}
+	c.Request.Connections = &model.Connections{MaxPerTarget: &two, MaxIdlePerTarget: new(int)}
+	target := &model.StaticTarget{Name: "t", Collector: c.Name, Request: model.TargetRequestConfig{Connections: c.Request.Connections}}
+	if err := cmp.Or(fetch.ValidateRequest(&c), fetch.CheckTargetRequest(target, &c)); err != nil {
+		t.Errorf("connections with keep_connection: %v", err)
+	}
+	c.Request.KeepConnection, c.Request.IdleTimeout = false, nil
+	if err := fetch.ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), "request.connections without request.keep_connection") {
+		t.Errorf("connections alone: %v", err)
+	}
+	c.Request.Connections = nil
+	if err := fetch.CheckTargetRequest(target, &c); err == nil || !strings.Contains(err.Error(), "has no request.keep_connection") {
+		t.Errorf("a static target's connections alone: %v", err)
 	}
 }
 

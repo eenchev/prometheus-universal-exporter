@@ -134,7 +134,7 @@ type TargetRequestConfig struct {
 	TLS *TLSConfig `yaml:"tls,omitempty"`
 	// Connections replaces, key by key, a sql collector's
 	// request.connections for this target.
-	Connections *SQLConnections `yaml:"connections,omitempty"`
+	Connections *Connections `yaml:"connections,omitempty"`
 	// Login replaces an http or graphite collector's request.login for
 	// this target.
 	Login *LoginConfig `yaml:"login,omitempty"`

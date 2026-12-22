@@ -568,12 +568,22 @@ request:
   password_file: /etc/exporter/redis-password
   keep_connection: true
   idle_timeout: 5m
+  connections:
+    max_per_target: 4
+    max_idle_per_target: 2
 ```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `keep_connection` | `false` | Keep the connection between scrapes. |
 | `idle_timeout` | `5m` | How long a connection no scrape used is kept. `0` keeps it as long as the collector is configured. Longer than the scrape interval, or every scrape makes a new one. |
+| `connections.max_per_target` | `0` | The most connections open to one target of the collector at once, in use or idle; `0` is no limit. A scrape that finds them all in use waits for one, and fails if none is free before its deadline. |
+| `connections.max_idle_per_target` | `8` | How many connections to a target stay open between scrapes. `0` keeps none. |
+
+The `connections` block is [`sql`'s](SQL.md#connections), of which these
+types take these two keys. `mqtt` takes neither, having one connection that
+its scrapes share. For `kafka` a target is each broker. A static target may
+set them for itself.
 
 It is worth turning on when connecting costs more than asking: a TLS
 handshake, a SCRAM login, an OPC UA session, a server far away, or a server
@@ -595,9 +605,10 @@ What is kept, and what keeps it alive while no scrape uses it:
 | [`redis`](REDIS.md) | The connection logged in, its database selected, and the Sentinel's. | Nothing. |
 
 - **Scrapes at the same time** each have a connection of their own, except
-  `mqtt`'s, which read one together. Up to 8 idle ones are kept for one
-  target of a collector, and for all targets of a type a quarter of the files
-  the process may open. The one idle for the longest is closed first.
+  `mqtt`'s, which read one together. How many may be open to a target, and how
+  many stay open, is what `connections` says; for all targets of a type
+  together, a quarter of the files the process may open stay open. The one
+  idle for the longest is closed first.
 - **A connection the server closed**, as an idle timeout of its own or of a
   firewall makes it, is closed on the exporter's side at once. If a scrape
   meets one that has just gone, it makes another and asks again within the
@@ -609,23 +620,29 @@ What is kept, and what keeps it alive while no scrape uses it:
   reload closes the connections of collectors that are gone or changed.
 - **What a kept connection does not notice**: a name that has moved to
   another address, and a server's certificate that has been replaced or has
-  expired, until the connection closes. A connection that vanished without
-  a word (a cable pulled, a firewall that forgot it) is noticed only when TCP
-  gives up on it; a scrape that meets one fails at its deadline, and the
-  next one connects again.
+  expired, until the connection closes.
+- **A connection that vanished without a word** (a cable pulled, a firewall
+  that forgot it) is given up once the server's system has acknowledged
+  nothing of what was sent for 3 seconds, and the scrape asks again on a new
+  one. Where that cannot be told, on another system than Linux or behind a
+  proxy that still acknowledges, the scrape fails at its deadline, its
+  connection is closed, and the next scrape makes another.
 - A connection the server is asked through has no lookup, handshake or login
   to time: the `connection.*` phases are missing from the trace, and a
   `connect_seconds` in the document is how long it took when it was made.
 
 `http_exporter_<type>_connections` is how many a collector keeps open, and
 `http_exporter_<type>_connects_total` how many it made to keep (for `kafka`,
-`http_exporter_kafka_broker_connects_total`), each on the type's
+`http_exporter_kafka_broker_connects_total`).
+`http_exporter_<type>_limit_waits_total` and
+`http_exporter_<type>_limit_failures_total` count the scrapes that waited at
+`max_per_target` and those that failed there. Each is on the type's
 [dashboard](../dashboards/README.md). A rate of new connections near the rate
 of scrapes means they do not last: raise `idle_timeout` over the scrape
 interval, or see why the server closes them.
 
 `http`, `grpc`, `sql`, `sshfile` and `sshexec` keep their connections
-without the key. A [debug run](DEBUGGING.md#debugging-on-the-collectors-page)
+without the key, and make them again just the same. A [debug run](DEBUGGING.md#debugging-on-the-collectors-page)
 makes a connection of its own unless it is told to reuse the kept one.
 
 ### Address families

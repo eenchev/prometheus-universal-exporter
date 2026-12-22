@@ -78,6 +78,8 @@ collectors:
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
+| `connections.max_per_target` | `0` | With `keep_connection`, the most connections open to one target at once; a scrape beyond waits for one within its deadline. `0` is no limit. |
+| `connections.max_idle_per_target` | `8` | With `keep_connection`, how many connections to one target stay open between scrapes. `0` keeps none. |
 
 No other request key applies, and setting one is a startup error. No
 password is written in the configuration: there is no `password` key. The
@@ -370,7 +372,7 @@ The consumer groups of a stream, each one's pending messages:
 
 A [static target](STATIC-TARGETS.md) of a `redis` collector names the server
 as its `target`, which it requires, and may set under its `request`
-`timeout`, `retry` and its own account and TLS settings: `username` and
+`timeout`, `retry`, `connections` and its own account and TLS settings: `username` and
 `password_file`, and `tls`. The database and the commands are the
 collector's, and `params` fills its placeholders:
 
@@ -539,6 +541,7 @@ lists, handed to the transforms as one JSON document. Its keys:
 | `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
+| `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |
 
 - The client MUST speak RESP2 and MUST NOT send `HELLO`; it MUST link no
   Redis client library.
@@ -650,7 +653,7 @@ lists, handed to the transforms as one JSON document. Its keys:
 - The document MUST be held to the response limit as the replies are: one
   whose JSON is larger than the limit MUST fail the scrape as a limit
   exceeded, saying the document's size.
-- A static target MAY set `timeout`, `retry`, its own account, `username` and
+- A static target MAY set `timeout`, `retry`, `connections`, its own account, `username` and
   `password_file`, and its own `tls` block (§ 42.14); a probe MAY set
   `timeout` and `param_<name>`. A target's `password_file` MUST replace the
   collector's, as the password of the collector's `username`, or of the

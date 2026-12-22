@@ -3292,10 +3292,10 @@
               },
               "connections": {
                 "additionalProperties": false,
-                "description": "sql: how the collector keeps connections to a target, a server or Snowflake account, in a pool for each of its databases and accounts, the limits counting across them. A static target may set each key but max_targets for itself. See docs/SQL.md#connections.",
+                "description": "sql, and with keep_connection amqp, gnmi, kafka, ldap, mongodb, nats, opcua and redis: how the collector holds connections to a target. sql takes every key, and keeps a pool for each of a server's databases and accounts, the limits counting across them; the others take max_per_target and max_idle_per_target. A static target may set each key but max_targets for itself. See docs/SQL.md#connections and docs/REQUESTS-CONNECTIONS.md#kept-connections.",
                 "properties": {
                   "idle_timeout": {
-                    "description": "How long an idle connection is kept. Defaults to 5m; 0 keeps it as long as the collector is configured.",
+                    "description": "sql: How long an idle connection is kept. Defaults to 5m; 0 keeps it as long as the collector is configured.",
                     "maximum": 0,
                     "minimum": 0,
                     "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
@@ -3306,10 +3306,10 @@
                   },
                   "keepalive": {
                     "additionalProperties": false,
-                    "description": "How a kept connection is found broken.",
+                    "description": "sql: How a kept connection is found broken.",
                     "properties": {
                       "check": {
-                        "description": "tcp, the default: TCP keepalives on every connection. ping: every idle connection is pinged every interval.",
+                        "description": "sql: tcp, the default: TCP keepalives on every connection. ping: every idle connection is pinged every interval.",
                         "enum": [
                           "tcp",
                           "ping",
@@ -3318,7 +3318,7 @@
                         "type": "string"
                       },
                       "interval": {
-                        "description": "How often: the TCP keepalive interval, or how often the idle connections are pinged. At least 1s; defaults to 30s; 0 checks none.",
+                        "description": "sql: How often: the TCP keepalive interval, or how often the idle connections are pinged. At least 1s; defaults to 30s; 0 checks none.",
                         "maximum": 0,
                         "minimum": 0,
                         "not": {
@@ -3338,12 +3338,12 @@
                     "type": "object"
                   },
                   "max_idle_per_target": {
-                    "description": "How many connections to a target are kept idle between scrapes, across its databases and accounts. Defaults to 1; 0 keeps none.",
+                    "description": "How many connections to a target are kept idle between scrapes; for kafka, to a broker. sql: across its databases and accounts; defaults to 1. The other types: defaults to 8. 0 keeps none.",
                     "minimum": 0,
                     "type": "integer"
                   },
                   "max_lifetime": {
-                    "description": "How long a connection is used before it is closed and made again. Defaults to 1h; 0 uses it as long as it works.",
+                    "description": "sql: How long a connection is used before it is closed and made again. Defaults to 1h; 0 uses it as long as it works.",
                     "maximum": 0,
                     "minimum": 0,
                     "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
@@ -3353,12 +3353,12 @@
                     ]
                   },
                   "max_per_target": {
-                    "description": "The most connections open to one target at once, across its databases and accounts, keepalive pings counted; a scrape beyond waits within its deadline for one. It bounds the target's pools, one for each database and account, too. Defaults to 2; 0 sets no limit to the connections and keeps at most 64 pools.",
+                    "description": "The most connections open to one target at once, in use or idle; for kafka, to one broker. A scrape beyond waits within its deadline for one. sql: across its databases and accounts, keepalive pings counted, and it bounds the target's pools, one for each database and account, too; defaults to 2, and 0 sets no limit to the connections and keeps at most 64 pools. The other types: defaults to 0, no limit.",
                     "minimum": 0,
                     "type": "integer"
                   },
                   "max_targets": {
-                    "description": "The most targets, servers or Snowflake accounts, the collector keeps connections to, whatever databases and accounts it reaches there; at the limit the pools of the target used longest ago are closed. Defaults to 50; 0 sets no limit.",
+                    "description": "sql: The most targets, servers or Snowflake accounts, the collector keeps connections to, whatever databases and accounts it reaches there; at the limit the pools of the target used longest ago are closed. Defaults to 50; 0 sets no limit.",
                     "minimum": 0,
                     "type": "integer"
                   }

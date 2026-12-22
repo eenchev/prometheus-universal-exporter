@@ -199,6 +199,7 @@ func sqlDial(policy *fetch.TargetPolicy, host string, interval time.Duration) fu
 		if err != nil {
 			return nil, err
 		}
+		fetch.BoundUnacked(conn)
 		if policy == nil {
 			return conn, nil
 		}

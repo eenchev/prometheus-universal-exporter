@@ -306,7 +306,7 @@ func TestAKafkaScramLoginIsRFC7677s(t *testing.T) {
 	t.Cleanup(func() { fetch.SCRAMNonce.Set(nonce) })
 	const serverFirst = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"
 	var sent []string
-	conn := &kafkaConn{broker: "b1:9092"}
+	conn := &kafkaConn{kafkaSession: &kafkaSession{broker: "b1:9092"}}
 	err := conn.scram(kafkaLogin{mechanism: kafkaScram256, username: "user", password: "pencil"}, func(message []byte) ([]byte, error) {
 		sent = append(sent, string(message))
 		if len(sent) == 1 {
@@ -700,4 +700,53 @@ func TestAKeptKafkaConnectionWhoseSessionEnds(t *testing.T) {
 		open, _ := fetch.CollectorConnections(fetch.RequestTypeKafka, "kafka")
 		return open == 0
 	})
+}
+
+// Two scrapes at max_per_target 1 that each have a connection to the broker
+// the other wants next both get it: the one that waits gives back what it
+// has between requests, and takes it again for its next one.
+func TestKafkaScrapesAtMaxPerTargetDoNotWaitForEachOther(t *testing.T) {
+	cluster, c := keptKafka(t, false)
+	t.Cleanup(fetch.CloseConnections)
+	one := 1
+	c.Request.Connections = &model.Connections{MaxPerTarget: &one}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	address := func(i int) fetch.NetAddress {
+		host, _, _ := net.SplitHostPort(cluster.Brokers[i].Addr)
+		return fetch.NetAddress{Scheme: "kafka", Host: host, HostPort: cluster.Brokers[i].Addr}
+	}
+	var scrapes [2]*kafkaCluster
+	var first [2]*kafkaConn
+	for i := range scrapes {
+		k := &kafkaCluster{ctx: ctx, c: c, bootAddress: address(i), login: kafkaLogin{mechanism: kafkaMechanism(c), token: "s3cret-token"}, limit: 1 << 20}
+		k.credentials = k.readCredentials
+		k.budget.left.Store(k.limit)
+		defer k.close()
+		conn, err := k.dial(address(i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		scrapes[i], first[i] = k, conn
+	}
+	var both sync.WaitGroup
+	for i, k := range scrapes {
+		both.Go(func() {
+			defer k.close()
+			second, err := k.dial(address(1 - i))
+			if err != nil {
+				t.Errorf("scrape %d has no connection to its second broker: %v", i, err)
+				return
+			}
+			for _, conn := range []*kafkaConn{first[i], second, first[i]} {
+				if _, err := conn.roundTrip(kafkaListGroups, kafkaListGroups.version, nil); err != nil {
+					t.Errorf("scrape %d: %v", i, err)
+				}
+			}
+		})
+	}
+	both.Wait()
+	if open, made := fetch.CollectorConnections(fetch.RequestTypeKafka, c.Name); open != 2 || made != 2 {
+		t.Errorf("%d connections are open and %d were made, want one to each broker", open, made)
+	}
 }

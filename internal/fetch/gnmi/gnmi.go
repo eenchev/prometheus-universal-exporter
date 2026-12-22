@@ -89,12 +89,12 @@ func init() {
 			{Suffix: "gets_total", Label: "code", Values: model.GRPCCodeNames, Help: "Get calls this collector made, by the gRPC status code they ended with, such as OK or UNAUTHENTICATED."},
 			{Suffix: "updates_total", Help: "Leaves the answers to them held, once flattened."},
 		},
-		Fields:            []string{"username", "password_file", "allow_plaintext", "tls", "retry", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"username", "password_file", "allow_plaintext", "tls", "retry", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            GNMIConfig{},
 		KeyRules:          gnmiKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:      []string{"retry", "timeout"},
+		TargetFields:      []string{"retry", "timeout", "connections"},
 		Requester:         gnmiRequester{},
 		JSONAnswer:        true,
 		Stage:             "gnmi",
@@ -112,7 +112,7 @@ func init() {
 			}
 			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 		},
-		Families: []string{"http_exporter_gnmi_connections", "http_exporter_gnmi_connects_total"},
+		Families: []string{"http_exporter_gnmi_connections", "http_exporter_gnmi_connects_total", "http_exporter_gnmi_limit_waits_total", "http_exporter_gnmi_limit_failures_total"},
 	}))
 }
 
@@ -429,6 +429,7 @@ func connect(ctx context.Context, c *model.Collector, address gnmiAddress) (*grp
 			end()
 			return nil, nil, fetch.NetFailure(ctx, context.Cause(ctx))
 		}
+		fetch.BoundUnacked(conn.Conn)
 	}
 	return client, &fetch.Kept{Watch: func(ctx context.Context) error { return watch(ctx, client) }, End: end}, nil
 }
@@ -452,7 +453,7 @@ func get(ctx context.Context, client *grpc.ClientConn, c *model.Collector, addre
 	fetch.CountType(ctx, "gets_total", codeName(code), 1)
 	switch {
 	case err == nil:
-	case ctx.Err() != nil || code == codes.Unavailable || code == codes.Internal || code == codes.Unknown:
+	case ctx.Err() != nil || code == codes.DeadlineExceeded || code == codes.Canceled || code == codes.Unavailable || code == codes.Internal || code == codes.Unknown:
 		return nil, callError(ctx, err, limit, address.secure)
 	default:
 		return nil, fetch.Refused(callError(ctx, err, limit, address.secure))

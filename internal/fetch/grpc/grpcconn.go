@@ -160,6 +160,7 @@ func timedDialer(dial func(context.Context, string) (net.Conn, error), phases *g
 		conn, err := dial(ctx, address)
 		if err == nil {
 			phases.add("connection.connect", start)
+			fetch.BoundUnacked(conn)
 		}
 		return conn, err
 	}

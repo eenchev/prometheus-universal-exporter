@@ -77,6 +77,8 @@ collectors:
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
+| `connections.max_per_target` | `0` | With `keep_connection`, the most connections open to one target at once; a scrape beyond waits for one within its deadline. `0` is no limit. |
+| `connections.max_idle_per_target` | `8` | With `keep_connection`, how many connections to one target stay open between scrapes. `0` keeps none. |
 | `heartbeat` | `1m` | With `keep_connection`, the heartbeat asked of the broker, in whole seconds from `5s`; the broker's own when that is shorter. `0` asks for none. |
 
 No other request key applies, and setting one is a startup error. The
@@ -152,7 +154,7 @@ queue after such a one is asked on a new channel of the same connection.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of an `amqp` collector names the
-broker, and may set `timeout` and `retry` under its `request`:
+broker, and may set `timeout`, `retry` and `connections` under its `request`:
 
 ```yaml
 interval: 1m
@@ -251,6 +253,7 @@ opt-in, built only under the tag `request_type_amqp`.
 | `allowed_targets`, `denied_targets` | — | As for `http`, on the broker's name before the connection and on the address it is made to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
+| `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |
 | `heartbeat` | `1m` | `0`, or whole seconds from 5 to 65535; MUST be refused without `keep_connection`. |
 
 - Any other request key MUST be refused at load, and so MUST a placeholder

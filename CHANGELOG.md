@@ -10,7 +10,18 @@ lines it ships into its own section. Each section begins with
 `### What changed for you`: what someone upgrading has to do or will notice,
 such as a renamed configuration key, a changed default, something removed or a
 changed metric, or "Nothing; you can upgrade without changes." when there is
-nothing. `### New` and `### Fixed` follow when they have lines.
+nothing. `### New` and `### New
+
+- The status page's *OTLP export* card has a folded *Settings* list: the
+  timeout, batch size, compression and the other settings in force, with the
+  defaults marked. It is read only and shows no header, credential or
+  resource attribute value. The JSON has the same under `otlp.settings`.
+- `http_exporter_otlp_points_sent_total` counts the data points the OTLP
+  endpoint accepted, as the log records and spans sent are counted. The
+  status page shows it in the *Metrics* row, and the Grafana dashboard in a
+  *Data points* panel beside the dropped ones.
+
+### Fixed` follow when they have lines.
 
 ## Unreleased
 
@@ -41,17 +52,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   node in nested markup once, not once for each `div` around it.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
-
-### New
-
-- The status page's *OTLP export* card has a folded *Settings* list: the
-  timeout, batch size, compression and the other settings in force, with the
-  defaults marked. It is read only and shows no header, credential or
-  resource attribute value. The JSON has the same under `otlp.settings`.
-- `http_exporter_otlp_points_sent_total` counts the data points the OTLP
-  endpoint accepted, as the log records and spans sent are counted. The
-  status page shows it in the *Metrics* row, and the Grafana dashboard in a
-  *Data points* panel beside the dropped ones.
 
 ## chart 2.11.0
 

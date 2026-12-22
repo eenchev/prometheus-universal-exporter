@@ -174,19 +174,40 @@ func CRAMMD5Response(user, password, challenge string) (string, error) {
 	return base64.StdEncoding.EncodeToString([]byte(user + " " + hex.EncodeToString(mac.Sum(nil)))), nil
 }
 
-// netTokenCache keeps the access token the refresh token grant gave each
-// collector until shortly before it expires.
+// maxTokenEntries bounds the grants whose tokens are kept. The configuration
+// in force has far fewer; those of a debug run's edited collectors come on top
+// until the next reload.
+const maxTokenEntries = 1000
+
+// netTokenCache keeps, for each collector and grant (netTokenKey), what the
+// token endpoint answered. An entry is there while it holds a token or a
+// refresh token, or while a scrape uses it. A reload drops those the
+// configuration no longer has (Follow).
 type netTokenCache struct {
-	mu     sync.Mutex
-	tokens map[string]netToken
-	// rotated are the refresh tokens that endpoints answered in place of
-	// the files', by the same key (netRotation).
-	rotated map[string]netRotation
-	// asking holds, for each key, a channel of one place that the scrape
-	// asking the endpoint takes. The others wait for its token: an endpoint
-	// that rotates refresh tokens takes one sent twice for a stolen one,
-	// and revokes them all.
-	asking map[string]chan struct{}
+	mu      sync.Mutex
+	entries map[string]*netTokenEntry
+}
+
+// netTokenEntry is what is kept for one grant. Its fields are the cache's
+// to lock, asking excepted.
+type netTokenEntry struct {
+	// token is the access token, kept until shortly before it expires.
+	token netToken
+	// rotated is the refresh token the endpoint answered in place of the
+	// file's.
+	rotated netRotation
+	// asking is a channel of one place that the scrape asking the endpoint
+	// takes. The others wait for its token: an endpoint that rotates refresh
+	// tokens takes one sent twice for a stolen one, and revokes them all.
+	asking chan struct{}
+	// users are the scrapes that ask or wait. The entry stays while there
+	// are any, so that no other scrape sends the same refresh token beside
+	// them and what the endpoint answers them is not lost.
+	users int
+	// stale says the configuration in force no longer has the grant: the
+	// entry goes with its last user.
+	stale bool
+	used  time.Time
 }
 
 // netRotation is a refresh token answered in place of the file's, as an
@@ -196,13 +217,18 @@ type netRotation struct {
 	file, current string
 }
 
-// refreshToken is the refresh token to send for key: file, the file's, or
-// the one the endpoint answered in its place.
-func (c *netTokenCache) refreshToken(key, file string) string {
+type netToken struct {
+	value   string
+	expires time.Time
+}
+
+// refreshToken is the refresh token to send for e: file, the file's, or the
+// one the endpoint answered in its place.
+func (c *netTokenCache) refreshToken(e *netTokenEntry, file string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if r, ok := c.rotated[key]; ok && r.file == file {
-		return r.current
+	if e.rotated.current != "" && e.rotated.file == file {
+		return e.rotated.current
 	}
 	return file
 }
@@ -211,36 +237,111 @@ func (c *netTokenCache) refreshToken(key, file string) string {
 func (c *netTokenCache) kept(key string) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	t, ok := c.tokens[key]
-	return t.value, ok && time.Until(t.expires) > netTokenMargin
+	e := c.entries[key]
+	if e == nil || time.Until(e.token.expires) <= netTokenMargin {
+		return "", false
+	}
+	e.used = time.Now()
+	return e.token.value, true
 }
 
 // ask waits for the scrape asking for key's token, if one is, and takes its
 // place until release is called.
-func (c *netTokenCache) ask(ctx context.Context, key string) (release func(), err error) {
+func (c *netTokenCache) ask(ctx context.Context, key string) (e *netTokenEntry, release func(), err error) {
 	c.mu.Lock()
-	place := c.asking[key]
-	if place == nil {
-		place = make(chan struct{}, 1)
-		c.asking[key] = place
+	e = c.entries[key]
+	if e == nil {
+		c.evictLocked()
+		e = &netTokenEntry{asking: make(chan struct{}, 1)}
+		c.entries[key] = e
 	}
+	e.users++
+	e.used = time.Now()
 	c.mu.Unlock()
 	select {
-	case place <- struct{}{}:
-		return func() { <-place }, nil
+	case e.asking <- struct{}{}:
+		return e, func() {
+			<-e.asking
+			c.leave(key, e)
+		}, nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("waiting for the access token another scrape asks for: %w", ctx.Err())
+		c.leave(key, e)
+		return nil, nil, fmt.Errorf("waiting for the access token another scrape asks for: %w", ctx.Err())
 	}
 }
 
-type netToken struct {
-	value   string
-	expires time.Time
+// leave takes a user off e, and drops e after its last one when nothing is
+// kept in it or the configuration no longer has it.
+func (c *netTokenCache) leave(key string, e *netTokenEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e.users--
+	c.dropLocked(key, e)
 }
 
-// Tokens are the access tokens got at a token_url, kept by collector and
-// grant until shortly before they expire.
-var Tokens = &netTokenCache{tokens: map[string]netToken{}, rotated: map[string]netRotation{}, asking: map[string]chan struct{}{}}
+// dropLocked drops e when no scrape uses it and it is stale or empty.
+func (c *netTokenCache) dropLocked(key string, e *netTokenEntry) {
+	if e.users == 0 && (e.stale || e.token.value == "" && e.rotated.current == "") {
+		delete(c.entries, key)
+	}
+}
+
+// evictLocked makes room for one more entry when the cache is full, by
+// dropping the one used longest ago that no scrape uses.
+func (c *netTokenCache) evictLocked() {
+	if len(c.entries) < maxTokenEntries {
+		return
+	}
+	oldest := ""
+	var at time.Time
+	for key, e := range c.entries {
+		if e.users == 0 && (oldest == "" || e.used.Before(at)) {
+			oldest, at = key, e.used
+		}
+	}
+	if oldest != "" {
+		delete(c.entries, oldest)
+	}
+}
+
+// answered keeps what the endpoint answered for e: the access token when it
+// says how long it lasts, and the refresh token when it is another than sent,
+// the one sent for file's.
+func (c *netTokenCache) answered(e *netTokenEntry, access netToken, file, sent, refresh string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if file != "" && refresh != "" && refresh != sent {
+		e.rotated = netRotation{file: file, current: refresh}
+	}
+	if !access.expires.IsZero() {
+		e.token = access
+	}
+}
+
+// Follow drops what is kept for the grants that no collector in force has: of
+// a collector removed, or whose request.xoauth2 changed. One a scrape is
+// asking for goes when the scrape is done, unless a reload brings it back
+// before (fetch.RequestType.Follow).
+func (c *netTokenCache) Follow(collectors []model.Collector, _ []model.StaticTarget) {
+	wanted := map[string]bool{}
+	for i := range collectors {
+		if o := collectors[i].Request.XOAuth2; o != nil {
+			wanted[netTokenKey(collectors[i].Name, o)] = true
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key, e := range c.entries {
+		e.stale = !wanted[key]
+		c.dropLocked(key, e)
+	}
+}
+
+// Reset forgets every token, for the exporter's shutdown.
+func (c *netTokenCache) Reset() { c.Follow(nil, nil) }
+
+// Tokens are the tokens got at a token_url, kept by collector and grant.
+var Tokens = &netTokenCache{entries: map[string]*netTokenEntry{}}
 
 // netTokenMargin is how long before its expiry a token is fetched again.
 const netTokenMargin = time.Minute
@@ -249,10 +350,16 @@ func netTokenKey(collector string, o *model.XOAuth2Config) string {
 	return strings.Join([]string{collector, o.Grant, o.TokenURL, o.ClientID, o.ClientIDFile, o.ClientSecretFile, o.RefreshTokenFile, strings.Join(o.Scopes, " ")}, "\x00")
 }
 
+// Forget drops the access token kept, after a server refused it, so the next
+// scrape asks for another. The refresh token to ask with is kept.
 func (c *netTokenCache) Forget(collector string, o *model.XOAuth2Config) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.tokens, netTokenKey(collector, o))
+	key := netTokenKey(collector, o)
+	if e := c.entries[key]; e != nil {
+		e.token = netToken{}
+		c.dropLocked(key, e)
+	}
 }
 
 // OAuthClient makes the token request; tests replace it.
@@ -273,7 +380,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	if token, ok := Tokens.kept(key); ok {
 		return token, nil
 	}
-	release, err := Tokens.ask(ctx, key)
+	entry, release, err := Tokens.ask(ctx, key)
 	if err != nil {
 		return "", err
 	}
@@ -299,7 +406,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 			return "", err
 		}
 		if file.key == "refresh_token" {
-			refreshFile, value = value, Tokens.refreshToken(key, value)
+			refreshFile, value = value, Tokens.refreshToken(entry, value)
 		}
 		form.Set(file.key, value)
 	}
@@ -357,17 +464,11 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		}
 		return "", model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(fetch.NetShown(why)))
 	}
-	if refreshFile != "" && answer.RefreshToken != "" && answer.RefreshToken != form.Get("refresh_token") {
-		Tokens.mu.Lock()
-		Tokens.rotated[key] = netRotation{file: refreshFile, current: answer.RefreshToken}
-		Tokens.mu.Unlock()
+	access := netToken{value: answer.AccessToken}
+	if lifetime := time.Duration(answer.ExpiresIn * float64(time.Second)); lifetime > 0 {
+		access.expires = time.Now().Add(lifetime)
 	}
-	lifetime := time.Duration(answer.ExpiresIn * float64(time.Second))
-	if lifetime > 0 {
-		Tokens.mu.Lock()
-		Tokens.tokens[key] = netToken{value: answer.AccessToken, expires: time.Now().Add(lifetime)}
-		Tokens.mu.Unlock()
-	}
+	Tokens.answered(entry, access, refreshFile, form.Get("refresh_token"), answer.RefreshToken)
 	return answer.AccessToken, nil
 }
 

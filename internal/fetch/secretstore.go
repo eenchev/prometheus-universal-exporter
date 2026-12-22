@@ -31,7 +31,9 @@ import (
 //
 // A reference is secret://, then the name of an entry of secret_stores, then
 // the secret's path in the store. ?version= picks a version other than the
-// current one, and #field picks one field of a secret that holds several.
+// current one, by its number or id, and ?stage= the version that carries a
+// staging label, in a store that has them. #field picks one field of a secret
+// that holds several.
 // Every credential the exporter reads through ReadCredentialFile can be read
 // this way. The files it opens otherwise, certificates and private keys among
 // them, cannot, and a reference in one of their keys is refused when the
@@ -78,17 +80,17 @@ func IsSecretReference(value string) bool {
 }
 
 // SecretReference is a reference as a store is asked for it: the store it
-// names, the secret's path there, the version asked for, "" for the
-// current one, and the field, "" for the secret whole.
+// names, the secret's path there, the version asked for, or the staging label
+// of it, both "" for the current one, and the field, "" for the secret whole.
 type SecretReference struct {
-	Store, Path, Version, Field string
+	Store, Path, Version, Stage, Field string
 }
 
 // secretStoreNamePattern is the name an entry of secret_stores may have,
 // which a reference writes as a URL's host.
 var secretStoreNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
 
-// parseSecretRef reads secret://store/path[?version=v][#field].
+// parseSecretRef reads secret://store/path[?version=v|?stage=s][#field].
 func parseSecretRef(value string) (SecretReference, error) {
 	written := strings.TrimSpace(value)
 	rest, ok := strings.CutPrefix(written, SecretReferencePrefix)
@@ -109,10 +111,11 @@ func parseSecretRef(value string) (SecretReference, error) {
 	}
 	if i := strings.IndexByte(rest, '?'); i >= 0 {
 		query, err := url.ParseQuery(rest[i+1:])
-		if err != nil || len(query) != 1 || len(query["version"]) != 1 || query.Get("version") == "" {
-			return SecretReference{}, fmt.Errorf("%q has the query %q; a reference takes ?version= alone, the version of the secret to read", written, rest[i+1:])
+		ref.Version, ref.Stage = query.Get("version"), query.Get("stage")
+		if err != nil || len(query) != 1 || len(query["version"])+len(query["stage"]) != 1 || ref.Version+ref.Stage == "" {
+			return SecretReference{}, fmt.Errorf("%q has the query %q; a reference takes one of ?version=, the version of the secret to read, and ?stage=, the staging label of it", written, rest[i+1:])
 		}
-		rest, ref.Version = rest[:i], query.Get("version")
+		rest = rest[:i]
 	}
 	ref.Store, ref.Path, _ = strings.Cut(rest, "/")
 	switch {
@@ -120,7 +123,7 @@ func parseSecretRef(value string) (SecretReference, error) {
 		return SecretReference{}, fmt.Errorf("%q names no secret store; a reference is written %sstore/path#field, the store by its name in secret_stores", written, SecretReferencePrefix)
 	case strings.Trim(ref.Path, "/") == "":
 		return SecretReference{}, fmt.Errorf("%q names no secret; after the store comes the secret's path in it", written)
-	case strings.ContainsFunc(ref.Path+ref.Version+ref.Field, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+	case strings.ContainsFunc(ref.Path+ref.Version+ref.Stage+ref.Field, func(r rune) bool { return r < 0x20 || r == 0x7f }):
 		return SecretReference{}, fmt.Errorf("%q has a control character", written)
 	}
 	ref.Path = strings.Trim(ref.Path, "/")
@@ -210,6 +213,11 @@ type SecretStoreType struct {
 	// FieldRequired says a secret of the type is fields and never one
 	// value, so a reference without a #field is refused at load.
 	FieldRequired bool
+	// CheckReference holds a reference to the type's rules when the
+	// configuration loads: what its version or stage may be. Its error
+	// follows the reference's key. Unset, any version is taken and a stage
+	// is refused, since most stores have none.
+	CheckReference func(ref SecretReference) error
 	// KeyRules is what the configuration schema says about the type's
 	// keys, by each key's path under an entry (auth.method): its
 	// description, which starts with the type's name, and its allowed
@@ -348,6 +356,9 @@ func secretShown(ref SecretReference) string {
 	if ref.Version != "" {
 		shown += "?version=" + ref.Version
 	}
+	if ref.Stage != "" {
+		shown += "?stage=" + ref.Stage
+	}
 	return shown
 }
 
@@ -355,7 +366,7 @@ func secretShown(ref SecretReference) string {
 // otherwise the store's answer, or, when the store fails, the one kept for
 // as long as max_stale lets it be used.
 func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
-	key := ref.Path + "\x00" + ref.Version
+	key := ref.Path + "\x00" + ref.Version + "\x00" + ref.Stage
 	s.mu.Lock()
 	kept := s.kept[key]
 	if kept == nil {
@@ -749,8 +760,27 @@ func (names SecretReferences) walk(v reflect.Value, key string) (at, written str
 		case ref.Field == "" && secretStoreTypes[names[ref.Store]] != nil && secretStoreTypes[names[ref.Store]].FieldRequired:
 			return key, value, errSecretNoField
 		}
+		if err := checkReferenceOfType(names[ref.Store], ref); err != nil {
+			return key, "", err
+		}
 	}
 	return "", "", nil
+}
+
+// checkReferenceOfType holds a reference to the rules of its store's type
+// (SecretStoreType.CheckReference).
+func checkReferenceOfType(name string, ref SecretReference) error {
+	t := secretStoreTypes[name]
+	switch {
+	case t == nil:
+		// The entry of an unknown type is refused itself.
+		return nil
+	case t.CheckReference != nil:
+		return t.CheckReference(ref)
+	case ref.Stage != "":
+		return fmt.Errorf("%s names a stage, which a store of type %s does not have; pick a version with ?version=", secretShown(ref), name)
+	}
+	return nil
 }
 
 // secretHTTP makes one request to a store and returns the body of its

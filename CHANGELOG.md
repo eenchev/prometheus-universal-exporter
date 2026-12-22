@@ -16,7 +16,20 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- A secret of an `aws` secret store is read by its stage with `?stage=`, such
+  as `secret://aws/prod/db?stage=AWSPREVIOUS#password`. `?version=` takes a
+  version id alone, and a stage in it is refused at load.
+
+### Fixed
+
+- A staging label of 32 characters or more was sent to AWS Secrets Manager as
+  a version id, so the secret was not found.
+- A login that reads its token from a cookie (`token_cookie`, or a step's
+  `cookie`) no longer takes the value of a cookie that the same answer
+  deletes afterwards.
+- The OAuth 2.0 tokens of `request.xoauth2` (`smtp`, `imap` and `pop3`) are
+  dropped when a reload removes the collector or changes the block, and at
+  most 1,000 are kept. They stayed in memory until a restart.
 
 ## chart 2.10.0
 

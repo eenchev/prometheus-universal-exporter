@@ -71,3 +71,13 @@ func TestATargetOfATokenCollectorNamesItsMailbox(t *testing.T) {
 		}
 	}
 }
+
+// Every type that takes xoauth2 follows the configuration in force and
+// forgets the tokens at shutdown.
+func TestEveryTypeWithATokenFollowsTheConfiguration(t *testing.T) {
+	for _, typ := range fetch.BuiltRequestTypes() {
+		if rt := fetch.RequestTypes[typ]; slices.Contains(rt.Fields, "xoauth2") && (rt.Follow == nil || rt.CloseConnections == nil) {
+			t.Errorf("%s takes xoauth2 and drops no tokens at a reload or at shutdown", typ)
+		}
+	}
+}

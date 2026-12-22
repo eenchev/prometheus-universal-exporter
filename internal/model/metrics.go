@@ -614,7 +614,9 @@ func duplicateErrorf(m *Metric, why string) error {
 		}
 		k = ShownName(k)
 		told.WriteString(k)
-		shown.WriteString(k + "=" + QuoteValue(m.Labels[names[i]]))
+		shown.WriteString(k)
+		shown.WriteByte('=')
+		shown.WriteString(QuoteValue(m.Labels[names[i]]))
 	}
 	list := told.String() + more
 	return Errorf("duplicate metric series %q with labels %s%s", shownName(m.Name), ShownAs(shown.String()+more, list).ForCaller(list+" (values in the exporter's log)"), why)

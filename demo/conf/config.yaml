@@ -697,3 +697,53 @@ collectors:
         labels:
           - name: conveyor
             expression: .key + 1 | tostring
+  # The shop's project on Google Cloud, through Cloud Monitoring: every
+  # metric type under the prefix a target names, in stackdriver_exporter's
+  # names, so its dashboards read them.
+  - name: gcp_monitoring
+    request:
+      type: gcpmonitoring
+      api_url: http://127.0.0.1:8190
+      metrics:
+        - prefix: "{{param_prefix:pubsub.googleapis.com/subscription/}}"
+      format: stackdriver_exporter
+    transform: {type: prometheus}
+  # The shop's load balancers, aggregated in Cloud Monitoring before they
+  # are read, as a read is billed by the series it returns: the requests a
+  # second by region and class of status, and the 95th percentile of their
+  # latency.
+  - name: gcp_load_balancer
+    request:
+      type: gcpmonitoring
+      api_url: http://127.0.0.1:8190
+      metrics:
+        - type: loadbalancing.googleapis.com/https/request_count
+          aggregation:
+            alignment_period: 60s
+            aligner: ALIGN_RATE
+            reducer: REDUCE_SUM
+            group_by: [resource.labels.forwarding_rule_name, metric.labels.response_code_class]
+        - type: loadbalancing.googleapis.com/https/total_latencies
+          aggregation:
+            alignment_period: 60s
+            aligner: ALIGN_PERCENTILE_95
+            reducer: REDUCE_MEAN
+            group_by: [resource.labels.forwarding_rule_name]
+    transform: {type: jq}
+    metrics:
+      - name: gcp_lb_requests_per_second
+        description: Requests a second of each region's load balancer, by class of status; those of the visits the shop counts.
+        items: .series[] | select(.type | endswith("/request_count"))
+        expression: .value
+        labels:
+          - name: forwarding_rule
+            expression: .resource_labels.forwarding_rule_name
+          - name: code_class
+            expression: .metric_labels.response_code_class
+      - name: gcp_lb_latency_p95_seconds
+        description: The 95th percentile of the latency of each region's load balancer.
+        items: .series[] | select(.type | endswith("/total_latencies"))
+        expression: .value / 1000
+        labels:
+          - name: forwarding_rule
+            expression: .resource_labels.forwarding_rule_name

@@ -31,9 +31,34 @@ nothing. `### New` and `### Fixed` follow when they have lines.
     `//@*` and `../@xmlns` do not select it.
   - An expression with too many or too few arguments, such as
     `sum(//a, //b)`, is refused at load.
+- `gcpmonitoring` with `format: stackdriver_exporter` writes the names
+  stackdriver_exporter writes, so some series are renamed:
+  - A metric's name has an underscore where letters turn to digits and lower
+    case to upper: `stackdriver_k8s_container_...`, of every GKE metric, is
+    `stackdriver_k_8_s_container_...`.
+  - A label keeps the case Google gives it: `instanceId`, not `instanceid`. A
+    label of the series' own named `unit` is `label_unit`, and `unit` is the
+    metric's unit.
+- A `gcpmonitoring` collector is refused at load for what could never work:
+  an `alignment_period` under 60s, which Google refuses; a `metadata_labels`
+  entry that no `group_by` names, which Google leaves out of its answer; and
+  an entry of `metrics` whose types an entry before it reads already, which
+  was passed over without a word.
 
 ### Fixed
 
+- `gcpmonitoring` keeps the series of a read that Cloud Monitoring says is
+  incomplete, and reads its other pages. It dropped the pages to come, and
+  with one type failed the scrape. A read with regions that did not answer
+  (`unreachable`) is among the `errors`; nothing said so before.
+- A `gcpmonitoring` scrape that cannot get a token fails at once. It asked
+  for one again for each prefix and type.
+- `gcpmonitoring` takes a `type` or `prefix` with a colon, as Managed Service
+  for Prometheus names the types of recording rules
+  (`prometheus.googleapis.com/job:up:sum/gauge`).
+- When Google refuses a token to several requests at once, one new token is
+  asked for, not one for each: `gcpmonitoring`, the `gcp` secret store and
+  the `gcp_projects` source.
 - A `sum()` inside a larger `xpath` expression, such as
   `sum(//v) div count(//v)`, takes numbers with blanks around them. The rule
   had no value over them.

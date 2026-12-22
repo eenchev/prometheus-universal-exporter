@@ -100,12 +100,15 @@ func ForgetSharedGCPTokens(scope string, keep func(credentialsFile string) bool)
 	}
 }
 
-// Forget drops the token kept, after Google refused it with 401, so the
-// next request asks for another.
-func (g *GCPTokens) Forget() {
+// Forget drops token, after Google refused it with 401, so the next
+// request asks for another. A newer one that another request refused at the
+// same time has asked for meanwhile is kept.
+func (g *GCPTokens) Forget(token string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.token = ""
+	if g.token == token {
+		g.token = ""
+	}
 }
 
 // Token is the token requests carry, the one kept while it lasts, which

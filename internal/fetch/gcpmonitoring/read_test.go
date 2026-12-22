@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -414,5 +415,50 @@ func TestANullNumberReadsAsNothing(t *testing.T) {
 	var v number
 	if err := json.Unmarshal([]byte(`"-Infinity"`), &v); err != nil || !math.IsInf(float64(v), -1) {
 		t.Errorf("-Infinity: %v, %v", v, err)
+	}
+}
+
+// A read Cloud Monitoring says is incomplete keeps the series that came,
+// every page of them, and says what is missing among the errors; one that
+// returned nothing failed.
+func TestAnIncompleteReadKeepsWhatCame(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	cpu := "compute.googleapis.com/instance/cpu/utilization"
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Series = append(a.Series, gcpmonitoringtest.Gauge("prod-a", cpu, "gce_instance", map[string]string{"instance_name": "web-2"}, 0.5, at(5*time.Minute)))
+		a.Incomplete = map[string]map[string]any{cpu: {"executionErrors": []any{map[string]any{"message": "a shard timed out"}}, "unreachable": []any{"us-east1"}}}
+	})
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics, r.PageSize = []Metric{{Type: cpu}}, 1 })
+	doc := scrapeDoc(t, c, "prod-a", nil)
+	want := "reading " + cpu + ": the read is incomplete, as Cloud Monitoring says: a shard timed out; unreachable: us-east1"
+	if len(doc.Series) != 2 || !slices.Equal(doc.Errors, []string{want}) || doc.Types[0].Error == "" {
+		t.Errorf("%d series, errors %q; want 2 and %q", len(doc.Series), doc.Errors, want)
+	}
+	api.Edit(func(a *gcpmonitoringtest.API) { a.Series = nil })
+	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "every read failed, the first with: the read is incomplete") {
+		t.Errorf("err=%v, want an incomplete read of nothing to fail", err)
+	}
+}
+
+// Without a token the scrape fails at once: no other type asks for one.
+func TestNoTokenFailsTheScrapeAtOnce(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	asked := 0
+	metadata := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		http.Error(w, "no account", http.StatusNotFound)
+	}))
+	defer metadata.Close()
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics = []Metric{{Prefix: "compute.googleapis.com/instance/cpu/"}, {Prefix: "compute.googleapis.com/instance/disk/"}}
+	})
+	t.Setenv("GCE_METADATA_HOST", strings.TrimPrefix(metadata.URL, "http://"))
+	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "gave no access token (404)") {
+		t.Errorf("err=%v, want the token's", err)
+	}
+	if asked != 1 {
+		t.Errorf("asked for a token %d times, want once", asked)
 	}
 }

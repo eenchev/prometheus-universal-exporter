@@ -16,7 +16,9 @@
 #
 # The fake cluster's service account goes where Kubernetes mounts it, so the
 # allocator and the exporters find the cluster as a pod does. That folder,
-# and the lines of /etc/hosts, need root, as CI's runner has.
+# and the lines of /etc/hosts, need root, as CI's runner has. The exporters
+# get their Google access token from the feed's metadata server, as on
+# Google Cloud: GCE_METADATA_HOST names it.
 set -eu
 cd "$(dirname "$0")"
 BIN=${BIN:?BIN is the folder of the binaries}
@@ -26,6 +28,7 @@ mkdir -p "$OUT"
 sudo mkdir -p "$SA"
 sudo chown "$(id -u)" "$SA"
 export KUBERNETES_SERVICE_HOST=127.0.0.1 KUBERNETES_SERVICE_PORT=8443
+export GCE_METADATA_HOST=127.0.0.1:8190 GOOGLE_APPLICATION_CREDENTIALS=
 for ip in 127.0.0.1 127.0.0.2; do
   grep -q "^$ip pue-allocator\$" /etc/hosts || echo "$ip pue-allocator" | sudo tee -a /etc/hosts >/dev/null
 done

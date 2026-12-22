@@ -13,6 +13,7 @@ package gcpmonitoringtest
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -69,6 +70,9 @@ type API struct {
 	// of a prefix, with that status.
 	RefuseRead map[string]int
 	RefuseList map[string]int
+	// Incomplete are fields added to each page of a type's read, such as
+	// executionErrors and unreachable, which say it is incomplete.
+	Incomplete map[string]map[string]any
 	// RefuseListFrom answers 500 to a listing's page from that page token
 	// on, 0 for none, as a listing that fails part way.
 	RefuseListFrom int
@@ -304,6 +308,7 @@ func (a *API) read(w http.ResponseWriter, r *http.Request, project string) {
 			continue
 		}
 		if series := inWindow(withProject(s), q.Get("interval.startTime"), q.Get("interval.endTime")); series != nil {
+			onlyGrouped(series, q)
 			found = append(found, series)
 		}
 	}
@@ -314,10 +319,25 @@ func (a *API) read(w http.ResponseWriter, r *http.Request, project string) {
 	from, _ := strconv.Atoi(q.Get("pageToken"))
 	to := min(from+size, len(found))
 	page := map[string]any{"timeSeries": found[min(from, len(found)):to]}
+	maps.Copy(page, a.Incomplete[m[1]])
 	if to < len(found) {
 		page["nextPageToken"] = strconv.Itoa(to)
 	}
 	writeJSON(w, page)
+}
+
+// onlyGrouped leaves of a series' metadata the labels the read's reducer
+// groups by, as the API returns no other.
+func onlyGrouped(series map[string]any, q url.Values) {
+	metadata, _ := series["metadata"].(map[string]any)
+	for group, field := range map[string]string{"systemLabels": "metadata.system_labels.", "userLabels": "metadata.user_labels."} {
+		labels, _ := metadata[group].(map[string]any)
+		for name := range labels {
+			if q.Get("aggregation.crossSeriesReducer") == "" || !slices.Contains(q["aggregation.groupByFields"], field+name) {
+				delete(labels, name)
+			}
+		}
+	}
 }
 
 // parentIs is a parent term of a projects.search query.
@@ -357,8 +377,6 @@ func (a *API) search(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, page)
 }
 
-// withProject is a series' JSON with its project's project_id among its
-// resource's labels.
 // inWindow is series with the points that end within [start, end] alone,
 // as the API reads a window, nil when none does. A point the stand-in
 // cannot read the end of is kept.
@@ -382,6 +400,8 @@ func inWindow(series map[string]any, start, end string) map[string]any {
 	return series
 }
 
+// withProject is a series' JSON with its project's project_id among its
+// resource's labels.
 func withProject(s Series) map[string]any {
 	b, _ := json.Marshal(s.JSON)
 	var out map[string]any

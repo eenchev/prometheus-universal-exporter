@@ -124,7 +124,7 @@ func (b *gcpBackend) Read(ctx context.Context, ref SecretReference) (SecretDocum
 			}
 			return SecretDocument{Text: string(data)}, nil
 		case status == http.StatusUnauthorized && kept && attempt == 0:
-			b.tokens.Forget()
+			b.tokens.Forget(token)
 			continue
 		}
 		return SecretDocument{}, fmt.Errorf("secret manager answered %d: %s", status, gcpSaid(body))

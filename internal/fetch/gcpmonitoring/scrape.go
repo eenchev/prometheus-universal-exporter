@@ -110,7 +110,9 @@ type typeRead struct {
 	End          time.Time `json:"end"`
 	Series       int       `json:"series"`
 	Seconds      float64   `json:"seconds"`
-	Error        string    `json:"error,omitempty"`
+	// Error is why the read failed, or what is missing from one that is
+	// incomplete.
+	Error string `json:"error,omitempty"`
 }
 
 // Fetch performs one scrape of a gcpmonitoring collector: the types to
@@ -274,7 +276,7 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 		began := time.Now()
 		req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/")), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
 		req.start, req.end = windowOf(now, sc.lookback, r.IngestDelay, p.d, p.metric.Aggregation)
-		n, err := sc.k.read(ctx, req, func(ts *timeSeries) {
+		n, incomplete, err := sc.k.read(ctx, req, func(ts *timeSeries) {
 			s, ok := seriesOf(ts, &p.d, r.MetadataLabels)
 			if !ok {
 				dropped.Add(1)
@@ -295,6 +297,11 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 			SamplePeriod: p.d.Metadata.SamplePeriod, IngestDelay: p.d.Metadata.IngestDelay,
 			Start: req.start, End: req.end, Series: n, Seconds: time.Since(began).Seconds(),
 		}
+		// A read that is incomplete and returned nothing failed.
+		if err == nil && incomplete != "" && n == 0 {
+			err = errors.New(incomplete)
+		}
+		reads[i].Error = incomplete
 		if err != nil {
 			reads[i].Error = err.Error()
 		}
@@ -306,11 +313,10 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 	case err != nil: // the scrape's end came before a read
 		return nil, fmt.Errorf("%s: %w", sc.name, err)
 	}
-	for i, err := range failures {
-		if err == nil {
-			continue
+	for i, read := range reads {
+		if read.Error != "" {
+			sc.doc.Errors = append(sc.doc.Errors, fmt.Sprintf("reading %s: %s", plan[i].d.Type, read.Error))
 		}
-		sc.doc.Errors = append(sc.doc.Errors, fmt.Sprintf("reading %s: %v", plan[i].d.Type, err))
 	}
 	if len(plan) > 0 && !slices.ContainsFunc(failures, func(err error) bool { return err == nil }) {
 		return nil, fmt.Errorf("%s: every read failed, the first with: %w", sc.name, failures[0])
@@ -384,10 +390,10 @@ func textAnswer(text []byte, target string, c *model.Collector, start time.Time)
 	return resp
 }
 
-// fatal says a failure is of the whole scrape, not of one type: the
-// token refused, a 429, or the deadline past.
+// fatal says a failure is of the whole scrape, not of one type: no token,
+// the token refused, a 429, or the deadline past.
 func fatal(err error) bool {
-	return unauthenticated(err) || tooManyRequests(err) || isDeadline(err)
+	return withoutToken(err) || unauthenticated(err) || tooManyRequests(err) || isDeadline(err)
 }
 
 func isDeadline(err error) bool {

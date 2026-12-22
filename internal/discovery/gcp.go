@@ -150,7 +150,7 @@ func RefreshGCPProjects(ctx context.Context, g *model.GCPProjectsConfig, mapping
 			return nil, readErr
 		}
 		if resp.StatusCode == http.StatusUnauthorized && kept && !retried {
-			tokens.Forget()
+			tokens.Forget(token)
 			retried = true
 			continue
 		}

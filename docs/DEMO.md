@@ -24,8 +24,8 @@ The demo is a recording. It has no backend.
 ```
 
 1. CI builds the exporter and the Target Allocator of the commit
-   (`demo/build.sh`), with the opt-in `mongodb`, `modbus`, `mqtt` and
-   `opcua` request types and the `discovery_rules` feature, and starts them
+   (`demo/build.sh`), with the opt-in `mongodb`, `modbus`, `mqtt`,
+   `opcua` and `gcpmonitoring` request types and the `discovery_rules` feature, and starts them
    (`demo/start.sh`): two allocator instances, peers, and two exporters,
    members `exporter-1` and `exporter-2`, with OTLP export of metrics, logs
    and traces on: the slow and the failed scrapes' traces, and one in ten of
@@ -101,6 +101,8 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `cold_room_modbus` | A Modbus TCP gateway, a unit a warehouse | Floats in two registers, a meter's 32-bit counter with its registers swapped, a set point in tenths, a coil and a discrete input. |
 | `dock_sensors_mqtt` | An MQTT broker's retained messages | A topic filter with the warehouse as a parameter, JSON payloads and bare numbers. |
 | `packing_line_opcua` | An OPC UA server on each packing line | Nodes read by ID: a double, an int, a bool, a string and an array. |
+| `gcp_monitoring` | A fake Google Cloud Monitoring API, the project `shop-prod` | Every metric type under the prefix the static target names, in stackdriver_exporter's names: Pub/Sub backlogs, GKE containers and a latency histogram. Its token comes from a fake metadata server, and the status page has its GCP Cloud Monitoring section. |
+| `gcp_load_balancer` | The same project | Requests a second and the 95th percentile of latency, aligned and summed in Cloud Monitoring, and read with jq. |
 | `k8s_deployments` | The fake Kubernetes API | The Deployments of the `shop` namespace. |
 
 ### The data agrees with itself
@@ -135,6 +137,12 @@ story:
   Modbus are its InfluxDB telemetry's, and its energy meter's counter grows
   at that power. The docks the MQTT door sensors say are open are the
   telemetry's open docks.
+- On Google Cloud, a warehouse's Pub/Sub subscription holds the orders that
+  MySQL says wait to be packed, the load balancers take twelve requests for
+  each visit the shop counts, with more 5xx while `wallet` is degraded, and
+  the GKE containers are the fake cluster's pods, whose CPU time grows at the
+  CPU use of the pods' own metrics. Cloud Monitoring has a point a minute, a
+  minute late (`demo/feed/googlecloud.go`).
 - The MongoDB catalogue has the shop's three products, its three regions
   and its four warehouses.
 

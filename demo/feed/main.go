@@ -4,6 +4,7 @@
 // in InfluxDB line protocol, a checkout log as NDJSON, a memcached-like
 // session cache over TCP, the warehouses' machines over Modbus TCP, MQTT
 // and OPC UA (industrial.go), the dispatch job's textfiles (fulfilment.go),
+// Google Cloud's metadata server and Cloud Monitoring API (googlecloud.go),
 // an HTTP service discovery list, a Kubernetes API server with a few pods
 // and Deployments, and an OTLP/HTTP receiver that takes everything and
 // keeps nothing. All of it tells one story, from one clock (world.go),
@@ -156,7 +157,8 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// targets serves the shops, the inventory and the service discovery list.
+// targets serves the shops, the inventory, Google Cloud and the service
+// discovery list.
 func targets() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /shop/{region}/stats", shop)
@@ -165,6 +167,7 @@ func targets() http.Handler {
 	mux.HandleFunc("GET /status.html", statusPage)
 	mux.HandleFunc("GET /telemetry/warehouses.influx", telemetry)
 	mux.HandleFunc("GET /logs/checkout.ndjson", checkoutLog)
+	googleCloud(mux)
 	mux.HandleFunc("GET /sd/nodes", func(w http.ResponseWriter, _ *http.Request) {
 		groups := make([]map[string]any, 0, len(nodes))
 		for _, n := range nodes {

@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -79,6 +80,13 @@ func (e *apiError) Error() string {
 	return fmt.Sprintf("Cloud Monitoring answered %d: %s", e.status, e.said)
 }
 
+// tokenError is a token that could not be had, which fails the whole
+// scrape: no call after it could be made either.
+type tokenError struct{ err error }
+
+func (e *tokenError) Error() string { return e.err.Error() }
+func (e *tokenError) Unwrap() error { return e.err }
+
 // get makes a GET to path (after the endpoint, its version first, as
 // v3/projects/x/timeSeries) with query, and reads its answer into into. A
 // token Google refused with 401 is dropped and asked again once.
@@ -91,7 +99,7 @@ func (k *caller) get(ctx context.Context, path string, query url.Values, into an
 	for attempt := 0; ; attempt++ {
 		token, kept, err := k.tokens.Token(ctx)
 		if err != nil {
-			return err
+			return &tokenError{err}
 		}
 		overrides := k.overrides.AtURL(u)
 		overrides.Authorization = "Bearer " + token
@@ -108,7 +116,7 @@ func (k *caller) get(ctx context.Context, path string, query url.Values, into an
 		}
 		k.account.answered(k.charged, resp.StatusCode)
 		if resp.StatusCode == http.StatusUnauthorized && kept && attempt == 0 {
-			k.tokens.Forget()
+			k.tokens.Forget(token)
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
@@ -366,10 +374,11 @@ type readRequest struct {
 
 // read reads every page of one type's series, handing each series to keep
 // as its page comes, so a page is let go before the next is asked for. It
-// returns how many series came back.
-func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)) (int, error) {
+// returns how many series came back, and, when Cloud Monitoring says that
+// others are missing, what it says of them: those that came are kept.
+func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)) (returned int, incomplete string, err error) {
 	token := ""
-	returned := 0
+	var missing []string
 	for {
 		query := url.Values{
 			"filter":             {r.filter},
@@ -401,20 +410,29 @@ func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)
 			ExecutionErrors []struct {
 				Message string `json:"message"`
 			} `json:"executionErrors"`
+			// Unreachable are the regions that did not answer.
+			Unreachable []string `json:"unreachable"`
 		}
 		if err := k.get(ctx, "v3/"+r.name+"/timeSeries", query, &page); err != nil {
-			return returned, err
+			return returned, "", err
 		}
 		returned += len(page.TimeSeries)
 		k.account.returned(k.charged, int64(len(page.TimeSeries)))
 		for i := range page.TimeSeries {
 			keep(&page.TimeSeries[i])
 		}
-		if len(page.ExecutionErrors) > 0 {
-			return returned, fmt.Errorf("the read is incomplete, as Cloud Monitoring says: %s", fetch.BrokerSaid(page.ExecutionErrors[0].Message))
+		for _, e := range page.ExecutionErrors {
+			missing = append(missing, e.Message)
+		}
+		for _, region := range page.Unreachable {
+			missing = append(missing, "unreachable: "+region)
 		}
 		if page.NextPageToken == "" {
-			return returned, nil
+			if len(missing) == 0 {
+				return returned, "", nil
+			}
+			slices.Sort(missing) // each page may say the same
+			return returned, "the read is incomplete, as Cloud Monitoring says: " + fetch.BrokerSaid(strings.Join(slices.Compact(missing), "; ")), nil
 		}
 		token = page.NextPageToken
 	}
@@ -425,6 +443,12 @@ func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)
 func tooManyRequests(err error) bool {
 	var refused *apiError
 	return errors.As(err, &refused) && refused.status == http.StatusTooManyRequests
+}
+
+// withoutToken says no token could be had, which fails the whole scrape.
+func withoutToken(err error) bool {
+	var none *tokenError
+	return errors.As(err, &none)
 }
 
 // unauthenticated says Google refused the token, which fails the whole

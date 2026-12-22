@@ -46,6 +46,16 @@ func TestARequestIsCheckedWhenItLoads(t *testing.T) {
 		{func(_ *model.Collector, r *GCPMonitoringConfig) {
 			r.Metrics[0].Aggregation = &Aggregation{Aligner: "ALIGN_MEAN", AlignmentPeriod: model.Duration(time.Minute), GroupBy: []string{"zone"}}
 		}, "group_by needs a reducer"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics[0].Aggregation = &Aggregation{Aligner: "ALIGN_MEAN", AlignmentPeriod: model.Duration(30 * time.Second)}
+		}, "shorter than 1m0s"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.MetadataLabels = []string{"system.machine_type"} }, "add metadata.system_labels.machine_type to the aggregation.group_by"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics = append(r.Metrics, Metric{Type: "compute.googleapis.com/instance/uptime"})
+		}, "metrics[1] reads nothing: metrics[0], compute.googleapis.com/, reads its types already"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics = []Metric{{Type: "a.googleapis.com/b", Filter: `resource.labels.zone = "a"`}, {Type: "a.googleapis.com/b", Filter: `resource.labels.zone = "b"`}}
+		}, "metrics[1] reads nothing"},
 	} {
 		c := &model.Collector{Name: "gcp", Request: model.RequestConfig{Type: fetch.RequestTypeGCPMonitoring}}
 		own := GCPMonitoringConfig{Metrics: []Metric{{Prefix: "compute.googleapis.com/"}}}
@@ -53,6 +63,23 @@ func TestARequestIsCheckedWhenItLoads(t *testing.T) {
 		c.Request.Own = own
 		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("err=%v, want %q", err, tc.want)
+		}
+	}
+}
+
+// An entry that reads less than one before it could is not refused: the
+// narrower first, a type whose name goes on from another's, one a
+// placeholder fills, and a recording rule's type, whose name has colons.
+func TestEntriesThatEachReadAreTaken(t *testing.T) {
+	for _, metrics := range [][]Metric{
+		{{Type: "compute.googleapis.com/instance/uptime"}, {Prefix: "compute.googleapis.com/"}},
+		{{Type: "compute.googleapis.com/instance/uptime"}, {Type: "compute.googleapis.com/instance/uptime_total"}},
+		{{Prefix: "compute.googleapis.com/"}, {Prefix: "{{param_prefix}}"}},
+		{{Type: "prometheus.googleapis.com/job:up:sum/gauge"}},
+	} {
+		c := &model.Collector{Name: "gcp", Request: model.RequestConfig{Type: fetch.RequestTypeGCPMonitoring, Own: GCPMonitoringConfig{Metrics: metrics}}}
+		if err := fetch.ValidateRequest(c); err != nil {
+			t.Errorf("%v: %v", metrics, err)
 		}
 	}
 }

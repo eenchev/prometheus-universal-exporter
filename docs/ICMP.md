@@ -187,10 +187,12 @@ round trip a number for each reply, so `max_response_bytes` does not apply.
 What fails a scrape is being unable to ask: a name that does not resolve
 (`looking up gw.example: lookup gw.example: no such host`), a name with no
 address of the family that `ip_family` asks for, an address that the target
-lists refuse, and a socket that the system does not open.
+lists refuse, a socket that the system does not open, and a deadline that
+comes before the first echo is sent.
 
 An echo that the network has no route for, and one that the host or a
-router answers with an ICMP error, is a lost echo, counted in `loss_ratio`,
+router answers with an ICMP error, such as host unreachable or a firewall's
+"administratively prohibited", is a lost echo, counted in `loss_ratio`,
 not a failure. A failed scrape is counted and logged as any other type's,
 in the stage `icmp`; the per-request self-metrics label it `url="icmp://<host>"`.
 
@@ -263,8 +265,10 @@ JSON document of the replies. Its keys:
 - The echoes MUST be sent `interval` apart, and the scrape MUST end once
   every reply came, `reply_timeout` after the last was sent, or at its
   deadline. A host that answered none MUST be no failure: the document is
-  answered with `received` 0. An echo the network has no route for MUST
-  count as lost, not fail the scrape.
+  answered with `received` 0. An echo the network has no route for,
+  and one answered with an ICMP error, MUST count as lost, not fail the
+  scrape. A scrape that ended before it sent an echo MUST fail. A round trip
+  MUST be counted from just before its echo is sent.
 - The document MUST be a JSON object with `host`, `address`, `family` (4 or
   6), `sent`, `received`, `loss_ratio`, `rtts_seconds`, the round trips from
   the shortest, `rtt_min_seconds`, `rtt_avg_seconds`, `rtt_max_seconds` and

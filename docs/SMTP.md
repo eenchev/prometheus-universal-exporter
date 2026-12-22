@@ -383,7 +383,8 @@ to with the collector's token.
   handshake with the `tls` block's settings, and `EHLO` again, whose
   extensions replace the first's; `AUTH` when the collector has a
   `username`; `MAIL FROM` and, when it is accepted, each `RCPT TO`, then
-  `RSET`; `QUIT`. `DATA` MUST never be sent. `required` MUST fail the
+  `RSET`; `QUIT`. The replies to `RSET` and `QUIT` MUST NOT be waited for
+  longer than a second each. `DATA` MUST never be sent. `required` MUST fail the
   scrape where `STARTTLS` is not offered.
 - Bytes the server sent after its answer to `STARTTLS` and before the
   handshake MUST fail the scrape, and MUST NOT be read as the server's.

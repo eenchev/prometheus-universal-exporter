@@ -313,7 +313,8 @@ target's request block takes `timeout`, `retry`, `username`,
 - The session MUST be: the greeting, which MUST be `+OK`; `CAPA`; on
   `pop3://`, where the server names `STLS`, `STLS`, the handshake with the
   `tls` block's settings, and `CAPA` again; with a `username`, the login,
-  `STAT` and, with `list`, `LIST`; `QUIT`. `UIDL`, `RETR`, `TOP`, `DELE`
+  `STAT` and, with `list`, `LIST`; `QUIT`, whose answer MUST NOT be waited for
+  longer than a second. `UIDL`, `RETR`, `TOP`, `DELE`
   and every other command MUST never be sent. A `CAPA` answered `-ERR` MUST NOT fail the
   scrape: the server names no capability.
 - Bytes the server sent after its answer to `STLS` and before the

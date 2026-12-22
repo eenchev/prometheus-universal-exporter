@@ -213,8 +213,10 @@ func (s *ftpSession) read() (ftpReply, error) {
 			}
 			continue
 		}
-		if strings.HasPrefix(line, strconv.Itoa(reply.code)+" ") {
-			lines = append(lines, strings.TrimSpace(line[4:]))
+		// Its last line is the code and a blank, or, as some servers end
+		// one, the code alone.
+		if code := strconv.Itoa(reply.code); line == code || strings.HasPrefix(line, code+" ") {
+			lines = append(lines, strings.TrimSpace(line[len(code):]))
 			break
 		}
 		lines = append(lines, strings.TrimSpace(line))
@@ -389,6 +391,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	}
 	fetch.TraceFacts(ctx, fetch.IntFact("ftp.bytes", len(body)))
 	fetch.TraceOutcome(ctx, fmt.Sprintf("%d %s, then %d bytes and %d %s", started.code, started.text, len(body), done.code, done.text))
+	conn.Parting(ctx)
 	_, _ = s.command("QUIT", "")
 	filesource.CountRead(ctx, "files_read_total", 1, len(body))
 	resp := ftpResponse(target, c, file, body, modified, time.Since(start))
@@ -429,7 +432,9 @@ func (s *ftpSession) login(c *model.Collector, password string, secured bool) er
 	if strings.ContainsAny(user+password, "\r\n") {
 		return errors.New("the account's name or password holds a line break, which a command cannot carry")
 	}
-	reply, err := s.must("USER "+user, "", 230, 331)
+	// 232 is a login that the client's certificate made, with no password to
+	// send (RFC 4217 § 4).
+	reply, err := s.must("USER "+user, "", 230, 232, 331)
 	if err != nil {
 		return err
 	}

@@ -41,6 +41,8 @@ type smtpStub struct {
 	// challenge is the CRAM-MD5 challenge it sends, in base64; RFC 2195's
 	// when empty.
 	challenge string
+	// silent answers neither RSET nor QUIT.
+	silent bool
 }
 
 func (s *smtpStub) sent() []string {
@@ -140,8 +142,13 @@ func (s *smtpStub) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 				say("250 2.1.5 OK")
 			}
 		case "RSET":
-			say("250 flushed")
+			if !s.silent {
+				say("250 flushed")
+			}
 		case "QUIT":
+			if s.silent {
+				continue
+			}
 			say("221 bye")
 			return
 		default:
@@ -517,5 +524,19 @@ func TestAnSMTPCollectorHoldsTheTargetPolicy(t *testing.T) {
 	})
 	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
+	}
+}
+
+// A server that answers neither RSET nor QUIT holds the scrape, whose
+// document is complete, for about a second each, not to its deadline.
+func TestAnSMTPServerThatDoesNotAnswerQUITHoldsNoScrape(t *testing.T) {
+	s := newSMTPStub(t, func(s *smtpStub) { s.silent = true })
+	c := smtpCollector(t, s, SMTPConfig{MailFrom: "probe@example.com", RcptTo: []string{"postmaster@example.com"}})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	start := time.Now()
+	resp, err := fetch.FetchCollector(ctx, s.Addr, c, fetch.RequestOverrides{}, nil)
+	if err != nil || !strings.Contains(string(resp.Body), `"address":"postmaster@example.com","code":250`) || time.Since(start) > 30*time.Second {
+		t.Fatalf("%v, %+v after %s", err, resp, time.Since(start))
 	}
 }

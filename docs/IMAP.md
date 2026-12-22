@@ -392,7 +392,8 @@ target's request block takes `timeout`, `retry`, `username`,
   `username`, the login, `CAPABILITY` again, a `STATUS` for each mailbox,
   with `quota` where the server names `QUOTA`, `GETQUOTAROOT` of the
   first mailbox, and for `counts` `EXAMINE`, `SEARCH` and, for a count
-  with `oldest`, `FETCH` of a message's `INTERNALDATE`; `LOGOUT`. `SELECT`
+  with `oldest`, `FETCH` of a message's `INTERNALDATE`; `LOGOUT`, whose
+  answer MUST NOT be waited for longer than a second. `SELECT`
   and every command that fetches anything else of a message, or changes
   one, MUST never be sent.
 - Bytes the server sent after its answer to `STARTTLS` and before the

@@ -301,6 +301,15 @@ func (r *kafkaReader) int32s() []int32 {
 // limit, across every broker's responses.
 type kafkaBudget struct{ left atomic.Int64 }
 
+// share is what each of brokers asked at once may fill of the budget with
+// messages (Fetch): half of what is left, in equal parts, so that however
+// much they hold, the scrape stays within its response limit. A broker may go
+// past it by one record batch, which it answers whole however large. It is 1
+// at least, which asks for that batch alone.
+func (b *kafkaBudget) share(brokers int) int64 {
+	return max(b.left.Load()/2/int64(max(brokers, 1)), 1)
+}
+
 // kafkaFrame is one request on conn, as its bytes go out. A flexible
 // version's header ends with its tagged fields.
 func kafkaFrame(api kafkaAPI, version int16, correlation int32, body []byte) []byte {

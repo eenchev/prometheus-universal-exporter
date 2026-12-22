@@ -296,3 +296,87 @@ func TestAnICMPCollectorPingsEveryAddressOfAName(t *testing.T) {
 		t.Errorf("without all_addresses: %+v, %v", doc, err)
 	}
 }
+
+// slowEchoes is a connection whose host has answered an echo before the
+// write that sent it returns, as a near one can.
+type slowEchoes struct{ net.Conn }
+
+func (c slowEchoes) Write(b []byte) (int, error) {
+	n, err := c.Conn.Write(b)
+	time.Sleep(20 * time.Millisecond)
+	return n, err
+}
+
+// The round trip is counted from before the echo is sent, so that a reply
+// read before the write returned has none below 0.
+func TestAnICMPReplyBeforeTheWriteReturnsHasARoundTrip(t *testing.T) {
+	r := icmpRequest(icmpCollector(t, func(c *model.Collector) {
+		c.Request.Own = ICMPConfig{Count: 2, Interval: model.Duration(10 * time.Millisecond), ReplyTimeout: model.Duration(time.Second)}
+	}))
+	client, host := net.Pipe()
+	t.Cleanup(func() { _ = client.Close(); _ = host.Close() })
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, err := host.Read(buf)
+			if err != nil {
+				return
+			}
+			echo := append([]byte(nil), buf[:n]...)
+			echo[0] = 0
+			_, _ = host.Write(echo)
+		}
+	}()
+	doc, err := icmpPing(context.Background(), slowEchoes{client}, netip.MustParseAddr("192.0.2.1"), r)
+	if err != nil || doc.Received != 2 || doc.RTTMin == nil || *doc.RTTMin < 0 {
+		t.Errorf("document %+v, %v", doc, err)
+	}
+}
+
+// refusedEchoes is a connection whose every echo is refused with err.
+type refusedEchoes struct {
+	net.Conn
+	err error
+}
+
+func (c refusedEchoes) Write([]byte) (int, error) { return 0, os.NewSyscallError("write", c.err) }
+
+// Every ICMP error a router or the host answers an echo with is that echo
+// lost, whatever errno the system gives it; another failure to send fails
+// the scrape, and so does a scrape that ended before it sent an echo, which
+// has no loss to tell of.
+func TestAnICMPErrorIsALostEcho(t *testing.T) {
+	r := icmpRequest(icmpCollector(t, func(c *model.Collector) {
+		c.Request.Own = ICMPConfig{Count: 2, Interval: model.Duration(10 * time.Millisecond), ReplyTimeout: model.Duration(10 * time.Millisecond)}
+	}))
+	ping := func(ctx context.Context, err error) (icmpDocument, error) {
+		client, host := net.Pipe()
+		t.Cleanup(func() { _ = client.Close(); _ = host.Close() })
+		return icmpPing(ctx, refusedEchoes{client, err}, netip.MustParseAddr("192.0.2.1"), r)
+	}
+	for _, errno := range []syscall.Errno{syscall.EHOSTUNREACH, syscall.EHOSTDOWN, syscall.ENOPROTOOPT, syscall.EPROTO, syscall.EACCES} {
+		if doc, err := ping(context.Background(), errno); err != nil || doc.Sent != 2 || doc.LossRatio != 1 {
+			t.Errorf("%v: document %+v, %v; want 2 echoes lost", errno, doc, err)
+		}
+	}
+	if _, err := ping(context.Background(), syscall.EMSGSIZE); err == nil || !strings.Contains(err.Error(), "sending an echo to 192.0.2.1") {
+		t.Errorf("EMSGSIZE: %v", err)
+	}
+}
+
+// A scrape that ended before it sent an echo fails: it has no loss to tell.
+func TestAnICMPScrapeEndedBeforeAnEchoFails(t *testing.T) {
+	r := icmpRequest(icmpCollector(t))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	// Which of the timer and the ended context is seen first is chance.
+	for range 50 {
+		client, host := net.Pipe()
+		_ = host.Close()
+		doc, err := icmpPing(ctx, client, netip.MustParseAddr("192.0.2.1"), r)
+		_ = client.Close()
+		if err == nil && doc.Sent == 0 {
+			t.Fatalf("document %+v without an echo", doc)
+		}
+	}
+}

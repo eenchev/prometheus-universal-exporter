@@ -30,7 +30,8 @@ import (
 // is (kafkalag.go), so the counts are counters: the first scrape of a
 // cluster starts each partition at its newest offset and counts from there,
 // and an exporter that starts again starts again from 0. A scrape reads at
-// most kafkaCommitsBytes of a leader's partitions of the topic, and a later
+// most kafkaCommitsBytes of a leader's partitions of the topic, and no more
+// than the leader's share of the response limit (kafkaBudget.share), and a later
 // one goes on from where it stopped, asking first for the partitions that
 // waited longest to be read on. Scrapes of the same cluster read the topic
 // one at a time, as two reading the same records at once would each count
@@ -45,10 +46,11 @@ var kafkaFetch = kafkaAPI{1, "Fetch", 4, false}
 // the topic, every partition together, and kafkaCommitsPartitionBytes of one
 // partition (Fetch's max_bytes and partition_max_bytes). A broker fills the
 // bounds in the order the partitions are asked in, answers the first batch
-// of the first partition that has one whole however large, and cuts the
-// others where the bounds end. So the partitions are asked in the order they
+// of the first partition that has one whole however large, cuts the
+// others where the bounds end, and answers nothing of one whose next batch
+// the bounds do not hold. So the partitions are asked in the order they
 // were last read on (kafkaCommitState.moved): one left behind, or whose
-// batch was cut short, is asked first at the next scrape, and none waits for
+// batch did not fit, is asked first at the next scrape, and none waits for
 // ever behind partitions that always have more. The tests set smaller ones.
 var (
 	kafkaCommitsBytes          = hook.New[int32](4 << 20)
@@ -139,6 +141,7 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 	read := map[int32]int64{}
 	var restart []int32
 	var notes []string
+	most := int32(min(int64(kafkaCommitsBytes.Get()), k.budget.share(len(byLeader)))) //nolint:gosec // at most the first, an int32
 	for broker, err := range k.each(slices.Sorted(maps.Keys(byLeader)), func(broker int32, conn *kafkaConn) error {
 		var start, ask []int32
 		for _, p := range byLeader[broker] {
@@ -173,7 +176,7 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 		if len(ask) == 0 {
 			return nil
 		}
-		got, err := fetchCommits(conn, ask, next)
+		got, err := fetchCommits(conn, ask, next, most)
 		if err != nil {
 			return err
 		}
@@ -264,14 +267,15 @@ type kafkaCommitPart struct {
 }
 
 // fetchCommits asks a leader what its partitions of the offsets topic hold
-// from where each was read to (Fetch v4), and counts the commits in it.
-func fetchCommits(conn *kafkaConn, partitions []int32, from map[int32]int64) (map[int32]kafkaCommitPart, error) {
+// from where each was read to (Fetch v4), at most most bytes of them, and
+// counts the commits in it.
+func fetchCommits(conn *kafkaConn, partitions []int32, from map[int32]int64, most int32) (map[int32]kafkaCommitPart, error) {
 	w := kafkaWriter{}
-	w.int32(-1)                      // replica_id: a client
-	w.int32(0)                       // max_wait_ms: what there is now
-	w.int32(0)                       // min_bytes
-	w.int32(kafkaCommitsBytes.Get()) // max_bytes
-	w.int8(0)                        // isolation_level: read uncommitted
+	w.int32(-1)   // replica_id: a client
+	w.int32(0)    // max_wait_ms: what there is now
+	w.int32(0)    // min_bytes
+	w.int32(most) // max_bytes
+	w.int8(0)     // isolation_level: read uncommitted
 	w.array(1)
 	w.string(kafkaOffsetsTopic)
 	w.array(len(partitions))

@@ -525,6 +525,7 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 			}
 		}
 	}
+	conn.Parting(ctx)
 	_, _ = s.send("QUIT", "")
 	body, err := json.Marshal(doc)
 	if err != nil {

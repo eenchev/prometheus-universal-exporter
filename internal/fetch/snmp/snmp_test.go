@@ -230,6 +230,22 @@ func TestAnSNMPWalkAsksForFewerValuesWhenTheAnswerIsTooBig(t *testing.T) {
 	}
 }
 
+// An agent that ends a v2c walk with v1's noSuchName, or with a
+// noSuchObject at the last identifier asked for, has ended it: the column is
+// what it answered before.
+func TestAnSNMPWalkEndsAsTheAgentEndsIt(t *testing.T) {
+	for _, end := range []string{"noSuchName", "noSuchObject"} {
+		agent := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{Community: "public", EndOf: end, Values: switchValues[:5]})
+		c := snmpCollector(t, func(_ *model.Collector, r *SNMPConfig) {
+			r.Get, r.Walk = nil, map[string]map[string]string{"interfaces": {"ifDescr": "1.3.6.1.2.1.2.2.1.2"}, "absent": {"ifAlias": "1.3.6.1.2.1.31.1.1.1.18"}}
+		})
+		doc, err := snmpScrape(t, c, agent.Addr, fetch.RequestOverrides{})
+		if err != nil || len(doc.Walk["interfaces"]) != 2 || len(doc.Walk["absent"]) != 0 {
+			t.Errorf("%s: %+v, %v", end, doc.Walk, err)
+		}
+	}
+}
+
 // A column of more values than walk_limit fails the scrape as a limit
 // exceeded, and so does a document past the response limit.
 func TestAnSNMPWalkIsHeldToItsLimits(t *testing.T) {

@@ -220,7 +220,7 @@ func TestAnLDAPCollectorSpeaksTLS(t *testing.T) {
 	secure := ldaptest.NewTLS(t)
 	ldapPeople(secure)
 	verified := ldapCollector(t, func(c *model.Collector) { c.Request.TLS.CAFile = secure.CAFile })
-	for _, target := range []string{secure.Addr, "ldaps://" + secure.Addr} {
+	for _, target := range []string{secure.Addr, "ldaps://" + secure.Addr, "LDAPS://" + secure.Addr} {
 		if _, err := ldapScrape(t, verified, target, nil); err != nil {
 			t.Errorf("%s: %v", target, err)
 		}

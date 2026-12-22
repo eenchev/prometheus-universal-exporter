@@ -106,3 +106,29 @@ func TestAKafkaScrapeDescribesKafka4sConsumerGroups(t *testing.T) {
 		}
 	}
 }
+
+// A share group, and a group of Kafka Streams' own protocol, which
+// DescribeGroups describes as dead and ConsumerGroupDescribe does not find,
+// are not said to be dead: they have no group protocol, state or members,
+// and no error, with their lag as any group's.
+func TestAKafkaShareGroupIsNotDescribedAsDead(t *testing.T) {
+	k := kafkaCluster3(t, false)
+	k.Edit(func(c *kafkatest.Cluster) {
+		c.Groups = append(c.Groups,
+			kafkatest.Group{Name: "queue", Protocol: "share", State: "Stable", Coordinator: 2},
+			kafkatest.Group{Name: "topology", Protocol: "streams", State: "Stable", Coordinator: 2, Offsets: map[string]map[int32]int64{"orders": {0: 95}}},
+		)
+	})
+	doc, err := kafkaDoc(t, kafkaCollector(t, nil), k.Brokers[0].Addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"queue", "topology"} {
+		if g := kafkaGroup(t, doc, name); g.GroupProtocol != "" || g.State != nil || g.Members != nil || g.Assignments != nil || g.Error != "" {
+			t.Errorf("%s %s", name, kafkaJSON(t, g))
+		}
+	}
+	if g := kafkaGroup(t, doc, "topology"); *g.Topics[0].Lag != 5 {
+		t.Errorf("topology's lag %s", kafkaJSON(t, g))
+	}
+}

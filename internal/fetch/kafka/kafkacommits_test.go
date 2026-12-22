@@ -288,3 +288,41 @@ func TestScrapesOfAClusterReadItsOffsetCommitsOneAtATime(t *testing.T) {
 		t.Errorf("%d Fetches while the first was held; commits %v, want billing/orders=1", during, got)
 	}
 }
+
+// What a scrape reads of the offsets topic is held to a share of the
+// response limit, whatever waits there: a backlog larger than the limit on
+// every leader is read over several scrapes, none of which fails, and is
+// counted whole. Read at the bound of each leader alone, it would pass the
+// limit at every scrape, and never be read on.
+func TestABacklogOfOffsetCommitsStaysWithinTheResponseLimit(t *testing.T) {
+	const limit = 64 << 10
+	k := kafkaCluster3(t, false)
+	leaders := []int32{1, 2, 3}
+	setOffsets(k, leaders, nil, nil, nil)
+	c := kafkaCollector(t, func(c *model.Collector, own *KafkaConfig) {
+		c.Request.MaxResponseBytes, own.OffsetCommits = limit, true
+	})
+	if _, err := kafkaDoc(t, c, k.Brokers[0].Addr); err != nil {
+		t.Fatal(err)
+	}
+	commits := slices.Repeat([]kafkatest.Commit{{Group: "billing", Topic: "orders"}}, 100)
+	var backlog []kafkatest.Batch
+	size := 0
+	for size < limit {
+		b := kafkatest.CommitBatch(int64(len(backlog)*len(commits)), 0, false, commits...)
+		backlog, size = append(backlog, b), size+len(b.Raw)
+	}
+	setOffsets(k, leaders, backlog, backlog, backlog)
+	want := []string{"billing/orders=" + strconv.Itoa(3*len(backlog)*len(commits))}
+	var got []string
+	for scrapes := 0; scrapes < 40 && !slices.Equal(got, want); scrapes++ {
+		doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+		if err != nil {
+			t.Fatalf("scrape %d of the backlog: %v", scrapes+1, err)
+		}
+		got = commitsOf(doc)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("commits %v, want %v", got, want)
+	}
+}

@@ -157,6 +157,23 @@ func (c *NetConn) End() {
 	_ = c.Conn.Close() //nolint:staticcheck // the connection's own Close, by name beside close
 }
 
+// netPartingWait is how long a server is given to answer a command that ends
+// its session, once the scrape has read all it asks for.
+const netPartingWait = time.Second
+
+// Parting holds the connection to netPartingWait from now, or to ctx's
+// deadline when that is sooner. It is called before a command that ends the
+// session, such as QUIT, whose answer says nothing the scrape needs: a server
+// that never sends one would otherwise hold the finished scrape to its
+// deadline, by which time Prometheus has given it up.
+func (c *NetConn) Parting(ctx context.Context) {
+	at := time.Now().Add(netPartingWait)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(at) {
+		at = deadline
+	}
+	_ = Deadline(ctx, c, at)
+}
+
 // Secure starts TLS on the connection. cfg's server name is host unless the
 // tls block names one. Nothing may be buffered: bytes that came before the
 // handshake came in plaintext, where anyone on the way could have written

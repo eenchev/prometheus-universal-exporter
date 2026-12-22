@@ -67,6 +67,10 @@ type SNMPAgentConfig struct {
 	// BulkLimit, above 0, answers a GetBulk of more repetitions with
 	// tooBig, as an agent whose answer would not fit a datagram does.
 	BulkLimit int
+	// EndOf, "noSuchName" or "noSuchObject", is how the agent answers a
+	// GetBulk past its last object, as some agents do, in place of
+	// endOfMibView.
+	EndOf string
 	// SkewOnce answers the first authenticated request with a Report of
 	// usmStatsNotInTimeWindows, as an agent rebooted since discovery does.
 	SkewOnce bool
@@ -460,7 +464,15 @@ func (a *SNMPAgent) respond(msg []byte, pdu agentNode) ([]byte, bool) {
 		for range repetitions {
 			for k, oid := range last {
 				v, ok := next(oid)
-				if !ok {
+				switch {
+				case !ok && a.config.EndOf == "noSuchName" && len(out) == 0:
+					return reply(2, 1, echo()), true
+				case !ok && a.config.EndOf == "noSuchName":
+					return reply(0, 0, out), true
+				case !ok && a.config.EndOf == "noSuchObject":
+					out = append(out, varbind(oid, 0x80, nil))
+					continue
+				case !ok:
 					out = append(out, varbind(oid, 0x82, nil))
 					continue
 				}

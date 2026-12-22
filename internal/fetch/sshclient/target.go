@@ -165,7 +165,7 @@ func ParseTarget(requestType, raw string) (Address, error) {
 	raw = strings.TrimSpace(raw)
 	rest := raw
 	if scheme, after, found := strings.Cut(rest, "://"); found {
-		if scheme != "ssh" {
+		if !strings.EqualFold(scheme, "ssh") {
 			return Address{}, fmt.Errorf("target %q has the scheme %s://; an %s target is host, host:port or ssh://host:port", raw, scheme, requestType)
 		}
 		rest = after

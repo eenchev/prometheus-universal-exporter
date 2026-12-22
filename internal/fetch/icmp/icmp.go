@@ -1,6 +1,7 @@
 package icmp
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
@@ -551,10 +552,13 @@ loop:
 			seq := uint16(len(sent) + 1) //nolint:gosec // G115: at most icmpMaxCount echoes
 			// A network with no route to the host is an echo lost, as ping
 			// counts it; any other failure to send ends the scrape.
+			// The time is taken before the echo is sent: a near host's reply
+			// can be read before the write has returned.
+			at := time.Now()
 			if _, err := conn.Write(icmpEcho(v6, seq, data)); err != nil && !icmpLostEcho(err) {
 				return icmpDocument{}, fmt.Errorf("sending an echo to %s: %w", address, err)
 			}
-			sent[seq] = time.Now()
+			sent[seq] = at
 			if len(sent) < r.Count {
 				next.Reset(time.Duration(r.Interval))
 			} else {
@@ -583,6 +587,10 @@ loop:
 		default:
 		}
 		break
+	}
+	if len(sent) == 0 {
+		// Without an echo there is no loss to tell of.
+		return icmpDocument{}, fmt.Errorf("no echo was sent to %s before the scrape ended: %w", address, cmp.Or(ctx.Err(), context.DeadlineExceeded))
 	}
 	doc.Sent = len(sent)
 	icmpStatistics(&doc, rtts)
@@ -618,10 +626,15 @@ func icmpStatistics(doc *icmpDocument, rtts []float64) {
 // icmpLostEcho reports whether err is the network's answer to an echo,
 // which loses that echo and no other. This is no route to the network or
 // host, or an ICMP error sent back by a router or the host. A connected
-// socket reports such an error on its next read or write.
+// socket reports such an error on its next read or write, each by an errno
+// of its own: EHOSTDOWN is a host unknown, ENOPROTOOPT a protocol
+// unreachable, EPROTO a parameter problem, and EACCES what ICMPv6 calls
+// administratively prohibited, a firewall's or a reject route's answer.
 func icmpLostEcho(err error) bool {
-	return errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ECONNREFUSED)
+	return slices.ContainsFunc(icmpLostErrnos, func(errno syscall.Errno) bool { return errors.Is(err, errno) })
 }
+
+var icmpLostErrnos = []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, syscall.ECONNREFUSED, syscall.EHOSTDOWN, syscall.ENOPROTOOPT, syscall.EPROTO, syscall.EACCES}
 
 // icmpKeyRules is what the configuration schema says of the type's own
 // keys beyond their Go types.

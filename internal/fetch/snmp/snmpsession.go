@@ -638,7 +638,8 @@ func (s *snmpSession) walkTable(ctx context.Context, table string, hexNames map[
 
 // walk reads the values under root. v1 uses GetNext, one value a request,
 // until noSuchName. v2c and v3 use GetBulk of max_repetitions, halved on a
-// tooBig, until a value is past root or endOfMibView. Each value must be
+// tooBig, until a value is past root or endOfMibView, or what an agent
+// answers in its place: noSuchName, noSuchObject or noSuchInstance. Each value must be
 // past the one before it, which a walk of an agent that loops is not. There
 // are at most walk_limit of them.
 func (s *snmpSession) walk(ctx context.Context, root snmpOID, name string) ([]snmpVarbind, error) {
@@ -657,7 +658,8 @@ func (s *snmpSession) walk(ctx context.Context, root snmpOID, name string) ([]sn
 			return nil, err
 		}
 		switch {
-		case s.version == 1 && pdu.status == 2:
+		case pdu.status == 2:
+			// v1's end of the walk, which some agents answer v2c with too.
 			return out, nil
 		case pdu.status == 1 && repetitions > 1:
 			repetitions /= 2
@@ -668,7 +670,13 @@ func (s *snmpSession) walk(ctx context.Context, root snmpOID, name string) ([]sn
 			return nil, fmt.Errorf("the agent at %s answered the walk of %s (%s) with no value", s.address.hostPort, name, root)
 		}
 		for _, vb := range pdu.varbinds {
-			if vb.tag == snmpEndOfMibView || !vb.oid.under(root) {
+			switch vb.tag {
+			case snmpEndOfMibView, snmpNoSuchObject, snmpNoSuchInstance:
+				// The last two are a Get's to answer, but some agents end a
+				// walk with them, at the identifier asked for.
+				return out, nil
+			}
+			if !vb.oid.under(root) {
 				return out, nil
 			}
 			if vb.oid.compare(last) <= 0 {

@@ -513,7 +513,8 @@ named by the collector and numbered by their identifiers. Its keys:
 - Each column of `walk` MUST be walked from its identifier: with v1 by
   GetNext, one value a request, until `noSuchName`; with 2 and 3 by GetBulk
   of `max_repetitions`, halved on `tooBig` down to 1, until `endOfMibView`
-  or a value outside the column. A value not past the one before it MUST
+  or a value outside the column; a `noSuchName`, `noSuchObject` or
+  `noSuchInstance`, with which some agents answer it, MUST end it too. A value not past the one before it MUST
   fail the scrape, and a column past `walk_limit` values MUST fail it as a
   limit exceeded. The columns of a table MUST be merged into rows by the
   index, the identifier after the column's, each row having `index`, the

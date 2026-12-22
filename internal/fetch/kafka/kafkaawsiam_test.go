@@ -167,6 +167,7 @@ func TestTheRegionOfAnMSKLogin(t *testing.T) {
 		"B-2.Prod.ABC123.C2.Kafka.US-EAST-1.amazonaws.com.":        "us-east-1",
 		"boot-abc.c1.kafka-serverless.ap-south-1.amazonaws.com":    "ap-south-1",
 		"kafka.internal.example.com":                               "",
+		"b-1.prod.abc123.c2.kafka.cn-north-1.amazonaws.com.cn":     "cn-north-1",
 		"b-1.prod.abc123.c2.kafka.eu-west-1.amazonaws.com.evil.io": "",
 	} {
 		if got := kafkaAWSRegion(c, host); got != want {

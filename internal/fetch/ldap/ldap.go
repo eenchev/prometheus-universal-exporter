@@ -364,14 +364,11 @@ type ldapAddress struct {
 func parseLDAPTarget(raw string) (ldapAddress, error) {
 	var a ldapAddress
 	target := strings.TrimSpace(raw)
-	switch {
-	case strings.HasPrefix(target, "ldaps://"):
-		a.scheme, target = "ldaps", strings.TrimPrefix(target, "ldaps://")
-	case strings.HasPrefix(target, "ldap://"):
-		a.scheme, target = "ldap", strings.TrimPrefix(target, "ldap://")
-	case strings.Contains(target, "://"):
-		scheme, _, _ := strings.Cut(target, "://")
-		return a, fmt.Errorf("target %q has the scheme %s://; an ldap target is host, host:port, ldap://host:port or ldaps://host:port", raw, scheme)
+	if scheme, rest, found := strings.Cut(target, "://"); found {
+		a.scheme, target = strings.ToLower(scheme), rest
+		if a.scheme != "ldap" && a.scheme != "ldaps" {
+			return a, fmt.Errorf("target %q has the scheme %s://; an ldap target is host, host:port, ldap://host:port or ldaps://host:port", raw, scheme)
+		}
 	}
 	target = strings.TrimSuffix(target, "/")
 	if strings.ContainsAny(target, "/?#@") {

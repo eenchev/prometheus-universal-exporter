@@ -44,6 +44,8 @@ type imapStub struct {
 	dates map[string]string
 	// refuseQuota answers GETQUOTAROOT with NO.
 	refuseQuota bool
+	// silent answers no LOGOUT.
+	silent bool
 	// boxes are its mailboxes in the order LIST gives them: the name as
 	// the server writes it, its flags, and the counts of its STATUS, ""
 	// for one STATUS is refused for.
@@ -238,6 +240,9 @@ func (s *imapStub) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 			say(`* QUOTA "" (STORAGE 1024 15728640 MESSAGE 12 1000)`)
 			say(tag + " OK done")
 		case "LOGOUT":
+			if s.silent {
+				continue
+			}
 			say("* BYE bye")
 			say(tag + " OK done")
 			return
@@ -898,5 +903,18 @@ func TestAnIMAPCountSaysWhenItsOldestMessageArrived(t *testing.T) {
 		if want := []string{"FETCH 2 (INTERNALDATE)", "FETCH 4 (INTERNALDATE)", "FETCH 1 (INTERNALDATE)"}; !slices.Equal(fetched, want) {
 			t.Errorf("%s: fetched %q, want %q", offersAfter, fetched, want)
 		}
+	}
+}
+
+// A server that answers no LOGOUT holds the scrape, whose document is
+// complete, for about a second, not to its deadline.
+func TestAnIMAPServerThatDoesNotAnswerLOGOUTHoldsNoScrape(t *testing.T) {
+	s := newIMAPStub(t, func(s *imapStub) { s.silent = true })
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	start := time.Now()
+	resp, err := fetch.FetchCollector(ctx, s.Addr, imapCollector(t, s, IMAPConfig{}), fetch.RequestOverrides{}, nil)
+	if err != nil || !strings.Contains(string(resp.Body), `"starttls":true`) || time.Since(start) > 30*time.Second {
+		t.Fatalf("%v, %+v after %s", err, resp, time.Since(start))
 	}
 }

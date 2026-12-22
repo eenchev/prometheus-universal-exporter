@@ -201,12 +201,15 @@ static target's request block takes `path`, `timeout`, `retry`,
   NUL MUST be refused before anything is sent.
 - A scrape MUST: read the greeting, which MUST be a 220; for explicit TLS
   send `AUTH TLS` and make the handshake before the account is sent; log
-  in with `USER` and, when asked, `PASS`, as `anonymous` when the collector
+  in with `USER` and, when asked, `PASS`, a 230 or a 232 to `USER` being a
+  login with none, as `anonymous` when the collector
   has no `username`; under TLS send `PBSZ 0` and `PROT P`; send `TYPE I`;
   ask `SIZE` and `MDTM`, whose refusal is no failure; open a passive data
   connection; send `RETR`; read the file to the data connection's end; read
   the transfer's final reply, which MUST be a 226 or a 250; and send
-  `QUIT`.
+  `QUIT`, whose reply it MUST NOT wait for longer than a second. A reply of
+  several lines MUST end at the line of its code and a blank, or of its
+  code alone.
 - The data connection MUST be passive, asked with `EPSV` and, where that
   is refused, `PASV`, and MUST be made to the address the control
   connection reached, whatever address the answer names, through the

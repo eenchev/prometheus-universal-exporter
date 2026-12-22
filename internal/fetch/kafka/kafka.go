@@ -293,7 +293,7 @@ func kafkaKeyRules() map[string]map[string]any {
 
 // kafkaMSKHost is a broker's name in Amazon MSK, provisioned or
 // serverless, which says its region.
-var kafkaMSKHost = regexp.MustCompile(`\.kafka(?:-serverless)?\.([a-z0-9-]+)\.amazonaws\.com\.?$`)
+var kafkaMSKHost = regexp.MustCompile(`\.kafka(?:-serverless)?\.([a-z0-9-]+)\.amazonaws\.com(?:\.cn)?\.?$`)
 
 // kafkaRegionName is an AWS region's name.
 var kafkaRegionName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -408,7 +408,8 @@ type (
 		ProtocolType string `json:"protocol_type"`
 		// GroupProtocol is the rebalance protocol the group runs: classic,
 		// described by DescribeGroups, or consumer, Kafka 4's (KIP-848),
-		// described by ConsumerGroupDescribe; "" when neither described it.
+		// described by ConsumerGroupDescribe; "" when neither described it,
+		// as neither does a share or a streams group.
 		GroupProtocol string  `json:"group_protocol"`
 		State         *string `json:"state"`
 		Members       *int    `json:"members"`
@@ -1005,7 +1006,11 @@ func (k *kafkaCluster) describe(conn *kafkaConn, groups []kafkaGroupDoc, indexes
 		// Kafka 4 answers DescribeGroups below v6 of a group of the consumer
 		// protocol (KIP-848) as of one that is dead, and later versions with
 		// GROUP_ID_NOT_FOUND: ConsumerGroupDescribe describes it.
-		if code == 69 || (code == 0 && state == "Dead") {
+		gone := code == 69 || (code == 0 && state == "Dead")
+		if gone && kafkaOtherGroup(groups[i].ProtocolType) {
+			continue
+		}
+		if gone {
 			other = append(other, i)
 		}
 		if code != 0 {
@@ -1040,6 +1045,14 @@ func (k *kafkaCluster) describe(conn *kafkaConn, groups []kafkaGroupDoc, indexes
 		}
 	}
 	return nil
+}
+
+// kafkaOtherGroup says whether a group of the type ListGroups gives it is one
+// that neither DescribeGroups nor ConsumerGroupDescribe describes: a share
+// group (KIP-932), or a group of Kafka Streams' own protocol (KIP-1071).
+// DescribeGroups answers for one as for a dead group, which it is not.
+func kafkaOtherGroup(protocolType string) bool {
+	return protocolType == "share" || protocolType == "streams"
 }
 
 // committed asks a coordinator the offsets g committed, of every topic,

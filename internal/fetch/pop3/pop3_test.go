@@ -44,6 +44,8 @@ type pop3Stub struct {
 	// oneLine is a server that takes XOAUTH2 only with the credential in
 	// the AUTH command.
 	oneLine bool
+	// silent answers no QUIT.
+	silent bool
 }
 
 const pop3StubTimestamp = "<1896.697170952@mail.test>"
@@ -184,6 +186,9 @@ func (s *pop3Stub) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 			}
 			say(".")
 		case "QUIT":
+			if s.silent {
+				continue
+			}
 			say("+OK bye")
 			return
 		default:
@@ -667,5 +672,18 @@ func TestAPOP3CollectorHoldsTheTargetPolicy(t *testing.T) {
 	})
 	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
+	}
+}
+
+// A server that answers no QUIT holds the scrape, whose document is
+// complete, for about a second, not to its deadline.
+func TestAPOP3ServerThatDoesNotAnswerQUITHoldsNoScrape(t *testing.T) {
+	s := newPOP3Stub(t, func(s *pop3Stub) { s.silent = true })
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	start := time.Now()
+	resp, err := fetch.FetchCollector(ctx, s.Addr, pop3Collector(t, s), fetch.RequestOverrides{}, nil)
+	if err != nil || !strings.Contains(string(resp.Body), `"starttls":true`) || time.Since(start) > 30*time.Second {
+		t.Fatalf("%v, %+v after %s", err, resp, time.Since(start))
 	}
 }

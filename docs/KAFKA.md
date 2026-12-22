@@ -165,9 +165,9 @@ from the exporter, as from any Kafka client.
    before (`Fetch`), and counts the commits in it
    ([Offset commits](#offset-commits)).
 
-With `lag_timestamps`, step 4 also asks each leader for the header of the
-record batch at each lagging group's committed offset of its partitions
-(`Fetch`).
+With `lag_timestamps`, step 4 also asks each leader for the record batch at
+each lagging group's committed offset of its partitions (`Fetch`), of which
+it reads the header.
 
 Each broker is reached on its own connection, logged in like the first.
 The brokers are asked at once, and every connection is closed when the
@@ -289,7 +289,9 @@ theirs that is chosen.
 
 - `group_protocol` is the rebalance protocol the group runs: `classic`, or
   `consumer` for Kafka 4's (KIP-848), and `""` when its coordinator
-  described it neither way. A `consumer` group's `state` is one of Kafka's
+  described it neither way. A share group and a group of Kafka Streams' own
+  protocol, whose `protocol_type` is `share` and `streams`, are described
+  neither way: their `state` and `members` are `null`, with no `error`. A `consumer` group's `state` is one of Kafka's
   for it, such as `Stable`, `Reconciling`, `Assigning` or `Empty`.
 
 - `lag` is the newest offset minus the committed one, and a topic's `lag`
@@ -349,7 +351,8 @@ and topic:
   A deletion of a commit, a group's own metadata and a transaction's marker
   are not commits.
 - A scrape reads at most 4 MiB of a leader's partitions of the topic, and
-  1 MiB of a partition; one that stops short leaves the rest for the next
+  1 MiB of a partition, and of all the leaders together about half of what
+  the [response limit](CONFIGURATION.md) leaves; one that stops short leaves the rest for the next
   scrape, which goes on from there, and asks first for the partitions that
   waited longest, so a busy partition does not keep the others unread.
 - Scrapes of the same cluster by the same collector read the topic one at
@@ -427,19 +430,20 @@ time past it, as a producer's clock ahead of the exporter's gives:
 - **Compacted topics too.** When compaction took the record at the
   committed offset out, the broker answers the next batch, whose first
   record is the first that the group has not read, and its time is taken.
-- **Little to read.** A broker answers each partition from the batch that
-  holds the offset, cut at the 61 bytes of its header, which no
-  compression covers; the first partition of a request is answered with
-  its first batch whole, as Kafka answers one at least. One request a
-  leader, and one more for each further group at another offset of one of
-  its partitions.
+- **Little to read.** The time is in the batch's header, which no
+  compression covers, but a broker answers a batch whole or not at all. So
+  each partition is asked for 1 KiB first, and those whose batch is larger
+  again for four times as much, and so on: a request or a few a leader, and
+  one more for each further group at another offset of one of its
+  partitions. All the leaders' batches together take about half of what
+  the response limit leaves; the partitions past it keep the estimate.
 - **Needs the `READ` permission on the topics,** which reading the
   committed offsets did not.
 
 A partition whose message cannot be read so keeps the estimate: one whose
 log no longer holds the committed offset, its retention past it; one of a
 batch of message format v0 or v1, or without a time; and one the broker
-refuses, which is one of `errors`, counted, with the first refusal:
+refuses, or that the response limit left no room for, which is one of `errors`, counted, with the first refusal:
 `the message at 3 of the groups' committed offsets could not be read,
 their lag_seconds estimated; the first: orders partition 0:
 TOPIC_AUTHORIZATION_FAILED`. A leader that fails is one of `errors` too.
@@ -679,7 +683,7 @@ committed offsets, and MUST send no request that changes the cluster.
 | Key | Default | Rule |
 | --- | --- | --- |
 | `sasl_mechanism` | see rule | `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`, `OAUTHBEARER` or `AWS_MSK_IAM`, or `""`, the key left out. Left out, `PLAIN` with a `username`, `OAUTHBEARER` with a `bearer_token_file`, and no login without either. `OAUTHBEARER` without `bearer_token_file`, `AWS_MSK_IAM` with `username`, `password_file` or `bearer_token_file`, `AWS_MSK_IAM` in a build without `s3file`, and another mechanism without `username`, MUST be refused. |
-| `aws_region` | see rule | The region an `AWS_MSK_IAM` login signs for: lower case letters, digits and `-`. Left out, the region of a target named `….kafka.<region>.amazonaws.com` or `….kafka-serverless.<region>.amazonaws.com`, else the AWS SDK's configuration's. Refused without `AWS_MSK_IAM`. |
+| `aws_region` | see rule | The region an `AWS_MSK_IAM` login signs for: lower case letters, digits and `-`. Left out, the region of a target named `….kafka.<region>.amazonaws.com` or `….kafka-serverless.<region>.amazonaws.com`, or the same under `.amazonaws.com.cn`, else the AWS SDK's configuration's. Refused without `AWS_MSK_IAM`. |
 | `username`, `password_file` | — | Both or neither; the file is read at each scrape, and an empty one fails it. |
 | `bearer_token_file` | — | A token, read at each scrape; refused beside `username` or `password_file`, and with a placeholder. |
 | `include_topics`, `exclude_topics`, `include_groups`, `exclude_groups` | — | At most 100 regular expressions each, each 1 to 1,000 bytes and one that compiles (RE2). A name is chosen when it matches one of the include list whole, or that list is left out, and none of the exclude list. |
@@ -756,7 +760,9 @@ committed offsets, and MUST send no request that changes the cluster.
   partition of `__consumer_offsets`, whether or not that topic is chosen:
   for a partition it has no offset of, the newest (ListOffsets -1), and for
   the others the records from that offset (Fetch, uncommitted records
-  read, at most 4 MiB a leader and 1 MiB a partition). Each
+  read, at most 1 MiB a partition, and of a leader at most 4 MiB and its
+  share of the response limit: half of what the scrape's answers have left
+  of it, in equal parts among the leaders asked). Each
   broker MUST be asked on a connection of its own, at the address the
   metadata gives it; a broker whose address no connection can use MUST
   fail what is asked of it, as a broker that cannot be reached does. The
@@ -807,7 +813,9 @@ committed offsets, and MUST send no request that changes the cluster.
     `null` when not listed) and `error`;
   - `groups`, the chosen ones: each `group`, `protocol_type`,
     `group_protocol` (`classic`, `consumer`, or `""` when neither request
-    described it), `state`, `members`, `coordinator` (the broker that listed it), `error`, and
+    described it, as MUST be for one of the type `share` or `streams` that
+    DescribeGroups answers as dead or not found, its `state` and `members`
+    `null` and its `error` empty), `state`, `members`, `coordinator` (the broker that listed it), `error`, and
     `topics`, the chosen topics it committed offsets of: each `group`,
     `topic`, `committed_sum` (of the offsets of 0 or more), `lag` (`null`
     when no partition has one), `lag_seconds` (the most of its partitions',
@@ -849,9 +857,16 @@ committed offsets, and MUST send no request that changes the cluster.
   last point kept MUST be ignored.
 - With `lag_timestamps`, after the newest offsets, a scrape MUST ask each
   leader, with Fetch v4 (max_wait_ms 0, min_bytes 0, uncommitted records
-  read, max_bytes 4 MiB), for each distinct partition and committed offset
-  that a chosen group lags on, partition_max_bytes 61, each partition at
-  most once a request and further offsets of it in further requests. The
+  read), for each distinct partition and committed offset that a chosen
+  group lags on, each partition at most once a request and further offsets
+  of it in further requests. A broker answers no batch cut short, but for
+  the first of a request, which it answers whole: partition_max_bytes MUST
+  be 1 KiB at first, and the partitions answered no records after the first
+  that was answered some MUST be asked again, with four times as much
+  unless max_bytes cut the answer. max_bytes MUST be 4 MiB or, when less, what
+  is left of the leader's share of the response limit, as for
+  `offset_commits`; the partitions left when none is MUST keep the
+  estimate and be counted among those refused below. The
   first record batch answered MUST be of message format v2 and end at or
   after the offset, the batch that holds it or, past a record compaction
   took out, the next; its base timestamp, or its max timestamp when its attributes

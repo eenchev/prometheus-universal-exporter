@@ -73,6 +73,33 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   as text. The endpoint was asked at every scrape.
 - The answer of a refused login, as the log shows it, masks a secret written
   with HTML's or a URL's escapes, and one that holds another secret.
+- `kafka` with `lag_timestamps` reads every partition's message. Kafka
+  answered one partition of each broker, and the others silently kept the
+  estimate.
+- `kafka` with `offset_commits` catches up with a backlog. One larger than
+  the response limit, on a cluster of three brokers or more, failed every
+  scrape from then on.
+- `kafka` no longer says that a share group or a Kafka Streams group of
+  Kafka 4 is a `classic` group, `Dead`, with no members. Its `state` and
+  `members` are `null`.
+- An `AWS_MSK_IAM` login finds the region in the name of a broker in China
+  (`.amazonaws.com.cn`).
+- An `ftp`, `smtp`, `imap` or `pop3` server that never answers the goodbye
+  (`QUIT`, `LOGOUT`) no longer holds a finished scrape until its timeout. It
+  is given a second.
+- `ftp` takes a login by client certificate (reply 232), and a reply of
+  several lines that ends with its code alone. It waited for more of the
+  latter until the timeout.
+- `icmp` counts an echo that a firewall or a router refuses, such as with
+  ICMPv6's "administratively prohibited", as lost. It failed the scrape.
+- `icmp` never gives a negative round trip, which a very near host's could be,
+  and fails a scrape that ended before it sent an echo. It said no echo was
+  lost.
+- `snmp` ends a walk where a v2c or v3 agent answers `noSuchName`,
+  `noSuchObject` or `noSuchInstance` in place of the end. It failed the
+  scrape.
+- An `ldap`, `sshfile` or `sshexec` target may have its scheme in capitals, as
+  in `LDAPS://`, like the other types' targets.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
 - A slow CSS selector is stopped when the probe's time is up. One that counts

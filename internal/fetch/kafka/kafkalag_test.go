@@ -323,3 +323,52 @@ func TestTheTimeABatchHeaderSays(t *testing.T) {
 		}
 	}
 }
+
+// A broker answers nothing of a partition whose batch does not fit in the
+// bytes asked for, but for the first of a request. So the partitions a
+// leader answers nothing of are asked for again with more: every one's lag
+// is its message's, large batches and small, and one that has no batch at
+// the offset ends the asking. A leader whose batches fill its share of the
+// response limit leaves the rest estimated, and says how many.
+func TestEveryPartitionOfALeaderLagsFromItsMessage(t *testing.T) {
+	at := kafkaClock(t)
+	k := kafkaCluster3(t, false)
+	counts := []int{20_000, 10, 3_000, 0, 500, 9_000, 60_000}
+	k.Edit(func(c *kafkatest.Cluster) {
+		wide := kafkatest.Topic{Name: "wide"}
+		offsets := map[int32]int64{}
+		for i, count := range counts {
+			p := kafkatest.Partition{Leader: 1, Replicas: []int32{1}, ISR: []int32{1}, Newest: int64(max(count, 1))}
+			if count > 0 {
+				p.Batches = []kafkatest.Batch{kafkatest.MessageBatch(0, count, at.Add(-time.Duration(i+1)*time.Minute).UnixMilli(), at.UnixMilli(), false)}
+			}
+			wide.Partitions = append(wide.Partitions, p)
+			offsets[int32(i)] = 0 //nolint:gosec // a few partitions
+		}
+		c.Topics = append(c.Topics, wide)
+		c.Groups = []kafkatest.Group{{Name: "all", Protocol: "consumer", State: "Empty", Coordinator: 2, Offsets: map[string]map[int32]int64{"wide": offsets}}}
+	})
+	scrape := func(limit model.ByteSize) (lags []string, errs []string) {
+		t.Helper()
+		c := kafkaCollector(t, func(c *model.Collector, own *KafkaConfig) {
+			c.Request.MaxResponseBytes, own.LagTimestamps = limit, true
+		})
+		doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range kafkaGroup(t, doc, "all").Topics[0].Partitions {
+			lags = append(lags, kafkaSeconds(p.LagSeconds))
+		}
+		return lags, doc.Errors
+	}
+	lags, errs := scrape(0)
+	if got := strings.Join(lags, " "); got != "60 120 180 null 300 360 420" || len(errs) != 0 {
+		t.Errorf("lags %s, errors %q", got, errs)
+	}
+	// The first batch, answered whole, takes more than the share.
+	lags, errs = scrape(300 << 10)
+	if lags[0] != "60" || len(errs) != 1 || !strings.Contains(errs[0], "of the groups' committed offsets could not be read, their lag_seconds estimated; the first: wide partition ") || !strings.Contains(errs[0], "broker 1's share of the response limit; raise request.max_response_bytes") {
+		t.Errorf("held to a small limit: lags %v, errors %q", lags, errs)
+	}
+}

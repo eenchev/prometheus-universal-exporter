@@ -548,9 +548,9 @@ func (c *Cluster) describeGroups(w *writer, id int32, r *reader) {
 		}
 		w.i16(code)
 		w.str(name)
-		if code == 0 && g.Consumer {
-			// As Kafka 4 answers DescribeGroups below v6 of a group of the
-			// consumer protocol.
+		if code == 0 && (g.Consumer || g.Protocol == "share" || g.Protocol == "streams") {
+			// As Kafka 4 answers DescribeGroups below v6 of a group of
+			// another protocol than the classic one.
 			w.str("Dead")
 			w.str("")
 			w.str("")
@@ -854,7 +854,8 @@ func (c *Cluster) group(name string) *Group {
 // fetch writes the answer to Fetch v4: the record batches of each partition
 // asked for, from the one that holds the offset asked on, up to the bytes
 // asked for of the partition and of the request, the first batch of the
-// first partition with one whole whatever its size, as Kafka answers;
+// first partition with one whole whatever its size, and nothing of another
+// whose first batch does not fit in those bytes, as Kafka answers from v3 on;
 // NOT_LEADER for a partition broker id does not lead and
 // OFFSET_OUT_OF_RANGE for an offset before Oldest or past Newest.
 func (c *Cluster) fetch(w *writer, id int32, r *reader) {
@@ -898,8 +899,9 @@ func (c *Cluster) fetch(w *writer, id int32, r *reader) {
 			w.i32(-1) // aborted_transactions: null
 			// As a broker reads its log: the batches from the one holding
 			// from on, cut where the partition's bound or what is left of
-			// the request's ends, but for the first batch of the first
-			// partition that has one, answered whole.
+			// the request's ends. The first batch of the first partition that
+			// has one is answered whole, and another partition whose first
+			// batch would be cut is answered nothing.
 			var records []byte
 			if code == 0 {
 				first := 0
@@ -913,8 +915,11 @@ func (c *Cluster) fetch(w *writer, id int32, r *reader) {
 					records = append(records, b.Raw...)
 				}
 				bound := max(min(most, left), 0)
-				if !sent {
+				switch {
+				case !sent:
 					bound = max(bound, first)
+				case bound < first:
+					bound = 0
 				}
 				records = records[:min(bound, len(records))]
 				sent = sent || len(records) > 0

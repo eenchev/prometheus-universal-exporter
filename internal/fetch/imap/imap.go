@@ -623,6 +623,7 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 			return nil, err
 		}
 	}
+	conn.Parting(ctx)
 	_, _ = s.command("LOGOUT", "")
 	body, err := json.Marshal(doc)
 	if err != nil {

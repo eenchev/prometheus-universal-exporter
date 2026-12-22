@@ -470,6 +470,7 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 			return nil, err
 		}
 	}
+	conn.Parting(ctx)
 	_, _ = s.command("QUIT", "")
 	body, err := json.Marshal(doc)
 	if err != nil {
@@ -520,6 +521,7 @@ func (s *smtpSession) envelope(sender string, recipients []string, doc *smtpDocu
 		}
 		doc.RcptTo = append(doc.RcptTo, smtpAnswered{Address: recipient, Code: reply.Code, Accepted: reply.Code/100 == 2, Text: reply.Text})
 	}
+	s.conn.Parting(s.ctx)
 	_, _ = s.command("RSET", "")
 	return nil
 }

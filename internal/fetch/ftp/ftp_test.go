@@ -35,7 +35,11 @@ type ftpServer struct {
 	user, pass string
 	noEPSV     bool
 	plain      bool
-	commands   []string
+	// certificate answers USER with 232, as of a login the client's
+	// certificate made; bareEnd ends the greeting with its code alone; and
+	// silent answers no QUIT.
+	certificate, bareEnd, silent bool
+	commands                     []string
 	// dataResumed is whether the last data connection over TLS resumed
 	// the control connection's session; dataConns counts them all.
 	dataResumed bool
@@ -76,7 +80,14 @@ func (s *ftpServer) sent() string {
 func (s *ftpServer) serve(conn net.Conn) {
 	reader := bufio.NewReader(conn)
 	say := func(text string) { _, _ = fmt.Fprint(conn, text+"\r\n") }
-	say("220-Welcome to the test server\r\n  no anonymous uploads\r\n220 ready")
+	s.mu.Lock()
+	certificate, bareEnd, silent := s.certificate, s.bareEnd, s.silent
+	s.mu.Unlock()
+	if bareEnd {
+		say("220-Welcome\r\n2200 files\r\n220")
+	} else {
+		say("220-Welcome to the test server\r\n  no anonymous uploads\r\n220 ready")
+	}
 	var data net.Listener
 	defer func() {
 		if data != nil {
@@ -106,6 +117,10 @@ func (s *ftpServer) serve(conn net.Conn) {
 			conn, reader, secure = server, bufio.NewReader(server), true
 		case "USER":
 			user = arg
+			if certificate {
+				say("232 logged in by the certificate")
+				continue
+			}
 			say("331 password please")
 		case "PASS":
 			if user == "anonymous" && account == "" || user == account && arg == pass {
@@ -177,6 +192,9 @@ func (s *ftpServer) serve(conn net.Conn) {
 			_ = transfer.Close()
 			say("226 Transfer complete.")
 		case "QUIT":
+			if silent {
+				continue
+			}
 			say("221 bye")
 			return
 		default:
@@ -305,6 +323,27 @@ func TestAnFTPScrapeOfAnOldServer(t *testing.T) {
 	s.set(func() { s.plain, s.modified = false, time.Now().Add(-2*time.Hour) })
 	if _, err := fetch.FetchCollector(context.Background(), s.Addr, aged, berlin, nil); err == nil || !strings.Contains(err.Error(), "longer than request.max_age 1h") {
 		t.Errorf("an old file: err=%v", err)
+	}
+}
+
+// A reply of several lines ends at its code alone too, and not at a line
+// that only begins with the code's digits; a USER answered 232, a login by
+// the client's certificate, needs no password; and a server that answers no
+// QUIT holds the scrape, which has its file, for a second, not to its
+// deadline.
+func TestAnFTPScrapeOfAServerWithWaysOfItsOwn(t *testing.T) {
+	s := newFTPServer(t)
+	s.set(func() { s.certificate, s.bareEnd, s.silent = true, true, true })
+	s.files["/exports/berlin/meters.csv"] = "a,1\n"
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	start := time.Now()
+	resp, err := fetch.FetchCollector(ctx, s.Addr, ftpCollector(t), berlin, nil)
+	if err != nil || string(resp.Body) != "a,1\n" || time.Since(start) > 30*time.Second {
+		t.Fatalf("%v, %+v after %s", err, resp, time.Since(start))
+	}
+	if sent := s.sent(); strings.Contains(sent, "PASS") || !strings.HasSuffix(strings.Trim(sent, "|"), "QUIT") {
+		t.Errorf("the server was sent %s", sent)
 	}
 }
 

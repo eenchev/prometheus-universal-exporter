@@ -608,6 +608,7 @@ func TestSSHFileTargets(t *testing.T) {
 		"host.example":            "host.example:22",
 		"Host.Example.:2222":      "host.example:2222",
 		"ssh://host.example":      "host.example:22",
+		"SSH://host.example":      "host.example:22",
 		"ssh://host.example:2222": "host.example:2222",
 		"[2001:db8::1]:2222":      "[2001:db8::1]:2222",
 		"[2001:db8::1]":           "[2001:db8::1]:22",

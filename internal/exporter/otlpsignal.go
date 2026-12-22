@@ -241,8 +241,7 @@ func (s *Server) exportOTLPItems(ctx context.Context, x otlpItemExport, budget t
 			}
 			continue
 		}
-		var refused *otlpRefusedError
-		if errors.As(err, &refused) {
+		if _, ok := errors.AsType[*otlpRefusedError](err); ok {
 			x.state.drop(count, otlpItemDropRefused)
 			failure, err = err, nil
 			continue

@@ -782,8 +782,7 @@ func parseFilter(raw []byte) (*filter, string, error) {
 			return nil, "", errors.New("a SubstringFilter with no substring")
 		}
 		f.attribute = string(a)
-		var text strings.Builder
-		text.WriteString("(" + f.attribute + "=")
+		text := "(" + f.attribute + "="
 		for len(list) > 0 {
 			t, v, rest, err := next(list)
 			if err != nil {
@@ -792,20 +791,20 @@ func parseFilter(raw []byte) (*filter, string, error) {
 			switch t {
 			case 0x80:
 				f.initial = string(v)
-				text.WriteString(escape(f.initial))
+				text += escape(f.initial)
 			case 0x81:
 				f.any = append(f.any, string(v))
-				text.WriteString("*" + escape(string(v)))
+				text += "*" + escape(string(v))
 			case 0x82:
 				f.final = string(v)
-				text.WriteString("*" + escape(f.final))
+				text += "*" + escape(f.final)
 			}
 			list = rest
 		}
 		if f.final == "" {
-			text.WriteString("*")
+			text += "*"
 		}
-		return f, text.String() + ")", nil
+		return f, text + ")", nil
 	case 0xa9:
 		text := "("
 		for len(content) > 0 {

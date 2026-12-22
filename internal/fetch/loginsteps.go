@@ -732,10 +732,15 @@ func extractLoginValue(ctx context.Context, e model.LoginExtract, resp *http.Res
 		value.Text = resp.Header.Get(e.Header)
 	case e.Cookie != "":
 		for _, cookie := range resp.Cookies() {
-			// A cookie the answer deletes, with Max-Age below 0 or an
+			if cookie.Name != e.Cookie {
+				continue
+			}
+			// The last cookie of the name is the one a browser keeps. One
+			// the answer deletes, with no value, Max-Age below 0 or an
 			// Expires past, is none: a site that logs one out first sets
 			// it so before it sets the new one.
-			if cookie.Name != e.Cookie || cookie.Value == "" || cookie.MaxAge < 0 || (!cookie.Expires.IsZero() && !cookie.Expires.After(start)) {
+			value.Text, value.Expires = "", time.Time{}
+			if cookie.Value == "" || cookie.MaxAge < 0 || (!cookie.Expires.IsZero() && !cookie.Expires.After(start)) {
 				continue
 			}
 			value.Text = cookie.Value

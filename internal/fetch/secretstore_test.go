@@ -407,7 +407,7 @@ func TestSecretStoresAreCheckedAtLoad(t *testing.T) {
 // opened as a file, in any other key, written badly or naming no store, it
 // is refused, saying where.
 func TestReferencesToSecretStoresAreChecked(t *testing.T) {
-	stores := []model.SecretStore{{Name: "vault", Type: "vault"}, {Name: "gcp", Type: "gcp"}}
+	stores := []model.SecretStore{{Name: "vault", Type: "vault"}, {Name: "gcp", Type: "gcp"}, {Name: "aws", Type: "aws"}}
 	collector := func(edit func(*model.Collector)) *model.Collector {
 		c := &model.Collector{Name: "c"}
 		edit(c)
@@ -422,10 +422,13 @@ func TestReferencesToSecretStoresAreChecked(t *testing.T) {
 		"basic_auth_file: it names the secret store \"other\"": collector(func(c *model.Collector) {
 			c.Request.BasicAuthFile = &model.BasicAuthFile{Username: "/u", Password: "secret://other/a#b"}
 		}),
-		"takes ?version= alone": collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://gcp/a?v=1" }),
-		"ca_file is secret://vault/ca#pem, a reference to a secret store, and the key":  collector(func(c *model.Collector) { c.Request.TLS.CAFile = "secret://vault/ca#pem" }),
-		"private_key_file is secret://vault/k#key":                                      collector(func(c *model.Collector) { c.Request.PrivateKeyFile = "secret://vault/k#key" }),
-		"username is secret://vault/a#user, a reference to a secret store, which only ": collector(func(c *model.Collector) { c.Request.Username = "secret://vault/a#user" }),
+		"takes one of ?version=":              collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://gcp/a?v=1" }),
+		"has the query \"version=1&stage=b\"": collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://aws/a?version=1&stage=b" }),
+		"password_file: secret://gcp/a?stage=blue names a stage, which a store of type gcp does not have": collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://gcp/a?stage=blue" }),
+		"a version id of AWS Secrets Manager has 32 to 64 characters; pick a stage":                       collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://aws/a?version=AWSPREVIOUS" }),
+		"ca_file is secret://vault/ca#pem, a reference to a secret store, and the key":                    collector(func(c *model.Collector) { c.Request.TLS.CAFile = "secret://vault/ca#pem" }),
+		"private_key_file is secret://vault/k#key":                                                        collector(func(c *model.Collector) { c.Request.PrivateKeyFile = "secret://vault/k#key" }),
+		"username is secret://vault/a#user, a reference to a secret store, which only ":                   collector(func(c *model.Collector) { c.Request.Username = "secret://vault/a#user" }),
 	} {
 		if err := NewSecretReferences(stores).Check("collector", "c", c); err == nil || !strings.Contains(err.Error(), want) || !strings.HasPrefix(err.Error(), `collector "c": `) {
 			t.Errorf("err=%v, want %q", err, want)
@@ -437,6 +440,7 @@ func TestReferencesToSecretStoresAreChecked(t *testing.T) {
 		c.Request.ProxyBasicAuthFile = &model.ProxyBasicAuthFile{Username: "/run/proxy/user", Password: "secret://gcp/proxy-password"}
 		c.Request.PasswordFile = "secret://vault/secret/data/db#password"
 		c.Request.BearerTokenFile = " secret://gcp/api-token?version=3 "
+		c.Request.ProxyBasicAuthFile.Username = "secret://aws/proxy?stage=AWSPREVIOUS#user"
 		c.Request.TLS.CAFile = "/etc/ssl/ca.pem"
 	})
 	if err := NewSecretReferences(stores).Check("collector", "c", taken); err != nil {

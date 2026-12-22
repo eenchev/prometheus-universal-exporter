@@ -303,7 +303,8 @@ of a static target, without `params`, and with `reuse_connection`, `false`
 when left out, to use the connection its collector keeps, or make one to
 keep (§ 3.2b); it MUST be refused with another source, and of a collector
 without `keep_connection`. The answer's `connection`, and the text report,
-MUST say whether a kept connection was reused, was made, or was left alone.
+MUST say whether a kept connection was reused, was made, or was left alone,
+and that a run of a collector with `persistent_session` had a session of its own.
 `headers` and `params` MUST be objects
 of names, each with a string or a list of strings, a name given more than
 once: a pasted response MUST have a header once for each of its values, in

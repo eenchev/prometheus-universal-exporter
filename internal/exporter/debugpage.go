@@ -275,7 +275,8 @@ type debugAnswer struct {
 	// are more than a page (debugseries.go).
 	SeriesMore *debugSeriesMore `json:"series_more,omitempty"`
 	// Connection says whether the run used a kept connection, for a
-	// collector with request.keep_connection.
+	// collector with request.keep_connection, or that it had a session of its
+	// own (fetch.OwnSession).
 	Connection string                  `json:"connection,omitempty"`
 	Requests   []debugShownRequest     `json:"requests,omitempty"`
 	Response   *debugShownResponse     `json:"response,omitempty"`

@@ -742,6 +742,9 @@ The script ends by printing what is left to do:
      `idle_timeout` and `connections` through `internal/fetch/keptconns.go`,
      and its tests call `fetchtest.CheckKept`, `CheckKeptLogin` and
      `CheckKeptFields`, or `CheckReopens` for one that keeps them its own way;
+   - a type whose target keeps something for the collector's scrapes, such as
+     a session, gives a debug run (`fetch.OwnConnection`) one of its own and
+     says so with the `OwnSession` hook;
 2. its tests, in place of the not-implemented ones, and a schema row of
    each key the schema holds to allowed values, a pattern or a length;
 3. its page and the TODOs of the marked lists, the indexes and spec § 35;

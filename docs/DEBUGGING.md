@@ -1074,7 +1074,9 @@ refuses it.
   page makes of it (each a `tag`, its `attrs`, `text` and `children`), and
   `steps`, each step's details by its `id`, `title` and `lines`;
 - `connection`, only for a collector with `keep_connection`: whether the run
-  used the kept connection, made one to keep, or left it alone;
+  used the kept connection, made one to keep, or left it alone; and for an
+  `mqtt` collector with `persistent_session`: that the run had a session of
+  its own;
 - `lint`, the findings of the [metric lint](#metric-lint), each with its
   `collector`, `rule`, `metric` and `message`;
 - `report`, the text report without the series of its last section:

@@ -21,9 +21,9 @@ import (
 // first (allocatormode.go): /health answers, /ready answers 503, and every
 // other endpoint answers 503 with the sentence it was given, whatever the
 // method. The bundle carries web.basic_auth, and the landing page, the
-// collectors page, the self-metrics, the static targets, the debug page and
-// /-/reload were served to anyone until it came. The first configuration put
-// in force makes it ready, and its credential is asked for.
+// Collectors page, the self-metrics, the static targets and /-/reload were
+// served to anyone until it came. The first configuration put in force makes it
+// ready, and its credential is asked for.
 func TestAnExporterAwaitingItsConfigurationAnswers503UntilOneIsInForce(t *testing.T) {
 	dir := t.TempDir()
 	manager := config.NewAwaitingManager(filepath.Join(dir, "config.yaml"), slog.Default())

@@ -39,7 +39,7 @@ type otlpPointSources struct {
 	shapes []otlpShape
 	of     [][]int
 	// leftOut are the points the export leaves out for another written
-	// later, in the order they would have been made, which the debug page
+	// later, in the order they would have been made, which the Collectors page
 	// lists (debugotlp.go).
 	leftOut []otlpLeftOutPoint
 }
@@ -313,7 +313,7 @@ var errOTLPNameClash = errors.New("two writers of one OTLP resource - probes, st
 var errOTLPNamesMerged = errors.New("otlp.metric_names: otel exports these Prometheus metric names of one OTLP resource under one name, and a name is one metric there, whose points of the two would be one stream where their labels are the same; rename one of the metrics, or export with otlp.metric_names: prometheus")
 
 // What is logged of a name exported as two kinds, and of one exported for
-// two Prometheus names, which the debug page says of the points left out.
+// two Prometheus names, which the Collectors page says of the points left out.
 const (
 	otlpNameClashMessage   = "OTLP metric name written as two kinds under one resource; the data points of the kind written earlier are left out of the export"
 	otlpNamesMergedMessage = "OTLP metric name written for two Prometheus metric names under one resource; the data points of the name written earlier are left out of the export"
@@ -358,7 +358,7 @@ func otlpKindsClashAttrs(clash otlpNameClash) []any {
 	return []any{"metric", model.ShownName(clash.name), "kind", clash.kept.String(), "left_out_kind", strings.Join(kinds, ", "), "left_out_points", clash.points}
 }
 
-// otlpNameClashLines are the lines an export logs of a clash, as the debug
+// otlpNameClashLines are the lines an export logs of a clash, as the Collectors
 // page shows them: the message, the attributes as key=value and the error.
 func otlpNameClashLines(clash otlpNameClash) []string {
 	line := func(message string, attrs []any, err error) string {

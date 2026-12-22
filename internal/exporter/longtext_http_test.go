@@ -125,7 +125,7 @@ func TestTheStatusPagesScriptOpensLongTextsAndHoldsTheRefresh(t *testing.T) {
 	}
 }
 
-// Controls on one line line up: the debug page's Run button and its timeout
+// Controls on one line line up: the Collectors page's Run button and its timeout
 // box have one height and their bottoms aligned under the box's label, the
 // hint beside Run centred on them, the
 // fields of a row on the debug and collectors pages align at their bottoms

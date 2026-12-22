@@ -15,7 +15,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// A collector written on the debug page reads no file of the server's, and
+// A collector written on the Collectors page reads no file of the server's, and
 // the files a protobuf decoder reads its message from are such files: one
 // that names them is refused before it is checked, so no error of reading
 // one can show what it holds.

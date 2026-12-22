@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The debug page asks a run of a localfile collector for what its target is
+// The Collectors page asks a run of a localfile collector for what its target is
 // under its root, and says it may be left out: the directory that holds the
 // file request.path names, the directory of the files it reads, or else the
 // file; a pasted response is the file's content, whose Content-Type may

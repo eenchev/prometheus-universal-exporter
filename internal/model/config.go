@@ -326,7 +326,7 @@ type Collector struct {
 	// targets, are not checked against them. Not a configuration key.
 	DescriptorFilesUnread bool `yaml:"-"`
 	// RequestNotMade says the collector's request block is never sent: the
-	// debug page's playground (config.ParseCollector), which reads only a
+	// Collectors page's playground (config.ParseCollector), which reads only a
 	// pasted response or what a configured collector fetched. The file keys
 	// that a request would read, which the playground may not set, are then
 	// not required. Not a configuration key.
@@ -344,13 +344,13 @@ type Collector struct {
 	FromDefaults []string `yaml:"-"`
 	// Written is the mapping that the collector's file writes, with its
 	// references unexpanded, aliases and merge keys resolved and the keys
-	// from defaults added (config.recordWritten), for the debug page; nil
+	// from defaults added (config.recordWritten), for the Collectors page; nil
 	// for a collector not read from a file. Not a configuration key, and
 	// not part of the collector's identity.
 	Written *yaml.Node `yaml:"-" json:"-"`
 	// WrittenBlocks are the folded block scalars (>, >-) of Written as the
 	// file writes them, in Written's order, depth first: the header and the
-	// lines, which the folded value no longer has, so the debug page can
+	// lines, which the folded value no longer has, so the Collectors page can
 	// show a statement on its original lines. Empty for one whose lines
 	// could not be determined; nil when Written has none.
 	WrittenBlocks []WrittenBlock `yaml:"-" json:"-"`

@@ -14,7 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's collector is read as the loader reads an entry of the
+// The Collectors page's collector is read as the loader reads an entry of the
 // collectors list: each mistake in the words the loader has for it, at its
 // line, whether the YAML decoder, the schema's kinds or the validation finds
 // it.

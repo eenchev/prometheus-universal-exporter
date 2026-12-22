@@ -12,7 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's script is JavaScript Node can parse, in every form the
+// The Collectors page's script is JavaScript Node can parse, in every form the
 // page takes: at edit and at full, opened on the playground or on a
 // configured collector, and with the OTLP tab; and so is the collectors
 // page's, which shares its parameter rows. The other tests read the

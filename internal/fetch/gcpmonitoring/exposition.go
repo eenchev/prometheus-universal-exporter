@@ -26,7 +26,7 @@ import (
 // first a scrape met for its name, so one name never has two. A comment
 // line before it names the Cloud Monitoring type and resource type it is
 // of, and for a histogram the names its samples are written in, which the
-// decoders pass over and the debug page's Response shows: the map from
+// decoders pass over and the Collectors page's Response shows: the map from
 // stackdriver_exporter's names back to Google's.
 
 // normalize is a name as stackdriver_exporter normalizes it, but for a

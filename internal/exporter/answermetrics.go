@@ -32,7 +32,7 @@ type answerCounter struct {
 	sent    atomic.Uint64
 }
 
-// add counts one answer. A nil counter counts nothing: the debug page's
+// add counts one answer. A nil counter counts nothing: the Collectors page's
 // answers are compressed and not counted, being no scrape's.
 func (c *answerCounter) add(written, sent int64) {
 	if c == nil {

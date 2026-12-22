@@ -15,7 +15,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// A localfile read's request line, on the debug page and in a debug probe's
+// A localfile read's request line, on the Collectors page and in a debug probe's
 // report alike, is the file's file:// URL escaped as a URL is, a space in
 // the root and in the file's name each %20, as the url label is, and the
 // read is a request of the trip, with its outcome.

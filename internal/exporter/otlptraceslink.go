@@ -55,7 +55,7 @@ type traceLink struct {
 	traceID [16]byte
 	rootID  [8]byte
 	// run says it is a debug run's, which is never exported, but which the
-	// debug page shows the links of as they would be (debugotlp.go).
+	// Collectors page shows the links of as they would be (debugotlp.go).
 	run bool
 
 	mu    sync.Mutex

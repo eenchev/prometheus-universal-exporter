@@ -98,7 +98,7 @@ func (s *Server) renderHTML(w http.ResponseWriter, t *template.Template, data an
 	w.Header().Set("Content-Security-Policy", pagePolicy)
 	// The page is HTML whatever a browser would sniff of it, and its links
 	// to the documentation tell no other site the exporter's address and
-	// the query, such as a debug page's target.
+	// the query, such as a Collectors page's target.
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	_, _ = w.Write(body.Bytes())

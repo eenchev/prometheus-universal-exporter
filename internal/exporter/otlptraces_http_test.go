@@ -420,9 +420,9 @@ func TestATraceOverThePendingBoundIsDropped(t *testing.T) {
 		requireContains(t, metrics, want+"\n")
 	}
 	page := getPage(t, server, "/static-targets/status")
-	requireContains(t, page, `<h3 id="otlp-traces">Trace export</h3>`)
-	requireContains(t, page, "exported every 5s")
-	requireContains(t, page, strconv.Itoa(queued)+" spans sent; 1 export succeeded, 0 failed")
+	requireContains(t, page, `<tr id="otlp-traces" role="row">`)
+	requireContains(t, page, ", every 5s")
+	requireContains(t, page, `1 ok, 0 failed</span><br><span class="muted">`+strconv.Itoa(queued)+" sent")
 }
 
 // The trace export's own lines — of a failed export, and of its recovery —
@@ -487,7 +487,7 @@ func TestAReloadSwitchesTheOTLPTraceExport(t *testing.T) {
 	if section := otlpSection(t, r.server); section.Traces.Enabled {
 		t.Errorf("the status page says the trace export is on: %+v", section.Traces)
 	}
-	requireContains(t, getPage(t, r.server, "/static-targets/status"), "Trace export is off.")
+	requireContains(t, getPage(t, r.server, "/static-targets/status"), `<tr id="otlp-traces" class="off" role="row">`)
 	if strings.Contains(selfMetrics(t, r.server), "http_exporter_otlp_trace_") || strings.Contains(selfMetrics(t, r.server), "http_exporter_otlp_spans_") {
 		t.Errorf("the trace export's self-metrics are served while it is off")
 	}

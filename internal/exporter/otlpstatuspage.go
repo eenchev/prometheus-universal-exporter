@@ -132,6 +132,10 @@ type OTLPTracesStatusDetails struct {
 	// LastErrorAt's age as the page writes it.
 	LastErrorRecovered *bool  `json:"last_error_recovered,omitempty"`
 	LastErrorAge       string `json:"-"`
+	// LastExportAge and LastSuccessAge are LastExport and LastSuccess as
+	// the page writes them.
+	LastExportAge  string `json:"-"`
+	LastSuccessAge string `json:"-"`
 	// Pending are the spans waiting, MaxPending
 	// otlp.traces.max_pending_spans.
 	Pending    int `json:"pending_spans"`
@@ -191,6 +195,7 @@ func (s *Server) otlpTracesSectionFor(cfg model.OTLPConfig, now time.Time) otlpT
 	d.LastExport, d.LastResult, d.LastSpans, d.LastSuccess = h.LastExport, h.LastResult, h.LastItems, h.LastSuccess
 	d.Failing, d.Failures, d.LastError, d.LastErrorAt = h.Failing, h.Failures, h.LastError, h.LastErrorAt
 	d.LastErrorRecovered, d.LastErrorAge = h.LastErrorRecovered, h.LastErrorAge
+	d.LastExportAge, d.LastSuccessAge = h.LastExportAge, h.LastSuccessAge
 	return otlpTracesSection{Enabled: true, OTLPTracesStatusDetails: d}
 }
 
@@ -224,6 +229,10 @@ type OTLPLogsStatusDetails struct {
 	// LastErrorAt's age as the page writes it.
 	LastErrorRecovered *bool  `json:"last_error_recovered,omitempty"`
 	LastErrorAge       string `json:"-"`
+	// LastExportAge and LastSuccessAge are LastExport and LastSuccess as
+	// the page writes them.
+	LastExportAge  string `json:"-"`
+	LastSuccessAge string `json:"-"`
 	// Pending are the records waiting, MaxPending
 	// otlp.logs.max_pending_records.
 	Pending    int `json:"pending_records"`
@@ -267,6 +276,7 @@ func (s *Server) otlpLogsSectionFor(cfg model.OTLPConfig, now time.Time) otlpLog
 	d.LastExport, d.LastResult, d.LastRecords, d.LastSuccess = h.LastExport, h.LastResult, h.LastItems, h.LastSuccess
 	d.Failing, d.Failures, d.LastError, d.LastErrorAt = h.Failing, h.Failures, h.LastError, h.LastErrorAt
 	d.LastErrorRecovered, d.LastErrorAge = h.LastErrorRecovered, h.LastErrorAge
+	d.LastExportAge, d.LastSuccessAge = h.LastExportAge, h.LastSuccessAge
 	return otlpLogsSection{Enabled: true, OTLPLogsStatusDetails: d}
 }
 

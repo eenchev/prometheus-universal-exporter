@@ -1184,7 +1184,7 @@ func (c *Client) fetch(ctx context.Context) (*allocapi.Bundle, error) {
 const maxOwnersBytes = 8 << 20
 
 // Owners asks the allocator which member owns each static target of
-// collector (allocapi.OwnersPath). The debug page asks it for the targets
+// collector (allocapi.OwnersPath). The Collectors page asks it for the targets
 // that this replica's share leaves out, so ctx should be short.
 func (c *Client) Owners(ctx context.Context, collector string) (allocapi.Owners, error) {
 	u := c.base.JoinPath(allocapi.OwnersPath)

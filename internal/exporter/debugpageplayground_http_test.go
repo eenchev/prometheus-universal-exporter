@@ -11,7 +11,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// debugPageScript is the debug page's script, its strings and comments in.
+// debugPageScript is the Collectors page's script, its strings and comments in.
 func debugPageScript(page string) string {
 	return page[strings.Index(page, "<script>"):strings.LastIndex(page, "</script>")]
 }

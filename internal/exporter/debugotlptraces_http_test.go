@@ -29,7 +29,7 @@ func TestTheOTLPTabsRequestBodiesAreHeadedRequestBody(t *testing.T) {
 	}
 }
 
-// The debug page's OTLP tab shows the run's spans, by the export's own
+// The Collectors page's OTLP tab shows the run's spans, by the export's own
 // code, and whether the export would send a probe's trace like it; the run
 // itself queues nothing and sends nothing. The endpoint test sends an empty
 // ExportTraceServiceRequest to the traces endpoint.

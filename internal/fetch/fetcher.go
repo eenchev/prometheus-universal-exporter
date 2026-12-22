@@ -80,7 +80,7 @@ type HTTPResponse struct {
 	Conditional, NotModified bool
 	// Trip is what the request an http or graphite collector's answer
 	// came from was besides its answer (HTTPTrip); nil for every other
-	// request type, and for a response the debug page was given.
+	// request type, and for a response the Collectors page was given.
 	Trip *HTTPTrip
 }
 

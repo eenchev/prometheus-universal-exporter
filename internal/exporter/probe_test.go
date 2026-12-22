@@ -80,7 +80,7 @@ func TestSelfMetricsPathIsChecked(t *testing.T) {
 			t.Errorf("SelfMetricsPath(%q) = %q, %v; want %q", path, got, err, want)
 		}
 	}
-	for _, path := range []string{"", "/", "/probe", "/health", "/ready", "/collectors", "/-/reload", "/stats/", "/stats?x=1", "/{name}", "/a b", "//x", "/m/..", "/m/.", "/./m", "/../m", "/...", "/.."} {
+	for _, path := range []string{"", "/", "/probe", "/health", "/ready", "/collectors", "/endpoints", "/debug/otlp", "/-/reload", "/stats/", "/stats?x=1", "/{name}", "/a b", "//x", "/m/..", "/m/.", "/./m", "/../m", "/...", "/.."} {
 		if _, err := SelfMetricsPath(path); err == nil {
 			t.Errorf("SelfMetricsPath(%q) was accepted", path)
 		}

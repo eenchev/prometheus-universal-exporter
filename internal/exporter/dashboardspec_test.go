@@ -34,6 +34,7 @@ var extraHelp = map[string]string{
 	"http_exporter_python_pool_worker_stops_total":          pythonPoolStopsHelp,
 	"http_exporter_python_pool_runs_total":                  pythonPoolRunsHelp,
 	"http_exporter_collector_scrape_duration_seconds":       targetScrapeDurationHelp,
+	chainStepDurationsName:                                  chainStepDurationHelp,
 }
 
 // exporterVars are the variables of the exporter's dashboards: the job and

@@ -140,7 +140,7 @@ func TestTheSamplingRulesAreTriedInOrder(t *testing.T) {
 	}
 }
 
-// The debug page's line says which rule keeps the trace, or each reason it
+// The Collectors page's line says which rule keeps the trace, or each reason it
 // is not kept, the ratio's with the randomness and the threshold.
 func TestTheDecisionSaysWhy(t *testing.T) {
 	cfg := model.OTLPConfig{Traces: model.OTLPTracesConfig{Threshold: model.Duration(time.Second), ParentBased: true, SampleRatio: 0.01}}

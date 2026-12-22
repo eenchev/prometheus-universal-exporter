@@ -27,7 +27,7 @@ var SortableScript = SortOrderScript + pageFile("sortable.js")
 
 // SortOrderScript defines what every sortable table of the pages sorts and
 // marks by: SortableScript's tables, whose rows are in the page, and the
-// debug page's series tables, whose rows are drawn from an answer's data
+// Collectors page's series tables, whose rows are drawn from an answer's data
 // (only the first of them). It defines textOrder(x, y), which orders text as
 // it reads, with the numbers in it by their value (job2 before job10) and
 // case ignored, and markSorted(heads, sorted, down), which sets aria-sort on

@@ -59,7 +59,7 @@ func TestTheStatusPageSaysOTLPExportIsOff(t *testing.T) {
 	page := getPage(t, server, "/static-targets/status")
 	requireContains(t, page, `<section class="card" id="otlp">
 <h2>OTLP export</h2>`, "OTLP export is off.")
-	if strings.Contains(page, "OTLP export is failing") || strings.Contains(page, "<th>Endpoint</th>") {
+	if strings.Contains(page, "OTLP export is failing") || strings.Contains(page, `id="otlp-signals"`) {
 		t.Errorf("the page with OTLP export off shows more than that:\n%s", page)
 	}
 }
@@ -101,7 +101,7 @@ func TestTheStatusPageShowsOTLPExportsGettingThrough(t *testing.T) {
 	if before.Exported != (otlpExportedKind{Probes: true, StaticTargets: 1, SelfMetrics: true}) {
 		t.Errorf("the section says the exports carry %+v", before.Exported)
 	}
-	requireContains(t, getPage(t, server, "/static-targets/status"), "Last export</th><td><span class=\"muted\">none yet</span>", "<span class=\"muted\">never</span>", "1 static target with <code>export_via_otlp</code>")
+	requireContains(t, getPage(t, server, "/static-targets/status"), `<span class="pill">none yet</span>`, "waiting for the first", "1 static target with <code>export_via_otlp</code>")
 
 	queueProbeMetric(server, "first_value", 1)
 	queueProbeMetric(server, "second_value", 2)
@@ -135,7 +135,7 @@ func TestTheStatusPageShowsOTLPExportsGettingThrough(t *testing.T) {
 		t.Errorf("%d data points are shown pending, want the 1 queued since", got)
 	}
 	page := getPage(t, server, "/static-targets/status")
-	requireContains(t, page, last.Started, `<span class="good">success</span>`, "1 request, "+strconv.Itoa(last.DataPoints)+" data points, 0 retries", d.LastSuccess, "1 data point of at most 100000", "1 export succeeded, 0 failed")
+	requireContains(t, page, last.Started, `<span class="pill ok">success</span>`, strconv.Itoa(last.DataPoints)+" data points, took ", `<span class="v">1 <br><span class="muted">of 100000</span>`, "1 ok, 0 failed")
 	if strings.Contains(page, "OTLP export is failing") {
 		t.Errorf("the page says OTLP export is failing:\n%s", page)
 	}
@@ -204,7 +204,7 @@ func TestTheStatusPageShowsAFailingOTLPExportWithItsErrorRedacted(t *testing.T) 
 	if strings.Contains(page, "<b>acme") {
 		t.Errorf("the page has the endpoint's tenant as markup:\n%s", page)
 	}
-	requireContains(t, page, templateEscaped(d.Endpoint), templateEscaped(d.LastError), "OTLP export is failing: the last 1 export failed.", `<span class="bad">failed</span>`)
+	requireContains(t, page, templateEscaped(d.Endpoint), templateEscaped(d.LastError), "OTLP export is failing: the last 1 export failed.", `<span class="pill error">failed</span>`, "last success never")
 
 	// It gets through again: the failures end, the error stays.
 	// In a later second than the failure, which the page times to the
@@ -297,7 +297,7 @@ func TestTheStatusPagesOTLPNumbersAreTheSelfMetrics(t *testing.T) {
 		t.Errorf("the export of which points were rejected is shown as %+v", last)
 	}
 	page := getPage(t, server, "/static-targets/status")
-	requireContains(t, page, "partial success</span>, 2 data points rejected", "2 data points of at most 10", strconv.Itoa(by.Refused)+" refused, 2 rejected, 2 over the pending bound, 0 of the last export at shutdown")
+	requireContains(t, page, `<span class="pill warn">partial success</span>`, " data points, 2 rejected, ", `<span class="v">2 <br><span class="muted">of 10</span>`, strconv.Itoa(by.Refused)+" refused, 2 rejected, 2 over the pending bound</span>")
 }
 
 // With otlp.unready_after_failures set the section shows the readiness it
@@ -326,7 +326,7 @@ func TestTheStatusPageShowsTheReadinessOTLPFailuresMake(t *testing.T) {
 	if code, _ := ready(t, server); code != http.StatusServiceUnavailable {
 		t.Errorf("/ready answers %d while the page says unready", code)
 	}
-	requireContains(t, getPage(t, server, "/static-targets/status"), `<span class="bad">unready</span> since <time datetime="`+d.UnreadySince+`">`+d.UnreadySince+`</time>: the last 2 OTLP exports failed`, "OTLP export is failing: the last 2 exports failed, and the exporter is unready.")
+	requireContains(t, getPage(t, server, "/static-targets/status"), `<span class="pill error">unready</span> since <time datetime="`+d.UnreadySince+`">`+d.UnreadySince+`</time>: the last 2 OTLP exports failed`, "OTLP export is failing: the last 2 exports failed, and the exporter is unready.")
 
 	endpoint.mu.Lock()
 	endpoint.statuses = []int{http.StatusOK}
@@ -355,7 +355,7 @@ func TestTheStatusPagesReadinessIsUnreadyWhileShuttingDown(t *testing.T) {
 	if raw := rawOTLPSection(t, server); string(raw["readiness"]) != `"unready"` || string(raw["unready_reasons"]) != `["`+shuttingDownReason+`"]` {
 		t.Errorf("the JSON says readiness %s for %s", raw["readiness"], raw["unready_reasons"])
 	}
-	requireContains(t, getPage(t, server, "/static-targets/status"), `<span class="bad">unready</span>: `+shuttingDownReason)
+	requireContains(t, getPage(t, server, "/static-targets/status"), `<span class="pill error">unready</span>: `+shuttingDownReason)
 }
 
 // A reload that changes otlp.unready_after_failures during a run of

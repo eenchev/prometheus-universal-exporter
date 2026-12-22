@@ -1,6 +1,6 @@
 //go:build !select_request_types || request_type_dns || request_type_http || request_type_kubernetes || request_type_localfile || request_type_sql || request_type_sshfile
 
-// The helpers of the debug page's per-type form tests, built with any of
+// The helpers of the Collectors page's per-type form tests, built with any of
 // the types those tests are for: a build with none of them, graphite's
 // alone say, has none of the tests and would find these unused.
 
@@ -19,7 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// The debug page asks a run of a collector for what its request type takes
+// The Collectors page asks a run of a collector for what its request type takes
 // (collectorForm): these are the helpers of the tests of each type's form,
 // debugform_<type>_test.go.
 
@@ -37,7 +37,7 @@ func debugFormServer(t *testing.T, collectors string) *Server {
 	return server
 }
 
-// debugFormPage is the debug page opened on the collector named name, and
+// debugFormPage is the Collectors page opened on the collector named name, and
 // the form /debug/collector answers with it, which must be the one the
 // page holds for it; for no name, the page opened on the playground.
 func debugFormPage(t *testing.T, server *Server, name string) (string, collectorForm) {

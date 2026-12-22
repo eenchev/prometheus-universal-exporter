@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The debug page asks a run of an http collector for a URL, its own probe
+// The Collectors page asks a run of an http collector for a URL, its own probe
 // parameters with their defaults and the others its type takes, and, of a
 // pasted response, the body with its Content-Type, status and headers; so
 // does the playground, an http collector, of a pasted response.

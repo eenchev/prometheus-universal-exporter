@@ -293,7 +293,7 @@ func (r otlpResourceIdentity) attributes() []otlpAttribute {
 //
 // With otlp.exporter_instance on, it also carries the replica's name, and so
 // does every resource built from it: a static target's (targetResource), the
-// log records' (otlplogs.go) and the debug page's (debugotlp.go). Like any
+// log records' (otlplogs.go) and the Collectors page's (debugotlp.go). Like any
 // attribute, it is part of the resource's identity (key). The configuration
 // check filled in its value and rejected an attribute with that name
 // elsewhere on the resource (config.checkExporterInstance). An exporter that

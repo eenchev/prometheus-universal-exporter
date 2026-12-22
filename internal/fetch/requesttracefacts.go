@@ -8,7 +8,7 @@ import "context"
 
 // TraceFacts adds facts to those of the last request recorded
 // (TracedRequest.Facts). A debug run keeps them too, for the spans its
-// debug page shows.
+// Collectors page shows.
 func TraceFacts(ctx context.Context, facts ...TraceFact) {
 	onLastRequest(ctx, func(r *TracedRequest) { r.Facts = append(r.Facts, facts...) })
 }

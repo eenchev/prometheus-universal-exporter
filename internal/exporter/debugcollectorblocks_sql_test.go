@@ -14,7 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// The debug page shows a configured collector's folded block scalars as its
+// The Collectors page shows a configured collector's folded block scalars as its
 // file writes them: a statement written >- over two lines is shown >- over
 // those two lines, a > with a blank line and a more indented line keeps
 // them, and a literal | its own; read again, each is what the file's is.

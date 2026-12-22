@@ -9,7 +9,7 @@ import (
 )
 
 // Each collector loaded from a file keeps the mapping its file writes it as
-// (model.Collector.Written). The debug page shows it, so the operator sees
+// (model.Collector.Written). The Collectors page shows it, so the operator sees
 // their own text rather than the collector as loading normalised it. It is
 // taken from the file as written:
 //   - ${NAME} references stay as references, whatever expansion put in

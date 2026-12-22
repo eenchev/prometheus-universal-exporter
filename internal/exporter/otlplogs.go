@@ -208,7 +208,7 @@ func (l *OTLPLogs) capLocked(limit int) {
 //
 // A debug run's log also goes through one, with run in place of logs. It
 // takes every line the run logs, as the record it would be, with its level,
-// so the debug page can show which would be exported (debugotlp.go). It
+// so the Collectors page can show which would be exported (debugotlp.go). It
 // queues nothing.
 type otlpLogHandler struct {
 	logs   *OTLPLogs
@@ -268,7 +268,7 @@ func (h *otlpLogHandler) WithGroup(name string) slog.Handler {
 // otlpLogRecord is an OTLP LogRecord as OTLP/JSON writes it. The tee writes
 // no trace id, span id or flags. Those are added when the record is drained,
 // if its trace was exported by then (linkedRecord). Here they are read only
-// by the tests and the debug page.
+// by the tests and the Collectors page.
 type otlpLogRecord struct {
 	TimeUnixNano         string             `json:"timeUnixNano,omitempty"`
 	ObservedTimeUnixNano string             `json:"observedTimeUnixNano"`
@@ -450,7 +450,7 @@ func otlpAnyLogValue(value any) (out otlpAnyValue) {
 }
 
 // otlpLogRequests makes the requests that send records to the endpoint under
-// the exporter-wide resource. The debug page shows them for a run's records
+// the exporter-wide resource. The Collectors page shows them for a run's records
 // too (debugotlp.go). Each request has at most otlp.batch_max_size records
 // and otlp.batch_max_bytes bytes of JSON, bounded like the metrics' requests.
 // A record larger than that goes alone in a request of its own. The records
@@ -510,7 +510,7 @@ func (s *Server) SetOTLPLogs(logs *OTLPLogs) {
 
 // unexportedLogger is the logger for lines the log export never takes: the
 // stderr-only logger while the exporter logs through the tee, and the
-// server's otherwise. The debug page uses it to log that it served a run or
+// server's otherwise. The Collectors page uses it to log that it served a run or
 // an endpoint test, since a run is never seen by the export (debugotlp.go).
 func (s *Server) unexportedLogger() *slog.Logger {
 	if s.otlpLogsLogger != nil {

@@ -20,7 +20,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// The debug page's OTLP tab and endpoint test (debugotlp.go,
+// The Collectors page's OTLP tab and endpoint test (debugotlp.go,
 // debugotlptest.go).
 
 // passthroughYAML is a playground that passes Prometheus text through.
@@ -189,7 +189,7 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 }
 
 // The endpoint test is a page of its own, which the sidebar links under
-// OTLP: testing the endpoint has nothing to do with a run, so the debug page
+// OTLP: testing the endpoint has nothing to do with a run, so the Collectors page
 // has none of it. The page has a button for each signal exported, and posts
 // to the test beside it.
 func TestTheOTLPEndpointTestIsAPageOfItsOwn(t *testing.T) {

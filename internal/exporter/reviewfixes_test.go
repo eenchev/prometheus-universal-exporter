@@ -87,7 +87,7 @@ func TestTargetOwnSectionsAreCounted(t *testing.T) {
 // (fetch.ClockUseOf), which is in the key;
 // DescriptorFilesUnread is set only by the target allocator's load
 // (config.WithoutNamedFiles), whose configuration is never probed, and
-// RequestNotMade only on the debug page's playground, which is never
+// RequestNotMade only on the Collectors page's playground, which is never
 // probed or cached either; TimingsUnread is what the load read of the
 // rules, which are settings, and in the key (transform.ReadsTimings);
 // FromDefaults says which of the collector's values its file's defaults

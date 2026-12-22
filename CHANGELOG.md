@@ -54,6 +54,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   parameter of the collector's configuration, its name filled in and its
   default greyed in its value, with *+ Add parameter* for the others the
   collector takes.
+- The status page's *OTLP export* card is about a quarter as long: a row for
+  each of metrics, logs and traces instead of a table for each, with a *Last
+  error* column, the address they share written once and trace sampling
+  folded away. On a phone each signal is a short block, and the card moves
+  smoothly between the two as the window is resized. The JSON is unchanged.
 
 ### Fixed
 
@@ -117,6 +122,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `?version=` of an `aws` secret store takes a staging label of your own, not
   only those that start with `AWS`.
 - The Target Allocator takes `bearer` in any letter case in `Authorization`.
+- `--web.self-metrics-path` and `--web.static-targets-path` took `/endpoints`,
+  whose page then hid the metrics, and `/debug/otlp`. Both are refused now, and
+  the chart's values schema refuses every path the exporter does.
+- The *Chain step duration* panel of the exporter dashboard has a description.
 
 ## chart 2.9.1
 

@@ -26,7 +26,7 @@ import (
 // shows the requests sent, the response, each stage and how long it took, the
 // series each metric got, the rules that carried on without theirs, what was
 // logged, and what a probe would have answered. It is for finding out, from a
-// browser or curl, why a collector does not give what it should. The debug
+// browser or curl, why a collector does not give what it should. The Collectors
 // page's runs (debugpage.go) are the same trip, made by the same function
 // (runDebug), and answered as JSON.
 //
@@ -155,7 +155,7 @@ type probeTrace struct {
 	// series (transform.RuleReport.DerivedAbsent).
 	derivedAbsent map[string][]string
 	// otlpRecords are the run's log lines as OTLP log records, for a run
-	// of the debug page while the log export is on; nil otherwise.
+	// of the Collectors page while the log export is on; nil otherwise.
 	otlpRecords *debugLogRecords
 	// chain is how the requests of a chained collector's trip went, nil
 	// for a trip that made no chain (chaindiagram.go).
@@ -196,7 +196,7 @@ type probeTraceKey struct{}
 // newProbeTraceOf returns a trace, and a context carrying it and the request
 // trace it reads the requests from. Its log, when records is given, also
 // makes each line the OTLP log record the log export would make of it, for
-// the debug page's OTLP tab (debugotlp.go).
+// the Collectors page's OTLP tab (debugotlp.go).
 func newProbeTraceOf(ctx context.Context, records *debugLogRecords) (context.Context, *probeTrace) {
 	t := &probeTrace{otlpRecords: records}
 	var handler slog.Handler = slog.NewTextHandler(lockedWriter{t}, &slog.HandlerOptions{
@@ -334,7 +334,7 @@ func (s *Server) tripDebug(ctx context.Context, msg string, attrs ...any) {
 }
 
 // debugProbe is one run of the debug engine (runDebug): a debug probe, a
-// debug scrape of a static target or a run of the debug page, as its handler
+// debug scrape of a static target or a run of the Collectors page, as its handler
 // resolved it.
 type debugProbe struct {
 	upstreamProbe
@@ -352,7 +352,7 @@ type debugProbe struct {
 	// which says whose the worker statistics are that the probe's scripts
 	// count in (pythonStatsSince).
 	generation uint64
-	// pasted is the response a run of the debug page decodes instead of
+	// pasted is the response a run of the Collectors page decodes instead of
 	// fetching one: no request is made (collectJob.pasted).
 	pasted *fetch.HTTPResponse
 	// pastedSteps are the answers pasted for the steps of a chain, by step
@@ -362,10 +362,10 @@ type debugProbe struct {
 	// fetches the target while collector decodes and transforms what it
 	// fetched (collectJob.requester); nil when collector makes its own.
 	requester *model.Collector
-	// edited is set when collector is the debug page's own, read from the
+	// edited is set when collector is the Collectors page's own, read from the
 	// YAML it sent rather than taken from the configuration in force.
 	edited bool
-	// source, for a run of the debug page, says what the run read: a pasted
+	// source, for a run of the Collectors page, says what the run read: a pasted
 	// response, a target or a static target's scrape. Empty for a debug
 	// probe or scrape.
 	source string
@@ -406,7 +406,7 @@ func (p debugProbe) slotOf() *model.Collector {
 // of its trip, what a probe or the scrape would have answered, and the series
 // it would have served. The text renderer (report) writes it for
 // /probe?debug=true and /static-targets?debug=<name>. The JSON renderer
-// (debugAnswerOf) writes it for the debug page.
+// (debugAnswerOf) writes it for the Collectors page.
 type debugReport struct {
 	probe   debugProbe
 	trace   *probeTrace
@@ -421,7 +421,7 @@ type debugReport struct {
 	lint []transform.LintFinding
 	// started is when the run began, failed says it failed as a probe or a
 	// scrape fails, and spans is the record of its trace, for a run of the
-	// debug page while otlp.traces is on; nil otherwise (otlptraces.go).
+	// Collectors page while otlp.traces is on; nil otherwise (otlptraces.go).
 	started time.Time
 	failed  bool
 	spans   *tripSpans

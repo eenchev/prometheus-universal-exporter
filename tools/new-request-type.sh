@@ -236,9 +236,9 @@ func init() {
 		TargetFields: []string{"timeout"},
 		Requester:    @name@Requester{},
 		// TargetHint names what a target of the type is and shows its
-		// forms, as the collectors page and the debug page ask for one, or
+		// forms, as the Collectors page asks for one, or
 		// NoTarget says it takes none; AnswerHint says what a response of
-		// it pasted on the debug page is. Both are required. TODO(@name@)
+		// it pasted on the Collectors page is. Both are required. TODO(@name@)
 		TargetHint: func(*model.Collector) (string, string) { return "Server", "host:port" },
 		AnswerHint: "Paste the JSON document the exporter makes of the answer, as the Response of a run shows it",
 		// UnusedParams words the refusal of a probe parameter nothing

@@ -531,7 +531,7 @@ func TestPropagateWithTheTraceExportOffPassesTheCallersOn(t *testing.T) {
 	}
 }
 
-// The debug page's run sends the traceparent of the run's trace with
+// The Collectors page's run sends the traceparent of the run's trace with
 // otlp.traces.propagate, and its request lines show it; its log records
 // show the trace and span they would be linked to, the run's own being
 // never exported.

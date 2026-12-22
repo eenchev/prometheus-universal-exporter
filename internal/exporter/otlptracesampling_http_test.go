@@ -120,7 +120,7 @@ func TestTheRateCapDropsKeptTracesOverIt(t *testing.T) {
 	}
 	page := getPage(t, server, "/static-targets/status")
 	for _, want := range []string{
-		"and 25% of the others by their trace ids, exported every 5s, at most 2 traces a second.",
+		"and 25% of the others by their trace ids, at most 2 traces a second.",
 		"<tr><th>Sampling rules</th><td>threshold 1ms; errors false; parent_based false; sample_ratio 25%; max_per_second 2</td></tr>",
 		"<tr><th>Traces kept</th><td>3 slow, 0 failed, 0 sampled by the caller, 0 sampled by the ratio</td></tr>",
 		"<tr><th>Traces dropped</th><td>0 not sampled, 1 over the rate cap, 0 with no room in the queue</td></tr>",

@@ -23,8 +23,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
-// The debug page is /debug with --web.debug at edit or full (debuglevel.go).
-// It runs one collector and shows its results: the series a probe would
+// The debug tools of the Collectors page, with --web.debug at edit or full
+// (debuglevel.go), run one collector and show its results: the series a probe would
 // answer, the requests, the response, the stages, the log lines and the
 // whole debug report. The collector is either written on the page (the YAML
 // of one collector, as written under collectors:) or one of the
@@ -293,7 +293,7 @@ type debugAnswer struct {
 	Chain *debugChain `json:"chain,omitempty"`
 }
 
-// debugChain is a chain as the debug page shows it: its diagram's
+// debugChain is a chain as the Collectors page shows it: its diagram's
 // elements, and each step's details.
 type debugChain struct {
 	Diagram []diagramNode    `json:"diagram"`
@@ -462,7 +462,7 @@ func debugSameOrigin(r *http.Request) error {
 }
 
 // refusedOnDebugPage refuses, before it is checked, a collector written on
-// the debug page that the page does not run: one with Python, or one that
+// the Collectors page that the page does not run: one with Python, or one that
 // names a server file. Its request may be of any type the build has, since
 // its request block is never made. The type only says how the answer is
 // read (fetch.RequestType's decoder, rows or JSON document).

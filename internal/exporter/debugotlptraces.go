@@ -10,7 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// With otlp.traces on, the debug page's OTLP tab shows the spans the trace
+// With otlp.traces on, the Collectors page's OTLP tab shows the spans the trace
 // export would make of the run. They are made by the code that makes a
 // probe's or a scrape's spans (buildSpans, queuedSpans, otlpTraceRequests),
 // from the stages and requests the run recorded the same way. The tab also

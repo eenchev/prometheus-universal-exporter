@@ -42,7 +42,7 @@ type playgroundCase struct {
 	// target is what a probe of the collector names to reach addr, "" for a
 	// type that takes none.
 	target func(addr string) string
-	// body is a response of the type, as the debug page takes one pasted,
+	// body is a response of the type, as the Collectors page takes one pasted,
 	// and series what the playground must make of it.
 	body, series string
 }

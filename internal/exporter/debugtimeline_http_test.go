@@ -18,7 +18,7 @@ import (
 type timelineEntry struct{ method, url, outcome string }
 
 // checkDebugTimeline runs collector, of the configuration yaml, against
-// target, a name, and checks the run's requests, the debug page's timeline,
+// target, a name, and checks the run's requests, the Collectors page's timeline,
 // are want, in order, each with when it began and how long it took, the
 // first with its connection's phases, the name's lookup and the connect,
 // inside its bar, and the others with none; that a run against unreachable,

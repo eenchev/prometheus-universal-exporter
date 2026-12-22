@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// A grpc collector read for the debug page, whose request is never made, is
+// A grpc collector read for the Collectors page, whose request is never made, is
 // not asked for the files of its descriptors, which Edit a copy leaves out:
 // neither protoset_file nor proto_files. Read WithRequestMade, as a
 // dangerous playground's own request is, each is required, as a load

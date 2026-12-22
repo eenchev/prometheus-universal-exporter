@@ -47,7 +47,7 @@ func TestAProbeMapsValuesByAFile(t *testing.T) {
 	}
 }
 
-// A collector written on the debug page names no value_map_file: the file
+// A collector written on the Collectors page names no value_map_file: the file
 // is the server's, and its entries would label the series shown.
 func TestAPlaygroundNamesNoValueMapFile(t *testing.T) {
 	server := NewServer(config.NewManager(&model.Config{}, "", testutil.QuietLogger(t)), "python3", testutil.QuietLogger(t))

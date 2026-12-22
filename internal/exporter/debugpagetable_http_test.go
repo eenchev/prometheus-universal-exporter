@@ -12,7 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's table of a run's series (samplesOf) and the rename of
+// The Collectors page's table of a run's series (samplesOf) and the rename of
 // its Probe a target radio.
 
 // sampleLine is s written as the text format writes a sample line, its

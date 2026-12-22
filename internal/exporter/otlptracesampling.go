@@ -107,7 +107,7 @@ func traceRandomness(id [16]byte, state traceState) uint64 {
 }
 
 // traceDecision is what the rules decided of a trace, and of the ratio's
-// rule what it went by, which the debug page tells.
+// rule what it went by, which the Collectors page tells.
 type traceDecision struct {
 	reason samplingReason
 	// traceID is the trace's id: the caller's, or the one made when the
@@ -145,7 +145,7 @@ func decideTraceOf(cfg model.OTLPConfig, elapsed time.Duration, failed bool, par
 	return d
 }
 
-// ratioText is a ratio as the debug page and the status page write it: a
+// ratioText is a ratio as the Collectors page and the status page write it: a
 // percentage, to twelve digits, so that 0.07 is 7% rather than the
 // 7.000000000000001% its product is.
 func ratioText(ratio float64) string {
@@ -153,7 +153,7 @@ func ratioText(ratio float64) string {
 }
 
 // why says why the trace that took elapsed and failed as failed says is
-// exported, or why not, as the debug page tells it.
+// exported, or why not, as the Collectors page tells it.
 func (d traceDecision) why(cfg model.OTLPConfig, elapsed time.Duration, failed bool, parent traceParent) string {
 	threshold := otlpTraceThreshold(cfg)
 	took := shownScrapeDuration(elapsed)

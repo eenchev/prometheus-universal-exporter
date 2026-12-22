@@ -187,7 +187,7 @@ func (s *Server) otlpPayloadOf(cfg model.OTLPConfig, resources []otlpResourceSet
 // otlpResourceMetricsOf builds what an export sends for one resource: its
 // attributes, the scope, and its metrics built under cfg's otlp.metric_names
 // (otlpMetricsWith), plus the name clashes found among them. The export uses
-// it for each resource of its payload. The debug page uses it for the
+// it for each resource of its payload. The Collectors page uses it for the
 // resource of one run (debugotlp.go), so the page shows what the export would
 // send without anything queued or remembered. start gives each cumulative
 // point its start time. sources, when given, records which series each point
@@ -389,7 +389,7 @@ func (e *otlpTLSError) Unwrap() error { return e.err }
 
 // postOTLP sends body to cfg.Endpoint once, with the export's headers, TLS,
 // compression and timeout, and reads the response. Both an export attempt
-// (sendOTLPOf) and the debug page's endpoint test (debugotlptest.go) use it,
+// (sendOTLPOf) and the Collectors page's endpoint test (debugotlptest.go) use it,
 // so both are sent the same way.
 func postOTLP(ctx context.Context, cfg model.OTLPConfig, tlsSettings model.TLSConfig, body []byte, timeout time.Duration) (otlpResponse, error) {
 	client, err := fetch.HTTPClient(fetch.TransportSettings{TLS: tlsSettings}, false, timeout)

@@ -345,7 +345,7 @@ func TestOTLPLogsDropWhatFindsTheQueueFull(t *testing.T) {
 	if !logs.Enabled || logs.Pending != 2 || logs.MaxPending != 2 || logs.Dropped != 3 || logs.DroppedBy.PendingCap != 3 {
 		t.Errorf("the status page's log export is %+v", logs.OTLPLogsStatusDetails)
 	}
-	requireContains(t, getPage(t, server, "/static-targets/status"), `<h3 id="otlp-logs">Log export</h3>`, "log lines at info and above, exported every 5s", "2 log records of at most 2", "3 log records<br><span class=\"muted\">3 over the pending bound, 0 refused or rejected, 0 of the last export at shutdown")
+	requireContains(t, getPage(t, server, "/static-targets/status"), `<tr id="otlp-logs" role="row">`, "log lines at info and above", ", every 5s", `<span class="v">2 <br><span class="muted">of 2</span>`, `<span class="bad">3</span><br><span class="muted">3 over the pending bound</span>`)
 	exportLogsNow(server)
 	var got []string
 	for _, record := range receiver.logRecords(t) {
@@ -542,7 +542,7 @@ func TestAReloadSwitchesTheOTLPLogExport(t *testing.T) {
 	if section := otlpSection(t, r.server); section.Logs.Enabled {
 		t.Errorf("the status page says the log export is on: %+v", section.Logs)
 	}
-	requireContains(t, getPage(t, r.server, "/static-targets/status"), "Log export is off.")
+	requireContains(t, getPage(t, r.server, "/static-targets/status"), `<tr id="otlp-logs" class="off" role="row">`)
 	if strings.Contains(selfMetrics(t, r.server), "http_exporter_otlp_log_") {
 		t.Errorf("the log export's self-metrics are served while it is off")
 	}
@@ -575,15 +575,15 @@ func TestOTLPLogsGoToTheMetricsCollector(t *testing.T) {
 	}
 }
 
-// The log export's last export says its result, and under it, muted as the
-// metrics export's counts are, how many records it sent, so the result
+// The log export's last export says how long ago it was, and under it, muted as the
+// metrics export's counts are, how many records it sent, so the moment
 // stands out from the count.
-func TestTheLogExportsLastRecordsAreMutedUnderItsResult(t *testing.T) {
+func TestTheLogExportsLastRecordsAreMutedUnderItsAge(t *testing.T) {
 	receiver := newLogReceiver(t)
 	server, logger, _ := logExportServer(t, receiver, nil)
 	logger.Info("one")
 	exportLogsNow(server)
-	requireContains(t, getPage(t, server, "/static-targets/status"), `<span class="good">success</span><br><span class="muted">1 log record</span>`)
+	requireContains(t, getPage(t, server, "/static-targets/status"), ` ago</time><br><span class="muted">1 log record</span>`)
 }
 
 // The line that a debug probe or a debug scrape was served goes to stderr

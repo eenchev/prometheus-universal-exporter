@@ -327,16 +327,14 @@ type RequestType struct {
 	// revalidated with a conditional request (Revalidable).
 	Revalidates bool
 	// TargetHint names what a target of the type's collectors is and shows the
-	// forms it takes, for the collectors page and the debug page to ask for
-	// one. Examples: "URL" and "https://host:port", or "Name to resolve" and
+	// forms it takes, for the Collectors page to ask for one. Examples: "URL" and "https://host:port", or "Name to resolve" and
 	// "the name to resolve, such as example.com". Each type gives its own, so a
 	// form never asks another type for an http target, and a type left out of a
 	// build takes its words with it. Required unless NoTarget is set
 	// (RegisterRequestType).
 	TargetHint func(c *model.Collector) (label, hint string)
 	// NoTarget says the type takes no target at all: it reads what its
-	// configuration names, and the collectors page and the debug page say
-	// so in place of asking for one.
+	// configuration names, and the Collectors page says so in place of asking for one.
 	NoTarget bool
 	// DiscoverySample is the target a discovered_targets entry of the
 	// type's collectors without a target_template is checked with, in place
@@ -344,7 +342,7 @@ type RequestType struct {
 	// host and port: whois's domains, which a file_sd or http_sd source
 	// lists. Empty for a type that takes the sample address.
 	DiscoverySample string
-	// AnswerHint says what a response of the type pasted on the debug page
+	// AnswerHint says what a response of the type pasted on the Collectors page
 	// is, as the body's field there asks for it: what the target answers,
 	// for http; the rows as JSON, for sql. Required.
 	AnswerHint string
@@ -1201,7 +1199,7 @@ func TargetPromptOf(c *model.Collector) TargetPrompt {
 	return TargetPrompt{Label: label, Hint: hint}
 }
 
-// AnswerHintOf says what a response of c pasted on the debug page is
+// AnswerHintOf says what a response of c pasted on the Collectors page is
 // (RequestType.AnswerHint); "" for a type this build lacks.
 func AnswerHintOf(c *model.Collector) string {
 	if rt := RequestTypeOf(c); rt != nil {

@@ -72,7 +72,7 @@ func (s *Server) serveStaticTargetDebug(w http.ResponseWriter, r *http.Request, 
 }
 
 // staticDebugProbe resolves a scrape of the static target named name, as its
-// schedule would make it, for a debug scrape or a debug page's run on it; it
+// schedule would make it, for a debug scrape or a Collectors page's run on it; it
 // says with which status to refuse a name it cannot.
 func (s *Server) staticDebugProbe(name string) (debugProbe, int, error) {
 	// The target and its collector are read together, as its scrape reads

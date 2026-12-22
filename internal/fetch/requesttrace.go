@@ -236,7 +236,7 @@ func earlier(a, b time.Time) time.Time {
 }
 
 // debugRun reports whether ctx belongs to a debug run: a debug probe, a
-// debug scrape of a static target or a debug page's fetch. Its trips
+// debug scrape of a static target or a Collectors page's fetch. Its trips
 // record their requests (WithRequestTrace) and count in none of the
 // collector's self-metrics (§ 42.17). An exported trip's trace
 // (WithSpanTrace) is not a debug run.

@@ -15,7 +15,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// A configured collector chosen on the debug page is shown as YAML in place
+// A configured collector chosen on the Collectors page is shown as YAML in place
 // of the collector written there (debugcollector.go).
 
 // debugCollectorConfig is a configuration file whose collectors hold
@@ -107,7 +107,7 @@ func getCollectorYAML(t *testing.T, server *Server, name string, code int) debug
 	return answer
 }
 
-// textareaOf is the collector's editor of a debug page, unescaped.
+// textareaOf is the collector's editor of a Collectors page, unescaped.
 func textareaOf(t *testing.T, page string) (attributes, text string) {
 	t.Helper()
 	m := regexp.MustCompile(`(?s)<textarea id="collector"([^>]*)>(.*?)</textarea>`).FindStringSubmatch(page)
@@ -263,7 +263,7 @@ func TestTheShownYAMLOfAConfiguredCollectorRunsWrittenOnThePage(t *testing.T) {
 	}
 }
 
-// /debug/collector is the debug page's, which the static targets and
+// /debug/collector is the Collectors page's, which the static targets and
 // self-metrics paths cannot take.
 func TestTheDebugCollectorPathIsReserved(t *testing.T) {
 	if _, err := SelfMetricsPath(debugCollectorPath); err == nil {

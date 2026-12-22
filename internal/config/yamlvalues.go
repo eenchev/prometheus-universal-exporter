@@ -159,7 +159,7 @@ var kindsByFile = sync.OnceValue(func() map[reflect.Type]*valueKinds {
 		// A static target file's discovered_targets, read apart from the
 		// rest (staticdiscovery.go).
 		discoveredTargetsDocument: kindsOf(staticTargetsSchema()),
-		// One collector on its own, as the debug page reads it
+		// One collector on its own, as the Collectors page reads it
 		// (ParseCollector): what an entry of a collector file's list takes.
 		reflect.TypeFor[model.Collector](): kindsOf(collectorFileSchema()).key(collectorFileKey).entry(),
 	}

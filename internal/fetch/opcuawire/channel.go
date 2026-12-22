@@ -487,7 +487,7 @@ func (c *channel) open(ctx context.Context) error {
 		mode = ModeNone
 	}
 	d, err := c.call(ctx, "OPN", NodeID{}, idOpenChannelReq, idOpenChannelResp, func(e *encoder) {
-		e.u32(0).u32(0).u32(uint32(mode)).bstr(clientNonce).u32(uint32(channelLifetime.Milliseconds()))
+		e.u32(0).u32(0).u32(uint32(mode)).bstr(clientNonce).u32(uint32(channelLifetime / time.Millisecond))
 	})
 	if err != nil {
 		return err

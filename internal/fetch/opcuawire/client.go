@@ -196,12 +196,12 @@ type Session struct {
 	timeout time.Duration
 }
 
-// Timeout is how long the server keeps the session without a request, and
-// Lifetime how long it takes requests on the session's channel, as the
-// server said when they were made.
+// Timeout is how long the server keeps the session without a request, as it
+// said when the session was made.
 func (s *Session) Timeout() time.Duration { return s.timeout }
 
-// Lifetime: see Timeout.
+// Lifetime is how long the server takes requests on the session's channel,
+// as it said when the channel was opened.
 func (s *Session) Lifetime() time.Duration { return s.c.lifetime }
 
 // Trace has tracer told of the requests from now on.

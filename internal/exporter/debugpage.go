@@ -728,25 +728,33 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 			return req, http.StatusRequestEntityTooLarge, fmt.Errorf("the answer pasted for step %q is %d bytes; the Collectors page takes one of at most %d", name, len(body), debugMaxBodyBytes)
 		}
 	}
+	if err := req.checkNames(); err != nil {
+		return req, http.StatusBadRequest, err
+	}
+	return req, 0, nil
+}
+
+// checkNames checks the headers and the parameters a run gives.
+func (req debugRunRequest) checkNames() error {
 	if err := fetch.CheckHeaderValue(req.Authorization); err != nil {
-		return req, http.StatusBadRequest, fmt.Errorf("authorization %w", err)
+		return fmt.Errorf("authorization %w", err)
 	}
 	for _, name := range req.Headers.names() {
 		if !debugHeaderName.MatchString(name) {
-			return req, http.StatusBadRequest, fmt.Errorf("header name %q is not one HTTP allows", name)
+			return fmt.Errorf("header name %q is not one HTTP allows", name)
 		}
 		for _, value := range req.Headers[name] {
 			if err := fetch.CheckHeaderValue(value); err != nil {
-				return req, http.StatusBadRequest, fmt.Errorf("header %s %w", name, err)
+				return fmt.Errorf("header %s %w", name, err)
 			}
 		}
 	}
 	for _, key := range req.Params.names() {
 		if probeIdentityParam(key) || key == probeDebugParam {
-			return req, http.StatusBadRequest, fmt.Errorf("params holds %s, which the Collectors page sets itself: give the target as target, and the collector as collector, configured or request_from", key)
+			return fmt.Errorf("params holds %s, which the Collectors page sets itself: give the target as target, and the collector as collector, configured or request_from", key)
 		}
 	}
-	return req, 0, nil
+	return nil
 }
 
 // prepareDebugRun resolves the run's collector and what it reads. It checks

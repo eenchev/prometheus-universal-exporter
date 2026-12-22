@@ -29,7 +29,7 @@ type Relay struct {
 // NewRelay relays to upstream until the test ends.
 func NewRelay(t testing.TB, upstream string) *Relay {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func (r *Relay) relay(conn net.Conn, upstream string, cut *atomic.Bool) {
 		delete(r.conns, conn)
 		r.mu.Unlock()
 	}()
-	server, err := net.Dial("tcp", upstream)
+	server, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", upstream)
 	if err != nil {
 		return
 	}

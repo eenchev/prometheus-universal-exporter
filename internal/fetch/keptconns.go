@@ -103,10 +103,10 @@ type Kept struct {
 	End func()
 }
 
-// end closes the connection, after its goodbye when it is given a ctx for
-// one.
-func (k *Kept) end(ctx context.Context) {
-	if ctx != nil && k.Goodbye != nil {
+// end closes the connection, after its goodbye, within ctx, if there is to
+// be one.
+func (k *Kept) end(ctx context.Context, goodbye bool) {
+	if goodbye && k.Goodbye != nil {
 		if k.Net != nil {
 			k.Net.Parting(ctx)
 		}
@@ -262,21 +262,21 @@ func KeptLogin(c *model.Collector, secrets ...string) string {
 }
 
 // Use runs use on a connection of key: a kept one of the same login, or one
-// that make makes. When use fails on a kept one, the connection may have
+// that open makes. When use fails on a kept one, the connection may have
 // been closed as the scrape began, so use runs once more on a new one, unless
 // the scrape's time is over or the answer was refused for its size. use must
 // set the connection to its scrape's ctx and limits, and start over whatever
 // it reads into.
-func (p *KeptConns[T]) Use(ctx context.Context, key KeptKey, login string, make func(context.Context) (T, *Kept, error), use func(conn T, reused bool) error) error {
-	return p.useAgain(ctx, key, login, make, use, func(error) {})
+func (p *KeptConns[T]) Use(ctx context.Context, key KeptKey, login string, open func(context.Context) (T, *Kept, error), use func(conn T, reused bool) error) error {
+	return p.useAgain(ctx, key, login, open, use, func(error) {})
 }
 
 // UseTraced is Use for a type whose scrape is one request of its trace,
 // which record records: again when the scrape starts over on a new
 // connection. use says how the request ended.
-func (p *KeptConns[T]) UseTraced(ctx context.Context, key KeptKey, login string, record func() TracedAt, make func(context.Context) (T, *Kept, error), use func(conn T, reused bool) (outcome string, err error)) error {
+func (p *KeptConns[T]) UseTraced(ctx context.Context, key KeptKey, login string, record func() TracedAt, open func(context.Context) (T, *Kept, error), use func(conn T, reused bool) (outcome string, err error)) error {
 	at, outcome := record(), ""
-	err := p.useAgain(ctx, key, login, make, func(conn T, reused bool) (err error) {
+	err := p.useAgain(ctx, key, login, open, func(conn T, reused bool) (err error) {
 		outcome, err = use(conn, reused)
 		return err
 	}, func(err error) {
@@ -293,8 +293,8 @@ func (p *KeptConns[T]) UseTraced(ctx context.Context, key KeptKey, login string,
 
 // useAgain is Use, telling again of the failure on a kept connection before
 // it makes a new one.
-func (p *KeptConns[T]) useAgain(ctx context.Context, key KeptKey, login string, make func(context.Context) (T, *Kept, error), use func(conn T, reused bool) error, again func(error)) error {
-	held, err := p.Get(ctx, key, login, make)
+func (p *KeptConns[T]) useAgain(ctx context.Context, key KeptKey, login string, open func(context.Context) (T, *Kept, error), use func(conn T, reused bool) error, again func(error)) error {
+	held, err := p.Get(ctx, key, login, open)
 	if err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func (p *KeptConns[T]) useAgain(ctx context.Context, key KeptKey, login string, 
 		return err
 	}
 	again(err)
-	if held, err = p.Fresh(ctx, key, login, make); err != nil {
+	if held, err = p.Fresh(ctx, key, login, open); err != nil {
 		return err
 	}
 	_, err = held.use(ctx, use)
@@ -401,19 +401,19 @@ func ReportKept(ctx context.Context, reused bool) {
 
 // Get gives a scrape a connection of key, a kept one of the same login or a
 // new one. The scrape gives it back with Put.
-func (p *KeptConns[T]) Get(ctx context.Context, key KeptKey, login string, make func(context.Context) (T, *Kept, error)) (*Held[T], error) {
+func (p *KeptConns[T]) Get(ctx context.Context, key KeptKey, login string, open func(context.Context) (T, *Kept, error)) (*Held[T], error) {
 	if key.keep {
 		if held := p.take(ctx, key, login); held != nil {
 			ReportKept(ctx, true)
 			return held, nil
 		}
 	}
-	return p.Fresh(ctx, key, login, make)
+	return p.Fresh(ctx, key, login, open)
 }
 
 // Fresh is Get of a new connection.
-func (p *KeptConns[T]) Fresh(ctx context.Context, key KeptKey, login string, make func(context.Context) (T, *Kept, error)) (*Held[T], error) {
-	conn, kept, err := make(ctx)
+func (p *KeptConns[T]) Fresh(ctx context.Context, key KeptKey, login string, open func(context.Context) (T, *Kept, error)) (*Held[T], error) {
+	conn, kept, err := open(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -482,10 +482,7 @@ func (p *KeptConns[T]) take(ctx context.Context, key KeptKey, login string) *Hel
 // other is ended.
 func (h *Held[T]) Put(ctx context.Context, err error) {
 	if h.owner == nil {
-		if err != nil {
-			ctx = nil
-		}
-		h.kept.end(ctx)
+		h.kept.end(ctx, err == nil)
 		return
 	}
 	// A scrape whose time ran out as it ended may leave its past deadline on
@@ -530,7 +527,7 @@ func (p *KeptConns[T]) keep(h *Held[T], now time.Time) {
 	h.done, h.taken, h.busy = make(chan struct{}), false, false
 	ctx := context.Background()
 	if h.kept.Net == nil {
-		ctx, h.cancel = context.WithCancel(ctx)
+		ctx, h.cancel = context.WithCancel(ctx) //nolint:gosec // G118: called when the connection is taken or ended
 	}
 	go h.rest(ctx, now)
 	p.mu.Unlock()
@@ -574,13 +571,9 @@ func (p *KeptConns[T]) leave(h *Held[T], goodbye bool) {
 	p.mu.Lock()
 	h.owner.open--
 	p.mu.Unlock()
-	if !goodbye {
-		h.kept.end(nil)
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), netPartingWait)
 	defer cancel()
-	h.kept.end(ctx)
+	h.kept.end(ctx, goodbye)
 }
 
 // dismiss ends a connection just taken from the idle ones.

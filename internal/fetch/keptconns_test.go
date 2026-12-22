@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -57,6 +58,8 @@ func newKeptServer(t *testing.T) *keptServer {
 				return
 			}
 		}
+		// The exporter closing its end is how a scrape's connection ends.
+		_ = lines.Err()
 	})
 	return s
 }
@@ -150,7 +153,7 @@ func TestAKeptConnectionIsUsedAgain(t *testing.T) {
 	s := newKeptServer(t)
 	k := newKeptType(t, s.Addr, time.Hour)
 	for i := range 5 {
-		k.want(t, fmt.Sprint(i+1))
+		k.want(t, strconv.Itoa(i+1))
 	}
 	k.wantCounts(t, 1, 1)
 	if n := s.Accepted(); n != 1 {
@@ -294,7 +297,7 @@ func TestAnIdleKeptConnectionIsKeptAlive(t *testing.T) {
 	testutil.WaitFor(t, "three beats", func() bool { return s.beats.Load() >= 3 })
 	for i := range 50 {
 		time.Sleep(time.Duration(i%4) * 5 * time.Millisecond)
-		k.want(t, fmt.Sprint(i+2))
+		k.want(t, strconv.Itoa(i+2))
 	}
 	k.wantCounts(t, 1, 1)
 

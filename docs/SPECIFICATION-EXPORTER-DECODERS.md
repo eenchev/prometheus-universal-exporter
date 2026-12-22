@@ -1191,8 +1191,8 @@ one MAY be refused without it, so that an expression of 100 KB is refused
 in the time it takes to compile it.
 
 The XPath engine compiles expressions it then panics on, by what a response
-holds: `sum('abc')`, `sum(string(//a))` over text, `//a[contains(@x, 5)]`
-once an `a` has an `x`, `substring(//a, '1')`, `substring(//a, 0 div 0)`.
+holds: `sum('abc')`, `sum(string(//a))` over text, `//a[matches(@x, @y)]`
+once an `a` has an `x`, `ends-with(//a, 1)`.
 A panic while a rule is evaluated — its expression, a label of it, the
 nodes of a sum in either — MUST be that rule's failure, handled by its
 `error_mode` like any other failure of the rule, and MUST NOT leave the
@@ -1214,8 +1214,8 @@ label was being evaluated — and the engine's own words, without a stack:
 on it: sum() function argument type must be a node-set or number`. A
 runtime error, of the engine or of the exporter's own code, MUST be
 recovered the same way and MUST read `runtime error: ...` there. What
-follows `runtime error:` moves with the response, as the bounds of
-`substring(//a, 0 div 0)` over texts of different lengths do, so such a
+follows `runtime error:` moves with the response, as the bounds of a slice
+over texts of different lengths do, so such a
 failure MUST be recognised by the log by its text up to and including
 `runtime error:`, while its text is logged and answered in full; a panic
 with the engine's own message MUST be recognised by its whole text. The
@@ -1259,30 +1259,26 @@ expression that computes a value MUST give its text, a number written
 shortest. This holds for XPath over HTML too.
 
 A `sum()` over nodes MUST have a value only when every node it adds up is a
-number, and MUST NOT be exported as the sum of the others, which is what the
-XPath engine computes: it leaves out, without a word, each node whose text
-it cannot read as a number, a number with whitespace around it among them.
-This holds for the calls evaluated in the expression's own context, outside
+number, whitespace around it aside. The NaN the XPath engine computes of
+others names no node, and a comparison hides it. This holds for the calls evaluated in the expression's own context, outside
 every predicate, which MUST be found once, when the expression is compiled,
 and not at each node; a rule and a label without such a call MUST cost what
 they cost, to the allocation.
 
 - An expression that is one `sum(...)` and nothing else, whitespace around
   it aside, MUST be added up by the exporter: every node the argument
-  selects, in the engine's order, its text trimmed of whitespace and read
-  as the engine reads a number, so that a sum of numbers written without
-  whitespace is the float the engine gives, bit for bit, and one of numbers
-  with whitespace around them is their sum. A node that is not a number
+  selects, in the engine's order, its text read as that of a node a rule
+  selects (§ 18.1), so that a sum of numbers the engine reads is the float
+  the engine gives, bit for bit. A node that is not a number
   MUST leave the rule without a value: its missing value, as a computed NaN
   is, by `required` and `error_mode`, with an error naming the metric, the
   expression, the first such text, quoted as a value in an error is, and
   how many of the nodes are such.
 - A `sum()` that is a part of a larger expression (`sum(//v) div
   count(//v)`, `round(sum(//v))`) is the engine's to compute. Its nodes
-  MUST be read first as the engine reads them, untrimmed: where the engine
-  would leave one out, the rule MUST be missing its value, and the error
-  MUST name the sum and the text and say that whitespace around a number
-  counts there.
+  MUST be read first as the engine reads them: where one is no number to
+  the engine, the rule MUST be missing its value, and the error MUST name
+  the sum and the text.
 - A label whose expression has such a `sum()` MUST be held to the same. A
   label has no missing value, so its series MUST fail as one with a label
   that cannot be read does, by the rule's `error_mode` and whatever
@@ -1304,7 +1300,9 @@ they cost, to the allocation.
   is, and in a larger expression it is a part like any other.
 
 Text that is `NaN`, `Inf` or `Infinity` is a number where a document writes
-it (§ 18.1) and MUST be exported, and a `sum()` MUST add it up; a NaN an
+it (§ 18.1) and MUST be exported, and a `sum()` that is the whole expression
+MUST add it up, while in a larger one, where the engine reads no `Inf`, it is
+text that is not a number; a NaN an
 expression computes — `number('n/a')`, a sum that comes to NaN — stays the
 rule's missing value. The documentation MUST say why the two differ: the
 first is the value the source gives, the second the engine saying it read

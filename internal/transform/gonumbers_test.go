@@ -1,6 +1,7 @@
 package transform
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -100,17 +101,16 @@ func TestGoNumberSyntaxAfterAScript(t *testing.T) {
 	}
 }
 
-// Two kinds of value are numbers before the exporter reads any text, and
-// are what their maker made of them. A number an XPath function or operator
-// computes — number(), sum(), arithmetic — is converted by the XPath engine,
-// which reads 1_000 as 1000 and 0x1p-2 as 0.25, over XML and over HTML,
-// from an element and from an attribute; the same node selected as it is has
-// its text read by the exporter, and is no number. And an unquoted scalar of
+// Text in Go's number syntax is no number to the XPath engine either: what
+// an XPath function or operator computes of it — number(), sum(), arithmetic
+// — is the rule's missing value, over XML and over HTML, from an element and
+// from an attribute, as the same node selected as it is is no number. But an
+// unquoted scalar of
 // a YAML response is a number by YAML's own syntax, with digit separators,
 // in hexadecimal, octal and binary, to a yq rule and a jq rule alike; a
 // quoted one is text. This pins what the engine and the YAML reader do, so
 // that a change of either is noticed: METRICS.md tells of both.
-func TestNumbersTheXPathEngineAndYAMLMakeAreNotTextToARule(t *testing.T) {
+func TestGoNumberSyntaxIsNoNumberToXPathAndAsYAMLHasIt(t *testing.T) {
 	run := func(decoder, transform, contentType, body, expression string) (float64, error) {
 		t.Helper()
 		rule := model.MetricRule{Name: "v", Type: model.GaugeMetricType, ErrorMode: model.ErrorModeFail, Expression: expression}
@@ -130,7 +130,7 @@ func TestNumbersTheXPathEngineAndYAMLMakeAreNotTextToARule(t *testing.T) {
 	notANumber := func(text string) string {
 		return fmt.Sprintf("value %q is not a number; map text to numbers with value_map", text)
 	}
-	for text, want := range map[string]float64{"1_000": 1000, "1_0.5": 10.5, "0x1p-2": 0.25, "-0X1P+4": -16} {
+	for _, text := range []string{"1_000", "1_0.5", "0x1p-2", "-0X1P+4"} {
 		for _, page := range []struct{ decoder, contentType, body, node string }{
 			{"xml", "application/xml", `<r><v>%s</v></r>`, "//v"},
 			{"xml", "application/xml", `<r><v v="%s"/></r>`, "//v/@v"},
@@ -139,8 +139,8 @@ func TestNumbersTheXPathEngineAndYAMLMakeAreNotTextToARule(t *testing.T) {
 		} {
 			body := fmt.Sprintf(page.body, text)
 			for _, expression := range []string{"number(" + page.node + ")", "sum(" + page.node + ")", page.node + " * 1", page.node + " + 0"} {
-				if got, err := run(page.decoder, "xpath", page.contentType, body, expression); err != nil || got != want {
-					t.Errorf("%s over %s: %v, %v; want the %v the XPath engine makes of it", expression, body, got, err, want)
+				if got, err := run(page.decoder, "xpath", page.contentType, body, expression); !errors.Is(err, model.ErrMissingValue) {
+					t.Errorf("%s over %s: %v, %v; want a missing value", expression, body, got, err)
 				}
 			}
 			if got, err := run(page.decoder, "xpath", page.contentType, body, page.node); err == nil || !strings.HasSuffix(err.Error(), notANumber(text)) {

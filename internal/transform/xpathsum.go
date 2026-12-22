@@ -2,6 +2,7 @@ package transform
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -10,26 +11,24 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The XPath engine's sum() reads each node's text with strconv.ParseFloat
-// and silently skips every node it cannot read: `1,234`, `n/a`, and a
-// number with blanks around it, as in the cells of pretty-printed markup.
-// So `sum(//td[@class='bytes'])` over a table gave a wrong number, often 0,
-// and no error, while XPath says the sum of non-numeric text is NaN. The
-// engine is not ours to change, so the nodes of a sum() are read here. This
-// covers the calls expr.XPathSums found when the expression compiled: those
-// in the expression's own context, outside every predicate.
+// The XPath engine's sum() is NaN when one of its nodes is text that is not a
+// number, as XPath says. That NaN names no node, and a larger expression may
+// hide it: `sum(//v) > 10` is then false and exports 0. So the nodes of a
+// sum() are read here, and text among them that is not a number is the
+// failure, by name. This covers the calls expr.XPathSums found when the
+// expression compiled: those in the expression's own context, outside every
+// predicate.
 //
 // An expression that is a single sum() and nothing else is added up here,
-// not by the engine. Each node's text is trimmed of blanks and read as the
-// engine reads a number, in the engine's order. So a sum whose nodes are
-// all numbers is the same float the engine gives, bit for bit, and numbers
-// with surrounding blanks are summed too. A node that is not a number
-// leaves the sum without a value.
+// not by the engine. Each node's text is read as a rule reads the text of a
+// node it selects (model.ParseFloat): trimmed of blanks, and with NaN and Inf
+// for numbers, which the engine does not read. The order is the engine's, so
+// a sum of numbers the engine reads is the same float, bit for bit.
 //
 // A sum() inside a larger expression is computed by the engine, with the
-// rest. Its nodes are read first, as the engine will read them, blanks
-// included. A node the engine would skip leaves the expression without a
-// value. A blank counts there, since the engine cannot be made to trim.
+// rest. Its nodes are read first, as the engine will read them
+// (engineNumber). A node the engine would make NaN of leaves the expression
+// without a value.
 //
 // Without a value, a rule is missing its value, like one that computes
 // NaN. A label has no such mode, so it fails its series like a label that
@@ -56,10 +55,25 @@ type xpathSumFault struct {
 // identity in the log (model.SameFailureText): a table that grows by a row
 // fails the same way.
 func (f *xpathSumFault) reason() error {
-	if f.whole {
-		return model.Errorf("cannot be computed: it adds up text that is not a number, first %s (%d of %d nodes); leave such nodes out with a predicate, as in sum(//td[number(.) = number(.)]), or select the nodes with a rule of their own, where value_map or a pre_script makes numbers of the text, and add the series up in PromQL", model.QuoteValue(f.text), model.Size(f.bad), model.Size(f.nodes))
+	what := "it"
+	if !f.whole {
+		what = "sum(" + f.call.Argument + ")"
 	}
-	return model.Errorf("cannot be computed: sum(%s) leaves out text it cannot read as a number, first %s (%d of %d nodes), and blanks around a number count; XPath 1.0 cannot trim each node, so select the nodes with a rule of their own and add the series up in PromQL, or rewrite the text in a pre_script", f.call.Argument, model.QuoteValue(f.text), model.Size(f.bad), model.Size(f.nodes))
+	return model.Errorf("cannot be computed: %s adds up text that is not a number, first %s (%d of %d nodes); leave such nodes out with a predicate, as in sum(//td[number(.) = number(.)]), or select the nodes with a rule of their own, where value_map or a pre_script makes numbers of the text, and add the series up in PromQL", what, model.QuoteValue(f.text), model.Size(f.bad), model.Size(f.nodes))
+}
+
+// engineNumber reads text as the XPath engine converts it to a number: a
+// decimal number with an optional minus before it and an optional exponent,
+// XML's blanks around it aside. Everything else is NaN to the engine, a plus
+// sign, Inf and NaN among it. A number too large is the infinity.
+func engineNumber(text string) (float64, bool) {
+	text = strings.Trim(text, " \t\r\n")
+	digits := strings.TrimPrefix(text, "-")
+	if digits == "" || digits[0] != '.' && (digits[0] < '0' || digits[0] > '9') || strings.Trim(digits, "0123456789.eE+-") != "" {
+		return 0, false
+	}
+	number, err := strconv.ParseFloat(text, 64)
+	return number, err == nil || errors.Is(err, strconv.ErrRange)
 }
 
 // sumNavigator is where the argument of a sum() is evaluated from for node:
@@ -88,14 +102,12 @@ func readXPathSums[N comparable](nodes xpathNodes[N], node N, sums *expr.XPathSu
 }
 
 // addXPathSum adds up the nodes the argument of one sum() selects at node,
-// as the engine does: in the order it gives them, each text read with
-// strconv.ParseFloat. whole first trims the blanks around each text, and
-// takes a node once however often the engine gives it (xpathonce.go); in a
-// part of a larger expression it is read as often as the engine will read
-// it. For a call of count() the total is the number of nodes. nodeSet is false for an argument that computes
-// a value, which is not read here.
+// in the order the engine gives them. whole reads each text as a rule reads a
+// node's, and a part of a larger expression as the engine will read it
+// (engineNumber). nodeSet is false for an argument that computes a value,
+// which is not read here.
 //
-// The engine may panic on the argument, as on `//a[contains(@x, 5)]` once
+// The engine may panic on the argument, as on `//a[matches(@x, @y)]` once
 // an `a` has an `x`. That alone is not a failure of the rule. The nodes
 // are read here whether or not the engine would reach the call, and on the
 // right of an `or` whose left is true it never does. So the sum is then
@@ -120,24 +132,19 @@ func addXPathSum[N comparable](nodes xpathNodes[N], node N, call *expr.XPathSum,
 		return 0, false, nil
 	}
 	count, bad, first := 0, 0, ""
-	var once *onceNodes[N]
-	if whole {
-		once = onlyOnce[N](call.Argument)
-	}
 	for selected.MoveNext() {
-		if once.seen(selected.Current()) {
-			continue
-		}
 		count++
-		if call.Count {
-			continue
-		}
 		text := selected.Current().Value()
+		var number float64
+		var read bool
 		if whole {
 			text = strings.TrimSpace(text)
+			parsed, err := model.ParseFloat(text)
+			number, read = parsed, err == nil
+		} else {
+			number, read = engineNumber(text)
 		}
-		number, err := strconv.ParseFloat(text, 64)
-		if err != nil {
+		if !read {
 			if bad == 0 {
 				first = text
 			}
@@ -148,9 +155,6 @@ func addXPathSum[N comparable](nodes xpathNodes[N], node N, call *expr.XPathSum,
 	}
 	if bad > 0 {
 		return 0, true, &xpathSumFault{call: call, whole: whole, text: first, bad: bad, nodes: count}
-	}
-	if call.Count {
-		sum = float64(count)
 	}
 	return sum, true, nil
 }

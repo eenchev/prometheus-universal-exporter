@@ -16,7 +16,31 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- `xpath` rules and labels follow a newer XPath engine (antchfx/xpath 1.4.0),
+  which keeps closer to the XPath standard:
+  - In `number(//v)`, `//v * 1` and a `sum()`, the text `1_000` and `0x1p-2`
+    is not a number. It was read as 1000 and 0.25.
+  - In `number(//v)`, `//v * 1` and a `sum()` inside a larger expression,
+    `+5` and `Inf` are not numbers either. Select the node itself, or use a
+    `sum()` on its own, to have them read.
+  - A `sum()` in a predicate, such as `//row[sum(v) > 10]`, is NaN when one of
+    its nodes is not a number, so the predicate is false. It left such nodes
+    out before.
+  - A union such as `//a | //b` gives its nodes in the document's order.
+  - A namespace declaration (`xmlns`, `xmlns:x`) in XML is not an attribute:
+    `//@*` and `../@xmlns` do not select it.
+  - An expression with too many or too few arguments, such as
+    `sum(//a, //b)`, is refused at load.
+
+### Fixed
+
+- A `sum()` inside a larger `xpath` expression, such as
+  `sum(//v) div count(//v)`, takes numbers with blanks around them. The rule
+  had no value over them.
+- `count(//div//td) * 2`, and a `count()` or `sum()` in a predicate, count a
+  node in nested markup once, not once for each `div` around it.
+- `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
+  their arguments as XPath says. They failed the rule.
 
 ## chart 2.11.0
 

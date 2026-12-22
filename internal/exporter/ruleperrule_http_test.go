@@ -744,8 +744,8 @@ func TestRulesOfOneNameUnderIgnoreAreCountedAndNotLogged(t *testing.T) {
 func TestAnEngineFailureOfTheSecondRuleOfANameIsLogged(t *testing.T) {
 	const (
 		value  = "//a/v"
-		marked = "count(//a[contains(@x, 5)])"
-		engine = `metric "cells" XPath "count(//a[contains(@x, 5)])" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`
+		marked = "count(//a[matches(@x, @x)])"
+		engine = `metric "cells" XPath "count(//a[matches(@x, @x)])" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`
 		blank  = `metric "cells" value is missing for node 0: XPath "//a/v" selected a node without a value`
 	)
 	c := testutil.Collector("cells", "xml")

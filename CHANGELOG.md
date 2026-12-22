@@ -24,8 +24,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   explanations are behind the ⓘ beside each heading, and only notes about
   this run stay in sight.
 - The Collectors page says how a configured collector's YAML is shown, and
-  what *Edit a copy* does, behind the ⓘ beside *Collector*; the line that
-  names the shown configuration is right above the editor.
+  what *Edit a copy* does, behind the ⓘ beside *Collector*, and how probe
+  parameters are filled in behind the one beside *Probe parameters*. The
+  line that names the shown configuration is right above the editor.
+- An ⓘ opens on hover with a mouse, and stays open after a click.
 - An ⓘ popover near the bottom of the window opens above its button, and one
   taller than the window scrolls, instead of being cut off.
 

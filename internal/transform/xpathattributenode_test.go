@@ -34,14 +34,15 @@ func TestXPathLabelsOfASelectedAttribute(t *testing.T) {
 		// The first element has a w and an x:w: the attribute selected is
 		// the one of that value.
 		"//i/@w": {
-			// Four attributes: xmlquery counts the namespace declaration.
-			{"self": "5", "text": "5", "name": "w", "id": "1", "of": "a", "element": "i", "siblings": "4"},
+			// Three attributes: the namespace declaration is none.
+			{"self": "5", "text": "5", "name": "w", "id": "1", "of": "a", "element": "i", "siblings": "3"},
 			{"self": "6", "text": "6", "name": "w", "id": "2", "of": "b", "element": "i", "siblings": "2"},
 		},
-		// An element and an attribute of it, selected together.
+		// An element and an attribute of it, selected together: the engine
+		// gives a union in the document's order.
 		"//i[@id=2]/name | //i[@id=2]/@id": {
-			{"self": "b", "text": "b", "name": "name", "id": "2", "of": "b", "element": "i", "siblings": "2"},
 			{"self": "2", "text": "2", "name": "id", "id": "2", "of": "b", "element": "i", "siblings": "2"},
+			{"self": "b", "text": "b", "name": "name", "id": "2", "of": "b", "element": "i", "siblings": "2"},
 		},
 	} {
 		c := model.Collector{Name: "attributes", Decoder: model.DecoderConfig{Type: "xml"}, Transform: model.TransformConfig{Type: "xpath"},

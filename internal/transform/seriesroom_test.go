@@ -123,7 +123,7 @@ func roomCases() []roomCase {
 		{"jq items: three of ten items lack a required label", "json", "jq", "application/json", objects(10), []model.MetricRule{
 			{Name: "a", Type: gauge, Items: `.[]`, Expression: `.v`, ErrorMode: ignore, Labels: []model.LabelRule{{Name: "i", Expression: `if .v % 3 == 0 then null else .id end`, Required: true}}}, fourItems}, 11, 0},
 		{"xpath: the engine fails at the seventh of ten nodes", "xml", "xpath", "application/xml", cells.String(), []model.MetricRule{
-			{Name: "a", Type: gauge, Expression: "//td", ErrorMode: ignore, Labels: []model.LabelRule{{Name: "kind", Expression: "contains(@x, 5)"}, {Name: "i", Expression: "string(.)"}}}, fourCells}, 4, 6},
+			{Name: "a", Type: gauge, Expression: "//td", ErrorMode: ignore, Labels: []model.LabelRule{{Name: "kind", Expression: "matches(@x, @x)"}, {Name: "i", Expression: "string(.)"}}}, fourCells}, 4, 6},
 		{"xpath: nine of ten nodes lack a required label", "xml", "xpath", "application/xml", cells.String(), []model.MetricRule{
 			{Name: "a", Type: gauge, Expression: "//td", ErrorMode: ignore, Labels: []model.LabelRule{{Name: "x", Expression: "@x", Required: true}}}, fourCells}, 5, 0},
 		{"css: nine of ten items lack a required label", "html", "css", "text/html",

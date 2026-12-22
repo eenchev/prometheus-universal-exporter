@@ -25,9 +25,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
-// The XPath engine's sum() leaves out, without a word, every node whose
-// text it cannot read as a number, a number with blanks around it among
-// them. The exporter reads the nodes of a sum() itself (xpathsum.go): the
+// The XPath engine's sum() is NaN over a node whose text it cannot read as a
+// number, and does not say which node that was. The exporter reads the nodes of a sum() itself (xpathsum.go): the
 // tests here hold what it then exports, and that nothing else changed.
 
 // The three functions below are addComputedXPathSeries, transformXPathNodes
@@ -233,11 +232,11 @@ func sumPage(numbers func() string, groups, perGroup int) string {
 	return page.String()
 }
 
-// plainNumbers are numbers as the XPath engine's sum() reads them, written
-// without blanks around them: every text sum() ever added up.
+// plainNumbers are numbers the XPath engine and the exporter both read, the
+// last two large enough for a sum of a few to be an infinity.
 var plainNumbers = []string{
-	"0", "7", "42", "-3", "+4", "007", "2.5", ".5", "5.", "-0.25", "1e3", "2E-3", "1.5e+2", "0.1", "0.2", "0.30000000000000004",
-	"9007199254740993", "1e-400", "1e308", "123456789.125", "1_000", "0x1p-2", "-0X1P+4", "Inf", "-Infinity", "+inf",
+	"0", "7", "42", "-3", "007", "2.5", ".5", "5.", "-0.25", "1e3", "2E-3", "1.5e+2", "0.1", "0.2", "0.30000000000000004",
+	"9007199254740993", "1e-400", "123456789.125", "1e308", "-1e308",
 }
 
 // wholeSums are expressions that are one sum() over nodes, and partSums
@@ -247,7 +246,7 @@ var plainNumbers = []string{
 var (
 	wholeSums = []string{
 		"sum(//span)", "sum(//span/@n)", "sum(//div/@w)", "sum(//div[1]/span)", "sum(//span | //div/@w)", "sum(//span/text())",
-		"sum(//div[@id='g2']/span[position() < 3])", "sum(//nothing)", "sum(//span[. > 2])", "sum(//span, //div)", " sum( //span )\n",
+		"sum(//div[@id='g2']/span[position() < 3])", "sum(//nothing)", "sum(//span[. > 2])", " sum( //span )\n",
 		"sum(//span[sum(@n) > 1])", "sum(//span/@n/..)", "sum(//div/span[last()])", "sum((//span)[position() mod 2 = 1])",
 	}
 	partSums = []string{
@@ -274,7 +273,7 @@ func TestASumOfPlainNumbersIsWhatTheEngineGives(t *testing.T) {
 	numbers := func() string { return plainNumbers[random.IntN(len(plainNumbers))] }
 	// A document of finite numbers alone as well, so that not every sum is
 	// an infinity or the NaN of two.
-	finite := func() string { return plainNumbers[random.IntN(21)] }
+	finite := func() string { return plainNumbers[random.IntN(len(plainNumbers)-2)] }
 	labels := []string{
 		"sum(span)", "sum(../span)", "sum(../span/@n)", "sum(//span)", "sum(.)", "sum(../@w)", "sum(following-sibling::span)", "sum(@n | ../@w)",
 		"sum(../span) div count(../span)", "string(sum(../span) > 3)", "round(sum(//span/@n))", "sum(sum(../span))", "sum(3)", "count(../span[sum(@n) > 1])",
@@ -395,12 +394,9 @@ func sumRuleRun(t *testing.T, decoder, body string, rule model.MetricRule, mode 
 	return htmlSeries(set), failed, err
 }
 
-// What a failure of a sum() says after the expression: for the one the
-// exporter adds up, and for the one that is a part of a larger expression.
-const (
-	wholeSumRemedy = "; leave such nodes out with a predicate, as in sum(//td[number(.) = number(.)]), or select the nodes with a rule of their own, where value_map or a pre_script makes numbers of the text, and add the series up in PromQL"
-	partSumRemedy  = ", and blanks around a number count; XPath 1.0 cannot trim each node, so select the nodes with a rule of their own and add the series up in PromQL, or rewrite the text in a pre_script"
-)
+// sumRemedy is what a failure of a sum() says after the text that is not a
+// number.
+const sumRemedy = "; leave such nodes out with a predicate, as in sum(//td[number(.) = number(.)]), or select the nodes with a rule of their own, where value_map or a pre_script makes numbers of the text, and add the series up in PromQL"
 
 // sumTable is a table as a page prints one, each cell on a line of its own
 // with the indentation around it, with %s for the one cell that a test
@@ -426,9 +422,7 @@ const sumTable = `<html><head><title>traffic</title></head><body><table id="traf
 </tbody></table></body></html>`
 
 // A rule that is one sum() adds up every node its argument selects, a
-// number with blanks around it included, where the engine left those out:
-// the sum of a column printed one cell to a line was that of the cells
-// without blanks alone, 8.5 for 52.5, and no error. Text that is no number
+// number with blanks around it included. Text that is no number
 // leaves the rule without a value, as XPath has the sum NaN and as a rule
 // that computes NaN is: a required rule reports its missing value, with the
 // expression, the first such text and how many nodes there are of them, by
@@ -442,18 +436,9 @@ func TestAWholeXPathSumAddsUpNumbersWithBlanksAndHasNoValueOverText(t *testing.T
 		if err != nil || failed != nil || !reflect.DeepEqual(series, []string{"bytes 52.5"}) {
 			t.Errorf("%s, numbers with blanks around them: %v, failures %v, %v; want their sum, 52.5", decoder, series, failed, err)
 		}
-		// What the engine made of the same column.
-		asXML, asHTML := parsedMarkup(t, fmt.Sprintf(sumTable, "1"))
-		before := xpathNodesRun(t, transformXPathNodesBeforeSums[*xmlquery.Node], asXML, xmlNodes, []model.MetricRule{rule})
-		if decoder == "html" {
-			before = xpathNodesRun(t, transformXPathNodesBeforeSums[*html.Node], asHTML, htmlNodes, []model.MetricRule{rule})
-		}
-		if !reflect.DeepEqual(before, []string{"bytes 8.5"}) {
-			t.Errorf("%s: the engine made %v of the column, want the 8.5 of the cells without blanks", decoder, before)
-		}
-		for text, count := range map[string]string{"n/a": "1 of 6 nodes", "1,234": "1 of 6 nodes", "": "1 of 6 nodes", "12 MB": "1 of 6 nodes", "1e400": "1 of 6 nodes"} {
+		for text, count := range map[string]string{"n/a": "1 of 6 nodes", "1,234": "1 of 6 nodes", "": "1 of 6 nodes", "12 MB": "1 of 6 nodes", "1_000": "1 of 6 nodes", "0x1p-2": "1 of 6 nodes", "1e400": "1 of 6 nodes"} {
 			body := fmt.Sprintf(sumTable, text)
-			want := fmt.Sprintf(`metric "bytes" %s "sum(//td[@class='bytes'])" cannot be computed: it adds up text that is not a number, first %q (%s)%s`, kind, text, count, wholeSumRemedy)
+			want := fmt.Sprintf(`metric "bytes" %s "sum(//td[@class='bytes'])" cannot be computed: it adds up text that is not a number, first %q (%s)%s`, kind, text, count, sumRemedy)
 			series, failed, err := sumRuleRun(t, decoder, body, rule, model.ErrorModeFail)
 			var failure *MetricFailure
 			if series != nil || failed != nil || !errors.As(err, &failure) || !errors.Is(err, model.ErrMissingValue) || err.Error() != want {
@@ -473,7 +458,7 @@ func TestAWholeXPathSumAddsUpNumbersWithBlanksAndHasNoValueOverText(t *testing.T
 		}
 		// Several such cells are counted, and the first is the one named.
 		body := strings.Replace(fmt.Sprintf(sumTable, "n/a"), "0.5", "-", 1)
-		want := fmt.Sprintf(`metric "bytes" %s "sum(//td[@class='bytes'])" cannot be computed: it adds up text that is not a number, first "n/a" (2 of 6 nodes)%s`, kind, wholeSumRemedy)
+		want := fmt.Sprintf(`metric "bytes" %s "sum(//td[@class='bytes'])" cannot be computed: it adds up text that is not a number, first "n/a" (2 of 6 nodes)%s`, kind, sumRemedy)
 		if _, _, err := sumRuleRun(t, decoder, body, rule, model.ErrorModeFail); err == nil || err.Error() != want {
 			t.Errorf("%s, two cells of text:\n%v\nwant\n%s", decoder, err, want)
 		}
@@ -501,7 +486,7 @@ func TestAWholeXPathSumAddsUpNumbersWithBlanksAndHasNoValueOverText(t *testing.T
 				t.Errorf("cells with a script: %v, %v; want 6 and 1", series, err)
 			}
 			cells.Expression = "sum(//td)"
-			want := `metric "cells" HTML XPath "sum(//td)" cannot be computed: it adds up text that is not a number, first "6track(6)" (1 of 2 nodes)` + wholeSumRemedy
+			want := `metric "cells" HTML XPath "sum(//td)" cannot be computed: it adds up text that is not a number, first "6track(6)" (1 of 2 nodes)` + sumRemedy
 			if _, _, err := sumRuleRun(t, decoder, scripted, cells, model.ErrorModeFail); err == nil || err.Error() != want {
 				t.Errorf("the sum of cells with a script:\n%v\nwant\n%s", err, want)
 			}
@@ -514,20 +499,20 @@ func TestAWholeXPathSumAddsUpNumbersWithBlanksAndHasNoValueOverText(t *testing.T
 	}
 }
 
-// A sum() that is a part of a larger expression is the engine's to
-// compute, which reads each node without trimming it: where all its nodes
-// are numbers as the engine reads them the rule has the value the engine
-// computes, and where the engine would leave a node out — text that is no
-// number, and a number with blanks around it — the rule has no value, and
-// its failure names the sum, the text and the blanks, where it exported a
-// number made of the other nodes. The nodes are read whether or not the
-// engine would come to evaluate the sum. A sum() inside a predicate is
-// evaluated for each node the predicate is asked of, and is left to the
-// engine as it was, as is one whose argument is a number or a string.
-func TestAnXPathSumInALargerExpressionHasNoValueOverTextTheEngineLeavesOut(t *testing.T) {
+// A sum() that is a part of a larger expression is the engine's to compute:
+// where all its nodes are numbers as the engine reads them, blanks around
+// them included, the rule has the value the engine computes. Where one is
+// not, the engine's NaN names no node and is lost in a comparison, so the
+// rule has no value and its failure names the sum and the text. The nodes are
+// read whether or not the engine would come to evaluate the sum. A sum()
+// inside a predicate is evaluated for each node the predicate is asked of,
+// and is left to the engine, as is one whose argument is a number or a
+// string.
+func TestAnXPathSumInALargerExpressionHasNoValueOverText(t *testing.T) {
 	const clean = `<r><v n="1">4</v><v n="2">6</v><v n="3">0.5</v></r>`
 	const blank = `<r><v n="1">4</v><v n="2"> 6 </v><v n="3">0.5</v></r>`
 	const text = `<r><v n="1">4</v><v n="2">n/a</v><v n="3">-</v></r>`
+	const infinite = `<r><v n="1">4</v><v n="2">+Inf</v><v n="3">0.5</v></r>`
 	for _, decoder := range []string{"xml", "html"} {
 		kind := map[string]string{"xml": "XPath", "html": "HTML XPath"}[decoder]
 		for expression, want := range map[string]string{
@@ -546,8 +531,10 @@ func TestAnXPathSumInALargerExpressionHasNoValueOverTextTheEngineLeavesOut(t *te
 			"sum(//v[sum(@n) > 1]) div 2": "m 3.25",
 		} {
 			rule := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: expression}
-			if series, failed, err := sumRuleRun(t, decoder, clean, rule, model.ErrorModeFail); err != nil || failed != nil || !reflect.DeepEqual(series, []string{want}) {
-				t.Errorf("%s, %s over numbers: %v, failures %v, %v; want %s", decoder, expression, series, failed, err, want)
+			for _, body := range []string{clean, blank} {
+				if series, failed, err := sumRuleRun(t, decoder, body, rule, model.ErrorModeFail); err != nil || failed != nil || !reflect.DeepEqual(series, []string{want}) {
+					t.Errorf("%s, %s over %s: %v, failures %v, %v; want %s", decoder, expression, body, series, failed, err, want)
+				}
 			}
 		}
 		for expression, argument := range map[string]string{
@@ -561,8 +548,8 @@ func TestAnXPathSumInALargerExpressionHasNoValueOverTextTheEngineLeavesOut(t *te
 			"count(//v) > 0 or sum(//v) > 100": "//v",
 		} {
 			rule := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: expression}
-			for body, named := range map[string]string{blank: `first " 6 " (1 of 3 nodes)`, text: `first "n/a" (2 of 3 nodes)`} {
-				want := fmt.Sprintf(`metric "m" %s %q cannot be computed: sum(%s) leaves out text it cannot read as a number, %s%s`, kind, expression, argument, named, partSumRemedy)
+			for body, named := range map[string]string{infinite: `first "+Inf" (1 of 3 nodes)`, text: `first "n/a" (2 of 3 nodes)`} {
+				want := fmt.Sprintf(`metric "m" %s %q cannot be computed: sum(%s) adds up text that is not a number, %s%s`, kind, expression, argument, named, sumRemedy)
 				series, failed, err := sumRuleRun(t, decoder, body, rule, model.ErrorModeFail)
 				if series != nil || failed != nil || err == nil || !errors.Is(err, model.ErrMissingValue) || err.Error() != want {
 					t.Errorf("%s, %s over %s under fail: %v, failures %v and\n%v\nwant the missing value\n%s", decoder, expression, body, series, failed, err, want)
@@ -577,12 +564,12 @@ func TestAnXPathSumInALargerExpressionHasNoValueOverTextTheEngineLeavesOut(t *te
 				}
 			}
 		}
-		// Left to the engine as they were: a sum() inside a predicate, over
+		// Left to the engine: a sum() inside a predicate, over
 		// blanks and text, and an argument that is no node-set.
 		for expression, want := range map[string]string{
-			"count(//v[sum(.) > 1])":      "m 1",
+			"count(//v[sum(.) > 1])":      "m 2",
 			"count(//r[sum(v) > 4])":      "m 1",
-			"sum(count(//v[sum(.) > 5]))": "m 0",
+			"sum(count(//v[sum(.) > 5]))": "m 1",
 			"sum(string-length(//v[2]))":  "m 3",
 		} {
 			rule := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: expression}
@@ -595,7 +582,8 @@ func TestAnXPathSumInALargerExpressionHasNoValueOverTextTheEngineLeavesOut(t *te
 
 // Text that is NaN, Inf or Infinity is a number where a document writes it:
 // a rule that selects such a node exports it, and a sum() adds it up, an
-// infinity to an infinity. A sum that comes to NaN is a computed NaN, the
+// infinity to an infinity. The engine reads neither, so in a larger
+// expression they are text that is not a number. A sum that comes to NaN is a computed NaN, the
 // rule's missing value as before, like number() of text: the first is what
 // the source says, the second what the engine says of text it could not
 // read.
@@ -607,17 +595,13 @@ func TestTextThatIsNaNOrInfinityStaysANumberAndAComputedNaNAMissingValue(t *test
 		if series, failed, err := sumRuleRun(t, decoder, body, selected, model.ErrorModeFail); err != nil || failed != nil || !reflect.DeepEqual(series, []string{"v NaN", "v +Inf", "v -Inf"}) {
 			t.Errorf("%s, nodes of NaN and infinities: %v, failures %v, %v; want each exported", decoder, series, failed, err)
 		}
-		for expression, want := range map[string]string{"sum(//w)": "m +Inf", "sum(//v[3]) + 1": "m -Inf", "sum(//v[position() > 1] | //w[1])": "m NaN"} {
-			if want == "m NaN" {
-				// Two infinities of opposite sign: computed, below.
-				continue
-			}
+		for expression, want := range map[string]string{"sum(//w)": "m +Inf", "sum(//v[3])": "m -Inf"} {
 			rule := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: expression}
 			if series, failed, err := sumRuleRun(t, decoder, body, rule, model.ErrorModeFail); err != nil || failed != nil || !reflect.DeepEqual(series, []string{want}) {
 				t.Errorf("%s, %s: %v, failures %v, %v; want %s", decoder, expression, series, failed, err, want)
 			}
 		}
-		for _, expression := range []string{"sum(//v)", "sum(//v) div 1", "sum(//v[position() > 1] | //w[1])", "number(//x)", "number('n/a')"} {
+		for _, expression := range []string{"sum(//v)", "sum(//v[position() > 1] | //w[1])", "number(//x)", "number('n/a')"} {
 			rule := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: expression}
 			want := fmt.Sprintf(`metric "m" %s %q computed NaN, not a number`, kind, expression)
 			if series, _, err := sumRuleRun(t, decoder, body, rule, model.ErrorModeFail); series != nil || err == nil || !errors.Is(err, model.ErrMissingValue) || err.Error() != want {
@@ -629,9 +613,7 @@ func TestTextThatIsNaNOrInfinityStaysANumberAndAComputedNaNAMissingValue(t *test
 
 // A label's expression is held to the same: a label that is one sum() is
 // the sum of all its nodes, those with blanks around them included, and
-// one whose nodes are not all numbers — or, where the sum() is a part of
-// the label's expression, not all numbers as the engine reads them — is a
-// label that cannot be read. A label has no missing value, so the series
+// one whose nodes are not all numbers is a label that cannot be read. A label has no missing value, so the series
 // fails, as its rule's error_mode has it, and the failure names the metric,
 // the node among those the rule selected, the label and the text; the
 // series of the other nodes are made. From an element and from an
@@ -654,26 +636,27 @@ func TestAnXPathLabelWithASumIsHeldToItsNodes(t *testing.T) {
 				rule:     model.MetricRule{Name: "last", Expression: "//td[@dir='out']", Labels: []model.LabelRule{{Name: "host", Expression: "../td[1]"}, {Name: "total", Expression: "sum(../td[@class='bytes'])"}}},
 				series:   []string{`last{host="web01",total="42"} 30`, `last{host="web03",total="2.5"} 2`},
 				failures: 1,
-				first:    `metric "last" node 1 label "total": ` + kind + ` "sum(../td[@class='bytes'])" cannot be computed: it adds up text that is not a number, first "n/a" (1 of 2 nodes)` + wholeSumRemedy,
+				first:    `metric "last" node 1 label "total": ` + kind + ` "sum(../td[@class='bytes'])" cannot be computed: it adds up text that is not a number, first "n/a" (1 of 2 nodes)` + sumRemedy,
 			},
 			{
 				name: "a label a sum is a part of, from an element", body: body,
 				rule:     model.MetricRule{Name: "last", Expression: "//td[@dir='out']", Labels: []model.LabelRule{{Name: "host", Expression: "../td[1]"}, {Name: "mean", Expression: "sum(../td[@class='bytes']) div 2"}}},
-				failures: 3,
-				first:    `metric "last" node 0 label "mean": ` + kind + ` "sum(../td[@class='bytes']) div 2" cannot be computed: sum(../td[@class='bytes']) leaves out text it cannot read as a number, first "\n      12\n    " (2 of 2 nodes)` + partSumRemedy,
+				series:   []string{`last{host="web01",mean="21"} 30`, `last{host="web03",mean="1.25"} 2`},
+				failures: 1,
+				first:    `metric "last" node 1 label "mean": ` + kind + ` "sum(../td[@class='bytes']) div 2" cannot be computed: sum(../td[@class='bytes']) adds up text that is not a number, first "n/a" (1 of 2 nodes)` + sumRemedy,
 			},
 			{
 				name: "labels from an attribute", body: withAttributes,
 				rule:     model.MetricRule{Name: "first", Expression: "//row/@first", Labels: []model.LabelRule{{Name: "row", Expression: "../@id"}, {Name: "n", Expression: "sum(../v/@n)"}, {Name: "mean", Expression: "sum(../v) div count(../v)"}}},
 				series:   []string{`first{mean="5",n="3",row="a"} 3`, `first{mean="1",n="1",row="c"} 7`},
 				failures: 1,
-				first:    `metric "first" node 1 label "n": ` + kind + ` "sum(../v/@n)" cannot be computed: it adds up text that is not a number, first "x" (1 of 2 nodes)` + wholeSumRemedy,
+				first:    `metric "first" node 1 label "n": ` + kind + ` "sum(../v/@n)" cannot be computed: it adds up text that is not a number, first "x" (1 of 2 nodes)` + sumRemedy,
 			},
 			{
 				name: "the label of a computed value", body: withAttributes,
 				rule:     model.MetricRule{Name: "rows", Expression: "count(//row)", Labels: []model.LabelRule{{Name: "n", Expression: "round(sum(//v/@n))"}}},
 				failures: 1,
-				first:    `metric "rows" label "n": ` + kind + ` "round(sum(//v/@n))" cannot be computed: sum(//v/@n) leaves out text it cannot read as a number, first " 1 " (2 of 5 nodes)` + partSumRemedy,
+				first:    `metric "rows" label "n": ` + kind + ` "round(sum(//v/@n))" cannot be computed: sum(//v/@n) adds up text that is not a number, first "x" (1 of 5 nodes)` + sumRemedy,
 			},
 			{
 				name: "the label of a computed value that is one sum", body: withAttributes,

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -31,33 +30,51 @@ var enginePanics = []struct{ expression, said string }{
 	{"sum('abc')", "sum() function argument type must be a node-set or number"},
 	{"sum(string(//td))", "sum() function argument type must be a node-set or number"},
 	{"sum(translate(//td[2], ',', ''))", "sum() function argument type must be a node-set or number"},
-	{"//td[contains(@x, 5)]", "contains() function argument type must be string"},
-	{"sum(//td[contains(@x, 5)])", "contains() function argument type must be string"},
-	{"sum(//td[contains(@x, 5)]) + 1", "contains() function argument type must be string"},
-	{"count(//td[starts-with(1, 'a')])", "starts-with() function argument type must be string"},
+	{"//td[matches(@x, @x)]", "matches() function second argument type must be string"},
+	{"sum(//td[matches(@x, @x)])", "matches() function second argument type must be string"},
+	{"sum(//td[matches(@x, @x)]) + 1", "matches() function second argument type must be string"},
 	{"count(//td[ends-with(., 1)])", "ends-with() function argument type must be string"},
 	{"replace(//td, '(', '')", "replace() function second argument is not a valid regexp pattern, err: error parsing regexp: missing closing ): `(`"},
-	{"substring(//td, '1')", "substring() function first argument type must be number"},
-	{"substring('abc', 0 div 0)", substringNaNFailure(3)},
 	{"(//td)[sum('x')]", "sum() function argument type must be a node-set or number"},
 }
 
-// substringNaNFailure is the runtime error the engine fails with on
-// substring() with the position NaN and no length, over a text of n
-// characters: antchfx/xpath v1.3.9 slices the text's characters from the
-// position less one with no check of NaN (func.go:529, `rs[int(start)-1:]`),
-// after both of its tests of the position, `start > len` and `start <= 0`,
-// were false for NaN. Which number NaN converts to is the platform's
-// (math.MinInt64 on amd64, which less one is math.MaxInt64), so the bounds
-// are asked of the same slicing here. It is the engine's runtime error the
-// tests of the recovery are made with: the others they had, the nil
-// dereference of `//a = true()` and a length past the end of the text in
-// `substring(//a, 2, 10)`, were mended in v1.3.9.
-func substringNaNFailure(n int) (said string) {
+// brokenLeaf is what brokenNodes fails with over a text of n characters.
+func brokenLeaf(n int) (said string) {
 	defer func() { said = fmt.Sprint(recover()) }()
-	characters, start := make([]rune, n), math.NaN()
-	_ = characters[int(start)-1:]
+	_ = make([]rune, n)[n+1:]
 	return ""
+}
+
+// brokenNodes are the nodes of an XML document with a fault in reading the
+// text of an <a>: it slices past the text's end, a runtime error whose words
+// have the text's length in them. No expression is known to make a runtime
+// error of the engine (antchfx/xpath v1.4.0), and one may again.
+func brokenNodes() xpathNodes[*xmlquery.Node] {
+	nodes := xmlNodes
+	leaf := nodes.leaf
+	nodes.leaf = func(node *xmlquery.Node) (string, bool) {
+		if node.Data == "a" {
+			characters := []rune(node.InnerText())
+			_ = characters[len(characters)+1:]
+		}
+		return leaf(node)
+	}
+	return nodes
+}
+
+// transformBroken transforms a document of brokenNodes with one rule, and
+// gives the rule's failure: the transform's, or the one gathered.
+func transformBroken(ctx context.Context, t *testing.T, rule model.MetricRule, page string) error {
+	t.Helper()
+	c := xpathRuleCollector("xml", rule)
+	ctx, failures := withRuleFailures(withSeriesBudget(ctx, 1<<20, 0))
+	if _, err := transformXPathNodes(ctx, decodedXML(t, page), brokenNodes(), c.Metrics, &c, nil); err != nil {
+		return err
+	}
+	if len(failures.rules) != 1 {
+		t.Fatalf("the failures of %d rules, want one", len(failures.rules))
+	}
+	return failures.rules[0].first
 }
 
 // decodedXML is the document an XML body is parsed into.
@@ -133,13 +150,12 @@ func TestAnEnginePanicInALabelNamesTheLabel(t *testing.T) {
 	for _, decoder := range []string{"xml", "html"} {
 		kind := map[string]string{"xml": "XPath", "html": "HTML XPath"}[decoder]
 		for _, test := range []struct{ expression, label, said string }{
-			{"//td", "contains(@x, 5)", "contains() function argument type must be string"},
+			{"//td", "matches(@x, @x)", "matches() function second argument type must be string"},
 			{"//td", "sum('abc')", "sum() function argument type must be a node-set or number"},
-			{"//td", "sum(string(.)) + sum(../td[contains(@x, 5)])", "contains() function argument type must be string"},
-			{"//td", "count(//td[contains(@x, 5)])", "contains() function argument type must be string"},
-			{"//td", "//td[contains(@x, 5)]", "contains() function argument type must be string"},
-			{"count(//td)", "substring(//td, 0 div 0)", substringNaNFailure(1)},
-			{"sum(//td)", "substring(//td, '1')", "substring() function first argument type must be number"},
+			{"//td", "sum(string(.)) + sum(../td[matches(@x, @x)])", "matches() function second argument type must be string"},
+			{"//td", "count(//td[matches(@x, @x)])", "matches() function second argument type must be string"},
+			{"//td", "//td[matches(@x, @x)]", "matches() function second argument type must be string"},
+			{"sum(//td)", "ends-with(//td, 1)", "ends-with() function argument type must be string"},
 		} {
 			want := fmt.Sprintf("metric %q label %q: %s %q cannot be evaluated: the XPath engine failed on it: %s", "broken", "kind", kind, test.label, test.said)
 			rule := model.MetricRule{Name: "broken", Type: model.GaugeMetricType, Expression: test.expression, Labels: []model.LabelRule{
@@ -180,7 +196,7 @@ func TestAnEnginePanicInALabelNamesTheLabel(t *testing.T) {
 // would have filled.
 func TestTheSeriesOfARuleTheEngineFailedOnAreGivenBack(t *testing.T) {
 	const page = `<r><td>1</td><td x="5">2</td><td>3</td></r>`
-	c := enginePanicCollector("xml", model.MetricRule{Name: "broken", Type: model.GaugeMetricType, Expression: "//td", ErrorMode: model.ErrorModeIgnore, Labels: []model.LabelRule{{Name: "kind", Expression: "contains(@x, 5)"}}})
+	c := enginePanicCollector("xml", model.MetricRule{Name: "broken", Type: model.GaugeMetricType, Expression: "//td", ErrorMode: model.ErrorModeIgnore, Labels: []model.LabelRule{{Name: "kind", Expression: "matches(@x, @x)"}}})
 	c.Limits.MaxMetrics = 2
 	set, failures, err := transformWith(context.Background(), t, c, "application/xml", page)
 	if err != nil {
@@ -202,11 +218,11 @@ func TestTheSeriesOfARuleTheEngineFailedOnAreGivenBack(t *testing.T) {
 func TestAPanicWhileASumsNodesAreReadLeavesTheSumToTheEngine(t *testing.T) {
 	const page = `<r><a x="1">1</a><a x="5">7</a></r>`
 	for expression, want := range map[string]string{
-		"count(//a) > 0 or sum(//a[contains(@x, 5)]) > 0":   "m 1",
-		"count(//zz) > 0 and sum(//a[contains(@x, 5)]) > 0": "m 0",
-		"count(//zz) > 0 or sum(//a[contains(@x, 5)]) > 0":  `metric "m" XPath "count(//zz) > 0 or sum(//a[contains(@x, 5)]) > 0" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`,
-		"sum(//a[contains(@x, 5)])":                         `metric "m" XPath "sum(//a[contains(@x, 5)])" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`,
-		"sum(//a[contains(@x, 5)]) + sum(//a)":              `metric "m" XPath "sum(//a[contains(@x, 5)]) + sum(//a)" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`,
+		"count(//a) > 0 or sum(//a[matches(@x, @x)]) > 0":   "m 1",
+		"count(//zz) > 0 and sum(//a[matches(@x, @x)]) > 0": "m 0",
+		"count(//zz) > 0 or sum(//a[matches(@x, @x)]) > 0":  `metric "m" XPath "count(//zz) > 0 or sum(//a[matches(@x, @x)]) > 0" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`,
+		"sum(//a[matches(@x, @x)])":                         `metric "m" XPath "sum(//a[matches(@x, @x)])" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`,
+		"sum(//a[matches(@x, @x)]) + sum(//a)":              `metric "m" XPath "sum(//a[matches(@x, @x)]) + sum(//a)" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`,
 	} {
 		// The engine alone, as the rule was evaluated before the nodes of
 		// a sum were read.
@@ -255,7 +271,7 @@ func TestGoodAnswersAfterOnesTheEngineFailedOnAreReadRight(t *testing.T) {
 		bad  = `<r><a x="1">1</a><a>2</a><a x="5">7</a><b x="1">3</b></r>`
 		good = `<r><a>1</a><a>2</a><a>7</a><b x="1">3</b></r>`
 	)
-	selecting := "//a[not(contains(@x, 5))]"
+	selecting := "//a[not(matches(@x, @x))]"
 	for name, test := range map[string]struct {
 		rule model.MetricRule
 		want []string
@@ -265,7 +281,7 @@ func TestGoodAnswersAfterOnesTheEngineFailedOnAreReadRight(t *testing.T) {
 		"nodes":                      {model.MetricRule{Name: "m", Expression: selecting + "[2]"}, []string{"m 2"}},
 		"a label": {model.MetricRule{Name: "m", Expression: "//b", Labels: []model.LabelRule{{Name: "sum", Expression: "sum(" + selecting + ")"}, {Name: "first", Expression: "(" + selecting + ")[last()]"}}},
 			[]string{`m{first="7",sum="10"} 3`}},
-		"a label read at each node": {model.MetricRule{Name: "m", Expression: "//a", Labels: []model.LabelRule{{Name: "others", Expression: "count(../a[not(contains(@x, 5))]) - 1"}}},
+		"a label read at each node": {model.MetricRule{Name: "m", Expression: "//a", Labels: []model.LabelRule{{Name: "others", Expression: "count(../a[not(matches(@x, @x))]) - 1"}}},
 			[]string{`m{others="2"} 1`, `m{others="2"} 2`, `m{others="2"} 7`}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -281,7 +297,7 @@ func TestGoodAnswersAfterOnesTheEngineFailedOnAreReadRight(t *testing.T) {
 						}
 						set, _, err := transformWith(LeaveRuleLoggingToCaller(context.Background()), t, c, "application/xml", body)
 						switch {
-						case failing && (err == nil || !strings.Contains(err.Error(), "the XPath engine failed on it: contains() function argument type must be string")):
+						case failing && (err == nil || !strings.Contains(err.Error(), "the XPath engine failed on it: matches() function second argument type must be string")):
 							t.Errorf("the answer the engine fails on gave %q, %v", htmlSeries(set), err)
 						case !failing && (err != nil || !slices.Equal(htmlSeries(set), test.want)):
 							t.Errorf("the good answer gave %q, %v; want %q", htmlSeries(set), err, test.want)
@@ -319,16 +335,16 @@ func TestARuntimeErrorIsToldInTheRulesFailure(t *testing.T) {
 }
 
 // The failures docs/METRICS.md quotes read as it quotes them, and the
-// ways out it gives are ones: contains() with a string for its second
-// argument has a value, a count compared has one where //a compared with
+// ways out it gives are ones: contains() and its like have a value, with a
+// number for a string and a string for a number too, a count compared has one where //a compared with
 // true() has none, and number() of text that is no number is the rule's
 // missing value.
 func TestTheEngineFailuresTheDocumentationQuotes(t *testing.T) {
 	const page = `<jobs><a x="5">1</a><v>n/a</v><job kind="batch"><up>1</up></job></jobs>`
 	for want, rule := range map[string]model.MetricRule{
-		`metric "marked" XPath "//a[contains(@x, 5)]" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`:                          {Name: "marked", Expression: "//a[contains(@x, 5)]"},
-		`metric "v" XPath "sum(string(//v))" cannot be evaluated: the XPath engine failed on it: sum() function argument type must be a node-set or number`:                          {Name: "v", Expression: "sum(string(//v))"},
-		`metric "job_up" label "kind": XPath "substring(../@kind, '1')" cannot be evaluated: the XPath engine failed on it: substring() function first argument type must be number`: {Name: "job_up", Expression: "//job/up", Labels: []model.LabelRule{{Name: "kind", Expression: "substring(../@kind, '1')"}}},
+		`metric "marked" XPath "//a[matches(@x, @y)]" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`:            {Name: "marked", Expression: "//a[matches(@x, @y)]"},
+		`metric "v" XPath "sum(string(//v))" cannot be evaluated: the XPath engine failed on it: sum() function argument type must be a node-set or number`:                  {Name: "v", Expression: "sum(string(//v))"},
+		`metric "job_up" label "kind": XPath "ends-with(../@kind, 1)" cannot be evaluated: the XPath engine failed on it: ends-with() function argument type must be string`: {Name: "job_up", Expression: "//job/up", Labels: []model.LabelRule{{Name: "kind", Expression: "ends-with(../@kind, 1)"}}},
 	} {
 		rule.Type, rule.ErrorMode = model.GaugeMetricType, model.ErrorModeFail
 		_, _, err := transformWith(LeaveRuleLoggingToCaller(context.Background()), t, xpathRuleCollector("xml", rule), "application/xml", page)
@@ -336,7 +352,7 @@ func TestTheEngineFailuresTheDocumentationQuotes(t *testing.T) {
 			t.Errorf("%s: %v, want %q", rule.Expression, err, want)
 		}
 	}
-	for expression, want := range map[string]string{"//a[contains(@x, '5')]": "m 1", "count(//a[contains(@none, '5')])": "m 0", "count(//a) > 0": "m 1", "count(//none) > 0": "m 0", "sum(translate(//a, ',', ''))": "m 1", "number(//v)": ""} {
+	for expression, want := range map[string]string{"//a[contains(@x, '5')]": "m 1", "//a[contains(@x, 5)]": "m 1", "//a[starts-with(@x, 5)]": "m 1", "number(substring('123', '2'))": "m 23", "count(//a[contains(@none, '5')])": "m 0", "count(//a) > 0": "m 1", "count(//none) > 0": "m 0", "sum(translate(//a, ',', ''))": "m 1", "number(//v)": ""} {
 		optional := false
 		set, _, err := transformWith(context.Background(), t, xpathRuleCollector("xml", model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: expression, ErrorMode: model.ErrorModeFail, Required: &optional}), "application/xml", page)
 		if got := strings.Join(htmlSeries(set), "; "); err != nil || got != want {
@@ -363,11 +379,11 @@ func TestAnEngineFailureTakesThePlaceOfTheNodesThatFailedBeforeIt(t *testing.T) 
 	for _, decoder := range []string{"xml", "html"} {
 		kind := map[string]string{"xml": "XPath", "html": "HTML XPath"}[decoder]
 		blank := fmt.Sprintf("metric %q value is missing for node 1: %s %q selected a node without a value", "load", kind, "//td")
-		engine := fmt.Sprintf("metric %q label %q: %s %q cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string", "load", "marked", kind, "contains(@x, 5)")
+		engine := fmt.Sprintf("metric %q label %q: %s %q cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string", "load", "marked", kind, "matches(@x, @x)")
 		for _, mode := range []string{model.ErrorModeLog, model.ErrorModeIgnore, model.ErrorModeFail} {
 			c := model.Collector{Name: "table", Decoder: model.DecoderConfig{Type: decoder}, Transform: model.TransformConfig{Type: "xpath"}, Metrics: []model.MetricRule{
 				{Name: "before", Type: model.GaugeMetricType, Expression: "//td", ErrorMode: model.ErrorModeLog},
-				{Name: "load", Type: model.GaugeMetricType, Expression: "//td", ErrorMode: mode, Labels: []model.LabelRule{{Name: "host", Expression: "@h"}, {Name: "marked", Expression: "contains(@x, 5)"}}},
+				{Name: "load", Type: model.GaugeMetricType, Expression: "//td", ErrorMode: mode, Labels: []model.LabelRule{{Name: "host", Expression: "@h"}, {Name: "marked", Expression: "matches(@x, @x)"}}},
 				{Name: "after", Type: model.GaugeMetricType, Expression: "//td", ErrorMode: model.ErrorModeIgnore},
 			}}
 			for _, day := range []struct {
@@ -423,42 +439,34 @@ func TestAnEngineFailureTakesThePlaceOfTheNodesThatFailedBeforeIt(t *testing.T) 
 	}
 }
 
-// What a runtime error of the engine says after "runtime error:" moves with
-// the response: substring() at the position NaN gives the bounds it sliced
-// at, the length of the text among them, which are other numbers for a text
-// of another length.
-// The failure reads in full, numbers and all, and is recognised by its text
-// up to there, so the two are one failure to the log; this holds for a rule
-// and for a label, under log and under fail, and for a failed type
-// assertion. What the engine raised itself is recognised by all it says.
+// What a runtime error says after "runtime error:" moves with the response:
+// a slice past the end of a text has the text's length in its words. The
+// failure reads in full, numbers and all, and is recognised by its text up to
+// there, so the two are one failure to the log; this holds for a rule and for
+// a label, under log and under fail, and for a failed type assertion. What
+// the engine raised itself is recognised by all it says.
 func TestAnEnginesRuntimeErrorIsOneFailureWhateverItsNumbers(t *testing.T) {
 	for name, test := range map[string]struct {
 		rule       model.MetricRule
 		said, same string
 	}{
 		"a rule": {
-			model.MetricRule{Name: "m", Expression: "substring(//a, 0 div 0)"},
-			`metric "m" XPath "substring(//a, 0 div 0)" cannot be evaluated: the XPath engine failed on it: %s`,
-			`metric "m" XPath "substring(//a, 0 div 0)" cannot be evaluated: the XPath engine failed on it: runtime error:`,
+			model.MetricRule{Name: "m", Expression: "//a"},
+			`metric "m" XPath "//a" cannot be evaluated: the XPath engine failed on it: %s`,
+			`metric "m" XPath "//a" cannot be evaluated: the XPath engine failed on it: runtime error:`,
 		},
 		"a label": {
-			model.MetricRule{Name: "m", Expression: "count(//a)", Labels: []model.LabelRule{{Name: "l", Expression: "substring(//a, 0 div 0)"}}},
-			`metric "m" label "l": XPath "substring(//a, 0 div 0)" cannot be evaluated: the XPath engine failed on it: %s`,
-			`metric "m" label "l": XPath "substring(//a, 0 div 0)" cannot be evaluated: the XPath engine failed on it: runtime error:`,
+			model.MetricRule{Name: "m", Expression: "count(//a)", Labels: []model.LabelRule{{Name: "l", Expression: "//a"}}},
+			`metric "m" label "l": XPath "//a" cannot be evaluated: the XPath engine failed on it: %s`,
+			`metric "m" label "l": XPath "//a" cannot be evaluated: the XPath engine failed on it: runtime error:`,
 		},
 	} {
 		for _, mode := range []string{model.ErrorModeLog, model.ErrorModeFail} {
 			test.rule.Type, test.rule.ErrorMode = model.GaugeMetricType, mode
 			var recognised []string
 			for _, text := range []string{"ab", "abcde"} {
-				_, failures, err := transformWith(LeaveRuleLoggingToCaller(context.Background()), t, xpathRuleCollector("xml", test.rule), "application/xml", "<a>"+text+"</a>")
-				if mode == model.ErrorModeLog {
-					if err != nil || len(failures) != 1 {
-						t.Fatalf("%s under log over %q: %v and the failures %+v", name, text, err, failures)
-					}
-					err = failures[0].First
-				}
-				if want := fmt.Sprintf(test.said, substringNaNFailure(len(text))); err == nil || err.Error() != want {
+				err := transformBroken(LeaveRuleLoggingToCaller(context.Background()), t, test.rule, "<a>"+text+"</a>")
+				if want := fmt.Sprintf(test.said, brokenLeaf(len(text))); err == nil || err.Error() != want {
 					t.Errorf("%s under %s over %q: the failure %v, want %q", name, mode, text, err, want)
 				}
 				recognised = append(recognised, model.SameFailureText(err))
@@ -477,7 +485,7 @@ func TestAnEnginesRuntimeErrorIsOneFailureWhateverItsNumbers(t *testing.T) {
 	}()
 	for same, failed := range map[string]any{
 		`metric "m" XPath "//a" cannot be evaluated: the XPath engine failed on it: runtime error:`:                                           asserted,
-		`metric "m" XPath "//a" cannot be evaluated: the XPath engine failed on it: contains() function argument type must be string`:         "contains() function argument type must be string",
+		`metric "m" XPath "//a" cannot be evaluated: the XPath engine failed on it: matches() function second argument type must be string`:   "matches() function second argument type must be string",
 		`metric "m" XPath "//a" cannot be evaluated: the XPath engine failed on it: runtime error: this text was raised and is no such error`: errors.New("runtime error: this text was raised and is no such error"),
 	} {
 		failure := xpathEngineFailure("XPath", rule, nil, failed)
@@ -487,15 +495,12 @@ func TestAnEnginesRuntimeErrorIsOneFailureWhateverItsNumbers(t *testing.T) {
 	}
 }
 
-// engineLogs transforms a document with a rule's failures logged to a
-// logger of the given level, and gives back the records it wrote.
-func engineLogs(t *testing.T, level slog.Level, ctx context.Context, rule model.MetricRule, page string) []map[string]any {
+// engineLogs gives back the records that transform wrote to a logger of the
+// given level, which is the rules' logger in the context it gets.
+func engineLogs(t *testing.T, level slog.Level, ctx context.Context, transform func(context.Context)) []map[string]any {
 	t.Helper()
 	var logs bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: level}))
-	if _, _, err := transformWith(WithRuleLogger(ctx, logger), t, xpathRuleCollector("xml", rule), "application/xml", page); err != nil && rule.ErrorMode != model.ErrorModeFail {
-		t.Fatal(err)
-	}
+	transform(WithRuleLogger(ctx, slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: level}))))
 	var records []map[string]any
 	for line := range strings.Lines(logs.String()) {
 		var record map[string]any
@@ -531,23 +536,30 @@ func TestTheStackOfARuntimeErrorIsLoggedAtDebugLevelOnly(t *testing.T) {
 	}
 	for _, mode := range []string{model.ErrorModeIgnore, model.ErrorModeLog, model.ErrorModeFail} {
 		for name, ctx := range map[string]context.Context{"the transform logs": context.Background(), "the caller logs": LeaveRuleLoggingToCaller(context.Background())} {
-			runtimeError := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: "substring(//a, 0 div 0)", ErrorMode: mode}
-			lines := stacks(engineLogs(t, slog.LevelDebug, ctx, runtimeError, page))
+			runtimeError := func(ctx context.Context) {
+				_ = transformBroken(ctx, t, model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: "//a", ErrorMode: mode}, page)
+			}
+			lines := stacks(engineLogs(t, slog.LevelDebug, ctx, runtimeError))
 			if len(lines) != 1 {
 				t.Fatalf("under %s, %s: %d lines with a stack at debug level, want one", mode, name, len(lines))
 			}
 			line := lines[0]
 			stack, _ := line["stack"].(string)
 			if line["level"] != "DEBUG" || line["msg"] != "the XPath engine failed with a runtime error" || line["collector"] != "attributes" || line["metric"] != "m" ||
-				line["error"] != `metric "m" XPath "substring(//a, 0 div 0)" cannot be evaluated: the XPath engine failed on it: `+substringNaNFailure(2) ||
-				!strings.Contains(stack, "antchfx/xpath") || !strings.Contains(stack, "evaluateXPathRule") {
+				line["error"] != `metric "m" XPath "//a" cannot be evaluated: the XPath engine failed on it: `+brokenLeaf(2) ||
+				!strings.Contains(stack, "brokenNodes") || !strings.Contains(stack, "evaluateXPathRule") {
 				t.Errorf("under %s, %s: the line %v, want the failure and the stack of the panic at debug level", mode, name, line)
 			}
-			if lines := stacks(engineLogs(t, slog.LevelInfo, ctx, runtimeError, page)); len(lines) != 0 {
+			if lines := stacks(engineLogs(t, slog.LevelInfo, ctx, runtimeError)); len(lines) != 0 {
 				t.Errorf("under %s, %s: a stack at info level: %v", mode, name, lines)
 			}
-			raised := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: "//a[contains(@x, 5)]", ErrorMode: mode}
-			if lines := stacks(engineLogs(t, slog.LevelDebug, ctx, raised, page)); len(lines) != 0 {
+			raised := func(ctx context.Context) {
+				rule := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: "//a[matches(@x, @x)]", ErrorMode: mode}
+				if _, _, err := transformWith(ctx, t, xpathRuleCollector("xml", rule), "application/xml", page); (err != nil) != (mode == model.ErrorModeFail) {
+					t.Errorf("under %s: %v", mode, err)
+				}
+			}
+			if lines := stacks(engineLogs(t, slog.LevelDebug, ctx, raised)); len(lines) != 0 {
 				t.Errorf("under %s, %s: a stack for a failure the engine raised itself: %v", mode, name, lines)
 			}
 		}

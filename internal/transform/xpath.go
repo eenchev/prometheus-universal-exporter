@@ -150,6 +150,10 @@ var xmlNodes = xpathNodes[*xmlquery.Node]{
 		if node.Type != xmlquery.ElementNode {
 			return "", false
 		}
+		// A default namespace's declaration is no attribute to XPath.
+		if name == "xmlns" {
+			return "", false
+		}
 		for i := range node.Attr {
 			if attr := &node.Attr[i]; attr.Name.Local == name && attr.Name.Space == "" {
 				return attr.Value, true

@@ -281,43 +281,15 @@ func topologyOf(s Status) *topologyView {
 		return first + i*rowH + (rowH-h)/2
 	}
 	for i, p := range peers {
-		y := rowY(i, peerRows, topologyPeerH)
-		n := topologyNode{X: topologyMargin, Y: y, W: topologyNodeW, H: topologyPeerH, Allocator: true, Master: p.Leader, Down: !p.Live && !p.stopped, Stopped: p.stopped}
-		n.Name, n.FullName, n.Note = "Target Allocator", p.Address, cutName(p.Address)
-		n.Key = "peer:" + p.Address
-		n.Sub = "follower"
-		if p.Leader {
-			n.Sub = "leader"
-		}
-		if p.stopped {
-			n.Sub = "stopped"
-		} else if !p.Live {
-			n.Sub += ", down"
-		}
-		n.Edge = edgeOf(hubX, hubMidY, n.X+n.W, y+topologyPeerH/2)
-		n.Edge.To, n.Edge.Width = n.Key, "2"
-		n.Edge.Text, n.Edge.Tip, n.Edge.Class = peerEdgeText(p)
-		if p.Leader && v.Follows {
-			n.Edge.Tip += "; this instance has the discovered targets from it"
-		}
-		n.Edge.At = p.LastCheck
+		n := peerNode(p, v.Follows)
+		n.Y = rowY(i, peerRows, topologyPeerH)
+		n.join(hubX, hubMidY, n.X+n.W)
 		v.Peers = append(v.Peers, n)
 	}
 	for i, m := range shown {
-		y := rowY(i, memberRows, memberH)
-		n := topologyNode{X: membersX, Y: y, W: topologyNodeW, H: memberH, Down: !m.Live && !m.ShuttingDown, Stopped: m.ShuttingDown}
-		n.Name, n.FullName, n.Sub = cutName(m.ID), m.ID, cutName(m.Address)
-		if !s.Partial {
-			n.Member = m.ID
-		}
-		n.Key = "member:" + m.ID
-		if memberH > topologyNodeH {
-			n.Targets, n.Share, n.ShareTip, n.Over = memberShare(s.Spread, m.ID)
-		}
-		n.Edge = edgeOf(hubX+topologyHubW, hubMidY, membersX, y+memberH/2)
-		n.Edge.To, n.Edge.Width = n.Key, edgeWidth(s.Spread, m.ID)
-		n.Edge.Text, n.Edge.Tip, n.Edge.Class = memberEdgeText(m)
-		n.Edge.At = m.LastHeartbeat
+		n := memberNode(m, s, memberH)
+		n.X, n.Y = membersX, rowY(i, memberRows, memberH)
+		n.join(hubX+topologyHubW, hubMidY, membersX)
 		v.Members = append(v.Members, n)
 	}
 	if v.MoreMembers > 0 {
@@ -359,20 +331,61 @@ func (v *topologyView) drawGone(gone []goneInstance, more string, peer bool, row
 	for i, g := range gone {
 		n := goneNode(g, peer)
 		n.X, n.Y, n.W, n.H = x, rowY(i, h), topologyNodeW, h
-		v.Gone = append(v.Gone, n.joined(g, hubX, hubY, side, now))
+		n.Edge = &topologyEdge{Width: "2", At: g.Heard.UTC().Format(time.RFC3339)}
+		n.Edge.Text, n.Edge.Tip, n.Edge.Class = goneEdgeText(g, peer, now)
+		n.join(hubX, hubY, side)
+		v.Gone = append(v.Gone, n)
 	}
 	if more != "" {
 		v.MoreGone = append(v.MoreGone, topologyText{X: x, Y: rowY(len(gone), 0) + 4, Text: more})
 	}
 }
 
-// joined is n, the box of g, with its line from the hub's (x, y) to its side
-// at x2.
-func (n topologyNode) joined(g goneInstance, x, y, x2 int, now time.Time) topologyNode {
-	n.Edge = edgeOf(x, y, x2, n.Y+n.H/2)
-	n.Edge.To, n.Edge.Width, n.Edge.At = n.Key, "2", g.Heard.UTC().Format(time.RFC3339)
-	n.Edge.Text, n.Edge.Tip, n.Edge.Class = goneEdgeText(g, n.Allocator, now)
+// peerNode is the box of the peer p, and its line, without their
+// heights in the diagram. follows says this instance follows a leader.
+func peerNode(p PeerStatus, follows bool) topologyNode {
+	n := topologyNode{X: topologyMargin, W: topologyNodeW, H: topologyPeerH, Allocator: true, Master: p.Leader, Down: !p.Live && !p.stopped, Stopped: p.stopped}
+	n.Name, n.FullName, n.Note = "Target Allocator", p.Address, cutName(p.Address)
+	n.Key = "peer:" + p.Address
+	n.Sub = "follower"
+	if p.Leader {
+		n.Sub = "leader"
+	}
+	if p.stopped {
+		n.Sub = "stopped"
+	} else if !p.Live {
+		n.Sub += ", down"
+	}
+	n.Edge = &topologyEdge{Width: "2", At: p.LastCheck}
+	n.Edge.Text, n.Edge.Tip, n.Edge.Class = peerEdgeText(p)
+	if p.Leader && follows {
+		n.Edge.Tip += "; this instance has the discovered targets from it"
+	}
 	return n
+}
+
+// memberNode is the box, h high, of the member m of s, and its line, without
+// their places.
+func memberNode(m MemberStatus, s Status, h int) topologyNode {
+	n := topologyNode{W: topologyNodeW, H: h, Down: !m.Live && !m.ShuttingDown, Stopped: m.ShuttingDown}
+	n.Name, n.FullName, n.Sub = cutName(m.ID), m.ID, cutName(m.Address)
+	if !s.Partial {
+		n.Member = m.ID
+	}
+	n.Key = "member:" + m.ID
+	if h > topologyNodeH {
+		n.Targets, n.Share, n.ShareTip, n.Over = memberShare(s.Spread, m.ID)
+	}
+	n.Edge = &topologyEdge{Width: edgeWidth(s.Spread, m.ID), At: m.LastHeartbeat}
+	n.Edge.Text, n.Edge.Tip, n.Edge.Class = memberEdgeText(m)
+	return n
+}
+
+// join places n's line, from the hub's (x, y) to its side at x2 (edgeOf).
+func (n *topologyNode) join(x, y, x2 int) {
+	at := edgeOf(x, y, x2, n.Y+n.H/2)
+	e := n.Edge
+	e.X1, e.Y1, e.X2, e.Y2, e.LX, e.LY, e.Anchor, e.To = at.X1, at.Y1, at.X2, at.Y2, at.LX, at.LY, at.Anchor, n.Key
 }
 
 // topologyTitles name the columns there are: the peers' at the margin, this

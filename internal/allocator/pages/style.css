@@ -109,6 +109,9 @@ figure.topology figcaption { margin-top: 6px; font-size: var(--fs-sm); color: va
 .topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator); stroke-width: 2; }
 /* The leader is the chosen box of the pipeline map: raised, in the accent. */
 .topology .node.master rect { fill: var(--surface-2); stroke: var(--accent); stroke-width: 2.5; }
+/* What stopped on purpose, and that alone, is grey, faded and dashed. */
+.topology .node.stopped rect { fill: var(--bg); stroke: var(--field); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.topology .node.stopped text.name { fill: var(--text-secondary); font-weight: 400; }
 .topology .node.down rect { stroke: var(--bad); stroke-dasharray: 4 3; }
 .topology .node text.targets, .topology .node text.share { fill: var(--text-secondary); font-size: 12px; }
 .topology .node.over rect { stroke: var(--bad); stroke-width: 2; }
@@ -125,6 +128,7 @@ figure.topology figcaption { margin-top: 6px; font-size: var(--fs-sm); color: va
    a line whose heartbeats come in time. */
 .topology path.edge { fill: none; stroke: var(--accent); stroke-opacity: 0.6; }
 .topology path.edge.late, .topology path.edge.down { stroke: var(--bad); stroke-opacity: 1; stroke-dasharray: 6 4; }
+.topology path.edge.stopped { stroke: var(--field); stroke-opacity: 1; stroke-dasharray: 6 4; }
 .topology path.edge-flow { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1 18; animation: topology-flow 1.2s linear infinite; }
 @keyframes topology-flow { to { stroke-dashoffset: -19; } }
 @media (prefers-reduced-motion: reduce) { .topology path.edge-flow { animation: none; } }

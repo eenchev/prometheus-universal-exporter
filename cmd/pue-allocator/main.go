@@ -93,7 +93,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	build := exporter.BuildVersion()
 	var export *otlpExport
 	options := allocator.Options{Settle: o.settle, HeartbeatInterval: o.heartbeatInterval, MaxMembers: o.maxMembers, MaxDiscoveredTargets: o.maxDiscovered, Logger: logger,
-		Address: o.listenAddress, Version: build.Version, Revision: build.Revision, WatchInterval: o.watchInterval, BalanceFactor: o.balanceFactor, SameVersion: o.sameVersion,
+		Address: o.listenAddress, Version: build.Version, Revision: build.Revision, WatchInterval: o.watchInterval, BalanceFactor: o.balanceFactor, SameVersion: o.sameVersion, ShowGone: o.showGone,
 		SelfMetrics: selfMetrics, SelfMetricsFile: o.selfMetricsFile, RuntimeMetrics: appendRuntimeMetrics}
 	if selfMetrics.OTLP.Enabled {
 		options.OTLPStatus = func() allocator.OTLPExportStatus { return export.Status() }
@@ -179,6 +179,7 @@ type options struct {
 	balanceFactor            float64
 	maxMembers               int
 	sameVersion              bool
+	showGone                 time.Duration
 	discoveryRefresh         time.Duration
 	maxDiscovered            int
 	peerList                 string
@@ -210,6 +211,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.StringVar(&o.probeTargetsFile, "probe-targets-file", "", "Optional probe targets file of probe_jobs, served to Prometheus at /v1/sd/<job>")
 	flags.StringVar(&o.allowedHostsList, "web.allowed-hosts", "", "Without --web.token-file, the host names, comma-separated, or globs such as *.example.com, by which the allocator may be reached besides IP addresses, localhost, names of one label and names under svc, local, internal, lan, home, home.arpa, intranet, corp and private. Any other name is refused with 403 without a token, since a page of another site could point it at the allocator (DNS rebinding)")
 	flags.StringVar(&o.tokenFile, "web.token-file", "", "Optional file holding a bearer token every request but /health and /ready must carry; the status page, /v1/status and /metrics also take it as Basic auth's password, for a browser")
+	flags.DurationVar(&o.showGone, "web.show-gone", allocator.DefaultShowGone, "How long the status page's diagram goes on drawing an exporter or an allocator instance that stopped, in grey, or that stopped answering, in red, at most 24h; 0 drops it from the diagram at once")
 	flags.StringVar(&o.selfMetricsFile, "self-metrics.config-file", "", "Optional YAML file of the allocator's own metrics, read at the start: groups switches each group of /metrics (allocation, discovery, peers, runtime, otlp) on or off, and otlp, the exporter's otlp block for metrics alone, sends every series of /metrics over OTLP each interval")
 	flags.StringVar(&o.logLevel, "log.level", "info", "Log level: debug, info, warn, or error")
 	flags.DurationVar(&o.watchInterval, "config.watch-interval", config.DefaultWatchInterval, "How often to read the input files again for changes, at most 24h; 0 reads them once")
@@ -278,6 +280,8 @@ func (o *options) checkFlags() error {
 		return fmt.Errorf("--settle must be from 0 to 1h, got %s", o.settle)
 	case o.heartbeatInterval < allocapi.MinHeartbeatInterval || o.heartbeatInterval > allocapi.MaxHeartbeatInterval:
 		return fmt.Errorf("--heartbeat.interval must be from 1s to 2m, got %s", o.heartbeatInterval)
+	case o.showGone < 0 || o.showGone > allocator.MaxShowGone:
+		return fmt.Errorf("--web.show-gone must be from 0 to 24h, got %s", o.showGone)
 	case o.maxMembers < 1:
 		return fmt.Errorf("--members.max must be 1 or more, got %d", o.maxMembers)
 	}

@@ -50,20 +50,26 @@
 {{- end}}
 {{- range .Peers}}{{template "topology-edge" .Edge}}{{end}}
 {{- range .Members}}{{template "topology-edge" .Edge}}{{end}}
+{{- range .Gone}}{{template "topology-edge" .Edge}}{{end}}
 {{- with .Hub}}
 <g class="node hub{{if .Master}} master{{else}} allocator{{end}}" data-node="{{.Key}}">{{with .FullName}}<title>{{.}}</title>{{end}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="6"></rect><text x="{{.TextX}}" y="{{plus .Y 20}}" class="name">{{.Name}}</text><text x="{{.TextX}}" y="{{plus .Y 37}}" class="sub">{{.Sub}}</text><text x="{{.TextX}}" y="{{plus .Y 53}}" class="sub">{{.Note}}</text></g>
 {{- end}}
 {{- range .Peers}}{{template "topology-node" .}}{{end}}
 {{- range .Members}}{{template "topology-node" .}}{{end}}
+{{- range .Gone}}{{template "topology-node" .}}{{end}}
 {{- range .Peers}}{{template "topology-label" .Edge}}{{end}}
 {{- range .Members}}{{template "topology-label" .Edge}}{{end}}
+{{- range .Gone}}{{template "topology-label" .Edge}}{{end}}
+{{- range .MoreGone}}
+<text x="{{.X}}" y="{{.Y}}" class="more">{{.Text}}</text>
+{{- end}}
 {{- if .MoreMembers}}
 <text x="{{.MoreX}}" y="{{.MoreY}}" text-anchor="end" class="more">and {{.MoreMembers}} more {{if $.Partial}}on the leader's page{{else}}in the table below{{end}}, {{if .MoreNotWell}}{{.MoreNotWell}} of them not well{{else}}all well{{end}}</text>
 {{- end}}
 </svg>
 </div>
 <div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (or the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom out (or scroll, or pinch, over the diagram)">−</button><output aria-live="polite">100%</output><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (or the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom in (or scroll, or pinch, over the diagram)">+</button><button type="button" data-zoom="fit" title="Fit the whole diagram in the window, at most at 100%, and put the boxes back">Fit</button><span class="muted kbd-hint"><span class="off-mac">Zoom with the mouse wheel, or a trackpad's pinch, over the diagram</span><span class="on-mac">Zoom by scrolling, or pinching, over the diagram</span></span></div>
-<figcaption data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page">{{if not .HasLeader}}No instance leads yet{{else if not $.Peers}}This instance leads{{else}}The box in the accent leads{{end}}{{if $.Peers}}; purple boxes are {{if .HasLeader}}the other {{end}}allocator instances, those under Members the exporters{{else}}; the boxes under Members are the exporters{{end}}.{{if $.Peers}} Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives.{{end}}{{if .Follows}} This instance has the discovered targets from the leader, so both give an exporter the same targets.{{end}} Each line gives the time since the {{if $.Peers}}last heartbeat or check{{else}}last heartbeat{{end}}. Moving dots mark a line that is well; dashed red needs attention, and the line says why.{{if .HasShares}} An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.{{end}}</figcaption>
+<figcaption data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page">{{if not .HasLeader}}No instance leads yet{{else if not $.Peers}}This instance leads{{else}}The box in the accent leads{{end}}{{if $.Peers}}; purple boxes are {{if .HasLeader}}the other {{end}}allocator instances, those under Members the exporters{{else}}; the boxes under Members are the exporters{{end}}.{{if $.Peers}} Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives.{{end}}{{if .Follows}} This instance has the discovered targets from the leader, so both give an exporter the same targets.{{end}} Each line gives the time since the {{if $.Peers}}last heartbeat or check{{else}}last heartbeat{{end}}. Moving dots mark a line that is well; dashed red needs attention, and the line says why.{{if .Gone}} What went in the last {{.GoneFor}} stays drawn: grey for what stopped, red for what stopped answering, as after a crash.{{end}}{{if .HasShares}} An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.{{end}}</figcaption>
 </figure>
 </section>
 {{- end}}

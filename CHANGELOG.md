@@ -53,9 +53,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   each other collector even where they all produce the name alike.
 - The `sshexec`, USGS and Open-Meteo examples export base units, as the lint
   asks.
-
-### Fixed
-
 - An exporter with more targets than files it may open (`ulimit -n`) no longer
   runs out of them. Each target's idle connection held one for 90 seconds, so
   scrapes failed with `too many open files`, and `/health` and the pages could

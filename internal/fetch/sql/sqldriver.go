@@ -107,6 +107,11 @@ type sqlDriver struct {
 	// transaction that is rolled back, undoing what the statement wrote but
 	// not what commits by itself (sqlserver), or "" for not at all.
 	readOnly string
+	// value, when set, turns a value the driver read from a column of type
+	// dbType into the one sqlValue reads, where the driver gives it in a form
+	// of its own: a 32-bit float widened to 64 bits, or a UUID or a bit field
+	// as bytes. A nil value is a NULL.
+	value func(v any, dbType string) (any, error)
 	// statement, when set, refuses a statement the driver would not run as
 	// the one statement it makes read-only, when the configuration is
 	// loaded.

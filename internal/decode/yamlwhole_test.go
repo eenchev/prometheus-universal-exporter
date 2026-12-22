@@ -27,12 +27,14 @@ func TestAYAMLWholeNumberBeyond64BitsKeepsEveryDigit(t *testing.T) {
 		"fraction: " + id + ".5\n" +
 		"exponent: 1e40\n" +
 		"small: 42\n" +
-		id + ": key\n"
+		id + ": key\n" +
+		id[:len(id)-1] + "1: another\n" +
+		"+" + id + "5: signed\n"
 	asJSON := `{"id": ` + id + `, "negative": -` + id + `, "signed": ` + id +
 		`, "list": [` + id + `, 7, 1.5, 18446744073709551615, 18446744073709551616]` +
 		`, "nested": {"deep": [{"id": ` + id + `}]}, "anchored": ` + id + `, "aliased": ` + id +
 		`, "quoted": "` + id + `", "tagged": 1.2345678901234568e+29, "text": "` + id + `"` +
-		`, "fraction": ` + id + `.5, "exponent": 1e40, "small": 42, "1.2345678901234568e+29": "key"}`
+		`, "fraction": ` + id + `.5, "exponent": 1e40, "small": 42, "` + id + `": "key", "` + id[:len(id)-1] + `1": "another", "` + id + `5": "signed"}`
 	decoded := func(body, decoder string) any {
 		t.Helper()
 		d, err := Decode(&fetch.HTTPResponse{Body: []byte(body)}, &model.Collector{Decoder: model.DecoderConfig{Type: decoder}})
@@ -65,6 +67,12 @@ func TestAYAMLWholeNumberBeyond64BitsKeepsEveryDigit(t *testing.T) {
 	aliasKey := decoded("a: &x "+id+"\n*x : v\n", "yaml").(map[string]any)
 	if aliasKey[id] != "v" || len(aliasKey) != 2 {
 		t.Errorf("a key that is an alias of the number: %#v", aliasKey)
+	}
+
+	// One written twice, once quoted, is refused as any key is.
+	_, err := Decode(&fetch.HTTPResponse{Body: []byte(id + ": 1\n'" + id + "': 2\n")}, &model.Collector{Decoder: model.DecoderConfig{Type: "yaml"}})
+	if err == nil || !strings.Contains(err.Error(), `line 2: mapping key "`+id+`" already defined at line 1`) {
+		t.Errorf("the key written twice: %v", err)
 	}
 
 	// Text that only looks like what a number is marked as is text.

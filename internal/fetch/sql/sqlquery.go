@@ -215,7 +215,7 @@ func (p *sqlPool) statement(ctx context.Context, conn *sql.Conn, col *model.Coll
 		return nil, stop, err
 	}
 	finish = func() { done(); stop() }
-	result, err = readSQLRows(rows, sqlMaxRows(col), fetch.ResponseLimit(col), used)
+	result, err = readSQLRows(rows, p.driver.value, sqlMaxRows(col), fetch.ResponseLimit(col), used)
 	if err != nil {
 		// Ended before done closes the rows.
 		stop()

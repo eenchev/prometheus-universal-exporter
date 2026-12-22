@@ -121,7 +121,7 @@ With the decoder left to the response, these types and extensions select it:
 | `Content-Type` | Extension of a `localfile` file | Decoder |
 | --- | --- | --- |
 | `application/json`, any type ending in `+json` | `.json` | `json` |
-| `application/yaml`, `application/x-yaml`, `text/yaml` | `.yaml`, `.yml` | `yaml` |
+| `application/yaml`, `application/x-yaml`, `text/yaml`, `text/x-yaml`, any type ending in `+yaml` | `.yaml`, `.yml` | `yaml` |
 | `application/xml`, `text/xml` | `.xml` | `xml` |
 | `text/csv` | `.csv` | `csv` |
 | `text/html` | `.html`, `.htm` | `html` |

@@ -273,6 +273,9 @@ func TestEachSQLDriverRunsTheStatementReadOnlyAsItCan(t *testing.T) {
 			t.Errorf("%s: transactions %+v, rolled back %d, want one, read-only %v, rolled back", tc.driver, tx, f.db.RolledBack()-rolled, tc.readOnly)
 		}
 		ran := f.db.Executed()[executed:]
+		if tc.driver == fetch.SQLDriverMySQL && len(ran) == 2 && ran[0] == mysqlSessionReadOnly {
+			ran = ran[1:]
+		}
 		if len(ran) != 1 || !strings.HasPrefix(ran[0], tc.executed) {
 			t.Errorf("%s: ran %q before the statement, want %q", tc.driver, ran, tc.executed)
 			continue
@@ -1263,8 +1266,8 @@ func TestAMySQLServerThatDoesNotKnowTheLimitsVariableIsScrapedWithoutIt(t *testi
 			t.Fatalf("scrape %d: %v", scrape, err)
 		}
 	}
-	if sets := len(f.db.Executed()); sets != 1 {
-		t.Errorf("the variable was set %d times over two scrapes on one connection, want once: %q", sets, f.db.Executed())
+	if ran := f.db.Executed(); len(ran) != 2 || ran[0] != mysqlSessionReadOnly || !strings.HasPrefix(ran[1], "SET SESSION max_execution_time") {
+		t.Errorf("two scrapes on one connection set %q, want the session read-only and the variable, once each", ran)
 	}
 	if n := len(f.db.Queries()); n != 2 {
 		t.Errorf("the statement ran %d times, want 2", n)

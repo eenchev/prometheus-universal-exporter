@@ -529,7 +529,8 @@ prometheus-universal-exporter --probe.max-concurrent=64
 
 With the flag at `0` and no [`web.basic_auth`](AUTHENTICATION.md#reaching-the-target), whoever
 reaches `/probe` can start that many trips at once, so the exporter warns
-of it at startup:
+of it at startup, or with the [target allocator](ALLOCATOR.md) when its first
+configuration arrives:
 
 ```text
 level=WARN msg="--probe.max-concurrent is 0 and /probe asks for no credential (web.basic_auth): whoever reaches it can start as many trips at once as every collector's max_concurrent_probes allows together; set --probe.max-concurrent, or web.basic_auth, on an exporter others can reach"

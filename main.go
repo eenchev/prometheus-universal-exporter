@@ -172,7 +172,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		o.alloc.staticTargetsPath = o.staticTargetsEndpoint
 		o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
 		var err error
-		allocClient, stopAllocClient, err = o.alloc.startClient(manager, generation, logger)
+		allocClient, stopAllocClient, err = o.alloc.startClient(unboundedProbesCheck{Manager: manager, limit: o.maxConcurrent, logger: logger}, generation, logger)
 		if err != nil {
 			logger.Error("invalid command line; exiting", "error", err.Error())
 			return 2
@@ -512,8 +512,10 @@ func newServer(o *options, manager *config.Manager, logger *slog.Logger, otlpLog
 	if o.debugDangerous {
 		logger.Warn(exporter.DebugDangerousWarning)
 	}
-	if warning := exporter.UnboundedProbesWarning(o.maxConcurrent, manager.Get()); warning != "" {
-		logger.Warn(warning)
+	// In allocator mode there may be no configuration yet: the first bundle
+	// says whether /probe asks for a credential (unboundedProbesCheck).
+	if !manager.Awaiting() {
+		warnOfUnboundedProbes(o.maxConcurrent, manager, logger)
 	}
 	server.SetStatusRefresh(o.refresh)
 	server.SetAllowedHosts(o.allowedHosts)
@@ -522,6 +524,14 @@ func newServer(o *options, manager *config.Manager, logger *slog.Logger, otlpLog
 		server.SetAwaitingReason(o.alloc.awaitingSentence())
 	}
 	return server
+}
+
+// warnOfUnboundedProbes logs the warning of exporter.UnboundedProbesWarning
+// for the configuration in force, if it has one.
+func warnOfUnboundedProbes(limit int, manager *config.Manager, logger *slog.Logger) {
+	if warning := exporter.UnboundedProbesWarning(limit, manager.Get()); warning != "" {
+		logger.Warn(warning)
+	}
 }
 
 // startServerLoops starts the server's loops of ctx: the OTLP exports of

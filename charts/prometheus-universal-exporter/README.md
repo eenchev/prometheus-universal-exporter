@@ -151,6 +151,21 @@ helm upgrade prometheus-universal-exporter \
 
 A configuration change rolls the exporter Deployment automatically.
 
+With the [target allocator](#target-allocator), give `--wait`, and
+`--rollback-on-failure` (`--atomic` in Helm 3), which waits too, a longer
+`--timeout` than Helm's five minutes. A new allocator pod counts as available
+after 130 seconds with the default settings, and an upgrade replaces the pods
+one after another, so three take about seven minutes:
+
+```bash
+helm upgrade prometheus-universal-exporter \
+  oci://ghcr.io/eenchev/charts/prometheus-universal-exporter \
+  --version 2.13.1 \
+  --namespace monitoring \
+  -f values.yaml \
+  --wait --timeout 15m
+```
+
 ### 4. Configure Prometheus
 
 If Prometheus Operator is installed, enable a `ServiceMonitor` or `PodMonitor`:
@@ -220,6 +235,23 @@ monitors:
     targetSelector:
       matchLabels:
         app.kubernetes.io/part-of: payments
+```
+
+Two monitors that select the same targets, one per collector, give their
+series the same `job` and `instance`. Their `up` and `scrape_` series are then
+one mixed series in which a failing collector hardly shows. Tell them apart
+with a label of your own in each entry's `relabelings`, which are added after
+the chart's:
+
+```yaml
+monitors:
+  - name: payments-queue
+    enabled: true
+    type: service
+    collector: payments_queue
+    relabelings:
+      - targetLabel: collector
+        replacement: payments_queue
 ```
 
 `port` is a port's name, never its number, because that is what the Prometheus Operator's `port` field takes. With `port: "9115"` the Operator would look for a port named `9115`, find none, and leave the monitor without targets. Rendering therefore fails on a number, written as a number or as a string, with a message that says to name the port. It also fails on any other value that is not a valid port name.
@@ -2367,7 +2399,7 @@ Whole numbers inside the other Kubernetes structures the chart passes through, s
 | `replicaCount` | integer | `1` | Deployment replicas. |
 | `image.repository` / `image.tag` / `image.pullPolicy` | string | GHCR, `""`, `IfNotPresent` | The exporter image. An empty `tag` deploys the chart's `appVersion`, the exporter release the chart version was validated against; set it to run another. |
 | `imagePullSecrets` | array | `[]` | Secrets for a private registry. |
-| `nameOverride` / `fullnameOverride` / `namespaceOverride` | string | `""` | Naming and namespace of the created objects. Objects are named `<release>-prometheus-universal-exporter`, or after the release alone when its name holds the chart's, so two releases in one namespace do not collide; `fullnameOverride` names them outright. |
+| `nameOverride` / `fullnameOverride` / `namespaceOverride` | string | `""` | Naming and namespace of the created objects. Objects are named `<release>-prometheus-universal-exporter`, or after the release alone when its name holds the chart's, so two releases in one namespace do not collide. A release whose name begins with a digit gets `pue-` in front, `pue-123-prometheus-universal-exporter`, because Kubernetes refuses a Service whose name begins with one. `fullnameOverride` names the objects outright, and fails rendering when it begins with a digit while the Service or the allocator is enabled. |
 | `defaultLabels` / `defaultAnnotations` | map | `{}` | Metadata applied to every object the chart creates. |
 | `serviceAccount` | object | created | `create`, `automount`, `name`, `annotations`; `name` is required, and `annotations` refused, with `create: false`. See [Service account](#service-account). |
 | `kubernetesAccess` | object | disabled | The exporter's own access to the Kubernetes API, for `kubernetes` collectors: `enabled`, `rules` (`apiGroups` and `resources` the ServiceAccount may `list`), `namespaces` (the release's when empty) or `clusterWide`, `kubelet` (`stats` or `proxy`, `get` on `nodes/stats` or `nodes/proxy`, with `clusterWide`), `extraRules` (rules of your own, with their verbs) and `allowBroadExtraRules`; see [Kubernetes collectors](#kubernetes-collectors). |

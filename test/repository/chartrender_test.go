@@ -632,6 +632,10 @@ func TestChartNamesFollowTheRelease(t *testing.T) {
 		"green":                              "name: \"green-prometheus-universal-exporter\"\n",
 		"prometheus-universal-exporter":      "name: \"prometheus-universal-exporter\"\n",
 		"prod-prometheus-universal-exporter": "name: \"prod-prometheus-universal-exporter\"\n",
+		// Kubernetes refuses a Service whose name begins with a digit.
+		"123":                             "name: \"pue-123-prometheus-universal-exporter\"\n",
+		"1e3":                             "name: \"pue-1e3-prometheus-universal-exporter\"\n",
+		"1-prometheus-universal-exporter": "name: \"pue-1-prometheus-universal-exporter\"\n",
 	} {
 		cmd := exec.Command(helm, "template", release, chartDir, "--show-only", "templates/deployment.yaml") // #nosec G204 -- the test's own arguments
 		out, err := cmd.CombinedOutput()
@@ -642,6 +646,17 @@ func TestChartNamesFollowTheRelease(t *testing.T) {
 	out, ok := helmTemplate(t, helm, chartDir, "--set", "fullnameOverride=exporter", "--show-only", "templates/deployment.yaml")
 	if !ok || !strings.Contains(out, "name: \"exporter\"\n") {
 		t.Errorf("fullnameOverride: %s", out)
+	}
+	digits := []string{"--set-string", "fullnameOverride=123"}
+	for _, extra := range [][]string{nil, {"--set", "service.enabled=false,allocator.enabled=true"}} {
+		out, ok = helmTemplate(t, helm, chartDir, append(extra, digits...)...)
+		if ok || !strings.Contains(out, "fullnameOverride \"123\" begins with a digit") {
+			t.Errorf("fullnameOverride 123 with %v rendered, or failed without saying why:\n%s", extra, out)
+		}
+	}
+	out, ok = helmTemplate(t, helm, chartDir, append(digits, "--set", "service.enabled=false", "--show-only", "templates/deployment.yaml")...)
+	if !ok || !strings.Contains(out, "name: \"123\"\n") {
+		t.Errorf("fullnameOverride 123 without a Service: %s", out)
 	}
 	// A static-targets-only release gets its self monitor too.
 	out, ok = helmTemplate(t, helm, chartDir, "-f", staticTargetsValues(t, ""), "--set", "staticTargets.monitor.enabled=true")

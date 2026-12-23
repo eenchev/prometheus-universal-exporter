@@ -55,9 +55,15 @@ func TestChartNamesAreStringsWhateverTheyAreCalled(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, name := range []string{"123", "1e3", "0x1f", "true", "no", "null", "2024-01-02"} {
+			// A fullnameOverride may not begin with a digit
+			// (TestChartNamesFollowTheRelease).
+			fullname := name
+			if name[0] >= '0' && name[0] <= '9' {
+				fullname = "null"
+			}
 			for how, args := range map[string][]string{
 				"release":  {"--namespace", name},
-				"override": {"--set-string", "fullnameOverride=" + name + ",nameOverride=" + name + ",namespaceOverride=" + name + ",serviceAccount.name=" + name},
+				"override": {"--set-string", "fullnameOverride=" + fullname + ",nameOverride=" + name + ",namespaceOverride=" + name + ",serviceAccount.name=" + name},
 			} {
 				release := "test"
 				if how == "release" {

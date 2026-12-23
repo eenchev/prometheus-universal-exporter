@@ -700,10 +700,12 @@ collectors:
         ratio: [redis_memory_used_bytes, redis_memory_max_bytes]
   # A warehouse's queue in that Redis, by read-only commands: the length of
   # its list of parcels, and the hash of its counts, whose values Redis keeps
-  # as text.
+  # as text. The connection is kept between scrapes, so a static target's
+  # debug run can use it too.
   - name: dispatch_queue_redis
     request:
       type: redis
+      keep_connection: true
       commands:
         - {name: waiting, command: [LLEN, "dispatch:{{param_warehouse:sofia}}"]}
         - {name: counts, command: [HGETALL, "warehouse:{{param_warehouse:sofia}}"]}

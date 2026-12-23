@@ -6,8 +6,9 @@
 //    OTLP exports to show;
 // 2. opens the exporters' pages in a headless browser and clicks what only
 //    reads or calculates: Probe and Debug on each collector, Run of the
-//    playground and of every static target of each collector, and the OTLP endpoint tests. It records each request the pages send and
-//    its answer;
+//    playground and of every static target of each collector, with the
+//    persistent connection too where the page offers it, and the OTLP
+//    endpoint tests. It records each request the pages send and its answer;
 // 3. follows every link of the pages of the four instances, and gets each
 //    page FRAMES times, one time each FRAME_MS (a frame), so the pages change
 //    as the demo plays in a loop. A page that refreshes itself also gets its
@@ -175,6 +176,13 @@ async function debugTools(page: Page, origin: string): Promise<void> {
       for (const target of targets) {
         await page.selectOption("#static-target", target, { force: true });
         await run(page, name + ", static target " + target);
+        // A collector that keeps its connection offers to use it, off by
+        // default, so a visitor can compare the two runs.
+        const reuse = page.locator("#reuse-connection");
+        if (await reuse.isVisible()) {
+          await reuse.check({ force: true });
+          await run(page, name + ", static target " + target + " on the persistent connection");
+        }
       }
     } else {
       log("no static target for", name);

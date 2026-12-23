@@ -54,7 +54,8 @@ The demo is a recording. It has no backend.
    the exporters' pages in a headless browser (the runner's Chrome, so
    there is no browser download) and clicks what only reads or calculates:
    **Probe** and **Debug** of each collector, **Run** of the playground and of
-   every static target of each collector on the Collectors page, and the
+   every static target of each collector on the Collectors page, with
+   **(Re)use a persistent connection** off and on where it is offered, and the
    OTLP endpoint tests. A visitor can then run any static target on the
    Collectors page and see its series in each tab, **Table**, **Text** and
    **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
@@ -105,7 +106,7 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `dispatch_directory` | The same textfiles, as a directory | Every file that matches `*.prom` read in one scrape and labelled `file`, with each file's time and whether it could be read. |
 | `dispatch_api` | The dispatch job's API, JSON | A chain of [requests](REQUESTS-PAGINATION.md#chained-requests): the last run's id, the list of its manifests, then a fan-out, one request a warehouse, read together with `answer: all`. The status page and a debug run draw the chain. |
 | `redis_server` | The Redis that the warehouses queue parcels in | `INFO`'s sections read with jq, the keys of each database and a derived memory ratio. |
-| `dispatch_queue_redis` | The same Redis, a queue a warehouse | Read-only commands with the warehouse as a parameter: a list's length, and a hash whose text values become counters. |
+| `dispatch_queue_redis` | The same Redis, a queue a warehouse | Read-only commands with the warehouse as a parameter: a list's length, and a hash whose text values become counters. Its [connection is kept](REQUESTS-CONNECTIONS.md#kept-connections) between scrapes, so its static targets offer **(Re)use a persistent connection**, and the output says which connection the run used. |
 | `stock_counts_s3` | An S3 bucket's prefix, a JSON object a warehouse | Every object under the prefix read in one scrape and labelled `file`, with `max_age`, from a store other than AWS. |
 | `backup_s3` | One object of the same bucket | The report of an hourly backup, refused when it is over two hours old, its checksum `required`. |
 | `cold_room_modbus` | A Modbus TCP gateway, a unit a warehouse | Floats in two registers, a meter's 32-bit counter with its registers swapped, a set point in tenths, a coil and a discrete input. |

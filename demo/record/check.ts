@@ -3,11 +3,11 @@
 // page of each instance and on every recorded page, and fails when a page
 // asks for something the recording does not have, shows the demo notice
 // without a click, or logs a script error. It then clicks Probe and Debug of
-// each collector and Run of each static target, on both exporters, none of
-// which the demo may refuse, checks that every link of every recorded page is
-// recorded, uses the forms that open a page (Explain, Search all, Show source
-// labels), and opens each page that refreshes itself with
-// ?refresh=30s, which must refresh from the recording. With SHOTS set to a
+// each collector and Run of each static target, on a persistent connection
+// too where the page offers it, on both exporters, none of which the demo may
+// refuse, checks that every link of every recorded page is recorded, uses the
+// forms that open a page (Explain, Search all, Show source labels), and opens
+// each page that refreshes itself with ?refresh=30s, which must refresh from the recording. With SHOTS set to a
 // folder, it also takes screenshots of the demo at a desktop's and a phone's
 // size.
 
@@ -154,6 +154,7 @@ async function runs(base: string): Promise<number> {
   const problems: string[] = [];
   const elsewhere = new Set<string>();
   let targets = 0;
+  let reused = 0;
   for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
     const page = await context.newPage();
     page.on("pageerror", (e) => problems.push(`${id}: script error ${e.message}`));
@@ -184,18 +185,28 @@ async function runs(base: string): Promise<number> {
         await page.selectOption("#static-target", target, { force: true });
         await click("#run", "/debug/run", `static target ${target} of ${name}`);
         targets++;
+        const reuse = page.locator("#reuse-connection");
+        if (!(await reuse.isVisible())) continue;
+        const says = page.locator("#result-connection");
+        const own = await says.textContent();
+        await reuse.check({ force: true });
+        await click("#run", "/debug/run", `static target ${target} of ${name} on the persistent connection`);
+        const kept = await says.textContent();
+        if (!own || !kept || own === kept) problems.push(`${id}: ${name}: static target ${target}: the runs without and with the persistent connection say ${JSON.stringify(own)} and ${JSON.stringify(kept)}`);
+        reused++;
       }
     }
     await page.close();
   }
   await browser.close();
   if (targets === 0) problems.push("no static target to run");
+  if (reused === 0) problems.push("no static target to run on a persistent connection");
   for (const href of elsewhere) {
     const r = await fetch(new URL(href, base), { headers: { Accept: "text/html" } });
     if (r.status !== 200) problems.push(`the link to another exporter's static target ${href}: ${r.status}`);
   }
   for (const p of problems) console.log(p);
-  console.log(`${targets} static targets and ${elsewhere.size} links to them checked, ${problems.length} problems`);
+  console.log(`${targets} static targets, ${reused} also on a persistent connection, and ${elsewhere.size} links to them checked, ${problems.length} problems`);
   return problems.length;
 }
 

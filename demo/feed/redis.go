@@ -15,9 +15,12 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 )
 
-// serveRedis answers each command of a connection, one after another.
+// serveRedis answers each command of a connection, one after another, and
+// ends one that sent none for a minute: dispatch_queue_redis keeps its
+// connection between scrapes.
 func serveRedis(l net.Listener) error {
 	return accept(l, func(conn net.Conn) {
 		r := bufio.NewReader(conn)
@@ -26,6 +29,7 @@ func serveRedis(l net.Listener) error {
 			if err != nil {
 				return
 			}
+			_ = conn.SetDeadline(time.Now().Add(time.Minute))
 			if _, err := io.WriteString(conn, redisReply(args)); err != nil {
 				return
 			}

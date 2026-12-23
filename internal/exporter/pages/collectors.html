@@ -613,7 +613,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 <button type="button" class="secondary" id="cancel" title="Stop waiting for the answer in progress; the output stays as it was" disabled>Cancel</button>
 <p class="note run-hint kbd-hint" id="run-hint"><span class="off-mac">Ctrl+Enter</span><span class="on-mac">⌘+Enter</span><span id="run-hint-what">{{if and .Debug (not .Chosen)}}runs{{else}}probes{{end}}</span></p>
-<div class="narrow" id="timeout-part"><label for="timeout">Timeout, seconds</label>
+<div class="narrow" id="timeout-part"{{if and .Debug (not .Chosen)}} hidden{{end}}><label for="timeout">Timeout, seconds</label>
 <input id="timeout" type="number" data-timeout min="1" max="{{.MaxTimeoutSeconds}}" step="any" value="{{.ProbeTimeoutSeconds}}" title="At most {{.MaxTimeoutSeconds}} seconds, --probe.max-timeout"></div>
 </div>
 </section>
@@ -813,8 +813,9 @@ const mode = () => {
 // pasted response and a static target it is the one button, Run.
 const showMode = () => {
   for (const part of document.querySelectorAll("[data-mode]")) part.hidden = !part.dataset.mode.split(" ").includes(mode());
-  // A static target's scrape has its interval, not the page's timeout.
-  $("timeout-part").hidden = mode() === "static";
+  // The timeout is a probe's: a static target's scrape has its interval, and
+  // a pasted response waits for no target.
+  $("timeout-part").hidden = mode() !== "fetch";
   showParamsPart();
 {{- if and .Full .FromAllocator}}
   // The targets on other exporters matter where one is chosen, and where
@@ -2568,8 +2569,9 @@ async function run() {
   // Copy gives, the playground's or the configured collector's as shown.
   const current = runs.start(stableKey({ mode: mode(), request }), { request, yaml: $("collector").value, copiedFrom });
   $("cancel").disabled = false;
-  // No longer than --probe.max-timeout, which would cut the run short.
-  const timeout = Math.min(Number($("timeout").value) || {{.ProbeTimeoutSeconds}}, {{.MaxTimeoutSeconds}});
+  // No longer than --probe.max-timeout, which would cut the run short. The
+  // field counts only where it shows: a pasted response's run gets its start.
+  const timeout = mode() !== "fetch" ? {{.ProbeTimeoutSeconds}} : Math.min(Number($("timeout").value) || {{.ProbeTimeoutSeconds}}, {{.MaxTimeoutSeconds}});
   statusLine.className = "status";
   statusLine.textContent = "Running…";
   const started = performance.now();

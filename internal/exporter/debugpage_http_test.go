@@ -700,7 +700,10 @@ func TestTheDebugPageTimeoutIsHeldToTheProbeMaximum(t *testing.T) {
 	} {
 		server := debugPageServer(t, weatherConfig())
 		server.SetMaxProbeTimeout(tc.most)
-		requireContains(t, getPage(t, server, "/collectors?playground=1"), tc.field, tc.sent)
+		requireContains(t, getPage(t, server, "/collectors?playground=1"), tc.field, tc.sent,
+			// It is offered to probe a target, not for the pasted response the
+			// playground starts with.
+			`id="timeout-part" hidden>`, `$("timeout-part").hidden = mode() !== "fetch";`)
 		collectors := landingServer(t, weatherConfig())
 		collectors.SetMaxProbeTimeout(tc.most)
 		requireContains(t, getPage(t, collectors, "/collectors"), `data-timeout `+tc.field)

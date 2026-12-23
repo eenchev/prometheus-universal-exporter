@@ -18,9 +18,13 @@ func (s *rateLimiterSet) size() int {
 }
 
 // SetHTTP2Pings sets when an HTTP/2 connection is sent a ping and how long
-// its answer may take, in pools built until the test ends.
+// its answer may take, until the test ends. No pool built before is used
+// meanwhile, nor one built meanwhile by a later test: a pool keeps the times
+// it was built with.
 func SetHTTP2Pings(t *testing.T, after, answer time.Duration) {
 	t.Helper()
+	transports.reset()
+	t.Cleanup(transports.reset)
 	t.Cleanup(http2PingAfter.Set(after))
 	t.Cleanup(http2PingAnswer.Set(answer))
 }

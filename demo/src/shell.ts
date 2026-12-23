@@ -84,7 +84,11 @@ export const SHELL_CSS = `:root {
   --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overscroll-behavior: none; }
+/* The part of the screen that is seen now: a phone's browser bars come and
+   go, and 100% stays at the height with them shown, which leaves an empty
+   band below the page once they are gone. */
+@supports (height: 100dvh) { html, body { height: 100dvh; } }
 body {
   display: flex;
   flex-direction: column;
@@ -248,7 +252,11 @@ export const SHELL_JS = `(() => {
     return Object.prototype.hasOwnProperty.call(START, id) ? id : "";
   }
   function wanted() {
-    const path = decodeURIComponent(location.hash.slice(1));
+    let path = location.hash.slice(1);
+    if (!path.startsWith("/")) {
+      // An address some app escaped whole.
+      try { path = decodeURIComponent(path); } catch (e) { path = ""; }
+    }
     return path.startsWith("/") && instanceOf(path) ? path : START.allocator;
   }
   function mark(id) {
@@ -271,20 +279,31 @@ export const SHELL_JS = `(() => {
     mark(instanceOf(path));
     frame.contentWindow.location.replace(path);
   }
-  frame.addEventListener("load", () => {
+  // Takes the page the frame shows into the address. A tab returns to the
+  // last page of its instance, but not to a text, such as the self-metrics,
+  // or to a page not recorded: neither has a link back.
+  function follow() {
     const path = here();
     const id = instanceOf(path);
     if (!id) return;
-    last[id] = path;
+    const page = frame.contentDocument;
+    if (page && page.contentType === "text/html" && !(page.body && page.body.classList.contains("pue-demo-missing"))) last[id] = path;
     mark(id);
-    document.title = (frame.contentDocument && frame.contentDocument.title || "Prometheus Universal Exporter") + " · Demo";
-    if (decodeURIComponent(location.hash.slice(1)) !== path) history.replaceState(null, "", "#" + path);
-  });
+    document.title = (page && page.title || "Prometheus Universal Exporter") + " · Demo";
+    if (location.hash.slice(1) !== path) history.replaceState(null, "", "#" + path);
+  }
+  frame.addEventListener("load", follow);
+  // A page that changes its own address without a load, as the Collectors
+  // page does for the collector opened, says so (frame.ts).
+  addEventListener("pue-demo-moved", follow);
   for (const tab of tabs) {
     tab.addEventListener("click", (event) => {
       event.preventDefault();
       const id = tab.dataset.instance;
-      const path = last[id] || START[id];
+      // The tab of the page shown goes to the instance's first page.
+      let path = last[id] || START[id];
+      if (here() === path) path = START[id];
+      if (here() === path) return;
       history.pushState(null, "", "#" + path);
       open(path);
     });

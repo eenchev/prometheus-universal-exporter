@@ -6,7 +6,8 @@
 // each collector and Run of each static target, on a persistent connection
 // too where the page offers it, on both exporters, none of which the demo may
 // refuse, checks that every link of every recorded page is recorded, uses the
-// forms that open a page (Explain, Search all, Show source labels), and opens
+// forms that open a page (Explain, Search all, Show source labels), switches
+// instances in the demo's own page, and opens
 // each page that refreshes itself with ?refresh=30s, which must refresh from the recording. With SHOTS set to a
 // folder, it also takes screenshots of the demo at a desktop's and a phone's
 // size.
@@ -339,6 +340,50 @@ async function autoRefresh(base: string): Promise<number> {
   return problems.length;
 }
 
+/**
+ * Uses the demo's own page, on a phone: the address follows the collector
+ * opened, a tab returns to it, and the tab of the instance shown leaves a
+ * text page and then goes to the instance's first page. An address that is
+ * no valid escape still opens a page.
+ */
+async function navigation(base: string): Promise<number> {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const problems: string[] = [];
+  const page = await context.newPage();
+  page.on("pageerror", (e) => problems.push(`the demo's page: script error ${e.message}`));
+  const at = async (what: string, path: string) => {
+    const want = base + path;
+    const now = () => [page.frame("instance")?.url(), base + new URL(page.url()).hash.slice(1)];
+    for (let i = 0; i < 50 && now().some((url) => url !== want); i++) await page.waitForTimeout(100);
+    if (now().some((url) => url !== want)) problems.push(`${what}: the frame and the address have ${now().join(" and ")}, not ${want}`);
+  };
+  const tab = (id: string) => page.locator(`.pue-tab[data-instance="${id}"]`).tap();
+  const opened = "/exporter-1/collectors?collector=shop_json";
+  await page.goto(base + "/#/exporter-1/collectors", { waitUntil: "networkidle" });
+  await page.frameLocator("iframe").locator('#list a[data-collector="shop_json"]').tap();
+  await at("a collector opened", opened);
+  await tab("exporter-2");
+  await at("the tab of another instance", "/exporter-2/");
+  await tab("exporter-1");
+  await at("back to the first instance", opened);
+  await page.goto("about:blank");
+  await page.goto(base + "/#/exporter-1/endpoints", { waitUntil: "networkidle" });
+  await page.frameLocator("iframe").locator('main a[href*="self-metrics"]').first().tap();
+  await at("a text page", "/exporter-1/self-metrics");
+  await tab("exporter-1");
+  await at("the tab, on a text page", "/exporter-1/endpoints");
+  await tab("exporter-1");
+  await at("the tab, on a page of its instance", "/exporter-1/");
+  await page.goto("about:blank");
+  await page.goto(base + "/#%zz", { waitUntil: "networkidle" });
+  await at("an address that is no valid escape", "/allocator/?refresh=30s");
+  await browser.close();
+  for (const p of problems) console.log(p);
+  console.log(`the demo's own page checked, ${problems.length} problems`);
+  return problems.length;
+}
+
 const stop = await serve();
 const base = `http://127.0.0.1:${PORT}`;
 if (SERVE) {
@@ -350,6 +395,7 @@ if (SERVE) {
     failed += await recordedLinks();
     failed += await runs(base);
     failed += await forms(base);
+    failed += await navigation(base);
     failed += await autoRefresh(base);
     if (SHOTS) await shots(base);
   } finally {

@@ -182,6 +182,9 @@ pre.json { max-height: 360px; }
   button, .btn, a.button, select, input:not([type="checkbox"], [type="radio"]), .sidebar a, .chips a, header.top .brand { min-height: 40px; }
   .sidebar a, .chips a { align-content: center; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+  /* Safari on iOS zooms the page in on a tap into a field with smaller text
+     than 16px, and leaves it zoomed, wider than the screen. */
+  input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px; }
   .views button { min-height: 36px; padding: 4px 14px; }
 }
 /* Phones: the last tile of an odd count fills its row. */

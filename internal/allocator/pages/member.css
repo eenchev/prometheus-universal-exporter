@@ -10,7 +10,7 @@ form.filter .muted { font-size: var(--fs-sm); }
 form.filter[hidden] { display: none; }
 /* The Show source labels box under the filter, its box on the line of its
    text and level with the search box's left edge. */
-form.filter label.check { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font-weight: normal; }
+form.filter label.check { margin-top: var(--sp-1); display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font-weight: normal; }
 form.filter label.check input { margin: 0; align-self: center; }
 h2 .count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: 1px; }
 p.note { margin: 0 0 var(--sp-2); }

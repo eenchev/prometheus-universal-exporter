@@ -69,9 +69,9 @@ The demo is a recording. It has no backend.
    probe job's rows with their source labels. It replaces the times in the answers with tokens
    relative to the moment of each answer, and the instances' addresses with
    the demo's paths (`demo/src/snapshot.ts`). A time is replaced in every
-   form it is written in: ISO 8601, and Unix seconds (an integer, with a
-   fraction or in exponent form), milliseconds, microseconds and
-   nanoseconds. The Worker moves all the times of an answer by the same
+   form it is written in: ISO 8601, also without its separators, an HTTP
+   date, and Unix seconds (an integer, with a fraction or in exponent form),
+   milliseconds, microseconds and nanoseconds. The Worker moves all the times of an answer by the same
    whole seconds, so they agree with one another: a run's response, its
    series in the Table and the Text tab, its OTLP points and its trace.
 5. The recorder writes the answers and `snap/manifest.json`: the request

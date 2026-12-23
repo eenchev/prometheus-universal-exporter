@@ -182,6 +182,8 @@
       button.setAttribute("aria-expanded", "true");
       button.setAttribute("aria-controls", list.id);
       draw();
+      // Options wider than the button stay in the window.
+      list.style.left = Math.max(4, Math.min(parseFloat(list.style.left), innerWidth - list.offsetWidth - 4)) + "px";
       shown = close;
       if (!searchBox.hidden && finePointer.matches) search.focus({ preventScroll: true });
     };

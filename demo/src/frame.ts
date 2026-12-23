@@ -269,6 +269,21 @@ export const FRAME_JS = `(() => {
     }
   }
 
+  // The demo's page keeps the address of the page in the frame: a page that
+  // changes it without a load tells it so.
+  function moved() {
+    if (parent !== window) parent.dispatchEvent(new Event("pue-demo-moved"));
+  }
+  for (const name of ["pushState", "replaceState"]) {
+    const change = history[name];
+    history[name] = function (...args) {
+      change.apply(this, args);
+      moved();
+    };
+  }
+  addEventListener("popstate", moved);
+  addEventListener("hashchange", moved);
+
   function start() {
     missing();
     fill();

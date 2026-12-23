@@ -34,6 +34,14 @@ describe("tokens", () => {
     const now = Date.parse("2027-01-01T00:00:00Z");
     expect(detokenize(t, now, "https://demo")).toBe('datetime="2026-12-31T23:59:55Z" x="2027-01-01T00:00:01.250Z" old="2020-01-01T00:00:00Z"');
   });
+  it("moves HTTP dates and compact ISO times, and leaves old ones", () => {
+    const text = 'Date: Sun, 20 Dec 2026 19:20:25 GMT\n{"id":"20261220T192000Z"} /runs/20261220T192000Z/x Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT';
+    const t = tokenize(text, at);
+    expect(t).toBe('Date: @@H-5000@@\n{"id":"@@C-30000@@"} /runs/@@C-30000@@/x Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT');
+    expect(detokenize(t, Date.parse("2027-01-01T00:00:00Z"), "https://demo")).toBe(
+      'Date: Thu, 31 Dec 2026 23:59:55 GMT\n{"id":"20261231T235930Z"} /runs/20261231T235930Z/x Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT',
+    );
+  });
   it("moves Unix times in every form by the same whole seconds as the ISO ones", () => {
     const rec = Date.parse("2026-12-20T19:20:30.400Z");
     const s = Date.parse("2026-12-20T19:20:00Z") / 1000;

@@ -88,6 +88,8 @@ export function frameAt(files: readonly string[], now: number, frameMs: number):
 // --- tokens ---
 // @@T<ms>@@         an ISO 8601 time in whole seconds, UTC
 // @@F<ms>@@         an ISO 8601 time with a fraction, UTC
+// @@H<ms>@@         an HTTP date, as in a Date header
+// @@C<ms>@@         an ISO 8601 time in the compact form, UTC (20261223T152000Z)
 // @@Us<s><frac>@@   Unix seconds, written as an integer, with its fraction if any
 // @@Ue<s>@@         Unix seconds as Go writes a float in exponent form (1.7978436e+09)
 // @@Um<ms>@@, @@Uu<us>@@, @@Un<ns>@@   Unix milliseconds, microseconds, nanoseconds
@@ -102,6 +104,10 @@ const ISO = /\b(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?Z/g;
 // A Unix time in seconds (an integer, with or without a fraction, or in
 // exponent form), milliseconds, microseconds or nanoseconds, standing alone.
 const UNIX = /(?<![\w.@+-])(?:(\d{10})(\.\d+)?|(\d\.\d+e\+09)|(\d{13})|(\d{16})|(\d{19}))(?![\w.@])/g;
+// An HTTP date, and the compact form of an ISO time, which the names of the
+// shop's dispatch runs are.
+const HTTP_DATE = /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT\b/g;
+const COMPACT = /\b(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z\b/g;
 const DAY_MS = 86_400_000;
 const DAY_S = 86_400;
 
@@ -126,6 +132,12 @@ export function tokenize(text: string, recordedAt: number): string {
     }
     return `@@${fraction ? "F" : "T"}${ms - base * 1000}@@`;
   });
+  const moved = (kind: string, match: string, ms: number) =>
+    Number.isNaN(ms) || Math.abs(ms - recordedAt) > 30 * DAY_MS ? match : `@@${kind}${ms - base * 1000}@@`;
+  out = out.replace(HTTP_DATE, (match) => moved("H", match, Date.parse(match)));
+  out = out.replace(COMPACT, (match: string, y: string, mo: string, d: string, h: string, mi: string, s: string) =>
+    moved("C", match, Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`)),
+  );
   out = out.replace(UNIX, (match: string, s?: string, frac?: string, e?: string, ms?: string, us?: string, ns?: string) => {
     const near = (seconds: number) => Math.abs(seconds - base) <= 30 * DAY_S;
     if (s !== undefined) {
@@ -146,7 +158,7 @@ export function tokenize(text: string, recordedAt: number): string {
   return out;
 }
 
-const TOKEN = /@@([TF])(-?\d+)@@/g;
+const TOKEN = /@@([TFHC])(-?\d+)@@/g;
 const UNIX_TOKEN = /@@U(s|e|m|u|n)(-?[\d.e+-]+?)(\.\d+)?@@/g;
 const UNITS: Record<string, bigint> = { m: 1_000n, u: 1_000_000n, n: 1_000_000_000n };
 
@@ -155,7 +167,10 @@ export function detokenize(text: string, now: number, origin: string): string {
   const base = secondOf(now);
   return text
     .replace(TOKEN, (_m, kind: string, off: string) => {
-      const iso = new Date(base * 1000 + Number(off)).toISOString();
+      const at = new Date(base * 1000 + Number(off));
+      if (kind === "H") return at.toUTCString();
+      const iso = at.toISOString();
+      if (kind === "C") return iso.replace(/[-:]|\.\d+/g, "");
       return kind === "F" ? iso : iso.replace(/\.\d+Z$/, "Z");
     })
     .replace(UNIX_TOKEN, (_m, kind: string, off: string, frac: string | undefined) => {

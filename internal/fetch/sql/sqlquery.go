@@ -80,6 +80,8 @@ func (c *sqlPoolCache) query(ctx context.Context, key sqlPoolKey, col *model.Col
 			return nil, err
 		}
 		dc := sqlConnKey(conn)
+		sockets := p.socketsOf(dc)
+		answered := sockets.closeAfter(ctx)
 		if p.idle != nil {
 			p.idle.mark(dc)
 		}
@@ -98,6 +100,7 @@ func (c *sqlPoolCache) query(ctx context.Context, key sqlPoolKey, col *model.Col
 		}
 		if err != nil && !began && reused && attempt < sqlStaleConnRetries && ctx.Err() == nil {
 			finish()
+			answered()
 			if p.idle != nil {
 				p.idle.mark(dc)
 			}
@@ -105,7 +108,8 @@ func (c *sqlPoolCache) query(ctx context.Context, key sqlPoolKey, col *model.Col
 			sqlEvent("stale connection", p.key.address.hostPort)
 			continue
 		}
-		c.end(ctx, p, conn, dc, finish, giveUp)
+		answered()
+		c.end(ctx, p, conn, dc, sockets, finish, giveUp)
 		if err != nil {
 			return nil, err
 		}
@@ -261,16 +265,18 @@ const sqlEndGrace = 100 * time.Millisecond
 // and the pool are given up only after that, so a connection still open
 // holds its place at max_per_target. A connection whose network connections
 // are unknown, of a driver that dials by itself (vertica), holds its place
-// until the driver returns. dc is the driver's connection (sqlConnKey): conn
+// until the driver returns. A connection whose network connections were
+// closed while its statement ran (closeAfter) is closed as well. dc is the
+// driver's connection (sqlConnKey) and sockets its network connections: conn
 // itself is not touched until finish has returned, when nothing but the
 // scrape closes it.
-func (c *sqlPoolCache) end(ctx context.Context, p *sqlPool, conn *sql.Conn, dc any, finish, giveUp func()) {
+func (c *sqlPoolCache) end(ctx context.Context, p *sqlPool, conn *sql.Conn, dc any, sockets *sqlSockets, finish, giveUp func()) {
 	sqlEvent("ending", p.key.address.hostPort)
 	rest := func(abandoned bool) {
 		if p.idle != nil {
 			p.idle.mark(dc)
 		}
-		if abandoned {
+		if abandoned || sockets.abandoned() {
 			discardSQLConn(conn)
 		} else {
 			c.giveBack(p, conn)
@@ -283,7 +289,6 @@ func (c *sqlPoolCache) end(ctx context.Context, p *sqlPool, conn *sql.Conn, dc a
 		rest(false)
 		return
 	}
-	sockets := p.socketsOf(dc)
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)

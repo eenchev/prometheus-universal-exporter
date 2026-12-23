@@ -13,8 +13,9 @@ import (
 
 // sqlSockets is the network connections one connection of a pool dialed
 // through the exporter's dialer. They let a connection whose statement's end
-// outlives the scrape's deadline be closed under its driver (end). A driver
-// whose end takes no context and sets no deadline, such as
+// outlives the scrape's deadline be closed under its driver (end), and a
+// connection whose driver does not return when its context ends (closeAfter).
+// A driver whose end takes no context and sets no deadline, such as
 // go-sql-driver/mysql's Rollback (transaction.go, exec("ROLLBACK")), returns
 // once its network connection is closed. The connections are kept as the
 // dialer gives them, so a driver that inspects its connection (mysql's
@@ -26,7 +27,7 @@ type sqlSockets struct {
 	closed bool
 }
 
-var errSQLAbandoned = errors.New("the connection was closed: its statement's end outlived the scrape's deadline")
+var errSQLAbandoned = errors.New("the connection was closed: the driver was still waiting on it after the scrape's deadline")
 
 // wrap is dial, its connections kept in s.
 func (s *sqlSockets) wrap(dial func(ctx context.Context, network, address string) (net.Conn, error)) func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -62,6 +63,45 @@ func (s *sqlSockets) close() {
 		_ = conn.Close()
 	}
 	s.conns = nil
+}
+
+// closeAfter closes the network connections sqlEndGrace after ctx ends,
+// unless the stop it returns was called before. A driver may take a context
+// and still wait on the server once it has ended: go-ora sends the server a
+// break and then reads until the server answers it (network/session.go
+// StartContext, readAll), for as long as a server that no longer answers
+// stays connected. The grace leaves a server that does answer the time to,
+// so the driver ends its call in its own way. s may be nil, for a connection
+// whose network connections are not known.
+func (s *sqlSockets) closeAfter(ctx context.Context) (stop func()) {
+	if s == nil {
+		return func() {}
+	}
+	stopped := make(chan struct{})
+	unhook := context.AfterFunc(ctx, func() {
+		timer := time.NewTimer(sqlEndGrace)
+		defer timer.Stop()
+		select {
+		case <-stopped:
+		case <-timer.C:
+			s.close()
+		}
+	})
+	return sync.OnceFunc(func() {
+		unhook()
+		close(stopped)
+	})
+}
+
+// abandoned says close closed the network connections, so the driver's
+// connection is of no more use.
+func (s *sqlSockets) abandoned() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
 }
 
 // socketClosed says conn is closed: a closed network connection fails

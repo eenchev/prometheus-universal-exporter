@@ -9,8 +9,8 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "prometheus-universal-exporter.fullname" . }}
-  {{ with .Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: {{ include "prometheus-universal-exporter.fullname" . | quote }}
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list .) | nindent 4 }}
   annotations:
@@ -18,7 +18,7 @@ metadata:
     {{- include "prometheus-universal-exporter.metadataAnnotations" (list . $annotations) | nindent 4 }}
 spec:
   {{- with .Values.ingress.className }}
-  ingressClassName: {{ . }}
+  ingressClassName: {{ . | quote }}
   {{- end }}
   rules:
     {{- range .Values.ingress.hosts }}
@@ -26,11 +26,11 @@ spec:
       http:
         paths:
           {{- range .paths }}
-          - path: {{ .path }}
+          - path: {{ .path | quote }}
             pathType: {{ .pathType }}
             backend:
               service:
-                name: {{ include "prometheus-universal-exporter.fullname" $ }}
+                name: {{ include "prometheus-universal-exporter.fullname" $ | quote }}
                 port:
                   number: {{ include "prometheus-universal-exporter.servicePort" $ }}
           {{- end }}

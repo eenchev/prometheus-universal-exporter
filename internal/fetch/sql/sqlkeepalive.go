@@ -155,7 +155,14 @@ func pingConn(ctx context.Context, p *sqlPool, conn *sql.Conn) (closed bool, err
 			return driver.ErrBadConn
 		}
 		if pinger, ok := dc.(driver.Pinger); ok {
-			return pinger.Ping(ctx)
+			sockets := p.socketsOf(dc)
+			answered := sockets.closeAfter(ctx)
+			err := pinger.Ping(ctx)
+			answered()
+			if sockets.abandoned() {
+				return errors.Join(err, driver.ErrBadConn)
+			}
+			return err
 		}
 		return nil
 	})

@@ -5,7 +5,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -240,31 +239,6 @@ func TestAStatementsEndThatHangsDoesNotHoldTheSQLScrapePastItsDeadline(t *testin
 	events := watchSQLEvents(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	f.db.HangRollbacks(true)
-	server, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var mu sync.Mutex
-	var accepted []net.Conn
-	t.Cleanup(func() {
-		_ = server.Close()
-		mu.Lock()
-		defer mu.Unlock()
-		for _, conn := range accepted {
-			_ = conn.Close()
-		}
-	})
-	go func() {
-		for {
-			conn, err := server.Accept()
-			if err != nil {
-				return
-			}
-			mu.Lock()
-			accepted = append(accepted, conn)
-			mu.Unlock()
-		}
-	}()
 	var over atomic.Bool
 	hook := func(ctx context.Context, _ string, spec *sqlConnectSpec) (driver.Conn, error) {
 		if f.db.Opened()-f.db.Closed() >= 1 {
@@ -281,9 +255,10 @@ func TestAStatementsEndThatHangsDoesNotHoldTheSQLScrapePastItsDeadline(t *testin
 	c := f.collector(t, "db", fetch.SQLDriverMySQL, "q", func(r *model.RequestConfig) {
 		r.Connections = &model.Connections{MaxPerTarget: &one}
 	})
-	target := server.Addr().String()
+	target := silentServer(t)
 	returned := make(chan struct{})
 	var resp *fetch.HTTPResponse
+	var err error
 	go func() {
 		resp, err = fetch.FetchCollector(context.Background(), target, c, fetch.RequestOverrides{Timeout: 50 * time.Millisecond}, nil)
 		close(returned)

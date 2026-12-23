@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,7 +25,9 @@ import (
 // the sql_driver_oracle tag (SQL_DRIVERS=oracle). request.service_name
 // names the database. go-ora refuses database/sql's read-only transaction,
 // so the statement runs after SET TRANSACTION READ ONLY, as the first
-// statement of the transaction it opens, which is then rolled back. The
+// statement of the transaction it opens, which is then rolled back. That
+// transaction stops an INSERT, not DDL or PL/SQL, so a statement that is no
+// query is refused when the configuration is loaded (oracleQueryOnly). The
 // driver aborts the statement at the scrape's deadline. ssl turns on TLS
 // for every connection go-ora makes (oracleTLSOnly). go-ora sets the host
 // the certificate is checked against to the target's host itself, so
@@ -42,7 +45,70 @@ func init() {
 		run:         sqlTx(sql.TxOptions{}, func(time.Duration) []string { return []string{"SET TRANSACTION READ ONLY"} }),
 		readOnly:    "transaction",
 		serverError: oracleServerError,
+		statement:   oracleQueryOnly,
 	})
+}
+
+// oracleQueryOnly refuses a statement that is not a query: one that begins
+// with neither SELECT nor WITH, after blanks, comments and opening
+// parentheses, and one that declares a PL/SQL function or procedure in its
+// WITH. SET TRANSACTION READ ONLY does not hold these. DDL (CREATE, DROP,
+// TRUNCATE) commits the transaction before it runs, and a PL/SQL block may
+// COMMIT and then write; so may a function in a WITH, in a transaction of
+// its own (PRAGMA AUTONOMOUS_TRANSACTION). A stored function that a query
+// calls may too, which its text does not show: only the account's rights
+// keep it from writing.
+func oracleQueryOnly(statement string) error {
+	word, rest := oracleWord(statement, true)
+	switch {
+	case strings.EqualFold(word, "SELECT"):
+		return nil
+	case strings.EqualFold(word, "WITH"):
+	default:
+		return errors.New("request.statement is not a query, and Oracle's read-only transaction does not hold what is not one: " +
+			"DDL and PL/SQL can commit it and write; write a statement that begins with SELECT or WITH")
+	}
+	declares, rest := oracleWord(rest, false)
+	if !strings.EqualFold(declares, "FUNCTION") && !strings.EqualFold(declares, "PROCEDURE") {
+		return nil
+	}
+	// WITH function AS (...) and WITH function (a) AS (...) name a subquery
+	// so: neither word is reserved.
+	if name, after := oracleWord(rest, false); name == "" && !strings.HasPrefix(after, `"`) || strings.EqualFold(name, "AS") {
+		return nil
+	}
+	return fmt.Errorf("request.statement declares a PL/SQL %s in its WITH, which can write in a transaction of its own, "+
+		"outside the read-only one; write the query without it", strings.ToLower(declares))
+}
+
+// oracleWord is the word text begins with, after blanks and comments, and,
+// with parentheses, opening parentheses, and the text after the word. The
+// word is empty when something else comes first, which rest then begins
+// with. Oracle's block comments do not nest.
+func oracleWord(text string, parentheses bool) (word, rest string) {
+	for {
+		text = strings.TrimLeft(text, " \t\r\n\f\v")
+		switch {
+		case strings.HasPrefix(text, "--"):
+			_, text, _ = strings.Cut(text, "\n")
+		case strings.HasPrefix(text, "/*"):
+			_, text, _ = strings.Cut(text[2:], "*/")
+		case parentheses && strings.HasPrefix(text, "("):
+			text = text[1:]
+		default:
+			end := 0
+			for end < len(text) && oracleWordByte(text[end]) {
+				end++
+			}
+			return text[:end], text[end:]
+		}
+	}
+}
+
+// oracleWordByte reports whether c may stand inside a word of Oracle's SQL:
+// a letter, a digit, _, $, #, or a byte of a multi-byte character.
+func oracleWordByte(c byte) bool {
+	return c == '_' || c == '$' || c == '#' || c >= 0x80 || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // oracleServerError recognises the server's error, which go-ora gives as a

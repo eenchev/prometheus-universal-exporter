@@ -11,8 +11,8 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "prometheus-universal-exporter.fullname" . }}
-  {{ with .Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: {{ include "prometheus-universal-exporter.fullname" . | quote }}
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list .) | nindent 4 }}
   annotations:
@@ -36,8 +36,8 @@ spec:
     {{- end }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . }}
-      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . | quote }}
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
   template:
     metadata:
       labels:
@@ -68,7 +68,7 @@ spec:
         {{- end -}}
         {{- include "prometheus-universal-exporter.metadataAnnotations" (list . $podAnnotations) | nindent 8 }}
     spec:
-      serviceAccountName: {{ include "prometheus-universal-exporter.serviceAccountName" . }}
+      serviceAccountName: {{ include "prometheus-universal-exporter.serviceAccountName" . | quote }}
       {{- /* The exporter calls the Kubernetes API only for kubernetes
              collectors, which kubernetesAccess grants, so otherwise no token
              is mounted, whichever account the pod runs as: an existing one
@@ -320,12 +320,12 @@ spec:
         {{- else }}
         - name: config
           configMap:
-            name: {{ include "prometheus-universal-exporter.fullname" . }}
+            name: {{ include "prometheus-universal-exporter.fullname" . | quote }}
         {{- end }}
         {{- if .Values.staticTargets.enabled }}
         - name: static-targets
           configMap:
-            name: {{ include "prometheus-universal-exporter.staticTargetsName" . }}
+            name: {{ include "prometheus-universal-exporter.staticTargetsName" . | quote }}
         {{- end }}
         {{- if and .Values.targetAuth .Values.targetAuth.enabled }}
         - name: target-auth

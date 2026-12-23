@@ -12,8 +12,8 @@
 apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:
-  name: {{ include "prometheus-universal-exporter.fullname" $root }}-{{ $probe.name }}
-  {{ with $root.Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: "{{ include "prometheus-universal-exporter.fullname" $root }}-{{ $probe.name }}"
+  {{ with $root.Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list $root $probe.labels) | nindent 4 }}
   annotations:

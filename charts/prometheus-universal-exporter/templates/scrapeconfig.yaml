@@ -11,8 +11,8 @@
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: ScrapeConfig
 metadata:
-  name: {{ include "prometheus-universal-exporter.fullname" $root }}-{{ $job.name }}
-  {{ with $root.Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: "{{ include "prometheus-universal-exporter.fullname" $root }}-{{ $job.name }}"
+  {{ with $root.Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list $root $scrape.labels) | nindent 4 }}
   annotations:

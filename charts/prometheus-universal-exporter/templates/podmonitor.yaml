@@ -7,8 +7,8 @@
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
-  name: {{ include "prometheus-universal-exporter.fullname" $root }}-{{ $monitor.name }}
-  {{ with $root.Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: "{{ include "prometheus-universal-exporter.fullname" $root }}-{{ $monitor.name }}"
+  {{ with $root.Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list $root $monitor.labels) | nindent 4 }}
   annotations:
@@ -76,8 +76,8 @@ spec:
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
-  name: {{ include "prometheus-universal-exporter.fullname" . }}-self
-  {{ with .Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: "{{ include "prometheus-universal-exporter.fullname" . }}-self"
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list . .Values.selfMetrics.labels) | nindent 4 }}
   annotations:
@@ -85,8 +85,8 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . }}
-      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . | quote }}
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
   podMetricsEndpoints:
     - port: http
       path: {{ .Values.selfMetrics.path | quote }}

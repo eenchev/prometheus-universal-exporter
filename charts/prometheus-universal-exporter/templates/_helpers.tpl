@@ -457,11 +457,11 @@
 {{- end }}
 {{- end }}
 {{- define "prometheus-universal-exporter.labels" -}}
-helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
-app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}"
+app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . | quote }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- end }}
 {{- define "prometheus-universal-exporter.metadataLabels" -}}
 {{- $root := index . 0 -}}
@@ -1474,7 +1474,7 @@ true
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 | quote }}
   labels:
     {{- $labels | nindent 4 }}
   annotations:
@@ -1485,7 +1485,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 | quote }}
   labels:
     {{- $labels | nindent 4 }}
   annotations:
@@ -1493,19 +1493,19 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 | quote }}
 subjects:
   - kind: ServiceAccount
-    name: {{ $account }}
-    namespace: {{ $namespace }}
+    name: {{ $account | quote }}
+    namespace: {{ $namespace | quote }}
 {{- end }}
 {{- range $ns := $namespaces | uniq | sortAlpha }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ $name }}
-  namespace: {{ $ns }}
+  name: {{ $name | quote }}
+  namespace: {{ $ns | quote }}
   labels:
     {{- $labels | nindent 4 }}
   annotations:
@@ -1516,8 +1516,8 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ $name }}
-  namespace: {{ $ns }}
+  name: {{ $name | quote }}
+  namespace: {{ $ns | quote }}
   labels:
     {{- $labels | nindent 4 }}
   annotations:
@@ -1525,11 +1525,11 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ $name }}
+  name: {{ $name | quote }}
 subjects:
   - kind: ServiceAccount
-    name: {{ $account }}
-    namespace: {{ $namespace }}
+    name: {{ $account | quote }}
+    namespace: {{ $namespace | quote }}
 {{- end }}
 {{- end }}
 {{- /* Whether the allocator has a discovery source, and so runs its
@@ -1558,8 +1558,8 @@ true
        and app.kubernetes.io/instance, and would otherwise take the allocator
        for an exporter pod. */ -}}
 {{- define "prometheus-universal-exporter.allocatorSelectorLabels" -}}
-app.kubernetes.io/name: {{ printf "%s-allocator" (include "prometheus-universal-exporter.name" . | trunc 53 | trimSuffix "-") }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/name: {{ printf "%s-allocator" (include "prometheus-universal-exporter.name" . | trunc 53 | trimSuffix "-") | quote }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- end }}
 {{- /* An allocator object's labels, from (list root extra): the chart's,
        with the allocator's name and the component allocator. */ -}}

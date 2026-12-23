@@ -180,7 +180,9 @@ table td.num:has(> .bad) { background: var(--bad-bg); }
 .tabbed .spread-panel > h3 { display: none; }
 .spread-panel + .spread-panel { margin-top: var(--sp-4); }
 .tabbed .spread-panel + .spread-panel { margin-top: 0; }
-/* The This instance tile's Leader / Follower pill, beside Ready. */
+/* The This instance tile's Leader / Follower pill, beside Ready, or under it
+   in a narrow tile: it is never cut off. */
+.tile .value:has(.role) { white-space: normal; }
 .tile .value .role { margin-left: 4px; vertical-align: 3px; }
 /* The Self-metrics card, read only: a group a cell, its name, its pill
    and, when not at its default, why, kept together; the explanation is

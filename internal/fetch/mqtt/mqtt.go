@@ -928,9 +928,9 @@ type mqttKept struct {
 	lastUsed time.Time
 	tls      *fetch.TLSConnection
 	// retired says a reload let go of it (closeWhere), maybe while a scrape
-	// was making its connection, which that scrape then closes once it has
-	// read it rather than keeping it.
-	retired bool
+	// was making its connection or read it for its window (reading), which
+	// that scrape then closes once it has read it rather than keeping it.
+	retired, reading bool
 }
 
 // mqttConnCache is the connections the type keeps (keep_connection).
@@ -1011,7 +1011,7 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		wait := mqttWindow(ctx, window)
 		entry.mu.Lock()
 		entry.lastUsed = time.Now().Add(wait)
-		entry.link, entry.done, entry.failure = link, make(chan struct{}), nil
+		entry.link, entry.done, entry.failure, entry.reading = link, make(chan struct{}), nil, true
 		entry.latest, entry.bytes, entry.received, entry.dropped = map[string]*mqttMessage{}, 0, 0, 0
 		entry.tls = fetch.TLSConnectionOf(link.conn.TLSState())
 		limit := fetch.ResponseLimit(c)
@@ -1053,13 +1053,10 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 	<-entry.making
 
 	if fresh {
-		// A reload let go of the connection while this scrape made it,
-		// after closeWhere, which found none to close: it is read, and
-		// closed then, after the lock below is let go.
-		entry.mu.Lock()
-		retired, link, done := entry.retired, entry.link, entry.done
-		entry.mu.Unlock()
-		if retired {
+		// A reload let go of the connection while this scrape made or read
+		// it, and left its close to the scrape (closeWhere): it is closed
+		// after the lock below is let go.
+		if retired, link, done := entry.wasRead(); retired {
 			defer entry.disconnect(link, done, errMQTTRetired)
 		}
 	}
@@ -1081,6 +1078,16 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 	doc.Connection = mqttConnection{Kept: true, New: fresh, SessionPresent: entry.link.sessionPresent, AgeSeconds: now.Sub(entry.link.connected).Seconds(), Received: entry.received, Dropped: entry.dropped}
 	fetch.TraceOutcome(ctx, fmt.Sprintf("%d topics kept", len(doc.Messages)))
 	return doc, &tlsStateHolder{entry.tls}, nil
+}
+
+// wasRead ends the reading of the scrape that made the connection, and
+// reports the connection and whether that is to close it, a reload having let
+// go of it.
+func (e *mqttKept) wasRead() (retired bool, link *mqttLink, done chan struct{}) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.reading = false
+	return e.retired, e.link, e.done
 }
 
 // ended says whether the entry has no connection now.
@@ -1219,8 +1226,10 @@ func (e *mqttKept) disconnect(link *mqttLink, done chan struct{}, why error) {
 	e.end(link, done, why)
 }
 
-// closeWhere closes the kept connections gone says are no longer wanted.
-func (cache *mqttConnCache) closeWhere(gone func(mqttKeptKey) bool) {
+// closeWhere closes the kept connections gone says are no longer wanted, and
+// leaves one that the scrape that made it still reads to that scrape, unless
+// it is to be closed now.
+func (cache *mqttConnCache) closeWhere(gone func(mqttKeptKey) bool, now bool) {
 	cache.mu.Lock()
 	var entries []*mqttKept
 	for key, entry := range cache.kept {
@@ -1232,10 +1241,10 @@ func (cache *mqttConnCache) closeWhere(gone func(mqttKeptKey) bool) {
 	cache.mu.Unlock()
 	for _, entry := range entries {
 		entry.mu.Lock()
-		link, done := entry.link, entry.done
+		link, done, reading := entry.link, entry.done, entry.reading
 		entry.retired = true
 		entry.mu.Unlock()
-		if link != nil {
+		if link != nil && (now || !reading) {
 			entry.disconnect(link, done, errMQTTRetired)
 		}
 	}
@@ -1260,7 +1269,7 @@ func (cache *mqttConnCache) follow(collectors []model.Collector, targets []model
 			keeps[c.Name][mqttDefinitionOf(fetch.WithTargetAccount(c, fetch.TargetOverrides(&targets[i])))] = true
 		}
 	}
-	cache.closeWhere(func(key mqttKeptKey) bool { return !keeps[key.collector][key.definition] })
+	cache.closeWhere(func(key mqttKeptKey) bool { return !keeps[key.collector][key.definition] }, false)
 	cache.mu.Lock()
 	for name := range cache.made {
 		if keeps[name] == nil {
@@ -1272,7 +1281,7 @@ func (cache *mqttConnCache) follow(collectors []model.Collector, targets []model
 
 // CloseAll closes every kept connection, at shutdown.
 func (cache *mqttConnCache) closeAll() {
-	cache.closeWhere(func(mqttKeptKey) bool { return true })
+	cache.closeWhere(func(mqttKeptKey) bool { return true }, true)
 	cache.mu.Lock()
 	clear(cache.made)
 	cache.mu.Unlock()

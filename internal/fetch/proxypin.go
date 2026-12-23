@@ -192,7 +192,7 @@ func tlsDialer(dial dialFunc, transport *http.Transport, proxies []string) dialF
 		if cfg.ServerName == "" {
 			cfg.ServerName = host
 		}
-		return tls.Client(&httpConn{Conn: conn}, cfg), nil
+		return tls.Client(countedConn(ctx, conn), cfg), nil
 	}
 }
 

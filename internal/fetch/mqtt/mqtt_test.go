@@ -840,6 +840,39 @@ func TestAReloadWhileAnMQTTConnectionIsMadeClosesIt(t *testing.T) {
 	})
 }
 
+// A reload that lets go of a kept connection while the scrape that made it
+// reads it for its window leaves it to that scrape, which has its answer and
+// closes the connection then. At shutdown it is closed at once.
+func TestAReloadInTheWindowOfAnMQTTScrapeLeavesItsConnection(t *testing.T) {
+	for _, shutdown := range []bool{false, true} {
+		b := newMQTTBroker(t, false)
+		b.seen(func() { b.retained = []mqttSent{{topic: "line/speed", payload: "10", retained: true}} })
+		c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, Window: model.Duration(700 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true })
+		scraped := make(chan error, 1)
+		go func() {
+			_, err := fetch.FetchCollector(context.Background(), b.Addr, c, fetch.RequestOverrides{}, nil)
+			scraped <- err
+		}()
+		testutil.WaitFor(t, "the connection to be made", func() bool {
+			open, _ := fetch.CollectorConnections(fetch.RequestTypeMQTT, c.Name)
+			return open == 1
+		})
+		if shutdown {
+			fetch.CloseConnections()
+		} else {
+			fetch.FollowConfiguration(nil, nil)
+		}
+		if err := <-scraped; !shutdown && err != nil {
+			t.Errorf("the scrape a reload came in the middle of: %v", err)
+		}
+		testutil.WaitFor(t, "the connection to close with a DISCONNECT", func() bool {
+			closed := false
+			b.seen(func() { closed = b.disconnects == 1 })
+			return closed
+		})
+	}
+}
+
 // However the broker ends a kept connection, a scrape makes another. One
 // that went silent is found by its unanswered pings, half as long again
 // after the broker's last word as keep_alive.

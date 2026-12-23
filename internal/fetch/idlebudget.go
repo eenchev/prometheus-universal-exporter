@@ -21,10 +21,12 @@ import (
 // (max_targets and max_idle_per_target) and of ssh (max_open_connections),
 // and an mqtt subscription, which is in use between scrapes too.
 
-// idleConns are the idle connections, idle for the longest first.
+// idleConns are the idle connections, idle for the longest first, and how
+// many take leave of their servers before they are closed.
 var idleConns = struct {
-	mu     sync.Mutex
-	oldest *list.List
+	mu      sync.Mutex
+	oldest  *list.List
+	leaving int
 }{oldest: list.New()}
 
 // IdlePlace is an idle connection's place among those of every pool.
@@ -63,15 +65,42 @@ func (p *IdlePlace) Leave() {
 	idleConns.oldest.Remove(p.at)
 }
 
+// mayTakeLeave says whether a connection that is not idle any more may take
+// leave of its server before it is closed, and counts it until tookLeave.
+// Servers that do not answer hold such connections open for a while
+// (netPartingWait), and while idle ones are closed for one another all the
+// time these add up. So with the idle ones they may be a quarter more than the
+// bound, and past that a connection is closed without a goodbye.
+func mayTakeLeave() bool {
+	most := maxIdleConns(openFilesLimit.Get()())
+	idleConns.mu.Lock()
+	defer idleConns.mu.Unlock()
+	if most > 0 && idleConns.oldest.Len()+idleConns.leaving >= most+max(most/4, 1) {
+		return false
+	}
+	idleConns.leaving++
+	return true
+}
+
+func tookLeave() {
+	idleConns.mu.Lock()
+	defer idleConns.mu.Unlock()
+	idleConns.leaving--
+}
+
 // httpConn is a connection of an http transport, which counts it while no
 // request uses it. net/http has a bound for each transport alone, and tells
 // when a request gets a connection, but not when an HTTP/2 one is idle again.
-// So idleCounter counts the requests on it.
+// So idleCounter counts the requests on it. A connection whose request was
+// given up while it was made, or got another one meanwhile, is kept for the
+// next request too, and counts as idle from then on (connUse).
 type httpConn struct {
 	net.Conn
 
 	mu   sync.Mutex
 	uses int
+	// used says a request has had the connection.
+	used bool
 	// place is set while the connection is idle, closed once it is closed,
 	// and givenUp when that was for another one's sake.
 	place           *IdlePlace
@@ -85,8 +114,17 @@ func countedDialer(dial dialFunc) dialFunc {
 		if err != nil {
 			return nil, err
 		}
-		return &httpConn{Conn: conn}, nil
+		return countedConn(ctx, conn), nil
 	}
+}
+
+// countedConn is conn, made by the dial of ctx, counted while it is idle.
+func countedConn(ctx context.Context, conn net.Conn) *httpConn {
+	counted := &httpConn{Conn: conn}
+	if use, ok := ctx.Value(connUseKey{}).(*connUse); ok {
+		use.dialed(counted)
+	}
+	return counted
 }
 
 // NetConn is the connection within, as a tls.Conn's is (BoundUnacked).
@@ -108,6 +146,7 @@ func (c *httpConn) take() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.uses++
+	c.used = true
 	c.place.Leave()
 	c.place = nil
 	return !c.givenUp
@@ -120,6 +159,16 @@ func (c *httpConn) release(stays bool) {
 	defer c.mu.Unlock()
 	c.uses--
 	if c.uses == 0 && stays && !c.closed {
+		c.place = KeepIdle(c.giveUp)
+	}
+}
+
+// leftOver counts the connection as idle if no request has had it: the one
+// it was made for no longer waits for it.
+func (c *httpConn) leftOver() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.used && !c.closed && c.place == nil {
 		c.place = KeepIdle(c.giveUp)
 	}
 }
@@ -168,7 +217,8 @@ const idleCounterTries = 3
 func (t idleCounter) RoundTrip(req *http.Request) (*http.Response, error) {
 	for try := 1; ; try++ {
 		use := &connUse{}
-		resp, err := t.next.RoundTrip(req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{GotConn: use.got})))
+		ctx := context.WithValue(req.Context(), connUseKey{}, use)
+		resp, err := t.next.RoundTrip(req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GetConn: use.waits, GotConn: use.got})))
 		if err == nil {
 			// A connection that the answer closes, or takes over, is not
 			// idle after it.
@@ -199,13 +249,49 @@ func (t idleCounter) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 }
 
+// connUseKey is the key of a request's connUse in its context, which
+// net/http hands to the dial it makes for the request.
+type connUseKey struct{}
+
 // connUse is a request's use of a connection.
 type connUse struct {
 	mu   sync.Mutex
 	conn *httpConn
+	// waiting says the request waits for a connection, and made are those
+	// dialed for it meanwhile. A dial goes on when the request is given up
+	// or gets another connection, and net/http keeps what it makes.
+	waiting bool
+	made    []*httpConn
 	// lost says the connection had been given up when the request got it.
 	lost  bool
 	stays bool
+}
+
+// waits is called when the request begins to wait for a connection.
+func (u *connUse) waits(string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.waiting = true
+}
+
+// dialed takes a connection dialed for the request.
+func (u *connUse) dialed(conn *httpConn) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.made = append(u.made, conn)
+	if !u.waiting {
+		u.settleLocked()
+	}
+}
+
+// settleLocked ends the wait: what was dialed for the request and is not
+// its connection is left over.
+func (u *connUse) settleLocked() {
+	u.waiting = false
+	for _, conn := range u.made {
+		conn.leftOver()
+	}
+	u.made = nil
 }
 
 // got is called with the request's connection, and again when net/http sends
@@ -219,6 +305,7 @@ func (u *connUse) got(info httptrace.GotConnInfo) {
 	if u.conn = httpConnOf(info.Conn); u.conn != nil {
 		u.lost = !u.conn.take()
 	}
+	u.settleLocked()
 }
 
 // end ends the use, once, and reports whether its connection was lost.
@@ -229,6 +316,7 @@ func (u *connUse) end() (lost bool) {
 		u.conn.release(u.stays)
 		u.conn = nil
 	}
+	u.settleLocked()
 	return u.lost
 }
 

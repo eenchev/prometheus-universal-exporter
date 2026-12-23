@@ -417,7 +417,8 @@ MUST make its connection and close it. With it:
 - Those idle MUST be at most `connections.max_idle_per_target` (`8`, `0` for
   none) for one target of a collector and, with the idle connections of every
   other type's and `http`'s pools, a quarter of the files the process may
-  open.
+  open. Those taking leave of their servers MUST be at most a quarter more
+  with the idle ones; past that a connection MUST be closed without it.
 - `connections` MUST be refused without `keep_connection`, by `mqtt`, with a
   negative value, and with a key of `sql`'s other than these two. A static
   target MAY set both for itself.

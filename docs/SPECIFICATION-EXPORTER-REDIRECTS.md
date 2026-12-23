@@ -106,6 +106,7 @@ connections `request.keep_connection` keeps and those of `grpc` among them,
 MUST keep at most a quarter of that many idle connections and close the one
 idle for the longest past it, whichever pool has it, so that idle connections
 never keep the exporter from accepting a request to its own endpoints. A
+connection whose request was given up while it was made MUST count as idle. A
 connection a request uses MUST NOT be closed for it. A request that gets a
 connection as it is closed for it MUST be sent on another. A TLS
 handshake with a target MUST be given up after 10 seconds, whatever is left

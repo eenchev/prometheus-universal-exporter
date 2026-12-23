@@ -1,13 +1,18 @@
 package fetch
 
 import (
+	"context"
+	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -15,8 +20,8 @@ import (
 )
 
 // openTo starts a server and returns its URL and how many connections it has
-// open.
-func openTo(t *testing.T, http2 bool) (string, func() int) {
+// open. It speaks TLS over HTTP/2, and with secure, which sets its TLS.
+func openTo(t *testing.T, http2 bool, secure ...func(*tls.Config)) (string, func() int) {
 	t.Helper()
 	open := make(chan int, 1)
 	open <- 0
@@ -31,7 +36,12 @@ func openTo(t *testing.T, http2 bool) (string, func() int) {
 		}
 	}
 	server.EnableHTTP2 = http2
-	if http2 {
+	if http2 || len(secure) > 0 {
+		server.TLS = &tls.Config{MinVersion: tls.VersionTLS12}
+		for _, set := range secure {
+			set(server.TLS)
+		}
+		server.Config.ErrorLog = log.New(io.Discard, "", 0)
 		server.StartTLS()
 	} else {
 		server.Start()
@@ -135,6 +145,114 @@ func TestIdleConnectionsOfAllPoolsShareOneBound(t *testing.T) {
 	// Once its answer is read, the busy one is idle, and another goes.
 	readAnswer(t, busy)
 	testutil.WaitFor(t, "the bound to hold the connection that was in use", func() bool { return idle() == most-1 && busyOpen() == 1 })
+}
+
+// Connections that no request has had, because the one each was made for was
+// given up during the TLS handshake, are idle ones: of all http pools
+// together, over HTTP/1.1 and HTTP/2, no more than the bound are kept.
+func TestConnectionsLeftOverByRequestsGivenUpAreWithinTheBound(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		const most, targets, pools = 3, 6, 3
+		restore := SetIdleConns(most)
+		var open []func() int
+		var urls []string
+		shake, began := make(chan struct{}), make(chan struct{}, targets*pools)
+		for range targets {
+			url, count := openTo(t, http2, func(config *tls.Config) {
+				config.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+					began <- struct{}{}
+					<-shake
+					return nil, nil //nolint:nilnil // no other configuration
+				}
+			})
+			open, urls = append(open, count), append(urls, url)
+		}
+		var clients []*http.Client
+		for i := range pools {
+			c := &model.Collector{}
+			c.Request.DeniedTargets = []string{fmt.Sprintf("left%d.example", i)}
+			client, err := HTTPClient(TransportSettings{TLS: model.TLSConfig{InsecureSkipVerify: true}, EnableHTTP2: http2, policy: PolicyOf(c)}, false, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(baseTransport(client.Transport).CloseIdleConnections)
+			clients = append(clients, client)
+			for _, url := range urls {
+				ctx, giveUp := context.WithCancel(t.Context())
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ended := make(chan error, 1)
+				go func() {
+					resp, err := client.Do(req)
+					if err == nil {
+						_ = resp.Body.Close()
+					}
+					ended <- err
+				}()
+				<-began
+				giveUp()
+				if err := <-ended; !errors.Is(err, context.Canceled) {
+					t.Fatalf("a request given up: %v", err)
+				}
+			}
+		}
+		close(shake)
+		total := func() (n int) {
+			for _, count := range open {
+				n += count()
+			}
+			return n
+		}
+		testutil.WaitFor(t, "the connections left over to come within the bound", func() bool { return total() <= most })
+		// Those kept are used, and a target without one gets another.
+		for _, url := range urls {
+			readAnswer(t, idleGet(t, clients[0], url))
+		}
+		testutil.WaitFor(t, "the connections to be within the bound after their use", func() bool { return total() == most })
+		for _, client := range clients {
+			baseTransport(client.Transport).CloseIdleConnections()
+		}
+		testutil.WaitFor(t, "the pools to be closed", func() bool { return total() == 0 })
+		restore()
+	}
+}
+
+// Connections that take leave of servers that do not answer are open for a
+// while. With the idle ones they may be a quarter more than the bound: past
+// that a connection is closed without a goodbye. Those a reload lets go of
+// were idle, and all take leave.
+func TestConnectionsThatTakeLeaveAreWithinTheBoundToo(t *testing.T) {
+	const most, targets = 8, 30
+	defer SetIdleConns(most)()
+	k := newKeptType(t, "", 0)
+	var goodbyes, ended atomic.Int64
+	answer := make(chan struct{})
+	k.change = func(_ *keptLine, kept *Kept) {
+		kept.Goodbye = func(context.Context) {
+			goodbyes.Add(1)
+			<-answer
+		}
+		kept.End = func() { ended.Add(1) }
+	}
+	// All connections past the bound are given up while the first goodbyes
+	// are not answered.
+	for range targets {
+		k.address.HostPort = newKeptServer(t).Addr
+		k.want(t, "1")
+	}
+	testutil.WaitFor(t, "the connections past the bound to be given up", func() bool { return goodbyes.Load()+ended.Load() == targets-most })
+	if n := goodbyes.Load(); n != most/4 {
+		t.Errorf("%d connections take leave beside %d idle ones, want %d", n, most, most/4)
+	}
+	close(answer)
+	testutil.WaitFor(t, "the goodbyes to end", func() bool { return ended.Load() == targets-most })
+	k.follow(nil, nil)
+	testutil.WaitFor(t, "a reload to end the idle connections", func() bool { return ended.Load() == targets })
+	if n := goodbyes.Load(); n != most/4+most {
+		t.Errorf("%d goodbyes, want one of each of the %d connections a reload let go of", n-most/4, most)
+	}
 }
 
 type sender func(*http.Request) (*http.Response, error)

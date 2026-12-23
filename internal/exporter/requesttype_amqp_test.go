@@ -43,6 +43,10 @@ func amqpTestBroker(t *testing.T) string {
 			if _, err := io.ReadFull(r, payload); err != nil {
 				return
 			}
+			if head[0] == 8 {
+				// A heartbeat of a kept connection asks nothing.
+				continue
+			}
 			channel, class, method := binary.BigEndian.Uint16(head[1:]), binary.BigEndian.Uint16(payload), binary.BigEndian.Uint16(payload[2:])
 			switch {
 			case class == 10 && method == 11:

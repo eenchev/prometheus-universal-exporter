@@ -241,8 +241,8 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		TLSClientConfig:   tlsCfg,
 		ForceAttemptHTTP2: settings.EnableHTTP2,
 		DialContext:       countedDialer(pinnedDialer(dial)),
-		// The bound of all pools together. A connection no request used,
-		// which a dial that came too late leaves, is held to this alone.
+		// Go's own bound, no lower than that of all pools together, which
+		// idlebudget.go holds them to.
 		MaxIdleConns:        maxIdleConns(openFilesLimit.Get()()),
 		MaxIdleConnsPerHost: transportMaxIdlePerHost,
 		IdleConnTimeout:     transportIdleConnTimeout,

@@ -170,7 +170,8 @@ of topics, with placeholders filled.
 - It is closed when no scrape has used it for `idle_timeout`, when a reload
   removes its collector or changes how it connects or reads (its topics,
   account, `tls`, `client_id`, `qos`, `keep_alive`, `max_messages`,
-  `idle_timeout`, response limit or target policy), and at shutdown.
+  `idle_timeout`, response limit or target policy), and at shutdown. A scrape
+  that is waiting out its `window` as the reload comes is answered first.
 - `connection.new` is `true` on the scrape that made it. `received` counts
   its messages, and `dropped` those of topics beyond `max_messages` or
   beyond `max_response_bytes`, counted as the document holds them.
@@ -326,7 +327,8 @@ negative, 5m when left out, 0 never closing an idle connection); a static target
   nothing for one and a half; MUST close it with DISCONNECT once no scrape
   has used it for `idle_timeout`, when a configuration no longer has its
   collector with `keep_connection` or has it with other settings than the
-  connection was made with, and at shutdown; and MUST keep at most
+  connection was made with, but not before the scrape that made it has its
+  answer, and at shutdown; and MUST keep at most
   256 such connections, a scrape that would make another failing.
   `messages` MUST be sorted by topic, each with `count`, the messages of
   its topic that came.

@@ -13,6 +13,66 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.15.0
+
+### What changed for you
+
+- Deploys exporter 2.15.0: read its `### What changed for you` before
+  upgrading.
+
+### Fixed
+
+- `goMemLimit`, on by default, now holds for the Target Allocator's container
+  too, as a share of `allocator.resources.limits.memory`. With tens of
+  thousands of targets the allocator could grow past its memory limit and be
+  killed: with 25,000 it peaked at 356 MiB when measured, and at 234 MiB with
+  the Go memory limit of the default 256Mi.
+
+## exporter 2.15.0
+
+### What changed for you
+
+- A `sql` collector on SQL Server or Snowflake takes queries only, as one on
+  Oracle does. Neither database has a read-only transaction, so a statement
+  that committed could write. On SQL Server a statement must be one query that
+  begins with `SELECT` or `WITH`: `EXEC` of a stored procedure, `DECLARE` and a
+  second statement are now refused when the configuration loads. On Snowflake
+  it must begin with `SELECT`, `WITH`, `SHOW` or `DESCRIBE`
+  ([The statement](docs/SQL.md#the-statement)).
+
+### New
+
+- The Target Allocator takes `--runtime.memory-limit-ratio`, as the exporter
+  does, so Go collects garbage harder as the heap nears the container's memory
+  limit instead of growing past it
+  ([Running it](docs/ALLOCATOR.md#running-it)).
+
+### Fixed
+
+- The exporter sets its Go memory limit before it reads its configuration and
+  static targets, no longer after, so reading large files keeps to it too.
+- On the Target Allocator's page, the This instance tile no longer cuts off
+  Leader or Follower in a window about 1,000 pixels wide.
+- In Chrome and Edge on a Mac, the web pages' shortcut hints now say ⌘ as they
+  do in Safari and Firefox, no longer Ctrl.
+- On a phone, the Collectors page shows a configured collector's YAML above
+  the Input card instead of between it and the Output, so a run's result
+  starts right below the Input card.
+- The documented `request.stream` collector for Prometheus's notifications
+  always reported 0. It now counts the active ones, and fails when Prometheus
+  has no subscriber slot free instead of reporting 0
+  ([Answers that never end](docs/REQUESTS.md#answers-that-never-end)).
+- On an iPhone, a tap into a field of the web pages no longer zooms the page
+  in and leaves it wider than the screen.
+- The fold arrows of the JSON viewer sit on their lines, no longer below them.
+- A dropdown whose options are wider than its button no longer runs off a
+  phone's screen, and a probe parameter's name is no longer cut off.
+- On the status page, a chained target's row starts with its name as the other
+  rows do, with its chain below, and a probe's status and series count no
+  longer break over four lines on a phone.
+- In a run's result, the value column's heading stands over its numbers, and
+  a log record's time stays on one line.
+
 ## chart 2.14.0
 
 ### What changed for you

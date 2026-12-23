@@ -620,7 +620,8 @@ resources:
 # — and the runtime's overhead. From 0.1 to 1: below 0.1 the heap would
 # have almost nothing and the Go runtime would spend its time collecting
 # garbage. Without a memory limit in resources, the exporter keeps the Go
-# default. GOMEMLIMIT set in env wins.
+# default. GOMEMLIMIT set in env wins. The Target Allocator's container takes
+# the same ratio of its own limit, allocator.resources.
 goMemLimit:
   enabled: true
   ratio: 0.8

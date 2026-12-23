@@ -144,6 +144,11 @@ spec:
             {{- end }}
             - {{ printf "--web.token-file=%s/token" (include "prometheus-universal-exporter.allocatorTokenDir" .) | quote }}
             - {{ printf "--log.level=%s" ($allocator.logLevel | default "info") | quote }}
+            {{- /* goMemLimit holds for the allocator too, as a share of its own
+                   container's limit, allocator.resources. */}}
+            {{- with include "prometheus-universal-exporter.memoryLimitRatio" . }}
+            - {{ printf "--runtime.memory-limit-ratio=%s" . | quote }}
+            {{- end }}
             {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.settle }}
             - {{ printf "--settle=%s" . | quote }}
             {{- end }}

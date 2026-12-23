@@ -173,9 +173,22 @@ so:
 - `sqlserver`, which has no read-only transaction (its driver refuses one):
   in a transaction that is always rolled back. That undoes what the
   statement wrote (rows, and the DDL that SQL Server keeps in a transaction),
-  but not what commits by itself, such as a `COMMIT` in the statement.
+  but not what commits by itself. So a statement that is not one query is a
+  startup error: one that begins with neither `SELECT` nor `WITH`, one with
+  anything after its `;`, and one that holds a word no query does, such as
+  `COMMIT`, `EXEC`, `INSERT` or `INTO`, because SQL Server needs no `;`
+  between statements (`SELECT 1 COMMIT DROP TABLE t` is three). A stored
+  procedure therefore cannot be called, nor a variable declared: bind values
+  with `args`. A column or table named with such a word goes in brackets,
+  `[into]`. A query sent to another server with `OPENQUERY` may still write
+  there;
+- `snowflake`, which has no read-only transaction either: as it is. A
+  statement that begins with none of `SELECT`, `WITH`, `SHOW` and `DESCRIBE`
+  is a startup error, as is one with a part that does not in a chain
+  (`SHOW WAREHOUSES ->> SELECT ...`), one with anything after its `;`, and a
+  `WITH` that declares a procedure. A function that a query calls may still
+  act on the account, as some `SYSTEM$` ones do.
 
-Snowflake has no read-only transaction either: the statement runs as it is.
 Give every collector an account that can read what its statements read and
 nothing more, whatever the database, and above all for SQL Server, Oracle
 and Snowflake: read-only is a second line of defence, not the first.
@@ -801,10 +814,11 @@ without the `sql` type, `--version` and the label say nothing about drivers.
 
 ## Limitations
 
-- **SQL Server and Snowflake have no read-only transaction.** SQL Server's
-  statement runs in a transaction that is rolled back after it, which does
-  not undo a `COMMIT` that the statement makes itself, and Snowflake's runs
-  as it is. Their accounts must be able only to read.
+- **SQL Server and Snowflake have no read-only transaction.** The exporter
+  refuses a statement that is not a query by its text instead (see
+  [The statement](#the-statement)), and rolls SQL Server's back. What a query
+  calls is not in its text, so their accounts must be able only to read. No
+  stored procedure can be called.
 - **A Snowflake result must come in one chunk.** Snowflake sends the first
   part of a result with the answer, and leaves the other chunks of a larger
   result at presigned cloud storage URLs. The exporter does not connect to
@@ -969,7 +983,8 @@ without the `sql` type, `--version` and the label say nothing about drivers.
 | `running the statement: the statement's result came from Snowflake in more than one chunk, ...` | Return fewer rows or columns (see [Limitations](#limitations)). |
 | `running the statement: the statement's answer from Snowflake was larger than the response limit ...` | Return fewer rows or columns, or raise `max_response_bytes` (see [Limitations](#limitations)). |
 | `running the statement: ... read-only transaction`, `... READ ONLY transaction` | The statement writes; it ran read-only, as it always does where the database can. |
-| `request.statement is not a query, ...`, `request.statement declares a PL/SQL function in its WITH, ...` | An `oracle` statement must begin with `SELECT`, or `WITH` with no PL/SQL in it (see [The statement](#the-statement)). |
+| `request.statement is not a query, ...`, `request.statement declares a PL/SQL function in its WITH, ...` | An `oracle` statement must begin with `SELECT`, or `WITH` with no PL/SQL in it; a `sqlserver` one with `SELECT` or `WITH`, and a `snowflake` one with `SELECT`, `WITH`, `SHOW` or `DESCRIBE` (see [The statement](#the-statement)). |
+| `request.statement holds COMMIT, which no query does, ...`, `request.statement holds {call}, ...` | A `sqlserver` statement is one query: remove the other statement, or write a name that is this word in brackets, `[commit]`. |
 | `running the statement: the scrape's deadline came first` | The statement takes longer than the probe may; make it cheaper, or raise the probe's `timeout`. |
 | `column 1 of the statement's result has no name` | Name the column with `AS`. |
 | `the statement's result names column "..." twice` | Give one of them another name with `AS`. |
@@ -1137,9 +1152,9 @@ of objects, one a row, of its columns by name. Its keys:
   TRANSACTION READ ONLY` — rolled back afterwards, and for `clickhouse` with
   the setting `readonly=1`. `sqlserver`, whose driver refuses a read-only
   transaction, MUST run it in a transaction always rolled back afterwards,
-  and `snowflake` MUST run it as it is; the documentation MUST require an
-  account that can only read of both, and MUST say that the rollback undoes
-  no commit the statement makes itself. `args` MUST be
+  and `snowflake` MUST run it as it is, each refusing at load a statement that
+  is not a query, below; the documentation MUST require an account that can
+  only read of both. `args` MUST be
   sent as values, never as SQL: bound to the statement's native placeholders
   at the server by every driver but `clickhouse`, whose driver writes each
   into the statement quoted as a literal of its type, and the documentation
@@ -1153,7 +1168,7 @@ of objects, one a row, of its columns by name. Its keys:
   refused without being opened —, over 1 MiB, not UTF-8 or holding a NUL
   byte, of blanks alone once a UTF-8 byte order mark and the blanks around
   it are taken off, or holding a `{{param_...}}` placeholder; and a
-  statement the driver's own check refuses (`oracle`, `vertica`) MUST be refused
+  statement the driver's own check refuses (`oracle`, `sqlserver`, `snowflake`, `vertica`) MUST be refused
   naming the file. A symbolic link MUST be followed. The text read MUST be
   part of the collector's definition, so that a reload names the collector
   changed and its cached results are not reused; a load that opens no file
@@ -1190,7 +1205,15 @@ of objects, one a row, of its columns by name. Its keys:
   parentheses, is neither `SELECT` nor `WITH`, in any letter case, and one
   whose `WITH` declares a PL/SQL `FUNCTION` or `PROCEDURE`; the
   documentation MUST say that a stored function a query calls can still
-  write. A `vertica` statement its driver would not prepare, and
+  write. A `sqlserver` statement MUST be refused at load when, outside
+  strings, quoted identifiers and comments, its first word after blanks and
+  `;` and opening parentheses is neither `SELECT` nor `WITH`, a `;` is
+  followed by anything but blanks, comments and `;`, or it holds a reserved
+  word that begins a statement that writes, runs another or ends the
+  transaction, also straight after a number (`1COMMIT`), or a `{call`. A
+  `snowflake` one MUST be when its first word, or that of a part of a `->>`
+  chain, is none of `SELECT`, `WITH`, `SHOW`, `DESC` and `DESCRIBE`, a `;`
+  is so followed, or a `WITH` declares a procedure. A `vertica` statement its driver would not prepare, and
   so would write the values into, doubling a `'` and leaving a `\` as it
   is, MUST be refused at load: any `COPY`, its first word as the driver
   reads the text (outside quotes, quoted identifiers, `--` and unnested

@@ -34,8 +34,9 @@ import (
 // <account>.snowflakecomputing.com over HTTPS, always with TLS. The account
 // authenticates with password_file, or with private_key_file (an
 // unencrypted PKCS#8 RSA key) by key-pair authentication. Snowflake has no
-// read-only transaction (the driver refuses one), so the role must be one
-// that can only read. The driver aborts the statement at the server when
+// read-only transaction (the driver refuses one), so a statement that is not
+// a query is refused when the configuration is loaded (snowflakeQueryOnly),
+// and the role must be one that can only read. The driver aborts the statement at the server when
 // the scrape's deadline comes.
 //
 // The driver's platform detection is turned off before any connection can
@@ -62,8 +63,49 @@ func init() {
 		connect: connectSnowflake,
 		run:     snowflakeRun,
 
+		statement: snowflakeQueryOnly,
+
 		serverError: snowflakeServerError,
 	})
+}
+
+// snowflakeQueryOnly refuses a statement whose first word, after blanks,
+// comments and opening parentheses, is not of a statement that only reads.
+// In a chain of statements (->>), it holds each to that. SHOW and DESCRIBE read as
+// SELECT and WITH do, but a WITH that declares an anonymous procedure calls
+// it. More after a ; is refused too, since an account's
+// MULTI_STATEMENT_COUNT may have it run. A function that a query calls may
+// still act on the account, as some SYSTEM$ ones do, and only the role's
+// rights keep it from that.
+func snowflakeQueryOnly(statement string) error {
+	tokens := sqlTokens(statement, sqlDialect{slashes: true, backslash: true, dollars: true})
+	const why = ", and Snowflake has no read-only transaction to hold what is not one: "
+	if sqlSeveral(tokens) {
+		return errors.New("request.statement holds more than one statement" + why + "write one query, with nothing after its ;, and use request.statements for several")
+	}
+	for part, more := tokens, true; more; {
+		var rest []string
+		rest, more = nil, false
+		for i := range len(part) - 2 {
+			if part[i] == "-" && part[i+1] == ">" && part[i+2] == ">" {
+				part, rest, more = part[:i], part[i+3:], true
+				break
+			}
+		}
+		switch sqlFirstWord(part) {
+		case "SELECT", "SHOW", "DESC", "DESCRIBE":
+		case "WITH":
+			for i := range len(part) - 2 {
+				if part[i] == "AS" && part[i+1] == "PROCEDURE" && part[i+2] == "(" {
+					return errors.New("request.statement declares a procedure in its WITH, which can write" + why + "write the query without it")
+				}
+			}
+		default:
+			return errors.New("request.statement is not a query" + why + "write a statement that begins with SELECT, WITH, SHOW or DESCRIBE, as each part of a chain (->>) must")
+		}
+		part = rest
+	}
+	return nil
 }
 
 // snowflakeServerError recognises an error answer from Snowflake, which the

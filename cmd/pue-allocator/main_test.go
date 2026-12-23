@@ -44,6 +44,8 @@ func TestAMalformedCommandLineExits2(t *testing.T) {
 		"--discovery.refresh-interval=24h0m0.001s":                    "--discovery.refresh-interval must be from 1s to 24h, or 0 for each kind's own default, got 24h0m0.001s",
 		"--config.watch-interval=-1s":                                 "--config.watch-interval must be from 0 to 24h, got -1s",
 		"--config.watch-interval=25h":                                 "--config.watch-interval must be from 0 to 24h, got 25h0m0s",
+		"--runtime.memory-limit-ratio=1.5":                            "--runtime.memory-limit-ratio must be from 0, for off, to 1, got 1.5",
+		"--runtime.memory-limit-ratio=0.05":                           "--runtime.memory-limit-ratio must be 0, for off, or at least 0.1, got 0.05",
 		"--log.level=verbose":                                         `--log.level "verbose" is not a level`,
 		"--web.listen-address=nowhere":                                "--web.listen-address",
 		"--peers=pue-allocator":                                       `--peers entry "pue-allocator" is not a host:port`,
@@ -102,7 +104,7 @@ func TestVersionAndHelp(t *testing.T) {
 	if code := run([]string{"-h"}, &stdout, &stderr); code != 0 {
 		t.Errorf("-h exited %d", code)
 	}
-	for _, flag := range []string{"-web.listen-address", "-config.file", "-static-targets-file", "-probe-targets-file", "-web.token-file", "-log.level", "-config.watch-interval", "-settle", "-heartbeat.interval", "-allocation.balance-factor", "-members.max", "-web.show-gone", "-discovery.max-targets", "-discovery.refresh-interval", "-peers", "-peers.self", "-peers.check-interval", "-peers.check-timeout", "-peers.failure-threshold", "-peers.snapshot-timeout", "-version", "-static-targets-file-schema", "-probe-targets-file-schema"} {
+	for _, flag := range []string{"-web.listen-address", "-config.file", "-static-targets-file", "-probe-targets-file", "-web.token-file", "-log.level", "-config.watch-interval", "-settle", "-heartbeat.interval", "-allocation.balance-factor", "-members.max", "-web.show-gone", "-discovery.max-targets", "-discovery.refresh-interval", "-peers", "-peers.self", "-peers.check-interval", "-peers.check-timeout", "-peers.failure-threshold", "-peers.snapshot-timeout", "-runtime.memory-limit-ratio", "-version", "-static-targets-file-schema", "-probe-targets-file-schema"} {
 		if !strings.Contains(stdout.String(), "  "+flag+" ") && !strings.Contains(stdout.String(), "  "+flag+"\n") {
 			t.Errorf("-h does not list %s:\n%s", flag, stdout.String())
 		}

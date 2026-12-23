@@ -94,7 +94,7 @@ func TestTheSnowflakeDriver(t *testing.T) {
 			testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"a": "b"} })
 		}, `which the snowflake driver does not take; it takes: role, schema, warehouse`},
 	} {
-		c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", PasswordFile: "/p", Own: SQLConfig{Driver: fetch.SQLDriverSnowflake, Statement: "q"}}}
+		c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", PasswordFile: "/p", Own: SQLConfig{Driver: fetch.SQLDriverSnowflake, Statement: "SELECT 1 AS n"}}}
 		tc.change(&c.Request)
 		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v, want %q", err, tc.want)
@@ -862,4 +862,32 @@ func TestTheSnowflakeTransportHoldsAnAnswerToTheResponseLimit(t *testing.T) {
 		}
 		transport.CloseIdleConnections()
 	}
+}
+
+// Snowflake runs a statement outside any transaction the exporter could make
+// read-only, so one that does more than read is refused at load, wherever it
+// stands in a chain of statements.
+func TestASnowflakeStatementThatIsNoQueryIsRefused(t *testing.T) {
+	const notQuery, several = "request.statement is not a query", "request.statement holds more than one statement"
+	checkQueryOnly(t, fetch.SQLDriverSnowflake, map[string]string{
+		"SELECT 1 AS n;":                                            "",
+		"(SELECT 1 AS n) UNION ALL (SELECT 2)":                      "",
+		"WITH q AS (SELECT 1 AS n) SELECT n FROM q":                 "",
+		"WITH procedure AS (SELECT 1 AS n) SELECT n FROM procedure": "",
+		"SHOW WAREHOUSES":                                           "",
+		"desc table t":                                              "",
+		"DESCRIBE TABLE t":                                          "",
+		"SHOW WAREHOUSES ->> SELECT \"name\" FROM $1":               "",
+		"SELECT '->> DROP TABLE t; ' AS a // ; ->> DROP TABLE t":    "",
+		"SELECT $$; ->> DROP TABLE t$$ AS a":                        "",
+		"INSERT INTO t SELECT 1":                                    notQuery,
+		"CALL p()":                                                  notQuery,
+		"EXECUTE IMMEDIATE 'DROP TABLE t'":                          notQuery,
+		"SELECT 1 ->> DROP TABLE t":                                 notQuery,
+		"SELECT 1 ->> SELECT 2 ->> CALL p()":                        notQuery,
+		"SELECT 1 ->>":                                              notQuery,
+		"SELECT 'a\\'' ->> DROP TABLE t --'":                        notQuery,
+		"SELECT 1; DROP TABLE t":                                    several,
+		"WITH p AS PROCEDURE () RETURNS INT LANGUAGE SQL AS $$BEGIN DROP TABLE t; END$$ CALL p()": "declares a procedure in its WITH",
+	})
 }

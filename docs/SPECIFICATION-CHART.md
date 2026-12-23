@@ -172,8 +172,9 @@ not restarted as dead. The allocator's probes' timings MUST come from
 defaults. The check itself is the chart's: a value of any of the four setting
 `httpGet`, `exec`, `tcpSocket` or `grpc` MUST fail rendering.
 
-With `goMemLimit.enabled`, the default, the chart MUST render
-`--runtime.memory-limit-ratio` with `goMemLimit.ratio`, `0.8` by default,
+With `goMemLimit.enabled`, the default, the chart MUST render, for the
+exporter and the target allocator alike, `--runtime.memory-limit-ratio` with
+`goMemLimit.ratio`, `0.8` by default,
 from 0.1 to 1, or fail rendering, refused by the values schema and, with it
 skipped, by the templates. A ratio above 0 and below 0.1 MUST fail with a
 message saying the floor and why: the Go memory limit would leave the heap

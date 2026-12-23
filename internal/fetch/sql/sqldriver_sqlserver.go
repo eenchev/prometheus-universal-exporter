@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	mssql "github.com/microsoft/go-mssqldb"
@@ -23,7 +24,9 @@ import (
 //
 // SQL Server has no read-only transaction (the driver refuses one). So a
 // statement runs in a transaction that is always rolled back. This undoes
-// what the statement wrote, except what commits by itself. Before it runs,
+// what the statement wrote, except what commits by itself, so a statement
+// that is not a query is refused when the configuration is loaded
+// (sqlServerQueryOnly). Before it runs,
 // SET LOCK_TIMEOUT is set to the scrape's time left, so a statement waiting
 // on a lock gives up when nobody waits for it any more
 // (sqlServerLockTimeout). The account must still be read-only. When the
@@ -52,9 +55,70 @@ func init() {
 		readOnly:  "rollback",
 		timedOut:  sqlServerTimedOut,
 		value:     sqlServerValue,
+		statement: sqlServerQueryOnly,
 
 		serverError: sqlServerServerError,
 	})
+}
+
+// sqlServerNotInQuery are reserved words of Transact-SQL that no query
+// holds outside quotes, and that begin a statement, or a part of one, that
+// writes, runs another or ends the transaction. SQL Server needs no ;
+// between statements, so SELECT 1 COMMIT DROP TABLE t is three, and only
+// these words tell. BULK and USE are not among them, as OPENROWSET and
+// OPTION take them, nor is MERGE, a join's hint, whose statement holds
+// another of them.
+var sqlServerNotInQuery = []string{
+	"ALTER", "BACKUP", "BEGIN", "CHECKPOINT", "COMMIT", "CREATE", "DBCC", "DECLARE", "DELETE", "DENY", "DROP", "DUMP",
+	"EXEC", "EXECUTE", "GRANT", "INSERT", "INTO", "KILL", "LOAD", "RECONFIGURE", "RESTORE", "REVERT", "REVOKE",
+	"ROLLBACK", "SAVE", "SETUSER", "SHUTDOWN", "TRUNCATE", "UPDATE", "UPDATETEXT", "WRITETEXT",
+}
+
+// sqlServerQueryOnly refuses a statement that is not one query: one that
+// begins with neither SELECT nor WITH, after blanks, comments, a ; and
+// opening parentheses, one with more after a ;, one with a word of
+// sqlServerNotInQuery, and one with ODBC's {call}, which the server runs as
+// EXEC. The transaction that is rolled back does not hold a statement that
+// commits it and then writes, nor a stored procedure that does. A query that
+// asks another server (OPENQUERY) may still write there, which its text need
+// not show: only the account's rights keep it from that.
+func sqlServerQueryOnly(statement string) error {
+	tokens := sqlTokens(statement, sqlDialect{nested: true, brackets: true})
+	for len(tokens) > 0 && tokens[0] == ";" { // ;WITH is a common way to write it
+		tokens = tokens[1:]
+	}
+	const why = ", and SQL Server has no read-only transaction to hold what is not one: "
+	if first := sqlFirstWord(tokens); first != "SELECT" && first != "WITH" {
+		return errors.New("request.statement is not a query" + why + "write a statement that begins with SELECT or WITH")
+	}
+	if sqlSeveral(tokens) {
+		return errors.New("request.statement holds more than one statement" + why + "write one query, with nothing after its ;, and use request.statements for several")
+	}
+	for i, token := range tokens {
+		if token == "CALL" && tokens[i-1] == "{" {
+			return errors.New("request.statement holds {call}, which runs a stored procedure" + why + "write a query alone")
+		}
+		if word := sqlServerWordNotInQuery(token); word != "" {
+			return errors.New("request.statement holds " + word + ", which no query does" + why +
+				"write a query alone, and a name that is this word in brackets, [" + strings.ToLower(word) + "]")
+		}
+	}
+	return nil
+}
+
+// sqlServerWordNotInQuery is the word of sqlServerNotInQuery that token is,
+// or "". SQL Server reads a word straight after a number as a word of its
+// own, 1COMMIT as 1 COMMIT, so a token that begins as no name does is told
+// by its end.
+func sqlServerWordNotInQuery(token string) string {
+	c := token[0]
+	name := c >= 'A' && c <= 'Z' || c == '_' || c == '@' || c == '#'
+	for _, word := range sqlServerNotInQuery {
+		if token == word || !name && strings.HasSuffix(token, word) {
+			return word
+		}
+	}
+	return ""
 }
 
 // sqlServerValue reads the values the driver gives in forms of their own: a

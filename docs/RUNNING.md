@@ -734,7 +734,8 @@ prometheus-universal-exporter --runtime.memory-limit-ratio=0.8
 The Go runtime then collects garbage more aggressively as its heap
 approaches 80% of the container's limit, instead of growing past it into an
 OOM kill. The remainder is left for the Python workers and the runtime's own
-overhead. The startup log says what was set.
+overhead. The startup log says what was set. The Target Allocator takes the
+same flag.
 
 - Without a container limit, the Go default stays, and `GOMEMLIMIT` in the
   environment takes precedence over the ratio.

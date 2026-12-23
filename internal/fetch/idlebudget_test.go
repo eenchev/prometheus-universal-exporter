@@ -131,9 +131,12 @@ func TestIdleConnectionsOfAllPoolsShareOneBound(t *testing.T) {
 		t.Error("a connection in use was closed for idle ones")
 	}
 
-	// The last three are the last used, whichever pool they are in.
+	// The last three are the last used, whichever pool they are in. Each one
+	// has the one idle for the longest closed, which is the third pool's
+	// first. Until it is closed a scrape may still use it.
 	for _, k := range pools {
 		k.want(t, "1")
+		testutil.WaitFor(t, "the connection idle for the longest to be closed", func() bool { return idle() == most })
 	}
 	testutil.WaitFor(t, "the connections used last to be kept", func() bool {
 		for _, k := range pools {

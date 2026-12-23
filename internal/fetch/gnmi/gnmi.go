@@ -435,12 +435,28 @@ func connect(ctx context.Context, c *model.Collector, address gnmiAddress) (*grp
 }
 
 // watch returns an error once the device closed client's connection or said
-// it would, and nil when ctx ends first.
-func watch(ctx context.Context, client *grpc.ClientConn) error {
-	if state := client.GetState(); state != connectivity.Ready || client.WaitForStateChange(ctx, connectivity.Ready) {
+// it would, and nil when ctx ends first. grpc-go gives a new connection to the
+// calls just before it says the client is ready, so a scrape can be over while
+// the client still says it is connecting. A connection that closed is idle or
+// failed instead, since nothing connects it again.
+func watch(ctx context.Context, client watchedConn) error {
+	state := client.GetState()
+	for state == connectivity.Connecting {
+		if !client.WaitForStateChange(ctx, state) {
+			return nil
+		}
+		state = client.GetState()
+	}
+	if state != connectivity.Ready || client.WaitForStateChange(ctx, connectivity.Ready) {
 		return errors.New("the device closed the connection")
 	}
 	return nil
+}
+
+// watchedConn is what watch needs of a *grpc.ClientConn.
+type watchedConn interface {
+	GetState() connectivity.State
+	WaitForStateChange(ctx context.Context, from connectivity.State) bool
 }
 
 // get makes the scrape's call on client, and reads the answer.

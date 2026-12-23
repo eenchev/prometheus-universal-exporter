@@ -13,6 +13,300 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.13.0
+
+### What changed for you
+
+- Deploys exporter 2.13.0: read its `### What changed for you` before
+  upgrading.
+- With a discovery source, the allocator's leader needs a majority of
+  `allocator.replicas`. With the default of 2, no new targets are discovered
+  while either pod is missing, and the ones known are served on. Set 3 for
+  discovery to go on with one missing. Change the number in the values, not
+  with `kubectl scale`.
+- With an odd `allocator.replicas` from 3 and a discovery source, a rollout
+  now stops an old allocator pod before it starts the new one.
+
+### New
+
+- `allocator.showGone` sets how long the allocator's diagram goes on drawing a
+  pod that stopped or stopped answering (`--web.show-gone`), `1h` by default.
+
+## exporter 2.13.0
+
+### What changed for you
+
+- `pue-allocator` with `--peers`: a leader now needs a majority of the
+  instances, 2 of 2, 2 of 3 or 3 of 4. With two instances, no new targets are
+  discovered while either is missing, and the ones known are served on. Run
+  three for discovery to go on with one missing.
+- `--peers.count`, how many instances there are to be, is required when an
+  entry of `--peers` is a name.
+- A leader stays when an instance of a lower address comes.
+- A failed login no longer brings out the last good result of
+  `cache.stale_if_error`. That goes for a `401` or `403` to `request.login`'s
+  own request, to a `websocket` handshake, and to a `gnmi`, `kubernetes`,
+  `gcpmonitoring` or `s3file` request. Such probes fail, as those of `http`
+  collectors did.
+- The response cache takes at most a quarter of the memory limit, the
+  container's or `GOMEMLIMIT`, or 512 MiB without one, over all collectors.
+  Past that, the collector whose results take the most gives up those closest
+  to expiry, and the log says so. A long `cache.ttl` and probes of many targets
+  could use up the memory, since only the number of entries was bounded.
+- A response kept to be revalidated is dropped an hour after its result
+  expired. It was kept until `limits.max_cache_entries` was reached.
+- The messages that all `mqtt` connections with `keep_connection` hold are
+  bounded at 64 MiB together. Past that, messages are dropped and counted in
+  the document's `connection.dropped`.
+- A login fails when its token, or the values `login.keep` names together, are
+  over 64 KiB.
+- `/debug/run`, for a script that posts runs:
+  - `report` never holds the run's series, also when a line of them is over
+    8 KiB: the whole report is `report` followed by `series` whenever
+    `report_series` is true.
+  - An answer in `steps` for a step the chain does not have, or for a
+    collector without a chain, is refused with `400`. It was ignored.
+- A `kafka`, `nats`, `amqp` or `mongodb` collector with a `tls` block now
+  speaks TLS to a target written without a scheme, `amqp` on port 5671. For
+  plaintext, take the `tls` block out.
+- The first scrape of an `mqtt` collector with `persistent_session` after the
+  exporter starts subscribes to its topics again, and the broker sends their
+  retained messages once more.
+- A target that asks for plaintext with `mqtt://`, `ws://`, `nats://`,
+  `amqp://`, `mongodb://`, `kafka://` or `ftp://` is refused when its
+  collector, or the static target itself, has a `tls` block. It went out in
+  the clear, the password with it, and the block was ignored. Use the scheme
+  with TLS or leave the scheme out; for plaintext, take the `tls` block out.
+- The error for a duplicate series says more after the metric's name: its
+  labels, or `without labels`. Change an alert that matches the whole text.
+- The Collectors page no longer says *Static targets of …, the collector
+  chosen.*
+- A debug run of an `mqtt` collector with `keep_connection` makes a connection
+  of its own instead of using the kept one.
+- An `opcua` node, a `bacnet` point or a `modbus`, `modbusrtu` or
+  `solarmanv5` read that the device answers with an error no longer fails the
+  scrape. Its value is `null`, the document's new `errors` list says why, and
+  the other values are kept. The scrape still fails when none could be read,
+  or the device does not answer. To alert on one bad sensor, export
+  `.errors | length`. Write a flag as `.running`, not
+  `if .running then 1 else 0 end`, which turns an unread one into 0. No node,
+  point or read may be named `errors`.
+- The [metric lint](docs/DEBUGGING.md#metric-lint) of `--dry-run` and the
+  Collectors page has five more rules, and a more careful `unit-suffix`. It
+  is still only advice: nothing fails because of it. Silence a rule for a
+  collector with `lint.ignore`.
+- A label that `transform.remove_labels` or `transform.rename_labels` names,
+  and that the collector does not produce, is logged as a configuration
+  warning.
+- A debug run of an `mqtt` collector with `persistent_session` has a session
+  of its own. It used to take the messages the broker had queued for the next
+  scrape, and to cut off a scrape in progress.
+
+### New
+
+- `pue_allocator_peers_needed`, how many instances a leader needs. The
+  allocator's pages and `/v1/status` say when no instance leads and why.
+- The Target Allocator's diagram goes on drawing exporters and allocator
+  instances that went, with when they were last heard from: grey for those
+  that stopped, red for those that stopped answering, as after a crash.
+  `--web.show-gone` says for how long, `1h` by default, at most `24h`, `0` for
+  not at all ([Status page](docs/ALLOCATOR.md#status-page)). One that is
+  shutting down is now grey too, no longer red.
+- The Status pages of the exporter and of the Target Allocator warn when two
+  or more exporters, or two or more allocators, send OTLP under the same
+  identity, so that their series overwrite each other. They name the others
+  and the setting to change. Exporters without an allocator do not know of
+  each other, so they cannot warn.
+- On an exporter with an allocator, the Collectors page lists the static
+  targets that other exporters scrape in a small table, which updates in
+  place as targets move.
+- `duplicate metric series` names the labels of the series, so the rule or
+  the row that made it twice can be found. The answer to a probe has the
+  labels' names, and the exporter's log their values too.
+- `request.stream` on an `http` collector reads an answer that never ends,
+  such as server-sent events or a watch API, for a `window` or until a number
+  of `messages` has come, and makes metrics of what came
+  ([Answers that never end](docs/REQUESTS.md#answers-that-never-end)). Such an
+  answer failed the scrape at its timeout before.
+- The `sse` decoder reads server-sent events into a list for `jq`, `yq` and
+  Python, and is chosen for `Content-Type: text/event-stream`
+  ([Server-sent events](docs/DECODERS.md#server-sent-events)).
+- **Persistent connections.** `amqp`, `gnmi`, `kafka`, `ldap`, `mongodb`,
+  `nats`, `opcua` and `redis` collectors can keep their connection, logged in,
+  between scrapes: `keep_connection: true`, off by default, with
+  `idle_timeout`, as `mqtt` has. One the server closed is replaced within the
+  same scrape ([Kept connections](docs/REQUESTS-CONNECTIONS.md#kept-connections)).
+  `connections.max_per_target` and `connections.max_idle_per_target`, `sql`'s
+  keys, bound how many are open to a target and how many stay open.
+- `http_exporter_<type>_connections` and `http_exporter_<type>_connects_total`
+  count them for each type (`kafka` has the first), and
+  `http_exporter_<type>_limit_waits_total` and
+  `http_exporter_<type>_limit_failures_total` the scrapes that waited or
+  failed at `max_per_target`, on the types' dashboards.
+- On the Collectors page, a static target's debug run has a switch to use or
+  reuse a persistent connection, off by default. The result says whether the run
+  reused it, made it, or left it alone.
+- Lint rules `missing-help` (no `description`), `target-label` (a label `job`
+  or `instance`, which Prometheus sets itself), `reserved-suffix` (a gauge
+  named `_count`, `_sum`, `_bucket` or `_created`), `name-style` (capital
+  letters, a colon, the type in the name) and `timestamp-value` (a
+  `_timestamp_seconds` value in milliseconds).
+- `unit-suffix` knows more units (terabytes, network speeds, power, energy,
+  Fahrenheit, frequency, length, mass and others), units before a name's last
+  word (`latency_ms_p99`), and rules with a `time_format`.
+- `unbounded-label` recognises e-mail addresses, texts with a UUID in them,
+  image digests and HTTP dates.
+- The status page's GCP Cloud Monitoring section has its explanations behind
+  ⓘ buttons, a title on each table, and fits a phone's screen.
+- **Web pages, tidied up.** The status page's tables have a scrape's result
+  next to its target, so a phone shows it without scrolling, and the Target
+  Allocator's pages show roles and the state of a bundle as pills. With no
+  leader, the notice that says so is red on every page of the Target Allocator.
+
+### Fixed
+
+- A network split between Target Allocator instances could give each side a
+  leader, and the discovered targets then flipped between the two
+  ([Electing the leader](docs/ALLOCATOR.md#electing-the-leader)).
+- `ipmi` keeps at most 400,000 sensor and event log records of each kind over
+  all targets. A thousand targets with very long lists could take gigabytes.
+- The response cache and the requests that identical probes share:
+  - A probe with a short scrape timeout failed the probes that shared its
+    request, however much time they had. They now ask the target again.
+  - A result that the scrape's deadline cut short, such as an MQTT read
+    window or an HTTP stream that ended early, was cached for every probe. A
+    caller with a tiny scrape timeout could leave the others with an empty
+    result for the whole `ttl`. It now answers only probes with no more time.
+  - A probe sending the text `{{date}}` as a parameter could store its answer
+    as that of a static target whose own parameter is that placeholder.
+  - After a redirect, the `ETag` of the last page was sent to every URL on
+    the way, and a `304` from another page brought the old page back.
+  - An error page that `accept_status` accepts was revalidated. A target that
+    had recovered could go on looking down for as long as it answered `304`.
+- The Collectors page's debug tools:
+  - A collector whose request needs a probe parameter, such as
+    `{{param_tenant}}`, can be run on a pasted response, which makes no
+    request. Parameters can be filled in for a pasted response too, for the
+    labels and expressions that read them.
+  - A playground copied from a collector can add a parameter that its labels
+    or expressions read, or take one out, and still be run on a target. Both
+    were refused.
+  - The answer of a run with tens of thousands of series is bounded. Its
+    OTLP tab shows the first 2000 data points and says how many there are,
+    where 60,000 series took 56 MB, and the report no longer repeats series
+    with a line over 8 KiB.
+  - *Edit a copy* leaves out a `value_map_file`, with a comment in its place,
+    and says beforehand that a copy with `response.protobuf`'s files is
+    refused. Such a copy failed with no word of why.
+  - A parameter row left empty is not sent by *Debug*, as it is not by
+    *Probe*, and is not in what *Copy as* gives. An empty `ip_family` failed
+    the run.
+  - *Copy as* works without a target for a collector that can do without one,
+    such as `localfile`.
+  - *Probe* pressed while a debug run is in progress no longer has its status
+    replaced by the run's, nor its *Cancel* disabled.
+  - A result is marked stale also when another collector is opened from the
+    list, or when an input changed while the run was in progress.
+  - A collector opened again after a configuration reload shows its new YAML,
+    and *Edit a copy* copies that. It showed the YAML read first until the
+    page was loaded again.
+  - A static target's scrape is given the target's interval to answer. The
+    page gave up after its own timeout plus 5 seconds.
+- `kafka`, `nats`, `amqp` and `mongodb` ignored the `tls` block for a target
+  without a scheme and said nothing of it. A password or a token could go to
+  the server in the clear.
+- `whois` read no expiry date from the registries of `.edu`, `.hk`, `.il`,
+  `.ir`, `.mo`, `.pt`, `.th`, `.tk`, `.tr` and `.tw`, nor a `.fi` date with a
+  one-digit day or month.
+- `whois` reported unregistered domains as registered for registries that say
+  so in other words, those of `.hk`, `.int`, `.it`, `.nz`, `.top` and `.tw`
+  among them.
+- `kubernetes` with `kubelet`: four nodes that did not answer kept every other
+  node from being asked, and the scrape failed. Slow nodes no longer count
+  among the four asked at a time.
+- `mqtt` with `persistent_session`: a topic added to the collector was not
+  subscribed to while the broker kept the session. A topic removed is now
+  unsubscribed from.
+- A `file_sd` file that did not change was parsed again at every refresh.
+- `jq` and `yq` expressions that compare long lists, as `.a - .b`, `contains`
+  and `index` do, stop when the probe's time is spent. They ran on for
+  minutes and held a core.
+- `reduce` in `jq` and `yq` no longer copies its whole result at every step
+  when it adds to an object or a list, as `. + {($x): 1}` and `.[$x] += 1`
+  do, nor does `INDEX`. An object of 5,000 keys took more than a second; one
+  of 100,000 now takes about a tenth of one.
+- `css` selectors with `:nth-child`, `:nth-last-child` and their `of-type`
+  forms no longer count all rows for each row. A table of 40,000 rows did not
+  finish in 30 seconds and now takes milliseconds.
+- Stored results of static targets share their label sets. A target with
+  node_exporter's kind of metrics takes about half the memory.
+- With `--config.expand-env`, an environment variable with a control
+  character in a block value (`|` or `>`) made the whole file unreadable. The
+  error now names the variable, never its value, and says to quote it.
+- The two tables of "Probe targets routed" on an allocator member's page line
+  up, and read as blocks on a phone.
+- With `enable_http2`, scrapes no longer keep failing on a connection the
+  target dropped without a word: it is pinged, and replaced.
+- An `sshfile` or `sshexec` scrape that met a connection the host had reset
+  connects again, and one that follows a host gone silent no longer waits on
+  the dead connection.
+- On Linux, `http`, `grpc`, `sql`, `sshfile`, `sshexec` and `mqtt` give
+  up a connection that vanished after 3 seconds instead of at the scrape's
+  deadline.
+- `unit-suffix` gave wrong advice: `scale: 1000` for kilobytes that are 1024
+  bytes, as `df -k` prints; seconds for `kilowatt_hours`, for a window such as
+  `errors_last_24_hours` and for `memory_mb_used`, which became
+  `memory_mb_used_bytes`; a `scale` for a Python script and for a rule that
+  has one; and a duration or a size for `time_zone_offset` and
+  `memory_errors_total`.
+- `counter-total` suggested `requests_count_total`; it is now `requests_total`.
+- `unbounded-label` no longer reports an id that all of a metric's series
+  share, such as a device's serial number.
+- `name-clash` read chained `rename_labels`, removed labels, an empty
+  `transform.labels` value and `labels_from` wrongly, and gave one finding for
+  each other collector even where they all produce the name alike.
+- The `sshexec`, USGS and Open-Meteo examples export base units, as the lint
+  asks.
+- An exporter with more targets than files it may open (`ulimit -n`) no longer
+  runs out of them. Each target's idle connection held one for 90 seconds, so
+  scrapes failed with `too many open files`, and `/health` and the pages could
+  stop answering for a minute. The idle connections of collectors with
+  the same connection settings now take at most a quarter of the limit.
+- The static targets path writes only the format it is asked for. It wrote the
+  text format and OpenMetrics both, after every scrape. With 20,000 targets of
+  40 series, an answer after new results takes about 1.5 to 2 seconds instead
+  of 2.7 to 4.4, and the exporter's peak memory is 1.9 GB instead of 3.2 GB,
+  with the fix above.
+- The exporter's and the Target Allocator's pages are gzipped for a browser.
+  The status page of 20,000 static targets is 1.2 MB on the wire instead of
+  22 MB, at every refresh. `--web.gzip-level=0` sends the exporter's as they
+  are.
+- **Security:** with `request.fastcgi` and a `document_root`, dots in a
+  probe's target (`/../../x.php`) no longer name a script outside of the root.
+- A Cloud Monitoring answer with a negative or a vast number of histogram
+  buckets no longer ends the exporter: the series is left out.
+- A panic while a discovery source is asked, or in an item of a chain's
+  fan-out, is a failure of that source or scrape, and no longer ends the
+  exporter or the Target Allocator.
+- Target Allocator instances found at two addresses each, as with a `--peers`
+  name that has IPv4 and IPv6 addresses, elect a leader: each is counted,
+  shown and asked for its vote once.
+- An `amqp` collector with `keep_connection` that asks about a queue that is
+  not there no longer uses up the connection's channels, which made it connect
+  again.
+- A label that `solarman_scan` or `opcua_find_servers` read from a device in no
+  UTF-8 no longer spoils the metrics it is on.
+- A Target Allocator that led before no longer says it discovered *0 targets*
+  under From the leader: it counts those found while it led.
+- `xpath` rules and labels follow a newer XPath engine (antchfx/xpath 1.4.1):
+  - `last()` counts the nodes of its own step, for each element the step
+    starts at, after another condition (`//b/a[@x][last()]`, which gave the
+    last one of the whole document alone) and on every axis (`@*[last()]` and
+    `ancestor::*[last()]` gave nothing).
+  - `string()`, `number()`, `name()` and the other functions that take one
+    node of several take the first in the document: `name(ancestor::*)` is the
+    outermost element's name, where it was the nearest one's.
+
 ## chart 2.12.0
 
 ### What changed for you

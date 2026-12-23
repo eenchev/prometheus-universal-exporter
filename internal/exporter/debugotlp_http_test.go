@@ -731,7 +731,9 @@ func TestTheOTLPEndpointTest(t *testing.T) {
 		t.Errorf("a 401: %+v", answer)
 	}
 	slow.Store(true)
-	if answer = postOTLPTest(t, server, "metrics", http.StatusOK); answer.OK || !strings.Contains(answer.Failure, "Client.Timeout") {
+	// net/http names the client's timeout or its context's deadline,
+	// whichever it sees first: both are the export's timeout.
+	if answer = postOTLPTest(t, server, "metrics", http.StatusOK); answer.OK || !strings.Contains(answer.Failure, "Client.Timeout") && !strings.Contains(answer.Failure, "context deadline exceeded") {
 		t.Errorf("a timeout: %+v", answer)
 	}
 	slow.Store(false)

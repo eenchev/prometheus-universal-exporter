@@ -544,7 +544,7 @@
     "goMemLimit": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Rendered as --runtime.memory-limit-ratio when enabled: the Go memory limit as a share of the container's memory limit, which the exporter reads from its cgroup. GOMEMLIMIT set in env wins.",
+      "description": "Rendered as --runtime.memory-limit-ratio when enabled: the Go memory limit as a share of the container's memory limit, which the exporter reads from its cgroup. GOMEMLIMIT set in env wins. The Target Allocator's container takes the same ratio of its own limit.",
       "properties": {"enabled": {"type": "boolean"}, "ratio": {"type": ["number", "string"], "minimum": 0.1, "maximum": 1, "pattern": "^(0?\\.[1-9][0-9]*|1(\\.0*)?)$", "description": "From 0.1 to 1: below 0.1 the Go memory limit leaves the heap almost nothing and the Go runtime spends its time collecting garbage. 0.5 to 0.95 leaves room for the Python workers; set enabled to false for no limit."}}
     },
     "goGC": {

@@ -31,9 +31,9 @@ type liveSQL struct {
 	want  map[string]any
 	// write is a statement that writes, which a read-only run refuses,
 	// with the words of the refusal; empty for a database without a
-	// read-only transaction.
+	// read-only transaction, whose statement is refused at load.
 	write, refused string
-	// sleep is a statement that runs for five seconds.
+	// sleep is a statement that runs for five seconds or more.
 	sleep string
 	// serviceName is request.service_name, for oracle.
 	serviceName string
@@ -58,7 +58,7 @@ var liveDatabases = []liveSQL{
 		driver: fetch.SQLDriverSQLServer, prefix: "PUE_TEST_SQLSERVER",
 		types: "SELECT CAST(1 AS int) AS i, CAST(1.5 AS float) AS f, CAST(2.25 AS decimal(5,2)) AS d, CAST(1 AS bit) AS b, SYSDATETIMEOFFSET() AS t, N'x' AS s, NULL AS n, CAST(0.1 AS real) AS r, CAST('6F9619FF-8B86-D011-B42D-00C04FC964FF' AS uniqueidentifier) AS u",
 		want:  map[string]any{"i": 1, "f": 1.5, "d": 2.25, "b": 1, "s": "x", "r": 0.1, "u": "6F9619FF-8B86-D011-B42D-00C04FC964FF"},
-		sleep: "WAITFOR DELAY '00:00:05'; SELECT 1 AS slept",
+		sleep: "WITH n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n WHERE i < 2000000000) SELECT MAX(i) AS slept FROM n OPTION (MAXRECURSION 0)",
 	},
 }
 

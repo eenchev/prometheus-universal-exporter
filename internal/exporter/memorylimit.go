@@ -20,7 +20,8 @@ import (
 // own, and the runtime's own overhead. --runtime.memory-limit-ratio sets the
 // limit to a share of the container's memory limit, read from its cgroup at
 // startup, so the rest is left to them. GOMEMLIMIT set in the environment
-// wins: it is the operator's own choice.
+// wins: it is the operator's own choice. pue-allocator, which has no Python
+// workers, takes the same flag.
 
 // cgroupUnlimited is the least value cgroup v1 writes for no limit: close
 // to the largest int64, rounded down to a page.
@@ -41,7 +42,7 @@ func ValidateMemoryLimitRatio(ratio float64) error {
 		return fmt.Errorf("--runtime.memory-limit-ratio must be from 0, for off, to 1, got %v", ratio)
 	}
 	if ratio != 0 && ratio < minMemoryLimitRatio {
-		return fmt.Errorf("--runtime.memory-limit-ratio must be 0, for off, or at least %v, got %v: below it the Go memory limit leaves the heap almost nothing and the Go runtime spends its time collecting garbage; 0.5 to 0.95 leaves room for the Python workers", minMemoryLimitRatio, ratio)
+		return fmt.Errorf("--runtime.memory-limit-ratio must be 0, for off, or at least %v, got %v: below it the Go memory limit leaves the heap almost nothing and the Go runtime spends its time collecting garbage; 0.5 to 0.95 leaves room for what the Go heap does not count, such as the exporter's Python workers", minMemoryLimitRatio, ratio)
 	}
 	return nil
 }

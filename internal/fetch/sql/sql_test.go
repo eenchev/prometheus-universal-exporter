@@ -680,7 +680,7 @@ func TestASQLTargetIsTheServer(t *testing.T) {
 	f := newSQLFixture(t)
 	ports := map[string]string{fetch.SQLDriverPostgres: "5432", fetch.SQLDriverMySQL: "3306", fetch.SQLDriverSQLServer: "1433"}
 	for driverName, port := range ports {
-		c := f.collector(t, "db", driverName, "q")
+		c := f.collector(t, "db", driverName, "SELECT 1 AS n")
 		for target, want := range map[string]string{
 			"db.example":     "db.example:" + port,
 			"DB.example.:99": "db.example:99",

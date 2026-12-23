@@ -153,6 +153,7 @@ func TestChartRendersTheAllocatorAndTheExporterInAllocatorMode(t *testing.T) {
 		"--probe-targets-file=/etc/prometheus-universal-exporter-probe-targets/probe-targets.yaml",
 		"--web.token-file=/var/run/prometheus-universal-exporter/allocator-token/token",
 		"--log.level=info",
+		"--runtime.memory-limit-ratio=0.8",
 		"--settle=15s",
 		"--members.max=1000",
 	}

@@ -121,6 +121,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.check {
 		return runDryRun(o, instanceName, stdout, logger)
 	}
+	// Before the files are read, which a large static target file takes much
+	// memory for, and before the server is made, whose response cache takes a
+	// share of the limit.
+	exporter.ApplyMemoryLimitRatio(o.memoryLimitRatio, logger)
 	var manager *config.Manager
 	var generation string
 	if o.alloc != nil {
@@ -136,8 +140,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.watchConfig {
 		manager.SetWatchInterval(o.watchInterval)
 	}
-	// Before the server is made, whose response cache takes a share of it.
-	exporter.ApplyMemoryLimitRatio(o.memoryLimitRatio, logger)
 	server := newServer(o, manager, logger, otlpLogs)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)

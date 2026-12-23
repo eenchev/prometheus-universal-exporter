@@ -336,7 +336,7 @@ are skipped and the text checks of the templates still run:
    command MUST equal the version `Chart.yaml` declares, so a chart bump cannot
    leave a reader with a command that installs something else.
 17. Resources and availability: the default MUST render
-   `--runtime.memory-limit-ratio=0.8`, none with `goMemLimit.enabled: false`,
+   `--runtime.memory-limit-ratio=0.8`, on the allocator's container too, none with `goMemLimit.enabled: false`,
    and a ratio of 0 or above 1 MUST fail rendering; `server.probeMaxConcurrent` and `server.pythonMaxWorkers` set MUST
    render their flags, and a negative or fractional one MUST fail rendering;
    the probes' timings MUST follow their values, and a probe value setting

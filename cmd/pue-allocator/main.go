@@ -68,6 +68,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: o.level}))
 	slog.SetDefault(logger)
+	// Before the input files are read, which takes the most memory with many
+	// targets.
+	exporter.ApplyMemoryLimitRatio(o.memoryLimitRatio, logger)
 	var token *allocator.TokenFile
 	if o.tokenFile != "" {
 		var err error
@@ -189,6 +192,7 @@ type options struct {
 	peerCheckTimeout         time.Duration
 	peerFailureThreshold     int
 	peerSnapshotTimeout      time.Duration
+	memoryLimitRatio         float64
 	showVersion              bool
 	printStaticTargetsSchema bool
 	printProbeTargetsSchema  bool
@@ -230,6 +234,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.DurationVar(&o.peerCheckTimeout, "peers.check-timeout", allocator.DefaultPeerCheckTimeout, "With --peers, how long a check of another instance, and a lookup of --peers, may take, from 100ms to less than --peers.check-interval")
 	flags.IntVar(&o.peerFailureThreshold, "peers.failure-threshold", allocator.DefaultPeerFailureThreshold, "With --peers, how many checks in a row an instance must fail before it stops being live, and how many rounds a leader that cannot renew its votes leads on, from 1 to 20; a follower whose snapshot fetches fail as often logs so")
 	flags.DurationVar(&o.peerSnapshotTimeout, "peers.snapshot-timeout", allocator.DefaultPeerSnapshotTimeout, "With --peers, how long a follower's fetch of the leader's snapshot may take, besides the 10s for which the leader may hold it until the snapshot changes, from --peers.check-timeout to 5m")
+	flags.Float64Var(&o.memoryLimitRatio, "runtime.memory-limit-ratio", 0, "Set the Go memory limit to this share of the container's memory limit, read from its cgroup at startup, so the Go runtime collects harder as its heap nears it instead of growing past the container's limit. 0, the default, leaves the Go runtime's own default; otherwise from 0.1 to 1. GOMEMLIMIT in the environment wins")
 	flags.BoolVar(&o.showVersion, "version", false, "Print the version, revision, Go version and request types of this build, and exit")
 	flags.BoolVar(&o.printStaticTargetsSchema, "static-targets-file-schema", false, "Print the JSON Schema of the static target file, which may have discovered_targets, for editors, and exit")
 	flags.Var(&o.healthcheck, "healthcheck", "Ask the allocator at --web.listen-address whether it is ready, GET /ready, or with --healthcheck=health whether it is alive, GET /health, and exit 0 on 200 or 1 otherwise, within 5s, without starting the allocator or reading its files; for a container health check")
@@ -295,6 +300,9 @@ func (o *options) checkFlags() error {
 	}
 	if o.maxDiscovered < 1 {
 		return fmt.Errorf("--discovery.max-targets must be 1 or more, got %d", o.maxDiscovered)
+	}
+	if err := exporter.ValidateMemoryLimitRatio(o.memoryLimitRatio); err != nil {
+		return err
 	}
 	if o.allowedHosts, err = webguard.ParseHosts(o.allowedHostsList); err != nil {
 		return err

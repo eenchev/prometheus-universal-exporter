@@ -122,7 +122,7 @@ func TestChartRendersItsOptions(t *testing.T) {
 			want: []string{`"--probe.max-concurrent=64"`, `"--python.max-workers=8"`, `"--runtime.memory-limit-ratio=0.6"`},
 		},
 		"no memory limit ratio": {
-			args:  []string{"--set", "goMemLimit.enabled=false"},
+			args:  []string{"--set", "goMemLimit.enabled=false", "--set", "allocator.enabled=true"},
 			avoid: []string{"--runtime.memory-limit-ratio"},
 		},
 		"probe timings": {

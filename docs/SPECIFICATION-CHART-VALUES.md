@@ -79,7 +79,7 @@ values schema:
 | `staticTargets.expandEnv` | `--static-targets.expand-env`, rendered only when `true` and `staticTargets.enabled` |
 | `staticTargets.enabled`, `staticTargets.fileName` | `--static-targets-file=/etc/prometheus-universal-exporter-static-targets/<fileName>`, rendered only when enabled (§ 33.2) |
 | `staticTargets.path` | `--web.static-targets-path`, always rendered; a path of plain segments that is neither `selfMetrics.path` nor another endpoint's; default `/static-targets` |
-| `goMemLimit.enabled`, `goMemLimit.ratio` | `--runtime.memory-limit-ratio`, rendered only when enabled (§ 33.1) |
+| `goMemLimit.enabled`, `goMemLimit.ratio` | `--runtime.memory-limit-ratio` of the exporter and the target allocator, rendered only when enabled (§ 33.1) |
 | `config` | `--config.file`, the chart's mount path of `config.yaml` (§ 33.2), rendered unless `allocator.enabled` |
 | `allocator.enabled` | `--allocator.url`, `--allocator.cache-dir`, `--allocator.member`, `--allocator.advertise`, rendered only when enabled (§ 33.10c) |
 | `allocator.tokenSecret.name`, `allocator.tokenSecret.key` | `--allocator.token-file`, rendered whenever `allocator.enabled`, naming the generated Secret's token when the name is empty (§ 33.10c) |
@@ -350,7 +350,8 @@ configuration's `config.yaml`, `--static-targets-file` while
 `allocator.staticTargets.data` is not empty, `--probe-targets-file` while
 `allocator.probeJobs` is not empty, `--web.token-file` naming the token's
 mounted file, `--log.level`
-from `allocator.logLevel`, `--settle` from `allocator.settle` unless it is
+from `allocator.logLevel`, `--runtime.memory-limit-ratio` from `goMemLimit`
+as the exporter's (§ 33.1), `--settle` from `allocator.settle` unless it is
 empty (a Go duration from zero to `1h`, the allocator's bound, or rendering
 MUST fail), `--heartbeat.interval` from `allocator.heartbeatInterval` unless it
 is empty, `--config.watch-interval` from `allocator.configWatchInterval`

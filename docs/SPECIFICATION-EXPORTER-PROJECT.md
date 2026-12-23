@@ -338,7 +338,9 @@ log both. The limit MUST be read along the process's own cgroup, as
 `memory.limit_in_bytes` under the memory controller — from that cgroup up to
 the root, the smallest found being the one in force, so it is found with a
 cgroup namespace, where the path is `/`, and without one, where the root holds
-the host's `max`. Without a container limit, at 0, or with `GOMEMLIMIT` set in the
+the host's `max`. It MUST be set before the
+configuration and target files are read. `pue-allocator` MUST take the same
+flag, with the same rules. Without a container limit, at 0, or with `GOMEMLIMIT` set in the
 environment, it MUST leave the limit alone, logging why for the first and
 last. A value outside 0 to 1 MUST be a command-line error, also with
 `--dry-run`, and so MUST one above 0 and below 0.1, with a message saying

@@ -206,7 +206,8 @@ The frame script fills the target of each probe form with the one the
 recording probed, so **Probe** shows a recorded answer at once. In a discovery
 rule's **Explain** form it suggests the endpoints the recording explained.
 Another endpoint, or a **Search all**, shows the notice and leaves the page as
-it is. It refuses forms that would post, and it opens the links that leave the demo, such as
+it is. On the Collectors page **Edit a copy** opens no copy: a click
+on it only shows the notice. It refuses forms that would post, and it opens the links that leave the demo, such as
 the documentation, in a new tab.
 
 ## Security and cost
@@ -295,7 +296,8 @@ the recording instead: it opens every recorded page and fails when one asks
 for an answer that is not recorded, shows the demo notice without a click,
 or has a script error. It also clicks **Probe** and **Debug** of each
 collector and **Run** of each static target on both exporters, checks that
-every link is recorded, and uses the forms that open a page. It fails when the
+every link is recorded, that **Edit a copy** opens no copy, and uses the forms
+that open a page. It fails when the
 demo refuses one that it offers. With `SHOTS=<folder>`, it also takes screenshots at a
 desktop's and a phone's size.
 

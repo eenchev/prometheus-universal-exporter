@@ -6,8 +6,9 @@
 // each collector and Run of each static target, on a persistent connection
 // too where the page offers it, on both exporters, none of which the demo may
 // refuse, checks that every link of every recorded page is recorded, uses the
-// forms that open a page (Explain, Search all, Show source labels), switches
-// instances in the demo's own page, and opens
+// forms that open a page (Explain, Search all, Show source labels) and Edit a
+// copy, which must only show the notice, switches instances in the demo's own
+// page, and opens
 // each page that refreshes itself with ?refresh=30s, which must refresh from the recording. With SHOTS set to a
 // folder, it also takes screenshots of the demo at a desktop's and a phone's
 // size.
@@ -235,9 +236,10 @@ async function recordedLinks(): Promise<number> {
 }
 
 /**
- * Uses the forms of the allocator's pages that open a page: each Explain
- * the demo suggests shows its explanation, and what is not recorded, an
- * unknown endpoint and Search all, shows the notice on the page as it is.
+ * Uses Edit a copy, which must only show the notice, and the forms of the
+ * allocator's pages that open a page: each Explain the demo suggests shows
+ * its explanation, and what is not recorded, an unknown endpoint and Search
+ * all, shows the notice on the page as it is.
  */
 async function forms(base: string): Promise<number> {
   const browser = await chromium.launch({ executablePath: CHROME });
@@ -273,6 +275,13 @@ async function forms(base: string): Promise<number> {
     await box.fill("192.0.2.1:1");
     await submit.click();
     await noticed(`Explain of an unknown endpoint by ${rule}`, path);
+  }
+  for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
+    const path = `/${id}/collectors?collector=shop_json`;
+    await open(path);
+    await page.locator("#edit-copy").click();
+    await noticed(`Edit a copy on ${id}`, path);
+    if ((await page.locator("#configured").inputValue()) !== "shop_json") problems.push(`Edit a copy on ${id}: opened the copy`);
   }
   const job = "/allocator/?job=nodes";
   await open(job);

@@ -58,7 +58,9 @@ describe("the demo's page", () => {
     expect(await (await handle(get(SHELL_JS_PATH), d)).text()).toContain("pushState");
     const frame = await handle(get(FRAME_JS_PATH), d);
     expect(frame.headers.get("Content-Type")).toContain("javascript");
-    expect(await frame.text()).toContain(REFUSED_HEADER);
+    const script = await frame.text();
+    expect(script).toContain(REFUSED_HEADER);
+    expect(script).toContain('closest("#edit-copy")');
   });
   it("answers robots.txt and 404 for the rest", async () => {
     const d = await deps();

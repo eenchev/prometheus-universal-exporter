@@ -8,7 +8,8 @@
 // shows a recorded answer at once, and offers in a rule's Explain form the
 // endpoints the recording explained. A form that opens a page, Explain and
 // Search all, opens it only when it was recorded: otherwise the page stays,
-// with the notice. And it opens the links that leave the
+// with the notice. Edit a copy only shows the notice, as an edited copy of a
+// collector could not run. And it opens the links that leave the
 // demo, such as the documentation, in a new tab, as a site that forbids
 // being framed would not open in the demo's frame.
 
@@ -245,6 +246,19 @@ export const FRAME_JS = `(() => {
       if (!box.value) box.value = known[0];
     }
   }
+
+  // Edit a copy never makes its copy: the page's own handler does not get
+  // the click, by mouse, touch or keyboard.
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!(e.target instanceof Element) || !e.target.closest("#edit-copy")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      show("The demo cannot run an edited copy of a collector.");
+    },
+    true,
+  );
 
   // Each collector opened gets the target the recording probed it with, told
   // to the page as typed, so its Copy as buttons offer the probe.

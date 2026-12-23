@@ -273,14 +273,21 @@ collectors:
     request:
       type: http
       path: /api/v1/notifications/live
+      accept_status: [200]
       stream:
         window: 2s
     transform:
       type: jq
     metrics:
       - name: prometheus_notifications_active
-        expression: '[.[].json.data[]? | select(.active)] | length'
+        expression: '[.[].json] | group_by(.text) | map(last | select(.active)) | length'
 ```
+
+Prometheus sends an event for each notification that is active when the
+client connects, and one more, with `active` false, when it is over, so the
+last event of each text counts. It answers 204 when all its subscriber slots,
+16 by default, are taken. That is a 2xx, which would be read as no
+notifications, so `accept_status` makes it a failure.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -326,6 +333,10 @@ request:
 decoder:
   type: ndjson
 ```
+
+A watch begins with an `ADDED` line for each object there is. An object that
+changes or goes while the answer is read adds a `MODIFIED` or `DELETED` line,
+so count the `ADDED` ones, not all lines, for the objects there were.
 
 `stream` is refused at startup with method `HEAD`, with `decoder.type: none`,
 and beside `pagination` or `then`. To check only that the endpoint answers,

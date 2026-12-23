@@ -38,8 +38,8 @@ import (
 // closed. A pool unused for TransportIdleTTL is closed and forgotten, so
 // settings dropped by a reload do not keep connections open. Idle
 // connections inside a pool close after transportIdleConnTimeout, and sooner
-// when there are more of them than the process's open files allow
-// (openfiles.go).
+// when they and those of every other pool are more than the process's open
+// files allow (idlebudget.go).
 //
 // Like curl and most Go programs, every transport sends its requests through
 // the proxy the environment names, unless an http or graphite collector
@@ -237,10 +237,12 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 	// A request through a proxy may be sent to the address its target's
 	// name was checked at (proxypin.go).
 	transport := &http.Transport{
-		Proxy:               pinnedProxy(proxy),
-		TLSClientConfig:     tlsCfg,
-		ForceAttemptHTTP2:   settings.EnableHTTP2,
-		DialContext:         pinnedDialer(dial),
+		Proxy:             pinnedProxy(proxy),
+		TLSClientConfig:   tlsCfg,
+		ForceAttemptHTTP2: settings.EnableHTTP2,
+		DialContext:       countedDialer(pinnedDialer(dial)),
+		// The bound of all pools together. A connection no request used,
+		// which a dial that came too late leaves, is held to this alone.
 		MaxIdleConns:        maxIdleConns(openFilesLimit.Get()()),
 		MaxIdleConnsPerHost: transportMaxIdlePerHost,
 		IdleConnTimeout:     transportIdleConnTimeout,
@@ -413,6 +415,9 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 		return nil, err
 	}
 	client := &http.Client{Transport: transport, Timeout: timeout}
+	if !settings.newConnections {
+		client.Transport = idleCounter{next: transport}
+	}
 	if followRedirects {
 		// This applies Go's own limit, and the collector's allowed_schemes,
 		// allowed_targets and denied_targets, to the URL each redirect leads

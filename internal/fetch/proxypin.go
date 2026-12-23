@@ -94,7 +94,7 @@ func urlPort(u *url.URL) string {
 }
 
 // wrappingTransport is a client's transport that sends its requests on
-// another, a login's tracer's.
+// another, a login's tracer's or the count of idle connections'.
 type wrappingTransport interface{ wrapped() http.RoundTripper }
 
 // baseTransport is the *http.Transport under a client's transport, nil when
@@ -169,7 +169,7 @@ func pinnedDialer(dial dialFunc) dialFunc {
 // in the request's trace, bounded by the request's time rather than the
 // transport's TLSHandshakeTimeout.
 func tlsDialer(dial dialFunc, transport *http.Transport, proxies []string) dialFunc {
-	toProxy := proxyTLSDialer(dial, handshakeTimeout())
+	toProxy := proxyTLSDialer(countedDialer(dial), handshakeTimeout())
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		var conn net.Conn
 		var err error
@@ -192,7 +192,7 @@ func tlsDialer(dial dialFunc, transport *http.Transport, proxies []string) dialF
 		if cfg.ServerName == "" {
 			cfg.ServerName = host
 		}
-		return tls.Client(conn, cfg), nil
+		return tls.Client(&httpConn{Conn: conn}, cfg), nil
 	}
 }
 

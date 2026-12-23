@@ -158,6 +158,72 @@ func TestStreamFailures(t *testing.T) {
 	}
 }
 
+// A message larger than the response limit fails the request when the read
+// that crosses the limit also completes the messages asked for. Only what
+// follows them is not held to it.
+func TestStreamHoldsTheLastMessageToTheLimit(t *testing.T) {
+	const limit = 1024
+	small, large := "data: 1\n\n", "data: "+strings.Repeat("x", limit+limit/2)+"\n\n"
+	for _, test := range []struct {
+		name, sent, want string
+		messages         int
+	}{
+		{"one message past the limit", large, "", 1},
+		{"messages past it together", strings.Repeat("data: "+strings.Repeat("x", limit/2)+"\n\n", 2), "", 2},
+		{"more than was asked for", small + large, small, 1},
+	} {
+		check := func(t *testing.T, body []byte, err error) {
+			t.Helper()
+			if test.want == "" {
+				if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "lower request.stream.messages") {
+					t.Errorf("%d bytes and error %v, want the limit's", len(body), err)
+				}
+				return
+			}
+			if err != nil || string(body) != test.want {
+				t.Errorf("%q, %v, want %q", body, err, test.want)
+			}
+		}
+		t.Run(test.name+" in one read", func(t *testing.T) {
+			ctx, stop := context.WithCancelCause(t.Context())
+			defer stop(nil)
+			resp := &http.Response{Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(test.sent))}
+			body, _, _, err := readStream(ctx, stop, resp, StreamConfig{Messages: test.messages, Window: model.Duration(time.Minute)}, limit)
+			check(t, body, err)
+		})
+		for _, http2 := range []bool{false, true} {
+			t.Run(test.name+map[bool]string{false: " HTTP/1.1", true: " HTTP/2"}[http2], func(t *testing.T) {
+				server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "text/event-stream")
+					_, _ = io.WriteString(w, test.sent)
+					w.(http.Flusher).Flush()
+					<-r.Context().Done()
+				}))
+				server.EnableHTTP2 = http2
+				server.StartTLS()
+				defer server.Close()
+				c := &model.Collector{Name: "watch"}
+				c.Request.Type = RequestTypeHTTP
+				c.Request.EnableHTTP2 = http2
+				c.Request.TLS = model.TLSConfig{InsecureSkipVerify: true}
+				c.Request.Own = HTTPConfig{Stream: &StreamConfig{Messages: test.messages}}
+				c.Limits.MaxResponseBytes = limit
+				if err := (httpRequester{}).Validate(c); err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+				defer cancel()
+				r, err := FetchOverHTTP(ctx, server.URL, c, RequestOverrides{})
+				var body []byte
+				if r != nil {
+					body = r.Body
+				}
+				check(t, body, err)
+			})
+		}
+	}
+}
+
 // What request.stream does not go with is refused at load.
 func TestStreamIsRefused(t *testing.T) {
 	for want, change := range map[string]func(*model.Collector, *HTTPConfig){

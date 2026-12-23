@@ -101,10 +101,13 @@ over either family. A TLS file rotated on disk MUST be picked up
 by the next request, with the previous pool's idle connections closed. Idle
 connections MUST time out (90 seconds), and a pool unused for five minutes —
 such as one a reload made obsolete — MUST be closed and dropped. Where the
-system tells how many files the process may open, a pool MUST keep at most a
-quarter of that many idle connections and close the one idle for the longest
-past it, so that idle connections never keep the exporter from accepting a
-request to its own endpoints. A TLS
+system tells how many files the process may open, all pools together, the
+connections `request.keep_connection` keeps and those of `grpc` among them,
+MUST keep at most a quarter of that many idle connections and close the one
+idle for the longest past it, whichever pool has it, so that idle connections
+never keep the exporter from accepting a request to its own endpoints. A
+connection a request uses MUST NOT be closed for it. A request that gets a
+connection as it is closed for it MUST be sent on another. A TLS
 handshake with a target MUST be given up after 10 seconds, whatever is left
 of the probe's deadline; a pool MAY be built with another limit, which the
 tests do (§ 34) and the exporter MUST NOT. A response

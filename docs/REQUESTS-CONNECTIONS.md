@@ -527,13 +527,17 @@ five minutes, such as one left behind by a reload, is closed with its
 connections. OTLP exports keep their connection to the collector in the same
 way.
 
-A pool keeps at most as many idle connections as a quarter of the files the
-process may open (`ulimit -n`). Past that, it closes the one idle for the
-longest, and its target gets a new connection at its next scrape. So an
-exporter with more targets than open files does not run out of them, which
-would keep it from answering its own `/health` as well as from scraping. To
-keep a connection to each of many targets, raise the limit to more than four
-times their number.
+All pools together, those of the types with
+[`keep_connection`](#kept-connections) and of `grpc` among
+them, keep at most as many idle connections as a quarter of the files the
+process may open (`ulimit -n`). Past that, the one idle for the longest is
+closed, whichever pool has it, and its target gets a new connection at its
+next scrape. The rest is for the requests in flight and the exporter's own
+sockets, and for `sql`, `sshfile`, `sshexec` and `mqtt`, whose connections
+have limits of their own. So an exporter with more targets than open files
+does not run out of them, which would keep it from answering its own `/health`
+as well as from scraping. To keep a connection to each of many targets, raise
+the limit to more than four times their number.
 
 **A connection per request.** A kept connection answers with what it was
 made with: the address that the name had when it was looked up, and the
@@ -606,9 +610,10 @@ What is kept, and what keeps it alive while no scrape uses it:
 
 - **Scrapes at the same time** each have a connection of their own, except
   `mqtt`'s, which read one together. How many may be open to a target, and how
-  many stay open, is what `connections` says; for all targets of a type
-  together, a quarter of the files the process may open stay open. The one
-  idle for the longest is closed first.
+  many stay open, is what `connections` says. For all targets together, the
+  idle ones, with those of `http` and the other types, are at most a quarter
+  of the files the process may open. The one idle for the longest is closed
+  first.
 - **A connection the server closed**, as an idle timeout of its own or of a
   firewall makes it, is closed on the exporter's side at once. If a scrape
   meets one that has just gone, it makes another and asks again within the

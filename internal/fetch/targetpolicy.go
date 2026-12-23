@@ -10,12 +10,15 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"unicode"
+	"weak"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -201,25 +204,63 @@ func compileTargetPolicy(keyPrefix string, allowed, denied []string) (*TargetPol
 	return p, nil
 }
 
-var targetPolicies sync.Map // "allowed\x00denied" -> *TargetPolicy
+// targetPolicies are the policies in use, by their lists. It holds them
+// weakly: a policy is kept by the configuration in force (followedPolicies)
+// and by the connections made under it, and goes with the last of them. So
+// neither reloads nor the debug page's edited collectors add up.
+var targetPolicies sync.Map // "allowed\x00denied" -> weak.Pointer[TargetPolicy]
+
+// followedPolicies are the policies of the configuration in force, kept so
+// that a scrape does not compile its collector's again.
+var followedPolicies atomic.Pointer[[]*TargetPolicy]
+
+// followPolicies keeps the policies of collectors, now in force, and no
+// longer those of the configuration before.
+func followPolicies(collectors []model.Collector) {
+	policies := make([]*TargetPolicy, len(collectors))
+	for i := range collectors {
+		policies[i] = PolicyOf(&collectors[i])
+	}
+	followedPolicies.Store(&policies)
+}
 
 // PolicyOf is the collector's compiled policy: every collector has one,
 // since the cloud metadata addresses are refused by default. The lists were
 // checked at load, so an error here cannot happen. The same lists always give
-// the same policy, even to probes that compile it at once: the policy is part
-// of the key a connection is shared under, so a second one would make a
-// second connection, and a gRPC server a second reflection question.
+// the same policy for as long as anything has it, even to probes that compile
+// it at once: the policy is part of the key a connection is shared under, so
+// a second one would make a second connection, and a gRPC server a second
+// reflection question.
 func PolicyOf(c *model.Collector) *TargetPolicy {
 	key := strings.Join(c.Request.AllowedTargets, "\x01") + "\x00" + strings.Join(c.Request.DeniedTargets, "\x01")
-	if p, ok := targetPolicies.Load(key); ok {
-		return p.(*TargetPolicy)
+	kept, found := targetPolicies.Load(key)
+	if found {
+		if p := kept.(weak.Pointer[TargetPolicy]).Value(); p != nil { //nolint:errcheck,forcetypeassert // the map holds nothing else
+			return p
+		}
 	}
 	p, err := CompileTargetPolicy(c.Request.AllowedTargets, c.Request.DeniedTargets)
 	if err != nil {
 		return nil
 	}
-	kept, _ := targetPolicies.LoadOrStore(key, p)
-	return kept.(*TargetPolicy)
+	made := weak.Make(p)
+	for {
+		if found {
+			// The one kept is gone, and its entry about to be.
+			if targetPolicies.CompareAndSwap(key, kept, made) {
+				break
+			}
+			targetPolicies.CompareAndDelete(key, kept)
+		}
+		if kept, found = targetPolicies.LoadOrStore(key, made); !found {
+			break
+		}
+		if other := kept.(weak.Pointer[TargetPolicy]).Value(); other != nil { //nolint:errcheck,forcetypeassert // the map holds nothing else
+			return other
+		}
+	}
+	runtime.AddCleanup(p, func(key string) { targetPolicies.CompareAndDelete(key, made) }, key)
+	return p
 }
 
 // validateTargetPolicy checks a collector's lists at load.

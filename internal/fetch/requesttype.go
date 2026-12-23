@@ -547,6 +547,7 @@ func FileWarnings(c *model.Collector, t *model.StaticTarget) []string {
 // (RequestType.Follow).
 func FollowConfiguration(collectors []model.Collector, targets []model.StaticTarget) {
 	rateLimits.follow(collectors)
+	followPolicies(collectors)
 	for _, name := range BuiltRequestTypes() {
 		if rt := RequestTypes[name]; rt.Follow != nil {
 			rt.Follow(collectors, targets)

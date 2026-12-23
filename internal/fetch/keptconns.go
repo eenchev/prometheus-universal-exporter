@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -48,10 +47,6 @@ const (
 	// the connection it takes. After it the scrape makes another.
 	keptTakeWait = time.Second
 )
-
-// keptMaxIdle is how many idle connections a type keeps in all, 0 for no
-// bound; a test lowers it.
-var keptMaxIdle = hook.New(func() int { return maxIdleConns(openFilesLimit.Get()()) })
 
 // CheckKeepConnection refuses an idle_timeout or connections that have no
 // connection to apply to, or are negative.
@@ -324,10 +319,12 @@ type Held[T any] struct {
 	target  *keptTarget
 	bounded bool
 
-	// The connection while idle: its place in the pool's oldest, and the
-	// goroutine that has it, which ends with done. gone is why it did when
+	// The connection while idle: its place in the pool's oldest and among
+	// the idle connections of every pool (idlebudget.go), and the goroutine
+	// that has it, which ends with done. gone is why it did when
 	// the connection cannot be used, set before done is closed.
 	place  *list.Element
+	budget *IdlePlace
 	done   chan struct{}
 	gone   error
 	cancel context.CancelFunc
@@ -785,10 +782,8 @@ func (p *KeptConns[T]) keep(h *Held[T], now time.Time) {
 		over = append(over, oldest)
 		p.removeLocked(oldest)
 	}
-	if most := keptMaxIdle.Get()(); most > 0 && p.oldest.Len() > most {
-		first := p.oldest.Front().Value.(*Held[T]) //nolint:errcheck,forcetypeassert // the list holds nothing else
-		over = append(over, first)
-		p.removeLocked(first)
+	if h.place != nil {
+		h.budget = KeepIdle(func(place *IdlePlace) { p.giveUpIdle(h, place) })
 	}
 	h.done, h.taken, h.busy = make(chan struct{}), false, false
 	ctx := context.Background()
@@ -800,6 +795,19 @@ func (p *KeptConns[T]) keep(h *Held[T], now time.Time) {
 	p.mu.Unlock()
 	for _, one := range over {
 		go p.dismiss(one)
+	}
+}
+
+// giveUpIdle ends h, idle since it took place, for another pool's connection.
+func (p *KeptConns[T]) giveUpIdle(h *Held[T], place *IdlePlace) {
+	p.mu.Lock()
+	idle := h.budget == place
+	if idle {
+		p.removeLocked(h)
+	}
+	p.mu.Unlock()
+	if idle {
+		p.dismiss(h)
 	}
 }
 
@@ -816,6 +824,8 @@ func (p *KeptConns[T]) removeLocked(h *Held[T]) {
 	}
 	p.oldest.Remove(h.place)
 	h.place = nil
+	h.budget.Leave()
+	h.budget = nil
 	h.target.idle--
 }
 

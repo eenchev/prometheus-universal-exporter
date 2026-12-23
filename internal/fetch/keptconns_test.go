@@ -439,10 +439,10 @@ func TestScrapesAtTheSameTimeShareNoKeptConnection(t *testing.T) {
 	k.wantCounts(t, defaultKeptIdlePerTarget, scrapes)
 }
 
-// Over all targets, the connections idle for the longest are closed past the
+// Over all targets, the connection idle for the longest is closed past the
 // bound.
 func TestKeptConnectionsAreBoundedOverAllTargets(t *testing.T) {
-	defer keptMaxIdle.Set(func() int { return 2 })()
+	defer SetIdleConns(2)()
 	k := newKeptType(t, "", 0)
 	servers := []*keptServer{newKeptServer(t), newKeptServer(t), newKeptServer(t)}
 	for _, s := range servers {

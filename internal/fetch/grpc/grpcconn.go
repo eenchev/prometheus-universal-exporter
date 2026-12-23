@@ -36,7 +36,9 @@ import (
 // At most maxGRPCConnections are kept. A probe chooses its target, so
 // without a bound every target ever probed would be redialled until its
 // timer ends. A new connection past the bound closes the one no call has
-// held for longest. A connection a call holds is never closed under it, so
+// held for longest. Those no call holds also count, with the idle connections
+// of every other pool, against the files the process may open
+// (internal/fetch/idlebudget.go). A connection a call holds is never closed under it, so
 // while calls hold more than the bound, that many are kept.
 //
 // A connection can die silently. A node that lost power, or a firewall or
@@ -92,6 +94,8 @@ type grpcConnEntry struct {
 	// connection leaves it be, even once that call has let it go again.
 	idle     *time.Timer
 	released uint64
+	// place counts it among every pool's idle connections meanwhile.
+	place *fetch.IdlePlace
 	// phases are those of the connection grpc-go last made, its dial and
 	// TLS handshake, until a call takes them (grpcPhases.take).
 	phases *grpcPhases
@@ -201,9 +205,7 @@ func (c *grpcConnCache) get(key grpcConnKey, now time.Time) (*grpcConnEntry, err
 		if entry.stamp == stamp {
 			entry.lastUsed = now
 			entry.calls++
-			if entry.idle != nil {
-				entry.idle.Stop()
-			}
+			entry.unidle()
 			return entry, nil
 		}
 		// A call may still be using the old connection, which Close would
@@ -289,6 +291,7 @@ func (c *grpcConnCache) release(entry *grpcConnEntry) {
 		entry.idle.Stop()
 	}
 	entry.idle = time.AfterFunc(c.idleTimeout(), func() { c.idleEnded(entry, released) })
+	entry.place = fetch.KeepIdle(func(place *fetch.IdlePlace) { c.giveUpIdle(entry, place) })
 	c.trimLocked()
 }
 
@@ -301,6 +304,25 @@ func (c *grpcConnCache) idleEnded(entry *grpcConnEntry, released uint64) {
 		return
 	}
 	c.forgetLocked(entry)
+}
+
+// giveUpIdle closes a connection no call has held since it took place, for
+// another pool's.
+func (c *grpcConnCache) giveUpIdle(entry *grpcConnEntry, place *fetch.IdlePlace) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry.place == place {
+		c.forgetLocked(entry)
+	}
+}
+
+// unidle ends the wait of a connection for its next call.
+func (e *grpcConnEntry) unidle() {
+	if e.idle != nil {
+		e.idle.Stop()
+	}
+	e.place.Leave()
+	e.place = nil
 }
 
 // trimLocked closes connections while the cache keeps more than its bound,
@@ -364,9 +386,7 @@ func (c *grpcConnCache) drop(key grpcConnKey, entry *grpcConnEntry) {
 // it unless a call holds it; release closes it then.
 func (c *grpcConnCache) retireLocked(entry *grpcConnEntry) {
 	entry.retired = true
-	if entry.idle != nil {
-		entry.idle.Stop()
-	}
+	entry.unidle()
 	if entry.calls == 0 {
 		_ = entry.conn.Close()
 	}

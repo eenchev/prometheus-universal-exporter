@@ -415,8 +415,9 @@ MUST make its connection and close it. With it:
   one it cannot use, or wait for one within its deadline, and then fail saying
   the limit. While it waits it MUST NOT hold idle connections others wait for.
 - Those idle MUST be at most `connections.max_idle_per_target` (`8`, `0` for
-  none) for one target of a collector and, of one type, a quarter of the
-  files the process may open.
+  none) for one target of a collector and, with the idle connections of every
+  other type's and `http`'s pools, a quarter of the files the process may
+  open.
 - `connections` MUST be refused without `keep_connection`, by `mqtt`, with a
   negative value, and with a key of `sql`'s other than these two. A static
   target MAY set both for itself.
@@ -1283,7 +1284,8 @@ be the whole messages that came, no more than `messages`, and MUST be empty
 when none came, which is no failure of the request. An answer the server ends
 MUST be kept as it came. A connection that breaks MUST fail the request as
 without `stream`, and messages past the response limit (§ 20) MUST fail it as
-a limit failure naming both keys. No connection MAY outlive the scrape. It is
+a limit failure naming both keys, also when the last of `messages` is the one
+that passes it. What came after the last of `messages` MUST NOT count. No connection MAY outlive the scrape. It is
 the `http` type's alone, and the load MUST refuse it with method `HEAD`, with
 `decoder.type: none`, and beside `pagination` or `then`.
 

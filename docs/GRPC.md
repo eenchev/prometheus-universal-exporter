@@ -114,7 +114,9 @@ Calls to one target with one set of TLS settings share one connection.
   its target. A new connection past that closes the one used longest ago
   that no call is using. A connection in use is never closed for the bound:
   when more than 1000 are in use at once, all are kept, and the cache
-  shrinks back to the bound as their calls end.
+  shrinks back to the bound as their calls end. The connections no call is
+  using also count among the idle ones that a quarter of the open files limit
+  bounds ([Connections](REQUESTS-CONNECTIONS.md#connections)).
 - **20 seconds to connect.** An attempt to connect (the TCP connection, the
   TLS handshake and the server's first HTTP/2 frames) is given up after 20
   seconds, and a probe still waiting for it then fails as `UNAVAILABLE`.

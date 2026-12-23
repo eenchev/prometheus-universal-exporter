@@ -10,12 +10,12 @@ import (
 	"time"
 )
 
-// The idle connections of a pool take a quarter of the files the process may
+// The idle connections of the pools take a quarter of the files the process may
 // open, at least one, and have no bound where the limit is not known.
 func TestIdleConnectionsAreBoundedByTheOpenFilesLimit(t *testing.T) {
 	for limit, want := range map[uint64]int{0: 0, 1: 1, 1024: 256, 20000: 5000, math.MaxUint64: math.MaxInt32} {
 		if got := maxIdleConns(limit); got != want {
-			t.Errorf("with %d files a pool keeps %d idle connections, want %d", limit, got, want)
+			t.Errorf("with %d files the pools keep %d idle connections, want %d", limit, got, want)
 		}
 	}
 }
@@ -23,7 +23,7 @@ func TestIdleConnectionsAreBoundedByTheOpenFilesLimit(t *testing.T) {
 // Past the bound a pool closes the connection idle for the longest, so
 // targets that are each scraped once do not hold a file each.
 func TestAPoolClosesIdleConnectionsPastTheBound(t *testing.T) {
-	defer openFilesLimit.Set(func() uint64 { return 2 * idleConnShare })()
+	defer SetIdleConns(2)()
 	transport, err := newTransportCache().get(TransportSettings{}, time.Now())
 	if err != nil {
 		t.Fatal(err)

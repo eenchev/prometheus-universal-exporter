@@ -121,11 +121,15 @@ func readStream(ctx context.Context, stop context.CancelCauseFunc, resp *http.Re
 		n, readErr := resp.Body.Read(chunk)
 		body = append(body, chunk[:n]...)
 		scan.scan(body, s.Messages)
+		counted := s.Messages > 0 && scan.messages >= s.Messages
 		switch {
-		case s.Messages > 0 && scan.messages >= s.Messages:
+		// Once the messages asked for have come, they alone are the answer:
+		// what the same read brought after them is dropped, and not held to
+		// the limit, or it would depend on how the network cut the stream.
+		case counted && int64(scan.whole) <= limit:
 			stop(errStreamStopped)
 			return body[:scan.whole], scan.messages, false, nil
-		case int64(len(body)) > limit:
+		case counted || int64(len(body)) > limit:
 			return nil, 0, false, model.MarkError(fmt.Errorf("the stream's messages are larger than the response limit %d; lower request.stream.messages or request.stream.window, or raise request.max_response_bytes or limits.max_response_bytes", limit), model.ErrLimitExceeded)
 		case readErr == io.EOF:
 			return body, scan.messages, true, nil

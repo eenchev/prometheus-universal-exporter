@@ -25,6 +25,7 @@ var testSeams = map[string]string{
 	"internal/fetch.ForgetSigV4Configs":      "forgets the AWS configurations a test read from the environment it changes",
 	"internal/fetch.SetTLSHandshakeTimeout":  "the limit a test on a busy machine gives a TLS handshake",
 	"internal/fetch.SetGRPCConnectTimeout":   "the limit a test on a busy machine gives a gRPC connection",
+	"internal/fetch.SetIdleConns":            "the bound on idle connections a test of the grpc type, a package of its own, fills",
 	"internal/fetch.UnbuiltRequestTypes":     "the request types a build leaves out, which the generator of the request key catalogue (make schemas) needs all of",
 	"internal/fetch.GoTypeShape":             "the shape the generator of the request key catalogue (make schemas) writes of a key's Go type",
 	"internal/fetch/sql.UseSQLTestDriver":    "the stand-in database the tests of other packages reach through the sql request type's own pools",

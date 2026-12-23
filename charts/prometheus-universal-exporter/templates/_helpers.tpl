@@ -712,16 +712,38 @@ true
 {{- end -}}
 {{- end }}
 {{- define "prometheus-universal-exporter.shutdownDelay" -}}
-{{- /* Empty leaves the flag out; 0s is rendered and turns the delay off. Only
-       whole hours, minutes and seconds, so the chart can work out the grace
-       period. */ -}}
+{{- /* 0s is rendered and turns the delay off. Only whole hours, minutes and
+       seconds, so the chart can work out the grace period.
+       Empty is 5s, by when a terminating pod has left its Service. With the
+       allocator, Prometheus reaches a stopping pod by its address for longer,
+       so empty is then what the longer of these needs, at most a minute:
+       - The probe jobs' ScrapeConfigs: Prometheus probes the pod that an
+         answer of the allocator named until it asks again, a refreshInterval
+         later, and takes up to 10 seconds to act on the new answer.
+       - The static targets' PodMonitor: the replicas that take the pod's
+         targets over scrape them within 10 seconds and some for the scrape,
+         and Prometheus reads those results within the monitor's interval.
+       A setting left out is Prometheus's own 1m. */ -}}
 {{- $delay := .Values.server.shutdownDelay | default "" | toString -}}
 {{- if $delay -}}
 {{- if not (regexMatch "^([0-9]+h)?([0-9]+m)?([0-9]+s)?$" $delay) -}}
 {{- fail (printf "server.shutdownDelay %q must be whole hours, minutes and seconds, for example \"5s\" or \"0s\"" $delay) -}}
 {{- end -}}
 {{- $delay -}}
+{{- else -}}
+{{- $seconds := 5 -}}
+{{- if include "prometheus-universal-exporter.scrapeConfigs" . -}}
+{{- $seconds = max $seconds (add 10 (include "prometheus-universal-exporter.wholeSecondsUp" (.Values.allocator.scrapeConfig.refreshInterval | default "1m"))) -}}
 {{- end -}}
+{{- if and (include "prometheus-universal-exporter.allocatorStaticTargets" .) (include "prometheus-universal-exporter.staticTargetsMonitor" .) (eq (include "prometheus-universal-exporter.staticTargetsMonitorType" .) "pod") -}}
+{{- $seconds = max $seconds (add 15 (include "prometheus-universal-exporter.wholeSecondsUp" (.Values.staticTargets.monitor.interval | default "1m"))) -}}
+{{- end -}}
+{{- printf "%ds" (min 60 $seconds) -}}
+{{- end -}}
+{{- end }}
+{{- /* A Prometheus duration in seconds, a part of one counted as one. */ -}}
+{{- define "prometheus-universal-exporter.wholeSecondsUp" -}}
+{{- div (add 999 (include "prometheus-universal-exporter.durationMilliseconds" . | int64)) 1000 -}}
 {{- end }}
 {{- define "prometheus-universal-exporter.durationMilliseconds" -}}
 {{- /* A duration of whole numbers in milliseconds: Go's h, m and s, and the
@@ -1608,6 +1630,21 @@ true
 {{- define "prometheus-universal-exporter.staticTargetsMonitor" -}}
 {{- if and .Values.staticTargets.monitor.enabled (or .Values.staticTargets.enabled (include "prometheus-universal-exporter.allocatorStaticTargets" .)) -}}
 true
+{{- end -}}
+{{- end }}
+{{- /* The kind of the static targets monitor. Empty is pod with static targets
+       the allocator serves, and service otherwise: Prometheus stops reading a
+       terminating pod it finds through a Service at once, before the replica
+       that took the pod's targets over has results of them, and reads one it
+       finds as a pod until it is gone. */ -}}
+{{- define "prometheus-universal-exporter.staticTargetsMonitorType" -}}
+{{- $type := .Values.staticTargets.monitor.type | default "" | toString -}}
+{{- if not (has $type (list "" "service" "pod")) -}}
+{{- fail (printf "staticTargets.monitor.type %q must be service or pod, or empty for the chart's choice" $type) -}}
+{{- end -}}
+{{- if $type -}}{{- $type -}}
+{{- else if include "prometheus-universal-exporter.allocatorStaticTargets" . -}}pod
+{{- else -}}service
 {{- end -}}
 {{- end }}
 {{- /* Whether the chart renders the allocator's ServiceMonitor. */ -}}

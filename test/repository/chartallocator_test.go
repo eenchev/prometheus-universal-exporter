@@ -238,7 +238,7 @@ func TestChartRendersTheAllocatorAndTheExporterInAllocatorMode(t *testing.T) {
 	// Every selector of the exporter's leaves the allocator's pods out, and
 	// the allocator's NetworkPolicy lets the exporter's pods in.
 	exporterPods := matchLabels(path(exporter, "spec", "template", "metadata", "labels"))
-	for _, key := range []string{"Service/test-prometheus-universal-exporter", "ServiceMonitor/test-prometheus-universal-exporter-self", "ServiceMonitor/test-prometheus-universal-exporter-static-targets"} {
+	for _, key := range []string{"Service/test-prometheus-universal-exporter", "ServiceMonitor/test-prometheus-universal-exporter-self", "PodMonitor/test-prometheus-universal-exporter-static-targets"} {
 		selector := path(manifest(t, docs, key), "spec", "selector")
 		if labels := child(selector, "matchLabels"); labels != nil {
 			selector = labels
@@ -439,8 +439,8 @@ func TestChartRollsTheAllocatorAndNotTheExporterOnAConfigurationChange(t *testin
 func TestChartScrapesTheAllocatorsStaticTargetsAndLetsThePodsReachIt(t *testing.T) {
 	helm := requireHelm(t)
 	docs := manifests(t, helm, "--set", "allocator.enabled=true", "-f", allocatorStaticTargets(t), "--set", "networkPolicy.enabled=true", "--set-json", `networkPolicy.egress=[{"to":[{"ipBlock":{"cidr":"10.0.0.0/8"}}]}]`)
-	monitor := manifest(t, docs, "ServiceMonitor/test-prometheus-universal-exporter-static-targets")
-	if text(path(monitor, "spec", "endpoints", "0", "path")) != "/static-targets" {
+	monitor := manifest(t, docs, "PodMonitor/test-prometheus-universal-exporter-static-targets")
+	if text(path(monitor, "spec", "podMetricsEndpoints", "0", "path")) != "/static-targets" {
 		t.Error("the static targets monitor does not read the static targets path")
 	}
 	egress := path(manifest(t, docs, "NetworkPolicy/test-prometheus-universal-exporter"), "spec", "egress")
@@ -702,5 +702,61 @@ func TestChartKeepsExportersOfAnotherVersionOutWhenAsked(t *testing.T) {
 		if want && args[len(args)-1] != "--members.same-version" {
 			t.Errorf("--members.same-version is not after the allocation's flags: %v", args)
 		}
+	}
+}
+
+// With the allocator, a stopping exporter pod keeps serving until Prometheus
+// has moved on from it: from the pod that a probe job's targets named, and,
+// where a PodMonitor reads the static targets, to the pods that took them
+// over. Without it, or when the value is set, the delay is as before.
+func TestTheShutdownDelayCoversTheAllocatorsHandover(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	static := []string{"--set", "allocator.enabled=true", "-f", allocatorStaticTargets(t)}
+	jobs := []string{"--set", "allocator.enabled=true", "--set-json", allocatorProbeJobs}
+	for name, tc := range map[string]struct {
+		args         []string
+		delay, grace string
+		monitor      string
+	}{
+		"no allocator":                          {delay: "5s"},
+		"an allocator of nothing":               {args: []string{"--set", "allocator.enabled=true"}, delay: "5s"},
+		"probe jobs":                            {args: jobs, delay: "40s", grace: "65"},
+		"probe jobs without their ScrapeConfig": {args: append(slices.Clone(jobs), "--set", "allocator.scrapeConfig.enabled=false"), delay: "5s"},
+		"probe jobs refreshed by default":       {args: append(slices.Clone(jobs), "--set", "allocator.scrapeConfig.refreshInterval="), delay: "60s", grace: "85"},
+		"probe jobs refreshed often":            {args: append(slices.Clone(jobs), "--set", "allocator.scrapeConfig.refreshInterval=1500ms"), delay: "12s", grace: "37"},
+		"static targets":                        {args: static, delay: "45s", grace: "70", monitor: "PodMonitor"},
+		"static targets read seldom":            {args: append(slices.Clone(static), "--set", "staticTargets.monitor.interval=5m"), delay: "60s", grace: "85", monitor: "PodMonitor"},
+		"static targets through the Service":    {args: append(slices.Clone(static), "--set", "staticTargets.monitor.type=service"), delay: "5s", monitor: "ServiceMonitor"},
+		"static targets without a monitor":      {args: append(slices.Clone(static), "--set", "staticTargets.monitor.enabled=false"), delay: "5s"},
+		"both":                                  {args: append(slices.Clone(static), jobs...), delay: "45s", grace: "70", monitor: "PodMonitor"},
+		"a delay that is set":                   {args: append(slices.Clone(static), "--set", "server.shutdownDelay=5s"), delay: "5s", monitor: "PodMonitor"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			docs := manifests(t, helm, tc.args...)
+			pod := path(manifest(t, docs, "Deployment/test-prometheus-universal-exporter"), "spec", "template", "spec")
+			if got := text(path(pod, "terminationGracePeriodSeconds")); got != tc.grace {
+				t.Errorf("the grace period is %q, want %q", got, tc.grace)
+			}
+			var flags []string
+			for _, arg := range path(pod, "containers").Content[0].Content {
+				if arg.Kind != yaml.SequenceNode {
+					continue
+				}
+				for _, a := range arg.Content {
+					if strings.HasPrefix(a.Value, "--web.shutdown-delay") {
+						flags = append(flags, a.Value)
+					}
+				}
+			}
+			if want := []string{"--web.shutdown-delay=" + tc.delay}; !slices.Equal(flags, want) {
+				t.Errorf("the pod has %q, want %q", flags, want)
+			}
+			for _, kind := range []string{"PodMonitor", "ServiceMonitor"} {
+				if _, found := docs[kind+"/test-prometheus-universal-exporter-static-targets"]; found != (kind == tc.monitor) {
+					t.Errorf("a %s of the static targets: %v, want the monitor to be %q", kind, found, tc.monitor)
+				}
+			}
+		})
 	}
 }

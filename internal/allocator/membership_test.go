@@ -2,6 +2,7 @@ package allocator
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -219,35 +220,115 @@ func TestASilentMemberLeavesAfterTheTTLAndTheSettleTime(t *testing.T) {
 	}
 }
 
-// A member shutting down leaves the live members at once, without waiting
-// for its TTL, and the member list after the settle time, and not before.
+// shutDown sends the heartbeat of a member that shuts down.
+func shutDown(t *testing.T, a *Allocator, member string) {
+	t.Helper()
+	if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: member, Advertise: advertiseOf(member), ShuttingDown: true})); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A member shutting down leaves the live members and the member list at once,
+// without waiting for its TTL or the settle time.
 func TestAMemberShuttingDownLeavesAtOnce(t *testing.T) {
 	a, clock := membershipAllocator(t, 15*time.Second)
 	beat(t, a, "r1", "r2")
 	keepBeating(t, a, clock, 20*time.Second, "r1", "r2")
-	if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: "r2", Advertise: "r2:9115", ShuttingDown: true})); err != nil {
-		t.Fatal(err)
-	}
-	keepBeating(t, a, clock, 15*time.Second-time.Millisecond, "r1")
-	if got := effective(a); !slices.Equal(got, []string{"r1", "r2"}) {
-		t.Fatalf("got the member list %v 1ms before the settle time after r2 shut down, want [r1 r2]", got)
-	}
-	keepBeating(t, a, clock, time.Millisecond, "r1")
+	shutDown(t, a, "r2")
 	if got := effective(a); !slices.Equal(got, []string{"r1"}) {
-		t.Fatalf("got the member list %v the settle time after r2 shut down, want [r1]", got)
+		t.Fatalf("got the member list %v right after r2 shut down, want [r1]", got)
+	}
+	// Its later heartbeats while it stops change nothing.
+	shutDown(t, a, "r2")
+	if got := memberChanges(a); got != 1 {
+		t.Errorf("counted %d member list changes, want 1", got)
 	}
 }
 
-// A member that restarts and is back inside the settle time keeps its
-// place: nothing moves.
+// A member shutting down takes the whole proposed list into force, with a
+// member that joined within the settle time, as each new replica of a rollout
+// has when the old one it replaces is stopped.
+func TestAMemberShuttingDownHandsOverToAMemberJustJoined(t *testing.T) {
+	a, clock := membershipAllocator(t, 15*time.Second)
+	beat(t, a, "old1", "old2")
+	keepBeating(t, a, clock, 20*time.Second, "old1", "old2")
+	for i, want := range [][]string{{"new1", "old2"}, {"new1", "new2"}} {
+		clock.Advance(time.Second)
+		beat(t, a, fmt.Sprintf("new%d", i+1))
+		shutDown(t, a, fmt.Sprintf("old%d", i+1))
+		if got := effective(a); !slices.Equal(got, want) {
+			t.Fatalf("got the member list %v after replacement %d, want %v", got, i+1, want)
+		}
+	}
+	keepBeating(t, a, clock, time.Minute, "new1", "new2")
+	if got := memberChanges(a); got != 2 {
+		t.Errorf("counted %d member list changes, want one for each replica replaced", got)
+	}
+}
+
+// A member that joins and shuts down again before it is in the member list
+// changes nothing of it, not even for another member that is joining.
+func TestAJoiningMemberShuttingDownDoesNotEndTheSettleTime(t *testing.T) {
+	a, clock := membershipAllocator(t, 15*time.Second)
+	beat(t, a, "r1")
+	keepBeating(t, a, clock, 20*time.Second, "r1")
+	beat(t, a, "r2", "r3")
+	shutDown(t, a, "r3")
+	if got := effective(a); !slices.Equal(got, []string{"r1"}) {
+		t.Fatalf("got the member list %v, want [r1] until r2 has been live for the settle time", got)
+	}
+}
+
+// When nobody else is live, a member shutting down has nobody to hand over
+// to: the list stays, and changes once the members back, or others, have held
+// for the settle time, so the first one back does not take every target.
+func TestTheLastMemberShuttingDownKeepsTheListUntilTheSettleTime(t *testing.T) {
+	a, clock := membershipAllocator(t, 15*time.Second)
+	beat(t, a, "r1")
+	keepBeating(t, a, clock, 20*time.Second, "r1")
+	shutDown(t, a, "r1")
+	clock.Advance(5 * time.Second)
+	beat(t, a, "n1")
+	if got := effective(a); !slices.Equal(got, []string{"r1"}) {
+		t.Fatalf("got the member list %v when the first member is back, want [r1] still", got)
+	}
+	clock.Advance(5 * time.Second)
+	beat(t, a, "n1", "n2")
+	keepBeating(t, a, clock, 15*time.Second, "n1", "n2")
+	if got := effective(a); !slices.Equal(got, []string{"n1", "n2"}) {
+		t.Fatalf("got the member list %v, want [n1 n2]", got)
+	}
+}
+
+// A member that restarts after a clean shutdown joins again as any member
+// does: it is back in the list after the settle time.
+func TestARestartedMemberJoinsAgainAfterTheSettleTime(t *testing.T) {
+	a, clock := membershipAllocator(t, 15*time.Second)
+	beat(t, a, "r1", "r2")
+	keepBeating(t, a, clock, 20*time.Second, "r1", "r2")
+	shutDown(t, a, "r2")
+	keepBeating(t, a, clock, 10*time.Second, "r1")
+	beat(t, a, "r2")
+	keepBeating(t, a, clock, 15*time.Second-time.Millisecond, "r1", "r2")
+	if got := effective(a); !slices.Equal(got, []string{"r1"}) {
+		t.Fatalf("got the member list %v before the settle time, want [r1]", got)
+	}
+	keepBeating(t, a, clock, time.Millisecond, "r1", "r2")
+	if got := effective(a); !slices.Equal(got, []string{"r1", "r2"}) {
+		t.Fatalf("got the member list %v, want [r1 r2]", got)
+	}
+}
+
+// A member that is killed, saying nothing, and is back within its TTL and the
+// settle time keeps its place: nothing moves.
 func TestAMemberBackInsideTheSettleTimeKeepsItsPlace(t *testing.T) {
 	a, clock := membershipAllocator(t, 15*time.Second)
 	beat(t, a, "r1", "r2")
 	keepBeating(t, a, clock, 20*time.Second, "r1", "r2")
-	if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: "r2", Advertise: "r2:9115", ShuttingDown: true})); err != nil {
-		t.Fatal(err)
+	keepBeating(t, a, clock, allocapi.MemberTTL(allocapi.DefaultHeartbeatInterval)+10*time.Second, "r1")
+	if ok, _ := isLive(a, "r2"); ok {
+		t.Fatal("r2 is live past its TTL")
 	}
-	keepBeating(t, a, clock, 10*time.Second, "r1")
 	beat(t, a, "r2")
 	keepBeating(t, a, clock, time.Minute, "r1", "r2")
 	if got := effective(a); !slices.Equal(got, []string{"r1", "r2"}) {

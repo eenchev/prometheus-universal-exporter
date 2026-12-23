@@ -24,13 +24,6 @@ func goneAllocator(t *testing.T) (*Allocator, *fakeClock) {
 	return a, clock
 }
 
-func shutDown(t *testing.T, a *Allocator, member string) {
-	t.Helper()
-	if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: member, Advertise: advertiseOf(member), ShuttingDown: true})); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // goneBoxes are the boxes of what has gone, each its key, its class and its
 // line's text, and nil without a diagram.
 func goneBoxes(a *Allocator) []string {

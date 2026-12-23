@@ -108,3 +108,27 @@ func TestAMovedTargetDrainsAtMostMaxHandoverWaitLonger(t *testing.T) {
 		t.Errorf("t0's old owner %s still has it MaxHandoverWait after its interval", was)
 	}
 }
+
+// The targets of a replica that says it is shutting down are in the others'
+// shares when its heartbeat is answered: with those that move between the
+// replicas that stay, none is left out and none is lost.
+func TestAReplicaShuttingDownHandsItsTargetsOverAtOnce(t *testing.T) {
+	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, testConfig, staticTargets(30), "")), "r1", "r2", "r3")
+	left := share(t, a, "r2")
+	if len(left) == 0 {
+		t.Fatal("r2 has no targets to hand over")
+	}
+	news := a.changes()
+	shutDown(t, a, "r2")
+	select {
+	case <-news:
+	default:
+		t.Error("the bundle requests that are held were not answered")
+	}
+	others := append(share(t, a, "r1"), share(t, a, "r3")...)
+	for i := range 30 {
+		if name := fmt.Sprintf("t%03d", i); !slices.Contains(others, name) {
+			t.Errorf("%s is in no share after r2 said it shuts down (r2 had it: %v)", name, slices.Contains(left, name))
+		}
+	}
+}

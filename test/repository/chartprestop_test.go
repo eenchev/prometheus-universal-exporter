@@ -42,10 +42,10 @@ func TestChartRendersPreStopHooksAndTheAllocatorsGracePeriod(t *testing.T) {
 		{"an exporter sleep beside a set grace period", []string{"--set", "preStop.sleep.seconds=10", "--set", "terminationGracePeriodSeconds=90"}, "90", "", "10", ""},
 		{"an exporter exec", []string{"--set-json", `preStop={"exec":{"command":["/bin/drain","--now"]}}`}, "", "", "/bin/drain", ""},
 		{"an allocator sleep without discovery", []string{"--set", "allocator.enabled=true", "--set", "allocator.preStop.sleep.seconds=20"}, "", "35", "", "20"},
-		{"an allocator sleep with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.preStop.sleep.seconds=20"}, "", "39", "", "20"},
-		{"a short allocator sleep with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.preStop.sleep.seconds=5"}, "", "30", "", "5"},
+		{"an allocator sleep with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.preStop.sleep.seconds=20"}, "65", "39", "", "20"},
+		{"a short allocator sleep with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.preStop.sleep.seconds=5"}, "65", "30", "", "5"},
 		{"an allocator grace period without discovery", []string{"--set", "allocator.enabled=true", "--set", "allocator.terminationGracePeriodSeconds=60"}, "", "60", "", ""},
-		{"an allocator grace period with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.terminationGracePeriodSeconds=120"}, "", "120", "", ""},
+		{"an allocator grace period with discovery", []string{"--set", "allocator.enabled=true", "--set-json", discoveryJob, "--set", "allocator.terminationGracePeriodSeconds=120"}, "65", "120", "", ""},
 		{"an allocator httpGet", []string{"--set", "allocator.enabled=true", "--set-json", `allocator.preStop={"httpGet":{"path":"/ready","port":"http"}}`}, "", "", "", "/ready"},
 	} {
 		exporter, allocator := chartGrace(t, helm, c.args...)

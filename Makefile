@@ -435,11 +435,6 @@ helm-test: helm-version
 	echo "$$out" | grep -q -- '--web.shutdown-delay=20s'; \
 	echo "$$out" | grep -q 'terminationGracePeriodSeconds: 45'; \
 	helm template test charts/prometheus-universal-exporter --set server.shutdownDelay=0s | grep -q -- '--web.shutdown-delay=0s'; \
-	out="$$(helm template test charts/prometheus-universal-exporter --set server.shutdownDelay=)"; \
-	if echo "$$out" | grep -q -- '--web.shutdown-delay'; then \
-		echo "an empty server.shutdownDelay rendered the flag" >&2; \
-		exit 1; \
-	fi; \
 	if helm template test charts/prometheus-universal-exporter --set server.shutdownDelay=10s --set terminationGracePeriodSeconds=20 >/dev/null 2>&1; then \
 		echo "helm template accepted a grace period shorter than the shutdown delay and timeout" >&2; \
 		exit 1; \

@@ -824,9 +824,9 @@ var helmCheckMutations = []struct {
 }{
 	{
 		"an absence check of the recipe loses its exit 1", "Makefile",
-		"echo \"an empty server.shutdownDelay rendered the flag\" >&2; \\\n\t\texit 1; \\\n",
-		"echo \"an empty server.shutdownDelay rendered the flag\" >&2; \\\n",
-		[]string{"Makefile:", "the helm-test recipe", "this text must be absent from the render, and nothing fails when it is not", "grep -q -- '--web.shutdown-delay'; then"},
+		"echo \"the default shutdown delay and timeout rendered a grace period\" >&2; \\\n\t\texit 1; \\\n",
+		"echo \"the default shutdown delay and timeout rendered a grace period\" >&2; \\\n",
+		[]string{"Makefile:", "the helm-test recipe", "this text must be absent from the render, and nothing fails when it is not", "grep -q terminationGracePeriodSeconds; then"},
 	},
 	{
 		"a grep of the workflow is followed by || true", "ci.yml",

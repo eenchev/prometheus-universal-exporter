@@ -151,7 +151,7 @@ databases' ports for use with `networkPolicy.egress`.
 
 ### 42.6e Shutdown and the grace period
 
-A stopping pod needs `server.shutdownDelay` (none when empty), during which it
+A stopping pod needs `server.shutdownDelay` (what the chart renders when empty), during which it
 answers probes while `/ready` answers `503` so Kubernetes removes it from its
 Service before it stops listening, then `server.shutdownTimeout` (the
 exporter's 15 seconds when empty), and 10 seconds more for the last OTLP export,

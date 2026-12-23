@@ -1362,8 +1362,15 @@ balancer or a Kubernetes Service takes it out of rotation before it stops
 listening. Kubernetes takes a few seconds to remove a terminating pod from
 its Service. Without the delay, probes that arrive in that gap are refused,
 and Prometheus records failed scrapes on every rollout. The Helm chart sets
-the delay to 5 seconds. During the delay, static targets are still scraped
+the delay to 5 seconds, or longer when Prometheus finds the pods through the
+[allocator](ALLOCATOR.md). During the delay, static targets are still scraped
 and the [OTLP export](OTLP.md#shutting-down) keeps running.
+
+With the allocator, probes keep coming to a stopping exporter until Prometheus
+has asked the allocator for the probe jobs' targets again, and the exporter's
+[static targets move to the others](ALLOCATOR.md#members-and-allocation) while
+it still scrapes them. Set the delay above Prometheus's `refresh_interval` of
+those jobs by about 10 seconds, the time Prometheus takes to act on the answer.
 
 After the delay, the exporter:
 

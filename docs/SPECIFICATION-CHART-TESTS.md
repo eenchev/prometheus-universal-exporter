@@ -309,8 +309,9 @@ are skipped and the text checks of the templates still run:
    port with the monitor's interval and scrape timeout and `honorLabels: true`,
    so the series keep their `static_target`, `target` and target labels, and
    MUST present the exporter's credential when `webAuth` is enabled. With
-   either off it MUST NOT render; a type other than `service` or `pod` MUST
-   fail rendering. `staticTargets.monitor.targets` MUST render as the
+   either off it MUST NOT render. An empty type, the default, MUST be `pod` when
+   the allocator serves the static targets and `service` otherwise; a type
+   other than `service`, `pod` or empty MUST fail rendering. `staticTargets.monitor.targets` MUST render as the
    endpoint's `params.targets` list, and nothing when empty; a name that is
    not a target of `staticTargets.data` — a target without a name being
    `<collector>_<index>`, as the exporter names it — MUST fail rendering, since

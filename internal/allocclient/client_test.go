@@ -868,6 +868,35 @@ func TestShuttingDownHeartbeatsAtOnce(t *testing.T) {
 	}
 }
 
+// From the shutdown on, no bundle is put in force: the allocator's next one
+// for this replica holds none of its static targets, which it is to scrape
+// until it stops. It neither asks for one nor takes the answer to a request
+// made before, and its heartbeats go on.
+func TestNoBundleIsPutInForceAfterTheShutdownBegan(t *testing.T) {
+	a := newFakeAllocator(t)
+	c := startClient(t, a, nil)
+	last := a.serveFiles(map[string]string{"config.yaml": "c\n", "static-targets.yaml": "t\n"})
+	if e := c.waitFor(t, EventInstalled); e.Generation != last {
+		t.Fatalf("installed %q, want %q", e.Generation, last)
+	}
+	a.bundleRequestNaming(t, last)
+	c.ShuttingDown(context.Background())
+	c.ShuttingDown(context.Background())
+	next := a.serveFiles(map[string]string{"config.yaml": "c\n"})
+	for range 3 {
+		c.heartbeat(context.Background())
+	}
+	if unchanged, ok, _ := c.syncOnce(context.Background()); !unchanged || !ok {
+		t.Errorf("an answer that came after the shutdown began: unchanged %v, ok %v, want it dropped without a failure", unchanged, ok)
+	}
+	if _, reloads := c.manager.state(); c.manager.Generation() != last || len(reloads) != 1 {
+		t.Errorf("in force %q after %d reloads, want %q after one, and not %q", c.manager.Generation(), len(reloads), last, next)
+	}
+	if st := c.Status(); st.SyncErrors[StageFetch] != 0 {
+		t.Errorf("the bundle request the shutdown ended was counted as a failure: %+v", st)
+	}
+}
+
 // A heartbeat names the generation in force from the moment its
 // configuration answers probes, which is before the reload that put it in
 // force has returned to the client: the heartbeat a shutdown sends at once

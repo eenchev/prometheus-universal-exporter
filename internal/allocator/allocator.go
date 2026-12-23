@@ -564,6 +564,9 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 		m.retired, m.instance = m.instance, hb.Instance
 		m.retiredAt, m.twiceAt, m.twiceLogged = a.clock.Now(), time.Time{}, false
 	}
+	// The first heartbeat that says so: the later ones of the same process
+	// change nothing any more.
+	leaves := hb.ShuttingDown && !m.shuttingDown && slices.Contains(a.effective, hb.Member)
 	m.sequence = hb.Sequence
 	m.advertise, m.lastSeen, m.generation, m.shuttingDown = hb.Advertise, a.clock.Now(), hb.Generation, hb.ShuttingDown
 	m.capacity = allocapi.CapacityMilli(hb.Capacity)
@@ -586,7 +589,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 			a.logger.Warn("a replica refused its bundle and keeps its last good one; fix the configuration the allocator serves", "member", hb.Member, "generation", hb.Refused.Generation, "error", hb.Refused.Error)
 		}
 	}
-	a.update()
+	a.updateFor(leaves)
 	reply := a.replyLocked(hb.Member)
 	reply.SameName = a.twice(m, m.lastSeen)
 	reply.OTLPShared = a.otlpSharedLocked(hb.Member, m, m.lastSeen)
@@ -731,7 +734,11 @@ func (a *Allocator) forgettable(name string, m *member, now time.Time) bool {
 // update brings the member list, the draining targets and the bundles up to
 // the clock, and arranges the next wake. It is called under mu after
 // every event: a heartbeat, a reload, a wake.
-func (a *Allocator) update() {
+func (a *Allocator) update() { a.updateFor(false) }
+
+// updateFor is update. handOver says that a member of the member list has just
+// said that it is shutting down (handOverDue).
+func (a *Allocator) updateFor(handOver bool) {
 	now := a.clock.Now()
 	var liveMembers []string
 	for name, m := range a.members {
@@ -751,7 +758,7 @@ func (a *Allocator) update() {
 		a.proposed, a.proposedCaps, a.proposedAt = liveMembers, caps, now
 	}
 	rebuild, renewed := false, false
-	if a.settleDue(now) {
+	if a.settleDue(now) || handOver && a.handOverDue() {
 		a.takeEffect(now)
 		rebuild, renewed = true, true
 	}
@@ -821,6 +828,26 @@ func (a *Allocator) settleDue(now time.Time) bool {
 		return false
 	}
 	return !now.Before(a.proposedAt.Add(a.settle))
+}
+
+// handOverDue reports whether the proposed member list takes effect at once,
+// without the settle time, because a member of the list in force has just said
+// that it is shutting down. It does when another member is live to take the
+// share. The one leaving keeps scraping its last bundle's share until it stops
+// (allocclient.ShuttingDown), so the settle time would only leave the share
+// unscraped from then on.
+//
+// The whole proposed list takes effect, with a member that joined less than
+// the settle time ago. In a rollout, each new replica that is ready ends an
+// old one. Without the new ones, the shares would go to the old replicas that
+// are left, which leave next, and the last of them would be handed everything.
+//
+// When nobody else is live, there is nobody to hand the share to, and the
+// list stays until another has held for the settle time. Replicas restarted
+// all at once then form one list again when they are back, instead of the
+// first one back taking every target.
+func (a *Allocator) handOverDue() bool {
+	return a.settled && len(a.proposed) > 0 && !a.proposedInEffect()
 }
 
 // firstSettle is the earliest time the first member list takes effect: the

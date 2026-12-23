@@ -581,7 +581,9 @@ it has and asks again when the allocator's `Retry-After` says.
 **Shutdown.** On `SIGTERM` or `SIGINT` the exporter tells the allocator
 immediately that it is shutting down, before
 [`--web.shutdown-delay`](RUNNING.md#shutting-down), so that its share of the targets
-moves to the others. A heartbeat already on its way is waited for first, so
+moves to the others at once. It takes no new bundle from then on, and scrapes
+its last share until the delay has passed
+([Handover](ALLOCATOR.md#members-and-allocation)). A heartbeat already on its way is waited for first, so
 that none saying otherwise reaches the allocator afterwards. Once the probes
 have finished, the exporter waits for a bundle that it is writing to be put
 in force or refused before it exits.

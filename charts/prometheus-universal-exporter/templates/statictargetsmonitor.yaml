@@ -1,20 +1,19 @@
 {{- include "prometheus-universal-exporter.requireBlocks" . -}}
 {{- /* The monitor that scrapes the static targets endpoint: the latest result of
        every static target, which the exporter scrapes on the document's own
-       intervals. A ServiceMonitor for type service, a PodMonitor for type pod.
+       intervals. A ServiceMonitor for type service, a PodMonitor for type pod,
+       and empty is pod with the allocator and service without.
        With the allocator it reads each pod's share: both kinds scrape every
        pod behind their selector. */ -}}
 {{- $monitor := .Values.staticTargets.monitor }}
 {{- if include "prometheus-universal-exporter.staticTargetsMonitor" . }}
-{{- if not (has $monitor.type (list "service" "pod")) }}
-{{- fail (printf "staticTargets.monitor.type %q must be service or pod" (toString $monitor.type)) }}
-{{- end }}
-{{- if and (eq $monitor.type "service") (not .Values.service.enabled) }}
+{{- $type := include "prometheus-universal-exporter.staticTargetsMonitorType" . }}
+{{- if and (eq $type "service") (not .Values.service.enabled) }}
 {{- fail "staticTargets.monitor.type service scrapes the exporter's Service, which service.enabled=false leaves out; enable the Service or set staticTargets.monitor.type: pod" }}
 {{- end }}
 ---
 apiVersion: monitoring.coreos.com/v1
-kind: {{ if eq $monitor.type "pod" }}PodMonitor{{ else }}ServiceMonitor{{ end }}
+kind: {{ if eq $type "pod" }}PodMonitor{{ else }}ServiceMonitor{{ end }}
 metadata:
   name: "{{ include "prometheus-universal-exporter.fullname" . }}-static-targets"
   {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
@@ -27,7 +26,7 @@ spec:
     matchLabels:
       app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . | quote }}
       app.kubernetes.io/instance: {{ .Release.Name | quote }}
-  {{ if eq $monitor.type "pod" }}podMetricsEndpoints{{ else }}endpoints{{ end }}:
+  {{ if eq $type "pod" }}podMetricsEndpoints{{ else }}endpoints{{ end }}:
     - port: http
       path: {{ include "prometheus-universal-exporter.staticTargetsPath" . | quote }}
       interval: {{ $monitor.interval }}

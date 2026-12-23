@@ -1011,12 +1011,13 @@ and a sequence number counting that process's heartbeats from 1.
 heartbeat intervals (30s by default), and not shutting down, are the live
 members, so a replica outlives two heartbeats lost in a row. A replica that
 says it is shutting down stops being live at once, so no probe is routed to
-it any more, and leaves the member list as any other change does, after
-`--settle`.
+it any more. It leaves the member list at once too, and its static targets
+go to the others while it still scrapes them ([Handover](#members-and-allocation)
+below).
 
-A change to the live members takes effect once it has held for `--settle`:
-a replica that restarts and is back within it keeps its share, and nothing
-moves.
+Any other change to the live members takes effect once it has held for
+`--settle`: a replica that is killed, or cannot be reached for a while, and is
+back within it keeps its share, and nothing moves.
 
 **The first member list** forms once the live members have not changed for
 `--settle`, with each replica heard from for the first time starting the
@@ -1092,8 +1093,8 @@ stopped sooner, at the cost of more heartbeats: a replica whose heartbeats
 stop leaves the live members after the member TTL, and its static targets
 move `--settle` after that. A replica that restarts under the same id
 within the member TTL is never missed, whatever `--settle` is; `--settle`
-is what keeps a replica that is gone for longer, but back within it, from
-moving its share. An interval longer than `--settle` makes the first member
+is what keeps a replica that is gone for longer without a word, but back
+within it, from moving its share. An interval longer than `--settle` makes the first member
 list wait the interval rather than `--settle`. The instances of the allocator
 check each other every `--peers.check-interval` whatever the interval
 ([Instances with discovery](#instances-with-discovery)): it is the replicas'
@@ -1172,8 +1173,41 @@ up, and the allocator logs `static targets that moved were given up by their
 old owners though their new owners never reported having them`, with how
 many. That holds whether
 the member list changed or a reload of the input files moved the target (by
-a changed `shard_key`, say). A target whose old owner left has nobody to
-drain it, and one that the reload removed is in no share at once.
+a changed `shard_key`, say). A target that the reload removed is in no share
+at once.
+
+**A replica that stops** (on `SIGTERM` or `SIGINT`) hands its share over
+before it is gone. Its shutdown heartbeat puts the member list without it in
+force at once, without waiting for `--settle`, and the others get its static
+targets in their bundles. The replica takes no new bundle from then on: it
+scrapes and serves its last share until its
+[`--web.shutdown-delay`](RUNNING.md#shutting-down) has passed, by when the new
+owners scrape the targets too.
+
+- Replicas that joined within the settle time come into the list with the
+  same change. In a rollout, the new replicas thus take over from the old
+  ones, rather than the old ones that are left, which stop next.
+- When no other replica is live there is nobody to hand the share to. The
+  list stays until another replica has held for `--settle`, so when all
+  replicas restart at once, the first one back does not take every target.
+- A replica that restarts, under the same name too, joins again as a new one
+  does: it gets a share after `--settle`, and the replicas that had it
+  meanwhile drain it.
+- While both scrape a target, its series are served twice, and a rate limit
+  with `share: cluster` can be exceeded by the stopping replica's part.
+
+To keep a target's series without a gap, Prometheus must also find the new
+owner's results before it stops reading the old owner's. Prometheus drops a
+stopping pod that it finds through a Service's endpoints as soon as Kubernetes
+does, so a target can be missing for up to about one scrape of the static
+targets endpoint. It reads a pod that it finds as a pod (`role: pod`, a
+`PodMonitor`) until the pod is gone; with a shutdown delay longer than the
+first scrape on the new owner (up to 10 seconds) and Prometheus's scrape
+interval together, no target is missing. The
+[Helm chart](#on-kubernetes) sets both up by default.
+
+A replica that is killed, or whose host fails, hands nothing over: its targets
+are scraped by nobody until the member TTL and `--settle` have passed.
 
 Exported over OTLP with
 [`otlp.exporter_instance`](OTLP.md#the-exporter-instance), a static target's
@@ -1621,7 +1655,7 @@ Prometheus asking again. Each wait has its own setting:
 | A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is` and `solarman_scan`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
 | A follower's targets, among peers | at once, by the fetch of the leader's snapshot that it keeps open; within `2s` right after another change | `--peers.check-interval`; the chart's `allocator.peerCheckInterval` ([Instances with discovery](#instances-with-discovery)) |
 | The leader, among peers, when it stops answering | once its votes have run out, within about `15s`; never while fewer than a majority are live | `--peers.failure-threshold`, `--peers.check-interval` and `--peers.check-timeout`; the chart's `allocator.peerFailureThreshold`, `allocator.peerCheckInterval` and `allocator.peerCheckTimeout`. A leader shutting down cleanly is replaced at the next check. |
-| The members: a replica joining, shutting down or gone | the settle time for a replica joining and for one shutting down cleanly, whose last heartbeat says so (on `SIGTERM`); for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--heartbeat.interval` (`10s`) and `--settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |
+| The members: a replica joining, shutting down or gone | the settle time for a replica joining; nothing for one shutting down cleanly, whose heartbeat says so (on `SIGTERM`), while another is live; for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--heartbeat.interval` (`10s`) and `--settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |
 | A bundle, to a replica | nothing: the long poll answers at once | |
 | A probe target, to Prometheus | Prometheus's next ask of `/v1/sd/<job>`, every `1m` by its default | the scrape configuration's `http_sd_configs` `refresh_interval`; the chart's `allocator.scrapeConfig.refreshInterval` (`30s`) |
 
@@ -2313,6 +2347,12 @@ in the chart README.
   targets and the probe jobs), are mounted into the allocator only. A change
   to them rolls the allocator, and reaches the replicas as a new bundle
   without a restart.
+- **Stopping replicas.** A pod that stops keeps serving for
+  `server.shutdownDelay`, 45 seconds with the chart's defaults, and a
+  `PodMonitor` reads the static targets, so that a rollout leaves no gap in a
+  target ([Handover](#members-and-allocation);
+  [Shutting down](../charts/prometheus-universal-exporter/README.md#shutting-down)
+  in the chart README).
 - **Replicas.** The replicas get `--allocator.url`, their pod's name as the
   member and their pod's IP as the address to advertise. They keep their
   bundle in an `emptyDir`, and keep the credential Secrets mounted, which

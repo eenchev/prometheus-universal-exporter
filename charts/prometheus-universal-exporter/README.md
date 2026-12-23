@@ -1007,7 +1007,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 | `server.pythonMaxIdleWorkers` | `--python.max-idle-workers`: `0` keeps none idle | unset: the exporter's `1` per script |
 | `server.pythonIdleTimeout` | `--python.idle-timeout`: whole hours, minutes and seconds, at least `1s` | unset: the exporter's `2m` |
 | `server.shutdownTimeout` | `--web.shutdown-timeout` | unset: the exporter's `15s` |
-| `server.shutdownDelay` | `--web.shutdown-delay` | `5s` |
+| `server.shutdownDelay` | `--web.shutdown-delay` | unset: `5s`, or longer with the allocator; see [Shutting down](#shutting-down) |
 | `server.watchConfig` / `server.watchConfigInterval` | `--config.watch` / `--config.watch-interval`, a positive Go duration such as `60s` or `1m30s` | off / `60s` |
 | `server.expandEnv` | `--config.expand-env` | off |
 | `server.enableLifecycle` | `--web.enable-lifecycle` | off |
@@ -1066,9 +1066,16 @@ helm install exporter charts/prometheus-universal-exporter \
 
 `server.shutdownTimeout` is how long a stopping pod waits for probes in progress before closing them. It is rendered as `--web.shutdown-timeout` (see [Shutting down](../../docs/RUNNING.md#shutting-down)). Keep it at least as long as the monitors' `scrapeTimeout`, or a rollout cuts probes off and Prometheus records failed scrapes. It takes whole hours, minutes and seconds, such as `30s` or `1m30s`, so that the chart can calculate the grace period. Like `probeTimeoutOffset`, it is rendered only when set.
 
-`server.shutdownDelay`, `5s` by default, is how long a stopping pod keeps answering probes before that, while `/ready` answers `503`. It is rendered as `--web.shutdown-delay`. Kubernetes takes a few seconds to remove a terminating pod from its Service. Probes sent to the pod in that gap would otherwise be refused, and Prometheus would record failed scrapes during every rollout. Raise the delay on a large cluster where endpoint updates are slow. `0s` turns it off, and an empty value leaves the flag out for an image that does not have it.
+`server.shutdownDelay`, `5s` by default without the allocator, is how long a stopping pod keeps answering probes before that, while `/ready` answers `503`. It is rendered as `--web.shutdown-delay`. Kubernetes takes a few seconds to remove a terminating pod from its Service. Probes sent to the pod in that gap would otherwise be refused, and Prometheus would record failed scrapes during every rollout. Raise the delay on a large cluster where endpoint updates are slow. `0s` turns it off.
 
-Kubernetes kills a pod `terminationGracePeriodSeconds` after asking it to stop, 30 seconds by default. A stopping exporter needs the sleep of its [`preStop`](#shutting-down) hook, when it has one, plus its shutdown delay, its shutdown timeout and about 10 seconds more for the last OTLP export and for exiting. With the defaults that is 30 seconds, which Kubernetes' default already covers. When `terminationGracePeriodSeconds` is unset, the chart renders that sum whenever it is more than 30. When it is set, it must be at least that sum, or rendering fails:
+With the [target allocator](#target-allocator) Prometheus reaches the pods by their own address, so a stopping pod is needed for longer. When `server.shutdownDelay` is empty, the chart then renders the longer of these, at most `1m`:
+
+- with probe jobs, `allocator.scrapeConfig.refreshInterval` plus 10 seconds. Prometheus probes the pod that the allocator named until it asks again, and takes up to 10 seconds to act on the answer.
+- with static targets, `staticTargets.monitor.interval` plus 15 seconds, when a `PodMonitor` reads them, which is the default there. The other pods take the stopping pod's targets over at once, and Prometheus has read them there before the pod is gone, so no static target is missing during a rollout.
+
+With the chart's defaults that is `45s`. A rollout does not wait for it, because the new pods are ready before the old ones stop, but a pod takes that much longer to go away. Set a longer delay yourself when either interval is above 45 seconds.
+
+Kubernetes kills a pod `terminationGracePeriodSeconds` after asking it to stop, 30 seconds by default. A stopping exporter needs the sleep of its [`preStop`](#shutting-down) hook, when it has one, plus its shutdown delay, its shutdown timeout and about 10 seconds more for the last OTLP export and for exiting. With the defaults that is 30 seconds, which Kubernetes' default already covers, and 70 with the allocator. When `terminationGracePeriodSeconds` is unset, the chart renders that sum whenever it is more than 30. When it is set, it must be at least that sum, or rendering fails:
 
 ```sh
 helm install exporter charts/prometheus-universal-exporter \
@@ -1688,7 +1695,7 @@ staticTargets:
 | `staticTargets.expandEnv` | `false` | Rendered as `--static-targets.expand-env` with `enabled`: expand `${NAME}` references in `data` from the container's environment. Independent of `server.expandEnv`. |
 | `staticTargets.rbac.create` | `true` | With a `kubernetes` discovery source or observer in `data`, which the exporter asks itself outside allocator mode, let the exporter's ServiceAccount list EndpointSlices, or the pods, Services or nodes of an observer's role, where they list them: Roles and RoleBindings `<fullname>-discovery`, and a ClusterRole for `all_namespaces` or the `node` role. The pods mount the account's token while there is such a source. Without, bind the account yourself. |
 | `staticTargets.monitor.enabled` | `true` | Render the monitor that scrapes the endpoint, when `staticTargets.enabled` is. It needs the Prometheus Operator's CRDs. |
-| `staticTargets.monitor.type` | `service` | `service` for a ServiceMonitor, `pod` for a PodMonitor. |
+| `staticTargets.monitor.type` | `""` | `service` for a ServiceMonitor, `pod` for a PodMonitor. Empty is `pod` for static targets that the allocator serves, and `service` otherwise. |
 | `staticTargets.monitor.interval` / `scrapeTimeout` | `30s` / `10s` | How often Prometheus reads the endpoint. The exporter scrapes the targets on the document's own intervals whatever this is. A `scrapeTimeout` longer than `interval` fails rendering. |
 | `staticTargets.monitor.labels` / `annotations` | `{}` | Added to the monitor. |
 | `staticTargets.monitor.relabelings` / `metricRelabelings` | `[]` | Passed to the monitor's endpoint. |
@@ -1948,7 +1955,11 @@ the allocator chose. It needs the ScrapeConfig CRD, and your Prometheus's
 answer sets the address, the path, the parameters and `instance`.
 
 **The static targets monitor** (`staticTargets.monitor`), when the allocator
-has static targets. It reads every pod's share.
+has static targets. It reads every pod's share. It is a `PodMonitor` unless
+`staticTargets.monitor.type` says `service`: Prometheus then reads a stopping
+pod until the others have its targets
+([Shutting down](#shutting-down)). Your Prometheus's `podMonitorSelector` must
+select it.
 
 **A `ServiceMonitor` for the allocator**, with
 `allocator.serviceMonitor.enabled`. It is named `<fullname>-allocator` and
@@ -2206,7 +2217,7 @@ allocator refuses.
 | `allocator.image` | the exporter's | `repository`, `tag`, `pullPolicy`; each empty field takes `image`'s. |
 | `allocator.resources` | 50m/64Mi, 500m/256Mi | The allocator's requests and limits. |
 | `allocator.livenessProbe` / `allocator.readinessProbe` | as `livenessProbe` / `readinessProbe` | Timings of the allocator container's probes; the chart sets what they check, as for the exporter's (see [Probes](#probes)). |
-| `allocator.settle` | `15s` | `--settle`: how long a changed member list holds before targets move, so a pod restarting quickly keeps its share. A Go duration from zero to `1h`; anything else fails rendering. Empty leaves the flag out. It also sets the Deployment's `minReadySeconds`, `max(settle, 2m)` plus `heartbeatInterval`. |
+| `allocator.settle` | `15s` | `--settle`: how long a changed member list holds before targets move, so a pod that cannot be reached for a while keeps its share. The static targets of a pod that is stopped move at once. A Go duration from zero to `1h`; anything else fails rendering. Empty leaves the flag out. It also sets the Deployment's `minReadySeconds`, `max(settle, 2m)` plus `heartbeatInterval`. |
 | `allocator.heartbeatInterval` | `""`: `10s` | `--heartbeat.interval`: how often the exporter pods heartbeat, which the allocator tells them in every heartbeat answer, so the exporter pods have no setting of their own; a pod not heard from for three intervals stops being a member, and its targets move `settle` after that. A Go duration from `1s` to `2m`; anything else fails rendering. Empty leaves the flag out and the allocator's default, `10s`, in force. A shorter interval finds a pod that has stopped sooner, for more heartbeats. It also sets the Deployment's `minReadySeconds`, `max(settle, 2m)` plus the interval. |
 | `allocator.configWatchInterval` | `""`: `60s` | `--config.watch-interval`: how often the allocator reads the configuration and the target ConfigMaps again for changes, which reach the exporter pods at once after; the kubelet takes up to about a minute more to update a mounted ConfigMap. A Go duration from zero to `24h`, `0s` reading them once at the start; anything else fails rendering. Empty leaves the flag out. |
 | `allocator.discoveryRefreshInterval` | `""`: each kind's own | `--discovery.refresh-interval`: how often the allocator asks a discovery source that sets no `refresh_interval`, whatever its kind. A Go duration from `1s` to `24h`; anything else fails rendering. Empty leaves the flag out and each kind its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects`, and `10s` for an observer of the discovery rules. [How fast changes reach the exporters](../../docs/ALLOCATOR.md#how-fast-changes-reach-the-exporters) lists every delay and its setting, Prometheus's `allocator.scrapeConfig.refreshInterval` among them. |

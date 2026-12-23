@@ -294,9 +294,12 @@ type Client struct {
 	sending map[string]chan struct{}
 	// known are the addresses the allocator's host resolved to last, which
 	// a failed lookup keeps heartbeating.
-	known        []string
-	refused      *allocapi.Refusal
+	known   []string
+	refused *allocapi.Refusal
+	// shuttingDown and leaving, closed as it is set, end the bundle loop
+	// (ShuttingDown).
 	shuttingDown bool
+	leaving      chan struct{}
 	lastSync     time.Time
 	syncErrors   map[string]uint64
 	refusedTotal uint64
@@ -379,6 +382,7 @@ func New(o Options) (*Client, error) {
 	c := &Client{
 		o: o, base: base, client: &http.Client{Transport: o.Transport},
 		wake: make(chan struct{}, 1), beat: make(chan struct{}, 1),
+		leaving:  make(chan struct{}),
 		instance: rand.Text(),
 		newTimer: func(d time.Duration) (<-chan time.Time, func() bool) {
 			t := time.NewTimer(d)
@@ -408,11 +412,23 @@ func ParseURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// Run heartbeats and keeps the bundle up to date until ctx ends.
+// Run heartbeats until ctx ends, and keeps the bundle up to date until then
+// or until ShuttingDown is called.
 func (c *Client) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Go(func() { c.heartbeatLoop(ctx) })
-	wg.Go(func() { c.bundleLoop(ctx) })
+	bundles, stop := context.WithCancel(ctx)
+	wg.Go(func() {
+		defer stop()
+		c.bundleLoop(bundles)
+	})
+	wg.Go(func() {
+		defer stop()
+		select {
+		case <-c.leaving:
+		case <-bundles.Done():
+		}
+	})
 	wg.Wait()
 }
 
@@ -424,9 +440,18 @@ func (c *Client) Run(ctx context.Context) {
 // that it hears, and that one arriving later would put the replica back.
 // When ctx ends before it is back, the heartbeat loop sends the shutdown
 // heartbeat as soon as it is.
+//
+// No bundle is put in force from here on. The allocator hands this replica's
+// static targets to the others at once, and the bundle it then has for this
+// one holds none. The replica keeps the one in force instead, and so scrapes
+// and serves its last share until the process stops, while the new owners
+// begin.
 func (c *Client) ShuttingDown(ctx context.Context) {
 	c.mu.Lock()
-	c.shuttingDown = true
+	if !c.shuttingDown {
+		c.shuttingDown = true
+		close(c.leaving)
+	}
 	c.mu.Unlock()
 	if !c.heartbeat(ctx) {
 		signal(c.beat)
@@ -1097,6 +1122,12 @@ func (c *Client) syncOnce(ctx context.Context) (unchanged, ok bool, retryAfter t
 	}
 	c.recovered(StageFetch, "")
 	c.mu.Lock()
+	if c.shuttingDown {
+		// The answer to a request made before the shutdown, which may hold
+		// the bundle without static targets already.
+		c.mu.Unlock()
+		return true, true, 0
+	}
 	c.lastSync = time.Now()
 	same := b == nil || b.Generation == c.seen || b.Generation == c.inForce
 	// The allocator is back at the bundle in force after one that was

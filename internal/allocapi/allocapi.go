@@ -188,9 +188,10 @@ type Heartbeat struct {
 	Sequence uint64 `json:"sequence"`
 	// ShuttingDown is set from the first signal on. The replica stops being
 	// live at once, not a member TTL after its heartbeats stop, so no probe
-	// is routed to it any more. It leaves the member list, and its static
-	// targets move, once the live members have held for the allocator's
-	// settle time.
+	// is routed to it any more. If another member is live, it leaves the
+	// member list and its static targets move at once too, without the
+	// allocator's settle time, while the replica still scrapes them until
+	// it stops.
 	ShuttingDown bool `json:"shutting_down,omitempty"`
 	// Generation is the generation of the bundle the replica has in force,
 	// empty before its first.

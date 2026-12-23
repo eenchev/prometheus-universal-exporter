@@ -1206,8 +1206,12 @@ found the instance, which a rollout's lookups do only some time after its
 start, and since a replica says the longest interval the instances it finds
 said (§ 42.14e), `I` after it covers the replicas still on an older, longer
 interval for as long as an instance that said it is found. A member
-that stops being live MUST leave the member list only after `--settle`, as
-any other change does. The allocator MUST take at most `--members.max`
+that stops being live without a word MUST leave the member list only after
+`--settle`, as any other change does. The first heartbeat of a member of the
+member list that says `shutting_down` MUST put the live members in force as
+the member list at once, those that joined within `--settle` included, unless
+no member is live, when the list MUST stay until a change of the live members
+has held for `--settle`. The allocator MUST take at most `--members.max`
 (default `1000`, at least `1`) live members: the heartbeat of a member it
 does not hold, not shutting down, while that many are live MUST be refused
 and add nothing, logged once until a new member is taken again and counted;
@@ -1654,7 +1658,10 @@ built once the one before to it is back, so no heartbeat without `shutting_down`
 can reach the allocator after the one with it: a heartbeat on its way at
 the signal MUST be waited for, within the 2 seconds, and when it is not
 back by then the heartbeat with `shutting_down` MUST follow as soon as it
-is. With `--allocator.token-file`, every request
+is. From the shutdown signal on the exporter MUST NOT put another bundle in
+force, one asked for before included, and MUST NOT count or log the request it
+gives up as a failure, so it scrapes and serves its last share until
+`--web.shutdown-delay` has passed. With `--allocator.token-file`, every request
 MUST carry `Authorization: Bearer <token>`, the file read again for each.
 A failure repeated at every try MUST be logged once, for each stage and,
 for a heartbeat, for each address, until the text it is recognised by

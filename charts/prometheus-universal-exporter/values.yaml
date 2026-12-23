@@ -262,9 +262,13 @@ server:
   # a few seconds to take a terminating pod out of the Service; without the
   # delay, probes arriving in that gap are refused and Prometheus records
   # failed scrapes during every rollout. Whole hours, minutes and seconds;
-  # "0s" turns the delay off. Empty leaves the flag out, for exporter images
-  # that predate it. Counted in terminationGracePeriodSeconds (see below).
-  shutdownDelay: 5s
+  # "0s" turns the delay off. Empty is 5s, or longer with the allocator,
+  # whose targets Prometheus and the other pods take some time to move away
+  # from a stopping pod: the longer of allocator.scrapeConfig.refreshInterval
+  # plus 10 seconds, with probe jobs, and staticTargets.monitor.interval plus
+  # 15 seconds, with static targets read by a PodMonitor; at most 1m, and 45s
+  # with the defaults. Counted in terminationGracePeriodSeconds (see below).
+  shutdownDelay: ""
 
 # Environment variables for the exporter container, in the Kubernetes shapes.
 # These are what server.expandEnv substitutes from; they are also useful on
@@ -408,9 +412,12 @@ staticTargets:
   # interval is how often Prometheus reads the targets' latest results, not
   # how often the exporter scrapes them, which the document's intervals say.
   # scrapeTimeout may not be longer than interval, or rendering fails.
+  # type empty is pod for static targets that the allocator serves, so that
+  # Prometheus reads a stopping pod until the others have its targets, and
+  # service otherwise.
   monitor:
     enabled: true
-    type: service
+    type: ""
     interval: 30s
     scrapeTimeout: 10s
     labels: {}
@@ -947,7 +954,8 @@ allocator:
     timeoutSeconds: 3
     failureThreshold: 3
   # How long a changed member list has to hold before targets move
-  # (--settle), so a pod restarting quickly keeps its share. A Go duration
+  # (--settle), so a pod that cannot be reached for a while keeps its share.
+  # The static targets of a pod that is stopped move at once. A Go duration
   # from 0 to 1h; empty leaves the flag out and the allocator's default, 15s,
   # in force.
   settle: 15s

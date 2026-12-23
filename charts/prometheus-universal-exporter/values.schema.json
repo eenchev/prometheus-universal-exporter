@@ -271,7 +271,7 @@
         },
         "shutdownDelay": {
           "type": "string",
-          "description": "Rendered as --web.shutdown-delay when set: how long a stopping pod keeps serving, with /ready answering 503, before the graceful shutdown begins, so Kubernetes takes it out of the Service first. Whole hours, minutes and seconds, such as 5s; 0s turns it off. Empty leaves the flag out.",
+          "description": "Rendered as --web.shutdown-delay: how long a stopping pod keeps serving, with /ready answering 503, before the graceful shutdown begins, so Kubernetes takes it out of the Service first. Whole hours, minutes and seconds, such as 5s; 0s turns it off. Empty is 5s or, with the allocator, as long as Prometheus and the other pods take to move its targets away: the longer of allocator.scrapeConfig.refreshInterval plus 10 seconds and staticTargets.monitor.interval plus 15 seconds, at most 1m.",
           "pattern": "^$|^([0-9]+h)?([0-9]+m)?([0-9]+s)?$"
         }
       }
@@ -336,7 +336,7 @@
           "description": "The ServiceMonitor or PodMonitor scraping the static targets endpoint.",
           "properties": {
             "enabled": {"type": "boolean"},
-            "type": {"type": "string", "enum": ["service", "pod"]},
+            "type": {"type": "string", "enum": ["", "service", "pod"], "description": "service for a ServiceMonitor, pod for a PodMonitor. Empty is pod for static targets the allocator serves and service otherwise."},
             "interval": {"$ref": "#/$defs/promDuration"},
             "scrapeTimeout": {"$ref": "#/$defs/promDuration"},
             "labels": {"$ref": "#/$defs/stringMap"},

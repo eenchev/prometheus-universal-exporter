@@ -13,6 +13,96 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.14.0
+
+### What changed for you
+
+- Deploys exporter 2.14.0: read its `### What changed for you` before
+  upgrading.
+- With the target allocator, a stopping exporter pod now keeps serving for
+  longer, 45 seconds with the defaults, so that a rollout costs no probe and
+  no static target scrape. `server.shutdownDelay` is empty by default and
+  worked out from `allocator.scrapeConfig.refreshInterval` and
+  `staticTargets.monitor.interval`; without the allocator it is still `5s`.
+  An empty value used to leave the flag out: use `0s` for no delay
+  ([Shutting down](charts/prometheus-universal-exporter/README.md#shutting-down)).
+- The allocator's static targets are read by a `PodMonitor` instead of a
+  `ServiceMonitor`, which changes the `job` label that Prometheus adds. Your
+  Prometheus's `podMonitorSelector` must select it, or set
+  `staticTargets.monitor.type: service`.
+
+### Fixed
+
+- A release whose name begins with a digit, such as `123`, installs: its
+  objects are named `pue-123-prometheus-universal-exporter`, as Kubernetes
+  refuses a Service whose name begins with a digit. A `fullnameOverride` that
+  begins with one fails rendering and says why, instead of failing halfway
+  through the install.
+- With the target allocator, Prometheus kept probing a stopping exporter pod
+  after it was gone, until it next asked the allocator for the targets, and
+  recorded failed probes in every rollout.
+
+## exporter 2.14.0
+
+### What changed for you
+
+- A chain's step whose `path` sends an `optional` value that was not found
+  fails with an error that names the placeholder. It was sent as empty text, so
+  `/jobs/{{chain.id}}` asked for `/jobs/` and read its answer as the job's
+  ([Values and placeholders](docs/REQUESTS-PAGINATION.md#values-and-placeholders)).
+- The values a chain reads are held to `max_response_bytes` together, under
+  `answer: last` too. A fan-out could hold up to 1000 values of that size each.
+  A chain that reads more than the limit fails and says so; raise the limit for
+  it ([Time, retries and the response limit](docs/REQUESTS-PAGINATION.md#time-retries-and-the-response-limit)).
+- An exporter in allocator mode that is stopped and is back under the same
+  name within `--settle` no longer keeps its static targets: the other
+  replicas scrape them meanwhile, and it gets a share again `--settle` later.
+  One that is killed, or cannot be reached for a while, keeps them as before.
+
+### New
+
+- Up to 16 idle connections to one host are kept between scrapes, where it was
+  8. A fan-out with a `concurrency` above 8, or several scrapes of one host at
+  the same time, no longer makes some of its connections anew each time.
+
+### Fixed
+
+- An exporter that waits for the target allocator's first configuration no
+  longer warns at startup that `/probe` asks for no credential, which it could
+  not know yet. It warns once the configuration has come, if that sets no
+  `web.basic_auth`.
+- A fan-out holds no more of an answer than what it reads. A value read with
+  `form`, a part jq cut from a longer text, and an answer with much white space
+  around it each kept the whole answer in memory until the trip ended.
+- The headers of a fan-out's answers are held to 16 MiB together. They were
+  bounded only one by one, at 1 MiB each.
+- A fan-out renders the values it sends once, not again for each item. Over
+  1000 entries of 1 KB this took 1 GB of allocations and half a second.
+- A fan-out over a large list marked `secret` no longer spends its time masking
+  it: 1000 entries took 30 seconds of CPU, and now take a quarter of a second.
+- A trip of a chain whose new login fails makes no other. Under
+  `on_item_error: skip`, the items left each logged in again with the same
+  password, for which a server may lock the account.
+- The status page's record of a chain's last trip keeps the start of each value
+  and entry. It kept them whole, whatever their size.
+- Two kinds of connection were left out of the bound on idle connections
+  ([Connections](docs/REQUESTS-CONNECTIONS.md#connections)), and could use up
+  the files the exporter may open (`ulimit -n`) while targets were slow: those
+  of `http` scrapes that timed out while the connection was being made, and
+  those closed for others whose servers do not answer the goodbye (`amqp` and
+  `opcua` with `keep_connection`).
+- A reload that changes an `mqtt` collector with `keep_connection` no longer
+  fails a scrape of it that is waiting for its first messages.
+- `gnmi` with `request.keep_connection` now and then ended a connection it had
+  just made as if the device had closed it, and made another for the next
+  scrape.
+- With the target allocator, replacing an exporter left its static targets
+  unscraped for up to about 30 seconds, since they moved only `--settle` after
+  it had said it was stopping, and it dropped them itself at once. They now
+  move the moment it says so, and it scrapes and serves its last share until
+  `--web.shutdown-delay` has passed
+  ([Handover](docs/ALLOCATOR.md#members-and-allocation)).
+
 ## chart 2.13.1
 
 ### What changed for you

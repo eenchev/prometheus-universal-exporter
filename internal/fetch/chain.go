@@ -62,6 +62,9 @@ type chainRun struct {
 	// the bodies they hold.
 	answers []json.RawMessage
 	kept    int64
+	// valueBytes counts the bytes of the values read so far, as text, which are held
+	// to the response limit together (keepValue).
+	valueBytes atomic.Int64
 	// pasted are the answers pasted on the Collectors page, by step name, for a
 	// chain run on them (pastedChain); nil for one that asks the target.
 	pasted map[string]*HTTPResponse
@@ -91,10 +94,12 @@ func (r *chainRun) ask(ctx context.Context, c *model.Collector, overrides Reques
 }
 
 // chainValueRead is a value read from an answer: its value, text or a
-// number or, for a json value, a list; the URL of the answer it came from,
+// number or, for a json value, a list; its text, as a placeholder writes it,
+// rendered once for all the requests that send it; the URL of the answer it came from,
 // against which a relative link is resolved; and whether it is secret.
 type chainValueRead struct {
 	value  any
+	text   string
 	from   *url.URL
 	secret bool
 }
@@ -199,9 +204,12 @@ func (r *chainRun) first() (response *HTTPResponse, done bool, err error) {
 
 // single makes a step that is no fan-out.
 func (r *chainRun) single(step model.ChainStep, report *ChainStepReport) (response *HTTPResponse, done bool, err error) {
+	report.Started = time.Now()
+	if err := r.checkPathValues(step); err != nil {
+		return nil, true, r.failed(report, err)
+	}
 	params := r.params()
 	state := &chainStepState{name: step.Name, requests: new(atomic.Int64)}
-	report.Started = time.Now()
 	response, shown, err := r.send(withChainStep(r.ctx, state), step, params)
 	report.Duration, report.Requests, report.URL = time.Since(report.Started), int(state.requests.Load()), shown
 	if err != nil {
@@ -342,18 +350,65 @@ func (r *chainRun) params() map[string]string {
 		}
 	}
 	for name, value := range r.values {
-		params[chainValueParam(name)] = chainText(value.value)
+		params[chainValueParam(name)] = value.text
 	}
 	return params
 }
 
-// reportedText is a value as a report keeps it: *** for a secret one, which
-// is never kept.
-func reportedText(v any, secret bool) string {
+// reportedBytes is how much of a value, or of a fan-out's entry, a report
+// keeps: more than any page or log shows of one, and little enough that the
+// report of a chain's last trip, which the status page holds, stays small.
+const reportedBytes = 512
+
+// reportedText is the text of a value as a report keeps it: its start, and
+// *** for a secret one, which is never kept.
+func reportedText(text string, secret bool) string {
 	if secret {
 		return "***"
 	}
-	return chainText(v)
+	// A copy, or the start would keep the whole text in memory.
+	return strings.Clone(model.CutTo(text, reportedBytes, false))
+}
+
+// ownValue is a value read from an answer that keeps no more than itself in
+// memory: a text jq cut from a longer one, or a form's field, is otherwise a
+// part of the whole answer, and a fan-out holds the values of up to 1000.
+func ownValue(v any) any {
+	switch v := v.(type) {
+	case string:
+		return strings.Clone(v)
+	case json.Number:
+		return json.Number(strings.Clone(v.String()))
+	case []any:
+		out := make([]any, len(v))
+		for i, entry := range v {
+			out[i] = ownValue(entry)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for name, field := range v {
+			out[strings.Clone(name)] = ownValue(field)
+		}
+		return out
+	}
+	return v
+}
+
+// keepValue is a value read from an answer as the trip keeps it, and its
+// text. The values of a trip are held to the response limit together, as they
+// are read: a fan-out may read one from each of 1000 answers, whose sizes are
+// limited one by one.
+func (r *chainRun) keepValue(value any) (any, string, error) {
+	text := chainText(value)
+	if limit := ResponseLimit(r.c); r.valueBytes.Add(int64(len(text))) > limit {
+		return nil, "", model.MarkError(fmt.Errorf("the values the chain reads, with this answer's, exceed the response limit %d together", limit), model.ErrLimitExceeded)
+	}
+	value = ownValue(value)
+	if own, ok := value.(string); ok {
+		text = own
+	}
+	return value, text, nil
 }
 
 // chainText is a value as a placeholder writes it: text as it is, a number
@@ -575,7 +630,7 @@ func renderedStepValues(where string, values map[string]string, params map[strin
 func (r *chainRun) link(step model.ChainStep) (*url.URL, error) {
 	name := chainURLPattern.FindStringSubmatch(step.URL)[1]
 	value := r.values[name]
-	text := chainText(value.value)
+	text := value.text
 	from := value.from
 	if from == nil {
 		from = r.origin
@@ -631,15 +686,20 @@ func (r *chainRun) read(report *ChainStepReport, extract map[string]model.ChainE
 			failed = cmp.Or(failed, err)
 			continue
 		}
+		value, text, err := r.keepValue(value)
+		if err != nil {
+			failed = cmp.Or(failed, err)
+			continue
+		}
 		var from *url.URL
 		if response.Trip != nil {
 			from = response.Trip.URL
 		}
-		r.values[name] = chainValueRead{value: value, from: from, secret: e.Secret}
+		r.values[name] = chainValueRead{value: value, text: text, from: from, secret: e.Secret}
 		if e.Secret && found {
 			chainTripOf(r.ctx).keepSecret(value)
 		}
-		report.Values = append(report.Values, ChainValueReport{Name: name, Text: reportedText(value, e.Secret), Secret: e.Secret, Found: found})
+		report.Values = append(report.Values, ChainValueReport{Name: name, Text: reportedText(text, e.Secret), Secret: e.Secret, Found: found})
 	}
 	return failed
 }
@@ -774,6 +834,9 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 		return nil, true, r.failed(report, fmt.Errorf("the value %q is not a list; for_each goes over a list", step.ForEach))
 	}
 	report.ItemsTotal = len(list)
+	if err := r.checkPathValues(step); err != nil && len(list) > 0 {
+		return nil, true, r.failed(report, err)
+	}
 	if len(list) > step.MaxItems {
 		report.ItemsCut = len(list) - step.MaxItems
 		list = list[:step.MaxItems]
@@ -787,9 +850,11 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 	var failedOnce sync.Once
 	failedAt := -1
 	requests := new(atomic.Int64)
+	// Every item sends the same values read so far.
+	params := r.params()
 	// kept counts the bytes of the answers kept for answer: all, so they are
 	// held to the response limit as they come, not once all are in memory.
-	var kept atomic.Int64
+	var kept, described atomic.Int64
 	kept.Store(r.kept)
 	for i, entry := range list {
 		if ctx.Err() != nil {
@@ -806,7 +871,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 		wg.Go(func() {
 			defer func() { <-turns }()
 			defer panicked.Keep()
-			done := r.item(ctx, step, i, entry, requests, &kept)
+			done := r.item(ctx, step, i, entry, params, requests, &kept, &described)
 			done.started = true
 			items[i] = done
 			if done.tooLarge || done.fails && step.OnItemError == model.ChainItemFail {
@@ -842,25 +907,51 @@ type chainItem struct {
 	// failed first.
 	fails, cancelled bool
 	err              error
-	// tooLarge says the item's answer made the document of answer: all
-	// pass the response limit, which fails the trip whatever on_item_error
-	// says.
+	// tooLarge says that with the item's answer the trip holds more than it
+	// may: the document of answer: all or the values read pass the response
+	// limit, or the headers maxDescribedBytes. It fails the trip whatever
+	// on_item_error says.
 	tooLarge bool
 	merge    func()
 }
 
-// item makes one item of a fan-out.
-func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry any, requests, kept *atomic.Int64) chainItem {
-	item := chainItem{report: ChainItemReport{Index: i, Each: chainText(entry), Entry: entry}, merge: func() {}}
-	if r.values[step.ForEach].secret {
-		// The entries of a secret list are shown as *** too.
-		item.report.Each = "***"
+// passes notes in an item that with its answer the trip holds more than it
+// may.
+func (i *chainItem) passes(err error) chainItem {
+	i.fails, i.tooLarge, i.err, i.report.Error = true, true, err, err.Error()
+	return *i
+}
+
+// maxDescribedBytes bounds the headers and URLs a fan-out holds of its items
+// for $steps, all together: 16 KiB for each of 1000 items, where one answer's
+// headers alone may be 1 MiB (MaxResponseHeaderBytes).
+const maxDescribedBytes = 16 << 20
+
+// describedBytes is about how many bytes an item's URL and headers take. The
+// URL is held twice, in the report and in the item's HTTPTrip.
+func describedBytes(shown string, headers http.Header) int64 {
+	n := 2 * len(shown)
+	for name, values := range headers {
+		n += len(name)
+		for _, value := range values {
+			n += len(value)
+		}
 	}
+	return int64(n)
+}
+
+// item makes one item of a fan-out, its request filled from params and its
+// entry. kept and described count, for every item, the bytes of the answers
+// kept for answer: all and of the headers and URLs.
+func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry any, params map[string]string, requests, kept, described *atomic.Int64) chainItem {
+	// The entries of a secret list are shown as *** too.
+	each := reportedText(chainText(entry), r.values[step.ForEach].secret)
+	item := chainItem{report: ChainItemReport{Index: i, Each: each, Entry: entry}, merge: func() {}}
 	if err := checkEntry(step, entry); err != nil {
 		item.fails, item.err, item.report.Error = true, err, err.Error()
 		return item
 	}
-	params := r.params()
+	params = maps.Clone(params)
 	chainEachParams(params, entry, i)
 	state := &chainStepState{name: step.Name, item: i + 1, requests: requests}
 	ctx, item.merge = WithItemTrace(ctx)
@@ -880,6 +971,9 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 		return item
 	}
 	item.report.Status, item.report.Headers, item.report.Bytes, item.report.Trip = response.StatusCode, response.Headers, len(response.Body), response.Trip
+	if described.Add(describedBytes(shown, response.Headers)) > maxDescribedBytes {
+		return item.passes(model.MarkError(fmt.Errorf("the headers of the step's answers, with this one's, exceed %d bytes together", maxDescribedBytes), model.ErrLimitExceeded))
+	}
 	if !stepAccepts(r.c, r.overrides, step, response.StatusCode) {
 		item.fails, item.report.Error = true, fmt.Sprintf("received HTTP status %d", response.StatusCode)
 		if step.OnItemError == model.ChainItemFail {
@@ -903,6 +997,9 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 			item.fails, item.err, item.report.Error = true, err, err.Error()
 			return item
 		}
+		if value, _, err = r.keepValue(value); err != nil {
+			return item.passes(err)
+		}
 		item.values[name] = value
 	}
 	if r.c.Answer == model.ChainAnswerAll {
@@ -912,11 +1009,11 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 			return item
 		}
 		if kept.Add(int64(len(body))) > ResponseLimit(r.c) {
-			err := r.documentTooLarge()
-			item.fails, item.tooLarge, item.err, item.report.Error = true, true, err, err.Error()
-			return item
+			return item.passes(r.documentTooLarge())
 		}
-		item.report.Body = body
+		// A copy: the answer's memory may be larger than what is counted,
+		// by the white space around the JSON.
+		item.report.Body = bytes.Clone(body)
 	}
 	return item
 }
@@ -988,11 +1085,12 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 		return nil, true, &ChainError{Report: r.report, err: item.err}
 	}
 	for name, list := range values {
-		r.values[name] = chainValueRead{value: list, secret: step.Extract[name].Secret}
+		text := chainText(list)
+		r.values[name] = chainValueRead{value: list, text: text, secret: step.Extract[name].Secret}
 		if step.Extract[name].Secret {
 			chainTripOf(r.ctx).keepSecret(list)
 		}
-		report.Values = append(report.Values, ChainValueReport{Name: name, Text: reportedText(list, step.Extract[name].Secret), Secret: step.Extract[name].Secret, Found: true})
+		report.Values = append(report.Values, ChainValueReport{Name: name, Text: reportedText(text, step.Extract[name].Secret), Secret: step.Extract[name].Secret, Found: true})
 	}
 	sortValueReports(report.Values)
 	for i := range report.Items {

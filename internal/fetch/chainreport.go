@@ -2,7 +2,6 @@ package fetch
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -181,8 +180,20 @@ type chainTrip struct {
 	refused  string
 	// secrets are the texts of the values marked secret read so far, the
 	// longest first, which a URL, a header or an error shows as ***
-	// (maskSecrets).
-	secrets []string
+	// (maskSecrets). The slice is replaced, never changed, so it may be read
+	// without mu once taken.
+	secrets []chainSecret
+}
+
+// chainSecret is the text of a secret value, first, and the other ways it may
+// be written where it is masked (newChainSecret).
+type chainSecret struct{ forms []string }
+
+// secretsRead are the secrets read so far.
+func (t *chainTrip) secretsRead() []chainSecret {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.secrets
 }
 
 // maskSecrets is s with each secret value of the chain ctx's request
@@ -194,11 +205,8 @@ func maskSecrets(ctx context.Context, s string) string {
 	if trip == nil {
 		return s
 	}
-	trip.mu.Lock()
-	defer trip.mu.Unlock()
-	for _, secret := range trip.secrets {
-		inJSON, _ := json.Marshal(secret)
-		for _, form := range []string{secret, url.PathEscape(secret), url.QueryEscape(secret), string(inJSON[1 : len(inJSON)-1])} {
+	for _, secret := range trip.secretsRead() {
+		for _, form := range secret.forms {
 			s = strings.ReplaceAll(s, form, "***")
 		}
 	}
@@ -212,10 +220,7 @@ func maskHeaderSecrets(ctx context.Context, header http.Header) http.Header {
 	if trip == nil || header == nil {
 		return header
 	}
-	trip.mu.Lock()
-	none := len(trip.secrets) == 0
-	trip.mu.Unlock()
-	if none {
+	if len(trip.secretsRead()) == 0 {
 		return header
 	}
 	masked := make(http.Header, len(header))

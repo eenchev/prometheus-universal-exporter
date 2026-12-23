@@ -127,6 +127,23 @@ func checkEntry(step model.ChainStep, entry any) error {
 	return nil
 }
 
+// checkPathValues refuses a step whose path sends a value read earlier that
+// is empty: an optional one that was not found. As with an entry
+// (checkEntry), the request would ask for another path, such as /jobs/ in
+// place of /jobs/{{chain.id}}, whose answer would be read as the step's.
+func (r *chainRun) checkPathValues(step model.ChainStep) error {
+	_, refs, err := rewriteChainRefs("path", step.Path)
+	if err != nil {
+		return err
+	}
+	for _, ref := range refs {
+		if ref.Kind == "chain" && r.values[ref.Name].text == "" {
+			return fmt.Errorf("path sends %s, an optional value that was not found; the path would be another's", refText(ref))
+		}
+	}
+	return nil
+}
+
 // chainEachParams are the reserved parameters of a fan-out item: its entry,
 // its place, and each field of an entry that is an object.
 func chainEachParams(params map[string]string, entry any, index int) {

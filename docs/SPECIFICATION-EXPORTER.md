@@ -1347,9 +1347,13 @@ MUST fail the trip, and the items still running MUST be cancelled; under
 counted, and the items that failed MUST be summed in one warning per trip.
 An empty list MUST make no request, and the values the step reads MUST then
 be empty lists. An item whose entry has no value for a placeholder the step
-sends, or an empty one in its `path`, MUST fail without a request. The
+sends, or an empty one in its `path`, MUST fail without a request, and so MUST
+a step whose `path` sends an `optional` value that was not found. The
 answers kept for `answer: all` MUST be held to `max_response_bytes` as they
-come, and a fan-out that passes it MUST fail the trip, under `skip` too.
+come, and a fan-out that passes it MUST fail the trip, under `skip` too. The
+values a trip reads MUST be held to `max_response_bytes` together in the same
+way, whatever `answer` is, and the headers and URLs held of a fan-out's items
+to 16 MiB together.
 
 The trip's response MUST be the last step's answer under `answer: last`,
 the default, and under `answer: all` one JSON document keyed by step name,
@@ -1365,7 +1369,8 @@ MUST carry the collector's credentials and be signed as the collector signs,
 and the forwarded headers, but a step with `forwarded_headers: false` MUST
 carry of those a forwarded `Authorization` and `Host` alone;
 a login MUST log in again for a refused token at most once per trip, and
-every fan-out item refused that token MUST be sent again with the new one; the
+every fan-out item refused that token MUST be sent again with the new one; a
+trip whose login failed MUST NOT log in again; the
 steps of a trip MUST share a cookie jar that starts empty. A chain MUST be
 one trip to the cache, shared probes and `failure_backoff`, and its result
 MUST NOT be revalidated. Each step MUST be counted by `collector` and `step`

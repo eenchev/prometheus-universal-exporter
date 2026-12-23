@@ -19,6 +19,7 @@ import (
 // origin.
 func withChainTrip(ctx context.Context, origin *url.URL) context.Context {
 	jar, _ := cookiejar.New(nil)
+	ctx = context.WithValue(ctx, chainLoginKey{}, new(chainLogin))
 	return context.WithValue(ctx, chainTripKey{}, &chainTrip{origin: origin, jar: jar})
 }
 
@@ -35,11 +36,28 @@ func (t *chainTrip) keepSecret(value any) {
 	texts := secretTexts(nil, value)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.secrets = append(t.secrets, texts...)
-	slices.SortFunc(t.secrets, func(a, b string) int {
-		return cmp.Or(cmp.Compare(len(b), len(a)), cmp.Compare(a, b))
+	secrets := slices.Clone(t.secrets)
+	for _, text := range texts {
+		secrets = append(secrets, newChainSecret(text))
+	}
+	slices.SortFunc(secrets, func(a, b chainSecret) int {
+		return cmp.Or(cmp.Compare(len(b.forms[0]), len(a.forms[0])), cmp.Compare(a.forms[0], b.forms[0]))
 	})
-	t.secrets = slices.Compact(t.secrets)
+	t.secrets = slices.CompactFunc(secrets, func(a, b chainSecret) bool { return a.forms[0] == b.forms[0] })
+}
+
+// newChainSecret is text with its forms: path-escaped, query-escaped and as
+// JSON writes it, each when it differs. They are made once, since a secret
+// list of 1000 entries is looked for in every header of 1000 items.
+func newChainSecret(text string) chainSecret {
+	inJSON, _ := json.Marshal(text)
+	secret := chainSecret{forms: []string{text}}
+	for _, form := range []string{url.PathEscape(text), url.QueryEscape(text), string(inJSON[1 : len(inJSON)-1])} {
+		if !slices.Contains(secret.forms, form) {
+			secret.forms = append(secret.forms, form)
+		}
+	}
+	return secret
 }
 
 // shortestSecretNumber is the fewest characters of a number in a secret

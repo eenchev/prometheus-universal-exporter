@@ -301,17 +301,28 @@
 {{- /* The release's objects are named after the release, so two releases in
        one namespace do not claim the same names: <release>-<chart>, or the
        release name alone when it already holds the chart's name, as helm
-       create's chart does. fullnameOverride names them outright. */ -}}
+       create's chart does. fullnameOverride names them outright.
+       Kubernetes refuses a Service whose name begins with a digit, which a
+       release's may, so such a release's objects get "pue-" in front. An
+       override is not changed: one that begins with a digit fails rendering
+       when a Service, the exporter's or the allocator's, would have it. */ -}}
 {{- define "prometheus-universal-exporter.fullname" -}}
 {{- if .Values.fullnameOverride }}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- $fullname := .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- if and (regexMatch "^[0-9]" $fullname) (or .Values.service.enabled .Values.allocator.enabled) }}
+{{- fail (printf "fullnameOverride %q begins with a digit, and Kubernetes refuses a Service of such a name; begin it with a letter" $fullname) }}
+{{- end }}
+{{- $fullname }}
 {{- else }}
 {{- $name := include "prometheus-universal-exporter.name" . }}
-{{- if contains $name .Release.Name }}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- $fullname := .Release.Name }}
+{{- if not (contains $name $fullname) }}
+{{- $fullname = printf "%s-%s" $fullname $name }}
 {{- end }}
+{{- if regexMatch "^[0-9]" $fullname }}
+{{- $fullname = printf "pue-%s" $fullname }}
+{{- end }}
+{{- $fullname | trunc 63 | trimSuffix "-" }}
 {{- end }}
 {{- end }}
 {{- define "prometheus-universal-exporter.namespace" -}}

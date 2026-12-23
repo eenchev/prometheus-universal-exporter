@@ -13,6 +13,109 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.13.1
+
+### What changed for you
+
+- Deploys exporter 2.13.1: read its `### What changed for you` before
+  upgrading.
+
+### Fixed
+
+- The chart installs whatever the release is called. A release named with
+  digits or a word YAML reads as something else, such as `123`, `1e3` or
+  `true`, failed to install, and so did `fullnameOverride`, `nameOverride`
+  and `namespaceOverride` with such a value: the names, namespaces and labels
+  were not written as strings.
+
+## exporter 2.13.1
+
+### What changed for you
+
+- A fan-out item whose entry has no value for a placeholder the step sends
+  (`{{each.id}}` of an entry without `id`), or an empty one in the `path`,
+  fails with an error that names the placeholder. It was sent as empty text,
+  so `/jobs/{{each.id}}` asked for `/jobs/` and read its answer as the
+  entry's ([Values and placeholders](docs/REQUESTS-PAGINATION.md#values-and-placeholders)).
+- `pue_allocator_weight_label_fallbacks_total` is in the Target Allocator's
+  self-metric group `allocation`, as its docs say; it was switched on and off
+  with `discovery`.
+- An `sql` collector with the `oracle` driver takes queries only: a statement
+  that does not begin with `SELECT` or `WITH`, or whose `WITH` declares a
+  PL/SQL function or procedure, is now a startup error. Oracle's read-only
+  transaction did not stop these: `DROP`, `TRUNCATE`, `CREATE` and a PL/SQL
+  block with a `COMMIT` took effect at every scrape
+  ([The statement](docs/SQL.md#the-statement)).
+
+### Fixed
+
+- A number that jq computes, such as `{json: .id + 1}` or `{json: .jobs | length}`,
+  can be read by a chain's `extract` and a `steps` login. It was refused with
+  "gave a number; it must give text, a number or a list".
+- Fan-out items refused one expired token at the same time share the trip's
+  one new login and are all sent again. All but the first failed.
+- A fan-out under `answer: all` stops once its answers pass
+  `max_response_bytes` together. They were all kept in memory first, up to
+  1000 answers of that size.
+- The values a fan-out reads over an empty list are empty lists. A later step
+  sent them as empty text, which broke a JSON body.
+- A value marked `secret` is masked where it was still shown in a debug
+  report: `{{each.<field>}}` of a secret list, a secret that begins with
+  another one, and the start of an answer whose step failed on another value
+  or that was cut within the secret.
+- A step's `query` beside `url` leaves the rest of the link's query as it is
+  written. Pairs with a `;` or an odd `%` were dropped.
+- An answer that starts with a UTF-8 byte order mark is read as JSON by a
+  chain's steps.
+- The workflow diagram and the text report count the items cancelled when
+  another failed apart from those that went through, always show the item
+  that failed, and no longer say "and -4 more".
+- A fan-out cut short because the client went away says so, not that the
+  deadline came.
+- The [Grafana dashboards](dashboards/README.md):
+  - *All* no longer takes in what a variable does not list: the resource
+    panels showed every program in the same Prometheus, and a request type's
+    dashboard the probes of every type's collectors.
+  - The Target Allocator's *Instance* lists its followers, not only the
+    leader, and its rows are its self-metric groups.
+  - The links between the exporter's and the allocator's dashboards no longer
+    carry a job and instance the other one does not have.
+  - The numbers of collectors and static targets no longer turn red at 80.
+  - *Kept out of the members* shows the exporters of another version too.
+  - Panels of the time since something show nothing before it first happens,
+    not 56 years.
+  - Values of different units in one panel have an axis each, observers have
+    a panel for each, shares end at 100%, and the request types' byte counts
+    are in bytes per second.
+  - *Builds* shows the sql drivers, the chain panels have descriptions, and
+    discovery lookups are told apart by entry, or by kind and owner.
+- A scrape with the `oracle` driver ends at its deadline when the server
+  accepts what it is sent and does not answer. It waited until the server
+  answered or the connection broke, long after Prometheus had given up. The
+  same bound now holds for every `sql` driver but `vertica`, which had its
+  own, and for keepalive pings.
+- In allocator mode, the Collectors page's table *Static targets on other
+  exporters* is directly below the choice of input, where its note points,
+  and no longer at the foot of the panel.
+- Beside a taller card, the Collectors page's code windows (the collector's
+  YAML and the pasted response) fill their own card instead of leaving its
+  foot empty.
+- The Collectors page offers the timeout only to probe a target. A pasted
+  response, which waits for none, no longer shows it, and its run has the
+  default limit.
+- Idle connections can no longer use up the files the exporter may open
+  (`ulimit -n`) when several request types keep connections, or `http`
+  collectors have different connection settings. Each pool was held to a
+  quarter of the limit by itself; now all of them together are, `grpc`'s
+  included ([Connections](docs/REQUESTS-CONNECTIONS.md#connections)). With a
+  low limit and many targets, fewer connections are reused than before: raise
+  the limit to more than four times the number of targets to keep one to each.
+- Reloads that change `allowed_targets` or `denied_targets`, and debug runs
+  with edited lists, no longer leave the old lists in memory.
+- An answer read with `request.stream.messages` whose last message passes
+  `max_response_bytes` fails with the error that names the `request.stream`
+  keys to change, not with the general one.
+
 ## chart 2.13.0
 
 ### What changed for you

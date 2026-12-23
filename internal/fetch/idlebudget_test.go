@@ -12,8 +12,10 @@ import (
 	"net/http/httptest"
 	"net/http/httptrace"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -252,6 +254,61 @@ func TestConnectionsThatTakeLeaveAreWithinTheBoundToo(t *testing.T) {
 	testutil.WaitFor(t, "a reload to end the idle connections", func() bool { return ended.Load() == targets })
 	if n := goodbyes.Load(); n != most/4+most {
 		t.Errorf("%d goodbyes, want one of each of the %d connections a reload let go of", n-most/4, most)
+	}
+}
+
+// Every connection of a fan-out at its highest concurrency, 16, is kept, so
+// the next scrape's makes none.
+func TestTheConnectionsOfTheLargestFanOutAreKept(t *testing.T) {
+	const atOnce = 16
+	var mu sync.Mutex
+	conns, waiting, all := map[string]bool{}, 0, make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Each is answered once all are there, so none can share a
+		// connection with another.
+		mu.Lock()
+		conns[r.RemoteAddr] = true
+		here := all
+		if waiting++; waiting == atOnce {
+			waiting, all = 0, make(chan struct{})
+			close(here)
+		}
+		mu.Unlock()
+		select {
+		case <-here:
+			_, _ = io.WriteString(w, "ok")
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	c := &model.Collector{}
+	c.Request.DeniedTargets = []string{"fanout.example"}
+	client, err := HTTPClient(TransportSettings{policy: PolicyOf(c)}, false, 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(baseTransport(client.Transport).CloseIdleConnections)
+	for scrape := range 3 {
+		var asked sync.WaitGroup
+		for range atOnce {
+			asked.Go(func() {
+				resp, err := client.Get(server.URL)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer func() { _ = resp.Body.Close() }()
+				if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		asked.Wait()
+		mu.Lock()
+		if len(conns) != atOnce {
+			t.Errorf("%d connections were made by scrape %d, want %d", len(conns), scrape+1, atOnce)
+		}
+		mu.Unlock()
 	}
 }
 

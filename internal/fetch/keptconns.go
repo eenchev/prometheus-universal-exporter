@@ -38,8 +38,8 @@ const DefaultKeptIdle = 5 * time.Minute
 
 const (
 	// defaultKeptIdlePerTarget is request.connections.max_idle_per_target
-	// when it is left out, as transportMaxIdlePerHost is for http.
-	defaultKeptIdlePerTarget = transportMaxIdlePerHost
+	// when it is left out.
+	defaultKeptIdlePerTarget = 8
 	// keptAnswerWait bounds a keepalive's round trip, or the reading of what
 	// the server says unasked, on a connection no scrape uses.
 	keptAnswerWait = 5 * time.Second

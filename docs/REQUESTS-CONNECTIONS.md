@@ -522,7 +522,9 @@ share a connection, because a connection is checked against the lists once,
 when it is made.
 
 A certificate or key replaced on disk is picked up by the next request. An
-idle connection is closed after 90 seconds. A pool that nothing has used for
+idle connection is closed after 90 seconds. A pool keeps at most 16 idle
+connections to one host and port, as many as a
+[fan-out](REQUESTS-PAGINATION.md#chained-requests) may have requests at once. A pool that nothing has used for
 five minutes, such as one left behind by a reload, is closed with its
 connections. OTLP exports keep their connection to the collector in the same
 way.

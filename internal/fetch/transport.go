@@ -55,7 +55,9 @@ import (
 const (
 	TransportIdleTTL         = 5 * time.Minute
 	transportIdleConnTimeout = 90 * time.Second
-	transportMaxIdlePerHost  = 8
+	// Every connection of the largest fan-out (request.then) is kept for the
+	// next scrape.
+	transportMaxIdlePerHost = model.MaxChainConcurrency
 )
 
 // MaxResponseHeaderBytes is the maximum size of a response's status line and

@@ -12,11 +12,13 @@
 
 <h3 align="center">Turn almost any source into a Prometheus target, without writing an exporter for it.</h3>
 
+![Prometheus Universal Exporter showcase: an API that answers JSON, the collector that reads it, a debug run with its series, chained requests and timeline, the list of collectors, and the Target Allocator](docs/showcase.gif)
+
+<p align="center"><b>Preview the optional UI in the <a href="https://pue.interesting.services">live demo</a>.</b></p>
+
 A **collector** says how to query a source, how to parse the answer and which
 metrics to make of it. Everything is configuration, so new metrics need no
 code, no rebuild and no redeploy.
-
-<p align="center"><b>Preview the optional UI in the <a href="https://pue.interesting.services">live demo</a>.</b></p>
 
 **What it can read** (opt-in types are added [at build time](docs/CONFIGURATION.md#choosing-request-types-at-build-time)):
 
@@ -156,8 +158,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Local files](docs/LOCALFILE.md) — the `localfile` request type: metrics and status files on disk, one file or a whole directory.
 - [Graphite](docs/GRAPHITE.md) and [Google Cloud Monitoring](docs/GCPMONITORING.md) — the `graphite` request type: series from a Graphite render API, or carbon lines from a file; and the `gcpmonitoring` one, in a build that asks for it: Cloud Monitoring's metrics by prefix, of a project or of every project a scoping project monitors, with server-side aggregation, in stackdriver_exporter's names if asked.
 - [gRPC](docs/GRPC.md) — the `grpc` request type: a unary or server-streaming method called with a JSON message, with message types from server reflection, a descriptor set or `.proto` files.
-- [Files over SSH](docs/SSHFILE.md) — the `sshfile` request type: files on another host read over SFTP, one file or a whole directory, with the host key always verified.
-- [Commands over SSH](docs/SSHEXEC.md) — the `sshexec` request type: one fixed command, such as `df`, run on another host, with its output passed to any transform.
+- [Files](docs/SSHFILE.md) and [commands](docs/SSHEXEC.md) over SSH — the `sshfile` request type: files on another host read over SFTP, one file or a whole directory, with the host key always verified; and the `sshexec` one: one fixed command, such as `df`, run on another host, with its output passed to any transform.
 - [Objects in S3](docs/S3FILE.md) — the `s3file` request type: objects in Amazon S3, MinIO, Ceph, R2 or GCS read as files, one object or every match under a prefix.
 - [Databases over SQL](docs/SQL.md) — the `sql` request type: read-only statements on PostgreSQL, MySQL, SQL Server and, in builds that ask for them, Oracle, ClickHouse, Snowflake or Vertica.
 - [Redis and Valkey](docs/REDIS.md) and [MongoDB](docs/MONGODB.md) — the `redis` request type: a server's INFO and the replies of read-only commands, over plaintext or TLS, directly or through Sentinel; and the `mongodb` one, in a build that asks for it: a server's serverStatus, its replica set's status, each database's dbStats and each collection's storage stats, as mongodb_exporter reports them.
@@ -170,8 +171,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [SNMP agents](docs/SNMP.md) and [gNMI](docs/GNMI.md) — the `snmp` request type: objects and tables read from an agent by numeric OID, over v1, v2c or v3 with authentication and encryption; and the `gnmi` one, in a build that asks for it: the state of a router or switch read with gNMI's Get, such as its interfaces' counters, flattened into leaves with their paths and keys, in JSON_IETF, JSON, PROTO or ASCII.
 - [Kubernetes objects](docs/KUBERNETES.md) — the `kubernetes` request type: the objects of any resource, built in or custom, listed from the API server for kube-state-metrics-style metrics, and the kubelets' pod statistics.
 - [SMTP](docs/SMTP.md) — the `smtp` request type, in a build that asks for it: a mail server's greeting, extensions, STARTTLS, login and answers to MAIL FROM and RCPT TO, with nothing sent.
-- [IMAP](docs/IMAP.md) — the `imap` request type, in a build that asks for it: message counts, unread counts, sizes and quota of a mail account's mailboxes, and search matches, with no message fetched.
-- [POP3](docs/POP3.md) — the `pop3` request type, in a build that asks for it: the number and size of the messages in a mailbox, with no message fetched.
+- [IMAP](docs/IMAP.md) and [POP3](docs/POP3.md) — the `imap` and `pop3` request types, in a build that asks for them, with no message fetched: message counts, unread counts, sizes and quota of a mail account's mailboxes, and search matches; and the number and size of the messages in a mailbox.
 - [Modbus](docs/MODBUS.md), [Modbus RTU](docs/MODBUSRTU.md), [Solarman V5](docs/SOLARMANV5.md), [BACnet](docs/BACNET.md) and [OPC UA](docs/OPCUA.md) — the `modbus`, `modbusrtu`, `solarmanv5`, `bacnet` and `opcua` request types, in a build that asks for them: registers, coils and discrete inputs of a PLC, an inverter or a meter over Modbus TCP, or on an RS-485 line through a serial port, an RTU-over-TCP gateway or an inverter's Solarman Wi-Fi logger; properties of a building's controllers over BACnet/IP, MS/TP devices behind a router too; and the values of an OPC UA server's nodes, over a channel of policy None or Basic256Sha256.
 - [IPMI](docs/IPMI.md) and [JMX](docs/JMX.md) — the `ipmi` and `jmx` request types, in a build that asks for them: a server's BMC over IPMI 2.0 on the LAN, its sensors with their values and states, chassis power and faults, event log fill and DCMI power draw, as ipmi_exporter reports them; and a JVM's MBeans through its Jolokia agent, as a document of their attributes or in jmx_exporter's names.
 - [MQTT](docs/MQTT.md) — the `mqtt` request type, in a build that asks for it: the retained messages of subscribed topics, and messages published within a window.

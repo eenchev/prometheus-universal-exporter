@@ -81,6 +81,43 @@ type loginCall struct {
 
 var logins = &loginCache{entries: map[string]*loginEntry{}, made: map[string]uint64{}, failed: map[string]uint64{}, refreshed: map[string]uint64{}}
 
+// chainLogin is how the logins made for one trip of a chain (chain.go) went,
+// which its requests share through their context.
+type chainLogin struct {
+	mu sync.Mutex
+	// err is the failure of one of them. A trip whose login failed makes no
+	// other: the items of a fan-out under on_item_error: skip would each log
+	// in again with what was just refused, and a server may lock an account
+	// for that.
+	err error
+}
+
+type chainLoginKey struct{}
+
+// loginFailed is the failure of a login made for the trip of the chain ctx's
+// request belongs to, nil outside a chain.
+func loginFailed(ctx context.Context) error {
+	l, ok := ctx.Value(chainLoginKey{}).(*chainLogin)
+	if !ok {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.err
+}
+
+// noteLogin notes how a login made for the trip of the chain ctx's request
+// belongs to ended.
+func noteLogin(ctx context.Context, err error) {
+	l, ok := ctx.Value(chainLoginKey{}).(*chainLogin)
+	if !ok || err == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.err = err
+}
+
 // loginRefreshAt is when a token obtained at start that expires at expires
 // is fetched again: when a tenth of its life is left, or 30 seconds,
 // whichever is more, but never before half its life has passed.
@@ -117,6 +154,15 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 	call := e.call
 	counted := !debugRun(ctx)
 	if call == nil {
+		// The trip of a chain whose login failed makes no other.
+		if err := loginFailed(ctx); err != nil {
+			value, ok := e.unexpired(now)
+			c.mu.Unlock()
+			if ok {
+				return value, nil
+			}
+			return "", err
+		}
 		call = &loginCall{done: make(chan struct{})}
 		e.call = call
 		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), loginTimeout.Get())
@@ -132,6 +178,9 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 				token, err = login(detached)
 				return err
 			})
+			// Before the login ends, so no request of the trip finds
+			// neither a login in progress nor its failure.
+			noteLogin(ctx, err)
 			c.finish(e, call, start, clock(), token, err)
 		}()
 	}
@@ -156,6 +205,8 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 	for {
 		select {
 		case <-call.done:
+			// The login may be one that another trip began.
+			noteLogin(ctx, call.err)
 			return call.value, call.err
 		case <-ctx.Done():
 			return "", context.Cause(ctx)

@@ -310,7 +310,9 @@ fan-out step, `{{each}}` is the entry, `{{each.<field>}}` a field of an
 entry that is an object, and `{{each_index}}` its place, from 0. An entry
 that has no value for one the step sends, because the field is missing or
 null, or is empty in the `path`, fails its item, and no request is made for
-it: `/jobs/{{each.id}}` without the `id` would ask for the list instead. For
+it: `/jobs/{{each.id}}` without the `id` would ask for the list instead. A
+step whose `path` sends an `optional` value that was not found fails the same
+way, before any request. For
 a field that may be missing, give the list a default, such as
 `{json: '[.jobs[] | .branch //= "main"]'}`. The values
 a fan-out step reads are lists, one entry per item, and empty when it had
@@ -375,7 +377,10 @@ Retries are per request. A `POST`, `PUT` or `PATCH` step is retried only
 with `retry.non_idempotent`. The collector's rate limits count every
 request. `max_response_bytes` bounds each answer, and the document of
 `answer: all` as it is built: a fan-out whose answers pass it together fails
-the trip, whatever `on_item_error` says, without asking for the rest.
+the trip, whatever `on_item_error` says, without asking for the rest. The
+values a trip reads are held to `max_response_bytes` together too, counted as
+the text a placeholder writes, under `answer: last` as well. The headers and
+URLs a fan-out holds of its items, for `$steps`, are held to 16 MiB together.
 
 ### Credentials, logins and cookies
 
@@ -385,9 +390,11 @@ Every step sends the collector's credentials, signed with
 request, and logs in only when that token has expired. A `401`, or a
 status in `login.relogin_on`, at any step logs in again and sends that
 request once more, at most once per trip. Fan-out items that were sent at
-once with the refused token share that one login, and each is sent again. The steps of a trip share a
-cookie jar: a cookie that one answer sets is sent with the later steps. The
-jar starts empty at each trip.
+once with the refused token share that one login, and each is sent again. When
+that login fails, the trip makes no other: the items left fail with its error,
+so a wrong password is not sent once for each of them. The steps of a trip
+share a cookie jar: a cookie that one answer sets is sent with the later
+steps. The jar starts empty at each trip.
 
 ### What a chain does not take
 

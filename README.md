@@ -16,9 +16,11 @@
 
 <p align="center"><b>Preview the optional UI in the <a href="https://pue.interesting.services">live demo</a>.</b></p>
 
-A **collector** says how to query a source, how to parse the answer and which
-metrics to make of it. Everything is configuration, so new metrics need no
-code, no rebuild and no redeploy.
+A **collector** describes how to query a source, parse the answer and turn it into metrics. It's all configuration: a new metric needs no code, no rebuild and no redeploy.
+
+List **static targets** in the configuration, with optional OTLP export, or let Prometheus scrape targets on demand through HTTP probes.
+
+For many targets, run several **exporters** with the **Target Allocator**. It spreads the targets across them and reassigns them when an exporter goes down. It can run as several replicas too, so there is no single point of failure.
 
 **What it can read** (opt-in types are added [at build time](docs/CONFIGURATION.md#choosing-request-types-at-build-time)):
 
@@ -57,9 +59,7 @@ parameter selects the server-side configuration that reads it:
 One exporter therefore serves many services and many response formats, and
 one collector works for every target that answers the same way.
 
-For a fixed list of targets, use [static targets](docs/STATIC-TARGETS.md) instead. The exporter
-scrapes them on their own intervals and serves all results on one endpoint, `/static-targets`,
-which Prometheus scrapes like any other exporter. The results can also be exported over OTLP.
+For a fixed list of targets, use [static targets](docs/STATIC-TARGETS.md) instead. The exporter scrapes them on their own intervals and serves all results on one endpoint, `/static-targets`, which Prometheus scrapes like any other exporter. The results can also be exported over OTLP.
 
 ## Quick start
 

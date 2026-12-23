@@ -4,6 +4,7 @@ package exporter
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -485,4 +487,41 @@ func TestTheDebugPageFindsTheStepsOfAChain(t *testing.T) {
 		`const flow = /^\s*then\s*:\s*\[(.*)$/.exec(line);`,
 		`<div id="steps-part" role="group" aria-labelledby="steps-title" hidden>`,
 		`if (Object.keys(steps).length > 0) request.steps = steps;`)
+}
+
+// A client that goes away in the middle of a probe's fan-out ends it: the
+// requests in flight are let go, and no other is sent.
+func TestAClientThatGoesAwayEndsItsFanOut(t *testing.T) {
+	testutil.CaptureLogs(t)
+	var asked, released atomic.Int64
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/json" {
+			_, _ = w.Write([]byte(`{"jobs":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a"},`, 90), ",") + `]}`))
+			return
+		}
+		asked.Add(1)
+		<-r.Context().Done()
+		released.Add(1)
+	}))
+	t.Cleanup(target.Close)
+	server := modeServer(t, jenkinsCollector("left", model.ChainItemSkip, false))
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/probe?collector=left&target="+url.QueryEscape(target.URL), nil)
+		server.Handler().ServeHTTP(httptest.NewRecorder(), request)
+	}()
+	testutil.WaitFor(t, "the items to be sent", func() bool { return asked.Load() == model.DefaultChainConcurrency })
+	leave()
+	testutil.WaitFor(t, "the target to be let go", func() bool { return released.Load() == model.DefaultChainConcurrency })
+	select {
+	case <-ended:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the probe goes on after its client went away")
+	}
+	if n := asked.Load(); n != model.DefaultChainConcurrency {
+		t.Fatalf("%d items were sent, want the %d in flight alone", n, model.DefaultChainConcurrency)
+	}
 }

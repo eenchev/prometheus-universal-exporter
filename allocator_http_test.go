@@ -177,6 +177,11 @@ func TestAllocatorModeIsUnreadyUntilTheFirstBundle(t *testing.T) {
 			t.Fatalf("%s before the bundle: %d %q", path, code, body)
 		}
 	}
+	// Nor is it known whether /probe will ask for a credential.
+	const unbounded = "--probe.max-concurrent is 0 and /probe asks for no credential"
+	if logs := p.logs.String(); strings.Contains(logs, unbounded) {
+		t.Fatalf("a warning of /probe before there is a configuration:\n%s", logs)
+	}
 	if hb := <-a.heartbeats; hb.Member != "pod-0" || hb.Advertise != "10.0.0.7:8080" || hb.StaticTargetsPath != "/static-targets" || hb.Generation != "" {
 		t.Fatalf("the first heartbeat: %+v", hb)
 	}
@@ -188,6 +193,7 @@ func TestAllocatorModeIsUnreadyUntilTheFirstBundle(t *testing.T) {
 	if code, body := p.get(t, probe); code != http.StatusOK || !strings.Contains(body, "a_value 7") {
 		t.Fatalf("/probe after the bundle: %d %q", code, body)
 	}
+	testutil.WaitFor(t, "the warning of the open /probe", func() bool { return strings.Contains(p.logs.String(), unbounded) })
 	if b, err := os.ReadFile(filepath.Join(dir, "config.yaml")); err != nil || string(b) != allocatorTestConfig { // #nosec G304 -- a test's file
 		t.Fatalf("the cache directory's config.yaml: %q %v", b, err)
 	}

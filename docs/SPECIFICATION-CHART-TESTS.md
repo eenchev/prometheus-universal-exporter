@@ -382,7 +382,9 @@ are skipped and the text checks of the templates still run:
    MUST fail rendering naming `server.statusRefresh`.
 20. Names, network policy, monitors and scheduling: releases `blue` and
    `green` MUST get objects of their own names, a release named after the
-   chart the chart's name, and `fullnameOverride` its own; the network policy
+   chart the chart's name, and `fullnameOverride` its own; releases `123` and
+   `1e3` MUST get names that begin with `pue-`, and a `fullnameOverride` of
+   `123` MUST fail rendering with the Service or the allocator; the network policy
    alone MUST allow the `http` port in and leave egress open, and with egress
    rules add DNS unless `allowDNS` is false; a probe monitor MUST point at the
    Service's full name in the release's namespace or `namespaceOverride`, and

@@ -22,11 +22,11 @@ they have lines.
 
 ### Fixed
 
-- The chart installs whatever the release is called. A release named with
-  digits or a word YAML reads as something else, such as `123`, `1e3` or
-  `true`, failed to install, and so did `fullnameOverride`, `nameOverride`
-  and `namespaceOverride` with such a value: the names, namespaces and labels
-  were not written as strings.
+- A release named as a word YAML reads as something else, such as `true`,
+  installs, and so do `nameOverride` and `namespaceOverride` with such a word
+  or digits: the names, namespaces and labels were not written as strings. A
+  release name or a `fullnameOverride` that begins with a digit is still
+  refused by Kubernetes, which allows no Service of such a name.
 
 ## exporter 2.13.1
 

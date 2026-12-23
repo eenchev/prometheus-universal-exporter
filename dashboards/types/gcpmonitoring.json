@@ -25,10 +25,21 @@
       "includeVars": true,
       "keepTime": true,
       "tags": [
-        "prometheus-universal-exporter"
+        "prometheus-universal-exporter",
+        "exporter"
       ],
       "title": "Universal exporter",
       "type": "dashboards"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "title": "Target allocator",
+      "type": "link",
+      "url": "/d/pue-allocator?var-datasource=${datasource}"
     }
   ],
   "panels": [
@@ -53,6 +64,7 @@
       "description": "Probes served for this collector, including those answered from the response cache.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -99,6 +111,8 @@
       "description": "The share of probes that did not complete: 1 - http_exporter_scrape_success_total / http_exporter_scrapes_total.",
       "fieldConfig": {
         "defaults": {
+          "max": 1,
+          "min": 0,
           "unit": "percentunit"
         },
         "overrides": []
@@ -145,13 +159,14 @@
       "description": "Duration of this collector's probes (kind probe) and static target scrapes (kind static), to when the answer was ready, in seconds; cache hits and shared probes included.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "s"
         },
         "overrides": []
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 24,
         "x": 0,
         "y": 9
       },
@@ -214,6 +229,7 @@
       "description": "Calls this gcpmonitoring collector made to Cloud Monitoring's API, each page of a listing of metric types or a read of time series counted, whether answered or refused.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -260,6 +276,7 @@
       "description": "Calls this gcpmonitoring collector made to Cloud Monitoring's API that it answered with another status than 200, such as 403 or 429.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -306,6 +323,7 @@
       "description": "Time series the reads and queries of this gcpmonitoring collector returned, the unit Google bills a read by, which the status page's GCP Cloud Monitoring section gives a month of at the last hour's rate.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -352,6 +370,7 @@
       "description": "Time series the API returned twice in one read of this gcpmonitoring collector, of which its answer kept the newest point, or that two of its PromQL queries returned, of which it kept the first.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -398,6 +417,7 @@
       "description": "Time series of this gcpmonitoring collector's reads left out of its answer: of a STRING or MONEY value, which is no sample, or with no point; of its PromQL queries, one whose name, labels or value its answer cannot carry.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -444,6 +464,7 @@
       "description": "Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -487,6 +508,7 @@
   "schemaVersion": 39,
   "tags": [
     "prometheus-universal-exporter",
+    "exporter",
     "request-type"
   ],
   "templating": {
@@ -504,7 +526,6 @@
         "type": "datasource"
       },
       {
-        "allValue": ".+",
         "current": {},
         "datasource": {
           "type": "prometheus",
@@ -526,7 +547,6 @@
         "type": "query"
       },
       {
-        "allValue": ".+",
         "current": {},
         "datasource": {
           "type": "prometheus",
@@ -548,7 +568,6 @@
         "type": "query"
       },
       {
-        "allValue": ".+",
         "current": {},
         "datasource": {
           "type": "prometheus",

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -25,9 +26,13 @@ type dashboard struct {
 }
 
 // dashVar is a query variable of a dashboard: multi-valued, with All, read
-// from the label of the series query names.
+// from the label of the series query names. All is the values listed, so
+// that what the list leaves out, another program's go_ series or another
+// type's collector, stays out of the panels; allIsAny makes it .+ where the
+// list leaves nothing out.
 type dashVar struct {
 	name, label, query string
+	allIsAny           bool
 }
 
 // dashRow is a row of panels, collapsed when the group is off by default or
@@ -40,9 +45,17 @@ type dashRow struct {
 
 // dashPanel is a panel: a time series by default, a stat or a table of an
 // instant query otherwise. width is in Grafana's 24 columns, 12 when 0.
+// units are the units of the queries, by index, whose unit is not the
+// panel's: Grafana draws those on an axis of their own, at the right. A
+// time series' axis starts at 0 unless belowZero, and ends at max when it is
+// set. columns are a table's, in order.
 type dashPanel struct {
 	title, description, unit, kind string
 	width                          int
+	units                          map[int]string
+	belowZero                      bool
+	max                            float64
+	columns                        []string
 	targets                        []dashTarget
 }
 
@@ -89,11 +102,13 @@ type gAnnotation struct {
 
 type gLink struct {
 	AsDropdown  bool     `json:"asDropdown"`
+	Icon        string   `json:"icon,omitempty"`
 	IncludeVars bool     `json:"includeVars"`
 	KeepTime    bool     `json:"keepTime"`
 	Tags        []string `json:"tags"`
 	Title       string   `json:"title"`
 	Type        string   `json:"type"`
+	URL         string   `json:"url,omitempty"`
 }
 
 type gDatasource struct {
@@ -124,12 +139,36 @@ type gPanel struct {
 }
 
 type gFieldConfig struct {
-	Defaults  gDefaults `json:"defaults"`
-	Overrides []any     `json:"overrides"`
+	Defaults  gDefaults   `json:"defaults"`
+	Overrides []gOverride `json:"overrides"`
 }
 
 type gDefaults struct {
-	Unit string `json:"unit"`
+	Max        *float64     `json:"max,omitempty"`
+	Min        *float64     `json:"min,omitempty"`
+	Thresholds *gThresholds `json:"thresholds,omitempty"`
+	Unit       string       `json:"unit"`
+}
+
+type gThresholds struct {
+	Mode  string           `json:"mode"`
+	Steps []gThresholdStep `json:"steps"`
+}
+
+type gThresholdStep struct {
+	Color string   `json:"color"`
+	Value *float64 `json:"value"`
+}
+
+type gOverride struct {
+	Matcher    gOption   `json:"matcher"`
+	Properties []gOption `json:"properties"`
+}
+
+type gOption struct {
+	ID      string `json:"id"`
+	Options any    `json:"options,omitempty"`
+	Value   any    `json:"value,omitempty"`
 }
 
 type gTarget struct {
@@ -183,6 +222,25 @@ type gTime struct {
 // Prometheus.
 var dashSource = gDatasource{Type: "prometheus", UID: "${datasource}"}
 
+// dashTag is the tag of every dashboard, by which they link to one another
+// with a second one, exporter, of those whose variables are the exporters'.
+const dashTag = "prometheus-universal-exporter"
+
+// links are the links at the top of the dashboard of the tags given. The
+// exporter's dashboards and the request types' take one another's variables.
+// The allocator's are of other jobs and instances, which would leave a
+// dashboard of the exporter's without data and the other way round, so
+// between the two only the data source goes along.
+func links(tags []string) []gLink {
+	if slices.Contains(tags, "allocator") {
+		return []gLink{{Icon: "dashboard", KeepTime: true, Tags: []string{}, Title: "Universal exporter", Type: "link", URL: "/d/pue-exporter?var-datasource=${datasource}"}}
+	}
+	return []gLink{
+		{AsDropdown: true, IncludeVars: true, KeepTime: true, Tags: []string{dashTag, "exporter"}, Title: "Universal exporter", Type: "dashboards"},
+		{Icon: "dashboard", KeepTime: true, Tags: []string{}, Title: "Target allocator", Type: "link", URL: "/d/pue-allocator?var-datasource=${datasource}"},
+	}
+}
+
 // render is d as the JSON of its file.
 func (d dashboard) render() []byte {
 	out := gDashboard{
@@ -190,7 +248,7 @@ func (d dashboard) render() []byte {
 		Description:  d.description,
 		Editable:     true,
 		GraphTooltip: 1,
-		Links:        []gLink{{AsDropdown: true, IncludeVars: true, KeepTime: true, Tags: []string{"prometheus-universal-exporter"}, Title: "Universal exporter", Type: "dashboards"}},
+		Links:        links(d.tags),
 		Refresh:      "1m",
 		Schema:       39,
 		Tags:         d.tags,
@@ -202,7 +260,11 @@ func (d dashboard) render() []byte {
 	out.Templating.List = append(out.Templating.List, gVariable{Label: "Data source", Name: "datasource", Query: "prometheus", Refresh: 1, Type: "datasource"})
 	for _, v := range d.vars {
 		ds := dashSource
-		out.Templating.List = append(out.Templating.List, gVariable{AllValue: ".+", Datasource: &ds, Definition: v.query, IncludeAll: true, Label: v.label, Multi: true, Name: v.name, Query: gQuery{Query: v.query, RefID: v.name}, Refresh: 2, Sort: 1, Type: "query"})
+		all := ""
+		if v.allIsAny {
+			all = ".+"
+		}
+		out.Templating.List = append(out.Templating.List, gVariable{AllValue: all, Datasource: &ds, Definition: v.query, IncludeAll: true, Label: v.label, Multi: true, Name: v.name, Query: gQuery{Query: v.query, RefID: v.name}, Refresh: 2, Sort: 1, Type: "query"})
 	}
 	id, y := 1, 0
 	for _, r := range d.rows {
@@ -211,13 +273,17 @@ func (d dashboard) render() []byte {
 		id, y = id+1, y+1
 		var children []gPanel
 		x := 0
-		for _, p := range r.panels {
+		for i, p := range r.panels {
 			w := p.width
 			if w == 0 {
 				w = 12
 			}
 			if x+w > 24 {
 				x, y = 0, y+8
+			}
+			// A last panel with a line to itself fills it.
+			if x == 0 && i == len(r.panels)-1 {
+				w = 24
 			}
 			children = append(children, p.render(id, gGridPos{H: 8, W: w, X: x, Y: y}))
 			id, x = id+1, x+w
@@ -248,7 +314,7 @@ func (d dashboard) render() []byte {
 // render is p at pos, with the id given.
 func (p dashPanel) render(id int, pos gGridPos) gPanel {
 	ds := dashSource
-	out := gPanel{Datasource: &ds, Description: p.description, FieldConfig: &gFieldConfig{Defaults: gDefaults{Unit: cmpOr(p.unit, "short")}, Overrides: []any{}}, GridPos: pos, ID: id, Title: p.title, Type: cmpOr(p.kind, "timeseries")}
+	out := gPanel{Datasource: &ds, Description: p.description, FieldConfig: &gFieldConfig{Defaults: gDefaults{Unit: cmpOr(p.unit, "short")}, Overrides: []gOverride{}}, GridPos: pos, ID: id, Title: p.title, Type: cmpOr(p.kind, "timeseries")}
 	instant := out.Type != "timeseries"
 	for i, t := range p.targets {
 		target := gTarget{Datasource: dashSource, Expr: t.expr, LegendFormat: cmpOr(t.legend, "__auto"), Range: !instant, RefID: string(rune('A' + i))}
@@ -260,20 +326,51 @@ func (p dashPanel) render(id int, pos gGridPos) gPanel {
 		}
 		out.Targets = append(out.Targets, target)
 	}
+	zero := 0.0
 	switch out.Type {
 	case "timeseries":
+		if !p.belowZero {
+			out.FieldConfig.Defaults.Min = &zero
+		}
+		if p.max != 0 {
+			out.FieldConfig.Defaults.Max = &p.max
+		}
+		for i := range p.targets {
+			if unit := p.units[i]; unit != "" {
+				out.FieldConfig.Overrides = append(out.FieldConfig.Overrides, gOverride{
+					Matcher:    gOption{ID: "byFrameRefID", Options: out.Targets[i].RefID},
+					Properties: []gOption{{ID: "unit", Value: unit}, {ID: "custom.axisPlacement", Value: "right"}},
+				})
+			}
+		}
 		out.Options = map[string]any{
 			"legend":  map[string]any{"calcs": []string{}, "displayMode": "list", "placement": "bottom", "showLegend": true},
 			"tooltip": map[string]any{"mode": "multi", "sort": "desc"},
 		}
 	case "stat":
+		// One colour: without steps of its own a stat turns red at 80, which
+		// says nothing of a count of collectors.
+		out.FieldConfig.Defaults.Thresholds = &gThresholds{Mode: "absolute", Steps: []gThresholdStep{{Color: "green"}}}
 		out.Options = map[string]any{
 			"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "textMode": "auto",
 			"reduceOptions": map[string]any{"calcs": []string{"lastNotNull"}, "fields": "", "values": false},
 		}
 	case "table":
 		out.Options = map[string]any{"cellHeight": "sm", "showHeader": true}
-		out.Transforms = []gTransform{{ID: "organize", Options: map[string]any{"excludeByName": map[string]bool{"Time": true, "Value": true, "__name__": true}}}}
+		// The values are all 1: the labels are what the table shows. Without
+		// merge a table shows one query's rows alone.
+		hidden := map[string]bool{"Time": true, "Value": true}
+		if len(p.targets) > 1 {
+			out.Transforms = append(out.Transforms, gTransform{ID: "merge", Options: map[string]any{}})
+			for _, t := range out.Targets {
+				hidden["Value #"+t.RefID] = true
+			}
+		}
+		order := map[string]int{}
+		for i, column := range p.columns {
+			order[column] = i
+		}
+		out.Transforms = append(out.Transforms, gTransform{ID: "organize", Options: map[string]any{"excludeByName": hidden, "indexByName": order}})
 	}
 	return out
 }
@@ -318,6 +415,13 @@ func maxBy(labels, expr string) string {
 		return "max(" + expr + ")"
 	}
 	return fmt.Sprintf("max by (%s) (%s)", labels, expr)
+}
+
+// since is the seconds since the latest of the Unix times series has by the
+// labels given. A time of 0 is of what has not happened yet and has no
+// series, rather than half a century.
+func since(labels, series string) string {
+	return "time() - (" + maxBy(labels, series) + " > 0)"
 }
 
 // legendOf names a series by the labels given, as Grafana writes them.

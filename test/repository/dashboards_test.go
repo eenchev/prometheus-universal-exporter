@@ -28,8 +28,10 @@ type grafanaDashboard struct {
 			Name  string `json:"name"`
 			Type  string `json:"type"`
 			Query any    `json:"query"`
-			Multi bool   `json:"multi"`
-			All   bool   `json:"includeAll"`
+			// AllValue is what All stands for, instead of the values listed.
+			AllValue string `json:"allValue"`
+			Multi    bool   `json:"multi"`
+			All      bool   `json:"includeAll"`
 		} `json:"list"`
 	} `json:"templating"`
 }
@@ -38,6 +40,7 @@ type grafanaPanel struct {
 	ID         int            `json:"id"`
 	Type       string         `json:"type"`
 	Title      string         `json:"title"`
+	Text       string         `json:"description"`
 	Collapsed  bool           `json:"collapsed"`
 	Panels     []grafanaPanel `json:"panels"`
 	Datasource *struct {
@@ -47,6 +50,16 @@ type grafanaPanel struct {
 	GridPos struct {
 		H, W, X, Y int
 	} `json:"gridPos"`
+	FieldConfig struct {
+		Defaults struct {
+			Thresholds struct {
+				Steps []struct{} `json:"steps"`
+			} `json:"thresholds"`
+		} `json:"defaults"`
+	} `json:"fieldConfig"`
+	Transformations []struct {
+		ID string `json:"id"`
+	} `json:"transformations"`
 	Targets []struct {
 		RefID      string `json:"refId"`
 		Expr       string `json:"expr"`
@@ -119,6 +132,11 @@ func TestTheDashboardsAreGrafanasModel(t *testing.T) {
 				t.Errorf("%s: the first variable is %s, want the Prometheus data source", path, v.Name)
 			case i > 0 && (v.Type != "query" || !v.Multi || !v.All):
 				t.Errorf("%s: the variable %s is not a query of many values with All", path, v.Name)
+			// An All of .+ takes in what the list leaves out: every other
+			// program's go_ and process_ series, and on a request type's
+			// dashboard the collectors of the other types.
+			case v.AllValue != "" && (path != "dashboards/exporter.json" || v.Name != "collector"):
+				t.Errorf("%s: All of the variable %s is %q, not the values it lists", path, v.Name, v.AllValue)
 			}
 		}
 		if !vars["job"] || !vars["instance"] {
@@ -150,6 +168,17 @@ func TestTheDashboardsAreGrafanasModel(t *testing.T) {
 			}
 			if p.Datasource == nil || p.Datasource.Type != "prometheus" || p.Datasource.UID != "${datasource}" || len(p.Targets) == 0 {
 				t.Errorf("%s: the panel %q does not query the data source variable", path, p.Title)
+			}
+			if strings.TrimSpace(p.Text) == "" {
+				t.Errorf("%s: the panel %q has no description", path, p.Title)
+			}
+			// Grafana turns a stat without steps of its own red at 80.
+			if p.Type == "stat" && len(p.FieldConfig.Defaults.Thresholds.Steps) != 1 {
+				t.Errorf("%s: the stat %q has %d threshold steps, want one colour", path, p.Title, len(p.FieldConfig.Defaults.Thresholds.Steps))
+			}
+			// A table shows the rows of one query unless they are merged.
+			if p.Type == "table" && len(p.Targets) > 1 && (len(p.Transformations) == 0 || p.Transformations[0].ID != "merge") {
+				t.Errorf("%s: the table %q does not merge its queries", path, p.Title)
 			}
 			refs := map[string]bool{}
 			for _, target := range p.Targets {
@@ -218,6 +247,10 @@ func checkDashboardQuery(t *testing.T, where, expr string, vars map[string]bool)
 	if strings.Count(expr, "[") != strings.Count(expr, "[$__rate_interval]") {
 		t.Errorf("%s: %q takes a range other than $__rate_interval", where, expr)
 	}
+	// A time of 0 is of what has not happened yet, not of 1970.
+	if strings.Contains(expr, "time() - ") && !strings.Contains(expr, " > 0)") {
+		t.Errorf("%s: %q counts the seconds since a time of 0", where, expr)
+	}
 	selectors := dashboardSelector.FindAllStringSubmatch(expr, -1)
 	if len(selectors) == 0 {
 		t.Errorf("%s: %q queries no metric", where, expr)
@@ -228,6 +261,18 @@ func checkDashboardQuery(t *testing.T, where, expr string, vars map[string]bool)
 		}
 		if strings.Contains(s[2], `collector=~"$collector"`) && !strings.Contains(s[2], `http_method=""`) && !strings.Contains(s[2], `http_method!=""`) {
 			t.Errorf("%s: %s takes the per-collector and the per-request series together", where, s[0])
+		}
+	}
+}
+
+// The allocator's instances are listed by a family every instance publishes:
+// the members and the allocation are the leader's alone, so a list of theirs
+// would leave out the followers.
+func TestTheAllocatorsDashboardListsTheFollowers(t *testing.T) {
+	for _, v := range dashboardFiles(t)["dashboards/allocator.json"].Templating.List[1:] {
+		query, _ := v.Query.(map[string]any)
+		if text, _ := query["query"].(string); !strings.Contains(text, "pue_allocator_reloads_total") {
+			t.Errorf("the variable %s lists %q, want a family of the followers too", v.Name, text)
 		}
 	}
 }

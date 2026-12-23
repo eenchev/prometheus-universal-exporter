@@ -15,20 +15,20 @@
       }
     ]
   },
-  "description": "The metrics of one or many pue-allocator instances. What every instance reports alike, the member list and the allocation, is the max of the instances; what each does alone is by instance.",
+  "description": "The metrics of one or many pue-allocator instances. The members, the allocation and the discovery are the leader's, whichever instance leads; what each instance does alone is by instance.",
   "editable": true,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "asDropdown": true,
-      "includeVars": true,
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
       "keepTime": true,
-      "tags": [
-        "prometheus-universal-exporter"
-      ],
+      "tags": [],
       "title": "Universal exporter",
-      "type": "dashboards"
+      "type": "link",
+      "url": "/d/pue-exporter?var-datasource=${datasource}"
     }
   ],
   "panels": [
@@ -42,7 +42,7 @@
       },
       "id": 1,
       "panels": [],
-      "title": "Members and allocation · allocator",
+      "title": "Members · allocator groups.core",
       "type": "row"
     },
     {
@@ -53,6 +53,7 @@
       "description": "Members in the member list allocation uses, and live replicas kept out of it: for request types their build lacks, for another version, or under a name two exporters share (pue_allocator_members, pue_allocator_members_missing_request_types, pue_allocator_members_other_version, pue_allocator_members_same_name).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
         },
         "overrides": []
@@ -129,6 +130,7 @@
       "description": "Changes of the member list, and heartbeats of new members refused at --members.max (pue_allocator_member_changes_total, pue_allocator_members_refused_total).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -182,10 +184,11 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Targets of the input files, by kind, and per member on average (pue_allocator_targets, pue_allocator_targets_per_member).",
+      "description": "Reloads of the input files that changed them, by result (pue_allocator_reloads_total).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "min": 0,
+          "unit": "ops"
         },
         "overrides": []
       },
@@ -196,6 +199,121 @@
         "y": 9
       },
       "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (instance, result) (rate(pue_allocator_reloads_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "{{instance}} {{result}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Reloads",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The generation of the bundle each member is to have (pue_allocator_generation_info).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "id": 5,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (member, generation) (pue_allocator_generation_info{job=~\"$job\",instance=~\"$instance\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Bundles",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "generation": 1,
+              "member": 0
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
+      "id": 6,
+      "panels": [],
+      "title": "Allocation · allocator groups.allocation",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Targets of the input files, by kind, and per member on average (pue_allocator_targets, pue_allocator_targets_per_member).",
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": 7,
       "options": {
         "legend": {
           "calcs": [],
@@ -241,6 +359,7 @@
       "description": "Targets allocated to each member, by kind (pue_allocator_assigned).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
         },
         "overrides": []
@@ -249,9 +368,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 9
+        "y": 18
       },
-      "id": 5,
+      "id": 8,
       "options": {
         "legend": {
           "calcs": [],
@@ -287,6 +406,7 @@
       "description": "The weight of the targets allocated to each member, by kind (pue_allocator_assigned_weight).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
         },
         "overrides": []
@@ -295,9 +415,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 17
+        "y": 26
       },
-      "id": 6,
+      "id": 9,
       "options": {
         "legend": {
           "calcs": [],
@@ -330,9 +450,10 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Each member's weight over its fair share, and its capacity; the members overloaded by a unit too heavy for any member's room (pue_allocator_member_load_ratio, pue_allocator_member_capacity, pue_allocator_overloaded_members).",
+      "description": "Each member's weight over its fair share, and how many members are overloaded by a unit too heavy for any member's room (pue_allocator_member_load_ratio, pue_allocator_overloaded_members).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
         },
         "overrides": []
@@ -341,9 +462,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 17
+        "y": 26
       },
-      "id": 7,
+      "id": 10,
       "options": {
         "legend": {
           "calcs": [],
@@ -372,20 +493,10 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (member) (pue_allocator_member_capacity{job=~\"$job\",instance=~\"$instance\"})",
-          "legendFormat": "{{member}} capacity",
-          "range": true,
-          "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
           "expr": "max(pue_allocator_overloaded_members{job=~\"$job\",instance=~\"$instance\"})",
           "legendFormat": "overloaded members",
           "range": true,
-          "refId": "C"
+          "refId": "B"
         }
       ],
       "title": "Load",
@@ -396,75 +507,11 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "The generation of the bundle each member is to have (pue_allocator_generation_info).",
+      "description": "The capacity each member is placed by (pue_allocator_member_capacity).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 25
-      },
-      "id": 8,
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "max by (member, generation) (pue_allocator_generation_info{job=~\"$job\",instance=~\"$instance\"})",
-          "format": "table",
-          "instant": true,
-          "legendFormat": "__auto",
-          "range": false,
-          "refId": "A"
-        }
-      ],
-      "title": "Bundles",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "Value": true,
-              "__name__": true
-            }
-          }
-        }
-      ],
-      "type": "table"
-    },
-    {
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 33
-      },
-      "id": 9,
-      "panels": [],
-      "title": "Input files · allocator",
-      "type": "row"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Reloads of the input files that changed them, by result (pue_allocator_reloads_total).",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
         },
         "overrides": []
       },
@@ -474,7 +521,7 @@
         "x": 0,
         "y": 34
       },
-      "id": 10,
+      "id": 11,
       "options": {
         "legend": {
           "calcs": [],
@@ -493,13 +540,13 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (instance, result) (rate(pue_allocator_reloads_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
-          "legendFormat": "{{instance}} {{result}}",
+          "expr": "max by (member) (pue_allocator_member_capacity{job=~\"$job\",instance=~\"$instance\"})",
+          "legendFormat": "{{member}}",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Reloads",
+      "title": "Capacity",
       "type": "timeseries"
     },
     {
@@ -510,6 +557,7 @@
       "description": "Discovered targets whose owner's weight_label gave no weight, by kind, owner and reason (pue_allocator_weight_label_fallbacks_total).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -520,7 +568,7 @@
         "x": 12,
         "y": 34
       },
-      "id": 11,
+      "id": 12,
       "options": {
         "legend": {
           "calcs": [],
@@ -556,7 +604,7 @@
         "x": 0,
         "y": 42
       },
-      "id": 12,
+      "id": 13,
       "panels": [
         {
           "datasource": {
@@ -566,6 +614,7 @@
           "description": "1 while an instance leads, and the instance each takes for the leader (pue_allocator_is_leader, pue_allocator_leader).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "short"
             },
             "overrides": []
@@ -576,7 +625,7 @@
             "x": 0,
             "y": 43
           },
-          "id": 13,
+          "id": 14,
           "options": {
             "legend": {
               "calcs": [],
@@ -622,6 +671,7 @@
           "description": "Instances live among the peers, how many must be for one to lead, and each other instance's liveness as each instance sees it (pue_allocator_peers, pue_allocator_peers_needed, pue_allocator_peer_up). With fewer live than needed, none leads and no new targets are discovered.",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "short"
             },
             "overrides": []
@@ -632,7 +682,7 @@
             "x": 12,
             "y": 43
           },
-          "id": 14,
+          "id": 15,
           "options": {
             "legend": {
               "calcs": [],
@@ -688,6 +738,7 @@
           "description": "Changes of the leader, and requests to the peers that failed, by request (pue_allocator_leader_changes_total, pue_allocator_peer_failures_total).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "ops"
             },
             "overrides": []
@@ -698,7 +749,7 @@
             "x": 0,
             "y": 51
           },
-          "id": 15,
+          "id": 16,
           "options": {
             "legend": {
               "calcs": [],
@@ -744,6 +795,7 @@
           "description": "Seconds since a follower last held the leader's snapshot; 0 while it leads. Up to about 12 seconds with the default timings while it is up to date (pue_allocator_snapshot_age_seconds).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "s"
             },
             "overrides": []
@@ -754,7 +806,7 @@
             "x": 12,
             "y": 51
           },
-          "id": 16,
+          "id": 17,
           "options": {
             "legend": {
               "calcs": [],
@@ -783,7 +835,7 @@
           "type": "timeseries"
         }
       ],
-      "title": "Peers and leadership · allocator --peers",
+      "title": "Peers and leadership · allocator groups.peers",
       "type": "row"
     },
     {
@@ -794,7 +846,7 @@
         "x": 0,
         "y": 59
       },
-      "id": 17,
+      "id": 18,
       "panels": [
         {
           "datasource": {
@@ -804,6 +856,7 @@
           "description": "Targets in the last good answer of each discovery source (pue_allocator_discovered_targets).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "short"
             },
             "overrides": []
@@ -814,7 +867,7 @@
             "x": 0,
             "y": 60
           },
-          "id": 18,
+          "id": 19,
           "options": {
             "legend": {
               "calcs": [],
@@ -850,6 +903,7 @@
           "description": "Refreshes of each discovery source, by result, by the instance that asked (pue_allocator_discovery_refreshes_total).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "ops"
             },
             "overrides": []
@@ -859,52 +913,6 @@
             "w": 12,
             "x": 12,
             "y": 60
-          },
-          "id": 19,
-          "options": {
-            "legend": {
-              "calcs": [],
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sum by (instance, source, result) (rate(pue_allocator_discovery_refreshes_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
-              "legendFormat": "{{instance}} {{source}} {{result}}",
-              "range": true,
-              "refId": "A"
-            }
-          ],
-          "title": "Refreshes",
-          "type": "timeseries"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "description": "Seconds since each discovery source last answered (pue_allocator_discovery_last_success_timestamp_seconds).",
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s"
-            },
-            "overrides": []
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 68
           },
           "id": 20,
           "options": {
@@ -925,7 +933,54 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "time() - max by (kind, owner, source) (pue_allocator_discovery_last_success_timestamp_seconds{job=~\"$job\",instance=~\"$instance\"})",
+              "expr": "sum by (instance, kind, owner, source, result) (rate(pue_allocator_discovery_refreshes_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+              "legendFormat": "{{instance}} {{kind}} {{owner}} {{source}} {{result}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Refreshes",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Seconds since each discovery source last answered (pue_allocator_discovery_last_success_timestamp_seconds); no series before the first.",
+          "fieldConfig": {
+            "defaults": {
+              "min": 0,
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 68
+          },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "time() - (max by (kind, owner, source) (pue_allocator_discovery_last_success_timestamp_seconds{job=~\"$job\",instance=~\"$instance\"}) > 0)",
               "legendFormat": "{{kind}} {{owner}} {{source}}",
               "range": true,
               "refId": "A"
@@ -939,9 +994,10 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Endpoints each observer found, by type, its refreshes by result, and the seconds since it last answered (pue_allocator_observer_endpoints, pue_allocator_observer_refreshes_total, pue_allocator_observer_last_success_timestamp_seconds).",
+          "description": "Endpoints each observer last found, by type (pue_allocator_observer_endpoints).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "short"
             },
             "overrides": []
@@ -952,7 +1008,7 @@
             "x": 12,
             "y": 68
           },
-          "id": 21,
+          "id": 22,
           "options": {
             "legend": {
               "calcs": [],
@@ -975,29 +1031,103 @@
               "legendFormat": "{{observer}} {{type}}",
               "range": true,
               "refId": "A"
+            }
+          ],
+          "title": "Observed endpoints",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Refreshes of each observer, by result, by the instance that asked (pue_allocator_observer_refreshes_total).",
+          "fieldConfig": {
+            "defaults": {
+              "min": 0,
+              "unit": "ops"
             },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 76
+          },
+          "id": 23,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
             {
               "datasource": {
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
               "expr": "sum by (instance, observer, result) (rate(pue_allocator_observer_refreshes_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
-              "legendFormat": "{{instance}} {{observer}} {{result}} per second",
+              "legendFormat": "{{instance}} {{observer}} {{result}}",
               "range": true,
-              "refId": "B"
+              "refId": "A"
+            }
+          ],
+          "title": "Observer refreshes",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Seconds since each observer last answered (pue_allocator_observer_last_success_timestamp_seconds); no series before the first.",
+          "fieldConfig": {
+            "defaults": {
+              "min": 0,
+              "unit": "s"
             },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 76
+          },
+          "id": 24,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
             {
               "datasource": {
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "time() - max by (observer) (pue_allocator_observer_last_success_timestamp_seconds{job=~\"$job\",instance=~\"$instance\"})",
-              "legendFormat": "{{observer}} seconds since",
+              "expr": "time() - (max by (observer) (pue_allocator_observer_last_success_timestamp_seconds{job=~\"$job\",instance=~\"$instance\"}) > 0)",
+              "legendFormat": "{{observer}}",
               "range": true,
-              "refId": "C"
+              "refId": "A"
             }
           ],
-          "title": "Observers",
+          "title": "Since each observer's last answer",
           "type": "timeseries"
         },
         {
@@ -1008,17 +1138,35 @@
           "description": "Endpoints each rule matched, targets it made, endpoints it skipped by reason, and its errors (pue_allocator_rule_endpoints_matched, pue_allocator_rule_targets, pue_allocator_rule_endpoints_skipped, pue_allocator_rule_errors_total).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "short"
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "D"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "ops"
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 76
+            "y": 84
           },
-          "id": 22,
+          "id": 25,
           "options": {
             "legend": {
               "calcs": [],
@@ -1077,7 +1225,7 @@
           "type": "timeseries"
         }
       ],
-      "title": "Discovery · allocator discovery sources",
+      "title": "Discovery · allocator groups.discovery",
       "type": "row"
     },
     {
@@ -1086,9 +1234,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 84
+        "y": 92
       },
-      "id": 23,
+      "id": 26,
       "panels": [],
       "title": "Resources · allocator groups.runtime",
       "type": "row"
@@ -1101,6 +1249,7 @@
       "description": "CPU seconds per second each instance used (process_cpu_seconds_total).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
         },
         "overrides": []
@@ -1109,9 +1258,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 85
+        "y": 93
       },
-      "id": 24,
+      "id": 27,
       "options": {
         "legend": {
           "calcs": [],
@@ -1147,6 +1296,7 @@
       "description": "Each instance's resident memory and the Go heap in use (process_resident_memory_bytes, go_memstats_heap_inuse_bytes).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "bytes"
         },
         "overrides": []
@@ -1155,9 +1305,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 85
+        "y": 93
       },
-      "id": 25,
+      "id": 28,
       "options": {
         "legend": {
           "calcs": [],
@@ -1203,6 +1353,7 @@
       "description": "go_goroutines and go_threads.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
         },
         "overrides": []
@@ -1211,9 +1362,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 93
+        "y": 101
       },
-      "id": 26,
+      "id": 29,
       "options": {
         "legend": {
           "calcs": [],
@@ -1259,6 +1410,7 @@
       "description": "File descriptors each instance has open (process_open_fds).",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
         },
         "overrides": []
@@ -1267,9 +1419,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 93
+        "y": 101
       },
-      "id": 27,
+      "id": 30,
       "options": {
         "legend": {
           "calcs": [],
@@ -1303,9 +1455,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 101
+        "y": 109
       },
-      "id": 28,
+      "id": 31,
       "panels": [
         {
           "datasource": {
@@ -1315,6 +1467,7 @@
           "description": "Exports of each instance's own metrics over OTLP, by result (pue_allocator_otlp_exports_total).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "ops"
             },
             "overrides": []
@@ -1323,9 +1476,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 102
+            "y": 110
           },
-          "id": 29,
+          "id": 32,
           "options": {
             "legend": {
               "calcs": [],
@@ -1361,6 +1514,7 @@
           "description": "Data points each instance's OTLP exports delivered (pue_allocator_otlp_points_sent_total).",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "ops"
             },
             "overrides": []
@@ -1369,9 +1523,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 102
+            "y": 110
           },
-          "id": 30,
+          "id": 33,
           "options": {
             "legend": {
               "calcs": [],
@@ -1404,9 +1558,10 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Seconds since each instance's OTLP export last succeeded (pue_allocator_otlp_last_export_success_timestamp_seconds).",
+          "description": "Seconds since each instance's OTLP export last succeeded (pue_allocator_otlp_last_export_success_timestamp_seconds); no series before the first.",
           "fieldConfig": {
             "defaults": {
+              "min": 0,
               "unit": "s"
             },
             "overrides": []
@@ -1415,9 +1570,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 110
+            "y": 118
           },
-          "id": 31,
+          "id": 34,
           "options": {
             "legend": {
               "calcs": [],
@@ -1436,7 +1591,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "time() - max by (instance) (pue_allocator_otlp_last_export_success_timestamp_seconds{job=~\"$job\",instance=~\"$instance\"})",
+              "expr": "time() - (max by (instance) (pue_allocator_otlp_last_export_success_timestamp_seconds{job=~\"$job\",instance=~\"$instance\"}) > 0)",
               "legendFormat": "{{instance}}",
               "range": true,
               "refId": "A"
@@ -1471,20 +1626,19 @@
         "type": "datasource"
       },
       {
-        "allValue": ".+",
         "current": {},
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(pue_allocator_members, job)",
+        "definition": "label_values(pue_allocator_reloads_total, job)",
         "hide": 0,
         "includeAll": true,
         "label": "Job",
         "multi": true,
         "name": "job",
         "query": {
-          "query": "label_values(pue_allocator_members, job)",
+          "query": "label_values(pue_allocator_reloads_total, job)",
           "refId": "job"
         },
         "refresh": 2,
@@ -1493,20 +1647,19 @@
         "type": "query"
       },
       {
-        "allValue": ".+",
         "current": {},
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(pue_allocator_members{job=~\"$job\"}, instance)",
+        "definition": "label_values(pue_allocator_reloads_total{job=~\"$job\"}, instance)",
         "hide": 0,
         "includeAll": true,
         "label": "Instance",
         "multi": true,
         "name": "instance",
         "query": {
-          "query": "label_values(pue_allocator_members{job=~\"$job\"}, instance)",
+          "query": "label_values(pue_allocator_reloads_total{job=~\"$job\"}, instance)",
           "refId": "instance"
         },
         "refresh": 2,

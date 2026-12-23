@@ -1390,8 +1390,15 @@ dashboards in the same change, as it changes the docs.
   one instance or many. Every query MUST hold each metric to them; a
   collector's series MUST be held to the per-collector side,
   `http_method=""`, or the per-request one, `http_method!=""`, so that a
-  probe is not counted twice under `per_request`. What every allocator
-  instance reports alike MUST be the max of the instances.
+  probe is not counted twice under `per_request`. What only the leading
+  allocator instance publishes MUST be the max of the instances.
+- All of a variable MUST be the values it lists, so that no other program's
+  series and no other request type's collectors are shown, but for the
+  collectors of `dashboards/exporter.json`, which lists every one. The
+  allocator's instances MUST be listed by a family its followers publish too.
+- The seconds since a time MUST leave out a time of `0`, which is of what has
+  not happened yet, a stat MUST have one colour, a table of several queries
+  MUST merge them, and every panel MUST have a description.
 - The dashboards MUST be generated, by `make dashboards`, and a test MUST
   fail when a file is not what the generator writes. Tests MUST hold every
   file to Grafana's dashboard model (a unique uid, the schema version, its

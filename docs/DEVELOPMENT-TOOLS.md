@@ -182,7 +182,11 @@ imports them:
   the uids, the schema version, the variables, the grid, a query and the
   data source variable in each panel, and each query's brackets, functions,
   ranges and variables, with every metric held to `job` and `instance` and a
-  collector's series to one side of `http_method`.
+  collector's series to one side of `http_method`. It also checks what All
+  stands for, each panel's description, a stat's one colour, a table's merged
+  queries and that no panel counts the seconds since a time of `0`.
+- `TestTheAllocatorsDashboardListsTheFollowers` (`test/repository`) keeps the
+  allocator's variables to a family its followers publish.
 - `TestTheDashboardsShowEveryDocumentedFamily` (`test/repository`) finds a
   panel for every family that `docs/SELF-METRICS.md` and the allocator's
   docs list, and none for a family they do not.

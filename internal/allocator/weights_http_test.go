@@ -170,6 +170,17 @@ func TestADiscoveredWeightFallsBackOnItsOwnersWeight(t *testing.T) {
 			t.Errorf("/metrics lacks %s:\n%s", want, metrics())
 		}
 	}
+	// They are of the allocation group, whatever the discovery group is.
+	off := false
+	a.selfMetrics.Groups = SelfMetricGroups{Discovery: &off}
+	if !strings.Contains(metrics(), "pue_allocator_weight_label_fallbacks_total{") {
+		t.Error("the discovery group switched off takes the weight label's fallbacks with it")
+	}
+	a.selfMetrics.Groups = SelfMetricGroups{Allocation: &off}
+	if strings.Contains(metrics(), "pue_allocator_weight_label_fallbacks_total") {
+		t.Error("the allocation group switched off leaves the weight label's fallbacks")
+	}
+	a.selfMetrics.Groups = SelfMetricGroups{}
 	if n := strings.Count(logs.String(), "give no weight in their weight_label"); n != 8 {
 		t.Errorf("logged %d fallbacks, want one for each owner, source and reason, 8:\n%s", n, logs)
 	}

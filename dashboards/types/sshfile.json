@@ -25,10 +25,21 @@
       "includeVars": true,
       "keepTime": true,
       "tags": [
-        "prometheus-universal-exporter"
+        "prometheus-universal-exporter",
+        "exporter"
       ],
       "title": "Universal exporter",
       "type": "dashboards"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "title": "Target allocator",
+      "type": "link",
+      "url": "/d/pue-allocator?var-datasource=${datasource}"
     }
   ],
   "panels": [
@@ -53,6 +64,7 @@
       "description": "Probes served for this collector, including those answered from the response cache.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -99,6 +111,8 @@
       "description": "The share of probes that did not complete: 1 - http_exporter_scrape_success_total / http_exporter_scrapes_total.",
       "fieldConfig": {
         "defaults": {
+          "max": 1,
+          "min": 0,
           "unit": "percentunit"
         },
         "overrides": []
@@ -145,13 +159,14 @@
       "description": "Duration of this collector's probes (kind probe) and static target scrapes (kind static), to when the answer was ready, in seconds; cache hits and shared probes included.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "s"
         },
         "overrides": []
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 24,
         "x": 0,
         "y": 9
       },
@@ -214,6 +229,7 @@
       "description": "SSH connections this sshfile collector's scrapes use that are open now; a connection collectors with the same host and settings share is counted for each of them.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "short"
         },
         "overrides": []
@@ -260,6 +276,7 @@
       "description": "SSH connections this sshfile collector's scrapes made: the first to a host, and each made again after one broke, was closed idle or by keepalives, or had a file change.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -306,6 +323,7 @@
       "description": "Scrapes of this sshfile collector that waited for room at its request.max_open_connections before they had a connection; 0 without the limit.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -352,6 +370,7 @@
       "description": "Scrapes of this sshfile collector that failed at its request.max_open_connections: every connection it may open was held by a read or being made when their deadline came.",
       "fieldConfig": {
         "defaults": {
+          "min": 0,
           "unit": "ops"
         },
         "overrides": []
@@ -395,6 +414,7 @@
   "schemaVersion": 39,
   "tags": [
     "prometheus-universal-exporter",
+    "exporter",
     "request-type"
   ],
   "templating": {
@@ -412,7 +432,6 @@
         "type": "datasource"
       },
       {
-        "allValue": ".+",
         "current": {},
         "datasource": {
           "type": "prometheus",
@@ -434,7 +453,6 @@
         "type": "query"
       },
       {
-        "allValue": ".+",
         "current": {},
         "datasource": {
           "type": "prometheus",
@@ -456,7 +474,6 @@
         "type": "query"
       },
       {
-        "allValue": ".+",
         "current": {},
         "datasource": {
           "type": "prometheus",

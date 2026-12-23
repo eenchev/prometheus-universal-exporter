@@ -41,6 +41,7 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 
 	if groups.On(SelfMetricsAllocation) {
 		a.writeLoadMetricsLocked(&b, family)
+		a.writeWeightFallbacksLocked(&b, family)
 	}
 	family("pue_allocator_generation_info", "gauge", "The generation of the bundle each member of the member list is to have; a replica reports the one it has in force in its heartbeats.")
 	members := make([]string, 0, len(a.bundles))
@@ -180,9 +181,8 @@ func (a *Allocator) writeLoadMetricsLocked(b *strings.Builder, family func(name,
 	fmt.Fprintf(b, "pue_allocator_targets_per_member{kind=\"probe\"} %s\npue_allocator_targets_per_member{kind=\"static\"} %s\n", perMember(allProbe), perMember(allStatic))
 }
 
-// writeDiscoveryMetricsLocked writes the weight label's fallbacks and what
-// each discovery source found and how its refreshes went, under a.mu.
-func (a *Allocator) writeDiscoveryMetricsLocked(b *strings.Builder, family func(name, kind, help string)) {
+// writeWeightFallbacksLocked writes the weight label's fallbacks, under a.mu.
+func (a *Allocator) writeWeightFallbacksLocked(b *strings.Builder, family func(name, kind, help string)) {
 	family("pue_allocator_weight_label_fallbacks_total", "counter", "Discovered targets whose owner's weight_label gave no weight, which took the owner's weight instead, by kind (probe or static), owner (the probe job or the discovered_targets entry) and reason: missing, not_a_number, out_of_range (not above 0 and at most 1000) or too_many_decimals; a target is counted when it begins to fall back.")
 	keys := make([]fallbackKey, 0, len(a.fallbacksTotal))
 	for key := range a.fallbacksTotal {
@@ -201,7 +201,11 @@ func (a *Allocator) writeDiscoveryMetricsLocked(b *strings.Builder, family func(
 	for _, key := range keys {
 		fmt.Fprintf(b, "pue_allocator_weight_label_fallbacks_total{kind=\"%s\",owner=\"%s\",reason=\"%s\"} %d\n", key.kind, escape(key.owner), key.reason, a.fallbacksTotal[key])
 	}
+}
 
+// writeDiscoveryMetricsLocked writes what each discovery source found and
+// how its refreshes went, under a.mu.
+func (a *Allocator) writeDiscoveryMetricsLocked(b *strings.Builder, family func(name, kind, help string)) {
 	var sources, observers []sourceMetric
 	for _, m := range a.sourceMetrics() {
 		if m.kind == observerKind {

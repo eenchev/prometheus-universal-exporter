@@ -15,12 +15,17 @@ for one instance or many.
 Each file imports as it is. In Grafana, go to *Dashboards*, *New*,
 *Import*, upload the file and pick a Prometheus data source. With
 provisioning or the Grafana chart's dashboard sidecar, put the files in its
-dashboards folder or in a ConfigMap with the sidecar's label. Every
+dashboards folder or in a ConfigMap with the sidecar's label. They work in
+Grafana 11.0 and newer. Every
 dashboard takes its data source from the variable `datasource`, so nothing
 in a file names a data source of yours.
 
-The dashboards link to one another through the tag
-`prometheus-universal-exporter`, under *Universal exporter* at the top.
+The exporter's dashboards and the request types' link to one another under
+*Universal exporter* at the top, which takes the variables and the time range
+along: after picking a collector, pick All on another type's dashboard, whose
+collectors are others. *Target allocator* leads to the allocator's
+dashboard, and *Universal exporter* on that one back, with the data source
+and the time range alone, since their jobs and instances differ.
 
 ## Variables
 
@@ -28,14 +33,21 @@ The dashboards link to one another through the tag
   the panels show: one, several or All. Prometheus gives these labels when
   it scrapes the self-metrics path or the allocator's `/metrics`.
 - `collector` picks the collectors. On a request type's dashboard it lists
-  only the collectors of that type.
+  only the collectors of that type, and All is those listed.
+
+All of `job` and `instance` is the exporters, or the allocator instances,
+listed, so the `go_` and `process_` series of other programs in the same
+Prometheus stay out.
 
 A panel of a collector sums its series over the instances picked. A panel of
 something each instance has alone, such as its reloads, its trips in flight
-or its OTLP export, shows a series per instance. The allocator's instances
-all report the same member list and allocation, so those panels take the
-max of the instances rather than their sum; what each instance does alone,
-its reloads, its peers and whether it leads, is shown by instance.
+or its OTLP export, shows a series per instance. Of the allocator's
+instances only the leader publishes the members, the allocation and the
+discovery
+([Leader-only metrics](../docs/ALLOCATOR.md#leader-only-metrics)), so those
+panels take the max of the instances, which reads on when another comes to
+lead; with a follower alone picked they show no data. What each instance does
+alone, its reloads, its peers and whether it leads, is shown by instance.
 
 ## Rows and self-metric groups
 
@@ -48,8 +60,9 @@ default (`details`, `python`, `histograms`, `answers`, `per_request`) and of
 the integrations, which have series only while they are in use (OTLP, the
 target allocator, discovery, secret stores and debug runs), start
 collapsed, and a collapsed row runs no queries. A request type whose group
-is off, `types: {sql: false}`, leaves its own dashboard without data in its
-row of families.
+is off, `types: {sql: false}`, leaves its own dashboard without data: its
+collectors are listed by the type's families. The rows of `allocator.json`
+are the allocator's groups, such as `· allocator groups.peers`.
 
 With the `per_request` group on, every per-collector family is published a
 second time per request, with an `http_method` label. Every panel of a

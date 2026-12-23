@@ -18,7 +18,11 @@ func h(name string) string {
 	if help, ok := selfMetricHelp[name]; ok {
 		return help
 	}
-	return extraHelp[name]
+	help, ok := extraHelp[name]
+	if !ok {
+		panic("no help of " + name + ", for its panel's description")
+	}
+	return help
 }
 
 // extraHelp is the help of the families selfMetricHelp has none of.
@@ -34,6 +38,10 @@ var extraHelp = map[string]string{
 	"http_exporter_python_pool_worker_stops_total":          pythonPoolStopsHelp,
 	"http_exporter_python_pool_runs_total":                  pythonPoolRunsHelp,
 	"http_exporter_collector_scrape_duration_seconds":       targetScrapeDurationHelp,
+	chainRequestsName:                                       chainRequestsHelp,
+	chainStepFailuresName:                                   chainStepFailuresHelp,
+	chainItemsName:                                          chainItemsHelp,
+	chainItemsCutName:                                       chainItemsCutHelp,
 	chainStepDurationsName:                                  chainStepDurationHelp,
 }
 
@@ -46,9 +54,12 @@ func exporterVars(typeFamily string) []dashVar {
 		collectors = `label_values(` + typeFamily + `{` + instanceMatchers + `}, collector)`
 	}
 	return []dashVar{
-		{"job", "Job", `label_values(http_exporter_build_info, job)`},
-		{"instance", "Instance", `label_values(http_exporter_build_info{job=~"$job"}, instance)`},
-		{"collector", "Collector", collectors},
+		{name: "job", label: "Job", query: `label_values(http_exporter_build_info, job)`},
+		{name: "instance", label: "Instance", query: `label_values(http_exporter_build_info{job=~"$job"}, instance)`},
+		// Every collector is listed on the exporter's dashboard, so there All
+		// is .+ and its queries stay short with many collectors. On a type's,
+		// All is the collectors listed, those of the type.
+		{name: "collector", label: "Collector", query: collectors, allIsAny: typeFamily == ""},
 	}
 }
 
@@ -59,23 +70,23 @@ func exporterDashboard() dashboard {
 	return dashboard{
 		file: "exporter.json", uid: "pue-exporter", title: "Universal exporter",
 		description: "The self-metrics of one or many prometheus-universal-exporter instances, a row for each group of web.self_metrics.groups: collapse or remove the row of a group that is off. The request types' own families have a dashboard each.",
-		tags:        []string{"prometheus-universal-exporter"},
+		tags:        []string{dashTag, "exporter"},
 		vars:        exporterVars(""),
 		rows: []dashRow{
 			{title: "Probes · groups.core", panels: []dashPanel{
 				counterPanel("Probes per second", h("http_exporter_scrapes_total"), "", "collector", c("http_exporter_scrapes_total")),
-				{title: "Failed probes", description: "The share of probes that did not complete: 1 - http_exporter_scrape_success_total / http_exporter_scrapes_total.", unit: "percentunit", targets: []dashTarget{{"1 - " + sumBy("collector", rate(c("http_exporter_scrape_success_total"))) + " / " + sumBy("collector", rate(c("http_exporter_scrapes_total"))), "{{collector}}"}}},
+				{title: "Failed probes", description: "The share of probes that did not complete: 1 - http_exporter_scrape_success_total / http_exporter_scrapes_total.", unit: "percentunit", max: 1, targets: []dashTarget{{"1 - " + sumBy("collector", rate(c("http_exporter_scrape_success_total"))) + " / " + sumBy("collector", rate(c("http_exporter_scrapes_total"))), "{{collector}}"}}},
 				quantilePanel("Probe duration", h(probeDurationName), "collector, kind", c("http_exporter_probe_duration_seconds_bucket")),
 				{title: "Collectors", description: h("http_exporter_collector_config_valid"), kind: "stat", width: 6, targets: []dashTarget{{"count by (instance) (" + sel("http_exporter_collector_config_valid") + ")", "{{instance}}"}}},
 				{title: "Static targets", description: h("http_exporter_static_targets") + " " + h("http_exporter_static_targets_exported_via_otlp"), kind: "stat", width: 6, targets: []dashTarget{
 					{sumBy("instance", sel("http_exporter_static_targets")), "{{instance}}"},
 					{sumBy("instance", sel("http_exporter_static_targets_exported_via_otlp")), "{{instance}} via OTLP"},
 				}},
-				{title: "Builds", description: h("http_exporter_build_info"), kind: "table", width: 24, targets: []dashTarget{{maxBy("instance, version, revision, goversion, request_types", sel("http_exporter_build_info")), ""}}},
+				{title: "Builds", description: h("http_exporter_build_info"), kind: "table", width: 24, columns: []string{"instance", "version", "revision", "goversion", "request_types", "sql_drivers"}, targets: []dashTarget{{maxBy("instance, version, revision, goversion, request_types, sql_drivers", sel("http_exporter_build_info")), ""}}},
 				counterPanel("Configuration reloads", h("http_exporter_config_reloads_total"), "", "instance, file, result", sel("http_exporter_config_reloads_total")),
-				{title: "Last reload", description: h("http_exporter_config_last_reload_successful") + " The time is since the last reload that was put in force.", width: 12, targets: []dashTarget{
+				{title: "Last reload", description: h("http_exporter_config_last_reload_successful") + " The time is since the last load that was put in force.", units: map[int]string{1: "s"}, targets: []dashTarget{
 					{maxBy("instance, file", sel("http_exporter_config_last_reload_successful")), "{{instance}} {{file}} successful"},
-					{"time() - " + maxBy("instance, file", sel("http_exporter_config_last_reload_success_timestamp_seconds")), "{{instance}} {{file}} seconds since"},
+					{since("instance, file", sel("http_exporter_config_last_reload_success_timestamp_seconds")), "{{instance}} {{file}} seconds since"},
 				}},
 			}},
 			{title: "Errors · groups.errors", panels: []dashPanel{
@@ -95,9 +106,9 @@ func exporterDashboard() dashboard {
 			}},
 			{title: "Capacity · groups.capacity", panels: []dashPanel{
 				gaugePanel("Probes in flight", h("http_exporter_probes_in_flight"), "", "collector", c("http_exporter_probes_in_flight")),
-				{title: "Trips in flight", description: h("http_exporter_trips_in_flight") + " " + h("http_exporter_trips_max_concurrent"), targets: []dashTarget{
+				{title: "Trips in flight", description: h("http_exporter_trips_in_flight") + " " + h("http_exporter_trips_max_concurrent") + " Without a limit it has no series here.", targets: []dashTarget{
 					{sumBy("instance", sel("http_exporter_trips_in_flight")), "{{instance}} in flight"},
-					{maxBy("instance", sel("http_exporter_trips_max_concurrent")), "{{instance}} --probe.max-concurrent"},
+					{maxBy("instance", sel("http_exporter_trips_max_concurrent")) + " > 0", "{{instance}} --probe.max-concurrent"},
 				}},
 				{title: "Probes rejected", description: h("http_exporter_probes_rejected_total") + " " + h("http_exporter_probes_rejected_exporter_limit_total"), unit: "ops", targets: []dashTarget{
 					{sumBy("collector", rate(c("http_exporter_probes_rejected_total"))), "{{collector}} max_concurrent_probes"},
@@ -114,7 +125,7 @@ func exporterDashboard() dashboard {
 				}},
 			}},
 			{title: "Features · groups.features", panels: []dashPanel{
-				{title: "Cache hit ratio", description: h("http_exporter_cache_hits_total"), unit: "percentunit", targets: []dashTarget{{sumBy("collector", rate(c("http_exporter_cache_hits_total"))) + " / (" + sumBy("collector", rate(c("http_exporter_cache_hits_total"))) + " + " + sumBy("collector", rate(c("http_exporter_cache_misses_total"))) + ")", "{{collector}}"}}},
+				{title: "Cache hit ratio", description: "The share of the response cache's lookups that it answered: http_exporter_cache_hits_total / (http_exporter_cache_hits_total + http_exporter_cache_misses_total).", unit: "percentunit", max: 1, targets: []dashTarget{{sumBy("collector", rate(c("http_exporter_cache_hits_total"))) + " / (" + sumBy("collector", rate(c("http_exporter_cache_hits_total"))) + " + " + sumBy("collector", rate(c("http_exporter_cache_misses_total"))) + ")", "{{collector}}"}}},
 				gaugePanel("Cache entries", h("http_exporter_cache_entries"), "", "collector", c("http_exporter_cache_entries")),
 				counterPanel("Stale results served", h("http_exporter_cache_stale_served_total"), "", "collector", c("http_exporter_cache_stale_served_total")),
 				counterPanel("Revalidations", h("http_exporter_cache_revalidations_total"), "", "collector, result", c("http_exporter_cache_revalidations_total")),
@@ -130,7 +141,7 @@ func exporterDashboard() dashboard {
 					{sumBy("rule", rate(sel("http_exporter_host_rate_limit_waits_total"))), "{{rule}} waited"},
 					{sumBy("rule", rate(sel("http_exporter_host_rate_limit_refused_total"))), "{{rule}} refused"},
 				}},
-				{title: "Logins", description: h("http_exporter_logins_total") + " " + h("http_exporter_login_failures_total"), unit: "ops", targets: []dashTarget{
+				{title: "Logins", description: h("http_exporter_logins_total") + " " + h("http_exporter_login_failures_total") + " " + h("http_exporter_login_refreshes_total"), unit: "ops", targets: []dashTarget{
 					{sumBy("collector", rate(c("http_exporter_logins_total"))), "{{collector}} logins"},
 					{sumBy("collector", rate(c("http_exporter_login_failures_total"))), "{{collector}} failed"},
 					{sumBy("collector", rate(c("http_exporter_login_refreshes_total"))), "{{collector}} refreshed"},
@@ -143,11 +154,11 @@ func exporterDashboard() dashboard {
 					{sumBy("collector, step", rate(c(chainRequestsName))), "{{collector}} {{step}}"},
 					{sumBy("collector, step", rate(c(chainStepFailuresName))), "{{collector}} {{step}} failed"},
 				}},
-				{title: "Chain fan-out", description: h(chainItemsName) + " " + h(chainItemsCutName), targets: []dashTarget{
+				{title: "Chain fan-out", description: h(chainItemsName) + " " + h(chainItemsCutName), units: map[int]string{1: "ops"}, targets: []dashTarget{
 					{sumBy("collector, step", c(chainItemsName)), "{{collector}} {{step}} items"},
 					{sumBy("collector, step", rate(c(chainItemsCutName))), "{{collector}} {{step}} cut per second"},
 				}},
-				{title: "Python states", description: h("http_exporter_python_states") + " " + h("http_exporter_python_state_bytes"), targets: []dashTarget{
+				{title: "Python states", description: h("http_exporter_python_states") + " " + h("http_exporter_python_state_bytes"), units: map[int]string{1: "bytes"}, targets: []dashTarget{
 					{sumBy("collector", c("http_exporter_python_states")), "{{collector}} states"},
 					{sumBy("collector", c("http_exporter_python_state_bytes")), "{{collector}} bytes"},
 				}},
@@ -163,7 +174,7 @@ func exporterDashboard() dashboard {
 					{sumBy("instance", rate(sel("http_exporter_otlp_points_dropped_total"))), "{{instance}} dropped"},
 				}},
 				gaugePanel("Metric export duration", h("http_exporter_otlp_export_duration_seconds"), "s", "instance", sel("http_exporter_otlp_export_duration_seconds")),
-				{title: "Since the last metric export", description: h("http_exporter_otlp_last_export_success_timestamp_seconds"), unit: "s", targets: []dashTarget{{"time() - " + maxBy("instance", sel("http_exporter_otlp_last_export_success_timestamp_seconds")), "{{instance}}"}}},
+				{title: "Since the last metric export", description: "Seconds since the last OTLP export that got through (http_exporter_otlp_last_export_success_timestamp_seconds); no series before the first.", unit: "s", targets: []dashTarget{{since("instance", sel("http_exporter_otlp_last_export_success_timestamp_seconds")), "{{instance}}"}}},
 				counterPanel("Log exports", h("http_exporter_otlp_log_exports_total"), "", "instance, result", sel("http_exporter_otlp_log_exports_total")),
 				{title: "Log records", description: h("http_exporter_otlp_log_records_sent_total") + " " + h("http_exporter_otlp_log_records_dropped_total"), unit: "ops", targets: []dashTarget{
 					{sumBy("instance", rate(sel("http_exporter_otlp_log_records_sent_total"))), "{{instance}} sent"},
@@ -180,25 +191,23 @@ func exporterDashboard() dashboard {
 				}},
 			}},
 			{title: "Target allocator · groups.integrations.allocator", collapsed: true, panels: []dashPanel{
-				{title: "Bundles in force", description: "The generation of the bundle whose configuration each exporter has in force (http_exporter_allocator_generation_info).", kind: "table", targets: []dashTarget{{maxBy("instance, generation", sel("http_exporter_allocator_generation_info")), ""}}},
-				{title: "Since the last sync", description: "Seconds since each exporter last heard from the allocator which bundle is its own (http_exporter_allocator_last_sync_timestamp_seconds).", unit: "s", targets: []dashTarget{{"time() - " + maxBy("instance", sel("http_exporter_allocator_last_sync_timestamp_seconds")), "{{instance}}"}}},
+				{title: "Bundles in force", description: "The generation of the bundle whose configuration each exporter has in force (http_exporter_allocator_generation_info).", kind: "table", columns: []string{"instance", "generation"}, targets: []dashTarget{{maxBy("instance, generation", sel("http_exporter_allocator_generation_info")), ""}}},
+				{title: "Since the last sync", description: "Seconds since each exporter last heard from the allocator which bundle is its own (http_exporter_allocator_last_sync_timestamp_seconds); no series before the first.", unit: "s", targets: []dashTarget{{since("instance", sel("http_exporter_allocator_last_sync_timestamp_seconds")), "{{instance}}"}}},
 				counterPanel("Sync errors", "Failed exchanges with the allocator, by stage: heartbeat, fetch or write (http_exporter_allocator_sync_errors_total).", "", "instance, stage", sel("http_exporter_allocator_sync_errors_total")),
 				counterPanel("Bundles refused", "Bundles the exporter would not load; the bundle in force stays (http_exporter_allocator_bundle_refused_total).", "", "instance", sel("http_exporter_allocator_bundle_refused_total")),
-				{title: "Kept out of the members", description: "The request types of the allocator's collectors an exporter's build lacks (http_exporter_allocator_missing_request_type), and the allocator's version of an exporter of another version under --members.same-version (http_exporter_allocator_required_version).", kind: "table", width: 24, targets: []dashTarget{
+				{title: "Kept out of the members", description: "The request types of the allocator's collectors an exporter's build lacks (http_exporter_allocator_missing_request_type), and the allocator's version of an exporter of another version under --members.same-version (http_exporter_allocator_required_version).", kind: "table", width: 24, columns: []string{"instance", "request_type", "version"}, targets: []dashTarget{
 					{maxBy("instance, request_type", sel("http_exporter_allocator_missing_request_type")), ""},
 					{maxBy("instance, version", sel("http_exporter_allocator_required_version")), ""},
 				}},
 			}},
 			{title: "Discovered static targets · groups.integrations.discovery", collapsed: true, panels: []dashPanel{
 				gaugePanel("Targets found", "Targets the source's last answer gave (http_exporter_discovery_targets).", "", "instance, entry, source", sel("http_exporter_discovery_targets")),
-				counterPanel("Lookups", "Lookups of each source, by result (http_exporter_discovery_refreshes_total).", "", "instance, source, result", sel("http_exporter_discovery_refreshes_total")),
-				{title: "Since the last answer", description: "Seconds since each source last answered (http_exporter_discovery_last_success_timestamp_seconds).", unit: "s", targets: []dashTarget{{"time() - " + maxBy("instance, entry, source", sel("http_exporter_discovery_last_success_timestamp_seconds")), "{{instance}} {{entry}} {{source}}"}}},
+				counterPanel("Lookups", "Lookups of each source, by result (http_exporter_discovery_refreshes_total).", "", "instance, entry, source, result", sel("http_exporter_discovery_refreshes_total")),
+				{title: "Since the last answer", description: "Seconds since each source last answered (http_exporter_discovery_last_success_timestamp_seconds); no series before the first.", unit: "s", targets: []dashTarget{{since("instance, entry, source", sel("http_exporter_discovery_last_success_timestamp_seconds")), "{{instance}} {{entry}} {{source}}"}}},
 				gaugePanel("Observed endpoints", "Endpoints each observer last found, by type (http_exporter_observer_endpoints).", "", "instance, observer, type", sel("http_exporter_observer_endpoints")),
-				{title: "Observers", description: "Refreshes of each observer, by result, and the seconds since it last answered (http_exporter_observer_refreshes_total, http_exporter_observer_last_success_timestamp_seconds).", targets: []dashTarget{
-					{sumBy("instance, observer, result", rate(sel("http_exporter_observer_refreshes_total"))), "{{instance}} {{observer}} {{result}} per second"},
-					{"time() - " + maxBy("instance, observer", sel("http_exporter_observer_last_success_timestamp_seconds")), "{{instance}} {{observer}} seconds since"},
-				}},
-				{title: "Discovery rules", description: "Endpoints each rule matched, targets it made, endpoints it skipped by reason, and its errors (http_exporter_rule_endpoints_matched, http_exporter_rule_targets, http_exporter_rule_endpoints_skipped, http_exporter_rule_errors_total).", targets: []dashTarget{
+				counterPanel("Observer refreshes", "Refreshes of each observer, by result (http_exporter_observer_refreshes_total).", "", "instance, observer, result", sel("http_exporter_observer_refreshes_total")),
+				{title: "Since each observer's last answer", description: "Seconds since each observer last answered (http_exporter_observer_last_success_timestamp_seconds); no series before the first.", unit: "s", targets: []dashTarget{{since("instance, observer", sel("http_exporter_observer_last_success_timestamp_seconds")), "{{instance}} {{observer}}"}}},
+				{title: "Discovery rules", description: "Endpoints each rule matched, targets it made, endpoints it skipped by reason, and its errors (http_exporter_rule_endpoints_matched, http_exporter_rule_targets, http_exporter_rule_endpoints_skipped, http_exporter_rule_errors_total).", units: map[int]string{3: "ops"}, targets: []dashTarget{
 					{sumBy("instance, rule", sel("http_exporter_rule_endpoints_matched")), "{{instance}} {{rule}} matched"},
 					{sumBy("instance, rule", sel("http_exporter_rule_targets")), "{{instance}} {{rule}} targets"},
 					{sumBy("instance, rule, reason", sel("http_exporter_rule_endpoints_skipped")), "{{instance}} {{rule}} skipped {{reason}}"},
@@ -230,7 +239,7 @@ func exporterDashboard() dashboard {
 			}},
 			{title: "Last scrape details · groups.details", collapsed: true, panels: []dashPanel{
 				gaugePanel("Last probe duration", h("http_exporter_scrape_duration_seconds"), "s", "collector", c("http_exporter_scrape_duration_seconds")),
-				{title: "Last status", description: h("http_exporter_scrape_http_status_code") + " " + h("http_exporter_scrape_grpc_status_code"), targets: []dashTarget{
+				{title: "Last status", description: h("http_exporter_scrape_http_status_code") + " " + h("http_exporter_scrape_grpc_status_code"), belowZero: true, targets: []dashTarget{
 					{maxBy("collector", c("http_exporter_scrape_http_status_code")), "{{collector}} status"},
 					{maxBy("collector", c("http_exporter_scrape_grpc_status_code")), "{{collector}} gRPC code"},
 				}},
@@ -265,14 +274,14 @@ func exporterDashboard() dashboard {
 					{sumBy("endpoint", rate(sel("http_exporter_answer_bytes_total"))), "{{endpoint}} written"},
 					{sumBy("endpoint", rate(sel("http_exporter_answer_sent_bytes_total"))), "{{endpoint}} sent"},
 				}},
-				{title: "Compression", description: "What gzip saves, by endpoint, and --web.gzip-level (http_exporter_answer_gzip_level).", targets: []dashTarget{
+				{title: "Compression", description: "What gzip saves, by endpoint, and --web.gzip-level (http_exporter_answer_gzip_level).", belowZero: true, units: map[int]string{0: "percentunit"}, targets: []dashTarget{
 					{"1 - " + sumBy("endpoint", rate(sel("http_exporter_answer_sent_bytes_total"))) + " / " + sumBy("endpoint", rate(sel("http_exporter_answer_bytes_total"))), "{{endpoint}} saved"},
 					{maxBy("instance", sel("http_exporter_answer_gzip_level")), "{{instance}} gzip level"},
 				}},
 			}},
 			{title: "Per request · groups.per_request", collapsed: true, panels: []dashPanel{
 				{title: "Probes per second by request", description: "The per-request series of http_exporter_scrapes_total, those with http_method: the 20 busiest requests.", unit: "ops", width: 24, targets: []dashTarget{{"topk(20, " + sumBy("collector, http_method, url", rate(sel("http_exporter_scrapes_total", `collector=~"$collector"`, `http_method!=""`))) + ")", "{{collector}} {{http_method}} {{url}}"}}},
-				{title: "Since each request's last scrape", description: "Seconds since the last scrape of each request (http_exporter_request_last_scrape_timestamp_seconds): the 20 longest.", unit: "s", targets: []dashTarget{{"topk(20, time() - " + maxBy("collector, http_method, url", sel("http_exporter_request_last_scrape_timestamp_seconds", `collector=~"$collector"`, `http_method!=""`)) + ")", "{{collector}} {{http_method}} {{url}}"}}},
+				{title: "Since each request's last scrape", description: "Seconds since the last scrape of each request (http_exporter_request_last_scrape_timestamp_seconds): the 20 longest.", unit: "s", targets: []dashTarget{{"topk(20, " + since("collector, http_method, url", sel("http_exporter_request_last_scrape_timestamp_seconds", `collector=~"$collector"`, `http_method!=""`)) + ")", "{{collector}} {{http_method}} {{url}}"}}},
 				{title: "Requests tracked", description: "The requests that have series of their own, and those past the limit that have none (http_exporter_request_series_tracked, http_exporter_request_series_capped).", targets: []dashTarget{
 					{sumBy("instance", sel("http_exporter_request_series_tracked")), "{{instance}} tracked"},
 					{sumBy("instance", sel("http_exporter_request_series_capped")), "{{instance}} capped"},
@@ -312,7 +321,7 @@ func typeDashboard(name string, rt *fetch.RequestType) dashboard {
 			first = family
 		}
 		if strings.HasSuffix(family, "_total") {
-			families = append(families, counterPanel(familyTitle(name, family), h(family), "", "collector", csel(family)))
+			families = append(families, counterPanel(familyTitle(name, family), h(family), counterUnit(family), "collector", csel(family)))
 		} else {
 			families = append(families, gaugePanel(familyTitle(name, family), h(family), "", "collector", csel(family)))
 		}
@@ -326,19 +335,19 @@ func typeDashboard(name string, rt *fetch.RequestType) dashboard {
 		if counter.Label != "" {
 			labels += ", " + counter.Label
 		}
-		families = append(families, counterPanel(familyTitle(name, family), counter.Help, "", labels, csel(family)))
+		families = append(families, counterPanel(familyTitle(name, family), counter.Help, counterUnit(family), labels, csel(family)))
 	}
 	// The probes of the type's collectors: its collector variable lists
 	// those with series of the type's first family.
 	probes := []dashPanel{
 		counterPanel("Probes per second", h("http_exporter_scrapes_total"), "", "collector", csel("http_exporter_scrapes_total")),
-		{title: "Failed probes", description: "The share of probes that did not complete: 1 - http_exporter_scrape_success_total / http_exporter_scrapes_total.", unit: "percentunit", targets: []dashTarget{{"1 - " + sumBy("collector", rate(csel("http_exporter_scrape_success_total"))) + " / " + sumBy("collector", rate(csel("http_exporter_scrapes_total"))), "{{collector}}"}}},
+		{title: "Failed probes", description: "The share of probes that did not complete: 1 - http_exporter_scrape_success_total / http_exporter_scrapes_total.", unit: "percentunit", max: 1, targets: []dashTarget{{"1 - " + sumBy("collector", rate(csel("http_exporter_scrape_success_total"))) + " / " + sumBy("collector", rate(csel("http_exporter_scrapes_total"))), "{{collector}}"}}},
 		quantilePanel("Probe duration", h(probeDurationName), "collector, kind", csel("http_exporter_probe_duration_seconds_bucket")),
 	}
 	return dashboard{
 		file: "types/" + name + ".json", uid: "pue-type-" + name, title: "Universal exporter: " + name,
 		description: "The " + name + " collectors of one or many prometheus-universal-exporter instances: their probes, and the " + name + " type's own families, web.self_metrics.groups.types." + name + ".",
-		tags:        []string{"prometheus-universal-exporter", "request-type"},
+		tags:        []string{dashTag, "exporter", "request-type"},
 		vars:        exporterVars(first),
 		rows: []dashRow{
 			{title: "Probes · groups.core", panels: probes},
@@ -348,29 +357,52 @@ func typeDashboard(name string, rt *fetch.RequestType) dashboard {
 }
 
 // familyTitle is a panel's title for a type's family: its name without the
-// prefix and the type's name.
+// prefix and the type's name, its abbreviations as they are written.
 func familyTitle(typeName, family string) string {
 	title := strings.TrimPrefix(family, "http_exporter_"+typeName+"_")
-	title = strings.TrimSuffix(title, "_total")
-	title = strings.ReplaceAll(title, "_", " ")
-	return strings.ToUpper(title[:1]) + title[1:]
+	words := strings.Split(strings.TrimSuffix(title, "_total"), "_")
+	for i, word := range words {
+		if written, ok := abbreviations[word]; ok {
+			words[i] = written
+		} else if i == 0 {
+			words[i] = strings.ToUpper(word[:1]) + word[1:]
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// abbreviations are the words of the types' families that are not written in
+// lower case.
+var abbreviations = map[string]string{"crc": "CRC", "jetstream": "JetStream", "mbeans": "MBeans", "ocsp": "OCSP", "tcp": "TCP"}
+
+// counterUnit is the unit of a type's counter's rate: bytes per second for
+// a counter of bytes, otherwise the default.
+func counterUnit(family string) string {
+	if strings.Contains(family, "_bytes_") {
+		return "Bps"
+	}
+	return ""
 }
 
 // allocatorDashboard is the dashboard of one or many target allocator
-// instances. Every instance reports the member list and the allocation,
-// the same, so those take the instances' max; what each instance does
-// alone, its reloads, its peers and whether it leads, is by instance.
+// instances, a row a group of its self-metrics. Only the leader publishes
+// the members, the allocation and the discovery, so those take the max of
+// the instances, which reads on when another comes to lead; what each
+// instance does alone, its reloads, its peers and whether it leads, is by
+// instance.
 func allocatorDashboard() dashboard {
 	return dashboard{
 		file: "allocator.json", uid: "pue-allocator", title: "Universal exporter: target allocator",
-		description: "The metrics of one or many pue-allocator instances. What every instance reports alike, the member list and the allocation, is the max of the instances; what each does alone is by instance.",
-		tags:        []string{"prometheus-universal-exporter", "allocator"},
+		description: "The metrics of one or many pue-allocator instances. The members, the allocation and the discovery are the leader's, whichever instance leads; what each instance does alone is by instance.",
+		tags:        []string{dashTag, "allocator"},
 		vars: []dashVar{
-			{"job", "Job", `label_values(pue_allocator_members, job)`},
-			{"instance", "Instance", `label_values(pue_allocator_members{job=~"$job"}, instance)`},
+			// Every instance publishes its reloads, a follower too; the
+			// members are the leader's alone.
+			{name: "job", label: "Job", query: `label_values(pue_allocator_reloads_total, job)`},
+			{name: "instance", label: "Instance", query: `label_values(pue_allocator_reloads_total{job=~"$job"}, instance)`},
 		},
 		rows: []dashRow{
-			{title: "Members and allocation · allocator", panels: []dashPanel{
+			{title: "Members · allocator groups.core", panels: []dashPanel{
 				{title: "Members", description: "Members in the member list allocation uses, and live replicas kept out of it: for request types their build lacks, for another version, or under a name two exporters share (pue_allocator_members, pue_allocator_members_missing_request_types, pue_allocator_members_other_version, pue_allocator_members_same_name).", targets: []dashTarget{
 					{maxBy("", sel("pue_allocator_members")), "members"},
 					{maxBy("", sel("pue_allocator_members_missing_request_types")), "kept out: missing request types"},
@@ -381,24 +413,24 @@ func allocatorDashboard() dashboard {
 					{maxBy("", rate(sel("pue_allocator_member_changes_total"))), "changes"},
 					{maxBy("", rate(sel("pue_allocator_members_refused_total"))), "refused"},
 				}},
+				counterPanel("Reloads", "Reloads of the input files that changed them, by result (pue_allocator_reloads_total).", "", "instance, result", sel("pue_allocator_reloads_total")),
+				{title: "Bundles", description: "The generation of the bundle each member is to have (pue_allocator_generation_info).", kind: "table", columns: []string{"member", "generation"}, targets: []dashTarget{{maxBy("member, generation", sel("pue_allocator_generation_info")), ""}}},
+			}},
+			{title: "Allocation · allocator groups.allocation", panels: []dashPanel{
 				{title: "Targets", description: "Targets of the input files, by kind, and per member on average (pue_allocator_targets, pue_allocator_targets_per_member).", targets: []dashTarget{
 					{maxBy("kind", sel("pue_allocator_targets")), "{{kind}}"},
 					{maxBy("kind", sel("pue_allocator_targets_per_member")), "{{kind}} per member"},
 				}},
 				{title: "Targets per member", description: "Targets allocated to each member, by kind (pue_allocator_assigned).", targets: []dashTarget{{maxBy("member, kind", sel("pue_allocator_assigned")), "{{member}} {{kind}}"}}},
 				{title: "Weight per member", description: "The weight of the targets allocated to each member, by kind (pue_allocator_assigned_weight).", targets: []dashTarget{{maxBy("member, kind", sel("pue_allocator_assigned_weight")), "{{member}} {{kind}}"}}},
-				{title: "Load", description: "Each member's weight over its fair share, and its capacity; the members overloaded by a unit too heavy for any member's room (pue_allocator_member_load_ratio, pue_allocator_member_capacity, pue_allocator_overloaded_members).", targets: []dashTarget{
+				{title: "Load", description: "Each member's weight over its fair share, and how many members are overloaded by a unit too heavy for any member's room (pue_allocator_member_load_ratio, pue_allocator_overloaded_members).", targets: []dashTarget{
 					{maxBy("member", sel("pue_allocator_member_load_ratio")), "{{member}} load"},
-					{maxBy("member", sel("pue_allocator_member_capacity")), "{{member}} capacity"},
 					{maxBy("", sel("pue_allocator_overloaded_members")), "overloaded members"},
 				}},
-				{title: "Bundles", description: "The generation of the bundle each member is to have (pue_allocator_generation_info).", kind: "table", width: 24, targets: []dashTarget{{maxBy("member, generation", sel("pue_allocator_generation_info")), ""}}},
-			}},
-			{title: "Input files · allocator", panels: []dashPanel{
-				counterPanel("Reloads", "Reloads of the input files that changed them, by result (pue_allocator_reloads_total).", "", "instance, result", sel("pue_allocator_reloads_total")),
+				{title: "Capacity", description: "The capacity each member is placed by (pue_allocator_member_capacity).", targets: []dashTarget{{maxBy("member", sel("pue_allocator_member_capacity")), "{{member}}"}}},
 				{title: "Weight label fallbacks", description: "Discovered targets whose owner's weight_label gave no weight, by kind, owner and reason (pue_allocator_weight_label_fallbacks_total).", unit: "ops", targets: []dashTarget{{maxBy("kind, owner, reason", rate(sel("pue_allocator_weight_label_fallbacks_total"))), "{{kind}} {{owner}} {{reason}}"}}},
 			}},
-			{title: "Peers and leadership · allocator --peers", collapsed: true, panels: []dashPanel{
+			{title: "Peers and leadership · allocator groups.peers", collapsed: true, panels: []dashPanel{
 				{title: "Leader", description: "1 while an instance leads, and the instance each takes for the leader (pue_allocator_is_leader, pue_allocator_leader).", targets: []dashTarget{
 					{maxBy("instance", sel("pue_allocator_is_leader")), "{{instance}} leads"},
 					{maxBy("instance, peer", sel("pue_allocator_leader")), "{{instance}} follows {{peer}}"},
@@ -414,16 +446,14 @@ func allocatorDashboard() dashboard {
 				}},
 				gaugePanel("Snapshot age", "Seconds since a follower last held the leader's snapshot; 0 while it leads. Up to about 12 seconds with the default timings while it is up to date (pue_allocator_snapshot_age_seconds).", "s", "instance", sel("pue_allocator_snapshot_age_seconds")),
 			}},
-			{title: "Discovery · allocator discovery sources", collapsed: true, panels: []dashPanel{
+			{title: "Discovery · allocator groups.discovery", collapsed: true, panels: []dashPanel{
 				{title: "Targets found", description: "Targets in the last good answer of each discovery source (pue_allocator_discovered_targets).", targets: []dashTarget{{maxBy("kind, owner, source", sel("pue_allocator_discovered_targets")), "{{kind}} {{owner}} {{source}}"}}},
-				counterPanel("Refreshes", "Refreshes of each discovery source, by result, by the instance that asked (pue_allocator_discovery_refreshes_total).", "", "instance, source, result", sel("pue_allocator_discovery_refreshes_total")),
-				{title: "Since the last answer", description: "Seconds since each discovery source last answered (pue_allocator_discovery_last_success_timestamp_seconds).", unit: "s", targets: []dashTarget{{"time() - " + maxBy("kind, owner, source", sel("pue_allocator_discovery_last_success_timestamp_seconds")), "{{kind}} {{owner}} {{source}}"}}},
-				{title: "Observers", description: "Endpoints each observer found, by type, its refreshes by result, and the seconds since it last answered (pue_allocator_observer_endpoints, pue_allocator_observer_refreshes_total, pue_allocator_observer_last_success_timestamp_seconds).", targets: []dashTarget{
-					{maxBy("observer, type", sel("pue_allocator_observer_endpoints")), "{{observer}} {{type}}"},
-					{sumBy("instance, observer, result", rate(sel("pue_allocator_observer_refreshes_total"))), "{{instance}} {{observer}} {{result}} per second"},
-					{"time() - " + maxBy("observer", sel("pue_allocator_observer_last_success_timestamp_seconds")), "{{observer}} seconds since"},
-				}},
-				{title: "Discovery rules", description: "Endpoints each rule matched, targets it made, endpoints it skipped by reason, and its errors (pue_allocator_rule_endpoints_matched, pue_allocator_rule_targets, pue_allocator_rule_endpoints_skipped, pue_allocator_rule_errors_total).", width: 24, targets: []dashTarget{
+				counterPanel("Refreshes", "Refreshes of each discovery source, by result, by the instance that asked (pue_allocator_discovery_refreshes_total).", "", "instance, kind, owner, source, result", sel("pue_allocator_discovery_refreshes_total")),
+				{title: "Since the last answer", description: "Seconds since each discovery source last answered (pue_allocator_discovery_last_success_timestamp_seconds); no series before the first.", unit: "s", targets: []dashTarget{{since("kind, owner, source", sel("pue_allocator_discovery_last_success_timestamp_seconds")), "{{kind}} {{owner}} {{source}}"}}},
+				{title: "Observed endpoints", description: "Endpoints each observer last found, by type (pue_allocator_observer_endpoints).", targets: []dashTarget{{maxBy("observer, type", sel("pue_allocator_observer_endpoints")), "{{observer}} {{type}}"}}},
+				counterPanel("Observer refreshes", "Refreshes of each observer, by result, by the instance that asked (pue_allocator_observer_refreshes_total).", "", "instance, observer, result", sel("pue_allocator_observer_refreshes_total")),
+				{title: "Since each observer's last answer", description: "Seconds since each observer last answered (pue_allocator_observer_last_success_timestamp_seconds); no series before the first.", unit: "s", targets: []dashTarget{{since("observer", sel("pue_allocator_observer_last_success_timestamp_seconds")), "{{observer}}"}}},
+				{title: "Discovery rules", description: "Endpoints each rule matched, targets it made, endpoints it skipped by reason, and its errors (pue_allocator_rule_endpoints_matched, pue_allocator_rule_targets, pue_allocator_rule_endpoints_skipped, pue_allocator_rule_errors_total).", width: 24, units: map[int]string{3: "ops"}, targets: []dashTarget{
 					{maxBy("rule", sel("pue_allocator_rule_endpoints_matched")), "{{rule}} matched"},
 					{maxBy("rule", sel("pue_allocator_rule_targets")), "{{rule}} targets"},
 					{maxBy("rule, reason", sel("pue_allocator_rule_endpoints_skipped")), "{{rule}} skipped {{reason}}"},
@@ -445,7 +475,7 @@ func allocatorDashboard() dashboard {
 			{title: "OTLP export · allocator groups.otlp", collapsed: true, panels: []dashPanel{
 				counterPanel("Exports", "Exports of each instance's own metrics over OTLP, by result (pue_allocator_otlp_exports_total).", "", "instance, result", sel("pue_allocator_otlp_exports_total")),
 				counterPanel("Points sent", "Data points each instance's OTLP exports delivered (pue_allocator_otlp_points_sent_total).", "", "instance", sel("pue_allocator_otlp_points_sent_total")),
-				{title: "Since the last export", description: "Seconds since each instance's OTLP export last succeeded (pue_allocator_otlp_last_export_success_timestamp_seconds).", unit: "s", width: 24, targets: []dashTarget{{"time() - " + maxBy("instance", sel("pue_allocator_otlp_last_export_success_timestamp_seconds")), "{{instance}}"}}},
+				{title: "Since the last export", description: "Seconds since each instance's OTLP export last succeeded (pue_allocator_otlp_last_export_success_timestamp_seconds); no series before the first.", unit: "s", width: 24, targets: []dashTarget{{since("instance", sel("pue_allocator_otlp_last_export_success_timestamp_seconds")), "{{instance}}"}}},
 			}},
 		},
 	}

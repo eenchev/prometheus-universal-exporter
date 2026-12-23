@@ -24,8 +24,6 @@ main .collector-list a[aria-current] .pill { background: var(--surface-1); }
 .collector-list code { padding: 0; background: none; font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
 .collector-list .kind { color: var(--text-secondary); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 #list-filter { margin: 0 0 var(--sp-2); }
-/* On a phone the form comes before the YAML of a configured collector. */
-@media (max-width: 760px) { .grid:has(.editor.readonly) #response-panel { order: -1; } }
 /* The collector opened is named on the page's heading's own row, so the
    cards start right below it. Beside the list the row has the columns the
    cards have: the heading and the link back above the list, the

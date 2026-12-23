@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -52,18 +53,22 @@ func TestTheMemoryWatchBelievesOnlyWhatACollectionShowsHeld(t *testing.T) {
 			found.heap = tc.heap[min(looks-1, len(tc.heap)-1)]
 			return found
 		})
-		ended, done := make(chan struct{}), make(chan struct{})
+		// On a bubble's clock the watch has all its looks, however busy the
+		// machine is.
 		var cause error
-		go func() {
-			watchMemory(ended, 16*mib, func(err error) { cause = err }, nil, 0, heapReaders{objects: heapObjects.Get(), held: heapHeld.Get()})
-			close(done)
-		}()
-		select {
-		case <-done:
-		case <-time.After(15 * memoryLook):
-			close(ended)
-			<-done
-		}
+		synctest.Test(t, func(*testing.T) {
+			ended, done := make(chan struct{}), make(chan struct{})
+			go func() {
+				watchMemory(ended, 16*mib, func(err error) { cause = err }, nil, 0, heapReaders{objects: heapObjects.Get(), held: heapHeld.Get()})
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(15 * memoryLook):
+				close(ended)
+				<-done
+			}
+		})
 		if (cause != nil) != tc.stopped {
 			t.Errorf("%s: stopped with %v after %d looks and %d collections, want stopped %v", name, cause, looks, collections, tc.stopped)
 		}
@@ -336,18 +341,22 @@ func TestAMemoryMeasureKeepsTheMostCountedLiveOverWhatWasBefore(t *testing.T) {
 		if name == "no limit" {
 			limit = 0
 		}
-		ctx, measure := WithMemoryMeasure(context.Background())
-		_, ended := WatchMemory(ctx, limit)
 		looked := name == "grew and shrank" || name == "never over what was before"
-		if looked {
-			time.Sleep(5 * memoryLook)
-		}
-		exceeded := ended()
-		// The watch that has ended takes its last look, if it is at one.
-		time.Sleep(2 * memoryLook)
-		if asked := collections.Load(); exceeded != nil || measure.Most() != tc.most || looked && asked < 4 || !looked && asked != 2 {
-			t.Errorf("%s: the measure is %d bytes after %d collections, want %d; stopped for %v", name, measure.Most(), asked, tc.most, exceeded)
-		}
+		// On a bubble's clock no time passes in a program that ends at
+		// once, however busy the machine is, so no look comes before it.
+		synctest.Test(t, func(t *testing.T) {
+			ctx, measure := WithMemoryMeasure(t.Context())
+			_, ended := WatchMemory(ctx, limit)
+			if looked {
+				time.Sleep(5 * memoryLook)
+			}
+			exceeded := ended()
+			// The watch that has ended takes its last look, if it is at one.
+			synctest.Wait()
+			if asked := collections.Load(); exceeded != nil || measure.Most() != tc.most || looked && asked < 4 || !looked && asked != 2 {
+				t.Errorf("%s: the measure is %d bytes after %d collections, want %d; stopped for %v", name, measure.Most(), asked, tc.most, exceeded)
+			}
+		})
 	}
 }
 

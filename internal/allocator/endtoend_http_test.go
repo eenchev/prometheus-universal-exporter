@@ -55,7 +55,7 @@ func (p *pulse) fire() {
 // until waits for cond to hold, checking it at every event.
 func (p *pulse) until(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.After(30 * time.Second)
+	deadline := time.After(time.Minute)
 	for {
 		p.mu.Lock()
 		ch := p.ch
@@ -84,6 +84,8 @@ type heartbeatLog struct {
 	pulse *pulse
 	mu    sync.Mutex
 	heard map[string]heard
+	// left are the members that said they are shutting down.
+	left map[string]bool
 	// announced is the heartbeat interval the last reply said, in seconds.
 	announced float64
 }
@@ -122,6 +124,9 @@ func (l *heartbeatLog) wrap(next http.Handler) http.Handler {
 		}
 		l.mu.Lock()
 		l.heard[hb.Member] = heard{at: at, generation: hb.Generation}
+		if hb.ShuttingDown {
+			l.left[hb.Member] = true
+		}
 		l.mu.Unlock()
 		l.pulse.fire()
 	})
@@ -358,7 +363,7 @@ func TestTheAllocatorAndItsReplicasEndToEnd(t *testing.T) {
 	// port hashes to.
 	a := New(mustLoad(t, p), Options{Settle: DefaultSettle, Clock: clock, Logger: logger, BalanceFactor: MaxBalanceFactor})
 	e := &endToEnd{t: t, a: a, clock: clock, pulse: newPulse(), gate: &gate{closed: map[string]chan struct{}{}}, logger: logger, replicas: map[string]*replica{}}
-	e.log = &heartbeatLog{clock: clock, pulse: e.pulse, heard: map[string]heard{}}
+	e.log = &heartbeatLog{clock: clock, pulse: e.pulse, heard: map[string]heard{}, left: map[string]bool{}}
 	e.api = httptest.NewServer(e.log.wrap(a.Handler("")))
 	// Run last: the long polls end first, then the API stops.
 	t.Cleanup(func() {
@@ -442,6 +447,14 @@ func TestTheAllocatorAndItsReplicasEndToEnd(t *testing.T) {
 	before = map[string][]string{"r1": r1.targets(), "r3": r3.targets(), "r4": r4.targets()}
 	lost := r2.targets()
 	r2.client.ShuttingDown(context.Background())
+	// A heartbeat is given up on after the interval, 20 milliseconds here,
+	// so on a busy machine the allocator may hear only a later one say it.
+	// The settle time counts from when it does.
+	e.pulse.until(t, "the allocator heard that r2 is shutting down", func() bool {
+		e.log.mu.Lock()
+		defer e.log.mu.Unlock()
+		return e.log.left["r2"]
+	})
 	e.advance(20*time.Second, "r1", "r3", "r4")
 	e.inForce("r1", "r3", "r4")
 	checkOnce(t, owners(r1, r3, r4), all)

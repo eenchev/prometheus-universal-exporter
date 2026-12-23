@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ type snmpAnswer struct {
 // document.
 func snmpScrape(t *testing.T, c *model.Collector, target string, o fetch.RequestOverrides) (snmpAnswer, error) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	resp, err := fetch.FetchCollector(ctx, target, c, o, nil)
 	if err != nil {
@@ -267,28 +268,31 @@ func TestAnSNMPWalkIsHeldToItsLimits(t *testing.T) {
 // static target's own request_timeout, retries and community are used in
 // place of the collector's.
 func TestAnSNMPRequestUnansweredIsSentAgain(t *testing.T) {
-	agent := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{Community: "public", Drop: 1, Values: switchValues})
+	// The request sent again has to be answered within request_timeout.
+	testutil.GrowDeadline(t, 50*time.Millisecond, func(wait time.Duration) error {
+		agent := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{Community: "public", Drop: 1, Values: switchValues})
+		doc, err := snmpScrape(t, snmpCollector(t, func(*model.Collector, *SNMPConfig) {}), agent.Addr, fetch.RequestOverrides{RequestTimeout: &wait})
+		if err != nil {
+			return fmt.Errorf("one dropped: %w", err)
+		}
+		if doc.Requests != 2 || doc.Get["sysName"].Value != "sw1" {
+			return fmt.Errorf("one dropped: %+v", doc)
+		}
+		return nil
+	})
 	c := snmpCollector(t, func(_ *model.Collector, r *SNMPConfig) { r.RequestTimeout = model.Duration(50 * time.Millisecond) })
-	doc, err := snmpScrape(t, c, agent.Addr, fetch.RequestOverrides{})
-	if err != nil || doc.Requests != 2 || doc.Get["sysName"].Value != "sw1" {
-		t.Errorf("one dropped: %+v, %v", doc, err)
-	}
 	other := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{Community: "private", Values: switchValues})
-	began := time.Now()
-	_, err = snmpScrape(t, c, other.Addr, fetch.RequestOverrides{})
+	_, err := snmpScrape(t, c, other.Addr, fetch.RequestOverrides{})
 	if err == nil || !strings.Contains(err.Error(), "no answer from "+other.Addr+" to 2 requests, each waited for 50ms") {
 		t.Errorf("a community the agent drops: %v", err)
-	}
-	if took := time.Since(began); took > time.Second {
-		t.Errorf("two requests of 50ms took %s", took)
 	}
 	zero, wait := 0, 30*time.Millisecond
 	_, err = snmpScrape(t, c, other.Addr, fetch.RequestOverrides{Retries: &zero, RequestTimeout: &wait})
 	if err == nil || !strings.Contains(err.Error(), "to 1 requests, each waited for 30ms") || other.Requests() != 3 {
 		t.Errorf("the target's own retries and request_timeout: %v, %d requests", err, other.Requests())
 	}
-	private := testutil.WriteFile(t, "private", "private")
-	if doc, err := snmpScrape(t, c, other.Addr, fetch.RequestOverrides{CommunityFile: private}); err != nil || doc.Get["sysName"].Value != "sw1" {
+	private, long := testutil.WriteFile(t, "private", "private"), 10*time.Second
+	if doc, err := snmpScrape(t, c, other.Addr, fetch.RequestOverrides{CommunityFile: private, RequestTimeout: &long}); err != nil || doc.Get["sysName"].Value != "sw1" {
 		t.Errorf("the target's own community: %+v, %v", doc, err)
 	}
 	if _, err := snmpScrape(t, c, testutil.RefusingAddress(t), fetch.RequestOverrides{}); err == nil {

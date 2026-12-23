@@ -34,16 +34,36 @@ func usePeersWith(o PeerOptions, instances ...*peerInstance) {
 // A follower whose leader stops answering leads after FailureThreshold
 // failed checks, CheckInterval apart: with checks every 100ms and a
 // threshold of 5, from 400ms after the leader's listener closes, four
-// intervals after the first failed check, and within five intervals and
-// 2s of slack, sooner than the defaults' three 2s rounds could.
+// intervals after the first failed check, and within 2.5s, sooner than the
+// defaults' three 2s rounds could. A busy machine may take longer, so a
+// follower that did is let go and another pair tried.
 func TestAFollowerLeadsAfterTheConfiguredFailedChecks(t *testing.T) {
-	const interval, threshold = 100 * time.Millisecond, 5
+	const interval, threshold, most = 100 * time.Millisecond, 5, 2500 * time.Millisecond
+	var took time.Duration
+	for range 5 {
+		took = followerLeadsAfter(t, interval, threshold)
+		if least := (threshold - 1) * interval; took < least {
+			t.Fatalf("the follower led %s after the leader went, want no sooner than %s, %d intervals after the first failed check", took, least, threshold-1)
+		}
+		if took <= most {
+			return
+		}
+	}
+	t.Errorf("the follower led %s after the leader went, want within %s", took, most)
+}
+
+// followerLeadsAfter is how long after its leader went a follower that
+// checks it every interval leads, threshold failed checks being its leader's
+// end.
+func followerLeadsAfter(t *testing.T, interval time.Duration, threshold int) time.Duration {
+	t.Helper()
 	srv := newSDServer(t)
 	p := peerInputs(t, srv)
 	leader, follower := sortedPair(newPeerInstance(t, p, nil), newPeerInstance(t, p, nil))
 	usePeersWith(PeerOptions{CheckInterval: interval, CheckTimeout: 50 * time.Millisecond, FailureThreshold: threshold}, leader, follower)
 	follower.leaderGone(t, leader.addr)
-	ctx := t.Context()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
 	leaderCtx, stopLeader := context.WithCancel(ctx)
 	go leader.a.RunPeers(leaderCtx)
 	testutil.WaitFor(t, "the leader to lead", leader.discovering)
@@ -55,13 +75,7 @@ func TestAFollowerLeadsAfterTheConfiguredFailedChecks(t *testing.T) {
 	stopLeader()
 	closed := time.Now()
 	testutil.WaitFor(t, "the follower to lead", follower.discovering)
-	took := time.Since(closed)
-	if least := (threshold - 1) * interval; took < least {
-		t.Errorf("the follower led %s after the leader went, want no sooner than %s, %d intervals after the first failed check", took, least, threshold-1)
-	}
-	if most := threshold*interval + 2*time.Second; took > most {
-		t.Errorf("the follower led %s after the leader went, want within %s", took, most)
-	}
+	return time.Since(closed)
 }
 
 // slowPeer is an instance that answers its check after delay, discovering
@@ -74,11 +88,11 @@ func slowPeer(t *testing.T, delay time.Duration) netip.AddrPort {
 
 // A check is bounded by CheckTimeout: a peer of a lower address that
 // answers after 300ms is not live with a timeout of 100ms, so the instance
-// does not follow it, and with the default of 1s it is, so it does.
+// does not follow it, and with one of half a minute it is, so it does.
 func TestACheckIsBoundedByTheConfiguredTimeout(t *testing.T) {
 	p := writeInputs(t, testConfig, "", twoJobs(stableSD(t).URL, false))
 	peer := slowPeer(t, 300*time.Millisecond)
-	for timeout, role := range map[time.Duration]string{100 * time.Millisecond: "deciding", 0: "follower"} {
+	for timeout, role := range map[time.Duration]string{100 * time.Millisecond: "deciding", 30 * time.Second: "follower"} {
 		c := newPeerInstance(t, p, nil)
 		c.a.UsePeers(PeerOptions{Peers: []string{peer.String()}, Self: netip.MustParseAddrPort("127.255.255.254:1"), CheckTimeout: timeout, FailureThreshold: 1,
 			Token: func() (string, error) { return peerToken, nil }})
@@ -92,7 +106,8 @@ func TestACheckIsBoundedByTheConfiguredTimeout(t *testing.T) {
 
 // The names of --peers are looked up at once, all within one check timeout:
 // with a timeout of 200ms, three names that never answer, one of them with
-// a lookup that does not heed its context, take one timeout, not three, and
+// a lookup that does not heed its context, are all being looked up when the
+// first gives up, so they take one timeout, not three, and
 // a name that answers is resolved all the same. A name that failed keeps
 // the addresses it resolved to last.
 func TestThePeersNamesAreLookedUpAtOnceWithinOneCheckTimeout(t *testing.T) {
@@ -102,14 +117,20 @@ func TestThePeersNamesAreLookedUpAtOnceWithinOneCheckTimeout(t *testing.T) {
 	t.Cleanup(func() { close(hang) })
 	var answer atomic.Bool
 	answer.Store(true)
+	// waiting is the lookups of a round that do not answer, and least how
+	// many there were when one of them gave up.
+	type round struct{ waiting, least atomic.Int32 }
+	var current atomic.Pointer[round]
 	const timeout = 200 * time.Millisecond
 	c.a.UsePeers(PeerOptions{
 		Peers:        []string{"slow-a.test:9116", "slow-b.test:9116", "deaf.test:9116", "fast.test:9116", "10.0.0.9:9116"},
 		Self:         netip.MustParseAddrPort("127.255.255.254:1"),
 		CheckTimeout: timeout,
 		Resolve: func(ctx context.Context, host string) ([]string, error) {
+			r := current.Load()
 			switch {
 			case host == "deaf.test":
+				r.waiting.Add(1)
 				<-hang
 				return nil, errors.New("too late")
 			case host == "fast.test" && answer.Load():
@@ -117,18 +138,25 @@ func TestThePeersNamesAreLookedUpAtOnceWithinOneCheckTimeout(t *testing.T) {
 			case host == "fast.test":
 				return nil, errors.New("no such host")
 			}
+			r.waiting.Add(1)
 			<-ctx.Done()
+			if together := r.waiting.Load(); together < r.least.Load() {
+				r.least.Store(together)
+			}
 			return nil, ctx.Err()
 		},
 	})
 	want := []netip.AddrPort{netip.MustParseAddrPort("10.0.0.7:9116"), netip.MustParseAddrPort("10.0.0.9:9116"), netip.MustParseAddrPort("127.255.255.254:1")}
 	for _, answers := range []bool{true, false} {
 		answer.Store(answers)
+		r := &round{}
+		r.least.Store(3)
+		current.Store(r)
 		start := time.Now()
 		got := c.a.peers.resolve(context.Background())
 		took := time.Since(start)
-		if took < timeout || took > timeout+time.Second {
-			t.Errorf("the lookups took %s, want one check timeout, %s", took, timeout)
+		if took < timeout || r.least.Load() != 3 {
+			t.Errorf("the lookups took %s, %d names being looked up as one gave up; want all 3 for one check timeout, %s", took, r.least.Load(), timeout)
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("with fast.test answering %v the peers are %v, want %v", answers, got, want)

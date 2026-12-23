@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -471,21 +472,19 @@ func TestARedisServerThatNeverAnswersFailsAtTheDeadline(t *testing.T) {
 		<-release
 		return "", false
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	_, err := fetch.FetchCollector(ctx, server.Addr, redisCollector(t), fetch.RequestOverrides{}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "INFO") {
-		t.Errorf("err %v", err)
-	}
-	if elapsed := time.Since(start); elapsed > 3*time.Second {
-		t.Errorf("took %s", elapsed)
-	}
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		_, err := fetch.FetchCollector(ctx, server.Addr, redisCollector(t), fetch.RequestOverrides{Timeout: 5 * time.Minute}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "INFO") {
+			return fmt.Errorf("err %w", err)
+		}
+		return nil
+	})
 	// The probe's own timeout bounds it too.
-	start = time.Now()
-	_, err = fetch.FetchCollector(context.Background(), server.Addr, redisCollector(t), fetch.RequestOverrides{Timeout: 200 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 3*time.Second {
-		t.Errorf("with a probe timeout: %v after %s", err, time.Since(start))
+	_, err := fetch.FetchCollector(context.Background(), server.Addr, redisCollector(t), fetch.RequestOverrides{Timeout: 200 * time.Millisecond}, nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("with a probe timeout: %v", err)
 	}
 }
 

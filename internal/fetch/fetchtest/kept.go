@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // Relay is a TCP relay to a server, which counts the connections made
@@ -186,7 +187,7 @@ type Kept struct {
 }
 
 func (k Kept) scrape(ctx context.Context, c *model.Collector, addr string) (string, error) {
-	return k.scrapeWithin(ctx, c, addr, 20*time.Second)
+	return k.scrapeWithin(ctx, c, addr, 2*time.Minute)
 }
 
 func (k Kept) scrapeWithin(ctx context.Context, c *model.Collector, addr string, most time.Duration) (string, error) {
@@ -313,12 +314,16 @@ func CheckKept(t *testing.T, k Kept) {
 		}
 	}
 
+	// Six scrapes that take turns on one connection each wait for the five
+	// others; under the race detector on a busy machine fewer rounds of it
+	// are enough to wait for.
+	rounds := alloctest.UnlessRaced(15, 5)
 	atOnce := func(c *model.Collector) {
 		t.Helper()
 		var all sync.WaitGroup
 		for range 6 {
 			all.Go(func() {
-				for range 15 {
+				for range rounds {
 					doc, err := k.scrape(t.Context(), c, relay.Addr)
 					if err != nil || doc != alone {
 						t.Errorf("a scrape beside others read %s, %v", doc, err)

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/url"
 	"os"
@@ -226,27 +227,32 @@ func TestAKubeletThatDoesNotAnswerIsAmongTheFailed(t *testing.T) {
 	answering.Answer("/stats/summary", summary("node-0", 1))
 	silent.HoldFrom(1)
 	s.Serve("/api/v1/nodes", kubetest.List{Kind: "NodeList", APIVersion: "v1", Items: []map[string]any{kubeletNodeObject(t, "node-0", answering.URL), kubeletNodeObject(t, "node-1", silent.URL)}})
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	var cut atomic.Bool
-	resp, err := fetch.FetchCollector(fetch.WithCutShort(ctx, &cut), "", kubeletCollector(t), fetch.RequestOverrides{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc kubeletDocument
-	if err := json.Unmarshal(resp.Body, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if doc.Count != 1 || !slices.Equal(doc.Failed, []kubeletFailure{{Node: "node-1", Error: "the request to the kubelet failed: context deadline exceeded"}}) {
-		t.Errorf("document %+v", doc)
-	}
-	if !cut.Load() {
-		t.Error("the answer is not marked as cut short, and would be cached for probes with more time")
-	}
-	// A tenth of the second is left when the kubelet is given up on.
-	if deadline, _ := ctx.Deadline(); time.Until(deadline) < 50*time.Millisecond {
-		t.Errorf("the scrape ran to %s before its deadline", time.Until(deadline))
-	}
+	// The nodes have to be listed and the other kubelet to answer within the
+	// deadline.
+	testutil.GrowDeadline(t, time.Second, func(timeout time.Duration) error {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		var cut atomic.Bool
+		resp, err := fetch.FetchCollector(fetch.WithCutShort(ctx, &cut), "", kubeletCollector(t), fetch.RequestOverrides{Timeout: time.Minute}, nil)
+		if err != nil {
+			return err
+		}
+		// A tenth of the time is left when the kubelet is given up on.
+		if deadline, _ := ctx.Deadline(); time.Until(deadline) < timeout/20 {
+			return fmt.Errorf("the scrape ran to %s before its deadline", time.Until(deadline))
+		}
+		var doc kubeletDocument
+		if err := json.Unmarshal(resp.Body, &doc); err != nil {
+			return err
+		}
+		if doc.Count != 1 || !slices.Equal(doc.Failed, []kubeletFailure{{Node: "node-1", Error: "the request to the kubelet failed: context deadline exceeded"}}) {
+			return fmt.Errorf("document %+v", doc)
+		}
+		if !cut.Load() {
+			return errors.New("the answer is not marked as cut short, and would be cached for probes with more time")
+		}
+		return nil
+	})
 }
 
 // Kubelets that never answer, more than are asked at once and listed first,
@@ -266,19 +272,20 @@ func TestKubeletsThatDoNotAnswerLeaveTheOthersTheirTurn(t *testing.T) {
 		nodes = append(nodes, kubeletNodeObject(t, "node-"+strconv.Itoa(i), at.URL))
 	}
 	s.Serve("/api/v1/nodes", kubetest.List{Kind: "NodeList", APIVersion: "v1", Items: nodes})
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	resp, err := fetch.FetchCollector(ctx, "", kubeletCollector(t), fetch.RequestOverrides{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc kubeletDocument
-	if err := json.Unmarshal(resp.Body, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if doc.Count != kubernetesConcurrency || len(doc.Failed) != 2*kubernetesConcurrency {
-		t.Errorf("%d summaries and %d failed: %+v", doc.Count, len(doc.Failed), doc.Failed)
-	}
+	testutil.GrowDeadline(t, 2*time.Second, func(timeout time.Duration) error {
+		resp, err := fetch.FetchCollector(context.Background(), "", kubeletCollector(t), fetch.RequestOverrides{Timeout: timeout}, nil)
+		if err != nil {
+			return err
+		}
+		var doc kubeletDocument
+		if err := json.Unmarshal(resp.Body, &doc); err != nil {
+			return err
+		}
+		if doc.Count != kubernetesConcurrency || len(doc.Failed) != 2*kubernetesConcurrency {
+			return fmt.Errorf("%d summaries and %d failed: %+v", doc.Count, len(doc.Failed), doc.Failed)
+		}
+		return nil
+	})
 }
 
 // Only so many slow ones are waited for beside those asked: the next keeps

@@ -588,8 +588,12 @@ func TestAGetSaysItsScheme(t *testing.T) {
 		}
 		scheme := schemeOf(t, listener, cfg)
 		c := collectorOf(t, GNMIConfig{Paths: []string{"/a"}}, common)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		go func() { _, _ = fetch.FetchCollector(ctx, listener.Addr().String(), c, fetch.RequestOverrides{}, nil) }()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		go func() {
+			_, _ = fetch.FetchCollector(ctx, listener.Addr().String(), c, fetch.RequestOverrides{}, nil)
+			// One that never connected leaves nothing to wait for.
+			_ = listener.Close()
+		}()
 		got := <-scheme
 		cancel()
 		if want := map[bool]string{true: "https", false: "http"}[secure]; got != want {

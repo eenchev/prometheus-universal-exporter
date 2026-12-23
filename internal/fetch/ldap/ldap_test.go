@@ -838,11 +838,13 @@ func TestAnLDAPServerThatNeverAnswersFailsAtTheDeadline(t *testing.T) {
 		<-release
 		return nil, false
 	})
-	start := time.Now()
-	_, err := fetch.FetchCollector(context.Background(), server.Addr, ldapCollector(t), fetch.RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "BIND anonymous") || time.Since(start) > 3*time.Second {
-		t.Errorf("err %v after %s", err, time.Since(start))
-	}
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+		_, err := fetch.FetchCollector(context.Background(), server.Addr, ldapCollector(t), fetch.RequestOverrides{Timeout: timeout}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "BIND anonymous") {
+			return fmt.Errorf("err %w", err)
+		}
+		return nil
+	})
 	addr := testutil.FreeTCPAddress(t)
 	if _, err := ldapScrape(t, ldapCollector(t), addr, nil); err == nil || !strings.Contains(err.Error(), "connecting to "+addr) {
 		t.Errorf("err %v", err)

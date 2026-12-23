@@ -3,6 +3,7 @@
 package exporter
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // A debug probe's report says what the transform took of memory beside the
@@ -25,11 +27,14 @@ func TestADebugProbeSaysWhatItsTransformTookOfMemory(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
 	target := testutil.Serving(t, "text/plain", `{"a":1}`)
+	// Fewer under the race detector, where making two million takes longer
+	// than a probe has on a busy machine.
+	numbers := alloctest.UnlessRaced(2_000_000, 500_000)
 	jq := model.Collector{Name: "expressions", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "json"},
 		Transform: model.TransformConfig{Type: "jq"}, Limits: model.Limits{MaxExpressionMemory: 1 << 30},
-		// A list of two million numbers, some 48 MiB, kept until the rule
-		// has its value.
-		Metrics: []model.MetricRule{{Name: "n", Type: model.GaugeMetricType, Expression: "[range(2000000)] | length"}}}
+		// A list of numbers, some 24 bytes each, kept until the rule has its
+		// value.
+		Metrics: []model.MetricRule{{Name: "n", Type: model.GaugeMetricType, Expression: fmt.Sprintf("[range(%d)] | length", numbers)}}}
 	script := pythonCollector("script", `metric(name="v", value=len(bytearray(8 << 20)))`)
 	script.Limits.MaxScriptMemory = 512 << 20
 	server := modeServer(t, jq, script)
@@ -64,8 +69,8 @@ func TestADebugProbeSaysWhatItsTransformTookOfMemory(t *testing.T) {
 	if !strings.Contains(report, "jq transform memory") {
 		t.Fatalf("the report of a jq transform says nothing of its memory:\n%s", report)
 	}
-	if held, limit := number(report, "held_bytes"), number(report, "limit_bytes"); held < 16<<20 || held > 1<<30 || limit != 1<<30 {
-		t.Errorf("the expressions are said to have held %d bytes under a limit of %d; they held a list of two million numbers", held, limit)
+	if held, limit := number(report, "held_bytes"), number(report, "limit_bytes"); held < int64(8*numbers) || held > 1<<30 || limit != 1<<30 {
+		t.Errorf("the expressions are said to have held %d bytes under a limit of %d; they held a list of %d numbers", held, limit, numbers)
 	}
 	report = probeOnce(t, server, probeURL("script", "&debug=true"), nil).Body.String()
 	if !strings.Contains(report, "python transform memory") {

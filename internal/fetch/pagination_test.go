@@ -364,9 +364,12 @@ func TestPaginationHoldsThePagesToTheResponseLimit(t *testing.T) {
 
 // The probe's timeout covers every page together, not each page by itself.
 func TestPaginationTimeoutCoversEveryPage(t *testing.T) {
+	// A page takes three eighths of the time: two fit in it, and four, each
+	// well within it, do not.
+	var takes atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
-		case <-time.After(150 * time.Millisecond):
+		case <-time.After(time.Duration(takes.Load())):
 		case <-r.Context().Done():
 			return
 		}
@@ -374,14 +377,14 @@ func TestPaginationTimeoutCoversEveryPage(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	c := pagedCollector(t, model.PaginationConfig{Type: "page", Param: "page", Items: ".items", MaxPages: 4})
-	start := time.Now()
-	_, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{Timeout: 400 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "page 3 of request.pagination") {
-		t.Fatalf("err=%v", err)
-	}
-	if took := time.Since(start); took > 2*time.Second {
-		t.Fatalf("took %s", took)
-	}
+	testutil.GrowDeadline(t, 400*time.Millisecond, func(timeout time.Duration) error {
+		takes.Store(int64(timeout * 3 / 8))
+		_, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{Timeout: timeout}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "page 3 of request.pagination") {
+			return fmt.Errorf("err=%w", err)
+		}
+		return nil
+	})
 }
 
 // A page after the first answered with a status the collector does not
@@ -632,19 +635,19 @@ func TestPaginationFollowsTheHostOverridesVirtualHost(t *testing.T) {
 // holds the trip, its slot and a CPU for ever.
 func TestAPaginationExpressionThatNeverEndsEndsWithTheTrip(t *testing.T) {
 	server := testutil.Serving(t, "", `{"items":[1],"n":"x"}`)
-	for next, want := range map[string]string{
-		`def f: f; f`:       "deadline exceeded",
-		`.n, repeat("y")`:   "gave more than one value",
-		`last(range(1e15))`: "deadline exceeded",
+	// Only an expression that the deadline ends has a short one.
+	for next, tc := range map[string]struct {
+		timeout time.Duration
+		want    string
+	}{
+		`def f: f; f`:       {300 * time.Millisecond, "deadline exceeded"},
+		`.n, repeat("y")`:   {30 * time.Second, "gave more than one value"},
+		`last(range(1e15))`: {300 * time.Millisecond, "deadline exceeded"},
 	} {
 		c := pagedCollector(t, model.PaginationConfig{Type: "cursor", Param: "c", Next: next, Items: ".items"})
-		start := time.Now()
-		_, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want %s", next, err, want)
-		}
-		if took := time.Since(start); took > 3*time.Second {
-			t.Errorf("%s: took %s", next, took)
+		_, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{Timeout: tc.timeout}, nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %s", next, err, tc.want)
 		}
 	}
 }

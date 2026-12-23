@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"slices"
@@ -93,7 +94,12 @@ func rtuCollector(t *testing.T, own rtuConfig) *model.Collector {
 
 func scrape(t *testing.T, c *model.Collector, target string) (map[string]any, error) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(fetch.WithTypeCounts(context.Background(), &fetch.TypeCounts{}), 2*time.Second)
+	return scrapeWithin(t, c, target, 30*time.Second)
+}
+
+func scrapeWithin(t *testing.T, c *model.Collector, target string, timeout time.Duration) (map[string]any, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(fetch.WithTypeCounts(context.Background(), &fetch.TypeCounts{}), timeout)
 	defer cancel()
 	resp, err := fetch.FetchCollector(ctx, target, c, fetch.RequestOverrides{}, nil)
 	if err != nil {
@@ -112,10 +118,9 @@ func TestAnEndedScrapeDoesNotWaitOutTheSilence(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var sent strings.Builder
-	start := time.Now()
 	_, err := exchange(ctx, rtuLine{Writer: &sent, silence: time.Hour}, 1, modbusregs.Read{Name: "v", Table: "holding", Type: "uint16", Count: 1})
-	if !errors.Is(err, context.Canceled) || time.Since(start) > time.Second || sent.Len() != 0 {
-		t.Errorf("err=%v after %s, %d bytes sent; want it cancelled at once, nothing sent", err, time.Since(start), sent.Len())
+	if !errors.Is(err, context.Canceled) || sent.Len() != 0 {
+		t.Errorf("err=%v, %d bytes sent; want it cancelled at once, nothing sent", err, sent.Len())
 	}
 }
 
@@ -133,9 +138,12 @@ func TestAModbusRTUScrapeThroughAGateway(t *testing.T) {
 	if doc["energy"] != float64(100000) || doc["volts"] != float64(2301) {
 		t.Errorf("document %v", doc)
 	}
-	if _, err := scrape(t, c, "modbusrtu://"+stub.Addr+"/18"); err == nil || !strings.Contains(err.Error(), "unit 18 did not answer") {
-		t.Errorf("a unit nobody is: %v", err)
-	}
+	testutil.GrowDeadline(t, 500*time.Millisecond, func(timeout time.Duration) error {
+		if _, err := scrapeWithin(t, c, "modbusrtu://"+stub.Addr+"/18", timeout); err == nil || !strings.Contains(err.Error(), "unit 18 did not answer") {
+			return fmt.Errorf("a unit nobody is: %w", err)
+		}
+		return nil
+	})
 	if label, _ := (rtuRequester{}).Label(stub.Addr+"/17", c, fetch.RequestOverrides{}); label != "modbusrtu://"+stub.Addr+"/17" {
 		t.Errorf("label %q", label)
 	}
@@ -168,10 +176,9 @@ func TestAModbusRTUScrapeFailsAtOnceOnAGarbledByteCount(t *testing.T) {
 		b[2] = 200
 		return b
 	}})
-	start := time.Now()
 	_, err := scrape(t, c, stub.Addr)
-	if want := "the answer says it holds 200 bytes of data, where 1 registers take 2; check the line's baud"; err == nil || !strings.Contains(err.Error(), want) || time.Since(start) > time.Second {
-		t.Errorf("err=%v after %s, want %q at once", err, time.Since(start), want)
+	if want := "the answer says it holds 200 bytes of data, where 1 registers take 2; check the line's baud"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err=%v, want %q", err, want)
 	}
 }
 

@@ -288,13 +288,15 @@ func TestAWebSocketScrapeHoldsItsWindowAndTheResponseLimit(t *testing.T) {
 		window time.Duration
 		cut    bool
 	}{{60 * time.Millisecond, false}, {time.Minute, true}} {
-		var cut atomic.Bool
-		ctx, cancel := context.WithTimeout(fetch.WithCutShort(context.Background(), &cut), time.Second)
-		_, err := fetch.FetchCollector(ctx, s.Addr, wsCollector(t, WebSocketConfig{ReadWindow: model.Duration(tc.window), ReadMessages: 2}), fetch.RequestOverrides{}, nil)
-		cancel()
-		if err != nil || cut.Load() != tc.cut {
-			t.Errorf("a window of %s: %v, cut short %t, want %t", tc.window, err, cut.Load(), tc.cut)
-		}
+		// The handshake has to be made within the deadline.
+		testutil.GrowDeadline(t, 500*time.Millisecond, func(timeout time.Duration) error {
+			var cut atomic.Bool
+			_, err := fetch.FetchCollector(fetch.WithCutShort(context.Background(), &cut), s.Addr, wsCollector(t, WebSocketConfig{ReadWindow: model.Duration(tc.window), ReadMessages: 2}), fetch.RequestOverrides{Timeout: timeout}, nil)
+			if err != nil || cut.Load() != tc.cut {
+				return fmt.Errorf("a window of %s: %w, cut short %t, want %t", tc.window, err, cut.Load(), tc.cut)
+			}
+			return nil
+		})
 	}
 	s.set(func() { s.frames = []wsFrame{{0x80 | wsText, strings.Repeat("x", 70000)}} })
 	_, err = fetch.FetchCollector(context.Background(), s.Addr, wsCollector(t, WebSocketConfig{}, func(r *model.RequestConfig) { r.MaxResponseBytes = 65536 }), fetch.RequestOverrides{}, nil)

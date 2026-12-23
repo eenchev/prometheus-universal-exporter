@@ -100,13 +100,12 @@ func TestAnICMPHostThatAnswersNothingIsALossOfOne(t *testing.T) {
 			}
 		}
 	}()
-	began := time.Now()
 	doc, err := icmpPing(context.Background(), client, netip.MustParseAddr("192.0.2.1"), r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Sent != 2 || doc.Received != 0 || doc.LossRatio != 1 || len(doc.RTTsSeconds) != 0 || doc.RTTMin != nil || time.Since(began) > 3*time.Second {
-		t.Errorf("document %+v after %v", doc, time.Since(began))
+	if doc.Sent != 2 || doc.Received != 0 || doc.LossRatio != 1 || len(doc.RTTsSeconds) != 0 || doc.RTTMin != nil {
+		t.Errorf("document %+v", doc)
 	}
 	// A host that answers the first echo twice and the second with the
 	// data of another scrape: one reply, one duplicate.

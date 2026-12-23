@@ -288,19 +288,28 @@ func TestAnMQTTScrapeEndsAtMaxMessagesAndHoldsTheResponseLimit(t *testing.T) {
 	b.seen(func() {
 		b.retained = []mqttSent{{topic: "a", payload: "1"}, {topic: "b", payload: "2"}, {topic: "c", payload: strings.Repeat("x", 4096)}}
 	})
-	start := time.Now()
 	// The keep alive is told in whole seconds, a part of one a whole one.
-	doc := mqttDoc(t, mqttCollector(t, MQTTConfig{Topics: []string{"#"}, MaxMessages: 2, Window: model.Duration(20 * time.Second), KeepAlive: model.Duration(1500 * time.Millisecond)}), b.Addr, nil)
+	// A scrape that read for its whole window would end at its deadline, and
+	// be an answer cut short.
+	var cut atomic.Bool
+	resp, err := fetch.FetchCollector(fetch.WithCutShort(context.Background(), &cut), b.Addr, mqttCollector(t, MQTTConfig{Topics: []string{"#"}, MaxMessages: 2, Window: model.Duration(5 * time.Minute), KeepAlive: model.Duration(1500 * time.Millisecond)}), fetch.RequestOverrides{Timeout: 30 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc mqttDocument
+	if err := json.Unmarshal(resp.Body, &doc); err != nil {
+		t.Fatal(err)
+	}
 	b.seen(func() {
 		if b.keepAlives[0] != 2 {
 			t.Errorf("the keep alive told is %d seconds, want 2 for 1.5s", b.keepAlives[0])
 		}
 	})
-	if len(doc.Messages) != 2 || time.Since(start) > 5*time.Second {
-		t.Errorf("%d messages after %s, want 2 at once", len(doc.Messages), time.Since(start))
+	if len(doc.Messages) != 2 || cut.Load() {
+		t.Errorf("%d messages, cut short by the deadline %t; want 2 at once", len(doc.Messages), cut.Load())
 	}
 	small := mqttCollector(t, MQTTConfig{Topics: []string{"#"}}, func(r *model.RequestConfig) { r.MaxResponseBytes = 1024 })
-	_, err := fetch.FetchCollector(context.Background(), b.Addr, small, fetch.RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(context.Background(), b.Addr, small, fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("err=%v, want the response limit", err)
 	}
@@ -418,10 +427,8 @@ func TestAnMQTTKeptConnectionAnswersFromWhatCame(t *testing.T) {
 	b := newMQTTBroker(t, false)
 	b.seen(func() { b.retained = []mqttSent{{topic: "line/speed", payload: "10", retained: true}} })
 	idle := model.Duration(1200 * time.Millisecond)
-	// A window far longer than the bound below on a scrape of the kept
-	// connection, which tells one that waits it from one that does not
-	// with room for a loaded machine.
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepAlive: model.Duration(time.Second), Window: model.Duration(800 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &idle })
+	const window = 800 * time.Millisecond
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepAlive: model.Duration(time.Second), Window: model.Duration(window)}, func(r *model.RequestConfig) { r.KeepConnection = true; r.IdleTimeout = &idle })
 	first := mqttDoc(t, c, b.Addr, nil)
 	if !first.Connection.Kept || !first.Connection.New || len(first.Messages) != 1 || !first.Messages[0].Retained {
 		t.Fatalf("the first scrape: %+v", first)
@@ -429,19 +436,16 @@ func TestAnMQTTKeptConnectionAnswersFromWhatCame(t *testing.T) {
 	b.publish(mqttSent{topic: "line/speed", payload: "11"})
 	b.publish(mqttSent{topic: "line/speed", payload: "12"})
 	b.publish(mqttSent{topic: "line/state", payload: `"run"`})
+	// A scrape that waited for the window would take as long every time;
+	// one that does not may, on a busy machine, take it now and then.
 	var second mqttDocument
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	fastest := time.Hour
+	testutil.WaitFor(t, "a scrape of the kept connection that does not wait, with every message", func() bool {
 		start := time.Now()
 		second = mqttDoc(t, c, b.Addr, nil)
-		if time.Since(start) > 500*time.Millisecond {
-			t.Fatalf("a scrape of a kept connection took %s, and waits for nothing", time.Since(start))
-		}
-		if second.Connection.Received == 4 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		fastest = min(fastest, time.Since(start))
+		return second.Connection.Received == 4 && fastest < window
+	})
 	if second.Connection.New || len(second.Messages) != 2 || *second.Messages[0].Payload != "12" || second.Messages[0].Count != 3 || second.Messages[0].Retained || second.Messages[1].Topic != "line/state" {
 		t.Fatalf("the second scrape: %+v", second)
 	}
@@ -576,16 +580,23 @@ func TestAnMQTTScrapeWaitingForAKeptConnectionHoldsItsDeadline(t *testing.T) {
 	silent := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
 	c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}}, func(r *model.RequestConfig) { r.KeepConnection = true })
 	making := make(chan struct{})
+	ctx, end := context.WithCancel(context.Background())
+	defer end()
 	go func() {
 		defer close(making)
-		_, _ = fetch.FetchCollector(context.Background(), silent.Addr, c, fetch.RequestOverrides{Timeout: 3 * time.Second}, nil)
+		_, _ = fetch.FetchCollector(ctx, silent.Addr, c, fetch.RequestOverrides{Timeout: 30 * time.Second}, nil)
 	}()
 	testutil.WaitFor(t, "the first scrape to connect", func() bool { return silent.Accepted() == 1 })
-	start := time.Now()
 	_, err := fetch.FetchCollector(context.Background(), silent.Addr, c, fetch.RequestOverrides{Timeout: 100 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 2*time.Second {
-		t.Errorf("err=%v after %s, want the scrape's own deadline", err, time.Since(start))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err=%v, want the scrape's own deadline", err)
 	}
+	select {
+	case <-making:
+		t.Error("the scrape waited until the other one gave up")
+	default:
+	}
+	end()
 	<-making
 }
 
@@ -615,13 +626,15 @@ func TestAnMQTTWindowTheDeadlineEndedIsCutShort(t *testing.T) {
 		cut    bool
 	}{{50 * time.Millisecond, false, false}, {time.Minute, false, true}, {time.Minute, true, true}} {
 		c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}, Window: model.Duration(tc.window)}, func(r *model.RequestConfig) { r.KeepConnection = tc.kept })
-		var cut atomic.Bool
-		ctx, cancel := context.WithTimeout(fetch.WithCutShort(context.Background(), &cut), time.Second)
-		_, err := fetch.FetchCollector(ctx, b.Addr, c, fetch.RequestOverrides{}, nil)
-		cancel()
-		if err != nil || cut.Load() != tc.cut {
-			t.Errorf("a window of %s, kept %t: %v, cut short %t, want %t", tc.window, tc.kept, err, cut.Load(), tc.cut)
-		}
+		// The broker has to be connected to within the deadline.
+		testutil.GrowDeadline(t, 500*time.Millisecond, func(timeout time.Duration) error {
+			var cut atomic.Bool
+			_, err := fetch.FetchCollector(fetch.WithCutShort(context.Background(), &cut), b.Addr, c, fetch.RequestOverrides{Timeout: timeout}, nil)
+			if err != nil || cut.Load() != tc.cut {
+				return fmt.Errorf("a window of %s, kept %t: %w, cut short %t, want %t", tc.window, tc.kept, err, cut.Load(), tc.cut)
+			}
+			return nil
+		})
 	}
 }
 

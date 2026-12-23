@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // reduceUpdates are updates of reduce that add to the result in place, of
@@ -109,13 +111,14 @@ func TestAReductionLeavesItsInputAlone(t *testing.T) {
 
 // A reduction that makes an object or a list of a hundred thousand items
 // takes a step an item: it copied everything it had so far at each, which
-// took a minute and more.
+// took a minute and more. Under the race detector, where a step takes many
+// times as long, it is a fifth of that.
 func TestAReductionToALongResultIsNotQuadratic(t *testing.T) {
-	const n = 100_000
+	n := alloctest.UnlessRaced(100_000, 20_000)
 	for program, want := range map[string]int{
 		`reduce range($n) as $i ({}; . + {"\($i)": $i}) | length`:                                    n,
 		`reduce range($n) as $i ({}; .["\($i)"] = $i) | length`:                                      n,
-		`reduce range($n) as $i ({}; .["\($i % 50000)"] += 1) | length`:                              n / 2,
+		`reduce range($n) as $i ({}; .["\($i % ($n / 2))"] += 1) | length`:                           n / 2,
 		`reduce range($n) as $i ({}; .["\($i)"].count += 1) | length`:                                n,
 		`reduce range($n) as $i ([]; . + [$i]) | length`:                                             n,
 		`reduce range($n) as $i ({}; "\($i)" as $k | if has($k) then . else .[$k] = 1 end) | length`: n,
@@ -125,12 +128,12 @@ func TestAReductionToALongResultIsNotQuadratic(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", program, err)
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		began := time.Now()
 		value, _ := code.RunWithContext(ctx, nil, JQBindings{}.Values(nil)...).Next()
 		cancel()
 		if value != want {
-			t.Errorf("%s: gave %v after %s, want %d within 20s", program, value, time.Since(began), want)
+			t.Errorf("%s: gave %v after %s, want %d within a minute", program, value, time.Since(began), want)
 		}
 	}
 }

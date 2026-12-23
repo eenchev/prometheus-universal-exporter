@@ -689,15 +689,11 @@ func TestTheOTLPEndpointTest(t *testing.T) {
 	var requests atomic.Int32
 	var status atomic.Int32
 	var auth, body atomic.Value
-	var slow atomic.Bool
 	status.Store(http.StatusOK)
 	endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		auth.Store(r.Header.Get("Authorization") + " " + r.Header.Get("X-Honeycomb-Team"))
 		body.Store(string(readOTLPBody(t, r)))
-		if slow.Load() {
-			time.Sleep(500 * time.Millisecond)
-		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(int(status.Load()))
 		_, _ = w.Write([]byte(`{"partialSuccess": {"rejectedDataPoints": "0", "errorMessage": "tenant over quota"}}`))
@@ -705,7 +701,6 @@ func TestTheOTLPEndpointTest(t *testing.T) {
 	defer endpoint.Close()
 	server := otlpDebugServer(t, endpoint.URL+"/v1/metrics", func(c *model.OTLPConfig) {
 		c.Headers = map[string]string{"Authorization": "Bearer s3cret", "x-honeycomb-team": "s3cret-team"}
-		c.Timeout = model.Duration(200 * time.Millisecond)
 	})
 	server.SetDebug(DebugFull)
 	answer := postOTLPTest(t, server, "metrics", http.StatusOK)
@@ -730,18 +725,24 @@ func TestTheOTLPEndpointTest(t *testing.T) {
 	if answer = postOTLPTest(t, server, "metrics", http.StatusOK); answer.OK || !strings.Contains(answer.Failure, "401") || !strings.HasPrefix(answer.Outcome, "refused") {
 		t.Errorf("a 401: %+v", answer)
 	}
-	slow.Store(true)
-	if answer = postOTLPTest(t, server, "metrics", http.StatusOK); answer.OK || !strings.Contains(answer.Failure, "Client.Timeout") {
+	// An endpoint that never answers is one the test gives up on at
+	// otlp.timeout. Only this one has a short timeout, so that no step above
+	// can run out of it. net/http names Client.Timeout in the error only when
+	// the client's own timer ended the request before its context's deadline,
+	// which is the same moment, did; either is the timeout.
+	held := testutil.HeldTarget(t, "", "", testutil.HoldAll)
+	heldServer := otlpDebugServer(t, held.URL+"/v1/metrics", func(c *model.OTLPConfig) { c.Timeout = model.Duration(200 * time.Millisecond) })
+	heldServer.SetDebug(DebugFull)
+	if answer = postOTLPTest(t, heldServer, "metrics", http.StatusOK); answer.OK || answer.Status != "" || !strings.HasPrefix(answer.Outcome, "no answer") || !strings.Contains(answer.Failure, "deadline exceeded") && !strings.Contains(answer.Failure, "Client.Timeout") {
 		t.Errorf("a timeout: %+v", answer)
 	}
-	slow.Store(false)
 	tlsEndpoint := testutil.TLSServing(t, "", "")
 	tlsServer := otlpDebugServer(t, tlsEndpoint.URL+"/v1/metrics", nil)
 	tlsServer.SetDebug(DebugFull)
 	if answer = postOTLPTest(t, tlsServer, "", http.StatusOK); answer.OK || !strings.Contains(answer.Failure, "certificate") || answer.Signal != "metrics" {
 		t.Errorf("a TLS failure: %+v", answer)
 	}
-	for _, s := range []*Server{server, tlsServer} {
+	for _, s := range []*Server{server, heldServer, tlsServer} {
 		s.otlp.mu.Lock()
 		touched := s.otlp.successes+s.otlp.failures != 0 || s.otlp.retries != 0 || s.otlp.droppedLocked() != 0 || !s.otlp.history.last.started.IsZero() || len(s.otlp.history.failureEnds) != 0 || s.otlp.history.errorText != "" || s.otlp.endpoint != ""
 		s.otlp.mu.Unlock()

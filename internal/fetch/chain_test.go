@@ -260,20 +260,31 @@ func TestAFanOutFailsOrSkipsAFailingItem(t *testing.T) {
 // The probe's timeout bounds the whole chain, and a fan-out the deadline
 // cuts short fails saying how many items were done.
 func TestAChainSharesOneBudget(t *testing.T) {
-	server := newJobsServer(t, 40)
+	// Each item takes a tenth of the time, so all 40 take four times it,
+	// though no request alone comes near it.
+	var takes atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/jobs" {
+			_, _ = w.Write([]byte(`{"jobs":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a"},`, 40), ",") + `]}`))
+			return
+		}
+		time.Sleep(time.Duration(takes.Load()))
+		_, _ = w.Write([]byte(`{"duration": 1000}`))
+	}))
+	t.Cleanup(server.Close)
 	c := fanOutCollector(t, model.ChainStep{Concurrency: 1})
-	start := time.Now()
-	_, err := fetchChained(c, server.URL, RequestOverrides{Timeout: 60 * time.Millisecond})
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Fatalf("the chain took %s", elapsed)
-	}
-	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), `step "last_build": the trip's deadline came after `) || !strings.Contains(err.Error(), " of 40 items") {
-		t.Fatalf("the error is %v", err)
-	}
-	var chainErr *ChainError
-	if !errors.As(err, &chainErr) || chainErr.Report.Steps[1].State != ChainStepTimedOut {
-		t.Fatalf("the report: %+v", chainErr)
-	}
+	testutil.GrowDeadline(t, 60*time.Millisecond, func(timeout time.Duration) error {
+		takes.Store(int64(timeout / 10))
+		_, err := fetchChained(c, server.URL, RequestOverrides{Timeout: timeout})
+		if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), `step "last_build": the trip's deadline came after `) || !strings.Contains(err.Error(), " of 40 items") {
+			return fmt.Errorf("the error is %w", err)
+		}
+		var chainErr *ChainError
+		if !errors.As(err, &chainErr) || chainErr.Report.Steps[1].State != ChainStepTimedOut {
+			return fmt.Errorf("the chain's report is wrong: %w", err)
+		}
+		return nil
+	})
 }
 
 // The steps of a trip share the cookies the answers set, and the next trip

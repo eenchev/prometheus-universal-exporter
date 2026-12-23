@@ -3,6 +3,7 @@ package tcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -241,19 +242,21 @@ func TestATCPSTARTTLSAnswersAreBounded(t *testing.T) {
 		_, _ = io.WriteString(conn, "250-mx.example\r\n250 STARTTLS\r\n")
 		_, _ = io.Copy(io.Discard, conn)
 	})
-	start := time.Now()
-	_, err := fetch.FetchCollector(context.Background(), silent.Addr, startTLSCollector(t, "smtp", "QUIT\r\n", silent.CAFile), fetch.RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the answer of "+silent.Addr+" to STARTTLS, which request.starttls smtp sends, 0 bytes read") {
-		t.Errorf("a server that does not answer: %v", err)
-	}
-	if elapsed := time.Since(start); elapsed > 3*time.Second {
-		t.Errorf("took %s", elapsed)
-	}
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+		_, err := fetch.FetchCollector(context.Background(), silent.Addr, startTLSCollector(t, "smtp", "QUIT\r\n", silent.CAFile), fetch.RequestOverrides{Timeout: timeout}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the answer of "+silent.Addr+" to STARTTLS, which request.starttls smtp sends, 0 bytes read") {
+			return fmt.Errorf("a server that does not answer: %w", err)
+		}
+		return nil
+	})
 	silentGreeting := testutil.NewStartTLSStub(t, func(conn net.Conn, _ func() (net.Conn, error)) { _, _ = io.Copy(io.Discard, conn) })
-	_, err = fetch.FetchCollector(context.Background(), silentGreeting.Addr, startTLSCollector(t, "imap", "", silentGreeting.CAFile), fetch.RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the greeting of "+silentGreeting.Addr+", as request.starttls expects") {
-		t.Errorf("a server that does not greet: %v", err)
-	}
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+		_, err := fetch.FetchCollector(context.Background(), silentGreeting.Addr, startTLSCollector(t, "imap", "", silentGreeting.CAFile), fetch.RequestOverrides{Timeout: timeout}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the greeting of "+silentGreeting.Addr+", as request.starttls expects") {
+			return fmt.Errorf("a server that does not greet: %w", err)
+		}
+		return nil
+	})
 	release := make(chan struct{})
 	defer close(release)
 	big := testutil.NewStartTLSStub(t, func(conn net.Conn, _ func() (net.Conn, error)) {
@@ -262,7 +265,7 @@ func TestATCPSTARTTLSAnswersAreBounded(t *testing.T) {
 		_, _ = io.WriteString(conn, strings.Repeat("* CAPABILITY IMAP4rev1\r\n", 100))
 		<-release
 	})
-	_, err = tcpScrape(t, startTLSCollector(t, "imap", "", big.CAFile, func(c *model.Collector) { c.Request.MaxResponseBytes = 1024 }), big.Addr, nil)
+	_, err := tcpScrape(t, startTLSCollector(t, "imap", "", big.CAFile, func(c *model.Collector) { c.Request.MaxResponseBytes = 1024 }), big.Addr, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the answer of "+big.Addr+" to STARTTLS is larger than the response limit of 1024 bytes") {
 		t.Errorf("an answer past the limit: %v", err)
 	}

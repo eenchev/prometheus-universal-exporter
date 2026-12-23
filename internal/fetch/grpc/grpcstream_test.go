@@ -65,11 +65,11 @@ func TestAGRPCCollectorReadsAServerStream(t *testing.T) {
 	}
 	held := grpctest.Start(t, grpctest.Options{Reflection: "v1", Watch: countingWatch(3, true)})
 	start := time.Now()
-	resp, err = fetch.FetchCollector(context.Background(), held.Addr, watchCollector(t, 2), fetch.RequestOverrides{Timeout: 10 * time.Second}, nil)
+	resp, err = fetch.FetchCollector(context.Background(), held.Addr, watchCollector(t, 2), fetch.RequestOverrides{Timeout: 5 * time.Minute}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(string(resp.Body), `"total"`) != 2 || !strings.HasSuffix(string(resp.Body), `],"ended":false}`) || time.Since(start) > 5*time.Second {
+	if strings.Count(string(resp.Body), `"total"`) != 2 || !strings.HasSuffix(string(resp.Body), `],"ended":false}`) || time.Since(start) > time.Minute {
 		t.Errorf("a stream cut at 2 messages after %v: %s", time.Since(start), resp.Body)
 	}
 }

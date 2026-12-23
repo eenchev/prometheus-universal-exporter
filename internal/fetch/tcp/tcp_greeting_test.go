@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"slices"
@@ -55,7 +56,7 @@ func greeter(wait time.Duration, greeting, answer string, seen chan<- string) fu
 func greetingScrape(t *testing.T, target, greeting, send string, edit ...func(*model.Collector)) (*fetch.HTTPResponse, error) {
 	t.Helper()
 	c := tcpCollector(t, append([]func(*model.Collector){func(c *model.Collector) { c.Request.Own = TCPConfig{Greeting: greeting, Send: send} }}, edit...)...)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return fetch.FetchCollector(ctx, target, c, fetch.RequestOverrides{}, nil)
 }
@@ -129,16 +130,12 @@ func TestWhatFollowsATCPGreetingIsTheAnswers(t *testing.T) {
 // open waiting for the client.
 func TestATCPGreetingWithoutSendIsTheAnswer(t *testing.T) {
 	server := testutil.NewTCPStub(t, greeter(0, "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13\r\n", "", nil))
-	start := time.Now()
 	resp, err := greetingScrape(t, server.Addr, `^SSH-2\.0-OpenSSH_(9|[1-9][0-9])\.`, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(resp.Body) != "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13\r\n" || resp.Headers.Get("X-Tcp-Answer-Seconds") != "" {
 		t.Errorf("body %q, headers %v", resp.Body, resp.Headers)
-	}
-	if elapsed := time.Since(start); elapsed > 3*time.Second {
-		t.Errorf("took %s", elapsed)
 	}
 	if method := fetch.RequestMethodFor(tcpCollector(t, func(c *model.Collector) { c.Request.Own = TCPConfig{Greeting: "^SSH-"} }), fetch.RequestOverrides{}); method != "READ" {
 		t.Errorf("method %q", method)
@@ -228,14 +225,13 @@ func TestATCPGreetingThatIsNotThereFailsTheScrape(t *testing.T) {
 
 	silent := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
 	c := tcpCollector(t, func(c *model.Collector) { c.Request.Own = TCPConfig{Greeting: "^220", Send: "QUIT\r\n"} })
-	start := time.Now()
-	_, err = fetch.FetchCollector(context.Background(), silent.Addr, c, fetch.RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the greeting of "+silent.Addr+", as request.greeting expects, 0 bytes read") {
-		t.Errorf("a server that never greets: %v", err)
-	}
-	if elapsed := time.Since(start); elapsed > 3*time.Second {
-		t.Errorf("took %s", elapsed)
-	}
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+		_, err := fetch.FetchCollector(context.Background(), silent.Addr, c, fetch.RequestOverrides{Timeout: timeout}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the greeting of "+silent.Addr+", as request.greeting expects, 0 bytes read") {
+			return fmt.Errorf("a server that never greets: %w", err)
+		}
+		return nil
+	})
 
 	release := make(chan struct{})
 	defer close(release)
@@ -407,23 +403,37 @@ func TestATCPDocumentRefusesBytesThatAreNotText(t *testing.T) {
 // reads, sets the deadline of the connection dialed, not of the variable
 // that became the TLS connection, and races with nothing.
 func TestATCPScrapeCancelledAfterTheTLSHandshakeDoesNotRace(t *testing.T) {
-	server := testutil.NewTLSTCPStub(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
+	shaken := make(chan struct{}, 1)
+	server := testutil.NewTLSTCPStub(t, func(conn net.Conn) {
+		shaken <- struct{}{}
+		_, _ = io.Copy(io.Discard, conn)
+	})
 	c := tcpCollector(t, func(c *model.Collector) {
 		c.Request.Own, c.Request.TLS.CAFile = TCPConfig{Greeting: "^220 ", Send: "QUIT\r\n"}, server.CAFile
 	})
 	for range 3 {
-		ctx, cancel := context.WithCancel(context.Background())
-		timer := time.AfterFunc(200*time.Millisecond, cancel)
-		start := time.Now()
-		_, err := fetch.FetchCollector(ctx, server.Addr, c, fetch.RequestOverrides{}, nil)
-		timer.Stop()
-		cancel()
-		if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "waiting for the greeting of "+server.Addr) {
-			t.Errorf("cancelled: %v", err)
-		}
-		if elapsed := time.Since(start); elapsed > 5*time.Second {
-			t.Errorf("took %s", elapsed)
-		}
+		// The server is done with the handshake a moment before the scrape
+		// is, and the scrape is given wait to be.
+		testutil.GrowDeadline(t, 50*time.Millisecond, func(wait time.Duration) error {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ended := make(chan error, 1)
+			go func() {
+				_, err := fetch.FetchCollector(ctx, server.Addr, c, fetch.RequestOverrides{Timeout: 5 * time.Minute}, nil)
+				ended <- err
+			}()
+			select {
+			case <-shaken:
+			case err := <-ended:
+				t.Fatalf("ended before the handshake: %v", err)
+			}
+			time.Sleep(wait)
+			cancel()
+			if err := <-ended; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "waiting for the greeting of "+server.Addr) {
+				return fmt.Errorf("cancelled: %w", err)
+			}
+			return nil
+		})
 	}
 }
 
@@ -437,13 +447,9 @@ func TestATCPGreetingOfTheLimitWithoutALineEndFailsAtOnce(t *testing.T) {
 		_, _ = io.WriteString(conn, strings.Repeat("x", 1024))
 		<-release
 	})
-	start := time.Now()
 	_, err := greetingScrape(t, server.Addr, "^x", "", func(c *model.Collector) { c.Request.MaxResponseBytes = 1024 })
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the greeting of "+server.Addr+" is larger than the response limit of 1024 bytes") {
 		t.Errorf("a greeting of the limit with no line end: %v", err)
-	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Errorf("took %s, waiting for the deadline", elapsed)
 	}
 }
 

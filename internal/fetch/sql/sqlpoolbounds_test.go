@@ -236,6 +236,13 @@ func TestMakingRoomAtMaxPerTargetDoesNotHoldTheScrapePastItsDeadline(t *testing.
 // max_per_target is free only once it is closed, so that the next scrape
 // makes a new connection with no more than max_per_target open.
 func TestAStatementsEndThatHangsDoesNotHoldTheSQLScrapePastItsDeadline(t *testing.T) {
+	testutil.GrowDeadline(t, 50*time.Millisecond, func(timeout time.Duration) error { return statementsEndHangs(t, timeout) })
+}
+
+// statementsEndHangs is that test with a first scrape of timeout: its error
+// is that the scrape did not get to read its row in it.
+func statementsEndHangs(t *testing.T, timeout time.Duration) error {
+	t.Helper()
 	f := newSQLFixture(t)
 	events := watchSQLEvents(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
@@ -285,12 +292,12 @@ func TestAStatementsEndThatHangsDoesNotHoldTheSQLScrapePastItsDeadline(t *testin
 	returned := make(chan struct{})
 	var resp *fetch.HTTPResponse
 	go func() {
-		resp, err = fetch.FetchCollector(context.Background(), target, c, fetch.RequestOverrides{Timeout: 50 * time.Millisecond}, nil)
+		resp, err = fetch.FetchCollector(context.Background(), target, c, fetch.RequestOverrides{Timeout: timeout}, nil)
 		close(returned)
 	}()
 	awaitSQL(t, "the scrape's return at its deadline", returned)
 	if err != nil || resp == nil || len(resp.Rows) != 1 {
-		t.Fatalf("the scrape whose rollback hangs: %v, %+v; want the row it read", err, resp)
+		return fmt.Errorf("the scrape whose rollback hangs: %w, %+v; want the row it read", err, resp)
 	}
 	events.await(t, "end abandoned", 1)
 	f.db.HangRollbacks(false)
@@ -301,6 +308,7 @@ func TestAStatementsEndThatHangsDoesNotHoldTheSQLScrapePastItsDeadline(t *testin
 	if f.db.Opened() != 2 || over.Load() {
 		t.Errorf("%d connections made, one made while another was open %v; want the abandoned one closed, never reused, before the second", f.db.Opened(), over.Load())
 	}
+	return nil
 }
 
 // database/sql never closes a scrape's connection behind it: a transaction
@@ -312,10 +320,16 @@ func TestAStatementsEndThatHangsDoesNotHoldTheSQLScrapePastItsDeadline(t *testin
 // its session, is closed after the rollback, never reused, as database/sql
 // would have closed it.
 func TestASQLConnectionIsNotClosedBehindTheScrapeAtItsDeadline(t *testing.T) {
+	testutil.GrowDeadline(t, 50*time.Millisecond, func(timeout time.Duration) error { return sqlNotClosedBehind(t, timeout) })
+}
+
+// sqlNotClosedBehind is that test with a first scrape of timeout: its error
+// is that the scrape did not get to read its row in it.
+func sqlNotClosedBehind(t *testing.T, timeout time.Duration) error {
+	t.Helper()
 	f := newSQLFixture(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	f.db.Closes = make(chan struct{}, 4)
-	const timeout = 50 * time.Millisecond
 	var behind atomic.Bool
 	// The statement's end waits past the deadline, and as long again for
 	// a close of the connection, which database/sql's goroutine made at once
@@ -336,7 +350,7 @@ func TestASQLConnectionIsNotClosedBehindTheScrapeAtItsDeadline(t *testing.T) {
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q")
 	resp, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{Timeout: timeout}, nil)
 	if err != nil || resp == nil || len(resp.Rows) != 1 {
-		t.Fatalf("%v, %+v; want the row read", err, resp)
+		return fmt.Errorf("%w, %+v; want the row read", err, resp)
 	}
 	if behind.Load() {
 		t.Fatal("the connection was closed at the deadline while the scrape still held it")
@@ -352,6 +366,7 @@ func TestASQLConnectionIsNotClosedBehindTheScrapeAtItsDeadline(t *testing.T) {
 	if f.db.Opened() != 2 {
 		t.Errorf("%d connections made, want the first closed and a second made", f.db.Opened())
 	}
+	return nil
 }
 
 // Many statements in transactions, run at once and each still running at

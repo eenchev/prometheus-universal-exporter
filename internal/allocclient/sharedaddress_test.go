@@ -10,10 +10,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
 // sharedAddress is one allocator address behind which two instances answer
@@ -54,36 +54,42 @@ func (f *sharedAddress) RoundTrip(req *http.Request) (*http.Response, error) {
 // flipped between 2s and 4s at every answer, each flip of the longest
 // heartbeated at once and each flip of the shortest was logged.
 func TestInstancesAnsweringOneAddressInTurnDoNotFlipTheInterval(t *testing.T) {
-	tier.Slow(t)
-	transport := &sharedAddress{}
-	var logs syncBuffer
-	c := startClient(t, newFakeAllocator(t), func(o *Options) {
-		o.URL = "http://pue-allocator.monitoring.svc:9116"
-		o.Transport = transport
-		o.HeartbeatInterval = 0
-		o.Logger = slog.New(slog.NewTextHandler(&logs, nil))
-		o.Resolve = func(context.Context, string) ([]string, error) {
-			return []string{"10.1.0.9"}, nil
+	a := newFakeAllocator(t)
+	synctest.Test(t, func(t *testing.T) {
+		transport := &sharedAddress{}
+		var logs syncBuffer
+		c := startClient(t, a, func(o *Options) {
+			o.URL = "http://pue-allocator.monitoring.svc:9116"
+			o.Transport = transport
+			o.HeartbeatInterval = 0
+			o.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+			o.Resolve = func(context.Context, string) ([]string, error) {
+				return []string{"10.1.0.9"}, nil
+			}
+			// The bundle requests all fail; at the test client's backoff of
+			// milliseconds their events would fill the events channel, and the
+			// next event would hold up a heartbeat.
+			o.MinBackoff, o.MaxBackoff = time.Second, time.Second
+		})
+		time.Sleep(5 * time.Second)
+		if got := c.heartbeatInterval(); got != 2*time.Second {
+			t.Errorf("the interval in force is %s, want 2s, the shortest said", got)
+		}
+		transport.mu.Lock()
+		said := append([]float64(nil), transport.said...)
+		transport.mu.Unlock()
+		// At once, again at once for each of the first two answers, then at
+		// 2s and 4s: 5.
+		if len(said) > 5 {
+			t.Errorf("%d heartbeats in 5s to one address at a 2s interval, want at most 5: %v", len(said), said)
+		}
+		if n := len(said); n < 3 || said[n-1] != 4 || said[n-2] != 4 {
+			t.Errorf("the heartbeats said %v, want 4, the longest, from the third on", said)
+		}
+		if n := strings.Count(logs.String(), "heartbeating at the interval the target allocator says"); n != 1 {
+			t.Errorf("the change of the interval was logged %d times, want once:\n%s", n, logs.String())
 		}
 	})
-	time.Sleep(5 * time.Second)
-	if got := c.heartbeatInterval(); got != 2*time.Second {
-		t.Errorf("the interval in force is %s, want 2s, the shortest said", got)
-	}
-	transport.mu.Lock()
-	said := append([]float64(nil), transport.said...)
-	transport.mu.Unlock()
-	// At once, again at once for each of the first two answers, then at
-	// 2s and 4s: 5, and one more for a slow start.
-	if len(said) > 6 {
-		t.Errorf("%d heartbeats in 5s to one address at a 2s interval, want at most 6: %v", len(said), said)
-	}
-	if n := len(said); n < 3 || said[n-1] != 4 || said[n-2] != 4 {
-		t.Errorf("the heartbeats said %v, want 4, the longest, from the third on", said)
-	}
-	if n := strings.Count(logs.String(), "heartbeating at the interval the target allocator says"); n != 1 {
-		t.Errorf("the change of the interval was logged %d times, want once:\n%s", n, logs.String())
-	}
 }
 
 // What an instance said is kept, while its address resolves, for the member

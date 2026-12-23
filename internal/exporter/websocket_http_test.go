@@ -152,17 +152,14 @@ func TestAnHTTPCollectorChecksAWebSocketUpgrade(t *testing.T) {
 	// The second probe without new_connection: the 101's connection is
 	// closed all the same, and not kept for another request.
 	for probe, extra := range []string{"", "&new_connection=false"} {
-		start := time.Now()
+		// A WebSocket read as the body would fail the probe, at its response
+		// limit or its deadline: the endpoint sends until it is closed.
 		got := probeOnce(t, server, probePath("websocket", endpoint.URL, extra), nil)
-		took := time.Since(start)
 		body := got.Body.String()
 		for _, want := range []string{"websocket_up 1\n", "websocket_http_status_code 101\n", "http_exporter_probe_success 1\n"} {
 			if got.Code != http.StatusOK || !strings.Contains(body, want) {
 				t.Errorf("probe %d: %d, no %q in\n%s", probe, got.Code, want, body)
 			}
-		}
-		if took > 2*time.Second {
-			t.Errorf("probe %d took %s, as though the WebSocket were read as the body", probe, took)
 		}
 		select {
 		case <-endpoint.closed:

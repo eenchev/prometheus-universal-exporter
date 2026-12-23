@@ -38,6 +38,9 @@ func TestAKeptLDAPConnection(t *testing.T) {
 			})
 			kept := fetchtest.Kept{Collector: c, Server: tc.server.Addr, Target: func(addr string) string { return tc.scheme + addr }}
 			fetchtest.CheckKept(t, kept)
+			// The connections of the scrapes so far were taken leave of, which
+			// the server may only be about to read.
+			testutil.WaitFor(t, "the connections so far to end", func() bool { return tc.server.Open() == 0 })
 			before := len(tc.server.Requests())
 			fetchtest.CheckKeptLogin(t, kept, func() {
 				if err := os.WriteFile(c.Request.PasswordFile, []byte("another"), 0o600); err != nil {

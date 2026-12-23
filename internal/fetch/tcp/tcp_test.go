@@ -3,6 +3,7 @@ package tcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -33,7 +34,7 @@ func tcpCollector(t *testing.T, edit ...func(*model.Collector)) *model.Collector
 // and the answer's body.
 func tcpScrape(t *testing.T, c *model.Collector, target string, params map[string]string) (string, error) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	resp, err := fetch.FetchCollector(ctx, target, c, fetch.RequestOverrides{Params: params}, nil)
 	if err != nil {
@@ -139,14 +140,13 @@ func TestATCPServerThatNeverEndsItsAnswerFailsAtTheDeadline(t *testing.T) {
 		"none":         {"", "the server kept the connection open, 12 bytes read; without request.terminator the answer ends when the server closes it"},
 	} {
 		c := tcpCollector(t, func(c *model.Collector) { c.Request.Own = TCPConfig{Send: "stats\r\n", Terminator: tc.terminator} })
-		start := time.Now()
-		_, err := fetch.FetchCollector(context.Background(), server.Addr, c, fetch.RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("%s: %v", name, err)
-		}
-		if elapsed := time.Since(start); elapsed > 3*time.Second {
-			t.Errorf("%s: took %s", name, elapsed)
-		}
+		testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+			_, err := fetch.FetchCollector(context.Background(), server.Addr, c, fetch.RequestOverrides{Timeout: timeout}, nil)
+			if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), tc.want) {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			return nil
+		})
 	}
 }
 
@@ -167,12 +167,8 @@ func TestATCPAnswerIsHeldToTheResponseLimit(t *testing.T) {
 		c := tcpCollector(t, func(c *model.Collector) {
 			c.Request.Own, c.Request.MaxResponseBytes = TCPConfig{Terminator: terminator}, 1024
 		})
-		start := time.Now()
 		if _, err := tcpScrape(t, c, big.Addr, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "larger than the response limit") {
 			t.Errorf("terminator %q: %v", terminator, err)
-		}
-		if elapsed := time.Since(start); elapsed > 3*time.Second {
-			t.Errorf("terminator %q: took %s", terminator, elapsed)
 		}
 		if body, err := tcpScrape(t, c, exact.Addr, nil); err != nil || len(body) != 1024 {
 			t.Errorf("terminator %q, an answer of the limit: %d bytes, %v", terminator, len(body), err)

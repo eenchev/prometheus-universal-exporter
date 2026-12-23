@@ -155,8 +155,8 @@ func TestAnExpiredKubernetesListingGoesOn(t *testing.T) {
 }
 
 // The namespaces of a collector are listed four at a time: of six, with
-// the API server holding every answer, four are asked for before the
-// scrape's time runs out; the document keeps the order request.namespaces
+// the API server holding every answer, four are asked for and no more until
+// the scrape's time runs out; the document keeps the order request.namespaces
 // names them in, and a namespace that fails fails the scrape, naming it.
 func TestAKubernetesCollectorsNamespacesAreListedAtOnce(t *testing.T) {
 	s := kubeAPI(t)
@@ -168,9 +168,17 @@ func TestAKubernetesCollectorsNamespacesAreListedAtOnce(t *testing.T) {
 		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = slices.Clone(namespaces) })
 	})
 	s.HoldFrom(1)
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	_, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
-	cancel()
+	ctx, end := testutil.DeadlineEndedByHand()
+	ended := make(chan error, 1)
+	go func() {
+		_, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{Timeout: 10 * time.Minute}, nil)
+		ended <- err
+	}()
+	testutil.WaitFor(t, "four namespaces to be asked for", func() bool { return len(s.Requests()) >= 4 })
+	// Time for a fifth not to come.
+	time.Sleep(100 * time.Millisecond)
+	end()
+	err := <-ended
 	if !errors.Is(err, context.DeadlineExceeded) || len(s.Requests()) != 4 {
 		t.Errorf("with every answer held: %v, %d requests sent, want 4", err, len(s.Requests()))
 	}

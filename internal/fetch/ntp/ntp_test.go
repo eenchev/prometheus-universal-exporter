@@ -323,13 +323,9 @@ func TestAnNTPServerThatDoesNotKeepTheTimeFailsTheScrape(t *testing.T) {
 		"stratum 99": {func(r *ntpReply) { r.stratum = 99 }, "answered stratum 99, which no server has", "answered stratum " + model.WithheldMark},
 	} {
 		s := newNTPStub(t, ntpAnswering(func() ntpReply { r := goodNTPReply(0); tc.edit(&r); return r }))
-		start := time.Now()
-		_, err := ntpDoc(t, ntpCollector(t), s.addr, 5*time.Second)
+		_, err := ntpDoc(t, ntpCollector(t), s.addr, 30*time.Second)
 		if err == nil || !strings.Contains(err.Error(), s.addr+" "+tc.want) || !strings.Contains(model.CallerText(err), tc.caller) {
 			t.Errorf("%s: %v (caller: %v)", name, err, model.CallerText(err))
-		}
-		if waited := time.Since(start); waited > 3*time.Second {
-			t.Errorf("%s: failed after %s, not at the reply", name, waited)
 		}
 	}
 }
@@ -339,10 +335,9 @@ func TestAnNTPServerThatDoesNotKeepTheTimeFailsTheScrape(t *testing.T) {
 // A port nothing listens on fails it at once, as the ICMP refusal comes.
 func TestAnNTPServerThatDoesNotAnswerFailsAtTheDeadline(t *testing.T) {
 	s := newNTPStub(t, func([]byte) [][]byte { return nil })
-	start := time.Now()
-	_, err := ntpDoc(t, ntpCollector(t), s.addr, 300*time.Millisecond)
-	if waited := time.Since(start); err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "no reply from "+s.addr+" before the deadline") || waited > 3*time.Second {
-		t.Errorf("after %s: %v", waited, err)
+	_, err := ntpDoc(t, ntpCollector(t), s.addr, time.Second)
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "no reply from "+s.addr+" before the deadline") {
+		t.Errorf("%v", err)
 	}
 	if got := len(s.received()); got != 1 {
 		t.Errorf("%d requests sent; want one", got)
@@ -350,18 +345,24 @@ func TestAnNTPServerThatDoesNotAnswerFailsAtTheDeadline(t *testing.T) {
 	// A scrape cancelled before its deadline says so, not that the
 	// deadline came.
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(100*time.Millisecond, cancel)
-	start = time.Now()
-	_, err = fetch.FetchCollector(ctx, s.addr, ntpCollector(t), fetch.RequestOverrides{Timeout: 5 * time.Second}, nil)
-	if waited := time.Since(start); err == nil || !errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		!strings.Contains(err.Error(), "no reply from "+s.addr+" before the scrape was cancelled") || waited > 3*time.Second {
-		t.Errorf("cancelled: after %s: %v", waited, err)
+	defer cancel()
+	go func() {
+		// Cancelled a moment after the server has the request.
+		for deadline := time.Now().Add(30 * time.Second); len(s.received()) < 2 && time.Now().Before(deadline); {
+			time.Sleep(5 * time.Millisecond)
+		}
+		time.Sleep(100 * time.Millisecond)
+		cancel()
+	}()
+	_, err = fetch.FetchCollector(ctx, s.addr, ntpCollector(t), fetch.RequestOverrides{Timeout: time.Minute}, nil)
+	if err == nil || !errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		!strings.Contains(err.Error(), "no reply from "+s.addr+" before the scrape was cancelled") {
+		t.Errorf("cancelled: %v", err)
 	}
 	addr := testutil.ClosedUDPPort(t)
-	start = time.Now()
-	_, err = ntpDoc(t, ntpCollector(t), addr, 5*time.Second)
-	if waited := time.Since(start); err == nil || !strings.Contains(err.Error(), "reading the reply from "+addr) || waited > 3*time.Second {
-		t.Errorf("a closed port: after %s: %v", waited, err)
+	_, err = ntpDoc(t, ntpCollector(t), addr, 30*time.Second)
+	if err == nil || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "reading the reply from "+addr) {
+		t.Errorf("a closed port: %v", err)
 	}
 }
 

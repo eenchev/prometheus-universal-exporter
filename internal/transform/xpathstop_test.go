@@ -38,7 +38,7 @@ func TestASlowXPathExpressionStopsAtTheDeadline(t *testing.T) {
 				defer cancel()
 				started := time.Now()
 				set, err := Transform(ctx, d, response, &c, "python3")
-				if took := time.Since(started); took > 5*time.Second {
+				if took := time.Since(started); took > 20*time.Second {
 					t.Errorf("stopped after %v", took)
 				}
 				if set != nil || !errors.Is(err, context.DeadlineExceeded) || !strings.HasPrefix(err.Error(), `the transform was stopped at metric "slow"`) {

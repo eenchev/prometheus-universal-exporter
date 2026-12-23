@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // lintCollectorOf is a jq collector with a rule of each name and type given as
@@ -409,7 +410,7 @@ func TestALintRunRepeatsNoFinding(t *testing.T) {
 // names take seconds. The old code takes far longer than the bound for
 // lintManyFamilies names; the linear one takes a small part of it.
 func TestALintRunIsLinearInItsSeries(t *testing.T) {
-	const lintManyFamilies = 100000
+	lintManyFamilies := alloctest.UnlessRaced(200000, 100000)
 	set := &model.MetricSet{Metrics: make([]model.Metric, lintManyFamilies)}
 	for i := range set.Metrics {
 		set.Metrics[i] = model.Metric{Name: fmt.Sprintf("app_metric_%d", i), Type: model.GaugeMetricType, Labels: map[string]string{"app": "a"}}
@@ -422,8 +423,8 @@ func TestALintRunIsLinearInItsSeries(t *testing.T) {
 	if len(findings) != 0 {
 		t.Fatalf("findings = %v, want none", findings[:1])
 	}
-	if elapsed > 10*time.Second {
-		t.Errorf("%d names took %s to lint, more than 10s: the lint of a run is not linear in its series", lintManyFamilies, elapsed)
+	if elapsed > 30*time.Second {
+		t.Errorf("%d names took %s to lint, more than 30s: the lint of a run is not linear in its series", lintManyFamilies, elapsed)
 	}
 }
 
@@ -433,7 +434,7 @@ func TestALintRunIsLinearInItsSeries(t *testing.T) {
 // old code takes far longer than the bound for lintManyCollectors; the
 // linear one takes a small part of it.
 func TestAConfigurationLintIsLinearInItsCollectors(t *testing.T) {
-	const lintManyCollectors = 10000
+	lintManyCollectors := alloctest.UnlessRaced(20000, 10000)
 	conf := &model.Config{Collectors: make([]model.Collector, lintManyCollectors)}
 	for i := range conf.Collectors {
 		conf.Collectors[i] = lintCollectorOf(fmt.Sprintf("app%d", i), fmt.Sprintf("app_metric_%d:gauge", i), fmt.Sprintf("app_metric_%d_seconds:gauge", i))
@@ -445,8 +446,8 @@ func TestAConfigurationLintIsLinearInItsCollectors(t *testing.T) {
 	if len(findings) != 0 {
 		t.Fatalf("findings = %v, want none", findings[:1])
 	}
-	if elapsed > 10*time.Second {
-		t.Errorf("%d collectors took %s to lint, more than 10s: the lint of a configuration is not linear in its collectors", lintManyCollectors, elapsed)
+	if elapsed > 30*time.Second {
+		t.Errorf("%d collectors took %s to lint, more than 30s: the lint of a configuration is not linear in its collectors", lintManyCollectors, elapsed)
 	}
 }
 

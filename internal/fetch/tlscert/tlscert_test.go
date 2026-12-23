@@ -192,7 +192,7 @@ func tlsCertCollector(t *testing.T, settings model.TLSConfig, edit ...func(*mode
 // handshakeDoc is a scrape of target through c, and its document.
 func handshakeDoc(t *testing.T, c *model.Collector, target string) (tlsCertDocument, error) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	resp, err := fetch.FetchCollector(ctx, target, c, fetch.RequestOverrides{}, nil)
 	if err != nil {

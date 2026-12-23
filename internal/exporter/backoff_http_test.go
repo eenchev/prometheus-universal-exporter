@@ -463,12 +463,11 @@ func TestAStaticTargetBacksOffAndSharesTheProbesState(t *testing.T) {
 	}
 	// The schedule bounds a scrape's wait for a slot by its turn; a scrape
 	// that waited would take the whole of this.
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	start := time.Now()
 	server.scrapeTarget(ctx, server.manager.Get(), static)
-	if took := time.Since(start); took > 4*time.Second {
-		t.Errorf("the scrape backed off from took %s: it waited for a slot", took)
+	if ctx.Err() != nil {
+		t.Error("the scrape backed off from took all its time: it waited for a slot")
 	}
 	server.trips.release("dead")
 	if sent := target.total(); sent != 1 {

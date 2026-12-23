@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -174,21 +176,31 @@ func TestTheStatusPageShowsAFailingOTLPExportWithItsErrorRedacted(t *testing.T) 
 	down.Store(true)
 	endpoint := flakyOTLPEndpoint(t, &down)
 	url := strings.Replace(endpoint.URL, "http://", "http://reader:hunter2@", 1) + "/v1/metrics?token=hunter3&tenant=<b>acme</b>"
-	server := otlpServer(t, endpoint.URL)
-	server.manager.Get().OTLP.Endpoint = url
+	var server *Server
 	var logs bytes.Buffer
-	server.logger = slog.New(slog.NewTextHandler(&logs, nil))
-	queueProbeMetric(server, "first_value", 1)
-	server.exportOTLP(context.Background(), 300*time.Millisecond)
-
-	d := otlpDetails(t, server)
-	if d.LastExport == nil || d.LastExport.Result != statusFailed || !d.Failing || d.Failures != 1 || d.LastSuccess != "" || d.FailedAll != 1 {
+	var d *OTLPStatusDetails
+	// The export's time has to hold a try and a retry of it, each answered
+	// with a closed connection.
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(budget time.Duration) error {
+		server = otlpServer(t, endpoint.URL)
+		server.manager.Get().OTLP.Endpoint = url
+		logs.Reset()
+		server.logger = slog.New(slog.NewTextHandler(&logs, nil))
+		queueProbeMetric(server, "first_value", 1)
+		server.exportOTLP(context.Background(), budget)
+		d = otlpDetails(t, server)
+		if d.LastExport == nil || d.LastExport.Retries == 0 || !strings.Contains(d.LastError, "EOF") {
+			return fmt.Errorf("the failed export's error is %q, and it is shown as %+v; want the network error, and retries", d.LastError, d.LastExport)
+		}
+		return nil
+	})
+	if d.LastExport.Result != statusFailed || !d.Failing || d.Failures != 1 || d.LastSuccess != "" || d.FailedAll != 1 {
 		t.Fatalf("after a failed export the section is %+v, last export %+v", d, d.LastExport)
 	}
-	if !strings.Contains(d.LastError, "EOF") || !strings.Contains(d.LastError, "/v1/metrics") || d.LastErrorAt != d.LastExport.Started {
+	if !strings.Contains(d.LastError, "/v1/metrics") || d.LastErrorAt != d.LastExport.Started {
 		t.Errorf("the failed export's error is %q at %q, want the network error quoting the URL, at %q", d.LastError, d.LastErrorAt, d.LastExport.Started)
 	}
-	if d.LastExport.Retries == 0 || d.Retries != d.LastExport.Retries {
+	if d.Retries != d.LastExport.Retries {
 		t.Errorf("the failed export is shown with %d retries, %d since start; want the retries it made", d.LastExport.Retries, d.Retries)
 	}
 	if !strings.Contains(d.Endpoint, "redacted:redacted@") || !strings.Contains(d.Endpoint, "token=<redacted>") || !strings.Contains(d.Endpoint, "tenant=<b>acme</b>") {
@@ -235,7 +247,6 @@ func TestTheStatusPageShowsAFailingOTLPExportWithItsErrorRedacted(t *testing.T) 
 func TestTheStatusPagesOTLPNumbersAreTheSelfMetrics(t *testing.T) {
 	fastRetries(t)
 	var status atomic.Int32
-	status.Store(http.StatusBadRequest)
 	endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = readOTLPBody(t, r)
 		switch code := int(status.Load()); code {
@@ -247,21 +258,29 @@ func TestTheStatusPagesOTLPNumbersAreTheSelfMetrics(t *testing.T) {
 		}
 	}))
 	t.Cleanup(endpoint.Close)
-	server := otlpServer(t, endpoint.URL)
-	server.manager.Get().OTLP.MaxPendingPoints = 10
+	var server *Server
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(budget time.Duration) error {
+		server = otlpServer(t, endpoint.URL)
+		server.manager.Get().OTLP.MaxPendingPoints = 10
 
-	// Refused: the probe's 3 points and the self-metrics are dropped.
-	for _, name := range []string{"a", "b", "c"} {
-		queueProbeMetric(server, name, 1)
-	}
-	server.exportOTLP(context.Background(), time.Minute)
-	// Retried and out of time: the points wait; the 11th queued is past
-	// the bound of 10, and the 2 oldest are dropped, down to 9.
-	status.Store(http.StatusServiceUnavailable)
-	for i := range 12 {
-		queueProbeMetric(server, "p"+strconv.Itoa(i), 1)
-	}
-	server.exportOTLP(context.Background(), 300*time.Millisecond)
+		// Refused: the probe's 3 points and the self-metrics are dropped.
+		status.Store(http.StatusBadRequest)
+		for _, name := range []string{"a", "b", "c"} {
+			queueProbeMetric(server, name, 1)
+		}
+		server.exportOTLP(context.Background(), time.Minute)
+		// Retried and out of time: the points wait; the 11th queued is past
+		// the bound of 10, and the 2 oldest are dropped, down to 9.
+		status.Store(http.StatusServiceUnavailable)
+		for i := range 12 {
+			queueProbeMetric(server, "p"+strconv.Itoa(i), 1)
+		}
+		server.exportOTLP(context.Background(), budget)
+		if otlpDetails(t, server).Retries == 0 {
+			return errors.New("an export answered 503 was not retried")
+		}
+		return nil
+	})
 	// Accepted, 2 of its points rejected.
 	status.Store(http.StatusOK)
 	server.exportOTLP(context.Background(), time.Minute)

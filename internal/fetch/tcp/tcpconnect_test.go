@@ -144,12 +144,15 @@ func TestATCPConnectOnlyScrapeMakesTheTLSHandshake(t *testing.T) {
 		c.Request.Own = TCPConfig{ConnectOnly: true, ConnectTimeout: model.Duration(100 * time.Millisecond)}
 		c.Request.TLS.CAFile = server.CAFile
 	})
+	// The scrape has far longer than connect_timeout.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
 	began := time.Now()
-	doc, _ = connectScrape(t, context.Background(), waiting, mute.Addr)
+	doc, _ = connectScrape(t, ctx, waiting, mute.Addr)
 	if doc.Open || doc.Reason != "timeout" || doc.ConnectSeconds == nil {
 		t.Errorf("a handshake never answered: %+v", doc)
 	}
-	if took := time.Since(began); took > 2*time.Second {
+	if took := time.Since(began); took > time.Minute {
 		t.Errorf("connect_timeout of 100ms took %s", took)
 	}
 }

@@ -17,13 +17,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
 // fakeAllocator is the target allocator as the client sees it: it answers
@@ -128,6 +128,25 @@ func (a *fakeAllocator) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// inMemory is a transport whose requests the allocator answers without a
+// network, so that they take no time in a synctest bubble.
+func (a *fakeAllocator) inMemory() http.RoundTripper { return inMemory{a} }
+
+type inMemory struct{ a *fakeAllocator }
+
+func (m inMemory) RoundTrip(req *http.Request) (*http.Response, error) {
+	rec := httptest.NewRecorder()
+	if req.Body == nil {
+		req.Body = http.NoBody
+	}
+	defer func() { _ = req.Body.Close() }()
+	m.a.serve(rec, req)
+	if err := req.Context().Err(); err != nil {
+		return nil, err
+	}
+	return rec.Result(), nil
 }
 
 // serveFiles makes files the bundle the allocator holds, and returns its
@@ -884,38 +903,44 @@ func TestAHeartbeatNamesTheGenerationInForceBeforeItsReloadHasReturned(t *testin
 
 // An allocator that answers a bundle request without a change at once, as
 // one that does not hold requests would, is not asked again at once: each
-// next request waits the least backoff, so the loop never spins.
+// next request waits the least backoff, so the loop never spins. An answer
+// that took as long as the backoff is one the allocator held, and is asked
+// again at once; the requests are answered in memory, on synctest's clock, so
+// that none is taken for one on a busy machine.
 func TestAnAnswerWithoutAChangeIsNotAskedAgainAtOnce(t *testing.T) {
 	a := newFakeAllocator(t)
 	a.noWait = true
-	const least = 20 * time.Millisecond
-	unchanged := make(chan time.Time, 256)
-	startClient(t, a, func(o *Options) {
-		o.MinBackoff = least
-		o.Event = func(e Event) {
-			if e.Kind == EventUnchanged {
-				unchanged <- time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		const least = 20 * time.Millisecond
+		unchanged := make(chan time.Time, 256)
+		startClient(t, a, func(o *Options) {
+			o.Transport = a.inMemory()
+			o.MinBackoff = least
+			o.Event = func(e Event) {
+				if e.Kind == EventUnchanged {
+					unchanged <- time.Now()
+				}
 			}
+		})
+		a.serveFiles(map[string]string{"config.yaml": "c\n"})
+		next := func() time.Time {
+			select {
+			case at := <-unchanged:
+				return at
+			case <-time.After(30 * time.Second):
+				t.Fatal("timed out waiting for an answer without a change")
+			}
+			return time.Time{}
+		}
+		last := next()
+		for range 4 {
+			at := next()
+			if gap := at.Sub(last); gap != least {
+				t.Errorf("an answer without a change was asked for again after %s, want %s", gap, least)
+			}
+			last = at
 		}
 	})
-	a.serveFiles(map[string]string{"config.yaml": "c\n"})
-	next := func() time.Time {
-		select {
-		case at := <-unchanged:
-			return at
-		case <-time.After(30 * time.Second):
-			t.Fatal("timed out waiting for an answer without a change")
-		}
-		return time.Time{}
-	}
-	last := next()
-	for range 4 {
-		at := next()
-		if gap := at.Sub(last); gap < least {
-			t.Errorf("an answer without a change was asked for again after %s", gap)
-		}
-		last = at
-	}
 }
 
 // A wake that brings no news, as from a heartbeat reply checked against the
@@ -927,63 +952,66 @@ func TestAnAnswerWithoutAChangeIsNotAskedAgainAtOnce(t *testing.T) {
 func TestAWakeWithoutNewsDoesNotCutTheWaitShort(t *testing.T) {
 	a := newFakeAllocator(t)
 	a.noWait = true
-	const least = 300 * time.Millisecond
-	unchanged := make(chan time.Time, 256)
-	c := newTestClient(t, a, t.TempDir(), func(o *Options) {
-		o.MinBackoff = least
-		o.Event = func(e Event) {
-			if e.Kind == EventUnchanged {
-				unchanged <- time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		const least = 300 * time.Millisecond
+		unchanged := make(chan time.Time, 256)
+		c := newTestClient(t, a, t.TempDir(), func(o *Options) {
+			o.Transport = a.inMemory()
+			o.MinBackoff = least
+			o.Event = func(e Event) {
+				if e.Kind == EventUnchanged {
+					unchanged <- time.Now()
+				}
+			}
+		})
+		// The loop's own timer, which says when the loop begins to wait.
+		waiting, timer := make(chan struct{}, 64), c.newTimer
+		c.newTimer = func(d time.Duration) (<-chan time.Time, func() bool) {
+			fired, stop := timer(d)
+			waiting <- struct{}{}
+			return fired, stop
+		}
+		runClient(t, c)
+		await := func(what string, ch <-chan time.Time) time.Time {
+			t.Helper()
+			select {
+			case at := <-ch:
+				return at
+			case <-time.After(30 * time.Second):
+				t.Fatal("timed out waiting for " + what)
+			}
+			return time.Time{}
+		}
+		waits := func() {
+			t.Helper()
+			select {
+			case <-waiting:
+			case <-time.After(30 * time.Second):
+				t.Fatal("timed out waiting for the bundle loop to wait")
 			}
 		}
+		generation := a.serveFiles(map[string]string{"config.yaml": "c\n"})
+		at := await("an answer without a change", unchanged)
+		waits()
+		// The reply named the bundle the loop has, and woke it all the same.
+		c.mu.Lock()
+		c.heard = generation
+		c.mu.Unlock()
+		signal(c.wake)
+		if gap := await("the next answer without a change", unchanged).Sub(at); gap != least {
+			t.Fatalf("a wake without news asked again after %s, not the least backoff of %s", gap, least)
+		}
+		waits()
+		// A reply naming a bundle the loop has not fetched wakes it at once.
+		at = time.Now()
+		c.mu.Lock()
+		c.heard = "newer"
+		c.mu.Unlock()
+		signal(c.wake)
+		if gap := await("the request a wake with news makes", unchanged).Sub(at); gap != 0 {
+			t.Errorf("a wake with news waited %s", gap)
+		}
 	})
-	// The loop's own timer, which says when the loop begins to wait.
-	waiting, timer := make(chan struct{}, 64), c.newTimer
-	c.newTimer = func(d time.Duration) (<-chan time.Time, func() bool) {
-		fired, stop := timer(d)
-		waiting <- struct{}{}
-		return fired, stop
-	}
-	runClient(t, c)
-	await := func(what string, ch <-chan time.Time) time.Time {
-		t.Helper()
-		select {
-		case at := <-ch:
-			return at
-		case <-time.After(30 * time.Second):
-			t.Fatal("timed out waiting for " + what)
-		}
-		return time.Time{}
-	}
-	waits := func() {
-		t.Helper()
-		select {
-		case <-waiting:
-		case <-time.After(30 * time.Second):
-			t.Fatal("timed out waiting for the bundle loop to wait")
-		}
-	}
-	generation := a.serveFiles(map[string]string{"config.yaml": "c\n"})
-	at := await("an answer without a change", unchanged)
-	waits()
-	// The reply named the bundle the loop has, and woke it all the same.
-	c.mu.Lock()
-	c.heard = generation
-	c.mu.Unlock()
-	signal(c.wake)
-	if gap := await("the next answer without a change", unchanged).Sub(at); gap < least {
-		t.Fatalf("a wake without news asked again after %s, before the least backoff of %s", gap, least)
-	}
-	waits()
-	// A reply naming a bundle the loop has not fetched wakes it at once.
-	at = time.Now()
-	c.mu.Lock()
-	c.heard = "newer"
-	c.mu.Unlock()
-	signal(c.wake)
-	if gap := await("the request a wake with news makes", unchanged).Sub(at); gap >= least {
-		t.Errorf("a wake with news waited %s, the whole least backoff", gap)
-	}
 }
 
 // A heartbeat whose reply names the generation the bundle loop fetched while
@@ -1588,55 +1616,59 @@ func (h *hungInstance) RoundTrip(req *http.Request) (*http.Response, error) {
 // lookup of the instances' addresses, is given up on within the interval
 // rather than after 5s.
 func TestAHungInstanceDoesNotDelayTheHeartbeatsToTheOthers(t *testing.T) {
-	tier.Slow(t)
-	transport := &hungInstance{hung: "10.1.0.4"}
-	var mu sync.Mutex
-	var lookups []time.Duration
-	c := startClient(t, newFakeAllocator(t), func(o *Options) {
-		o.URL = "http://pue-allocator.monitoring.svc:9116"
-		o.Transport = transport
-		o.HeartbeatInterval = time.Second
-		o.Resolve = func(ctx context.Context, _ string) ([]string, error) {
-			if deadline, ok := ctx.Deadline(); ok {
-				mu.Lock()
-				lookups = append(lookups, time.Until(deadline))
-				mu.Unlock()
+	a := newFakeAllocator(t)
+	synctest.Test(t, func(t *testing.T) {
+		transport := &hungInstance{hung: "10.1.0.4"}
+		var mu sync.Mutex
+		var lookups []time.Duration
+		c := startClient(t, a, func(o *Options) {
+			o.URL = "http://pue-allocator.monitoring.svc:9116"
+			o.Transport = transport
+			o.HeartbeatInterval = time.Second
+			o.Resolve = func(ctx context.Context, _ string) ([]string, error) {
+				if deadline, ok := ctx.Deadline(); ok {
+					mu.Lock()
+					lookups = append(lookups, time.Until(deadline))
+					mu.Unlock()
+				}
+				return []string{"10.1.0.4", "10.1.0.5"}, nil
 			}
-			return []string{"10.1.0.4", "10.1.0.5"}, nil
+			// The bundle requests all fail; at the test client's backoff of
+			// milliseconds their events would fill the events channel, and the
+			// next event would hold up a heartbeat.
+			o.MinBackoff, o.MaxBackoff = time.Second, time.Second
+		})
+		time.Sleep(4500 * time.Millisecond)
+		if got := c.heartbeatInterval(); got != time.Second {
+			t.Errorf("the interval in force is %s, want 1s", got)
+		}
+		transport.mu.Lock()
+		heard, given := append([]time.Time(nil), transport.heard...), append([]time.Duration(nil), transport.given...)
+		transport.mu.Unlock()
+		if len(heard) < 5 {
+			t.Fatalf("the instance that answers heard %d heartbeats in 4.5s at a 1s interval", len(heard))
+		}
+		for i := 1; i < len(heard); i++ {
+			if gap := heard[i].Sub(heard[i-1]); gap > time.Second {
+				t.Errorf("the instance that answers heard heartbeat %d %s after the one before", i+1, gap)
+			}
+		}
+		if len(given) == 0 {
+			t.Error("no heartbeat to the hung instance was given up on in 4.5s")
+		}
+		for _, d := range given {
+			if d > time.Second {
+				t.Errorf("a heartbeat to the hung instance was given up on after %s, more than the 1s interval", d)
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, d := range lookups {
+			if d > time.Second {
+				t.Errorf("a lookup of the instances' addresses was bounded by %s, more than the 1s interval", d)
+			}
 		}
 	})
-	time.Sleep(4500 * time.Millisecond)
-	if got := c.heartbeatInterval(); got != time.Second {
-		t.Errorf("the interval in force is %s, want 1s", got)
-	}
-	transport.mu.Lock()
-	heard, given := append([]time.Time(nil), transport.heard...), append([]time.Duration(nil), transport.given...)
-	transport.mu.Unlock()
-	if len(heard) < 4 {
-		t.Fatalf("the instance that answers heard %d heartbeats in 4.5s at a 1s interval", len(heard))
-	}
-	for i := 1; i < len(heard); i++ {
-		// A heartbeat late by over half an interval leaves too little of the
-		// 3s TTL; a starved CPU accounts for the half.
-		if gap := heard[i].Sub(heard[i-1]); gap > 1500*time.Millisecond {
-			t.Errorf("the instance that answers heard heartbeat %d %s after the one before", i+1, gap)
-		}
-	}
-	if len(given) == 0 {
-		t.Error("no heartbeat to the hung instance was given up on in 4.5s")
-	}
-	for _, d := range given {
-		if d > 1500*time.Millisecond {
-			t.Errorf("a heartbeat to the hung instance was given up on after %s, more than the 1s interval", d)
-		}
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	for _, d := range lookups {
-		if d > time.Second {
-			t.Errorf("a lookup of the instances' addresses was bounded by %s, more than the 1s interval", d)
-		}
-	}
 }
 
 // slowAnnouncer is a transport of two allocator instances: the one at
@@ -1671,20 +1703,26 @@ func (s *slowAnnouncer) RoundTrip(req *http.Request) (*http.Response, error) {
 // says none, and whose schedule waited the hour the client started with, is
 // heartbeated every second from then on.
 func TestAnAnnouncedIntervalReachesTheScheduleOfEveryInstance(t *testing.T) {
-	tier.Slow(t)
-	transport := &slowAnnouncer{announcer: "10.1.0.4"}
-	c := startClient(t, newFakeAllocator(t), func(o *Options) {
-		o.URL = "http://pue-allocator.monitoring.svc:9116"
-		o.Transport = transport
-		o.Resolve = func(context.Context, string) ([]string, error) { return []string{"10.1.0.4", "10.1.0.5"}, nil }
+	a := newFakeAllocator(t)
+	synctest.Test(t, func(t *testing.T) {
+		transport := &slowAnnouncer{announcer: "10.1.0.4"}
+		c := startClient(t, a, func(o *Options) {
+			o.URL = "http://pue-allocator.monitoring.svc:9116"
+			o.Transport = transport
+			o.Resolve = func(context.Context, string) ([]string, error) { return []string{"10.1.0.4", "10.1.0.5"}, nil }
+			// The bundle requests all fail; at the test client's backoff of
+			// milliseconds their events would fill the events channel, and the
+			// next event would hold up a heartbeat.
+			o.MinBackoff, o.MaxBackoff = time.Second, time.Second
+		})
+		time.Sleep(3500 * time.Millisecond)
+		if got := c.heartbeatInterval(); got != time.Second {
+			t.Errorf("the interval in force is %s, want 1s", got)
+		}
+		if n := transport.heard.Load(); n < 4 {
+			t.Errorf("the instance saying no interval heard %d heartbeats in 3.5s, want one each second", n)
+		}
 	})
-	time.Sleep(3500 * time.Millisecond)
-	if got := c.heartbeatInterval(); got != time.Second {
-		t.Errorf("the interval in force is %s, want 1s", got)
-	}
-	if n := transport.heard.Load(); n < 3 {
-		t.Errorf("the instance saying no interval heard %d heartbeats in 3.5s, want one each second", n)
-	}
 }
 
 // A lookup of the allocator's addresses that fails is counted and logged as
@@ -1759,38 +1797,43 @@ func (f *firstHeard) RoundTrip(req *http.Request) (*http.Response, error) {
 // set, 4s in. An instance told 1s waits no longer than that for the replicas
 // to reach it.
 func TestTheLookupFollowsAShortenedInterval(t *testing.T) {
-	tier.Slow(t)
-	transport := &firstHeard{at: map[string]time.Time{}, said: map[string]float64{}}
-	var second atomic.Bool
-	start := time.Now()
-	startClient(t, newFakeAllocator(t), func(o *Options) {
-		o.URL = "http://pue-allocator.monitoring.svc:9116"
-		o.Transport = transport
-		o.HeartbeatInterval = 4 * time.Second
-		o.Resolve = func(context.Context, string) ([]string, error) {
-			if second.Load() {
-				return []string{"10.1.0.4", "10.1.0.5"}, nil
+	a := newFakeAllocator(t)
+	synctest.Test(t, func(t *testing.T) {
+		transport := &firstHeard{at: map[string]time.Time{}, said: map[string]float64{}}
+		var second atomic.Bool
+		start := time.Now()
+		startClient(t, a, func(o *Options) {
+			o.URL = "http://pue-allocator.monitoring.svc:9116"
+			o.Transport = transport
+			o.HeartbeatInterval = 4 * time.Second
+			o.Resolve = func(context.Context, string) ([]string, error) {
+				if second.Load() {
+					return []string{"10.1.0.4", "10.1.0.5"}, nil
+				}
+				return []string{"10.1.0.4"}, nil
 			}
-			return []string{"10.1.0.4"}, nil
+			// The bundle requests all fail; at the test client's backoff of
+			// milliseconds their events would fill the events channel, and the
+			// next event would hold up a heartbeat.
+			o.MinBackoff, o.MaxBackoff = time.Second, time.Second
+		})
+		time.Sleep(300 * time.Millisecond)
+		second.Store(true)
+		time.Sleep(4500 * time.Millisecond)
+		transport.mu.Lock()
+		defer transport.mu.Unlock()
+		at, ok := transport.at["10.1.0.5"]
+		if !ok {
+			t.Fatal("the instance appearing at 0.3s heard no heartbeat in 4.8s")
+		}
+		// The lookup is due 1s after the one at the start.
+		if found := at.Sub(start); found > time.Second {
+			t.Errorf("the instance appearing at 0.3s was first heartbeated %s after the start, at a 1s interval", found.Round(time.Millisecond))
+		}
+		if said := transport.said["10.1.0.5"]; said != 1 {
+			t.Errorf("the first heartbeat to the new instance said interval_seconds %v, want 1", said)
 		}
 	})
-	time.Sleep(300 * time.Millisecond)
-	second.Store(true)
-	time.Sleep(4500 * time.Millisecond)
-	transport.mu.Lock()
-	defer transport.mu.Unlock()
-	at, ok := transport.at["10.1.0.5"]
-	if !ok {
-		t.Fatal("the instance appearing at 0.3s heard no heartbeat in 4.8s")
-	}
-	// The lookup is due 1s after the one at the start; a starved CPU
-	// accounts for the rest of the 2s.
-	if found := at.Sub(start); found > 2*time.Second {
-		t.Errorf("the instance appearing at 0.3s was first heartbeated %s after the start, at a 1s interval", found.Round(time.Millisecond))
-	}
-	if said := transport.said["10.1.0.5"]; said != 1 {
-		t.Errorf("the first heartbeat to the new instance said interval_seconds %v, want 1", said)
-	}
 }
 
 // saidAt is a heartbeat an instance heard: when, and the interval it said.
@@ -1834,59 +1877,65 @@ func (f *twoIntervals) RoundTrip(req *http.Request) (*http.Response, error) {
 // first heartbeats, sent before any instance answered, say none, or 2s
 // while the 4s instance's answer is on its way; each change of what it says
 // is sent to every instance at once, not at the next turn of the interval,
-// so an instance that heard none first hears the longest within moments.
+// so an instance that heard none first hears the longest within moments. The
+// clock is synctest's, which moves only while every goroutine waits, so the
+// times are exact however busy the machine is; so it is in the tests of the
+// schedule above. The fake allocator, whose server waits on the network, is
+// made outside.
 func TestAReplicaHeartbeatsAtTheShortestAndSaysTheLongest(t *testing.T) {
-	tier.Slow(t)
-	transport := &twoIntervals{start: time.Now(), heard: map[string][]saidAt{}}
-	c := startClient(t, newFakeAllocator(t), func(o *Options) {
-		o.URL = "http://pue-allocator.monitoring.svc:9116"
-		o.Transport = transport
-		o.HeartbeatInterval = 0
-		o.Resolve = func(context.Context, string) ([]string, error) {
-			return []string{"10.1.0.4", "10.1.0.5"}, nil
+	a := newFakeAllocator(t)
+	synctest.Test(t, func(t *testing.T) {
+		transport := &twoIntervals{start: time.Now(), heard: map[string][]saidAt{}}
+		c := startClient(t, a, func(o *Options) {
+			o.URL = "http://pue-allocator.monitoring.svc:9116"
+			o.Transport = transport
+			o.HeartbeatInterval = 0
+			o.Resolve = func(context.Context, string) ([]string, error) {
+				return []string{"10.1.0.4", "10.1.0.5"}, nil
+			}
+			// The transport fails every bundle request. At the test client's
+			// backoff of milliseconds, the bundle loop's error events would
+			// fill the events channel within the 5s, and the next event, a
+			// heartbeat's, would then block that address's schedule.
+			o.MinBackoff, o.MaxBackoff = time.Second, time.Second
+		})
+		time.Sleep(5 * time.Second)
+		if got := c.heartbeatInterval(); got != 2*time.Second {
+			t.Errorf("the interval in force is %s, want 2s, the shortest said", got)
 		}
-		// The transport fails every bundle request. At the test client's
-		// backoff of milliseconds, the bundle loop's error events would
-		// fill the events channel within the test's 5s, and the next
-		// event, a heartbeat's, would then block that address's schedule.
-		o.MinBackoff, o.MaxBackoff = time.Second, time.Second
+		transport.mu.Lock()
+		defer transport.mu.Unlock()
+		for _, host := range []string{"10.1.0.4", "10.1.0.5"} {
+			heard := transport.heard[host]
+			longest := slices.IndexFunc(heard, func(h saidAt) bool { return h.said == 4 })
+			if longest < 0 {
+				t.Errorf("%s heard no heartbeat saying 4s, the longest said, in 5s: %v", host, heard)
+				continue
+			}
+			if heard[longest].at != 0 {
+				t.Errorf("%s first heard 4s %s after the start, at the interval's turn rather than at once: %v", host, heard[longest].at.Round(time.Millisecond), heard)
+			}
+			for _, h := range heard[:longest] {
+				if h.said != 0 && h.said != 2 {
+					t.Errorf("%s heard interval_seconds %v before 4, which no instance said: %v", host, h.said, heard)
+				}
+			}
+			var later []time.Duration
+			for _, h := range heard[longest+1:] {
+				if h.said != 4 {
+					t.Errorf("%s heard interval_seconds %v after 4, want 4, the longest said: %v", host, h.said, heard)
+					break
+				}
+				if h.at > 0 {
+					later = append(later, h.at)
+				}
+			}
+			// Every 2s after it, where 4s would give one.
+			if want := []time.Duration{2 * time.Second, 4 * time.Second}; !slices.Equal(later, want) {
+				t.Errorf("%s heard heartbeats at %v after those at the start, want %v: %v", host, later, want, heard)
+			}
+		}
 	})
-	time.Sleep(5 * time.Second)
-	if got := c.heartbeatInterval(); got != 2*time.Second {
-		t.Errorf("the interval in force is %s, want 2s, the shortest said", got)
-	}
-	transport.mu.Lock()
-	defer transport.mu.Unlock()
-	for _, host := range []string{"10.1.0.4", "10.1.0.5"} {
-		heard := transport.heard[host]
-		longest := slices.IndexFunc(heard, func(h saidAt) bool { return h.said == 4 })
-		if longest < 0 {
-			t.Errorf("%s heard no heartbeat saying 4s, the longest said, in 5s: %v", host, heard)
-			continue
-		}
-		// The heartbeat saying it follows the replies at once; a starved
-		// CPU accounts for the rest of the second, half the interval.
-		if heard[longest].at > time.Second {
-			t.Errorf("%s first heard 4s %s after the start, at the interval's turn rather than at once: %v", host, heard[longest].at.Round(time.Millisecond), heard)
-		}
-		for _, h := range heard[:longest] {
-			if h.said != 0 && h.said != 2 {
-				t.Errorf("%s heard interval_seconds %v before 4, which no instance said: %v", host, h.said, heard)
-			}
-		}
-		later := 0
-		for _, h := range heard[longest+1:] {
-			if h.said != 4 {
-				t.Errorf("%s heard interval_seconds %v after 4, want 4, the longest said: %v", host, h.said, heard)
-				break
-			}
-			later++
-		}
-		// Every 2s after it: 2 in the 4s left, where 4s would give 1.
-		if later < 2 {
-			t.Errorf("%s heard %d heartbeats in the 4s after the first saying 4s, want 2 at 2s: %v", host, later, heard)
-		}
-	}
 }
 
 // Every heartbeat says the replica's capacity, and one of a client given

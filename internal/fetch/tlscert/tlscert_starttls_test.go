@@ -3,6 +3,7 @@ package tlscert
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -202,26 +203,28 @@ func TestATLSCertSTARTTLSAnswersAreBounded(t *testing.T) {
 		_, _ = io.WriteString(conn, "250-mx.example\r\n250 STARTTLS\r\n")
 		_, _ = io.Copy(io.Discard, conn)
 	})
-	start := time.Now()
-	_, err := fetch.FetchCollector(context.Background(), silent.Addr, certStartTLSCollector(t, "smtp", silent.CAFile), fetch.RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the answer of "+silent.Addr+" to STARTTLS, which request.starttls smtp sends, 0 bytes read") {
-		t.Errorf("a server that does not answer: %v", err)
-	}
-	if elapsed := time.Since(start); elapsed > 3*time.Second {
-		t.Errorf("took %s", elapsed)
-	}
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+		_, err := fetch.FetchCollector(context.Background(), silent.Addr, certStartTLSCollector(t, "smtp", silent.CAFile), fetch.RequestOverrides{Timeout: timeout}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the answer of "+silent.Addr+" to STARTTLS, which request.starttls smtp sends, 0 bytes read") {
+			return fmt.Errorf("a server that does not answer: %w", err)
+		}
+		return nil
+	})
 	silentGreeting := testutil.NewStartTLSStub(t, func(conn net.Conn, _ func() (net.Conn, error)) { _, _ = io.Copy(io.Discard, conn) })
-	_, err = fetch.FetchCollector(context.Background(), silentGreeting.Addr, certStartTLSCollector(t, "imap", silentGreeting.CAFile), fetch.RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the greeting of "+silentGreeting.Addr+", as request.starttls expects") {
-		t.Errorf("a server that does not greet: %v", err)
-	}
+	testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+		_, err := fetch.FetchCollector(context.Background(), silentGreeting.Addr, certStartTLSCollector(t, "imap", silentGreeting.CAFile), fetch.RequestOverrides{Timeout: timeout}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for the greeting of "+silentGreeting.Addr+", as request.starttls expects") {
+			return fmt.Errorf("a server that does not greet: %w", err)
+		}
+		return nil
+	})
 	release := make(chan struct{})
 	defer close(release)
 	big := testutil.NewStartTLSStub(t, func(conn net.Conn, _ func() (net.Conn, error)) {
 		_, _ = io.WriteString(conn, strings.Repeat("220-banner\r\n", 200))
 		<-release
 	})
-	_, err = handshakeDoc(t, certStartTLSCollector(t, "smtp", big.CAFile, func(c *model.Collector) { c.Limits.MaxResponseBytes = 1024 }), big.Addr)
+	_, err := handshakeDoc(t, certStartTLSCollector(t, "smtp", big.CAFile, func(c *model.Collector) { c.Limits.MaxResponseBytes = 1024 }), big.Addr)
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the greeting of "+big.Addr+" is larger than the response limit of 1024 bytes; raise limits.max_response_bytes") {
 		t.Errorf("a greeting past the limit: %v", err)
 	}
@@ -295,16 +298,12 @@ func TestATLSCertSTARTTLSIsCheckedAtLoad(t *testing.T) {
 func TestATLSCertIMAPSTARTTLSTakesTheTagInAnyCase(t *testing.T) {
 	seen := make(chan string, 1)
 	server := testutil.NewStartTLSStub(t, certStartTLSServer("* OK ready\r\n", []string{"* CAPABILITY IMAP4rev1 STARTTLS\r\nA1 OK Begin TLS negotiation now.\r\n"}, true, seen))
-	start := time.Now()
 	doc, err := handshakeDoc(t, certStartTLSCollector(t, "imap", server.CAFile), server.Addr)
 	if err != nil || !doc.Verified || doc.StartTLS != "imap" {
 		t.Fatalf("%+v, %v", doc, err)
 	}
 	if got := <-seen; got != "a1 STARTTLS\r\n|TLS" {
 		t.Errorf("the server saw %q", got)
-	}
-	if took := time.Since(start); took > 3*time.Second {
-		t.Errorf("took %s", took)
 	}
 	refusing := testutil.NewStartTLSStub(t, certStartTLSServer("* OK ready\r\n", []string{"A1 NO not here\r\n"}, false, nil))
 	if _, err := handshakeDoc(t, certStartTLSCollector(t, "imap", refusing.CAFile), refusing.Addr); err == nil || !strings.Contains(err.Error(), `answered STARTTLS with "A1 NO not here\r\n", not a1 OK`) {

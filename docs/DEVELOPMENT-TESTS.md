@@ -195,6 +195,25 @@ hang.
   clock (`statictargetcadence_test.go`) are the exception: they compare a
   time with a multiple of the interval, each next to a test of the same
   schedule on its own clock.
+- A test of what happens at a deadline ends the deadline itself, once what
+  must come before it has happened (`testutil.DeadlineEndedByHand`). Where
+  the deadline has to be on the clock (a timeout of the configuration, a
+  share of it that a scrape keeps back), `testutil.GrowDeadline` starts with
+  a short one and doubles it for as long as the test fails, up to some 20
+  seconds: a slow machine takes more tries, and wrong code fails them all.
+- A deadline that nothing is meant to reach is half a minute or more, so a
+  short one belongs to the one step that is about it, not to a whole test: a
+  200ms `otlp.timeout` for the sake of a test's last step failed its first.
+- A goroutine that a test reads a channel from closes or sends on it however
+  it ends. A fake device that waited for a connection held its test for good
+  when the scrape gave up before it connected.
+- A test of a schedule whose requests stay in memory runs in a
+  `testing/synctest` bubble, where the times are exact
+  (`internal/allocclient`). What waits on the network, as an
+  `httptest.Server` does, is made outside the bubble, or its clock stops.
+- Work whose size makes the point (a million values, a quadratic that shows)
+  is sized with `alloctest.UnlessRaced`, for it takes ten times as long
+  under the race detector.
 
 Two helpers apply that rule to what many tests share.
 

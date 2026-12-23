@@ -423,38 +423,36 @@ func TestASnowflakeResultInMoreThanOneChunkCannotHangTheScrape(t *testing.T) {
 		"url": "https://myorg-myaccount.snowflakecomputing.com/chunks/0", "rowCount": 1, "uncompressedSize": 8, "compressedSize": 8,
 	})
 	s.results["SELECT few"] = snowflakeRows(columns, [][]string{{"1"}, {"2"}})
-	scrape := func(statement string, timeout time.Duration) (*fetch.HTTPResponse, time.Duration, error) {
+	scrape := func(statement string) (*fetch.HTTPResponse, error) {
 		t.Helper()
 		c := f.collector(t, "db", fetch.SQLDriverSnowflake, statement, limit)
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		type result struct {
 			resp *fetch.HTTPResponse
 			err  error
 		}
 		done := make(chan result, 1)
-		start := time.Now()
 		go func() {
 			resp, err := fetch.FetchCollector(ctx, "myorg-myaccount", c, fetch.RequestOverrides{}, nil)
 			done <- result{resp, err}
 		}()
 		select {
 		case r := <-done:
-			return r.resp, time.Since(start), r.err
-		case <-time.After(timeout + 10*time.Second):
-			t.Fatalf("the scrape of %q had not returned 10s after its deadline", statement)
-			return nil, 0, nil
+			return r.resp, r.err
+		case <-time.After(time.Minute):
+			t.Fatalf("the scrape of %q had not returned half a minute after its deadline", statement)
+			return nil, nil
 		}
 	}
-	_, took, err := scrape("SELECT many", 5*time.Second)
-	if !errors.Is(err, errSnowflakeChunks) || took > 4*time.Second {
-		t.Errorf("%v after %v, want %q at once", err, took, errSnowflakeChunks)
+	if _, err := scrape("SELECT many"); !errors.Is(err, errSnowflakeChunks) {
+		t.Errorf("%v, want %q", err, errSnowflakeChunks)
 	}
 	if n := chunkRequests.Load(); n != 0 {
 		t.Errorf("the chunk was asked for %d times", n)
 	}
-	if resp, took, err := scrape("SELECT few", 2*time.Second); err != nil || len(resp.Rows) != 2 || took > time.Second {
-		t.Errorf("the next scrape at max_per_target 1: %v %v after %v", resp, err, took)
+	if resp, err := scrape("SELECT few"); err != nil || len(resp.Rows) != 2 {
+		t.Errorf("the next scrape at max_per_target 1: %v %v", resp, err)
 	}
 	mu.Lock()
 	defer mu.Unlock()

@@ -122,14 +122,13 @@ func TestRateLimitRefusesAWaitPastTheDeadline(t *testing.T) {
 	if err := fetchCounted(server.URL, c, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
-	err := fetchCounted(server.URL, c, 300*time.Millisecond)
+	err := fetchCounted(server.URL, c, 900*time.Millisecond)
 	want := fmt.Sprintf("rate limit of 1 request per second for %s would delay the request past its deadline: it would wait 1s for its turn, and ", "http://"+server.Listener.Addr().String())
 	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "raise request.rate_limit, or the timeout") {
 		t.Fatalf("got %v; want %q", err, want)
 	}
-	if took := time.Since(start); took > 200*time.Millisecond || hits.Load() != 1 || len(clock.waited()) != 0 {
-		t.Errorf("refused after %s, %d requests sent, waits %v; want refused at once, nothing more sent, no wait", took, hits.Load(), clock.waited())
+	if hits.Load() != 1 || len(clock.waited()) != 0 {
+		t.Errorf("refused after %d requests sent and waits %v; want refused at once, nothing more sent, no wait", hits.Load(), clock.waited())
 	}
 	if waited, refused := CollectorRateLimit("legacy"); waited != 0 || refused != 1 {
 		t.Errorf("counted %d waits and %d refusals; want 0 and 1", waited, refused)

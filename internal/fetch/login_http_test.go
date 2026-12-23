@@ -768,30 +768,40 @@ func TestALoginRequestIsTraced(t *testing.T) {
 // login is not counted as failed.
 func TestASharedLoginOutlivesTheRequestThatBeganIt(t *testing.T) {
 	freshLogins(t)
+	answerLogin := make(chan struct{})
 	server := newLoginServer(t, func(w http.ResponseWriter, n int64) {
-		time.Sleep(300 * time.Millisecond)
+		<-answerLogin
 		tokenAnswer(0)(w, n)
 	}, bearer("tok1"))
+	release := sync.OnceFunc(func() { close(answerLogin) })
+	defer release()
 	c := loginCollector(t, model.LoginConfig{Type: "json", URL: "/login", Token: ".access_token", FieldFiles: secretFiles(t, map[string]string{"password": "p"})})
-	short, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
+	short, end := testutil.DeadlineEndedByHand()
 	first := make(chan error, 1)
 	go func() {
 		_, err := FetchCollector(short, server.URL+"/data", c, RequestOverrides{}, nil)
 		first <- err
 	}()
 	// The waiter asks once the first request's login is under way.
-	for server.logins.Load() == 0 {
-		time.Sleep(5 * time.Millisecond)
+	testutil.WaitFor(t, "the first request's login", func() bool { return server.logins.Load() == 1 })
+	type answered struct {
+		response *HTTPResponse
+		err      error
 	}
-	long, cancelLong := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancelLong()
-	response, err := FetchCollector(long, server.URL+"/data", c, RequestOverrides{}, nil)
-	if err != nil || response.StatusCode != http.StatusOK {
-		t.Errorf("the waiter got %v, %+v; want the token of the login the short request began", err, response)
+	waiter := make(chan answered, 1)
+	go func() {
+		response, err := FetchCollector(context.Background(), server.URL+"/data", c, RequestOverrides{Timeout: 30 * time.Second}, nil)
+		waiter <- answered{response, err}
+	}()
+	// Time for it to join the login.
+	time.Sleep(50 * time.Millisecond)
+	end()
+	if err := <-first; !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the first request: %v; want it to fail at its own deadline", err)
 	}
-	if err := <-first; err == nil {
-		t.Error("the 100ms request succeeded; want it to fail at its own deadline")
+	release()
+	if got := <-waiter; got.err != nil || got.response.StatusCode != http.StatusOK {
+		t.Errorf("the waiter got %v, %+v; want the token of the login the short request began", got.err, got.response)
 	}
 	if made, failed := logins.counts("api"); server.logins.Load() != 1 || made != 1 || failed != 0 {
 		t.Errorf("made %d logins, counted %d made and %d failed; want one login, not failed", server.logins.Load(), made, failed)
@@ -1057,23 +1067,23 @@ func TestALoginsPolicyRefusalKeepsWhatItsCallerIsAnswered(t *testing.T) {
 // second.
 func TestALoginExpressionThatNeverEndsEndsWithTheLogin(t *testing.T) {
 	saved := loginTimeout.Get()
-	loginTimeout.Set(300 * time.Millisecond)
 	t.Cleanup(func() { loginTimeout.Set(saved) })
 	for token, want := range map[string]string{
 		`def f: f; f`:              "failed on the login's answer",
 		`.access_token, repeat(1)`: "gave more than one value",
 	} {
-		freshLogins(t)
 		server := newLoginServer(t, tokenAnswer(0), bearer("tok1"))
 		c := loginCollector(t, model.LoginConfig{Type: "json", URL: "/login", Token: token, FieldFiles: secretFiles(t, map[string]string{"password": "p"})})
-		start := time.Now()
-		_, err := FetchCollector(context.Background(), server.URL+"/data", c, RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want %s", token, err, want)
-		}
-		if took := time.Since(start); took > 3*time.Second {
-			t.Errorf("%s: took %s", token, took)
-		}
+		// The login has to be answered within its time.
+		testutil.GrowDeadline(t, 300*time.Millisecond, func(timeout time.Duration) error {
+			freshLogins(t)
+			loginTimeout.Set(timeout)
+			_, err := FetchCollector(context.Background(), server.URL+"/data", c, RequestOverrides{Timeout: 5 * time.Minute}, nil)
+			if err == nil || !strings.Contains(err.Error(), want) {
+				return fmt.Errorf("%s: %w, want %s", token, err, want)
+			}
+			return nil
+		})
 	}
 }
 

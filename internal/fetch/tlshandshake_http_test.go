@@ -4,6 +4,7 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -56,11 +57,18 @@ func TestATLSHandshakeHasTenSecondsInTheExporterAndHalfAMinuteInTheTests(t *test
 // sent the start of the handshake.
 //
 // The target never writes, so nothing but the limit ends the handshake
-// however slow the machine, and the limit stays short; the fetch itself has a
+// however slow the machine, and the limit starts short, growing only for a
+// machine that takes longer to send the start; the fetch itself has a
 // minute. The pool the fetch was made on is read as well, so a limit that
 // was not the one set fails the test at once rather than by its length.
 func TestATLSHandshakeTheTargetNeverAnswersEndsAtItsLimit(t *testing.T) {
-	const limit = 100 * time.Millisecond
+	testutil.GrowDeadline(t, 100*time.Millisecond, func(limit time.Duration) error { return unansweredHandshake(t, limit) })
+}
+
+// unansweredHandshake is that test with limit: its error is that the limit
+// came before the fetch had sent anything.
+func unansweredHandshake(t *testing.T, limit time.Duration) error {
+	t.Helper()
 	handshakesHave(t, limit)
 	greeted := make(chan int, 1)
 	silent := testutil.ConnectionTarget(t, func(conn net.Conn) {
@@ -98,9 +106,10 @@ func TestATLSHandshakeTheTargetNeverAnswersEndsAtItsLimit(t *testing.T) {
 	select {
 	case n := <-greeted:
 		if n == 0 {
-			t.Error("the target was sent nothing before the handshake was given up")
+			return errors.New("the target was sent nothing before the handshake was given up")
 		}
 	case <-time.After(30 * time.Second):
 		t.Error("the target never had the connection")
 	}
+	return nil
 }

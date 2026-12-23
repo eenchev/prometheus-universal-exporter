@@ -80,22 +80,18 @@ func soonScrapedName(t *testing.T) string {
 //
 // The target accepts the connection and never answers, and the interval, the
 // scrape's own bound, is a minute, so only the shutdown ends the scrape. A
-// shutdown that waited for it took all of --web.shutdown-timeout, 15
-// seconds; five is the bound of a busy machine.
+// shutdown that waited for it took all of --web.shutdown-timeout, ten
+// minutes.
 func TestAShutdownDoesNotWaitForStaticTargetScrapes(t *testing.T) {
 	address, accepted := silentListener(t)
 	targets := testutil.WriteIn(t, t.TempDir(), "targets.yaml", "interval: 1m\ntargets:\n  - name: "+soonScrapedName(t)+"\n    collector: slow\n    target: http://"+address+"/\n")
-	p := startExporterProcess(t, "", childOptions{}, "--static-targets-file="+targets, "--web.shutdown-timeout=15s", "--probe.max-concurrent=8")
+	p := startExporterProcess(t, "", childOptions{}, "--static-targets-file="+targets, "--web.shutdown-timeout=10m", "--probe.max-concurrent=8")
 	testutil.WaitFor(t, "the static target scrape to reach the target", func() bool { return accepted.Load() >= 1 })
-	start := time.Now()
 	p.signal(t, syscall.SIGINT)
 	select {
 	case err := <-p.exited:
 		if err != nil {
 			t.Fatalf("the exporter exited with %v\n%s", err, p.logs.String())
-		}
-		if took := time.Since(start); took > 5*time.Second {
-			t.Errorf("the shutdown took %s, waiting for the static target scrape", took)
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatalf("the exporter did not exit\n%s", p.logs.String())

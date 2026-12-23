@@ -85,7 +85,12 @@ func startExporterProcess(t *testing.T, config string, options childOptions, arg
 		t.Skip("no signals on Windows")
 	}
 	release := make(chan struct{})
+	reached := make(chan struct{}, 1)
 	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case reached <- struct{}{}:
+		default:
+		}
 		select {
 		case <-release:
 		case <-r.Context().Done():
@@ -155,23 +160,29 @@ func startExporterProcess(t *testing.T, config string, options childOptions, arg
 	if !options.holdProbe {
 		return p
 	}
-	// A probe that will not finish keeps the graceful shutdown waiting.
+	// A probe that will not finish keeps the graceful shutdown waiting. It
+	// is in progress once its target, which nothing else asks, is asked: the
+	// exporter's count of the collector's probes would count the scrapes of
+	// a static target of the same collector with it.
+	ended := make(chan string, 1)
 	go func() {
 		resp, err := http.Get("http://" + address + "/probe?collector=slow&target=" + target.URL)
-		if err == nil {
-			_ = resp.Body.Close()
-		}
-	}()
-	testutil.WaitFor(t, "the probe to start", func() bool {
-		resp, err := http.Get("http://" + address + "/self-metrics")
 		if err != nil {
-			return false
+			ended <- err.Error()
+			return
 		}
 		defer func() { _ = resp.Body.Close() }()
 		var b bytes.Buffer
 		_, _ = b.ReadFrom(resp.Body)
-		return strings.Contains(b.String(), `http_exporter_probes_in_flight{collector="slow"} 1`)
-	})
+		ended <- resp.Status + ": " + b.String()
+	}()
+	select {
+	case <-reached:
+	case answer := <-ended:
+		t.Fatalf("the probe ended before it reached its target: %s\n%s", answer, p.logs.String())
+	case <-time.After(30 * time.Second):
+		t.Fatalf("timed out waiting for the probe to reach its target\n%s", p.logs.String())
+	}
 	return p
 }
 

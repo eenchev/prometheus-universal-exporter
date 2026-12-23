@@ -238,6 +238,14 @@ func (s *Server) Requests() []Request {
 	return append([]Request(nil), s.requests...)
 }
 
+// Open is how many connections the server has open. One is no longer once
+// every request sent on it is among Requests.
+func (s *Server) Open() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.conns)
+}
+
 func (s *Server) serve() {
 	defer s.wg.Done()
 	for {

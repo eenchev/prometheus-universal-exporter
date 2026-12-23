@@ -163,7 +163,12 @@ so:
   connection first runs `SET SESSION TRANSACTION READ ONLY`, and the server
   refuses what they would write too;
 - `oracle`: after `SET TRANSACTION READ ONLY`, in a transaction rolled back
-  afterwards;
+  afterwards. That transaction refuses an `INSERT`, but not DDL, which
+  commits it first, nor PL/SQL, which can commit and then write. So a
+  statement that is not a query, one that begins with neither `SELECT` nor
+  `WITH`, is a startup error, and so is a `WITH` that declares a PL/SQL
+  `FUNCTION` or `PROCEDURE`. A stored function that a query calls can still
+  write in a transaction of its own, and only the account's rights stop it;
 - `clickhouse`: with the setting `readonly=1`;
 - `sqlserver`, which has no read-only transaction (its driver refuses one):
   in a transaction that is always rolled back. That undoes what the
@@ -172,8 +177,8 @@ so:
 
 Snowflake has no read-only transaction either: the statement runs as it is.
 Give every collector an account that can read what its statements read and
-nothing more, whatever the database, and above all for SQL Server and
-Snowflake: read-only is a second line of defence, not the first.
+nothing more, whatever the database, and above all for SQL Server, Oracle
+and Snowflake: read-only is a second line of defence, not the first.
 
 **One statement.** `postgres` sends every statement with the extended
 protocol, bound even without `args`, so the server refuses two statements
@@ -227,6 +232,12 @@ statement:
   which makes the server stop the statement then;
 - `vertica`'s connection is given up at the deadline, and the server is not
   asked to stop the statement (see [Limitations](#limitations)).
+
+A driver may still wait for the server after the deadline, as `oracle`'s
+waits for the answer to its break. When the server does not answer within a
+tenth of a second, the exporter closes the connection's network connection,
+which ends the wait: a server that hangs, or a network that drops packets,
+does not hold the scrape. A `keepalive.check: ping` is ended in the same way.
 
 The server is also told how much time the scrape has left, in the
 transaction before the statement, so that it ends a statement that nobody is
@@ -958,6 +969,7 @@ without the `sql` type, `--version` and the label say nothing about drivers.
 | `running the statement: the statement's result came from Snowflake in more than one chunk, ...` | Return fewer rows or columns (see [Limitations](#limitations)). |
 | `running the statement: the statement's answer from Snowflake was larger than the response limit ...` | Return fewer rows or columns, or raise `max_response_bytes` (see [Limitations](#limitations)). |
 | `running the statement: ... read-only transaction`, `... READ ONLY transaction` | The statement writes; it ran read-only, as it always does where the database can. |
+| `request.statement is not a query, ...`, `request.statement declares a PL/SQL function in its WITH, ...` | An `oracle` statement must begin with `SELECT`, or `WITH` with no PL/SQL in it (see [The statement](#the-statement)). |
 | `running the statement: the scrape's deadline came first` | The statement takes longer than the probe may; make it cheaper, or raise the probe's `timeout`. |
 | `column 1 of the statement's result has no name` | Name the column with `AS`. |
 | `the statement's result names column "..." twice` | Give one of them another name with `AS`. |
@@ -1141,7 +1153,7 @@ of objects, one a row, of its columns by name. Its keys:
   refused without being opened —, over 1 MiB, not UTF-8 or holding a NUL
   byte, of blanks alone once a UTF-8 byte order mark and the blanks around
   it are taken off, or holding a `{{param_...}}` placeholder; and a
-  statement the driver's own check refuses (`vertica`) MUST be refused
+  statement the driver's own check refuses (`oracle`, `vertica`) MUST be refused
   naming the file. A symbolic link MUST be followed. The text read MUST be
   part of the collector's definition, so that a reload names the collector
   changed and its cached results are not reused; a load that opens no file
@@ -1172,7 +1184,13 @@ of objects, one a row, of its columns by name. Its keys:
   by its name, a `csv` transform MUST be refused at load beside it, and
   `http_exporter_sql_rows` MUST count all of their rows; a debug report MUST
   show each as a request, `Sql-Statement` its name, the connection of each
-  after the first `reused`. A `vertica` statement its driver would not prepare, and
+  after the first `reused`. An `oracle` statement that is not a query MUST be
+  refused at load, since DDL and PL/SQL commit the read-only transaction and
+  write: one whose first word, after blanks, comments and opening
+  parentheses, is neither `SELECT` nor `WITH`, in any letter case, and one
+  whose `WITH` declares a PL/SQL `FUNCTION` or `PROCEDURE`; the
+  documentation MUST say that a stored function a query calls can still
+  write. A `vertica` statement its driver would not prepare, and
   so would write the values into, doubling a `'` and leaving a `\` as it
   is, MUST be refused at load: any `COPY`, its first word as the driver
   reads the text (outside quotes, quoted identifiers, `--` and unnested
@@ -1363,7 +1381,13 @@ of objects, one a row, of its columns by name. Its keys:
   the bound comes first, the scrape MUST answer the rows it read, the
   connection MUST be closed and never given back to its pool, its network
   connections closed where the exporter dialed them, and it MUST hold its
-  place at `max_per_target` until it is closed. A statement's transaction
+  place at `max_per_target` until it is closed. A connection the exporter
+  dialed whose driver has not returned 100 ms after the scrape's deadline,
+  while it connects, begins, runs the statement or reads its rows, or after
+  the end of a keepalive's ping, MUST have its network connections closed
+  under the driver, and MUST be closed, not given back; a driver's closing of
+  a connection that waits on the server MUST be ended in the same way after
+  1 s. A statement's transaction
   MUST be rolled back by the scrape at the statement's end, and MUST NOT be
   rolled back, nor its connection closed, by database/sql on its own when
   the scrape's context ends, while the scrape still holds the connection;

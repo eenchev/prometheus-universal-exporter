@@ -66,7 +66,7 @@ func TestChartRendersAsADependencyOfAParentChart(t *testing.T) {
 			if !ok {
 				t.Fatalf("the parent chart does not render:\n%s", out)
 			}
-			for _, want := range []string{"kind: Deployment", "kind: ConfigMap", "name: test-prometheus-universal-exporter\n", "# Source: parent/charts/prometheus-universal-exporter/templates/deployment.yaml"} {
+			for _, want := range []string{"kind: Deployment", "kind: ConfigMap", "name: \"test-prometheus-universal-exporter\"\n", "# Source: parent/charts/prometheus-universal-exporter/templates/deployment.yaml"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("no %q in the rendered parent chart:\n%s", want, out)
 				}

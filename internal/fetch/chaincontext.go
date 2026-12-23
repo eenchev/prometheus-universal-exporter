@@ -3,9 +3,12 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"net/http/cookiejar"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -25,22 +28,48 @@ func withChainStep(ctx context.Context, state *chainStepState) context.Context {
 	return context.WithValue(ctx, chainStepKey{}, state)
 }
 
-// keepSecret notes the text of a value marked secret, and of each entry of
-// a list one.
+// keepSecret notes the text of a value marked secret, of each entry of a
+// list one, and of each field of an entry that is an object, which
+// {{each.<field>}} sends.
 func (t *chainTrip) keepSecret(value any) {
-	if list, ok := value.([]any); ok {
-		for _, entry := range list {
-			t.keepSecret(entry)
-		}
-		return
-	}
-	text := chainText(value)
-	if text == "" {
-		return
-	}
+	texts := secretTexts(nil, value)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.secrets = append(t.secrets, text)
+	t.secrets = append(t.secrets, texts...)
+	slices.SortFunc(t.secrets, func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(b), len(a)), cmp.Compare(a, b))
+	})
+	t.secrets = slices.Compact(t.secrets)
+}
+
+// shortestSecretNumber is the fewest characters of a number in a secret
+// list's object that is masked: a count or a place such as 1 stands in every
+// address and port, which would be shown as ***.
+const shortestSecretNumber = 4
+
+// secretTexts adds the texts of a secret value to texts. A field's true,
+// false or null is no secret, and would mask the word wherever it stands.
+func secretTexts(texts []string, value any) []string {
+	switch v := value.(type) {
+	case nil, bool:
+		return texts
+	case []any:
+		for _, entry := range v {
+			texts = secretTexts(texts, entry)
+		}
+		return texts
+	case map[string]any:
+		for _, field := range v {
+			if n, ok := field.(json.Number); ok && len(n) < shortestSecretNumber {
+				continue
+			}
+			texts = secretTexts(texts, field)
+		}
+	}
+	if text := chainText(value); text != "" {
+		texts = append(texts, text)
+	}
+	return texts
 }
 
 // cancelLastRequest records the last request of ctx's trace, a fan-out

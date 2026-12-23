@@ -36,7 +36,7 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 | quote }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list .) | nindent 4 }}
   annotations:
@@ -47,7 +47,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 | quote }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list .) | nindent 4 }}
   annotations:
@@ -55,11 +55,11 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 | quote }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "prometheus-universal-exporter.serviceAccountName" . }}
-    namespace: {{ $namespace }}
+    name: {{ include "prometheus-universal-exporter.serviceAccountName" . | quote }}
+    namespace: {{ $namespace | quote }}
 {{- else }}
 {{- $namespaces := .Values.kubernetesAccess.namespaces | default (list $namespace) }}
 {{- range $ns := $namespaces | uniq | sortAlpha }}
@@ -67,8 +67,8 @@ subjects:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ $name }}
-  namespace: {{ $ns }}
+  name: {{ $name | quote }}
+  namespace: {{ $ns | quote }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list $) | nindent 4 }}
   annotations:
@@ -79,8 +79,8 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ $name }}
-  namespace: {{ $ns }}
+  name: {{ $name | quote }}
+  namespace: {{ $ns | quote }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list $) | nindent 4 }}
   annotations:
@@ -88,11 +88,11 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ $name }}
+  name: {{ $name | quote }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "prometheus-universal-exporter.serviceAccountName" $ }}
-    namespace: {{ $namespace }}
+    name: {{ include "prometheus-universal-exporter.serviceAccountName" $ | quote }}
+    namespace: {{ $namespace | quote }}
 {{- end }}
 {{- end }}
 {{- end }}

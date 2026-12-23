@@ -988,7 +988,7 @@ func checkPastedSteps(c *model.Collector, steps map[string]string) error {
 	}
 	chain := fetch.CollectorPolicy(c).Chain
 	if chain == nil {
-		return fmt.Errorf("steps are the answers pasted for a chain's steps, and collector %q has no request.chain", c.Name)
+		return fmt.Errorf("steps are the answers pasted for a chain's steps, and collector %q has no request.then", c.Name)
 	}
 	names := make([]string, len(chain))
 	for i := range chain {

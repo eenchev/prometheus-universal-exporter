@@ -3,8 +3,8 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "prometheus-universal-exporter.fullname" . }}
-  {{ with .Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: {{ include "prometheus-universal-exporter.fullname" . | quote }}
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list .) | nindent 4 }}
   annotations:
@@ -12,8 +12,8 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . }}
-      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . | quote }}
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
   {{- /* Ingress is always limited: to the rules given, or else to the http
          port, which Prometheus scrapes, from anywhere. Egress is limited
          only when rules are given, since the targets a probe names are not

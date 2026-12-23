@@ -38,6 +38,7 @@ export const PROBE_TARGETS: Record<string, string> = {
   mysql_fulfilment: "127.0.0.1:53306",
   mysql_carriers: "127.0.0.1:53306",
   dispatch_textfile: "sofia.prom",
+  dispatch_api: "http://127.0.0.1:8190",
   redis_server: "127.0.0.1:56379",
   dispatch_queue_redis: "127.0.0.1:56379",
   stock_counts_s3: "shop-reports",

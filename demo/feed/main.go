@@ -3,7 +3,8 @@
 // CSV, a payment gateway's XML, a status page's HTML, warehouse telemetry
 // in InfluxDB line protocol, a checkout log as NDJSON, a memcached-like
 // session cache over TCP, the warehouses' machines over Modbus TCP, MQTT
-// and OPC UA (industrial.go), the dispatch job's textfiles (fulfilment.go),
+// and OPC UA (industrial.go), the dispatch job's textfiles (fulfilment.go)
+// and API (dispatch.go),
 // the warehouses' queues in a Redis (redis.go), the reports the shop's jobs
 // upload to an S3 bucket (bucket.go),
 // Google Cloud's metadata server and Cloud Monitoring API (googlecloud.go),
@@ -162,7 +163,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// targets serves the shops, the inventory, Google Cloud and the service
+// targets serves the shops, the inventory, the dispatch API, Google Cloud and the service
 // discovery list.
 func targets() http.Handler {
 	mux := http.NewServeMux()
@@ -172,6 +173,7 @@ func targets() http.Handler {
 	mux.HandleFunc("GET /status.html", statusPage)
 	mux.HandleFunc("GET /telemetry/warehouses.influx", telemetry)
 	mux.HandleFunc("GET /logs/checkout.ndjson", checkoutLog)
+	dispatchAPI(mux)
 	googleCloud(mux)
 	mux.HandleFunc("GET /sd/nodes", func(w http.ResponseWriter, _ *http.Request) {
 		groups := make([]map[string]any, 0, len(nodes))

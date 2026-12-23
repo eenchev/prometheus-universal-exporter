@@ -12,8 +12,8 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "prometheus-universal-exporter.allocatorFullname" . }}-static-targets
-  {{ with .Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: "{{ include "prometheus-universal-exporter.allocatorFullname" . }}-static-targets"
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.allocatorLabels" (list .) | nindent 4 }}
   annotations:
@@ -36,8 +36,8 @@ binaryData:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "prometheus-universal-exporter.allocatorFullname" $ }}-probe-targets
-  {{ with $.Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: "{{ include "prometheus-universal-exporter.allocatorFullname" $ }}-probe-targets"
+  {{ with $.Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.allocatorLabels" (list $) | nindent 4 }}
   annotations:
@@ -56,8 +56,8 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "prometheus-universal-exporter.allocatorFullname" $ }}-self-metrics
-  {{ with $.Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: "{{ include "prometheus-universal-exporter.allocatorFullname" $ }}-self-metrics"
+  {{ with $.Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.allocatorLabels" (list $) | nindent 4 }}
   annotations:

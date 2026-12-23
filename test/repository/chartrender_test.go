@@ -53,7 +53,13 @@ func helmOnPath(t *testing.T) string {
 // printed and whether it succeeded.
 func helmTemplate(t *testing.T, helm, dir string, args ...string) (string, bool) {
 	t.Helper()
-	cmd := exec.Command(helm, append([]string{"template", "test", dir}, args...)...) // #nosec G204 -- the test's own arguments
+	return helmTemplateAs(t, helm, "test", dir, args...)
+}
+
+// helmTemplateAs is helmTemplate for a release of another name.
+func helmTemplateAs(t *testing.T, helm, release, dir string, args ...string) (string, bool) {
+	t.Helper()
+	cmd := exec.Command(helm, append([]string{"template", release, dir}, args...)...) // #nosec G204 -- the test's own arguments
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
@@ -134,7 +140,7 @@ func TestChartRendersItsOptions(t *testing.T) {
 		},
 		"autoscaling": {
 			args:  []string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.maxReplicas=6", "--set", "autoscaling.targetMemoryUtilizationPercentage=70"},
-			want:  []string{"kind: HorizontalPodAutoscaler", "maxReplicas: 6", "averageUtilization: 80", "averageUtilization: 70", "kind: Deployment\n    name: test-prometheus-universal-exporter\n"},
+			want:  []string{"kind: HorizontalPodAutoscaler", "maxReplicas: 6", "averageUtilization: 80", "averageUtilization: 70", "kind: Deployment\n    name: \"test-prometheus-universal-exporter\"\n"},
 			avoid: []string{"replicas: 1\n"},
 		},
 		// The exporter's own load as a Pods metric, under the name the
@@ -170,16 +176,16 @@ func TestChartRendersItsOptions(t *testing.T) {
 		},
 		"a probe monitor, and the self monitor with it": {
 			args: []string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service","collector":"example"}]`},
-			want: []string{"replacement: test-prometheus-universal-exporter.default.svc:8080", "kind: ServiceMonitor\nmetadata:\n  name: test-prometheus-universal-exporter-self"},
+			want: []string{"replacement: test-prometheus-universal-exporter.default.svc:8080", "kind: ServiceMonitor\nmetadata:\n  name: \"test-prometheus-universal-exporter-self\""},
 		},
 		"the self monitor as a pod monitor": {
 			args:  []string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service","collector":"example"}]`, "--set", "selfMetrics.type=pod"},
-			want:  []string{"kind: PodMonitor\nmetadata:\n  name: test-prometheus-universal-exporter-self"},
-			avoid: []string{"kind: ServiceMonitor\nmetadata:\n  name: test-prometheus-universal-exporter-self"},
+			want:  []string{"kind: PodMonitor\nmetadata:\n  name: \"test-prometheus-universal-exporter-self\""},
+			avoid: []string{"kind: ServiceMonitor\nmetadata:\n  name: \"test-prometheus-universal-exporter-self\""},
 		},
 		"the self monitor on a cluster that serves it": {
 			args: []string{"--api-versions", "monitoring.coreos.com/v1/ServiceMonitor"},
-			want: []string{"name: test-prometheus-universal-exporter-self"},
+			want: []string{"name: \"test-prometheus-universal-exporter-self\""},
 		},
 		"a namespace override in the monitors' address": {
 			args: []string{"--set", "namespaceOverride=monitoring", "--set-json", `monitors=[{"name":"apps","enabled":true,"type":"pod","collector":"example"}]`},
@@ -195,7 +201,7 @@ func TestChartRendersItsOptions(t *testing.T) {
 		},
 		"no token mounted on the default account": {
 			args: []string{"--set", "serviceAccount.create=false", "--set", "serviceAccount.name=default"},
-			want: []string{"serviceAccountName: default\n      automountServiceAccountToken: false"},
+			want: []string{"serviceAccountName: \"default\"\n      automountServiceAccountToken: false"},
 		},
 		"debugging at edit": {
 			args:  []string{"--set", "server.debug=edit"},
@@ -324,7 +330,7 @@ func TestChartRendersItsOptions(t *testing.T) {
 		},
 		"an Ingress to the Service": {
 			args: []string{"--set", "ingress.enabled=true", "--set", "exposure.allowWithoutWebAuth=true"},
-			want: []string{"kind: Ingress", "service:\n                name: test-prometheus-universal-exporter\n"},
+			want: []string{"kind: Ingress", "service:\n                name: \"test-prometheus-universal-exporter\"\n"},
 		},
 		"credential mounts at paths of their own": {
 			args: []string{"--set", "webAuth.enabled=true", "--set", "webAuth.secretName=web", "--set", "webAuth.mountPath=/secrets/web/",
@@ -336,7 +342,7 @@ func TestChartRendersItsOptions(t *testing.T) {
 		// nothing.
 		"a monitor's auth that is off": {
 			args:  []string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service","collector":"example","auth":{"enabled":false}},{"name":"pods","enabled":true,"type":"pod","collector":"example","auth":{"enabled":false,"secretName":""}}]`},
-			want:  []string{"name: test-prometheus-universal-exporter-apps", "name: test-prometheus-universal-exporter-pods"},
+			want:  []string{"name: \"test-prometheus-universal-exporter-apps\"", "name: \"test-prometheus-universal-exporter-pods\""},
 			avoid: []string{"authorization:", "basicAuth:"},
 		},
 	} {
@@ -622,10 +628,10 @@ func TestChartNotesWarnAboutReplicatedStaticTargets(t *testing.T) {
 func TestChartNamesFollowTheRelease(t *testing.T) {
 	helm := requireHelm(t)
 	for release, want := range map[string]string{
-		"blue":                               "name: blue-prometheus-universal-exporter\n",
-		"green":                              "name: green-prometheus-universal-exporter\n",
-		"prometheus-universal-exporter":      "name: prometheus-universal-exporter\n",
-		"prod-prometheus-universal-exporter": "name: prod-prometheus-universal-exporter\n",
+		"blue":                               "name: \"blue-prometheus-universal-exporter\"\n",
+		"green":                              "name: \"green-prometheus-universal-exporter\"\n",
+		"prometheus-universal-exporter":      "name: \"prometheus-universal-exporter\"\n",
+		"prod-prometheus-universal-exporter": "name: \"prod-prometheus-universal-exporter\"\n",
 	} {
 		cmd := exec.Command(helm, "template", release, chartDir, "--show-only", "templates/deployment.yaml") // #nosec G204 -- the test's own arguments
 		out, err := cmd.CombinedOutput()
@@ -634,12 +640,12 @@ func TestChartNamesFollowTheRelease(t *testing.T) {
 		}
 	}
 	out, ok := helmTemplate(t, helm, chartDir, "--set", "fullnameOverride=exporter", "--show-only", "templates/deployment.yaml")
-	if !ok || !strings.Contains(out, "name: exporter\n") {
+	if !ok || !strings.Contains(out, "name: \"exporter\"\n") {
 		t.Errorf("fullnameOverride: %s", out)
 	}
 	// A static-targets-only release gets its self monitor too.
 	out, ok = helmTemplate(t, helm, chartDir, "-f", staticTargetsValues(t, ""), "--set", "staticTargets.monitor.enabled=true")
-	if !ok || !strings.Contains(out, "name: test-prometheus-universal-exporter-self") {
+	if !ok || !strings.Contains(out, "name: \"test-prometheus-universal-exporter-self\"") {
 		t.Errorf("a static-targets-only release has no self monitor:\n%s", out)
 	}
 }
@@ -700,7 +706,13 @@ func TestChartNotesWarnAboutABudgetOfNoEviction(t *testing.T) {
 // document it prints, failing the test when rendering or parsing fails.
 func renderedDocuments(t *testing.T, helm string, args ...string) []*yaml.Node {
 	t.Helper()
-	out, ok := helmTemplate(t, helm, chartDir, args...)
+	return renderedDocumentsAs(t, helm, "test", args...)
+}
+
+// renderedDocumentsAs is renderedDocuments for a release of another name.
+func renderedDocumentsAs(t *testing.T, helm, release string, args ...string) []*yaml.Node {
+	t.Helper()
+	out, ok := helmTemplateAs(t, helm, release, chartDir, args...)
 	if !ok {
 		t.Fatalf("rendering failed:\n%s", out)
 	}

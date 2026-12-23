@@ -12,6 +12,7 @@ import (
 	"html"
 	"io"
 	"maps"
+	"math/big"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -343,5 +344,18 @@ func jqOne(ctx context.Context, expression string, page any, resp *http.Response
 		}
 		return nil, "", errors.New("gave more than one value; it must give one")
 	}
-	return value, jsonKind(value), nil
+	return jqNumber(value), jsonKind(value), nil
+}
+
+// jqNumber is value with a number that jq computed, such as .id + 1 or a
+// length, as its JSON text, as one read from the answer as it is already
+// comes; any other value, and one JSON has no text for, as it is.
+func jqNumber(value any) any {
+	switch value.(type) {
+	case int, float64, *big.Int:
+		if text, err := json.Marshal(value); err == nil {
+			return json.Number(text)
+		}
+	}
+	return value
 }

@@ -38,6 +38,16 @@ func watchedManager(t *testing.T) (*Manager, string) {
 	return manager, path
 }
 
+// watch runs m's watch until the test ends, and waits for it then: a reload
+// under way would otherwise go on beside the next test.
+func watch(t *testing.T, m *Manager) {
+	t.Helper()
+	var loop sync.WaitGroup
+	ctx := t.Context()
+	loop.Go(func() { m.ReloadLoop(ctx) })
+	t.Cleanup(loop.Wait)
+}
+
 // activeMetric names the metric the running configuration extracts, which is
 // how these tests observe whether a reload happened.
 func activeMetric(m *Manager) string { return m.Get().Collectors[0].Metrics[0].Name }
@@ -85,8 +95,7 @@ func TestWatchReloadsTheConfigurationWhenEnabled(t *testing.T) {
 		t.Fatal("SetWatchInterval should enable the watch")
 	}
 
-	ctx := t.Context()
-	go manager.ReloadLoop(ctx)
+	watch(t, manager)
 
 	writeWatchedConfig(t, path, "second_value")
 	if !waitForMetric(t, manager, "second_value", 30*time.Second) {
@@ -121,8 +130,7 @@ func TestWatchStillRejectsAnInvalidConfiguration(t *testing.T) {
 	manager, path := watchedManager(t)
 	manager.SetWatchInterval(10 * time.Millisecond)
 
-	ctx := t.Context()
-	go manager.ReloadLoop(ctx)
+	watch(t, manager)
 
 	if err := os.WriteFile(path, []byte("collectors:\n  - name: bad-name\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -167,8 +175,7 @@ func TestWatchReloadsTheStaticTargetFile(t *testing.T) {
 	manager.SetTargets(targetsPath, file)
 	manager.SetWatchInterval(10 * time.Millisecond)
 
-	ctx := t.Context()
-	go manager.ReloadLoop(ctx)
+	watch(t, manager)
 
 	if err := os.WriteFile(targetsPath, []byte("interval: 1m\ntargets:\n  - name: two\n    collector: watched\n    target: http://b.invalid\n"), 0600); err != nil {
 		t.Fatal(err)

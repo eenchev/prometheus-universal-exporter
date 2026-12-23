@@ -16,8 +16,8 @@
 apiVersion: monitoring.coreos.com/v1
 kind: {{ if eq $monitor.type "pod" }}PodMonitor{{ else }}ServiceMonitor{{ end }}
 metadata:
-  name: {{ include "prometheus-universal-exporter.fullname" . }}-static-targets
-  {{ with .Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: "{{ include "prometheus-universal-exporter.fullname" . }}-static-targets"
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.metadataLabels" (list . $monitor.labels) | nindent 4 }}
   annotations:
@@ -25,8 +25,8 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . }}
-      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: {{ include "prometheus-universal-exporter.name" . | quote }}
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
   {{ if eq $monitor.type "pod" }}podMetricsEndpoints{{ else }}endpoints{{ end }}:
     - port: http
       path: {{ include "prometheus-universal-exporter.staticTargetsPath" . | quote }}

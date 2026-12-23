@@ -16,7 +16,9 @@ import (
 // The live tests run the sql request type against real databases, through
 // the real drivers, when a variable names one: PUE_TEST_POSTGRES,
 // PUE_TEST_MYSQL and PUE_TEST_SQLSERVER give its host:port, and the same
-// with _USER and _PASSWORD its account. Without the variable a database's
+// with _USER and _PASSWORD its account. A build with the oracle driver runs
+// them against PUE_TEST_ORACLE too, with its service in
+// PUE_TEST_ORACLE_SERVICE. Without the variable a database's
 // test is skipped; ci.yml's sql-live job runs them against service
 // containers (make test-sql-live).
 
@@ -33,6 +35,8 @@ type liveSQL struct {
 	write, refused string
 	// sleep is a statement that runs for five seconds.
 	sleep string
+	// serviceName is request.service_name, for oracle.
+	serviceName string
 }
 
 var liveDatabases = []liveSQL{
@@ -74,7 +78,7 @@ func TestLiveSQL(t *testing.T) {
 			t.Cleanup(sqlPools.closeAll)
 			passwordFile := testutil.WriteIn(t, t.TempDir(), "password", os.Getenv(db.prefix+"_PASSWORD")+"\n")
 			collector := func(statement string) *model.Collector {
-				c := &model.Collector{Name: "live", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: os.Getenv(db.prefix + "_USER"), PasswordFile: passwordFile, Own: SQLConfig{Driver: db.driver, Statement: statement}}}
+				c := &model.Collector{Name: "live", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: os.Getenv(db.prefix + "_USER"), PasswordFile: passwordFile, Own: SQLConfig{Driver: db.driver, Statement: statement, ServiceName: db.serviceName}}}
 				if err := fetch.ValidateRequest(c); err != nil {
 					t.Fatal(err)
 				}

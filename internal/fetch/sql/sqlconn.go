@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"time"
 )
 
 // sqlGuardedConn is a driver's connection as the pool's connector hands it
@@ -54,7 +55,16 @@ type sqlGuardedConn struct {
 	// time limit, as one it does not know, so it is set no more on the
 	// connection (mysqlRun).
 	noStatementLimit bool
+	// sockets is the connection's network connections, nil when they are
+	// not known (Close).
+	sockets *sqlSockets
 }
+
+// sqlCloseGrace is how long a driver's Close may wait on the server before
+// the connection's network connections are closed under it. Close takes no
+// context, and go-ora's logs off and reads the server's answer
+// (connection.go Close, Logoff) with no deadline.
+const sqlCloseGrace = time.Second
 
 // The methods a guarded connection has only when the driver's connection
 // has them.
@@ -235,6 +245,9 @@ func (c *sqlGuardedConn) recovered(err *error) {
 
 func (c *sqlGuardedConn) Close() (err error) {
 	defer c.recovered(&err)
+	if c.sockets != nil {
+		defer time.AfterFunc(sqlCloseGrace, c.sockets.close).Stop()
+	}
 	return c.conn.Close()
 }
 

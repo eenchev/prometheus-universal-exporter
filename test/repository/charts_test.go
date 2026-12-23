@@ -370,13 +370,13 @@ func TestThePodDisruptionBudget(t *testing.T) {
 		"apiVersion: policy/v1\nkind: PodDisruptionBudget",
 		"sets both minAvailable and maxUnavailable",
 		`maxUnavailable: {{ if kindIs "invalid" $pdb.maxUnavailable }}1{{ else }}{{ include "prometheus-universal-exporter.budgetCount" (list "podDisruptionBudget.maxUnavailable" $pdb.maxUnavailable) }}{{ end }}`,
-		"app.kubernetes.io/name: {{ include \"prometheus-universal-exporter.name\" . }}\n      app.kubernetes.io/instance: {{ .Release.Name }}",
+		"app.kubernetes.io/name: {{ include \"prometheus-universal-exporter.name\" . | quote }}\n      app.kubernetes.io/instance: {{ .Release.Name | quote }}",
 	} {
 		if !strings.Contains(pdb, want) {
 			t.Errorf("the PodDisruptionBudget lacks %q", want)
 		}
 	}
-	if !strings.Contains(deployment, "app.kubernetes.io/name: {{ include \"prometheus-universal-exporter.name\" . }}\n      app.kubernetes.io/instance: {{ .Release.Name }}") {
+	if !strings.Contains(deployment, "app.kubernetes.io/name: {{ include \"prometheus-universal-exporter.name\" . | quote }}\n      app.kubernetes.io/instance: {{ .Release.Name | quote }}") {
 		t.Error("the Deployment's selector changed; the PodDisruptionBudget must select the same pods")
 	}
 	if !strings.Contains(readChartFile(t, "values.yaml"), "\npodDisruptionBudget:\n  enabled: false\n") {
@@ -408,7 +408,7 @@ func TestTheHorizontalPodAutoscaler(t *testing.T) {
 	for _, want := range []string{
 		"{{- if .Values.autoscaling.enabled }}",
 		"apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler",
-		"kind: Deployment\n    name: {{ include \"prometheus-universal-exporter.fullname\" . }}",
+		"kind: Deployment\n    name: {{ include \"prometheus-universal-exporter.fullname\" . | quote }}",
 		"is below autoscaling.minReplicas",
 		"needs something to scale on",
 	} {
@@ -517,7 +517,7 @@ func TestChartFlagTablesListEveryFlag(t *testing.T) {
 func TestMonitorTemplatesNameAMonitorAfterItsEntry(t *testing.T) {
 	for _, name := range []string{"templates/servicemonitor.yaml", "templates/podmonitor.yaml"} {
 		template := readChartFile(t, name)
-		if !strings.Contains(template, `  name: {{ include "prometheus-universal-exporter.fullname" $root }}-{{ $monitor.name }}`+"\n") {
+		if !strings.Contains(template, `  name: "{{ include "prometheus-universal-exporter.fullname" $root }}-{{ $monitor.name }}"`+"\n") {
 			t.Errorf("%s does not name a probe monitor <fullname>-<name>", name)
 		}
 		for _, fallback := range []string{"-monitor-", "$index }}{{ end }}"} {

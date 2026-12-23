@@ -263,7 +263,7 @@ keyed by step name:
 | `method` | `GET`, or `POST` with a body | `GET`, `HEAD`, `POST`, `PUT` or `PATCH`. |
 | `path` | the first request's path | A path on the target, joined to it as `request.path` is. It names no scheme and no host. |
 | `url` | none | One placeholder of a link a step read, alone, such as `"{{chain.next}}"`, in place of `path`. |
-| `query` | none | The step's query parameters, after the query the target's URL has, which every step with a `path` sends. The collector's `request.query` is the first request's alone. With `url`, they are added to the link's query. |
+| `query` | none | The step's query parameters, after the query the target's URL has, which every step with a `path` sends. The collector's `request.query` is the first request's alone. With `url`, they are added to the link's query, which is otherwise sent as it is written, each in place of one of the same name. |
 | `headers` | the collector's | Added to the collector's headers, each replacing one of the same name. Not `Authorization`, nor the header a login sends its token in. |
 | `body`, `form`, `json` | none | At most one: a body written as `request.body` is, a form, or a JSON object of text values. |
 | `accept_status` | the collector's | The statuses that count as an answer for this step. |
@@ -307,8 +307,14 @@ escaped as its place needs: as one path segment in `path`, as a query value
 in `query`, as written in a header, and in `body` as its filter says, such
 as `{{chain.id|json}}`. A list value is written as its JSON text. In a
 fan-out step, `{{each}}` is the entry, `{{each.<field>}}` a field of an
-entry that is an object, and `{{each_index}}` its place, from 0. The values
-a fan-out step reads are lists, one entry per item. `{{param_<name>}}` and
+entry that is an object, and `{{each_index}}` its place, from 0. An entry
+that has no value for one the step sends, because the field is missing or
+null, or is empty in the `path`, fails its item, and no request is made for
+it: `/jobs/{{each.id}}` without the `id` would ask for the list instead. For
+a field that may be missing, give the list a default, such as
+`{json: '[.jobs[] | .branch //= "main"]'}`. The values
+a fan-out step reads are lists, one entry per item, and empty when it had
+no entry. `{{param_<name>}}` and
 the [clock placeholders](REQUESTS-PATH-PARAMETERS.md#dates-and-times) work in every step.
 
 A fan-out over an empty list makes no request, and is a step that went
@@ -368,7 +374,8 @@ Prometheus's scrape timeout bounds.
 Retries are per request. A `POST`, `PUT` or `PATCH` step is retried only
 with `retry.non_idempotent`. The collector's rate limits count every
 request. `max_response_bytes` bounds each answer, and the document of
-`answer: all` as it is built.
+`answer: all` as it is built: a fan-out whose answers pass it together fails
+the trip, whatever `on_item_error` says, without asking for the rest.
 
 ### Credentials, logins and cookies
 
@@ -377,7 +384,8 @@ Every step sends the collector's credentials, signed with
 `request.login` sends every step the token it keeps, as it does for one
 request, and logs in only when that token has expired. A `401`, or a
 status in `login.relogin_on`, at any step logs in again and sends that
-request once more, at most once per trip. The steps of a trip share a
+request once more, at most once per trip. Fan-out items that were sent at
+once with the refused token share that one login, and each is sent again. The steps of a trip share a
 cookie jar: a cookie that one answer sets is sent with the later steps. The
 jar starts empty at each trip.
 
@@ -428,7 +436,8 @@ per step, with arrows between them. A step that went through is green; one
 that failed or timed out is red, with its error inside; a fan-out is a
 stacked block, amber when its failed items were skipped, that counts the
 items of its list (those `max_items` kept), how many went through and
-failed, and, when an item failing under `on_item_error: fail` stopped those
+failed, how many in flight were cancelled when another failed, and, when an
+item failing under `on_item_error: fail` stopped those
 not begun, how many were not asked; a step not reached is grey and dashed. Each block also says its state in words. The status
 page draws each chained collector's last trip, and says what made it: a
 scrape of a static target, which it names, or a probe, with the target. A

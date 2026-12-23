@@ -123,6 +123,31 @@ func TestAFanOutStoppedByAFailedItemCountsItsList(t *testing.T) {
 	}
 }
 
+// Items cancelled when another failed neither went through nor failed: they
+// are counted apart, and the item that failed is shown however many of them
+// come before it.
+func TestAFanOutsCancelledItemsAreCountedApart(t *testing.T) {
+	step := fetch.ChainStepReport{Name: "builds", Method: "GET", State: fetch.ChainStepFailed, ForEach: true, OnItemError: model.ChainItemFail, ItemsTotal: 9, ItemsFailed: 1}
+	step.Items = append(step.Items, fetch.ChainItemReport{Index: 0, Each: "done", Status: 200})
+	for i := range 7 {
+		step.Items = append(step.Items, fetch.ChainItemReport{Index: i + 1, Each: "cut", Error: fetch.ChainItemCancelled})
+	}
+	step.Items = append(step.Items, fetch.ChainItemReport{Index: 8, Each: "broken", Error: "received HTTP status 404"})
+	report := &fetch.ChainReport{FailedStep: "builds", Steps: []fetch.ChainStepReport{step}}
+	html := string(chainDiagram(report, chainDiagramOptions{}))
+	for _, want := range []string{"9 items: 1 went through, 1 failed, 7 cancelled", "item 9 (broken): received HTTP status 404"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("no %q in\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, " more") {
+		t.Errorf("items that did not fail are counted among those that did:\n%s", html)
+	}
+	if lines := strings.Join(chainLines(report), "\n"); !strings.Contains(lines, "9 items, 1 failed, 7 cancelled") || !strings.Contains(lines, "and 4 more items, 1 of them failed") {
+		t.Errorf("the text report says\n%s", lines)
+	}
+}
+
 // Past 100 items of a fan-out, the items' requests have no span, and the
 // last span the step keeps says how many items were left out.
 func TestAFanOutsSpansStopAtAHundredItems(t *testing.T) {

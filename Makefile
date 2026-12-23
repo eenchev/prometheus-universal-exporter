@@ -456,7 +456,7 @@ helm-test: helm-version
 	out="$$(helm template test charts/prometheus-universal-exporter --set staticTargets.enabled=true --set-file staticTargets.data=testdata/chart/static-targets-endpoint-only.yaml)"; \
 	echo "$$out" | grep -q -- '--static-targets-file=/etc/prometheus-universal-exporter-static-targets/static-targets.yaml'; \
 	echo "$$out" | grep -q -- '--web.static-targets-path=/static-targets'; \
-	echo "$$out" | grep -q 'name: .*-static-targets$$'; \
+	echo "$$out" | grep -q 'name: ".*-static-targets"$$'; \
 	echo "$$out" | grep -q 'path: "/static-targets"'; \
 	out="$$(helm template test charts/prometheus-universal-exporter --set staticTargets.enabled=true --set-file staticTargets.data=testdata/chart/static-targets-endpoint-only.yaml --set staticTargets.path=/targets --set staticTargets.monitor.type=pod)"; \
 	echo "$$out" | grep -q -- '--web.static-targets-path=/targets'; \
@@ -525,7 +525,7 @@ helm-test: helm-version
 	@set -eu; \
 	out="$$(helm template test charts/prometheus-universal-exporter --set-json 'probes=[{"name":"sites","collector":"example","targets":["https://www.example.com"],"targetLabels":{"team":"web"}}]')"; \
 	echo "$$out" | grep -q 'kind: Probe'; \
-	echo "$$out" | grep -q 'name: test-prometheus-universal-exporter-sites$$'; \
+	echo "$$out" | grep -q 'name: "test-prometheus-universal-exporter-sites"$$'; \
 	echo "$$out" | grep -q 'url: "test-prometheus-universal-exporter.default.svc:8080"'; \
 	echo "$$out" | grep -q 'path: /probe'; \
 	echo "$$out" | grep -q 'values: \["example"\]'; \
@@ -556,7 +556,7 @@ helm-test: helm-version
 	@set -eu; \
 	out="$$(helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set-json 'allocator.selfMetrics={"groups":{"discovery":false},"otlp":{"enabled":true,"endpoint":"http://otel-collector:4318/v1/metrics"}}')"; \
 	echo "$$out" | grep -q -- '--self-metrics.config-file=/etc/prometheus-universal-exporter-self-metrics/self-metrics.yaml'; \
-	echo "$$out" | grep -q 'name: test-prometheus-universal-exporter-allocator-self-metrics'; \
+	echo "$$out" | grep -q 'name: "test-prometheus-universal-exporter-allocator-self-metrics"'; \
 	echo "$$out" | python3 tools/check-manifests.py; \
 	if helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set-json 'allocator.selfMetrics={"grups":{}}' >/dev/null 2>&1; then \
 		echo "allocator.selfMetrics took a key the allocator lacks" >&2; \

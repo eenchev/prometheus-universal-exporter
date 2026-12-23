@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -253,13 +254,14 @@ func chainBlocks(report *fetch.ChainReport, options chainDiagramOptions) []chain
 	}
 	blocks := make([]chainBlock, 0, len(report.Steps))
 	for i := range report.Steps {
-		blocks = append(blocks, stepBlock(&report.Steps[i], options))
+		blocks = append(blocks, stepBlock(&report.Steps[i], report.FailedStep, options))
 	}
 	return blocks
 }
 
-// stepBlock is the block of one step.
-func stepBlock(step *fetch.ChainStepReport, options chainDiagramOptions) chainBlock {
+// stepBlock is the block of one step; failedStep is the step the trip failed
+// at, whose failed items were not skipped.
+func stepBlock(step *fetch.ChainStepReport, failedStep string, options chainDiagramOptions) chainBlock {
 	block := chainBlock{class: "ok", word: "ok"}
 	if options.links && step.Reached() {
 		block.link = chainStepID(step.Name)
@@ -279,7 +281,7 @@ func stepBlock(step *fetch.ChainStepReport, options chainDiagramOptions) chainBl
 		block.class, block.word = "failed", "timed out"
 	case fetch.ChainStepFailed:
 		block.class, block.word = "failed", "failed"
-		if step.ForEach && step.OnItemError == model.ChainItemSkip && step.ItemsFailed > 0 {
+		if step.ForEach && step.OnItemError == model.ChainItemSkip && step.ItemsFailed > 0 && step.Name != failedStep {
 			block.class, block.word = "warned", "failed items skipped"
 		}
 	}
@@ -300,14 +302,17 @@ func stepBlock(step *fetch.ChainStepReport, options chainDiagramOptions) chainBl
 	}
 	if step.ForEach {
 		block.stacked = true
-		counts := fmt.Sprintf("%d items: %d went through, %d failed", listItems(*step), len(step.Items)-step.ItemsFailed, step.ItemsFailed)
+		counts := fmt.Sprintf("%d items: %d went through, %d failed", listItems(*step), len(step.Items)-step.ItemsFailed-step.ItemsCancelled(), step.ItemsFailed)
+		if cancelled := step.ItemsCancelled(); cancelled > 0 {
+			counts += fmt.Sprintf(", %d cancelled", cancelled)
+		}
 		if notAsked := listItems(*step) - len(step.Items); notAsked > 0 {
 			counts += fmt.Sprintf(", %d not asked", notAsked)
 		}
 		block.lines = append(block.lines, counts)
 		shown := 0
 		for _, item := range step.Items {
-			if item.Error == "" {
+			if !item.Failed() {
 				continue
 			}
 			if shown == maxShownItems {
@@ -417,8 +422,11 @@ func chainLines(report *fetch.ChainReport) []string {
 		case !step.Reached():
 		case step.ForEach && step.State != fetch.ChainStepTimedOut:
 			line += fmt.Sprintf(" %d items, %d failed", listItems(step), step.ItemsFailed)
-			if step.OnItemError == model.ChainItemSkip && step.ItemsFailed > 0 {
+			if step.OnItemError == model.ChainItemSkip && step.ItemsFailed > 0 && step.Name != report.FailedStep {
 				line += " and skipped"
+			}
+			if cancelled := step.ItemsCancelled(); cancelled > 0 {
+				line += fmt.Sprintf(", %d cancelled", cancelled)
 			}
 			if notAsked := listItems(step) - len(step.Items); notAsked > 0 {
 				line += fmt.Sprintf(", %d not asked", notAsked)
@@ -471,7 +479,7 @@ func chainVia(req fetch.TracedRequest) string {
 func failedAfter(items []fetch.ChainItemReport, i int) int {
 	n := 0
 	for _, item := range items[i:] {
-		if item.Error != "" {
+		if item.Failed() {
 			n++
 		}
 	}
@@ -540,19 +548,19 @@ func chainDetails(report *fetch.ChainReport, configured func(name, value string)
 	return out
 }
 
-// sortItemsFailedFirst puts the items that failed first, keeping the order
-// of each group.
+// sortItemsFailedFirst puts the items that failed first, then those that
+// were cancelled, keeping the order of each group.
 func sortItemsFailedFirst(items []fetch.ChainItemReport) {
-	failed := make([]fetch.ChainItemReport, 0, len(items))
-	var rest []fetch.ChainItemReport
-	for _, item := range items {
-		if item.Error != "" {
-			failed = append(failed, item)
-		} else {
-			rest = append(rest, item)
+	rank := func(item fetch.ChainItemReport) int {
+		switch {
+		case item.Failed():
+			return 0
+		case item.Cancelled():
+			return 1
 		}
+		return 2
 	}
-	copy(items, append(failed, rest...))
+	slices.SortStableFunc(items, func(a, b fetch.ChainItemReport) int { return rank(a) - rank(b) })
 }
 
 // listItems is how many items a fan-out step had to ask for: its list's

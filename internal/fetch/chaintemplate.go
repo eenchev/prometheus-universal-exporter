@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // A step of a chain (chain.go) sends values read from earlier answers with
@@ -90,6 +92,40 @@ func rewriteChainRefs(where, text string) (string, []chainRef, error) {
 // chainValueParam is the reserved parameter a value of the chain is given
 // to a step in.
 func chainValueParam(name string) string { return chainParamPrefix + "chain_" + name }
+
+// checkEntry refuses an entry that has no value for a placeholder of its
+// step: a field the entry does not have, or null. In a path the value must
+// not be empty either. Sent as empty text, it would ask for another path,
+// such as /jobs/ in place of /jobs/{{each.id}}, whose answer would be read as
+// the entry's.
+func checkEntry(step model.ChainStep, entry any) error {
+	fields, err := stepFields(step, "step")
+	if err != nil {
+		return err
+	}
+	for _, f := range fields {
+		where := strings.TrimPrefix(f.Where, "step.")
+		for _, ref := range f.refs {
+			value, given := entry, entry != nil
+			switch ref.Kind {
+			case "each":
+			case "each_field":
+				object, _ := entry.(map[string]any)
+				value = object[ref.Name]
+				given = value != nil
+			default:
+				continue
+			}
+			if !given {
+				return fmt.Errorf("%s sends %s, which the entry has no value for", where, refText(ref))
+			}
+			if f.Kind == "path" && chainText(value) == "" {
+				return fmt.Errorf("%s sends %s, which is empty for the entry; the path would be another's", where, refText(ref))
+			}
+		}
+	}
+	return nil
+}
 
 // chainEachParams are the reserved parameters of a fan-out item: its entry,
 // its place, and each field of an entry that is an object.

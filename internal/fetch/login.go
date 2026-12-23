@@ -302,6 +302,14 @@ func (r *requestLogin) again(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// token is the token the request carries, as it is sent.
+func (r *requestLogin) token() string {
+	if r == nil {
+		return ""
+	}
+	return r.value
+}
+
 // set puts the token on req.
 func (r *requestLogin) set(req *http.Request) {
 	if r != nil {

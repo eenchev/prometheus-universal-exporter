@@ -16,8 +16,8 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "prometheus-universal-exporter.allocatorFullname" . }}
-  {{ with .Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: {{ include "prometheus-universal-exporter.allocatorFullname" . | quote }}
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.allocatorLabels" (list .) | nindent 4 }}
   annotations:
@@ -82,7 +82,7 @@ spec:
       {{- with include "prometheus-universal-exporter.allocatorTerminationGracePeriodSeconds" . }}
       terminationGracePeriodSeconds: {{ . }}
       {{- end }}
-      serviceAccountName: {{ include "prometheus-universal-exporter.allocatorServiceAccountName" . }}
+      serviceAccountName: {{ include "prometheus-universal-exporter.allocatorServiceAccountName" . | quote }}
       {{- if include "prometheus-universal-exporter.allocatorUsesKubernetes" . }}
       {{- /* A kubernetes discovery source lists EndpointSlices with the
              account's token, which the chart's Role allows to
@@ -264,21 +264,21 @@ spec:
       volumes:
         - name: config
           configMap:
-            name: {{ include "prometheus-universal-exporter.fullname" . }}
+            name: {{ include "prometheus-universal-exporter.fullname" . | quote }}
         {{- if include "prometheus-universal-exporter.allocatorStaticTargets" . }}
         - name: static-targets
           configMap:
-            name: {{ include "prometheus-universal-exporter.allocatorFullname" . }}-static-targets
+            name: "{{ include "prometheus-universal-exporter.allocatorFullname" . }}-static-targets"
         {{- end }}
         {{- if $allocator.probeJobs }}
         - name: probe-targets
           configMap:
-            name: {{ include "prometheus-universal-exporter.allocatorFullname" . }}-probe-targets
+            name: "{{ include "prometheus-universal-exporter.allocatorFullname" . }}-probe-targets"
         {{- end }}
         {{- if $allocator.selfMetrics }}
         - name: self-metrics
           configMap:
-            name: {{ include "prometheus-universal-exporter.allocatorFullname" . }}-self-metrics
+            name: "{{ include "prometheus-universal-exporter.allocatorFullname" . }}-self-metrics"
         {{- end }}
         - name: token
           secret:

@@ -3,8 +3,8 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "prometheus-universal-exporter.allocatorFullname" . }}
-  {{ with .Values.namespaceOverride }}namespace: {{ . }}{{ end }}
+  name: {{ include "prometheus-universal-exporter.allocatorFullname" . | quote }}
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
   labels:
     {{- include "prometheus-universal-exporter.allocatorLabels" (list .) | nindent 4 }}
   annotations:

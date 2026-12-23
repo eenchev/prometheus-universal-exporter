@@ -51,7 +51,7 @@ func TestTheOracleDriver(t *testing.T) {
 			testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"ssl": "yes"} })
 		}, `request.options.ssl is "yes"; the oracle driver takes one of false, true`},
 	} {
-		c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverOracle, Statement: "q", ServiceName: "ORCL"}}}
+		c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverOracle, Statement: "SELECT 1 FROM dual", ServiceName: "ORCL"}}}
 		tc.change(&c.Request)
 		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v, want %q", err, tc.want)
@@ -157,4 +157,78 @@ func TestAnyOracleAccountAndPasswordReachGoOraAsWritten(t *testing.T) {
 // session and says whether it is valid exactly as it does.
 func TestTheGuardedOracleConnectionIsWhatGoOrasIs(t *testing.T) {
 	assertGuardedLike(t, fetch.SQLDriverOracle, (*goora.Connection)(nil))
+}
+
+// A statement that is not a query is refused when the configuration is
+// loaded, wherever it is written: Oracle's read-only transaction does not
+// hold DDL or PL/SQL.
+func TestAnOracleStatementThatIsNoQueryIsRefused(t *testing.T) {
+	const notQuery, declares = "request.statement is not a query", "in its WITH"
+	for statement, want := range map[string]string{
+		"SELECT 1 FROM dual":                                                                    "",
+		"\n\t select 1 from dual;":                                                              "",
+		"-- a note\n/* DROP */ SELECT 1 FROM dual":                                              "",
+		"/* /* */ SELECT 1 FROM dual":                                                           "",
+		"((SELECT 1 FROM dual) UNION ALL (SELECT 2 FROM dual))":                                 "",
+		"( /* a */ -- b\n ( SELECT 1 FROM dual))":                                               "",
+		"SELECT/*+ FULL(t) */ 1 FROM t":                                                         "",
+		"SELECT'x' FROM dual":                                                                   "",
+		"WITH j AS (SELECT 1 AS n FROM dual) SELECT n FROM j":                                   "",
+		"WITH function AS (SELECT 1 AS n FROM dual) SELECT n FROM function":                     "",
+		"with procedure(n) as (SELECT 1 FROM dual) SELECT n FROM procedure":                     "",
+		"WITH \"f\" AS (SELECT 1 AS n FROM dual) SELECT n FROM \"f\"":                           "",
+		"WITH functions AS (SELECT 1 AS n FROM dual) SELECT n FROM functions":                   "",
+		"WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual":              declares,
+		"with/**/function--\n\"f\" RETURN NUMBER IS BEGIN RETURN 1; END; SELECT 1 FROM dual":    declares,
+		"WITH PROCEDURE p IS BEGIN NULL; END; FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END;": declares,
+		"DROP TABLE t":                           notQuery,
+		"TRUNCATE TABLE t":                       notQuery,
+		"CREATE TABLE t AS SELECT 1 x FROM dual": notQuery,
+		"INSERT INTO t SELECT 1 FROM dual":       notQuery,
+		"BEGIN COMMIT; DELETE FROM t; END;":      notQuery,
+		"DECLARE x NUMBER; BEGIN NULL; END;":     notQuery,
+		"CALL p()":                               notQuery,
+		"COMMIT":                                 notQuery,
+		"SELECTED":                               notQuery,
+		"/* SELECT 1 FROM dual */ DROP TABLE t":  notQuery,
+		"/* SELECT 1 FROM dual":                  notQuery,
+		"-- SELECT 1 FROM dual":                  notQuery,
+		"(":                                      notQuery,
+		"'SELECT'":                               notQuery,
+	} {
+		check := func(where string, own SQLConfig, prefix string) {
+			t.Helper()
+			own.Driver, own.ServiceName = fetch.SQLDriverOracle, "ORCL"
+			c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: own}}
+			err := fetch.ValidateRequest(c)
+			if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), prefix)) {
+				t.Errorf("%s %q: %v, want %q", where, statement, err, want)
+			}
+		}
+		check("statement", SQLConfig{Statement: statement}, "")
+		file := testutil.WriteIn(t, t.TempDir(), "q.sql", statement)
+		check("statement_file", SQLConfig{StatementFile: file}, "request.statement_file "+file)
+		check("statements", SQLConfig{Statements: []SQLStatement{{Name: "a", Statement: "SELECT 1 FROM dual"}, {Name: "b", Statement: statement}}}, "request.statements[1].statement: ")
+	}
+}
+
+// A connection to a server that takes the connection and never answers ends
+// with the scrape's deadline.
+func TestAnOracleServerThatNeverAnswersDoesNotHoldTheScrape(t *testing.T) {
+	sqlPools.closeAll()
+	t.Cleanup(sqlPools.closeAll)
+	c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverOracle, Statement: "SELECT 1 FROM dual", ServiceName: "ORCL"}}}
+	if err := fetch.ValidateRequest(c); err != nil {
+		t.Fatal(err)
+	}
+	returned := make(chan struct{})
+	var err error
+	go func() {
+		defer close(returned)
+		_, err = fetch.FetchCollector(context.Background(), silentServer(t), c, fetch.RequestOverrides{Timeout: 50 * time.Millisecond}, nil)
+	}()
+	awaitSQL(t, "the scrape's return at its deadline", returned)
+	if err == nil || !strings.Contains(err.Error(), "the scrape's deadline came first") {
+		t.Errorf("%v", err)
+	}
 }

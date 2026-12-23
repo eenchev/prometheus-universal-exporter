@@ -626,7 +626,9 @@ func (s *sqlConnector) Connect(ctx context.Context) (driver.Conn, error) {
 			return (*hook)(ctx, p.driver.name, spec)
 		}
 	}
+	answered := sockets.closeAfter(ctx)
 	conn, err := sqlConnectRecovering(ctx, p.driver.name, connect, spec)
+	answered()
 	if err != nil {
 		// A login the server refused is told by its code: the message
 		// may name the account and the address the exporter came from.
@@ -640,7 +642,9 @@ func (s *sqlConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	}
 	s.cache.mu.Unlock()
 	sqlEvent("made", p.key.address.hostPort)
-	return guardSQLConn(p.driver.name, conn), nil
+	guarded := guardSQLConn(p.driver.name, conn)
+	sqlGuardedOf(guarded).sockets = sockets
+	return guarded, nil
 }
 
 func (*sqlConnector) Driver() driver.Driver { return sqlDriverStub{} }

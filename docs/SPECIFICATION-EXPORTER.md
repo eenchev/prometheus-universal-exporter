@@ -1345,7 +1345,11 @@ warn level through the failure log. Under `fail`, the first item that fails
 MUST fail the trip, and the items still running MUST be cancelled; under
 `skip`, it MUST be kept in the document as `{"each": …, "error": …}` and
 counted, and the items that failed MUST be summed in one warning per trip.
-An empty list MUST make no request.
+An empty list MUST make no request, and the values the step reads MUST then
+be empty lists. An item whose entry has no value for a placeholder the step
+sends, or an empty one in its `path`, MUST fail without a request. The
+answers kept for `answer: all` MUST be held to `max_response_bytes` as they
+come, and a fan-out that passes it MUST fail the trip, under `skip` too.
 
 The trip's response MUST be the last step's answer under `answer: last`,
 the default, and under `answer: all` one JSON document keyed by step name,
@@ -1360,7 +1364,8 @@ fan-out item with its place, entry and the number of items. Every request
 MUST carry the collector's credentials and be signed as the collector signs,
 and the forwarded headers, but a step with `forwarded_headers: false` MUST
 carry of those a forwarded `Authorization` and `Host` alone;
-a login MUST log in again for a refused token at most once per trip; the
+a login MUST log in again for a refused token at most once per trip, and
+every fan-out item refused that token MUST be sent again with the new one; the
 steps of a trip MUST share a cookie jar that starts empty. A chain MUST be
 one trip to the cache, shared probes and `failure_backoff`, and its result
 MUST NOT be revalidated. Each step MUST be counted by `collector` and `step`
@@ -1369,7 +1374,8 @@ in `http_exporter_chain_requests_total`,
 `http_exporter_chain_items` (§ 22), and with the per-request self-metrics
 `http_exporter_chain_step_duration_seconds`. The debug report, the Collectors
 page and the status page MUST show the chain step by step, the page as a
-workflow diagram in which each state has its word as well as its colour.
+workflow diagram in which each state has its word as well as its colour, and
+a fan-out's cancelled items are counted apart from those that went through.
 The status page MUST show each chained collector's last trip that was not a
 debug run, and say whether a static target's scrape, naming it, or a probe
 made it, with its target as the log shows it.

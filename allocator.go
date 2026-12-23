@@ -286,6 +286,25 @@ func noNotExist(err error) error {
 	return err
 }
 
+// unboundedProbesCheck is the manager as the allocator client uses it. When a
+// bundle puts the first configuration in force, it logs the warning of
+// unbounded probes that startup, which had no configuration, left out.
+type unboundedProbesCheck struct {
+	*config.Manager
+	limit  int
+	logger *slog.Logger
+}
+
+// ReloadReplacing is the manager's (allocclient.Reloader).
+func (c unboundedProbesCheck) ReloadReplacing(trigger, generation string, replace func() (restore func() error, err error)) error {
+	awaiting := c.Awaiting()
+	err := c.Manager.ReloadReplacing(trigger, generation, replace)
+	if awaiting && !c.Awaiting() {
+		warnOfUnboundedProbes(c.limit, c.Manager, c.logger)
+	}
+	return err
+}
+
 // startClient makes the allocator client and runs it until stop, which
 // returns once the client's Run has: a bundle being written then is put in
 // force or refused, not cut short. stop may be called more than once.

@@ -229,8 +229,7 @@ func ValidateMaxConcurrent(limit int) error {
 // leaves the trips of all collectors together unbounded and /probe asks no
 // credential of cfg's web.basic_auth: whoever reaches it can then hold every
 // collector's max_concurrent_probes slots, and their answers, in memory at
-// once. "" when either bounds them, and for a configuration not yet in
-// force.
+// once. "" when either bounds them, and for no configuration.
 func UnboundedProbesWarning(limit int, cfg *model.Config) string {
 	if limit > 0 || cfg == nil || cfg.Web.BasicAuth != nil && cfg.Web.BasicAuth.Enabled {
 		return ""

@@ -50,8 +50,8 @@ func TestTheDebugPageLinksTheExporterThatScrapesAStaticTarget(t *testing.T) {
 	lonely := getPage(t, server, "/collectors?collector=lonely")
 	requireContains(t, lonely,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
-		`id="static-notes"><span id="static-note">None on this exporter: others scrape them, as listed below.</span></p>`,
-		`<div id="static-elsewhere">`, `<tr data-target="pleven"><td>pleven</td><td><a href="http://127.0.0.1:8182/collectors?static_target=pleven">exporter-2</a></td></tr>`)
+		`id="static-notes"><span id="static-note">None on this exporter: others scrape them, as listed below.</span></p>
+<div id="static-elsewhere">`, `<tr data-target="pleven"><td>pleven</td><td><a href="http://127.0.0.1:8182/collectors?static_target=pleven">exporter-2</a></td></tr>`)
 	requireContains(t, debugPageScript(lonely), `function showElsewhere(elsewhere) {`, `said.href = t.href;`, `  showElsewhere(elsewhere);`, `setInterval(readMoves, 1000);`)
 
 	response := getPath(server, http.MethodGet, "/debug/collector?name=lonely")

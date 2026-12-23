@@ -90,12 +90,21 @@ main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
    says something of a collector, on the line it keeps while they are read,
    so the form below stays where it is when they come. */
 #static-notes { min-height: 1.5em; line-height: 1.5; overflow-wrap: anywhere; }
-/* The static targets other exporters scrape, in allocator mode, at the foot
-   of the panel, where rows that come and go move nothing of the form. A name
-   longer than its column wraps, and many rows scroll. */
-#static-elsewhere { margin-top: var(--sp-4); }
+/* The static targets other exporters scrape, in allocator mode, directly
+   below the inputs to choose from and the note that points at them. A name
+   longer than its column wraps, and many rows scroll, so the form below is
+   never pushed far down. While another collector's are read the rows keep
+   their room unseen, so the form does not jump up and down again. */
+#static-elsewhere { margin: var(--sp-3) 0 var(--sp-4); }
+#static-notes:has(+ #static-elsewhere:not([hidden])) { margin-bottom: 0; }
+#static-elsewhere.reading { visibility: hidden; }
 #static-elsewhere h3 { margin: 0 0 var(--sp-1); }
-#static-elsewhere .rows { max-height: 420px; overflow-y: auto; }
+/* A phone shows no scrollbar until it scrolls, so the foot of the box is
+   shaded while there are rows below it: the first background, which scrolls
+   with the rows, covers the second once the last of them is in sight. */
+#static-elsewhere .rows { max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: linear-gradient(var(--surface-1), var(--surface-1)) bottom / 100% 24px no-repeat local, linear-gradient(transparent, var(--border)) bottom / 100% 20px no-repeat scroll; }
+#static-elsewhere tbody tr:last-child td { border-bottom: 0; }
+#static-elsewhere-more { margin: 0; padding: 5px 10px; border-top: 1px solid var(--border); }
 #static-elsewhere .rows::-webkit-scrollbar { width: 8px; }
 #static-elsewhere .rows::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--text-muted); }
 #static-elsewhere table { table-layout: fixed; }
@@ -158,6 +167,21 @@ textarea[readonly] { background: var(--surface-2); }
 .editor.readonly textarea, .editor.folded textarea { display: none; }
 .editor.readonly .yaml-view, .editor.folded .yaml-view { position: relative; inset: auto; height: 360px; min-height: 120px; scrollbar-color: auto; resize: vertical; pointer-events: auto; }
 .editor .yaml-view:focus { outline: none; }
+/* Beside a taller card the code windows, the collector's YAML and the
+   pasted response, grow to the foot of their own card, which is stretched
+   to the same height. One dragged by its grip, which writes its height in
+   its style, keeps that height. The height dragged of the YAML shown alone
+   is not that of the layer behind the textarea. */
+#collector-panel, #response-panel:has(> [data-mode="paste"]:not([hidden])), #response-panel > [data-mode="paste"], .editor .text { display: flex; flex-direction: column; }
+#response-panel > .modes { align-self: flex-start; }
+/* Margins do not collapse in a flex column: each part gives its own below. */
+#collector-panel > :not(.editor-hint) { margin-top: 0; }
+#collector-panel > .editor-tools { margin-bottom: var(--sp-2); }
+@media (max-width: 600px) { #static-notes { margin-top: 0; } }
+#collector-editor, #response-panel > [data-mode="paste"], #body, .editor textarea, .editor .yaml-view { flex: 1 0 auto; }
+#body[style*="height"], .editor textarea[style*="height"], .editor .yaml-view[style*="height"],
+#collector-editor:is(.readonly, .folded):has(.yaml-view[style*="height"]), #collector-editor:not(.readonly, .folded):has(textarea[style*="height"]) { flex-grow: 0; }
+.editor:not(.readonly, .folded) .yaml-view { height: auto !important; }
 /* On a phone nothing is resized by hand: a grip is too small for a finger,
    and the pasted response wraps wherever it must. */
 @media (max-width: 760px), (pointer: coarse) {
@@ -464,6 +488,24 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 {{- if .Full}}
 <p class="note" id="static-notes"{{if not .StaticNote}} hidden{{end}}><span id="static-note">{{.StaticNote}}</span></p>
+{{- if .FromAllocator}}
+<div id="static-elsewhere"{{if or (not .StaticElsewhere) .StaticTargets}} hidden{{end}}>
+<h3 id="static-elsewhere-title">Static targets on other exporters</h3>
+<div class="rows" role="region" tabindex="0" aria-labelledby="static-elsewhere-title">
+<table>
+<thead><tr><th>Target</th><th>Exporter</th></tr></thead>
+<tbody id="static-elsewhere-rows">
+{{- with .StaticElsewhere}}
+{{- range .Targets}}
+<tr data-target="{{.Name}}"><td>{{.Name}}</td><td>{{if .Href}}<a href="{{.Href}}">{{.Member}}</a>{{else if .Member}}{{.Member}}{{else}}<span class="muted">none for now</span>{{end}}</td></tr>
+{{- end}}
+{{- end}}
+</tbody>
+</table>
+<p class="note" id="static-elsewhere-more"{{if not .StaticElsewhere}} hidden{{else if not .StaticElsewhere.More}} hidden{{end}}>{{with .StaticElsewhere}}{{if .More}}and {{.More}} more{{end}}{{end}}</p>
+</div>
+</div>
+{{- end}}
 {{- end}}
 <p class="note" id="fetch-unavailable"{{if or .Chosen .Dangerous}} hidden{{end}}>{{if .Full}}Choose a configured collector, or <em>Edit a copy</em> of one, to probe a target or scrape a static target.{{else}}Choose a configured collector to probe a target.{{end}}</p>
 <div data-mode="paste"{{if .Chosen}} hidden{{end}}>
@@ -574,24 +616,6 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="narrow" id="timeout-part"><label for="timeout">Timeout, seconds</label>
 <input id="timeout" type="number" data-timeout min="1" max="{{.MaxTimeoutSeconds}}" step="any" value="{{.ProbeTimeoutSeconds}}" title="At most {{.MaxTimeoutSeconds}} seconds, --probe.max-timeout"></div>
 </div>
-{{- if and .Full .FromAllocator}}
-<div id="static-elsewhere"{{if or (not .StaticElsewhere) .StaticTargets}} hidden{{end}}>
-<h3 id="static-elsewhere-title">Static targets on other exporters</h3>
-<div class="rows" role="region" tabindex="0" aria-labelledby="static-elsewhere-title">
-<table>
-<thead><tr><th>Target</th><th>Exporter</th></tr></thead>
-<tbody id="static-elsewhere-rows">
-{{- with .StaticElsewhere}}
-{{- range .Targets}}
-<tr data-target="{{.Name}}"><td>{{.Name}}</td><td>{{if .Href}}<a href="{{.Href}}">{{.Member}}</a>{{else if .Member}}{{.Member}}{{else}}<span class="muted">none for now</span>{{end}}</td></tr>
-{{- end}}
-{{- end}}
-</tbody>
-</table>
-</div>
-<p class="note" id="static-elsewhere-more"{{if not .StaticElsewhere}} hidden{{else if not .StaticElsewhere.More}} hidden{{end}}>{{with .StaticElsewhere}}{{if .More}}and {{.More}} more{{end}}{{end}}</p>
-</div>
-{{- end}}
 </section>
 </div>
 <section class="card panel" id="output" aria-live="polite">
@@ -795,7 +819,9 @@ const showMode = () => {
 {{- if and .Full .FromAllocator}}
   // The targets on other exporters matter where one is chosen, and where
   // this exporter has none to choose.
-  $("static-elsewhere").hidden = $("static-elsewhere-rows").rows.length === 0 || (mode() !== "static" && $("static-target").options.length > 0);
+  // While they are read it stays as it was, shown or not.
+  const others = $("static-elsewhere");
+  if (!others.classList.contains("reading")) others.hidden = $("static-elsewhere-rows").rows.length === 0 || (mode() !== "static" && $("static-target").options.length > 0);
 {{- end}}
   const probes = mode() === "fetch" && $("configured").value !== "";
   $("probe").hidden = !probes;
@@ -1101,7 +1127,7 @@ async function showStaticTargets() {
   if (through === listedFor) return;
   listedFor = through;
   // Those read before are offered at once, and again only if they changed.
-  const none = { targets: [], elsewhere: null, note: through === "" ? "" : "Reading the static targets…" }, known = through === "" ? none : offered.get(through);
+  const none = { targets: [], elsewhere: through === "" ? null : undefined, note: through === "" ? "" : "Reading the static targets…" }, known = through === "" ? none : offered.get(through);
   offerStaticTargets(known || none, !known);
   if (through === "") return;
   let found;
@@ -1110,7 +1136,7 @@ async function showStaticTargets() {
     found = staticTargetsIn(answer, through, known);
     if (!answer.error) learnForm(through, answer);
   } catch (error) {
-    found = { ...none, note: "The static targets could not be read: " + error.message };
+    found = { ...none, elsewhere: null, note: "The static targets could not be read: " + error.message };
   }
   if (listedFor === through && JSON.stringify(found) !== JSON.stringify(known)) offerStaticTargets(found, false);
 }
@@ -1153,8 +1179,11 @@ function offerStaticTargets({ targets, elsewhere, note }, reading) {
 // scrape are a table, each with the exporter that has it, linked to that
 // exporter's Collectors page with the target chosen (debugelsewhere.go). A
 // row is kept for as long as its target is there, and only what changed is
-// written, so the table never blinks, nor loses the focus of a link.
+// written, so the table never blinks, nor loses the focus of a link. With
+// undefined they are still being read, and the table keeps only its room.
 function showElsewhere(elsewhere) {
+  $("static-elsewhere").classList.toggle("reading", elsewhere === undefined);
+  if (elsewhere === undefined) return;
   const body = $("static-elsewhere-rows"), rows = new Map([...body.rows].map((row) => [row.dataset.target, row]));
   const targets = elsewhere ? elsewhere.targets : [], names = new Set(targets.map((t) => t.name));
   // Those gone go first, so the rows that stay are not moved past them.

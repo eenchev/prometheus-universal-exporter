@@ -103,6 +103,7 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `catalog_mongodb` | MongoDB, its own wire protocol | The server's status, the catalogue's collections and their documents, index use and the time spent on each collection. |
 | `dispatch_textfile` | The dispatch job's textfiles, local files | A file a warehouse, named by the static target, read as Prometheus text with `max_age`, as node_exporter's textfile collector does. |
 | `dispatch_directory` | The same textfiles, as a directory | Every file that matches `*.prom` read in one scrape and labelled `file`, with each file's time and whether it could be read. |
+| `dispatch_api` | The dispatch job's API, JSON | A chain of [requests](REQUESTS-PAGINATION.md#chained-requests): the last run's id, the list of its manifests, then a fan-out, one request a warehouse, read together with `answer: all`. The status page and a debug run draw the chain. |
 | `redis_server` | The Redis that the warehouses queue parcels in | `INFO`'s sections read with jq, the keys of each database and a derived memory ratio. |
 | `dispatch_queue_redis` | The same Redis, a queue a warehouse | Read-only commands with the warehouse as a parameter: a list's length, and a hash whose text values become counters. |
 | `stock_counts_s3` | An S3 bucket's prefix, a JSON object a warehouse | Every object under the prefix read in one scrape and labelled `file`, with `max_age`, from a store other than AWS. |
@@ -143,8 +144,10 @@ story:
   before it ran to the carriers (`demo/feed/fulfilment.go`). So in MySQL a
   region's warehouses add up to the shop's orders, a packing line's parcels
   over OPC UA are its warehouse's packed orders in MySQL, and a warehouse's
-  carriers add up to its shipped orders, in MySQL and in its dispatch
-  textfile alike.
+  carriers add up to its shipped orders, in MySQL, in its dispatch
+  textfile and in the dispatch API alike. Every answer of the API is about
+  the run its path names, so the requests of one chain agree even when the
+  next run begins between them (`demo/feed/dispatch.go`).
 - A warehouse's queue in Redis is as long as the parcels that MySQL says
   wait to be shipped, and what was pushed and popped are its packed and
   shipped orders (`demo/feed/redis.go`).

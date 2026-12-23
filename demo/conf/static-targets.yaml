@@ -58,6 +58,9 @@ targets:
   - {name: dispatch_singapore, collector: dispatch_textfile, target: singapore.prom, labels: {warehouse: singapore, region: apac}, export_via_otlp: true}
   # The same files read as a directory, in one scrape; no target is needed.
   - {name: dispatch_all, collector: dispatch_directory, export_via_otlp: true}
+  # The same runs from the dispatch job's API, a chain of requests that fans
+  # out over the warehouses.
+  - {<<: *http, name: dispatch_runs, collector: dispatch_api}
   # The Redis the warehouses queue their parcels in: the server, and each
   # warehouse's list of parcels that wait for the dispatch job.
   - {<<: *redis, name: redis_queues, collector: redis_server}

@@ -436,7 +436,7 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 	// made within the request's deadline. A 401 from where a redirect led
 	// without the token, to another origin, refused no token, and is handled
 	// like any other answer.
-	if t.login.refuses(resp.StatusCode) && t.login.carried(resp.Request) && mayRelogin(t.ctx) {
+	if t.login.refuses(resp.StatusCode) && t.login.carried(resp.Request) && mayRelogin(t.ctx, t.login.token()) {
 		again, err := t.login.again(t.ctx)
 		if err != nil {
 			return nil, tryDone, err

@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -117,6 +118,24 @@ type ChainItemReport struct {
 	Trip *HTTPTrip
 }
 
+// Cancelled says the item was in flight when another failed the fan-out
+// under on_item_error: fail. Its Error says so, but it did not fail.
+func (i ChainItemReport) Cancelled() bool { return i.Error == ChainItemCancelled }
+
+// Failed says the item failed.
+func (i ChainItemReport) Failed() bool { return i.Error != "" && !i.Cancelled() }
+
+// ItemsCancelled is how many of a fan-out's items were cancelled.
+func (s ChainStepReport) ItemsCancelled() int {
+	n := 0
+	for _, item := range s.Items {
+		if item.Cancelled() {
+			n++
+		}
+	}
+	return n
+}
+
 // Reached says the step was made.
 func (s ChainStepReport) Reached() bool { return s.State != ChainStepNotReached }
 
@@ -154,18 +173,22 @@ type chainTrip struct {
 	// jar holds the cookies the answers set, sent with the later steps.
 	// It starts empty at each trip and is never kept.
 	jar http.CookieJar
+	// mu guards what follows.
+	mu sync.Mutex
 	// relogged is set once a step's answer made the login log in again:
-	// once per trip.
-	relogged atomic.Bool
-	// secrets are the texts of the values marked secret read so far, which
-	// a URL, a header or an error shows as *** (maskSecrets).
-	mu      sync.Mutex
+	// once per trip. refused is the token that answer refused.
+	relogged bool
+	refused  string
+	// secrets are the texts of the values marked secret read so far, the
+	// longest first, which a URL, a header or an error shows as ***
+	// (maskSecrets).
 	secrets []string
 }
 
 // maskSecrets is s with each secret value of the chain ctx's request
-// belongs to written as ***, as it is, path-escaped and query-escaped; s
-// as it is outside a chain.
+// belongs to written as ***, as it is, path-escaped, query-escaped and as
+// JSON writes it; s as it is outside a chain. The longest secrets go first,
+// so one that begins another leaves none of the other's rest shown.
 func maskSecrets(ctx context.Context, s string) string {
 	trip := chainTripOf(ctx)
 	if trip == nil {
@@ -174,7 +197,8 @@ func maskSecrets(ctx context.Context, s string) string {
 	trip.mu.Lock()
 	defer trip.mu.Unlock()
 	for _, secret := range trip.secrets {
-		for _, form := range []string{secret, url.PathEscape(secret), url.QueryEscape(secret)} {
+		inJSON, _ := json.Marshal(secret)
+		for _, form := range []string{secret, url.PathEscape(secret), url.QueryEscape(secret), string(inJSON[1 : len(inJSON)-1])} {
 			s = strings.ReplaceAll(s, form, "***")
 		}
 	}
@@ -234,11 +258,23 @@ func countChainRequest(ctx context.Context) {
 	}
 }
 
-// mayRelogin reports whether the login may log in again for an answer of
-// the request in ctx: always outside a chain, and once per trip of one.
-func mayRelogin(ctx context.Context) bool {
+// mayRelogin reports whether the login may give another token for an answer
+// that refused token to the request in ctx: always outside a chain, and in
+// one for the first token refused. Items of a fan-out sent at once may all be
+// refused that token: the first one's login serves them all, so each is
+// sent again with its token.
+func mayRelogin(ctx context.Context, token string) bool {
 	trip := chainTripOf(ctx)
-	return trip == nil || trip.relogged.CompareAndSwap(false, true)
+	if trip == nil {
+		return true
+	}
+	trip.mu.Lock()
+	defer trip.mu.Unlock()
+	if !trip.relogged {
+		trip.relogged, trip.refused = true, token
+		return true
+	}
+	return token == trip.refused
 }
 
 // chainRedirect refuses a redirect, to u, that leaves the origin of the

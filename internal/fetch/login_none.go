@@ -21,6 +21,8 @@ func startLogin(context.Context, string, *model.Collector, RequestOverrides, []h
 
 func (*requestLogin) again(context.Context) (bool, error) { return false, nil }
 
+func (*requestLogin) token() string { return "" }
+
 func (*requestLogin) set(*http.Request) {}
 
 func (*requestLogin) refuses(int) bool { return false }

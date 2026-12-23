@@ -140,7 +140,9 @@ func (s *Server) logChainStep(ctx context.Context, rec statsRecorder, c *model.C
 		}
 		if step.OnItemError == model.ChainItemSkip {
 			skipKey := aspectKey(c.Name, keyTarget, step.Name, chainSkipAspect)
-			if step.ItemsFailed > 0 {
+			// Of a trip that failed at the step nothing was skipped: its
+			// own failure is logged.
+			if step.ItemsFailed > 0 && report.FailedStep != step.Name {
 				s.tripFailed(ctx, rec.read, slog.LevelWarn, skipKey, fmt.Sprintf("step %q: %d of %d items failed and were skipped", step.Name, step.ItemsFailed, len(step.Items)), "chain", errors.New(step.Error), append(attrs, "items", len(step.Items))...)
 			} else if report.FailedStep == "" {
 				s.tripRecovered(ctx, rec.read, skipKey, fmt.Sprintf("step %q: no item failed again", step.Name), attrs...)

@@ -604,6 +604,61 @@ collectors:
       files: ["*.prom"]
       max_age: 15m
     transform: {type: prometheus}
+  # The dispatch job's API, which takes a chain of requests to read: the last
+  # run's id, then the list of its manifests, then, fanned out, each
+  # warehouse's manifest. All of them are about the run the first answer
+  # named, even when the next run begins in between.
+  - name: dispatch_api
+    request:
+      type: http
+      path: /dispatch/runs/latest
+      extract:
+        run: {json: .id}
+      then:
+        - name: manifests
+          path: /dispatch/runs/{{chain.run}}/manifests
+          extract:
+            manifests: {json: .manifests}
+        - name: manifest
+          for_each: manifests
+          path: /dispatch/runs/{{chain.run}}/manifests/{{each.warehouse}}
+          concurrency: 2
+    answer: all
+    transform: {type: jq}
+    metrics:
+      - name: dispatch_run_timestamp_seconds
+        description: When the last run of the dispatch job began.
+        expression: .first.body.began_at | parse_time
+      - name: dispatch_run_manifests
+        description: Manifests of the last run, one a warehouse.
+        expression: .manifests.body.manifests | length
+      - name: dispatch_run_parcels
+        description: Parcels the last run handed to the carriers, by warehouse.
+        items: .manifest[]
+        expression: .body.run_parcels
+        labels: &manifest
+          - name: warehouse
+            expression: .each.warehouse
+          - name: region
+            expression: .each.region
+      - name: dispatch_manifest_parcels_total
+        description: Parcels each warehouse handed to the carriers so far, as MySQL counts its shipped orders.
+        type: counter
+        items: .manifest[]
+        expression: .body.total_parcels
+        labels: *manifest
+      - name: dispatch_manifest_carrier_parcels_total
+        description: Parcels each warehouse handed to each carrier so far, as its textfile and MySQL count them; they add up to the warehouse's.
+        type: counter
+        items: '.manifest[] | .each as $of | .body.carriers[] | . + $of'
+        expression: .total_parcels
+        labels:
+          - name: warehouse
+            expression: .warehouse
+          - name: region
+            expression: .region
+          - name: carrier
+            expression: .name
   # The Redis the warehouses queue their parcels in, from its INFO.
   - name: redis_server
     request:

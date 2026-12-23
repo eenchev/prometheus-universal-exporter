@@ -28,6 +28,7 @@ type keptServer struct {
 	conns []net.Conn
 	byes  atomic.Int32
 	beats atomic.Int32
+	pongs atomic.Int32
 }
 
 func newKeptServer(t *testing.T) *keptServer {
@@ -50,7 +51,7 @@ func newKeptServer(t *testing.T) *keptServer {
 				s.beats.Add(1)
 				_, _ = fmt.Fprintln(conn, "beaten")
 			case "pong":
-				s.beats.Add(100)
+				s.pongs.Add(1)
 			case "bye":
 				s.byes.Add(1)
 				return
@@ -311,10 +312,9 @@ func TestAnIdleKeptConnectionIsKeptAlive(t *testing.T) {
 			return err
 		}
 	}
-	s.beats.Store(0)
 	k.want(t, "1")
 	_, _ = fmt.Fprintln(s.last(t, 2), "ping")
-	testutil.WaitFor(t, "a pong", func() bool { return s.beats.Load() == 100 })
+	testutil.WaitFor(t, "a pong", func() bool { return s.pongs.Load() == 1 })
 	k.want(t, "2")
 	// What the type does not know ends the connection, as anything does
 	// without Unasked.

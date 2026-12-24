@@ -63,6 +63,11 @@ type BMC struct {
 	MaxPrivilege byte
 	// Suites are the cipher suites it offers, 3 and 17 when empty.
 	Suites []int
+	// ShortRefusals ends a refusal of the session's set-up after its
+	// status, leaving out the console's session ID, as ipmi_sim does.
+	// RefuseRAKP3 is the status RAKP 3 is refused with, none when 0.
+	ShortRefusals bool
+	RefuseRAKP3   byte
 	// Device is Get Device ID's answer, Chassis Get Chassis Status's, SEL
 	// Get SEL Info's and Power DCMI Get Power Reading's, each after its
 	// completion code; a nil Power answers invalid command.
@@ -324,6 +329,16 @@ func (b *BMC) suites() []int {
 	return b.Suites
 }
 
+// refusal is the set-up answer of kind that refuses with status: answer, the
+// tag to the console's session ID, or its first two bytes with ShortRefusals.
+func (b *BMC) refusal(kind byte, answer []byte, status byte) []byte {
+	answer[1] = status
+	if b.ShortRefusals {
+		answer = answer[:2]
+	}
+	return datagram(nil, kind, 0, answer)
+}
+
 func (b *BMC) openSession(p []byte) []byte {
 	if len(p) < 32 {
 		return nil
@@ -342,8 +357,7 @@ func (b *BMC) openSession(p []byte) []byte {
 	answer := []byte{p[0], 0, p[1], 0}
 	answer = append(answer, le32(console)...)
 	if suite == 0 {
-		answer[1] = 0x11
-		return datagram(nil, 0x11, 0, answer)
+		return b.refusal(0x11, answer, 0x11)
 	}
 	var id [4]byte
 	_, _ = rand.Read(id[:])
@@ -372,11 +386,9 @@ func (b *BMC) rakp1(p []byte) []byte {
 	}
 	switch {
 	case !known:
-		answer[1] = 0x0d
-		return datagram(nil, 0x13, 0, answer)
+		return b.refusal(0x13, answer, 0x0d)
 	case p[24]&0x0f > most:
-		answer[1] = 0x09
-		return datagram(nil, 0x13, 0, answer)
+		return b.refusal(0x13, answer, 0x09)
 	}
 	s.rm = append([]byte{}, p[8:24]...)
 	s.rc, s.guid = make([]byte, 16), make([]byte, 16)
@@ -402,9 +414,11 @@ func (b *BMC) rakp3(p []byte) []byte {
 	h := hashOf(s.suite)
 	answer := []byte{p[0], 0, 0, 0}
 	answer = append(answer, le32(s.console)...)
+	if b.RefuseRAKP3 != 0 {
+		return b.refusal(0x15, answer, b.RefuseRAKP3)
+	}
 	if !hmac.Equal(p[8:], mac(h, s.password, s.rc, le32(s.console), s.user)) {
-		answer[1] = 0x0f
-		return datagram(nil, 0x15, 0, answer)
+		return b.refusal(0x15, answer, 0x0f)
 	}
 	kg := b.Kg
 	if len(kg) == 0 {

@@ -167,11 +167,8 @@ func openIPMISession(ctx context.Context, conn net.Conn, address string, login i
 	if err != nil {
 		return nil, err
 	}
-	if len(answer) < 8 || binary.LittleEndian.Uint32(answer[4:]) != s.console {
-		return nil, fmt.Errorf("%s answered Open Session with %d bytes that do not name this console's session", address, len(answer))
-	}
-	if answer[1] != 0 {
-		return nil, s.refused("Open Session", answer[1])
+	if err := s.checkSetup("Open Session", answer); err != nil {
+		return nil, err
 	}
 	if len(answer) < 36 {
 		return nil, fmt.Errorf("%s answered Open Session with %d bytes, fewer than the 36 of an answer that opens one", address, len(answer))
@@ -196,11 +193,8 @@ func openIPMISession(ctx context.Context, conn net.Conn, address string, login i
 	if err != nil {
 		return nil, err
 	}
-	if len(answer) < 8 || binary.LittleEndian.Uint32(answer[4:]) != s.console {
-		return nil, fmt.Errorf("%s answered RAKP 1 with %d bytes that do not name this console's session", address, len(answer))
-	}
-	if answer[1] != 0 {
-		return nil, s.refused("RAKP 1", answer[1])
+	if err := s.checkSetup("RAKP 1", answer); err != nil {
+		return nil, err
 	}
 	size := login.suite.hash().Size()
 	if len(answer) != 40+size {
@@ -228,11 +222,8 @@ func openIPMISession(ctx context.Context, conn net.Conn, address string, login i
 	if err != nil {
 		return nil, err
 	}
-	if len(answer) < 8 || binary.LittleEndian.Uint32(answer[4:]) != s.console {
-		return nil, fmt.Errorf("%s answered RAKP 3 with %d bytes that do not name this console's session", address, len(answer))
-	}
-	if answer[1] != 0 {
-		return nil, s.refused("RAKP 3", answer[1])
+	if err := s.checkSetup("RAKP 3", answer); err != nil {
+		return nil, err
 	}
 	check := s.mac(sik, rm[:], binary.LittleEndian.AppendUint32(nil, s.managed), guid)[:login.suite.rakp4Length]
 	if len(answer) != 8+login.suite.rakp4Length || !hmac.Equal(answer[8:], check) {
@@ -253,6 +244,23 @@ func (s *ipmiSession) mac(key []byte, parts ...[]byte) []byte {
 		m.Write(p)
 	}
 	return m.Sum(nil)
+}
+
+// checkSetup returns an error unless answer, a set-up answer to what, is a
+// success that names this console's session. A refusal may end after its
+// status, before the session ID, as OpenIPMI's ipmi_sim ends it; one long
+// enough to name a session has to name this one.
+func (s *ipmiSession) checkSetup(what string, answer []byte) error {
+	if len(answer) >= 2 && len(answer) < 8 && answer[1] != 0 {
+		return s.refused(what, answer[1])
+	}
+	if len(answer) < 8 || binary.LittleEndian.Uint32(answer[4:]) != s.console {
+		return fmt.Errorf("%s answered %s with %d bytes that do not name this console's session", s.address, what, len(answer))
+	}
+	if answer[1] != 0 {
+		return s.refused(what, answer[1])
+	}
+	return nil
 }
 
 // refused is the failure of a set-up message the BMC answered with status.

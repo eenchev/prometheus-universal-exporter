@@ -208,6 +208,38 @@ func TestAnIPMISessionIsRefusedAsTheBMCSays(t *testing.T) {
 	}
 }
 
+// A refusal that ends after its status, without the console's session ID, says
+// why as a whole one does, at each step of the login.
+func TestAnIPMIRefusalWithoutASessionIDSaysWhy(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		user string
+		bmc  func(*ipmitest.BMC)
+		want string
+	}{
+		{"Open Session", "", func(b *ipmitest.BMC) { b.Suites = []int{3} }, "refused Open Session: no cipher suite match with the proposed security algorithms: the BMC does not offer cipher suite 17; set request.cipher_suite to the other of 3 and 17"},
+		{"RAKP 1", "nobody", nil, "refused RAKP 1: unauthorized name: the BMC has no user of request.username"},
+		{"RAKP 3", "", func(b *ipmitest.BMC) { b.RefuseRAKP3 = 0x01 }, "refused RAKP 3: "},
+	} {
+		for _, short := range []bool{true, false} {
+			bmc := serverBMC(t)
+			bmc.Edit(func(b *ipmitest.BMC) { b.ShortRefusals = short })
+			if c.bmc != nil {
+				bmc.Edit(c.bmc)
+			}
+			collector := ipmiCollector(t, "secret", func(m *model.Collector, _ *IPMIConfig) {
+				if c.user != "" {
+					m.Request.Username = c.user
+				}
+			})
+			_, err := ipmiDoc(t, collector, bmc.Addr, 0)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%s, short %t: %v, want %q", c.name, short, err, c.want)
+			}
+		}
+	}
+}
+
 // What was read of the SDR repository is kept while its record count and
 // its last addition and erase stay the same: a second scrape reads only the
 // readings, and one after a record was added reads the repository again. A

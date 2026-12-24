@@ -385,7 +385,8 @@ the BMC.
   one. K1 and K2 MUST be the HMAC of the session integrity key over 20
   bytes of 1 and of 2. A status other than success MUST fail the scrape,
   naming it and, for an unknown user, a suite not offered or a refused
-  privilege, the key to change.
+  privilege, the key to change. A refusal that ends before the console's
+  session ID MUST be read as one that has it.
 - Every request after RAKP 4 MUST be an IPMI message to the BMC (address
   0x20) from software ID 0x81, with its session sequence number counted on
   from 1, its payload encrypted with AES-CBC-128 under K2's first 16 bytes

@@ -38,7 +38,8 @@ import (
 // in its file, except for what was withheld.
 
 // debugCollectorPath answers a configured collector as the page shows it,
-// ?name=<name>, as JSON.
+// ?name=<name>, as JSON; with &elsewhere=1, its static targets on other
+// exporters instead (debugelsewhere.go).
 const debugCollectorPath = "/debug/collector"
 
 // notCredentials are keys whose names read as a credential's that hold none:
@@ -83,11 +84,6 @@ type debugCollectorAnswer struct {
 	// at full alone, where the page scrapes them: empty, not left out, when
 	// none is.
 	StaticTargets *[]debugStaticTarget `json:"static_targets,omitempty"`
-	// Elsewhere are the collector's static targets that other exporters
-	// scrape, in allocator mode (debugelsewhere.go).
-	Elsewhere *debugElsewhere `json:"elsewhere,omitempty"`
-	// ElsewhereUnknown says the allocator could not be asked for them.
-	ElsewhereUnknown bool `json:"elsewhere_unknown,omitempty"`
 	// Form is what the page asks a run of the collector to fill
 	// (collectorForm), read again with the collector so it follows a reload.
 	Form  *collectorForm `json:"form,omitempty"`
@@ -440,6 +436,11 @@ func (s *Server) debugCollectorHandler(w http.ResponseWriter, r *http.Request) {
 		answer(http.StatusNotFound, debugCollectorAnswer{Error: fmt.Sprintf("unknown collector %q; name a collector of the configuration in force", name)})
 		return
 	}
+	if s.debug == DebugFull && r.URL.Query().Has("elsewhere") {
+		elsewhere, known := s.staticElsewhere(r.Context(), x.Name, debugStaticTargets(followed, x.Name))
+		writeDebugJSON(w, http.StatusOK, debugElsewhereAnswer{Name: x.Name, Elsewhere: elsewhere, Unknown: !known})
+		return
+	}
 	shown, err := shownCollectorYAML(x)
 	if err != nil {
 		s.logger.Error("showing a collector on the Collectors page failed", "collector", name, "error", err)
@@ -460,8 +461,6 @@ func (s *Server) debugCollectorHandler(w http.ResponseWriter, r *http.Request) {
 		// they follow a reload of the static target file.
 		targets := debugStaticTargets(followed, x.Name)
 		a.StaticTargets = &targets
-		elsewhere, known := s.staticElsewhere(r.Context(), x.Name, targets)
-		a.Elsewhere, a.ElsewhereUnknown = elsewhere, !known
 	}
 	answer(http.StatusOK, a)
 }

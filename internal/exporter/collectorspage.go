@@ -96,9 +96,6 @@ type collectorsPage struct {
 	StaticTargets []debugStaticTarget
 	StaticTarget  string
 	StaticNote    string
-	// StaticElsewhere are the static targets of Chosen that other
-	// exporters scrape, in allocator mode (debugelsewhere.go).
-	StaticElsewhere *debugElsewhere
 	// OTLP offers the OTLP tab, with debugging on and otlp.enabled, OTLPLogs
 	// its log records, with otlp.logs on too, and OTLPTraces its spans, with
 	// otlp.traces on (debugotlp.go).
@@ -301,10 +298,11 @@ func (s *Server) addDebugTools(r *http.Request, page *collectorsPage, followed *
 		return
 	}
 	page.StaticTargets = debugStaticTargets(followed, page.Chosen)
-	page.StaticElsewhere, _ = s.staticElsewhere(r.Context(), page.Chosen, page.StaticTargets)
 	switch {
-	case page.StaticElsewhere != nil && len(page.StaticTargets) == 0:
-		page.StaticNote = "None on this exporter: others scrape them, as listed below."
+	case page.FromAllocator != nil && page.Chosen != "" && len(page.StaticTargets) == 0:
+		// Whether others scrape some, the page's script asks
+		// (debugelsewhere.go).
+		page.StaticNote = "No static targets on this exporter."
 	case len(staticTargetsOf(followed.targets)) == 0:
 		page.StaticNote = "No static target is configured."
 	case page.Chosen != "" && len(page.StaticTargets) == 0:

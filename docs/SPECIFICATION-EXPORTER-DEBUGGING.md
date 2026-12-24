@@ -618,8 +618,15 @@ members own, shown only while there are any, as `GET /v1/owners?collector=<name>
 each with its member linked to `http://<address>/collectors?static_target=<name>`
 (the member's name alone when its address is not known), at most 20 of them
 and the rest counted; it MUST say that no static target of the collector is
-in the exporter's share when it holds none of them, and MUST draw the page
-without them when the allocator does not answer within 2 seconds. While the
+in the exporter's share when it holds none of them. Neither the page nor
+`/debug/collector` MUST wait for the allocator: the page MUST ask for the
+table by itself, with `GET /debug/collector?name=<name>&elsewhere=1`, which
+answers `name` with `elsewhere` (`targets`, each a `name`, `member` and `href`,
+and `more`, the number left out), left out when there are none, or
+`elsewhere_unknown` when the allocator does not answer within 2 seconds. When
+the answer takes longer than 300 ms the page MUST show that it is waiting in
+the table's place, and when the allocator does not answer MUST say so there
+with a button that asks again. While the
 page is in view it MUST read both lists again every 30 seconds, and MUST
 change in place only the rows that differ; when the allocator does not
 answer, the table MUST stay as it is. `?static_target=<name>`

@@ -583,8 +583,10 @@ The collector reads one of three responses:
   - The Target Allocator is asked for them (`/v1/owners`) when the page
     opens, whenever the collector changes, and every 30 seconds while the
     page is in view, so targets that move between exporters change place in
-    both lists. When it does not answer within 2 seconds the page opens with
-    only its own share, and an open page keeps the table as it is.
+    both lists. The rest of the page does not wait for it: while it is
+    asked, the table's place says so, and when it does not answer within 2
+    seconds, that it did not, with *Try again*. A table already shown stays
+    as it is.
   - A playground says whose static targets it lists: *Static targets of
     tls_cert, the collector this playground was copied from.*
   - For a collector with
@@ -1024,6 +1026,12 @@ The editor reads a configured collector from
   with a `name` and its `default`; and `other_params`, the names of the
   others it takes. `params` and `other_params` are each left out when it
   takes none.
+
+With `&elsewhere=1`, at `full` in allocator mode, it answers instead the
+collector's static targets that other exporters scrape: `elsewhere`, left out
+when there are none, with `targets` (each a `name`, `member` and `href`) and
+`more`, how many are left out; or `elsewhere_unknown` when the Target Allocator
+does not answer within 2 seconds.
 
 A name that the configuration does not have is answered `404` with `error`.
 

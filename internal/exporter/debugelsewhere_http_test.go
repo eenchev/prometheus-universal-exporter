@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ import (
 // has it linked to its Collectors page with the target chosen; the page's own
 // share stays what it offers to run. A collector with no target in the
 // share says so, not that no target uses it, and the allocator failing to
-// answer leaves the page as it is outside allocator mode.
+// answer is said, not taken for none.
 func TestTheDebugPageLinksTheExporterThatScrapesAStaticTarget(t *testing.T) {
 	server := staticTargetsPageServer(t)
 	server.SetAllocatorStatus(func() AllocatorStatus { return AllocatorStatus{URL: "http://pue-allocator:9116", Member: "exporter-1"} })
@@ -37,39 +38,66 @@ func TestTheDebugPageLinksTheExporterThatScrapesAStaticTarget(t *testing.T) {
 		return owners[collector], fail
 	})
 
-	rooms := getPage(t, server, "/collectors?collector=rooms")
-	requireContains(t, rooms,
+	// The page comes without them and says only what it holds; its script
+	// asks for them.
+	requireContains(t, getPage(t, server, "/collectors?collector=rooms"),
 		`<option value="sofia">`, `<option value="varna">`,
 		`<span id="static-note">2 static targets on this exporter.</span></p>`,
-		// Beside its own they show where one is chosen.
-		`<div id="static-elsewhere" hidden>`,
-		`<tr data-target="burgas"><td>burgas</td><td><a href="http://127.0.0.1:8182/collectors?static_target=burgas">exporter-2</a></td></tr>
-<tr data-target="ruse"><td>ruse</td><td>exporter-3</td></tr>
-<tr data-target="vidin"><td>vidin</td><td><span class="muted">none for now</span></td></tr>
-</tbody>`, `<p class="note" id="static-elsewhere-more" hidden></p>`)
+		`<div id="static-elsewhere" data-state="known" hidden>`, `<tbody id="static-elsewhere-rows"></tbody>`)
 	lonely := getPage(t, server, "/collectors?collector=lonely")
 	requireContains(t, lonely,
 		`<input type="radio" name="mode" value="static" id="mode-static" disabled> Scrape a static target`,
-		`id="static-notes"><span id="static-note">None on this exporter: others scrape them, as listed below.</span></p>
-<div id="static-elsewhere">`, `<tr data-target="pleven"><td>pleven</td><td><a href="http://127.0.0.1:8182/collectors?static_target=pleven">exporter-2</a></td></tr>`)
-	requireContains(t, debugPageScript(lonely), `function showElsewhere(elsewhere) {`, `said.href = t.href;`, `  showElsewhere(elsewhere);`, `setInterval(readMoves, 1000);`)
+		`id="static-notes"><span id="static-note">No static targets on this exporter.</span></p>`)
+	requireContains(t, debugPageScript(lonely), `function showElsewhere(elsewhere) {`, `said.href = t.href;`, `url.searchParams.set("elsewhere", "1");`, `setInterval(readMoves, 1000);`)
 
-	response := getPath(server, http.MethodGet, "/debug/collector?name=lonely")
-	var answer struct {
-		Elsewhere *debugElsewhere `json:"elsewhere"`
+	want := []debugElsewhereTarget{
+		{Name: "burgas", Member: "exporter-2", Href: "http://127.0.0.1:8182/collectors?static_target=burgas"},
+		{Name: "ruse", Member: "exporter-3"}, {Name: "vidin"},
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil {
-		t.Fatal(err)
+	if got := askElsewhere(t, server, "rooms"); got.Unknown || got.Elsewhere == nil || !slices.Equal(got.Elsewhere.Targets, want) {
+		t.Errorf("the static targets of rooms on other exporters are %+v, want %+v", got, want)
 	}
-	if answer.Elsewhere == nil || len(answer.Elsewhere.Targets) != 1 || answer.Elsewhere.Targets[0] != (debugElsewhereTarget{Name: "pleven", Member: "exporter-2", Href: "http://127.0.0.1:8182/collectors?static_target=pleven"}) {
-		t.Errorf("/debug/collector?name=lonely answers elsewhere %+v", answer.Elsewhere)
+	if got := askElsewhere(t, server, "halls"); got.Unknown || got.Elsewhere != nil {
+		t.Errorf("halls, which no other exporter has a target of, answers %+v", got)
 	}
 
 	fail = errors.New("the allocator is away")
-	requireContains(t, getPage(t, server, "/collectors?collector=lonely"),
-		`id="static-notes"><span id="static-note">No static target uses lonely.</span></p>`, `<div id="static-elsewhere" hidden>`)
-	if body := getPath(server, http.MethodGet, "/debug/collector?name=lonely").Body.String(); strings.Contains(body, `"elsewhere"`) || !strings.Contains(body, `"elsewhere_unknown":true`) {
-		t.Errorf("with the allocator away /debug/collector answers %s", body)
+	if got := askElsewhere(t, server, "lonely"); !got.Unknown || got.Elsewhere != nil {
+		t.Errorf("with the allocator away lonely answers %+v", got)
+	}
+}
+
+// askElsewhere is what /debug/collector answers of the static targets of the
+// collector name on other exporters.
+func askElsewhere(t *testing.T, server *Server, name string) debugElsewhereAnswer {
+	t.Helper()
+	response := getPath(server, http.MethodGet, "/debug/collector?name="+name+"&elsewhere=1")
+	var answer debugElsewhereAnswer
+	if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil || response.Code != http.StatusOK || answer.Name != name {
+		t.Fatalf("/debug/collector?name=%s&elsewhere=1: %d %s (%v)", name, response.Code, response.Body, err)
+	}
+	return answer
+}
+
+// An allocator that is slow holds up neither the page nor a collector's YAML:
+// only the question about other exporters asks it.
+func TestTheCollectorsPageNeverWaitsForTheAllocator(t *testing.T) {
+	server := staticTargetsPageServer(t)
+	server.SetAllocatorStatus(func() AllocatorStatus { return AllocatorStatus{} })
+	asked := 0
+	server.SetStaticTargetOwners("exporter-1", func(context.Context, string) (allocapi.Owners, error) {
+		asked++
+		return allocapi.Owners{}, nil
+	})
+	getPage(t, server, "/collectors")
+	getPage(t, server, "/collectors?collector=lonely")
+	debugCollectorStaticTargets(t, server, "lonely")
+	if asked != 0 {
+		t.Errorf("the page and the collector's YAML asked the allocator %d times", asked)
+	}
+	askElsewhere(t, server, "lonely")
+	if asked != 1 {
+		t.Errorf("the question about other exporters asked the allocator %d times, want 1", asked)
 	}
 }
 
@@ -82,17 +110,15 @@ func TestTheDebugPageCountsTheOtherExportersTargetsPastItsBound(t *testing.T) {
 		many.Targets = append(many.Targets, allocapi.OwnedTarget{Name: "t" + string(rune('a'+i)), Member: "exporter-2", Address: "127.0.0.1:8182"})
 	}
 	server.SetStaticTargetOwners("exporter-1", func(context.Context, string) (allocapi.Owners, error) { return many, nil })
-	server.SetAllocatorStatus(func() AllocatorStatus { return AllocatorStatus{} })
 	got, known := server.staticElsewhere(context.Background(), "lonely", nil)
 	if !known || got == nil || len(got.Targets) != elsewhereShown || got.More != 3 {
 		t.Fatalf("the targets elsewhere are %+v", got)
 	}
-	requireContains(t, getPage(t, server, "/collectors?collector=lonely"), `<p class="note" id="static-elsewhere-more">and 3 more</p>`)
 }
 
 // Outside allocator mode there is no such table.
 func TestTheDebugPageOutsideAllocatorModeHasNoOtherExporters(t *testing.T) {
-	if page := getPage(t, staticTargetsPageServer(t), "/collectors?collector=rooms"); strings.Contains(page, `id="static-elsewhere`) || !strings.Contains(page, "function showElsewhere() {}") {
+	if page := getPage(t, staticTargetsPageServer(t), "/collectors?collector=rooms"); strings.Contains(page, `id="static-elsewhere`) || !strings.Contains(page, "function followElsewhere() {}") {
 		t.Error("the page has a table of other exporters' static targets")
 	}
 }

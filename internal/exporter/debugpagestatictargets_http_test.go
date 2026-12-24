@@ -84,7 +84,7 @@ func TestTheDebugPageOffersTheStaticTargetsOfTheCollectorChosen(t *testing.T) {
 	requireContains(t, debugPageScript(page),
 		`const select = $("static-target"), through = fetcher();`,
 		`const answer = await readCollector(through);`,
-		`found = staticTargetsIn(answer, through, known);`,
+		`found = staticTargetsIn(answer, through);`,
 		`new Option(target.target ? target.name + " — " + target.target : target.name, target.name)`,
 		"  showStaticTargets();\n")
 	// At edit nothing is scraped, so neither the page nor /debug/collector

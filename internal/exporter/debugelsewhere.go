@@ -14,12 +14,15 @@ import (
 // the targets' settings and credentials: the page has a table of which
 // exporter has each one, and links that exporter's Collectors page with the
 // target chosen (/collectors?static_target=<name>), so a run is one click
-// away. The allocator is asked (allocapi.OwnersPath) when the page is drawn,
-// whenever the collector chosen changes and every half minute while the page
-// is in view, as the page's own share is read then too.
+// away. The page's script asks for the table on its own
+// (/debug/collector?name=<name>&elsewhere=1), and the exporter then asks the
+// allocator (allocapi.OwnersPath): neither the page nor a collector's YAML
+// waits for an allocator that is slow. It asks when the page opens on a
+// collector, whenever the collector chosen changes and every half minute
+// while the page is in view, as the page's own share is read then too.
 
-// elsewhereTimeout bounds the question to the allocator. The page is drawn
-// without the other exporters' targets when it takes longer.
+// elsewhereTimeout bounds the question to the allocator. The page says that
+// the allocator did not answer when it takes longer, and offers to ask again.
 const elsewhereTimeout = 2 * time.Second
 
 // elsewhereShown bounds the static targets of other exporters the page
@@ -51,11 +54,20 @@ type debugElsewhereTarget struct {
 	Href   string `json:"href,omitempty"`
 }
 
+// debugElsewhereAnswer is what debugCollectorPath answers with elsewhere=1:
+// the static targets of the collector Name on other exporters, none when
+// Elsewhere is left out, or Unknown when the allocator could not be asked.
+type debugElsewhereAnswer struct {
+	Name      string          `json:"name"`
+	Elsewhere *debugElsewhere `json:"elsewhere,omitempty"`
+	Unknown   bool            `json:"elsewhere_unknown,omitempty"`
+}
+
 // staticElsewhere is the static targets of collector that are not in held,
 // this exporter's own, as the allocator places them: nil outside allocator
 // mode, and when there are none. When the allocator cannot be asked, which is
-// logged at debug level, they are not known: the page then says only what it
-// holds, and one already open keeps the table it has.
+// logged at debug level, they are not known: the page then says so, and one
+// that has a table keeps it.
 func (s *Server) staticElsewhere(ctx context.Context, collector string, held []debugStaticTarget) (elsewhere *debugElsewhere, known bool) {
 	if s.staticOwners == nil || collector == "" {
 		return nil, true

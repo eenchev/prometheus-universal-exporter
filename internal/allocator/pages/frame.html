@@ -147,7 +147,7 @@
   }
   // The status page's probe jobs table sorts and filters as
   // pagekit.SortableScript says.
-@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@
+@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@
   const arrangeJobs = sortable(content, "probe-jobs", "jobs-filter", "probe jobs");
   localTimes(content);
   // The spread by origin shows its static targets and its probe jobs as two
@@ -407,6 +407,7 @@
     const mine = new AbortController();
     mine.url = url.href;
     inFlight = mine;
+    const came = lateButton($("refresh-now"));
     try {
       const response = await fetch(url, {credentials: "same-origin", cache: "no-store", signal: mine.signal});
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -438,6 +439,7 @@
       state.className = "bad";
       state.textContent = "Refresh failed at " + clock(Date.now()) + " (" + error.message + "); showing the data as of " + clock(Date.parse(dataAt) || refreshedAt);
     } finally {
+      came();
       if (inFlight === mine) inFlight = null;
     }
   }

@@ -626,8 +626,10 @@ and `more`, the number left out), left out when there are none, or
 `elsewhere_unknown` when the allocator does not answer within 2 seconds. When
 the answer takes longer than 300 ms the page MUST show that it is waiting in
 the table's place, and when the allocator does not answer MUST say so there
-with a button that asks again. While the
-page is in view it MUST read both lists again every 30 seconds, and MUST
+with a button that asks again. A probe, a run, an endpoint test and a
+collector's YAML MUST be shown as awaited in the same way, only once they take
+longer than 300 ms; a result shown before MUST stay until a run answers. While
+the page is in view it MUST read both lists again every 30 seconds, and MUST
 change in place only the rows that differ; when the allocator does not
 answer, the table MUST stay as it is. `?static_target=<name>`
 MUST open the page with that target chosen and the collector it is scraped

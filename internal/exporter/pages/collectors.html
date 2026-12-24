@@ -82,6 +82,9 @@ main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
   .collector-list strong + .kind { grid-column: 1 / -1; }
   .collector-list .kind + span { grid-area: 1 / 2 / 3; }
 }
+/* The answer still awaited has no box of its own. */
+#probe-body:empty { display: none; }
+#output-to-come { padding: var(--sp-2) 0; }
 #detail-name code { padding: 0; background: none; font-family: var(--mono); font-size: 16px; overflow-wrap: anywhere; }
 #detail-kind { color: var(--text-secondary); font-size: var(--fs-sm); }
 /* What the static targets are, below the inputs to choose from. It always
@@ -100,16 +103,11 @@ main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
 #static-notes:has(+ #static-elsewhere:not([hidden])) { margin-bottom: 0; }
 #static-elsewhere[data-state="waiting"] { visibility: hidden; }
 #static-elsewhere:not([data-state="reading"]) #static-elsewhere-reading, #static-elsewhere[data-state="reading"] #static-elsewhere-rows, #static-elsewhere[data-state="unknown"] table { display: none; }
-#static-elsewhere-reading span { display: block; height: 10px; margin: 5px 0; border-radius: 5px; background: var(--border); animation: still-to-come 1.4s ease-in-out infinite; }
-#static-elsewhere-reading tr:nth-child(2) span { animation-delay: 0.15s; }
-#static-elsewhere-reading tr:nth-child(3) span { animation-delay: 0.3s; }
-#static-elsewhere-reading tr:nth-child(1) td:first-child span, #static-elsewhere-reading tr:nth-child(3) td:last-child span { width: 70%; }
-#static-elsewhere-reading tr:nth-child(2) td:first-child span { width: 50%; }
-#static-elsewhere-reading td:last-child span { width: 55%; }
-@keyframes still-to-come { 50% { opacity: 0.35; } }
+#static-elsewhere-reading span { margin: 5px 0; }
+#static-elsewhere-reading td:last-child span { width: 60%; }
 #static-elsewhere.arrived #static-elsewhere-rows tr { animation: arrive 200ms ease-out; }
 @keyframes arrive { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #static-elsewhere-reading span, #static-elsewhere.arrived #static-elsewhere-rows tr { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #static-elsewhere.arrived #static-elsewhere-rows tr { animation: none; } }
 #static-elsewhere-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0; padding: 7px 10px; }
 #static-elsewhere-state:not(:has(> span:not(:empty))) { display: none; }
 #static-elsewhere[data-state="unknown"] #static-elsewhere-state { min-height: 153px; flex-direction: column; justify-content: center; text-align: center; }
@@ -171,6 +169,8 @@ textarea[readonly] { background: var(--surface-2); }
    and selection drawn. A configured collector's YAML, and the playground's
    while a block is folded, are the layer alone, which scrolls itself. */
 .editor .yaml-view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: break-spaces; overflow-wrap: anywhere; }
+/* Below the line that says the configuration is read, on a phone two. */
+#collector-to-come { position: absolute; inset: calc(var(--editor-pad) + 2 * var(--editor-line)) 0 auto; padding: 7px 8px; z-index: 1; }
 .editor .yaml-lines { padding: var(--editor-pad) 8px; }
 /* Behind the textarea the layer is a scroller as the textarea is, with
    the same scrollbars, hidden under the textarea's, so the
@@ -491,6 +491,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="text"><div class="bands" id="collector-bands" aria-hidden="true"></div>
 <div class="yaml-view" id="collector-view" aria-hidden="true"><div class="yaml-lines" id="collector-lines"></div></div>
 <textarea id="collector" spellcheck="false" autocomplete="off" data-example="{{.Example}}"{{if .Chosen}} readonly data-shown="{{.Chosen}}" data-copy="{{.ChosenCopy}}" data-copy-note="{{.ChosenCopyNote}}"{{end}}>{{if .Chosen}}{{.ChosenYAML}}{{else}}{{.Example}}{{end}}</textarea>
+<div class="to-come" id="collector-to-come" aria-hidden="true" hidden><span></span><span></span><span></span><span></span></div>
 </div>
 </div>
 <p class="note editor-hint" id="fold-note" role="status" hidden>A block of the playground is folded, and the playground cannot be edited while one is: click the text, press Enter, or <em>Expand all</em> to edit it. Run, Copy as and the line marks read the whole YAML.</p>
@@ -514,7 +515,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="rows" role="region" tabindex="0" aria-labelledby="static-elsewhere-title">
 <table>
 <thead><tr><th>Target</th><th>Exporter</th></tr></thead>
-<tbody id="static-elsewhere-reading" aria-hidden="true">
+<tbody class="to-come-rows" id="static-elsewhere-reading" aria-hidden="true">
 <tr><td><span></span></td><td><span></span></td></tr>
 <tr><td><span></span></td><td><span></span></td></tr>
 <tr><td><span></span></td><td><span></span></td></tr>
@@ -645,6 +646,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="sent" id="probe-sent"></div>
 <pre id="probe-body" role="region" tabindex="0" aria-label="What /probe answered"></pre>
 </div>
+<div class="to-come" id="output-to-come" aria-hidden="true" hidden><span></span><span></span><span></span><span></span></div>
 {{- if .Debug}}
 <p class="note result-context" id="result-context" hidden></p>
 <p class="note result-context" id="result-connection" hidden></p>
@@ -790,7 +792,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 "use strict";
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-{{- if .Debug}}
+@@pagekit.LateScript@@{{- if .Debug}}
 @@debugLib@@
 // The series tables sort and mark as every sortable table of the pages
 // does (pagekit.SortOrderScript).
@@ -1255,7 +1257,7 @@ async function readMoves() {
 // nothing else of the page (/debug/collector with elsewhere=1).
 // elsewhereOf is the collector asked about, and elsewhereKnown what was
 // answered of each, which opening one again shows at once and reads anew.
-const elsewhereKnown = new Map(), elsewhereLate = 300, elsewhereShown = 400;
+const elsewhereKnown = new Map(), elsewhereShown = 400;
 let elsewhereOf = "", elsewhereTurn = 0, elsewhereSince = 0;
 const elsewhereState = () => $("static-elsewhere").dataset.state;
 // elsewhereSaid is the answer: null when no other exporter has any, and
@@ -1286,7 +1288,7 @@ function followElsewhere(through) {
 async function readElsewhere() {
   const mine = ++elsewhereTurn, through = elsewhereOf;
   let answer;
-  wait(elsewhereLate).then(() => { if (mine === elsewhereTurn && answer === undefined && elsewhereState() === "waiting") setElsewhere("reading"); });
+  wait(lateAfter).then(() => { if (mine === elsewhereTurn && answer === undefined && elsewhereState() === "waiting") setElsewhere("reading"); });
   try {
     const url = new URL("debug/collector", document.baseURI);
     url.searchParams.set("name", through);
@@ -2044,8 +2046,12 @@ async function rereadCollector(name) {
   if (answer.error) setEditor("# " + answer.error);
   else if (!was || was.yaml !== answer.yaml) setEditor(answer.yaml);
 }
-let copyNote = "";
+// reading ends what says that a collector's YAML is late, which another
+// collector opened meanwhile does too.
+let copyNote = "", reading = null;
 async function showCollector() {
+  if (reading) reading();
+  reading = null;
   const area = $("collector"), name = $("configured").value;
   area.readOnly = name !== "";
   $("collector-editor").classList.toggle("readonly", name !== "");
@@ -2074,9 +2080,10 @@ async function showCollector() {
   // would flicker.
   setEditor("");
   let text;
-  wait(400).then(() => {
-    if (text === undefined && $("configured").value === name) setEditor("# Reading the configuration of " + name + "…");
-  });
+  const came = reading = late(() => {
+    setEditor("# Reading the configuration of " + name + "…");
+    $("collector-to-come").hidden = false;
+  }, () => { $("collector-to-come").hidden = true; });
   try {
     const answer = await readCollector(name);
     if (answer.error) text = "# " + answer.error;
@@ -2089,6 +2096,7 @@ async function showCollector() {
   } catch (error) {
     text = "# The configuration could not be read: " + error.message.replaceAll("\n", " ");
   }
+  came();
   if ($("configured").value !== name) return;
   setEditor(text);
   $("edit-copy").disabled = !configuredYAML.has(name);
@@ -2527,15 +2535,18 @@ async function probe() {
   $("probe-body").textContent = "";
   statusLine.className = "status";
   statusLine.textContent = "Probing…";
+  const came = lateAnswer(statusLine, $("output-to-come"));
   const started = performance.now();
   try {
     const response = await fetch(url, { headers, cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([mine.signal, AbortSignal.timeout((timeout + 5) * 1000)]) });
     const text = await response.text();
+    came();
     if (probing !== mine) return;
     statusLine.className = "status " + (response.ok ? "ok" : "failed");
     statusLine.textContent = response.status + " " + response.statusText + " in " + Math.round(performance.now() - started) + " ms";
     $("probe-body").textContent = text === "" ? "(an empty answer: nothing was extracted)" : text;
   } catch (error) {
+    came();
     if (probing !== mine) return;
     if (mine.signal.aborted) { statusLine.className = "status cancelled"; statusLine.textContent = "Cancelled: the page stopped waiting."; }
     else fail(error.name === "TimeoutError" ? "No answer within " + (timeout + 5) + " s; the page stopped waiting." : "The probe could not be sent: " + error.message + ".");
@@ -2647,6 +2658,9 @@ async function run() {
   const timeout = mode() !== "fetch" ? {{.ProbeTimeoutSeconds}} : Math.min(Number($("timeout").value) || {{.ProbeTimeoutSeconds}}, {{.MaxTimeoutSeconds}});
   statusLine.className = "status";
   statusLine.textContent = "Running…";
+  // The last result stays until the run answers; without one, lines are drawn
+  // where it will be.
+  const came = lateAnswer(statusLine, $("output-body").hidden ? $("output-to-come") : null);
   const started = performance.now();
   // A static target's scrape is bounded by its interval, by the exporter.
   const signals = [current.controller.signal];
@@ -2663,7 +2677,9 @@ async function run() {
       signal: AbortSignal.any(signals),
     });
     answer = await answerOf(response, "The run");
+    came();
   } catch (error) {
+    came();
     // A run a newer one took the place of says nothing: the newer one does.
     const how = runs.end(current, error);
     if (how === "superseded") return;
@@ -3512,7 +3528,9 @@ async function loadSeries(all) {
     }
   })();
   showMore();
+  const came = lateButton($(all ? "series-all" : "series-next"));
   await mine.loading;
+  came();
   mine.loading = null;
   if (result === mine) {
     $("series").textContent = mine.series;

@@ -41,8 +41,15 @@ func TestTheDebugPageHasNoRunAsYouType(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	page := getPage(t, server, "/collectors?playground=1")
 	// The page's own script, without the shared shell's, the page's last,
-	// whose dropdown and tooltip time their own things.
+	// whose dropdown and tooltip time their own things, and without what says
+	// that an answer is late, which times only that.
 	own := page[:strings.LastIndex(page, "<script>")]
+	before, rest, _ := strings.Cut(own, "function late(show, clear) {")
+	_, after, found := strings.Cut(rest, "const lateButton = ")
+	if !found {
+		t.Fatal("the page lacks pagekit.LateScript")
+	}
+	own = before + after
 	requireContains(t, own, `$("run").addEventListener("click", run);`)
 	for _, gone := range []string{"Run as you type", `id="live"`, `role="switch"`, "clearTimeout", ".switch"} {
 		if strings.Contains(own, gone) {

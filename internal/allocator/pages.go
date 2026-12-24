@@ -19,7 +19,8 @@ var statusPageParts = map[string]string{
 	"pagekit.Icon": pagekit.Icon, "pagekit.ThemeHead": pagekit.ThemeHead, "pagekit.Style": pagekit.Style,
 	"pagekit.SortableStyle": pagekit.SortableStyle, "pagekit.SortableScript": pagekit.SortableScript,
 	"pagekit.RefreshStyle": pagekit.RefreshStyle, "pagekit.LocalTimesScript": pagekit.LocalTimesScript,
-	"statusStyle": statusStyle, "memberStyle": memberStyle, "statusChrome": statusChrome, "statusChromeEnd": statusChromeEnd,
+	"pagekit.LateScript": pagekit.LateScript,
+	"statusStyle":        statusStyle, "memberStyle": memberStyle, "statusChrome": statusChrome, "statusChromeEnd": statusChromeEnd,
 }
 
 // statusFile is the file name of pages/ as it is written.

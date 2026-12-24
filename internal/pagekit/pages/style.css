@@ -187,5 +187,18 @@ pre.json { max-height: 360px; }
   input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px; }
   .views button { min-height: 36px; padding: 4px 14px; }
 }
+/* What is awaited, once it is late (late.js): lines in the place of a text or
+   rows still to come, and a button whose answer is, as wide as it was. */
+.to-come { display: flex; flex-direction: column; gap: 14px; padding: var(--sp-3); }
+.to-come[hidden] { display: none; }
+.to-come span, .to-come-rows span { display: block; width: 70%; height: 10px; border-radius: 5px; background: var(--border); animation: to-come 1.4s ease-in-out infinite; }
+.to-come-rows tr:nth-child(2) span, .to-come > span:nth-child(2) { width: 45%; animation-delay: 0.15s; }
+.to-come-rows tr:nth-child(3) span, .to-come > span:nth-child(3) { width: 85%; animation-delay: 0.3s; }
+.to-come > span:nth-child(4) { width: 55%; animation-delay: 0.45s; }
+@keyframes to-come { 50% { opacity: 0.35; } }
+:is(button, a.button)[aria-busy="true"] { position: relative; color: transparent; opacity: 1; }
+:is(button, a.button)[aria-busy="true"]::after { content: ""; position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: busy 800ms linear infinite; }
+@keyframes busy { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .to-come span, .to-come-rows span, :is(button, a.button)[aria-busy="true"]::after { animation: none; } }
 /* Phones: the last tile of an odd count fills its row. */
 @media (max-width: 600px) { .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; } }

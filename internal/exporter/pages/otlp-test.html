@@ -13,6 +13,7 @@ section.panel > h2 { margin: 0 0 var(--sp-3); }
 .otlp-test button { margin: 0; }
 .otlp-test button:disabled { opacity: 0.5; cursor: not-allowed; }
 #otlp-test-result { margin-top: 12px; }
+#otlp-test-to-come { padding: var(--sp-3) 0 0; }
 pre { margin: 0; padding: var(--sp-3); overflow-x: auto; border-radius: var(--radius); background: var(--surface-2); font-family: var(--mono); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.error { color: var(--bad); }
 </style>
@@ -42,6 +43,7 @@ pre.error { color: var(--bad); }
 {{- end}}
 </div>
 <pre id="otlp-test-result" aria-live="polite" hidden></pre>
+<div class="to-come" id="otlp-test-to-come" aria-hidden="true" hidden><span></span><span></span><span></span><span></span></div>
 </section>
 {{- else}}
 <section class="card panel" id="otlp-test-panel">
@@ -53,7 +55,7 @@ pre.error { color: var(--bad); }
 <script>
 "use strict";
 @@debugLib@@
-const $ = (id) => document.getElementById(id);
+@@pagekit.LateScript@@const $ = (id) => document.getElementById(id);
 // The endpoint test: one empty export to the endpoint otlp configures, at
 // --web.debug=full. One test at a time: the buttons are disabled while one
 // is in progress, and the server refuses a second.
@@ -65,6 +67,7 @@ for (const button of document.querySelectorAll(".otlp-test button")) {
     result.hidden = false;
     result.className = "";
     result.textContent = "Testing the " + button.dataset.signal + " endpoint…";
+    const came = lateAnswer(result, $("otlp-test-to-come")), rested = lateButton(button);
     try {
       const response = await fetch(new URL("otlp-test", document.baseURI), {
         method: "POST",
@@ -73,6 +76,7 @@ for (const button of document.querySelectorAll(".otlp-test button")) {
         cache: "no-store", credentials: "same-origin",
       });
       const t = await answerOf(response, "The endpoint test");
+      came();
       const lines = [];
       if (t.error) {
         lines.push(response.status + ": " + t.error);
@@ -90,9 +94,11 @@ for (const button of document.querySelectorAll(".otlp-test button")) {
       result.className = t.ok ? "" : "error";
       result.textContent = lines.join("\n");
     } catch (error) {
+      came();
       result.className = "error";
       result.textContent = error.name === "AnswerError" ? error.message : "The test could not be sent: " + error.message;
     } finally {
+      rested();
       for (const b of buttons) b.disabled = false;
     }
   });

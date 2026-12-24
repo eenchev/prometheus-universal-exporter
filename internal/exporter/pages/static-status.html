@@ -162,7 +162,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   // the new content takes it.
   // The static targets table sorts and filters as pagekit.SortableScript
   // says, its order and filter kept through a swap.
-@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@
+@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@
   const arrangeTargets = sortable(content, "static-targets-table", "static-filter", "static targets");
   // The OTLP export is a table on a wide card and a block for each signal
   // on a narrow one (@container). As the card's width crosses from one to
@@ -231,6 +231,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
     // a text of the content: its close refreshes, if a tick fell due.
     if (inFlight || whole.open) return;
     inFlight = true;
+    const came = lateButton($("refresh-now"));
     const url = new URL(location.href);
     url.searchParams.set("format", "fragment");
     url.hash = "";
@@ -246,6 +247,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
       state.className = "bad";
       state.textContent = "Refresh failed at " + clock(Date.now()) + " (" + error.message + "); showing the data as of " + dataClock();
     } finally {
+      came();
       inFlight = false;
     }
   }

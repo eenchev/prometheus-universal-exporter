@@ -190,7 +190,8 @@ sent again, and the points answered with an error. With
 - No segmented answer is taken, and no array index is asked for: a
   property is read whole.
 - A property made of tagged parts, such as a date range or a schedule, is
-  not read: it is `null`, and among the `errors`.
+  not read: it is `null`, and among the `errors`. So is a text in a
+  character set other than UTF-8, UCS-2 and ISO 8859-1.
 - Nothing is written, subscribed to or commanded.
 
 ## Troubleshooting
@@ -246,8 +247,9 @@ static target's request block takes `timeout`.
 - An answer MUST be taken only when it answers the request's invoke ID and,
   for a routed target, comes from the routed address. Its results MUST be
   the points asked, in their order. A point answered with an error, or whose
-  value is made of tagged parts, MUST be `null` and among `errors`, naming
-  the point; so MUST every point of a request answered with an Error PDU, as
+  value is made of tagged parts, a text of a character set other than UTF-8,
+  UCS-2 and ISO 8859-1, or of a type BACnet does not define, MUST be `null`
+  and among `errors`, naming the point; so MUST every point of a request answered with an Error PDU, as
   one error; and the other points MUST be kept. The scrape MUST fail, naming
   the first, when every point is so. A Reject or an Abort PDU, a segmented
   answer and a router's Reject-Message-To-Network MUST fail the scrape,

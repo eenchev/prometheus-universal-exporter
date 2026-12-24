@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
-	"sync"
 	"testing"
 	"time"
 
@@ -25,7 +24,7 @@ func freshState(t *testing.T) {
 	t.Helper()
 	reset := func() {
 		listings.mu.Lock()
-		listings.kept, listings.locks = map[listingKey]*listing{}, map[listingKey]*sync.Mutex{}
+		listings.kept, listings.locks = map[listingKey]*listing{}, map[listingKey]chan struct{}{}
 		listings.mu.Unlock()
 		keepAccounts(func(string) bool { return false })
 		fetch.ForgetSharedGCPTokens(fetch.GCPMonitoringReadScope, func(string) bool { return false })

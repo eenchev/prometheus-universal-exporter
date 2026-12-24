@@ -326,6 +326,17 @@ func (a *API) read(w http.ResponseWriter, r *http.Request, project string) {
 	writeJSON(w, page)
 }
 
+// quoted is a metadata label's name as a groupByFields writes it: in quotes
+// when it holds a character other than a letter, a digit and _.
+func quoted(name string) string {
+	if strings.ContainsFunc(name, func(r rune) bool {
+		return r != '_' && (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z')
+	}) {
+		return strconv.Quote(name)
+	}
+	return name
+}
+
 // onlyGrouped leaves of a series' metadata the labels the read's reducer
 // groups by, as the API returns no other.
 func onlyGrouped(series map[string]any, q url.Values) {
@@ -333,7 +344,7 @@ func onlyGrouped(series map[string]any, q url.Values) {
 	for group, field := range map[string]string{"systemLabels": "metadata.system_labels.", "userLabels": "metadata.user_labels."} {
 		labels, _ := metadata[group].(map[string]any)
 		for name := range labels {
-			if q.Get("aggregation.crossSeriesReducer") == "" || !slices.Contains(q["aggregation.groupByFields"], field+name) {
+			if q.Get("aggregation.crossSeriesReducer") == "" || !slices.Contains(q["aggregation.groupByFields"], field+quoted(name)) {
 				delete(labels, name)
 			}
 		}

@@ -357,11 +357,12 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 	var messages []webSocketMessage
 	var single []byte
 	binaryAnswer, closed := false, false
+	var closing error // the server's, when it closed before the messages asked for
 	for len(messages) < own.ReadMessages && !closed {
 		opcode, payload, err := ws.message()
 		switch {
 		case errors.Is(err, errWebSocketClosed):
-			closed = true
+			closed, closing = true, err
 			continue
 		case err != nil && errors.Is(err, os.ErrDeadlineExceeded) && ctx.Err() == nil && !time.Now().Before(end):
 			closed = true
@@ -383,6 +384,9 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 		resp.Headers.Set("Sec-WebSocket-Protocol", subprotocol)
 	}
 	if own.ReadMessages == 1 {
+		if len(messages) == 0 && closing != nil {
+			return fail(fmt.Errorf("no message came from %s: %w", label, closing))
+		}
 		if len(messages) == 0 {
 			return fail(fmt.Errorf("no message came from %s within request.read_window %s; a server that sends only when asked needs request.send_text", label, window.Round(time.Millisecond)))
 		}
@@ -523,8 +527,22 @@ func headerHasToken(values []string, token string) bool {
 	return false
 }
 
-// errWebSocketClosed is the server's close frame.
+// errWebSocketClosed is the server's close: its close frame, or the end of
+// the connection without one.
 var errWebSocketClosed = errors.New("the server closed the WebSocket")
+
+// webSocketClose is errWebSocketClosed with the status and the reason that a
+// close frame's payload gives, when it gives them.
+func webSocketClose(payload []byte) error {
+	if len(payload) < 2 {
+		return errWebSocketClosed
+	}
+	code := strconv.Itoa(int(binary.BigEndian.Uint16(payload)))
+	if len(payload) == 2 {
+		return model.Errorf("%w with status %s", errWebSocketClosed, model.Bare(code))
+	}
+	return model.Errorf("%w with status %s, %s", errWebSocketClosed, model.Bare(code), model.Quoted(fetch.NetShown(string(payload[2:]))))
+}
 
 // webSocket is a connection after its handshake.
 type webSocket struct {
@@ -618,7 +636,7 @@ func (w *webSocket) message() (byte, []byte, error) {
 		case wsPong:
 			continue
 		case wsClose:
-			return 0, nil, errWebSocketClosed
+			return 0, nil, webSocketClose(payload)
 		case wsText, wsBinary:
 			if started {
 				return 0, nil, errors.New("the server began a message in the middle of another")

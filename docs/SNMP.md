@@ -130,6 +130,9 @@ How a value is written:
 | Opaque | the number of a float or a double, as net-snmp writes them; anything else in hexadecimal |
 | NULL | `null` |
 
+Some agents answer a number or an address with no byte in it: it is `null`
+too, and an identifier of none is `0.0`.
+
 `hex` names the objects of `get`, and the `table.column`s of `walk`, whose
 bytes are written in hexadecimal even when they read as text. Otherwise, a
 MAC address whose bytes happen to be printable is written as the letters
@@ -504,9 +507,10 @@ named by the collector and numbered by their identifiers. Its keys:
   the scrape saying no agent listens.
 - `get` MUST be asked with GetRequest, at most 32 objects a request in the
   order of their names; an object the agent answers `noSuchObject` or
-  `noSuchInstance` MUST be left out of the document; v1's `noSuchName` MUST
-  take the object its error-index names out of the request and ask the rest
-  again; `tooBig` MUST halve the request; any other error-status MUST fail
+  `noSuchInstance` MUST be left out of the document; `noSuchName`, which
+  some v2c agents answer as v1's do, MUST take the object its error-index
+  names out of the request and ask the rest again, and needs no index when
+  one object was asked; `tooBig` MUST halve the request; any other error-status MUST fail
   the scrape naming the object and the status, and an answer of another
   number of values, or another identifier in an object's place, MUST fail
   it.
@@ -526,8 +530,9 @@ named by the collector and numbered by their identifiers. Its keys:
   and line ends and not named in `hex`, and otherwise as its bytes in two
   hexadecimal digits each by colons; an OBJECT IDENTIFIER and an IpAddress
   dotted; an Opaque of a finite float or double (`0x9f78`, `0x9f79`) as the
-  number and any other as hexadecimal; a NULL as null. A value of another
-  tag MUST fail the scrape.
+  number and any other as hexadecimal; a NULL as null; a number or an
+  IpAddress of no byte as null, and an OBJECT IDENTIFIER of none as `0.0`.
+  A value of another tag MUST fail the scrape.
 - The body MUST be a JSON object with `get`, each object's `type` and
   `value`, `walk`, each table's rows, `version` (`1`, `2c` or `3`),
   `address`, the address the requests went to, of v3 `engine_id` in
@@ -559,7 +564,8 @@ named by the collector and numbered by their identifiers. Its keys:
   security level, an unknown user, a wrong digest, a decryption error, an
   unknown engine or context — but one of `usmStatsNotInTimeWindows` after
   discovery, which MUST take the engine's boots and time from the Report
-  and send the request again, once, not counted as a retry.
+  and send the request again, once, not counted as a retry; another such
+  Report of the sending before, coming late, MUST be ignored.
 - A debug report MUST show, of v3, `DISCOVER` with `Snmp-User` and as its
   outcome the engine in hexadecimal, its boots and time; the `get` as one
   `GET` with `Snmp-Objects`, each name and identifier, and as its outcome

@@ -6283,7 +6283,7 @@
               "metadata_labels": {
                 "description": "gcpmonitoring: labels from each series' metadata, system.\u003cname\u003e or user.\u003cname\u003e, such as system.machine_type, written metadata_system_\u003cname\u003e and metadata_user_\u003cname\u003e. Cloud Monitoring returns only those a reducer groups by, so each must be in an entry's aggregation.group_by, as metadata.system_labels.machine_type.",
                 "items": {
-                  "pattern": "^(system|user)\\.[A-Za-z0-9_.-]{1,100}$",
+                  "pattern": "^(system\\.[A-Za-z0-9_.-]{1,100}|user\\.[A-Za-z0-9_./-]{1,100})$",
                   "type": "string"
                 },
                 "maxItems": 20,
@@ -6367,7 +6367,7 @@
                         "group_by": {
                           "description": "The labels a reducer keeps a series for each value of, such as resource.labels.zone.",
                           "items": {
-                            "pattern": "^(resource\\.labels|metric\\.labels|metadata\\.system_labels|metadata\\.user_labels)\\.[A-Za-z0-9_.-]+$|^(resource\\.type|metric\\.type|project)$",
+                            "pattern": "^(resource\\.labels|metric\\.labels|metadata\\.system_labels)\\.[A-Za-z0-9_.-]+$|^metadata\\.user_labels\\.[A-Za-z0-9_./-]+$|^(resource\\.type|metric\\.type|project)$",
                             "type": "string"
                           },
                           "type": "array"

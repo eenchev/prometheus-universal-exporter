@@ -150,7 +150,7 @@ var (
 	// text that holds a placeholder, or "", the default.
 	lookbackPattern = `^$|^([0-9]+(\.[0-9]*)?(ns|us|µs|ms|s|m|h))+$|\{\{`
 	// metadataLabelPattern is an entry of metadata_labels.
-	metadataLabelPattern = regexp.MustCompile(`^(system|user)\.[A-Za-z0-9_.-]{1,100}$`)
+	metadataLabelPattern = regexp.MustCompile(`^(system\.[A-Za-z0-9_.-]{1,100}|user\.[A-Za-z0-9_./-]{1,100})$`)
 	// projectPattern is a project's ID, with the domain some older ones
 	// have, or its number.
 	projectPattern = regexp.MustCompile(`^(([a-z0-9.-]+:)?[a-z][a-z0-9-]{4,28}[a-z0-9]|[0-9]{1,20})$`)
@@ -449,7 +449,7 @@ func isMetricType(text string) bool {
 }
 
 // groupByPattern is a field a reducer groups by.
-var groupByPattern = regexp.MustCompile(`^(resource\.labels|metric\.labels|metadata\.system_labels|metadata\.user_labels)\.[A-Za-z0-9_.-]+$|^(resource\.type|metric\.type|project)$`)
+var groupByPattern = regexp.MustCompile(`^(resource\.labels|metric\.labels|metadata\.system_labels)\.[A-Za-z0-9_.-]+$|^metadata\.user_labels\.[A-Za-z0-9_./-]+$|^(resource\.type|metric\.type|project)$`)
 
 // CheckTarget checks a target: projects/<id>, a bare project ID,
 // folders/<number> or organizations/<number>, the last two with scope scope

@@ -119,7 +119,7 @@ collectors:
 | `lookback` | `5m` | How far back a read looks. The newest point of each series in it is kept. May be a placeholder, such as `{{param_lookback:5m}}`, so a static target sets its own with `params`. |
 | `ingest_delay` | `auto` | `auto` ends each type's window its descriptor's ingest delay ago, so a slow type's last points are not missed; a duration ends every type's that long ago. |
 | `descriptor_ttl` | `1h` | How long a listing of a prefix's types is kept. |
-| `metadata_labels` | — | Labels from each series' metadata, `system.<name>` or `user.<name>`, such as `system.machine_type`; written `metadata_system_<name>` and `metadata_user_<name>`. The API returns only those a reducer groups by, so each must be in the `group_by` of an entry, as `metadata.system_labels.machine_type`. |
+| `metadata_labels` | — | Labels from each series' metadata, `system.<name>` or `user.<name>`, such as `system.machine_type`; written `metadata_system_<name>` and `metadata_user_<name>`. The API returns only those a reducer groups by, so each must be in the `group_by` of an entry, as `metadata.system_labels.machine_type`. A user label's name may hold `-`, `.` and `/`, as `user.app.kubernetes.io/name`; write it without quotes in both. |
 | `format` | `document` | `document`, a JSON document of the series, or `stackdriver_exporter`, Prometheus text in [stackdriver_exporter's names](#stackdriver_exporters-names) for the `prometheus` decoder and transform. With `promql`, `document` or `prometheus`. A transform that cannot read Prometheus text, such as `jq` without a `pre_script`, is refused beside either text format when the configuration loads. |
 | `timestamps` | `false` | With `stackdriver_exporter`, each sample carries its point's end time, so Prometheus stores when Google measured it. |
 | `concurrency` | `4` | How many types a scrape reads at once, 1 to 32. |
@@ -150,7 +150,8 @@ sends none whatever they set.
    for `descriptor_ttl` by the
    project listed, the prefix, `active_only` and `credentials_file`, and
    every collector and target with the same four shares it: the targets of
-   a prefix wait for one listing rather than each make one. A listing that
+   a prefix wait for one listing rather than each make one, each until its own
+   deadline. A listing that
    fails on any page is dropped whole; the one before stays in force, and
    the scrape says so among its `errors`. It is listed again a minute later
    (or after `descriptor_ttl`, if shorter), not by every target at once.
@@ -605,7 +606,8 @@ A scrape is bounded by these:
 - **Calls at once:** `concurrency` types for a scrape. Across scrapes, the
   static targets' `concurrency` and the collectors' `max_concurrent_probes`
   bound them.
-- **Kept listings:** at most 10,000; past it, the expired ones go.
+- **Kept listings:** at most 10,000; past it, those that expire first go. One
+  that no scrape has asked for since a day after it expired goes too.
 - **Kept state of a target:** its row of the status page, for a day after
   its last scrape. Nothing else is kept between scrapes but the listings.
 
@@ -710,7 +712,7 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
 | `lookback` | `5m` | A duration above zero, or text with a placeholder, which MUST fill it with one before any call. |
 | `ingest_delay` | `auto` | `auto` or a duration of 0 or more. |
 | `descriptor_ttl` | `1h` | Not negative; 0 is the default. |
-| `metadata_labels` | — | At most 20, each `system.<name>` or `user.<name>`, none twice, and each in the `group_by` of an entry, as `metadata.system_labels.<name>` or `metadata.user_labels.<name>`. |
+| `metadata_labels` | — | At most 20, each `system.<name>` or `user.<name>`, none twice, and each in the `group_by` of an entry, as `metadata.system_labels.<name>` or `metadata.user_labels.<name>`. A user label's name MAY hold `/`, and one of any character but a letter, a digit and `_` MUST be sent in quotes. |
 | `format` | `document` | `document` or `stackdriver_exporter`; with `promql`, `document` or `prometheus`. With `stackdriver_exporter` or `prometheus`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load, and so MUST, with `auto`, a transform that does not read `prometheus` (SPECIFICATION-EXPORTER-DECODERS.md's table, a `jq` or `yq` transform with a `pre_script` exempt). |
 | `promql` | — | 1 to 100 entries, each a `query` that is not blank and holds no control character but a tab or a newline, and MAY hold placeholders, and an optional `name`, a metric name. Beside it `scope`, `active_only`, `metadata_labels`, `lookback`, `ingest_delay`, `descriptor_ttl`, `page_size` and `timestamps` MUST be refused at load. |
 | `timestamps` | `false` | Only with `stackdriver_exporter`. |
@@ -744,7 +746,8 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   `monitoring.read`, MUST be kept until a minute before it expires, and MUST
   be shared by the collectors with the same `credentials_file`. A call
   answered `401` with a kept token MUST drop it and be made once more with a
-  new one.
+  new one. A call that waits for the token another asks for MUST wait no
+  longer than its own deadline.
 - A call MUST name the target. With `scope: own`, a read's filter MUST hold
   `project = "<project>"`.
 - A `prefix` MUST be listed with `metric.type = starts_with("<prefix>")`,
@@ -752,7 +755,9 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   MUST be kept for `descriptor_ttl` by the project listed, the prefix,
   `active_only`, `credentials_file` and `api_url`, and MUST be shared by
   every collector and target with the same; one listing MUST be made at a
-  time for each. A `type` MUST be listed as a prefix of its own name,
+  time for each, a scrape waiting for it no longer than its own deadline. At
+  most 10,000 MUST be kept, and none longer than a day after it expired.
+  A `type` MUST be listed as a prefix of its own name,
   without `activeOnly`, and taken alone; one the listing lacks MUST be among
   `errors`. A listing that fails on any page MUST NOT be kept; the one
   before MUST stay in force, for a minute or `descriptor_ttl` if shorter

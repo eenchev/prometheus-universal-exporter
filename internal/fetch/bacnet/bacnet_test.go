@@ -110,6 +110,29 @@ func TestABACnetScrapeKeepsTheGoodValues(t *testing.T) {
 	}
 }
 
+// A text in a character set the exporter does not read, as Shift JIS, is
+// null and named among the errors, and the other points are read, whether
+// they come before it or after it.
+func TestABACnetTextOfAnotherCharacterSetLosesItsPointAlone(t *testing.T) {
+	s := bacnettest.NewStandIn(t, func(d *bacnettest.StandIn) {
+		thermostat(d)
+		d.Properties["analog-value:7 present-value"] = []byte{0x73, 0x02, 0x83, 0x65}
+		d.Properties["analog-value:8 present-value"] = bacnettest.Real(2.5)
+	})
+	c := bacnetCollector(t, BACnetConfig{Points: []BACnetPoint{
+		{Name: "temp", Object: "analog-input:3"}, {Name: "text", Object: "analog-value:7"}, {Name: "after", Object: "analog-value:8"},
+	}})
+	doc, err := scrape(t, c, s.Addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures, _ := doc["errors"].([]any)
+	if text, listed := doc["text"]; text != nil || !listed || doc["temp"] != 21.5 || doc["after"] != 2.5 || len(failures) != 1 ||
+		!strings.Contains(failures[0].(string), "point text (analog-value:7 present-value): the value is a text of character set 2") {
+		t.Errorf("document %v", doc)
+	}
+}
+
 // A target with /<network>:<mac> reaches the device behind a router: the
 // request is routed there, and only its answer is taken.
 func TestABACnetScrapeThroughARouter(t *testing.T) {

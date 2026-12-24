@@ -51,13 +51,17 @@ type GCPTokens struct {
 	credentialsFile, scope string
 	client                 *http.Client
 
+	// asking is held by the request that asks for a token, so the others
+	// wait for the one token, each no longer than its own deadline.
+	asking chan struct{}
+
 	mu      sync.Mutex
 	token   string
 	expires time.Time
 }
 
 func newGCPTokens(credentialsFile, scope string, client *http.Client) *GCPTokens {
-	return &GCPTokens{credentialsFile: credentialsFile, scope: scope, client: client}
+	return &GCPTokens{credentialsFile: credentialsFile, scope: scope, client: client, asking: make(chan struct{}, 1)}
 }
 
 // sharedGCPTokens are the token sources of SharedGCPTokens, by key file and
@@ -111,18 +115,32 @@ func (g *GCPTokens) Forget(token string) {
 	}
 }
 
+// current is the token kept, false when there is none that lasts.
+func (g *GCPTokens) current() (string, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.token, g.token != "" && secretNow.Get()().Before(g.expires)
+}
+
 // Token is the token requests carry, the one kept while it lasts, which
 // kept says.
 func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.token != "" && secretNow.Get()().Before(g.expires) {
-		return g.token, true, nil
+	if token, ok := g.current(); ok {
+		return token, true, nil
 	}
 	if _, bounded := ctx.Deadline(); !bounded {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, gcpTokenTimeout)
 		defer cancel()
+	}
+	select {
+	case g.asking <- struct{}{}:
+		defer func() { <-g.asking }()
+	case <-ctx.Done():
+		return "", false, fmt.Errorf("waiting for the access token another request asks for: %w", ctx.Err())
+	}
+	if token, ok := g.current(); ok {
+		return token, true, nil
 	}
 	file := g.credentialsFile
 	if file == "" {
@@ -161,6 +179,8 @@ func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err err
 	if status != http.StatusOK || json.Unmarshal(body, &answer) != nil || answer.AccessToken == "" {
 		return "", false, fmt.Errorf("%s gave no access token (%d): %s", from, status, secretStoreSaid(body))
 	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	g.token = answer.AccessToken
 	g.expires = secretNow.Get()().Add(tokenKept(time.Duration(answer.ExpiresIn * float64(time.Second))))
 	return g.token, false, nil

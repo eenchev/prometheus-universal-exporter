@@ -165,6 +165,9 @@ URL without its query, and `SEND` or `READ`.
 
 - **`no message came ... within request.read_window`**: the server sends
   only when asked; set `send_text`, or a longer window.
+- **`the server closed the WebSocket with status 4401, "Unauthorized"`**: the
+  server refused what was asked; the status and the reason are its own. Check
+  the credential, `subprotocols` and `send_text`.
 - **`HTTP status 400` or `403`**: many servers check the `Origin` header;
   set it in `headers`.
 - **`HTTP status 200`**: the path serves a page, not a socket; check the
@@ -234,7 +237,8 @@ takes `timeout`, `retry` and `tls`.
 - With `read_messages: 1` the answer MUST be the message's payload as it
   came, of `Content-Type: application/octet-stream` when it is binary and
   for the decoder to detect otherwise; no message MUST fail the scrape,
-  naming the window. With more, the answer MUST be a JSON list, empty when
+  naming the window, or, when the server closed, the status and the reason
+  its close frame gave. With more, the answer MUST be a JSON list, empty when
   none came, of the messages in order, each with `payload` or, of a binary
   one, `payload_base64`, `json` when a text payload is JSON, and `binary`;
   the decoder MUST then be `json`.

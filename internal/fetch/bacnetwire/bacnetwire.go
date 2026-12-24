@@ -539,7 +539,7 @@ func readResults(b []byte) ([]Result, error) {
 				return nil, ErrNotBACnet
 			case t.number == 4:
 				result.Values, b, err = readValues(b[t.header:])
-				if errors.Is(err, ErrConstructed) {
+				if errors.As(err, new(*ValueError)) {
 					result.Values, result.Err, err = nil, err, nil
 				}
 			case t.number == 5:
@@ -563,7 +563,13 @@ func readResults(b []byte) ([]Result, error) {
 
 // ErrConstructed is a value made of context-tagged parts, a structure the
 // exporter does not read.
-var ErrConstructed = errors.New("the value is a structure of tagged parts, which the exporter does not read")
+var ErrConstructed error = &ValueError{"the value is a structure of tagged parts, which the exporter does not read"}
+
+// ValueError is why the exporter does not read a value of an answer that is
+// otherwise whole. It is of that value alone: the others are read.
+type ValueError struct{ text string }
+
+func (e *ValueError) Error() string { return e.text }
 
 // readValues reads application-tagged values up to the closing tag 4.
 func readValues(b []byte) ([]any, []byte, error) {
@@ -602,6 +608,10 @@ func readValues(b []byte) ([]any, []byte, error) {
 		data := b[t.header : t.header+t.length]
 		b = b[t.header+t.length:]
 		v, err := application(t.number, data)
+		if errors.As(err, new(*ValueError)) {
+			failure = err
+			continue
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -682,7 +692,7 @@ func application(number uint32, data []byte) (any, error) {
 		id := binary.BigEndian.Uint32(data)
 		return Object{Type: uint16(id >> 22), Instance: id & maxInstance}.String(), nil // #nosec G115 -- 10 bits
 	}
-	return nil, fmt.Errorf("a value of application tag %d, which BACnet does not define", number)
+	return nil, &ValueError{fmt.Sprintf("the value has the application tag %d, which BACnet does not define", number)}
 }
 
 // finite is v, or nil for a value that is no number, which JSON cannot
@@ -717,7 +727,7 @@ func characterString(data []byte) (any, error) {
 		}
 		return string(out), nil
 	}
-	return nil, fmt.Errorf("a character string of character set %d, which the exporter does not read", data[0])
+	return nil, &ValueError{fmt.Sprintf("the value is a text of character set %d, which the exporter does not read", data[0])}
 }
 
 // IAm is a device's I-Am: its instance, the most an APDU of it may hold,

@@ -24,7 +24,9 @@ import (
 // snmpSession is a scrape's requests to its agent: the socket, the
 // account, and of v3 the engine and the keys localized to it.
 type snmpSession struct {
-	conn      net.Conn
+	conn net.Conn
+	// buf is where every datagram is read; one taken is copied out of it.
+	buf       []byte
 	r         SNMPConfig
 	address   snmpAddress
 	version   int
@@ -130,7 +132,9 @@ func snmpRequestID() int64 {
 func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmpOID) (snmpPDU, error) {
 	requestID := snmpRequestID()
 	pdu := snmpPDUBytes(tag, requestID, 0, b, oids)
-	buf := make([]byte, snmpMaxMessage)
+	if s.buf == nil {
+		s.buf = make([]byte, snmpMaxMessage)
+	}
 	// The msgIDs of v3 the request was sent with, each sending its own: an
 	// answer to an earlier one that comes late is the answer still.
 	var msgIDs []int64
@@ -154,7 +158,7 @@ func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmp
 		}
 		_ = fetch.ReadDeadline(ctx, s.conn, wait)
 		for {
-			n, err := s.conn.Read(buf)
+			n, err := s.conn.Read(s.buf)
 			if err != nil {
 				if ctx.Err() != nil {
 					return snmpPDU{}, snmpFailure(ctx, fmt.Errorf("waiting for the answer of %s, %d requests sent: %w", s.address.hostPort, attempt+1, err))
@@ -172,7 +176,9 @@ func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmp
 				// reads as a refusal: nothing listens on the port.
 				return snmpPDU{}, fmt.Errorf("reading the answer of %s: %w; no agent listens on the port", s.address.hostPort, err)
 			}
-			got, err := s.decode(buf[:n], msgIDs, requestID)
+			// The values of the answer are parts of its datagram, and a walk
+			// keeps them all: a copy of its own size, not of the buffer's.
+			got, err := s.decode(slices.Clone(s.buf[:n]), msgIDs, requestID)
 			if errors.Is(err, errSNMPIgnore) {
 				continue
 			}
@@ -186,6 +192,9 @@ func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmp
 					return snmpPDU{}, fmt.Errorf("the agent at %s said twice that the request was outside its time window (usmStatsNotInTimeWindows)", s.address.hostPort)
 				}
 				s.resynced = true
+				// The sendings before had the time that was wrong too: a
+				// Report of another of them says nothing new.
+				msgIDs = nil
 				attempt--
 				break
 			}
@@ -386,8 +395,11 @@ func (s *snmpSession) decodeV3(msg []byte, pos, end int, msgIDs []int64, request
 		return snmpPDU{}, s.malformed(err)
 	}
 	fStart, fEnd, err := snmpExpect(msg, at, gEnd, snmpOctetString, "the msgFlags")
-	if err != nil || fEnd-fStart != 1 {
-		return snmpPDU{}, s.malformed(fmt.Errorf("the msgFlags are not one byte: %w", err))
+	if err != nil {
+		return snmpPDU{}, s.malformed(err)
+	}
+	if fEnd-fStart != 1 {
+		return snmpPDU{}, s.malformed(fmt.Errorf("the msgFlags are %d bytes, not one", fEnd-fStart))
 	}
 	flags := msg[fStart]
 	secStart, secEnd, err := snmpExpect(msg, gEnd, end, snmpOctetString, "the security parameters")
@@ -540,8 +552,9 @@ func snmpStatusName(status int64) string {
 
 // get reads the objects of request.get named names, snmpGetChunk to a
 // request. It returns those the agent has, each written as snmpValue writes
-// it. A v1 agent's noSuchName takes the object it names out of the request,
-// and the rest are asked again. A tooBig halves the request.
+// it. A noSuchName, v1's answer, which some agents give v2c too, takes the
+// object it names out of the request, and the rest are asked again; of one
+// object it needs to name none. A tooBig halves the request.
 func (s *snmpSession) get(ctx context.Context, names []string, hexNames map[string]bool) (map[string]snmpGot, error) {
 	out := map[string]snmpGot{}
 	for len(names) > 0 {
@@ -556,8 +569,11 @@ func (s *snmpSession) get(ctx context.Context, names []string, hexNames map[stri
 			if err != nil {
 				return nil, err
 			}
+			if pdu.status == 2 && len(chunk) == 1 {
+				break // the one object asked for is the one missing
+			}
 			switch {
-			case pdu.status == 2 && s.version == 1 && pdu.index >= 1 && pdu.index <= int64(len(chunk)):
+			case pdu.status == 2 && pdu.index >= 1 && pdu.index <= int64(len(chunk)):
 				chunk = slices.Delete(slices.Clone(chunk), int(pdu.index-1), int(pdu.index))
 				continue
 			case pdu.status == 1 && len(chunk) > 1:

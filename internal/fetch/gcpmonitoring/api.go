@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -211,15 +213,18 @@ type listingKey struct {
 var listings = struct {
 	mu    sync.Mutex
 	kept  map[listingKey]*listing
-	locks map[listingKey]*sync.Mutex
-}{kept: map[listingKey]*listing{}, locks: map[listingKey]*sync.Mutex{}}
+	locks map[listingKey]chan struct{}
+}{kept: map[listingKey]*listing{}, locks: map[listingKey]chan struct{}{}}
 
-// maxListings bounds the listings kept; past it, the expired ones go.
+// maxListings bounds the listings kept; a test sets it.
+var maxListings = hook.New(10_000)
+
 // listingRetry is how long a listing whose refresh failed stays in force
-// before it is tried again.
+// before it is tried again, and listingUnused how long one that expired is
+// kept for a refresh that may fail.
 const (
-	maxListings  = 10_000
-	listingRetry = time.Minute
+	listingRetry  = time.Minute
+	listingUnused = 24 * time.Hour
 )
 
 // listingsNow is the clock of the listings; a test sets it.
@@ -229,24 +234,29 @@ var listingsNow = hook.New(time.Now)
 // listing while it lasts.
 func (k *caller) listPrefix(ctx context.Context, name, prefix string, activeOnly bool, ttl time.Duration) (*listing, error) {
 	key := listingKey{gcpRequest(k.c).CredentialsFile, k.endpoint, name, prefix, activeOnly}
-	return keptListing(key, ttl, func() ([]descriptor, error) { return k.listTypes(ctx, name, prefix, activeOnly) })
+	return keptListing(ctx, key, ttl, func() ([]descriptor, error) { return k.listTypes(ctx, name, prefix, activeOnly) })
 }
 
 // keptListing is the listing kept by key while it lasts, or the one list
 // makes. A listing is made again when it expires; one that fails on any
 // page is dropped whole, and the one before kept in force, with its
 // failure, so a partial listing is never kept. The callers of one key
-// wait for one listing rather than each make it.
-func keptListing(key listingKey, ttl time.Duration, list func() ([]descriptor, error)) (*listing, error) {
+// wait for one listing rather than each make it, each no longer than its
+// own deadline.
+func keptListing(ctx context.Context, key listingKey, ttl time.Duration, list func() ([]descriptor, error)) (*listing, error) {
 	listings.mu.Lock()
 	lock := listings.locks[key]
 	if lock == nil {
-		lock = &sync.Mutex{}
+		lock = make(chan struct{}, 1)
 		listings.locks[key] = lock
 	}
 	listings.mu.Unlock()
-	lock.Lock()
-	defer lock.Unlock()
+	select {
+	case lock <- struct{}{}:
+		defer func() { <-lock }()
+	case <-ctx.Done():
+		return nil, fmt.Errorf("waiting for the listing of the types under %s another scrape makes: %w", key.prefix, ctx.Err())
+	}
 	listings.mu.Lock()
 	kept := listings.kept[key]
 	listings.mu.Unlock()
@@ -276,15 +286,34 @@ func keptListing(key listingKey, ttl time.Duration, list func() ([]descriptor, e
 	}
 	fresh := &listing{types: types, listed: now, expires: now.Add(ttl)}
 	listings.kept[key] = fresh
-	if len(listings.kept) > maxListings {
-		for other, l := range listings.kept {
-			if !now.Before(l.expires) {
-				delete(listings.kept, other)
-				delete(listings.locks, other)
-			}
+	dropListings(now)
+	return fresh, nil
+}
+
+// dropListings drops the listings no scrape has asked for since
+// listingUnused after they expired, whose prefix no collector or target
+// reads any more, and, past maxListings, those that expire first. Under
+// listings.mu.
+func dropListings(now time.Time) {
+	drop := func(key listingKey) {
+		delete(listings.kept, key)
+		delete(listings.locks, key)
+	}
+	for key, l := range listings.kept {
+		if l.expires.Add(listingUnused).Before(now) {
+			drop(key)
 		}
 	}
-	return fresh, nil
+	over := len(listings.kept) - maxListings.Get()
+	if over <= 0 {
+		return
+	}
+	keys := slices.SortedFunc(maps.Keys(listings.kept), func(a, b listingKey) int {
+		return listings.kept[a].expires.Compare(listings.kept[b].expires)
+	})
+	for _, key := range keys[:over] {
+		drop(key)
+	}
 }
 
 // listTypes lists the types under prefix, every page of them.
@@ -378,6 +407,22 @@ type readRequest struct {
 	pageSize     int
 }
 
+// userLabel is what begins the group_by field of a resource's own label.
+const userLabel = "metadata.user_labels."
+
+// plainKey is a label's name the API takes bare.
+var plainKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// apiField is a group_by field as the API takes it: a user label of any
+// character but a letter, a digit and _, such as the - of k8s-app, has its
+// name in quotes.
+func apiField(field string) string {
+	if name, ok := strings.CutPrefix(field, userLabel); ok && !plainKey.MatchString(name) {
+		return userLabel + strconv.Quote(name)
+	}
+	return field
+}
+
 // read reads every page of one type's series, handing each series to keep
 // as its page comes, so a page is let go before the next is asked for. It
 // returns how many series came back, and, when Cloud Monitoring says that
@@ -404,7 +449,7 @@ func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)
 				query.Set("aggregation.crossSeriesReducer", a.Reducer)
 			}
 			for _, field := range a.GroupBy {
-				query.Add("aggregation.groupByFields", field)
+				query.Add("aggregation.groupByFields", apiField(field))
 			}
 		}
 		if token != "" {

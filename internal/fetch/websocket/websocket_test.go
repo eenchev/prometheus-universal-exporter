@@ -340,6 +340,27 @@ func TestAWebSocketScrapeFailsOnWhatIsNoWebSocket(t *testing.T) {
 	}
 }
 
+// A server that closes before any message fails a scrape of one message
+// with the status and the reason of its close frame, which the probe's
+// caller is not told, and at once rather than after the window.
+func TestAWebSocketScrapeSaysWhyTheServerClosed(t *testing.T) {
+	for payload, want := range map[string]string{
+		"\x11\x31Unauthorized": `: the server closed the WebSocket with status 4401, "Unauthorized"`,
+		"\x03\xf3":             ": the server closed the WebSocket with status 1011",
+		"":                     ": the server closed the WebSocket",
+	} {
+		s := newWSServer(t, false)
+		s.set(func() { s.frames = []wsFrame{{0x80 | wsClose, payload}} })
+		_, err := fetch.FetchCollector(context.Background(), s.Addr, wsCollector(t, WebSocketConfig{}), fetch.RequestOverrides{}, nil)
+		if err == nil || !strings.HasSuffix(err.Error(), "no message came from ws://"+s.Addr+"/"+want) {
+			t.Errorf("a close of %q: %v, want %q", payload, err, want)
+		}
+		if told := model.CallerText(err); strings.Contains(told, "Unauthorized") {
+			t.Errorf("a probe's caller is told %q", told)
+		}
+	}
+}
+
 // A server whose answer to the handshake never ends its headers is given
 // up on at 64 KiB of them, long before the scrape's deadline.
 func TestAWebSocketScrapeGivesUpOnHeadersWithoutEnd(t *testing.T) {

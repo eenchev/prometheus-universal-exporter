@@ -331,6 +331,8 @@ func bacnetValues(ctx context.Context, doc *fetch.ValueDocument, points []BACnet
 		switch {
 		case errors.Is(r.Err, bacnetwire.ErrConstructed):
 			doc.Fail(p.Name, fmt.Errorf("%s: %w; read one of its parts, or another property", where, r.Err))
+		case errors.As(r.Err, new(*bacnetwire.ValueError)):
+			doc.Fail(p.Name, fmt.Errorf("%s: %w", where, r.Err))
 		case r.Err != nil:
 			fetch.CountType(ctx, "point_errors_total", "", 1)
 			doc.Fail(p.Name, fmt.Errorf("%s: the device answered %w", where, r.Err))

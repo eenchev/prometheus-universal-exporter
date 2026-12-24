@@ -15,27 +15,42 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/ber"
 )
 
+// snmpSizedTypes are the types whose value has a byte at least, by their
+// names in the document.
+var snmpSizedTypes = map[byte]string{
+	snmpInteger: "Integer", snmpCounter32: "Counter32", snmpGauge32: "Gauge32", snmpTimeTicks: "TimeTicks",
+	snmpUinteger32: "Uinteger32", snmpCounter64: "Counter64", snmpIPAddress: "IpAddress",
+}
+
 // snmpValue is a value as the document writes it, with the name of its type
 // and whether there is one. An integer of any type is a number. A string is
 // text when it is printable UTF-8, and hexadecimal bytes when it is not or
 // when hex. An identifier and an address are in dotted form. An Opaque of a
 // float is the number. An exception, an object the agent does not have, is
-// nothing.
+// nothing. A number or an address of no byte, which some agents send for one
+// they do not know, is null, and an identifier of none 0.0, so that one such
+// value does not fail a scrape.
 func snmpValue(vb snmpVarbind, asHex bool) (string, any, bool, error) {
 	c := vb.content
+	if name, ok := snmpSizedTypes[vb.tag]; ok && len(c) == 0 {
+		return name, nil, true, nil
+	}
 	switch vb.tag {
 	case snmpInteger:
 		v, err := ber.IntValue(c)
-		return "Integer", json.Number(strconv.FormatInt(v, 10)), true, err
+		return snmpSizedTypes[vb.tag], json.Number(strconv.FormatInt(v, 10)), true, err
 	case snmpCounter32, snmpGauge32, snmpTimeTicks, snmpUinteger32, snmpCounter64:
 		v, err := snmpUintValue(c)
-		return map[byte]string{snmpCounter32: "Counter32", snmpGauge32: "Gauge32", snmpTimeTicks: "TimeTicks", snmpUinteger32: "Uinteger32", snmpCounter64: "Counter64"}[vb.tag], json.Number(strconv.FormatUint(v, 10)), true, err
+		return snmpSizedTypes[vb.tag], json.Number(strconv.FormatUint(v, 10)), true, err
 	case snmpOctetString:
 		if !asHex && snmpPrintable(c) {
 			return "OctetString", string(c), true, nil
 		}
 		return "OctetString", snmpHex(c), true, nil
 	case snmpTagOID:
+		if len(c) == 0 {
+			return "OID", "0.0", true, nil
+		}
 		oid, err := snmpOIDValue(c)
 		if err != nil {
 			return "", nil, false, err

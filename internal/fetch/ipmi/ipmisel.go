@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -145,12 +146,19 @@ func (s *ipmiSession) readSEL(ctx context.Context, key string, stamp ipmiSELStam
 		return kept, nil
 	}
 	read, err := s.walkSEL(ctx, kept, true)
-	if err != nil || len(read.entries) == stamp.entries {
+	var gone ipmiSELGoneError
+	if !errors.As(err, &gone) && (err != nil || len(read.entries) == stamp.entries) {
 		return read, err
 	}
-	// Overwritten: what is kept is not the start of the log.
+	// Overwritten, or the last entry kept deleted: what is kept is not the
+	// start of the log.
 	return s.walkSEL(ctx, ipmiSELKept{}, false)
 }
+
+// ipmiSELGoneError is the BMC's refusal of the last entry kept: the log no
+// longer holds it, as when it was deleted, or overwritten with every other
+// entry kept.
+type ipmiSELGoneError struct{ error }
 
 // walkSEL reads the log's entries: after those of kept, from the last of
 // them on, with from, else from the first.
@@ -174,7 +182,11 @@ func (s *ipmiSession) walkSEL(ctx context.Context, kept ipmiSELKept, from bool) 
 			return ipmiSELKept{}, err
 		}
 		if answer.code != 0 || len(answer.data) < 18 {
-			return ipmiSELKept{}, s.failed(fmt.Sprintf("Get SEL Entry of entry %d", id), answer, 18)
+			err := s.failed(fmt.Sprintf("Get SEL Entry of entry %d", id), answer, 18)
+			if from && id == kept.last && answer.code != 0 {
+				err = ipmiSELGoneError{err}
+			}
+			return ipmiSELKept{}, err
 		}
 		next, record := binary.LittleEndian.Uint16(answer.data), answer.data[2:18]
 		if from && id == kept.last {

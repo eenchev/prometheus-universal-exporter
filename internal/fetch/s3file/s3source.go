@@ -1,6 +1,8 @@
 package s3file
 
 import (
+	"bufio"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -113,12 +116,12 @@ func (s *s3Source) Stat(name string) (fs.FileInfo, error) {
 	}
 	out, err := s.client.HeadObject(s.ctx, &s3.HeadObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(s.key(name))})
 	if err != nil {
-		err = s3Error(err)
+		err = s.failure(err)
 		// The answer to a HeadObject has no body, so a missing bucket and a
 		// missing object are one 404 to it: the bucket is asked apart,
 		// once the object is found missing.
 		if errors.Is(err, fs.ErrNotExist) {
-			if _, bucketErr := s.client.HeadBucket(s.ctx, &s3.HeadBucketInput{Bucket: aws.String(s.bucket)}); errors.Is(s3Error(bucketErr), fs.ErrNotExist) {
+			if _, bucketErr := s.client.HeadBucket(s.ctx, &s3.HeadBucketInput{Bucket: aws.String(s.bucket)}); errors.Is(s.failure(bucketErr), fs.ErrNotExist) {
 				return nil, fmt.Errorf("the bucket does not exist: %w", s3Told(bucketErr))
 			}
 		}
@@ -130,7 +133,7 @@ func (s *s3Source) Stat(name string) (fs.FileInfo, error) {
 func (s *s3Source) OpenFile(name string) (filesource.SourceFile, error) {
 	out, err := s.client.GetObject(s.ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(s.key(name))})
 	if err != nil {
-		return nil, s3Error(err)
+		return nil, s.failure(err)
 	}
 	if s.required && !s3WholeChecksum(out) {
 		_ = out.Body.Close()
@@ -145,7 +148,7 @@ func (s *s3Source) OpenFile(name string) (filesource.SourceFile, error) {
 		delete(s.listed, path.Clean(name))
 	}
 	s.mu.Unlock()
-	return &s3File{body: out.Body, info: info}, nil
+	return &s3File{body: s3Decoded(out), info: info}, nil
 }
 
 func (s *s3Source) OpenDir(name string) (filesource.SourceDir, error) {
@@ -223,7 +226,7 @@ func (d *s3Dir) ReadDir(n int) ([]fs.DirEntry, error) {
 			ContinuationToken: d.token,
 		})
 		if err != nil {
-			return nil, s3Error(err)
+			return nil, d.src.failure(err)
 		}
 		d.token = out.NextContinuationToken
 		d.done = !aws.ToBool(out.IsTruncated) || d.token == nil
@@ -292,15 +295,84 @@ func s3Told(err error) error {
 	return err
 }
 
+// s3Decoded is the body of an object, decompressed when the object is stored
+// with the Content-Encoding gzip, as an http answer's is: S3 sends it as it
+// is stored, whatever the request accepts. An object that says so and does
+// not begin as gzip does is read as it is. The checksum the store keeps is of
+// the object as stored, and is checked below, as those bytes are read.
+func s3Decoded(out *s3.GetObjectOutput) io.ReadCloser {
+	var encodings []string
+	for part := range strings.SplitSeq(strings.ToLower(aws.ToString(out.ContentEncoding)), ",") {
+		// aws-chunked is of an upload's transfer, and some stores keep it.
+		if part = strings.TrimSpace(part); part != "" && part != "aws-chunked" {
+			encodings = append(encodings, part)
+		}
+	}
+	if len(encodings) != 1 || encodings[0] != "gzip" {
+		return out.Body
+	}
+	return &s3Gzip{stored: out.Body}
+}
+
+// s3Gzip is the body of an object stored compressed.
+type s3Gzip struct {
+	stored io.ReadCloser
+	// plain is what is read, set at the first read.
+	plain io.Reader
+}
+
+func (g *s3Gzip) Read(p []byte) (int, error) {
+	if g.plain == nil {
+		buffered := bufio.NewReader(g.stored)
+		g.plain = buffered
+		if magic, _ := buffered.Peek(2); len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
+			unzipped, err := gzip.NewReader(buffered)
+			if err != nil {
+				return 0, fmt.Errorf("decompressing the object, whose Content-Encoding is gzip: %w", err)
+			}
+			g.plain = unzipped
+		}
+	}
+	return g.plain.Read(p)
+}
+
+func (g *s3Gzip) Close() error { return g.stored.Close() }
+
+// failure is a failed request's error (s3Error). One the store answered
+// because the bucket is in another region, which it names in a header, says
+// so: a HeadObject's answer has no body, and its error alone would be Bad
+// Request or Moved Permanently.
+func (s *s3Source) failure(err error) error {
+	var answer *smithyhttp.ResponseError
+	if errors.As(err, &answer) && answer.Response != nil && answer.Response.Response != nil {
+		at, signed := answer.Response.Header.Get("X-Amz-Bucket-Region"), s.client.Options().Region
+		switch answer.HTTPStatusCode() {
+		case http.StatusMovedPermanently, http.StatusTemporaryRedirect, http.StatusBadRequest:
+			if at != signed && s3RegionPattern.MatchString(at) {
+				return fmt.Errorf("the bucket is in the region %s and the request was signed for %s; set request.region to %s: %w", at, signed, at, s3Told(err))
+			}
+		}
+	}
+	return s3Error(err)
+}
+
+// s3ArchivedCode is the store's code of an object in an archive storage
+// class, such as GLACIER, which cannot be read until it is restored.
+const s3ArchivedCode = "InvalidObjectState"
+
 // s3Error returns a failed request's error in the form the file reads use
 // (FileError). A missing object is fs.ErrNotExist, and a 403 answer
-// says what the credentials lack. Anything else is the SDK's error, which
-// names the operation, the status and the store's own code.
+// says what the credentials lack, unless its code says that they are not
+// why. Anything else is the SDK's error, which names the operation, the
+// status and the store's own code.
 func s3Error(err error) error {
 	err = s3Told(err)
 	var api smithy.APIError
 	if errors.As(err, &api) && api.ErrorCode() == "NoSuchBucket" {
 		return fmt.Errorf("the bucket does not exist: %w", err)
+	}
+	if api != nil && api.ErrorCode() == s3ArchivedCode {
+		return fmt.Errorf("the object is archived, in a storage class such as GLACIER, and cannot be read until it is restored: %w", err)
 	}
 	var status interface{ HTTPStatusCode() int }
 	if !errors.As(err, &status) {

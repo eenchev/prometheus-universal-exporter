@@ -1098,11 +1098,13 @@ func ReadKnownHosts(file string) (*KnownHosts, error) {
 		return nil, fmt.Errorf("reading request.known_hosts_file: %w", err)
 	}
 	lines := 0
+	spelled := map[string][]string{}
 	known := &KnownHosts{Authorities: map[string]bool{}, anyHost: map[string]bool{}, Revoked: map[string]bool{}}
 	for line := range strings.SplitSeq(string(data), "\n") {
 		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
 			lines++
 			fields := strings.Fields(line)
+			addSpellings(spelled, fields[0])
 			if len(fields) < 3 || fields[0] != "@cert-authority" && fields[0] != "@revoked" {
 				continue
 			}
@@ -1128,7 +1130,59 @@ func ReadKnownHosts(file string) (*KnownHosts, error) {
 	if err != nil {
 		return nil, fmt.Errorf("request.known_hosts_file %s cannot be read as known_hosts lines: %w", file, err)
 	}
+	if len(spelled) > 0 {
+		known.Check = checkSpelled(known.Check, spelled)
+	}
 	return known, nil
+}
+
+// addSpellings notes in spelled each name of hosts, the first field of a
+// known_hosts line, that is written with upper-case letters, by its address
+// (host:port) in lower case. Patterns and hashed names are left as they are.
+func addSpellings(spelled map[string][]string, hosts string) {
+	if strings.HasPrefix(hosts, "|") || strings.HasPrefix(hosts, "@") {
+		return
+	}
+	for name := range strings.SplitSeq(hosts, ",") {
+		if name == strings.ToLower(name) || strings.ContainsAny(name, "*?!") {
+			continue
+		}
+		address := net.JoinHostPort(name, sshDefaultPort)
+		if strings.HasPrefix(name, "[") {
+			host, port, err := net.SplitHostPort(name)
+			if err != nil {
+				continue
+			}
+			address = net.JoinHostPort(host, port)
+		}
+		spelled[strings.ToLower(address)] = append(spelled[strings.ToLower(address)], address)
+	}
+}
+
+// checkSpelled is check, x/crypto's, which takes a line's name only in the
+// case it is written in, asked again for each spelling the file has of the
+// address, whose host is in lower case: OpenSSH takes a host's name in any
+// case. A certificate is not asked for again, as its principals would be
+// held to the line's spelling.
+func checkSpelled(check ssh.HostKeyCallback, spelled map[string][]string) ssh.HostKeyCallback {
+	return func(address string, remote net.Addr, hostKey ssh.PublicKey) error {
+		err := check(address, remote, hostKey)
+		var refused *knownhosts.KeyError
+		if _, isCert := hostKey.(*ssh.Certificate); isCert || !errors.As(err, &refused) {
+			return err
+		}
+		want := slices.Clone(refused.Want)
+		for _, as := range spelled[address] {
+			err := check(as, remote, hostKey)
+			if err == nil {
+				return nil
+			}
+			if errors.As(err, &refused) {
+				want = append(want, refused.Want...)
+			}
+		}
+		return &knownhosts.KeyError{Want: want}
+	}
 }
 
 // Verify checks the key a host presented against the file. Where x/crypto's

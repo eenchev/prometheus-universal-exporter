@@ -156,6 +156,41 @@ func TestKnownHostKeyAlgorithmsKeepTheKnownTypesFirst(t *testing.T) {
 	}
 }
 
+// A line that writes the host's name with upper-case letters is the host's,
+// as OpenSSH has it: its key is taken and its types asked for first, on its
+// own port alone, beside the lines in lower case. Another key is still
+// refused as not the known one.
+func TestSSHKnownHostsNamesAreTakenInAnyCase(t *testing.T) {
+	ed, ecdsa, other := sshtest.NewEd25519Key(t).PublicKey(), sshtest.NewECDSAKey(t).PublicKey(), sshtest.NewEd25519Key(t).PublicKey()
+	remote := &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 22}
+	file := sshtest.WriteFile(t, t.TempDir(), "known", strings.Join([]string{
+		knownhosts.Line([]string{"web01.example.com"}, ecdsa),
+		knownhosts.Line([]string{"192.0.2.1", "Web01.Example.com"}, ed),
+		knownhosts.Line([]string{"[DB1]:2222"}, ed),
+	}, "\n")+"\n")
+	known, err := sshclient.ReadKnownHosts(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		address string
+		key     ssh.PublicKey
+		want    int // the keys known for the address, -1 when key is one
+	}{
+		{"web01.example.com:22", ed, -1}, {"web01.example.com:22", ecdsa, -1}, {"web01.example.com:22", other, 2},
+		{"db1:2222", ed, -1}, {"db1:2222", other, 1}, {"db1:22", ed, 0}, {"web01.example.com:2222", ed, 0},
+	} {
+		err := known.Verify(tc.address, remote, tc.key)
+		var refused *knownhosts.KeyError
+		if (tc.want < 0) != (err == nil) || err != nil && (!errors.As(err, &refused) || len(refused.Want) != tc.want) {
+			t.Errorf("%s with a key %s: %v, want %d", tc.address, tc.key.Type(), err, tc.want)
+		}
+	}
+	if now := sshclient.KnownHostKeyAlgorithms(known, "db1:2222"); len(now) == 0 || now[0] != ed.Type() {
+		t.Errorf("the algorithms asked for are %v, want %s first", now, ed.Type())
+	}
+}
+
 // rsaPublicKey is a new RSA public key, of the fewest bits Go makes one
 // of, which is the quickest.
 func rsaPublicKey(t *testing.T) ssh.PublicKey {

@@ -197,7 +197,8 @@ account's credentials to whoever answers in the host's place. The file holds
 lines as OpenSSH's `known_hosts` does: plain or hashed names, and
 `[host]:port` for a port other than 22. The target is looked up in it as it
 is written, in lower case: a host scraped as `db1.example.com` needs a line
-for `db1.example.com`, not only for its address.
+for `db1.example.com`, not only for its address. As for OpenSSH, the line
+may write the name with upper-case letters.
 
 To get a host's line, ask it with `ssh-keyscan`, and check the key's
 fingerprint against the host's own before you trust it — over its console, or
@@ -595,7 +596,8 @@ the same response. Its keys:
   `http` request's.
 - The host's key MUST always be verified against `known_hosts_file`, plain
   and hashed lines and `[host]:port` alike, with the target's host as the
-  name looked up; there MUST be no setting that skips it. The host key
+  name looked up, a plain name in any case; there MUST be no setting that
+  skips it. The host key
   algorithms asked of the host MUST begin with those of the keys the file
   holds for it, so a host that offers several keys presents one the file
   has, and go on with every other the client takes, so a host that offers

@@ -272,6 +272,13 @@ last modified, and a GetObject.
   [Probe deadlines](RUNNING.md#probe-deadlines)). A store that stops
   answering is given up at the deadline.
 
+An object stored with the `Content-Encoding` `gzip`, as `aws s3 cp
+--content-encoding gzip` uploads one, is decompressed as it is read, as an
+`http` answer is. The response limit applies to what it holds,
+`max_total_bytes` picks a prefix's objects by their stored size, and a
+checksum is checked against the object as stored. An object without that
+header, such as a `.gz` file uploaded as it is, is not decompressed.
+
 Transforms see an object as `localfile`'s file: no status (`$status` is
 `null`, Python's `response.status_code` `None`), and `Content-Type` from the
 name's extension, `Content-Length` and `Last-Modified`, with `ETag`, the
@@ -380,7 +387,8 @@ placeholders, or the prefix's ending in `/`, and `http_method="READ"`.
 | `the bucket does not exist` | The target's bucket, or the `endpoint` and `region` it is in. |
 | `access denied (403): the credentials need s3:GetObject ...` | The policy of the credentials, or of the bucket; for a prefix, `s3:ListBucket` too. |
 | `... get credentials: failed to refresh cached credentials, no EC2 IMDS role found ...` | The default chain found no credentials: set the environment, the role of the pod's service account, or the credential files. |
-| `... PermanentRedirect ...` or `... AuthorizationHeaderMalformed ... the region '...' is wrong` | `region` is not the bucket's. |
+| `the bucket is in the region ... and the request was signed for ...`, `... PermanentRedirect ...` or `... AuthorizationHeaderMalformed ... the region '...' is wrong` | `region` is not the bucket's: set it to the one named. |
+| `the object is archived, in a storage class such as GLACIER ...` | Restore the object, or keep what the exporter reads in a storage class that is read at once. |
 | `reading request.access_key_id_file: ...`, `request.access_key_id_file ... is empty` | The file, or the Secret it is mounted from. |
 | `... was last modified ... ago, longer than request.max_age ...` | Whatever uploads the object has stopped. |
 | `... changed while it was read, 2 times ...` | The object is replaced faster than it is read. |
@@ -445,7 +453,10 @@ file and of a directory (§ 5.1a), the same response. Its keys:
   HeadBucket, so that a missing bucket fails the scrape saying the bucket
   does not exist; `Accept-Encoding` MUST NOT be among the headers a request
   signs; an answer of `403` MUST fail it saying access was denied
-  and which permissions the credentials need. Every request MUST be sent
+  and which permissions the credentials need, or, when its code is
+  `InvalidObjectState`, that the object is archived. An answer of `301`,
+  `307` or `400` whose `x-amz-bucket-region` is another region than the
+  request was signed for MUST fail it naming both. Every request MUST be sent
   once, without the SDK's retries, within the probe's deadline. A failed
   read MUST be reported in the `s3` stage, naming the key as the file under
   `root` and the bucket as `s3://<bucket>`. What the store answered MUST be
@@ -466,6 +477,9 @@ file and of a directory (§ 5.1a), the same response. Its keys:
   changed since. A prefix no key has MUST be read as an empty directory. A
   store that answers 16 pages in a row with no entry while saying more
   follow MUST fail the read saying so.
+- An object whose `Content-Encoding` is `gzip`, `aws-chunked` beside it
+  aside, and that begins as gzip does MUST be read decompressed, the response
+  limit applied to what it holds. Any other MUST be read as it is stored.
 - An object's response MUST be `localfile`'s, with `ETag`, the object's
   entity tag, among its headers. A debug probe's request section MUST show
   `READ` and the object's `s3://bucket/key` URL, the key escaped as a URL's

@@ -292,6 +292,7 @@ func TestAnNTPReplyThatIsNotTheRequestsIsIgnored(t *testing.T) {
 		"it is not a server's reply (mode 4 or 5)":  func() ntpReply { r := goodNTPReply(0); r.mode = ntpModeClient; return r },
 		"it is of an NTP version other than 3 or 4": func() ntpReply { r := goodNTPReply(0); r.version = 2; return r },
 		"it has no transmit timestamp":              func() ntpReply { r := goodNTPReply(0); r.transmit = 0; return r },
+		"it has no receive timestamp":               func() ntpReply { r := goodNTPReply(0); r.receive = 0; return r },
 		"it is shorter than an NTP packet":          func() ntpReply { r := goodNTPReply(0); r.short = 47; return r },
 	} {
 		s := newNTPStub(t, ntpAnswering(bad, bad))
@@ -315,12 +316,18 @@ func TestAnNTPServerThatDoesNotKeepTheTimeFailsTheScrape(t *testing.T) {
 		edit         func(*ntpReply)
 		want, caller string
 	}{
-		"RATE":       {func(r *ntpReply) { r.stratum, r.referenceID = 0, [4]byte{'R', 'A', 'T', 'E'} }, "answered a Kiss-o'-Death, RATE: rate exceeded", "answered a Kiss-o'-Death, RATE: rate exceeded"},
-		"DENY":       {func(r *ntpReply) { r.stratum, r.referenceID = 0, [4]byte{'D', 'E', 'N', 'Y'} }, "answered a Kiss-o'-Death, DENY: access denied", "Kiss-o'-Death, DENY"},
-		"unknown":    {func(r *ntpReply) { r.stratum, r.referenceID = 0, [4]byte{'Q', 'Z', 'X', 0} }, `answered a Kiss-o'-Death, "QZX", a code RFC 5905 does not list`, "Kiss-o'-Death, " + model.WithheldMark},
-		"leap 3":     {func(r *ntpReply) { r.leap = 3 }, "is not synchronised: its leap indicator is 3", "is not synchronised: its leap indicator is 3"},
-		"stratum 16": {func(r *ntpReply) { r.stratum = 16 }, "is not synchronised: its stratum is 16", "its stratum is 16"},
-		"stratum 99": {func(r *ntpReply) { r.stratum = 99 }, "answered stratum 99, which no server has", "answered stratum " + model.WithheldMark},
+		"RATE":    {func(r *ntpReply) { r.stratum, r.referenceID = 0, [4]byte{'R', 'A', 'T', 'E'} }, "answered a Kiss-o'-Death, RATE: rate exceeded", "answered a Kiss-o'-Death, RATE: rate exceeded"},
+		"DENY":    {func(r *ntpReply) { r.stratum, r.referenceID = 0, [4]byte{'D', 'E', 'N', 'Y'} }, "answered a Kiss-o'-Death, DENY: access denied", "Kiss-o'-Death, DENY"},
+		"unknown": {func(r *ntpReply) { r.stratum, r.referenceID = 0, [4]byte{'Q', 'Z', 'X', 0} }, `answered a Kiss-o'-Death, "QZX", a code RFC 5905 does not list`, "Kiss-o'-Death, " + model.WithheldMark},
+		"RATE without times": {func(r *ntpReply) {
+			r.stratum, r.referenceID, r.receive, r.transmit = 0, [4]byte{'R', 'A', 'T', 'E'}, 0, 0
+		}, "answered a Kiss-o'-Death, RATE: rate exceeded", "Kiss-o'-Death, RATE"},
+		// chronyd that has not synchronised yet.
+		"leap 3, stratum 0, no code": {func(r *ntpReply) { r.leap, r.stratum, r.referenceID = 3, 0, [4]byte{} }, "is not synchronised: its leap indicator is 3", "is not synchronised: its leap indicator is 3"},
+		"leap 3, stratum 0, INIT":    {func(r *ntpReply) { r.leap, r.stratum, r.referenceID = 3, 0, [4]byte{'I', 'N', 'I', 'T'} }, "answered a Kiss-o'-Death, INIT", "Kiss-o'-Death, INIT"},
+		"leap 3":                     {func(r *ntpReply) { r.leap = 3 }, "is not synchronised: its leap indicator is 3", "is not synchronised: its leap indicator is 3"},
+		"stratum 16":                 {func(r *ntpReply) { r.stratum = 16 }, "is not synchronised: its stratum is 16", "its stratum is 16"},
+		"stratum 99":                 {func(r *ntpReply) { r.stratum = 99 }, "answered stratum 99, which no server has", "answered stratum " + model.WithheldMark},
 	} {
 		s := newNTPStub(t, ntpAnswering(func() ntpReply { r := goodNTPReply(0); tc.edit(&r); return r }))
 		_, err := ntpDoc(t, ntpCollector(t), s.addr, 30*time.Second)

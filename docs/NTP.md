@@ -179,7 +179,8 @@ reply, and is ignored, when:
 - its origin timestamp is not the request's;
 - it is not a server's (mode 4, or 5);
 - it is of an NTP version other than 3 or 4;
-- or it has no transmit timestamp.
+- or it has no receive or no transmit timestamp, unless it is a
+  Kiss-o'-Death, whose timestamps mean nothing.
 
 Anyone who can send to the exporter may forge such a datagram, so it does
 not end the scrape: the reply may still come. When the deadline comes first,
@@ -211,7 +212,8 @@ These cases therefore fail the scrape at once, in the `ntp` stage:
   refuses the exporter; RFC 5905 lists the others.
 - leap indicator 3, the alarm of a server whose clock is not synchronised,
   and stratum 16, which says the same: `time.example.com:123 is not
-  synchronised: its leap indicator is 3, the alarm condition`.
+  synchronised: its leap indicator is 3, the alarm condition`. A chronyd
+  that has no source yet answers so, with stratum 0 and no code.
 - a stratum past 16, which no server has.
 
 A server that is not synchronised is reported by the scrape failing (the
@@ -444,7 +446,8 @@ socket is connected to before anything is sent (§ 26.1).
 - A datagram MUST be taken as the reply only when it comes from the address
   the request was sent to, is at least 48 bytes, carries the request's
   transmit timestamp as its origin timestamp, is of mode 4 or 5 and of
-  version 3 or 4, and has a transmit timestamp. Any other datagram MUST be
+  version 3 or 4, and has a receive and a transmit timestamp, or is of
+  stratum 0. Any other datagram MUST be
   ignored and the reply waited for; when the deadline comes first, the
   scrape MUST fail wrapping `context.DeadlineExceeded`, saying how many
   datagrams were ignored and why the last one was. A scrape cancelled
@@ -454,7 +457,8 @@ socket is connected to before anything is sent (§ 26.1).
 - The reply MUST fail the scrape in the `ntp` stage, naming `host:port`,
   when it is a Kiss-o'-Death (stratum 0), naming its code; when its leap
   indicator is 3 or its stratum 16, saying the server is not synchronised;
-  and when its stratum is past 16. A Kiss-o'-Death code RFC 5905 lists
+  and when its stratum is past 16. One of stratum 0 with leap indicator 3
+  and no code MUST be said to be not synchronised. A Kiss-o'-Death code RFC 5905 lists
   MUST be told to a probe's caller; any other, and a stratum past 16, are
   values of the answer and MUST be withheld from the caller (§ 19.4).
 - The offset MUST be `((t2 - t1) + (t3 - t4)) / 2` and the delay

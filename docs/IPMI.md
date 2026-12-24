@@ -179,8 +179,8 @@ collector and BMC, as the sensors' records are: a scrape reads none while
 the log's entry count and the times of its last addition and erase stay
 the same, and only those added since, from the last one kept on, while its
 last erase stays the same. A log that the BMC overwrote, dropping its
-oldest entries for new ones once full, or that holds fewer entries than
-are kept, is read again whole. A BMC that does not date its log's changes
+oldest entries for new ones once full, that holds fewer entries than are
+kept, or that no longer holds the last one kept, is read again whole. A BMC that does not date its log's changes
 has it read whole at every scrape. A log is read for at most 4,096
 entries.
 
@@ -221,7 +221,7 @@ entries.
   instance, such as `3.1`, the first processor. `unit` is ipmitool's name
   of it: `degrees C`, `Volts`, `Amps`, `Watts`, `RPM`, `percent`, ….
 - `sel` is Get SEL Info's: the timestamps are the BMC clock's Unix seconds,
-  `null` when it does not know them. Its `events` and
+  `null` when it does not know them (0 or 0xffffffff). Its `events` and
   `events_by_sensor_type` are `null` without `sel_entries`.
 - `power` is DCMI's Get Power Reading's, `null` on a BMC without DCMI or
   with its power management off. `period_seconds` is the window the
@@ -448,7 +448,8 @@ the BMC.
   while those three are the same; while the erase is the same and no more
   entries are kept than the log holds, it MUST read the last entry kept
   for its next record ID and the entries from there on, and read the log
-  whole again when it then holds another count than Get SEL Info said. A
+  whole again when it then holds another count than Get SEL Info said, or
+  when the BMC refuses the last entry kept. A
   log whose timestamps are both 0 or 0xffffffff MUST be read whole at
   every scrape.
 - An entry of record type 0x02 MUST be a `system` event: its timestamp,

@@ -652,7 +652,9 @@ func (s *ipmiSession) sel(ctx context.Context, doc *ipmiDocument) error {
 		return s.failed("Get SEL Info", answer, 14)
 	}
 	timestamp := func(b []byte) *int64 {
-		if t := binary.LittleEndian.Uint32(b); t != sdrUnknownTime {
+		// 0, as 0xffffffff, is a time the BMC does not know: OpenIPMI's
+		// answers it of a log never added to, or never erased.
+		if t := binary.LittleEndian.Uint32(b); t != sdrUnknownTime && t != 0 {
 			seconds := int64(t)
 			return &seconds
 		}

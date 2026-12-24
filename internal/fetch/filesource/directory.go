@@ -393,7 +393,7 @@ func ReadDirectory(src FileSource, c *model.Collector, dir string, progress *Dir
 				body, after, err := ReadFile(src, rootDir, rel, min(limit, p.size+slack))
 				if err != nil {
 					if errors.Is(err, model.ErrLimitExceeded) && p.size+slack < limit {
-						err = model.MarkError(fmt.Errorf("file %s grew while the directory was read, past what request.max_total_bytes leaves it: %w", fileFull, err), model.ErrLimitExceeded)
+						err = model.MarkError(fmt.Errorf("file %s grew while the directory was read, or is stored compressed, past what request.max_total_bytes leaves it: %w", fileFull, err), model.ErrLimitExceeded)
 					}
 					progress.finish(p.index, fetch.FileRead{Err: err}, 0)
 					continue

@@ -117,6 +117,16 @@ func TestAnIPMIScrapeReadsTheEventLog(t *testing.T) {
 		t.Errorf("a log with fewer entries than kept is read again whole: %s", events(doc))
 	}
 
+	// The last entry kept is gone, deleted or overwritten with the rest, so
+	// its next cannot be asked: the log is read again whole.
+	bmc.Edit(func(b *ipmitest.BMC) {
+		b.SELEntries = [][]byte{memory, hot, oem}
+		b.SEL = ipmitest.SELInfo(3, 1_700_000_250, 1_699_000_000)
+	})
+	if doc = scrape(); len(doc.SEL.Events) != 3 || entriesAsked() != 4 {
+		t.Errorf("a log without the last entry kept: %s", events(doc))
+	}
+
 	bmc.Edit(func(b *ipmitest.BMC) {
 		b.SELEntries = nil
 		b.SEL = ipmitest.SELInfo(0, 1_700_000_200, 1_700_000_300)
@@ -179,7 +189,12 @@ func TestAnIPMIEventLogOfUnknownTimesOrALoop(t *testing.T) {
 	bmc.Edit(func(b *ipmitest.BMC) {
 		b.SELEntries = [][]byte{ipmitest.SystemEvent(1, 1_700_000_000, 0x0c, 0x10, 0x6f, 0x03), ipmitest.SystemEvent(1, 1_700_000_001, 0x0c, 0x10, 0x6f, 0x03)}
 	})
+	// 0 is a time the BMC does not know too, as OpenIPMI's says it.
+	bmc.Edit(func(b *ipmitest.BMC) { b.SEL = ipmitest.SELInfo(2, 0, 0) })
 	doc, err := ipmiDoc(t, c, bmc.Addr, 0)
+	if err != nil || doc.SEL.LastAddTimestamp != nil || doc.SEL.LastEraseTimestamp != nil {
+		t.Errorf("times of 0: %v, sel %+v", err, doc.SEL)
+	}
 	if err != nil || len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "lists entry 1 twice") {
 		t.Errorf("a log that loops: %v, errors %q", err, doc.Errors)
 	}

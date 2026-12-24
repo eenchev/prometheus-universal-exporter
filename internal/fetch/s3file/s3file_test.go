@@ -1,6 +1,8 @@
 package s3file
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"encoding/xml"
@@ -48,6 +50,8 @@ type fakeS3 struct {
 	denied              string
 	unavailable         string
 	unavailableRequests int
+	// elsewhere is a bucket of the region eu-west-1.
+	elsewhere string
 	// afterList, when set, runs after each listing is answered.
 	afterList func()
 	// hold, when set, is waited on before a GetObject is answered.
@@ -62,6 +66,10 @@ type fakeObject struct {
 	// as x-amz-checksum-crc32 sends it, and composite says it is of parts.
 	crc32     string
 	composite bool
+	// encoding is the Content-Encoding it is stored with, and archived says
+	// it is in an archive storage class: a GetObject is refused.
+	encoding string
+	archived bool
 }
 
 func newFakeS3(t *testing.T) *fakeS3 {
@@ -106,6 +114,7 @@ func (f *fakeS3) serve(w http.ResponseWriter, r *http.Request) {
 	objects, exists := f.buckets[bucket]
 	denied := bucket == f.denied
 	unavailable := bucket == f.unavailable
+	elsewhere := bucket == f.elsewhere
 	if unavailable {
 		f.unavailableRequests++
 	}
@@ -116,6 +125,11 @@ func (f *fakeS3) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if unavailable {
 		s3ErrorAnswer(w, r, http.StatusServiceUnavailable, "SlowDown")
+		return
+	}
+	if elsewhere {
+		w.Header().Set("X-Amz-Bucket-Region", "eu-west-1")
+		s3ErrorAnswer(w, r, http.StatusBadRequest, "AuthorizationHeaderMalformed")
 		return
 	}
 	if !exists {
@@ -148,6 +162,13 @@ func (f *fakeS3) serve(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		}
+	}
+	if o.archived && r.Method == http.MethodGet {
+		s3ErrorAnswer(w, r, http.StatusForbidden, "InvalidObjectState")
+		return
+	}
+	if o.encoding != "" {
+		w.Header().Set("Content-Encoding", o.encoding)
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(o.body)))
 	w.Header().Set("Last-Modified", o.modified.Format(http.TimeFormat))
@@ -487,6 +508,66 @@ func TestS3FileFailuresNameTheObjectAndTheBucket(t *testing.T) {
 		}
 		if refused := errors.Is(err, fetch.ErrCredentialRefused); refused != (tc.target == "locked") {
 			t.Errorf("%s/%s: a refused credential %t: %v", tc.target, tc.path, refused, err)
+		}
+	}
+}
+
+// An archived object is refused with a 403 that is not about the
+// credentials, and a bucket of another region with an answer that names it
+// in a header alone when it has no body: each failure says so.
+func TestS3FileNamesAnArchivedObjectAndABucketsRegion(t *testing.T) {
+	f := newFakeS3(t)
+	f.put("metrics", "exports/app/ice.prom", "a 1\n", time.Now())
+	f.buckets["metrics"]["exports/app/ice.prom"].archived = true
+	f.elsewhere = "abroad"
+	for target, want := range map[string]string{
+		"metrics": "the object is archived, in a storage class such as GLACIER, and cannot be read until it is restored",
+		"abroad":  "the bucket is in the region eu-west-1 and the request was signed for us-east-1; set request.region to eu-west-1",
+	} {
+		_, err := fetch.FetchCollector(context.Background(), target, f.collector(t, "failing", "ice.prom", func(r *model.RequestConfig) {
+			testutil.EditOwn(r, func(o *S3FileConfig) { o.Region = "us-east-1" })
+		}), fetch.RequestOverrides{}, nil)
+		if err == nil || !strings.Contains(model.CallerText(err), want) || errors.Is(err, fetch.ErrCredentialRefused) || strings.Contains(err.Error(), "credentials need") {
+			t.Errorf("%s: %v, want %q", target, err, want)
+		}
+	}
+}
+
+// An object stored with the Content-Encoding gzip is read decompressed, its
+// checksum, of what is stored, checked and the response limit applied to what
+// it holds. One that says gzip and is not is read as it is, as is one that
+// says nothing.
+func TestS3FileDecompressesAnObjectStoredWithGzip(t *testing.T) {
+	f := newFakeS3(t)
+	zip := func(body string) string {
+		var b bytes.Buffer
+		w := gzip.NewWriter(&b)
+		_, _ = w.Write([]byte(body))
+		_ = w.Close()
+		return b.String()
+	}
+	good, large := zip("up 1\n"), zip(strings.Repeat("# filler\n", 1000))
+	for name, o := range map[string]struct{ body, encoding, sum string }{
+		"good": {good, "gzip", crc32Of(good)}, "chunked": {good, "aws-chunked,GZIP", ""}, "bad": {good, "gzip", crc32Of("other")},
+		"plain": {"up 1\n", "gzip", ""}, "empty": {"", "gzip", ""}, "raw": {good, "", ""}, "cut": {good[:len(good)-4], "gzip", ""}, "large": {large, "gzip", ""},
+	} {
+		f.put("metrics", "exports/app/"+name+".prom", o.body, time.Now())
+		stored := f.buckets["metrics"]["exports/app/"+name+".prom"]
+		stored.encoding, stored.crc32 = o.encoding, o.sum
+	}
+	for name, want := range map[string]struct{ body, fails string }{
+		"good": {body: "up 1\n"}, "chunked": {body: "up 1\n"}, "plain": {body: "up 1\n"}, "empty": {}, "raw": {body: good},
+		"bad": {fails: "checksum did not match"}, "cut": {fails: "unexpected EOF"}, "large": {fails: "response size exceeds limit 2000"},
+	} {
+		resp, err := fetch.FetchCollector(context.Background(), "metrics", f.collector(t, "zipped", name+".prom", func(r *model.RequestConfig) { r.MaxResponseBytes = 2000 }), fetch.RequestOverrides{}, nil)
+		if want.fails != "" {
+			if err == nil || !strings.Contains(err.Error(), want.fails) {
+				t.Errorf("%s: %v, want %q", name, err, want.fails)
+			}
+			continue
+		}
+		if err != nil || string(resp.Body) != want.body {
+			t.Errorf("%s: %v, %+v", name, err, resp)
 		}
 	}
 }

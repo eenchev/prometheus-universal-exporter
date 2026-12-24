@@ -764,7 +764,7 @@ func (c *chronyClient) sourceName(ctx context.Context, ip []byte, address string
 		at.Outcome(name, false)
 	}
 	names[address] = name
-	return name
+	return cmp.Or(name, address)
 }
 
 // serverStats asks for the packets chronyd served. Each counter is named as

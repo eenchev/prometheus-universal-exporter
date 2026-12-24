@@ -52,7 +52,8 @@ import (
 // waiting for the reply. Such a datagram is one shorter than an NTP packet,
 // one whose origin timestamp is not the request's, one that is not a
 // server's (mode 4, or 5 as RFC 5905 lists), one of a version other than 3
-// or 4, or one with no transmit timestamp. It may be forged, and a forged
+// or 4, or one with no receive or transmit timestamp, which only a
+// Kiss-o'-Death may lack. It may be forged, and a forged
 // one must not end the scrape. When the deadline comes, the failure says
 // how many were ignored and why the last one was. The socket is connected,
 // so only datagrams from the address the request went to are read at all.
@@ -61,7 +62,8 @@ import (
 // time:
 //   - a Kiss-o'-Death (stratum 0), named by its code;
 //   - leap indicator 3, the alarm of a server that is not synchronised, or
-//     stratum 16, which says the same;
+//     stratum 16, which says the same; chronyd sends the first with
+//     stratum 0 and no code, which is no Kiss-o'-Death;
 //   - a stratum past 16, which no server has.
 //
 // Its offset would be to a clock nobody vouches for, and a rule over it
@@ -651,8 +653,13 @@ func ntpCheckReply(b []byte, origin uint64) (ntpPacket, string) {
 		return p, "it is not a server's reply (mode 4 or 5)"
 	case p.version != 3 && p.version != 4:
 		return p, "it is of an NTP version other than 3 or 4"
+	case p.stratum == 0:
+		// A Kiss-o'-Death's timestamps mean nothing (RFC 4330 § 8), and
+		// some servers leave them 0.
 	case p.transmit == 0:
 		return p, "it has no transmit timestamp"
+	case p.receive == 0:
+		return p, "it has no receive timestamp"
 	}
 	return p, ""
 }
@@ -686,15 +693,23 @@ func ntpServerFailure(address ntpAddress, p ntpPacket) error {
 		if meaning, known := ntpKissCodes[code]; known {
 			return model.Errorf("%s answered a Kiss-o'-Death, %s: %s", address.hostPort, model.Bare(code).ForCaller(code), meaning)
 		}
+		if p.leap == ntpUnsynchronised && code == "" {
+			return ntpAlarm(address)
+		}
 		return model.Errorf("%s answered a Kiss-o'-Death, %s, a code RFC 5905 does not list", address.hostPort, model.Quoted(code))
 	case p.leap == ntpUnsynchronised:
-		return fmt.Errorf("%s is not synchronised: its leap indicator is 3, the alarm condition", address.hostPort)
+		return ntpAlarm(address)
 	case p.stratum == ntpStratumUnsynchronised:
 		return fmt.Errorf("%s is not synchronised: its stratum is 16", address.hostPort)
 	case p.stratum > ntpStratumUnsynchronised:
 		return model.Errorf("%s answered stratum %s, which no server has; a stratum is from 1 to 16", address.hostPort, model.Bare(strconv.Itoa(p.stratum)))
 	}
 	return nil
+}
+
+// ntpAlarm is the failure of a server whose leap indicator is 3.
+func ntpAlarm(address ntpAddress) error {
+	return fmt.Errorf("%s is not synchronised: its leap indicator is 3, the alarm condition", address.hostPort)
 }
 
 // ntpDescribe is the document of a reply to a request sent at wall by the

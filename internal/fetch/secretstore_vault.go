@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -186,7 +187,7 @@ func (b *vaultBackend) Read(ctx context.Context, ref SecretReference) (SecretDoc
 		}
 		switch {
 		case status == http.StatusOK:
-			return vaultDocument(body)
+			return vaultDocument(body, ref)
 		case status == http.StatusForbidden && kept && attempt == 0:
 			// The token kept may have been revoked: log in again, once.
 			b.forget(token)
@@ -194,6 +195,10 @@ func (b *vaultBackend) Read(ctx context.Context, ref SecretReference) (SecretDoc
 		case status == http.StatusForbidden:
 			return SecretDocument{}, fmt.Errorf("vault refused the read (403): %s; the token's policy must allow read on the path", vaultSaid(body))
 		case status == http.StatusNotFound:
+			// A deleted version is answered 404 too, with its metadata.
+			if gone := vaultDeleted(body, ref); gone != nil {
+				return SecretDocument{}, gone
+			}
 			return SecretDocument{}, fmt.Errorf("vault has no secret at %s (404); for a KV version 2 mount the path has data/ after the mount, as secret/data/name", ref.Path)
 		}
 		return SecretDocument{}, fmt.Errorf("vault answered %d: %s", status, vaultSaid(body))
@@ -240,8 +245,39 @@ func vaultSaid(body []byte) string {
 	return secretStoreSaid(body)
 }
 
+// vaultDeleted is the failure of a read of a KV version 2 secret whose
+// version was deleted or destroyed, from Vault's answer: the version's
+// metadata without its data. It is nil for any other answer.
+func vaultDeleted(body []byte, ref SecretReference) error {
+	var answer struct {
+		Data struct {
+			Data     map[string]any `json:"data"`
+			Metadata *struct {
+				Version   json.Number `json:"version"`
+				Destroyed bool        `json:"destroyed"`
+			} `json:"metadata"`
+		} `json:"data"`
+	}
+	deleted := json.Unmarshal(body, &answer) == nil && answer.Data.Metadata != nil && answer.Data.Data == nil
+	if !deleted {
+		return nil
+	}
+	which, instead := "the current version", "write a new version, or name another with ?version="
+	if version := cmp.Or(ref.Version, answer.Data.Metadata.Version.String()); version != "" {
+		which = "version " + version
+	}
+	if ref.Version != "" {
+		// A new version is not the one the reference asks for.
+		instead = "name another version with ?version="
+	}
+	if answer.Data.Metadata.Destroyed {
+		return fmt.Errorf("%s of the secret at %s is destroyed in vault; %s", which, ref.Path, instead)
+	}
+	return fmt.Errorf("%s of the secret at %s is deleted in vault; undelete it, or %s", which, ref.Path, instead)
+}
+
 // vaultDocument reads the fields of a secret from Vault's answer.
-func vaultDocument(body []byte) (SecretDocument, error) {
+func vaultDocument(body []byte, ref SecretReference) (SecretDocument, error) {
 	var answer struct {
 		Data map[string]any `json:"data"`
 	}
@@ -258,8 +294,8 @@ func vaultDocument(body []byte) (SecretDocument, error) {
 		case map[string]any:
 			fields = inner
 		case nil:
-			if present {
-				return SecretDocument{}, errors.New("the version of the secret asked for is deleted")
+			if gone := vaultDeleted(body, ref); present && gone != nil {
+				return SecretDocument{}, gone
 			}
 		}
 	}

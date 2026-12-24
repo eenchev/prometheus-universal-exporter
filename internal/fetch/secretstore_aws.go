@@ -84,6 +84,28 @@ func (b *awsBackend) configuration(ctx context.Context) (*aws.Config, error) {
 	return b.cfg, nil
 }
 
+// awsDomains are the domains of the AWS partitions that are not under
+// amazonaws.com, by what their regions' names start with, as the SDK's
+// endpoint rules have them.
+var awsDomains = []struct{ region, domain string }{
+	{"cn-", "amazonaws.com.cn"},
+	{"eusc-", "amazonaws.eu"},
+	{"us-iso-", "c2s.ic.gov"},
+	{"us-isob-", "sc2s.sgov.gov"},
+	{"us-isof-", "csp.hci.ic.gov"},
+	{"eu-isoe-", "cloud.adc-e.uk"},
+}
+
+// awsDomain is the domain that the endpoints of region's services are under.
+func awsDomain(region string) string {
+	for _, partition := range awsDomains {
+		if strings.HasPrefix(region, partition.region) {
+			return partition.domain
+		}
+	}
+	return "amazonaws.com"
+}
+
 func (b *awsBackend) Read(ctx context.Context, ref SecretReference) (SecretDocument, error) {
 	cfg, err := b.configuration(ctx)
 	if err != nil {
@@ -106,11 +128,7 @@ func (b *awsBackend) Read(ctx context.Context, ref SecretReference) (SecretDocum
 	}
 	endpoint := b.endpoint
 	if endpoint == "" {
-		domain := "amazonaws.com"
-		if strings.HasPrefix(cfg.Region, "cn-") {
-			domain = "amazonaws.com.cn"
-		}
-		endpoint = "https://secretsmanager." + cfg.Region + "." + domain
+		endpoint = "https://secretsmanager." + cfg.Region + "." + awsDomain(cfg.Region)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/", bytes.NewReader(payload))
 	if err != nil {

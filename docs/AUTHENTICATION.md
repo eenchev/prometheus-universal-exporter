@@ -1449,6 +1449,14 @@ for a secret that was never read, the read fails, and so does its scrape,
 like a credential file that cannot be read. A store that failed is not asked
 for the same secret again for 5 seconds.
 
+**A store that hangs does not hold up the scrapes.** A scrape that has a
+previously read secret waits at most 1 second for the store, then uses that
+secret, and the read is counted as a stale one. The request goes on in the
+background within `timeout`, and later scrapes use its answer. While the
+store stays that slow, they do not wait for it at all. Even with
+`cache_ttl: 0s`, a scrape therefore uses the previous secret when the store
+is slow; `max_stale: 0s` makes every such scrape wait for the store instead.
+
 With the [target allocator](ALLOCATOR.md), each exporter reads from the
 stores itself and keeps its own secrets. The allocator checks the references
 and contacts no store.
@@ -1485,7 +1493,8 @@ it has `data/` after the mount, `secret/data/orders-db`; for version 1 it
 does not, `secret/orders-db`. A Vault secret consists of fields, so the
 reference names one, `#password`. The token that a `kubernetes` or
 `approle` login returns is kept in memory for its lease, and requested again
-when Vault refuses it. The token's policy needs `read` on the paths.
+when Vault refuses it. The token's policy needs `read` on the paths. A
+version that was deleted or destroyed fails the read, and the error says so.
 
 ### Google Cloud Secret Manager
 

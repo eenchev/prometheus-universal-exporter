@@ -433,7 +433,7 @@ are exported over [OTLP](OTLP.md) as every other self-metric.
 | --- | --- | --- |
 | `http_exporter_secret_store_requests_total` | counter | Labelled `store`, the `name` of an entry of [`secret_stores`](AUTHENTICATION.md#secret-stores): the requests made to the store for a secret, which are the reads its cache did not answer. |
 | `http_exporter_secret_store_failures_total` | counter | Labelled `store`: the requests that failed, the store unreachable, refusing the exporter, or without the secret. |
-| `http_exporter_secret_store_stale_reads_total` | counter | Labelled `store`: the credentials read from a secret older than `cache_ttl` because the store could not be asked again. An increase says the store is down and scrapes run on what was read before, for `max_stale` at most. |
+| `http_exporter_secret_store_stale_reads_total` | counter | Labelled `store`: the credentials read from a secret older than `cache_ttl` because the store could not be asked again, or did not answer within a second. An increase says the store is down or slow and scrapes run on what was read before, for `max_stale` at most. |
 | `http_exporter_secret_store_secrets` | gauge | Labelled `store`: the secrets the store keeps in memory now, those it has read and a credential may still be read from, within `cache_ttl` and `max_stale` of the reading. |
 
 A store is the exporter's, read by any collector, so the families have no

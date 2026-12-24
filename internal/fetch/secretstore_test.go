@@ -21,7 +21,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -92,6 +94,13 @@ func startVault(t *testing.T) *vaultStandIn {
 				return
 			}
 			v.reads++
+			// A version deleted, or destroyed, is answered 404 with its
+			// metadata, as Vault answers it.
+			if version := r.URL.Query().Get("version"); version == "8" || version == "9" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = fmt.Fprintf(w, `{"data":{"data":null,"metadata":{"deletion_time":"2026-12-24T15:38:06Z","destroyed":%t,"version":%s}}}`, version == "9", version)
+				return
+			}
 			if r.URL.Path == "/v1/legacy/db" {
 				_, _ = fmt.Fprintf(w, `{"data":{"password":%q}}`, v.password)
 				return
@@ -222,6 +231,93 @@ func TestASecretKeptIsUsedWhileTheStoreIsDown(t *testing.T) {
 	}
 }
 
+// heldStore is a store of one secret whose requests, while it is held, wait
+// until they are let go or out of time.
+type heldStore struct {
+	mu    sync.Mutex
+	held  chan struct{}
+	asked atomic.Int64
+}
+
+func (h *heldStore) hold(held chan struct{}) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.held = held
+}
+
+func (h *heldStore) Read(ctx context.Context, _ SecretReference) (SecretDocument, error) {
+	n := h.asked.Add(1)
+	h.mu.Lock()
+	held := h.held
+	h.mu.Unlock()
+	if held != nil {
+		select {
+		case <-held:
+		case <-ctx.Done():
+			return SecretDocument{}, ctx.Err()
+		}
+	}
+	return SecretDocument{Text: fmt.Sprintf("secret-%d", n)}, nil
+}
+
+// A store that takes a request and does not answer it holds up no read that
+// has a secret it may use: the first waits for secretPatience, the others not
+// at all, and all share one request. What the request gives in the end is
+// kept. A request that runs out of time is a failure, and the store is then
+// asked again without a wait. A secret never read waits for the store.
+func TestAStoreThatHangsHoldsUpNoReadWithASecretKept(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		backend := &heldStore{}
+		s := &secretStore{backend: backend, cacheTTL: time.Minute, maxStale: time.Hour, timeout: 30 * time.Second, kept: map[string]*secretKept{}}
+		read := func(want string, least, most time.Duration) {
+			t.Helper()
+			began := time.Now()
+			got, err := s.document(SecretReference{Store: "s", Path: "p"})
+			if took := time.Since(began); err != nil || got.Text != want || took < least || took > most {
+				t.Fatalf("%q, %v after %s; want %q after %s to %s", got.Text, err, took, want, least, most)
+			}
+		}
+		held := make(chan struct{})
+		backend.hold(held)
+		time.AfterFunc(10*time.Second, func() { close(held) })
+		read("secret-1", 10*time.Second, 10*time.Second)
+
+		held = make(chan struct{})
+		backend.hold(held)
+		time.Sleep(2 * time.Minute)
+		read("secret-1", secretDefaultPatience, secretDefaultPatience)
+		for range 3 {
+			read("secret-1", 0, 0)
+		}
+		if n := backend.asked.Load(); n != 2 {
+			t.Fatalf("the store was asked %d times, want one request the reads share", n)
+		}
+		close(held)
+		synctest.Wait()
+		read("secret-2", 0, 0)
+
+		// Out of time: a failure, after which it is asked again behind the
+		// reads, until it answers.
+		backend.hold(make(chan struct{}))
+		time.Sleep(2 * time.Minute)
+		read("secret-2", secretDefaultPatience, secretDefaultPatience)
+		time.Sleep(time.Minute)
+		if n := s.failures.Load(); n != 1 {
+			t.Fatalf("%d failures, want the request that ran out of time", n)
+		}
+		backend.hold(nil)
+		read("secret-2", 0, 0)
+		synctest.Wait()
+		read("secret-4", 0, 0)
+		if requests, stale := s.requests.Load(), s.stale.Load(); requests != 4 || stale != 6 {
+			t.Errorf("%d requests and %d stale reads, want 4 and 6", requests, stale)
+		}
+		// A store that answers at once again is waited for.
+		time.Sleep(2 * time.Minute)
+		read("secret-5", 0, 0)
+	})
+}
+
 // A vault store logs in with a token, of a file or of VAULT_TOKEN, and
 // with an AppRole; a login Vault refuses, a secret that is not there and a
 // field it does not have each fail the read, saying which.
@@ -245,10 +341,12 @@ func TestTheWaysAVaultStoreLogsIn(t *testing.T) {
 		}
 	}
 	for ref, want := range map[string]string{
-		"secret://wrong-role/secret/data/db#password": "vault refused the approle login at auth/approle (403): permission denied",
-		"secret://by-file/secret/data/other#password": "vault has no secret at secret/data/other (404); for a KV version 2 mount the path has data/ after the mount",
-		"secret://by-file/secret/data/db#user":        `names the field "user", which the secret does not have`,
-		"secret://nowhere/secret/data/db#password":    `names the secret store "nowhere", and secret_stores has none of that name`,
+		"secret://wrong-role/secret/data/db#password":        "vault refused the approle login at auth/approle (403): permission denied",
+		"secret://by-file/secret/data/other#password":        "vault has no secret at secret/data/other (404); for a KV version 2 mount the path has data/ after the mount",
+		"secret://by-file/secret/data/db?version=8#password": "version 8 of the secret at secret/data/db is deleted in vault; undelete it, or name another version with ?version=",
+		"secret://by-file/secret/data/db?version=9#password": "version 9 of the secret at secret/data/db is destroyed in vault; name another version with ?version=",
+		"secret://by-file/secret/data/db#user":               `names the field "user", which the secret does not have`,
+		"secret://nowhere/secret/data/db#password":           `names the secret store "nowhere", and secret_stores has none of that name`,
 	} {
 		if _, err := ReadCredentialFile(ref); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", ref, err, want)

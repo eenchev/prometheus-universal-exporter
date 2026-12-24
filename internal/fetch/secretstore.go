@@ -53,6 +53,12 @@ import (
 // that, and for a secret never read, the read fails, and so does its scrape.
 // A store that failed is not asked again for the same secret for
 // secretRetryAfter. Reads in between fail at once, or use the kept secret.
+//
+// A store that takes the request and does not answer it is as good as down.
+// A read that has a kept secret it may use waits for the store no longer than
+// secretPatience, and none does while the store is known to be slow. The
+// request goes on by itself, within the entry's timeout, and what it gives is
+// kept for the reads after it.
 
 const (
 	// SecretReferencePrefix is what a reference to a secret store starts
@@ -66,6 +72,8 @@ const (
 	// secretRetryAfter is how long a store that failed for a secret is
 	// not asked for it again.
 	secretRetryAfter = 5 * time.Second
+	// secretDefaultPatience is secretPatience's value.
+	secretDefaultPatience = time.Second
 	// secretsKept is how many secrets a store keeps; past it they are all
 	// forgotten, and read again as they are asked for.
 	secretsKept = 1024
@@ -301,19 +309,33 @@ type secretStore struct {
 	mu   sync.Mutex
 	kept map[string]*secretKept
 
+	// slow says the store let the last request that told outlast
+	// secretPatience: a read with a secret it may use does not wait for it.
+	slow atomic.Bool
+
 	requests, failures, stale atomic.Uint64
 	since                     time.Time
 }
 
 // secretKept is one secret of a store: the document last read and when,
-// the failure of the last request for it and when, and a lock that one
-// request for it at a time holds.
+// the failure of the last request for it and when, and the request for it
+// being made, nil for none. mu is held to read and change these, never while
+// the store is asked.
 type secretKept struct {
 	mu       sync.Mutex
 	document SecretDocument
 	read     time.Time
 	err      error
 	failed   time.Time
+	call     *secretCall
+}
+
+// secretCall is a request for a secret, shared by the reads that wait for
+// it. Its document and err are set before done is closed.
+type secretCall struct {
+	done     chan struct{}
+	document SecretDocument
+	err      error
 }
 
 // secretStoresInForce are the stores of the configuration in force, by
@@ -322,6 +344,10 @@ var secretStoresInForce atomic.Pointer[map[string]*secretStore]
 
 // secretNow is the clock of the stores' caches; a test sets it.
 var secretNow = hook.New(time.Now)
+
+// secretPatience is how long a read that has a kept secret it may use waits
+// for the store before it uses that one.
+var secretPatience = hook.New(secretDefaultPatience)
 
 // readSecret is the credential a reference names, read from its store or
 // from what the store answered within cache_ttl.
@@ -363,8 +389,9 @@ func secretShown(ref SecretReference) string {
 }
 
 // document is the secret of ref: the one kept while it is fresh, and
-// otherwise the store's answer, or, when the store fails, the one kept for
-// as long as max_stale lets it be used.
+// otherwise the store's answer, or, when the store fails or does not answer
+// within secretPatience, the one kept for as long as max_stale lets it be
+// used. The reads that come while the store is asked share one request.
 func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
 	key := ref.Path + "\x00" + ref.Version + "\x00" + ref.Stage
 	s.mu.Lock()
@@ -379,42 +406,110 @@ func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
 	s.mu.Unlock()
 
 	kept.mu.Lock()
-	defer kept.mu.Unlock()
 	now := secretNow.Get()()
-	have := !kept.read.IsZero()
-	if have && now.Sub(kept.read) < s.cacheTTL {
-		return kept.document, nil
-	}
-	usable := have && now.Sub(kept.read) < s.cacheTTL+s.maxStale
-	if kept.err != nil && now.Sub(kept.failed) < secretRetryAfter {
-		if usable {
-			s.stale.Add(1)
-			return kept.document, nil
-		}
-		return SecretDocument{}, kept.err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
-	document, err := s.backend.Read(ctx, ref)
-	cancel()
-	s.requests.Add(1)
-	if err == nil {
-		if kept.err != nil {
-			slog.Default().Info("a secret store answers again", "store", s.entry.Name, "secret", secretShown(ref))
-		}
-		kept.document, kept.read, kept.err = document, secretNow.Get()(), nil
+	document := kept.document
+	if !kept.read.IsZero() && now.Sub(kept.read) < s.cacheTTL {
+		kept.mu.Unlock()
 		return document, nil
 	}
-	s.failures.Add(1)
-	first := kept.err == nil
-	kept.err, kept.failed = err, secretNow.Get()()
+	usable := s.usable(kept, now)
+	call := kept.call
+	if call == nil {
+		if err := kept.err; err != nil && now.Sub(kept.failed) < secretRetryAfter {
+			kept.mu.Unlock()
+			return s.staleOr(document, usable, err)
+		}
+		call = s.ask(kept, ref)
+	}
+	kept.mu.Unlock()
+
+	if !usable {
+		<-call.done
+		return call.document, call.err
+	}
+	if !s.slow.Load() {
+		waited := time.NewTimer(secretPatience.Get())
+		defer waited.Stop()
+		select {
+		case <-call.done:
+		case <-waited.C:
+			s.slow.Store(true)
+		}
+	}
+	select {
+	case <-call.done:
+		if call.err == nil {
+			return call.document, nil
+		}
+	default:
+	}
+	return s.staleOr(document, true, nil)
+}
+
+// usable reports whether the secret kept may stand in at now for one the
+// store does not give. kept.mu is held.
+func (s *secretStore) usable(kept *secretKept, now time.Time) bool {
+	return !kept.read.IsZero() && now.Sub(kept.read) < s.cacheTTL+s.maxStale
+}
+
+// staleOr is a read the store did not answer: the document kept, counted as
+// a stale read, when it is usable, and otherwise err.
+func (s *secretStore) staleOr(document SecretDocument, usable bool, err error) (SecretDocument, error) {
 	if !usable {
 		return SecretDocument{}, err
 	}
 	s.stale.Add(1)
-	if first {
-		slog.Default().Warn("a secret store could not be read; the secret read before is used until it is max_stale past its cache_ttl", "store", s.entry.Name, "secret", secretShown(ref), "read", kept.read.UTC().Format(time.RFC3339), "error", err.Error())
+	return document, nil
+}
+
+// ask begins a request to the store for the secret of ref, whose kept.mu is
+// held. It runs apart from the read that began it, which may not wait for
+// its end, and is bounded by the store's timeout.
+func (s *secretStore) ask(kept *secretKept, ref SecretReference) *secretCall {
+	call := &secretCall{done: make(chan struct{})}
+	kept.call = call
+	// The request may outlive the read, so its clock is taken here, not by
+	// the goroutine once a test has set another.
+	clock, patience := secretNow.Get(), secretPatience.Get()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
+		defer cancel()
+		began := time.Now()
+		var document SecretDocument
+		err := PanicToError(func() (err error) {
+			document, err = s.backend.Read(ctx, ref)
+			return err
+		})
+		s.finish(kept, call, ref, document, err, clock(), time.Since(began) >= patience)
+	}()
+	return call
+}
+
+// finish keeps what a request for the secret of ref gave at now, and hands it
+// to the reads waiting. slow says it took longer than secretPatience: a store
+// that failed so is not waited for at the next request either, and one that
+// answered, or failed at once, is.
+func (s *secretStore) finish(kept *secretKept, call *secretCall, ref SecretReference, document SecretDocument, err error, now time.Time, slow bool) {
+	kept.mu.Lock()
+	defer kept.mu.Unlock()
+	s.requests.Add(1)
+	s.slow.Store(err != nil && slow)
+	first := kept.err == nil
+	if err == nil {
+		if !first {
+			slog.Default().Info("a secret store answers again", "store", s.entry.Name, "secret", secretShown(ref))
+		}
+		kept.document, kept.read, kept.err = document, now, nil
+	} else {
+		s.failures.Add(1)
+		kept.err, kept.failed = err, now
+		if first && s.usable(kept, now) {
+			slog.Default().Warn("a secret store could not be read; the secret read before is used until it is max_stale past its cache_ttl", "store", s.entry.Name, "secret", secretShown(ref), "read", kept.read.UTC().Format(time.RFC3339), "error", err.Error())
+		}
 	}
-	return kept.document, nil
+	call.document, call.err = document, err
+	kept.call = nil
+	close(call.done)
 }
 
 // secrets is how many secrets the store keeps that a read would use: read,
@@ -429,12 +524,8 @@ func (s *secretStore) secrets() int {
 	s.mu.Unlock()
 	n := 0
 	for _, k := range kept {
-		// A secret being read now is counted as it was before the read.
-		if !k.mu.TryLock() {
-			n++
-			continue
-		}
-		if !k.read.IsZero() && now.Sub(k.read) < s.cacheTTL+s.maxStale {
+		k.mu.Lock()
+		if s.usable(k, now) {
 			n++
 		}
 		k.mu.Unlock()

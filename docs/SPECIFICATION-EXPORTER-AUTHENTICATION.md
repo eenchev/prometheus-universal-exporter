@@ -530,6 +530,11 @@ types registered.
   `max_stale`, 1h unless set, past its `cache_ttl`, the first such failure
   logged at warn and each such read counted, and otherwise the read MUST
   fail, naming the reference and what the store said, never a secret. A
+  read that has a kept secret it may still use MUST NOT wait longer than 1
+  second for the store, nor at all once the store has been that slow and
+  until it answers or fails sooner; it MUST then use the secret kept,
+  counted as such a read, while the request goes on. Reads of a secret at
+  the same time MUST share one request. A
   store that failed for a secret MUST NOT be asked for it again within 5
   seconds. A request to a store MUST be bounded by `timeout`, 5s unless
   set and at most 1m. At most 1,024 secrets MUST be kept for a store.
@@ -538,7 +543,9 @@ types registered.
 - `vault` MUST read `GET <address>/v1/<path>`, with `?version=` when the
   reference has one, sending the token and `namespace` when set, and take
   the fields under `data.data` when `data.metadata` is beside them (KV
-  version 2) and under `data` otherwise. `auth.method` MUST be `token`, the
+  version 2) and under `data` otherwise. A version whose metadata Vault
+  answers without data, with `404` too, MUST fail the read as deleted, or
+  destroyed. `auth.method` MUST be `token`, the
   token of `auth.token_file` read at each request or of `VAULT_TOKEN`;
   `kubernetes`, a login at `auth/<mount>/login` with `auth.role` and the
   token of `auth.jwt_file`, the pod's service account token unless set; or
@@ -559,7 +566,9 @@ types registered.
   reference names, its `?stage=` sent as `VersionStage` and its
   `?version=` as `VersionId`, whatever either looks like, signed with the credentials the AWS SDK's default
   chain finds, and take its `SecretString`, or the bytes of its
-  `SecretBinary`, as the secret's text. It MUST add no module to the
+  `SecretBinary`, as the secret's text. Without an `endpoint` it MUST ask
+  under the domain of the region's AWS partition, such as `amazonaws.eu`
+  for `eusc-de-east-1`. It MUST add no module to the
   binary, MUST be in the builds that have the `s3file` request type, and
   MUST be refused at load by any other.
 - A field of a secret of text MUST be a member of the JSON object the text

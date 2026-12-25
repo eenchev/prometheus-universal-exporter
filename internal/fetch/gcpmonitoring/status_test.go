@@ -68,11 +68,11 @@ func TestTheStatusSection(t *testing.T) {
 		t.Errorf("rate limits %v", limits)
 	}
 	targets := text(section.Tables[2].Rows)
-	if len(targets) != 1 || targets[0][0] != "gcp" || targets[0][1] != "projects/prod-a" || targets[0][3] != "2 of 2" || targets[0][4] != "3" {
+	if len(targets) != 1 || targets[0][0] != "gcp" || targets[0][1] != "projects/prod-a" || targets[0][3] != "2 of 2" || targets[0][5] != "3" {
 		t.Errorf("targets %v", targets)
 	}
 	// Billed to user_project, not to the target, so the row says to which.
-	if note := section.Tables[2].Rows[0][4].Note; note != "billed to projects/central" {
+	if note := section.Tables[2].Rows[0][5].Note; note != "billed to projects/central" {
 		t.Errorf("the calls' note %q", note)
 	}
 	for _, table := range section.Tables {

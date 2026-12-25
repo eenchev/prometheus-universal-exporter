@@ -40,6 +40,10 @@ they have lines.
 
 ### New
 
+- The status page shows a scrape or a probe that succeeded without all it was
+  to read as `partial`, with what was not read, and the Collectors page's runs
+  and the debug reports say so. Such a `gcpmonitoring` scrape had looked like a
+  full success ([Status page](docs/STATIC-TARGETS.md#status-page)).
 - A Google Cloud scoping project of hundreds of projects can be read by many
   exporters together. A `gcpmonitoring` target such as
   `projects/eu-monitoring/shards/3of16` reads one part of it, and the new

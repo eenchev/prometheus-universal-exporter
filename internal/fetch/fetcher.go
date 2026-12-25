@@ -45,6 +45,10 @@ type HTTPResponse struct {
 	// continues with. Under request.retry.retry_after, this is when its
 	// Retry-After asked for a wait longer than the probe's time left. "" otherwise.
 	NotRetried string
+	// Partial says what an answer made of many calls lacks, since some of
+	// them failed or were not made: how many came back and the first error,
+	// such as "11 of 53 read: ...". It is "" for a whole answer.
+	Partial string
 	// Directory is set instead of Body by a localfile collector reading a
 	// directory: every file it read, each to be decoded on its own.
 	Directory *DirectoryRead

@@ -270,6 +270,9 @@ func (req debugRunRequest) sources() (debugSource, int) {
 type debugAnswer struct {
 	OK      bool   `json:"ok"`
 	Verdict string `json:"verdict,omitempty"`
+	// Partial says the run succeeded without all it was to read, which
+	// Verdict says.
+	Partial bool   `json:"partial,omitempty"`
 	Series  string `json:"series"`
 	// SeriesMore says what of the series Series does not carry, when they
 	// are more than a page (debugseries.go).
@@ -382,6 +385,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 	if report.answer != nil {
 		out.Series = string(debugExposition(report.answer))
 		out.ReportSeries = out.Series != ""
+		out.Partial = report.ok && report.answer.Partial != ""
 	}
 	t, p := report.trace, report.probe
 	t.mu.Lock()

@@ -47,7 +47,7 @@ func clipLong(kind, text string) longText {
 
 // pageFuncs are the functions the pages' templates may call.
 var pageFuncs = template.FuncMap{"long": clipLong, "lastError": statusLastError, "duration": pagekit.DurationText,
-	"slashed": slashed}
+	"slashed": slashed, "underscored": func(s string) []string { return strings.SplitAfter(s, "_") }}
 
 // slashed is s in parts that each end after a slash, where a long name may
 // go on to the next line.

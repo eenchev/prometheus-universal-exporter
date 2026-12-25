@@ -61,6 +61,7 @@ const (
 // The results a probe is shown with.
 const (
 	probeSuccess  = "success"
+	probePartial  = "partial"
 	probeCached   = "cached"
 	probeFailed   = "failed"
 	probeRefused  = "refused by policy"
@@ -98,6 +99,9 @@ type recentProbe struct {
 	series int
 	// failure is the error, as the page shows it; empty for a success.
 	failure string
+	// partial says what a probe that succeeded could not read
+	// (model.MetricSet.Partial), "" for a whole one.
+	partial string
 }
 
 // recentProbeEntry is what is kept of a key: its probes, oldest first, and
@@ -324,6 +328,9 @@ func (p *probeResult) recentProbe(start time.Time, shared bool) recentProbe {
 	}
 	if out.result == probeSuccess || out.result == probeCached {
 		out.failure = ""
+		if p.metrics != nil && p.metrics.Partial != "" {
+			out.result, out.partial = probePartial, p.metrics.Partial
+		}
 	} else if out.failure == "" {
 		out.failure = "the probe failed"
 	}
@@ -351,6 +358,9 @@ type probeStatusRow struct {
 	Duration     float64 `json:"duration_seconds"`
 	Status       int     `json:"status"`
 	Series       int     `json:"series"`
+	// Partial says what the latest probe could not read, of one that
+	// succeeded with the rest.
+	Partial string `json:"partial,omitempty"`
 	// LastError is the error of the latest failed probe kept, which
 	// LastErrorAt began.
 	LastError   string `json:"last_error,omitempty"`
@@ -389,7 +399,7 @@ type probeStatusProbe struct {
 
 // probeFailing reports whether a probe with result failed.
 func probeFailing(result string) bool {
-	return result != probeSuccess && result != probeCached
+	return result != probeSuccess && result != probeCached && result != probePartial
 }
 
 // probeMark is the strip's mark of a probe with result.
@@ -397,6 +407,8 @@ func probeMark(result string) string {
 	switch result {
 	case probeSuccess, probeCached:
 		return "✓"
+	case probePartial:
+		return "!"
 	case probeStale:
 		return "~"
 	case probeBackoff:
@@ -423,7 +435,7 @@ func (s *Server) probeRowsAt(now time.Time) []probeStatusRow {
 			Result: latest.result, Failing: probeFailing(latest.result), Shared: latest.shared,
 			LastProbe:    latest.at.UTC().Format(time.RFC3339),
 			LastProbeAge: age.Seconds(), Duration: latest.duration.Seconds(),
-			Status: latest.status, Series: latest.series,
+			Status: latest.status, Series: latest.series, Partial: latest.partial,
 			Age: shortDuration(age), DurationText: shownScrapeDuration(latest.duration),
 			Probes: make([]probeStatusProbe, 0, len(entry.probes)),
 		}
@@ -431,7 +443,7 @@ func (s *Server) probeRowsAt(now time.Time) []probeStatusRow {
 			row.Probes = append(row.Probes, probeStatusProbe{
 				At: p.at.UTC().Format(time.RFC3339), Duration: p.duration.Seconds(),
 				Result: p.result, Shared: p.shared, Status: p.status, Series: p.series, Error: p.failure,
-				Mark: probeMark(p.result), Good: !probeFailing(p.result),
+				Mark: probeMark(p.result), Good: !probeFailing(p.result) && p.result != probePartial,
 			})
 			if p.failure != "" {
 				row.LastError = p.failure

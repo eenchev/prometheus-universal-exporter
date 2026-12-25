@@ -205,11 +205,16 @@ func fetchPromQL(ctx context.Context, target, name, shown string, part shard, c 
 	k.account.duplicates.Add(doc.Duplicates)
 	k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	recordTarget(key, doc.asDocument(labels), k.charged)
-	if c.Request.Format == formatPrometheus {
-		return textAnswer(promExposition(doc.Series), target, c, start), nil
+	read := doc.asDocument(labels)
+	recordTarget(key, read, k.charged)
+	partial := ""
+	if read.typesRead() < len(read.Types) {
+		partial = partialText(read)
 	}
-	return fetch.AnswerJSON(doc, target, c, start)
+	if c.Request.Format == formatPrometheus {
+		return textAnswer(promExposition(doc.Series), target, c, start, partial), nil
+	}
+	return jsonAnswer(doc, target, c, start, partial)
 }
 
 // queryLabel is how the status page names a query: its name, or its

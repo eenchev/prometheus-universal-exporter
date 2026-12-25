@@ -29,7 +29,8 @@ table.facts td, table.facts td.err { overflow-wrap: anywhere; min-width: 0; }
 .recovered-label { display: block; margin-bottom: 2px; color: var(--text-secondary); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: var(--fs-sm); font-weight: 600; }
 .recovered { color: var(--text-secondary); }
 .strip { font-family: var(--mono); letter-spacing: 2px; white-space: nowrap; }
-.strip .good, .strip .bad { font-weight: 400; }
+.strip .good, .strip .bad, .strip .warn { font-weight: 400; }
+.strip .warn, .err > .warn { color: var(--warn); }
 form.explain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0 var(--sp-1); }
 form.explain label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--fs-sm); }
 form.explain input { min-width: 16em; }
@@ -71,6 +72,7 @@ table.signals td.err { min-width: 11em; }
    a narrow card a row is a block, its first cell and the long ones on lines
    of their own and the others in two columns, each under its heading. */
 section.typed { container-type: inline-size; }
+table.typed th { white-space: normal; vertical-align: bottom; }
 table.typed td { white-space: nowrap; }
 table.typed td.wide { min-width: 16em; white-space: normal; overflow-wrap: anywhere; }
 table.typed td.err { white-space: pre-wrap; }
@@ -330,8 +332,10 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 </html>
 {{define "at"}}<time datetime="{{.}}">{{.}}</time>{{end}}
 {{/* A long name breaks after a slash before it breaks anywhere. */}}
+{{define "name"}}{{range $i, $part := underscored .}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}{{end}}
 {{define "path"}}{{range $i, $part := slashed .}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}{{end}}
 {{define "lasterror"}}{{if .Recovered}}<span class="recovered-label">Earlier failure, recovered since</span><div class="recovered">{{template "long" (long "error" .Text)}}</div><span class="muted">at {{template "at" .At}} ({{.Age}} ago)</span>{{else}}{{template "long" (long "error" .Text)}}<br><span class="muted">at {{template "at" .At}}</span>{{end}}{{end}}
+{{define "partial"}}<span class="warn">partial</span><br>{{template "long" (long "error" .)}}{{end}}
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- with .Bundle}}
@@ -354,7 +358,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- end}}
 <div class="tiles" id="summary">
 <div class="tile"><span class="label">Static targets</span><span class="value">{{.Total}}</span><span class="sub">{{if .NotScraped}}{{.NotScraped}} not yet scraped{{else if .Total}}all scraped{{else}}none configured{{end}}</span></div>
-<div class="tile"><span class="label">Failing static targets</span><span class="value">{{if .Failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{.Failing}}</span><span class="sub">at their last scrape</span></div>
+<div class="tile"><span class="label">Failing static targets</span><span class="value">{{if .Failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{.Failing}}</span><span class="sub">{{if .Partial}}{{.Partial}} partial{{else}}at their last scrape{{end}}</span></div>
 <div class="tile"><span class="label">Probed</span><span class="value">{{.ProbeKeys}}</span><span class="sub">{{.FailingProbes}} failing their latest probe</span></div>
 <div class="tile"><span class="label">OTLP export</span><span class="value">{{if .OTLP.Enabled}}{{if .OTLP.Failing}}<span class="dot error" aria-hidden="true"></span> Failing{{else}}<span class="dot ok" aria-hidden="true"></span> On{{end}}{{else}}Off{{end}}</span><span class="sub">{{if .OTLP.Enabled}}{{.OTLP.Protocol}} every {{duration .OTLP.Interval}}{{else}}not configured{{end}}</span></div>
 </div>
@@ -365,8 +369,8 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <p data-help id="allocator-share">This exporter runs in allocator mode as the member {{if .MemberView}}<a href="{{.MemberView}}" title="the allocator's view of {{.Member}}">{{.Member}}</a>{{else}}{{.Member}}{{end}}: these are the static targets the allocator gave this replica, not every target the allocator holds, and the probes this replica answered.</p>
 {{- end}}
 {{- if .Total}}
-<p>{{.Total}} static target{{if ne .Total 1}}s{{end}}, {{.Failing}} failing{{if .NotScraped}}, {{.NotScraped}} not yet scraped{{end}}.</p>
-<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ENDPOINTS.md#status-page">Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ✗ failed, ~ stale result served, … skipped by backoff).</p>
+<p>{{.Total}} static target{{if ne .Total 1}}s{{end}}, {{.Failing}} failing{{if .Partial}}, {{.Partial}} partial{{end}}{{if .NotScraped}}, {{.NotScraped}} not yet scraped{{end}}.</p>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ENDPOINTS.md#status-page">Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ! partial, as some of it was not read, ✗ failed, ~ stale result served, … skipped by backoff).</p>
 <form class="filter table" id="static-filter-form" role="search" hidden>
 <label for="static-filter">Filter: name, collector, target, labels or result</label>
 <input id="static-filter" type="search" autocomplete="off" spellcheck="false">
@@ -378,13 +382,13 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <tbody>
 {{- range $i, $row := .Rows}}{{with $row}}
 <tr data-order="{{$i}}" data-match="{{.Match}}">
-<td class="what">{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}{{with .DiscoveredBy}}<br><span class="muted">discovered by {{.Kind}}</span> <a href="#{{if eq .Kind "rule"}}rule-{{.Name}}{{else}}discovery{{end}}">{{.Name}}</a>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}?collector={{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}</td>
-<td>{{if .Failing}}<span class="pill error">{{.Result}}</span>{{else if eq .Result "success"}}<span class="pill ok">{{.Result}}</span>{{else}}<span class="pill">{{.Result}}</span>{{end}}{{if .Cached}}<br><span class="muted">from the cache</span>{{end}}</td>
-<td class="strip" data-value="{{.RecentBad}}">{{if .StripText}}<span class="sr-only">{{.StripText}}</span><span aria-hidden="true">{{range .Recent}}<span class="{{if .Good}}good{{else}}bad{{end}}" data-at="{{.At}}" title="{{.At}} {{.Result}}">{{.Mark}}</span>{{end}}</span>{{end}}</td>
+<td class="what">{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{template "name" .Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{template "name" .Name}}</strong>{{end}}{{with .DiscoveredBy}}<br><span class="muted">discovered by {{.Kind}}</span> <a href="#{{if eq .Kind "rule"}}rule-{{.Name}}{{else}}discovery{{end}}">{{.Name}}</a>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}?collector={{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{with long "target" .Target}}{{if .Long}}{{template "long" .}}{{else}}{{template "path" .Text}}{{end}}{{end}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}</td>
+<td>{{if .Failing}}<span class="pill error">{{.Result}}</span>{{else if .Partial}}<span class="pill warn">{{.Result}}</span>{{else if eq .Result "success"}}<span class="pill ok">{{.Result}}</span>{{else}}<span class="pill">{{.Result}}</span>{{end}}{{if .PartialCount}}<br><span class="muted">{{.PartialCount}}</span>{{end}}{{if .Cached}}<br><span class="muted">from the cache</span>{{end}}</td>
+<td class="strip" data-value="{{.RecentBad}}">{{if .StripText}}<span class="sr-only">{{.StripText}}</span><span aria-hidden="true">{{range .Recent}}<span class="{{if .Good}}good{{else if eq .Result "partial"}}warn{{else}}bad{{end}}" data-at="{{.At}}" title="{{.At}} {{.Result}}">{{.Mark}}</span>{{end}}</span>{{end}}</td>
 <td data-value="{{.Failures}}">{{.Failures}}{{if .Backoff}}<br><span class="bad">{{if .BackoffUntil}}backing off until {{template "at" .BackoffUntil}}{{else}}{{.Backoff}}{{end}}</span>{{end}}</td>
 <td data-value="{{.IntervalSeconds}}">{{duration .Interval}}</td>
 <td data-value="{{.ScrapedAt}}">{{if .LastScrape}}{{template "at" .LastScrape}}<br><span class="muted nowrap">{{.Age}} ago, took {{.DurationText}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td>
-<td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{end}}</td>
+<td class="err">{{if .Partial}}{{template "partial" .Partial}}{{if .LastError}}<br>{{end}}{{end}}{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{end}}</td>
 </tr>
 {{- end}}{{end}}
 </tbody>
@@ -422,7 +426,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <thead role="rowgroup"><tr role="row">{{range .Columns}}<th role="columnheader">{{.}}</th>{{end}}</tr></thead>
 <tbody role="rowgroup">
 {{- range .Rows}}
-<tr role="row">{{range $i, $cell := .}}<td role="cell" data-label="{{index $table.Columns $i}}"{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}>{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Wide}}{{template "path" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">–</span>{{end}}{{if .Note}}<br><span class="muted">{{if .Wide}}{{template "path" .Note}}{{else}}{{.Note}}{{end}}</span>{{end}}</td>{{end}}</tr>
+<tr role="row">{{range $i, $cell := .}}<td role="cell" data-label="{{index $table.Columns $i}}"{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}>{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{else if .Warn}}<span class="warn">partial</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Wide}}{{template "path" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">–</span>{{end}}{{if .Note}}<br><span class="muted">{{if .Wide}}{{template "path" .Note}}{{else}}{{.Note}}{{end}}</span>{{end}}</td>{{end}}</tr>
 {{- end}}
 </tbody>
 </table>
@@ -511,7 +515,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <h2>Recent probes</h2>
 {{- if .ProbeKeys}}
 <p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe.</p>
-<p data-help>The last {{.PerKey}} probes of each collector and target are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the Collectors page's runs are not listed.</p>
+<p data-help>The last {{.PerKey}} probes of each collector and target are kept, oldest first in the strip (✓ success or cached, ! partial, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the Collectors page's runs are not listed.</p>
 <div class="scroll">
 <table>
 <thead><tr><th>Probe</th><th>Result</th><th>Recent</th><th>Last probe</th><th>Last error</th></tr></thead>
@@ -519,10 +523,10 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- range .Probes}}
 <tr>
 <td class="what"><span class="muted">collector</span> <strong>{{.Collector}}</strong>{{if .DebugLink}} <a class="muted" href="{{.DebugLink}}" title="probe it once now, and report each stage">debug</a>{{end}}{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .Params}}<br><span class="muted">parameters</span> {{template "long" (long "parameters" .Params)}}{{end}}</td>
-<td>{{if .Failing}}<span class="pill error">{{.Result}}</span>{{else}}<span class="pill ok">{{.Result}}</span>{{end}}{{if .Shared}} <span class="muted">(shared)</span>{{end}}<br><span class="muted"><span class="nowrap">HTTP {{.Status}},</span> <span class="nowrap">{{.Series}} series</span></span></td>
-<td class="strip"><span class="sr-only">{{.StripText}}</span><span aria-hidden="true">{{range .Probes}}<span class="{{if .Good}}good{{else}}bad{{end}}" data-at="{{.At}}" title="{{.At}} {{.Result}}{{if .Shared}} (shared){{end}}, HTTP {{.Status}}">{{.Mark}}</span>{{end}}</span></td>
+<td>{{if .Failing}}<span class="pill error">{{.Result}}</span>{{else if .Partial}}<span class="pill warn">{{.Result}}</span>{{else}}<span class="pill ok">{{.Result}}</span>{{end}}{{if .Shared}} <span class="muted">(shared)</span>{{end}}<br><span class="muted"><span class="nowrap">HTTP {{.Status}},</span> <span class="nowrap">{{.Series}} series</span></span></td>
+<td class="strip"><span class="sr-only">{{.StripText}}</span><span aria-hidden="true">{{range .Probes}}<span class="{{if .Good}}good{{else if eq .Result "partial"}}warn{{else}}bad{{end}}" data-at="{{.At}}" title="{{.At}} {{.Result}}{{if .Shared}} (shared){{end}}, HTTP {{.Status}}">{{.Mark}}</span>{{end}}</span></td>
 <td>{{template "at" .LastProbe}}<br><span class="muted nowrap">{{.Age}} ago, took {{.DurationText}}</span></td>
-<td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{end}}</td>
+<td class="err">{{if .Partial}}{{template "partial" .Partial}}{{if .LastError}}<br>{{end}}{{end}}{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{end}}</td>
 </tr>
 {{- end}}
 </tbody>

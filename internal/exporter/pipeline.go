@@ -630,6 +630,7 @@ func (t *collectTrip) transformFailed(err error) collected {
 func (t *collectTrip) validated(set *model.MetricSet, response *fetch.HTTPResponse, kept *fetch.CachedResponse) collected {
 	s, c, rec, j := t.s, t.c, t.rec, &t.j
 	t.mark = time.Now()
+	set.Partial = shownFailureText(response.Partial)
 	if err := set.ValidateNames(c.Limits, transform.UTF8Names(c)); err != nil {
 		rec.update(func(x *serverStats) { x.limitErrors++ })
 		return t.stageFailed("validation", err, model.ErrorPolicyFail)

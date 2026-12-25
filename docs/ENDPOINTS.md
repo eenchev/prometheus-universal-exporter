@@ -17,7 +17,7 @@ the [command-line flags](FLAGS.md).
 | `/probe` | Scrape a target through a collector. Takes `target` and `collector`, with `GET` or `HEAD`; any other method is answered `405`. With `--web.debug=full`, `&debug=true` answers with a report of the trip instead; see [Debug probes](DEBUGGING.md#debug-probes). A failed probe is answered its stage and its error without what the target answered; see [What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told). A collector with `report_failures` answers it `200` with `http_exporter_probe_success 0` and the stage instead; see [Reporting failed probes as metrics](FAILURES.md#reporting-failed-probes-as-metrics). |
 | `/self-metrics` | The exporter's own metrics, at `--web.self-metrics-path`, with `GET` or `HEAD`; any other method is answered `405`. See [Self-metrics](SELF-METRICS.md). |
 | `/static-targets` | The latest results of the [static targets](STATIC-TARGETS.md), at `--web.static-targets-path`. `?targets=a,b` serves only the targets named; with `--web.debug=full`, `?debug=<name>` [reports one scrape](STATIC-TARGETS.md#debugging-a-static-target). |
-| `/static-targets/status` | The status page: each static target's last scrape — when, how long, its result (success, failed, stale result served, skipped by backoff, not yet scraped), the last error and whether it is backing off — the recent probes of each collector and target, the chained collectors' last trips, the discovery sources and rules, and how the OTLP export is going, as an HTML page that refreshes itself every `?refresh=` interval or `--web.status-refresh`, or as JSON with `?format=json`, with `GET` or `HEAD`; `?format=fragment` is the page's content section alone. Always the static targets path followed by `/status`; served with or without static targets. See [Status page](#status-page). |
+| `/static-targets/status` | The status page: each static target's last scrape — when, how long, its result (success, partial, failed, stale result served, skipped by backoff, not yet scraped), the last error and whether it is backing off — the recent probes of each collector and target, the chained collectors' last trips, the discovery sources and rules, and how the OTLP export is going, as an HTML page that refreshes itself every `?refresh=` interval or `--web.status-refresh`, or as JSON with `?format=json`, with `GET` or `HEAD`; `?format=fragment` is the page's content section alone. Always the static targets path followed by `/status`; served with or without static targets. See [Status page](#status-page). |
 | `/-/reload` | `POST` or `PUT` reloads the configuration, with `--web.enable-lifecycle`, as either does Prometheus's own; any other method is answered `405`. See [Reloading on demand](RUNNING.md#reloading-on-demand). |
 | `/health`, `/ready` | Kubernetes probes, and the exporter's own [`--healthcheck`](RUNNING.md#health-checks) for a container health check. `/ready` is `503` while OTLP exports keep failing (when `otlp.unready_after_failures` asks for it), the exporter is shutting down, or in allocator mode before the first bundle, not after a rejected reload; see [Readiness](RUNNING.md#readiness). Never authenticated. |
 
@@ -273,6 +273,8 @@ collector, target and parameters:
   the page has nothing to send but what it shows;
 - when its latest probe began, how long ago that was and how long it took;
 - its result: `success`, `cached` (answered from the response cache),
+  `partial` (answered, from the cache too, without all it was to read, with
+  what was not read under *Last error*),
   `failed`, `refused by policy` (`allowed_targets` or `denied_targets`
   refused the target, `403`), `rejected by limit` (`max_concurrent_probes`
   or `--probe.max-concurrent` turned it away, `503`), `stale result served`
@@ -283,7 +285,7 @@ collector, target and parameters:
   collector that sets `report_failures`, `200` and the series of
   `report_failures`;
 - the results of its last 10 probes as a strip, oldest first: `✓` for
-  success or cached, `✗` for failed, refused or rejected, `~` for a stale
+  success or cached, `!` for partial, `✗` for failed, refused or rejected, `~` for a stale
   result served, and `…` for backing off. Each mark's title has the probe's
   time, result and status;
 - the error of the latest failed probe of the ten, and when that probe

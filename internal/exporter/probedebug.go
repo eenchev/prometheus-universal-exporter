@@ -664,6 +664,15 @@ func debugConnection(ctx context.Context, p debugProbe) (context.Context, func()
 	}
 }
 
+// partialNote is what a verdict adds of a result that lacks some of what the
+// trip was to read; "" for a whole one.
+func partialNote(set model.MetricSet) string {
+	if set.Partial == "" {
+		return ""
+	}
+	return "; partial, " + set.Partial
+}
+
 // debugVerdict is what a probe would have answered, as probeTrip and
 // probeUpstream would answer it, and the series it would have served.
 // staleAge is the age of the last good result that stands in for a failed
@@ -699,7 +708,7 @@ func (s *Server) debugVerdict(result collected, p debugProbe) (string, *model.Me
 		failed = &answer
 	default:
 		answer := result.answer
-		return fmt.Sprintf("200 with %d series", len(answer.Metrics)), &answer, ""
+		return fmt.Sprintf("200 with %d series", len(answer.Metrics)) + partialNote(answer), &answer, ""
 	}
 	if result.unauthorized {
 		return verdict + " (no stale result: the target refused the credential)", failed, ""

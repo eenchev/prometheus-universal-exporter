@@ -372,6 +372,11 @@ address escaped so that no two addresses share a name:
   hex. So `10.0.0.5:9100` makes `node_10_0_0_5_3A9100`,
   `node-1.example.com:9100` makes `node_node_2D1_example_com_3A9100`, and
   `[fd00::1]:9100` makes `node__5Bfd00_3A_3A1_5D_3A9100`;
+- a shard of a [`gcp_shards`](#sources) source is named by its project's ID,
+  with `_` for `-`, and its number, with as many digits as the count, so the
+  names sort as the shards do: `projects/eu-monitoring/shards/3of16` makes
+  `gcp_eu_monitoring_S03of16`. A folder's, an organization's or a
+  domain-scoped project's keeps the escaped form before `_S`;
 - an address with any other character (an upper-case letter or `_`, say), or
   one whose escaped form would be longer than 128 characters, is written
   another way. It becomes its first 48 characters, lower-cased, with every

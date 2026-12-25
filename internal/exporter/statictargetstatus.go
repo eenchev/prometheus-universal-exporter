@@ -82,6 +82,9 @@ type staticScrapeStatus struct {
 	// that the result came from the response cache.
 	err                    error
 	skipped, stale, cached bool
+	// partial says what a scrape that succeeded could not read
+	// (model.MetricSet.Partial), "" for a whole one.
+	partial string
 	// backoffKey is the key failure_backoff tells the target apart by,
 	// empty without failure_backoff.
 	backoffKey string
@@ -114,6 +117,8 @@ type staticRecentScrape struct {
 // staticResult is the result a scrape that ended with status shows.
 func staticResult(status staticScrapeStatus) string {
 	switch {
+	case status.ok && status.partial != "":
+		return statusPartial
 	case status.ok:
 		return statusSuccess
 	case status.skipped:
@@ -190,7 +195,7 @@ func (e *callerShownError) Unwrap() error { return e.err }
 
 // staticStatusScrape is one scrape of a row's strip, in the JSON and as a
 // mark of the strip: ✓ success, ✗ failed, ~ stale result served, …
-// skipped by backoff, as the recent probes' strip marks them.
+// skipped by backoff, ! partial, as the recent probes' strip marks them.
 type staticStatusScrape struct {
 	At       string  `json:"at"`
 	Duration float64 `json:"duration_seconds"`
@@ -233,6 +238,8 @@ func staticMark(result string) string {
 	switch result {
 	case statusSuccess:
 		return "✓"
+	case statusPartial:
+		return "!"
 	case statusStale:
 		return "~"
 	case statusBackoff:
@@ -244,6 +251,7 @@ func staticMark(result string) string {
 // The results a row shows.
 const (
 	statusSuccess    = "success"
+	statusPartial    = "partial"
 	statusFailed     = "failed"
 	statusStale      = "stale result served"
 	statusBackoff    = "skipped by backoff"
@@ -255,26 +263,29 @@ type staticStatusRow struct {
 	Name string `json:"name"`
 	// DiscoveredBy is the discovered_targets entry or discovery rule that
 	// made the target, nil for one the file writes.
-	DiscoveredBy   *config.TargetOrigin `json:"discovered_by,omitempty"`
-	Collector      string               `json:"collector"`
-	Target         string               `json:"target"`
-	Labels         map[string]string    `json:"labels"`
-	Interval       string               `json:"interval"`
-	ExportViaOTLP  bool                 `json:"export_via_otlp"`
-	Result         string               `json:"result"`
-	Failing        bool                 `json:"failing"`
-	LastScrape     string               `json:"last_scrape,omitempty"`
-	LastScrapeAge  *float64             `json:"last_scrape_age_seconds,omitempty"`
-	Duration       *float64             `json:"duration_seconds,omitempty"`
-	Cached         bool                 `json:"cached"`
-	Stale          bool                 `json:"stale"`
-	Failures       int                  `json:"consecutive_failures"`
-	LastError      string               `json:"last_error,omitempty"`
-	LastErrorAt    string               `json:"last_error_at,omitempty"`
-	Backoff        string               `json:"backoff,omitempty"`
-	BackoffUntil   string               `json:"backoff_until,omitempty"`
-	BackoffTrial   bool                 `json:"backoff_trial"`
-	BackoffFailure int                  `json:"backoff_failures,omitempty"`
+	DiscoveredBy  *config.TargetOrigin `json:"discovered_by,omitempty"`
+	Collector     string               `json:"collector"`
+	Target        string               `json:"target"`
+	Labels        map[string]string    `json:"labels"`
+	Interval      string               `json:"interval"`
+	ExportViaOTLP bool                 `json:"export_via_otlp"`
+	Result        string               `json:"result"`
+	Failing       bool                 `json:"failing"`
+	LastScrape    string               `json:"last_scrape,omitempty"`
+	LastScrapeAge *float64             `json:"last_scrape_age_seconds,omitempty"`
+	Duration      *float64             `json:"duration_seconds,omitempty"`
+	Cached        bool                 `json:"cached"`
+	Stale         bool                 `json:"stale"`
+	Failures      int                  `json:"consecutive_failures"`
+	// Partial says what the last scrape could not read, of one that
+	// succeeded with the rest.
+	Partial        string `json:"partial,omitempty"`
+	LastError      string `json:"last_error,omitempty"`
+	LastErrorAt    string `json:"last_error_at,omitempty"`
+	Backoff        string `json:"backoff,omitempty"`
+	BackoffUntil   string `json:"backoff_until,omitempty"`
+	BackoffTrial   bool   `json:"backoff_trial"`
+	BackoffFailure int    `json:"backoff_failures,omitempty"`
 	// LastErrorRecovered, given with LastError alone, says the last error
 	// is of a scrape before the last, which succeeded: the error is kept,
 	// so that a failure in the night can still be read in the morning, but
@@ -285,6 +296,9 @@ type staticStatusRow struct {
 	// Chain is the workflow diagram of the last scrape of a target whose
 	// collector makes a chain, "" for another (chaindiagram.go).
 	Chain template.HTML `json:"-"`
+	// PartialCount is how much of a partial scrape was read, such as "11 of
+	// 53 read", the start of Partial.
+	PartialCount string `json:"-"`
 	// LabelText, Age and DurationText are the row's values as the page
 	// writes them.
 	LabelText    string `json:"-"`
@@ -319,7 +333,10 @@ type staticStatusPage struct {
 	Total      int                    `json:"targets"`
 	Failing    int                    `json:"failing"`
 	NotScraped int                    `json:"not_yet_scraped"`
-	Rows       []staticStatusRow      `json:"static_targets"`
+	// Partial is how many targets' last scrape succeeded without all it was
+	// to read.
+	Partial int               `json:"partial"`
+	Rows    []staticStatusRow `json:"static_targets"`
 	// ProbeKeys is how many keys the recent probes have, FailingProbes how
 	// many of them failed their latest probe.
 	ProbeKeys     int              `json:"probe_keys"`
@@ -544,12 +561,19 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		if row.Result == statusNotScraped {
 			page.NotScraped++
 		}
+		if row.Result == statusPartial {
+			page.Partial++
+		}
 		page.Rows = append(page.Rows, row)
 	}
-	// Failing targets first, the rest after them, each by name.
+	// Failing targets first, then the partial ones, then the rest, each by
+	// name.
 	sort.SliceStable(page.Rows, func(i, j int) bool {
 		if page.Rows[i].Failing != page.Rows[j].Failing {
 			return page.Rows[i].Failing
+		}
+		if a, b := page.Rows[i].Result == statusPartial, page.Rows[j].Result == statusPartial; a != b {
+			return a
 		}
 		return page.Rows[i].Name < page.Rows[j].Name
 	})
@@ -579,6 +603,10 @@ func (s *Server) showLastScrape(row *staticStatusRow, collector string, st *stat
 	row.LastErrorRecovered = errorRecovered(st.errorText, last.ok)
 	row.Result = staticResult(last)
 	row.Failing = !last.ok
+	if last.ok {
+		row.Partial = last.partial
+		row.PartialCount, _, _ = strings.Cut(last.partial, ":")
+	}
 	for _, r := range st.recent {
 		row.Recent = append(row.Recent, staticStatusScrape{At: r.started.UTC().Format(time.RFC3339), Duration: r.duration.Seconds(), Result: r.result, Mark: staticMark(r.result), Good: r.result == statusSuccess})
 	}

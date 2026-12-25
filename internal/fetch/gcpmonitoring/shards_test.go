@@ -218,8 +218,8 @@ func TestAScrapeCutShortKeepsWhatItRead(t *testing.T) {
 	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.Scope, r.Concurrency = scopeScope, 1 })
 	api.Edit(func(a *gcpmonitoringtest.API) { a.RefuseReadsAfter = 4 })
 	doc := scrapeDoc(t, c, "projects/eu-monitoring", nil)
-	if len(doc.Series) != 8 || len(doc.Types) != 10 || len(doc.Errors) != 2 || !strings.Contains(doc.Errors[0], "answered 429") ||
-		!strings.Contains(doc.Errors[1], "5 of 10 not read, as the scrape was cut short: Cloud Monitoring answered 429") {
+	if len(doc.Series) != 8 || len(doc.Types) != 10 || len(doc.Errors) != 2 || !strings.Contains(doc.Errors[1], "answered 429") ||
+		!strings.Contains(doc.Errors[0], "5 of 10 not read, as the scrape was cut short: Cloud Monitoring answered 429") {
 		t.Errorf("%d series, %d types, errors %q", len(doc.Series), len(doc.Types), doc.Errors)
 	}
 	if n := collectorCount("gcp", "http_exporter_gcpmonitoring_failed_reads_total"); n != 6 {
@@ -238,6 +238,25 @@ func TestAScrapeCutShortKeepsWhatItRead(t *testing.T) {
 	}
 	if n := len(doc.Series); n == 0 || n >= 20 || !strings.Contains(strings.Join(doc.Errors, "\n"), "not read, as the scrape was cut short") {
 		t.Errorf("past the deadline: %d series, errors %q", n, doc.Errors)
+	}
+}
+
+// The shards of a target are rows in the order of their numbers, and say no
+// project is billed but where it is another than the one they are of.
+func TestTheTargetsTableOrdersShardsByNumber(t *testing.T) {
+	freshState(t)
+	var want []string
+	for _, target := range []string{"projects/eu-monitoring/shards/10of16", "projects/eu-monitoring/shards/2of16", "projects/eu-monitoring/shards/1of16", "projects/eu-monitoring"} {
+		recordTarget(targetKey{"gcp", target, "x"}, &document{}, "projects/eu-monitoring")
+	}
+	for _, row := range targetsTable(map[string]bool{"gcp": true}, time.Now()).Rows {
+		want = append(want, row[1].Text)
+		if row[5].Note != "" {
+			t.Errorf("%s: the calls' note %q", row[1].Text, row[5].Note)
+		}
+	}
+	if !slices.Equal(want, []string{"projects/eu-monitoring", "projects/eu-monitoring/shards/1of16", "projects/eu-monitoring/shards/2of16", "projects/eu-monitoring/shards/10of16"}) {
+		t.Errorf("rows %v", want)
 	}
 }
 

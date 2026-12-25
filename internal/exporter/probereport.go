@@ -78,10 +78,11 @@ func reportedSeries(result *probeResult) int {
 // not changed: the probes sharing a trip each make their own from it.
 func reportedAnswer(answer *model.MetricSet, success bool, failedStage, failedStep string, elapsed time.Duration) model.MetricSet {
 	var own []model.Metric
+	partial := ""
 	if answer != nil {
-		own = answer.Metrics
+		own, partial = answer.Metrics, answer.Partial
 	}
-	out := model.MetricSet{Metrics: make([]model.Metric, 0, len(own)+3)}
+	out := model.MetricSet{Metrics: make([]model.Metric, 0, len(own)+3), Partial: partial}
 	out.Metrics = append(out.Metrics, own...)
 	value := 0.0
 	if success {

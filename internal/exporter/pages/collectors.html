@@ -275,6 +275,7 @@ button.secondary { margin-top: 6px; }
 [hidden] { display: none !important; }
 .status { font-weight: 600; margin-bottom: var(--sp-2); }
 .status.ok { color: var(--good); }
+.status.partial { color: var(--warn); overflow-wrap: anywhere; }
 .status.failed { color: var(--bad); }
 h3 { margin: var(--sp-4) 0 var(--sp-1); }
 pre { margin: 0; max-height: 420px; }
@@ -3720,7 +3721,7 @@ function show(answer, response, took, sent, made) {
     return;
   }
   markLines([]);
-  statusLine.className = "status " + (answer.ok ? "ok" : "failed");
+  statusLine.className = "status " + (answer.partial ? "partial" : answer.ok ? "ok" : "failed");
   statusLine.textContent = "Ran in " + took + " ms: " + answer.verdict;
   series.className = "";
   series.textContent = answer.series === "" ? "(no series)" : answer.series;

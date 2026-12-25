@@ -686,7 +686,7 @@ self-metrics alone make hard to read. The ⓘ beside each title explains it:
 | --- | --- | --- |
 | Billing | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, the billing account's free first million not taken off |
 | Rate limits | `rate_limits` entry the calls to the API's host are held to | Its whole rate; this instance's share of it, with `share: cluster`, and the rate and burst that gives; the calls it lets through at once now; the calls that waited for their turn, and those refused |
-| Targets | Target scraped, by collector and the prefixes and types it reads, or its PromQL queries, by name or place, so the regional targets of one scoping project are rows of their own; at most 10,000, those scraped longest ago going first | When it was last scraped; the types read of those listed, or the queries answered of those asked; its calls, and the project billed where it is not the target; the series returned, and the `weight` they suggest for the target in the Target Allocator's static target file, one for each 100 series, from 1 to 1000, none for a scrape that read nothing; duplicates and series left out; its slowest type or query; what it could not read |
+| Targets | Target scraped, by collector and the prefixes and types it reads, or its PromQL queries, by name or place, so the regional targets of one scoping project are rows of their own; at most 10,000, those scraped longest ago going first | When it was last scraped; the types read of those listed, or the queries answered of those asked; what it could not read; its calls, and the project billed where it is not the target; the series returned, and the `weight` they suggest for the target in the Target Allocator's static target file, one for each 100 series, from 1 to 1000, none for a scrape that read nothing; duplicates and series left out; its slowest type or query |
 | Listings | Listing kept: a project and a prefix, a type listed alone, or a scoping project's monitored projects | Its types, or its projects; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
 
 The series billed are an estimate of this instance's reads, not a bill:
@@ -747,6 +747,10 @@ the document's `errors` says how many reads were not made. Prometheus text
 has no place for `errors`, so watch
 `http_exporter_gcpmonitoring_failed_reads_total`, whose rate above 0 says
 that series are missing.
+
+The [status page](ENDPOINTS.md#status-page) shows such a scrape as `partial`,
+not `success`, with how many reads came back and the first error, as a debug
+run does.
 
 A type the API refuses does not fail the scrape: it is one of the
 document's `errors`, and the other types are kept. So is a read that is

@@ -188,10 +188,39 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	sc.k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
 	recordTarget(sc.key(c.Name), doc, sc.k.charged)
-	if c.Request.Format == formatStackdriver {
-		return textAnswer(exposition(doc.Series, r.Timestamps), target, c, start), nil
+	partial := ""
+	if sc.unlisted > 0 || doc.typesRead() < len(doc.Types) {
+		partial = partialText(doc)
 	}
-	return fetch.AnswerJSON(doc, target, c, start)
+	if c.Request.Format == formatStackdriver {
+		return textAnswer(exposition(doc.Series, r.Timestamps), target, c, start, partial), nil
+	}
+	return jsonAnswer(doc, target, c, start, partial)
+}
+
+// typesRead is how many of the document's reads came back whole.
+func (doc *document) typesRead() int {
+	n := 0
+	for _, t := range doc.Types {
+		if t.Error == "" {
+			n++
+		}
+	}
+	return n
+}
+
+// partialText says what a scrape that succeeded could not read, for
+// fetch.HTTPResponse.Partial: how many reads came back, and the document's
+// first error.
+func partialText(doc *document) string {
+	text := fmt.Sprintf("%d of %d read", doc.typesRead(), len(doc.Types))
+	if doc.typesRead() == len(doc.Types) {
+		text = "not every type listed"
+	}
+	if len(doc.Errors) > 0 {
+		text += ": " + doc.Errors[0]
+	}
+	return text
 }
 
 // scrapeRun is one scrape's settings and what it has found so far.
@@ -209,6 +238,8 @@ type scrapeRun struct {
 	reads string
 	k     *caller
 	doc   *document
+	// unlisted counts the entries whose types could not be listed.
+	unlisted int
 }
 
 // failed keeps on the status page a scrape that failed as a whole, with
@@ -264,6 +295,7 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 	for i, m := range rendered {
 		l := found[i]
 		if failures[i] != nil {
+			sc.unlisted++
 			sc.k.account.unread.Add(1)
 			sc.doc.Errors = append(sc.doc.Errors, failures[i].Error())
 			continue
@@ -275,6 +307,7 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 			case err != nil && fatal(err):
 				return nil, fmt.Errorf("%s: %w", sc.shown, err)
 			case err != nil:
+				sc.unlisted++
 				sc.k.account.unread.Add(1)
 				sc.doc.Errors = append(sc.doc.Errors, err.Error())
 				groups = nil
@@ -439,7 +472,7 @@ func failedWhole(ctx context.Context, failures []error, at int, what func(i int)
 
 // failureTexts are the failures as a document's errors: each read's that
 // failed, the notes on each that came back, and in one the reads that were
-// not made, which may be hundreds.
+// not made, which may be hundreds: the first, as it says most.
 func failureTexts(failures []error, what func(i int) string, notes func(i int) []string) []string {
 	var out []string
 	var cut *notMade
@@ -456,7 +489,11 @@ func failureTexts(failures []error, what func(i int) string, notes func(i int) [
 		}
 	}
 	if n > 0 {
-		out = append(out, fmt.Sprintf("%d of %d not read, as the scrape was cut short: %v", n, len(failures), cut.of))
+		why := cut.of.Error()
+		if isDeadline(cut.of) {
+			why = "its time ran out"
+		}
+		out = slices.Insert(out, 0, fmt.Sprintf("%d of %d not read, as the scrape was cut short: %s", n, len(failures), why))
 	}
 	return out
 }
@@ -541,10 +578,21 @@ func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Con
 // textAnswer is a scrape's answer as Prometheus text. Like the document,
 // fetch.AnswerJSON's, it has no status of its own: it is made of many
 // calls' answers.
-func textAnswer(text []byte, target string, c *model.Collector, start time.Time) *fetch.HTTPResponse {
+func textAnswer(text []byte, target string, c *model.Collector, start time.Time, partial string) *fetch.HTTPResponse {
 	resp := fetch.JSONBody(text, target, c, start)
 	resp.Headers = http.Header{"Content-Type": {fetch.PromTextContentType}}
+	resp.Partial = partial
 	return resp
+}
+
+// jsonAnswer is a scrape's answer as its document.
+func jsonAnswer(doc any, target string, c *model.Collector, start time.Time, partial string) (*fetch.HTTPResponse, error) {
+	resp, err := fetch.AnswerJSON(doc, target, c, start)
+	if err != nil {
+		return nil, err
+	}
+	resp.Partial = partial
+	return resp, nil
 }
 
 // fatal says a failure is of the whole scrape, not of one type: no token,

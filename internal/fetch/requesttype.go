@@ -594,13 +594,15 @@ type StatusTable struct {
 }
 
 // StatusCell is a cell: its text, and a note under it in muted text. Bad
-// shows the text as a failure, and Long as text the page may shorten with
+// shows the text as a failure, Warn as what a scrape that succeeded with the
+// rest could not do, and Long as text the page may shorten with
 // Show all, such as an error. At is a text that is a time in RFC 3339, and
 // Wide one that may break anywhere, such as a metric's name.
 type StatusCell struct {
 	Text string `json:"text"`
 	Note string `json:"note,omitempty"`
 	Bad  bool   `json:"bad,omitempty"`
+	Warn bool   `json:"warn,omitempty"`
 	Long bool   `json:"-"`
 	At   bool   `json:"-"`
 	Wide bool   `json:"-"`

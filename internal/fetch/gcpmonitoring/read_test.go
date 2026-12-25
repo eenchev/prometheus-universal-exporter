@@ -163,7 +163,7 @@ func TestA429StopsTheReadsToCome(t *testing.T) {
 	if row == nil || len(row.errors) != 1 || !strings.Contains(row.errors[0], "answered 429") {
 		t.Errorf("status row %+v, want the scrape's 429", row)
 	}
-	if rows := targetsTable(map[string]bool{"gcp": true}, now).Rows; len(rows) != 1 || rows[0][6].Text != "–" {
+	if rows := targetsTable(map[string]bool{"gcp": true}, now).Rows; len(rows) != 1 || rows[0][7].Text != "–" {
 		t.Errorf("rows %+v, want no weight suggested by a failed scrape", rows)
 	}
 	for _, call := range api.Calls() {

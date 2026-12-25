@@ -53,11 +53,8 @@ var statusNow = hook.New(time.Now)
 // scraped longest ago: a row's key holds what a probe's parameters filled,
 // which may differ at every probe.
 func recordTarget(key targetKey, doc *document, charged string) {
-	t := &targetStatus{at: statusNow.Get()(), charged: charged, typesListed: len(doc.Types), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
+	t := &targetStatus{at: statusNow.Get()(), charged: charged, typesListed: len(doc.Types), typesRead: doc.typesRead(), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
 	for _, r := range doc.Types {
-		if r.Error == "" {
-			t.typesRead++
-		}
 		if r.Seconds > t.slowestSeconds {
 			t.slowest, t.slowestSeconds = r.Type, r.Seconds
 		}
@@ -197,7 +194,7 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		Name:    "targets",
 		Title:   "Targets",
 		Caption: "The last scrape of each target. Read counts the metric types read of those listed, or the PromQL queries answered of those asked. Weight is what the series suggest for the target in the Target Allocator's static target file: one for each 100 series. Calls are billed to the target's own project unless another is named.",
-		Columns: []string{"Collector", "Target", "Last scrape", "Read", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest read", "Errors"},
+		Columns: []string{"Collector", "Target", "Last scrape", "Read", "Errors", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest read"},
 		Empty:   "No target scraped yet.",
 	}
 	status.mu.Lock()
@@ -209,7 +206,7 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		}
 	}
 	slices.SortFunc(keys, func(a, b targetKey) int {
-		return cmp.Or(strings.Compare(a.collector, b.collector), strings.Compare(a.target, b.target), strings.Compare(a.reads, b.reads))
+		return cmp.Or(strings.Compare(a.collector, b.collector), compareTargets(a.target, b.target), strings.Compare(a.reads, b.reads))
 	})
 	for _, key := range keys {
 		s := status.targets[key]
@@ -218,7 +215,7 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		if s.slowest != "" {
 			slowest = fetch.StatusCell{Text: s.slowest, Note: took(s.slowestSeconds), Wide: true}
 		}
-		errs := fetch.StatusCell{Text: strings.Join(s.errors, "\n"), Bad: len(s.errors) > 0, Long: true}
+		errs := fetch.StatusCell{Text: strings.Join(s.errors, "\n"), Bad: len(s.errors) > 0 && s.typesRead == 0, Warn: len(s.errors) > 0 && s.typesRead > 0, Long: true}
 		// A scrape that read no type, as one that failed, suggests none.
 		weight := fetch.StatusCell{Text: "–"}
 		if s.typesRead > 0 {
@@ -227,21 +224,31 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		// Most targets' calls are billed to the target itself: only another
 		// project is worth a line.
 		calls := fetch.StatusCell{Text: strconv.FormatInt(s.calls, 10)}
-		if s.charged != key.target {
+		if name, _, err := parseTarget(key.target); err != nil || s.charged != name {
 			calls.Note = "billed to " + s.charged
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: key.collector}, target,
 			{Text: s.at.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(s.at)) + " ago", At: true},
 			{Text: fmt.Sprintf("%d of %d", s.typesRead, s.typesListed)},
-			calls,
+			errs, calls,
 			{Text: strconv.FormatInt(s.series, 10)},
 			weight,
 			{Text: fmt.Sprintf("%d, %d", s.duplicates, s.dropped)},
-			slowest, errs,
+			slowest,
 		})
 	}
 	return t
+}
+
+// compareTargets orders targets by name, and the shards of one by number.
+func compareTargets(a, b string) int {
+	nameA, partA, errA := parseTarget(a)
+	nameB, partB, errB := parseTarget(b)
+	if errA != nil || errB != nil {
+		return strings.Compare(a, b)
+	}
+	return cmp.Or(strings.Compare(nameA, nameB), cmp.Compare(partA.count, partB.count), cmp.Compare(partA.index, partB.index))
 }
 
 // took is how long a read took, to the millisecond, or to a hundredth of a

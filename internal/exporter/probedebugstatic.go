@@ -30,7 +30,7 @@ func (s *Server) staticDebugVerdict(result collected, p debugProbe) (string, *mo
 	case result.carriedOn:
 		return "target up 1 with no series: a stage failed and error_handling carried on", nil
 	default:
-		return fmt.Sprintf("target up 1 with %d series", len(result.answer.Metrics)), labelled(result.answer)
+		return fmt.Sprintf("target up 1 with %d series", len(result.answer.Metrics)) + partialNote(result.answer), labelled(result.answer)
 	}
 	if result.unauthorized {
 		return "target up 0: " + reason + " (no stale result: the target refused the credential)", nil

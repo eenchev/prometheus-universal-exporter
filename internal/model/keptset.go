@@ -14,7 +14,7 @@ import (
 // as names and most labels do in every series, is copied once.
 func KeepMetricSet(in MetricSet) (MetricSet, int) {
 	k := setKeeper{texts: map[string]string{}}
-	out := MetricSet{Metrics: make([]Metric, 0, len(in.Metrics))}
+	out := MetricSet{Metrics: make([]Metric, 0, len(in.Metrics)), Partial: in.Partial}
 	k.size = len(in.Metrics) * int(unsafe.Sizeof(Metric{}))
 	for _, metric := range in.Metrics {
 		out.Metrics = append(out.Metrics, k.metric(metric))

@@ -199,6 +199,7 @@ func (sc *staticScrape) finish(up float64) {
 	// published.
 	sc.status.duration = elapsed
 	sc.status.ok = up == 1
+	sc.status.partial = sc.result.Partial
 	lastSuccess, stands := s.recordStaticTargetOutcome(sc.rec.read, target, sc.status, time.Now())
 	if !stands {
 		s.logger.Debug("static target scrape ended after a reload removed or changed its target or its collector; its result is not published", "target", target.Name, "collector", c.Name, "superseded", true)

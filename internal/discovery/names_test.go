@@ -43,16 +43,21 @@ func unescapeAddress(t *testing.T, escaped string) string {
 // address or a long one, the address cut and followed by _X and a digest.
 func TestDiscoveredNames(t *testing.T) {
 	for address, want := range map[string]string{
-		"10.0.0.5:9100":          "node_10_0_0_5_3A9100",
-		"[fd00::1]:9100":         "node__5Bfd00_3A_3A1_5D_3A9100",
-		"node-1.example.com:443": "node_node_2D1_example_com_3A443",
-		"a.b.example:9100":       "node_a_b_example_3A9100",
-		"a-b.example:9100":       "node_a_2Db_example_3A9100",
-		"Host.example:9100":      "node_host_example_9100_X" + hashHex("Host.example:9100"),
-		"a_b.example:9100":       "node_a_b_example_9100_X" + hashHex("a_b.example:9100"),
-		"https://a.example/x?y":  "node_https___a_example_x_y_X" + hashHex("https://a.example/x?y"),
-		"default/web-0/u1:9100":  "node_default_2Fweb_2D0_2Fu1_3A9100",
-		strings.Repeat("a", 129): "node_" + strings.Repeat("a", HashedAddressPrefix) + "_X" + hashHex(strings.Repeat("a", 129)),
+		"10.0.0.5:9100":                              "node_10_0_0_5_3A9100",
+		"[fd00::1]:9100":                             "node__5Bfd00_3A_3A1_5D_3A9100",
+		"node-1.example.com:443":                     "node_node_2D1_example_com_3A443",
+		"a.b.example:9100":                           "node_a_b_example_3A9100",
+		"a-b.example:9100":                           "node_a_2Db_example_3A9100",
+		"Host.example:9100":                          "node_host_example_9100_X" + hashHex("Host.example:9100"),
+		"a_b.example:9100":                           "node_a_b_example_9100_X" + hashHex("a_b.example:9100"),
+		"https://a.example/x?y":                      "node_https___a_example_x_y_X" + hashHex("https://a.example/x?y"),
+		"default/web-0/u1:9100":                      "node_default_2Fweb_2D0_2Fu1_3A9100",
+		"projects/eu-monitoring/shards/3of16":        "node_eu_monitoring_S03of16",
+		"projects/eu-monitoring/shards/3of8":         "node_eu_monitoring_S3of8",
+		"projects/example.com:eu-prod/shards/1of100": "node_projects_2Fexample_com_3Aeu_2Dprod_S001of100",
+		"folders/123/shards/2of4":                    "node_folders_2F123_S2of4",
+		"projects/eu-monitoring":                     "node_projects_2Feu_2Dmonitoring",
+		strings.Repeat("a", 129):                     "node_" + strings.Repeat("a", HashedAddressPrefix) + "_X" + hashHex(strings.Repeat("a", 129)),
 	} {
 		got := Name("node", address)
 		if got != want {

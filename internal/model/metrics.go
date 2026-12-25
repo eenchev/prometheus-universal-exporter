@@ -267,7 +267,13 @@ type Quantile struct {
 }
 
 // MetricSet is the metrics one scrape of a collector produced.
-type MetricSet struct{ Metrics []Metric }
+type MetricSet struct {
+	Metrics []Metric
+	// Partial says what the scrape could not read of what it was to read,
+	// of one that succeeded with the rest (fetch.HTTPResponse.Partial); ""
+	// for a whole one. The status page and the debug runs show it.
+	Partial string
+}
 
 // ValidMetricName reports whether name is a classic Prometheus metric name,
 // matching [a-zA-Z_:][a-zA-Z0-9_:]*. It runs for every series of every
@@ -929,7 +935,7 @@ func Normalize(v any) any {
 // CloneMetricSet returns a deep copy of in, which the copy's user may change
 // without affecting in.
 func CloneMetricSet(in MetricSet) MetricSet {
-	out := MetricSet{Metrics: make([]Metric, 0, len(in.Metrics))}
+	out := MetricSet{Metrics: make([]Metric, 0, len(in.Metrics)), Partial: in.Partial}
 	for _, metric := range in.Metrics {
 		out.Metrics = append(out.Metrics, CloneMetric(metric))
 	}

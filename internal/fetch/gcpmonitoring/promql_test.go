@@ -219,7 +219,7 @@ func TestAFailedPromQLQuery(t *testing.T) {
 	})
 	oneByOne := func(_ *model.Collector, r *GCPMonitoringConfig) { r.Concurrency = 1 }
 	doc = promDoc(t, promCollector(t, api, oneByOne, PromQL{Query: upQuery}, PromQL{Query: "throttled"}, PromQL{Query: cpuQuery, Name: "cpu"}), "scope-eu", nil)
-	if len(doc.Series) != 2 || len(doc.Errors) != 2 || !strings.Contains(doc.Errors[1], "1 of 3 not read, as the scrape was cut short") || doc.Queries[2].Query != cpuQuery {
+	if len(doc.Series) != 2 || len(doc.Errors) != 2 || !strings.Contains(doc.Errors[0], "1 of 3 not read, as the scrape was cut short") || doc.Queries[2].Query != cpuQuery {
 		t.Errorf("a 429 after an answer: %+v", doc)
 	}
 	throttled := promCollector(t, api, oneByOne, PromQL{Query: "throttled"}, PromQL{Query: upQuery})
@@ -299,7 +299,7 @@ func TestTheStatusPageShowsAPromQLTarget(t *testing.T) {
 		t.Fatalf("targets %+v", targets.Rows)
 	}
 	row := targets.Rows[0]
-	if row[1].Text != "projects/scope-eu" || row[1].Note != "web_up, promql[1]" || row[3].Text != "1 of 2" || row[4].Text != "2" || row[5].Text != "2" || !strings.Contains(row[9].Text, "asking promql[1]") {
+	if row[1].Text != "projects/scope-eu" || row[1].Note != "web_up, promql[1]" || row[3].Text != "1 of 2" || row[5].Text != "2" || row[6].Text != "2" || !strings.Contains(row[4].Text, "asking promql[1]") {
 		t.Errorf("row %+v", row)
 	}
 }

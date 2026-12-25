@@ -342,7 +342,8 @@ then one of the OTLP export. Of the static targets:
   withheld, as in the logs), its labels, its interval and whether it sets
   `export_via_otlp`; and, once it has been scraped, when its last scrape
   began, how long ago, how long it took, and its result: `success`,
-  `failed`, `stale result served` (a failed scrape answered with the stale
+  `partial` (a scrape that succeeded without all its request type was to
+  read), with what was not read, `failed`, `stale result served` (a failed scrape answered with the stale
   result under `cache.stale_if_error`) or `skipped by backoff` (a scrape
   `failure_backoff` kept from the target); and whether the response cache
   answered it. A target not yet scraped MUST be shown as `not yet scraped`.
@@ -367,7 +368,7 @@ then one of the OTLP export. Of the static targets:
   the headings MUST be plain and the filter not shown. The allocator's
   probe jobs table MUST sort and filter with the same script.
 - Each row MUST show a strip of the target's last 10 scrapes, oldest first,
-  marked ✓ for `success`, ✗ for `failed`, ~ for `stale result served` and …
+  marked ✓ for `success`, ! for `partial`, ✗ for `failed`, ~ for `stale result served` and …
   for `skipped by backoff`, each with its start and result as its tooltip;
   the JSON MUST give them as `recent`, each with `at`, `duration_seconds`
   and `result`, `[]` for a target not yet scraped.
@@ -527,7 +528,7 @@ Of the recent probes:
   debug probe MUST NOT be recorded, nor a probe answered `400`, nor one whose
   caller went away before it was answered.
 - Each probe MUST be recorded with when it began, how long it took, its
-  result — `success`, `cached`, `failed`, `refused by policy` (`403`),
+  result — `success`, `partial`, `cached`, `failed`, `refused by policy` (`403`),
   `rejected by limit` (`503`), `stale result served` or `backing off` — the
   HTTP status the exporter answered, the series it gave and its error, shown
   and cut as a static target's error is; a probe that panicked MUST be shown
@@ -895,7 +896,10 @@ characters written with each letter and digit as itself, `.` as `_` and
 `:`, `-`, `[`, `]` as `_3A`, `_2D`, `_5B`, `_5D`, and any other address, or
 one whose name a written target of the file has, written as its first 48
 bytes lower-cased with each character but a letter or digit as `_`, then
-`_X` and the first 16 hex digits of its SHA-256; the name MUST depend on the
+`_X` and the first 16 hex digits of its SHA-256; a `gcp_shards` target's,
+`projects/<id>/shards/<i>of<n>`, MUST be `<id>_S<i>of<n>` instead, `-` written
+`_` and `<i>` with leading zeros to the digits of `<n>`, any other target
+split escaped before `_S`; the name MUST depend on the
 entry, the address and the file alone, never on the other discovered
 targets, and an entry whose `name` is another entry's followed by `_` MUST
 be refused at load. The target's `target` MUST be made as a probe job's is,

@@ -1018,18 +1018,22 @@ with:
   shown as its `target` label and the log show it, with a credential in its
   URL withheld;
 - when its last scrape began, how long ago that was and how long it took;
-- the result: `success`, `failed`, `stale result served` (failed, with the
+- the result: `success`, `partial` (up, but some of what the scrape was to
+  read was not: a [`gcpmonitoring`](GCPMONITORING.md#errors-and-self-metrics)
+  scrape cut short, say), `failed`, `stale result served` (failed, with the
   last good result served marked stale under `cache.stale_if_error`),
   `skipped by backoff` (`failure_backoff` kept the scrape away from the
   target), or `not yet scraped`; and whether the response cache answered it;
 - a strip of its last 10 scrapes, oldest first, as for the recent probes:
-  ✓ `success`, ✗ `failed`, ~ `stale result served` and … `skipped by
+  ✓ `success`, ! `partial`, ✗ `failed`, ~ `stale result served` and … `skipped by
   backoff`, each with its time and result as its tooltip, so a target that
   fails occasionally can be told apart from one that failed once;
 - the number of consecutive failed scrapes and, while `failure_backoff`
   keeps scrapes away from the target, until when, or that its next try is in
   progress, with the failures that the backoff counts. A scrape skipped by
   backoff tried nothing and is not counted as a failed scrape;
+- of a partial scrape, what was not read (`partial` in the JSON), such as
+  `11 of 53 read: ...`;
 - the error of the last failed scrape and when that scrape began.
   - It stays shown after the target recovers, so a failure in the night can
     be read in the morning. Once the last scrape has succeeded, it is shown
@@ -1049,8 +1053,9 @@ with:
   - A scrape that panicked shows `the scrape panicked; the exporter's log
     has the panic`; the panic's own text is only in the log.
 
-A summary line above says how many targets there are, how many are failing
-and how many have not been scraped yet. The failing targets come first.
+A summary line above says how many targets there are, how many are failing,
+how many are partial and how many have not been scraped yet. The failing
+targets come first, then the partial ones.
 
 - A click on a column's heading sorts the table by it, and a second click
   reverses the order. Interval, Last scrape, Recent (by the scrapes in the
@@ -1076,7 +1081,7 @@ curl 'http://exporter:8080/static-targets/status?format=json'
 ```
 
 ```json
-{"generated_at": "2026-10-24T09:00:00Z", "allocator_mode": false, "targets": 2, "failing": 1, "not_yet_scraped": 0,
+{"generated_at": "2026-10-24T09:00:00Z", "allocator_mode": false, "targets": 2, "failing": 1, "not_yet_scraped": 0, "partial": 0,
  "static_targets": [
   {"name": "legacy_eu", "collector": "legacy", "target": "http://legacy-eu:8080", "labels": {"region": "eu"},
    "interval": "1m0s", "export_via_otlp": false, "result": "skipped by backoff", "failing": true,

@@ -3,6 +3,7 @@
 package repository
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -99,6 +100,26 @@ func TestTheGCPMonitoringExampleReadsARegion(t *testing.T) {
 		if !strings.Contains(body, want+"\n") {
 			t.Errorf("no %q in\n%s", want, body)
 		}
+	}
+	// The shards of a scope together return each series once, and one that no
+	// type falls to answers with none.
+	const shards = 8
+	var all strings.Builder
+	empty := 0
+	for i := range shards {
+		part := probe(fmt.Sprintf("collector=gcp_scope&target=projects/eu-monitoring/shards/%dof%d", i+1, shards))
+		if !strings.Contains(part, "stackdriver_") {
+			empty++
+		}
+		all.WriteString(part)
+	}
+	for _, instance := range []string{"web-1", "db-1"} {
+		if n := strings.Count(all.String(), `instance_name="`+instance+`"`); n != 1 {
+			t.Errorf("%s is in %d shards' answers, want 1", instance, n)
+		}
+	}
+	if empty != shards-1 {
+		t.Errorf("%d of %d shards returned nothing, want all but one", empty, shards)
 	}
 	for _, call := range api.Calls() {
 		if strings.HasSuffix(call.Path, "/timeSeries") && strings.Contains(call.Query.Get("filter"), "request_count") && (call.Query.Get("aggregation.crossSeriesReducer") != "REDUCE_SUM" || call.Query.Get("aggregation.perSeriesAligner") != "ALIGN_RATE") {

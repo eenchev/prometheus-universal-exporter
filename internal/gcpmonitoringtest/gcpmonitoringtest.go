@@ -2,7 +2,7 @@
 // gcpmonitoring request type's tests. It answers metricDescriptors.list
 // (with starts_with filters, activeOnly and pages) and timeSeries.list (by
 // metric.type and project, within the window asked, with pages) from what a
-// test sets, as the v3 REST API answers; the Prometheus API's instant
+// test sets, as the v3 REST API answers; metricsScopes.get; the Prometheus API's instant
 // query (v1 projects.location.prometheus.api.v1.query), with the answer a
 // test sets for each query, since it evaluates no PromQL; Resource Manager's
 // projects.search (by parent and state, with pages), for the allocator's
@@ -63,13 +63,20 @@ type API struct {
 	// monitors, beyond itself, and those under each folder or
 	// organization, keyed folders/<number> or organizations/<number>.
 	Scopes map[string][]string
+	// Numbers are the projects' numbers, by ID, which metricsScopes.get
+	// gives and a filter takes as it takes the ID; a project without one is
+	// given by its ID.
+	Numbers map[string]string
 	// PageSize is how many descriptors a page of a listing holds; 2 unless
 	// set, so a test sees pages.
 	PageSize int
 	// RefuseRead and RefuseList answer the read of a type, or a listing
 	// of a prefix, with that status.
 	RefuseRead map[string]int
-	RefuseList map[string]int
+	// RefuseReadsAfter answers 429 to every read but the first so many, 0
+	// for none.
+	RefuseReadsAfter int
+	RefuseList       map[string]int
 	// Incomplete are fields added to each page of a type's read, such as
 	// executionErrors and unreachable, which say it is incomplete.
 	Incomplete map[string]map[string]any
@@ -93,7 +100,7 @@ type API struct {
 	// Status sets another. A query not set is answered 400, bad_data.
 	PromQL map[string]map[string]PromAnswer
 
-	inFlight int
+	inFlight, reads int
 
 	calls []Call
 }
@@ -201,6 +208,15 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 		a.search(w, r)
 		return
 	}
+	if project, ok := strings.CutPrefix(r.URL.Path, "/v1/locations/global/metricsScopes/"); ok {
+		name := "locations/global/metricsScopes/" + a.number(project)
+		monitored := []any{map[string]any{"name": name + "/projects/000", "isTombstoned": true}}
+		for _, p := range a.Scopes[project] {
+			monitored = append(monitored, map[string]any{"name": name + "/projects/" + a.number(p)})
+		}
+		writeJSON(w, map[string]any{"name": name, "monitoredProjects": monitored})
+		return
+	}
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/v1/projects/"); ok {
 		a.promql(w, r, rest)
 		return
@@ -234,6 +250,14 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// number is a project's number, or its ID without one.
+func (a *API) number(project string) string {
+	if n := a.Numbers[project]; n != "" {
+		return n
+	}
+	return project
 }
 
 // scope is the projects a project's reads see: itself and those it
@@ -296,15 +320,22 @@ func (a *API) read(w http.ResponseWriter, r *http.Request, project string) {
 		writeJSON(w, googleError(status, "REFUSED", "refused by the test"))
 		return
 	}
-	only := ""
-	if p := projectIs.FindStringSubmatch(q.Get("filter")); p != nil {
-		only = p[1]
+	a.reads++
+	if a.RefuseReadsAfter > 0 && a.reads > a.RefuseReadsAfter {
+		w.WriteHeader(http.StatusTooManyRequests)
+		writeJSON(w, googleError(http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "refused by the test"))
+		return
+	}
+	// The projects a filter names, one or several joined by OR.
+	var only []string
+	for _, p := range projectIs.FindAllStringSubmatch(q.Get("filter"), -1) {
+		only = append(only, p[1])
 	}
 	scope := a.scope(project)
 	var found []any
 	for _, s := range a.Series {
 		metric, _ := s.JSON["metric"].(map[string]any)
-		if metric["type"] != m[1] || !slices.Contains(scope, s.Project) || (only != "" && s.Project != only) {
+		if metric["type"] != m[1] || !slices.Contains(scope, s.Project) || (len(only) > 0 && !slices.Contains(only, s.Project) && !slices.Contains(only, a.number(s.Project))) {
 			continue
 		}
 		if series := inWindow(withProject(s), q.Get("interval.startTime"), q.Get("interval.endTime")); series != nil {

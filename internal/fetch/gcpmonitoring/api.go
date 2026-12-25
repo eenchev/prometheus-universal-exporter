@@ -1,6 +1,7 @@
 package gcpmonitoring
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -179,9 +180,12 @@ func googleDuration(s string) time.Duration {
 
 // listing is the types a prefix listed, as kept.
 type listing struct {
-	types   []descriptor
-	listed  time.Time
-	expires time.Time
+	types []descriptor
+	// projects are the projects a metrics scope monitors, of a listing of
+	// those (caller.monitored), which has no types.
+	projects []string
+	listed   time.Time
+	expires  time.Time
 	// failed and err are the last refresh that failed, which left the
 	// types listed before in force.
 	failed time.Time
@@ -206,6 +210,16 @@ func (l *listing) only(metricType string) *listing {
 type listingKey struct {
 	credentials, endpoint, name, prefix string
 	activeOnly                          bool
+	// projects says the listing is of the projects name monitors.
+	projects bool
+}
+
+// what names what a listing lists.
+func (key listingKey) what() string {
+	if key.projects {
+		return "the projects " + key.name + " monitors"
+	}
+	return "the types under " + key.prefix
 }
 
 // listings are the kept listings, with a lock for each key, so the
@@ -233,8 +247,11 @@ var listingsNow = hook.New(time.Now)
 // listPrefix is the types under prefix that name lists, from the kept
 // listing while it lasts.
 func (k *caller) listPrefix(ctx context.Context, name, prefix string, activeOnly bool, ttl time.Duration) (*listing, error) {
-	key := listingKey{gcpRequest(k.c).CredentialsFile, k.endpoint, name, prefix, activeOnly}
-	return keptListing(ctx, key, ttl, func() ([]descriptor, error) { return k.listTypes(ctx, name, prefix, activeOnly) })
+	key := listingKey{credentials: gcpRequest(k.c).CredentialsFile, endpoint: k.endpoint, name: name, prefix: prefix, activeOnly: activeOnly}
+	return keptListing(ctx, key, ttl, func() (*listing, error) {
+		types, err := k.listTypes(ctx, name, prefix, activeOnly)
+		return &listing{types: types}, err
+	})
 }
 
 // keptListing is the listing kept by key while it lasts, or the one list
@@ -243,7 +260,7 @@ func (k *caller) listPrefix(ctx context.Context, name, prefix string, activeOnly
 // failure, so a partial listing is never kept. The callers of one key
 // wait for one listing rather than each make it, each no longer than its
 // own deadline.
-func keptListing(ctx context.Context, key listingKey, ttl time.Duration, list func() ([]descriptor, error)) (*listing, error) {
+func keptListing(ctx context.Context, key listingKey, ttl time.Duration, list func() (*listing, error)) (*listing, error) {
 	listings.mu.Lock()
 	lock := listings.locks[key]
 	if lock == nil {
@@ -255,7 +272,7 @@ func keptListing(ctx context.Context, key listingKey, ttl time.Duration, list fu
 	case lock <- struct{}{}:
 		defer func() { <-lock }()
 	case <-ctx.Done():
-		return nil, fmt.Errorf("waiting for the listing of the types under %s another scrape makes: %w", key.prefix, ctx.Err())
+		return nil, fmt.Errorf("waiting for the listing of %s another scrape makes: %w", key.what(), ctx.Err())
 	}
 	listings.mu.Lock()
 	kept := listings.kept[key]
@@ -264,7 +281,7 @@ func keptListing(ctx context.Context, key listingKey, ttl time.Duration, list fu
 	if kept != nil && now.Before(kept.expires) {
 		return kept, nil
 	}
-	types, err := list()
+	fresh, err := list()
 	listings.mu.Lock()
 	defer listings.mu.Unlock()
 	if err != nil {
@@ -284,7 +301,7 @@ func keptListing(ctx context.Context, key listingKey, ttl time.Duration, list fu
 		listings.kept[key] = &failed
 		return &failed, nil
 	}
-	fresh := &listing{types: types, listed: now, expires: now.Add(ttl)}
+	fresh.listed, fresh.expires = now, now.Add(ttl)
 	listings.kept[key] = fresh
 	dropListings(now)
 	return fresh, nil
@@ -316,12 +333,17 @@ func dropListings(now time.Time) {
 	}
 }
 
+// listingPage is the types a page of a listing holds at most. The API's own
+// most, 10,000, can pass the response limit: a project's custom types alone
+// can be as many.
+const listingPage = 1000
+
 // listTypes lists the types under prefix, every page of them.
 func (k *caller) listTypes(ctx context.Context, name, prefix string, activeOnly bool) ([]descriptor, error) {
 	var types []descriptor
 	token := ""
 	for {
-		query := url.Values{"filter": {fmt.Sprintf("metric.type = starts_with(%q)", prefix)}}
+		query := url.Values{"filter": {fmt.Sprintf("metric.type = starts_with(%q)", prefix)}, "pageSize": {strconv.Itoa(listingPage)}, "prettyPrint": {"false"}}
 		if activeOnly {
 			query.Set("activeOnly", "true")
 		}
@@ -357,10 +379,26 @@ type timeSeries struct {
 		SystemLabels map[string]any    `json:"systemLabels"`
 		UserLabels   map[string]string `json:"userLabels"`
 	} `json:"metadata"`
-	MetricKind string  `json:"metricKind"`
-	ValueType  string  `json:"valueType"`
-	Unit       string  `json:"unit"`
-	Points     []point `json:"points"`
+	MetricKind string `json:"metricKind"`
+	ValueType  string `json:"valueType"`
+	Unit       string `json:"unit"`
+	// Newest is the newest of the points.
+	Newest newestPoint `json:"points"`
+}
+
+// newestPoint is the first of a series' points, the newest, as the API
+// gives them newest first; nil of a series without any. The others are
+// passed over rather than read: a lookback of minutes holds several of each
+// series, and a distribution's are large.
+type newestPoint struct{ *point }
+
+func (p *newestPoint) UnmarshalJSON(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if start, err := dec.Token(); err != nil || start != json.Delim('[') || !dec.More() {
+		return err // null, or no point
+	}
+	p.point = &point{}
+	return dec.Decode(p.point)
 }
 
 type point struct {
@@ -402,6 +440,7 @@ type distribution struct {
 // window and its aggregation.
 type readRequest struct {
 	name, filter string
+	metricType   string
 	start, end   time.Time
 	aggregation  *Aggregation
 	pageSize     int
@@ -423,20 +462,25 @@ func apiField(field string) string {
 	return field
 }
 
-// read reads every page of one type's series, handing each series to keep
+// read reads every page of one type's series, handing each page's to keep
 // as its page comes, so a page is let go before the next is asked for. It
 // returns how many series came back, and, when Cloud Monitoring says that
 // others are missing, what it says of them: those that came are kept.
-func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)) (returned int, incomplete string, err error) {
+func (k *caller) read(ctx context.Context, r readRequest, keep func([]timeSeries)) (returned int, incomplete string, err error) {
 	token := ""
 	var missing []string
+	page := pageKey{r.metricType, r.pageSize, fetch.ResponseLimit(k.c)}
+	size := k.account.pageSize(page)
 	for {
 		query := url.Values{
 			"filter":             {r.filter},
 			"interval.startTime": {r.start.UTC().Format(time.RFC3339)},
 			"interval.endTime":   {r.end.UTC().Format(time.RFC3339)},
 			"view":               {"FULL"},
-			"pageSize":           {strconv.Itoa(r.pageSize)},
+			"pageSize":           {strconv.Itoa(size)},
+			// Google indents its JSON unless told not to, which about
+			// doubles what a page holds.
+			"prettyPrint": {"false"},
 		}
 		if a := r.aggregation; a != nil {
 			if a.AlignmentPeriod > 0 {
@@ -455,7 +499,7 @@ func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)
 		if token != "" {
 			query.Set("pageToken", token)
 		}
-		var page struct {
+		var answer struct {
 			TimeSeries      []timeSeries `json:"timeSeries"`
 			NextPageToken   string       `json:"nextPageToken"`
 			ExecutionErrors []struct {
@@ -464,28 +508,33 @@ func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)
 			// Unreachable are the regions that did not answer.
 			Unreachable []string `json:"unreachable"`
 		}
-		if err := k.get(ctx, "v3/"+r.name+"/timeSeries", query, &page); err != nil {
+		if err := k.get(ctx, "v3/"+r.name+"/timeSeries", query, &answer); err != nil {
+			// A page over the response limit is asked for again half as
+			// long, and the type's pages from then on.
+			if errors.Is(err, model.ErrLimitExceeded) && size > 1 {
+				size /= 2
+				k.account.cutPage(page, size)
+				continue
+			}
 			return returned, "", err
 		}
-		returned += len(page.TimeSeries)
-		k.account.returned(k.charged, int64(len(page.TimeSeries)))
-		for i := range page.TimeSeries {
-			keep(&page.TimeSeries[i])
-		}
-		for _, e := range page.ExecutionErrors {
+		returned += len(answer.TimeSeries)
+		k.account.returned(k.charged, int64(len(answer.TimeSeries)))
+		keep(answer.TimeSeries)
+		for _, e := range answer.ExecutionErrors {
 			missing = append(missing, e.Message)
 		}
-		for _, region := range page.Unreachable {
+		for _, region := range answer.Unreachable {
 			missing = append(missing, "unreachable: "+region)
 		}
-		if page.NextPageToken == "" {
+		if answer.NextPageToken == "" {
 			if len(missing) == 0 {
 				return returned, "", nil
 			}
 			slices.Sort(missing) // each page may say the same
 			return returned, "the read is incomplete, as Cloud Monitoring says: " + fetch.BrokerSaid(strings.Join(slices.Compact(missing), "; ")), nil
 		}
-		token = page.NextPageToken
+		token = answer.NextPageToken
 	}
 }
 

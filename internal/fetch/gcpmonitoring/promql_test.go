@@ -197,8 +197,8 @@ gcp_cpu_utilization{zone="europe-west1-c"} NaN
 }
 
 // A query that fails is an error of the document and the others' series
-// are answered; a scrape fails when every query does, or when one is
-// answered 429.
+// are answered, as those read before a 429 are; a scrape fails when every
+// query does, or when a 429 came before any answer.
 func TestAFailedPromQLQuery(t *testing.T) {
 	freshState(t)
 	api := promAPI(t)
@@ -217,9 +217,14 @@ func TestAFailedPromQLQuery(t *testing.T) {
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.PromQL["scope-eu"]["throttled"] = gcpmonitoringtest.PromAnswer{Status: http.StatusTooManyRequests, Body: `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"slow down"}}`}
 	})
-	throttled := promCollector(t, api, nil, PromQL{Query: upQuery}, PromQL{Query: "throttled"})
+	oneByOne := func(_ *model.Collector, r *GCPMonitoringConfig) { r.Concurrency = 1 }
+	doc = promDoc(t, promCollector(t, api, oneByOne, PromQL{Query: upQuery}, PromQL{Query: "throttled"}, PromQL{Query: cpuQuery, Name: "cpu"}), "scope-eu", nil)
+	if len(doc.Series) != 2 || len(doc.Errors) != 2 || !strings.Contains(doc.Errors[1], "1 of 3 not read, as the scrape was cut short") || doc.Queries[2].Query != cpuQuery {
+		t.Errorf("a 429 after an answer: %+v", doc)
+	}
+	throttled := promCollector(t, api, oneByOne, PromQL{Query: "throttled"}, PromQL{Query: upQuery})
 	if _, err := scrape(t, throttled, "scope-eu", nil); err == nil || !strings.Contains(err.Error(), "429") {
-		t.Errorf("a query answered 429: %v", err)
+		t.Errorf("a query answered 429 before any answer: %v", err)
 	}
 }
 

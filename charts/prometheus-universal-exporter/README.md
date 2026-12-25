@@ -2046,14 +2046,16 @@ fail rendering instead of stopping the allocator at startup.
 
 A large fleet does not have to be listed. A probe job's `discovery`, and the
 `discovered_targets` of `allocator.staticTargets.data`, name `file_sd`,
-`http_sd`, `kubernetes`, `dns_sd`, `gcp_projects`, `bacnet_who_is`,
-`opcua_find_servers` or `solarman_scan` sources. The allocator
+`http_sd`, `kubernetes`, `dns_sd`, `gcp_projects`, `gcp_shards`,
+`bacnet_who_is`, `opcua_find_servers` or `solarman_scan` sources. The allocator
 allocates the targets they find like written ones
 ([Discovering targets](../../docs/ALLOCATOR.md#discovering-targets)). A
 `gcp_projects` source lists Google Cloud projects for `gcpmonitoring`
 collectors with the allocator's own credentials: annotate its
 ServiceAccount for Workload Identity, or mount a key and name it in
-`credentials_file`.
+`credentials_file`. A `gcp_shards` source splits a scoping project into
+shards that the exporters read together, and needs no credentials
+([Shards](../../docs/GCPMONITORING.md#shards)).
 
 ```yaml
 allocator:

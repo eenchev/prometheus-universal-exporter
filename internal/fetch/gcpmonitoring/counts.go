@@ -14,10 +14,41 @@ import (
 
 // account is a collector's counts.
 type account struct {
-	calls, refused, series, duplicates, dropped atomic.Int64
+	calls, refused, series, unread, duplicates, dropped atomic.Int64
 
 	mu      sync.Mutex
 	charged map[string]*chargedCounts // by project billed
+	// pages are the page sizes of the types whose pages passed the
+	// response limit (pageSize).
+	pages map[pageKey]int
+}
+
+// pageKey is a type read with a page_size and a response limit.
+type pageKey struct {
+	metricType string
+	size       int
+	limit      int64
+}
+
+// pageSize is the points a page of key's type is asked for: its page_size,
+// or what an answer over the response limit cut it to before.
+func (a *account) pageSize(key pageKey) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if size := a.pages[key]; size > 0 {
+		return size
+	}
+	return key.size
+}
+
+// cutPage keeps size as the page size of key's type.
+func (a *account) cutPage(key pageKey, size int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pages == nil {
+		a.pages = map[pageKey]int{}
+	}
+	a.pages[key] = size
 }
 
 var accounts = struct {
@@ -185,6 +216,8 @@ func collectorCount(collector, family string) float64 {
 		return float64(a.refused.Load())
 	case "http_exporter_gcpmonitoring_series_returned_total":
 		return float64(a.series.Load())
+	case "http_exporter_gcpmonitoring_failed_reads_total":
+		return float64(a.unread.Load())
 	case "http_exporter_gcpmonitoring_duplicate_series_total":
 		return float64(a.duplicates.Load())
 	case "http_exporter_gcpmonitoring_dropped_series_total":

@@ -11,13 +11,15 @@ func sourceEntry(kind, first, template string) string {
 }
 
 // sourceRows are the rows of the keys of a source of kind, in document of
-// configuration: its refresh_interval and timeout (file_sd has none),
-// durations, and the rows
+// configuration: its refresh_interval and timeout (file_sd has no timeout,
+// and gcp_shards neither), durations, and the rows
 // given, which name their keys without the path of the source.
 func sourceRows(kind, document, configuration string, rows ...schemaKey) []schemaKey {
 	at := "          # kind\n"
-	rows = append(rows, schemaKey{key: "refresh_interval", at: at, setting: "          refresh_interval: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true})
-	if kind != "file_sd" {
+	if kind != "gcp_shards" {
+		rows = append(rows, schemaKey{key: "refresh_interval", at: at, setting: "          refresh_interval: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true})
+	}
+	if kind != "file_sd" && kind != "gcp_shards" {
 		rows = append(rows, schemaKey{key: "timeout", at: at, setting: "          timeout: %s\n", valid: "5s", invalid: "soon", absent: true, duration: true})
 	}
 	for i := range rows {

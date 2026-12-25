@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -108,8 +107,11 @@ type typeRead struct {
 	IngestDelay  string    `json:"ingest_delay,omitempty"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
-	Series       int       `json:"series"`
-	Seconds      float64   `json:"seconds"`
+	// Projects are the monitored projects the read named, of an entry with
+	// shard_by project.
+	Projects int     `json:"projects,omitempty"`
+	Series   int     `json:"series"`
+	Seconds  float64 `json:"seconds"`
 	// Error is why the read failed, or what is missing from one that is
 	// incomplete.
 	Error string `json:"error,omitempty"`
@@ -120,18 +122,19 @@ type typeRead struct {
 func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	start := time.Now()
 	r := gcpRequest(c)
-	name, err := resourceName(target)
+	name, part, err := parseTarget(target)
 	if err != nil {
 		return nil, fmt.Errorf("%s %w", target, err)
 	}
+	shown, _ := targetName(target)
 	if len(r.PromQL) > 0 {
-		return fetchPromQL(ctx, target, name, c, overrides, r)
+		return fetchPromQL(ctx, target, name, shown, part, c, overrides, r)
 	}
 	rendered, user, lookback, err := render(r, overrides.Params)
 	if err != nil {
 		return nil, err
 	}
-	sc := &scrapeRun{r: r, name: name, lookback: lookback}
+	sc := &scrapeRun{r: r, name: name, shown: shown, part: part, lookback: lookback}
 	reads := make([]string, len(rendered))
 	for i, m := range rendered {
 		reads[i] = m.Prefix + m.Type
@@ -154,13 +157,21 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		}
 		sc.types = sc.k.charged
 	}
-	sc.doc = &document{Target: name, Series: []series{}, Types: []typeRead{}, Errors: []string{}}
-	plan, err := sc.plan(ctx, rendered)
+	sc.doc = &document{Target: shown, Series: []series{}, Types: []typeRead{}, Errors: []string{}}
+	reading, done := readingTime(ctx)
+	defer done()
+	// Asked for once before the calls that are made at once need it.
+	if _, _, err := tokens.Token(reading); err != nil {
+		err = fmt.Errorf("%s: %w", shown, &tokenError{err})
+		sc.failed(c.Name, err)
+		return nil, err
+	}
+	plan, err := sc.plan(reading, rendered)
 	if err != nil {
 		sc.failed(c.Name, err)
 		return nil, err
 	}
-	kept, err := sc.readAll(ctx, plan)
+	kept, err := sc.readAll(ctx, reading, plan)
 	if err != nil {
 		sc.failed(c.Name, err)
 		return nil, err
@@ -186,7 +197,9 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 // scrapeRun is one scrape's settings and what it has found so far.
 type scrapeRun struct {
 	r        GCPMonitoringConfig
-	name     string
+	name     string        // the project, folder or organization the calls name
+	shown    string        // the target, its shard with it
+	part     shard         // what of it the scrape reads
 	lookback time.Duration // as a placeholder filled it
 	// types is the project whose metric types are listed: the target, or
 	// user_project's for a folder or an organization.
@@ -210,135 +223,259 @@ func (sc *scrapeRun) failed(collector string, err error) {
 // key is the scrape's row of the status page's targets table: the
 // target, and the prefixes and types it reads.
 func (sc *scrapeRun) key(collector string) targetKey {
-	return targetKey{collector, sc.name, sc.reads}
+	return targetKey{collector, sc.shown, sc.reads}
 }
 
-// planned is a type to read, with the entry it comes of.
+// planned is a type to read, with the entry it comes of and, of an entry
+// split by project, the monitored projects the read names.
 type planned struct {
-	d      descriptor
-	metric Metric
+	d        descriptor
+	metric   Metric
+	projects []string
+	// unlisted says no listing has the type, which the entry names.
+	unlisted bool
+}
+
+// readingTime is ctx with the time a scrape may spend reading: a tenth of
+// what is left of it, two seconds at most, is kept for the answer to be
+// made and transformed, so a scrape the deadline cuts short still answers
+// what it read.
+func readingTime(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, bounded := ctx.Deadline()
+	if !bounded {
+		return context.WithCancel(ctx)
+	}
+	return context.WithDeadline(ctx, deadline.Add(-min(time.Until(deadline)/10, 2*time.Second)))
 }
 
 // plan is the types to read: each entry's type, or those its prefix
-// lists, each once.
+// lists, each once, those of them that are the target's shard's.
 func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, error) {
+	found := make([]*listing, len(rendered))
+	failures, at := eachAtOnce(ctx, len(rendered), sc.r.Concurrency, func(ctx context.Context, i int) (err error) {
+		found[i], err = sc.listEntry(ctx, rendered[i])
+		return err
+	})
+	if at >= 0 {
+		return nil, fmt.Errorf("%s: %w", sc.shown, failures[at])
+	}
 	var plan []planned
 	seen := map[string]bool{}
-	ttl := time.Duration(sc.r.DescriptorTTL)
-	for _, m := range rendered {
-		var l *listing
-		var err error
-		// One type is listed as a prefix of its own name, with every type
-		// whether it has data or not, and taken alone from the listing.
-		if m.Prefix != "" {
-			l, err = sc.k.listPrefix(ctx, sc.types, m.Prefix, *sc.r.ActiveOnly, ttl)
-		} else if l, err = sc.k.listPrefix(ctx, sc.types, m.Type, false, ttl); err == nil {
-			l = l.only(m.Type)
-			if len(l.types) == 0 {
-				err = fmt.Errorf("%s has no metric type %s", sc.types, m.Type)
-			}
-		}
-		if err != nil {
-			if fatal(err) {
-				return nil, fmt.Errorf("%s: %w", sc.name, err)
-			}
-			sc.doc.Errors = append(sc.doc.Errors, err.Error())
+	for i, m := range rendered {
+		l := found[i]
+		if failures[i] != nil {
+			sc.k.account.unread.Add(1)
+			sc.doc.Errors = append(sc.doc.Errors, failures[i].Error())
 			continue
+		}
+		groups := [][]string{nil}
+		if m.ShardBy == shardByProject && len(l.types) > 0 {
+			scope, err := sc.k.monitored(ctx, sc.name, time.Duration(sc.r.DescriptorTTL))
+			switch {
+			case err != nil && fatal(err):
+				return nil, fmt.Errorf("%s: %w", sc.shown, err)
+			case err != nil:
+				sc.k.account.unread.Add(1)
+				sc.doc.Errors = append(sc.doc.Errors, err.Error())
+				groups = nil
+			default:
+				if scope.err != "" {
+					sc.doc.Errors = append(sc.doc.Errors, fmt.Sprintf("listing the projects %s monitors failed, and the listing of %s is used: %s", sc.name, scope.listed.UTC().Format(time.RFC3339), scope.err))
+				}
+				groups = sc.part.projectsOf(scope.projects)
+			}
 		}
 		if l.err != "" {
 			sc.doc.Errors = append(sc.doc.Errors, fmt.Sprintf("listing %s failed, and the listing of %s is used: %s", m.Prefix+m.Type, l.listed.UTC().Format(time.RFC3339), l.err))
 		}
 		for _, d := range l.types {
-			if !seen[d.Type] { // an entry before reads it already
-				seen[d.Type] = true
-				plan = append(plan, planned{d, m})
+			if seen[d.Type] { // an entry before reads it already
+				continue
+			}
+			// Every shard sees the type taken, whichever of them reads it.
+			seen[d.Type] = true
+			if m.ShardBy != shardByProject && !sc.part.has(d.Type) {
+				continue
+			}
+			for _, projects := range groups {
+				plan = append(plan, planned{d: d, metric: m, projects: projects, unlisted: d.MetricKind == ""})
 			}
 		}
 	}
 	if len(plan) == 0 && len(sc.doc.Errors) > 0 {
-		return nil, fmt.Errorf("%s: nothing to read: %s", sc.name, strings.Join(sc.doc.Errors, "; "))
+		return nil, fmt.Errorf("%s: nothing to read: %s", sc.shown, strings.Join(sc.doc.Errors, "; "))
 	}
 	return plan, nil
 }
 
+// listEntry is the types an entry reads. One type is listed as a prefix of
+// its own name, with every type whether it has data or not, and taken
+// alone from the listing. A type the listing lacks is read all the same,
+// without what a descriptor says of it: a scoping project need not list a
+// custom type that only a project it monitors, or one under a folder,
+// defines. Another shard's type is not listed at all.
+func (sc *scrapeRun) listEntry(ctx context.Context, m Metric) (*listing, error) {
+	ttl := time.Duration(sc.r.DescriptorTTL)
+	if m.Prefix != "" {
+		return sc.k.listPrefix(ctx, sc.types, m.Prefix, *sc.r.ActiveOnly, ttl)
+	}
+	alone := &listing{types: []descriptor{{Type: m.Type}}}
+	if m.ShardBy != shardByProject && !sc.part.has(m.Type) {
+		return alone, nil
+	}
+	l, err := sc.k.listPrefix(ctx, sc.types, m.Type, false, ttl)
+	if err != nil {
+		return nil, err
+	}
+	if l = l.only(m.Type); len(l.types) == 0 {
+		l.types = alone.types
+	}
+	return l, nil
+}
+
 // readAll reads each type of plan, concurrency of them at once, and keeps
-// the newest point of each series. A failure of the whole scrape (fatal)
-// stops the reads still to come, whose calls would fail as it did.
-func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*series, error) {
+// the newest point of each series. A 429 or the end of reading, ctx's time
+// for it, stops the reads still to come, and the scrape answers what it has
+// read, the rest among its errors.
+func (sc *scrapeRun) readAll(ctx, reading context.Context, plan []planned) (map[string]*series, error) {
 	r := sc.r
 	var mu sync.Mutex
 	kept := map[string]*series{}
-	var duplicates, dropped atomic.Int64
+	var duplicates, dropped int64
 	reads := make([]typeRead, len(plan))
 	now := scrapeNow.Get()()
-	failures, at, err := eachAtOnce(ctx, len(plan), r.Concurrency, func(ctx context.Context, i int) error {
+	failures, at := eachAtOnce(reading, len(plan), r.Concurrency, func(ctx context.Context, i int) error {
 		p := plan[i]
 		began := time.Now()
-		req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/")), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
+		req := readRequest{name: sc.name, metricType: p.d.Type, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/"), p.projects), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
 		req.start, req.end = windowOf(now, sc.lookback, r.IngestDelay, p.d, p.metric.Aggregation)
-		n, incomplete, err := sc.k.read(ctx, req, func(ts *timeSeries) {
-			s, ok := seriesOf(ts, &p.d, r.MetadataLabels)
-			if !ok {
-				dropped.Add(1)
-				return
+		n, incomplete, err := sc.k.read(ctx, req, func(page []timeSeries) {
+			// Made before the lock, which the reads at once share.
+			made := make([]*series, 0, len(page))
+			for i := range page {
+				if s, ok := seriesOf(&page[i], &p.d, r.MetadataLabels); ok {
+					made = append(made, s)
+				}
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if other := kept[s.key]; other != nil {
-				duplicates.Add(1)
-				if !s.EndTime.After(other.EndTime) {
-					return
+			dropped += int64(len(page) - len(made))
+			for _, s := range made {
+				if other := kept[s.key]; other != nil {
+					duplicates++
+					if !s.EndTime.After(other.EndTime) {
+						continue
+					}
 				}
+				kept[s.key] = s
 			}
-			kept[s.key] = s
 		})
-		reads[i] = typeRead{
-			Type: p.d.Type, Kind: p.d.MetricKind, ValueType: p.d.ValueType, Unit: p.d.Unit,
-			SamplePeriod: p.d.Metadata.SamplePeriod, IngestDelay: p.d.Metadata.IngestDelay,
-			Start: req.start, End: req.end, Series: n, Seconds: time.Since(began).Seconds(),
-		}
-		// A read that is incomplete and returned nothing failed.
-		if err == nil && incomplete != "" && n == 0 {
+		reads[i] = typeRead{Start: req.start, End: req.end, Series: n, Seconds: time.Since(began).Seconds()}
+		switch {
+		case err == nil && incomplete != "" && n == 0: // a read that is incomplete and returned nothing failed
 			err = errors.New(incomplete)
+		case err == nil && p.unlisted && n == 0:
+			none := fmt.Sprintf("%s has no metric type %s, and a read of it returned nothing", sc.types, p.d.Type)
+			switch {
+			case sc.part.whole():
+				err = errors.New(none)
+			case p.projects == nil: // the shard may have no other type, and is well
+				incomplete = none
+			default: // the projects of another shard may have it
+			}
 		}
 		reads[i].Error = incomplete
-		if err != nil {
-			reads[i].Error = err.Error()
-		}
 		return err
 	})
-	switch {
-	case at >= 0:
-		return nil, fmt.Errorf("%s: reading %s: %w", sc.name, plan[at].d.Type, failures[at])
-	case err != nil: // the scrape's end came before a read
-		return nil, fmt.Errorf("%s: %w", sc.name, err)
-	}
-	for i, read := range reads {
-		if read.Error != "" {
-			sc.doc.Errors = append(sc.doc.Errors, fmt.Sprintf("reading %s: %s", plan[i].d.Type, read.Error))
+	for i, p := range plan {
+		d := p.d
+		reads[i].Type, reads[i].Kind, reads[i].ValueType, reads[i].Unit = d.Type, d.MetricKind, d.ValueType, d.Unit
+		reads[i].SamplePeriod, reads[i].IngestDelay, reads[i].Projects = d.Metadata.SamplePeriod, d.Metadata.IngestDelay, len(p.projects)
+		if failures[i] != nil {
+			reads[i].Error = failures[i].Error()
+		}
+		if reads[i].Error != "" {
+			sc.k.account.unread.Add(1)
 		}
 	}
-	if len(plan) > 0 && !slices.ContainsFunc(failures, func(err error) bool { return err == nil }) {
-		return nil, fmt.Errorf("%s: every read failed, the first with: %w", sc.name, failures[0])
+	what := func(i int) string { return "reading " + plan[i].d.Type }
+	if err := failedWhole(ctx, failures, at, what, "read"); err != nil {
+		return nil, fmt.Errorf("%s: %w", sc.shown, err)
 	}
+	sc.doc.Errors = append(sc.doc.Errors, failureTexts(failures, what, func(i int) []string {
+		if reads[i].Error == "" {
+			return nil
+		}
+		return []string{what(i) + ": " + reads[i].Error}
+	})...)
 	sc.doc.Types = reads
-	sc.doc.Duplicates, sc.doc.Dropped = duplicates.Load(), dropped.Load()
+	sc.doc.Duplicates, sc.doc.Dropped = duplicates, dropped
 	return kept, nil
 }
 
+// notMade is the failure of a read or a query that was not made, since what
+// it is of cut the scrape short.
+type notMade struct{ of error }
+
+func (e *notMade) Error() string { return "not read, as the scrape was cut short: " + e.of.Error() }
+func (e *notMade) Unwrap() error { return e.of }
+
+// failedWhole is the failure of the whole scrape that its reads' failures
+// make, nil when it has something to answer: no token, or one refused, ctx,
+// the scrape's own, having ended, or no read that came back. what names the
+// i-th read, and kind what a read is called.
+func failedWhole(ctx context.Context, failures []error, at int, what func(i int) string, kind string) error {
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case at >= 0 && (withoutToken(failures[at]) || unauthenticated(failures[at])),
+		at >= 0 && !slices.Contains(failures, nil):
+		return fmt.Errorf("%s: %w", what(at), failures[at])
+	case len(failures) > 0 && !slices.Contains(failures, nil):
+		return fmt.Errorf("every %s failed, the first with: %w", kind, failures[0])
+	}
+	return nil
+}
+
+// failureTexts are the failures as a document's errors: each read's that
+// failed, the notes on each that came back, and in one the reads that were
+// not made, which may be hundreds.
+func failureTexts(failures []error, what func(i int) string, notes func(i int) []string) []string {
+	var out []string
+	var cut *notMade
+	n := 0
+	for i, err := range failures {
+		var none *notMade
+		switch {
+		case errors.As(err, &none):
+			cut, n = none, n+1
+		case err != nil:
+			out = append(out, what(i)+": "+err.Error())
+		default:
+			out = append(out, notes(i)...)
+		}
+	}
+	if n > 0 {
+		out = append(out, fmt.Sprintf("%d of %d not read, as the scrape was cut short: %v", n, len(failures), cut.of))
+	}
+	return out
+}
+
 // eachAtOnce runs do for each of n items, concurrency at once, and returns
-// each one's failure. The first failure that fails the whole scrape
-// (fatal) cancels the items still running and keeps the rest from
-// starting; at is its index, -1 for none. err is ctx's when it ended
-// otherwise before every item ran. Each item's requests are recorded in a
+// each one's failure. The first failure that is of the whole scrape
+// (fatal), at its index, -1 for none, keeps the rest from starting, each
+// failing with notMade, and so does ctx's end. The items running then go
+// on to their end, their calls made and billed already, but when no call
+// can succeed, for want of a token. Each item's requests are recorded in a
 // trace of their own (fetch.WithItemTrace), added to the trip's in the
 // items' order once all have ended, so each request keeps its own outcome
 // and timings.
-func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Context, i int) error) (failures []error, at int, err error) {
+func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Context, i int) error) (failures []error, at int) {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	failures, at = make([]error, n), -1
 	var mu sync.Mutex
+	stopped := make(chan struct{})
 	slots := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
 	var panicked fetch.GoroutinePanics
@@ -350,38 +487,55 @@ func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Con
 			}
 		}
 	}()
-	for i := range n {
+	started := 0
+	for ; started < n; started++ {
+		i := started
 		select {
 		case slots <- struct{}{}:
+		case <-stopped:
 		case <-run.Done():
 		}
-		if run.Err() != nil {
-			break
-		}
-		item, merge := fetch.WithItemTrace(run)
-		merges[i] = merge
-		wg.Add(1)
-		go func() {
-			defer func() { <-slots; wg.Done() }()
-			defer panicked.Keep()
-			err := do(item, i)
-			failures[i] = err
-			if err != nil && fatal(err) {
-				mu.Lock()
-				if at < 0 {
-					at = i
-				}
-				mu.Unlock()
-				cancel()
+		// More than one may have been ready.
+		select {
+		case <-stopped:
+		default:
+			if run.Err() == nil {
+				item, merge := fetch.WithItemTrace(run)
+				merges[i] = merge
+				wg.Add(1)
+				go func() {
+					defer func() { <-slots; wg.Done() }()
+					defer panicked.Keep()
+					err := do(item, i)
+					failures[i] = err
+					if err == nil || !fatal(err) {
+						return
+					}
+					mu.Lock()
+					defer mu.Unlock()
+					if at < 0 {
+						at = i
+						close(stopped)
+					}
+					if withoutToken(err) || unauthenticated(err) {
+						cancel()
+					}
+				}()
+				continue
 			}
-		}()
+		}
+		break
 	}
 	wg.Wait()
 	panicked.Raise()
+	cause := ctx.Err()
 	if at >= 0 {
-		return failures, at, nil
+		cause = failures[at]
 	}
-	return failures, -1, ctx.Err()
+	for i := started; i < n; i++ {
+		failures[i] = &notMade{cause}
+	}
+	return failures, at
 }
 
 // textAnswer is a scrape's answer as Prometheus text. Like the document,
@@ -462,14 +616,21 @@ func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, 
 
 // filterOf is the filter of a type's read: its type, the entry's filter,
 // and, with scope own, the target project, which a scoping project's read
-// would otherwise go beyond.
-func filterOf(metricType, filter, scope, project string) string {
+// would otherwise go beyond, or the monitored projects of a group.
+func filterOf(metricType, filter, scope, project string, group []string) string {
 	parts := []string{fmt.Sprintf("metric.type = %q", metricType)}
 	if filter != "" {
 		parts = append(parts, "("+filter+")")
 	}
 	if scope == scopeOwn {
 		parts = append(parts, fmt.Sprintf("project = %q", project))
+	}
+	if len(group) > 0 {
+		projects := make([]string, len(group))
+		for i, p := range group {
+			projects[i] = fmt.Sprintf("project = %q", p)
+		}
+		parts = append(parts, "("+strings.Join(projects, " OR ")+")")
 	}
 	return strings.Join(parts, " AND ")
 }
@@ -519,7 +680,7 @@ func seriesKey(s *series) string {
 // false for one it leaves out: of a STRING or MONEY value, or without a
 // point.
 func seriesOf(ts *timeSeries, d *descriptor, metadata []string) (*series, bool) {
-	if len(ts.Points) == 0 {
+	if ts.Newest.point == nil {
 		return nil, false
 	}
 	kind, valueType := ts.MetricKind, ts.ValueType
@@ -555,8 +716,7 @@ func seriesOf(ts *timeSeries, d *descriptor, metadata []string) (*series, bool) 
 			}
 		}
 	}
-	// The newest point is the first.
-	end, value, h, ok := ts.Points[0].read()
+	end, value, h, ok := ts.Newest.read()
 	if !ok {
 		return nil, false
 	}

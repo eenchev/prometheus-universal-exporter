@@ -267,8 +267,8 @@ func listingsTable(now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "listings",
 		Title:   "Listings",
-		Caption: "The metric types found under each prefix, kept and shared by the collectors and targets that read it, and the descriptors of types read alone. A listing that fails to refresh stays in force until one succeeds.",
-		Columns: []string{"Project", "Prefix or type", "Types", "Listed", "Expires", "Last failure"},
+		Caption: "The metric types found under each prefix, kept and shared by the collectors and targets that read it, the descriptors of types read alone, and the projects a scoping project monitors, where shard_by splits them. A listing that fails to refresh stays in force until one succeeds.",
+		Columns: []string{"Project", "Prefix or type", "Found", "Listed", "Expires", "Last failure"},
 		Empty:   "No listing kept.",
 	}
 	listings.mu.Lock()
@@ -286,6 +286,10 @@ func listingsTable(now time.Time) fetch.StatusTable {
 		if key.activeOnly {
 			what.Note = "active only"
 		}
+		found := len(l.types)
+		if key.projects {
+			what, found = fetch.StatusCell{Text: "monitored projects"}, len(l.projects)
+		}
 		expires := fetch.StatusCell{Text: "in " + pagekit.Age(l.expires.Sub(now))}
 		if !now.Before(l.expires) {
 			expires = fetch.StatusCell{Text: "expired", Note: "listed again at the next scrape"}
@@ -295,7 +299,7 @@ func listingsTable(now time.Time) fetch.StatusTable {
 			failure = fetch.StatusCell{Text: l.err, Note: l.failed.UTC().Format(time.RFC3339), Bad: true, Long: true}
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
-			{Text: key.name}, what, {Text: strconv.Itoa(len(l.types))},
+			{Text: key.name}, what, {Text: strconv.Itoa(found)},
 			{Text: l.listed.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(l.listed)) + " ago", At: true},
 			expires, failure,
 		})

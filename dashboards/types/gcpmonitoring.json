@@ -367,7 +367,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Time series the API returned twice in one read of this gcpmonitoring collector, of which its answer kept the newest point, or that two of its PromQL queries returned, of which it kept the first.",
+      "description": "Listings, reads of a metric type and PromQL queries of this gcpmonitoring collector that failed, came back incomplete or were not made since a 429 or the deadline cut the scrape short. A scrape that read anything answers without them, so a rate above 0 says that series are missing.",
       "fieldConfig": {
         "defaults": {
           "min": 0,
@@ -382,6 +382,53 @@
         "y": 26
       },
       "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (collector) (rate(http_exporter_gcpmonitoring_failed_reads_total{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{collector}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Failed reads",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Time series the API returned twice in one read of this gcpmonitoring collector, of which its answer kept the newest point, or that two of its PromQL queries returned, of which it kept the first.",
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 34
+      },
+      "id": 10,
       "options": {
         "legend": {
           "calcs": [],
@@ -425,10 +472,10 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 34
       },
-      "id": 10,
+      "id": 11,
       "options": {
         "legend": {
           "calcs": [],
@@ -471,11 +518,11 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 34
+        "w": 24,
+        "x": 0,
+        "y": 42
       },
-      "id": 11,
+      "id": 12,
       "options": {
         "legend": {
           "calcs": [],

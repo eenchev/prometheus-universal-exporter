@@ -116,8 +116,8 @@ func TestFilledPlaceholdersAreHeldToWrittenValues(t *testing.T) {
 }
 
 // A type the API refuses is one of the document's errors, the others read;
-// a 429, or every read refused, fails the scrape.
-func TestARefusedTypeIsAnErrorAndA429FailsTheScrape(t *testing.T) {
+// a 429 with nothing read, or every read refused, fails the scrape.
+func TestARefusedTypeIsAnErrorAndA429OfEverythingFailsTheScrape(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
 	c := gcpCollector(t, api, nil)
@@ -439,7 +439,7 @@ func TestAnOddDistributionEndsNoProcess(t *testing.T) {
 		}
 	}
 	raised := testutil.Caught(func() {
-		_, _, _ = eachAtOnce(t.Context(), 3, 2, func(_ context.Context, i int) error {
+		_, _ = eachAtOnce(t.Context(), 3, 2, func(_ context.Context, i int) error {
 			if i == 1 {
 				panic("an odd answer")
 			}

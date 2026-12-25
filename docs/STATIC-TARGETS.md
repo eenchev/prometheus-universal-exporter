@@ -439,15 +439,17 @@ labels are the [target allocator's](ALLOCATOR.md#sources):
 | `http_sd` | target groups from a URL, as Prometheus's HTTP service discovery |
 | `kubernetes` | the EndpointSlices of the cluster the exporter runs in, with its pod's service account, which needs the list permission on them; the Helm chart grants it (`staticTargets.rbac.create`) |
 | `gcp_projects` | Google Cloud projects, for [`gcpmonitoring`](GCPMONITORING.md#discovering-the-projects) collectors |
+| `gcp_shards` | the parts a Google Cloud scoping project is split into, for [`gcpmonitoring`](GCPMONITORING.md#shards) collectors |
 | `bacnet_who_is` | BACnet devices, for [`bacnet`](BACNET.md#discovering-the-devices) collectors |
 | `opcua_find_servers` | OPC UA servers, for [`opcua`](OPCUA.md#discovering-the-servers) collectors |
 | `solarman_scan` | inverters' Solarman loggers, for [`solarmanv5`](SOLARMANV5.md#discovering-the-loggers) collectors |
 
-The last four find the targets of one request type: a build without that
+The last five find the targets of one request type: a build without that
 type refuses the file at startup and on a reload, saying how to build with
 it, as it would refuse a collector of the type. An entry whose sources are
-all `gcp_projects` is checked at load with `projects/sample-project`, and
-one whose sources are all `solarman_scan` with
+all `gcp_projects` is checked at load with `projects/sample-project`, one
+whose first is a `gcp_shards`, with none of another type's, with its first
+shard, and one whose sources are all `solarman_scan` with
 `solarmanv5://192.0.2.1:8899/1`, rather than an address.
 
 A `dns_sd` source's keys:

@@ -18,17 +18,17 @@ func TestAWaitForAListingEndsAtTheScrapesDeadline(t *testing.T) {
 	key := listingKey{name: "projects/prod-a", prefix: "compute.googleapis.com/"}
 	asked, answer, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		_, err := keptListing(context.Background(), key, time.Hour, func() ([]descriptor, error) {
+		_, err := keptListing(context.Background(), key, time.Hour, func() (*listing, error) {
 			close(asked)
 			<-answer
-			return []descriptor{{Type: "compute.googleapis.com/a"}}, nil
+			return &listing{types: []descriptor{{Type: "compute.googleapis.com/a"}}}, nil
 		})
 		done <- err
 	}()
 	<-asked
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	_, err := keptListing(ctx, key, time.Hour, func() ([]descriptor, error) {
+	_, err := keptListing(ctx, key, time.Hour, func() (*listing, error) {
 		t.Error("the second scrape listed as well")
 		return nil, nil
 	})
@@ -54,7 +54,7 @@ func TestListingsNobodyReadsAreDropped(t *testing.T) {
 	list := func(prefix string, at time.Time, ttl time.Duration) {
 		t.Helper()
 		listingsNow.Set(func() time.Time { return at })
-		if _, err := keptListing(context.Background(), listingKey{prefix: prefix}, ttl, func() ([]descriptor, error) { return nil, nil }); err != nil {
+		if _, err := keptListing(context.Background(), listingKey{prefix: prefix}, ttl, func() (*listing, error) { return &listing{}, nil }); err != nil {
 			t.Fatal(err)
 		}
 	}

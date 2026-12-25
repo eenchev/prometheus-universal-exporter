@@ -40,6 +40,8 @@ type (
 	DNSSDConfig = model.DNSSDConfig
 	// GCPProjectsConfig is a gcp_projects source.
 	GCPProjectsConfig = model.GCPProjectsConfig
+	// GCPShardsConfig is a gcp_shards source.
+	GCPShardsConfig = model.GCPShardsConfig
 	// BACnetWhoIsConfig is a bacnet_who_is source.
 	BACnetWhoIsConfig = model.BACnetWhoIsConfig
 	// OPCUAFindServersConfig is an opcua_find_servers source.

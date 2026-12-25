@@ -54,7 +54,7 @@
             "description": "The sources the exporter asks itself, of every kind the target allocator asks. See docs/STATIC-TARGETS.md#discovering-targets.",
             "items": {
               "additionalProperties": false,
-              "description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, bacnet_who_is, opcua_find_servers and solarman_scan.",
+              "description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, gcp_shards, bacnet_who_is, opcua_find_servers and solarman_scan.",
               "oneOf": [
                 {
                   "required": [
@@ -79,6 +79,11 @@
                 {
                   "required": [
                     "gcp_projects"
+                  ]
+                },
+                {
+                  "required": [
+                    "gcp_shards"
                   ]
                 },
                 {
@@ -362,6 +367,34 @@
                       ]
                     }
                   },
+                  "type": "object"
+                },
+                "gcp_shards": {
+                  "additionalProperties": false,
+                  "description": "The shards of projects, folders or organizations, each a target of its own, \u003ctarget\u003e/shards/\u003cnumber\u003eof\u003cshards\u003e, for a gcpmonitoring collector: together they read what the whole target would. See docs/GCPMONITORING.md#shards.",
+                  "properties": {
+                    "shards": {
+                      "description": "How many shards each target is split into.",
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "targets": {
+                      "description": "What is split, each projects/\u003cid\u003e, such as a scoping project, folders/\u003cnumber\u003e or organizations/\u003cnumber\u003e.",
+                      "items": {
+                        "pattern": "^(projects/([a-z0-9.-]+:)?[a-z0-9][a-z0-9-]{0,62}|(folders|organizations)/[0-9]{1,20})$",
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": [
+                    "targets",
+                    "shards"
+                  ],
                   "type": "object"
                 },
                 "http_sd": {

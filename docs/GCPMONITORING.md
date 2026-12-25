@@ -9,7 +9,8 @@ target, a project, a folder or an organization. So the
 instances, each [static target](STATIC-TARGETS.md) is read at its own point
 within its interval instead of all at once, and a scoping project is read
 with one call per metric type for every project its metrics scope
-monitors.
+monitors. A scoping project too large for one exporter is split into
+[shards](#shards), which the exporters read together.
 
 A collector names what to read: every metric type under a prefix, or one
 type, each with a filter and a server-side aggregation. Its answer is a
@@ -31,6 +32,7 @@ The type is opt-in: the default build and the published image leave it out
 - [The document](#the-document)
 - [stackdriver_exporter's names](#stackdriver_exporters-names)
 - [Regional scoping projects](#regional-scoping-projects)
+- [Shards](#shards)
 - [PromQL queries](#promql-queries)
 - [The target](#the-target)
 - [Static targets](#static-targets)
@@ -112,6 +114,7 @@ collectors:
 | --- | --- | --- |
 | `type` | — | **Required.** `gcpmonitoring`. |
 | `metrics` | — | **Required,** unless [`promql`](#promql-queries) is written in its place. 1 to 100 entries. Each has `prefix`, every type under it, or `type`, one type; an optional `filter`, ANDed with the type; and an optional `aggregation`. A type is read once, by the first entry that names it, so an entry whose types one before it reads already is refused: write the narrower entry first. `prefix`, `type` and `filter` may hold `{{param_<name>}}` placeholders. |
+| `metrics[].shard_by` | `type` | What splits the entry's reads over the [shards](#shards) of a target: `type`, each metric type in one shard, or `project`, with `scope: scope`, each type in every shard, of a part of the monitored projects. |
 | `metrics[].aggregation` | raw points | `aligner` (`ALIGN_...`), required, `alignment_period`, 60s unless set, which is also the least the API takes, `reducer` (`REDUCE_...`) and `group_by`, as the API names them. A reducer needs an aligner other than `ALIGN_NONE`, and `group_by` a reducer. A reducer returns one series per group, not one per resource: the lever on what a read costs. |
 | `scope` | `own` | `own` reads the target project's series alone. `scope` reads every project the target's metrics scope monitors, one call per type; each series keeps its own `project_id`. |
 | `user_project` | the project a call names | The project a call is billed to, sent as `X-Goog-User-Project`, such as a central monitoring project. Required for a folder or an organization target, whose metric types are listed in it. May hold placeholders. |
@@ -123,7 +126,7 @@ collectors:
 | `format` | `document` | `document`, a JSON document of the series, or `stackdriver_exporter`, Prometheus text in [stackdriver_exporter's names](#stackdriver_exporters-names) for the `prometheus` decoder and transform. With `promql`, `document` or `prometheus`. A transform that cannot read Prometheus text, such as `jq` without a `pre_script`, is refused beside either text format when the configuration loads. |
 | `timestamps` | `false` | With `stackdriver_exporter`, each sample carries its point's end time, so Prometheus stores when Google measured it. |
 | `concurrency` | `4` | How many types a scrape reads at once, 1 to 32. |
-| `page_size` | `10000` | How many points a page of a read holds at most, 1 to 100,000. |
+| `page_size` | `10000` | How many points a page of a read holds at most, 1 to 100,000. A page over the response limit is asked for again half as long, and that type's pages stay so. |
 | `credentials_file` | — | A service account's key file; see [Credentials](#credentials). |
 | `api_url` | `https://monitoring.googleapis.com` | The API's URL, such as a private endpoint. |
 
@@ -133,8 +136,8 @@ The connection's keys are `http`'s: `tls`, `retry`, `max_response_bytes`,
 to each page. Unlike `http`'s, `retry` is on when the collector writes
 none: `{attempts: 2, backoff: 2s, retry_after: true}`, so a call answered
 `429` or `503` is sent again, after what Google's `Retry-After` asks, within
-the scrape's deadline, and only a `429` left after the retries fails the
-scrape. A collector that writes a `retry` block has its own;
+the scrape's deadline; a `429` left after the retries stops the reads still
+to come ([Errors and self-metrics](#errors-and-self-metrics)). A collector that writes a `retry` block has its own;
 `retry: {}` sends no call again, unless the file's
 [`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file)
 set retry keys, which it takes as any collector does; `retry: {attempts: 0}`
@@ -144,9 +147,11 @@ sends none whatever they set.
 
 1. **Types.** Each `prefix` is listed with `metricDescriptors.list`, with
    `metric.type = starts_with("<prefix>")` and, with `active_only`,
-   `activeOnly=true`, every page of it. A `type` is listed as a prefix of
-   its own name, without `activeOnly`, and taken alone from the listing; a
-   project without it is one of the scrape's `errors`. A listing is kept
+   `activeOnly=true`, every page of it, `concurrency` entries at once. A
+   `type` is listed as a prefix of its own name, without `activeOnly`, and
+   taken alone from the listing. One the listing lacks, as a custom type that
+   only a monitored project defines may be, is read all the same, and is one
+   of the scrape's `errors` when the read returns nothing. A listing is kept
    for `descriptor_ttl` by the
    project listed, the prefix, `active_only` and `credentials_file`, and
    every collector and target with the same four shares it: the targets of
@@ -163,8 +168,11 @@ sends none whatever they set.
    window.
 3. **Read.** `timeSeries.list` for each type, with `view=FULL` and
    `pageSize`, following `nextPageToken`. A scrape reads `concurrency`
-   types at once. Each page is folded into the answer as it comes. A failure of
-   the whole scrape, such as a `429`, stops the reads still to come. When
+   types at once. Each page is folded into the answer as it comes, and of each
+   series only the newest point is read. A `429`, or the time for reading
+   ending, a tenth of the scrape's time before its deadline and two seconds
+   at most, stops the reads still to come: what was read is answered, and the
+   rest is among the scrape's `errors`. When
    Cloud Monitoring says that a read is incomplete, as when a region does not
    answer, the series that came are kept, and what is missing is among the
    scrape's `errors`.
@@ -362,8 +370,13 @@ targets:
   target's `region` label tells the regions apart.
 - **Listings.** A prefix is listed once for each scoping project every
   `descriptor_ttl`, and every target naming it shares the listing.
-- **A heavy prefix.** Split it into narrower prefixes, each its own target,
-  or aggregate it by `resource.labels.project_id`.
+- **A heavy prefix, or a region of hundreds of projects.** Split the
+  scoping project into [shards](#shards), or aggregate it by
+  `resource.labels.project_id`.
+- **The metric limit.** `limits.max_metrics`, 10,000 a scrape unless set, is
+  soon passed by a scoping project's series, and a scrape over it fails with
+  its reads made: raise it to what a target returns, which the
+  [status page](#the-status-page) shows, or split the target further.
 - **A longer window.** A target that is read seldom sets its own
   `lookback` with `param_lookback`, as `eu_storage` does.
 - **A project apart.** A project that needs its own interval or weight is
@@ -372,6 +385,100 @@ targets:
   read through the scope with the viewer role on the scoping project
   alone; the regional entries leave it out with
   `filter: project != "{{param_apart:none}}"`.
+
+## Shards
+
+One scoping project may stand for hundreds of projects: too many series for
+one exporter to read within an interval, or to hold. A target may
+therefore name a part of what it would read:
+
+```text
+projects/eu-monitoring/shards/3of8
+```
+
+The eight shards together read what `projects/eu-monitoring` does, each
+series in one of them, through the scoping project and with its
+credentials alone. Each shard is a target as any other, so the
+[Target Allocator](ALLOCATOR.md) gives each to an exporter, moves the
+shards of one that goes away, and spreads them again when one is added. A
+`gcp_shards` discovery source writes them out, in the allocator's static
+target file or an exporter's own, or for a probe job:
+
+```yaml
+interval: 5m
+discovered_targets:
+  - name: gcp
+    collector: gcp_scope
+    discovery:
+      - gcp_shards:
+          targets: [projects/eu-monitoring, projects/us-monitoring]
+          shards: 16
+        labels:
+          scope: __meta_gcp_shard_target_id
+```
+
+```yaml
+collectors:
+  - name: gcp_scope
+    request:
+      type: gcpmonitoring
+      scope: scope
+      metrics:
+        # Types of very many series: every shard reads them, each of its
+        # part of the projects.
+        - type: compute.googleapis.com/instance/disk/read_ops_count
+          shard_by: project
+        # The rest: each type is read whole, by one shard.
+        - prefix: compute.googleapis.com/
+        - prefix: cloudsql.googleapis.com/
+        - prefix: storage.googleapis.com/
+      format: stackdriver_exporter
+    limits:
+      max_metrics: 50000
+    transform:
+      type: prometheus
+```
+
+- **By type,** the default: a metric type is read by one shard, chosen by the
+  hash of its name. The calls of a scrape are split over the shards, not
+  multiplied by them, and a new type is read as soon as its shard lists it.
+- **By project,** `shard_by: project`: every shard reads the entry's types,
+  each of the monitored projects that hash to it, named in the read's filter,
+  100 a call at most. That costs a call a type for each shard and each 100
+  projects, and returns the same series, so keep it for the types with more
+  series than one shard should read. Write such an entry before a prefix that
+  holds its types. The projects are those the scoping project's metrics scope
+  holds (`metricsScopes.get`), kept for `descriptor_ttl` as a listing is, so a
+  project added to the scope is read within it. A target that is no shard
+  reads such an entry in groups of 100 projects too, `concurrency` at once,
+  where the pages of one read would come one after another.
+- **A type that nothing has** is among the `errors` of the shard that reads
+  it, which succeeds all the same. With `shard_by: project` no shard says so,
+  since another shard's projects may have it: look for `0` series in every
+  shard on the status page when a new entry seems to read nothing.
+- **A reducer** in an entry with `shard_by: project` needs
+  `resource.labels.project_id` in its `group_by`: a sum over every project
+  would otherwise be a part of it in each shard.
+- **[PromQL queries](#promql-queries)** are split by their place: a query is
+  one shard's, so there may be no more shards than queries. A query of
+  many series is split by its own selectors.
+- **How many.** A few for each exporter, such as 16 for 4 exporters, so that
+  they spread evenly and an exporter more takes some over; at most 1,000. The
+  status page's Targets table shows what each shard returns. Another number
+  of shards is other targets, whose series have another `static_target`
+  label.
+- **A folder or an organization** is split by type alone, as it has no
+  metrics scope to list.
+
+| `gcp_shards` key | Notes |
+| --- | --- |
+| `targets` | **Required.** What is split: 1 to 100 of `projects/<id>`, `folders/<number>` and `organizations/<number>`. |
+| `shards` | **Required.** How many shards each is split into, 1 to 1,000. |
+
+The source asks nothing, so the allocator needs no Google credentials for
+it. Each target has the labels `__meta_gcp_shard_target`
+(`projects/eu-monitoring`), `__meta_gcp_shard_target_id` (`eu-monitoring`),
+`__meta_gcp_shard` (`3`) and `__meta_gcp_shards` (`16`).
 
 ## PromQL queries
 
@@ -429,8 +536,8 @@ from which projects.
   it.
 - **Several queries** are asked `concurrency` at once. A query that fails
   is among the document's `errors`, and the others' series are answered; a
-  `401` after the retry, a `429` or the deadline fails the scrape, and so
-  does every query failing.
+  `429` or the deadline stops the queries still to come, and a `401` after
+  the retry fails the scrape, as does every query failing.
 - **Series twice.** A series that two queries answer, its name and labels
   the same, is kept once, from the first, and counted as a duplicate. A
   series whose name or label name Prometheus text cannot carry, or whose
@@ -470,8 +577,9 @@ folder or an organization is refused: it is read with `scope: scope`, one
 call per type for every project under it, and needs `user_project`, the
 project its metric types are listed in, since Cloud Monitoring lists and
 describes a project's types alone. A custom type that only a project under
-the folder defines is then not listed: read that project as a target of
-its own. A
+the folder defines is then not listed under its prefix: name it with
+`type`, or read that project as a target of its own. Any of them may be
+followed by `/shards/<number>of<shards>`, a [shard](#shards) of it. A
 target that is none of these is refused, a probe's with `400` and a static
 target's when it loads. Logs and the per-request self-metrics show the
 target's name and `http_method="READ"`.
@@ -489,9 +597,9 @@ reads (`prefix`, `type`, `filter`), `user_project` and `lookback`.
 The load of many targets is spread three ways, none of them the type's
 own:
 
-- **Over instances.** Each target, a region and a prefix or a project, is
-  placed on an instance by the [Target Allocator](ALLOCATOR.md), by its
-  weight: set a target's `weight`, in the allocator's static target file,
+- **Over instances.** Each target, a [shard](#shards), a region and a prefix
+  or a project, is placed on an instance by the
+  [Target Allocator](ALLOCATOR.md), by its weight: set a target's `weight`, in the allocator's static target file,
   to the weight the [status page](#the-status-page)'s targets table
   suggests for it, one for each 100 series a scrape returns, so heavy
   prefixes spread.
@@ -537,8 +645,9 @@ discovered_targets:
 ```
 
 Each project is a target `projects/<project ID>`, read with `scope: own`.
-Reading the regional scoping projects instead needs no discovery: their
-scopes already hold the projects.
+Reading the regional scoping projects instead needs no listing of projects:
+their scopes already hold them, and a [`gcp_shards`](#shards) source splits
+them over the exporters.
 
 ## What it costs
 
@@ -578,7 +687,7 @@ self-metrics alone make hard to read. The ⓘ beside each title explains it:
 | Billing | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, the billing account's free first million not taken off |
 | Rate limits | `rate_limits` entry the calls to the API's host are held to | Its whole rate; this instance's share of it, with `share: cluster`, and the rate and burst that gives; the calls it lets through at once now; the calls that waited for their turn, and those refused |
 | Targets | Target scraped, by collector and the prefixes and types it reads, or its PromQL queries, by name or place, so the regional targets of one scoping project are rows of their own; at most 10,000, those scraped longest ago going first | When it was last scraped; the types read of those listed, or the queries answered of those asked; its calls, and the project billed where it is not the target; the series returned, and the `weight` they suggest for the target in the Target Allocator's static target file, one for each 100 series, from 1 to 1000, none for a scrape that read nothing; duplicates and series left out; its slowest type or query; what it could not read |
-| Listings | Listing kept: a project and a prefix, or a type listed alone | Its types; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
+| Listings | Listing kept: a project and a prefix, a type listed alone, or a scoping project's monitored projects | Its types, or its projects; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
 
 The series billed are an estimate of this instance's reads, not a bill:
 multiplied by the price a million the billing account pays, they are what
@@ -606,8 +715,10 @@ A scrape is bounded by these:
 - **Calls at once:** `concurrency` types for a scrape. Across scrapes, the
   static targets' `concurrency` and the collectors' `max_concurrent_probes`
   bound them.
-- **Kept listings:** at most 10,000; past it, those that expire first go. One
-  that no scrape has asked for since a day after it expired goes too.
+- **The metrics of a scrape:** `limits.max_metrics`, 10,000 unless set.
+- **Kept listings,** of types and of monitored projects: at most 10,000;
+  past it, those that expire first go. One that no scrape has asked for
+  since a day after it expired goes too.
 - **Kept state of a target:** its row of the status page, for a day after
   its last scrape. Nothing else is kept between scrapes but the listings.
 
@@ -621,15 +732,21 @@ These fail the scrape in the `http` stage, which follows
   credentials_file`;
 - a token Google refuses, after one more was asked for: `Cloud Monitoring
   answered 401: UNAUTHENTICATED ...`;
-- a `429`: `Cloud Monitoring answered 429: RESOURCE_EXHAUSTED ...`, for the
-  whole target;
-- the deadline;
+- a `429` or the deadline before any read came back: `Cloud Monitoring
+  answered 429: RESOURCE_EXHAUSTED ...`;
 - every read refused, or nothing to read because every listing failed;
   with `promql`, every query failing;
 - a placeholder that fills `prefix`, `type`, `user_project` or `lookback` with
   what a written value could not be, or leaves an entry empty;
 - a folder or an organization whose `user_project` a placeholder left
   empty.
+
+A `429` or the deadline that comes after some types were read does not fail
+the scrape: what was read is answered, and one of
+the document's `errors` says how many reads were not made. Prometheus text
+has no place for `errors`, so watch
+`http_exporter_gcpmonitoring_failed_reads_total`, whose rate above 0 says
+that series are missing.
 
 A type the API refuses does not fail the scrape: it is one of the
 document's `errors`, and the other types are kept. So is a read that is
@@ -638,6 +755,7 @@ incomplete, whose series are kept, unless it returned none:
 ```text
 reading compute.googleapis.com/instance/disk/read_ops_count: Cloud Monitoring answered 403: PERMISSION_DENIED Permission monitoring.timeSeries.list denied
 reading compute.googleapis.com/instance/uptime: the read is incomplete, as Cloud Monitoring says: unreachable: us-east1
+312 of 400 not read, as the scrape was cut short: Cloud Monitoring answered 429: RESOURCE_EXHAUSTED ...
 listing compute.googleapis.com/ failed, and the listing of 2026-12-07T10:00:00Z is used: Cloud Monitoring answered 503: UNAVAILABLE ...
 ```
 
@@ -653,6 +771,7 @@ The type's self-metrics, by collector:
 | `http_exporter_gcpmonitoring_calls_total` | Calls to the API, each page of a listing or a read counted. |
 | `http_exporter_gcpmonitoring_refused_calls_total` | Calls the API answered with another status than `200`, such as `403` or `429`. |
 | `http_exporter_gcpmonitoring_series_returned_total` | Series the reads and queries returned, the unit a read is billed by. |
+| `http_exporter_gcpmonitoring_failed_reads_total` | Listings, reads and queries that failed, came back incomplete, or were not made since a `429` or the deadline cut the scrape short. |
 | `http_exporter_gcpmonitoring_duplicate_series_total` | Series returned twice in one read, of which the newest point was kept, or by two queries, of which the first was. |
 | `http_exporter_gcpmonitoring_dropped_series_total` | Series left out: of a STRING or MONEY value, or with no point; of a query, one whose name, labels or value the answer cannot carry. |
 | `http_exporter_gcpmonitoring_responses_total` | Answers to the collector's requests to the API, each attempt counted, by the class of their status, `2xx` to `5xx`, or `none` for a request that got no answer. |
@@ -675,6 +794,13 @@ The type's self-metrics, by collector:
 - **No series, no error.** `active_only` lists only types with data in about
   the last 25 hours, and `lookback` may end before a slow type's last point:
   check the descriptor's ingest delay, or set `ingest_delay`.
+- **`metric count ... exceeds limit`.** The target returns more series than
+  `limits.max_metrics`: raise it, or split the target into more
+  [shards](#shards).
+- **Series missing from some scrapes.** Look at the Targets table of the
+  status page, whose Errors column says what a scrape did not read. `not
+  read, as the scrape was cut short` after a deadline asks for a longer
+  `timeout`, a higher `concurrency` or more [shards](#shards).
 - **`429`.** Google refuses calls for now: spread the targets over a longer
   interval, aggregate, or read fewer types with `active_only` and narrower
   prefixes.
@@ -699,12 +825,14 @@ read, or those series as Prometheus text in stackdriver_exporter's names.
 It MUST need nothing outside Go's standard library and the module's own
 packages, MUST be opt-in, built only under the tag
 `request_type_gcpmonitoring`, and MUST call nothing but
-`metricDescriptors.list` and `timeSeries.list`, and, with `promql`, the
+`metricDescriptors.list`, `timeSeries.list` and, for `shard_by: project`,
+`metricsScopes.get`, and, with `promql`, the
 Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api/v1/query`.
 
 | Key | Default | Rule |
 | --- | --- | --- |
 | `metrics` | — | Required unless `promql` is written, and refused beside it; 1 to 100 entries, each with exactly one of `prefix` and `type`. A `type` MUST be a metric type with a `/`, not ending in one; a `prefix` the start of one; neither MAY have a part `.` or `..`. An entry whose types an entry before it reads, both written without placeholders, MUST be refused. Either MAY hold placeholders, which MUST be filled before a call. |
+| `metrics[].shard_by` | `type` | `type` or `project`. `project` MUST be refused with `scope: own`, for a folder or an organization, and beside a reducer whose `group_by` has neither `resource.labels.project_id` nor `project`. |
 | `metrics[].aggregation` | — | `aligner` MUST be set, and it and `reducer` MUST be the API's. A reducer other than `REDUCE_NONE` MUST need an aligner other than `ALIGN_NONE`; `group_by` MUST need such a reducer. `alignment_period` MUST be whole seconds, 60s or more, and no longer than `lookback`; left out with an aligner other than `ALIGN_NONE`, it MUST be 60s. |
 | `scope` | `own` | `own` or `scope`. |
 | `user_project` | — | A project's ID or `projects/<id>`, or a placeholder. |
@@ -735,7 +863,8 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   `type`, `user_project` and `lookback` MUST be held to what a written one
   is, and refused otherwise, before any call.
 - A target MUST be `projects/<id>`, a project's ID alone, read as
-  `projects/<id>`, `folders/<number>` or `organizations/<number>`. With
+  `projects/<id>`, `folders/<number>` or `organizations/<number>`, or one of
+  them followed by `/shards/<i>of<n>`, 1 ≤ i ≤ n ≤ 1000. With
   `scope: own`, a folder or an organization MUST be refused, and without
   `user_project` too. A refused target MUST be refused before any call. A
   folder's or an organization's types MUST be listed in `user_project`.
@@ -748,8 +877,18 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   answered `401` with a kept token MUST drop it and be made once more with a
   new one. A call that waits for the token another asks for MUST wait no
   longer than its own deadline.
-- A call MUST name the target. With `scope: own`, a read's filter MUST hold
-  `project = "<project>"`.
+- A call MUST name the target, without its shard. With `scope: own`, a
+  read's filter MUST hold `project = "<project>"`.
+- The shards of a target MUST together read what the target does, each
+  series in one shard: a type of an entry with `shard_by: type` in the shard
+  its name's hash gives, whatever the other shards list; a type of one with
+  `shard_by: project` in every shard, of the monitored projects whose
+  numbers' hash gives the shard; a query of `promql` in the shard its place
+  gives, more shards than queries being refused. A type an entry names MUST
+  be taken from the entries after it in every shard. The monitored projects
+  MUST come from `metricsScopes.get`, the scoping project among them and a
+  tombstoned one left out, and MUST be kept as a listing is. A read MUST name
+  at most 100 projects, joined by `OR`, and more MUST be further reads.
 - A `prefix` MUST be listed with `metric.type = starts_with("<prefix>")`,
   and `activeOnly=true` with `active_only`, every page followed. A listing
   MUST be kept for `descriptor_ttl` by the project listed, the prefix,
@@ -758,8 +897,11 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   time for each, a scrape waiting for it no longer than its own deadline. At
   most 10,000 MUST be kept, and none longer than a day after it expired.
   A `type` MUST be listed as a prefix of its own name,
-  without `activeOnly`, and taken alone; one the listing lacks MUST be among
-  `errors`. A listing that fails on any page MUST NOT be kept; the one
+  without `activeOnly`, and taken alone; one the listing lacks MUST be read
+  without a descriptor, and be among `errors` when the read returns nothing,
+  which MUST NOT fail a shard, and which one split by project MUST NOT
+  report.
+  A listing that fails on any page MUST NOT be kept; the one
   before MUST stay in force, for a minute or `descriptor_ttl` if shorter
   before it is listed again, and the scrape MUST say among its `errors` that
   it was used and why. A type read by an entry MUST NOT be read again by a
@@ -769,7 +911,11 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   period before it when that is longer; with an alignment period, both MUST
   be rounded down to it. It MUST ask `view=FULL` and `page_size`, and follow
   every `nextPageToken`. A scrape MUST read at most `concurrency` types at
-  once. A failure that fails the scrape MUST stop the reads not yet started.
+  once. A page over the response limit MUST be asked for again with half the
+  `pageSize`, down to 1, which MUST stay the type's for the collector. A
+  `429`, or the time for reading ending, a tenth of what is left of the
+  scrape's time before its deadline and at most 2s, MUST stop the reads not
+  yet started.
 - A series MUST be keyed by its type, resource type and every metric,
   resource and metadata label, each name and value apart, so that no label
   value can make two series one. A series returned twice MUST keep its
@@ -786,19 +932,19 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   name MUST have one type and one help, a series of another type for it
   being left out, and a series whose non-empty labels, normalized, are those
   of one written before MUST be left out.
-- No token, a `401` after the retry, a `429`, the deadline, every read
-  failing, or nothing to read because every listing failed MUST fail the
-  scrape. A read whose answer has `executionErrors` or `unreachable` MUST
+- No token, a `401` after the retry, the scrape's own deadline, every read
+  failing or not made, or nothing to read because every listing failed MUST
+  fail the scrape. A read whose answer has `executionErrors` or `unreachable` MUST
   keep its series, follow its pages, and be among `errors`; one that
-  returned no series MUST count as failed. Any
-  other failure of a listing or a read MUST be among `errors`, naming the
+  returned no series MUST count as failed. Any other failure of a listing or a read MUST be among `errors`, naming the
   type or prefix, the status and what Google said, and the other reads MUST
   be kept.
 - The answer MUST have no status of its own, as an answer made of many
   calls', with `Content-Type: application/json` for the document and
   `text/plain` for Prometheus text.
-- The five `http_exporter_gcpmonitoring_*` families MUST count calls, calls
-  answered other than `200`, series returned, duplicates and series left
+- The six `http_exporter_gcpmonitoring_*` families MUST count calls, calls
+  answered other than `200`, series returned, listings, reads and queries
+  that failed, were incomplete or were not made, duplicates and series left
   out, by collector. The status page's counts MUST be the same counts, kept
   once, so the two agree.
 - With a `gcpmonitoring` collector in force, the status page MUST have a
@@ -836,11 +982,15 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   labels the same, MUST be kept once, from the earlier query, and counted
   as a duplicate. A query that fails, and each warning of an answer, MUST
   be among `errors`, naming the query by its `name` or its place in
-  `promql`; a `401` after the retry, a `429`, the deadline, or every query
+  `promql`; a `429` or the time for reading ending MUST stop the queries not
+  yet asked, as it does reads, and a `401` after the retry or every query
   failing MUST fail the scrape. With `prometheus` the series MUST be
   Prometheus text without types, each name's series together, in the order
   the names first come. The status page MUST show each query as a type
   read.
+- The `gcp_shards` source MUST make a target `<target>/shards/<i>of<n>` of
+  each shard of each of its `targets`, MUST ask nothing, and MUST be checked
+  at load with its first shard.
 - The `gcp_projects` source MUST list with `projects.search`,
   its query the parents ORed, `state:ACTIVE` and its `query`, every page
   followed, and MUST make each active project a target `projects/<project

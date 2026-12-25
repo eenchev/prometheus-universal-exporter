@@ -6383,6 +6383,15 @@
                         "boolean"
                       ]
                     },
+                    "shard_by": {
+                      "description": "What splits the entry's reads over the shards of a target, such as projects/eu-monitoring/shards/1of8: type, the default, reads each type in one shard; project, with scope: scope, reads each in every shard, of a part of the monitored projects, for types with more series than one shard should read. See docs/GCPMONITORING.md#shards.",
+                      "enum": [
+                        "type",
+                        "project",
+                        ""
+                      ],
+                      "type": "string"
+                    },
                     "type": {
                       "description": "One metric type, such as loadbalancing.googleapis.com/https/request_count. May hold {{param_\u003cname\u003e}} placeholders.",
                       "minLength": 1,

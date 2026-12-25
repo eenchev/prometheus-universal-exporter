@@ -18,11 +18,6 @@ targets:
     target: projects/eu-monitoring
     params: {param_prefix: compute.googleapis.com/instance/}
     labels: {region: eu}
-  - name: us_compute
-    collector: gcp_regional
-    target: projects/us-monitoring
-    params: {param_prefix: compute.googleapis.com/instance/}
-    labels: {region: us}
   # Storage changes slowly: an hour between reads costs a twelfth, and its
   # reads look back an hour.
   - name: eu_storage
@@ -36,3 +31,13 @@ targets:
     target: projects/eu-monitoring
     interval: 1m
     labels: {region: eu}
+# The US region is too large for one exporter: 16 shards of it, each a
+# target the allocator gives to an exporter. The source asks nothing.
+discovered_targets:
+  - name: us_scope
+    collector: gcp_scope
+    discovery:
+      - gcp_shards:
+          targets: [projects/us-monitoring]
+          shards: 16
+    labels: {region: us}

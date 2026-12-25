@@ -140,6 +140,7 @@ func TestEachKindOfSourceIsDescribed(t *testing.T) {
 		"kubernetes nodes":                                        {Kubernetes: &model.KubernetesConfig{}, Role: "node"},
 		"gcp_projects the account may see":                        {GCPProjects: &model.GCPProjectsConfig{}},
 		"gcp_projects of folders/1":                               {GCPProjects: &model.GCPProjectsConfig{Parents: []string{"folders/1"}}},
+		"gcp_shards, 4 of each of projects/eu, projects/us":       {GCPShards: &model.GCPShardsConfig{Targets: []string{"projects/eu", "projects/us"}, Shards: 4}},
 		"bacnet_who_is to 10.0.0.255":                             {BACnetWhoIs: &model.BACnetWhoIsConfig{Broadcast: "10.0.0.255"}},
 		"opcua_find_servers of opc.tcp://lds:4840":                {OPCUAFindServers: &model.OPCUAFindServersConfig{URL: "opc.tcp://lds:4840"}},
 		"solarman_scan to 10.0.0.255":                             {SolarmanScan: &model.SolarmanScanConfig{Broadcast: "10.0.0.255"}},

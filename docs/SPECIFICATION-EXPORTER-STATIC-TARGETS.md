@@ -51,12 +51,13 @@ targets:
 read as the allocator reads it, its keys, its checks at load and the
 names, targets and labels of the targets it makes the allocator's; `weight`
 or `weight_label` on an entry MUST be refused, naming the allocator. A
-source of `gcp_projects`, `bacnet_who_is`, `opcua_find_servers` or
-`solarman_scan` MUST be refused, by the exporter and the allocator alike,
+source of `gcp_projects`, `gcp_shards`, `bacnet_who_is`,
+`opcua_find_servers` or `solarman_scan` MUST be refused, by the exporter and the allocator alike,
 by a build without `gcpmonitoring`, `bacnet`, `opcua` or `solarmanv5`, the
 type whose targets it finds, saying how to build with it. An entry whose
 sources are all `gcp_projects` MUST be checked at load with
-`projects/sample-project`, and one whose sources are all `solarman_scan`
+`projects/sample-project`, one whose sources are `gcp_shards` and
+`gcp_projects`, a `gcp_shards` first, with that source's first shard, and one whose sources are all `solarman_scan`
 with `solarmanv5://192.0.2.1:8899/1`, in place of `192.0.2.1:9100`. The
 exporter MUST ask each source when the file that has it is put in force
 and then every refresh interval, each ask within its timeout. An
@@ -802,12 +803,13 @@ again at the next check.
 **Discovery.** A probe job's `discovery`, and an entry of the static target
 file's `discovered_targets`, MUST be a list of sources each setting exactly
 one of `file_sd`, `http_sd`, `kubernetes`, `dns_sd`, `gcp_projects`,
-`bacnet_who_is`, `opcua_find_servers` and `solarman_scan`, decoded strictly, with an
+`gcp_shards`, `bacnet_who_is`, `opcua_find_servers` and `solarman_scan`, decoded strictly, with an
 optional `name` (`[A-Za-z0-9_][A-Za-z0-9_.-]*`, unique in the list, by default
 `<kind>_<index>`), `labels` (a label name, not starting with `__` nor `job`,
 `instance` or `static_target`, set to the value of the source label it
 names) and `max_targets` (0 or more; 0 takes `--discovery.max-targets`,
-default `10000`, at least `1`); `refresh_interval` MUST be at least `1s`,
+default `10000`, at least `1`); `refresh_interval`, which `gcp_shards`
+lacks, as it does `timeout`, MUST be at least `1s`,
 and a source that sets none MUST be asked every `--discovery.refresh-interval`
 when that is given (from `1s` to `24h`, else exit 2), whatever its kind, and
 else every `1m` for `file_sd` and `http_sd` and `30s` for `kubernetes` and

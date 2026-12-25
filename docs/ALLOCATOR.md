@@ -357,7 +357,8 @@ other key (`collector`, `interval`, `request`, `labels`, `params`,
 `export_via_otlp`, `otlp`) is the static target's own, written into every
 target that the entry makes. It is checked at load as such a target, with
 the address `192.0.2.1:9100` in place of a discovered one, or
-`projects/sample-project` when its sources are all `gcp_projects`, so an
+`projects/sample-project` when its sources are all `gcp_projects`, or the
+first shard when the first is a `gcp_shards`, so an
 `http` or `websocket` collector without a `target_template` that makes a
 URL is refused then. A `whois` collector's entry without a
 `target_template` is checked with `example.com` instead, its targets being
@@ -420,12 +421,12 @@ the static target file has a view, `/?rule=<name>`, as an entry has. See
 ### Sources
 
 Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes`,
-`dns_sd`, `gcp_projects`, `bacnet_who_is`, `opcua_find_servers` and
-`solarman_scan`, and may set the keys below. An exporter on its own reads
+`dns_sd`, `gcp_projects`, `gcp_shards`, `bacnet_who_is`,
+`opcua_find_servers` and `solarman_scan`, and may set the keys below. An exporter on its own reads
 the same sources in its static target file
 ([Discovering targets](STATIC-TARGETS.md#discovering-targets)). A source of
-`gcp_projects`, `bacnet_who_is`, `opcua_find_servers` or `solarman_scan`
-finds the targets of one request type, and a build without that type, the
+`gcp_projects`, `gcp_shards`, `bacnet_who_is`, `opcua_find_servers` or
+`solarman_scan` finds the targets of one request type, and a build without that type, the
 allocator's or an exporter's, refuses it, saying how to build with it.
 
 - `name`, letters, digits, `_`, `.` and `-`, unique in its list; by default
@@ -598,6 +599,20 @@ There is no `relabel_configs`: the `labels` mapping takes the place of the
 relabeling that would copy a meta label to a target label, and a probe
 job's service discovery answer carries the `__meta_` labels for
 Prometheus's own relabeling.
+
+**`gcp_shards`** splits what a
+[`gcpmonitoring`](GCPMONITORING.md#shards) collector reads through a scoping
+project, so that every exporter reads a part of it. It asks nothing, and so
+needs no credentials and has neither `refresh_interval` nor `timeout`:
+
+- `targets`, up to 100 of `projects/<id>`, `folders/<number>` and
+  `organizations/<number>`, are each split into `shards`, 1 to 1,000;
+- each shard is a target such as `projects/eu-monitoring/shards/3of16`, with
+  `__meta_gcp_shard_target`, `__meta_gcp_shard_target_id`,
+  `__meta_gcp_shard` and `__meta_gcp_shards`: `projects/eu-monitoring`,
+  `eu-monitoring`, `3` and `16`.
+
+It is no observer's source either.
 
 **`bacnet_who_is`** broadcasts a BACnet Who-Is every `refresh_interval`
 (`10m` by default) to `broadcast`, the network's broadcast address, and each

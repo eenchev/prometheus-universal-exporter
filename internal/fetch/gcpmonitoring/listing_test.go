@@ -148,7 +148,7 @@ func TestAListingThatFailsPartWayIsNotKept(t *testing.T) {
 
 // One type is listed as a prefix of its own name, with or without data,
 // once for the targets that read it at once, and read alone; a type the
-// project does not have is an error.
+// project does not have, and that a read finds nothing of, is an error.
 func TestOneTypeIsListedAsAPrefixOfItsName(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
@@ -162,7 +162,7 @@ func TestOneTypeIsListedAsAPrefixOfItsName(t *testing.T) {
 	for range 4 {
 		wg.Go(func() {
 			doc := scrapeDoc(t, c, "prod-a", nil)
-			if len(doc.Types) != 1 || doc.Types[0].Type != "compute.googleapis.com/instance/uptime" || len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "has no metric type compute.googleapis.com/instance/none") {
+			if len(doc.Types) != 2 || doc.Types[0].Error != "" || doc.Types[1].Error == "" || len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "has no metric type compute.googleapis.com/instance/none") {
 				t.Errorf("types %+v, errors %v", doc.Types, doc.Errors)
 			}
 		})

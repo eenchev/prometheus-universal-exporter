@@ -38,7 +38,9 @@ type DiscoverySource struct {
 	// BACnetWhoIs, OPCUAFindServers and SolarmanScan find the devices,
 	// servers and inverters' data loggers of a network for bacnet, opcua
 	// and solarmanv5 collectors.
+	// GCPShards writes out the shards of projects those collectors read.
 	GCPProjects      *GCPProjectsConfig      `yaml:"gcp_projects"`
+	GCPShards        *GCPShardsConfig        `yaml:"gcp_shards"`
 	BACnetWhoIs      *BACnetWhoIsConfig      `yaml:"bacnet_who_is"`
 	OPCUAFindServers *OPCUAFindServersConfig `yaml:"opcua_find_servers"`
 	SolarmanScan     *SolarmanScanConfig     `yaml:"solarman_scan"`
@@ -123,6 +125,16 @@ type GCPProjectsConfig struct {
 	APIURL          string   `yaml:"api_url"`
 	RefreshInterval Duration `yaml:"refresh_interval"`
 	Timeout         Duration `yaml:"timeout"`
+}
+
+// GCPShardsConfig splits each of its targets into shards, each a target of
+// its own, for gcpmonitoring collectors. It asks nothing.
+type GCPShardsConfig struct {
+	// Targets are projects/<id>, folders/<number> and
+	// organizations/<number>, such as regional scoping projects.
+	Targets []string `yaml:"targets"`
+	// Shards is how many shards each target is split into.
+	Shards int `yaml:"shards"`
 }
 
 // BACnetWhoIsConfig finds BACnet devices with a Who-Is broadcast.

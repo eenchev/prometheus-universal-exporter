@@ -85,6 +85,9 @@ type Metric struct {
 	Type        string       `yaml:"type"`
 	Filter      string       `yaml:"filter"`
 	Aggregation *Aggregation `yaml:"aggregation"`
+	// ShardBy is what splits the entry's reads over a target's shards:
+	// type, the default, or project (shards.go).
+	ShardBy string `yaml:"shard_by"`
 }
 
 // PromQL is an entry of request.promql: an instant query, and the name of
@@ -172,14 +175,23 @@ func init() {
 		Config:   GCPMonitoringConfig{},
 		KeyRules: gcpKeyRules,
 		SchemaRule: func() map[string]any {
-			return map[string]any{"oneOf": []any{map[string]any{"required": []string{"metrics"}}, map[string]any{"required": []string{"promql"}}}}
+			// shard_by: project splits a metrics scope's projects, so it
+			// needs scope: scope.
+			byProject := map[string]any{"required": []string{"shard_by"}, "properties": map[string]any{"shard_by": map[string]any{"const": shardByProject}}}
+			return map[string]any{
+				"oneOf": []any{map[string]any{"required": []string{"metrics"}}, map[string]any{"required": []string{"promql"}}},
+				"anyOf": []any{
+					map[string]any{"required": []string{"scope"}, "properties": map[string]any{"scope": map[string]any{"const": scopeScope}}},
+					map[string]any{"properties": map[string]any{"metrics": map[string]any{"items": map[string]any{"not": byProject}}}},
+				},
+			}
 		},
 		Overrides:    []string{"timeout", "insecure_skip_verify", "ip_family", fetch.PathParamPrefix},
 		TargetFields: []string{"timeout", "insecure_skip_verify", "retry", "rate_limit", "tls", "ip_family"},
 		Requester:    gcpRequester{},
 		Families: []string{
 			"http_exporter_gcpmonitoring_calls_total", "http_exporter_gcpmonitoring_refused_calls_total", "http_exporter_gcpmonitoring_series_returned_total",
-			"http_exporter_gcpmonitoring_duplicate_series_total", "http_exporter_gcpmonitoring_dropped_series_total",
+			"http_exporter_gcpmonitoring_failed_reads_total", "http_exporter_gcpmonitoring_duplicate_series_total", "http_exporter_gcpmonitoring_dropped_series_total",
 		},
 		Counters: []fetch.TypeCounter{fetch.ResponsesCounter},
 		Counts:   collectorCount,
@@ -202,7 +214,7 @@ func init() {
 		Follow:             follow,
 		Templates:          gcpTemplates,
 		TargetHint: func(*model.Collector) (string, string) {
-			return "Project, folder or organization", "projects/my-project, folders/123 or organizations/456"
+			return "Project, folder or organization", "projects/my-project, folders/123 or organizations/456, or a shard of one: projects/my-project/shards/1of8"
 		},
 		AnswerHint: "Paste what the exporter makes of Cloud Monitoring's answers, as the Response of a run shows it: the JSON document, or, with format stackdriver_exporter or prometheus, the Prometheus text",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
@@ -292,6 +304,9 @@ func (gcpRequester) Validate(c *model.Collector) error {
 			r.Metrics[i].Aggregation, m.Aggregation = &aligned, &aligned
 		}
 		if err := checkMetric(fmt.Sprintf("%s.metrics[%d]", at, i), m, lookback); err != nil {
+			return err
+		}
+		if err := checkShardBy(fmt.Sprintf("%s.metrics[%d]", at, i), r.Scope, m); err != nil {
 			return err
 		}
 		for j, before := range r.Metrics[:i] {
@@ -453,14 +468,14 @@ var groupByPattern = regexp.MustCompile(`^(resource\.labels|metric\.labels|metad
 
 // CheckTarget checks a target: projects/<id>, a bare project ID,
 // folders/<number> or organizations/<number>, the last two with scope scope
-// and user_project.
+// and user_project, or a shard of one of them.
 func (gcpRequester) CheckTarget(c *model.Collector, target string, _ bool) error {
-	_, err := resourceName(target)
+	name, part, err := parseTarget(target)
 	if err != nil {
 		return err
 	}
 	r := gcpRequest(c)
-	if !strings.HasPrefix(target, "projects/") && strings.Contains(target, "/") {
+	if !strings.HasPrefix(name, "projects/") {
 		if len(r.PromQL) > 0 {
 			return fmt.Errorf("names %s, but a PromQL query runs on a project, and reads every project its metrics scope monitors; name the scoping project", target)
 		}
@@ -470,6 +485,12 @@ func (gcpRequester) CheckTarget(c *model.Collector, target string, _ bool) error
 		if r.UserProject == "" {
 			return fmt.Errorf("names %s, but a folder or an organization needs request.user_project, the project its metric types are listed in, which Cloud Monitoring lists for a project alone", target)
 		}
+		if slices.ContainsFunc(r.Metrics, func(m Metric) bool { return m.ShardBy == shardByProject }) {
+			return fmt.Errorf("names %s, but shard_by project splits the projects a scoping project's metrics scope monitors, which a folder or an organization has none of; name the scoping project, or leave shard_by out", target)
+		}
+	}
+	if len(r.PromQL) > 0 && part.count > len(r.PromQL) {
+		return fmt.Errorf("names shard %d of %d, but a PromQL query is one shard's, and the collector asks %d; make no more shards than queries", part.index+1, part.count, len(r.PromQL))
 	}
 	return nil
 }
@@ -491,7 +512,7 @@ func resourceName(target string) (string, error) {
 
 // Label is the url label of a request: its target's name.
 func (gcpRequester) Label(target string, _ *model.Collector, _ fetch.RequestOverrides) (string, error) {
-	return resourceName(target)
+	return targetName(target)
 }
 
 // Method is the http_method label of a request.
@@ -499,7 +520,7 @@ func (gcpRequester) Method(*model.Collector, fetch.RequestOverrides) string { re
 
 // Display is a target as logs show it.
 func (gcpRequester) Display(target string) string {
-	if name, err := resourceName(target); err == nil {
+	if name, err := targetName(target); err == nil {
 		return name
 	}
 	return fetch.WithoutControls(target)
@@ -553,6 +574,7 @@ func gcpKeyRules() map[string]map[string]any {
 		"metrics[].prefix":                       {"minLength": 1, "description": "Every metric type that starts with it, as metricDescriptors.list lists them, such as compute.googleapis.com/instance/cpu/. May hold {{param_<name>}} placeholders."},
 		"metrics[].type":                         {"minLength": 1, "description": "One metric type, such as loadbalancing.googleapis.com/https/request_count. May hold {{param_<name>}} placeholders."},
 		"metrics[].filter":                       {"description": "A Cloud Monitoring filter ANDed with the entry's type, such as resource.labels.zone = starts_with(\"europe-\"). May hold {{param_<name>}} placeholders, whose values may not change the filter."},
+		"metrics[].shard_by":                     {"enum": fetch.SchemaOptionalEnum(shardBys), "description": "What splits the entry's reads over the shards of a target, such as projects/eu-monitoring/shards/1of8: type, the default, reads each type in one shard; project, with scope: scope, reads each in every shard, of a part of the monitored projects, for types with more series than one shard should read. See docs/GCPMONITORING.md#shards."},
 		"metrics[].aggregation":                  {"description": "The read's aggregation, as the API names its parts: alignment_period, aligner (ALIGN_...), reducer (REDUCE_...) and group_by. A reducer returns one series per group, the lever on what a read costs."},
 		"metrics[].aggregation.aligner":          {"enum": aligners, "description": "The per-series aligner."},
 		"metrics[].aggregation.alignment_period": {"not": fetch.SchemaLeastDuration(minAlignmentPeriod, true), "description": "The period the aligner makes one point of, whole seconds, 60s unless set and at least; no longer than lookback."},

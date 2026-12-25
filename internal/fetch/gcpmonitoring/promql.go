@@ -166,7 +166,7 @@ func promqlPath(project string) string {
 
 // fetchPromQL performs one scrape of a promql collector: each query, a few
 // at once, and the answer of the series they returned.
-func fetchPromQL(ctx context.Context, target, name string, c *model.Collector, overrides fetch.RequestOverrides, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
+func fetchPromQL(ctx context.Context, target, name, shown string, part shard, c *model.Collector, overrides fetch.RequestOverrides, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
 	start := time.Now()
 	queries, user, err := renderPromQL(r, overrides.Params)
 	if err != nil {
@@ -180,13 +180,18 @@ func fetchPromQL(ctx context.Context, target, name string, c *model.Collector, o
 	if k.user != "" {
 		k.charged = "projects/" + k.user
 	}
-	labels := make([]string, len(queries))
+	// A shard asks every count-th query, each under its own place in promql.
+	var asked []askedQuery
+	var labels []string
 	for i, q := range queries {
-		labels[i] = queryLabel(i, q)
+		if part.whole() || i%part.count == part.index {
+			asked = append(asked, askedQuery{q, i})
+			labels = append(labels, queryLabel(i, q))
+		}
 	}
-	key := targetKey{c.Name, name, strings.Join(labels, ", ")}
-	doc := &promDocument{Target: name, Series: []promSeries{}, Queries: make([]queryRead, len(queries)), Errors: []string{}}
-	kept, err := askAll(ctx, k, name, queries, r.Concurrency, doc)
+	key := targetKey{c.Name, shown, strings.Join(labels, ", ")}
+	doc := &promDocument{Target: shown, Series: []promSeries{}, Queries: make([]queryRead, len(asked)), Errors: []string{}}
+	kept, err := askAll(ctx, k, name, asked, labels, r.Concurrency, doc)
 	doc.Calls = k.calls.Load()
 	if err != nil {
 		doc.Errors = []string{err.Error()}
@@ -226,40 +231,45 @@ func (doc *promDocument) asDocument(labels []string) *document {
 	return d
 }
 
-// askAll asks each query, concurrency of them at once, and returns the
-// series they answered, those of the first query first, each series once.
-// A failure of the whole scrape (fatal) stops the queries still to come; a
-// query that fails otherwise is an error of the document, and the scrape
-// fails only when every query does.
-func askAll(ctx context.Context, k *caller, name string, queries []PromQL, concurrency int, doc *promDocument) ([]promSeries, error) {
+// askedQuery is a query a scrape asks, and its place in promql.
+type askedQuery struct {
+	PromQL
+	index int
+}
+
+// askAll asks each query, which labels name, concurrency of them at once,
+// and returns the series they answered, those of the first query first,
+// each series once. A query that fails is an error of the document, and the
+// scrape fails when every query does; a 429 or the end of the time for
+// reading stops the queries still to come, as readAll's reads.
+func askAll(ctx context.Context, k *caller, name string, queries []askedQuery, labels []string, concurrency int, doc *promDocument) ([]promSeries, error) {
+	reading, done := readingTime(ctx)
+	defer done()
 	answered := make([][]promSeries, len(queries))
-	failures, at, err := eachAtOnce(ctx, len(queries), concurrency, func(ctx context.Context, i int) error {
+	failures, at := eachAtOnce(reading, len(queries), concurrency, func(ctx context.Context, i int) error {
 		began := time.Now()
-		series, read, err := k.ask(ctx, name, i, queries[i])
+		series, read, err := k.ask(ctx, name, queries[i].index, queries[i].PromQL)
 		read.Seconds = time.Since(began).Seconds()
-		if err != nil {
-			read.Error = err.Error()
-		}
 		answered[i], doc.Queries[i] = series, read
 		return err
 	})
-	switch {
-	case at >= 0:
-		return nil, fmt.Errorf("%s: asking %s: %w", name, queryLabel(at, queries[at]), failures[at])
-	case err != nil:
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
 	for i, err := range failures {
 		if err != nil {
-			doc.Errors = append(doc.Errors, fmt.Sprintf("asking %s: %v", queryLabel(i, queries[i]), err))
+			doc.Queries[i].Query, doc.Queries[i].Name, doc.Queries[i].Error = queries[i].Query, queries[i].Name, err.Error()
+			k.account.unread.Add(1)
 		}
+	}
+	what := func(i int) string { return "asking " + labels[i] }
+	if err := failedWhole(ctx, failures, at, what, "query"); err != nil {
+		return nil, fmt.Errorf("%s: %w", doc.Target, err)
+	}
+	doc.Errors = append(doc.Errors, failureTexts(failures, what, func(i int) []string {
+		var out []string
 		for _, w := range doc.Queries[i].Warnings {
-			doc.Errors = append(doc.Errors, fmt.Sprintf("asking %s, Cloud Monitoring warns: %s", queryLabel(i, queries[i]), w))
+			out = append(out, fmt.Sprintf("%s, Cloud Monitoring warns: %s", what(i), w))
 		}
-	}
-	if !slices.ContainsFunc(failures, func(err error) bool { return err == nil }) {
-		return nil, fmt.Errorf("%s: every query failed, the first with: %w", name, failures[0])
-	}
+		return out
+	})...)
 	seen := map[string]bool{}
 	var kept []promSeries
 	for _, series := range answered {

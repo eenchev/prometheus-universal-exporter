@@ -107,3 +107,25 @@ func TestTwoProjectLabelsOfOneNameGiveTheSameLabelEachRefresh(t *testing.T) {
 		}
 	}
 }
+
+// A gcp_shards source's settings are checked when its file loads.
+func TestAGCPShardsSourceIsChecked(t *testing.T) {
+	for _, tc := range []struct {
+		g    GCPShardsConfig
+		want string
+	}{
+		{GCPShardsConfig{Shards: 2}, "targets must not be empty"},
+		{GCPShardsConfig{Targets: []string{"projects/eu-monitoring"}}, "shards is 0; want 1 to 1000"},
+		{GCPShardsConfig{Targets: []string{"projects/eu-monitoring"}, Shards: 1001}, "want 1 to 1000"},
+		{GCPShardsConfig{Targets: []string{"eu-monitoring"}, Shards: 2}, "is no project, folder or organization"},
+		{GCPShardsConfig{Targets: []string{"folders/1", "folders/1"}, Shards: 2}, "lists folders/1 twice"},
+		{GCPShardsConfig{Targets: []string{"example.com:old-project", "projects/123"}, Shards: 2}, "is no project"},
+		{GCPShardsConfig{Targets: []string{"projects/example.com:old-project", "projects/123", "organizations/4"}, Shards: 2}, ""},
+	} {
+		g := tc.g
+		err := checkDiscovery([]DiscoveryConfig{{DiscoverySource: model.DiscoverySource{GCPShards: &g}}}, "/", 0)
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%+v: %v, want %q", tc.g, err, tc.want)
+		}
+	}
+}

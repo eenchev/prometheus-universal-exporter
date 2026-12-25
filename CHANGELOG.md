@@ -13,6 +13,140 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.16.0
+
+### What changed for you
+
+- Deploys exporter 2.16.0: read its `### What changed for you` before
+  upgrading.
+
+### New
+
+- `allocator.staticTargets`, `allocator.probeTargets` and
+  `staticTargets.config` take the `gcp_shards` discovery source, which splits
+  a Google Cloud scoping project over the exporters
+  ([Shards](docs/GCPMONITORING.md#shards)).
+
+## exporter 2.16.0
+
+### What changed for you
+
+- A `gcpmonitoring` scrape cut short by a `429` or its deadline no longer
+  loses what it had read. It succeeds with those series, and says among the
+  document's `errors` and on the status page how many reads were not made.
+  Prometheus text has no `errors`: watch
+  `http_exporter_gcpmonitoring_failed_reads_total`
+  ([Errors and self-metrics](docs/GCPMONITORING.md#errors-and-self-metrics)).
+
+### New
+
+- A Google Cloud scoping project of hundreds of projects can be read by many
+  exporters together. A `gcpmonitoring` target such as
+  `projects/eu-monitoring/shards/3of16` reads one part of it, and the new
+  `gcp_shards` discovery source writes the parts out for the Target Allocator
+  to spread. `shard_by: project` splits the types with the most series by
+  monitored project ([Shards](docs/GCPMONITORING.md#shards)).
+- `http_exporter_gcpmonitoring_failed_reads_total` counts the listings, reads
+  and queries of a `gcpmonitoring` collector that failed or were not made, and
+  the type's dashboard shows it ([Self-metrics](docs/SELF-METRICS.md)).
+- `gcpmonitoring` scrapes read less: answers come without indentation, only
+  the newest point of a series is decoded, and prefixes are listed at once
+  rather than one after another
+  ([What a scrape reads](docs/GCPMONITORING.md#what-a-scrape-reads)).
+- The web pages say when an answer is late. After 0.3 seconds, *Probe*, *Debug*,
+  the OTLP endpoint test and a collector's YAML show placeholder lines where the
+  answer will be, the first three with the seconds waited. *Refresh* on the
+  status pages of the exporter and the Target Allocator, and the buttons that
+  load a run's further series, show a spinner
+  ([Debugging on the Collectors page](docs/DEBUGGING.md#debugging-on-the-collectors-page)).
+
+### Fixed
+
+- In allocator mode with `--web.debug=full`, opening a collector on the
+  Collectors page no longer waits up to 2 seconds for a Target Allocator that is
+  slow or away. The page and the collector's YAML come at once, and the static
+  targets on other exporters follow when the allocator answers, with *Try again*
+  when it does not
+  ([Debugging on the Collectors page](docs/DEBUGGING.md#debugging-on-the-collectors-page)).
+- A `gcpmonitoring` `type` that the scoping project's listing lacks, as a
+  custom type defined in a monitored project may be, is read. It was only
+  reported as missing
+  ([What a scrape reads](docs/GCPMONITORING.md#what-a-scrape-reads)).
+- A `gcpmonitoring` read whose page is larger than the response limit is asked
+  for in smaller pages. It failed at every scrape
+  ([The keys](docs/GCPMONITORING.md#a-collector)).
+- A `gcpmonitoring` prefix of very many metric types no longer fails to list
+  because the page is larger than the response limit
+  ([Limits](docs/GCPMONITORING.md#limits)).
+- An `ipmi` collector with `sel_entries` no longer loses the event log for good
+  once the BMC no longer has the last entry the exporter read, deleted or
+  overwritten by newer ones. Every scrape after that said `requested sensor,
+  data or record not present`; the log is now read again whole
+  ([The event log](docs/IPMI.md#the-event-log)).
+- An `ipmi` event log never added to or never erased, whose BMC answers the
+  time 0, now has `null` as `last_add_timestamp` or `last_erase_timestamp`,
+  not 1970 ([The document](docs/IPMI.md#the-document)).
+- An `ntp` scrape of a chronyd that is not synchronised yet now says so. It
+  said that the server answered a Kiss-o'-Death of an unknown code
+  ([The request and its reply](docs/NTP.md#the-request-and-its-reply)).
+- An `ntp` reply without a receive timestamp is ignored rather than read as an
+  offset of years, and a Kiss-o'-Death without timestamps is reported by its
+  code rather than waited past
+  ([The request and its reply](docs/NTP.md#the-request-and-its-reply)).
+- `sshfile` and `sshexec` take a host whose `known_hosts_file` line writes its
+  name with upper-case letters, as OpenSSH does. They said that the host was
+  not in the file ([Host keys](docs/SSHFILE.md#host-keys)).
+- An `s3file` object stored with `Content-Encoding: gzip` is now decompressed.
+  It failed to decode
+  ([What a read asks of the store](docs/S3FILE.md#what-a-read-asks-of-the-store)).
+- An `s3file` read of an archived object, such as one in GLACIER, now says that
+  it is archived, rather than that the credentials lack a permission, and a
+  read of a bucket in another region names the region to set
+  ([Troubleshooting](docs/S3FILE.md#troubleshooting)).
+- An `ipmi` scrape that a BMC refuses with an answer of only a status now says
+  why, such as that the BMC does not offer the `cipher_suite`. It said that the
+  answer did `not name this console's session`
+  ([Errors and self-metrics](docs/IPMI.md#errors-and-self-metrics)).
+- A long `snmp` walk no longer takes memory far beyond its answer. Every value
+  read with SNMPv1 kept 64 KiB in memory until the scrape ended: an exporter
+  that walked 6,000 values took 460 MB, and takes 54 MB now
+  ([SNMP](docs/SNMP.md)).
+- An `snmp` agent that answers an object with an empty value no longer fails the
+  whole scrape: an empty number or address is `null`, and an empty identifier
+  `0.0`. Nor does an SNMPv2c agent that answers `noSuchName`, or an agent that
+  answers it without saying for which object when only one was asked
+  ([SNMP](docs/SNMP.md)).
+- An `snmp` scrape with SNMPv3 no longer fails when the agent's answer about its
+  clock arrives twice ([SNMPv3](docs/SNMP.md#snmpv3)).
+- A `gcpmonitoring` collector can group by, and take as `metadata_labels`, user
+  labels whose name holds `-`, `.` or `/`, such as `app.kubernetes.io/name`
+  ([Google Cloud Monitoring](docs/GCPMONITORING.md)).
+- A `gcpmonitoring` scrape that waits for another scrape's listing or access
+  token now stops at its own deadline. The wait for a token is also bounded for
+  the `gcp` secret store and Google Cloud project discovery
+  ([Limits](docs/GCPMONITORING.md#limits)).
+- Listings of Google Cloud metric types that no collector reads any more are
+  dropped a day after they expire, and never more than 10,000 are kept
+  ([Limits](docs/GCPMONITORING.md#limits)).
+- A `bacnet` point whose text is in a character set the exporter does not read
+  is now `null` and named in `errors`. It failed the whole scrape
+  ([Limitations](docs/BACNET.md#limitations)).
+- A `websocket` scrape whose server closes without sending a message now shows
+  the status and reason the server gave. It said that no message came within
+  `read_window` ([Troubleshooting](docs/WEBSOCKET.md#troubleshooting)).
+- A secret store that accepts a request and does not answer it no longer holds
+  up scrapes that have a previously read secret. They wait at most 1 second,
+  then use that secret for as long as `max_stale` allows. Before, each waited
+  for the store's whole `timeout`, 5 seconds, and could fail
+  ([Secret stores](docs/AUTHENTICATION.md#secret-stores)).
+- Reading a deleted or destroyed version of a Vault secret now says so. The
+  error said that Vault has no secret at the path
+  ([HashiCorp Vault](docs/AUTHENTICATION.md#hashicorp-vault)).
+- An `aws` secret store in the AWS European Sovereign Cloud (`eusc-de-east-1`)
+  is now asked at `amazonaws.eu`, and one in an AWS isolated region at that
+  region's domain, without an `endpoint`
+  ([AWS Secrets Manager](docs/AUTHENTICATION.md#aws-secrets-manager)).
+
 ## chart 2.15.0
 
 ### What changed for you

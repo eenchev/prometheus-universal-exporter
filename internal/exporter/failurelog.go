@@ -174,6 +174,8 @@ const (
 	// pagesAspect is a trip that stopped at request.pagination.max_pages
 	// with another page to come.
 	pagesAspect failureAspect = "\x00pages"
+	// partialAspect is a trip that succeeded without all it was to read.
+	partialAspect failureAspect = "\x00partial"
 )
 
 // ruleKeyMarker is what stands, in the key of a rule's failure, between the

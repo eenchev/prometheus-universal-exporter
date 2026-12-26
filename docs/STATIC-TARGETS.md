@@ -859,6 +859,15 @@ http_exporter_target_up{collector="legacy_text",region="us",static_target="legac
   ```promql
   time() - http_exporter_target_last_success_timestamp_seconds > 3 * 3600
   ```
+- `http_exporter_target_partial` is 1 when the last scrape succeeded without
+  all it was to read, such as one metric type of many that was refused, and
+  0 otherwise. Only targets whose request type reads in parts have it, today
+  [`gcpmonitoring`](GCPMONITORING.md#errors-and-self-metrics). The target is
+  up all the same, so alert on this too:
+
+  ```promql
+  http_exporter_target_partial == 1
+  ```
 - What the endpoint serves of a target is what its last scrape left:
   - A successful scrape leaves the target's metrics and its health series,
     with `http_exporter_target_up` 1.

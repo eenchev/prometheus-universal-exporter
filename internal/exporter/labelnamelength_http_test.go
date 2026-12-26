@@ -179,7 +179,7 @@ func TestTheLabelsTheExporterAddsToAStaticTargetAreHeldToItsCollectorsLimit(t *t
 		}
 		c := &cfg.Collectors[0]
 		served := model.MetricSet{Metrics: []model.Metric{{Name: "m", Type: model.GaugeMetricType, Value: 1}}}
-		served.Metrics = append(served.Metrics, staticTargetHealthMetrics(file.Targets[0], c, 1, 0.5, time.Now()).Metrics...)
+		served.Metrics = append(served.Metrics, staticTargetHealthMetrics(file.Targets[0], c, 1, false, 0.5, time.Now()).Metrics...)
 		served = withStaticTargetLabel(served, "t")
 		if err := served.Validate(c.Limits); err != nil {
 			t.Errorf("limit %d: what the endpoint serves of the target fails the collector's validation: %v", limit, err)

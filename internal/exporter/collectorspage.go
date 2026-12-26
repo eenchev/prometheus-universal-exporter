@@ -153,6 +153,11 @@ type collectorForm struct {
 	// KeepConnection offers a static target's debug run the connection kept
 	// between scrapes (request.keep_connection).
 	KeepConnection bool `json:"keep_connection,omitempty"`
+	// ReadItem and ReadItemHint are what one of the things a scrape reads
+	// is called, and an example (fetch.RequestType.ReadItem): a debug run may
+	// read one alone. "" for a collector that reads its target whole.
+	ReadItem     string `json:"read_item,omitempty"`
+	ReadItemHint string `json:"read_item_hint,omitempty"`
 }
 
 // formParam is a {{param_<name>}} placeholder of a collector: its name,

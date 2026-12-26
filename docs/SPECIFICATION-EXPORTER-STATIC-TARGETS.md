@@ -257,6 +257,9 @@ http_exporter_target_scrape_duration_seconds
 http_exporter_target_last_success_timestamp_seconds
 ```
 
+A target of a request type whose scrape may succeed without all it was to
+read MUST also produce `http_exporter_target_partial`, 1 for such a scrape
+and else 0, a failed one's included; a target of any other type MUST NOT.
 Without them a failing target is absent and cannot be distinguished from a
 target that was never configured. A target that names no target, as one of a
 `localfile` collector may, MUST have no `target` label on them rather than
@@ -1547,16 +1550,38 @@ static source's Feeds cell, MUST link the entry's view, `GET
 entry's targets, their weight, its shard key, labels (one written `""` left
 out) and discovery sources with their result; the members of the member
 list, linked, with the entry's targets each owns, as the spread counts them,
-their weight and a bar, the most first; and its static targets by name,
-each with its target as `fetch.DisplayTarget` shows it, its collector, the
+their weight and a bar, the most first; and its static targets, those whose last
+scrape needs attention first and then by name,
+each with that scrape's result, its target as `fetch.DisplayTarget` shows it, its collector, the
 member that owns it, linked, its labels and its weight. `?filter=` MUST cut
-the targets to those whose name, target, collector, a label as `name=value`
-or member holds the text, before the first 1000, and a row's `data-match`
+the targets to those whose name, target, collector, a label as `name=value`,
+result, error or member holds the text, before the first 1000, and a row's `data-match`
 MUST hold the same. `GET /v1/status?entry=<name>` MUST answer the same as
 JSON (`allocator.EntryView`); an entry the static target file does not have
 MUST be answered `404` as JSON and `200` saying so on the page and its
 fragment, the filter box hidden; an empty `entry` MUST be answered `400` on
-both; a follower MUST name the leader and answer `partial`. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
+both; a follower MUST name the leader and answer `partial`.
+**Scrape results.** A heartbeat MUST say how the last scrapes of the
+exporter's static targets went (`results`): the count of each result, and the
+targets whose last scrape was no whole success, failed ones first, each with
+its error as a probe's caller is told it, bounded to half of what the
+allocator reads of a heartbeat, with how many are left out. The allocator MUST
+hold what it keeps of them to that form, masking what reads as a credential.
+The status page MUST show the count of each result over the members of the
+list and the first 50 targets that need attention, each linking its
+exporter's status page (`scrapes`), and a member's, an entry's and a rule's
+view each target's result, those that need attention first. A target that its
+member does not list MUST be shown as a success only when the member has its
+current bundle in force and left nothing out, and else as `not reported`.
+**Who reads an item.** Where a collector's request type reads several items a
+scrape, as metric types, the status page MUST have a form that asks which
+targets read one, `GET /?reads=<item>`, and `GET /v1/status?reads=<item>` as
+JSON (`allocator.ReadsView`), optionally narrowed by `part`: each static and
+probe target that reads it, by what of the request, the member it is on,
+linked with its status page, and its last result, or why the question cannot
+be answered. The allocator MUST ask no target anything for it. An empty
+`reads` MUST be answered `400`; a follower MUST name the leader and answer
+`partial`. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
 the page, the member's view, the probe job's view, the JSON and how a browser gives the token, and
 the chart README how to reach a pod's page and find the leader's.
 

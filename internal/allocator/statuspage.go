@@ -22,7 +22,8 @@ import (
 // content again (?format=fragment) and swap it in. html/template escapes
 // every value, and the script writes text with textContent alone. With
 // ?member=<id> it is that member's view instead (memberview.go), and with
-// ?job=<name> that probe job's view (jobview.go), in the same frame.
+// ?job=<name> that probe job's view (jobview.go), in the same frame; with
+// ?reads=<item> it says which target reads a metric (readsview.go).
 
 // StatusPath is where the status is served as JSON.
 const StatusPath = "/v1/status"
@@ -56,6 +57,12 @@ func (a *Allocator) serveStatus(w http.ResponseWriter, r *http.Request) {
 			return view, known && (view.Rule || view.Partial)
 		}
 		serveView(w, r, "rule", "a discovery rule of the static target file", ruleView, "the static target file has no discovery rule ")
+	case query.Has("reads"):
+		if strings.TrimSpace(query.Get("reads")) == "" {
+			http.Error(w, "the reads parameter names what a scrape reads, such as a metric type; "+StatusPath+" without it serves the whole status", http.StatusBadRequest)
+			return
+		}
+		writeStatusJSON(w, a.ReadsView(query.Get("reads"), query.Get("part")))
 	default:
 		writeStatusJSON(w, a.Status())
 	}
@@ -187,8 +194,24 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 			frame.Filter = &filterForm{Param: param, Value: entry, Text: view.Filter, Hidden: !known, Limit: view.Limit}
 		}
 		page, content = entryPageTemplate, entryContentTemplate
+	case query.Has("reads"):
+		view := a.ReadsView(query.Get("reads"), query.Get("part"))
+		if view.Reads == "" {
+			http.Error(w, "the reads parameter names what a scrape reads, such as a metric type; / without it is the whole status", http.StatusBadRequest)
+			return
+		}
+		frame.Reads = &readsPage{ReadsView: view, Form: a.readsFormOf(view.Reads, view.Part)}
+		frame.Content = frame.Reads
+		asked := url.Values{"reads": {view.Reads}}
+		if view.Part != "" {
+			asked.Set("part", view.Part)
+		}
+		frame.JSON += "?" + asked.Encode()
+		page, content = readsPageTemplate, readsContentTemplate
 	default:
-		frame.Content = statusPageOf(s)
+		whole := statusPageOf(s)
+		whole.Reads = a.readsFormOf("", "")
+		frame.Content = whole
 	}
 	t := page
 	if format == "fragment" {
@@ -226,11 +249,12 @@ type pageFrame struct {
 	Docs              string
 	// JSON is where the bar's JSON link points, relative to the page.
 	JSON string
-	// Member is the member's view, Job the probe job's and Entry the
-	// discovered_targets entry's, nil elsewhere.
+	// Member is the member's view, Job the probe job's, Entry the
+	// discovered_targets entry's and Reads the reads view's, nil elsewhere.
 	Member *memberPage
 	Job    *jobPage
 	Entry  *entryPage
+	Reads  *readsPage
 	// Filter is a view's filter, nil on the status page and on a view a
 	// follower leaves to its leader.
 	Filter *filterForm
@@ -282,6 +306,9 @@ type statusPage struct {
 	Status
 	View     spreadView
 	Topology *topologyView
+	// Reads is the form that asks which target reads a metric, nil when no
+	// collector splits what it reads (readsview.go).
+	Reads *readsForm
 }
 
 // spreadView is the spread as the table shows it: a row for each member,
@@ -432,7 +459,7 @@ func jobMatch(j JobSpread) string {
 
 var statusFuncs = template.FuncMap{"count": count, "weight": weight, "average": average, "imbalance": imbalance, "age": age, "interval": interval, "duration": pagekit.DurationText, "gen": shortGeneration,
 	"listNote": listNote, "match": matchText, "jobMatch": jobMatch, "sourceNames": sourceNames, "plus": plus, "andList": model.AndList,
-	"exporterStatus": exporterStatus, "exporterSeries": exporterSeries, "rate": pagekit.Rate, "percent": pagekit.Percent}
+	"exporterStatus": exporterStatus, "exporterSeries": exporterSeries, "rate": pagekit.Rate, "percent": pagekit.Percent, "resultPill": resultPill, "problem": problem}
 
 // plus is a + b, for a total of two counts.
 func plus(a, b int) int { return a + b }
@@ -465,6 +492,7 @@ var (
 	memberPageTemplate, memberContentTemplate = statusTemplate(memberContent)
 	jobPageTemplate, jobContentTemplate       = statusTemplate(jobContent)
 	entryPageTemplate, entryContentTemplate   = statusTemplate(entryContent)
+	readsPageTemplate, readsContentTemplate   = statusTemplate(readsContent)
 )
 
 // statusFrame frames a page's content (pageFrame).

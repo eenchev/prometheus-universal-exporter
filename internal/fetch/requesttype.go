@@ -296,6 +296,24 @@ type RequestType struct {
 	// type lists in Families that none of the hooks above gives, such as
 	// gcpmonitoring's calls and series returned. Unset, the type has none.
 	Counts func(collector, family string) float64
+	// ReadsInParts says a scrape of the type may succeed without all it was
+	// to read (HTTPResponse.Partial), so its static targets have
+	// http_exporter_target_partial.
+	ReadsInParts bool
+	// ReadItem is for a type whose scrape reads several things, and whose
+	// debug run may read one of them alone (RequestOverrides.ReadOnly). It
+	// says what one is called for a collector, and shows one, as a form asks
+	// for it. Unset, a scrape is read whole.
+	ReadItem func(c *model.Collector) (label, hint string)
+	// Reads says whether a scrape of target by c reads item, one of what
+	// ReadItem names, from the configuration alone: nothing is asked of the
+	// target. params are the target's parameters, and part, when it is set,
+	// narrows the question to a part of the item, such as a monitored
+	// project. The type gives it with ReadItem.
+	Reads func(c *model.Collector, target string, params map[string]string, item, part string) ReadAnswer
+	// ReadPart names what part is of a collector's items and shows one, both
+	// "" when nothing narrows them.
+	ReadPart func(c *model.Collector) (label, hint string)
 	// Policy gives what a collector's request lets through, and how it
 	// pages, that only some types have, as --dry-run shows it beside what
 	// every type's does (RequestPolicy). Unset, nothing.
@@ -568,6 +586,52 @@ func CloseConnections() {
 	}
 }
 
+// ReadAnswer is whether a scrape reads an item (RequestType.Reads): By is
+// what of the collector's request reads it, such as an entry of a list, and
+// Note what the configuration alone cannot settle, "" for nothing. Err is
+// why the question cannot be answered of the target at all.
+type ReadAnswer struct {
+	Reads bool
+	By    string
+	Note  string
+	Err   string
+}
+
+// ReadsInParts reports whether a scrape of c may succeed without all it was
+// to read (RequestType.ReadsInParts).
+func ReadsInParts(c *model.Collector) bool {
+	rt := RequestTypeOf(c)
+	return rt != nil && rt.ReadsInParts
+}
+
+// ReadItemOf is what one of the things a scrape of c reads is called, and an
+// example of one (RequestType.ReadItem); "" for a collector whose scrape is
+// read whole.
+func ReadItemOf(c *model.Collector) (label, hint string) {
+	if rt := RequestTypeOf(c); rt != nil && rt.ReadItem != nil {
+		return rt.ReadItem(c)
+	}
+	return "", ""
+}
+
+// ReadPartOf is what narrows the items of c, and an example of one
+// (RequestType.ReadPart); "" for nothing.
+func ReadPartOf(c *model.Collector) (label, hint string) {
+	if rt := RequestTypeOf(c); rt != nil && rt.ReadPart != nil {
+		return rt.ReadPart(c)
+	}
+	return "", ""
+}
+
+// TargetReads says whether a scrape of target by c reads item
+// (RequestType.Reads).
+func TargetReads(c *model.Collector, target string, params map[string]string, item, part string) ReadAnswer {
+	if rt := RequestTypeOf(c); rt != nil && rt.Reads != nil {
+		return rt.Reads(c, target, params, item, part)
+	}
+	return ReadAnswer{}
+}
+
 // StatusSection is a request type's own section of the status page: its
 // title, the id it is linked by, a sentence on what it shows, which the
 // page has behind the title's ⓘ, and its tables (RequestType.Status).
@@ -589,23 +653,45 @@ type StatusTable struct {
 	Caption string         `json:"caption"`
 	Columns []string       `json:"columns"`
 	Rows    [][]StatusCell `json:"rows"`
+	// More says what the rows leave out of a table too long to show whole.
+	More string `json:"more,omitempty"`
 	// Empty is what the page says when the table has no row.
 	Empty string `json:"-"`
+	// Filter is the label of a box that filters the rows by their text, for
+	// a table that may be long, whose headings then sort it too. Noun is
+	// what its rows are, in the plural. "" for a table without them.
+	Filter string `json:"-"`
+	Noun   string `json:"-"`
 }
 
 // StatusCell is a cell: its text, and a note under it in muted text. Bad
 // shows the text as a failure, Warn as what a scrape that succeeded with the
 // rest could not do, and Long as text the page may shorten with
 // Show all, such as an error. At is a text that is a time in RFC 3339, and
-// Wide one that may break anywhere, such as a metric's name.
+// Wide one that may break anywhere, such as a metric's name. Num is the
+// number a table that sorts orders the cell by, where its text does not
+// sort as one, such as a duration; every cell of a column has one or none.
 type StatusCell struct {
-	Text string `json:"text"`
-	Note string `json:"note,omitempty"`
-	Bad  bool   `json:"bad,omitempty"`
-	Warn bool   `json:"warn,omitempty"`
-	Long bool   `json:"-"`
-	At   bool   `json:"-"`
-	Wide bool   `json:"-"`
+	Text string   `json:"text"`
+	Note string   `json:"note,omitempty"`
+	Bad  bool     `json:"bad,omitempty"`
+	Warn bool     `json:"warn,omitempty"`
+	Long bool     `json:"-"`
+	At   bool     `json:"-"`
+	Wide bool     `json:"-"`
+	Num  *float64 `json:"-"`
+}
+
+// Match is the text a row of a table with a Filter is matched by.
+func (StatusTable) Match(row []StatusCell) string {
+	parts := make([]string, 0, len(row))
+	for _, cell := range row {
+		parts = append(parts, cell.Text)
+		if cell.Note != "" {
+			parts = append(parts, cell.Note)
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 // StatusSections are the sections of the built types that have one, in

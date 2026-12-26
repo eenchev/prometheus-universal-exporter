@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/netip"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -234,7 +235,68 @@ type Heartbeat struct {
 	// members of one identity push their series to one backend as one
 	// writer, which the allocator tells them (HeartbeatReply.OTLPShared).
 	OTLPIdentity string `json:"otlp_identity,omitempty"`
+	// Results is how the last scrapes of the replica's static targets went,
+	// those of the bundle of Generation. Left out before the first bundle.
+	Results *TargetResults `json:"results,omitempty"`
 }
+
+// The results of a static target's last scrape, as an exporter's status page
+// and the allocator's pages show them.
+const (
+	ResultSuccess = "success"
+	// ResultPartial is a scrape that succeeded without all it was to read.
+	ResultPartial = "partial"
+	ResultFailed  = "failed"
+	// ResultStale is a scrape that failed, for which the last good result is
+	// served (cache.stale_if_error).
+	ResultStale = "stale result served"
+	// ResultBackoff is a scrape that failure_backoff kept from the target.
+	ResultBackoff = "skipped by backoff"
+	// ResultNotScraped is a target whose first scrape has not ended.
+	ResultNotScraped = "not yet scraped"
+)
+
+// Results are the results a target may have, those that need attention
+// first, in the order pages show them.
+var Results = []string{ResultFailed, ResultStale, ResultBackoff, ResultPartial, ResultNotScraped, ResultSuccess}
+
+// ResultRank is a result's place in Results, and the last for one it lacks.
+func ResultRank(result string) int {
+	if i := slices.Index(Results, result); i >= 0 {
+		return i
+	}
+	return len(Results)
+}
+
+// TargetResults are the results of a replica's static targets. Targets lists
+// those whose last scrape was not a whole success, in the order of Results,
+// so a replica whose targets are well says little. It is bounded
+// (MaxResultsBytes): Unlisted is how many more there are. A target of the
+// replica's that is not listed, while none is unlisted, succeeded.
+type TargetResults struct {
+	// Counts are the targets of each result, those of none left out.
+	Counts   map[string]int `json:"counts,omitempty"`
+	Targets  []TargetResult `json:"targets,omitempty"`
+	Unlisted int            `json:"unlisted,omitempty"`
+}
+
+// TargetResult is how the last scrape of one static target went. Error says
+// why it failed, or what a partial one could not read, as a probe's caller is
+// told it. Failures counts the failed scrapes in a row.
+type TargetResult struct {
+	Name     string `json:"name"`
+	Result   string `json:"result"`
+	Error    string `json:"error,omitempty"`
+	At       string `json:"at,omitempty"`
+	Failures int    `json:"failures,omitempty"`
+}
+
+// The bounds of a TargetResults: the bytes its Targets take in JSON, half of
+// what the allocator reads of a heartbeat, and an error's text.
+const (
+	MaxResultsBytes     = 32 << 10
+	MaxResultErrorBytes = 300
+)
 
 // OTLPShared are the live members that send their OTLP export under one
 // identity with a replica, that replica left out: how many, and the names of

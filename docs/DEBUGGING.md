@@ -1061,7 +1061,8 @@ The editor reads a configured collector from
   `target_hint`, or `no_target`; `params`, its own probe parameters, each
   with a `name` and its `default`; and `other_params`, the names of the
   others it takes. `params` and `other_params` are each left out when it
-  takes none.
+  takes none. `read_item` and `read_item_hint` name what a run may read alone
+  (`only`) and show one, left out for a collector whose scrape is read whole.
 
 With `&elsewhere=1`, at `full` in allocator mode, it answers instead the
 collector's static targets that other exporters scrape: `elsewhere`, left out
@@ -1070,6 +1071,13 @@ when there are none, with `targets` (each a `name`, `member` and `href`) and
 does not answer within 2 seconds.
 
 A name that the configuration does not have is answered `404` with `error`.
+
+**One item alone.** A scrape of a [`gcpmonitoring`](GCPMONITORING.md)
+collector reads many metric types, each billed. *Metric type to debug alone*,
+for a fetched target and for a static target's scrape, reads one and nothing
+else ([Debugging one metric type](GCPMONITORING.md#debugging-one-metric-type)).
+A script sends it as `only`. A run of a collector that reads whole, or of a
+pasted response, is refused with it.
 
 **What a run sends.** A run sends the collector and one response:
 

@@ -134,7 +134,12 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err != nil {
 		return nil, err
 	}
-	sc := &scrapeRun{r: r, name: name, shown: shown, part: part, lookback: lookback}
+	sc := &scrapeRun{r: r, name: name, shown: shown, part: part, lookback: lookback, only: overrides.ReadOnly, static: staticOf(c, target, overrides)}
+	if sc.only != "" {
+		if rendered, err = onlyEntries(sc.only, name, part, rendered); err != nil {
+			return nil, fmt.Errorf("%s: %w", shown, err)
+		}
+	}
 	reads := make([]string, len(rendered))
 	for i, m := range rendered {
 		reads[i] = m.Prefix + m.Type
@@ -187,7 +192,7 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	sc.k.account.duplicates.Add(doc.Duplicates)
 	sc.k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	recordTarget(sc.key(c.Name), doc, sc.k.charged)
+	sc.record(c.Name)
 	partial := ""
 	if sc.unlisted > 0 || doc.typesRead() < len(doc.Types) {
 		partial = partialText(doc)
@@ -240,6 +245,26 @@ type scrapeRun struct {
 	doc   *document
 	// unlisted counts the entries whose types could not be listed.
 	unlisted int
+	// only is the one type to read, "" for them all (readonly.go).
+	only string
+	// static is the static target scraped, the zero value for a probe.
+	static staticTarget
+}
+
+// staticOf is the static target a request with overrides is of.
+func staticOf(c *model.Collector, target string, overrides fetch.RequestOverrides) staticTarget {
+	if overrides.StaticTarget == "" {
+		return staticTarget{}
+	}
+	return staticTarget{overrides.StaticTarget, c.Name, target}
+}
+
+// record keeps how the scrape went on the status page. A run that read one
+// type alone is no scrape of the target, and leaves its row as it was.
+func (sc *scrapeRun) record(collector string) {
+	if sc.only == "" {
+		recordTarget(sc.key(collector), sc.doc, sc.k.charged, sc.static)
+	}
 }
 
 // failed keeps on the status page a scrape that failed as a whole, with
@@ -248,7 +273,7 @@ type scrapeRun struct {
 func (sc *scrapeRun) failed(collector string, err error) {
 	sc.doc.Calls = sc.k.calls.Load()
 	sc.doc.Errors = []string{err.Error()}
-	recordTarget(sc.key(collector), sc.doc, sc.k.charged)
+	sc.record(collector)
 }
 
 // key is the scrape's row of the status page's targets table: the
@@ -322,7 +347,7 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 			sc.doc.Errors = append(sc.doc.Errors, fmt.Sprintf("listing %s failed, and the listing of %s is used: %s", m.Prefix+m.Type, l.listed.UTC().Format(time.RFC3339), l.err))
 		}
 		for _, d := range l.types {
-			if seen[d.Type] { // an entry before reads it already
+			if seen[d.Type] || sc.only != "" && d.Type != sc.only { // an entry before reads it already
 				continue
 			}
 			// Every shard sees the type taken, whichever of them reads it.
@@ -337,6 +362,9 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 	}
 	if len(plan) == 0 && len(sc.doc.Errors) > 0 {
 		return nil, fmt.Errorf("%s: nothing to read: %s", sc.shown, strings.Join(sc.doc.Errors, "; "))
+	}
+	if len(plan) == 0 && sc.only != "" {
+		return nil, sc.notListed(rendered)
 	}
 	return plan, nil
 }

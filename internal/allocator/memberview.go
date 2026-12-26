@@ -39,8 +39,9 @@ type MemberView struct {
 	Partial bool   `json:"partial"`
 	Leader  string `json:"leader,omitempty"`
 	// Filter is the filter asked for, and every list is cut to it. A target
-	// is in when its name, target, collector, a label as name=value, its job
-	// or the member it moved to holds the text, in any case.
+	// is in when its name, target, collector, a label as name=value, its job,
+	// its last scrape's result or error, or the member it moved to holds the
+	// text, in any case.
 	Filter string `json:"filter,omitempty"`
 	// Limit is MemberViewLimit, the most entries of each list.
 	Limit int `json:"limit"`
@@ -51,11 +52,12 @@ type MemberView struct {
 	Probes   *MemberProbeList  `json:"probes"`
 }
 
-// MemberStaticList is the static targets a member owns, by name, or keeps
-// draining. Total counts them all, Matching those the filter matches, and
-// List holds the first Limit of those.
+// MemberStaticList is the static targets a member owns, or keeps draining:
+// those whose last scrape needs attention first, and by name. Total counts them all, Matching those the filter matches, and
+// List holds the first Limit of those. Results counts them all by result.
 type MemberStaticList struct {
 	Total    int                  `json:"total"`
+	Results  []ResultCount        `json:"results"`
 	Matching int                  `json:"matching"`
 	List     []MemberStaticTarget `json:"list"`
 }
@@ -79,6 +81,8 @@ type MemberStaticTarget struct {
 	DrainsForSeconds float64 `json:"drains_for_seconds,omitempty"`
 	// Weight is the target's weight.
 	Weight float64 `json:"weight"`
+	// Scrape is how its last scrape by the member went.
+	Scrape ScrapeResult `json:"scrape"`
 }
 
 // MemberProbeList is the probe targets routed to a member: Jobs counts
@@ -134,23 +138,24 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 		return view, false
 	}
 	match := matcher(filter)
-	view.Static = &MemberStaticList{List: []MemberStaticTarget{}}
-	view.Draining = &MemberStaticList{List: []MemberStaticTarget{}}
+	view.Static = &MemberStaticList{Results: []ResultCount{}, List: []MemberStaticTarget{}}
+	view.Draining = &MemberStaticList{Results: []ResultCount{}, List: []MemberStaticTarget{}}
 	view.Probes = &MemberProbeList{Jobs: []MemberProbeJob{}, List: []MemberProbeTarget{}}
 	in := a.inputs
 	if in == nil {
 		return view, true
 	}
-	shown := in.targetsShown()
+	shown, results := in.targetsShown(), a.resultsLocked([]MemberStatus{*view.Status})
 	if in.Targets != nil && len(a.effective) > 0 {
 		plan := a.currentPlan()
 		var owned []MemberStaticTarget
 		for i := range in.Targets.Targets {
 			if plan.owner[in.shardKeys[i]] == member {
-				owned = append(owned, in.shownStatic(i, shown))
+				st := in.shownStatic(i, shown)
+				st.Scrape = results.of(member, st.Name)
+				owned = append(owned, st)
 			}
 		}
-		sort.Slice(owned, func(i, j int) bool { return owned[i].Name < owned[j].Name })
 		view.Static.add(owned, match)
 		var draining []MemberStaticTarget
 		for key, d := range a.draining {
@@ -159,11 +164,11 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 				continue
 			}
 			st := in.shownStatic(i, shown)
+			st.Scrape = results.of(member, st.Name)
 			st.MovedTo = a.ownerOf(key.target)
 			st.DrainsForSeconds = ageSeconds(d.until.Sub(now).Seconds())
 			draining = append(draining, st)
 		}
-		sort.Slice(draining, func(i, j int) bool { return draining[i].Name < draining[j].Name })
 		view.Draining.add(draining, match)
 	}
 	if in.Probes != nil {
@@ -193,10 +198,15 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 	return view, true
 }
 
-// add puts targets in l, counted, cut to those match matches and to
+// add puts targets in l, sorted, counted, cut to those match matches and to
 // MemberViewLimit of them.
 func (l *MemberStaticList) add(targets []MemberStaticTarget, match func(...string) bool) {
-	l.Total = len(targets)
+	counts := map[string]int{}
+	for i := range targets {
+		counts[targets[i].Scrape.Result]++
+	}
+	sortByResult(targets, func(t *MemberStaticTarget) *MemberStaticTarget { return t })
+	l.Total, l.Results = len(targets), countResults(counts)
 	l.Matching, l.List = cutTargets(targets, match)
 }
 
@@ -257,10 +267,10 @@ func setLabels(labels map[string]string) map[string]string {
 }
 
 // matchTexts are the texts of a static target a filter is matched against:
-// its name, target, collector, the member it moved to and each label as
-// name=value, in name order.
+// its name, target, collector, the member it moved to, its last scrape's
+// result and error, and each label as name=value, in name order.
 func (t *MemberStaticTarget) matchTexts() []string {
-	texts := []string{t.Name, t.Target, t.Collector, t.MovedTo}
+	texts := append([]string{t.Name, t.Target, t.Collector, t.MovedTo}, t.Scrape.matchTexts()...)
 	for _, name := range slices.Sorted(maps.Keys(t.Labels)) {
 		texts = append(texts, name+"="+t.Labels[name])
 	}

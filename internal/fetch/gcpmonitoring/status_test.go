@@ -41,7 +41,7 @@ func TestTheStatusSection(t *testing.T) {
 	fetch.SetRateShare(0.5)
 	t.Cleanup(func() { fetch.FollowHostRateLimits(nil); fetch.SetRateShare(1) })
 	section := statusSection([]model.Collector{*c}, now)
-	if section == nil || len(section.Tables) != 4 {
+	if section == nil || len(section.Tables) != 5 {
 		t.Fatalf("section %+v", section)
 	}
 	text := func(rows [][]fetch.StatusCell) [][]string {
@@ -92,9 +92,9 @@ func TestAGoneTargetKeepsNothing(t *testing.T) {
 	freshState(t)
 	statusNow.Set(func() time.Time { return now })
 	t.Cleanup(func() { statusNow.Set(time.Now) })
-	recordTarget(targetKey{"gcp", "projects/gone", ""}, &document{}, "projects/gone")
+	recordTarget(targetKey{"gcp", "projects/gone", ""}, &document{}, "projects/gone", staticTarget{})
 	statusNow.Set(func() time.Time { return now.Add(25 * time.Hour) })
-	recordTarget(targetKey{"gcp", "projects/here", ""}, &document{}, "projects/here")
+	recordTarget(targetKey{"gcp", "projects/here", ""}, &document{}, "projects/here", staticTarget{})
 	status.mu.Lock()
 	_, kept := status.targets[targetKey{"gcp", "projects/gone", ""}]
 	status.mu.Unlock()
@@ -177,11 +177,125 @@ func TestTheTargetsTableIsBounded(t *testing.T) {
 	for i, reads := range []string{"a/", "b/", "c/"} {
 		at := now.Add(time.Duration(i) * time.Minute)
 		statusNow.Set(func() time.Time { return at })
-		recordTarget(targetKey{"gcp", "projects/prod-a", reads}, &document{}, "projects/prod-a")
+		recordTarget(targetKey{"gcp", "projects/prod-a", reads}, &document{}, "projects/prod-a", staticTarget{})
 	}
 	status.mu.Lock()
 	defer status.mu.Unlock()
 	if len(status.targets) != 2 || status.targets[targetKey{"gcp", "projects/prod-a", "a/"}] != nil {
 		t.Errorf("rows %v, want b/ and c/", status.targets)
+	}
+}
+
+// staticScrape scrapes target with c as the static target name.
+func staticScrape(t *testing.T, c *model.Collector, name, target string, params map[string]string) {
+	t.Helper()
+	if _, err := fetch.FetchCollector(t.Context(), target, c, fetch.RequestOverrides{Params: params, StaticTarget: name}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// targetsShown are the targets of the targets table, and of the types table.
+func targetsShown(c *model.Collector) (targets, types []string) {
+	for _, row := range targetsTable(map[string]bool{c.Name: true}, now).Rows {
+		targets = append(targets, row[1].Text)
+	}
+	for _, row := range typesTable(map[string]bool{c.Name: true}, now).Rows {
+		types = append(types, row[2].Text)
+	}
+	return targets, slices.Compact(slices.Sorted(slices.Values(types)))
+}
+
+// A static target the Target Allocator gave another instance, or that was
+// changed, leaves the page at the reload, as does the row of a scrape that
+// ends after it; a probe's row stays.
+func TestAStaticTargetNoLongerHereLeavesTheStatusPage(t *testing.T) {
+	freshState(t)
+	statusNow.Set(func() time.Time { return now })
+	t.Cleanup(func() { statusNow.Set(time.Now) })
+	c := gcpCollector(t, computeAPI(t), nil)
+	moved := model.StaticTarget{Name: "moved", Collector: "gcp", Target: "prod-a/shards/1of2"}
+	stays := model.StaticTarget{Name: "stays", Collector: "gcp", Target: "prod-a/shards/2of2"}
+	collectors := []model.Collector{*c}
+	follow(collectors, []model.StaticTarget{moved, stays})
+	staticScrape(t, c, moved.Name, moved.Target, nil)
+	staticScrape(t, c, stays.Name, stays.Target, nil)
+	scrapeDoc(t, c, "prod-a", nil)
+	all := []string{"projects/prod-a", "projects/prod-a/shards/1of2", "projects/prod-a/shards/2of2"}
+	if targets, _ := targetsShown(c); !slices.Equal(targets, all) {
+		t.Fatalf("targets %v, want %v", targets, all)
+	}
+	left := []string{all[0], all[2]}
+	follow(collectors, []model.StaticTarget{stays})
+	if targets, types := targetsShown(c); !slices.Equal(targets, left) || slices.Contains(types, all[1]) {
+		t.Errorf("targets %v and types of %v once the shard moved, want %v", targets, types, left)
+	}
+	staticScrape(t, c, moved.Name, moved.Target, nil)
+	if targets, _ := targetsShown(c); !slices.Equal(targets, left) {
+		t.Errorf("targets %v after a scrape that ended late, want %v", targets, left)
+	}
+	stays.Target = "prod-b"
+	follow(collectors, []model.StaticTarget{stays})
+	if targets, _ := targetsShown(c); !slices.Equal(targets, all[:1]) {
+		t.Errorf("targets %v once the target was changed, want the probe's alone", targets)
+	}
+	status.mu.Lock()
+	defer status.mu.Unlock()
+	if len(status.targets) != 1 || status.types != len(status.targets[targetKey{"gcp", all[0], "compute.googleapis.com/"}].types) {
+		t.Errorf("%d rows and %d types are kept", len(status.targets), status.types)
+	}
+}
+
+// A static target whose parameters changed has one row, of what it reads
+// now.
+func TestAStaticTargetHasOneRow(t *testing.T) {
+	freshState(t)
+	c := gcpCollector(t, computeAPI(t), func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = []Metric{{Prefix: "{{param_prefix}}"}} })
+	for _, prefix := range []string{"compute.googleapis.com/instance/cpu/", "compute.googleapis.com/instance/disk/"} {
+		staticScrape(t, c, "a", "prod-a", map[string]string{"param_prefix": prefix})
+	}
+	rows := targetsTable(map[string]bool{"gcp": true}, now).Rows
+	if len(rows) != 1 || rows[0][1].Note != "compute.googleapis.com/instance/disk/" {
+		t.Errorf("rows %+v, want one, of the last scrape", rows)
+	}
+}
+
+// The types table has each type of a target's last scrape, those that failed
+// first, then those that returned nothing, and is bounded on the page and in
+// memory.
+func TestTheTypesTable(t *testing.T) {
+	freshState(t)
+	t.Cleanup(func() { statusNow.Set(time.Now) })
+	statusNow.Set(func() time.Time { return now })
+	record := func(target string, reads ...typeRead) {
+		recordTarget(targetKey{"gcp", target, ""}, &document{Types: reads}, target, staticTarget{})
+	}
+	record("projects/a", typeRead{Type: "x/few", Series: 1, Seconds: 0.1}, typeRead{Type: "x/none"}, typeRead{Type: "x/many", Series: 9}, typeRead{Type: "x/bad", Error: "403"},
+		typeRead{Type: "x/few", Series: 2, Seconds: 0.2, Error: "a page failed"})
+	shown := func() []string {
+		var out []string
+		for _, row := range typesTable(map[string]bool{"gcp": true}, now).Rows {
+			out = append(out, row[0].Text+" "+row[3].Text)
+		}
+		return out
+	}
+	if got, want := shown(), []string{"x/few 3", "x/bad 0", "x/none 0", "x/many 9"}; !slices.Equal(got, want) {
+		t.Errorf("types %v, want %v", got, want)
+	}
+	few := typesTable(map[string]bool{"gcp": true}, now).Rows[0]
+	if few[4].Text != "300ms" || few[4].Note != "in 2 reads" || !few[6].Warn || few[6].Text != "a page failed" {
+		t.Errorf("a type of two reads is shown as %+v", few)
+	}
+	t.Cleanup(maxTypesShown.Set(2))
+	if table := typesTable(map[string]bool{"gcp": true}, now); len(table.Rows) != 2 || table.More != "The first 2 of 4 are shown." {
+		t.Errorf("%d rows and %q", len(table.Rows), table.More)
+	}
+	t.Cleanup(maxTypeRows.Set(4))
+	statusNow.Set(func() time.Time { return now.Add(time.Minute) })
+	record("projects/b", typeRead{Type: "x/b", Series: 1})
+	if got := shown(); !slices.Equal(got, []string{"x/b 1"}) {
+		t.Errorf("types %v past the bound, want the newest target's", got)
+	}
+	if targets, _ := targetsShown(&model.Collector{Name: "gcp"}); len(targets) != 2 {
+		t.Errorf("targets %v, want both", targets)
 	}
 }

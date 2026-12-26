@@ -5,7 +5,8 @@
 # is served together at --web.static-targets-path (/static-targets by default)
 # for Prometheus to scrape, each series labelled static_target with the
 # target's name, alongside http_exporter_target_up and
-# http_exporter_target_scrape_duration_seconds. A target with
+# http_exporter_target_scrape_duration_seconds, and for a collector that reads
+# in parts, as gcpmonitoring's, http_exporter_target_partial. A target with
 # export_via_otlp: true is also delivered over OTLP on otlp.interval, which
 # needs otlp.enabled in the exporter configuration. Static targets are not
 # reachable through /probe. The selected collector's cache, retries, limits

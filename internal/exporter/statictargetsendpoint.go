@@ -28,7 +28,8 @@ import (
 // result marked stale under cache.stale_if_error. It also has its health
 // metrics: http_exporter_target_up,
 // http_exporter_target_scrape_duration_seconds and
-// http_exporter_target_last_success_timestamp_seconds.
+// http_exporter_target_last_success_timestamp_seconds, and, of a collector
+// whose scrape may read only a part, http_exporter_target_partial.
 // Every series carries static_target, the target's name. The targets share
 // one endpoint, and the same metric from two targets must stay two series. A
 // target not scraped yet is absent. A target removed from the file is dropped

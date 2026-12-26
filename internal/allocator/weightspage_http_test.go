@@ -127,7 +127,7 @@ func TestTheViewsShowEachTargetsWeight(t *testing.T) {
 	member := ask(h, "/?member="+heavy, "").Body.String()
 	requireIn(t, member,
 		`<tr><th>Capacity</th><td>`,
-		`<thead><tr><th>Name</th><th>Target</th><th>Collector</th><th>Labels</th><th class="num">Interval</th><th class="num">Weight</th></tr></thead>`,
+		`<thead><tr><th>Name</th><th>Target</th><th>Last scrape</th><th>Collector</th><th>Labels</th><th class="num">Interval</th><th class="num">Weight</th></tr></thead>`,
 		`<td class="num" data-label="Interval"><span class="v">30s</span></td><td class="num" data-label="Weight"><span class="v">50</span></td></tr>`)
 	var prober string
 	for _, m := range sp.Members {

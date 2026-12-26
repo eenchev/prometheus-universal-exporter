@@ -265,10 +265,10 @@ func TestTheFilterBoxMatchesWhatTheAllocatorMatches(t *testing.T) {
 	h := a.Handler("")
 	page := ask(h, "/?member=r1", "").Body.String()
 	requireIn(t, page,
-		"<tr data-match=\"alpha\nhttp://a.example/m\ndemo\n\nteam=ops\nzone=eu\">",
+		"<tr data-match=\"alpha\nhttp://a.example/m\ndemo\n\nnot reported\n\nteam=ops\nzone=eu\">",
 		"<tr data-match=\"https://w.example/health\nwebsites\ndemo\">",
 		`(row.dataset.match || "").toLowerCase().includes(needle)`,
-		"Both match a target's name, target, collector, labels, probe job and the member it moved to.")
+		"Both match a target's name, target, collector, labels, last result and the member it moved to, and a probe target's job.")
 	if strings.Contains(page, "row.textContent") {
 		t.Error("the filter box matches a row's text")
 	}

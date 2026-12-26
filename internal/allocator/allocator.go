@@ -298,6 +298,9 @@ type member struct {
 	// otlpIdentity is what its last heartbeat said its OTLP export is sent
 	// as, empty when it said none.
 	otlpIdentity string
+	// results are how the last scrapes of its static targets went, as its
+	// last heartbeat said, nil when it said none (results.go).
+	results *memberResults
 }
 
 // otherVersion reports whether m is kept out of the member list for its
@@ -574,6 +577,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 	m.requestTypes = hb.RequestTypes
 	m.version = keptVersion(hb.Version)
 	m.otlpIdentity = keptOTLPIdentity(hb.OTLPIdentity)
+	m.results = keptResults(hb.Results)
 	switch {
 	case hb.Refused == nil:
 		// The replica keeps reporting a refusal until it puts a later

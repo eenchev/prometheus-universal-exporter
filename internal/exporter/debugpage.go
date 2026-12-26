@@ -179,6 +179,9 @@ type debugRunRequest struct {
 	// Steps are the answers pasted for the steps of a chain, each a JSON
 	// body by step name, a fan-out step's used for every item.
 	Steps map[string]string `json:"steps"`
+	// Only has the run read one of the things its collector's scrape reads
+	// (fetch.RequestType.ReadItem), such as one metric type.
+	Only string `json:"only"`
 }
 
 // debugValues are a run's headers or probe parameters. Each name maps to a
@@ -542,6 +545,7 @@ func collectorFormOf(c *model.Collector) collectorForm {
 	if rt := fetch.RequestTypes[c.Request.Type]; rt == nil || f.HTTPAnswer || !rt.JSONAnswer && !rt.Rows && rt.Decoder == "" {
 		f.ContentType = true
 	}
+	f.ReadItem, f.ReadItemHint = fetch.ReadItemOf(c)
 	required := errors.Is(fetch.CheckTarget(c, "", false), fetch.ErrMissingTarget)
 	f.NoTarget, f.ForwardAuthorization = fetch.TargetPromptOf(c).None, c.Request.ForwardAuthorization
 	if !f.NoTarget {
@@ -719,6 +723,8 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 		return req, http.StatusBadRequest, errors.New("reuse_connection is taken with static_target only: any other run makes a connection of its own")
 	case source != debugSourceTarget && req.Authorization != "":
 		return req, http.StatusBadRequest, errors.New("authorization is a credential for a target fetched; a pasted response needs none, and a static target's scrape sends its own")
+	case source == debugSourcePasted && req.Only != "":
+		return req, http.StatusBadRequest, errors.New("only narrows what is read of a target, and a pasted response reads none")
 	case req.Status != 0 && (req.Status < 100 || req.Status > 599):
 		return req, http.StatusBadRequest, fmt.Errorf("status %d is no HTTP status; give one from 100 to 599", req.Status)
 	case req.Headers.count() > debugMaxHeaders:
@@ -785,6 +791,9 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 			return p, nil, http.StatusBadRequest, fmt.Errorf("reuse_connection is given, and collector %q keeps no connection: it has no request.keep_connection", through.Name)
 		}
 		static.reuseConnection = req.ReuseConnection
+		if err := readOnlyRun(&static, static.slotOf(), req.Only); err != nil {
+			return p, nil, http.StatusBadRequest, err
+		}
 		return static, notes, 0, nil
 	}
 	query := url.Values{}
@@ -820,7 +829,26 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 		return p, nil, http.StatusBadRequest, fmt.Errorf("authorization is given, and collector %q does not forward one: it has no request.forward_authorization", requester.Name)
 	}
 	s.fetchDebugTarget(&p, followed, requester, query, req.Authorization)
+	if err := readOnlyRun(&p, requester, req.Only); err != nil {
+		return p, nil, http.StatusBadRequest, err
+	}
 	return p, notes, 0, nil
+}
+
+// readOnlyRun has the run p read only, one of what a scrape by requester
+// reads, "" for all of it. Such a run is of a part of the target, so it
+// answers with no stale result, which would be of the whole.
+func readOnlyRun(p *debugProbe, requester *model.Collector, only string) error {
+	if only = strings.TrimSpace(only); only == "" {
+		return nil
+	}
+	label, _ := fetch.ReadItemOf(requester)
+	if label == "" {
+		return fmt.Errorf("only is given, and collector %q reads its target whole: only a type whose scrape reads several things, as gcpmonitoring reads metric types, reads one alone", requester.Name)
+	}
+	p.overrides.ReadOnly, p.staleKey = only, ""
+	p.source += fmt.Sprintf(", %s %s alone", strings.ToLower(label), only)
+	return nil
 }
 
 // debugRunCollector is the collector a debug run runs: one of the

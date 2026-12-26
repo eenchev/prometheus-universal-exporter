@@ -133,6 +133,9 @@ type Options struct {
 	// OTLPIdentity, when set, is what the exporter's OTLP export is sent as
 	// now (model.OTLPConfig.Identity), which each heartbeat says.
 	OTLPIdentity func() string
+	// Results, when set, is how the static targets' last scrapes went, which
+	// each heartbeat says once a bundle is in force.
+	Results func() *allocapi.TargetResults
 
 	// The rest are for tests; left zero they are the defaults.
 
@@ -748,6 +751,13 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	if c.o.OTLPIdentity != nil {
 		identity = c.o.OTLPIdentity()
 	}
+	// Read after the generation: a bundle put in force in between has the
+	// results of its targets said under the generation before it, which the
+	// allocator then knows to be behind, not the other way round.
+	var results *allocapi.TargetResults
+	if c.o.Results != nil && generation != "" {
+		results = c.o.Results()
+	}
 	c.mu.Lock()
 	if generation == "" {
 		generation = c.inForce
@@ -755,7 +765,7 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	c.sequence++
 	hb := allocapi.Heartbeat{Member: c.o.Member, Advertise: c.o.Advertise, Instance: c.instance, Sequence: c.sequence,
 		ShuttingDown: c.shuttingDown, Generation: generation, Refused: c.refused, IntervalSeconds: c.reported.Seconds(), Capacity: c.o.Capacity, StaticTargetsPath: c.o.StaticTargetsPath,
-		RequestTypes: fetch.BuiltRequestTypes(), Version: c.o.Version, OTLPIdentity: identity}
+		RequestTypes: fetch.BuiltRequestTypes(), Version: c.o.Version, OTLPIdentity: identity, Results: results}
 	c.mu.Unlock()
 	var reply allocapi.HeartbeatReply
 	body, err := json.Marshal(hb)

@@ -359,6 +359,7 @@ table.series summary, .lint-unplaced summary { font-size: 12px; font-weight: 600
 .lint-unplaced { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
 .kv-title { margin: var(--sp-2) 0 var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
 @@paramRowsStyle@@.copy-as { margin-top: 14px; }
+#only-part { margin-top: var(--sp-3); }
 .copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .copy-row .kv-title { margin: 0; }
 .copy-row button { margin: 0; }
@@ -655,6 +656,15 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 <p class="note" data-copy-note hidden></p>
 <pre class="copy-text" id="static-copy-text" role="region" tabindex="0" aria-label="The text copied" hidden></pre>
+</div>
+</div>
+{{- end}}
+{{- if .Full}}
+<div data-mode="fetch static"{{if not .Chosen}} hidden{{end}}>
+<div id="only-part"{{if not .Form.ReadItem}} hidden{{end}}>
+<div class="help-label" id="only-heading"><label for="only" id="only-label">{{or .Form.ReadItem "Item"}} to debug alone (optional)</label></div>
+<p data-help="only-heading" id="only-note">Debug then reads this one alone, and the target is asked, and billed, for no other. Left empty, Debug reads all of them. Probe always reads all.</p>
+<input id="only" type="text" spellcheck="false" placeholder="{{.Form.ReadItemHint}}" autocomplete="off" aria-describedby="only-note">
 </div>
 </div>
 {{- end}}
@@ -1100,6 +1110,11 @@ function showForm() {
   $("target").placeholder = through.target_hint || "";
   $("auth-part").hidden = !through.forward_authorization;
   if ($("reuse-part")) $("reuse-part").hidden = !through.keep_connection;
+  if ($("only-part")) {
+    $("only-part").hidden = !through.read_item;
+    $("only-label").textContent = (through.read_item || "Item") + " to debug alone (optional)";
+    $("only").placeholder = through.read_item_hint || "";
+  }
   $("sends-note").hidden = sends.length === 0;
   $("sends-note").textContent = sends.length === 0 ? "" : "The exporter sends the target " + sends.join(", ") + (through.forward_authorization ? ", unless you give one above." : "; nothing to enter here.");
   showParams(through);
@@ -2644,6 +2659,7 @@ function requestOf(check) {
     if (Object.keys(steps).length > 0) request.steps = steps;
     request.params = parameters();
   }
+  if (mode() !== "paste" && $("only-part") && !$("only-part").hidden && $("only").value.trim() !== "") request.only = $("only").value.trim();
   return request;
 }
 // inputsKey is the inputs of a run as they stand, as one text: a result
@@ -2664,6 +2680,7 @@ function contextOf(inputs, at) {
     parts.push("a pasted response of " + new Blob([request.body || ""]).size + " bytes" + (request.status ? ", status " + request.status : ""));
   }
   if (names.length > 0) parts.push("parameters " + names.join(", "));
+  if (request.only) parts.push(request.only + " alone");
   return "Result of " + parts.join(", ") + "; run at " + at.toLocaleString() + ".";
 }
 const runs = new RunState();

@@ -33,12 +33,53 @@ type targetStatus struct {
 	slowest                            string
 	slowestSeconds                     float64
 	errors                             []string
+	// static is the static target scraped, the zero value for a probe.
+	static staticTarget
+	// types is how each type's read went, a type read several times, for
+	// parts of the monitored projects, once (typeStatuses).
+	types []typeStatus
+	// typesDropped says types was dropped for room (maxTypeRows).
+	typesDropped bool
+}
+
+// staticTarget is the static target a scrape was of: its name and what it
+// was scraped as, its collector and its target as written.
+type staticTarget struct{ name, collector, target string }
+
+// typeStatus is how the reads of one type, or one query, of a target's last
+// scrape went.
+type typeStatus struct {
+	name    string
+	reads   int
+	series  int64
+	seconds float64
+	err     string
 }
 
 var status = struct {
 	mu      sync.Mutex
 	targets map[targetKey]*targetStatus
+	// statics are the static targets in force, by name, as follow was last
+	// given them; nil before it was.
+	statics map[string]staticTarget
+	// types counts the types kept of every target.
+	types int
 }{targets: map[targetKey]*targetStatus{}}
+
+// gone says the row is of a static target no longer in force: one removed,
+// or one the Target Allocator has since given another instance, whose rows
+// say how it goes. It is held under status.mu.
+func (t *targetStatus) gone() bool {
+	return t.static.name != "" && status.statics != nil && status.statics[t.static.name] != t.static
+}
+
+// dropLocked drops a row, under status.mu.
+func dropLocked(key targetKey) {
+	if t := status.targets[key]; t != nil {
+		status.types -= len(t.types)
+		delete(status.targets, key)
+	}
+}
 
 // targetKey is a row of the targets table: a collector's target and what
 // it reads, its entries' prefixes and types filled, so the targets of one
@@ -51,9 +92,10 @@ var statusNow = hook.New(time.Now)
 // recordTarget keeps how a target's last scrape went, and drops the
 // targets not scraped for targetStatusTTL, and, past maxTargetRows, those
 // scraped longest ago: a row's key holds what a probe's parameters filled,
-// which may differ at every probe.
-func recordTarget(key targetKey, doc *document, charged string) {
-	t := &targetStatus{at: statusNow.Get()(), charged: charged, typesListed: len(doc.Types), typesRead: doc.typesRead(), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
+// which may differ at every probe. static is the static target scraped. A
+// row it left under another key, before its parameters changed, goes too.
+func recordTarget(key targetKey, doc *document, charged string, static staticTarget) {
+	t := &targetStatus{at: statusNow.Get()(), charged: charged, static: static, types: typeStatuses(doc.Types), typesListed: len(doc.Types), typesRead: doc.typesRead(), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
 	for _, r := range doc.Types {
 		if r.Seconds > t.slowestSeconds {
 			t.slowest, t.slowestSeconds = r.Type, r.Seconds
@@ -62,22 +104,62 @@ func recordTarget(key targetKey, doc *document, charged string) {
 	status.mu.Lock()
 	defer status.mu.Unlock()
 	for key, other := range status.targets {
-		if other.at.Before(t.at.Add(-targetStatusTTL)) {
-			delete(status.targets, key)
+		if other.at.Before(t.at.Add(-targetStatusTTL)) || static.name != "" && other.static.name == static.name {
+			dropLocked(key)
 		}
 	}
+	dropLocked(key)
 	status.targets[key] = t
+	status.types += len(t.types)
 	for len(status.targets) > maxTargetRows.Get() {
-		var oldest targetKey
-		var at time.Time
-		for key, other := range status.targets {
-			if at.IsZero() || other.at.Before(at) {
-				oldest, at = key, other.at
-			}
-		}
-		delete(status.targets, oldest)
+		key, _ := oldestLocked(func(*targetStatus) bool { return true })
+		dropLocked(key)
+	}
+	for status.types > maxTypeRows.Get() {
+		_, oldest := oldestLocked(func(t *targetStatus) bool { return len(t.types) > 0 })
+		status.types -= len(oldest.types)
+		oldest.types, oldest.typesDropped = nil, true
 	}
 }
+
+// oldestLocked is the row scraped longest ago of those of picks, under
+// status.mu.
+func oldestLocked(of func(*targetStatus) bool) (key targetKey, oldest *targetStatus) {
+	for k, t := range status.targets {
+		if of(t) && (oldest == nil || t.at.Before(oldest.at)) {
+			key, oldest = k, t
+		}
+	}
+	return key, oldest
+}
+
+// typeStatuses are reads by type, in the order each type first came. A type
+// read for several parts of the monitored projects has the series and the
+// time of them all, and the first error.
+func typeStatuses(reads []typeRead) []typeStatus {
+	out := make([]typeStatus, 0, len(reads))
+	at := make(map[string]int, len(reads))
+	for _, r := range reads {
+		i, seen := at[r.Type]
+		if !seen {
+			i = len(out)
+			at[r.Type] = i
+			out = append(out, typeStatus{name: r.Type})
+		}
+		t := &out[i]
+		t.reads++
+		t.series += int64(r.Series)
+		t.seconds += r.Seconds
+		if t.err == "" {
+			t.err = r.Error
+		}
+	}
+	return out
+}
+
+// maxTypeRows bounds the types kept of every target together, those of the
+// targets scraped longest ago dropped first; a test sets it.
+var maxTypeRows = hook.New(20_000)
 
 // maxTargetRows bounds the targets table, as maxListings the listings; a
 // test sets it.
@@ -87,13 +169,22 @@ var maxTargetRows = hook.New(10_000)
 // that discovery no longer finds goes from the page after it.
 const targetStatusTTL = 24 * time.Hour
 
-// keepStatus drops the targets of the collectors keep does not keep.
-func keepStatus(keep func(collector string) bool) {
+// keepStatus drops the targets of the collectors keep does not keep, and
+// those of the static targets not among targets, which are in force now. A
+// scrape that ends after its target went leaves a row that is not shown
+// (targetStatus.gone), and goes here the next time.
+func keepStatus(keep func(collector string) bool, targets []model.StaticTarget) {
 	status.mu.Lock()
 	defer status.mu.Unlock()
-	for key := range status.targets {
-		if !keep(key.collector) {
-			delete(status.targets, key)
+	status.statics = map[string]staticTarget{}
+	for i := range targets {
+		if t := &targets[i]; keep(t.Collector) {
+			status.statics[t.Name] = staticTarget{t.Name, t.Collector, t.Target}
+		}
+	}
+	for key, t := range status.targets {
+		if !keep(key.collector) || t.gone() {
+			dropLocked(key)
 		}
 	}
 }
@@ -120,7 +211,7 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 		Title: "GCP Cloud Monitoring",
 		About: "What this instance's gcpmonitoring collectors read of GCP Cloud Monitoring, and what it is billed by.",
 	}
-	section.Tables = append(section.Tables, projectsTable(now), rateLimitsTable(apis), targetsTable(names, now), listingsTable(now))
+	section.Tables = append(section.Tables, projectsTable(now), rateLimitsTable(apis), targetsTable(names, now), listingsTable(now), typesTable(names, now))
 	return section
 }
 
@@ -199,16 +290,7 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	}
 	status.mu.Lock()
 	defer status.mu.Unlock()
-	keys := make([]targetKey, 0, len(status.targets))
-	for key := range status.targets {
-		if collectors[key.collector] {
-			keys = append(keys, key)
-		}
-	}
-	slices.SortFunc(keys, func(a, b targetKey) int {
-		return cmp.Or(strings.Compare(a.collector, b.collector), compareTargets(a.target, b.target), strings.Compare(a.reads, b.reads))
-	})
-	for _, key := range keys {
+	for _, key := range shownTargetsLocked(collectors) {
 		s := status.targets[key]
 		target := fetch.StatusCell{Text: key.target, Note: key.reads, Wide: true}
 		slowest := fetch.StatusCell{Text: "–"}
@@ -236,6 +318,92 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 			weight,
 			{Text: fmt.Sprintf("%d, %d", s.duplicates, s.dropped)},
 			slowest,
+		})
+	}
+	return t
+}
+
+// shownTargetsLocked are the rows of the collectors in force, but those of
+// static targets that are not, in the page's order, under status.mu.
+func shownTargetsLocked(collectors map[string]bool) []targetKey {
+	keys := make([]targetKey, 0, len(status.targets))
+	for key, t := range status.targets {
+		if collectors[key.collector] && !t.gone() {
+			keys = append(keys, key)
+		}
+	}
+	slices.SortFunc(keys, func(a, b targetKey) int {
+		return cmp.Or(strings.Compare(a.collector, b.collector), compareTargets(a.target, b.target), strings.Compare(a.reads, b.reads))
+	})
+	return keys
+}
+
+// maxTypesShown bounds the rows of the types table; a test sets it.
+var maxTypesShown = hook.New(1000)
+
+// typesTable is a row for each type, or query, of each target's last scrape:
+// first those that failed or are incomplete, then those that returned no
+// series, which say why a series is missing, then those with the most.
+func typesTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
+	t := fetch.StatusTable{
+		Name:    "types",
+		Title:   "Metric types",
+		Caption: "Each metric type, or PromQL query, of each target's last scrape: the series it returned and how long its reads took. Those that failed are first, then those that returned nothing, then those with the most series, which cost the most. A type that is not here was not read: its prefix's listing lacks it, or another shard reads it.",
+		Columns: []string{"Metric type or query", "Collector", "Target", "Series", "Took", "Last scrape", "Error"},
+		Empty:   "No metric type read yet.",
+		Filter:  "Filter: metric type, collector, target or error",
+		Noun:    "metric types",
+	}
+	type row struct {
+		key  targetKey
+		at   time.Time
+		read typeStatus
+	}
+	var rows []row
+	dropped := 0
+	status.mu.Lock()
+	for _, key := range shownTargetsLocked(collectors) {
+		s := status.targets[key]
+		if s.typesDropped {
+			dropped++
+		}
+		for _, read := range s.types {
+			rows = append(rows, row{key, s.at, read})
+		}
+	}
+	status.mu.Unlock()
+	rank := func(r typeStatus) int {
+		switch {
+		case r.err != "":
+			return 0
+		case r.series == 0:
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(rows, func(a, b row) int {
+		return cmp.Or(cmp.Compare(rank(a.read), rank(b.read)), cmp.Compare(b.read.series, a.read.series))
+	})
+	var more []string
+	if n := len(rows); n > maxTypesShown.Get() {
+		rows = rows[:maxTypesShown.Get()]
+		more = append(more, fmt.Sprintf("The first %d of %d are shown.", len(rows), n))
+	}
+	if dropped > 0 {
+		more = append(more, fmt.Sprintf("The types of %d targets, scraped longest ago, are not kept: %d are, over all targets.", dropped, maxTypeRows.Get()))
+	}
+	t.More = strings.Join(more, " ")
+	number := func(v float64) *float64 { return &v }
+	for _, r := range rows {
+		series := fetch.StatusCell{Text: strconv.FormatInt(r.read.series, 10), Num: number(float64(r.read.series))}
+		duration := fetch.StatusCell{Text: took(r.read.seconds), Num: number(r.read.seconds)}
+		if r.read.reads > 1 {
+			duration.Note = fmt.Sprintf("in %d reads", r.read.reads)
+		}
+		t.Rows = append(t.Rows, []fetch.StatusCell{
+			{Text: r.read.name, Wide: true}, {Text: r.key.collector}, {Text: r.key.target, Wide: true}, series, duration,
+			{Text: r.at.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(r.at)) + " ago", At: true, Num: number(float64(r.at.Unix()))},
+			{Text: r.read.err, Bad: r.read.err != "" && r.read.series == 0, Warn: r.read.err != "" && r.read.series > 0, Long: true},
 		})
 	}
 	return t

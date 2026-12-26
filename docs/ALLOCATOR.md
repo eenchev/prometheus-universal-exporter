@@ -1531,7 +1531,9 @@ an address, are not affected.
  "instance": "J7KTZ3TQWK76RFHIUQJRRUD646", "sequence": 42, "generation": "8117cfab…",
  "shutting_down": false, "refused": {"generation": "…", "error": "…"}, "interval_seconds": 10,
  "static_targets_path": "/static-targets",
- "otlp_identity": "3f0c9a…"}
+ "otlp_identity": "3f0c9a…",
+ "results": {"counts": {"partial": 1, "success": 3},
+  "targets": [{"name": "eu_S09of16", "result": "partial", "error": "…", "at": "2026-12-26T09:00:00Z"}]}}
 ```
 
 `member`, `advertise` (a `host:port`: a host name of letters, digits, dots,
@@ -1553,6 +1555,11 @@ probe's `__address__`), `instance` (the replica process's name, of 1 to 64 bytes
   query, the service name and the resource attributes. It is left out while
   the replica exports nothing. Live members of one identity look like one
   writer to the backend.
+- `results` says how the last scrapes of the replica's static targets went:
+  the count of each result, and the targets whose last scrape was not a
+  whole success, with why, the failed ones first. The list is cut at 32 KiB,
+  and `unlisted` counts the rest. It is left out before the first bundle
+  ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results)).
 - A heartbeat whose sequence is not greater than the last one applied for
   its member and instance, or whose instance is the one that its member's
   current instance replaced, is answered as any other but changes nothing.
@@ -1811,7 +1818,11 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - the static targets that it keeps draining;
   - its version, cut short where it is long, the whole of it in the
     tooltip;
-- this instance, after the members: its version and revision (which only
+- the results of the static targets' last scrapes, after the members
+  ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results)), and, with a collector that reads
+  metric types, *Who reads this metric?*
+  ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric));
+- this instance, after them: its version and revision (which only
   this page's facts give, not its header), its address (among its peers, or
   `--web.listen-address`), its instance ID, when it started, how often it
   reads the input files again (`--config.watch-interval`) or that it read
@@ -1876,7 +1887,8 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   ([A discovered_targets entry's targets](#a-discovered_targets-entrys-targets)).
   Each row has its targets and what they weigh together; the members of the
   member list; the fewest, the average and the most of the row's targets
-  that a member owns; the imbalance, marked as a probe job's is below; and
+  that a member owns; the imbalance, marked as a probe job's is below; how
+  many of its targets need attention, as their members told; and
   its discovery sources with their result;
 - the probe jobs, under the heading *Probe jobs*, a row each. A row has the
   job, which links to its view ([A probe job's targets](#a-probe-jobs-targets)),
@@ -2067,7 +2079,9 @@ member as the members do, its capacity among them, and beside its address
 a link to its own [status page](STATIC-TARGETS.md#status-page),
 `http://<address><static targets path>/status`, then
 
-- the static targets it owns, by name, each name linking the series the
+- the static targets it owns, those whose last scrape needs attention first
+  and then by name, with the [result](ALLOCATOR-RESULTS.md#scrape-results) of each and the count
+  of each result; each name linking the series the
   member serves of it, `http://<address><static targets path>?targets=<name>`,
   each with its target, collector, labels, interval and weight;
 - the static targets that it keeps draining. Each name links to its series
@@ -2198,21 +2212,22 @@ node?". It shows
   entry's targets that it owns, their weight, and a bar of them, the most
   first, with the fewest, the most and the average above them. The imbalance
   is marked as in the static targets table;
-- its static targets, by name, each with its target, its credentials
+- its static targets, those whose last scrape needs attention first and then
+  by name, each with the [result](ALLOCATOR-RESULTS.md#scrape-results) of that scrape, its target, its credentials
   withheld as on a member's view, its collector, the member that owns it,
   linked to its view, its labels and its weight.
 
 The counts are the spread's for the entry. The filter box, Search all
 (`?filter=<text>`), the bound of 1000 targets and the refresh work as on a
 member's view; the filter matches a target's name, target, collector,
-labels as `name=value`, and the member that owns it.
+labels as `name=value`, last result and error, and the member that owns it.
 
 Its bar's JSON link is `GET /v1/status?entry=<name>`, the same as JSON:
 `generated_at`, `entry`, `filter`, `limit`, `partial`, `leader`, `spread`
 (the entry as `spread.static` has it, its `members` the most first),
-`shard_key`, `labels`, `sources` and `targets` (`total`, `matching` and
+`shard_key`, `labels`, `sources` and `targets` (`total`, `results`, `matching` and
 `list`, each with `name`, `collector`, `target`, `labels`, `interval`,
-`weight` and `member`). A discovery rule's view, `/?rule=<name>`, is the
+`weight`, `scrape` and `member`). A discovery rule's view, `/?rule=<name>`, is the
 same, with `rule` and `rule_status`, the rule as the status's `rules` have
 it, which the page shows with a form that explains what the rule makes of
 an endpoint.

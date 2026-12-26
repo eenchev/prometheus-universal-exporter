@@ -101,6 +101,13 @@ type RequestOverrides struct {
 	// parameter sets them.
 	Authorization string
 	TypeHeaders   map[string]string
+	// StaticTarget is the name of the static target the request is of, ""
+	// for a probe's. No probe parameter sets it.
+	StaticTarget string
+	// ReadOnly has a type that reads several things in one scrape read this
+	// one alone (RequestType.ReadItem), such as one metric type of a
+	// gcpmonitoring collector's. Only a debug run sets it.
+	ReadOnly string
 }
 
 // AtURL is overrides with the request sent to u instead of the URL the

@@ -196,6 +196,11 @@ func init() {
 		Counters: []fetch.TypeCounter{fetch.ResponsesCounter},
 		Counts:   collectorCount,
 		Status:   statusSection,
+		// A 429, the deadline or one type's failure leaves the rest read.
+		ReadsInParts: true,
+		ReadItem:     readItem,
+		ReadPart:     readPart,
+		Reads:        reads,
 		JSONDocument: func(c *model.Collector) string {
 			if c.Request.Format != formatDocument && c.Request.Format != "" {
 				return ""
@@ -593,8 +598,9 @@ func gcpKeyRules() map[string]map[string]any {
 	}
 }
 
-// follow drops the kept state of the collectors no longer in force.
-func follow(collectors []model.Collector, _ []model.StaticTarget) {
+// follow drops the kept state of the collectors no longer in force, and the
+// status page's rows of the static targets that are not.
+func follow(collectors []model.Collector, targets []model.StaticTarget) {
 	names := map[string]bool{}
 	files := map[string]bool{}
 	for i := range collectors {
@@ -604,6 +610,6 @@ func follow(collectors []model.Collector, _ []model.StaticTarget) {
 		}
 	}
 	keepAccounts(func(collector string) bool { return names[collector] })
-	keepStatus(func(collector string) bool { return names[collector] })
+	keepStatus(func(collector string) bool { return names[collector] }, targets)
 	fetch.ForgetSharedGCPTokens(fetch.GCPMonitoringReadScope, func(file string) bool { return files[file] })
 }

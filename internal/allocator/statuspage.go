@@ -304,22 +304,53 @@ type statusPage struct {
 	Status
 	View     spreadView
 	Topology *topologyView
+	// MemberRows are the members, each with its load where it is in the
+	// member list, and CommonVersion the version all of them run, "" when
+	// they differ, which each row then says.
+	MemberRows    []memberRow
+	CommonVersion string
 }
 
-// spreadView is the spread as the table shows it: a row for each member,
-// with its bar, and rows for the total, the average and the imbalance. The
-// probe jobs have a table of their own, with a row each. FairShareMost is
-// the fair share of the member with the largest capacity, which a heavy
-// unit weighs more than.
+// memberRow is a member as the table shows it: its status, and its load, nil
+// for one that is not in the member list.
+type memberRow struct {
+	MemberStatus
+	Load *spreadRow
+}
+
+// memberRowsOf are the rows of the members, and the version all of them run.
+func memberRowsOf(members []MemberStatus, loads []spreadRow) ([]memberRow, string) {
+	byName := make(map[string]*spreadRow, len(loads))
+	for i := range loads {
+		byName[loads[i].Member] = &loads[i]
+	}
+	rows, version := make([]memberRow, 0, len(members)), ""
+	for i := range members {
+		m := &members[i]
+		if i == 0 {
+			version = m.Version
+		} else if m.Version != version {
+			version = ""
+		}
+		rows = append(rows, memberRow{MemberStatus: *m, Load: byName[m.ID]})
+	}
+	return rows, version
+}
+
+// spreadView is the spread as the page shows it: the load of each member,
+// with its bar, and the total. The probe jobs have a table of their own, with
+// a row each. FairShareMost is the fair share of the member with the largest
+// capacity, which a heavy unit weighs more than, and MaxLoadRatio the most a
+// member holds of its fair share.
 type spreadView struct {
-	Members                   []spreadRow
-	Total, Average, Imbalance spreadRow
-	FairShareMost             float64
-	Shown                     bool
+	Members       []spreadRow
+	Total         spreadRow
+	FairShareMost float64
+	MaxLoadRatio  float64
+	Shown         bool
 }
 
-// spreadRow is a member's row, or the total's, the average's or the
-// imbalance's: its targets and their weight. Weight is what it owns and has
+// spreadRow is a member's load, or the total's: its targets and their weight. Weight is what it owns and has
 // routed, the weight it is placed by. DrainingWeight is what it keeps
 // draining, which weighs on the targets' new owners. The bar runs on the
 // weight. StaticPct, DrainingPct and ProbePct are its segments' widths, and
@@ -338,11 +369,17 @@ type spreadRow struct {
 
 func statusPageOf(s Status) statusPage {
 	page := statusPage{Status: s, Topology: topologyOf(s)}
-	sp := s.Spread
-	if sp == nil {
-		return page
+	if s.Spread != nil {
+		page.View = spreadViewOf(s.Spread)
 	}
-	v := spreadView{Shown: len(sp.Members) > 0}
+	if s.Members != nil {
+		page.MemberRows, page.CommonVersion = memberRowsOf(s.Members.List, page.View.Members)
+	}
+	return page
+}
+
+func spreadViewOf(sp *SpreadStatus) spreadView {
+	v := spreadView{Shown: len(sp.Members) > 0, MaxLoadRatio: sp.MaxLoadRatio}
 	most := 0.0
 	for _, m := range sp.Members {
 		most = max(most, m.Weight.Total, m.FairShare)
@@ -358,7 +395,6 @@ func statusPageOf(s Status) statusPage {
 		return spreadRow{Member: name, Static: c.Static, Draining: c.Draining, Probe: c.Probe, Total: c.Total,
 			Weight: w.Static + w.Probe, DrainingWeight: w.Draining}
 	}
-	var drainingMost float64
 	for _, m := range sp.Members {
 		r := row(m.Member, m.SpreadCounts, m.Weight)
 		r.Capacity, r.FairShare, r.Overloaded = m.Capacity, m.FairShare, m.Overloaded
@@ -366,26 +402,10 @@ func statusPageOf(s Status) statusPage {
 		r.StaticText = fmt.Sprintf("%s: %s static targets owned, weighing %s", m.Member, count(m.Static), weight(m.Weight.Static))
 		r.DrainingText = fmt.Sprintf("%s: %s static targets draining, weighing %s", m.Member, count(m.Draining), weight(m.Weight.Draining))
 		r.ProbeText = fmt.Sprintf("%s: %s probe targets routed, weighing %s", m.Member, count(m.Probe), weight(m.Weight.Probe))
-		drainingMost = max(drainingMost, m.Weight.Draining)
 		v.Members = append(v.Members, r)
 	}
-	n := float64(len(sp.Members))
 	v.Total = row("Total", sp.Total, sp.TotalWeight)
-	v.Total.Capacity, v.Total.FairShare = sp.Capacity, v.Total.Weight
-	v.Average = row("Average per member", sp.Average, SpreadCounts{})
-	v.Imbalance = row("Imbalance, most ÷ average", sp.Imbalance, SpreadCounts{})
-	if n > 0 {
-		v.Average.Capacity, v.Average.Weight, v.Average.DrainingWeight, v.Average.FairShare = sp.Capacity/n, v.Total.Weight/n, v.Total.DrainingWeight/n, v.Total.Weight/n
-	}
-	// A member's weight is weighed against its fair share, which is the
-	// average for members of one capacity: the most a member holds of its
-	// fair share is the weight's imbalance.
-	v.Imbalance.Weight = sp.MaxLoadRatio
-	if v.Average.DrainingWeight > 0 {
-		v.Imbalance.DrainingWeight = drainingMost / v.Average.DrainingWeight
-	}
-	page.View = v
-	return page
+	return v
 }
 
 // count writes a count, average writes an average to a tenth, and

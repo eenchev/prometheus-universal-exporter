@@ -1688,8 +1688,8 @@ Prometheus asking again. Each wait has its own setting:
 | A probe target, to Prometheus | Prometheus's next ask of `/v1/sd/<job>`, every `1m` by its default | the scrape configuration's `http_sd_configs` `refresh_interval`; the chart's `allocator.scrapeConfig.refreshInterval` (`30s`) |
 
 The status page shows the allocator's own: the input files' interval under
-This instance, the settle time under Members and each source's interval in
-the discovery sources table. A shorter interval notices a change sooner,
+*This instance* in the *Allocator instances* card, the settle time behind
+the ⓘ of Members and each source's interval in the *Discovery sources* tab. A shorter interval notices a change sooner,
 for more reads of the files, and more asks of a source's API.
 
 ## Status page
@@ -1775,9 +1775,9 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     discovery routes to it, told apart, such as `9 static · 3 probe`, and
     what share of the weight of all static and probe targets they carry,
     such as `34% of the weight`. The box and the share line of an
-    overloaded member, as the spread's table below marks it, are red, and
+    overloaded member, as the members table below marks it, are red, and
     the share line ends in `over`. The box's tooltip adds the member's fair share and the
-    targets it keeps draining. The spread's table gives the same in
+    targets it keeps draining. The members table gives the same in
     full;
   - a member's box opens its view ([A member's targets](#a-members-targets)).
     Of more than 50 members, the diagram draws 50, those whose line is
@@ -1791,7 +1791,8 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     fitted, whole in its window, below 50% if it must be; zoom in from
     there. The window keeps the height it was first drawn at, so a zoom
     changes the drawing, never the window;
-- with `--peers`:
+- *Allocator instances*, one card; without `--peers` it is called *This
+  instance* and has the last two of its parts, the facts not folded:
   - whether it leads or follows, and which instance leads, how many are live
     and how many a leader needs;
   - the peers' timings: how often the instances check each other and within
@@ -1805,67 +1806,47 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     failed, when and why the last did, and whether it answers again. The
     count is red only while an instance fails. One failed check at the start
     is usual: an instance checks its peers before they all listen;
-  - how old the instance's snapshot is, and whether it holds the leader's
-    discovered targets;
-  - the series of the peers' metrics as `/metrics` has them
+  - on a follower, how old its snapshot is, whether it holds the leader's
+    discovered targets, and its failed fetches;
+  - folded away, the series of the peers' metrics as `/metrics` has them
     ([Metrics](#metrics));
-- the members: the heartbeat interval, the member TTL and `--settle`, and for
-  each member:
+  - folded away, *This instance*: its version and revision (which only
+    this page's facts give, not its header), its address (among its peers, or
+    `--web.listen-address`), its instance ID, when it started, and how often
+    it reads the input files again (`--config.watch-interval`) or that it
+    read them once. On a wide screen the facts stand two to a line;
+  - folded away, *Self-metrics*: which [groups of `/metrics`](#metrics)
+    are published, each on or off and whether `--self-metrics.config-file`
+    sets it, read only, and, with an OTLP export, how often it sends them, as
+    which service, and how its exports went. A failing export is marked while
+    it is folded too;
+- the members, in one table with what each carries. A line above it says how
+  many there are, how much of its fair share the most loaded one holds, and
+  the version all of them run; the heartbeat interval, the member TTL and
+  `--settle` are behind the heading's ⓘ. A row has:
   - its address, and how long ago its last heartbeat came, marked when a
     heartbeat is overdue (more than one and a half intervals after the last);
+  - its version, only while the members run different ones;
   - the bundle that it has in force beside the one that it is to have, and a
     refusal that it reports;
   - whether it is in the member list, joining, silent or shutting down;
-  - its capacity. A capacity that its heartbeats changed is shown as the one
+  - under *Static*, the static targets that it owns and, while there are
+    any, those that it keeps draining; under *Probe*, the probe targets that
+    service discovery routes to it;
+  - its weight: what the static targets that it owns and the probes routed
+    to it weigh, which is the weight that it is placed by. What it keeps
+    draining weighs on the new owners;
+  - its fair share: the weight times its capacity over the capacity of all
+    ([Weights and capacity](#weights-and-capacity)). A capacity other than 1
+    is said under it; one that its heartbeats changed is shown as the one
     that the member list places it by, an arrow and the new one, until it has
     held for `--settle`;
-  - the static targets that it keeps draining;
-  - its version, cut short where it is long, the whole of it in the
-    tooltip;
-- this instance, after them: its version and revision (which only
-  this page's facts give, not its header), its address (among its peers, or
-  `--web.listen-address`), its instance ID, when it started, how often it
-  reads the input files again (`--config.watch-interval`) or that it read
-  them once, and whether it is ready. On a wide screen the facts stand two
-  to a line;
-- right after it, *Self-metrics*: which [groups of `/metrics`](#metrics)
-  are published, each on or off and whether `--self-metrics.config-file`
-  sets it, read only, and, with an OTLP export, how often it sends them, as
-  which service, and how its exports went;
-- how the targets are spread. Two sentences open it:
-  - what the two kinds of target are, each with its colour in the bars
-    (orange and blue). A *static target* is scraped by the member that owns
-    it, on its own interval, and served on that member's `/static-targets`.
-    A *probe target* is what Prometheus asks the allocator for
-    (`/v1/sd/<job>`), pointed at a member, and probes through it;
-  - how many of each there are, by where they come from: `27 static targets:
-    3 written in the static target file and 24 discovered by services. 25
-    probe targets: 3 listed in the probe jobs and 22 discovered by sites.`
-
-  A sentence says over how many members the targets are spread and how
-  much of its fair share the most loaded member holds. The legend of the
-  bars stands above the table.
-
-  Then, for each member:
-  - under the heading *Static targets*, the static targets that it owns and
-    those that it keeps draining; under *Probe targets*, the probe targets
-    that service discovery routes to it; and the total;
-  - its weight: what the static targets that it owns and the probes routed
-    to it weigh, which is the weight that it is placed by;
-  - the weight of the targets that it keeps draining, shown separately,
-    since they weigh on their new owners;
-  - its capacity and its fair share: the weight times its capacity over the
-    capacity of all ([Weights and capacity](#weights-and-capacity));
   - a bar of its weight, with a segment each for the static, the draining
     and the probe weight, and its fair share marked on it. The legend above
     the table names them *static targets, owned*, *static targets, draining*,
     *probe targets, routed* and *the member's fair share*.
 
-  Then come the totals, the average per member, and the imbalance. For
-  targets, the imbalance is the most that any member has divided by the
-  average, `1.00×` for targets spread evenly. For the weight, it is the most
-  that any member holds of its fair share, which for members of one capacity
-  is the same.
+  The last row has the totals.
 
   The weight of an overloaded member is marked, its cell tinted red. A member is overloaded when
   it is above the balance factor times its fair share by more than whole
@@ -1875,11 +1856,17 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   capacity (a target, or the targets of one shard key) is named in a warning
   above the table, with its weight and its member. The columns stay the same
   whatever the number of probe jobs;
-- the spread by origin, one card: with JavaScript, and when there are both,
-  the static targets and the probe jobs are two tabs of it (the arrow keys
-  move between them, a link to `#static-targets` or `#probe-jobs-section`
-  opens its tab, and a refresh keeps the tab chosen); without it, both are
-  shown, one under the other. Its parts are:
+- *Targets and discovery*, one card. Two sentences open it: what the two
+  kinds of target are, each with its colour in the bars (a *static target* is
+  scraped by the member that owns it and served on that member's
+  `/static-targets`; a *probe target* is what Prometheus asks the allocator
+  for at `/v1/sd/<job>`, pointed at a member, and probes through it), and how
+  many of each there are, by where they come from. With JavaScript, its parts
+  are tabs (the arrow keys move between them, a link to `#static-targets`,
+  `#probe-jobs-section`, `#sources` or `#rules` opens its tab, and a refresh
+  keeps the tab chosen), and the *Discovery sources* tab has a red dot while a
+  source fails; without it, they are shown one under the other. The next
+  four points are its parts:
 - the static targets by where they come from, under the heading *Static
   targets*. There is a row for those that the static target file writes, and
   one for each `discovered_targets` entry, in file order, the entry linking
@@ -1921,8 +1908,6 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     whose name, collector and sources' names do not contain its text, in any
     case. A refresh keeps the order, the filter and the caret. Without
     JavaScript, the headings are plain, since nothing sorts the table then;
-- the results of the static targets' last scrapes
-  ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results));
 - the discovery sources, each with:
   - its kind;
   - what it feeds, in its kind's colour: *probe targets of the job* and the
@@ -1939,7 +1924,11 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     snapshot.
 
   A long name of a source or of its owner wraps instead of pushing the table
-  past the page's edge.
+  past the page's edge;
+- the discovery rules, in a build with [them](DISCOVERY-RULES.md);
+- the results of the static targets' last scrapes
+  ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results)). The *Failing
+  static targets* tile at the top counts those that failed and links here.
 
 *Identify metric source*, under Help in the sidebar of every page, finds the
 target and the exporter a metric comes from
@@ -2298,7 +2287,7 @@ otlp:
   interval: 30s
 ```
 
-The status page's *Self-metrics* card shows the groups, read only: each on
+*Self-metrics* on the status page shows the groups, read only: each on
 or off, *set* where the file sets it, *always* for `core` and *not in use*
 for `peers` without `--peers` and `otlp` while nothing is sent over OTLP,
 and how the OTLP export goes. An instance that does not lead leaves the

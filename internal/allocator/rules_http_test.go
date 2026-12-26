@@ -412,8 +412,8 @@ func TestTheStatusPageShowsTheRules(t *testing.T) {
 	a, _ := settledAllocator(t, mustLoad(t, p), "r1")
 	a.refreshDiscovery(context.Background())
 	home := page(t, a, "")
-	for _, want := range []string{`<section class="card" id="rules">
-<h2>Discovery rules</h2>`, `<a href="?rule=node"`, `<a href="?job=websites"`, `<tr id="observer-cmdb">`, `of the observer, read by</span> <a href="?rule=node"`, `<a href="?job=websites" title="the targets of the probe job websites">websites</a></td>`, `<a href="#observer-cmdb"`, "unfilled 1", `<a href="?rule=node" title="the static targets of the discovery rule node"><strong>node</strong></a><br><span class="muted kind">discovery rule</span>`, `probe job &#34;websites&#34;: 1 endpoint it matched made no target (unfilled)`} {
+	for _, want := range []string{`<button type="button" role="tab" id="discovery-tab-rules" aria-controls="rules">Discovery rules <span class="count">`, `<div class="tab-panel" id="rules" role="tabpanel" aria-labelledby="discovery-tab-rules">
+<h3 class="panel-title">Discovery rules</h3>`, `<a href="?rule=node"`, `<a href="?job=websites"`, `<tr id="observer-cmdb">`, `of the observer, read by</span> <a href="?rule=node"`, `<a href="?job=websites" title="the targets of the probe job websites">websites</a></td>`, `<a href="#observer-cmdb"`, "unfilled 1", `<a href="?rule=node" title="the static targets of the discovery rule node"><strong>node</strong></a><br><span class="muted kind">discovery rule</span>`, `probe job &#34;websites&#34;: 1 endpoint it matched made no target (unfilled)`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the page lacks %q", want)
 		}

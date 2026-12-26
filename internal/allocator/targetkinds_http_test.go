@@ -50,16 +50,15 @@ func TestTheStatusPageTellsStaticAndProbeTargetsApart(t *testing.T) {
 		`<b class="swatch seg-static"></b><strong>Static targets</strong> are scraped by the member that owns them`,
 		`<b class="swatch seg-probe"></b><strong>Probe targets</strong> are what Prometheus asks this allocator for`,
 		`<p class="summary" id="kinds-summary"><span><b class="swatch seg-static"></b><strong>4</strong> static <span class="muted">(1 from the file, 3 from file_sd_0)</span></span> · <span><b class="swatch seg-probe"></b><strong>4</strong> probe <span class="muted">(2 listed, 2 from sites)</span></span></p>`,
-		`<th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th>`,
-		`<tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>`,
+		`<th class="num"><b class="swatch seg-static"></b>Static</th><th class="num"><b class="swatch seg-probe"></b>Probe</th>`,
 		`<span><b class="seg-static"></b>static targets, owned</span>`, `<span><b class="seg-probe"></b>probe targets, routed</span>`,
-		`<div class="spread-panel" id="static-targets" role="tabpanel" aria-labelledby="spread-tab-static">
-<h3><b class="swatch seg-static"></b>Static targets</h3>`,
+		`<div class="tab-panel" id="static-targets" role="tabpanel" aria-labelledby="discovery-tab-static">
+<h3 class="panel-title"><b class="swatch seg-static"></b>Static targets</h3>`,
 		`<td class="id"><strong>written</strong><br><span class="muted kind">in the static target file</span></td>`,
 		`<tr id="static-entry-node">`, `<td class="id"><a href="?entry=node" title="the static targets of the discovered_targets entry node"><strong>node</strong></a><br><span class="muted kind">discovered_targets entry</span></td>`,
-		`<div class="spread-panel" id="probe-jobs-section" role="tabpanel" aria-labelledby="spread-tab-jobs">
-<h3><b class="swatch seg-probe"></b>Probe jobs</h3>`,
-		`<section class="card" id="spread-by-origin">`, `<button type="button" role="tab" id="spread-tab-static" aria-controls="static-targets" aria-selected="true">Static targets</button>`,
+		`<div class="tab-panel" id="probe-jobs-section" role="tabpanel" aria-labelledby="discovery-tab-jobs">
+<h3 class="panel-title"><b class="swatch seg-probe"></b>Probe jobs</h3>`,
+		`<section class="card" id="discovery">`, `<button type="button" role="tab" id="discovery-tab-static" aria-controls="static-targets">Static targets</button>`,
 		`<thead><tr><th>Source</th><th>Feeds</th><th>Result</th>`,
 		`<b class="swatch seg-probe"></b>probe targets<br><span class="muted kind">of the job</span> <a href="?job=websites"`,
 		`<b class="swatch seg-static"></b>static targets<br><span class="muted kind">of the entry</span> <a href="?entry=node"`,

@@ -151,12 +151,9 @@ func TestTheStatusPageHasAProbeJobsTable(t *testing.T) {
 
 	page := ask(h, "/", "").Body.String()
 	requireIn(t, page,
-		`<thead>
-<tr><th rowspan="2">Member</th><th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th><th class="num" rowspan="2">Total</th><th class="num" rowspan="2">Weight</th><th class="num" rowspan="2">Draining weight</th><th class="num" rowspan="2">Capacity</th><th class="num" rowspan="2">Fair share</th><th rowspan="2">Share</th></tr>
-<tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>
-</thead>`,
-		`<div class="spread-panel" id="probe-jobs-section" role="tabpanel" aria-labelledby="spread-tab-jobs">
-<h3><b class="swatch seg-probe"></b>Probe jobs</h3>`, `<table class="spread" id="probe-jobs">`,
+		`<thead><tr><th>Member</th><th>State</th><th class="num">Last heartbeat</th><th>Bundle in force</th><th class="num"><b class="swatch seg-static"></b>Static</th><th class="num"><b class="swatch seg-probe"></b>Probe</th><th class="num">Weight</th><th class="num">Fair share</th><th>Share</th></tr></thead>`,
+		`<div class="tab-panel" id="probe-jobs-section" role="tabpanel" aria-labelledby="discovery-tab-jobs">
+<h3 class="panel-title"><b class="swatch seg-probe"></b>Probe jobs</h3>`, `<table class="spread" id="probe-jobs">`,
 		`<th class="num" data-sort="num">Imbalance</th>`,
 		`<a href="?job=websites" title="the targets of the probe job websites"><strong>websites</strong></a>`,
 		"<tr data-order=\"2\" data-match=\"pods\ndemo\npod-files\">",
@@ -169,7 +166,7 @@ func TestTheStatusPageHasAProbeJobsTable(t *testing.T) {
 		"      arrangeJobs(() => keepDiagram(() => {\n        content.innerHTML = text;\n", `box.setSelectionRange(typing[0], typing[1]);`,
 		`table.sortable th:not(.num) button::after, table.sortable th.num button::before { content: "";`)
 	if strings.Contains(page, `title="probe job `) {
-		t.Error("the targets table still has a column of each probe job")
+		t.Error("the members table still has a column of each probe job")
 	}
 	for _, j := range sp.Jobs {
 		mark := fmt.Sprintf(`<span class="bad" title="Max is further above Avg than hashing puts a member&#39;s targets by chance">%s</span>`, imbalance(j.Imbalance))

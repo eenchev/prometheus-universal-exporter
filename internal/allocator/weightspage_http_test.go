@@ -46,14 +46,14 @@ func weightedAllocator(t *testing.T) (*Allocator, *fakeClock) {
 	return a, clock
 }
 
-// The Targets table has each member's weight, the static and probe weight
-// it is placed by, beside its total, then the weight it keeps draining, its
-// capacity and its fair share; its bar runs on weight, with its fair share
-// marked; the weight's imbalance is the most a member holds of its fair
-// share. An overloaded member's weight is marked and the page says why, a
-// heavy unit is named with its weight and member, and the Members table
-// has each member's capacity, a change of it not yet in force shown as one.
-func TestTheTargetsTableShowsWeightsAndCapacities(t *testing.T) {
+// The Members table has each member's weight, the static and probe weight it
+// is placed by, beside its counts, and its fair share, with its capacity
+// where that is not 1; its bar runs on weight, with its fair share marked,
+// and the line above says the most a member holds of its fair share. An
+// overloaded member's weight is marked and the page says why, a heavy unit
+// is named with its weight and member, and a change of a capacity not yet in
+// force is shown as one.
+func TestTheMembersTableShowsWeightsAndCapacities(t *testing.T) {
 	a, clock := weightedAllocator(t)
 	h := a.Handler("")
 	sp := statusOf(t, h, "").Spread
@@ -62,12 +62,8 @@ func TestTheTargetsTableShowsWeightsAndCapacities(t *testing.T) {
 	}
 	page := ask(h, "/", "").Body.String()
 	requireIn(t, page,
-		`<thead>
-<tr><th rowspan="2">Member</th><th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th><th class="num" rowspan="2">Total</th><th class="num" rowspan="2">Weight</th><th class="num" rowspan="2">Draining weight</th><th class="num" rowspan="2">Capacity</th><th class="num" rowspan="2">Fair share</th><th rowspan="2">Share</th></tr>
-<tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>
-</thead>`,
-		`<th>State</th><th class="num">Capacity</th><th class="num">Draining</th></tr></thead>`,
-		": <strong>"+imbalance(sp.MaxLoadRatio)+"</strong> its fair share</p>",
+		`<thead><tr><th>Member</th><th>State</th><th class="num">Last heartbeat</th><th>Bundle in force</th><th class="num"><b class="swatch seg-static"></b>Static</th><th class="num"><b class="swatch seg-probe"></b>Probe</th><th class="num">Weight</th><th class="num">Fair share</th><th>Share</th></tr></thead>`,
+		"most loaded: <strong>"+imbalance(sp.MaxLoadRatio)+"</strong> its fair share",
 		"A member's fair share is the weight times its capacity over the capacity of all.",
 		"within 1.25 times its fair share (<code class=\"flag\">--allocation.balance-factor</code>)",
 		`<span class="bad">1 member is overloaded</span>, its weight marked: above 1.25 times its fair share`,
@@ -75,24 +71,27 @@ func TestTheTargetsTableShowsWeightsAndCapacities(t *testing.T) {
 		"<strong>1 unit weighs more than a member's fair share</strong>, 32.0, that of the member of the largest capacity",
 		fmt.Sprintf(`<li><code class="shard-key">big</code> weighs <strong>50</strong>, on <a href="?member=%s" title="the targets of %s">%s</a></li>`, sp.Heavy[0].Member, sp.Heavy[0].Member, sp.Heavy[0].Member),
 		`<span><b class="avg"></b>the member's fair share</span>`,
-		`<td class="num" title="the most a member holds of its fair share">`+imbalance(sp.MaxLoadRatio)+`</td>`,
-		"<tr><td>Total</td><td class=\"num\">11</td><td class=\"num\">0</td><td class=\"num\">2</td><td class=\"num\">13</td><td class=\"num\">64</td><td class=\"num\">0</td><td class=\"num\">4</td><td class=\"num\">64</td><td></td></tr>")
+		`<tr><td>Total</td><td></td><td></td><td></td><td class="num">11</td><td class="num">2</td><td class="num">64</td><td></td><td></td></tr>`)
 	most := 0.0
 	for _, m := range sp.Members {
 		most = max(most, m.Weight.Total, m.FairShare)
 	}
 	pct := func(n float64) float64 { return math.Round(n/most*1000) / 10 }
 	for _, m := range sp.Members {
-		_, row, _ := strings.Cut(page, `<td class="id"><a href="?member=`+m.Member+`" title="the targets of `+m.Member+`"><strong>`+m.Member+`</strong></a></td>`+"\n<td class=\"num\">")
+		_, row, _ := strings.Cut(page, `<td class="id"><a href="?member=`+m.Member+`" title="the targets of `+m.Member+`"><strong>`+m.Member+`</strong></a>`)
 		row, _, _ = strings.Cut(row, "</tr>")
 		w := weight(m.Weight.Static + m.Weight.Probe)
 		mark := `<strong>` + w + `</strong>`
 		if m.Overloaded {
 			mark = `<strong class="bad" title="overloaded: above 1.25 times its fair share">` + w + `</strong>`
 		}
+		capacity := "" // said for a member of another than 1
+		if m.Capacity != 1 {
+			capacity = `<br><span class="muted">capacity ` + weight(m.Capacity) + `</span>`
+		}
 		for _, want := range []string{
 			`<td class="num">` + mark + `</td>`,
-			fmt.Sprintf(`<td class="num">%s</td>`+"\n"+`<td class="num">%s</td>`+"\n"+`<td class="num">%s</td>`, weight(m.Weight.Draining), weight(m.Capacity), average(m.FairShare)),
+			`<td class="num">` + average(m.FairShare) + capacity + `</td>`,
 			fmt.Sprintf(`<i class="avg" style="left: %v%%" title="its fair share, %s">`, pct(m.FairShare), average(m.FairShare)),
 		} {
 			if !strings.Contains(row, want) {
@@ -103,10 +102,6 @@ func TestTheTargetsTableShowsWeightsAndCapacities(t *testing.T) {
 			t.Errorf("%s's bar does not run on its static weight %v:\n%s", m.Member, m.Weight.Static, row)
 		}
 	}
-	if !strings.Contains(page, `<td class="num">2</td>`+"\n"+`<td class="num">0</td>`) {
-		t.Error("the Members table has no capacity 2 beside r1's draining count")
-	}
-
 	// A member's capacity changed in its heartbeats is shown beside the
 	// one the member list places it by until it has held for the settle
 	// time.

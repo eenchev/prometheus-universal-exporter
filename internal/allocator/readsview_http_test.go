@@ -92,7 +92,7 @@ func TestWhoReadsAMetricOfAnyCollector(t *testing.T) {
 	if strings.Contains(page, `name="reads"`) {
 		t.Error("the status page still has the lookup")
 	}
-	if spread, results := strings.Index(page, `id="spread-by-origin"`), strings.Index(page, `id="scrapes"`); spread < 0 || results < spread || strings.Index(page, `id="sources"`) < results {
-		t.Error("the results are not right below the spread by origin")
+	if discovery, sources, results := strings.Index(page, `id="discovery"`), strings.Index(page, `id="sources"`), strings.Index(page, `id="scrapes"`); discovery < 0 || sources < discovery || results < sources {
+		t.Error("the results are not below the targets and their discovery")
 	}
 }

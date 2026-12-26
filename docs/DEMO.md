@@ -56,7 +56,9 @@ The demo is a recording. It has no backend.
    **Probe** and **Debug** of each collector, **Run** of the playground and of
    every static target of each collector on the Collectors page, with
    **(Re)use a persistent connection** off and on where it is offered, and the
-   OTLP endpoint tests. A visitor can then run any static target on the
+   OTLP endpoint tests. With [**Pick values**](DEBUGGING.md), it makes a
+   metric of each value of the playground's example and of `shop_json`'s
+   answer, one at a time, and runs the collector with it. A visitor can then run any static target on the
    Collectors page and see its series in each tab, **Table**, **Text** and
    **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
    A run without an answer, or an answer that could not be read, fails the
@@ -208,7 +210,11 @@ recording probed, so **Probe** shows a recorded answer at once. In a discovery
 rule's **Explain** form it suggests the endpoints the recording explained.
 Another endpoint, or a **Search all**, shows the notice and leaves the page as
 it is. On the Collectors page **Edit a copy** opens no copy: a click
-on it only shows the notice. It refuses forms that would post, and it opens the links that leave the demo, such as
+on it only shows the notice. The playground opens on **Pick values**, to which
+**Build a collector by clicking** on the demo's bar links. Picking works in the
+page alone, so any value of any JSON answer can be picked. The run of a picked
+metric is recorded for each value of the playground's example and of
+`shop_json`'s answer, one metric at a time; another run shows the notice. It refuses forms that would post, and it opens the links that leave the demo, such as
 the documentation, in a new tab.
 
 ## Security and cost
@@ -297,7 +303,8 @@ the recording instead: it opens every recorded page and fails when one asks
 for an answer that is not recorded, shows the demo notice without a click,
 or has a script error. It also clicks **Probe** and **Debug** of each
 collector and **Run** of each static target on both exporters, checks that
-every link is recorded, that **Edit a copy** opens no copy, and uses the forms
+every link is recorded, that **Edit a copy** opens no copy, builds a metric of each
+value with **Pick values** at a desktop's and a phone's size, and uses the forms
 that open a page. It fails when the
 demo refuses one that it offers. With `SHOTS=<folder>`, it also takes screenshots at a
 desktop's and a phone's size.

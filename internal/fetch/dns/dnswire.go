@@ -171,11 +171,15 @@ func askDNSServers(ctx context.Context, servers []string, via dnsVia, asked stri
 			askCtx, cancel = context.WithTimeout(ctx, dnsServerTimeout)
 		}
 		reply, err := askDNS(askCtx, server, via, asked, qtype)
-		if err != nil && each > 0 && dnsExpired(askCtx) && !dnsExpired(ctx) {
+		noSocket := errors.Is(err, fetch.ErrSocketLimit)
+		if err != nil && !noSocket && each > 0 && dnsExpired(askCtx) && !dnsExpired(ctx) {
 			err = &net.DNSError{Err: fmt.Sprintf("the attempt ran out of its retry.attempt_timeout of %s", each), Name: asked, Server: server, IsTimeout: true}
 		}
 		cancel()
 		if ctx.Err() != nil {
+			if noSocket {
+				return dnsReply{}, server, err
+			}
 			return dnsReply{}, server, ctx.Err()
 		}
 		switch {
@@ -304,6 +308,9 @@ func exchangeDNS(ctx context.Context, server string, via dnsVia, name string, qt
 	if tcp && via.tls == nil {
 		answer, err = exchangeDNSTCP(ctx, server, query)
 	}
+	if errors.Is(err, fetch.ErrSocketLimit) {
+		return dnsReply{}, err
+	}
 	if err != nil {
 		if dnsExpired(ctx) {
 			return dnsReply{}, cmp.Or(ctx.Err(), context.DeadlineExceeded)
@@ -336,7 +343,7 @@ func wireDNSName(name string) []byte {
 // id, or not an answer — is skipped.
 func exchangeDNSUDP(ctx context.Context, server string, query []byte) ([]byte, error) {
 	var dialer net.Dialer
-	conn, err := dialer.DialContext(ctx, "udp", server)
+	conn, err := fetch.SocketDial(dialer.DialContext)(ctx, "udp", server)
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +403,7 @@ func exchangeDNSStream(ctx context.Context, server string, query []byte, cfg *tl
 	// The connection and its handshake are phases of the question's
 	// request; a UDP question to the server's address has none.
 	defer func() { fetch.TracePhases(ctx, timing.Phases()) }()
-	raw, err := dialer.DialContext(timed, "tcp", server)
+	raw, err := fetch.SocketDial(dialer.DialContext)(timed, "tcp", server)
 	if err != nil {
 		return nil, err
 	}

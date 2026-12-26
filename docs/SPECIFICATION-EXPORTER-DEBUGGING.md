@@ -490,7 +490,25 @@ The page MUST open with the example playground, an `http` collector,
 whatever was written or copied on it before: it MUST NOT keep the
 playground, the body or the collector copied from in the browser. While
 the playground is a copy, the page MUST offer *Back to the example*, which
-puts the example back. The YAML
+puts the example back.
+
+With the playground, the page MUST offer a pasted body as text or as *Pick
+values*, a tree of the JSON body whose values can be pressed, by keyboard
+too. A value pressed MUST show the metric that reads it before anything is
+written: its name, type, description, for each list around it whether every
+item or the one pressed is read, its labels, and the series the body gives.
+The labels chosen first MUST tell the items apart where a field does, and
+the page MUST NOT add a rule whose series the body shows to share their
+labels. *Add metric* MUST write the rule after the collector's others, leave
+the rest of the YAML as it is, and be undone by *Undo* until the YAML is
+edited. The rule MUST give, when run on the body, the series shown. A run's
+answer MUST be offered to pick from when it is JSON shown whole and no
+chain's; a configured collector's makes the playground a copy of it, as
+*Edit a copy* does. Where values cannot be picked, for the transform, the
+decoder, a chain or a body that is not JSON, the page MUST say why. Picking
+MUST make no request.
+
+The YAML
 shown, with the lines that hold what was withheld left out and written on
 the page, MUST be read as a collector and give the series the configured
 collector gives. `GET /debug/collector?name=<name>`, served and

@@ -542,7 +542,7 @@ func SystemResolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
 	if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
 		return []netip.Addr{addr}, nil
 	}
-	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	return LookupAddrs(ctx, "ip", host)
 }
 
 // PolicyGuard carries a request's policy to the connections it makes: the

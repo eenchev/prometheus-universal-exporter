@@ -114,12 +114,16 @@ func TestChartRendersItsOptions(t *testing.T) {
 		want, avoid []string
 	}{
 		"defaults": {
-			want:  []string{"replicas: 1\n", "runAsUser: 65532", `"--runtime.memory-limit-ratio=0.8"`, "timeoutSeconds: 3", "failureThreshold: 5", "failureThreshold: 3"},
-			avoid: []string{"kind: HorizontalPodAutoscaler", "kind: PodDisruptionBudget", "--probe.max-concurrent", "--python.max-workers", "GOMEMLIMIT", "terminationGracePeriodSeconds", "sessionAffinity", "--web.debug", "--web.gzip-level", "--web.status-refresh", "kind: ServiceMonitor", "kind: NetworkPolicy"},
+			want:  []string{"replicas: 1\n", "runAsUser: 65532", `"--runtime.memory-limit-ratio=0.8"`, "timeoutSeconds: 3", "failureThreshold: 5", "failureThreshold: 3", `"--probe.max-concurrent=64"`, `"--python.max-workers=24"`},
+			avoid: []string{"kind: HorizontalPodAutoscaler", "kind: PodDisruptionBudget", "GOMEMLIMIT", "terminationGracePeriodSeconds", "sessionAffinity", "--web.debug", "--web.gzip-level", "--web.status-refresh", "kind: ServiceMonitor", "kind: NetworkPolicy"},
 		},
 		"limits": {
-			args: []string{"--set", "server.probeMaxConcurrent=64", "--set", "server.pythonMaxWorkers=8", "--set", "goMemLimit.ratio=0.6"},
-			want: []string{`"--probe.max-concurrent=64"`, `"--python.max-workers=8"`, `"--runtime.memory-limit-ratio=0.6"`},
+			args: []string{"--set", "server.probeMaxConcurrent=32", "--set", "server.pythonMaxWorkers=8", "--set", "goMemLimit.ratio=0.6"},
+			want: []string{`"--probe.max-concurrent=32"`, `"--python.max-workers=8"`, `"--runtime.memory-limit-ratio=0.6"`},
+		},
+		"no limits": {
+			args:  []string{"--set", "server.probeMaxConcurrent=", "--set", "server.pythonMaxWorkers="},
+			avoid: []string{"--probe.max-concurrent", "--python.max-workers"},
 		},
 		"no memory limit ratio": {
 			args:  []string{"--set", "goMemLimit.enabled=false", "--set", "allocator.enabled=true"},

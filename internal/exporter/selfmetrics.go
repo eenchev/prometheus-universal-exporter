@@ -350,6 +350,10 @@ var exporterMetricHelp = map[string]string{
 	"http_exporter_secret_store_stale_reads_total":             "Credentials read from a secret this entry of secret_stores answered more than cache_ttl ago, because the store could not be asked again; max_stale bounds how long one is.",
 	"http_exporter_trips_in_flight":                            "Trips to targets in progress, probes and static target scrapes of every collector together, which --probe.max-concurrent bounds.",
 	"http_exporter_trips_max_concurrent":                       "--probe.max-concurrent: how many trips to targets may be in progress at once; 0 for no limit across collectors.",
+	"http_exporter_connections_open":                           "Connections the exporter has open to targets, those being made, in use and idle, of every request type together, which http_exporter_connections_max bounds.",
+	"http_exporter_connections_max":                            "The most connections the exporter has open to targets at once, half of the files the process may open (ulimit -n); 0 where the system does not tell how many that is.",
+	"http_exporter_connections_waiting":                        "Connections that wait to be made until others are closed, because http_exporter_connections_max are open.",
+	"http_exporter_connection_wait_failures_total":             "Connections that were not made, because http_exporter_connections_max were open and none was closed in time; the scrape failed in its fetch, and its target was not asked.",
 	"http_exporter_static_targets":                             "Static targets in force, those the static target file writes and those its discovered_targets found, served on the static targets endpoint.",
 	"http_exporter_static_targets_exported_via_otlp":           "Static targets with export_via_otlp, also delivered over OTLP.",
 	"http_exporter_static_targets_scrape_seconds_total":        "Seconds spent on static target scrapes, from the start of each to its end, waiting for a slot included; its rate is the average number of static target scrapes in progress.",
@@ -567,6 +571,7 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	out = append(out, s.pythonStateMetrics(values)...)
 	out = append(out, s.staticTargetCountMetrics()...)
 	out = append(out, s.tripTotalMetrics()...)
+	out = append(out, countingSince(connectionMetrics(), exporterStart())...)
 	out = append(out, countingSince(s.loadMetrics(), exporterStart())...)
 	out = append(out, countingSince(s.answerMetrics(), exporterStart())...)
 	// The reload counters are the configuration manager's, and the OTLP ones

@@ -932,7 +932,7 @@ func secretClient(tlsSettings model.TLSConfig, timeout time.Duration) (*http.Cli
 		transport.TLSClientConfig = cfg
 	}
 	return &http.Client{
-		Transport: transport,
+		Transport: CountedTransport(transport),
 		Timeout:   timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 || req.URL.Host != via[0].URL.Host || req.URL.Scheme != via[0].URL.Scheme {

@@ -288,10 +288,11 @@ func TestEveryExporterFlagIsHandledByTheChart(t *testing.T) {
 }
 
 // The values behind the flags added for them default to what the exporter
-// does without them.
+// does without them, but for the limits, which are for the chart's memory
+// limit.
 func TestServerFlagValuesDefaults(t *testing.T) {
 	values := readChartFile(t, "values.yaml")
-	for _, line := range []string{"\n  logLevel: info\n", "\n  probeTimeoutOffset: \"\"\n", "\n  probeDefaultTimeout: \"\"\n", "\n  probeMaxTimeout: \"\"\n", "\n  probeMaxConcurrent: \"\"\n", "\n  pythonMaxWorkers: \"\"\n"} {
+	for _, line := range []string{"\n  logLevel: info\n", "\n  probeTimeoutOffset: \"\"\n", "\n  probeDefaultTimeout: \"\"\n", "\n  probeMaxTimeout: \"\"\n", "\n  probeMaxConcurrent: 64\n", "\n  pythonMaxWorkers: 24\n", "\n    memory: 512Mi\n"} {
 		if !strings.Contains(values, line) {
 			t.Errorf("values.yaml lacks %q", strings.TrimSpace(line))
 		}

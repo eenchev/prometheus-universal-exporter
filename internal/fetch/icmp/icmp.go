@@ -117,7 +117,7 @@ const (
 )
 
 // icmpLookup looks a name's addresses up. Tests answer of their own.
-var icmpLookup = hook.New(net.DefaultResolver.LookupNetIP)
+var icmpLookup = hook.New(fetch.LookupAddrs)
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
@@ -302,7 +302,7 @@ func icmpPingAddress(ctx context.Context, host string, address netip.Addr, r ICM
 		at.Outcome("error: "+err.Error(), true)
 		return icmpDocument{}, err
 	}
-	conn, err := icmpDial(address)
+	conn, err := fetch.SocketDial(func(context.Context, string, string) (net.Conn, error) { return icmpDial(address) })(ctx, "ip", address.String())
 	if err != nil {
 		err = fmt.Errorf("opening an ICMP socket to ping %s: %w", address, err)
 		if errors.Is(err, os.ErrPermission) {

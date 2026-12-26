@@ -353,7 +353,7 @@ p.span-verdict.exported { color: var(--good); }
 .json-view .jv-doc + .jv-doc { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .json-view pre.jv-plain { padding: 0 0 0 6px; max-height: none; border: 0; background: transparent; overflow: visible; }
 .json-view p.note { margin: 0 0 6px 6px; }
-table.series details { margin: 0; }
+{{if .Debug}}@@pickStyle@@{{end}}table.series details { margin: 0; }
 table.series summary, .lint-unplaced summary { font-size: 12px; font-weight: 600; color: var(--accent); }
 .lint-advice { margin: 4px 0 0; font-size: 12px; white-space: normal; }
 .lint-unplaced { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
@@ -437,7 +437,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <input id="list-filter" type="search" placeholder="Filter by name or type" aria-label="Filter the collectors" autocomplete="off" spellcheck="false"{{if lt (len .Collectors) 2}} hidden{{end}}>
 <ul class="collector-list">
 {{- if .Debug}}
-<li><a class="open" href="collectors?playground=1" data-collector=""{{if and .Detail (not .Chosen)}} aria-current="true"{{end}}><strong>Playground</strong><span class="kind">a collector written in the editor, never put in force</span></a></li>
+<li><a class="open" href="collectors?playground=1" data-collector=""{{if and .Detail (not .Chosen)}} aria-current="true"{{end}}><strong>Playground</strong><span class="kind">write a collector, or pick its metrics from an answer</span></a></li>
 {{- end}}
 {{- range .Collectors}}
 <li><a class="open" id="collector-{{.Name}}" href="collectors?collector={{.Name}}" data-collector="{{.Name}}"{{if eq .Name $.Chosen}} aria-current="true"{{end}}><code>{{.Name}}</code><span class="kind">{{.RequestType}} · {{.Transform}}{{if .Chain}} · {{.Chain}}{{end}}</span>{{if $.FromAllocator}}<span><span class="pill">from the allocator</span></span>{{end}}</a></li>
@@ -543,7 +543,37 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="kv" id="headers-rows"></div>
 <button type="button" class="secondary" id="headers-add">+ Add header</button>
 </div>
-<label for="body">Body</label>
+<div class="body-head">
+<div class="help-label" id="body-heading"><label for="body">Body</label></div>
+<div class="modes" id="body-views" role="radiogroup" aria-label="Show the body as"{{if .Chosen}} hidden{{end}}>
+<label><input type="radio" name="body-view" value="text" autocomplete="off" checked> Text</label>
+<label><input type="radio" name="body-view" value="pick" autocomplete="off"> Pick values</label>
+</div>
+</div>
+<p data-help="body-heading"><strong>Pick values</strong> shows a JSON body as a tree: press a value, and the page writes the metric that reads it, with the labels that tell its series apart, into the playground's YAML.</p>
+<div id="pick-part" hidden>
+<p class="note" id="pick-note" role="status"></p>
+<div class="json-view pick-tree" id="pick-tree" role="region" aria-label="The body's values, to pick from"></div>
+<form id="pick-form" class="pick-form" aria-labelledby="pick-path" autocomplete="off" hidden>
+<div class="pick-head"><code id="pick-path"></code><button type="button" class="icon-btn" id="pick-close" aria-label="Pick no value">×</button></div>
+<div class="row">
+<div class="pick-wide"><label for="pick-name">Metric name</label><input id="pick-name" type="text" spellcheck="false" autocapitalize="off" aria-describedby="pick-problem"></div>
+<div class="narrow" id="pick-type-part"><label for="pick-type">Type</label><select id="pick-type"><option value="gauge">gauge</option><option value="counter">counter</option></select></div>
+</div>
+<label for="pick-description">Description</label>
+<input id="pick-description" type="text">
+<div id="pick-levels"></div>
+<div id="pick-labels-part" role="group" aria-labelledby="pick-labels-title">
+<div class="kv-title" id="pick-labels-title">Labels</div>
+<div class="pick-labels" id="pick-labels"></div>
+</div>
+<div class="kv-title" id="pick-preview-title">Gives</div>
+<pre id="pick-preview" role="region" tabindex="0" aria-labelledby="pick-preview-title"></pre>
+<p class="note pick-problem" id="pick-problem" role="status" hidden></p>
+<div class="actions"><button type="submit" class="primary" id="pick-add">Add metric</button></div>
+</form>
+<div class="pick-done" id="pick-done" hidden><span id="pick-done-text" role="status"></span><button type="button" class="secondary" id="pick-show">Show it</button><button type="button" class="secondary" id="pick-undo">Undo</button></div>
+</div>
 <textarea id="body" rows="14" spellcheck="false" autocomplete="off" placeholder="{{.Form.Answer}}" data-example="{{.ExampleBody}}">{{if not .Chosen}}{{.ExampleBody}}{{end}}</textarea>
 <div id="steps-part" role="group" aria-labelledby="steps-title" hidden>
 <div class="kv-title" id="steps-heading"><span id="steps-title">The answers of the chain's steps</span></div>
@@ -785,7 +815,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <pre id="requests"></pre>
 </div>
 <div id="response-part" hidden>
-<h3>Response</h3>
+<div class="copy-row response-head"><h3>Response</h3><button type="button" class="secondary" id="pick-answer">Pick values</button></div>
 <pre id="response"></pre>
 </div>
 <details>
@@ -805,6 +835,7 @@ const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 @@pagekit.LateScript@@{{- if .Debug}}
 @@debugLib@@
+@@pickLib@@
 // The series tables sort and mark as every sortable table of the pages
 // does (pagekit.SortOrderScript).
 @@pagekit.SortOrderScript@@
@@ -882,12 +913,14 @@ const throughForm = () => fetcher() === "" && debugging ? playgroundForm() : for
 const forms = JSON.parse($("forms").textContent);
 const formOf = (name) => (name !== "" && forms.collectors[name]) || forms.playground;
 {{- if .Debug}}
-// requestTypeOf is the request.type a collector's YAML writes, or "": the
-// request key of its top mapping, written as a block (request: then type:
+// typeWrittenIn is the type that a collector's YAML writes in block, its
+// request, transform or decoder, or "": requestTypeOf is its request.type.
+// It is read from the block's key in the top mapping, written as a block (request: then type:
 // indented under it) or in flow style (request: {type: sql}), its value
 // quoted or not; comments are left out. It reads what the editor holds as
 // it is typed, so it is tolerant, and the server reads the YAML itself.
-function requestTypeOf(text) {
+const requestTypeOf = (text) => typeWrittenIn(text, "request");
+function typeWrittenIn(text, block) {
   const uncommented = (line) => {
     let quote = "";
     for (let i = 0; i < line.length; i++) {
@@ -915,7 +948,7 @@ function requestTypeOf(text) {
     // dash, as a collector is written under collectors:, is passed over.
     const indent = indentOf(lines[i]) + (/^\s*-\s/.test(lines[i]) ? lines[i].trimStart().indexOf(at[1] + at[2]) : 0);
     if (top < 0) top = indent;
-    if (indent !== top || at[2] !== "request") continue;
+    if (indent !== top || at[2] !== block) continue;
     const rest = (at[3] || "").trim();
     if (rest.startsWith("{")) {
       // Flow style, which may go on over the lines after it.
@@ -1068,6 +1101,7 @@ function showForm() {
   $("status-part").hidden = !reads.http_answer;
   $("headers-part").hidden = !reads.http_answer;
   $("body").placeholder = reads.answer;
+  showPicker();
 {{- end}}
   const through = throughForm(), sends = through.credentials || [];
   $("target-part").hidden = !!through.no_target;
@@ -1719,15 +1753,19 @@ function sizeGutter() {
   });
 }
 // drawMarks marks the rows of the lines an error named, in the gutter and
-// with a band, a hidden line's on its fold's row.
+// with a band, a hidden line's on its fold's row; and those of the rule that
+// Pick values added last (added) with a band alone.
+let added = [];
 function drawMarks() {
   for (const number of markedRows) number.classList.remove("marked");
   const at = [...new Set(marked.filter((n) => n <= rowOf.length).map((n) => rowOf[n - 1]))];
   markedRows = at.map((k) => gutterLines.children[k]);
-  bandLayer.replaceChildren(...at.map((k) => {
-    gutterLines.children[k].classList.add("marked");
+  const news = [...new Set(added.filter((n) => n <= rowOf.length).map((n) => rowOf[n - 1]))].filter((k) => !at.includes(k));
+  bandLayer.replaceChildren(...[...at, ...news].map((k) => {
+    const wrong = at.includes(k);
+    if (wrong) gutterLines.children[k].classList.add("marked");
     const band = document.createElement("div");
-    band.className = "band";
+    band.className = wrong ? "band" : "band added";
     band.style.top = rowTop(k) + "px";
     band.style.height = rowHeight(k) + "px";
     return band;
@@ -1804,6 +1842,7 @@ function setEditor(text) {
   folds.clear();
   foldStop = 0;
   marked = [];
+  added = [];
   drawEditor();
   yamlView.scrollTop = 0;
   followScroll();
@@ -2259,6 +2298,7 @@ $("static-target").addEventListener("change", staticCopy);
 let typeFrame = 0;
 $("collector").addEventListener("input", () => {
   // An edit moves the lines an error named: their marks go.
+  added = [];
   marked = [];
   drawSoon();
   if ($("collector").readOnly) return;
@@ -2270,21 +2310,27 @@ $("collector").addEventListener("input", () => {
     if (now !== writtenType) { writtenType = now; showForm(); }
     showSteps();
     showParamsPart();
+    showPicker();
   });
 });
 // The copy leaves out what the playground would refuse, the lines that name
 // the server's files and a login, each replaced by a comment, and the note
 // above the editor says what it left out (debugcopy.go).
-$("edit-copy").addEventListener("click", () => {
-  const shown = configuredYAML.get($("configured").value);
-  if (!shown) return;
+function editCopy(name) {
+  const shown = configuredYAML.get(name);
+  if (!shown) return false;
   written = shown.copy || shown.yaml;
   copyNote = shown.note;
   writtenType = requestTypeOf(written);
-  copiedFrom = $("configured").value;
+  copiedFrom = name;
   goAt("collectors?playground=1");
   ++turn;
-  openCollector("");
+  if ($("configured").value === "") showCollector();
+  else openCollector("");
+  return true;
+}
+$("edit-copy").addEventListener("click", () => {
+  if (!editCopy($("configured").value)) return;
   // The copy is read from its first line.
   $("collector").setSelectionRange(0, 0);
   $("collector").focus();
@@ -2935,6 +2981,13 @@ $("series-metric").addEventListener("change", drawRows);
 // copies the text the box was given (jsonTexts), not what the tree shows.
 const jsonOpenDepth = 4, jsonChunk = 2000;
 const jsonTexts = new WeakMap(), jsonNodes = new WeakMap();
+// The node a line or a node is in, and its key there (jsonPathOf).
+const jsonPlaces = new WeakMap();
+function jsonPathOf(child) {
+  const path = [];
+  for (let at = jsonPlaces.get(child); at; at = jsonPlaces.get(at.state.node)) path.unshift(at.key);
+  return path;
+}
 class JSONNumber { constructor(text) { this.text = text; } }
 const parseJSON = (text) => JSON.parse(text, (key, value, context) =>
   typeof value === "number" ? new JSONNumber(context && typeof context.source === "string" ? context.source : String(value)) : value);
@@ -2980,13 +3033,13 @@ function jsonAttribute(value) {
   else shown = jsonSpan("jv-summary", Array.isArray(inner) ? "[…]" : "{…}");
   return { key: value.key, value: shown };
 }
-function jsonNode(key, value, depth, last) {
+function jsonNode(key, value, depth, last, leaf = jsonLeaf) {
   const head = document.createElement("div");
   head.className = "jv-line";
   if (key !== null) head.append(jsonSpan("jv-key", JSON.stringify(key)), jsonSpan("jv-punct", ": "));
   const comma = () => last ? [] : [jsonSpan("jv-punct", ",")];
   if (value === null || typeof value !== "object" || value instanceof JSONNumber) {
-    head.append(jsonLeaf(value), ...comma());
+    head.append(leaf(value), ...comma());
     return head;
   }
   const array = Array.isArray(value);
@@ -3025,7 +3078,7 @@ function jsonNode(key, value, depth, last) {
   tail.className = "jv-line jv-tail";
   tail.append(jsonSpan("jv-punct", close), ...comma());
   node.append(head, kids, tail);
-  jsonNodes.set(node, { node, entries, depth, kids, toggle, made: 0, built: false, failed: false, growing: false });
+  jsonNodes.set(node, { node, entries, depth, kids, toggle, leaf, made: 0, built: false, failed: false, growing: false });
   jsonSet(node, depth <= jsonOpenDepth);
   return node;
 }
@@ -3042,7 +3095,11 @@ function jsonMake(state) {
   }
   try {
     const end = Math.min(n, state.made + jsonChunk);
-    for (let i = state.made; i < end; i++) part.append(jsonNode(entries[i][0], entries[i][1], state.depth + 1, i === n - 1));
+    for (let i = state.made; i < end; i++) {
+      const child = jsonNode(entries[i][0], entries[i][1], state.depth + 1, i === n - 1, state.leaf);
+      jsonPlaces.set(child, { state, key: entries[i][0] === null ? i : entries[i][0] });
+      part.append(child);
+    }
     state.made = end;
   } catch (error) {
     const note = document.createElement("div");
@@ -3108,7 +3165,7 @@ function jsonAll(box, open) {
   };
   slice();
 }
-function jsonView(box, text) {
+function jsonView(box, text, leaf) {
   if (!jsonTexts.has(box)) {
     box.addEventListener("click", (event) => {
       const at = event.target.closest(".jv-toggle, .jv-fold");
@@ -3141,7 +3198,7 @@ function jsonView(box, text) {
     for (const value of documents) {
       const doc = document.createElement("div");
       doc.className = "jv-doc";
-      doc.append(jsonNode(null, value, 0, true));
+      doc.append(jsonNode(null, value, 0, true, leaf));
       docs.append(doc);
     }
   } catch (error) {
@@ -3564,6 +3621,7 @@ function showResultActions() {
   $("result-actions").hidden = result === null;
   if (result === null) return;
   $("copy-report").disabled = reportOf(result) === "";
+  showPickAnswer();
   $("copy-body").disabled = bodyOf(result.answer) === null;
   $("copy-yaml").disabled = result.inputs.yaml === "";
   $("export-csv").disabled = result.samples.length === 0;
@@ -3784,7 +3842,7 @@ function show(answer, response, took, sent, made) {
   $("report").textContent = reportOf(result);
 }
 $("run").addEventListener("click", run);
-{{- end}}
+@@pickScript@@{{- end}}
 // Ctrl+Enter, or Cmd+Enter, presses Probe, or Run where there is no Probe,
 // from anywhere on the page, the editors and the fields among it.
 document.addEventListener("keydown", (event) => {

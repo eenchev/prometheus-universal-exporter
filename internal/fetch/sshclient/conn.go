@@ -150,6 +150,9 @@ type Conn struct {
 	idle     *time.Timer
 	// cancel cancels the making of the connection, which then fails.
 	cancel context.CancelFunc
+	// waits tells a scrape that stops waiting for the connection whether its
+	// making had no socket yet.
+	waits fetch.SocketWaits
 	// Stage is how far the making of the connection has got (sshStage*),
 	// for the error of a scrape that stops waiting for it.
 	Stage atomic.Int32
@@ -198,7 +201,9 @@ type ConnCache struct {
 // NewConnCache is the cache of requestType's connections, with what
 // attach starts on each (ConnCache.attach).
 func NewConnCache(requestType string, attach func(context.Context, ConnKey, *ssh.Client) (io.Closer, error), attachStage string) *ConnCache {
-	return &ConnCache{requestType: requestType, attach: attach, attachStage: attachStage, Entries: map[ConnKey]*Conn{}, Connects: map[string]uint64{}, owned: map[string]map[*Conn]bool{}, making: map[*Conn]bool{}, freed: make(chan struct{}), limitWaits: map[string]uint64{}, limitFailures: map[string]uint64{}}
+	c := &ConnCache{requestType: requestType, attach: attach, attachStage: attachStage, Entries: map[ConnKey]*Conn{}, Connects: map[string]uint64{}, owned: map[string]map[*Conn]bool{}, making: map[*Conn]bool{}, freed: make(chan struct{}), limitWaits: map[string]uint64{}, limitFailures: map[string]uint64{}}
+	fetch.SpareSockets(c.closeIdle)
+	return c
 }
 
 // sshConnectTimeout is the minimum time given to making a connection: the
@@ -317,7 +322,7 @@ func (c *ConnCache) startLocked(ctx context.Context, key ConnKey, stamp, collect
 	entry.cancel = cancel
 	go func() {
 		defer cancel()
-		c.dial(dialCtx, entry, collector)
+		c.dial(entry.waits.In(dialCtx), entry, collector)
 	}()
 	return entry
 }
@@ -369,6 +374,7 @@ func (c *ConnCache) dial(ctx context.Context, entry *Conn, collector string) {
 // unfinished is the error of a scrape whose deadline came while it waited
 // for the connection to be made, saying how far the making had got.
 func (c *ConnCache) unfinished(entry *Conn, err error) error {
+	err = entry.waits.Explain(err)
 	switch entry.Stage.Load() {
 	case StageHandshake:
 		return fmt.Errorf("the SSH handshake with %s did not finish: %w", entry.Key.Address, err)
@@ -519,6 +525,28 @@ func (c *ConnCache) unheldLocked(entry *Conn) {
 		}
 	}
 	c.wakeLocked()
+	fetch.SocketIdle()
+}
+
+// closeIdle closes the connection of the cache that no read holds and that
+// was used longest ago, for a scrape of any type that waits for a connection
+// (fetch.SpareSockets), and says whether there was one.
+func (c *ConnCache) closeIdle() bool {
+	c.Mu.Lock()
+	defer c.Mu.Unlock()
+	var oldest *Conn
+	for _, entry := range c.Entries {
+		if entry.Calls == 0 && IsClosedChannel(entry.ready) && entry.Client != nil && !entry.closed && (oldest == nil || entry.lastUsed.Before(oldest.lastUsed)) {
+			oldest = entry
+		}
+	}
+	if oldest == nil {
+		return false
+	}
+	delete(c.Entries, oldest.Key)
+	oldest.Retired = true
+	c.closeLocked(oldest, "for another connection")
+	return true
 }
 
 // idleEnded closes a connection nothing has used for idle_timeout.
@@ -831,7 +859,7 @@ func dialSSHTimed(ctx context.Context, key ConnKey, stage *atomic.Int32, attach 
 		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
 	}
 	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "tcp", key.Address)
+	conn, err := fetch.PolicyDialer(fetch.SocketDial(dialer.DialContext))(ctx, "tcp", key.Address)
 	if err != nil {
 		if errors.Is(err, fetch.ErrTargetRefused) {
 			return nil, nil, nil, err

@@ -85,6 +85,6 @@ func DNSResolver(server string, tcp bool) *net.Resolver {
 		if tcp {
 			network = "tcp"
 		}
-		return dialer.DialContext(ctx, network, address)
+		return SocketDial(dialer.DialContext)(ctx, network, address)
 	}}
 }

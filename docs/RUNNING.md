@@ -549,9 +549,49 @@ up goes to the first scrape in line that it can serve, that is, one whose
 collector is under its own limit while the exporter is under
 `--probe.max-concurrent`. A scrape waiting behind its own full collector
 therefore never holds up another collector's. `0`, the default, leaves only
-the per-collector limits, and a negative value is a command-line error. Size
-the limit to the memory the exporter has, together with
-`--python.max-workers` (see [Python](PYTHON.md#how-scripts-run)).
+the per-collector limits, and a negative value is a command-line error.
+
+**Choosing the limit.** The flag has no finite default, because the right one
+depends on the memory the process may take, which outside a container nothing
+says. The Helm chart does know it, and sets 64 trips and 24 Python workers for
+its default of 512 MiB and half a core. What a trip takes depends most on the
+size of the answer. In that pod, with answers of JSON from targets that all
+answer in a tenth of a second, and every probe sent at once with 10 seconds
+to finish:
+
+| Answer | Trips at once | Most memory | Outcome |
+| --- | --- | --- | --- |
+| 5 KB, 50 series | 640 | 264 MB | all answered |
+| 100 KB, 1,000 series | 640 | 234 MB | all answered, the last after 7 seconds |
+| 300 KB, 3,000 series | 640 | 359 MB | nearly half ran out of time |
+| 0.9 MB, 9,000 series | 64 | 390 MB | all answered, the last after 7 seconds |
+| 0.9 MB, 9,000 series | 128 | 512 MB | killed for its memory |
+| 9 MB, one series | 8 | 415 MB | all answered in 3 seconds |
+| 9 MB, one series | 16 | 512 MB | killed for its memory |
+| 5 KB, a Python transform | 64 | 512 MB | killed for its memory, by its Python workers |
+| The same, `--python.max-workers=24` | 64 | 279 MB | 60 of 64 answered |
+
+- **Memory.** One trip for each 8 MiB of the memory limit fits answers of up
+  to about 1 MB: 32 at 256 MiB, 64 at 512 MiB and 128 at 1 GiB all stayed
+  below their limit. For answers near `max_response_bytes`' default of
+  10 MiB, take one for each 64 MiB.
+- **Python workers** are processes beside the Go heap, 11 MB each or more, so
+  `--probe.max-concurrent` does not stand in for `--python.max-workers`. Give
+  them about half of the memory, and at least one worker for each Python
+  collector: with fewer, each scrape stops another collector's idle worker
+  and starts its own, which took a scrape of a tenth of a second to more than
+  two (see [Python](PYTHON.md#how-scripts-run)).
+- **Scrapes at once** are the scrapes a second times the seconds each takes:
+  1,000 targets scraped every 30 seconds that answer in half a second are 17.
+  Targets that hang count for the whole of their timeout: 190 of them, at 10
+  seconds each 30, fill 64 trips, and the probes of healthy targets are then
+  refused. One collector's never can, with its 32. Where that is likely, and
+  answers are small, raise the limit: a trip that waits for a small answer
+  takes well under 1 MB.
+- **CPU.** Trips past what the CPU can work through in a scrape's timeout only
+  time out together. Refusing them at once leaves time for the others.
+- **Files.** A limit on trips is none on connections, which have
+  [their own](REQUESTS-CONNECTIONS.md#the-most-connections-at-once).
 
 ## Memory
 
@@ -711,7 +751,7 @@ cost is their product:
 | A series' labels | `max_labels_per_metric` × (`max_label_name_length` + `max_label_value_length`) | 20 × 700 bytes |
 | The answer to Prometheus | the series × their labels | about 140 MB at most |
 | The cached results, all together | [a quarter of the memory limit](#the-caches-memory) | 512 MiB without a memory limit |
-| The scrapes at once | `max_concurrent_probes` a collector, `--probe.max-concurrent` in all | 32, unbounded |
+| The scrapes at once | `max_concurrent_probes` a collector, `--probe.max-concurrent` in all | 32, unbounded (64 with the Helm chart) |
 
 The defaults are generous, for targets you run. For a `/probe` whose
 targets others choose, lower `max_response_bytes` and `max_metrics` to what

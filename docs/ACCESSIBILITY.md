@@ -29,6 +29,7 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 | ←, →, Home, End | Collectors page, result tabs (**Table**, **Text**, **OTLP**) | Moves to and shows the previous, the next (around the ends), the first or the last view. Tab goes on into the view shown. |
 | ←, → | landing page, configuration tabs | Moves to and shows the other view. |
 | ↑, ↓, Home, End | Collectors page, fold buttons beside the editor | Moves to the previous, the next, the first or the last fold button. |
+| ↑, ↓, Home, End, Enter or Space | Collectors page, **Pick values** tree | Moves along the values in view. Enter or Space picks one, and its form is the next Tab stop after the tree. |
 | Enter | Collectors page, folded YAML | Opens the YAML for editing at the top line in view. |
 | ⌘A or Ctrl+A | Collectors page, YAML in view | Selects the YAML, as in a text area. |
 | Enter | Collectors page, value of the last request parameter | Adds a parameter row. |

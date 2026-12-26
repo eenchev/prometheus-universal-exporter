@@ -375,7 +375,10 @@ many targets of one backend would reach it with no bound.
   counted in `http_exporter_probes_rejected_exporter_limit_total`, apart from
   `http_exporter_probes_rejected_total`, which counts the collector's own
   limit; a static target MUST wait for a slot as for its collector's. `0`,
-  the default, MUST leave only the per-collector limits; a negative value
+  the default, MUST leave only the per-collector limits, since what is right
+  depends on a memory limit the exporter may not have; the Helm chart, which
+  has one, sets a finite default in
+  `server.probeMaxConcurrent`; a negative value
   MUST be a command-line error, also with `--dry-run`. With `0` and
   `web.basic_auth` not enabled, startup MUST log a warning saying that
   `/probe` is bounded only per collector and naming both.

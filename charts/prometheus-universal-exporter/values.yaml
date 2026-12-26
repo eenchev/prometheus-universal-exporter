@@ -225,17 +225,22 @@ server:
   # collector together, may be in progress at once (--probe.max-concurrent),
   # on top of each collector's max_concurrent_probes. Each holds a response
   # and its series in memory, so this bounds what a burst can cost the pod.
-  # A probe over it is answered 503; a static target scrape waits. A whole
-  # number up to 2147483647; 0 or empty leaves them bounded only per
-  # collector, and empty leaves the flag out.
-  probeMaxConcurrent: ""
+  # A probe over it is answered 503; a static target scrape waits. The
+  # default is for the resources below: one trip for each 8Mi of the memory
+  # limit, with which answers of up to about 1 MB fit. Raise it with the
+  # memory limit, and lower it for larger answers: see "Limiting concurrent
+  # probes" in docs/RUNNING.md. A whole number up to 2147483647; 0 or empty
+  # leaves them bounded only per collector, and empty leaves the flag out.
+  probeMaxConcurrent: 64
   # How many Python workers, of every collector together, may be alive at
   # once (--python.max-workers): each is a Python process with its own
-  # memory. A run that finds none free takes the place of the idle worker
-  # unused for longest, or waits within its probe's deadline. A whole
-  # number up to 2147483647; 0 or empty leaves them bounded only per script,
-  # and empty leaves the flag out.
-  pythonMaxWorkers: ""
+  # memory, 11 MB or more. A run that finds none free takes the place of the
+  # idle worker unused for longest, or waits within its probe's deadline. The
+  # default is for the memory limit below, half of which it takes: raise both
+  # for more Python collectors than this, since each keeps a worker between
+  # scrapes. A whole number up to 2147483647; 0 or empty leaves them bounded
+  # only per script, and empty leaves the flag out.
+  pythonMaxWorkers: 24
   # How many Python workers of each collector's script stay idle, ready for
   # its next scrape, after a burst of concurrent scrapes
   # (--python.max-idle-workers): each is a Python process of about 11 MB,

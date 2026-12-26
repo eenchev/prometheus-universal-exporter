@@ -119,6 +119,12 @@ func exporterDashboard() dashboard {
 					{sumBy("instance", sel("http_exporter_trips_waiting")), "{{instance}} static target scrapes"},
 					{sumBy("instance", sel("http_exporter_python_pool_runs_waiting")), "{{instance}} Python runs"},
 				}},
+				{title: "Connections to targets", description: h("http_exporter_connections_open") + " " + h("http_exporter_connections_max") + " " + h("http_exporter_connections_waiting"), targets: []dashTarget{
+					{sumBy("instance", sel("http_exporter_connections_open")), "{{instance}} open"},
+					{maxBy("instance", sel("http_exporter_connections_max")) + " > 0", "{{instance}} most"},
+					{sumBy("instance", sel("http_exporter_connections_waiting")), "{{instance}} waiting"},
+				}},
+				counterPanel("Connections not made", h("http_exporter_connection_wait_failures_total"), "", "instance", sel("http_exporter_connection_wait_failures_total")),
 				{title: "Busy", description: "The average number of probes and of static target scrapes in progress: the rates of http_exporter_probes_seconds_total and http_exporter_static_targets_scrape_seconds_total, the autoscaling counters.", targets: []dashTarget{
 					{sumBy("instance", rate(sel("http_exporter_probes_seconds_total"))), "{{instance}} probes"},
 					{sumBy("instance", rate(sel("http_exporter_static_targets_scrape_seconds_total"))), "{{instance}} static target scrapes"},

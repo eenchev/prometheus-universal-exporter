@@ -501,6 +501,42 @@ number.
 - *Run*, *Copy as*, *Edit a copy* and the lines that an error names always
   use the whole YAML, folded or not.
 
+**Pick values.** In the playground, *Pick values* beside *Body* shows a
+pasted JSON body as a tree. Press a value, and a form below the tree has the
+metric that would read it. *Add metric* writes the rule after the
+collector's others, and the lines it wrote are marked in the editor. *Undo*
+takes it out again.
+
+To pick from what a target answers, probe it through a configured collector
+with *Debug*, and press *Pick values* beside *Response* in the output. The
+playground becomes a copy of that collector, and the answer its pasted body.
+
+- **Every item or one.** For a value in a list, the metric has a series for
+  each item, or for the one picked alone. An object whose entries are alike,
+  such as `{"web-1": {"cpu": 0.5}, "web-2": {"cpu": 0.7}}`, offers a series
+  for every key.
+- **Labels.** The form offers the fields that name an item, those of the
+  lists around it and those of the whole answer. It chooses, for each list,
+  the first that tells its items apart. While two series would have the same
+  labels, *Add metric* is disabled.
+- **What a value becomes.** A number, a number written as text, `true` and
+  `false` are the value. A date (`2026-10-03`) or an RFC 3339 time is read
+  with [`time_format`](METRICS.md#reading-a-date-or-a-time-as-the-value). Any
+  other text goes in a label of a series whose value is `1`
+  ([Turning a status into metrics](METRICS.md#turning-a-status-into-metrics)).
+- **Missing values.** When some items of the answer lack the value, the rule
+  has `required: false`.
+- *Gives* shows the series the answer would give. The page works them out
+  itself, and *Run* gives them as the exporter makes them.
+- The first metric picked from an answer of your own takes the place of the
+  example's, if the example was not edited.
+
+It writes jq, so the collector's transform must be `jq` or `yq`, and its
+decoder `json`, `yaml` or none. A collector with
+[`request.then`](REQUESTS-PAGINATION.md#chained-requests), and one whose
+`metrics` are written on one line, are edited by hand. A response longer than
+the debug report shows cannot be picked from; paste it instead.
+
 The collector reads one of three responses:
 
 - **A pasted response**: a body of up to 1 MiB, its `Content-Type`, a status

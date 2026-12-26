@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -190,6 +191,8 @@ type sqlPoolCache struct {
 
 var sqlPools = newSQLPoolCache()
 
+func init() { fetch.SpareSockets(sqlPools.closeIdle) }
+
 func newSQLPoolCache() *sqlPoolCache {
 	return &sqlPoolCache{pools: map[sqlPoolKey]*sqlPool{}, targets: map[sqlTargetKey]*sqlTarget{}, draining: map[*sqlPool]struct{}{}, connects: map[string]uint64{}, keepaliveFailures: map[string]uint64{}, limitWaits: map[string]uint64{}, limitFailures: map[string]uint64{}, rows: map[string]int{}}
 }
@@ -339,6 +342,7 @@ func (c *sqlPoolCache) roomForPoolLocked(t *sqlTarget, limit int) error {
 // release is a scrape done with its pool, which closes a pool closed while
 // it was in use when the scrape is the last using it.
 func (c *sqlPoolCache) release(p *sqlPool) {
+	defer fetch.SocketIdle()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	p.inUse--
@@ -487,6 +491,36 @@ func (c *sqlPoolCache) makeRoom(ctx context.Context, p *sqlPool) {
 	}
 }
 
+// closeIdle closes a connection of the pool used longest ago of those that
+// have one idle, for a scrape of any type that waits for a connection
+// (fetch.SpareSockets), and says whether there was one.
+func (c *sqlPoolCache) closeIdle() bool {
+	type idler struct {
+		pool *sqlPool
+		last time.Time
+	}
+	c.mu.Lock()
+	idlers := make([]idler, 0, len(c.pools))
+	for _, p := range c.pools {
+		idlers = append(idlers, idler{pool: p, last: p.lastUsed})
+	}
+	c.mu.Unlock()
+	slices.SortFunc(idlers, func(a, b idler) int { return a.last.Compare(b.last) })
+	for _, one := range idlers {
+		if one.pool.db.Stats().Idle == 0 {
+			continue
+		}
+		conn, err := one.pool.db.Conn(noConnect(context.Background()))
+		if err != nil {
+			continue
+		}
+		discardSQLConn(conn)
+		sqlEvent("idle closed", one.pool.key.address.hostPort)
+		return true
+	}
+	return false
+}
+
 // follow closes the pools whose collector the configuration in force no
 // longer has, or has with other settings. It forgets the counts of the
 // collectors it no longer has, and the connections of their pools that are
@@ -618,6 +652,13 @@ func (s *sqlConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s at %s: %w", p.driver.name, p.key.address.hostPort, err)
 	}
+	// Every driver's connection is one network connection. It is counted here
+	// and not at its dial, as some drivers look for a *net.TCPConn and one
+	// dials by itself.
+	socket, err := fetch.TakeSocket(ctx, p.key.address.hostPort)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to %s at %s: %w", p.driver.name, p.key.address.hostPort, err)
+	}
 	sockets := &sqlSockets{}
 	spec.dial = sockets.wrap(spec.dial)
 	connect := p.driver.connect
@@ -630,10 +671,12 @@ func (s *sqlConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	conn, err := sqlConnectRecovering(ctx, p.driver.name, connect, spec)
 	answered()
 	if err != nil {
+		socket.Leave()
 		// A login the server refused is told by its code: the message
 		// may name the account and the address the exporter came from.
 		return nil, fmt.Errorf("connecting to %s at %s: %w", p.driver.name, p.key.address.hostPort, p.driver.sqlServerAnswer(err))
 	}
+	socket.Made()
 	p.keepSockets(conn, sockets)
 	p.made.Add(1)
 	s.cache.mu.Lock()
@@ -643,7 +686,8 @@ func (s *sqlConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	s.cache.mu.Unlock()
 	sqlEvent("made", p.key.address.hostPort)
 	guarded := guardSQLConn(p.driver.name, conn)
-	sqlGuardedOf(guarded).sockets = sockets
+	own := sqlGuardedOf(guarded)
+	own.sockets, own.socket = sockets, socket
 	return guarded, nil
 }
 

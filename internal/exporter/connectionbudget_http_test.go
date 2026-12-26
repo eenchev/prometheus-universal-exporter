@@ -201,20 +201,25 @@ func budgetConfig(kinds []*budgetKind, revision int) string {
 	return strings.ReplaceAll(b.String(), "REV", strconv.Itoa(1+revision%200))
 }
 
-// The environment of the exporter's process: its configuration file, and the
-// address it listens on.
-const budgetConfigEnv, budgetAddressEnv = "PUE_TEST_BUDGET_CONFIG", "PUE_TEST_BUDGET_ADDRESS"
+// The environment of the exporter's process: its configuration file, the
+// address it listens on, and how many files it may have open.
+const budgetConfigEnv, budgetAddressEnv, budgetFilesEnv = "PUE_TEST_BUDGET_CONFIG", "PUE_TEST_BUDGET_ADDRESS", "PUE_TEST_BUDGET_FILES"
 
 // TestConnectionBudgetProcess is not a test: it is the exporter of
-// TestTheExporterWorksWhileItsIdleConnectionsAreReplaced, in a process of its
-// own that may open budgetFiles files. Beside what the exporter answers, it
+// TestTheExporterWorksWhileItsIdleConnectionsAreReplaced and
+// TestTheExporterKeepsToItsFilesUnderLoad, in a process of its own that may
+// open few files. Beside what the exporter answers, it
 // answers /test/files with how many it has open.
 func TestConnectionBudgetProcess(t *testing.T) {
 	path := os.Getenv(budgetConfigEnv)
 	if path == "" {
 		return
 	}
-	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &syscall.Rlimit{Cur: budgetFiles, Max: budgetFiles}); err != nil {
+	files, err := strconv.ParseUint(os.Getenv(budgetFilesEnv), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &syscall.Rlimit{Cur: files, Max: files}); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.Load(path)
@@ -257,7 +262,7 @@ func (x *budgetExporter) logs(t *testing.T) string {
 	return string(text)
 }
 
-func startBudgetExporter(t *testing.T, document string) *budgetExporter {
+func startBudgetExporter(t *testing.T, document string, files int) *budgetExporter {
 	t.Helper()
 	for attempt := 1; ; attempt++ {
 		dir := t.TempDir()
@@ -269,7 +274,7 @@ func startBudgetExporter(t *testing.T, document string) *budgetExporter {
 			client: &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: time.Minute}}
 		x.patient = &http.Client{Transport: x.client.Transport}
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestConnectionBudgetProcess$")
-		cmd.Env = append(os.Environ(), budgetConfigEnv+"="+x.path, budgetAddressEnv+"="+x.address)
+		cmd.Env = append(os.Environ(), budgetConfigEnv+"="+x.path, budgetAddressEnv+"="+x.address, budgetFilesEnv+"="+strconv.Itoa(files))
 		cmd.Stdout, cmd.Stderr = output, output
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
@@ -399,7 +404,7 @@ func TestTheExporterWorksWhileItsIdleConnectionsAreReplaced(t *testing.T) {
 			kind.reached(addrs)
 		}
 	}
-	x := startBudgetExporter(t, budgetConfig(kinds, 0))
+	x := startBudgetExporter(t, budgetConfig(kinds, 0), budgetFiles)
 	before := x.files(t)
 
 	// A probe of each kind is held in progress, on a connection used before.

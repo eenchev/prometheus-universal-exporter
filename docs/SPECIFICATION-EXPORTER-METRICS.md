@@ -950,6 +950,8 @@ http_exporter_sql_limit_failures_total
 http_exporter_sql_rows
 http_exporter_trips_in_flight
 http_exporter_trips_max_concurrent
+http_exporter_connections_open
+http_exporter_connections_max
 http_exporter_static_targets_scrape_seconds_total
 http_exporter_probes_seconds_total
 http_exporter_answer_bytes_total
@@ -1548,6 +1550,8 @@ http_exporter_python_pool_worker_stops_total          counter   {reason}
 http_exporter_python_pool_runs_total                  counter   {outcome}
 http_exporter_python_pool_runs_waiting                gauge
 http_exporter_trips_waiting                           gauge
+http_exporter_connections_waiting                     gauge
+http_exporter_connection_wait_failures_total          counter
 http_exporter_answer_gzip_level                       gauge
 ```
 
@@ -1560,6 +1564,13 @@ exporter at `--probe.max-concurrent` (a probe never waits, § 42.13b), and
 `http_exporter_python_pool_runs_waiting` the script runs waiting for a worker
 under `--python.max-workers`, `0` without that limit; neither carries a
 `collector` label.
+
+`http_exporter_connections_open` MUST be the connections to targets counted
+against the limit of § 42.15b, `http_exporter_connections_max`
+that limit, `0` for none, `http_exporter_connections_waiting` the dials
+waiting for room under it and `http_exporter_connection_wait_failures_total`
+those that found none in time; all four are in the `capacity` group and carry
+no `collector` label.
 
 `http_exporter_collector_scrape_duration_seconds` MUST observe the duration of
 every trip to the target, from sending the request to having validated metrics,

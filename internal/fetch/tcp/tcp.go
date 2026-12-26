@@ -828,7 +828,7 @@ func tcpDial(ctx context.Context, address tcpAddress, unixSocket string, udp boo
 		// The operator's socket, which no target policy holds to an
 		// address: the target's name was checked as written. A socket no
 		// server listens on yet is retried as a TCP connection is.
-		conn, err := fetch.RetriedDial(dialer.DialContext)(ctx, "unix", unixSocket)
+		conn, err := fetch.RetriedDial(fetch.SocketDial(dialer.DialContext))(ctx, "unix", unixSocket)
 		if err != nil {
 			return nil, fetch.NetFailure(ctx, fmt.Errorf("connecting to request.unix_socket: %w", err))
 		}
@@ -838,7 +838,7 @@ func tcpDial(ctx context.Context, address tcpAddress, unixSocket string, udp boo
 	if udp {
 		network, dialer = "udp", fetch.UDPDialer()
 	}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, network, address.hostPort)
+	conn, err := fetch.PolicyDialer(fetch.SocketDial(dialer.DialContext))(ctx, network, address.hostPort)
 	if err != nil && !errors.Is(err, fetch.ErrTargetRefused) {
 		return nil, fetch.NetFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
 	}

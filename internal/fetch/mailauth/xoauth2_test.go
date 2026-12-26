@@ -3,6 +3,7 @@ package mailauth
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -405,5 +406,23 @@ func TestTheTokensKeptAreBounded(t *testing.T) {
 	release()
 	if len(c.entries) != 0 {
 		t.Errorf("%d entries kept for a grant that gave nothing", len(c.entries))
+	}
+}
+
+// A login asks for its token while the mail server's connection is open, so
+// at the exporter's limit of connections it does not wait for another one as
+// long as logins that hold the others would have it.
+func TestATokenRequestHoldsAConnection(t *testing.T) {
+	defer fetch.SetSockets(1)()
+	mail := fetch.CountSocket()
+	defer mail.Leave()
+	saved := OAuthClient.Get()
+	OAuthClient.Set(&http.Client{Transport: fetch.CountedDefaultTransport()})
+	t.Cleanup(func() { OAuthClient.Set(saved) })
+	grant := &model.XOAuth2Config{Grant: "client_credentials", TokenURL: "https://127.0.0.1:1/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n")}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if _, err := AccessToken(ctx, "app", grant); !errors.Is(err, fetch.ErrSocketLimit) || ctx.Err() != nil {
+		t.Errorf("got %v", err)
 	}
 }

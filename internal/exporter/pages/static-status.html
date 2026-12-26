@@ -38,7 +38,9 @@ form.explain input { min-width: 16em; }
 div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
 ul.left-out { margin: var(--sp-1) 0 var(--sp-3); padding-left: 20px; }
 section.chain + section.chain { margin-top: var(--sp-4); }
-section.chain h3 { margin-top: 0; }
+/* These are right under the page's heading, so they are of the second level. */
+section.chain h2, section.typed .tab-panel h2 { margin: 0 0 var(--sp-2); font-size: var(--fs); }
+section.typed .tab-panel > * + h2 { margin-top: var(--sp-4); }
 .chain-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-3); }
 .chain-pick:not([hidden]) ~ section.chain { margin-top: 0; }
 .chain-pick label { color: var(--text-secondary); font-size: var(--fs-sm); }
@@ -679,7 +681,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- range $i, $tab := $tabs}}
 <div class="tab-panel" id="{{$section.ID}}-panel-{{$i}}"{{if gt (len $tabs) 1}} role="tabpanel" aria-labelledby="{{$section.ID}}-tab-{{$i}}"{{end}}>
 {{- range $table := $tab.Tables}}
-<h3 id="{{$section.ID}}-{{.Name}}-title">{{.Title}}</h3>
+<h2 id="{{$section.ID}}-{{.Name}}-title">{{.Title}}</h2>
 <p data-help="{{$section.ID}}-{{.Name}}-title">{{.Caption}}</p>
 {{- if .Rows}}
 {{- if .Filter}}
@@ -723,7 +725,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- end}}
 {{- range .Chains}}
 <section class="chain" id="chain-{{.Collector}}">
-<h3><a href="{{$.CollectorsLink}}?collector={{.Collector}}">{{.Collector}}</a></h3>
+<h2><a href="{{$.CollectorsLink}}?collector={{.Collector}}">{{.Collector}}</a></h2>
 <p class="muted">{{if .At}}last trip {{template "at" .At}}, {{.Age}} ago, {{if .StaticTarget}}a scrape of the static target <strong>{{.StaticTarget}}</strong>{{else}}a probe{{end}}{{if .Target}} of {{.Target}}{{end}}; {{.Requests}} request{{if ne .Requests 1}}s{{end}} per trip{{else}}no trip yet{{end}}</p>
 {{.Diagram}}
 </section>

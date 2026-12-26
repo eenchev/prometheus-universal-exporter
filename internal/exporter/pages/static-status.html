@@ -38,6 +38,9 @@ div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
 ul.left-out { margin: var(--sp-1) 0 var(--sp-3); padding-left: 20px; }
 section.chain + section.chain { margin-top: var(--sp-4); }
 section.chain h3 { margin-top: 0; }
+.chain-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-3); }
+.chain-pick:not([hidden]) ~ section.chain { margin-top: 0; }
+.chain-pick label { color: var(--text-secondary); font-size: var(--fs-sm); }
 /* The OTLP export: a row for each signal, which on a narrow card is a block
    instead, the signal and its result on one line, the last export under
    them, the three counts side by side and the last error if there is one. The card's own width decides, as
@@ -216,6 +219,37 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
     if (card) signalsWidth.observe(card);
   }
   watchSignals();
+  // With several chained collectors a dropdown chooses the one shown: at
+  // first the one a link's #chain-<name> names, else the first whose last
+  // trip failed, else the first. A refresh keeps it. Without JavaScript
+  // they all show, one under the other.
+  let chainShown = "";
+  function showChain() {
+    const select = $("chained-collector");
+    if (!select) return;
+    const options = [...select.options];
+    if (!options.some((option) => option.value === chainShown)) chainShown = (options.find((option) => "failed" in option.dataset) || options[0]).value;
+    select.value = chainShown;
+    select.closest(".chain-pick").hidden = false;
+    for (const chain of content.querySelectorAll("section.chain")) chain.hidden = chain.id !== "chain-" + chainShown;
+  }
+  function showLinkedChain() {
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch { return; }
+    const linked = $(id);
+    if (!linked || !linked.matches("section.chain")) return;
+    chainShown = id.slice("chain-".length);
+    showChain();
+    linked.scrollIntoView();
+  }
+  content.addEventListener("change", (event) => {
+    if (event.target.id !== "chained-collector") return;
+    chainShown = event.target.value;
+    showChain();
+  });
+  showChain();
+  showLinkedChain();
+  addEventListener("hashchange", showLinkedChain);
   localTimes(content);
   function swap(fragment) {
     const summaries = () => [...content.querySelectorAll("details.long > summary, details.sec > summary")];
@@ -226,9 +260,13 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
     const kept = form && {rule: form.elements.rule.value, endpoint: form.elements.endpoint.value, focus: form.contains(document.activeElement) ? document.activeElement.name : ""};
     // What was opened of the OTLP export stays open.
     const opened = [...content.querySelectorAll("details.sec[id][open]")].map((d) => d.id);
+    const pick = content.querySelector(".chain-pick"), picking = pick && pick.contains(document.activeElement);
     arrange(() => { content.innerHTML = fragment; });
     arrangeTyped();
     localTimes(content);
+    showChain();
+    // The dropdown takes the focus once select.js has made it.
+    if (picking) setTimeout(() => { const select = $("chained-collector"); if (select) select.focus(); });
     for (const id of opened) if ($(id)) $(id).open = true;
     watchSignals();
     if (focused >= 0 && summaries()[focused]) summaries()[focused].focus();
@@ -423,6 +461,16 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <section class="card" id="chains">
 <h2>Chained collectors</h2>
 <p data-help>The last trip of each collector with <code>request.then</code>, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached. A debug run's trip is shown in its own report alone.</p>
+{{- if gt (len .Chains) 1}}
+<div class="chain-pick" hidden>
+<label for="chained-collector">Collector</label>
+<select id="chained-collector">
+{{- range .Chains}}
+<option value="{{.Collector}}"{{if .Failed}} data-failed{{end}}>{{.Collector}}{{if .Failed}} (failed){{else if not .At}} (no trip yet){{end}}</option>
+{{- end}}
+</select>
+</div>
+{{- end}}
 {{- range .Chains}}
 <section class="chain" id="chain-{{.Collector}}">
 <h3><a href="{{$.CollectorsLink}}?collector={{.Collector}}">{{.Collector}}</a></h3>
@@ -547,7 +595,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe.</p>
 <p data-help>The last {{.PerKey}} probes of each collector and target are kept, oldest first in the strip (✓ success or cached, ! partial, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the Collectors page's runs are not listed.</p>
 <div class="scroll">
-<table>
+<table id="recent-probes">
 <thead><tr><th>Probe</th><th>Result</th><th>Recent</th><th>Last probe</th><th>Last error</th></tr></thead>
 <tbody>
 {{- range .Probes}}

@@ -3385,6 +3385,7 @@ function drawOTLPRows() {
     tr.className = "has-distribution";
     const under = document.createElement("tr"), td = document.createElement("td");
     under.className = "distribution";
+    under.dataset.withPrevious = "";
     td.colSpan = otlpColumns.length;
     td.append(distributionOf(point, open));
     under.append(td);

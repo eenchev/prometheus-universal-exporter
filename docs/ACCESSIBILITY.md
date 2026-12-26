@@ -83,6 +83,9 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
   parameter with a bad name is marked `aria-invalid`.
 - A sortable table's headings are buttons with `aria-sort`. Without
   JavaScript they stay plain headings, and the filter box is hidden.
+- A table of more than 15 rows has a button under it that shows 15 more.
+  When it has shown the last of them it goes away, and the focus moves to the
+  first of the rows it showed. Without JavaScript every row shows.
 - The count of the rows that match a filter, the refresh state of the status
   pages, the zoom level of the allocator's diagram and the Collectors page's
   result are live regions (`aria-live="polite"`). A screen reader reads them

@@ -189,6 +189,7 @@ function drawSource() {
   jsonRuns.delete(box);
   if (of.kind === "table") {
     const table = document.createElement("table"), head = document.createElement("tr"), body = document.createElement("tbody");
+    table.id = "pick-table";
     head.append(...of.columns.map((name) => { const th = document.createElement("th"); th.scope = "col"; th.textContent = name; return th; }));
     body.append(...of.rows.slice(0, pickRowsShown).map((row, i) => {
       const line = document.createElement("tr");
@@ -199,7 +200,7 @@ function drawSource() {
     top.append(head);
     table.append(top, body);
     box.replaceChildren(table);
-    if (of.rows.length > pickRowsShown) pickCut = " The first " + pickRowsShown + " of " + of.rows.length + " rows are shown; a metric reads them all.";
+    if (of.rows.length > pickRowsShown) pickCut = " The first " + pickRowsShown + " of " + of.rows.length + " rows are in the table; a metric reads them all.";
   } else if (of.kind === "markup") {
     const doc = document.createElement("div"), open = of.root.all.length <= 3000 ? Infinity : 6;
     doc.className = "jv-doc";

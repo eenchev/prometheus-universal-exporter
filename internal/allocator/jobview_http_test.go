@@ -250,7 +250,7 @@ func TestTheJobViewListsItsTargets(t *testing.T) {
 		`<input type="hidden" name="job" value="websites">`, `<label for="target-filter">Filter: target, member or label</label>`,
 		"looks through every target of the job, beyond the 1000 a list shows. Both match a target, the member it is routed to and the labels shown.",
 		`<tr><th>Collector</th><td>demo</td></tr>`, `<span class="label">team=web</span>`, `<span class="label">api_key=&lt;redacted&gt;</span>`, `<span class="label">timeout=10s</span>`,
-		"none: the probe targets file lists every target", `<table class="spread job-members">`, `<table class="targets" id="job-targets">`,
+		"none: the probe targets file lists every target", `<table class="spread job-members" id="member-spread">`, `<table class="targets" id="job-targets">`,
 		fmt.Sprintf(`<a href="?member=%s">%s</a>`, v.Targets.List[0].Member, v.Targets.List[0].Member), "Probe targets <span class=\"count\">6</span>")
 	if strings.Contains(page, "s3cr3t") || strings.Contains(page, "gone=") {
 		t.Error("the page shows the credential param, or a label written empty")

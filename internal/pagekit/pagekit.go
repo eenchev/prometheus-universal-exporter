@@ -158,9 +158,10 @@ var ChromeStyle = pageFile("chrome.css")
 // the pages' own dropdown (select.js), which shows each select as a button
 // and a list in the pages' style, the select kept, hidden, as what a form
 // sends and a script reads; and the pages' own tooltip (tooltip.js) in
-// place of the browser's, from a title or an SVG <title>. A page places it
-// after its main element.
-var ShellScript = Fill(pageFile("shell.js"), map[string]string{"pagekit.SidebarFoldedKey": SidebarFoldedKey}) + pageFile("select.js") + pageFile("tooltip.js") + pageFile("help.js")
+// place of the browser's, from a title or an SVG <title>; and the button
+// that extends a table of more than 15 rows (long-tables.js). A page places
+// it after its main element.
+var ShellScript = Fill(pageFile("shell.js"), map[string]string{"pagekit.SidebarFoldedKey": SidebarFoldedKey}) + pageFile("select.js") + pageFile("tooltip.js") + pageFile("help.js") + pageFile("long-tables.js")
 
 // LogoImage is the logo for the top bar, a data: URL as Icon is.
 var LogoImage = `<img src="data:image/svg+xml;base64,` + base64.StdEncoding.EncodeToString(Logo) + `" alt="" width="24" height="24">`

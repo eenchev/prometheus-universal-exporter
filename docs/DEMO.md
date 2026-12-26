@@ -113,6 +113,7 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `dispatch_textfile` | The dispatch job's textfiles, local files | A file a warehouse, named by the static target, read as Prometheus text with `max_age`, as node_exporter's textfile collector does. |
 | `dispatch_directory` | The same textfiles, as a directory | Every file that matches `*.prom` read in one scrape and labelled `file`, with each file's time and whether it could be read. |
 | `dispatch_api` | The dispatch job's API, JSON | A chain of [requests](REQUESTS-PAGINATION.md#chained-requests): the last run's id, the list of its manifests, then a fan-out, one request a warehouse, read together with `answer: all`. The status page and a debug run draw the chain. |
+| `carrier_handovers` | The same API, a region's parcels by carrier | A shorter chain with the region as a parameter: the region's last run, then its handover, the answer. With two chained collectors a dropdown chooses the one drawn. |
 | `redis_server` | The Redis that the warehouses queue parcels in | `INFO`'s sections read with jq, the keys of each database and a derived memory ratio. |
 | `dispatch_queue_redis` | The same Redis, a queue a warehouse | Read-only commands with the warehouse as a parameter: a list's length, and a hash whose text values become counters. Its [connection is kept](REQUESTS-CONNECTIONS.md#kept-connections) between scrapes, so its static targets offer **(Re)use a persistent connection**, and the output says which connection the run used. |
 | `stock_counts_s3` | An S3 bucket's prefix, a JSON object a warehouse | Every object under the prefix read in one scrape and labelled `file`, with `max_age`, from a store other than AWS. |
@@ -154,7 +155,8 @@ story:
   region's warehouses add up to the shop's orders, a packing line's parcels
   over OPC UA are its warehouse's packed orders in MySQL, and a warehouse's
   carriers add up to its shipped orders, in MySQL, in its dispatch
-  textfile and in the dispatch API alike. Every answer of the API is about
+  textfile and in the dispatch API alike, whose handover of a region adds up
+  its warehouses' manifests. Every answer of the API is about
   the run its path names, so the requests of one chain agree even when the
   next run begins between them (`demo/feed/dispatch.go`).
 - A warehouse's queue in Redis is as long as the parcels that MySQL says
@@ -321,8 +323,9 @@ for an answer that is not recorded, shows the demo notice without a click,
 or has a script error. It also clicks **Probe** and **Debug** of each
 collector and **Run** of each static target on both exporters, checks that
 every link is recorded, that **Edit a copy** opens no copy, builds a metric of each
-value with **Pick values** at a desktop's and a phone's size, and uses the forms
-that open a page. It fails when the
+value with **Pick values** at a desktop's and a phone's size, uses the forms
+that open a page, and extends the status pages' long tables and chooses each
+chained collector at both sizes. It fails when the
 demo refuses one that it offers. With `SHOTS=<folder>`, it also takes screenshots at a
 desktop's and a phone's size.
 

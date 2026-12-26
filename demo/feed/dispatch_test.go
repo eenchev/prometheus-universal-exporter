@@ -51,7 +51,28 @@ func TestTheDispatchAPIAgreesWithTheTextfiles(t *testing.T) {
 			t.Errorf("%s: carriers add up to %d of %d, the run handed over %d:\n%s", listed.Warehouse, sum, m.TotalParcels, m.RunParcels, file)
 		}
 	}
+	// A region's handover adds up its warehouses' manifests.
+	for _, reg := range regions {
+		var last struct{ Run string }
+		get("/handovers/"+reg.name+"/latest", http.StatusOK, &last)
+		var h handover
+		get("/handovers/"+reg.name+"/"+latest.ID, http.StatusOK, &h)
+		if _, ok := runNamed(last.Run, worldSeconds()); !ok || h.Warehouses != len(reg.warehouses) || len(h.Carriers) != len(carriers) {
+			t.Fatalf("%s's last run is %q, its handover %+v", reg.name, last.Run, h)
+		}
+		for i, c := range h.Carriers {
+			want := 0
+			for _, name := range reg.warehouses {
+				want += manifestOf(name, run).Carriers[i].TotalParcels
+			}
+			if c.TotalParcels != want {
+				t.Errorf("%s has had %d parcels of %s, its warehouses' manifests say %d", c.Name, c.TotalParcels, reg.name, want)
+			}
+		}
+	}
+	get("/handovers/mars/latest", http.StatusNotFound, &struct{}{})
 	for _, id := range []string{"20261201T000001Z", "20991231T000000Z", "yesterday"} {
 		get("/dispatch/runs/"+id+"/manifests", http.StatusNotFound, &struct{}{})
+		get("/handovers/eu/"+id, http.StatusNotFound, &struct{}{})
 	}
 }

@@ -9,7 +9,8 @@
 // forms that open a page (Explain, Who reads this metric?, Search all, Show source labels) and Edit a
 // copy, which must only show the notice, picks values of an answer at a
 // desktop's and a phone's size, switches instances in the demo's own
-// page, and opens
+// page, extends the status pages' long tables and chooses each chained
+// collector, on the page that has them, at both sizes, and opens
 // each page that refreshes itself with ?refresh=30s, which must refresh from the recording. With SHOTS set to a
 // folder, it also takes screenshots of the demo at a desktop's and a phone's
 // size.
@@ -456,6 +457,76 @@ async function picking(base: string): Promise<number> {
 }
 
 /**
+ * Uses the controls of the exporters' pages at a desktop's and a
+ * phone's size: the button under the status page's static targets shows 15 more of them at
+ * each press until all show, and the dropdown of the chained collectors shows
+ * the one chosen, whose last trip is recorded.
+ */
+async function controls(base: string): Promise<number> {
+  const list = await pages();
+  const chained = async (id: string): Promise<string | undefined> => {
+    for (const path of list.filter((p) => p.startsWith(`/${id}/`))) {
+      if ((await (await fetch(base + path)).text()).includes('<select id="chained-collector"')) return path;
+    }
+    return undefined;
+  };
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const problems: string[] = [];
+  let count = 0;
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    const phone = width < 800;
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone });
+    for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
+      const at = `${id}'s status page at ${width} pixels`;
+      const page = await context.newPage();
+      page.on("pageerror", (e) => problems.push(`${at}: script error ${e.message}`));
+      await page.goto(`${base}/#/${id}/static-targets/status`, { waitUntil: "networkidle" });
+      const frame = page.frameLocator("iframe");
+      const rows = frame.locator("#static-targets-table > tbody > tr"), shown = frame.locator("#static-targets-table > tbody > tr:visible");
+      const more = frame.locator("#static-targets .more-rows button"), total = await rows.count();
+      if (total <= 15) problems.push(`${at}: ${total} static targets, too few for the button`);
+      for (let want = 15; ; want += 15) {
+        count++;
+        const now = await shown.count();
+        if (now !== Math.min(want, total)) problems.push(`${at}: ${now} of ${total} rows show, not ${Math.min(want, total)}`);
+        if (want >= total) break;
+        await more.click({ timeout: 5000 });
+      }
+      if (await more.isVisible()) problems.push(`${at}: the button stays with every row shown`);
+      // The dropdown is wherever the exporter has its chained collectors.
+      const found = await chained(id);
+      if (!found) {
+        problems.push(`${id}: no recorded page has the dropdown of the chained collectors`);
+        await page.close();
+        continue;
+      }
+      await page.goto("about:blank");
+      await page.goto(`${base}/#${found}`, { waitUntil: "networkidle" });
+      const chains = await frame.locator("#chained-collector option").evaluateAll((all) => all.map((o) => o.getAttribute("value")));
+      if (chains.length < 2) problems.push(`${at}: ${chains.length} chained collectors to choose from`);
+      for (const [i, chain] of chains.entries()) {
+        count++;
+        await frame.locator(".chain-pick button").click({ timeout: 5000 });
+        await frame.locator(".chain-pick [role=option]").nth(i).click({ timeout: 5000 });
+        const visible = await frame.locator("section.chain:visible").evaluateAll((all) => all.map((e) => e.id));
+        if (visible.join() !== `chain-${chain}`) problems.push(`${at}: ${chain} chosen shows ${visible.join(", ") || "nothing"}`);
+      }
+      if (await frame.locator(".pue-demo-notice:not([hidden])").count()) problems.push(`${at}: the demo notice shows`);
+      if (SHOTS) {
+        await frame.locator("#chains").evaluate((e) => e.scrollIntoView({ block: "center" }));
+        await page.screenshot({ path: join(SHOTS, `chains-${id}-${width}.png`) });
+      }
+      await page.close();
+    }
+    await context.close();
+  }
+  await browser.close();
+  for (const p of problems) console.log(p);
+  console.log(`${count} uses of the tables' button and the dropdown checked, ${problems.length} problems`);
+  return problems.length;
+}
+
+/**
  * Opens every recorded page that refreshes itself with ?refresh=30s, the
  * shortest a page offers, and
  * waits for two refreshes: each fetch of its fragment must be answered from
@@ -562,6 +633,7 @@ if (SERVE) {
     failed += await forms(base);
     failed += await picking(base);
     failed += await navigation(base);
+    failed += await controls(base);
     failed += await autoRefresh(base);
     if (SHOTS) await shots(base);
   } finally {

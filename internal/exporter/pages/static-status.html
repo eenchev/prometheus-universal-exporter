@@ -221,14 +221,14 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   watchSignals();
   // With several chained collectors a dropdown chooses the one shown: at
   // first the one a link's #chain-<name> names, else the first whose last
-  // trip failed, else the first. A refresh keeps it. Without JavaScript
+  // trip failed, else the first that made one. A refresh keeps it. Without JavaScript
   // they all show, one under the other.
   let chainShown = "";
   function showChain() {
     const select = $("chained-collector");
     if (!select) return;
     const options = [...select.options];
-    if (!options.some((option) => option.value === chainShown)) chainShown = (options.find((option) => "failed" in option.dataset) || options[0]).value;
+    if (!options.some((option) => option.value === chainShown)) chainShown = (options.find((option) => option.dataset.trip === "failed") || options.find((option) => "trip" in option.dataset) || options[0]).value;
     select.value = chainShown;
     select.closest(".chain-pick").hidden = false;
     for (const chain of content.querySelectorAll("section.chain")) chain.hidden = chain.id !== "chain-" + chainShown;
@@ -466,7 +466,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <label for="chained-collector">Collector</label>
 <select id="chained-collector">
 {{- range .Chains}}
-<option value="{{.Collector}}"{{if .Failed}} data-failed{{end}}>{{.Collector}}{{if .Failed}} (failed){{else if not .At}} (no trip yet){{end}}</option>
+<option value="{{.Collector}}"{{if .At}} data-trip="{{if .Failed}}failed{{else}}ok{{end}}"{{end}}>{{.Collector}}{{if .Failed}} (failed){{else if not .At}} (no trip yet){{end}}</option>
 {{- end}}
 </select>
 </div>

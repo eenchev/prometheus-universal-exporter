@@ -348,8 +348,8 @@ func TestTheStatusPageChoosesAmongChainedCollectors(t *testing.T) {
 	for collector, address := range map[string]string{"chained": target.URL, "broken": target.URL + "/nowhere"} {
 		probeOnce(t, server, "/probe?collector="+collector+"&target="+url.QueryEscape(address), nil)
 	}
-	assertContains(t, status(), `<select id="chained-collector">`, `<option value="chained">chained</option>`,
-		`<option value="broken" data-failed>broken (failed)</option>`, `<option value="idle">idle (no trip yet)</option>`)
+	assertContains(t, status(), `<select id="chained-collector">`, `<option value="chained" data-trip="ok">chained</option>`,
+		`<option value="broken" data-trip="failed">broken (failed)</option>`, `<option value="idle">idle (no trip yet)</option>`)
 }
 
 // The status page says what made a chained collector's last trip: a

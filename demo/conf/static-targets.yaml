@@ -61,6 +61,11 @@ targets:
   # The same runs from the dispatch job's API, a chain of requests that fans
   # out over the warehouses.
   - {<<: *http, name: dispatch_runs, collector: dispatch_api}
+  # Each region's parcels by carrier from the same API, a second chain, which
+  # gives the chained collectors' dropdown two to choose from.
+  - {<<: *http, name: handovers_eu, collector: carrier_handovers, params: {param_region: eu}, labels: {region: eu}}
+  - {<<: *http, name: handovers_us, collector: carrier_handovers, params: {param_region: us}, labels: {region: us}}
+  - {<<: *http, name: handovers_apac, collector: carrier_handovers, params: {param_region: apac}, labels: {region: apac}}
   # The Redis the warehouses queue their parcels in: the server, and each
   # warehouse's list of parcels that wait for the dispatch job.
   - {<<: *redis, name: redis_queues, collector: redis_server}

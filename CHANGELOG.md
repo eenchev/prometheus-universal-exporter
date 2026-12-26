@@ -13,6 +13,99 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.17.0
+
+### What changed for you
+
+- Deploys exporter 2.17.0: read its `### What changed for you` before
+  upgrading.
+- `server.probeMaxConcurrent` is now `64` and `server.pythonMaxWorkers` `24`,
+  where both were unlimited: a burst of large answers or of Python scripts
+  could have a pod of the default 512Mi killed for its memory. A probe past 64
+  trips at once is answered `503`, and a script past 24 waits for a worker.
+  Raise both with `resources.limits.memory`, and `server.pythonMaxWorkers` when
+  there are more than 24 Python collectors; `0` removes a limit
+  ([Limiting concurrent probes](docs/RUNNING.md#limiting-concurrent-probes)).
+
+## exporter 2.17.0
+
+### What changed for you
+
+- The exporter now has at most as many connections to targets open at once as
+  half of the files it may open (`ulimit -n`), of every request type together.
+  At the limit it closes idle connections, then has a scrape wait within its
+  deadline, and a scrape that gets none fails, saying so. An exporter that
+  needs more connections at once than that needs a higher `ulimit -n`
+  ([The most connections at once](docs/REQUESTS-CONNECTIONS.md#the-most-connections-at-once)).
+- The exporter's heartbeats to the Target Allocator say how its static
+  targets' last scrapes went. Update the allocator and the exporters
+  together to see every result
+  ([Scrape results](docs/ALLOCATOR-RESULTS.md#scrape-results)).
+- The views of a member, an entry and a rule on the allocator's page, and
+  their JSON, list the targets that need attention first, then by name.
+- A `gcpmonitoring` static target has one series more,
+  `http_exporter_target_partial`.
+- The GCP Cloud Monitoring section of the exporter's status page, and of its
+  JSON, has a fifth table, *Metric types*.
+
+### New
+
+- Self-metrics and two dashboard panels for the connections to targets:
+  `http_exporter_connections_open`, `http_exporter_connections_max`,
+  `http_exporter_connections_waiting` and
+  `http_exporter_connection_wait_failures_total`
+  ([Queues](docs/SELF-METRICS.md#queues)).
+- Measured advice for `--probe.max-concurrent` and `--python.max-workers`: what
+  answers of each size take, and how to choose both for a memory limit
+  ([Limiting concurrent probes](docs/RUNNING.md#limiting-concurrent-probes)).
+- The Target Allocator's status page shows how the last scrape of every
+  static target went, whichever exporter has it: the count of each result,
+  and the targets that failed or read only a part first, with the error and
+  a link to the exporter's status page. The views of a member, an entry and
+  a rule show each target's result, and filter by it
+  ([Scrape results](docs/ALLOCATOR-RESULTS.md#scrape-results)).
+- *Who reads this metric?* on the Target Allocator's status page: give a
+  Google Cloud metric type and it names the shard that reads it, the
+  exporter that scrapes the shard and how its last scrape went, without
+  asking Google anything
+  ([Who reads a metric](docs/ALLOCATOR-RESULTS.md#who-reads-a-metric)).
+- `http_exporter_target_partial` is 1 while a static target's last scrape
+  succeeded without all it was to read. Such a target counts as up, so alert
+  on `http_exporter_target_partial == 1` too. The exporter also logs such a
+  scrape as a warning, and once when everything is read again
+  ([Errors and self-metrics](docs/GCPMONITORING.md#errors-and-self-metrics)).
+- The status page lists each Google Cloud metric type, or PromQL query, of a
+  target's last scrape, with its series, its time and its error
+  ([The status page](docs/GCPMONITORING.md#the-status-page)).
+- A debug run may read one metric type alone, billed for that one instead of
+  the whole scope
+  ([Debugging one metric type](docs/GCPMONITORING.md#debugging-one-metric-type)).
+- *Pick values* in the Collectors page's playground writes metrics for you:
+  press a value in a pasted JSON answer, or in what a target answered, and
+  the page adds the rule that reads it, for one item or for every item of a
+  list, with the labels that tell the series apart. Add several values at
+  once, give the collector its name and path, and copy it as a collector file
+  ([Debugging on the Collectors page](docs/DEBUGGING.md#debugging-on-the-collectors-page)).
+- `pue_allocator_static_target_results{result}`, on the Target Allocator's
+  `/metrics`, counts the static targets by how their last scrape went, over
+  all the exporters, and its dashboard has a panel of them
+  ([Scrape results](docs/ALLOCATOR-RESULTS.md#scrape-results)).
+
+### Fixed
+
+- A burst of scrapes that needed more connections than the process may open
+  files no longer fails with `too many open files`, nor keeps the exporter
+  from answering `/health`.
+- A Google Cloud shard that the Target Allocator moved to another exporter
+  stayed on the status page of the old one, its errors included, for up to a
+  day.
+- The Target Allocator's result tables and *Who reads this metric?*, and the
+  GCP Cloud Monitoring section of the exporter's status page, keep long
+  metric types and shard names whole or break them at a slash or an
+  underscore, give errors more room, and are easier to read on a phone. The
+  status page's Targets table shows the first two entries of a long list, and
+  the rest on a click.
+
 ## chart 2.16.0
 
 ### What changed for you

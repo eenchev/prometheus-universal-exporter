@@ -279,8 +279,8 @@ func TestTheLandingPageShowsWhatIsInForce(t *testing.T) {
 	r := newReloadable(t, testutil.CollectorsDocument("first", "second"), targets)
 	page := getPage(t, r.server, "/")
 	requireContains(t, page,
-		`<button type="button" role="tab" id="config-tab-changes" data-view="changes" aria-controls="config-changes" aria-selected="false" tabindex="-1">What changed</button>`,
-		`<button type="button" role="tab" id="config-tab-in-force" data-view="in-force" aria-controls="config-in-force" aria-selected="true">In force</button>`,
+		`<button type="button" role="tab" id="config-tab-changes" aria-controls="config-changes" aria-selected="false" tabindex="-1">What changed</button>`,
+		`<button type="button" role="tab" id="config-tab-in-force" aria-controls="config-in-force" aria-selected="true">In force</button>`,
 		`<tr><td class="what"><span class="pill">Collectors</span></td><td class="num">2</td><td class="names"><code>first</code> <code>second</code> </td></tr>`,
 		`<tr><td class="what"><span class="pill">Static targets</span></td><td class="num">1</td><td class="names"><code>one</code> </td></tr>`)
 	if err := r.manager.Reload(config.ReloadTriggerHTTP); err != nil {

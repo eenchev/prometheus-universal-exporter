@@ -472,6 +472,30 @@ func sourceName(src config.DiscoverySourceStatus) string {
 // page lists; the JSON has them all.
 const leftOutShown = 20
 
+// lastScrapesLocked is what is kept of the last scrapes of target, nil when it
+// has none as it is now configured. The caller holds staticMu.
+func (s *Server) lastScrapesLocked(target *model.StaticTarget) *staticTargetStatus {
+	st := s.staticStatus[target.Name]
+	if st == nil || st.last.collector != target.Collector || st.last.target != target.Target {
+		return nil
+	}
+	return st
+}
+
+// failingStaticTargets counts those of targets whose last scrape failed, as
+// the status page does.
+func (s *Server) failingStaticTargets(targets []model.StaticTarget) int {
+	s.staticMu.Lock()
+	defer s.staticMu.Unlock()
+	failing := 0
+	for i := range targets {
+		if st := s.lastScrapesLocked(&targets[i]); st != nil && !st.last.ok {
+			failing++
+		}
+	}
+	return failing
+}
+
 // staticStatusPageFor builds the page of targets, those in force with cfg,
 // as of now.
 func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTarget, now time.Time) staticStatusPage {
@@ -509,7 +533,7 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 	statuses := make([]*staticTargetStatus, len(targets))
 	s.staticMu.Lock()
 	for i := range targets {
-		if st := s.staticStatus[targets[i].Name]; st != nil && st.last.collector == targets[i].Collector && st.last.target == targets[i].Target {
+		if st := s.lastScrapesLocked(&targets[i]); st != nil {
 			kept := *st
 			kept.recent = slices.Clone(st.recent)
 			statuses[i] = &kept

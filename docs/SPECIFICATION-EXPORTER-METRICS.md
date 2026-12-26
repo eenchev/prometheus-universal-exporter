@@ -1792,7 +1792,9 @@ Recommended behavior:
   something in force did, and what it changed, as § 24.1a says it, and
   before the first that the exporter has not been reloaded since it
   started. It MUST link the status page (§ 42.14a), with static targets in
-  force or without them. When the static target file in force has
+  force or without them, and MUST say how many static targets failed their
+  last scrape, as that page counts them, and, while the OTLP export is on,
+  whether it is failing. When the static target file in force has
   `discovered_targets` entries or discovery rules, it MUST say in a tile
   the targets they make, how many sources and rules there are, those not
   yet answered and whether anything was left out, linking their section of

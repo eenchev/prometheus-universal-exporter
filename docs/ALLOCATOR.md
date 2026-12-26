@@ -2081,12 +2081,13 @@ a link to its own [status page](STATIC-TARGETS.md#status-page),
   of each result; each name linking the series the
   member serves of it, `http://<address><static targets path>?targets=<name>`,
   each with its target, collector, labels, interval and weight;
-- the static targets that it keeps draining. Each name links to its series
-  on the member, as an owned target's does, and each has the member that it
+- the static targets that it keeps draining, while there are any. Each name
+  links to its series on the member, as an owned target's does, and each has the member that it
   moved to (linking to that member's view), how much longer it drains, and
   its weight;
-- the probe targets service discovery routes to it, counted and weighed by
-  probe job, then each with its job, collector and weight.
+- the probe targets service discovery routes to it, each with its job,
+  collector and weight; under them, folded, the count and the weight of each
+  probe job when they are of more than one.
 
 The links to the member's own pages are to the address its heartbeats
 advertise, a pod IP on Kubernetes: they open where the browser reaches that

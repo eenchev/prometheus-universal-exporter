@@ -80,6 +80,8 @@ func TestTheLandingPageShowsTheSelfMetricGroups(t *testing.T) {
 		"8 of 14 groups published at",
 		"Read only: this card shows",
 		`and over OTLP every 15s.`,
+		`<details class="sec" id="self-metrics-groups">`,
+		`<a class="tile link" id="otlp" href="static-targets/status#otlp" title="How the OTLP exports are going"><span class="label">OTLP export</span><span class="value"><span class="dot ok" aria-hidden="true"></span> On</span><span class="sub">every 15s</span></a>`,
 		`<li><code>core</code><span class="pill ok">on</span><span class="how">always</span></li>`,
 		`<li><code>errors</code><span class="pill ok">on</span></li>`,
 		`<li><code>details</code><span class="pill ok">on</span><span class="how">set</span></li>`,
@@ -383,7 +385,7 @@ func TestThePagesSayTheConfigurationCameFromTheAllocator(t *testing.T) {
 		`<p id="from-allocator" class="facts-line"><span class="pill">from the Target Allocator</span> <code>http://pue-allocator:9116/</code> · member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>) · bundle <code title="g7">g7</code></p>`)
 	requireContains(t, getPage(t, server, "/collectors"),
 		`<p id="from-allocator" data-help>These collectors come from the Target Allocator at <code>http://pue-allocator:9116/</code>, in the bundle <code>g7</code> for the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>), not from a configuration file of this exporter.</p>`,
-		`<span class="kind">http · regex</span><span><span class="pill">from the allocator</span></span></a>`)
+		`<span class="kind">http · regex</span></a>`, `<p class="note" id="list-source"><span class="pill">from the allocator</span></p>`)
 	// A refused bundle turns the tile's dot red, and its tooltip says why.
 	server.SetAllocatorStatus(func() AllocatorStatus {
 		return AllocatorStatus{SyncErrors: map[string]uint64{}, URL: "http://pue-allocator:9116/", Member: "pod-0", ReloadError: "bundle g8 refused: no collectors"}

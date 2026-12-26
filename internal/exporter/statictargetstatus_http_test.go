@@ -98,7 +98,10 @@ func TestTheStatusPageShowsEachTargetsLastScrape(t *testing.T) {
 	page := statusJSON(t, server, "/static-targets/status")
 	if page.Total != 7 || page.Failing != 5 || page.NotScraped != 1 || page.Allocator {
 		t.Errorf("the summary is %d targets, %d failing, %d not scraped, allocator %v; want 7, 5, 1, false", page.Total, page.Failing, page.NotScraped, page.Allocator)
-	}
+	} // The Overview counts the failing ones the same.
+	requireContains(t, getPath(server, http.MethodGet, "/").Body.String(),
+		`<span class="value"><span class="dot error" aria-hidden="true"></span> 7</span><span class="sub"><span class="bad">5 failing</span></span></a>`)
+
 	rows := map[string]staticStatusRow{}
 	var order []string
 	for _, row := range page.Rows {

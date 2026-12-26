@@ -17,10 +17,13 @@
 </div></div>
 <div class="tiles">
 <a class="tile link" href="collectors" title="Probe a target through a collector"><span class="label">Collectors</span><span class="value">{{.Collectors}}</span><span class="sub">loaded</span></a>
-<a class="tile link" href="{{.StatusHref}}" title="Each static target's last scrape, and the recent probes"><span class="label">Static targets</span><span class="value">{{.StaticTargets}}</span><span class="sub">{{if .StaticTargetsViaOTLP}}{{.StaticTargetsViaOTLP}} over OTLP{{else}}scraped on their intervals{{end}}</span></a>
+<a class="tile link" href="{{.StatusHref}}" title="Each static target's last scrape, and the recent probes"><span class="label">Static targets</span><span class="value">{{if .StaticTargetsFailing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{.StaticTargets}}</span><span class="sub">{{if .StaticTargetsFailing}}<span class="bad">{{.StaticTargetsFailing}} failing</span>{{else if .StaticTargetsViaOTLP}}{{.StaticTargetsViaOTLP}} over OTLP{{else}}scraped on their intervals{{end}}</span></a>
 {{- with .Discovery}}
 <a class="tile link" id="discovery" href="{{$.StatusHref}}#{{if .Entries}}discovery{{else}}rules{{end}}" title="Each discovery source and rule"><span class="label">Discovered targets</span><span class="value">{{if .Failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{.Targets}}</span><span class="sub">{{if .Failing}}<span class="bad">{{len .Failing}}{{if .More}}+{{end}} failing</span>{{else if .Waiting}}{{.Waiting}} not answered yet{{else}}{{if .Entries}}{{.Sources}} source{{if ne .Sources 1}}s{{end}}{{end}}{{if and .Entries .Rules}} · {{end}}{{if .Rules}}{{.Rules}} rule{{if ne .Rules 1}}s{{end}}{{end}}{{if .LeftOut}} · {{.LeftOut}} left out{{end}}{{end}}</span></a>
 {{- end}}
+{{- with .OTLP}}{{if .Enabled}}
+<a class="tile link" id="otlp" href="{{$.StatusHref}}#otlp" title="How the OTLP exports are going"><span class="label">OTLP export</span><span class="value">{{if .Failing}}<span class="dot error" aria-hidden="true"></span> Failing{{else}}<span class="dot ok" aria-hidden="true"></span> On{{end}}</span><span class="sub">{{if .Failing}}{{.Failures}} in a row{{else}}every {{duration .Interval}}{{end}}</span></a>
+{{- end}}{{end}}
 {{- with .FromAllocator}}
 <a class="tile link"{{with .MemberView}} href="{{.}}"{{end}} title="This exporter's targets on the Target Allocator"><span class="label">Configuration</span><span class="value">{{if .ReloadError}}<span class="dot error" role="img" aria-label="Not reloading" title="Not reloading: {{.ReloadError}}"></span>{{else}}<span class="dot ok" role="img" aria-label="Reloading" title="The latest bundle is in force"></span>{{end}} From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></a>
 {{- else}}
@@ -35,6 +38,8 @@
 <h2>Self-metrics</h2>
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/SELF-METRICS.md#groups">Read only: this card shows the groups of the exporter's own metrics that the configuration in force publishes, and cannot change them. <code>web.self_metrics.groups</code> switches each on or off, on a reload; a group it leaves out is at its default. <em>set</em> marks a group the configuration writes, <em>always</em> the core group, which has no switch.</p>
 <p class="summary">{{.GroupsOn}} of {{.GroupsAll}} groups published at <a href="{{$.SelfMetricsHref}}">{{$.SelfMetricsPath}}</a>{{if .OTLPEvery}} and over OTLP every {{.OTLPEvery}}{{end}}.</p>
+<details class="sec" id="self-metrics-groups">
+<summary>Groups and integrations</summary>
 <ul class="groups" aria-label="Groups">
 {{- range .Groups}}
 <li><code>{{.Name}}</code><span class="pill{{if .On}} ok{{else}} disabled{{end}}">{{if .On}}on{{else}}off{{end}}</span>{{if ne .How "default"}}<span class="how">{{.How}}</span>{{end}}</li>
@@ -47,14 +52,15 @@
 {{- end}}
 </ul>
 <p class="types">Request types: {{if .TypesOff}}{{len .TypesOff}} of {{.Types}} off ({{range $i, $t := .TypesOff}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}), the others on{{else}}all {{.Types}} of this build on{{end}}.</p>
+</details>
 </section>
 {{- end}}
 <section class="card flush" id="configuration">
 <div class="config-head">
 <h2 id="configuration-heading">Configuration</h2>
-<div class="views" id="config-views" role="tablist" aria-labelledby="configuration-heading" hidden>
-<button type="button" role="tab" id="config-tab-changes" data-view="changes" aria-controls="config-changes" aria-selected="{{if .Reloaded}}true{{else}}false{{end}}"{{if not .Reloaded}} tabindex="-1"{{end}}>What changed</button>
-<button type="button" role="tab" id="config-tab-in-force" data-view="in-force" aria-controls="config-in-force" aria-selected="{{if .Reloaded}}false{{else}}true{{end}}"{{if .Reloaded}} tabindex="-1"{{end}}>In force</button>
+<div class="views" id="config-views" data-tabs role="tablist" aria-labelledby="configuration-heading" hidden>
+<button type="button" role="tab" id="config-tab-changes" aria-controls="config-changes" aria-selected="{{if .Reloaded}}true{{else}}false{{end}}"{{if not .Reloaded}} tabindex="-1"{{end}}>What changed</button>
+<button type="button" role="tab" id="config-tab-in-force" aria-controls="config-in-force" aria-selected="{{if .Reloaded}}false{{else}}true{{end}}"{{if .Reloaded}} tabindex="-1"{{end}}>In force</button>
 </div>
 </div>
 {{- template "fromAllocator" .FromAllocator}}
@@ -94,33 +100,6 @@
   // browser's time (pagekit.LocalTimesScript).
 @@pagekit.LocalTimesScript@@
   localTimes(document);
-  // The configuration card's tabs: what the last reload changed and what
-  // is in force. Without JavaScript the tabs stay hidden and both panels
-  // show, each under its own title.
-  const views = document.getElementById("config-views");
-  if (!views) return;
-  const tabs = [...views.querySelectorAll('[role="tab"]')];
-  const show = (tab, focus) => {
-    for (const t of tabs) {
-      const on = t === tab;
-      t.setAttribute("aria-selected", String(on));
-      t.tabIndex = on ? 0 : -1;
-      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
-    }
-    if (focus) tab.focus();
-  };
-  for (const tab of tabs) {
-    tab.addEventListener("click", () => show(tab, false));
-    tab.addEventListener("keydown", (event) => {
-      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-      if (!step) return;
-      event.preventDefault();
-      show(tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length], true);
-    });
-  }
-  views.hidden = false;
-  document.getElementById("configuration").classList.add("tabbed");
-  show(tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0], false);
 })();</script>
 {{template "chromeEnd"}}
 </body>

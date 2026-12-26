@@ -6,7 +6,7 @@
 // each collector and Run of each static target, on a persistent connection
 // too where the page offers it, on both exporters, none of which the demo may
 // refuse, checks that every link of every recorded page is recorded, uses the
-// forms that open a page (Explain, Search all, Show source labels) and Edit a
+// forms that open a page (Explain, Who reads this metric?, Search all, Show source labels) and Edit a
 // copy, which must only show the notice, picks values of an answer at a
 // desktop's and a phone's size, switches instances in the demo's own
 // page, and opens
@@ -19,7 +19,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { handle } from "../src/handler";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, READ_TYPES } from "../src/frame";
 import { PICK_PAGE } from "../src/shell";
 import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
 
@@ -159,6 +159,7 @@ async function runs(base: string): Promise<number> {
   const elsewhere = new Set<string>();
   let targets = 0;
   let reused = 0;
+  let types = 0;
   for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
     const page = await context.newPage();
     page.on("pageerror", (e) => problems.push(`${id}: script error ${e.message}`));
@@ -172,6 +173,17 @@ async function runs(base: string): Promise<number> {
     };
     await page.goto(`${base}/${id}/collectors`, { waitUntil: "networkidle" });
     const names = await page.$$eval("#list a[data-collector]", (els) => els.map((e) => e.getAttribute("data-collector") ?? "").filter((v) => v !== ""));
+    /** Debug of each metric type alone, where the page offers it. */
+    const alone = async (what: string) => {
+      const only = page.locator("#only");
+      if (!(await only.isVisible())) return;
+      for (const type of READ_TYPES) {
+        await only.fill(type);
+        await click("#run", "/debug/run", `${what}, ${type} alone`);
+        types++;
+      }
+      await only.fill("");
+    };
     if (names.length === 0) problems.push(`${id}: no collectors`);
     for (const name of names) {
       const read = page.waitForResponse((r) => new URL(r.url()).pathname === `/${id}/debug/collector`, { timeout: 10_000 }).catch(() => undefined);
@@ -182,12 +194,14 @@ async function runs(base: string): Promise<number> {
       await page.locator('input[name="mode"][value="fetch"]').check({ force: true });
       await click("#probe", "/probe", `Probe of ${name}`);
       await click("#run", "/debug/run", `Debug of ${name}`);
+      await alone(`Debug of ${name}`);
       for (const href of await page.$$eval("#static-elsewhere a", (els) => els.map((e) => e.getAttribute("href") ?? ""))) elsewhere.add(href);
       if (!(await page.locator("#mode-static").isEnabled())) continue;
       await page.locator("#mode-static").check({ force: true });
       for (const target of await page.$$eval("#static-target option", (els) => els.map((e) => e.getAttribute("value") ?? ""))) {
         await page.selectOption("#static-target", target, { force: true });
         await click("#run", "/debug/run", `static target ${target} of ${name}`);
+        await alone(`static target ${target} of ${name}`);
         targets++;
         const reuse = page.locator("#reuse-connection");
         if (!(await reuse.isVisible())) continue;
@@ -204,13 +218,14 @@ async function runs(base: string): Promise<number> {
   }
   await browser.close();
   if (targets === 0) problems.push("no static target to run");
+  if (types === 0) problems.push("no metric type to debug alone");
   if (reused === 0) problems.push("no static target to run on a persistent connection");
   for (const href of elsewhere) {
     const r = await fetch(new URL(href, base), { headers: { Accept: "text/html" } });
     if (r.status !== 200) problems.push(`the link to another exporter's static target ${href}: ${r.status}`);
   }
   for (const p of problems) console.log(p);
-  console.log(`${targets} static targets, ${reused} also on a persistent connection, and ${elsewhere.size} links to them checked, ${problems.length} problems`);
+  console.log(`${targets} static targets, ${reused} also on a persistent connection, ${types} runs of one metric type, and ${elsewhere.size} links to them checked, ${problems.length} problems`);
   return problems.length;
 }
 
@@ -277,6 +292,28 @@ async function forms(base: string): Promise<number> {
     await box.fill("192.0.2.1:1");
     await submit.click();
     await noticed(`Explain of an unknown endpoint by ${rule}`, path);
+  }
+  {
+    const path = "/allocator/";
+    const box = page.locator('form.reads input[name="reads"]');
+    const submit = page.locator("form.reads button");
+    await open(path);
+    if ((await box.inputValue().catch(() => "")) !== READ_TYPES[0]) problems.push(`Who reads this metric? does not start with ${READ_TYPES[0]}`);
+    let read = 0;
+    for (const type of READ_TYPES) {
+      await open(path);
+      await box.fill(type);
+      await submit.click();
+      count++;
+      const shown = await page.locator("#readers").waitFor({ timeout: 5000 }).then(() => true, () => false);
+      if (!shown) problems.push(`Who reads ${type}: no answer`);
+      else if (await page.locator("#reads-targets").count()) read++;
+    }
+    if (read !== READ_TYPES.length - 1) problems.push(`Who reads this metric? found a target for ${read} types, not for all but the last`);
+    await open(path);
+    await box.fill("no.such/type");
+    await submit.click();
+    await noticed("Who reads a type not recorded", path);
   }
   for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
     const path = `/${id}/collectors?collector=shop_json`;

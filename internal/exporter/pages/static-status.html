@@ -77,6 +77,8 @@ table.typed td { white-space: nowrap; }
 table.typed td.wide { min-width: 16em; white-space: normal; overflow-wrap: anywhere; }
 table.typed td.err { white-space: pre-wrap; }
 table.typed td.err.none { min-width: 0; }
+/* With the room for it, a type and its target keep their lines. */
+@container (min-width: 1100px) { table.typed[data-sortable] td.wide { min-width: 18em; } table.typed[data-sortable] td.wide:first-child { min-width: 25em; } }
 @container (max-width: 720px) {
   table.typed, table.typed tbody { display: block; }
   table.typed thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -89,6 +91,11 @@ table.typed td.err.none { min-width: 0; }
   table.typed td:first-child .muted { font-weight: 400; }
   table.typed td.err.none { display: none; }
   table.typed tr:hover > td { background: none; }
+  /* A long name, and the short cell before the first, which would have a line
+     half empty, have their heading beside them. The rows of a table that may
+     be long have their numbers three to a line. */
+  table.typed td.wide:not(:first-child), table.typed td:nth-child(2):has(+ td.wide) { grid-column: 1 / -1; display: grid; grid-template-columns: 6.5em minmax(0, 1fr); align-items: baseline; }
+  table.typed[data-sortable] tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-2); }
   table.typed td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--text-secondary); font: var(--fs-sm)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 }
 .card > .scroll, .card > form.filter.table { margin-top: var(--sp-2); }
@@ -449,7 +456,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <thead role="rowgroup"><tr role="row">{{range $i, $name := .Columns}}<th role="columnheader"{{if $table.Filter}} data-sort="{{if (index $table.Rows 0 $i).Num}}num{{else}}text{{end}}"{{end}}>{{$name}}</th>{{end}}</tr></thead>
 <tbody role="rowgroup">
 {{- range $order, $row := .Rows}}
-<tr role="row"{{if $table.Filter}} data-order="{{$order}}" data-match="{{$table.Match $row}}"{{end}}>{{range $i, $cell := $row}}<td role="cell" data-label="{{index $table.Columns $i}}"{{with .Num}} data-value="{{.}}"{{end}}{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}>{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{else if .Warn}}<span class="warn">partial</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Wide}}{{template "path" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">–</span>{{end}}{{if .Note}}<br><span class="muted">{{if .Wide}}{{template "path" .Note}}{{else}}{{.Note}}{{end}}</span>{{end}}</td>{{end}}</tr>
+<tr role="row"{{if $table.Filter}} data-order="{{$order}}" data-match="{{$table.Match $row}}"{{end}}>{{range $i, $cell := $row}}<td role="cell" data-label="{{index $table.Columns $i}}"{{with .Num}} data-value="{{.}}"{{end}}{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}><span class="v">{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{else if .Warn}}<span class="warn">partial</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Wide}}{{template "path" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">–</span>{{end}}{{if .Note}}<br><span class="muted">{{if .Wide}}{{template "names" (longNames .Note)}}{{else}}{{.Note}}{{end}}</span>{{end}}</span></td>{{end}}</tr>
 {{- end}}
 </tbody>
 </table>

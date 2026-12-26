@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"fmt"
 	"html/template"
 	"strings"
 	"unicode/utf8"
@@ -47,7 +48,7 @@ func clipLong(kind, text string) longText {
 
 // pageFuncs are the functions the pages' templates may call.
 var pageFuncs = template.FuncMap{"long": clipLong, "lastError": statusLastError, "duration": pagekit.DurationText,
-	"slashed": slashed, "underscored": func(s string) []string { return strings.SplitAfter(s, "_") }}
+	"longNames": longNames, "slashed": slashed, "underscored": func(s string) []string { return strings.SplitAfter(s, "_") }}
 
 // slashed is s in parts that each end after a slash, where a long name may
 // go on to the next line.
@@ -57,6 +58,22 @@ func slashed(s string) []string {
 		return parts[:last]
 	}
 	return parts
+}
+
+// longNamesShown is how many of a list's names a cell shows, when it has at
+// least two more.
+const longNamesShown = 2
+
+// longNames is a list of names, joined by commas, as the template "names"
+// writes it: the first of a long one, and the whole one name a line, one
+// click away. Every shard of a target reads the same entries, so the list
+// would make each of their rows as tall as itself.
+func longNames(list string) longText {
+	names := strings.Split(list, ", ")
+	if len(names) < longNamesShown+2 {
+		return longText{Text: list}
+	}
+	return longText{Kind: "list", Text: strings.Join(names, "\n"), Preview: fmt.Sprintf("%s and %d more", strings.Join(names[:longNamesShown], ", "), len(names)-longNamesShown), Long: true}
 }
 
 // longTemplate writes a cell's text, {{template "long" (long "error" .Err)}}.

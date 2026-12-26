@@ -87,13 +87,8 @@ targets:
   - {name: packing_berlin, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4842", labels: {warehouse: berlin, region: eu}, export_via_otlp: true}
   - {name: packing_newark, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4843", labels: {warehouse: newark, region: us}, export_via_otlp: true}
   - {name: packing_singapore, collector: packing_line_opcua, target: "opc.tcp://127.0.0.1:4844", labels: {warehouse: singapore, region: apac}, export_via_otlp: true}
-  # The shop's project on Google Cloud, read through a fake Cloud Monitoring:
-  # a target for each prefix, the orders' Pub/Sub subscriptions, the GKE
-  # containers and the load balancers' latency histograms, and one for what
-  # Cloud Monitoring aggregates.
-  - {<<: *gcp, name: gcp_order_queues, collector: gcp_monitoring, params: {param_prefix: pubsub.googleapis.com/subscription/}}
-  - {<<: *gcp, name: gcp_containers, collector: gcp_monitoring, params: {param_prefix: kubernetes.io/container/}}
-  - {<<: *gcp, name: gcp_latencies, collector: gcp_monitoring, params: {param_prefix: loadbalancing.googleapis.com/https/total_latencies}}
+  # What Cloud Monitoring aggregates of the shop's load balancers. The rest
+  # of the shop's project on Google Cloud is the gcp_shop rule's, below.
   - {<<: *gcp, name: gcp_requests, collector: gcp_load_balancer}
   # Lists Deployments from the fake Kubernetes API; such a target has no address.
   - {name: k8s_deployments, collector: k8s_deployments, export_via_otlp: true}
@@ -132,6 +127,16 @@ discovered_targets:
       - name: node_files
         file_sd: {files: ["sd/*.json"], refresh_interval: 5s}
         labels: {role: role}
+  # The shop's project on Google Cloud in three shards, spread over the
+  # exporters: together they read every metric type of gcp_monitoring, each
+  # type in one of them.
+  - name: gcp_shop
+    collector: gcp_monitoring
+    export_via_otlp: true
+    discovery:
+      - name: shop_shards
+        gcp_shards: {targets: [projects/shop-prod], shards: 3}
+        labels: {project: __meta_gcp_shard_target_id}
   # A discovery rule: only the web nodes of what the observer lists.
   - name: webnode
     observers: [fake_nodes]

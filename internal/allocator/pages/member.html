@@ -40,6 +40,7 @@
 </div>
 {{- end}}
 </section>
+{{- if .Draining.Total}}
 
 <section class="card" id="draining-targets">
 <h2>Static targets draining <span class="count">{{.Draining.Total}}</span></h2>
@@ -61,25 +62,10 @@
 </div>
 {{- end}}
 </section>
+{{- end}}
 
 <section class="card" id="probe-targets">
 <h2><b class="swatch seg-probe"></b>Probe targets routed <span class="count">{{.Probes.Total}}</span></h2>
-{{- if .Probes.Jobs}}
-<h3>By probe job</h3>
-<div class="scroll">
-<table class="jobs routed" id="routed-jobs">
-<thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>
-<tbody>
-{{- range .Probes.Jobs}}
-<tr><td class="id"><a href="?job={{.Job}}" title="the probe job {{.Job}}">{{.Job}}</a></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td class="num" data-label="Targets"><span class="v">{{.Targets}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
-{{- end}}
-</tbody>
-</table>
-</div>
-{{- end}}
-{{- if .Probes.Total}}
-<h3>By target</h3>
-{{- end}}
 {{- with .Probes}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "probes")}}{{end}}
 {{- if .Probes.List}}
 <div class="scroll">
@@ -92,6 +78,21 @@
 </tbody>
 </table>
 </div>
+{{- end}}
+{{- if gt (len .Probes.Jobs) 1}}
+<details class="sec" id="by-job">
+<summary>By probe job <span class="count">{{len .Probes.Jobs}}</span></summary>
+<div class="scroll">
+<table class="jobs routed" id="routed-jobs">
+<thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>
+<tbody>
+{{- range .Probes.Jobs}}
+<tr><td class="id"><a href="?job={{.Job}}" title="the probe job {{.Job}}">{{.Job}}</a></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td class="num" data-label="Targets"><span class="v">{{.Targets}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</details>
 {{- end}}
 </section>
 {{- end}}

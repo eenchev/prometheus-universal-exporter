@@ -124,6 +124,10 @@ type landingPage struct {
 	StaticTargetsPath    string
 	StaticTargets        int
 	StaticTargetsViaOTLP int
+	// StaticTargetsFailing is how many of them failed their last scrape.
+	StaticTargetsFailing int
+	// OTLP is how the OTLP exports are going, as the status page has it.
+	OTLP otlpStatusSection
 	// StatusPath and StatusHref are the status page
 	// (statictargetstatus.go), always linked: it has the recent probes.
 	StatusPath, StatusHref string
@@ -231,12 +235,14 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 	page.FromAllocator = s.configSourceOf()
 	page.Discovery = s.discoverySummary(file)
 	page.SelfMetrics = s.selfMetricsSummary(cfg, page.FromAllocator != nil)
+	page.StaticTargets = len(staticTargetsOf(file))
+	page.StaticTargetsFailing = s.failingStaticTargets(staticTargetsOf(file))
 	for _, target := range staticTargetsOf(file) {
-		page.StaticTargets++
 		if target.ExportViaOTLP {
 			page.StaticTargetsViaOTLP++
 		}
 	}
+	page.OTLP = s.otlpStatusSectionFor(cfg.OTLP, page.StaticTargetsViaOTLP, time.Now())
 	s.renderPage(w, landingTemplate, page)
 }
 

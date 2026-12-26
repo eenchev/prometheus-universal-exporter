@@ -9,8 +9,8 @@ table.changes td.names { min-width: 8em; overflow-wrap: anywhere; }
 table.changes td.names code { display: inline-block; margin: 0 4px 4px 0; }
 table.changes .more { color: var(--text-secondary); white-space: nowrap; }
 /* The configuration card: its title and tabs on one line, which wrap
-   under each other on a narrow screen. Once the script has made the tabs,
-   each panel's own title is left to the tab. */
+   under each other on a narrow screen. tabs.js makes them tabs, and
+   each panel's own title is then left to the tab. */
 .config-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .config-head h2 { margin: 0; }
 #configuration .panel-title { margin: var(--sp-3) 0 0; font-size: var(--fs); }

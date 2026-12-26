@@ -13,15 +13,12 @@
    is a row each, its columns lined up; beside a collector it is a narrow
    column, and on a narrow screen it gives way to the collector, which has
    a link back to it. */
-.collector-list { display: grid; grid-template-columns: minmax(12em, 1fr) minmax(16em, 2fr) auto; gap: 2px var(--sp-3); margin: 0; padding: 0; list-style: none; }
-/* Every row takes the list's columns, so one without the last, as the
-   Playground's, lines up with the others. */
+.collector-list { display: grid; grid-template-columns: minmax(12em, 1fr) minmax(16em, 2fr); gap: 2px var(--sp-3); margin: 0; padding: 0; list-style: none; }
+/* Every row takes the list's columns, so the rows line up. */
 .collector-list li:not([hidden]), main .collector-list a { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 main .collector-list a { align-items: center; gap: 2px var(--sp-3); padding: 8px 10px; border-radius: var(--radius); color: var(--text-primary); }
 main .collector-list a:hover { text-decoration: none; background: var(--surface-2); }
 main .collector-list a[aria-current] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
-/* On the shaded row a pill of the same shade would lose its outline. */
-main .collector-list a[aria-current] .pill { background: var(--surface-1); }
 .collector-list code { padding: 0; background: none; font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
 .collector-list .kind { color: var(--text-secondary); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 #list-filter { margin: 0 0 var(--sp-2); }
@@ -75,14 +72,8 @@ main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
   main[data-view="detail"] .browse { display: block; }
   main[data-view="detail"] #list { display: none; }
 }
-/* On a phone a row is its name over its kind, and where it comes from beside
-   them. */
-@media (max-width: 37.5em) {
-  .collector-list { grid-template-columns: minmax(0, 1fr) auto; }
-  .collector-list .kind { grid-column: 1; }
-  .collector-list strong + .kind { grid-column: 1 / -1; }
-  .collector-list .kind + span { grid-area: 1 / 2 / 3; }
-}
+/* On a phone a row is its name over its kind. */
+@media (max-width: 37.5em) { .collector-list { grid-template-columns: minmax(0, 1fr); } }
 /* The answer still awaited has no box of its own. */
 #probe-body:empty { display: none; }
 #output-to-come { padding: var(--sp-2) 0; }
@@ -441,12 +432,15 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <li><a class="open" href="collectors?playground=1" data-collector=""{{if and .Detail (not .Chosen)}} aria-current="true"{{end}}><strong>Playground</strong><span class="kind">write a collector, or pick its metrics from an answer</span></a></li>
 {{- end}}
 {{- range .Collectors}}
-<li><a class="open" id="collector-{{.Name}}" href="collectors?collector={{.Name}}" data-collector="{{.Name}}"{{if eq .Name $.Chosen}} aria-current="true"{{end}}><code>{{.Name}}</code><span class="kind">{{.RequestType}} · {{.Transform}}{{if .Chain}} · {{.Chain}}{{end}}</span>{{if $.FromAllocator}}<span><span class="pill">from the allocator</span></span>{{end}}</a></li>
+<li><a class="open" id="collector-{{.Name}}" href="collectors?collector={{.Name}}" data-collector="{{.Name}}"{{if eq .Name $.Chosen}} aria-current="true"{{end}}><code>{{.Name}}</code><span class="kind">{{.RequestType}} · {{.Transform}}{{if .Chain}} · {{.Chain}}{{end}}</span></a></li>
 {{- end}}
 </ul>
 <p class="note" id="list-none" role="status"{{if .Collectors}} hidden{{end}}>{{if .Collectors}}No collector matches.{{else}}No collector is configured.{{end}}</p>
 {{- with len .Collectors}}
 <p class="note" id="list-count" role="status" data-all="{{.}} collector{{if ne . 1}}s{{end}}">{{.}} collector{{if ne . 1}}s{{end}}</p>
+{{- end}}
+{{- if .FromAllocator}}
+<p class="note" id="list-source"><span class="pill">from the allocator</span></p>
 {{- end}}
 </section>
 <div id="detail" tabindex="-1">

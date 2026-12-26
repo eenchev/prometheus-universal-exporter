@@ -132,9 +132,15 @@ func TestTheViewsShowEachTargetsWeight(t *testing.T) {
 	}
 	view := ask(h, "/?member="+prober, "").Body.String()
 	requireIn(t, view,
-		`<thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>`,
 		`<thead><tr><th>Target</th><th>Collector</th><th>Probe job</th><th class="num">Weight</th></tr></thead>`,
 		`<td data-label="Probe job"><span class="v"><a href="?job=websites">websites</a></span></td><td class="num" data-label="Weight"><span class="v">2</span></td></tr>`)
+	// The jobs are counted apart only when there are more than one, and a
+	// member that drains nothing has no card of it.
+	for _, part := range []string{`id="routed-jobs"`, `id="draining-targets"`} {
+		if strings.Contains(view, part) {
+			t.Errorf("the member's page has %s", part)
+		}
+	}
 	mv, _ := a.MemberView(prober, "")
 	if j := mv.Probes.Jobs[0]; j.Weight != 2*float64(j.Targets) {
 		t.Errorf("the member's job is %+v, want a weight of 2 a target", j)

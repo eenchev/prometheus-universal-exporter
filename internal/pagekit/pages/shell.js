@@ -10,7 +10,7 @@
   // the top bar; the ☰ button again, a tap or click anywhere outside it, Esc
   // or a pick closes it.
   const root = document.documentElement;
-  const narrow = window.matchMedia("(max-width: 900px)");
+  const narrow = window.matchMedia("(max-width: 56.25em)");
   const isOpen = () => sidebar.classList.contains("open");
   function expanded() {
     if (menu) menu.setAttribute("aria-expanded", String(narrow.matches ? isOpen() : !root.classList.contains("side-folded")));
@@ -25,10 +25,15 @@
     if (open) place();
     sidebar.classList.toggle("open", open);
     if (backdrop) backdrop.classList.toggle("open", open);
+    // The page under the open drawer is out of the keyboard's way, which
+    // would go on behind it, and a screen reader's.
+    main.inert = open;
     expanded();
     if (open) {
       const first = sidebar.querySelector("a");
       if (first) first.focus({preventScroll: true});
+    } else if (menu && sidebar.contains(document.activeElement)) {
+      menu.focus({preventScroll: true});
     }
   }
   function fold(folded) {
@@ -55,7 +60,6 @@
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !isOpen() || document.querySelector("dialog[open]")) return;
     drawer(false);
-    if (menu) menu.focus();
   });
 
   // A control whose tooltip names a shortcut has a Mac's own in

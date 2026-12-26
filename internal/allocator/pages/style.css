@@ -6,7 +6,7 @@ td.id .addr { white-space: nowrap; }
 /* Nor is a word of its kind, under its name. */
 td.id .kind { overflow-wrap: normal; }
 /* Its line is as high as the other tiles' values, so their notes line up. */
-.tile .value.addr { font-size: 1.15rem; line-height: 33px; overflow-wrap: anywhere; }
+.tile .value.addr { font-size: 1.15rem; line-height: 2.0625rem; overflow-wrap: anywhere; }
 /* A source's kind, under its name, its owner's, and where its targets
    came from are short phrases that read badly broken over lines. The
    names of a source and its owner, a probe job's, are as long as they were
@@ -18,7 +18,7 @@ table.sources td.owner { overflow-wrap: anywhere; min-width: 9em; }
 table.sources td.result { overflow-wrap: anywhere; min-width: 12em; }
 /* On a phone, where the tables scroll sideways, a source's address has room
    for its words, and an instance's ID is cut short, whole in its title. */
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   table.sources td:has(> code.what) { min-width: 17em; }
   td.id code:not(.what) { display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 }
@@ -84,7 +84,7 @@ td.bar { width: 32%; min-width: 120px; }
    headings and what a discovery source feeds. */
 b.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 th.group { text-align: center; border-bottom: 1px solid var(--border); }
-@media (max-width: 640px) { td.bar { min-width: 90px; } }
+@media (max-width: 40em) { td.bar { min-width: 90px; } }
 @@pagekit.SortableStyle@@/* A job's sources' names wrap, as the sources table's do, so a long one
    does not push the table past the page's edge. */
 td.sources { min-width: 10em; }
@@ -109,7 +109,7 @@ figure.topology { margin: 0; }
 .topology-zoom button { flex: none; justify-content: center; white-space: nowrap; overflow-wrap: normal; min-width: 28px; padding: 3px 8px; border-color: transparent; background: none; color: var(--text-secondary); box-shadow: none; }
 .topology-zoom button:hover:not(:disabled) { background: var(--surface-2); color: var(--text-primary); }
 .topology-zoom button:disabled { opacity: 0.4; cursor: default; }
-.topology-zoom output { min-width: 40px; text-align: center; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.topology-zoom output { min-width: 2.5rem; text-align: center; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 figure.topology svg { display: block; max-width: none; font: var(--fs) system-ui, -apple-system, "Segoe UI", sans-serif; }
 figure.topology figcaption { margin-top: 6px; font-size: var(--fs-sm); color: var(--text-secondary); }
 /* The boxes of the data flow: outlined in the accent. */
@@ -151,7 +151,7 @@ form.filter.jobs input[type="search"] { flex: none; width: 100%; box-sizing: bor
 /* On a phone the label is "Instance" over "ID", so the column is no wider
    than its other labels and the instance ID keeps the room it has beside
    them, rather than its last character wrapping alone onto a line. */
-@media (max-width: 400px) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }
+@media (max-width: 25em) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }
 /* The instances whose checks failed, a line each under the peers' table. */
 ul.check-failures { list-style: none; margin: var(--sp-2) 0; padding: 0; color: var(--text-secondary); font-size: var(--fs-sm); }
 ul.check-failures li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
@@ -164,7 +164,7 @@ form.reads label:first-of-type input { flex: 1 1 16em; min-width: 0; }
 form.reads input.part { min-width: 0; width: 12em; }
 /* On a phone the box has the whole line, as a metric type is long, its label
    above it and the button below. */
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   form.reads { margin-top: var(--sp-2); }
   form.reads label:nth-of-type(n) { flex: 1 1 100%; flex-direction: column; align-items: stretch; gap: var(--sp-1); }
   form.reads label:nth-of-type(n) input { flex: none; width: 100%; box-sizing: border-box; }
@@ -174,7 +174,7 @@ td.scrape { min-width: 13em; overflow-wrap: anywhere; }
 td.from .origin { white-space: nowrap; }
 /* A shard's name keeps its line on a wide screen, and the last scrape, whose
    error is the longest text of the row, has the room that is left. */
-@media (min-width: 1200px) {
+@media (min-width: 75em) {
   :is(#problems, #entry-targets, #owned, #draining) td.id { min-width: 15.5em; }
   table.reads td.id { min-width: 18em; }
   :is(#entry-targets, #owned, #draining) td.scrape { min-width: 22em; }
@@ -182,14 +182,14 @@ td.from .origin { white-space: nowrap; }
   table.reads td.moved { min-width: 20em; }
 }
 /* In a phone's row the exporter and the link to its page share a line. */
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   td.exporter .v > br { display: none; }
   td.exporter .v > .nowrap::before { content: "·"; margin: 0 5px; color: var(--text-muted); }
 }
 td.scrape .why { font-size: var(--fs-sm); }
 div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
 /* The facts of this instance, two to a line on a wide screen. */
-@media (min-width: 1000px) {
+@media (min-width: 62.5em) {
   #instances table.facts tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-4); }
   #instances table.facts tr { display: grid; grid-template-columns: 9em minmax(0, 1fr); }
   /* A width in percent would be of the 9em column, leaving a gap beside it. */

@@ -27,7 +27,7 @@ func TestTheDebugPageEditorNumbersItsLines(t *testing.T) {
 			`<div class="gutter"><div class="gutter-lines" id="collector-gutter"></div></div>`,
 			`<div class="text"><div class="bands" id="collector-bands" aria-hidden="true"></div>`,
 			`<textarea id="collector" spellcheck="false" autocomplete="off" data-example=`,
-			".editor { --editor-line: 24px; --editor-pad: 6px;",
+			".editor { --editor-line: 1.5rem; --editor-pad: 6px;",
 			"line-height: var(--editor-line); text-align: right;",
 			".editor .gutter-lines { position: absolute; top: 0; left: 4px; right: 6px; padding-top: var(--editor-pad);",
 			".editor .gutter-lines div { height: var(--editor-line);",
@@ -134,10 +134,10 @@ func TestTheDebugPageEditorHighlightsTheYAML(t *testing.T) {
 <div class="yaml-view" id="collector-view" aria-hidden="true"><div class="yaml-lines" id="collector-lines"></div></div>
 <textarea id="collector"`,
 			// The layer's text is laid out as the textarea's.
-			".editor .yaml-view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: break-spaces; overflow-wrap: anywhere; }",
+			".editor .yaml-view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 0.8125rem; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: break-spaces; overflow-wrap: anywhere; }",
 			".editor .yaml-lines { padding: var(--editor-pad) 8px; }",
 			".editor .yaml-lines > div { min-height: var(--editor-line); }",
-			"textarea { font-family: var(--mono); font-size: 13px; resize: vertical; tab-size: 2; }",
+			"textarea { font-family: var(--mono); font-size: 0.8125rem; resize: vertical; tab-size: 2; }",
 			".editor textarea { color: transparent; caret-color: var(--text-primary); }",
 			".editor textarea::selection { color: transparent; background: var(--editor-selection); }",
 			".editor.readonly textarea, .editor.folded textarea { display: none; }",
@@ -276,7 +276,7 @@ func TestTheDebugPageEditorFoldsBlocks(t *testing.T) {
 <button type="button" class="secondary" data-yaml-all="open" aria-controls="collector-editor">Expand all</button><button type="button" class="secondary" data-yaml-all="close" aria-controls="collector-editor">Collapse all</button>
 <button type="button" class="secondary" id="edit-copy"`,
 			".editor-tools button { margin: 0; }",
-			".editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 24px; height: var(--editor-line);",
+			".editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 1.5rem; height: var(--editor-line);",
 			".editor .gutter-lines button.fold:focus-visible { outline: 2px solid var(--accent);",
 			".editor.readonly .yaml-view, .editor.folded .yaml-view { position: relative; inset: auto; height: 360px;",
 			".editor .yaml-more { margin-left: 1ch; padding: 0 6px; border: 1px dashed var(--border); border-radius: 3px; color: var(--text-secondary); cursor: pointer; user-select: none; }",

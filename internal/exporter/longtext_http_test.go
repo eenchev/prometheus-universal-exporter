@@ -137,15 +137,15 @@ func TestThePagesControlsOnOneLineLineUp(t *testing.T) {
 	debug := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, debug,
 		".actions { display: flex; align-items: flex-end;",
-		".actions button, .actions input { height: 30px; }",
+		".actions button, .actions input { height: 1.875rem; }",
 		// The hint beside Run, level with Run and the box, not with the
 		// middle of the row the box's label makes taller.
-		".actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; gap: 0.3em; min-height: 30px; margin: 0; }",
+		".actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; gap: 0.3em; min-height: 1.875rem; margin: 0; }",
 		".row { display: flex; align-items: flex-end;")
 	requireContains(t, getPage(t, server, "/collectors"), ".row { display: flex; align-items: flex-end;")
 	requireContains(t, getPage(t, server, "/static-targets/status"),
 		"form.refresh label { display: inline-flex; align-items: center; gap: 6px;",
-		"form.refresh a.button, form.refresh button, form.refresh select { display: inline-flex; align-items: center; height: 30px;")
+		"form.refresh a.button, form.refresh button, form.refresh select { display: inline-flex; align-items: center; height: 1.875rem;")
 }
 
 // The pages break a long word anywhere; in the status page's tables only

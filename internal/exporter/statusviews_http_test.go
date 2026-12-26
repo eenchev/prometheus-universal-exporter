@@ -18,7 +18,7 @@ func TestTheChainedCollectorsPageIsUnderHelp(t *testing.T) {
 	testutil.CaptureLogs(t)
 	const status = "/static-targets/status"
 	server := landingServer(t, &model.Config{Collectors: []model.Collector{jenkinsCollector("chained", model.ChainItemSkip, false)}})
-	requireContains(t, getPage(t, server, "/"), "<h2>Help</h2>\n"+`<div data-group="Help"><a href="static-targets/status?view=chains">Chained collectors</a><a href="endpoints">Endpoints</a>`)
+	requireContains(t, getPage(t, server, "/"), `<p class="group-title" aria-hidden="true">Help</p>`+"\n"+`<div role="group" aria-label="Help" data-group="Help"><a href="static-targets/status?view=chains">Chained collectors</a><a href="endpoints">Endpoints</a>`)
 	page := getPage(t, server, status+"?view=chains")
 	requireContains(t, page, "<title>Chained collectors · Prometheus Universal Exporter</title>", `?view=chains" aria-current="page">Chained collectors</a>`, `id="chain-chained"`)
 	if n := strings.Count(page, `" aria-current="page">`); n != 1 || strings.Contains(page, `id="targets"`) {

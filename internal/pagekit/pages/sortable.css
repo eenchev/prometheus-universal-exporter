@@ -1,12 +1,12 @@
 table.sortable { --sort-none: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'%3E%3Cpath d='M1 5l4-4 4 4M1 9l4 4 4-4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); --sort-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'%3E%3Cpath d='M1 9l4-4 4 4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); --sort-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'%3E%3Cpath d='M1 5l4 4 4-4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-table.sortable th button { min-height: 0; margin: -2px -6px; padding: 2px 6px; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 500; -webkit-tap-highlight-color: transparent; }
+table.sortable th button { min-height: 1.5rem; margin: -2px -6px; padding: 2px 6px; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 500; -webkit-tap-highlight-color: transparent; }
 table.sortable th button:hover, table.sortable th:is([aria-sort="ascending"], [aria-sort="descending"]) button { color: var(--text-primary); }
 table.sortable th button:hover { background: var(--surface-2); }
 table.sortable th:not(.num) button::after, table.sortable th.num button::before { content: ""; flex: none; width: 10px; height: 14px; background: var(--text-muted); -webkit-mask: var(--sort-mark, var(--sort-none)) center / 10px 14px no-repeat; mask: var(--sort-mark, var(--sort-none)) center / 10px 14px no-repeat; forced-color-adjust: none; }
 table.sortable th[aria-sort="ascending"] { --sort-mark: var(--sort-up); }
 table.sortable th[aria-sort="descending"] { --sort-mark: var(--sort-down); }
 table.sortable th:is([aria-sort="ascending"], [aria-sort="descending"]) button::before, table.sortable th:is([aria-sort="ascending"], [aria-sort="descending"]) button::after { background: var(--accent); }
-@media (pointer: coarse) { table.sortable th button { min-height: 40px; } table.sortable th { vertical-align: middle; } }
+@media (pointer: coarse) { table.sortable th button { min-height: 2.5rem; } table.sortable th { vertical-align: middle; } }
 form.filter.table { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 0 var(--sp-2); max-width: 480px; }
 form.filter.table[hidden] { display: none; }
 form.filter.table label { color: var(--text-secondary); font-size: var(--fs-sm); }

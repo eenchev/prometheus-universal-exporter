@@ -2,7 +2,7 @@
    metric made of the value picked, below it. */
 .body-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-3); margin: var(--sp-3) 0 var(--sp-1); }
 .body-head .modes { margin: 0; }
-.pick-tree { margin-top: 0; max-height: min(420px, 50vh); }
+.pick-tree { margin-top: 0; max-height: min(420px, 50dvh); }
 .pick-tree .jv-line:has(> .jv-pick) { border-radius: 3px; cursor: pointer; }
 .pick-tree .jv-line:has(> .jv-pick):hover { background: var(--surface-2); }
 .pick-tree button.jv-pick { display: inline; min-height: 0; margin: 0; padding: 0 3px; border: 0; border-radius: 3px; background: transparent; box-shadow: inset 0 -1px 0 var(--field); font: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere; }
@@ -37,16 +37,16 @@
 .pick-list input { min-width: 0; font-family: var(--mono); }
 .pick-list .note { margin: 2px 0 0; overflow-wrap: anywhere; }
 .pick-list .wrong { color: var(--bad); }
-.pick-form { margin-top: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin: 72px 0 var(--sp-3); }
+.pick-form { margin-top: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin: var(--sp-2) 0 var(--sp-3); }
 .pick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .pick-head code { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
-.pick-head .icon-btn { flex: none; justify-content: center; min-width: 30px; border-color: transparent; font-size: 16px; line-height: 1; }
+.pick-head .icon-btn { flex: none; justify-content: center; min-width: 1.875rem; border-color: transparent; font-size: 1rem; line-height: 1; }
 .pick-form .row > .pick-wide { flex: 3 1 220px; }
 .pick-form .modes { margin: 0; }
 .pick-form .modes label { overflow-wrap: anywhere; }
 #pick-name { font-family: var(--mono); }
 .pick-labels { display: flex; flex-wrap: wrap; gap: 6px; }
-.pick-labels label { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; margin: 0; padding: 2px 10px 2px 8px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
+.pick-labels label { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 1.75rem; margin: 0; padding: 2px 10px 2px 8px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
 .pick-labels label:has(input:checked) { border-color: var(--accent); background: var(--surface-2); color: var(--text-primary); }
 .pick-labels label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pick-labels input { flex: none; width: auto; margin: 0; }
@@ -56,7 +56,7 @@
 .pick-problem { color: var(--warn); }
 .pick-problem.wrong { color: var(--bad); }
 /* Brought into sight with the tree above it, for the next pick. */
-.pick-done { scroll-margin: calc(min(420px, 50vh) + 84px) 0 var(--sp-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+.pick-done { scroll-margin: calc(min(420px, 50dvh) + 20px) 0 var(--sp-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
 .pick-done span { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
 .pick-done button { margin: 0; }
 .response-head { margin: var(--sp-4) 0 var(--sp-1); }
@@ -66,7 +66,7 @@
   .pick-tree .jv-line { padding-top: 7px; padding-bottom: 7px; padding-left: 2.6em; }
   .pick-tree button.jv-toggle { width: 2.4em; height: 100%; }
   .pick-tree .jv-kids { margin-left: 1ch; }
-  .pick-labels label { min-height: 40px; }
-  .pick-head .icon-btn { min-width: 40px; }
+  .pick-labels label { min-height: 2.5rem; }
+  .pick-head .icon-btn { min-width: 2.5rem; }
 }
-@media (max-width: 600px) { .body-head .modes { flex: 1 1 100%; } #pick-add, #pick-list-add, #pick-copy { width: 100%; justify-content: center; } .pick-form .actions, .pick-form .row { align-items: stretch; } }
+@media (max-width: 37.5em) { .body-head .modes { flex: 1 1 100%; } #pick-add, #pick-list-add, #pick-copy { width: 100%; justify-content: center; } .pick-form .actions, .pick-form .row { align-items: stretch; } }

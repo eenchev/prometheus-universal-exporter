@@ -214,6 +214,10 @@ func TestAPickSaysWhatItsSeriesLack(t *testing.T) {
 	if got := pickIn(t, pickStart, body, `["rooms", 0, "v"]`, ""); !got.Same || got.Unread != 1 || got.Missing != 0 {
 		t.Errorf("got %+v", got)
 	}
+	// A list or an object beside texts is no text.
+	if got := pickIn(t, pickStart, `{"tags": ["a", {"name": "b"}, ["c"], "d"]}`, `["tags", 0]`, ""); got.Unread != 2 || len(got.Samples) != 2 {
+		t.Errorf("got %+v", got)
+	}
 }
 
 // pickScript runs script, an expression, after the page's functions and

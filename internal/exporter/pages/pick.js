@@ -79,8 +79,6 @@ function pickLeaf(value) {
   button.append(shown);
   return button;
 }
-// The path with [] where the metric is of every entry, as jq writes it.
-const pickShownPath = () => picked.path.reduce((text, key, at) => picked.levels.some((l) => l.every && l.at === at) ? (text || ".") + "[]" : pickJoin(text, key), "") || ".";
 function openPick(button) {
   const path = jsonPathOf(button.closest(".jv-line")), reads = pickReads(pickAt(pickRoot, path));
   if (reads === "") return;
@@ -161,9 +159,8 @@ function pickRuleNow() {
 }
 const pickShown = 5;
 function drawPick() {
-  const path = pickShownPath();
+  const read = pickWritten(), pattern = pickPattern(picked.path, pickEvery()), path = pickShownPath(pattern);
   $("pick-path").textContent = path;
-  const read = pickWritten(), pattern = pickPattern(picked.path, pickEvery());
   if (!picked.named) $("pick-name").value = pickFreeName(pickTaken(read, pattern), picked.path, pickEvery(), picked.reads, $("pick-type").value === "counter");
   if (!picked.described) $("pick-description").value = "Read from " + path;
   const rule = pickRuleNow(), name = $("pick-name").value.trim();
@@ -223,8 +220,7 @@ function tickPick(button) {
   drawTicked(false);
   markPicked();
 }
-const tickRule = (tick) => pickRule(pickRoot, tick.path, { every: tick.levels.filter((level) => level.every), labels: tick.labels.filter((label) => label.chosen), name: tick.name, type: tick.type, description: "Read from " + tickShown(tick) });
-const tickShown = (tick) => tick.pattern.reduce((text, key) => key === null ? (text || ".") + "[]" : pickJoin(text, key), "") || ".";
+const tickRule = (tick) => pickRule(pickRoot, tick.path, { every: tick.levels.filter((level) => level.every), labels: tick.labels.filter((label) => label.chosen), name: tick.name, type: tick.type, description: "Read from " + pickShownPath(tick.pattern) });
 // drawTicked lists the metrics of the values ticked, whose names can be
 // written there, each with what stops it.
 function drawTicked(refused) {
@@ -243,12 +239,12 @@ function drawTicked(refused) {
     name.spellcheck = false;
     name.autocapitalize = "off";
     name.value = tick.name;
-    name.setAttribute("aria-label", "Name of the metric of " + tickShown(tick));
+    name.setAttribute("aria-label", "Name of the metric of " + pickShownPath(tick.pattern));
     name.addEventListener("input", () => { tick.name = name.value.trim(); checkTicked(); });
     out.type = "button";
     out.className = "icon-btn";
     out.textContent = "×";
-    out.setAttribute("aria-label", "Leave out " + tickShown(tick));
+    out.setAttribute("aria-label", "Leave out " + pickShownPath(tick.pattern));
     out.addEventListener("click", () => {
       const next = row.nextElementSibling || row.previousElementSibling;
       ticked.delete(key);
@@ -256,7 +252,7 @@ function drawTicked(refused) {
       markPicked();
       (next ? next.querySelector("button") : $("pick-tree").querySelector('.jv-pick[tabindex="0"]')).focus({ preventScroll: true });
     });
-    path.textContent = tickShown(tick);
+    path.textContent = pickShownPath(tick.pattern);
     about.append(path, document.createElement("span"));
     head.append(name, out);
     row.append(head, about);

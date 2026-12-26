@@ -108,6 +108,7 @@ that covers it, usually with an example to copy. New here? Start with
 
 | I want to… | Read |
 | --- | --- |
+| Write a metric by pressing the value in an answer | [Pick values](DEBUGGING.md#debugging-on-the-collectors-page) |
 | Try a collector on a live target from the browser | [Debugging collectors](DEBUGGING.md#debugging-collectors) |
 | See why a probe failed | [When a stage of the probe fails](FAILURES.md#when-a-stage-of-the-probe-fails) and [Logging](LOGGING.md) |
 | See how each static target is doing | [Status page](STATIC-TARGETS.md#status-page) |

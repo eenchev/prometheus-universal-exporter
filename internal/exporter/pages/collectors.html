@@ -353,7 +353,7 @@ p.span-verdict.exported { color: var(--good); }
 .json-view .jv-doc + .jv-doc { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .json-view pre.jv-plain { padding: 0 0 0 6px; max-height: none; border: 0; background: transparent; overflow: visible; }
 .json-view p.note { margin: 0 0 6px 6px; }
-@@pickStyle@@table.series details { margin: 0; }
+{{if .Debug}}@@pickStyle@@{{end}}table.series details { margin: 0; }
 table.series summary, .lint-unplaced summary { font-size: 12px; font-weight: 600; color: var(--accent); }
 .lint-advice { margin: 4px 0 0; font-size: 12px; white-space: normal; }
 .lint-unplaced { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }

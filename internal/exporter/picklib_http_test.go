@@ -186,3 +186,19 @@ func TestAPickSaysWhatItsSeriesLack(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// Pick values is there with debugging on, hidden for a configured collector,
+// and nothing of it with debugging off.
+func TestPickValuesIsThePlaygroundsAlone(t *testing.T) {
+	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
+	const views = `<div class="modes" id="body-views" role="radiogroup" aria-label="Show the body as"`
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), views+">", `id="pick-form"`, `id="pick-answer"`)
+	requireContains(t, getPage(t, server, "/collectors?collector=rooms"), views+" hidden>")
+	server.SetDebug(DebugOff)
+	page := getPage(t, server, "/collectors?collector=rooms")
+	for _, tool := range []string{"pick-form", "pickRule", ".pick-tree"} {
+		if strings.Contains(page, tool) {
+			t.Errorf("the page has %q with debugging off", tool)
+		}
+	}
+}

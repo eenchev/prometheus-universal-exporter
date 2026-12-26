@@ -120,6 +120,7 @@ function relevel() {
   }));
   $("pick-labels-part").hidden = picked.labels.length === 0;
   drawPick();
+  markPicked();
 }
 function pickRuleNow() {
   return pickRule(pickRoot, picked.path, {
@@ -152,7 +153,6 @@ function drawPick() {
   $("pick-problem").classList.toggle("wrong", wrong !== "");
   $("pick-name").setAttribute("aria-invalid", String(wrong !== "" && !rule.same));
   $("pick-add").disabled = wrong !== "";
-  markPicked();
 }
 // markPicked marks the value picked and, of those the tree has drawn, the
 // others the metric reads.

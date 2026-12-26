@@ -645,7 +645,7 @@ func TestTheJSONViewerOpensANodeOfAnyNumberOfChildren(t *testing.T) {
 	}
 	requireContains(t, script,
 		`const end = Math.min(n, state.made + jsonChunk);`,
-		`for (let i = state.made; i < end; i++) part.append(jsonNode(entries[i][0], entries[i][1], state.depth + 1, i === n - 1));`,
+		`const child = jsonNode(entries[i][0], entries[i][1], state.depth + 1, i === n - 1, state.leaf);`,
 		`state.kids.append(part);`,
 		`state.built = state.made === n;`,
 		`if (!jsonMake(state)) jsonGrow(state);`,

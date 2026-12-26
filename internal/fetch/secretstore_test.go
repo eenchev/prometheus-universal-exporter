@@ -305,9 +305,14 @@ func TestAStoreThatHangsHoldsUpNoReadWithASecretKept(t *testing.T) {
 		if n := s.failures.Load(); n != 1 {
 			t.Fatalf("%d failures, want the request that ran out of time", n)
 		}
-		backend.hold(nil)
+		// The store answers only once the read is over: a request free to
+		// answer at once might do so before the read looks.
+		held = make(chan struct{})
+		backend.hold(held)
 		read("secret-2", 0, 0)
+		close(held)
 		synctest.Wait()
+		backend.hold(nil)
 		read("secret-4", 0, 0)
 		if requests, stale := s.requests.Load(), s.stale.Load(); requests != 4 || stale != 6 {
 			t.Errorf("%d requests and %d stale reads, want 4 and 6", requests, stale)

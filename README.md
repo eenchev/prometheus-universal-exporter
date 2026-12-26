@@ -126,7 +126,7 @@ The chart is published to GitHub Container Registry as a public OCI artifact, so
 ```sh
 helm install exporter \
   oci://ghcr.io/eenchev/charts/prometheus-universal-exporter \
-  --version 2.17.0 \
+  --version 2.18.0 \
   --set-file 'config.data.config\.yaml=configs/config.example.yaml'
 ```
 

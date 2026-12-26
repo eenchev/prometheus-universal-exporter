@@ -13,6 +13,79 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.18.0
+
+### What changed for you
+
+- Deploys exporter 2.18.0: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.18.0
+
+### What changed for you
+
+- The Target Allocator's status page has six cards instead of eleven. The
+  members and what each carries are one table; *Peers*, *This instance*,
+  *Self-metrics* and, on a follower, *From the leader* are one card, *Allocator
+  instances*, its details folded; and the targets by origin, the probe jobs, the
+  discovery sources and the discovery rules are four tabs of *Targets and
+  discovery*. A new tile counts the static targets that failed. The rows of the
+  average per member and the imbalance are gone from the page and stay in
+  `/v1/status`.
+- *Who reads this metric?* is no longer a card of the Target Allocator's status
+  page. It is a page of its own, *Identify metric source*, under Help in the
+  sidebar of every page. Links to an answer, `/?reads=<metric>`, keep working
+  ([Who reads a metric](docs/ALLOCATOR-RESULTS.md#who-reads-a-metric)).
+- *Gives* in *Pick values* shows the series in the metrics format, with their
+  `# HELP` and `# TYPE` lines and `{}` after the name of one without labels.
+- *Chained collectors* and *GCP Cloud Monitoring* are no longer sections of the
+  exporter's status page. Each is a page of its own, linked under Help in the
+  sidebar while the configuration has such collectors. The JSON is unchanged but
+  for the order of the Cloud Monitoring tables
+  ([Status page](docs/ENDPOINTS.md#status-page)).
+
+### New
+
+- The web pages follow the text size set in the browser, and on phones whose
+  browser supports it the system's: texts, controls and the widths at which
+  the layout changes all scale with it.
+- The web pages show chosen tabs, pills, dots, notices and charts in Windows'
+  contrast themes, and quieter texts and borders stand out more when the
+  system asks for more contrast.
+- A table of more than 15 rows, on every page of the exporter and the Target
+  Allocator, shows the first 15 with a button that shows 15 more at each press.
+- With several chained collectors, the *Chained collectors* page has a
+  dropdown that chooses the one shown. It says whose last trip failed and
+  starts at the first of them
+  ([Status page](docs/ENDPOINTS.md#status-page)).
+- The Overview says how many static targets failed their last scrape, and has
+  a tile that says whether the OTLP export is on or failing. Its self-metric
+  groups are folded away.
+- The Collectors page says *from the allocator* once under its list instead of
+  beside each collector. A member's page on the Target Allocator lists its probe
+  targets once, and has no card for draining targets while there are none.
+- *Pick values* in the Collectors page's playground reads more than JSON:
+  YAML, NDJSON, logfmt, INI and TOML as a tree, CSV and the rows of a query as
+  a table, XML and HTML as their elements, and other text as its lines. Press
+  a value and the page writes the jq path, the column, the XPath expression,
+  the CSS selector or the regular expression that reads it. Paste an answer,
+  and the page finds its format and sets the decoder and the transform
+  ([Debugging on the Collectors page](docs/DEBUGGING.md#debugging-on-the-collectors-page)).
+- The status page has the static targets and the recent probes as two tabs of
+  one card. On a phone each is a block that shows its last error, which needed
+  scrolling sideways before.
+
+### Fixed
+
+- The keyboard's focus no longer goes under the bar at the top of the web
+  pages, or behind the open menu on a phone.
+- A tooltip stays while the pointer is on it, so its text can be read and
+  selected.
+- Screen readers are told which option a dropdown's filter is at, the
+  sidebar's groups are named, and each filter form has a name of its own.
+- Small links in the tables, column headings and ⓘ buttons are at least 24
+  pixels high, and a tile's value wraps instead of being cut off.
+
 ## chart 2.17.0
 
 ### What changed for you

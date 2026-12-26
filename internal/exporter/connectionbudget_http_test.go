@@ -370,6 +370,19 @@ func (x *budgetExporter) files(t *testing.T) int {
 	return n
 }
 
+// filesAtRest is how many files the exporter has open before it is asked for
+// anything: the fewest of several readings, since the connection of the
+// request before one may still be closing.
+func (x *budgetExporter) filesAtRest(t *testing.T) int {
+	t.Helper()
+	least := x.files(t)
+	for range 20 {
+		time.Sleep(10 * time.Millisecond)
+		least = min(least, x.files(t))
+	}
+	return least
+}
+
 // An exporter that may open few files, with several times more targets than
 // its idle connections may be, works on while those are closed for one another
 // and made again and its configuration is reloaded: every probe of every type
@@ -405,7 +418,7 @@ func TestTheExporterWorksWhileItsIdleConnectionsAreReplaced(t *testing.T) {
 		}
 	}
 	x := startBudgetExporter(t, budgetConfig(kinds, 0), budgetFiles)
-	before := x.files(t)
+	before := x.filesAtRest(t)
 
 	// A probe of each kind is held in progress, on a connection used before.
 	var probes sync.WaitGroup

@@ -46,7 +46,12 @@ export function instanceOf(pathname: string): { instance: Instance; rest: string
 // withRefresh writes the asked one into the page.
 const IGNORED = new Set(["refresh"]);
 
-/** The key of a request: method, path, sorted query, and a hash of the body. */
+/**
+ * The key of a request: method, path, sorted query, and a hash of the body.
+ * The times in a body do not count: a run on a pasted answer, such as one
+ * whose values a visitor picks, sends the answer's times, which the Worker
+ * moved to now.
+ */
 export async function requestKey(method: string, url: URL, body: string): Promise<string> {
   const q = [...url.searchParams.entries()]
     .filter(([k]) => !IGNORED.has(k))
@@ -54,7 +59,7 @@ export async function requestKey(method: string, url: URL, body: string): Promis
   const query = new URLSearchParams(q).toString();
   let key = `${method} ${url.pathname}${query ? "?" + query : ""}`;
   if (body !== "") {
-    key += " #" + (await sha256(body)).slice(0, 16);
+    key += " #" + (await sha256(untimed(body))).slice(0, 16);
   }
   return key;
 }
@@ -110,6 +115,11 @@ const HTTP_DATE = /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d\d [A-Z][a-z]{2} \d{4} \
 const COMPACT = /\b(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z\b/g;
 const DAY_MS = 86_400_000;
 const DAY_S = 86_400;
+
+/** A request's body with each of its times, in any form, replaced by one word. */
+function untimed(body: string): string {
+  return [ISO, HTTP_DATE, COMPACT, UNIX].reduce((text, form) => text.replace(form, "@@time@@"), body);
+}
 
 /** The whole second of a time in milliseconds, in seconds. */
 const secondOf = (ms: number): number => Math.floor(ms / 1000);

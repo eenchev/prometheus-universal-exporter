@@ -14,6 +14,13 @@ describe("requestKey", () => {
     expect(a).toMatch(/^POST \/exporter-1\/debug\/run #[0-9a-f]{16}$/);
     expect(a).not.toBe(b);
   });
+  it("leaves out the times in the body, and nothing else", async () => {
+    const run = (at: string, orders: number) =>
+      requestKey("POST", new URL("http://x/exporter-1/debug/run"), JSON.stringify({ body: JSON.stringify({ updated_at: at, orders }) }));
+    const a = await run("2026-12-20T19:20:25Z", 7);
+    expect(await run("2027-01-01T00:00:00Z", 7)).toBe(a);
+    expect(await run("2027-01-01T00:00:00Z", 8)).not.toBe(a);
+  });
 });
 
 describe("instanceOf", () => {

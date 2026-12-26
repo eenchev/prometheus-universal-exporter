@@ -436,7 +436,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <input id="list-filter" type="search" placeholder="Filter by name or type" aria-label="Filter the collectors" autocomplete="off" spellcheck="false"{{if lt (len .Collectors) 2}} hidden{{end}}>
 <ul class="collector-list">
 {{- if .Debug}}
-<li><a class="open" href="collectors?playground=1" data-collector=""{{if and .Detail (not .Chosen)}} aria-current="true"{{end}}><strong>Playground</strong><span class="kind">a collector written in the editor, never put in force</span></a></li>
+<li><a class="open" href="collectors?playground=1" data-collector=""{{if and .Detail (not .Chosen)}} aria-current="true"{{end}}><strong>Playground</strong><span class="kind">write a collector, or pick its metrics from an answer</span></a></li>
 {{- end}}
 {{- range .Collectors}}
 <li><a class="open" id="collector-{{.Name}}" href="collectors?collector={{.Name}}" data-collector="{{.Name}}"{{if eq .Name $.Chosen}} aria-current="true"{{end}}><code>{{.Name}}</code><span class="kind">{{.RequestType}} · {{.Transform}}{{if .Chain}} · {{.Chain}}{{end}}</span>{{if $.FromAllocator}}<span><span class="pill">from the allocator</span></span>{{end}}</a></li>

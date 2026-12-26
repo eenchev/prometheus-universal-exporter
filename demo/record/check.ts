@@ -7,7 +7,8 @@
 // too where the page offers it, on both exporters, none of which the demo may
 // refuse, checks that every link of every recorded page is recorded, uses the
 // forms that open a page (Explain, Search all, Show source labels) and Edit a
-// copy, which must only show the notice, switches instances in the demo's own
+// copy, which must only show the notice, picks values of an answer at a
+// desktop's and a phone's size, switches instances in the demo's own
 // page, and opens
 // each page that refreshes itself with ?refresh=30s, which must refresh from the recording. With SHOTS set to a
 // folder, it also takes screenshots of the demo at a desktop's and a phone's
@@ -18,7 +19,8 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { handle } from "../src/handler";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR } from "../src/frame";
+import { PICK_PAGE } from "../src/shell";
 import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
 
 const OUT = process.env.OUT ?? "dist";
@@ -300,6 +302,69 @@ async function forms(base: string): Promise<number> {
 }
 
 /**
+ * Builds metrics by clicking, at a desktop's and a phone's size: from the
+ * demo's own link to the playground and from an answer of PICKED_COLLECTOR,
+ * on both exporters. The run with any one value picked must be recorded and
+ * have the metric. A second metric is added too, whose run is not recorded:
+ * that shows the notice.
+ */
+async function picking(base: string): Promise<number> {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const problems: string[] = [];
+  let count = 0;
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    const phone = width < 800;
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => problems.push(`picking at ${width} pixels: script error ${e.message}`));
+    const frame = page.frameLocator("iframe");
+    const values = frame.locator("#pick-tree .jv-pick");
+    const runs = async (what: string, recorded: boolean) => {
+      count++;
+      const answer = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/debug/run"), { timeout: 10_000 }).catch(() => undefined);
+      await frame.locator("#run").click();
+      const r = await answer;
+      if (!r) return problems.push(`${what} at ${width} pixels: no answer`);
+      if (Boolean(r.headers()["x-demo-refused"]) === recorded) problems.push(`${what} at ${width} pixels: ${recorded ? "not in the recording" : "answered"}`);
+      return recorded ? await r.text() : "";
+    };
+    const each = async (what: string) => {
+      await values.first().waitFor({ timeout: 5000 }).catch(() => undefined);
+      const all = await values.count();
+      if (all === 0) problems.push(`${what} at ${width} pixels: no values to pick`);
+      for (let i = 0; i < all; i++) {
+        await values.nth(i).click();
+        const name = await frame.locator("#pick-name").inputValue();
+        await frame.locator("#pick-add").click();
+        const text = await runs(`${what} with ${name}`, true);
+        if (typeof text === "string" && !text.includes(name)) problems.push(`${what} at ${width} pixels: the run has no ${name}`);
+        if (i < all - 1) await frame.locator("#pick-undo").click();
+      }
+      await values.first().click();
+      await frame.locator("#pick-add").click();
+      await runs(`${what} with two metrics`, false);
+      if (!(await frame.locator(".pue-demo-notice:not([hidden])").waitFor({ timeout: 5000 }).then(() => true, () => false))) problems.push(`${what} with two metrics at ${width} pixels: no demo notice`);
+    };
+    await page.goto(base + "/", { waitUntil: "networkidle" });
+    await page.locator(".pue-try").click();
+    await each("the demo's link to the playground");
+    if (new URL(page.url()).hash !== "#" + PICK_PAGE) problems.push(`the demo's link to the playground went to ${page.url()}`);
+    for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
+      await page.goto("about:blank");
+      await page.goto(`${base}/#/${id}/collectors?collector=${PICKED_COLLECTOR}`, { waitUntil: "networkidle" });
+      await runs(`Debug of ${PICKED_COLLECTOR} on ${id}`, true);
+      await frame.locator("#pick-answer").click();
+      await each(`a copy of ${PICKED_COLLECTOR} on ${id}`);
+    }
+    await context.close();
+  }
+  await browser.close();
+  for (const p of problems) console.log(p);
+  console.log(`${count} runs of picked values checked, ${problems.length} problems`);
+  return problems.length;
+}
+
+/**
  * Opens every recorded page that refreshes itself with ?refresh=30s, the
  * shortest a page offers, and
  * waits for two refreshes: each fetch of its fragment must be answered from
@@ -404,6 +469,7 @@ if (SERVE) {
     failed += await recordedLinks();
     failed += await runs(base);
     failed += await forms(base);
+    failed += await picking(base);
     failed += await navigation(base);
     failed += await autoRefresh(base);
     if (SHOTS) await shots(base);

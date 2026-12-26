@@ -337,8 +337,9 @@ are skipped and the text checks of the templates still run:
    leave a reader with a command that installs something else.
 17. Resources and availability: the default MUST render
    `--runtime.memory-limit-ratio=0.8`, on the allocator's container too, none with `goMemLimit.enabled: false`,
-   and a ratio of 0 or above 1 MUST fail rendering; `server.probeMaxConcurrent` and `server.pythonMaxWorkers` set MUST
-   render their flags, and a negative or fractional one MUST fail rendering;
+   and a ratio of 0 or above 1 MUST fail rendering; the default MUST render
+   `--probe.max-concurrent=64` and `--python.max-workers=24`, `server.probeMaxConcurrent` and `server.pythonMaxWorkers` set MUST
+   render their flags with what they set and none when empty, and a negative or fractional one MUST fail rendering;
    the probes' timings MUST follow their values, and a probe value setting
    `httpGet` MUST fail rendering; `podDisruptionBudget.enabled` MUST render a
    `policy/v1` PodDisruptionBudget selecting the pods, `maxUnavailable: 1`

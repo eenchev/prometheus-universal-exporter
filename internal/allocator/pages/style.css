@@ -153,6 +153,10 @@ form.filter.jobs input[type="search"] { flex: none; width: 100%; box-sizing: bor
    than its other labels and the instance ID keeps the room it has beside
    them, rather than its last character wrapping alone onto a line. */
 @media (max-width: 400px) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }
+/* The instances whose checks failed, a line each under the peers' table. */
+ul.check-failures { list-style: none; margin: var(--sp-2) 0; padding: 0; color: var(--text-secondary); font-size: var(--fs-sm); }
+ul.check-failures li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
+ul.check-failures .addr { color: var(--text-primary); white-space: nowrap; }
 form.explain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0 var(--sp-1); }
 form.explain label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--fs-sm); }
 form.explain input { min-width: 16em; }

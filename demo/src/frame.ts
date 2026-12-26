@@ -71,9 +71,28 @@ export const EXPLAIN_ENDPOINTS: Record<string, string[]> = {
 export const EXAMPLE_ENDPOINT = "10.0.0.5:9100";
 
 /**
- * The metric types the recording looked up in "Who reads this metric?" and
- * debugged alone: those of the shop's Google Cloud project, first the one
- * that its shard cannot read, and one that no target reads.
+ * The metrics the recording looked up in "Who reads this metric?": a few, of
+ * different request types, as each is a page of every frame. The first four
+ * are exported by a JSON API, a database, Redis and a Python script; the
+ * nodes name theirs themselves, so only they may have the fifth; the last is
+ * a Google Cloud metric type, whose shard cannot read it.
+ */
+export const READ_METRICS: string[] = [
+  "shop_orders_total",
+  "app_orders_total",
+  "redis_connected_clients",
+  "shop_stock_hours_left",
+  "fake_node_cpu_ratio",
+  "logging.googleapis.com/user/checkout_errors",
+];
+
+/** The last line of that list, which cannot be chosen. */
+export const READ_NOTE = "The rest are not available in the demo";
+
+/**
+ * The metric types the recording debugged alone: those of the shop's Google
+ * Cloud project, first the one that its shard cannot read, and one that no
+ * target reads.
  */
 export const READ_TYPES: string[] = [
   "logging.googleapis.com/user/checkout_errors",
@@ -100,6 +119,8 @@ export const FRAME_JS = `(() => {
   const TARGETS = ${JSON.stringify(PROBE_TARGETS)};
   const ENDPOINTS = ${JSON.stringify(EXPLAIN_ENDPOINTS)};
   const TYPES = ${JSON.stringify(READ_TYPES)};
+  const METRICS = ${JSON.stringify(READ_METRICS)};
+  const NOTE = ${JSON.stringify(READ_NOTE)};
   const EXAMPLE = ${JSON.stringify(EXAMPLE_ENDPOINT)};
   let notice, text, timer;
 
@@ -276,13 +297,19 @@ export const FRAME_JS = `(() => {
   // browser suggests only what holds the text in the box, which is filled.
   // The box stays, hidden, with the value chosen, as the page reads it and
   // keeps it over a refresh. The page draws the list as its others (Select).
-  function choose(box, known) {
+  // note, when given, is a last line that cannot be chosen.
+  function choose(box, known, note) {
     if (box.style.display === "none") return;
     if (!box.value) box.value = known[0];
     const list = document.createElement("select");
     list.className = "pue-demo-choice";
     const values = known.includes(box.value) ? known : [box.value, ...known];
     list.append(...values.map((v) => new Option(v, v, v === box.value, v === box.value)));
+    if (note) {
+      const last = new Option(note, "");
+      last.disabled = true;
+      list.append(last);
+    }
     list.addEventListener("change", () => { box.value = list.value; });
     box.style.display = "none";
     list.setAttribute("aria-label", box.closest("label").textContent.trim());
@@ -291,10 +318,10 @@ export const FRAME_JS = `(() => {
     box.after(list);
   }
 
-  // The boxes of a metric type: "Who reads this metric?", and the Collectors
-  // page's "to debug alone", which starts empty.
+  // The boxes of a metric, "Who reads this metric?", and of a metric type, the
+  // Collectors page's "to debug alone", which starts empty.
   function types() {
-    for (const box of document.querySelectorAll('form.reads input[name="reads"]')) choose(box, TYPES);
+    for (const box of document.querySelectorAll('form.reads input[name="reads"]')) choose(box, METRICS, NOTE);
     const only = document.getElementById("only");
     if (only && !only.hasAttribute("list")) suggest(only, "pue-demo-types", TYPES);
   }
@@ -417,6 +444,16 @@ export const FRAME_CSS = `.pue-demo-missing {
   margin: 0 0 8px;
   color: var(--text-primary);
   font-size: 18px;
+}
+form.reads .listbox [role="option"][aria-disabled="true"] {
+  margin-top: 4px;
+  color: #4a3206;
+  background: #f2c57a;
+  white-space: normal;
+}
+/* The button stands beside the list, which is narrower than the box was. */
+@media (min-width: 641px) {
+  form.reads label:first-of-type:has(.select-wrap) { flex: none; }
 }
 .pue-demo-missing a {
   color: var(--accent);

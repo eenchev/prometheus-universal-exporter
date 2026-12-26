@@ -92,11 +92,11 @@
 <section class="card" id="peers">
 <h2>Peers</h2>
 <p data-help>{{if eq .Role "leader"}}This instance leads: it asks the discovery sources, and the other instances take what it finds.{{else if eq .Role "follower"}}This instance follows {{.Leader}}: it takes the leader's discovered targets from its snapshot.{{else if not .Quorum}}This instance has not yet checked its peers.{{else if .HasQuorum}}The instances are choosing the leader.{{else}}No instance leads, and none asks the discovery sources, until {{.Quorum}} are live and reach each other.{{end}} {{if .Quorum}}A leader needs the votes of {{.Quorum}} instance{{if ne .Quorum 1}}s{{end}}, a majority, so there are never two. {{end}}The instances check each other every {{interval .CheckIntervalSeconds}}, each check within {{interval .CheckTimeoutSeconds}}, and an instance stops being live after {{.FailureThreshold}} failed check{{if ne .FailureThreshold 1}}s{{end}} in a row; a follower fetches the leader's snapshot with each round of checks, a fetch within {{interval .SnapshotTimeoutSeconds}}.</p>
-<p class="summary">{{if and .Quorum (not .HasQuorum)}}<span class="bad">{{.LiveInstances}} live of the {{.Quorum}} needed</span>{{else}}{{.LiveInstances}} live{{if .Quorum}}, {{.Quorum}} needed{{end}}{{end}} · {{.LeaderChanges}} leader change{{if ne .LeaderChanges 1}}s{{end}} · {{if .CheckFailures}}<span class="bad">{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}</span>{{else}}0 failed checks{{end}} · checked every {{interval .CheckIntervalSeconds}}</p>{{if not .AddressKnown}}
+<p class="summary">{{if and .Quorum (not .HasQuorum)}}<span class="bad">{{.LiveInstances}} live of the {{.Quorum}} needed</span>{{else}}{{.LiveInstances}} live{{if .Quorum}}, {{.Quorum}} needed{{end}}{{end}} · {{.LeaderChanges}} leader change{{if ne .LeaderChanges 1}}s{{end}} · {{if .Failing}}<span class="bad">{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}</span>{{else}}{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}{{end}} · checked every {{interval .CheckIntervalSeconds}}</p>{{if not .AddressKnown}}
 <p><span class="bad">This instance does not know its own address: list every instance in <code class="flag">--peers</code>, or give <code class="flag">--peers.self</code>.</span></p>{{end}}
 <div class="scroll">
 <table>
-<thead><tr><th>Instance</th><th>Role</th><th>Live</th><th>Discovering</th><th>Address known</th><th class="num">Last check</th><th class="num">Failures</th></tr></thead>
+<thead><tr><th>Instance</th><th>Role</th><th>Live</th><th>Discovering</th><th>Address known</th><th class="num">Last check</th><th class="num">Failed in a row</th></tr></thead>
 <tbody>
 {{- $led := .Leader}}{{range .Instances}}
 <tr>
@@ -112,6 +112,16 @@
 </tbody>
 </table>
 </div>
+{{- if .CheckFailures}}
+<ul class="check-failures" id="check-failures" aria-label="Failed checks">
+{{- range .Instances}}{{if .CheckFailures}}
+<li><span class="addr">{{.Address}}</span> {{if .Failures}}<span class="pill error">failing</span>{{else}}<span class="pill ok">answers again</span>{{end}} <span class="nowrap">{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}</span>, {{if ne .CheckFailures 1}}the last {{end}}<time class="ago" datetime="{{.LastFailure}}" title="{{.LastFailure}}">{{age .LastFailureAgeSeconds}} ago</time>: <span class="why">{{.LastFailureError}}</span>{{if .BeforeFirstAnswer}} <span class="muted">(it had not answered yet, so it was likely still starting)</span>{{end}}</li>
+{{- end}}{{end}}
+{{- with .FailuresElsewhere}}
+<li class="muted">{{.}} failed check{{if ne . 1}}s{{end}} of addresses not listed above</li>
+{{- end}}
+</ul>
+{{- end}}
 <details class="sec" id="peer-metrics">
 <summary>Leader election metrics <span class="count">{{len .Metrics}}</span></summary>
 <div class="scroll">

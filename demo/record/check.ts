@@ -19,7 +19,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator } from "playwright";
 import { handle } from "../src/handler";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, READ_TYPES } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, READ_METRICS, READ_NOTE, READ_TYPES } from "../src/frame";
 import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
 import { tickAll } from "./tick";
 
@@ -317,24 +317,22 @@ async function forms(base: string): Promise<number> {
     const list = page.locator("form.reads button.select");
     const submit = page.locator('form.reads button[type="submit"]');
     await open(path);
-    await offers("Who reads this metric?", list, READ_TYPES);
+    await offers("Who reads this metric?", list, [...READ_METRICS, READ_NOTE]);
     // A refresh makes the form anew, and keeps what was chosen.
-    await choose(list, READ_TYPES[2]!);
+    await choose(list, READ_METRICS[2]!);
     await page.locator("#refresh-now").click();
     await page.waitForTimeout(1000);
-    if ((await chosen(list)) !== READ_TYPES[2]) problems.push("Who reads this metric? loses the type chosen at a refresh");
-    let read = 0;
-    for (const type of READ_TYPES) {
+    if ((await chosen(list)) !== READ_METRICS[2]) problems.push("Who reads this metric? loses the metric chosen at a refresh");
+    for (const metric of READ_METRICS) {
       await open(path);
-      await choose(list, type);
+      await choose(list, metric);
       await submit.click();
       count++;
       const shown = await page.locator("#readers").waitFor({ timeout: 5000 }).then(() => true, () => false);
-      if (!shown) problems.push(`Who reads ${type}: no answer`);
-      else if (!(await page.title()).includes(type)) problems.push(`Who reads ${type}: the answer is of another`);
-      else if (await page.locator("#reads-targets").count()) read++;
+      if (!shown) problems.push(`Who reads ${metric}: no answer`);
+      else if (!(await page.title()).includes(metric)) problems.push(`Who reads ${metric}: the answer is of another`);
+      else if ((await page.locator("#reads-targets, #reads-may").count()) === 0) problems.push(`Who reads ${metric}: no target`);
     }
-    if (read !== READ_TYPES.length - 1) problems.push(`Who reads this metric? found a target for ${read} types, not for all but the last`);
   }
   for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
     const path = `/${id}/collectors?collector=shop_json`;

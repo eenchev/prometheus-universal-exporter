@@ -27,7 +27,7 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, PROBE_TARGETS, READ_TYPES } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, PROBE_TARGETS, READ_METRICS, READ_TYPES } from "../src/frame";
 import { INSTANCES, type Instance, type Manifest, type Route, instanceAt, requestKey, tokenize } from "../src/snapshot";
 import { tickAll } from "./tick";
 
@@ -333,7 +333,7 @@ function elsewhere(url: string, answer: string): string[] {
 /**
  * The pages that a page's forms open and the demo offers: a discovery
  * rule's explanation of each endpoint of EXPLAIN_ENDPOINTS, which target
- * reads each of READ_TYPES, and the rows with their source labels (?meta=1).
+ * reads each of READ_METRICS, and the rows with their source labels (?meta=1).
  */
 function formPages(html: string, url: string): string[] {
   const out: string[] = [];
@@ -350,9 +350,9 @@ function formPages(html: string, url: string): string[] {
     }
   }
   if (html.includes('<input name="reads"') && !at.searchParams.has("reads")) {
-    for (const type of READ_TYPES) {
+    for (const metric of READ_METRICS) {
       const u = new URL("/", url);
-      u.searchParams.set("reads", type);
+      u.searchParams.set("reads", metric);
       out.push(u.href);
     }
   }

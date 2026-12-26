@@ -1801,6 +1801,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - every instance that its peers' addresses give, itself included, with its
     ID, whether it is live, discovers and knows its own address, when it was
     last checked, and the checks that it failed in a row;
+  - each instance that failed a check since this one started: how many it
+    failed, when and why the last did, and whether it answers again. The
+    count is red only while an instance fails. One failed check at the start
+    is usual: an instance checks its peers before they all listen;
   - how old the instance's snapshot is, and whether it holds the leader's
     discovered targets;
   - the series of the peers' metrics as `/metrics` has them
@@ -1975,7 +1979,9 @@ with its age in seconds beside it. The fields are:
   `snapshot_timeout_seconds`; `live_instances`, `leader_changes`,
   `snapshot_age_seconds`, `snapshot_taken`, `holds_leader_state` and the
   failures; `instances`, each with its `address`, `self`, `leader`, `live`,
-  `id`, `discovering`, `address_known`, `last_check` and `failures`;
+  `id`, `discovering`, `address_known`, `last_check` and `failures`, and of
+  the checks it failed `check_failures`, `last_failure`,
+  `last_failure_error` and `last_failure_before_first_answer`;
   `otlp_shared`, the live instances that push over OTLP under one identity,
   a list of addresses for each such identity, left out with none; and
   `metrics`, each a `series` and its `value`;

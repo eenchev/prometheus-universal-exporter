@@ -14,7 +14,9 @@
 //    as the demo plays in a loop. A page that refreshes itself also gets its
 //    fragment (?format=fragment), which its script asks for, and a Target
 //    Allocator page its instance's role (?format=role). What a rule's
-//    Explain form and a job's Show source labels box open is followed too;
+//    Explain form and a job's Show source labels box open is followed too,
+//    and so are the links to other exporters' static targets, which the
+//    Collectors page's script asks for and no page's HTML has;
 // 4. writes the answers, with their times and the instances' addresses as
 //    tokens (src/snapshot.ts), and dist/snap/manifest.json.
 
@@ -82,9 +84,10 @@ function typeOf(headers: Headers | Record<string, string>): string {
  * returns waits until the answers so far are kept: the browser drops the
  * answers of a page it leaves, so each page is settled before the next is
  * opened. An answer lost all the same fails the recording, as the demo
- * would refuse that request.
+ * would refuse that request. The pages that the answers link to are added
+ * to opened.
  */
-function recordRequests(page: Page): () => Promise<void> {
+function recordRequests(page: Page, opened: Set<string>): () => Promise<void> {
   const pending: Promise<void>[] = [];
   const lost: string[] = [];
   page.on("response", (response) => {
@@ -94,7 +97,10 @@ function recordRequests(page: Page): () => Promise<void> {
     }
     pending.push(
       response.text().then(
-        (text) => keep(req.method(), req.url(), req.postData() ?? "", response.status(), typeOf(response.headers()), text, Date.now()),
+        (text) => {
+          for (const url of elsewhere(req.url(), text)) opened.add(url);
+          return keep(req.method(), req.url(), req.postData() ?? "", response.status(), typeOf(response.headers()), text, Date.now());
+        },
         (err: unknown) => {
           lost.push(`${req.method()} ${req.url()} ${req.postData() ?? ""}: ${String(err)}`);
         },
@@ -222,7 +228,7 @@ async function clicks(browser: Browser): Promise<string[]> {
       return route.abort("blockedbyclient");
     });
     const page = await context.newPage();
-    const settled = recordRequests(page);
+    const settled = recordRequests(page, opened);
     await collectors(page, instance.origin, opened);
     await settled();
     await debugTools(page, instance.origin);
@@ -244,19 +250,34 @@ function decode(s: string): string {
 function links(html: string, base: string): string[] {
   const out: string[] = [];
   for (const m of html.matchAll(/\shref="([^"#][^"]*)"/g)) {
-    try {
-      const u = new URL(decode(m[1] ?? ""), base);
-      u.hash = "";
-      // A link by an alias is followed at the instance's own origin.
-      const instance = instanceAt(u.origin);
-      if (instance) {
-        out.push(instance.origin + u.pathname + u.search);
-      }
-    } catch {
-      // Not a URL.
-    }
+    const url = onInstance(decode(m[1] ?? ""), base);
+    if (url) out.push(url);
   }
   return out;
+}
+
+/** The page a link of the page at base opens, if it stays on an instance. */
+function onInstance(href: string, base: string): string | undefined {
+  try {
+    const u = new URL(href, base);
+    // A link by an alias is followed at the instance's own origin.
+    const instance = instanceAt(u.origin);
+    return instance && instance.origin + u.pathname + u.search;
+  } catch {
+    // Not a URL.
+    return undefined;
+  }
+}
+
+/**
+ * The Collectors pages of the other exporters that an answer of
+ * /debug/collector?name=...&elsewhere=1 links its static targets to.
+ */
+function elsewhere(url: string, answer: string): string[] {
+  const at = new URL(url);
+  if (at.pathname !== "/debug/collector" || !at.searchParams.has("elsewhere")) return [];
+  const { elsewhere: found } = JSON.parse(answer) as { elsewhere?: { targets: { href?: string }[] } };
+  return (found?.targets ?? []).flatMap((t) => (t.href && onInstance(t.href, url)) || []);
 }
 
 /**

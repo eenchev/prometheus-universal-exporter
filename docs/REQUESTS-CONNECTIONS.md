@@ -580,8 +580,8 @@ the limits a collector sets: `connections`, `max_open_connections` and
   for the longest first, whichever type has it. One in use never is. When none
   is idle, the scrape waits in line within its deadline.
 - **A scrape that needs a second connection while it has one**, as `ftp` does
-  for a file's data and `kafka` for each further broker, goes before those
-  that have none, and waits at most 2 seconds. Scrapes that each hold a
+  for a file's data, `kafka` for each further broker and a mail login for its
+  OAuth token, goes before those that have none, and waits at most 2 seconds. Scrapes that each hold a
   connection therefore do not wait for one another until all time out.
 - **A scrape that gets none in time** fails, saying so: `the exporter has 512
   connections open or being made, the most it makes, and none was free in

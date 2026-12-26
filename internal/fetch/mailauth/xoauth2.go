@@ -399,7 +399,8 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		form.Set("scope", strings.Join(o.Scopes, " "))
 	}
 	shown := fetch.RedactText(o.TokenURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.TokenURL, strings.NewReader(form.Encode()))
+	// The login that needs the token waits on the mail server's connection.
+	req, err := http.NewRequestWithContext(fetch.HoldingSocket(ctx), http.MethodPost, o.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", fmt.Errorf("request.xoauth2.token_url %s: %w", shown, fetch.RedactURLErrors(err))
 	}

@@ -95,6 +95,8 @@ func TestTheScrapeResultsOfEveryTargetAreShown(t *testing.T) {
 		len(s.Scrapes.Problems) != 1 || s.Scrapes.Problems[0].Entry != "node" || s.Scrapes.Problems[0].Member != bad.Member {
 		t.Errorf("the scrapes are %+v", s.Scrapes)
 	}
+	requireIn(t, ask(h, "/metrics", "").Body.String(), `pue_allocator_static_target_results{result="failed"} 1`+"\n",
+		`pue_allocator_static_target_results{result="partial"} 0`+"\n", fmt.Sprintf(`pue_allocator_static_target_results{result="success"} %d`+"\n", len(owned["r1"])+len(owned["r2"])))
 	pill := `<a href="` + page + `" title="the status page of the exporter that scrapes it"><span class="pill error">failed</span></a> <span class="bad nowrap">4 in a row</span>`
 	for _, path := range []string{"/", "/?entry=node", "/?member=" + bad.Member} {
 		requireIn(t, ask(h, path, "").Body.String(), pill, `the target answered &lt;b&gt;503&lt;/b&gt; retry`)

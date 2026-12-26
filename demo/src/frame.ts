@@ -6,7 +6,8 @@
 // a request or an answer), and refuses a form that would post. It fills the
 // target of each probe form with the target the recording probed, so Probe
 // shows a recorded answer at once, and offers in a rule's Explain form the
-// endpoints the recording explained. A form that opens a page, Explain and
+// endpoints the recording explained, as it offers metric types where a page
+// takes one. A form that opens a page, Explain, Who reads this metric? and
 // Search all, opens it only when it was recorded: otherwise the page stays,
 // with the notice. The playground opens on Pick values, which works in the page
 // alone. Edit a copy only shows the notice, as an edited copy of a
@@ -69,6 +70,22 @@ export const EXPLAIN_ENDPOINTS: Record<string, string[]> = {
 /** The Explain box's own example, which no observer has: the recording explains it too. */
 export const EXAMPLE_ENDPOINT = "10.0.0.5:9100";
 
+/**
+ * The metric types the recording looked up in "Who reads this metric?" and
+ * debugged alone: those of the shop's Google Cloud project, first the one
+ * that its shard cannot read, and one that no target reads.
+ */
+export const READ_TYPES: string[] = [
+  "logging.googleapis.com/user/checkout_errors",
+  "pubsub.googleapis.com/subscription/num_undelivered_messages",
+  "pubsub.googleapis.com/subscription/oldest_unacked_message_age",
+  "kubernetes.io/container/cpu/core_usage_time",
+  "kubernetes.io/container/restart_count",
+  "loadbalancing.googleapis.com/https/request_count",
+  "loadbalancing.googleapis.com/https/total_latencies",
+  "compute.googleapis.com/instance/cpu/utilization",
+];
+
 export const FRAME_TAGS = `<link rel="stylesheet" href="${FRAME_CSS_PATH}"><script src="${FRAME_JS_PATH}"></script>`;
 
 /** withFrame adds the demo's script and style sheet to a recorded page. */
@@ -82,6 +99,7 @@ export const FRAME_JS = `(() => {
   const MARK = ${JSON.stringify(RECORDED_START)};
   const TARGETS = ${JSON.stringify(PROBE_TARGETS)};
   const ENDPOINTS = ${JSON.stringify(EXPLAIN_ENDPOINTS)};
+  const TYPES = ${JSON.stringify(READ_TYPES)};
   let notice, text, timer;
 
   // The page of a request that is not in the recording has the theme the
@@ -169,7 +187,9 @@ export const FRAME_JS = `(() => {
     }
     const refused = Boolean(res.headers.get(HEADER));
     settle(refused);
-    if (refused) show(ownRun(args) ? "The recording has the runs of one metric picked at a time. What a metric gives shows as you pick it." : undefined);
+    const only = document.getElementById("only");
+    if (refused && only && only.value.trim() !== "") show("The recording has the metric types that the box suggests.");
+    else if (refused) show(ownRun(args) ? "The recording has the runs of one metric picked at a time. What a metric gives shows as you pick it." : undefined);
     return res;
   };
 
@@ -229,6 +249,8 @@ export const FRAME_JS = `(() => {
         location.assign(url);
       } else if (form.id === "filter") {
         show("The filter has already narrowed the rows below; Search all would ask the allocator.");
+      } else if (form.matches(".reads")) {
+        show("The recording has the metric types that the box suggests.");
       } else {
         show("The recording explains the endpoints that the box suggests.");
       }
@@ -236,22 +258,37 @@ export const FRAME_JS = `(() => {
     true,
   );
 
+  // suggest has a box suggest what the recording has.
+  function suggest(box, id, known) {
+    let list = document.getElementById(id);
+    if (!list) {
+      list = document.createElement("datalist");
+      list.id = id;
+      list.append(...known.map((v) => new Option(v, v)));
+      document.body.append(list);
+    }
+    box.setAttribute("list", id);
+  }
+
+  // The boxes of a metric type, "Who reads this metric?", which starts with
+  // the first, and the Collectors page's "to debug alone".
+  function types() {
+    for (const box of document.querySelectorAll('form.reads input[name="reads"], #only')) {
+      if (box.hasAttribute("list")) continue;
+      suggest(box, "pue-demo-types", TYPES);
+      if (!box.value && box.id !== "only") box.value = TYPES[0];
+    }
+  }
+
   // A rule's Explain form suggests the endpoints the recording explained,
   // and starts with the first.
   function explain() {
-    for (const form of document.querySelectorAll("form.explain")) {
+    for (const form of document.querySelectorAll("form.explain:not(.reads)")) {
       const box = form.elements.endpoint;
       const rule = form.elements.rule || form.elements.job;
       const known = rule && Object.hasOwn(ENDPOINTS, rule.value) ? ENDPOINTS[rule.value] : [];
       if (!box || box.hasAttribute("list") || known.length === 0) continue;
-      let list = document.getElementById("pue-demo-endpoints");
-      if (!list) {
-        list = document.createElement("datalist");
-        list.id = "pue-demo-endpoints";
-        list.append(...known.map((v) => new Option(v, v)));
-        document.body.append(list);
-      }
-      box.setAttribute("list", list.id);
+      suggest(box, "pue-demo-endpoints", known);
       if (!box.value) box.value = known[0];
     }
   }
@@ -323,12 +360,14 @@ export const FRAME_JS = `(() => {
     fill();
     offerPick();
     explain();
+    types();
     links();
     tidy();
     new MutationObserver(() => {
       fill();
       offerPick();
       explain();
+      types();
       tidy();
       links();
     }).observe(document.body, { subtree: true, childList: true, characterData: true });

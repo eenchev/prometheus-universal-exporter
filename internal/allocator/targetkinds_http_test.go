@@ -128,7 +128,7 @@ func TestAnEntrysViewListsItsTargets(t *testing.T) {
 		`<tr><th>Shard key</th><td>target</td></tr>`, `<strong>file_sd_0</strong>`,
 		`<span class="seg-static" style="width: `, `static targets of the entry owned`,
 		`<h2><b class="swatch seg-static"></b>Static targets <span class="count">3</span></h2>`,
-		`<table class="targets" id="entry-targets">`, `<td class="moved" data-label="Member"><span class="v"><a href="?member=`,
+		`<table class="targets" id="entry-targets">`, `<td class="moved exporter" data-label="Member"><span class="v"><a href="?member=`,
 		`<a class="btn" href="v1/status?entry=node">JSON</a>`, `<p class="note muted" data-rows-of="entry-targets" role="status" aria-live="polite"></p>`)
 	if r := ask(h, StatusPath+"?entry=gone", ""); r.Code != http.StatusNotFound {
 		t.Errorf("the JSON of an entry the file does not have answered %d", r.Code)

@@ -53,8 +53,9 @@ type MemberView struct {
 }
 
 // MemberStaticList is the static targets a member owns, or keeps draining:
-// those whose last scrape needs attention first, and by name. Total counts them all, Matching those the filter matches, and
-// List holds the first Limit of those. Results counts them all by result.
+// those whose last scrape needs attention first, and by name. Total counts
+// them all, Matching those the filter matches, and List holds the first Limit
+// of those. Results counts them all by result.
 type MemberStaticList struct {
 	Total    int                  `json:"total"`
 	Results  []ResultCount        `json:"results"`

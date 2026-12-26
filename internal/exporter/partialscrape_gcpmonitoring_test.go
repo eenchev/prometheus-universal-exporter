@@ -117,7 +117,7 @@ func TestTheStatusPageHasTheMetricTypes(t *testing.T) {
 	server.scrapeStaticTargets(context.Background(), 0)
 	page := getPage(t, server, "/static-targets/status")
 	requireContains(t, page, `<table class="typed" id="gcpmonitoring-types" data-sortable="metric types"`, `<input id="gcpmonitoring-types-filter" type="search"`,
-		`<th role="columnheader" data-sort="text">Metric type or query</th>`, `<th role="columnheader" data-sort="num">Series</th>`, `data-label="Series" data-value="1">1</td>`)
+		`<th role="columnheader" data-sort="text">Metric type or query</th>`, `<th role="columnheader" data-sort="num">Series</th>`, `data-label="Series" data-value="1"><span class="v">1</span></td>`)
 	_, table, _ := strings.Cut(page, `id="gcpmonitoring-types"`)
 	if refused, read := strings.Index(table, partialDisk), strings.Index(table, partialCPU); refused < 0 || read < refused {
 		t.Errorf("the type refused is at %d and the one read at %d, want it first", refused, read)

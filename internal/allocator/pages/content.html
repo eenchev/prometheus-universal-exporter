@@ -178,7 +178,7 @@
 <thead><tr><th>Target</th><th>Last scrape</th><th>From</th><th>Exporter</th></tr></thead>
 <tbody>
 {{- range .Problems}}
-<tr><td class="id"><strong>{{.Name}}</strong></td><td class="scrape" data-label="Last scrape"><span class="v">{{template "scrape" .ScrapeResult}}</span></td><td data-label="From"><span class="v">{{template "origin" .}}</span></td><td data-label="Exporter"><span class="v"><a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}</span></td></tr>
+<tr><td class="id"><strong>{{template "name" .Name}}</strong></td><td class="scrape" data-label="Last scrape"><span class="v">{{template "scrape" .ScrapeResult}}</span></td><td class="from" data-label="From"><span class="v">{{template "origin" .}}</span></td><td class="exporter" data-label="Exporter"><span class="v"><a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}</span></td></tr>
 {{- end}}
 </tbody>
 </table>

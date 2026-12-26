@@ -24,3 +24,14 @@ func TestALongTextIsPreviewedByItsStart(t *testing.T) {
 		t.Errorf("a text of four lines is %+v", got)
 	}
 }
+
+// A list of more names than a cell shows has the first two in its row, and
+// the whole of it one click away.
+func TestALongListOfNamesShowsItsFirst(t *testing.T) {
+	if got := longNames("a/, b/, c/"); got.Long || got.Text != "a/, b/, c/" {
+		t.Errorf("a short list is %+v", got)
+	}
+	if got := longNames("a/, b/, c/, d/"); !got.Long || got.Preview != "a/, b/ and 2 more" || got.Text != "a/\nb/\nc/\nd/" {
+		t.Errorf("a long list is %+v", got)
+	}
+}

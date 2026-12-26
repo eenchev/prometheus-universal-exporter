@@ -55,7 +55,8 @@ The demo is a recording. It has no backend.
    there is no browser download) and clicks what only reads or calculates:
    **Probe** and **Debug** of each collector, **Run** of the playground and of
    every static target of each collector on the Collectors page, with
-   **(Re)use a persistent connection** off and on where it is offered, and the
+   **(Re)use a persistent connection** off and on, and each metric type of
+   `READ_TYPES` (`demo/src/frame.ts`) alone, where they are offered, and the
    OTLP endpoint tests. With [**Pick values**](DEBUGGING.md), it makes a
    metric of each value of the playground's example and of `shop_json`'s
    answer, one at a time, and runs the collector with it. A visitor can then run any static target on the
@@ -68,7 +69,8 @@ The demo is a recording. It has no backend.
    among them, and gets each page 12 times, one time each 5 seconds (a frame). A page that
    refreshes itself also gets its fragment (`?format=fragment`), which its
    script asks for. It also gets what a discovery rule's **Explain** answers
-   for each endpoint in `EXPLAIN_ENDPOINTS` (`demo/src/frame.ts`), and a
+   for each endpoint in `EXPLAIN_ENDPOINTS` (`demo/src/frame.ts`), what *Who
+   reads this metric?* answers for each of `READ_TYPES`, and a
    probe job's rows with their source labels. It replaces the times in the answers with tokens
    relative to the moment of each answer, and the instances' addresses with
    the demo's paths (`demo/src/snapshot.ts`). A time is replaced in every
@@ -115,7 +117,7 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `cold_room_modbus` | A Modbus TCP gateway, a unit a warehouse | Floats in two registers, a meter's 32-bit counter with its registers swapped, a set point in tenths, a coil and a discrete input. |
 | `dock_sensors_mqtt` | An MQTT broker's retained messages | A topic filter with the warehouse as a parameter, JSON payloads and bare numbers. |
 | `packing_line_opcua` | An OPC UA server on each packing line | Nodes read by ID: a double, an int, a bool, a string and an array. |
-| `gcp_monitoring` | A fake Google Cloud Monitoring API, the project `shop-prod` | Every metric type under the prefix the static target names, in stackdriver_exporter's names: Pub/Sub backlogs, GKE containers and a latency histogram. Its token comes from a fake metadata server, and the status page has its GCP Cloud Monitoring section. |
+| `gcp_monitoring` | A fake Google Cloud Monitoring API, the project `shop-prod` | The whole project in [three shards](GCPMONITORING.md#shards), spread over the two exporters, in stackdriver_exporter's names: Pub/Sub backlogs, GKE containers and the load balancers' requests and latency histogram. One log-based metric was never made, so its shard is `partial`, which the allocator's *Static target results* and *Who reads this metric?* show. The token comes from a fake metadata server, and the status page has its GCP Cloud Monitoring section. |
 | `gcp_load_balancer` | The same project | Requests a second and the 95th percentile of latency, aligned and summed in Cloud Monitoring, and read with jq. |
 | `k8s_deployments` | The fake Kubernetes API | The Deployments of the `shop` namespace. |
 
@@ -207,8 +209,9 @@ Every request goes to the Worker (`demo/src/handler.ts`).
 
 The frame script fills the target of each probe form with the one the
 recording probed, so **Probe** shows a recorded answer at once. In a discovery
-rule's **Explain** form it suggests the endpoints the recording explained.
-Another endpoint, or a **Search all**, shows the notice and leaves the page as
+rule's **Explain** form it suggests the endpoints the recording explained, and
+in **Who reads this metric?** the metric types it looked up. Another endpoint
+or type, or a **Search all**, shows the notice and leaves the page as
 it is. On the Collectors page **Edit a copy** opens no copy: a click
 on it only shows the notice. The playground opens on **Pick values**, to which
 **Build a collector by clicking** on the demo's bar links. Picking works in the

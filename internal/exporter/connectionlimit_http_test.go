@@ -124,7 +124,7 @@ func TestTheExporterKeepsToItsFilesUnderLoad(t *testing.T) {
 		}
 	}
 	x := startBudgetExporter(t, budgetConfig(kinds, 0), limitFiles)
-	before := x.files(t)
+	before := x.filesAtRest(t)
 	if most := x.selfMetric(t, "http_exporter_connections_max"); most != limitConnections {
 		t.Fatalf("the exporter may have %d connections open, want %d", most, limitConnections)
 	}

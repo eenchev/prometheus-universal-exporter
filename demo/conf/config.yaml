@@ -891,14 +891,19 @@ collectors:
           - name: conveyor
             expression: .key + 1 | tostring
   # The shop's project on Google Cloud, through Cloud Monitoring: every
-  # metric type under the prefix a target names, in stackdriver_exporter's
-  # names, so its dashboards read them.
+  # metric type under each prefix, in stackdriver_exporter's names, so its
+  # dashboards read them. The gcp_shop rule of static-targets.yaml splits the
+  # project into shards, which each read some of the types. Nobody has made
+  # the log-based metric yet, so the shard that reads it is partial.
   - name: gcp_monitoring
     request:
       type: gcpmonitoring
       api_url: http://127.0.0.1:8190
       metrics:
-        - prefix: "{{param_prefix:pubsub.googleapis.com/subscription/}}"
+        - prefix: pubsub.googleapis.com/subscription/
+        - prefix: kubernetes.io/container/
+        - prefix: loadbalancing.googleapis.com/https/
+        - type: logging.googleapis.com/user/checkout_errors
       format: stackdriver_exporter
     transform: {type: prometheus}
   # The shop's load balancers, aggregated in Cloud Monitoring before they

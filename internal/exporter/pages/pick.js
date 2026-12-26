@@ -217,6 +217,7 @@ $("pick-form").addEventListener("submit", (event) => {
   const put = pickInsert(start, pickRuleNow().lines);
   if (put.error) {
     $("pick-problem").textContent = put.error;
+    $("pick-problem").classList.add("wrong");
     $("pick-problem").hidden = false;
     return;
   }

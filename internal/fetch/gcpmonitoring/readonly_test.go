@@ -138,6 +138,18 @@ func TestARunOfOneTypeReadsItAlone(t *testing.T) {
 	}
 }
 
+// A run of a type that an entry reads by project is each shard's, though a
+// later entry that has it too is another shard's.
+func TestARunOfOneTypeKeepsTheEntryByProject(t *testing.T) {
+	entries := []Metric{{Prefix: "compute.googleapis.com/instance/cpu/", ShardBy: shardByProject}, {Type: cpuType}}
+	for i := range 2 {
+		own, err := onlyEntries(cpuType, "projects/prod-a", shard{i, 2}, entries)
+		if err != nil || len(own) == 0 || own[0].ShardBy != shardByProject {
+			t.Errorf("shard %d reads %+v, %v", i+1, own, err)
+		}
+	}
+}
+
 // A run of one query asks it alone.
 func TestARunOfOneQueryAsksItAlone(t *testing.T) {
 	freshState(t)

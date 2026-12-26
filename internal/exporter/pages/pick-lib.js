@@ -33,8 +33,11 @@ function pickReads(value) {
   if (typeof value === "number" || typeof value === "boolean") return "number";
   if (typeof value !== "string" || value.trim() === "") return "";
   if (pickNumber.test(value)) return "number";
-  if (pickTime.test(value)) return "time";
-  if (pickDate.test(value)) return "date";
+  // One that only looks like a time, as 0000-00-00 does, is a text.
+  if (!Number.isNaN(Date.parse(value.replace(",", ".")))) {
+    if (pickTime.test(value)) return "time";
+    if (pickDate.test(value)) return "date";
+  }
   return "text";
 }
 

@@ -118,6 +118,7 @@ func TestAPickedValueIsTheSeriesThePageShows(t *testing.T) {
 		{name: "a time", body: `{"backup": {"finishedAt": "2026-10-03T09:00:00Z"}}`, path: `["backup", "finishedAt"]`,
 			want: []string{`backup_finished_at_timestamp_seconds 1791018000`}, rule: []string{"time_format: rfc3339"}},
 		{name: "a date", body: `{"expires": "2026-10-03"}`, path: `["expires"]`, want: []string{`expires_timestamp_seconds 1790985600`}, rule: []string{`time_format: "2006-01-02"`}},
+		{name: "what only looks like a date", body: `{"expires": "0000-00-00"}`, path: `["expires"]`, want: []string{`expires_info{"expires":"0000-00-00"} 1`}},
 		{name: "a value some items lack", body: `{"rooms": [{"name": "a", "celsius": 1}, {"name": "b", "celsius": null}, {"name": "c"}]}`, path: `["rooms", 0, "celsius"]`,
 			want: []string{`room_celsius{"room":"a"} 1`}, rule: []string{"required: false"}},
 		{name: "a list some items lack", body: `{"regions": [{"name": "eu", "rooms": [{"id": 1, "celsius": 3}]}, {"name": "us"}, {"name": "ap", "rooms": null}]}`, path: `["regions", 0, "rooms", 0, "celsius"]`,

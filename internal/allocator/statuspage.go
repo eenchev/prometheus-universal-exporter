@@ -459,7 +459,7 @@ func jobMatch(j JobSpread) string {
 
 var statusFuncs = template.FuncMap{"count": count, "weight": weight, "average": average, "imbalance": imbalance, "age": age, "interval": interval, "duration": pagekit.DurationText, "gen": shortGeneration,
 	"listNote": listNote, "match": matchText, "jobMatch": jobMatch, "sourceNames": sourceNames, "plus": plus, "andList": model.AndList,
-	"exporterStatus": exporterStatus, "exporterSeries": exporterSeries, "rate": pagekit.Rate, "percent": pagekit.Percent, "resultPill": resultPill, "problem": problem}
+	"exporterStatus": exporterStatus, "exporterSeries": exporterSeries, "rate": pagekit.Rate, "percent": pagekit.Percent, "resultPill": resultPill, "problem": problem, "nameParts": pagekit.NameParts}
 
 // plus is a + b, for a total of two counts.
 func plus(a, b int) int { return a + b }

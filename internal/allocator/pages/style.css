@@ -159,10 +159,30 @@ form.explain input { min-width: 16em; }
 form.reads label:first-of-type { flex: 1 1 26em; }
 form.reads label:first-of-type input { flex: 1 1 16em; min-width: 0; }
 form.reads input.part { min-width: 0; width: 12em; }
-@media (max-width: 640px) { form.reads label { flex: 1 1 100%; } form.reads input.part { flex: 1; } }
+/* On a phone the box has the whole line, as a metric type is long, its label
+   above it and the button below. */
+@media (max-width: 640px) {
+  form.reads { margin-top: var(--sp-2); }
+  form.reads label:nth-of-type(n) { flex: 1 1 100%; flex-direction: column; align-items: stretch; gap: var(--sp-1); }
+  form.reads label:nth-of-type(n) input { flex: none; width: 100%; box-sizing: border-box; }
+  form.reads button { flex: 1 1 100%; justify-content: center; }
+}
 td.scrape { min-width: 13em; overflow-wrap: anywhere; }
-/* A shard's name keeps its line on a wide screen. */
-@media (min-width: 1200px) { :is(#problems, #entry-targets, #owned) td.id { min-width: 15.5em; } #problems td:nth-child(3) { min-width: 8em; } }
+td.from .origin { white-space: nowrap; }
+/* A shard's name keeps its line on a wide screen, and the last scrape, whose
+   error is the longest text of the row, has the room that is left. */
+@media (min-width: 1200px) {
+  :is(#problems, #entry-targets, #owned, #draining) td.id { min-width: 15.5em; }
+  #reads-targets td.id { min-width: 18em; }
+  :is(#entry-targets, #owned, #draining) td.scrape { min-width: 22em; }
+  :is(#entry-targets, #owned) td.target { min-width: 18em; }
+  #reads-targets td.moved { min-width: 20em; }
+}
+/* In a phone's row the exporter and the link to its page share a line. */
+@media (max-width: 640px) {
+  td.exporter .v > br { display: none; }
+  td.exporter .v > .nowrap::before { content: "·"; margin: 0 5px; color: var(--text-muted); }
+}
 td.scrape .why { font-size: var(--fs-sm); }
 div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
 /* The facts of this instance, two to a line on a wide screen. */

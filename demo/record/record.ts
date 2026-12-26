@@ -7,8 +7,8 @@
 // 2. opens the exporters' pages in a headless browser and clicks what only
 //    reads or calculates: Probe and Debug on each collector, Run of the
 //    playground and of every static target of each collector, with the
-//    persistent connection too where the page offers it, and the OTLP
-//    endpoint tests. With Pick values, it makes a metric of each value of the
+//    persistent connection and with one metric type alone too where the
+//    page offers them, and the OTLP endpoint tests. With Pick values, it makes a metric of each value of the
 //    playground's example and of shop_json's answer, one at a time, and runs
 //    the collector with it. It records each request the pages send and its answer;
 // 3. follows every link of the pages of the four instances, and gets each
@@ -16,7 +16,8 @@
 //    as the demo plays in a loop. A page that refreshes itself also gets its
 //    fragment (?format=fragment), which its script asks for, and a Target
 //    Allocator page its instance's role (?format=role). What a rule's
-//    Explain form and a job's Show source labels box open is followed too,
+//    Explain form, Who reads this metric? and a job's Show source labels
+//    box open is followed too,
 //    and so are the links to other exporters' static targets, which the
 //    Collectors page's script asks for and no page's HTML has;
 // 4. writes the answers, with their times and the instances' addresses as
@@ -26,7 +27,7 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, PROBE_TARGETS } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, PROBE_TARGETS, READ_TYPES } from "../src/frame";
 import { INSTANCES, type Instance, type Manifest, type Route, instanceAt, requestKey, tokenize } from "../src/snapshot";
 
 const OUT = process.env.OUT ?? "dist";
@@ -151,6 +152,7 @@ async function collectors(page: Page, origin: string, opened: Set<string>): Prom
     await idle(page);
     log("probed", name, answer ? answer.status() : "no answer");
     await run(page, "debug of " + name);
+    await alone(page, "debug of " + name);
     if (name === PICKED_COLLECTOR) {
       await page.locator("#pick-answer").click();
       await picks(page, "a copy of " + name);
@@ -188,6 +190,20 @@ async function run(page: Page, what: string): Promise<void> {
   if (r?.status() !== 200) throw new Error(`the run of ${what} got ${r ? r.status() : "no answer"}`);
 }
 
+/**
+ * The same run of each of READ_TYPES alone, where the page offers it. One
+ * that another shard reads is recorded too: the answer says which.
+ */
+async function alone(page: Page, what: string): Promise<void> {
+  const only = page.locator("#only");
+  if (!(await only.isVisible())) return;
+  for (const type of READ_TYPES) {
+    await only.fill(type);
+    await run(page, `${what}, ${type} alone`);
+  }
+  await only.fill("");
+}
+
 /** Run of the playground, then of every static target of each collector. */
 async function debugTools(page: Page, origin: string): Promise<void> {
   await page.goto(origin + "/collectors?playground=1", { waitUntil: "networkidle" });
@@ -207,6 +223,7 @@ async function debugTools(page: Page, origin: string): Promise<void> {
       for (const target of targets) {
         await page.selectOption("#static-target", target, { force: true });
         await run(page, name + ", static target " + target);
+        await alone(page, name + ", static target " + target);
         // A collector that keeps its connection offers to use it, off by
         // default, so a visitor can compare the two runs.
         const reuse = page.locator("#reuse-connection");
@@ -307,8 +324,8 @@ function elsewhere(url: string, answer: string): string[] {
 
 /**
  * The pages that a page's forms open and the demo offers: a discovery
- * rule's explanation of each endpoint of EXPLAIN_ENDPOINTS, and the rows
- * with their source labels (?meta=1).
+ * rule's explanation of each endpoint of EXPLAIN_ENDPOINTS, which target
+ * reads each of READ_TYPES, and the rows with their source labels (?meta=1).
  */
 function formPages(html: string, url: string): string[] {
   const out: string[] = [];
@@ -321,6 +338,13 @@ function formPages(html: string, url: string): string[] {
     for (const endpoint of [...known, EXAMPLE_ENDPOINT]) {
       const u = new URL(url);
       u.searchParams.set("endpoint", endpoint);
+      out.push(u.href);
+    }
+  }
+  if (html.includes('<input name="reads"') && !at.searchParams.has("reads")) {
+    for (const type of READ_TYPES) {
+      const u = new URL("/", url);
+      u.searchParams.set("reads", type);
       out.push(u.href);
     }
   }

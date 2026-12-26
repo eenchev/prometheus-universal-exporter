@@ -65,7 +65,9 @@ func TestWhoReadsAMetricType(t *testing.T) {
 		}
 		tell(t, a, m, "", results)
 	}
-	page := ask(h, "/?reads=+"+cpu+"+", "").Body.String()
+	// Where a long name may break is another test's (pagekit).
+	pageOf := func(path string) string { return strings.ReplaceAll(ask(h, path, "").Body.String(), "<wbr>", "") }
+	page := pageOf("/?reads=+" + cpu + "+")
 	requireIn(t, page, `<title>Who reads `+cpu+` · PUE Target Allocator</title>`, `<strong>`+shard.Name+`</strong>`, `projects/hub-one/shards/`,
 		`<a href="?member=`+shard.Member+`" title="the targets of `+shard.Member+`">`+shard.Member+`</a><br><span class="nowrap"><a href="http://`+advertiseOf(shard.Member)+`/static-targets/status"`,
 		`<span class="pill warn">partial</span>`, `HTTP 403 for `+cpu, `probe job <a href="?job=whole">whole</a>`, `name="part"`, `href="v1/status?reads=compute.googleapis.com%2Finstance%2Fcpu%2Futilization"`)
@@ -82,7 +84,7 @@ func TestWhoReadsAMetricType(t *testing.T) {
 	if v = view("reads=run.googleapis.com/request_count"); v.Total != 0 || len(v.Failures) != 0 {
 		t.Errorf("of a type nothing reads, the view is %+v", v)
 	}
-	requireIn(t, ask(h, "/?reads=run.googleapis.com/request_count", "").Body.String(), `<p id="none-read">No target reads <strong>run.googleapis.com/request_count</strong>`)
+	requireIn(t, pageOf("/?reads=run.googleapis.com/request_count"), `<p id="none-read">No target reads <strong>run.googleapis.com/request_count</strong>`)
 	if v = view("reads=stackdriver_x"); len(v.Failures) != 1 || v.Failures[0].Targets != 4 || !strings.Contains(v.Failures[0].Error, "give the metric type") {
 		t.Errorf("of a series' name, the view is %+v", v)
 	}

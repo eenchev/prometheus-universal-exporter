@@ -95,7 +95,7 @@ checks on its own endpoints MUST be compared the same way.
 When enabled, the exporter MUST require valid Basic Authentication for
 `/probe`, the configured self-health metrics endpoint, the static targets
 endpoint, the landing page at `/`, the collectors page at `/collectors` and,
-when enabled, `/debug/run`, `/debug/series`, `/debug/collector`,
+when enabled, `/debug/run`, `/debug/decode`, `/debug/series`, `/debug/collector`,
 `/debug/otlp` and `/debug/otlp-test`. The
 `/health` and `/ready` endpoints SHOULD remain unauthenticated so Kubernetes
 liveness and readiness probes can operate without credentials.

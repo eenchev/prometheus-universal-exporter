@@ -19,10 +19,10 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { handle } from "../src/handler";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, READ_TYPES } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTORS, READ_TYPES } from "../src/frame";
 import { PICK_PAGE } from "../src/shell";
 import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
-import { tickAll } from "./tick";
+import { chooseFormat, formats, metricsOf, tickAll } from "./tick";
 
 const OUT = process.env.OUT ?? "dist";
 const PORT = Number(process.env.PORT ?? "8788");
@@ -341,8 +341,9 @@ async function forms(base: string): Promise<number> {
 
 /**
  * Builds metrics by clicking, at a desktop's and a phone's size: from the
- * demo's own link to the playground and from an answer of PICKED_COLLECTOR,
- * on both exporters. The run with any one value picked, and with all of them,
+ * demo's own link to the playground and from the answers of
+ * PICKED_COLLECTORS and the example in each format, on one exporter at
+ * each size. The run with any one value picked, and with all of them,
  * must be recorded and have the metric. A second metric is added too, whose run is not recorded:
  * that shows the notice.
  */
@@ -369,21 +370,21 @@ async function picking(base: string): Promise<number> {
     // others is whether the runs that were not recorded are answered too.
     const each = async (what: string, others: boolean) => {
       await values.first().waitFor({ timeout: 5000 }).catch(() => undefined);
-      const all = await values.count();
-      if (all === 0) problems.push(`${what} at ${width} pixels: no values to pick`);
+      const metrics = await metricsOf(frame, values);
+      if (metrics.length === 0) problems.push(`${what} at ${width} pixels: no values to pick`);
       await frame.locator("#pick-several").check();
       await tickAll(values);
       await frame.locator("#pick-list-add").click();
       await runs(`${what} with every value`, true);
       await frame.locator("#pick-undo").click();
       await frame.locator("#pick-several").uncheck();
-      for (let i = 0; i < all; i++) {
-        await values.nth(i).click();
+      for (const [i, { value }] of metrics.entries()) {
+        await value.click();
         const name = await frame.locator("#pick-name").inputValue();
         await frame.locator("#pick-add").click();
         const text = await runs(`${what} with ${name}`, true);
         if (typeof text === "string" && !text.includes(name)) problems.push(`${what} at ${width} pixels: the run has no ${name}`);
-        if (i < all - 1) await frame.locator("#pick-undo").click();
+        if (i < metrics.length - 1) await frame.locator("#pick-undo").click();
       }
       await values.first().click();
       await frame.locator("#pick-add").click();
@@ -408,12 +409,27 @@ async function picking(base: string): Promise<number> {
     await page.locator(".pue-try").click();
     await each("the demo's link to the playground", true);
     if (new URL(page.url()).hash !== "#" + PICK_PAGE) problems.push(`the demo's link to the playground went to ${page.url()}`);
-    for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
-      await page.goto("about:blank");
-      await page.goto(`${base}/#/${id}/collectors?collector=${PICKED_COLLECTOR}`, { waitUntil: "networkidle" });
-      await runs(`Debug of ${PICKED_COLLECTOR} on ${id}`, true);
-      await frame.locator("#pick-answer").click();
-      await each(`a copy of ${PICKED_COLLECTOR} on ${id}`, false);
+    // One exporter at each size: every run takes most of a second.
+    for (const { id } of INSTANCES.filter((i) => i.id === (phone ? "exporter-2" : "exporter-1"))) {
+      for (const name of PICKED_COLLECTORS) {
+        await page.goto("about:blank");
+        await page.goto(`${base}/#/${id}/collectors?collector=${name}`, { waitUntil: "networkidle" });
+        await runs(`Debug of ${name} on ${id}`, true);
+        await frame.locator("#pick-answer").click();
+        await each(`a copy of ${name} on ${id}`, false);
+      }
+      const playground = async () => {
+        await page.goto("about:blank");
+        await page.goto(`${base}/#/${id}/collectors?playground=1`, { waitUntil: "networkidle" });
+        await frame.locator('input[name="body-view"][value="pick"]').check({ force: true });
+      };
+      await playground();
+      for (const format of (await formats(frame)).filter((one) => one !== "json")) {
+        await playground();
+        await chooseFormat(frame, format);
+        if (format === "prometheus") await runs(`the example in ${format} on ${id}`, true);
+        else await each(`the example in ${format} on ${id}`, false);
+      }
     }
     await context.close();
   }

@@ -272,7 +272,7 @@ func endpointPath(flag, path, example string) (string, error) {
 		return "", fmt.Errorf("%s %q must be a path of letters, digits and . _ ~ - segments, each with a character other than a dot, such as %s", flag, path, example)
 	}
 	switch path {
-	case "/probe", "/health", "/ready", pageCollectors, pageEndpoints, "/-/reload", debugPagePath, debugRunPath, debugSeriesPath, debugCollectorPath, debugOTLPPagePath, debugOTLPTestPath:
+	case "/probe", "/health", "/ready", pageCollectors, pageEndpoints, "/-/reload", debugPagePath, debugRunPath, debugDecodePath, debugSeriesPath, debugCollectorPath, debugOTLPPagePath, debugOTLPTestPath:
 		return "", fmt.Errorf("%s %q is the exporter's %s endpoint; choose another path, such as %s", flag, path, path, example)
 	}
 	return path, nil
@@ -365,8 +365,8 @@ func (s *Server) statsFoundLocked(generation uint64, name string) *serverStats {
 // Handler routes the exporter's endpoints: the landing page at /, the
 // collectors page at /collectors, /probe, the self-metrics path, the static
 // targets path and its status page, /health, /ready and /-/reload. With
-// --web.debug on, it also routes /debug/run, /debug/series,
-// /debug/collector, the OTLP endpoint test's page /debug/otlp and
+// --web.debug on, it also routes /debug/run, /debug/decode,
+// /debug/series, /debug/collector, the OTLP endpoint test's page /debug/otlp and
 // /debug/otlp-test.
 // Whatever answers, its client has AnswerWriteTimeout to read the answer
 // (middleware.go).
@@ -409,6 +409,7 @@ func (s *Server) Handler() http.Handler {
 	if s.debug != DebugOff {
 		// A run's report can be megabytes, so it is gzipped too.
 		mux.HandleFunc(debugRunPath, s.compression.wrap(nil, protected(s.debugRunHandler)))
+		mux.HandleFunc(debugDecodePath, s.compression.wrap(nil, protected(s.debugDecodeHandler)))
 		mux.HandleFunc(debugSeriesPath, s.compression.wrap(nil, protected(s.debugSeriesHandler)))
 		mux.HandleFunc(debugCollectorPath, protected(s.debugCollectorHandler))
 		mux.HandleFunc(debugOTLPTestPath, protected(s.debugOTLPTestHandler))

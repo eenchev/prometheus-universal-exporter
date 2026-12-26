@@ -27,10 +27,10 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, PROBE_TARGETS, READ_TYPES } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTORS, PROBE_TARGETS, READ_TYPES } from "../src/frame";
 import { INSTANCES, type Instance, type Manifest, type Route, instanceAt, requestKey, tokenize } from "../src/snapshot";
 import { compare } from "./compare";
-import { tickAll } from "./tick";
+import { chooseFormat, formats, metricsOf, tickAll } from "./tick";
 
 const OUT = process.env.OUT ?? "dist";
 const WARMUP_S = Number(process.env.WARMUP_S ?? "60");
@@ -157,28 +157,42 @@ async function collectors(page: Page, origin: string, opened: Set<string>): Prom
     log("probed", name, answer ? answer.status() : "no answer");
     await run(page, "debug of " + name);
     await alone(page, "debug of " + name);
-    if (name === PICKED_COLLECTOR) {
+    if (PICKED_COLLECTORS.includes(name)) {
       await page.locator("#pick-answer").click();
+      await page.locator("#pick-tree .jv-pick").first().waitFor();
       await picks(page, "a copy of " + name);
     }
   }
 }
 
 /**
- * Makes a metric of each value the playground's Pick values shows, as the
- * page offers it, and runs the collector with that metric alone added, then
- * with all of them, added at once by Pick several.
+ * Makes each metric that the playground's Pick values offers of the values it
+ * shows, and runs the collector with that metric alone added, then with all
+ * of them, added at once by Pick several. With changes, each metric is also
+ * run with each choice of its form turned the other way.
  */
-async function picks(page: Page, what: string): Promise<void> {
+async function picks(page: Page, what: string, changes = false): Promise<void> {
   const values = page.locator("#pick-tree .jv-pick");
-  const count = await values.count();
-  if (count === 0) throw new Error(`no values to pick in ${what}`);
-  for (let i = 0; i < count; i++) {
-    await values.nth(i).click();
-    const path = await page.locator("#pick-path").textContent();
-    await page.locator("#pick-add").click();
-    await run(page, `${what} with ${path} picked`);
-    await page.locator("#pick-undo").click();
+  const metrics = await metricsOf(page, values);
+  if (metrics.length === 0) throw new Error(`no values to pick in ${what}`);
+  const choices = page.locator("#pick-levels input:not(:checked), #pick-labels input");
+  for (const { value, path } of metrics) {
+    await value.click();
+    const others = changes ? await choices.count() : 0;
+    for (let i = -1; i < others; i++) {
+      if (i >= 0) {
+        await value.click();
+        await choices.nth(i).dispatchEvent("click");
+        // Two series alike, which the page does not add.
+        if (await page.locator("#pick-add").isDisabled()) {
+          await page.locator("#pick-close").click();
+          continue;
+        }
+      }
+      await page.locator("#pick-add").click();
+      await run(page, `${what} with ${path} picked${i < 0 ? "" : `, choice ${i + 1}`}`);
+      await page.locator("#pick-undo").click();
+    }
   }
   await page.locator("#pick-several").check();
   await tickAll(values);
@@ -224,6 +238,13 @@ async function debugTools(page: Page, origin: string): Promise<void> {
   examples[on.instance.id] = await requestKey("POST", on.url, ran);
   await page.locator('input[name="body-view"][value="pick"]').check({ force: true });
   await picks(page, "the playground");
+  // The example in each other format, with what a visitor changes first.
+  for (const format of (await formats(page)).filter((one) => one !== "json")) {
+    await chooseFormat(page, format);
+    if (format === "prometheus") await run(page, "the playground in " + format);
+    else await picks(page, "the playground in " + format, true);
+  }
+  await chooseFormat(page, "json");
   // What else is picked of the example, the Worker answers by itself.
   const example = page.locator("#collector"), pasted = page.locator("#body");
   const given = async (field: typeof example, name: string) => (await field.getAttribute(name)) ?? "";

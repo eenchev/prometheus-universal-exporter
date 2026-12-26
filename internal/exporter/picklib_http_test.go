@@ -42,7 +42,7 @@ func pickIn(t *testing.T, yaml, body, path, choose string) pickedRule {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := runDebugLib(t, pageFile("pick-lib.js")+`
+	out := runDebugLib(t, pageParts["pickLib"]+`
 const [yaml, body] = `+string(quoted)+`, root = JSON.parse(body), path = `+path+`;
 const reads = pickReads(pickAt(root, path)), levels = pickLevels(root, path);
 let all = false;
@@ -64,12 +64,12 @@ process.stdout.write(JSON.stringify({ yaml: pickInsert(yaml, rule.lines).yaml, r
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := runDebugLib(t, pageFile("pick-lib.js")+`
+	if out := runDebugLib(t, pageParts["pickLib"]+`
 const [yaml, body, rule] = `+string(quoted)+`, path = `+path+`, levels = pickLevels(JSON.parse(body), path);
 let all = false;
 const wants = [], drops = [];
 `+choose+`
-const pattern = pickPattern(path, levels.filter((level) => all || level.every)), read = pickRead(yaml);
+const pattern = pickPattern(path, levels.filter((level) => all || level.every)), read = pickRead(yaml, pickTree(JSON.parse(body)));
 process.stdout.write(JSON.stringify([read[read.length - 1].path, pickSame(read, rule.split("\n"))]) === JSON.stringify([pattern, true]) ? "" : JSON.stringify(read));`); out != "" {
 		t.Errorf("the rule at %s is read back as %s of\n%s", path, out, picked.YAML)
 	}
@@ -220,7 +220,7 @@ func TestAPickSaysWhatItsSeriesLack(t *testing.T) {
 // requires the JSON want.
 func pickScript(t *testing.T, script, want string) {
 	t.Helper()
-	if got := runDebugLib(t, pageFile("pick-lib.js")+"\nprocess.stdout.write(JSON.stringify("+script+"));"); got != want {
+	if got := runDebugLib(t, pageParts["pickLib"]+"\nprocess.stdout.write(JSON.stringify("+script+"));"); got != want {
 		t.Errorf("%s\ngot  %s\nwant %s", script, got, want)
 	}
 }
@@ -252,7 +252,7 @@ metrics:
   expression: .rooms[1].celsius // 0
 `
 	quoted, _ := json.Marshal(yaml)
-	pickScript(t, "pickRead("+string(quoted)+").map((rule) => [rule.name, rule.path])",
+	pickScript(t, "pickRead("+string(quoted)+", pickTree()).map((rule) => [rule.name, rule.path])",
 		`[["a",["queue","the depth"]],["b",["servers",null,"cpu"]],["c",null],["d",["state"]],["e",null],["f",["rooms",1,"celsius"]]]`)
 }
 
@@ -260,9 +260,9 @@ metrics:
 // series apart, and a name another metric has is not taken.
 func TestSeveralPicksHaveNamesOfTheirOwn(t *testing.T) {
 	pickScript(t, `(() => {
-  const root = { a: { x: { y: { cpu: 1 } } }, b: { x: { y: { cpu: 2 } } }, by_total: { requests_total: { "200": 1 } }, disks: [{ host: "a", device: "sda", used: 1 }, { host: "a", device: "sdb", used: 2 }, { host: "b", device: "sda", used: 3 }] };
+  const root = pickTree({ a: { x: { y: { cpu: 1 } } }, b: { x: { y: { cpu: 2 } } }, by_total: { requests_total: { "200": 1 } }, disks: [{ host: "a", device: "sda", used: 1 }, { host: "a", device: "sdb", used: 2 }, { host: "b", device: "sda", used: 3 }] });
   const first = pickDefault(root, ["a", "x", "y", "cpu"], []), second = pickDefault(root, ["b", "x", "y", "cpu"], [], [first.name]);
-  const again = pickDefault(root, ["a", "x", "y", "cpu"], pickRead("metrics:\n  - name: x_y_cpu\n    expression: .a.x.y.cpu\n"));
+  const again = pickDefault(root, ["a", "x", "y", "cpu"], pickRead("metrics:\n  - name: x_y_cpu\n    expression: .a.x.y.cpu\n", root));
   const code = pickDefault(root, ["by_total", "requests_total", "200"], []), disk = pickDefault(root, ["disks", 0, "used"], []);
   return [first.name, second.name, again.name, code.type, disk.labels.filter((label) => label.chosen).map((label) => label.name)];
 })()`, `["x_y_cpu","b_x_y_cpu","x_y_cpu","counter",["host","device"]]`)
@@ -286,7 +286,7 @@ func TestTheNameAndPathAreWrittenIntoTheYAML(t *testing.T) {
 		`["",null,"name: a\nrequest:\n  type: http\n"]`)
 
 	yaml, _ := json.Marshal("# mine\n" + debugExample)
-	file := runDebugLib(t, pageFile("pick-lib.js")+"\nprocess.stdout.write(pickFile("+string(yaml)+"));")
+	file := runDebugLib(t, pageParts["pickLib"]+"\nprocess.stdout.write(pickFile("+string(yaml)+"));")
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
 		t.Fatal(err)

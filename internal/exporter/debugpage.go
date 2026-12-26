@@ -116,6 +116,7 @@ import (
 const (
 	debugPagePath     = "/debug"
 	debugRunPath      = "/debug/run"
+	debugDecodePath   = "/debug/decode"
 	debugOTLPTestPath = "/debug/otlp-test"
 	// debugOTLPPagePath is the page of the OTLP endpoint test, whose
 	// buttons post to debugOTLPTestPath.

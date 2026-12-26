@@ -1840,7 +1840,8 @@ Recommended behavior:
   and its value MUST NOT appear on the page. A credential typed MUST be
   forgotten when another collector is chosen. With `--web.debug` at `edit` or
   `full`, and only then, the page MUST have the debug tools of § 42.17, which
-  post their runs to `/debug/run` and read `/debug/series`, a large run's
+  post their runs to `/debug/run` and a body to pick values from to
+  `/debug/decode`, and read `/debug/series`, a large run's
   further series, and `/debug/collector`, a configured collector's YAML. A
   link of another site to the page with a `target` MUST be refused (§ 42.5).
 - Both pages MUST be protected like `/probe` when the exporter's Basic

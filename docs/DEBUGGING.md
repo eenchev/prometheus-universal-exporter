@@ -502,22 +502,39 @@ number.
   use the whole YAML, folded or not.
 
 **Pick values.** In the playground, *Pick values* beside *Body* shows a
-pasted JSON body as a tree. Press a value, and a form below the tree has the
-metric that would read it. *Add metric* writes the rule after the
+pasted body with its values as buttons. Press a value, and a form below has
+the metric that would read it. *Add metric* writes the rule after the
 collector's others, and the lines it wrote are marked in the editor. *Undo*
-takes it out again. JSON pasted as the whole body opens in *Pick values* by
-itself; *Text* shows it as it was pasted. On a phone the response comes
-first and the YAML below it.
+takes it out again. A body pasted whole opens in *Pick values* by itself;
+*Text* shows it as it was pasted. On a phone the response comes first and
+the YAML below it.
+
+| Body | Shown as | The rule reads the value with |
+| --- | --- | --- |
+| JSON, YAML, NDJSON, logfmt, INI, TOML, server-sent events | a tree | a jq path |
+| CSV | a table | its column; other columns become labels |
+| The rows of a `sql` collector's query, pasted as the JSON list a run shows | a table for a `csv` transform, a tree for `jq` | its column, or a jq path |
+| XML | its elements | an XPath expression |
+| HTML | its elements | an XPath expression, or a CSS selector |
+| Any other text | its lines | a regular expression |
+
+While the collector has no rules, *Format* follows what is pasted, and
+writes `decoder.type`, `transform.type` and, for a CSV that needs it,
+`response.csv` into the YAML. Choose another format there if the guess is
+wrong. With the example's answer there, choosing a format shows the example
+in it. Once there are rules, the body is read as the collector reads it.
+Prometheus text needs no rules: *Run* gives all its metrics.
 
 To pick from what a target answers, probe it through a configured collector
 with *Debug*, and press *Pick values* beside *Response* in the output. The
 playground becomes a copy of that collector, and the answer its pasted body.
 
-- **Every item or one.** For a value in a list, the metric has a series for
-  each item, or for the one picked alone. An object whose entries are alike,
-  such as `{"web": {"cpu": 0.5}, "db": {"cpu": 0.7}}`, offers a series for
+- **Every item or one.** For a value in a list, in an element that repeats or
+  in a line like others, the metric has a series for each item, or for the
+  one picked alone. An object whose entries are alike, such as `{"web": {"cpu": 0.5}, "db": {"cpu": 0.7}}`, offers a series for
   every key too. That comes first where the keys are codes or ids, as in
-  `{"by_code": {"200": 9, "404": 3}}`: the metric has the label `code`.
+  `{"by_code": {"200": 9, "404": 3}}`: the metric has the label `code`. A CSV
+  rule always has a series for every row.
 - **Labels.** The form offers the fields that name an item, those of the
   lists around it and those of the whole answer. It chooses, for each list,
   the first that tells its items apart, or more of them where no single one
@@ -530,12 +547,13 @@ playground becomes a copy of that collector, and the answer its pasted body.
   ([Turning a status into metrics](METRICS.md#turning-a-status-into-metrics)).
 - **Missing values.** When some items of the answer lack the value, the rule
   has `required: false`.
-- *Gives* shows the series the answer would give. The page works them out
+- *Gives* shows the series the answer would give, in the metrics format, with
+  `{}` after the name of a series without labels. The page works them out
   itself, and *Run* gives them as the exporter makes them.
 - **Values already added.** A ✓ marks the values that the collector's rules
   read. A metric that is there already cannot be added again.
 - **Several at once.** With *Pick several* on, a press ticks a value and
-  another press unticks it. The list below the tree has the metric of each,
+  another press unticks it. The list below the body has the metric of each,
   with a name you can change, and one button adds them all. *Undo* takes them
   all out.
 - **Finish the collector.** Once a metric is added, write the collector's name
@@ -546,9 +564,9 @@ playground becomes a copy of that collector, and the answer its pasted body.
 - The first metric picked from an answer of your own takes the place of the
   example's, if the example was not edited.
 
-It writes jq, so the collector's transform must be `jq` or `yq`, and its
-decoder `json`, `yaml` or none. A collector with
-[`request.then`](REQUESTS-PAGINATION.md#chained-requests), and one whose
+A collector with a `python` transform, one whose decoder is `protobuf` or
+`binary`, one with
+[`request.then`](REQUESTS-PAGINATION.md#chained-requests) and one whose
 `metrics` are written on one line, are edited by hand. A response longer than
 the debug report shows cannot be picked from; paste it instead.
 
@@ -1052,6 +1070,10 @@ OTLP log export does not take.
 The page is behind `web.basic_auth` when that is configured.
 [Debugging](AUTHENTICATION.md#debugging-collectors) describes how a run is
 protected from being sent by another site.
+
+To show a body to pick from that is not JSON or plain text, the page posts it
+with the collector to `POST /debug/decode`, which answers what the
+collector's decoder reads in it. It makes no request to a target.
 
 The page posts each run to `POST /debug/run` as JSON, which a script can do
 too:

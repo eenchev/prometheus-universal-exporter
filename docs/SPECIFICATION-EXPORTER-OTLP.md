@@ -20,7 +20,7 @@ with no alias. A deployment that wants the conventional `/metrics` sets
 `--web.self-metrics-path=/metrics`. The path MUST be one fixed path of plain
 segments — no query, fragment, trailing slash or pattern syntax — and a path
 another endpoint uses (`/`, `/probe`, `/health`, `/ready`, `/collectors`,
-`/endpoints`, `/-/reload`, `/debug`, `/debug/run`, `/debug/series`,
+`/endpoints`, `/-/reload`, `/debug`, `/debug/run`, `/debug/decode`, `/debug/series`,
 `/debug/collector`, `/debug/otlp`, `/debug/otlp-test`) MUST be a command-line error (exit 2, before `--dry-run` or
 startup) rather than moved aside.
 The endpoint MUST NOT require `target` or `collector` query parameters and

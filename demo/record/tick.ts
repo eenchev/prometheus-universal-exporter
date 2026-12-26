@@ -1,4 +1,4 @@
-import type { Locator } from "playwright";
+import type { FrameLocator, Locator, Page } from "playwright";
 
 /**
  * Ticks, with Pick several on, each of the values that no metric ticked
@@ -10,4 +10,33 @@ export async function tickAll(values: Locator): Promise<void> {
     const read = await values.nth(i).evaluate((e) => e.getAttribute("aria-pressed") === "true" || e.classList.contains("jv-alike"));
     if (!read) await values.nth(i).click();
   }
+}
+
+/**
+ * The first value of each metric that Pick values offers: the others of a
+ * list or a column are offered as the very same metric.
+ */
+export async function metricsOf(on: Page | FrameLocator, values: Locator): Promise<{ value: Locator; path: string }[]> {
+  const seen = new Map<string, Locator>();
+  const count = await values.count();
+  for (let i = 0; i < count; i++) {
+    await values.nth(i).click();
+    const path = (await on.locator("#pick-path").textContent()) ?? "";
+    if (!seen.has(path)) seen.set(path, values.nth(i));
+  }
+  if (count > 0) await on.locator("#pick-close").click();
+  return [...seen].map(([path, value]) => ({ path, value }));
+}
+
+/** The formats that Pick values offers, by their names in its select. */
+export async function formats(on: Page | FrameLocator): Promise<string[]> {
+  return on.locator("#pick-format option").evaluateAll((all) => all.map((option) => option.getAttribute("value") ?? ""));
+}
+
+/** Chooses a format, whose select the page shows as a list of its own, and waits for its values. */
+export async function chooseFormat(on: Page | FrameLocator, format: string): Promise<void> {
+  await on.locator("#pick-format").evaluate((e, value) => {
+    Object.assign(e, { value }).dispatchEvent(new Event("change", { bubbles: true }));
+  }, format);
+  if (format !== "prometheus") await on.locator("#pick-tree .jv-pick").first().waitFor();
 }

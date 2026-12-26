@@ -655,6 +655,13 @@ func (k *kafkaCluster) waits() func() {
 	}
 }
 
+// holds says the scrape has a connection to another broker.
+func (k *kafkaCluster) holds() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return slices.ContainsFunc(k.conns, func(conn *kafkaConn) bool { return conn.held != nil })
+}
+
 // dial gives the scrape a connection to a broker: one kept since an earlier
 // scrape, or a new one.
 func (k *kafkaCluster) dial(address fetch.NetAddress) (*kafkaConn, error) {
@@ -734,8 +741,12 @@ func (c *kafkaConn) giveBackLocked() {
 // name as it judges the target's, asks which versions it speaks, and logs
 // in.
 func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaSession, *fetch.Kept, error) {
-	if guard, ok := k.ctx.Value(fetch.PolicyGuardKey{}).(*fetch.PolicyGuard); ok {
-		if err := guard.Check(k.ctx, &url.URL{Scheme: "kafka", Host: address.HostPort}); err != nil {
+	ctx := k.ctx
+	if k.holds() {
+		ctx = fetch.HoldingSocket(ctx)
+	}
+	if guard, ok := ctx.Value(fetch.PolicyGuardKey{}).(*fetch.PolicyGuard); ok {
+		if err := guard.Check(ctx, &url.URL{Scheme: "kafka", Host: address.HostPort}); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -743,7 +754,7 @@ func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaSession, *fetch.
 	if err != nil {
 		return nil, nil, err
 	}
-	plain, err := fetch.NetDial(k.ctx, address, credentials.tls)
+	plain, err := fetch.NetDial(ctx, address, credentials.tls)
 	if err != nil {
 		return nil, nil, err
 	}

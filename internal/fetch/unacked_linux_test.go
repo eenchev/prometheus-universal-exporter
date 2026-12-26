@@ -1,7 +1,7 @@
 package fetch
 
 import (
-	"net"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,7 +18,7 @@ func TestAKeptConnectionIsGivenUpUnacknowledged(t *testing.T) {
 		k.want(t, "1")
 		k.mu.Lock()
 		defer k.mu.Unlock()
-		raw, err := k.oldest.Front().Value.(*Held[*keptLine]).kept.Net.Conn.(*net.TCPConn).SyscallConn()
+		raw, err := k.oldest.Front().Value.(*Held[*keptLine]).kept.Net.Conn.(syscall.Conn).SyscallConn()
 		if err != nil {
 			t.Fatal(err)
 		}

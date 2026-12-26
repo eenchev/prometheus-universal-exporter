@@ -109,7 +109,26 @@ idle for the longest past it, whichever pool has it, so that idle connections
 never keep the exporter from accepting a request to its own endpoints. A
 connection whose request was given up while it was made MUST count as idle. A
 connection a request uses MUST NOT be closed for it. A request that gets a
-connection as it is closed for it MUST be sent on another. A TLS
+connection as it is closed for it MUST be sent on another.
+
+The connections to targets of every request type together, in use, being made
+and idle, MUST be at most half as many as the files the process may open,
+where the system tells that, so that scrapes alone never fail the exporter
+with `EMFILE`. What MUST be counted is sockets, not requests: one for an
+HTTP/2 connection whatever its streams, one for a UDP or a raw socket, and two
+for a connection being made to a name, for its lookup and the addresses tried
+beside one another. A connection that finds no room MUST close idle ones, the
+one idle for the longest first, MUST NOT close one in use, and else MUST wait
+in line within the scrape's deadline and then fail, saying the limit. A
+connection a scrape makes beside one it holds (`ftp`'s data connection,
+`kafka`'s further brokers) MUST go before those of scrapes that hold none, and
+MUST give up after 2 seconds, so that scrapes holding connections cannot wait
+for one another indefinitely. A scrape that failed for this limit MUST NOT
+count as a failure of its target (`failure_backoff`). The limits of a request
+type and of a collector MUST hold within this one, and `--probe.max-concurrent`
+(§ 42.13b) beside it: neither replaces the other.
+
+A TLS
 handshake with a target MUST be given up after 10 seconds, whatever is left
 of the probe's deadline; a pool MAY be built with another limit, which the
 tests do (§ 34) and the exporter MUST NOT. A response

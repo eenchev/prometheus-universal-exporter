@@ -307,7 +307,8 @@ func connectTunnel(ctx context.Context, conn net.Conn, pin *proxyPin) error {
 // DialThroughProxy connects to target, an address and port that name was
 // looked up at and checked, through the proxy, as a pinned request's tunnel
 // is made (dialThroughProxy). It is for a type that dials by itself, as
-// gRPC's does behind the environment's proxy.
+// gRPC's does behind the environment's proxy, and counts the connection
+// itself (SocketDial).
 func DialThroughProxy(ctx context.Context, proxy *url.URL, target, name string) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	return dialThroughProxy(ctx, dialer.DialContext, &proxyPin{proxy: proxy, target: target, name: name})

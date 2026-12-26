@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -261,4 +262,24 @@ func (s *Server) tripTotalMetrics() []model.Metric {
 		{Name: "http_exporter_trips_in_flight", Help: exporterMetricHelp["http_exporter_trips_in_flight"], Type: model.GaugeMetricType, Value: float64(inFlight)},
 		{Name: "http_exporter_trips_max_concurrent", Help: exporterMetricHelp["http_exporter_trips_max_concurrent"], Type: model.GaugeMetricType, Value: float64(ceiling)},
 	}
+}
+
+// connectionMetrics are the series of the connections to targets of every
+// request type together (fetch/socketbudget.go).
+func connectionMetrics() []model.Metric {
+	open, most, waiting, failed := fetch.SocketCounts()
+	var out []model.Metric
+	for _, one := range []struct {
+		name  string
+		kind  model.MetricType
+		value float64
+	}{
+		{"http_exporter_connections_open", model.GaugeMetricType, float64(open)},
+		{"http_exporter_connections_max", model.GaugeMetricType, float64(most)},
+		{"http_exporter_connections_waiting", model.GaugeMetricType, float64(waiting)},
+		{"http_exporter_connection_wait_failures_total", model.CounterMetricType, float64(failed)},
+	} {
+		out = append(out, model.Metric{Name: one.name, Help: exporterMetricHelp[one.name], Type: one.kind, Value: one.value})
+	}
+	return out
 }

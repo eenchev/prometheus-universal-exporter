@@ -291,8 +291,11 @@ func tcpConnect(ctx context.Context, hostPort string, cfg *tls.Config, deadline 
 	// attempts, and the waits, of request.retry before it.
 	var began time.Time
 	conn, err := fetch.ConnectRetried(dialCtx, func(attempt context.Context) (net.Conn, error) {
-		began = time.Now()
-		return fetch.PolicyDialer((&net.Dialer{}).DialContext)(attempt, "tcp", hostPort)
+		return fetch.PolicyDialer(fetch.SocketDial(func(ctx context.Context, network, address string) (net.Conn, error) {
+			// Not before the exporter may make another connection.
+			began = time.Now()
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		}))(attempt, "tcp", hostPort)
 	})
 	if err != nil {
 		if failed := tcpConnectFailed(ctx, hostPort, err); failed != nil {
@@ -326,12 +329,16 @@ func tcpConnect(ctx context.Context, hostPort string, cfg *tls.Config, deadline 
 
 // tcpConnectFailed is the error a failed dial fails the scrape with. It is
 // nil when the failure is an answer (a port not open). The errors are: a
-// refusal by the target lists, a name that does not resolve, or the
-// scrape's ctx ended, cut short or past its deadline before
+// refusal by the target lists, a name that does not resolve, the exporter
+// having no connection to spare, or the scrape's ctx ended, cut short or past its deadline before
 // connect_timeout's.
 func tcpConnectFailed(ctx context.Context, hostPort string, err error) error {
 	if errors.Is(err, fetch.ErrTargetRefused) {
 		return err
+	}
+	if errors.Is(err, fetch.ErrSocketLimit) {
+		// The port was never tried.
+		return fmt.Errorf("connecting to %s: %w", hostPort, err)
 	}
 	if ctx.Err() != nil {
 		return fetch.NetFailure(ctx, fmt.Errorf("connecting to %s: %w", hostPort, err))

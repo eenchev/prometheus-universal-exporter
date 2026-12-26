@@ -341,7 +341,7 @@ func (c *netTokenCache) Forget(collector string, o *model.XOAuth2Config) {
 }
 
 // OAuthClient makes the token request; tests replace it.
-var OAuthClient = hook.New(&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
+var OAuthClient = hook.New(&http.Client{Transport: fetch.CountedDefaultTransport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
 
 // AccessToken is the access token an XOAUTH2 or OAUTHBEARER login
 // sends: what token_file holds, read at every scrape, or what the grant

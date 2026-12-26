@@ -535,9 +535,8 @@ them, keep at most as many idle connections as a quarter of the files the
 process may open (`ulimit -n`). Past that, the one idle for the longest is
 closed, whichever pool has it, and its target gets a new connection at its
 next scrape. A connection that was still being made when its scrape timed out
-counts among them. The rest is for the requests in flight and the exporter's own
-sockets, and for `sql`, `sshfile`, `sshexec` and `mqtt`, whose connections
-have limits of their own. So an exporter with more targets than open files
+counts among them. The idle connections of `sql`, `sshfile`, `sshexec` and
+`mqtt` have limits of their own. So an exporter with more targets than open files
 does not run out of them, which would keep it from answering its own `/health`
 as well as from scraping. To keep a connection to each of many targets, raise
 the limit to more than four times their number.
@@ -560,6 +559,43 @@ what an [uptime check](REQUESTS-RETRIES.md#uptime-probes) needs, at the cost of 
 request. A scrape overrides it with the `new_connection` parameter, and a
 static target in its own `request` block. A login's request is sent on a
 kept connection in either case.
+
+### The most connections at once
+
+The exporter has at most as many connections to targets as half of the files
+it may open (`ulimit -n`), of every request type together: those in use, those
+being made and the idle ones. The other half is for the connections made to
+the exporter itself, for the files it reads and for its Python workers, so a
+burst of scrapes does not end in `too many open files`, nor keeps the exporter
+from answering its own `/health`. It holds for the exporter as a whole, beside
+the limits a collector sets: `connections`, `max_open_connections` and
+`max_concurrent_probes` apply within it.
+
+- **What counts is connections, not requests.** Many requests on one HTTP/2
+  or gRPC connection count once, and a UDP or ICMP socket counts as a
+  connection does. A connection being made to a name counts as two until it
+  is made, since the lookup and the connection may each try two addresses at
+  once.
+- **At the limit** an idle connection is closed to make room, the one idle
+  for the longest first, whichever type has it. One in use never is. When none
+  is idle, the scrape waits in line within its deadline.
+- **A scrape that needs a second connection while it has one**, as `ftp` does
+  for a file's data and `kafka` for each further broker, goes before those
+  that have none, and waits at most 2 seconds. Scrapes that each hold a
+  connection therefore do not wait for one another until all time out.
+- **A scrape that gets none in time** fails, saying so: `the exporter has 512
+  connections open or being made, the most it makes, and none was free in
+  time: context deadline exceeded; raise the files the exporter may open
+  (ulimit -n), or scrape fewer targets at once`. That says nothing about the
+  target, so it does not count for [`failure_backoff`](FAILURES.md#backing-off-from-failing-targets).
+
+`http_exporter_connections_open`, `http_exporter_connections_max` and
+`http_exporter_connection_wait_failures_total` show how near the limit is
+([Queues](SELF-METRICS.md#queues)). The limit is for file descriptors, not for
+memory: bound what the scrapes at once hold with
+[`--probe.max-concurrent`](RUNNING.md#limiting-concurrent-probes). A trip and a
+connection are not the same number, since a chain that fans out has up to 16
+connections in one trip, and a trip answered on a kept connection opens none.
 
 ### Kept connections
 

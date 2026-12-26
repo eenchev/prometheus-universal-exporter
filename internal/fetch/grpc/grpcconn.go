@@ -84,6 +84,10 @@ type grpcConnEntry struct {
 	// made; grpc-go reports a dialer's error to the call only as
 	// UNAVAILABLE, with the reason as text.
 	refusal *atomic.Pointer[fetch.TargetRefusedError]
+	// waits tells whether grpc-go's dial waits for a socket. socket counts
+	// the connection of an entry whose dials are grpc-go's own.
+	waits  *fetch.SocketWaits
+	socket *fetch.Socket
 	// calls is how many calls hold the connection now. retired says the
 	// cache has forgotten it, so it is closed when the last of them ends.
 	calls   int
@@ -157,9 +161,10 @@ func (c timedCredentials) Clone() credentials.TransportCredentials {
 	return timedCredentials{TransportCredentials: c.TransportCredentials.Clone(), phases: c.phases}
 }
 
-// timedDialer is dial, each connection it makes timed.
-func timedDialer(dial func(context.Context, string) (net.Conn, error), phases *grpcPhases) func(context.Context, string) (net.Conn, error) {
-	return func(ctx context.Context, address string) (net.Conn, error) {
+// timedDialer is dial, each connection it makes counted among the
+// exporter's, and timed once there is room for it. waits is told of the wait.
+func timedDialer(dial func(context.Context, string) (net.Conn, error), phases *grpcPhases, waits *fetch.SocketWaits) func(context.Context, string) (net.Conn, error) {
+	counted := fetch.SocketDial(func(ctx context.Context, _, address string) (net.Conn, error) {
 		start := time.Now()
 		conn, err := dial(ctx, address)
 		if err == nil {
@@ -167,6 +172,9 @@ func timedDialer(dial func(context.Context, string) (net.Conn, error), phases *g
 			fetch.BoundUnacked(conn)
 		}
 		return conn, err
+	})
+	return func(ctx context.Context, address string) (net.Conn, error) {
+		return counted(waits.In(ctx), "tcp", address)
 	}
 }
 
@@ -231,19 +239,23 @@ func (c *grpcConnCache) get(key grpcConnKey, now time.Time) (*grpcConnEntry, err
 	// dialer of the exporter's would bypass; the call resolved and checked
 	// the server's addresses instead.
 	refusal := &atomic.Pointer[fetch.TargetRefusedError]{}
+	waits := &fetch.SocketWaits{}
+	ownDial := false
 	switch {
 	case key.policy != nil && key.pinned:
 		// grpc-go then looks the name up itself, and the dialer checks
 		// each address and asks the proxy for it.
-		options = append(options, grpc.WithContextDialer(timedDialer(grpcProxyDialer(key.policy, key.dial, http.ProxyFromEnvironment, refusal), phases)))
+		options = append(options, grpc.WithContextDialer(timedDialer(grpcProxyDialer(key.policy, key.dial, http.ProxyFromEnvironment, refusal), phases, waits)))
 	case key.policy != nil && !key.proxied:
-		options = append(options, grpc.WithContextDialer(timedDialer(grpcPolicyDialer(key.policy, key.dial, refusal), phases)))
+		options = append(options, grpc.WithContextDialer(timedDialer(grpcPolicyDialer(key.policy, key.dial, refusal), phases, waits)))
 	case key.policy == nil && !fetch.ViaProxy(http.ProxyFromEnvironment, &url.URL{Scheme: "https", Host: key.dial}):
 		// grpc-go's own dialer, timed; behind a proxy grpc-go's dialer
 		// is left to connect through it.
 		options = append(options, grpc.WithContextDialer(timedDialer(func(ctx context.Context, address string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, "tcp", address)
-		}, phases)))
+		}, phases, waits)))
+	default:
+		ownDial = true
 	}
 	// grpc-go is always handed the dns:/// form. A bare host:port is read
 	// as a URL first, so unix:8443, unix-abstract:8443 or passthrough:8443
@@ -255,7 +267,10 @@ func (c *grpcConnCache) get(key grpcConnKey, now time.Time) (*grpcConnEntry, err
 	if err != nil {
 		return nil, err
 	}
-	entry := &grpcConnEntry{stamp: stamp, conn: conn, lastUsed: now, refusal: refusal, calls: 1, phases: phases}
+	entry := &grpcConnEntry{stamp: stamp, conn: conn, lastUsed: now, refusal: refusal, calls: 1, phases: phases, waits: waits}
+	if ownDial {
+		entry.socket = fetch.CountSocket()
+	}
 	c.entries[key] = entry
 	c.trimLocked()
 	return entry, nil
@@ -282,7 +297,7 @@ func (c *grpcConnCache) release(entry *grpcConnEntry) {
 		return
 	}
 	if entry.retired {
-		_ = entry.conn.Close()
+		entry.close()
 		return
 	}
 	entry.released++
@@ -388,8 +403,13 @@ func (c *grpcConnCache) retireLocked(entry *grpcConnEntry) {
 	entry.retired = true
 	entry.unidle()
 	if entry.calls == 0 {
-		_ = entry.conn.Close()
+		entry.close()
 	}
+}
+
+func (e *grpcConnEntry) close() {
+	_ = e.conn.Close()
+	e.socket.Leave()
 }
 
 // grpcPolicyDialer connects to address, one the server's name resolved

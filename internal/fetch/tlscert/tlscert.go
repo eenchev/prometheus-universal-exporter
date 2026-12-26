@@ -657,7 +657,7 @@ func tlsCertFacts(doc *tlsCertDocument, state tls.ConnectionState) []fetch.Trace
 func tlsCertConnect(ctx, timedCtx context.Context, timing *fetch.ConnTiming, address tlsCertAddress, cfg *tls.Config, c *model.Collector) (tlsConn *tls.Conn, began string, err error) {
 	dialer := &net.Dialer{}
 	dial := func(ctx context.Context) (net.Conn, error) {
-		conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "tcp", address.hostPort)
+		conn, err := fetch.PolicyDialer(fetch.SocketDial(dialer.DialContext))(ctx, "tcp", address.hostPort)
 		if err != nil && !errors.Is(err, fetch.ErrTargetRefused) {
 			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)
 		}

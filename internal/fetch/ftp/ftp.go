@@ -550,7 +550,7 @@ func (s *ftpSession) passive(control fetch.NetAddress) (*fetch.NetConn, error) {
 	}
 	address := fetch.NetAddress{Host: control.Host, HostPort: net.JoinHostPort(host, strconv.Itoa(port))}
 	fetch.TraceRequest(s.ctx, "CONNECT", "ftp-data://"+address.HostPort, nil, "", false)
-	data, err := fetch.NetDial(s.ctx, address, nil)
+	data, err := fetch.NetDial(fetch.HoldingSocket(s.ctx), address, nil)
 	if err != nil {
 		err = fmt.Errorf("the data connection: %w", err)
 		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())

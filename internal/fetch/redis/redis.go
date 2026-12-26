@@ -838,7 +838,7 @@ func redisSentinelURL(address redisAddress, secure bool) string {
 func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, []fetch.TracedPhase, error) {
 	timedCtx, timing := fetch.WithConnTiming(attempt)
 	dialer := &net.Dialer{}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
+	conn, err := fetch.PolicyDialer(fetch.SocketDial(dialer.DialContext))(timedCtx, "tcp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, fetch.ErrTargetRefused) {
 			err = fetch.NetFailure(attempt, fmt.Errorf("connecting to %s: %w", address.hostPort, err))

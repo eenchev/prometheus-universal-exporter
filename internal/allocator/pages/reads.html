@@ -42,7 +42,7 @@
 {{- if .Own}}
 <p class="muted">It is a name of the exporter's own metrics: every exporter has them, whatever its collectors.</p>
 {{- else if not .May}}
-<p class="muted">None of the {{.Asked}} collector{{if ne .Asked 1}}s{{end}} has it for a target of this allocator. Give the name as Prometheus has it, with the collector's <code>metrics_prefix</code> and without labels.</p>
+<p class="muted">None of the {{.Asked}} collector{{if ne .Asked 1}}s{{end}} has it for a target here. Give the whole name, with its <code>metrics_prefix</code>, without labels.</p>
 {{- end}}
 {{- end}}
 {{- with .Unused}}
@@ -53,7 +53,7 @@
 
 <section class="card" id="may-read">
 <h2>Targets that may read it <span class="count">{{.MayTotal}}</span></h2>
-<p>These targets, or their collectors' scripts, choose their metrics' names, so only a scrape settles it. The series of the last one are on the exporter, linked from its status page.</p>
+<p data-help>These targets, or their collectors' scripts, choose their metrics' names, so only a scrape settles it. The series of the last one are on the exporter, linked from its status page.</p>
 {{- if lt (len .May) .MayTotal}}
 <p class="note"><span class="bad">Only the first {{len .May}} are listed</span>, of {{.MayTotal}}.</p>
 {{- end}}

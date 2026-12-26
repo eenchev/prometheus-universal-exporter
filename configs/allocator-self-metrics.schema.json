@@ -9,7 +9,7 @@
       "description": "Each group of /metrics on or off; a group left out is on. core, whether the allocator works, has no switch.",
       "properties": {
         "allocation": {
-          "description": "What each member is given: the targets, their weight, the capacities, the load ratios and the weight label fallbacks. true, the default, publishes it; false leaves it out.",
+          "description": "What each member is given: the targets, their weight, the capacities, the load ratios and the weight label fallbacks; and how the last scrapes of the static targets went. true, the default, publishes it; false leaves it out.",
           "type": "boolean"
         },
         "discovery": {

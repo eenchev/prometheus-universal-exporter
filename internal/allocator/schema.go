@@ -292,7 +292,7 @@ func selfMetricsSchema() map[string]any {
 				"additionalProperties": false,
 				"description":          "Each group of /metrics on or off; a group left out is on. core, whether the allocator works, has no switch.",
 				"properties": map[string]any{
-					SelfMetricsAllocation: group("What each member is given: the targets, their weight, the capacities, the load ratios and the weight label fallbacks."),
+					SelfMetricsAllocation: group("What each member is given: the targets, their weight, the capacities, the load ratios and the weight label fallbacks; and how the last scrapes of the static targets went."),
 					SelfMetricsDiscovery:  group("The discovery sources' families and, with the discovery rules, the observers' and rules'."),
 					SelfMetricsPeers:      group("The families of --peers, published only with it."),
 					SelfMetricsRuntime:    group("The go_ and process_ series, as prometheus/client_golang publishes them."),

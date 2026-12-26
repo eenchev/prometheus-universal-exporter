@@ -1601,6 +1601,10 @@ less than its lightest unit, as whole units and bounds rounded down leave
 one at a balance factor near 1, MUST NOT be counted, nor marked overloaded
 in the status or on the status page),
 `pue_allocator_weight_label_fallbacks_total{kind,owner,reason}`,
+`pue_allocator_static_target_results{result}` (the static targets by the
+result of their last scrape, as the heartbeats of the member list's exporters
+told: `success`, `partial`, `failed`, `stale`, `backoff` or `not_scraped`,
+each present, `0` included),
 `pue_allocator_generation_info{member,generation}`,
 `pue_allocator_reloads_total{result}`,
 `pue_allocator_member_changes_total`,

@@ -2259,7 +2259,7 @@ exporter's [self-metrics](SELF-METRICS.md#groups) are:
 | Group | Families |
 | --- | --- |
 | `core` | Whether the allocator works: `pue_allocator_members`, `pue_allocator_generation_info`, the reloads, the member changes and the members refused or kept out. Always on, with no switch. |
-| `allocation` | What each member is given: `pue_allocator_targets`, `pue_allocator_assigned`, `pue_allocator_assigned_weight`, `pue_allocator_member_capacity`, `pue_allocator_member_load_ratio`, `pue_allocator_overloaded_members`, `pue_allocator_targets_per_member` and `pue_allocator_weight_label_fallbacks_total`. |
+| `allocation` | What each member is given: `pue_allocator_targets`, `pue_allocator_assigned`, `pue_allocator_assigned_weight`, `pue_allocator_member_capacity`, `pue_allocator_member_load_ratio`, `pue_allocator_overloaded_members`, `pue_allocator_targets_per_member` and `pue_allocator_weight_label_fallbacks_total`; and how its scrapes went: `pue_allocator_static_target_results`. |
 | `discovery` | The discovery sources' and, with the [discovery rules](DISCOVERY-RULES.md#metrics), the observers' and rules' families. |
 | `peers` | The families of `--peers`; published only with it. |
 | `runtime` | The `go_` and `process_` series every Go program publishes, named and meaning as `prometheus/client_golang` has them, as the exporter's runtime group does ([Self-metrics](SELF-METRICS.md)). |
@@ -2309,6 +2309,7 @@ file's JSON Schema, `configs/allocator-self-metrics.schema.json`.
 | `pue_allocator_member_load_ratio{member}` | gauge | Each member's static and probe weight over its fair share, the members' weight times its capacity over theirs: `1` for weight in proportion to capacity. |
 | `pue_allocator_overloaded_members` | gauge | Members whose weight is above `--allocation.balance-factor` times their fair share because a unit is too heavy for any member's room: still above it without their lightest unit, or filled by a unit above it alone. A member above it by less than a unit, as whole units leave some at a balance factor near 1, is not counted. |
 | `pue_allocator_weight_label_fallbacks_total{kind,owner,reason}` | counter | Discovered targets whose owner's `weight_label` gave no weight, which took the owner's weight instead, counted as each begins to fall back, by `reason`: `missing`, `not_a_number`, `out_of_range` or `too_many_decimals`. |
+| `pue_allocator_static_target_results{result}` | gauge | Static targets by the result of their last scrape, as the last heartbeats told: `success`, `partial`, `failed`, `stale`, `backoff` or `not_scraped` ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results)). |
 | `pue_allocator_targets_per_member{kind}` | gauge | Those allocated to the members, by `kind`, divided by the number of members: what each replica has on average; `0` with no member. |
 | `pue_allocator_generation_info{member,generation}` | gauge | `1`, with the generation of each member's bundle. |
 | `pue_allocator_reloads_total{result}` | counter | Changed input files put in force (`success`) or refused (`failure`). |

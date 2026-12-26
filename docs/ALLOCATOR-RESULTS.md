@@ -44,9 +44,22 @@ old as the last heartbeat (`--heartbeat.interval`), and a target that
 `error`, `at`, `failures` and `status_page`), `problems_total` and
 `unreported`; and `problems` in each row of `spread.static`. In a view, each
 static target has its result as `scrape`, and each list its `results`.
-To alert, use the exporters' own series, `http_exporter_target_up` and
-`http_exporter_target_partial`
-([The health of a target](STATIC-TARGETS.md#the-static-targets-endpoint)).
+
+`/metrics` has the counts as `pue_allocator_static_target_results{result}`,
+the leader's alone, so that one series says how many targets fail wherever
+they are. Its `result` is `failed`, `stale`, `backoff`, `partial`,
+`not_scraped` or `success`, in the order of the list above, and the
+*Static target results* panel of the [allocator's dashboard](../dashboards/README.md)
+draws it. A member that tells no results is in none of the counts. To alert on
+one target by name, use the exporters' own series, `http_exporter_target_up`
+and `http_exporter_target_partial`
+([The health of a target](STATIC-TARGETS.md#the-static-targets-endpoint)):
+
+```yaml
+- alert: StaticTargetsFailing
+  expr: max(pue_allocator_static_target_results{result="failed"}) > 0
+  for: 10m
+```
 
 ## Who reads a metric
 

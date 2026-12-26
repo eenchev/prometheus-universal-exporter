@@ -435,6 +435,7 @@ func allocatorDashboard() dashboard {
 				}},
 				{title: "Capacity", description: "The capacity each member is placed by (pue_allocator_member_capacity).", targets: []dashTarget{{maxBy("member", sel("pue_allocator_member_capacity")), "{{member}}"}}},
 				{title: "Weight label fallbacks", description: "Discovered targets whose owner's weight_label gave no weight, by kind, owner and reason (pue_allocator_weight_label_fallbacks_total).", unit: "ops", targets: []dashTarget{{maxBy("kind, owner, reason", rate(sel("pue_allocator_weight_label_fallbacks_total"))), "{{kind}} {{owner}} {{reason}}"}}},
+				{title: "Static target results", description: "Static targets by the result of their last scrape, as the exporters told the allocator (pue_allocator_static_target_results). The allocator's page names the targets that need attention.", width: 24, targets: []dashTarget{{maxBy("result", sel("pue_allocator_static_target_results")), "{{result}}"}}},
 			}},
 			{title: "Peers and leadership · allocator groups.peers", collapsed: true, panels: []dashPanel{
 				{title: "Leader", description: "1 while an instance leads, and the instance each takes for the leader (pue_allocator_is_leader, pue_allocator_leader).", targets: []dashTarget{

@@ -127,7 +127,8 @@ func reads(c *model.Collector, target string, params map[string]string, item, pa
 }
 
 // onlyEntries are the entries that may read only, for a run that reads that
-// type alone. It fails for a type no entry reads, or that is another shard's.
+// type alone. It fails for a type no entry reads, or that only other shards
+// read.
 func onlyEntries(only, name string, part shard, entries []Metric) ([]Metric, error) {
 	if err := errNoMetricType(only); err != nil {
 		return nil, err
@@ -138,6 +139,9 @@ func onlyEntries(only, name string, part shard, entries []Metric) ([]Metric, err
 			continue
 		}
 		if m.ShardBy != shardByProject && !part.has(only) {
+			if len(own) > 0 { // an entry above reads this shard's part of it
+				continue
+			}
 			return nil, fmt.Errorf("metric type %s is another shard's: run %s", only, part.of(name, only))
 		}
 		own = append(own, m)

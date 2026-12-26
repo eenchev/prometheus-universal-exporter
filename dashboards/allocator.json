@@ -597,14 +597,61 @@
       "type": "timeseries"
     },
     {
-      "collapsed": true,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Static targets by the result of their last scrape, as the exporters told the allocator (pue_allocator_static_target_results). The allocator's page names the targets that need attention.",
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
-        "h": 1,
+        "h": 8,
         "w": 24,
         "x": 0,
         "y": 42
       },
       "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (result) (pue_allocator_static_target_results{job=~\"$job\",instance=~\"$instance\"})",
+          "legendFormat": "{{result}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Static target results",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 50
+      },
+      "id": 14,
       "panels": [
         {
           "datasource": {
@@ -623,9 +670,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 43
+            "y": 51
           },
-          "id": 14,
+          "id": 15,
           "options": {
             "legend": {
               "calcs": [],
@@ -680,9 +727,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 43
+            "y": 51
           },
-          "id": 15,
+          "id": 16,
           "options": {
             "legend": {
               "calcs": [],
@@ -747,9 +794,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 51
+            "y": 59
           },
-          "id": 16,
+          "id": 17,
           "options": {
             "legend": {
               "calcs": [],
@@ -804,9 +851,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 51
+            "y": 59
           },
-          "id": 17,
+          "id": 18,
           "options": {
             "legend": {
               "calcs": [],
@@ -844,9 +891,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 59
+        "y": 67
       },
-      "id": 18,
+      "id": 19,
       "panels": [
         {
           "datasource": {
@@ -865,9 +912,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 60
+            "y": 68
           },
-          "id": 19,
+          "id": 20,
           "options": {
             "legend": {
               "calcs": [],
@@ -912,9 +959,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 60
+            "y": 68
           },
-          "id": 20,
+          "id": 21,
           "options": {
             "legend": {
               "calcs": [],
@@ -959,9 +1006,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 68
+            "y": 76
           },
-          "id": 21,
+          "id": 22,
           "options": {
             "legend": {
               "calcs": [],
@@ -1006,9 +1053,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 68
+            "y": 76
           },
-          "id": 22,
+          "id": 23,
           "options": {
             "legend": {
               "calcs": [],
@@ -1053,9 +1100,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 76
+            "y": 84
           },
-          "id": 23,
+          "id": 24,
           "options": {
             "legend": {
               "calcs": [],
@@ -1100,9 +1147,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 76
+            "y": 84
           },
-          "id": 24,
+          "id": 25,
           "options": {
             "legend": {
               "calcs": [],
@@ -1164,9 +1211,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 84
+            "y": 92
           },
-          "id": 25,
+          "id": 26,
           "options": {
             "legend": {
               "calcs": [],
@@ -1234,9 +1281,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 92
+        "y": 100
       },
-      "id": 26,
+      "id": 27,
       "panels": [],
       "title": "Resources · allocator groups.runtime",
       "type": "row"
@@ -1258,9 +1305,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 93
+        "y": 101
       },
-      "id": 27,
+      "id": 28,
       "options": {
         "legend": {
           "calcs": [],
@@ -1305,9 +1352,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 93
+        "y": 101
       },
-      "id": 28,
+      "id": 29,
       "options": {
         "legend": {
           "calcs": [],
@@ -1362,9 +1409,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 101
+        "y": 109
       },
-      "id": 29,
+      "id": 30,
       "options": {
         "legend": {
           "calcs": [],
@@ -1419,9 +1466,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 101
+        "y": 109
       },
-      "id": 30,
+      "id": 31,
       "options": {
         "legend": {
           "calcs": [],
@@ -1455,9 +1502,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 109
+        "y": 117
       },
-      "id": 31,
+      "id": 32,
       "panels": [
         {
           "datasource": {
@@ -1476,9 +1523,9 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 110
+            "y": 118
           },
-          "id": 32,
+          "id": 33,
           "options": {
             "legend": {
               "calcs": [],
@@ -1523,9 +1570,9 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 110
+            "y": 118
           },
-          "id": 33,
+          "id": 34,
           "options": {
             "legend": {
               "calcs": [],
@@ -1570,9 +1617,9 @@
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 118
+            "y": 126
           },
-          "id": 34,
+          "id": 35,
           "options": {
             "legend": {
               "calcs": [],

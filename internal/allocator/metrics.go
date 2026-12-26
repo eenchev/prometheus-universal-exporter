@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 )
 
 // WriteMetrics writes the allocator's own metrics in the Prometheus text
@@ -42,6 +44,7 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 	if groups.On(SelfMetricsAllocation) {
 		a.writeLoadMetricsLocked(&b, family)
 		a.writeWeightFallbacksLocked(&b, family)
+		a.writeResultMetricsLocked(&b, family)
 	}
 	family("pue_allocator_generation_info", "gauge", "The generation of the bundle each member of the member list is to have; a replica reports the one it has in force in its heartbeats.")
 	members := make([]string, 0, len(a.bundles))
@@ -179,6 +182,33 @@ func (a *Allocator) writeLoadMetricsLocked(b *strings.Builder, family func(name,
 		return strconv.FormatFloat(float64(total)/float64(len(a.effective)), 'g', -1, 64)
 	}
 	fmt.Fprintf(b, "pue_allocator_targets_per_member{kind=\"probe\"} %s\npue_allocator_targets_per_member{kind=\"static\"} %s\n", perMember(allProbe), perMember(allStatic))
+}
+
+// resultLabels are the result labels of the scrape results.
+var resultLabels = map[string]string{
+	allocapi.ResultFailed:     "failed",
+	allocapi.ResultStale:      "stale",
+	allocapi.ResultBackoff:    "backoff",
+	allocapi.ResultPartial:    "partial",
+	allocapi.ResultNotScraped: "not_scraped",
+	allocapi.ResultSuccess:    "success",
+}
+
+// writeResultMetricsLocked writes how the last scrapes of the static targets
+// went, as the status page counts them (scrapesLocked), under a.mu.
+func (a *Allocator) writeResultMetricsLocked(b *strings.Builder, family func(name, kind, help string)) {
+	family("pue_allocator_static_target_results", "gauge", "Static targets by the result of their last scrape, as the last heartbeats of the member list's exporters told: success, partial (it succeeded without all it was to read), failed, stale (it failed and the last good result is served), backoff (failure_backoff skipped it) or not_scraped (its first scrape has not ended). A target that moves is counted by both of its members until the old one drops it.")
+	counts := map[string]int{}
+	for _, id := range a.effective {
+		if m := a.members[id]; m != nil && m.results != nil {
+			for result, n := range m.results.counts {
+				counts[result] += n
+			}
+		}
+	}
+	for _, result := range allocapi.Results {
+		fmt.Fprintf(b, "pue_allocator_static_target_results{result=\"%s\"} %d\n", resultLabels[result], counts[result])
+	}
 }
 
 // writeWeightFallbacksLocked writes the weight label's fallbacks, under a.mu.

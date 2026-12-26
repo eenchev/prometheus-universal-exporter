@@ -72,7 +72,7 @@ The demo is a recording. It has no backend.
    refreshes itself also gets its fragment (`?format=fragment`), which its
    script asks for. It also gets what a discovery rule's **Explain** answers
    for each endpoint in `EXPLAIN_ENDPOINTS` (`demo/src/frame.ts`), what *Who
-   reads this metric?* answers for each of `READ_TYPES`, and a
+   reads this metric?* answers for each of `READ_METRICS`, and a
    probe job's rows with their source labels. It replaces the times in the answers with tokens
    relative to the moment of each answer, and the instances' addresses with
    the demo's paths (`demo/src/snapshot.ts`). A time is replaced in every

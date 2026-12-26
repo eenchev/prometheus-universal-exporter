@@ -181,6 +181,10 @@ type collected struct {
 	// failure_backoff counts it as the target's failure (backoff.go). A trip
 	// the target policy refused is not one.
 	fetchFailed bool
+	// noConnection is set when the fetch failed because the exporter had as
+	// many connections open as it may (fetch.SocketLimitError), which says
+	// nothing of the target.
+	noConnection bool
 	// outOfBudget is set when the fetch failed because the trip ran out of
 	// its budget, which budget was: failure_backoff counts such a failure
 	// only when the budget was at least its min_budget (backoff.go).
@@ -486,7 +490,7 @@ func (t *collectTrip) fetchFailed(err error, grpcCode int, grpc bool) collected 
 	}
 	failure := t.stageFailed(fetch.FetchErrorStage(t.requester, err), err, t.c.ErrorHandling.OnFetchError, extra...)
 	failure.unauthorized = errors.Is(err, fetch.ErrCredentialRefused) || status != nil && (status.CodeName == "UNAUTHENTICATED" || status.CodeName == "PERMISSION_DENIED")
-	failure.fetchFailed = true
+	failure.fetchFailed, failure.noConnection = true, errors.Is(err, fetch.ErrSocketLimit)
 	failure.outOfBudget, failure.budget = fetch.RanOut(t.ctx, err), t.j.budget
 	failure.step = chainFailedStep(t.chain)
 	return failure

@@ -17,6 +17,12 @@ export const START_PAGES: Record<string, string> = {
   "exporter-2": "/exporter-2/",
 };
 
+/**
+ * The playground, at the values of its example's answer: the demo's bar links
+ * to it, as nothing else there says that a collector can be built by clicking.
+ */
+export const PICK_PAGE = "/exporter-1/collectors?playground=1#body-heading";
+
 /** The project's logo (docs/logo.svg), the tab's icon, as the instances' pages have it. */
 export const ICON = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjQgOSA3MiA1MCIgd2lkdGg9IjcyIiBoZWlnaHQ9IjUwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9InByb21ldGhldXMtdW5pdmVyc2FsLWV4cG9ydGVyIj4KICA8dGl0bGU+cHJvbWV0aGV1cy11bml2ZXJzYWwtZXhwb3J0ZXI8L3RpdGxlPgogIDxkZXNjPkEgc3RydWN0dXJlZCByZXNwb25zZSwgaW4gYnJhY2VzLCBiZWNvbWluZyBtZXRyaWMgYmFycy48L2Rlc2M+CiAgPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNzY4MzkwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgICA8cGF0aCBkPSJNMjAgMTRjLTUgMC02IDMtNiA3djZjMCA0LTIgNi01IDcgMyAxIDUgMyA1IDd2NmMwIDQgMSA3IDYgNyIvPgogICAgPHBhdGggZD0iTTYwIDE0YzUgMCA2IDMgNiA3djZjMCA0IDIgNiA1IDctMyAxLTUgMy01IDd2NmMwIDQtMSA3LTYgNyIvPgogIDwvZz4KICA8ZyBmaWxsPSIjZTA4MjNkIj4KICAgIDxyZWN0IHg9IjI2IiB5PSIzNiIgd2lkdGg9IjgiIGhlaWdodD0iMTQiIHJ4PSIyIi8+CiAgICA8cmVjdCB4PSIzNiIgeT0iMjgiIHdpZHRoPSI4IiBoZWlnaHQ9IjIyIiByeD0iMiIvPgogICAgPHJlY3QgeD0iNDYiIHk9IjIwIiB3aWR0aD0iOCIgaGVpZ2h0PSIzMCIgcng9IjIiLz4KICA8L2c+Cjwvc3ZnPgo=";
 
@@ -50,6 +56,7 @@ export function shellHTML(): string {
 <nav class="pue-switch" aria-label="Switch instance">
 <span class="pue-switch-label" aria-hidden="true">Switch instance</span>
 <div class="pue-tabs" role="tablist">${tabs}</div>
+<a class="pue-try" href="#${escape(PICK_PAGE)}" title="Press the values of an answer, and the page writes the metrics"><span class="pue-long">Build a collector by clicking</span><span class="pue-short">Build by clicking</span></a>
 <a class="pue-repo" href="https://github.com/eenchev/prometheus-universal-exporter#readme" target="_blank" rel="noopener"><span class="pue-long">Run it yourself</span><span class="pue-short">GitHub</span></a>
 </nav>
 <iframe class="pue-frame" name="instance" title="The page of the instance chosen"></iframe>
@@ -156,16 +163,16 @@ body {
   text-transform: uppercase;
   opacity: 0.8;
 }
-.pue-repo {
+.pue-try, .pue-repo {
   display: flex;
   align-items: center;
-  margin-left: auto;
   color: inherit;
   font-size: 13px;
   text-decoration: underline;
   text-underline-offset: 2px;
   white-space: nowrap;
 }
+.pue-try { margin-left: auto; font-weight: 600; }
 .pue-tabs {
   display: flex;
   gap: 4px;
@@ -194,7 +201,7 @@ body {
     color: #2b2010; background: #f2c57a; border-color: #f2c57a;
   }
 }
-.pue-tab:focus-visible, .pue-repo:focus-visible {
+.pue-tab:focus-visible, .pue-try:focus-visible, .pue-repo:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
@@ -208,16 +215,23 @@ body {
 }
 .pue-noscript { padding: 16px; }
 /* A phone or a narrow window shows the short texts, so nothing is cut:
-   the four long names and Run it yourself need about 790 pixels. */
-@media (max-width: 820px) {
+   the four long names and the two links need about 1000 pixels. */
+@media (max-width: 1040px) {
   .pue-switch { gap: 8px; padding: 0 8px; }
   .pue-switch-label { display: none; }
   .pue-long { display: none; }
   .pue-short { display: inline; }
   .pue-tab { padding: 3px 9px; }
 }
+/* A phone has the link to the playground in a row of its own. */
 @media (max-width: 600px) {
   .pue-demo-more { display: none; }
+  .pue-switch { flex-wrap: wrap; row-gap: 0; height: auto; padding-bottom: 2px; }
+  .pue-tabs { padding: 6px 0 2px; }
+  .pue-try { order: 1; flex: 1 0 100%; margin: 0; justify-content: center; line-height: 28px; }
+  .pue-try .pue-long { display: inline; }
+  .pue-try .pue-short { display: none; }
+  .pue-repo { margin-left: auto; }
 }
 @media (max-width: 400px) {
   .pue-repo { display: none; }

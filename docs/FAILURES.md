@@ -324,7 +324,9 @@ not read is up, and counts as a success.
 These scrapes count as neither, because they say nothing about the target:
 one that [`allowed_targets` or `denied_targets`](REQUESTS-CONNECTIONS.md#restricting-targets)
 refused, one that `max_concurrent_probes` or `--probe.max-concurrent` turned
-away before it started, and one cancelled because every probe waiting for it
+away before it started, one that found none of the exporter's own
+[connections](REQUESTS-CONNECTIONS.md#the-most-connections-at-once) free in
+time, and one cancelled because every probe waiting for it
 went away.
 
 **The budget floor.** A scrape that timed out (ran out of its budget) does

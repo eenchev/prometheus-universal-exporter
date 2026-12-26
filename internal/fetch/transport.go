@@ -216,7 +216,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		return nil, err
 	}
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
-	dialTo := familyDialer(dialer.DialContext, settings.ipFamily)
+	dialTo := familyDialer(SocketDial(dialer.DialContext), settings.ipFamily)
 	if settings.socket != "" {
 		// Every connection goes to the socket, whatever host and port the
 		// URL names, and never through a proxy, including the
@@ -225,7 +225,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		socket := settings.socket
 		proxy, proxyURL = nil, nil
 		dialTo = func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "unix", socket)
+			return SocketDial(dialer.DialContext)(ctx, "unix", socket)
 		}
 	}
 	if settings.fastcgi != "" {
@@ -416,9 +416,9 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{Transport: transport, Timeout: timeout}
+	client := &http.Client{Transport: socketWaiter{next: transport}, Timeout: timeout}
 	if !settings.newConnections {
-		client.Transport = idleCounter{next: transport}
+		client.Transport = idleCounter{next: client.Transport}
 	}
 	if followRedirects {
 		// This applies Go's own limit, and the collector's allowed_schemes,
@@ -485,7 +485,7 @@ func onOwnConnection(client *http.Client) *http.Client {
 	transport := shared.Clone()
 	transport.DisableKeepAlives = true
 	own := *client
-	own.Transport = transport
+	own.Transport = socketWaiter{next: transport}
 	return &own
 }
 

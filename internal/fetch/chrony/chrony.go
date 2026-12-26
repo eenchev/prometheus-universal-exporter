@@ -232,7 +232,11 @@ func (chronyRequester) Fetch(ctx context.Context, target string, c *model.Collec
 			}
 		}
 		client.where = socket
-		if client.conn, client.local, err = dialUnix(socket); err != nil {
+		if client.conn, err = fetch.SocketDial(func(context.Context, string, string) (net.Conn, error) {
+			conn, local, err := dialUnix(socket)
+			client.local = local
+			return conn, err
+		})(ctx, "unixgram", socket); err != nil {
 			return nil, err
 		}
 		client.socket = true

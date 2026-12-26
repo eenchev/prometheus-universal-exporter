@@ -8,7 +8,8 @@
 // shows a recorded answer at once, and offers in a rule's Explain form the
 // endpoints the recording explained. A form that opens a page, Explain and
 // Search all, opens it only when it was recorded: otherwise the page stays,
-// with the notice. Edit a copy only shows the notice, as an edited copy of a
+// with the notice. The playground opens on Pick values, which works in the page
+// alone. Edit a copy only shows the notice, as an edited copy of a
 // collector could not run. And it opens the links that leave the
 // demo, such as the documentation, in a new tab, as a site that forbids
 // being framed would not open in the demo's frame.
@@ -50,6 +51,9 @@ export const PROBE_TARGETS: Record<string, string> = {
   gcp_monitoring: "projects/shop-prod",
   gcp_load_balancer: "projects/shop-prod",
 };
+
+/** The collector of whose answer the recording picked each value, in a copy of it. */
+export const PICKED_COLLECTOR = "shop_json";
 
 const pod = (app: string, port: number): string => `shop/${app}-0/00000000-0000-4000-8000-00000000${port}`;
 
@@ -144,6 +148,11 @@ export const FRAME_JS = `(() => {
     }
     pending.clear();
   }
+  // A run of the playground, whose metrics the visitor may have picked.
+  function ownRun(args) {
+    const c = document.getElementById("configured");
+    return new URL(args[0] instanceof Request ? args[0].url : args[0], document.baseURI).pathname.endsWith("/debug/run") && c !== null && c.value === "";
+  }
   const fetch0 = window.fetch;
   window.fetch = async (...args) => {
     let res;
@@ -160,7 +169,7 @@ export const FRAME_JS = `(() => {
     }
     const refused = Boolean(res.headers.get(HEADER));
     settle(refused);
-    if (refused) show();
+    if (refused) show(ownRun(args) ? "The recording has the runs of one metric picked at a time. What a metric gives shows as you pick it." : undefined);
     return res;
   };
 
@@ -274,6 +283,17 @@ export const FRAME_JS = `(() => {
     t.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
+  // The playground shows its answer's values to pick from when it first
+  // opens; Text is beside it, and stays chosen once a visitor chooses it.
+  let offered = false;
+  function offerPick() {
+    const c = document.getElementById("configured");
+    const pick = document.querySelector('input[name="body-view"][value="pick"]');
+    if (offered || !c || c.value !== "" || !pick) return;
+    offered = true;
+    if (!pick.checked) pick.click();
+  }
+
   function links() {
     for (const a of document.querySelectorAll("a[href]")) {
       if (a.origin !== location.origin) {
@@ -301,11 +321,13 @@ export const FRAME_JS = `(() => {
   function start() {
     missing();
     fill();
+    offerPick();
     explain();
     links();
     tidy();
     new MutationObserver(() => {
       fill();
+      offerPick();
       explain();
       tidy();
       links();

@@ -424,9 +424,10 @@ func fetchDNS(ctx context.Context, target string, c *model.Collector, overrides 
 // dnsFailure describes a failed lookup. The resolver's own error names the
 // server from the system's configuration, which is not the one asked when
 // request.server is set, so the server is named here instead. A lookup cut
-// short by the scrape's deadline wraps the context's error.
+// short by the scrape's deadline wraps the context's error, unless it was
+// waiting for a socket, which its own error says.
 func dnsFailure(ctx context.Context, recordType, name, server string, err error) error {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil && !errors.Is(err, fetch.ErrSocketLimit) {
 		return fmt.Errorf("resolving %s %s on %s: %w", recordType, name, server, ctx.Err())
 	}
 	if dnsErr, ok := errors.AsType[*net.DNSError](err); ok {

@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -306,6 +307,11 @@ func (call *grpcCall) unresolvedAs(err error) (retry bool, failure error) {
 	if r := call.entry.refusal.Load(); r != nil && unavailable(err) {
 		return false, r
 	}
+	if ranOut := call.ctx.Err(); ranOut != nil || unavailable(err) {
+		if err := call.entry.waits.Explain(cmp.Or(ranOut, err)); errors.Is(err, fetch.ErrSocketLimit) {
+			return false, err
+		}
+	}
 	var failed *fetch.CallStatusError
 	answered := errors.As(err, &failed)
 	// The probe's deadline ended the wait for the answer, or the question's
@@ -414,6 +420,12 @@ func (call *grpcCall) failed(st *status.Status, header, trailer metadata.MD) (*f
 	if st.Code() == codes.Unavailable {
 		if r := call.entry.refusal.Load(); r != nil {
 			return nil, r
+		}
+	}
+	if st.Code() == codes.Unavailable || st.Code() == codes.DeadlineExceeded {
+		// Its connection was not made for want of one to spare.
+		if err := call.entry.waits.Explain(cmp.Or(ctx.Err(), st.Err())); errors.Is(err, fetch.ErrSocketLimit) {
+			return nil, err
 		}
 	}
 	// If an answer's headers or trailers are over the bound, they are over

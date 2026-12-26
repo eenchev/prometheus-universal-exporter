@@ -48,7 +48,7 @@ web:
 | --- | --- | --- |
 | `core` | always | `scrapes_total`, `scrape_success_total`, `probe_duration_seconds`, `collector_config_valid`, `build_info`, the [configuration reloads](#configuration-reloads) and the [static target counts](#static-targets). It has no switch: `core: false` is refused. |
 | `errors` | on | Where probes fail: `parse_errors_total`, `transform_errors_total`, `script_errors_total`, `missing_keys_total`, `rule_failures_total`, `series_limit_exceeded_total`, `expression_memory_exceeded_total`, `invalid_utf8_total`, `targets_refused_total`, `decoder_series_left_out_total`, `decoder_lines_skipped_total`. |
-| `capacity` | on | `probes_in_flight`, `probes_rejected_total`, `probes_rejected_exporter_limit_total`, `probes_coalesced_total`, `trips_in_flight`, `trips_max_concurrent`, the [queues](#queues) and the [autoscaling](#autoscaling) counters. |
+| `capacity` | on | `probes_in_flight`, `probes_rejected_total`, `probes_rejected_exporter_limit_total`, `probes_coalesced_total`, `trips_in_flight`, `trips_max_concurrent`, `connections_open`, `connections_max`, the [queues](#queues) and the [autoscaling](#autoscaling) counters. |
 | `features` | on | The [response cache](RUNNING.md#response-caching), retries and the retry budget, `failure_backoff`, rate limits, logins, pagination, [chains](#chained-requests) and Python `transform.state`. A collector has the families of a feature only while it uses it: one without a cache has no `cache_` series. Retries are a collector's whose type retries. |
 | `types` | each on | A request type's own families, such as `sql_connections`, `gcpmonitoring_calls_total` and the [request types' own counters](#request-types-own-counters), by the type's name: `types: {sql: false}`. A name that is no request type is refused, and so is a type switched on that the build leaves out, such as `kafka: true` in the default build, whose families it could never publish: the error says how to build with it. |
 | `integrations` | each on | `otlp`: the [OTLP export status](#otlp-export-status). `allocator`: the [target allocator](#target-allocator). `discovery`: the [discovered static targets](#discovered-static-targets). `secret_stores`: the [secret stores](#secret-stores). `debug`: the [debug runs](#debug-runs). Each is there only while its integration is in use. In allocator mode `discovery` is off whatever the configuration says: the allocator asks the sources and publishes what they found, so no source is counted twice. |
@@ -134,6 +134,8 @@ configured, each as its [group](#groups) says:
 | `http_exporter_collector_config_valid` | gauge | `1` for every loaded collector. A rejected reload keeps the previous collectors at `1`; it shows in `http_exporter_config_last_reload_successful`. |
 | `http_exporter_trips_in_flight` | gauge | Without a `collector` label: trips to targets in progress, probes and static target scrapes of every collector together, which `--probe.max-concurrent` bounds. A fair signal for scaling out on. |
 | `http_exporter_trips_max_concurrent` | gauge | Without a `collector` label: `--probe.max-concurrent`, `0` for no limit. |
+| `http_exporter_connections_open` | gauge | Without a `collector` label: connections to targets open or being made, of every request type together, idle ones included, which `http_exporter_connections_max` bounds. One being made to a name counts as two, for the lookup and the addresses tried. |
+| `http_exporter_connections_max` | gauge | Without a `collector` label: the most connections to targets the exporter has at once, [half of the files it may open](REQUESTS-CONNECTIONS.md#the-most-connections-at-once); `0` where the system does not say how many that is, for no limit. |
 | `http_exporter_answer_bytes_total` | counter | Without a `collector` label, labelled `endpoint`: `probe`, `self_metrics` or `static_targets`, each series from zero whether or not its endpoint has answered: the bytes of that endpoint's answers as the exporter wrote them, before [compression](ENDPOINTS.md). See [Answer sizes](#answer-sizes). |
 | `http_exporter_answer_sent_bytes_total` | counter | Without a `collector` label, labelled `endpoint` as above: the bytes of those answers written on to the client, after compression; the same as `http_exporter_answer_bytes_total` for an answer sent uncompressed. |
 | `http_exporter_rule_failures_total` | counter | Labelled `collector` and `metric`: the series a metric rule could not produce and the probe carried on without, under `error_mode` `log` or `ignore`. Every rule with a name has its series from zero, a [`python` rule](PYTHON.md#what-a-rule-of-a-python-collector-is-for) too, whose series stays `0` since it makes no series to fail; a `prometheus` rule without a name has none: no series is exported with an empty `metric`, and what such a rule did not find moves only `http_exporter_missing_keys_total`. A [derived entry](METRICS.md#derived-series) has its series too, under its name, counting the scrapes whose series of an operand were a histogram or a summary. Rules that export one metric name share its series, which counts the failures of all of them, while the [log](LOGGING.md) tells them apart. A rule under `fail` fails the probe instead, counted in `http_exporter_transform_errors_total`. |
@@ -670,7 +672,7 @@ autoscaling:
 The autoscaler runs as many pods as bring the average of each metric down to
 its target, the most that any metric asks for: with 1,000 static targets and
 `targetStaticTargetsPerPod: 200`, five. Keep `targetBusy` well below
-`server.probeMaxConcurrent` when that is set, since a pod at its limit turns
+`server.probeMaxConcurrent`, 64 by default, since a pod at its limit turns
 probes away rather than getting busier. A new pod reports no static targets
 until the allocator's member list has taken it in, after `--settle`, which
 lowers the average meanwhile; Kubernetes' default scale-down stabilization
@@ -1105,6 +1107,8 @@ slot, without a `collector` label:
 |---|---|
 | `http_exporter_trips_waiting` | Static target scrapes waiting for a trip slot, because their collector is at `max_concurrent_probes` or the exporter at `--probe.max-concurrent`. A probe never waits: at either limit it is answered `503` at once and counted in `http_exporter_probes_rejected_total`. |
 | `http_exporter_python_pool_runs_waiting` | Script runs waiting for a Python worker under `--python.max-workers`; `0` without the limit. |
+| `http_exporter_connections_waiting` | Connections to targets waiting to be made, because `http_exporter_connections_max` are open. |
+| `http_exporter_connection_wait_failures_total` | A counter: the connections not made, because none of those open was free in time. |
 
 Every collector has a `max_concurrent_probes`, 32 unless it sets another, so
 static target scrapes can wait even without `--probe.max-concurrent`. A queue
@@ -1114,6 +1118,10 @@ start being skipped for it:
 ```promql
 min_over_time(http_exporter_trips_waiting[10m]) > 0
 ```
+
+A rising `http_exporter_connection_wait_failures_total` says the exporter may
+open too few files for its load ([the most connections at
+once](REQUESTS-CONNECTIONS.md#the-most-connections-at-once)).
 
 ## Answer compression
 

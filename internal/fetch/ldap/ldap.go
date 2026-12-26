@@ -677,7 +677,7 @@ func ldapConnect(ctx context.Context, c *model.Collector, address ldapAddress, s
 	// Connecting, and the TLS handshake made at once, are retried under
 	// request.retry (fetch.ConnectRetried).
 	conn, err := fetch.ConnectRetried(timedCtx, func(attempt context.Context) (net.Conn, error) {
-		dialed, err := fetch.PolicyDialer(dialer.DialContext)(attempt, "tcp", hostPort)
+		dialed, err := fetch.PolicyDialer(fetch.SocketDial(dialer.DialContext))(attempt, "tcp", hostPort)
 		if err != nil {
 			if !errors.Is(err, fetch.ErrTargetRefused) {
 				err = fetch.NetFailure(attempt, fmt.Errorf("connecting to %s: %w", hostPort, err))

@@ -8,7 +8,9 @@
 //    reads or calculates: Probe and Debug on each collector, Run of the
 //    playground and of every static target of each collector, with the
 //    persistent connection too where the page offers it, and the OTLP
-//    endpoint tests. It records each request the pages send and its answer;
+//    endpoint tests. With Pick values, it makes a metric of each value of the
+//    playground's example and of shop_json's answer, one at a time, and runs
+//    the collector with it. It records each request the pages send and its answer;
 // 3. follows every link of the pages of the four instances, and gets each
 //    page FRAMES times, one time each FRAME_MS (a frame), so the pages change
 //    as the demo plays in a loop. A page that refreshes itself also gets its
@@ -24,7 +26,7 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PROBE_TARGETS } from "../src/frame";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, PROBE_TARGETS } from "../src/frame";
 import { INSTANCES, type Instance, type Manifest, type Route, instanceAt, requestKey, tokenize } from "../src/snapshot";
 
 const OUT = process.env.OUT ?? "dist";
@@ -149,6 +151,27 @@ async function collectors(page: Page, origin: string, opened: Set<string>): Prom
     await idle(page);
     log("probed", name, answer ? answer.status() : "no answer");
     await run(page, "debug of " + name);
+    if (name === PICKED_COLLECTOR) {
+      await page.locator("#pick-answer").click();
+      await picks(page, "a copy of " + name);
+    }
+  }
+}
+
+/**
+ * Makes a metric of each value the playground's Pick values shows, as the
+ * page offers it, and runs the collector with that metric alone added.
+ */
+async function picks(page: Page, what: string): Promise<void> {
+  const values = page.locator("#pick-tree .jv-pick");
+  const count = await values.count();
+  if (count === 0) throw new Error(`no values to pick in ${what}`);
+  for (let i = 0; i < count; i++) {
+    await values.nth(i).click();
+    const path = await page.locator("#pick-path").textContent();
+    await page.locator("#pick-add").click();
+    await run(page, `${what} with ${path} picked`);
+    await page.locator("#pick-undo").click();
   }
 }
 
@@ -169,6 +192,8 @@ async function run(page: Page, what: string): Promise<void> {
 async function debugTools(page: Page, origin: string): Promise<void> {
   await page.goto(origin + "/collectors?playground=1", { waitUntil: "networkidle" });
   await run(page, "the playground");
+  await page.locator('input[name="body-view"][value="pick"]').check({ force: true });
+  await picks(page, "the playground");
   for (const name of await collectorNames(page)) {
     await openCollector(page, name);
     const statics = page.locator("#mode-static");

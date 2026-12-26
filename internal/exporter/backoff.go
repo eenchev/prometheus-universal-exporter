@@ -27,6 +27,8 @@ import (
 //
 //   - a trip the target policy refused;
 //   - a trip a trip limit turned away before it started;
+//   - a trip that got no connection because the exporter had as many open
+//     as it may;
 //   - a trip cancelled because every probe waiting for it went away or the
 //     exporter shut down.
 //
@@ -187,7 +189,8 @@ type backoffOutcome int
 
 const (
 	// backoffUnknown is a trip that says nothing of the target: refused,
-	// turned away, cancelled, skipped, or never made.
+	// turned away, without a connection to be had, cancelled, skipped, or
+	// never made.
 	backoffUnknown backoffOutcome = iota
 	backoffFailed
 	backoffSucceeded
@@ -199,7 +202,7 @@ const (
 // its timeout counts.
 func outcomeOf(r collected, floor time.Duration) backoffOutcome {
 	switch {
-	case r.aborted, r.refused, r.skipped:
+	case r.aborted, r.refused, r.skipped, r.noConnection:
 		return backoffUnknown
 	case r.fetchFailed && r.outOfBudget && r.budget > 0 && r.budget < floor:
 		return backoffUnknown

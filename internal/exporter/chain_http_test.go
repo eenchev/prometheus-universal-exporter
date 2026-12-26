@@ -521,6 +521,9 @@ func TestAClientThatGoesAwayEndsItsFanOut(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("the probe goes on after its client went away")
 	}
+	// The trip outlives its probe for a moment, and must not outlive the
+	// test: a later one may change the request types it reads.
+	testutil.WaitFor(t, "the trip to end", func() bool { inFlight, _ := server.trips.totals(); return inFlight == 0 })
 	if n := asked.Load(); n != model.DefaultChainConcurrency {
 		t.Fatalf("%d items were sent, want the %d in flight alone", n, model.DefaultChainConcurrency)
 	}

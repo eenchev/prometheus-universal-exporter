@@ -19,7 +19,8 @@ import (
 //
 // Left out are the connections that have limits of their own: those of sql
 // (max_targets and max_idle_per_target) and of ssh (max_open_connections),
-// and an mqtt subscription, which is in use between scrapes too.
+// and an mqtt subscription, which is in use between scrapes too. Those and
+// the ones in use are bounded together with these in socketbudget.go.
 
 // idleConns are the idle connections, idle for the longest first, and how
 // many take leave of their servers before they are closed.
@@ -50,7 +51,20 @@ func KeepIdle(closeIdle func(*IdlePlace)) *IdlePlace {
 		first := idleConns.oldest.Remove(idleConns.oldest.Front()).(*IdlePlace) //nolint:errcheck,forcetypeassert // the list holds nothing else
 		go first.close(first)
 	}
+	SocketIdle()
 	return place
+}
+
+// oldestIdle takes the connection idle for the longest from the list, for
+// its close to be called; nil when none is idle.
+func oldestIdle() *IdlePlace {
+	idleConns.mu.Lock()
+	defer idleConns.mu.Unlock()
+	first := idleConns.oldest.Front()
+	if first == nil {
+		return nil
+	}
+	return idleConns.oldest.Remove(first).(*IdlePlace) //nolint:errcheck,forcetypeassert // the list holds nothing else
 }
 
 // Leave ends the count of a connection that is in use again or closed. A nil
@@ -70,8 +84,12 @@ func (p *IdlePlace) Leave() {
 // Servers that do not answer hold such connections open for a while
 // (netPartingWait), and while idle ones are closed for one another all the
 // time these add up. So with the idle ones they may be a quarter more than the
-// bound, and past that a connection is closed without a goodbye.
+// bound, and past that, or while a scrape waits for a connection to be
+// closed, one is closed without a goodbye.
 func mayTakeLeave() bool {
+	if socketsShort() {
+		return false
+	}
 	most := maxIdleConns(openFilesLimit.Get()())
 	idleConns.mu.Lock()
 	defer idleConns.mu.Unlock()

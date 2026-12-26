@@ -5,6 +5,8 @@ import (
 	"database/sql/driver"
 	"errors"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // sqlGuardedConn is a driver's connection as the pool's connector hands it
@@ -58,6 +60,8 @@ type sqlGuardedConn struct {
 	// sockets is the connection's network connections, nil when they are
 	// not known (Close).
 	sockets *sqlSockets
+	// socket is its place among the exporter's connections.
+	socket *fetch.Socket
 }
 
 // sqlCloseGrace is how long a driver's Close may wait on the server before
@@ -244,6 +248,7 @@ func (c *sqlGuardedConn) recovered(err *error) {
 }
 
 func (c *sqlGuardedConn) Close() (err error) {
+	defer c.socket.Leave()
 	defer c.recovered(&err)
 	if c.sockets != nil {
 		defer time.AfterFunc(sqlCloseGrace, c.sockets.close).Stop()

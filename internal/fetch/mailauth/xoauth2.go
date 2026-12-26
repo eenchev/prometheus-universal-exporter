@@ -341,7 +341,7 @@ func (c *netTokenCache) Forget(collector string, o *model.XOAuth2Config) {
 }
 
 // OAuthClient makes the token request; tests replace it.
-var OAuthClient = hook.New(&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
+var OAuthClient = hook.New(&http.Client{Transport: fetch.CountedDefaultTransport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
 
 // AccessToken is the access token an XOAUTH2 or OAUTHBEARER login
 // sends: what token_file holds, read at every scrape, or what the grant
@@ -399,7 +399,8 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		form.Set("scope", strings.Join(o.Scopes, " "))
 	}
 	shown := fetch.RedactText(o.TokenURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.TokenURL, strings.NewReader(form.Encode()))
+	// The login that needs the token waits on the mail server's connection.
+	req, err := http.NewRequestWithContext(fetch.HoldingSocket(ctx), http.MethodPost, o.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", fmt.Errorf("request.xoauth2.token_url %s: %w", shown, fetch.RedactURLErrors(err))
 	}

@@ -220,7 +220,7 @@ func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn
 // (ConnTiming.LookupPhases).
 func DialUDP(ctx context.Context, hostPort string) (conn net.Conn, lookup []TracedPhase, err error) {
 	timed, timing := WithConnTiming(ctx)
-	conn, err = PolicyDialer(UDPDialer().DialContext)(timed, "udp", hostPort)
+	conn, err = PolicyDialer(SocketDial(UDPDialer().DialContext))(timed, "udp", hostPort)
 	if err != nil && !errors.Is(err, ErrTargetRefused) {
 		err = NetFailure(ctx, fmt.Errorf("connecting to %s: %w", hostPort, err))
 	}
@@ -266,7 +266,7 @@ func netDial(ctx context.Context, address NetAddress, cfg *tls.Config, greet fun
 	conn, err := ConnectRetried(ctx, func(attempt context.Context) (*NetConn, error) {
 		timed, timing := WithConnTiming(attempt)
 		dialer := &net.Dialer{}
-		conn, err := PolicyDialer(dialer.DialContext)(timed, "tcp", address.HostPort)
+		conn, err := PolicyDialer(SocketDial(dialer.DialContext))(timed, "tcp", address.HostPort)
 		if err != nil {
 			if !errors.Is(err, ErrTargetRefused) {
 				err = NetFailure(attempt, fmt.Errorf("connecting to %s: %w", address.HostPort, err))

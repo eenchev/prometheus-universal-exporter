@@ -92,7 +92,7 @@ func TestTheDebugPageFetchesThroughTheCollectorChosenOrCopied(t *testing.T) {
 	// disabled while there is neither it nor a configured collector chosen.
 	requireContains(t, script,
 		`if (request.collector !== undefined) request.request_from = copiedFrom;`,
-		`copiedFrom = $("configured").value;`,
+		`editCopy($("configured").value)`, `copiedFrom = name;`,
 		`const fetcher = () => $("configured").value || copiedFrom;`,
 		`radio.disabled = full ? through === "" && !dangerous : !chosen;`,
 		`"Probed through " + through + ", the collector this playground was copied from."`)

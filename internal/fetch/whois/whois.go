@@ -292,7 +292,7 @@ func whoisExchange(ctx context.Context, guard *fetch.PolicyGuard, server, questi
 	}
 	dialer := &net.Dialer{}
 	timed, timing := fetch.WithConnTiming(ctx)
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(timed, "tcp", server)
+	conn, err := fetch.PolicyDialer(fetch.SocketDial(dialer.DialContext))(timed, "tcp", server)
 	fetch.TracePhases(ctx, timing.Phases())
 	if err != nil {
 		if !errors.Is(err, fetch.ErrTargetRefused) {

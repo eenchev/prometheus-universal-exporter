@@ -161,7 +161,7 @@ func TestCloudMonitoringHasAPageUnderHelp(t *testing.T) {
 		t.Fatalf("%d %s", recorder.Code, recorder.Body)
 	}
 	page := strings.ReplaceAll(probeOnce(t, server, "/static-targets/status?view=gcpmonitoring", nil).Body.String(), "<wbr>", "")
-	for _, want := range []string{"<h1>GCP Cloud Monitoring</h1>\n<p data-help>", `<a href="../static-targets/status?view=gcpmonitoring" aria-current="page">GCP Cloud Monitoring</a>`, `aria-controls="gcpmonitoring-panel-3" aria-selected="false">Calls and limits</button>`, `<section class="card typed" id="gcpmonitoring"`, `<h3 id="gcpmonitoring-projects-title">Billing</h3>
+	for _, want := range []string{"<h1>GCP Cloud Monitoring</h1>\n<p data-help>", `<a href="../static-targets/status?view=gcpmonitoring" aria-current="page">GCP Cloud Monitoring</a>`, `aria-controls="gcpmonitoring-panel-3" aria-selected="false">Calls and limits</button>`, `<section class="card typed" id="gcpmonitoring"`, `<h2 id="gcpmonitoring-projects-title">Billing</h2>
 <p data-help="gcpmonitoring-projects-title">`, `<table class="typed" id="gcpmonitoring-projects"`, `data-label="Project billed"><span class="v">projects/prod-a</span></td>`, `<table class="typed" id="gcpmonitoring-listings"`, `class="wide"><span class="v">compute.googleapis.com/<br><span class="muted">active only</span></span></td>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in the page", want)

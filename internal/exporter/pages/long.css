@@ -2,7 +2,7 @@
 details.long > summary { list-style: none; cursor: pointer; }
 details.long > summary::-webkit-details-marker { display: none; }
 details.long > summary .preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-wrap; }
-details.long > summary::after { content: "Show all"; display: inline-block; margin-top: 2px; color: var(--accent); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; text-decoration: underline; }
+details.long > summary::after { content: "Show all"; display: inline-block; margin-top: 2px; color: var(--accent); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 0.75rem; text-decoration: underline; }
 details.long[open] > summary .preview { display: none; }
 details.long[open] > summary::after { content: "Show less"; }
 details.long > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }

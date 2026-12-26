@@ -26,8 +26,8 @@ func TestThePagesLinkTheEndpointsPageUnderHelp(t *testing.T) {
 	if rec := ask(h, EndpointsPath, ""); rec.Code != http.StatusUnauthorized || !strings.Contains(strings.Join(rec.Header().Values("WWW-Authenticate"), " "), "Basic") {
 		t.Errorf("the endpoints page without the token answered %d %v", rec.Code, rec.Header())
 	}
-	help := `<h2>Help</h2>
-<div data-group="Help"><a href="endpoints"`
+	help := `<p class="group-title" aria-hidden="true">Help</p>
+<div role="group" aria-label="Help" data-group="Help"><a href="endpoints"`
 	for _, path := range []string{"/", "/?member=r1", EndpointsPath} {
 		rec := ask(h, path, basic)
 		if rec.Code != http.StatusOK {

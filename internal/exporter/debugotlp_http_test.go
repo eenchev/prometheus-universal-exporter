@@ -185,7 +185,7 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 	}
 	// Without OTLP no page links the endpoint test, and its page, opened
 	// by its address, says there is nothing to test.
-	if strings.Contains(getPage(t, off, "/collectors?playground=1"), "<h2>OTLP</h2>") || strings.Contains(getPage(t, off, "/"), "Test the endpoints") {
+	if strings.Contains(getPage(t, off, "/collectors?playground=1"), `<p class="group-title" aria-hidden="true">OTLP</p>`) || strings.Contains(getPage(t, off, "/"), "Test the endpoints") {
 		t.Error("the sidebar has the OTLP group without OTLP export")
 	}
 	requireContains(t, getPage(t, off, debugOTLPPagePath), `id="otlp-off"`)
@@ -221,7 +221,7 @@ func TestTheOTLPEndpointTestIsAPageOfItsOwn(t *testing.T) {
 			t.Error("the Collectors page still has the endpoint test")
 		}
 		page := getPage(t, server, debugOTLPPagePath)
-		requireContains(t, page, `<h2>OTLP</h2>`, `<a href="../debug/otlp" aria-current="page">Test the endpoints</a>`, `new URL("otlp-test", document.baseURI)`)
+		requireContains(t, page, `<p class="group-title" aria-hidden="true">OTLP</p>`, `<a href="../debug/otlp" aria-current="page">Test the endpoints</a>`, `new URL("otlp-test", document.baseURI)`)
 		at := strings.Index(page, `<section class="card panel" id="otlp-test-panel" aria-labelledby="otlp-test-heading">`)
 		if at < 0 || strings.Index(page, "</main>") < at {
 			t.Fatal("the endpoint test's page has no panel in its main")

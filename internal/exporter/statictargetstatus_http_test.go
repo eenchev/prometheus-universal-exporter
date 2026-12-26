@@ -591,7 +591,7 @@ func TestTheStaticTargetsTableSortsAndFilters(t *testing.T) {
 	server := statusTargets(t)
 	page := getPage(t, server, "/static-targets/status")
 	requireContains(t, page,
-		`<form class="filter table" id="static-filter-form" role="search" hidden>`,
+		`<form class="filter table" id="static-filter-form" role="search" aria-label="Filter the static targets" hidden>`,
 		`<input id="static-filter" type="search" autocomplete="off" spellcheck="false">`,
 		`<p class="note muted" data-rows-of="static-targets-table" role="status" aria-live="polite"></p>`,
 		`<table id="static-targets-table">`+"\n"+`<thead><tr><th data-sort="text">Target</th><th data-sort="text">Result</th><th data-sort="num">Recent</th><th data-sort="num">Failures</th><th data-sort="num">Interval</th><th data-sort="num">Last scrape</th>`,

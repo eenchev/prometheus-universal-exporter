@@ -445,7 +445,7 @@ func TestTheAllocatorPagesSayInstance(t *testing.T) {
 	requireIn(t, pages["follower"], ` Ready <span class="pill role">Follower</span></span><span class="sub">2 live instances, up `)
 	// On a phone the longer label goes on two lines rather than pushing the
 	// ID's last character onto a line of its own.
-	requireIn(t, pages["alone"], `@media (max-width: 400px) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }`)
+	requireIn(t, pages["alone"], `@media (max-width: 25em) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }`)
 	requireIn(t, pages["leader"], "<th>Instance</th><th>Role</th>", `<span class="muted">(this instance)</span>`, `<br><span class="muted">ID</span> <code title="`,
 		"This instance leads: it asks the discovery sources, and the other instances take what it finds.", "2 live instances", "leader</span> of 2 live instances")
 	requireIn(t, pages["follower"], `<p class="notice" id="follower-notice">Follower of <strong class="addr">`, ": the members' and targets' details and discovery are on the leader's page.</p>", "This instance follows "+leader.addr.String()+":")

@@ -41,8 +41,6 @@
     button.append(sizer);
     const list = document.createElement("span");
     list.className = "listbox";
-    list.id = id + "-list";
-    list.setAttribute("role", "listbox");
     list.hidden = true;
     // The filter box stays at the list's top; the options are drawn in
     // items, under it.
@@ -55,10 +53,15 @@
     search.autocomplete = "off";
     search.spellcheck = false;
     search.setAttribute("aria-label", "Filter the options");
-    search.setAttribute("aria-controls", list.id);
+    search.setAttribute("role", "combobox");
+    search.setAttribute("aria-autocomplete", "list");
+    search.setAttribute("aria-expanded", "true");
+    search.setAttribute("aria-controls", id + "-list");
     searchBox.append(search);
     const items = document.createElement("span");
     items.className = "listbox-items";
+    items.id = id + "-list";
+    items.setAttribute("role", "listbox");
     list.append(searchBox, items);
     select.before(wrap);
     wrap.append(button, list, select);
@@ -137,6 +140,9 @@
       if (drawn.length === 0) {
         const none = document.createElement("span");
         none.className = "no-match";
+        none.setAttribute("role", "option");
+        none.setAttribute("aria-disabled", "true");
+        none.setAttribute("aria-selected", "false");
         none.textContent = "No match";
         drawn.push(none);
       }
@@ -180,7 +186,7 @@
       place();
       list.hidden = false;
       button.setAttribute("aria-expanded", "true");
-      button.setAttribute("aria-controls", list.id);
+      button.setAttribute("aria-controls", items.id);
       draw();
       // Options wider than the button stay in the window.
       list.style.left = Math.max(4, Math.min(parseFloat(list.style.left), innerWidth - list.offsetWidth - 4)) + "px";

@@ -53,17 +53,24 @@
 
   document.addEventListener("pointerover", (event) => {
     if (event.pointerType !== "mouse") return;
+    if (shown && (tip.contains(event.target) || shown.el.contains(event.target))) {
+      clearTimeout(timer);
+      return;
+    }
     const found = find(event.target);
-    if (!found || (shown && shown.el === found.el)) return;
+    if (!found) return;
     hide();
     timer = setTimeout(() => { if (found.el.isConnected) show(found); }, 350);
   });
   document.addEventListener("pointerout", (event) => {
     if (event.pointerType !== "mouse") return;
     const into = event.relatedTarget;
-    if (shown && into instanceof Node && shown.el.contains(into)) return;
+    if (shown && into instanceof Node && (shown.el.contains(into) || tip.contains(into))) return;
     if (!shown && into instanceof Node && find(into)) return;
-    hide();
+    // A moment to cross the gap to the card, which can be read, and its text
+    // selected, with the pointer on it (WCAG 1.4.13).
+    clearTimeout(timer);
+    if (shown) timer = setTimeout(hide, 150);
   });
   document.addEventListener("focusin", (event) => {
     const el = event.target;
@@ -74,7 +81,8 @@
   // A tap takes the focus from where it was after the pointer comes up.
   document.addEventListener("focusout", () => { if (!shown || !shown.tapped) hide(); });
   let tapped = null;
-  document.addEventListener("pointerdown", () => {
+  document.addEventListener("pointerdown", (event) => {
+    if (tip.contains(event.target)) return;
     tapped = shown && shown.el;
     hide();
   });

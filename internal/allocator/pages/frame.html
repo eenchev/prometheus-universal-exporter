@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="text-scale" content="scale">
 <title>{{with .Member}}Member {{.Member}}{{else}}{{with .Job}}Probe job {{.Job}}{{else}}{{with .Entry}}{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}{{else}}{{with .Reads}}Who reads {{.Reads}}{{else}}Status{{end}}{{end}}{{end}}{{end}} · PUE Target Allocator</title>
 @@pagekit.Icon@@
 @@pagekit.ThemeHead@@
@@ -213,7 +214,7 @@
   // it was first drawn at (holdWindow), so a zoom changes the drawing in
   // it, never the window: the page does not move under the finger.
   const zoomSteps = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
-  const phone = matchMedia("(max-width: 640px)");
+  const phone = matchMedia("(max-width: 40em)");
   let zoom = 1, fewest = zoomSteps[0], windowHeight = 0;
   function zoomDiagram(to, x, y) {
     const svg = content.querySelector("figure.topology svg");

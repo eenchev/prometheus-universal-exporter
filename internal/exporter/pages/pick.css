@@ -11,6 +11,15 @@
 .pick-tree .jv-line:has(> .jv-alike) { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--border); }
 .pick-tree .jv-line:has(> .jv-pick[aria-pressed="true"]) { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--accent); }
 .pick-tree button.jv-pick[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+/* One that a rule of the collector reads already. */
+.pick-tree button.jv-added::after { content: " ✓"; color: var(--good); }
+.pick-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-3); margin-bottom: var(--sp-1); }
+.pick-top .note { flex: 1 1 14em; margin: 0; }
+.pick-list { max-height: 340px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.pick-list li + li { margin-top: var(--sp-2); }
+.pick-list input { min-width: 0; font-family: var(--mono); }
+.pick-list .note { margin: 2px 0 0; overflow-wrap: anywhere; }
+.pick-list .wrong { color: var(--bad); }
 .pick-form { margin-top: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin: 72px 0 var(--sp-3); }
 .pick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .pick-head code { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
@@ -43,4 +52,4 @@
   .pick-labels label { min-height: 40px; }
   .pick-head .icon-btn { min-width: 40px; }
 }
-@media (max-width: 600px) { .body-head .modes { flex: 1 1 100%; } #pick-add { width: 100%; justify-content: center; } .pick-form .actions, .pick-form .row { align-items: stretch; } }
+@media (max-width: 600px) { .body-head .modes { flex: 1 1 100%; } #pick-add, #pick-list-add, #pick-copy { width: 100%; justify-content: center; } .pick-form .actions, .pick-form .row { align-items: stretch; } }

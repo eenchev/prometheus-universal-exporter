@@ -1,0 +1,275 @@
+{
+ "ok": true,
+ "verdict": "200 with 2 series",
+ "series": "# HELP room_temperature_celsius Temperature of each room\n# TYPE room_temperature_celsius gauge\nroom_temperature_celsius{room=\"kitchen\"} 21.5\nroom_temperature_celsius{room=\"attic\"} 17\n",
+ "response": {
+  "status": "200 OK",
+  "headers": [
+   "Content-Type: application/json"
+  ],
+  "body_bytes": 84,
+  "size": "Size 84 bytes, 0% of the response limit, 10485760 bytes",
+  "body": "{\"rooms\": [{\"name\": \"kitchen\", \"celsius\": 21.5}, {\"name\": \"attic\", \"celsius\": 17}]}\n"
+ },
+ "stages": [
+  {
+   "stage": "http",
+   "outcome": "ok",
+   "took": "0s",
+   "note": "pasted, status 200, 84 bytes; nothing was sent"
+  },
+  {
+   "stage": "decode",
+   "outcome": "ok",
+   "took": "0s",
+   "note": "json"
+  },
+  {
+   "stage": "transform",
+   "outcome": "ok",
+   "took": "8ms",
+   "note": "2 series"
+  },
+  {
+   "stage": "validation",
+   "outcome": "ok",
+   "took": "0s"
+  }
+ ],
+ "notes": [
+  "level=DEBUG msg=\"jq transform memory\" collector=example held_bytes=0 limit_bytes=268435456"
+ ],
+ "report": "Debug run of edited collector \"example\", on a pasted response\nTook 8ms. A probe would have answered 200 with 2 series.\nA debug run puts nothing in force, skips the response cache, shares no trip, records no self-metric but http_exporter_debug_runs_total and exports nothing over OTLP.\n\nRequests\n  none sent\n\nResponse\n  Status 200 OK\n  Size 84 bytes, 0% of the response limit, 10485760 bytes\n  Headers\n    Content-Type: application/json\n  Body: 84 bytes\n    {\"rooms\": [{\"name\": \"kitchen\", \"celsius\": 21.5}, {\"name\": \"attic\", \"celsius\": 17}]}\n\nStages\n  http         ok               0s  pasted, status 200, 84 bytes; nothing was sent\n  decode       ok               0s  json\n  transform    ok              8ms  2 series\n  validation   ok               0s\n\nTransform\n  jq transform of a json response\n  Series by metric\n    room_temperature_celsius: 2\n\nLogs\n  level=DEBUG msg=\"jq transform memory\" collector=example held_bytes=0 limit_bytes=268435456\n\nLint\n  none\n\nMetrics a probe would have served\n",
+ "report_series": true,
+ "otlp": {
+  "metric_names": "prometheus",
+  "resource": [
+   {
+    "key": "service.name",
+    "value": "pue-demo"
+   },
+   {
+    "key": "deployment.environment",
+    "value": "demo"
+   },
+   {
+    "key": "pue.exporter.instance",
+    "value": "exporter-1"
+   }
+  ],
+  "resource_help": [
+   "The exporter-wide resource: otlp.service_name and otlp.resource_attributes. At each export the exporter's own series go under it too; they are not shown.",
+   "The playground is no collector of the configuration: this is what a probe of it would export.",
+   "otlp.probe_attributes: each point carries the collector as collector; the run has no target, so no target attribute.",
+   "pue.exporter.instance names this exporter replica, on every resource it sends (otlp.exporter_instance)."
+  ],
+  "scope": {
+   "name": "prometheus-universal-exporter"
+  },
+  "points": [
+   {
+    "prometheus": "room_temperature_celsius",
+    "name": "room_temperature_celsius",
+    "kind": "gauge",
+    "attributes": [
+     {
+      "key": "collector",
+      "value": "example"
+     },
+     {
+      "key": "room",
+      "value": "attic"
+     }
+    ],
+    "value": "17",
+    "notes": [
+     "attribute collector added (otlp.probe_attributes)"
+    ]
+   },
+   {
+    "prometheus": "room_temperature_celsius",
+    "name": "room_temperature_celsius",
+    "kind": "gauge",
+    "attributes": [
+     {
+      "key": "collector",
+      "value": "example"
+     },
+     {
+      "key": "room",
+      "value": "kitchen"
+     }
+    ],
+    "value": "21.5",
+    "notes": [
+     "attribute collector added (otlp.probe_attributes)"
+    ]
+   }
+  ],
+  "help": [
+   "Points have the time of the run (a probe's, of its fetch), unless a series has a timestamp of its own.",
+   "Only this run's points are checked against one another, not those that other probes, static targets or the exporter itself send in the same export.",
+   "The request body is sent gzipped (otlp.compression), on one line; it is indented here to be read."
+  ],
+  "body": "{\n  \"resourceMetrics\": [\n    {\n      \"resource\": {\n        \"attributes\": [\n          {\n            \"key\": \"service.name\",\n            \"value\": {\n              \"stringValue\": \"pue-demo\"\n            }\n          },\n          {\n            \"key\": \"deployment.environment\",\n            \"value\": {\n              \"stringValue\": \"demo\"\n            }\n          },\n          {\n            \"key\": \"pue.exporter.instance\",\n            \"value\": {\n              \"stringValue\": \"exporter-1\"\n            }\n          }\n        ]\n      },\n      \"scopeMetrics\": [\n        {\n          \"scope\": {\n            \"name\": \"prometheus-universal-exporter\"\n          },\n          \"metrics\": [\n            {\n              \"name\": \"room_temperature_celsius\",\n              \"description\": \"Temperature of each room\",\n              \"gauge\": {\n                \"dataPoints\": [\n                  {\n                    \"attributes\": [\n                      {\n                        \"key\": \"collector\",\n                        \"value\": {\n                          \"stringValue\": \"example\"\n                        }\n                      },\n                      {\n                        \"key\": \"room\",\n                        \"value\": {\n                          \"stringValue\": \"attic\"\n                        }\n                      }\n                    ],\n                    \"timeUnixNano\": \"1798292378331000000\",\n                    \"asDouble\": 17\n                  },\n                  {\n                    \"attributes\": [\n                      {\n                        \"key\": \"collector\",\n                        \"value\": {\n                          \"stringValue\": \"example\"\n                        }\n                      },\n                      {\n                        \"key\": \"room\",\n                        \"value\": {\n                          \"stringValue\": \"kitchen\"\n                        }\n                      }\n                    ],\n                    \"timeUnixNano\": \"1798292378331000000\",\n                    \"asDouble\": 21.5\n                  }\n                ]\n              }\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}",
+  "logs": {
+   "level": "info",
+   "records": [
+    {
+     "time": "2026-12-26T13:39:38.330702621Z",
+     "severity_number": 5,
+     "severity_text": "DEBUG",
+     "body": "jq transform memory",
+     "attributes": [
+      {
+       "key": "collector",
+       "value": "example"
+      },
+      {
+       "key": "held_bytes",
+       "value": "0"
+      },
+      {
+       "key": "limit_bytes",
+       "value": "268435456"
+      }
+     ],
+     "exported": false,
+     "note": "not exported: below otlp.logs.level info"
+    }
+   ],
+   "notes": [
+    "No record would be exported: the log export sends nothing for them."
+   ],
+   "help": [
+    "Each line the run logged, as the record the log export makes of it, under the exporter-wide resource. A probe logs its failures as \"probe failed\" where a run says \"debug run failed\", and logs a failure that repeats once and then every five minutes, with its count.",
+    "The export's own lines \u2014 of its exports, retries and failures \u2014 are never exported, and a run makes none."
+   ],
+   "body": "{\"resourceLogs\": []}"
+  },
+  "traces": {
+   "threshold": "500ms",
+   "errors": true,
+   "parent_based": false,
+   "sample_ratio": 0.1,
+   "max_per_second": 0,
+   "took": "8ms",
+   "failed": false,
+   "exported": false,
+   "why": "it took 8ms, under otlp.traces.threshold 500ms; it did not fail; it was not sampled at 10% by otlp.traces.sample_ratio (trace id randomness 0x5a0f3434ef1042 < threshold 0xe6666666666666)",
+   "spans": [
+    {
+     "name": "probe example",
+     "kind": "SERVER",
+     "depth": 0,
+     "start_ms": 0,
+     "duration_ms": 7.834896,
+     "attributes": [
+      {
+       "key": "http.request.method",
+       "value": "GET"
+      },
+      {
+       "key": "url.path",
+       "value": "/probe"
+      },
+      {
+       "key": "http.response.status_code",
+       "value": "200"
+      },
+      {
+       "key": "collector",
+       "value": "example"
+      },
+      {
+       "key": "request.type",
+       "value": "http"
+      },
+      {
+       "key": "series",
+       "value": "2"
+      },
+      {
+       "key": "response.bytes",
+       "value": "84"
+      },
+      {
+       "key": "cache.hit",
+       "value": "false"
+      }
+     ]
+    },
+    {
+     "name": "http",
+     "kind": "INTERNAL",
+     "depth": 1,
+     "start_ms": 0.022049,
+     "duration_ms": 0.00932,
+     "attributes": [
+      {
+       "key": "stage.outcome",
+       "value": "ok"
+      },
+      {
+       "key": "stage.note",
+       "value": "pasted, status 200, 84 bytes; nothing was sent"
+      }
+     ]
+    },
+    {
+     "name": "decode",
+     "kind": "INTERNAL",
+     "depth": 1,
+     "start_ms": 0.034311,
+     "duration_ms": 0.013077,
+     "attributes": [
+      {
+       "key": "stage.outcome",
+       "value": "ok"
+      },
+      {
+       "key": "stage.note",
+       "value": "json"
+      }
+     ]
+    },
+    {
+     "name": "transform",
+     "kind": "INTERNAL",
+     "depth": 1,
+     "start_ms": 0.049476,
+     "duration_ms": 7.760558,
+     "attributes": [
+      {
+       "key": "stage.outcome",
+       "value": "ok"
+      },
+      {
+       "key": "stage.note",
+       "value": "2 series"
+      }
+     ]
+    },
+    {
+     "name": "validation",
+     "kind": "INTERNAL",
+     "depth": 1,
+     "start_ms": 7.818834,
+     "duration_ms": 0.01214,
+     "attributes": [
+      {
+       "key": "stage.outcome",
+       "value": "ok"
+      }
+     ]
+    }
+   ],
+   "help": [
+    "The run itself is never exported: what is said is whether a probe or a scrape that took as long and ended as the run did would be.",
+    "Ids are made anew for every trace, from crypto/rand; a probe's caller that sends a traceparent has its probe's span made a span of its trace.",
+    "A probe's span has the probe's own method and status; the run's are GET and the status a probe would have answered."
+   ],
+   "body": "{\n  \"resourceSpans\": [\n    {\n      \"resource\": {\n        \"attributes\": [\n          {\n            \"key\": \"service.name\",\n            \"value\": {\n              \"stringValue\": \"pue-demo\"\n            }\n          },\n          {\n            \"key\": \"deployment.environment\",\n            \"value\": {\n              \"stringValue\": \"demo\"\n            }\n          },\n          {\n            \"key\": \"pue.exporter.instance\",\n            \"value\": {\n              \"stringValue\": \"exporter-1\"\n            }\n          }\n        ]\n      },\n      \"scopeSpans\": [\n        {\n          \"scope\": {\n            \"name\": \"prometheus-universal-exporter\"\n          },\n          \"spans\": [\n            {\n              \"traceId\": \"68a158bc30091642335a0f3434ef1042\",\n              \"spanId\": \"92f0f47fc25e3d6d\",\n              \"name\": \"probe example\",\n              \"kind\": 2,\n              \"startTimeUnixNano\": \"1798292378322981824\",\n              \"endTimeUnixNano\": \"1798292378330816720\",\n              \"attributes\": [\n                {\n                  \"key\": \"http.request.method\",\n                  \"value\": {\n                    \"stringValue\": \"GET\"\n                  }\n                },\n                {\n                  \"key\": \"url.path\",\n                  \"value\": {\n                    \"stringValue\": \"/probe\"\n                  }\n                },\n                {\n                  \"key\": \"http.response.status_code\",\n                  \"value\": {\n                    \"intValue\": \"200\"\n                  }\n                },\n                {\n                  \"key\": \"collector\",\n                  \"value\": {\n                    \"stringValue\": \"example\"\n                  }\n                },\n                {\n                  \"key\": \"request.type\",\n                  \"value\": {\n                    \"stringValue\": \"http\"\n                  }\n                },\n                {\n                  \"key\": \"series\",\n                  \"value\": {\n                    \"intValue\": \"2\"\n                  }\n                },\n                {\n                  \"key\": \"response.bytes\",\n                  \"value\": {\n                    \"intValue\": \"84\"\n                  }\n                },\n                {\n                  \"key\": \"cache.hit\",\n                  \"value\": {\n                    \"boolValue\": false\n                  }\n                }\n              ]\n            },\n            {\n              \"traceId\": \"68a158bc30091642335a0f3434ef1042\",\n              \"spanId\": \"51d70903a95df68e\",\n              \"parentSpanId\": \"92f0f47fc25e3d6d\",\n              \"name\": \"http\",\n              \"kind\": 1,\n              \"startTimeUnixNano\": \"1798292378323003873\",\n              \"endTimeUnixNano\": \"1798292378323013193\",\n              \"attributes\": [\n                {\n                  \"key\": \"stage.outcome\",\n                  \"value\": {\n                    \"stringValue\": \"ok\"\n                  }\n                },\n                {\n                  \"key\": \"stage.note\",\n                  \"value\": {\n                    \"stringValue\": \"pasted, status 200, 84 bytes; nothing was sent\"\n                  }\n                }\n              ]\n            },\n            {\n              \"traceId\": \"68a158bc30091642335a0f3434ef1042\",\n              \"spanId\": \"1f91f93ddf8c95f8\",\n              \"parentSpanId\": \"92f0f47fc25e3d6d\",\n              \"name\": \"decode\",\n              \"kind\": 1,\n              \"startTimeUnixNano\": \"1798292378323016135\",\n              \"endTimeUnixNano\": \"1798292378323029212\",\n              \"attributes\": [\n                {\n                  \"key\": \"stage.outcome\",\n                  \"value\": {\n                    \"stringValue\": \"ok\"\n                  }\n                },\n                {\n                  \"key\": \"stage.note\",\n                  \"value\": {\n                    \"stringValue\": \"json\"\n                  }\n                }\n              ]\n            },\n            {\n              \"traceId\": \"68a158bc30091642335a0f3434ef1042\",\n              \"spanId\": \"73164bc5e263a2df\",\n              \"parentSpanId\": \"92f0f47fc25e3d6d\",\n              \"name\": \"transform\",\n              \"kind\": 1,\n              \"startTimeUnixNano\": \"1798292378323031300\",\n              \"endTimeUnixNano\": \"1798292378330791858\",\n              \"attributes\": [\n                {\n                  \"key\": \"stage.outcome\",\n                  \"value\": {\n                    \"stringValue\": \"ok\"\n                  }\n                },\n                {\n                  \"key\": \"stage.note\",\n                  \"value\": {\n                    \"stringValue\": \"2 series\"\n                  }\n                }\n              ]\n            },\n            {\n              \"traceId\": \"68a158bc30091642335a0f3434ef1042\",\n              \"spanId\": \"9d54ff02e0e4334e\",\n              \"parentSpanId\": \"92f0f47fc25e3d6d\",\n              \"name\": \"validation\",\n              \"kind\": 1,\n              \"startTimeUnixNano\": \"1798292378330800658\",\n              \"endTimeUnixNano\": \"1798292378330812798\",\n              \"attributes\": [\n                {\n                  \"key\": \"stage.outcome\",\n                  \"value\": {\n                    \"stringValue\": \"ok\"\n                  }\n                }\n              ]\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}"
+  }
+ }
+}

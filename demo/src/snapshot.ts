@@ -83,6 +83,8 @@ export interface Manifest {
   /** When the recording was made, as an ISO 8601 time. */
   recorded: string;
   routes: Record<string, Route>;
+  /** The key of each exporter's run of the playground's example, by the instance's id. */
+  examples?: Record<string, string>;
 }
 
 /** The file of the frame that plays at the time now. */

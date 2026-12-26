@@ -59,7 +59,7 @@ func (a *Allocator) serveStatus(w http.ResponseWriter, r *http.Request) {
 		serveView(w, r, "rule", "a discovery rule of the static target file", ruleView, "the static target file has no discovery rule ")
 	case query.Has("reads"):
 		if strings.TrimSpace(query.Get("reads")) == "" {
-			http.Error(w, "the reads parameter names what a scrape reads, such as a metric type; "+StatusPath+" without it serves the whole status", http.StatusBadRequest)
+			http.Error(w, "the reads parameter names a metric; "+StatusPath+" without it serves the whole status", http.StatusBadRequest)
 			return
 		}
 		writeStatusJSON(w, a.ReadsView(query.Get("reads"), query.Get("part")))
@@ -197,7 +197,7 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 	case query.Has("reads"):
 		view := a.ReadsView(query.Get("reads"), query.Get("part"))
 		if view.Reads == "" {
-			http.Error(w, "the reads parameter names what a scrape reads, such as a metric type; / without it is the whole status", http.StatusBadRequest)
+			http.Error(w, "the reads parameter names a metric; / without it is the whole status", http.StatusBadRequest)
 			return
 		}
 		frame.Reads = &readsPage{ReadsView: view, Form: a.readsFormOf(view.Reads, view.Part)}
@@ -306,8 +306,8 @@ type statusPage struct {
 	Status
 	View     spreadView
 	Topology *topologyView
-	// Reads is the form that asks which target reads a metric, nil when no
-	// collector splits what it reads (readsview.go).
+	// Reads is the form that asks which target reads a metric, nil on an
+	// instance that does not lead (readsview.go).
 	Reads *readsForm
 }
 

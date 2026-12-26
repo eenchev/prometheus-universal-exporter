@@ -1818,10 +1818,6 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - the static targets that it keeps draining;
   - its version, cut short where it is long, the whole of it in the
     tooltip;
-- the results of the static targets' last scrapes, after the members
-  ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results)), and, with a collector that reads
-  metric types, *Who reads this metric?*
-  ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric));
 - this instance, after them: its version and revision (which only
   this page's facts give, not its header), its address (among its peers, or
   `--web.listen-address`), its instance ID, when it started, how often it
@@ -1921,6 +1917,8 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     whose name, collector and sources' names do not contain its text, in any
     case. A refresh keeps the order, the filter and the caret. Without
     JavaScript, the headings are plain, since nothing sorts the table then;
+- the results of the static targets' last scrapes
+  ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results));
 - the discovery sources, each with:
   - its kind;
   - what it feeds, in its kind's colour: *probe targets of the job* and the
@@ -1938,6 +1936,9 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
 
   A long name of a source or of its owner wraps instead of pushing the table
   past the page's edge.
+
+- at the bottom, *Who reads this metric?*
+  ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)).
 
 The page writes a duration, an interval or an age, as the exporter's pages
 do: Go's form with every unit that is zero left out, `1m`, `1m30s`, `2h`

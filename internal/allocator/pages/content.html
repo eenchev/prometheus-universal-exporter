@@ -156,46 +156,6 @@
 {{- end}}
 </section>
 {{- end}}
-{{- with .Scrapes}}
-
-<section class="card" id="scrapes">
-<h2>Static target results</h2>
-<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#scrape-results">How the last scrape of every static target went, as the members' heartbeats say. <em>partial</em> is a scrape that succeeded without all it was to read. A target's result links to the status page of the exporter that scrapes it, which has the details.</p>
-{{- if .Results}}
-{{template "results" .Results}}
-{{- else}}
-<p class="muted">No member has told of a scrape yet.</p>
-{{- end}}
-{{- with .Unreported}}
-<p class="note">No results from {{range $i, $m := .}}{{if $i}}, {{end}}<a href="?member={{$m}}">{{$m}}</a>{{end}}: no bundle in force yet, or a version that does not tell them.</p>
-{{- end}}
-{{- if .Problems}}
-{{- if lt (len .Problems) .ProblemsTotal}}
-<p class="note">The first {{len .Problems}} of {{.ProblemsTotal}} that need attention; the page of a member, an entry or a rule lists its own.</p>
-{{- end}}
-<div class="scroll">
-<table class="targets" id="problems">
-<thead><tr><th>Target</th><th>Last scrape</th><th>From</th><th>Exporter</th></tr></thead>
-<tbody>
-{{- range .Problems}}
-<tr><td class="id"><strong>{{template "name" .Name}}</strong></td><td class="scrape" data-label="Last scrape"><span class="v">{{template "scrape" .ScrapeResult}}</span></td><td class="from" data-label="From"><span class="v">{{template "origin" .}}</span></td><td class="exporter" data-label="Exporter"><span class="v"><a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}</span></td></tr>
-{{- end}}
-</tbody>
-</table>
-</div>
-{{- else if .Results}}
-<p class="muted">None needs attention.</p>
-{{- end}}
-</section>
-{{- end}}
-{{- with .Reads}}
-
-<section class="card" id="lookup">
-<h2>Who reads this metric?</h2>
-<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#who-reads-a-metric">When a series is missing: which target reads it, and which exporter scrapes that target. It is worked out from the configuration in force, and nothing is asked of a target.</p>
-{{template "readsForm" .}}
-</section>
-{{- end}}
 
 <section class="card" id="this-instance">
 <h2>This instance</h2>
@@ -392,6 +352,38 @@
 {{- end}}
 </section>
 {{- end}}{{end}}
+{{- with .Scrapes}}
+
+<section class="card" id="scrapes">
+<h2>Static target results</h2>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#scrape-results">How the last scrape of every static target went, as the members' heartbeats say. <em>partial</em> is a scrape that succeeded without all it was to read. A target's result links to the status page of the exporter that scrapes it, which has the details.</p>
+{{- if .Results}}
+{{template "results" .Results}}
+{{- else}}
+<p class="muted">No member has told of a scrape yet.</p>
+{{- end}}
+{{- with .Unreported}}
+<p class="note">No results from {{range $i, $m := .}}{{if $i}}, {{end}}<a href="?member={{$m}}">{{$m}}</a>{{end}}: no bundle in force yet, or a version that does not tell them.</p>
+{{- end}}
+{{- if .Problems}}
+{{- if lt (len .Problems) .ProblemsTotal}}
+<p class="note">The first {{len .Problems}} of {{.ProblemsTotal}} that need attention; the page of a member, an entry or a rule lists its own.</p>
+{{- end}}
+<div class="scroll">
+<table class="targets" id="problems">
+<thead><tr><th>Target</th><th>Last scrape</th><th>From</th><th>Exporter</th></tr></thead>
+<tbody>
+{{- range .Problems}}
+<tr><td class="id"><strong>{{template "name" .Name}}</strong></td><td class="scrape" data-label="Last scrape"><span class="v">{{template "scrape" .ScrapeResult}}</span></td><td class="from" data-label="From"><span class="v">{{template "origin" .}}</span></td><td class="exporter" data-label="Exporter"><span class="v"><a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}</span></td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- else if .Results}}
+<p class="muted">None needs attention.</p>
+{{- end}}
+</section>
+{{- end}}
 {{- if .Members}}
 
 <section class="card" id="sources">
@@ -452,5 +444,13 @@
 </div>
 </section>
 {{- end}}
+{{- end}}
+{{- with .Reads}}
+
+<section class="card" id="lookup">
+<h2>Who reads this metric?</h2>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#who-reads-a-metric">When a series is missing: which target it comes from, and which exporter scrapes that target. Give a metric's name as Prometheus has it, of any collector; some request types also find what they read by its own name, such as a Google Cloud metric type. It is worked out from the configuration in force, and nothing is asked of a target.</p>
+{{template "readsForm" .}}
+</section>
 {{- end}}
 {{end}}

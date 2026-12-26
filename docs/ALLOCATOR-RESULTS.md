@@ -4,7 +4,7 @@ The [Target Allocator](ALLOCATOR.md) spreads the static targets over the
 exporters, so what went wrong with a target is on the page of whichever
 exporter has it now. The allocator's own [status
 page](ALLOCATOR.md#status-page) brings that together: how every target's last
-scrape went, and which exporter reads a given metric.
+scrape went, and which target and exporter a metric comes from.
 
 ## Contents
 
@@ -63,33 +63,72 @@ and `http_exporter_target_partial`
 
 ## Who reads a metric
 
-A [`gcpmonitoring`](GCPMONITORING.md) collector's shards split the metric
-types of a scoping project, so when a series is missing, the first question
-is which shard reads it, and on which exporter. *Who reads this metric?* on
-the status page takes a metric type, as Cloud Monitoring writes it
-(`compute.googleapis.com/instance/cpu/utilization`), or a PromQL query's name
-or place (`promql[0]`), and names
+When a series is missing, the first question is which target it comes from,
+and on which exporter. *Who reads this metric?*, at the bottom of the status
+page, takes a metric's name as Prometheus has it, such as
+`app_orders_total`, and names
 
-- each static or probe target that reads it, with its entry or its job;
+- each static or probe target that gives it, with its entry or its job;
 - the exporter that has the target, with links to its targets and to its own
   status page;
-- the entry of the collector's `request` that reads it, and what the
-  configuration alone does not settle: an entry by `prefix` reads the type
-  only while Google lists it;
+- the collector, and the key of its configuration that gives the metric:
+  `metrics[2]`, `derived[0]`, `transform.script`;
 - the result of the target's last scrape.
+
+It works for the collectors of every [request type](CONFIGURATION.md#request-types). The
+name is the exported one: with the collector's `metrics_prefix`, as
+`name_escaping` writes it, and without labels. A histogram's `_bucket`, `_sum`
+and `_count` are found too. The allocator answers from the configuration in
+force and asks the targets nothing, so it needs no credentials and the lookup
+costs nothing. A probe target is taken with the `params` its job sets, not
+with those a scrape configuration adds.
+
+### Names the configuration does not hold
+
+Some collectors export names that only a scrape brings: a `prometheus`
+transform that passes the target's own metrics on, or a `python` script that
+builds its names. Their targets are listed apart, under *Targets that may read
+it*, or, when another target surely reads the metric, counted by collector
+below the answer. What the configuration rules out is left out: a name without
+the collector's `metrics_prefix`, one that `include`, `exclude` or no rule's
+`expression` lets through, and any other name of a script that writes each
+name as a plain string in its `metric(...)` calls. Whether such a target had
+the metric in its last scrape is on its exporter: a target's name on the
+exporter's [status page](STATIC-TARGETS.md#status-page) links to its series.
+
+### Metric types of Google Cloud
+
+A [`gcpmonitoring`](GCPMONITORING.md) collector's shards split the metric
+types of a scoping project, so there the question is which shard reads one.
+The same form also takes a metric type, as Cloud Monitoring writes it
+(`compute.googleapis.com/instance/cpu/utilization`), or a PromQL query's name
+or place (`promql[0]`), and names the shard with the entry of the collector's
+`request` that reads it. An entry by `prefix` reads the type only while Google
+lists it, which the answer says.
+
+With `request.format: stackdriver_exporter`, the name of a series finds its
+shard as well, where an entry names its metric type. Under a `prefix` the
+name does not tell which type it is, so every shard may read it, and the
+metric type finds the one.
 
 With `shard_by: project` every shard reads a part of the type. The monitored
 project's *number* then finds the one that reads that project; its ID does
-not, since only Google can turn one into the other. The allocator answers
-from the configuration in force and asks Google nothing, so it needs no
-credentials and the lookup costs nothing. A probe target is taken with the
-`params` its job sets, not with those a scrape configuration adds.
+not, since only Google can turn one into the other.
 
-The page is `GET /?reads=<type>`, with `&part=<project number>`, and
-`GET /v1/status?reads=<type>` is the same as JSON: `reads`, `part`, `asked`
-(the collectors asked), `total`, `limit`, `targets` (each with `kind`,
-`name`, `entry`, `rule`, `job`, `target`, `collector`, `member`,
-`status_page`, `by`, `note` and `scrape`) and `failures`, why a collector
-could not answer. An empty `reads` is answered `400`; a follower names the
-leader, and its JSON is `partial`. Without such a collector the form is not
-shown.
+### The page and its JSON
+
+The page is `GET /?reads=<metric>`, with `&part=<project number>`, and
+`GET /v1/status?reads=<metric>` is the same as JSON:
+
+| Key | What it is |
+|---|---|
+| `reads`, `part` | What was asked. |
+| `asked` | How many collectors the configuration has. |
+| `total`, `limit`, `targets` | The targets that read it, how many, and how many are listed at most. Each has `kind`, `name`, `entry`, `rule`, `job`, `target`, `collector`, `member`, `status_page`, `by`, `note` and `scrape`. |
+| `may_total`, `may` | The same of the targets that may read it. |
+| `may_of`, `may_of_more` | Those targets counted by `collector`, and how many collectors more there are. |
+| `unused` | The collectors that export it and that no target of the allocator uses. |
+| `failures` | Why a collector's targets could not be told, such as a target that is none. |
+
+An empty `reads` is answered `400`; a follower names the leader, and its JSON
+is `partial`.

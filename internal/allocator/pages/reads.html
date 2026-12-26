@@ -1,19 +1,24 @@
+{{define "readsRows"}}
+{{- range .}}
+<tr>
+<td class="id"><strong>{{if .Name}}{{template "name" .Name}}{{else}}{{template "name" .Target}}{{end}}</strong>{{if and .Name .Target}}<br><span class="muted">{{template "name" .Target}}</span>{{end}}<br><span class="muted">{{if .Job}}probe job <a href="?job={{.Job}}">{{.Job}}</a>{{else}}{{template "origin" .}}{{end}}</span></td>
+<td class="exporter" data-label="Exporter"><span class="v">{{if .Member}}<a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}{{else}}<span class="muted">none yet</span>{{end}}</span></td>
+<td class="moved" data-label="Read by"><span class="v"><code>{{.Collector}}</code> {{template "name" .By}}{{with .Note}}<br><span class="muted">{{.}}</span>{{end}}</span></td>
+<td class="scrape" data-label="Last scrape"><span class="v">{{with .Scrape}}{{template "scrape" .}}{{else}}<span class="muted">probed when Prometheus asks</span>{{end}}</span></td>
+</tr>
+{{- end}}
+{{- end}}
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- if .Partial}}
 <p class="notice">{{if .Leader}}This instance follows the leader, <strong>{{.Leader}}</strong>: the members and their targets are on the leader's page, this answer at <code>/?reads=…</code> there.{{else}}<span class="bad">No instance leads:</span> the members and their targets are shown once one does, on its page.{{end}}</p>
 {{- else if not .Form}}
-<p class="notice" id="no-readers">No collector of the configuration in force splits what it reads over its targets, so there is nothing to look up.</p>
+<p class="notice" id="no-readers">The configuration in force has no collectors, so there is nothing to look up.</p>
 {{- else}}
-
-<section class="card" id="lookup">
-<h2>Look up another</h2>
-{{template "readsForm" .Form}}
-</section>
 
 <section class="card" id="readers">
 <h2>Targets that read it <span class="count">{{.Total}}</span></h2>
-<p data-help>Worked out from the configuration in force and the shard each target names, without asking a target anything. A probe target is taken with the params its job sets, not those a scrape configuration adds.</p>
+<p data-help>Worked out from the configuration in force and what each target names, without asking a target anything. A probe target is taken with the params its job sets, not those a scrape configuration adds.</p>
 {{- range .Failures}}
 <p class="notice"><strong>{{.Collector}}</strong>: <span class="bad">{{.Error}}</span></p>
 {{- end}}
@@ -22,24 +27,50 @@
 <p class="note"><span class="bad">Only the first {{len .Targets}} are listed</span>, of {{.Total}}.</p>
 {{- end}}
 <div class="scroll">
-<table class="targets" id="reads-targets">
+<table class="targets reads" id="reads-targets">
 <thead><tr><th>Target</th><th>Exporter</th><th>Read by</th><th>Last scrape</th></tr></thead>
 <tbody>
-{{- range .Targets}}
-<tr>
-<td class="id"><strong>{{if .Name}}{{template "name" .Name}}{{else}}{{template "name" .Target}}{{end}}</strong>{{if .Name}}<br><span class="muted">{{template "name" .Target}}</span>{{end}}<br><span class="muted">{{if .Job}}probe job <a href="?job={{.Job}}">{{.Job}}</a>{{else}}{{template "origin" .}}{{end}}</span></td>
-<td class="exporter" data-label="Exporter"><span class="v">{{if .Member}}<a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}{{else}}<span class="muted">none yet</span>{{end}}</span></td>
-<td class="moved" data-label="Read by"><span class="v"><code>{{.Collector}}</code> {{template "name" .By}}{{with .Note}}<br><span class="muted">{{.}}</span>{{end}}</span></td>
-<td class="scrape" data-label="Last scrape"><span class="v">{{with .Scrape}}{{template "scrape" .}}{{else}}<span class="muted">probed when Prometheus asks</span>{{end}}</span></td>
-</tr>
-{{- end}}
+{{- template "readsRows" .Targets}}
 </tbody>
 </table>
 </div>
-{{- else if not .Failures}}
-<p id="none-read">No target reads <strong>{{template "name" .Reads}}</strong>{{with .Part}} of {{.}}{{end}}.</p>
-<p class="muted">Asked of {{range $i, $c := .Asked}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}: no request names it, or no target has its shard.</p>
+{{- if .May}}
+<p class="note" id="may-too">{{.MayTotal}} more target{{if ne .MayTotal 1}}s{{end}} may have a metric of this name too, which only a scrape settles: {{range $i, $c := .MayOf}}{{if $i}}, {{end}}<code>{{$c.Collector}}</code> ({{$c.Targets}}){{end}}{{with .MayOfMore}} and {{.}} more collectors{{end}}.</p>
 {{- end}}
+{{- else if not .Failures}}
+<p id="none-read">{{if .May}}The configuration alone names no target that reads{{else}}No target reads{{end}} <strong>{{template "name" .Reads}}</strong>{{with .Part}} of {{.}}{{end}}.</p>
+{{- if .Own}}
+<p class="muted">It is a name of the exporter's own metrics: every exporter has them, whatever its collectors.</p>
+{{- else if not .May}}
+<p class="muted">None of the {{.Asked}} collector{{if ne .Asked 1}}s{{end}} has it for a target of this allocator. Give the name as Prometheus has it, with the collector's <code>metrics_prefix</code> and without labels.</p>
+{{- end}}
+{{- end}}
+{{- with .Unused}}
+<p class="note" id="unused">{{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}} export{{if eq (len .) 1}}s{{end}} it, but no target of this allocator uses {{if eq (len .) 1}}that collector{{else}}those collectors{{end}}.</p>
+{{- end}}
+</section>
+{{- if and .May (not .Targets)}}
+
+<section class="card" id="may-read">
+<h2>Targets that may read it <span class="count">{{.MayTotal}}</span></h2>
+<p>These targets, or their collectors' scripts, choose their metrics' names, so only a scrape settles it. The series of the last one are on the exporter, linked from its status page.</p>
+{{- if lt (len .May) .MayTotal}}
+<p class="note"><span class="bad">Only the first {{len .May}} are listed</span>, of {{.MayTotal}}.</p>
+{{- end}}
+<div class="scroll">
+<table class="targets reads" id="reads-may">
+<thead><tr><th>Target</th><th>Exporter</th><th>May be read by</th><th>Last scrape</th></tr></thead>
+<tbody>
+{{- template "readsRows" .May}}
+</tbody>
+</table>
+</div>
+</section>
+{{- end}}
+
+<section class="card" id="lookup">
+<h2>Look up another</h2>
+{{template "readsForm" .Form}}
 </section>
 {{- end}}
 {{end}}

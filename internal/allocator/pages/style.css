@@ -173,10 +173,10 @@ td.from .origin { white-space: nowrap; }
    error is the longest text of the row, has the room that is left. */
 @media (min-width: 1200px) {
   :is(#problems, #entry-targets, #owned, #draining) td.id { min-width: 15.5em; }
-  #reads-targets td.id { min-width: 18em; }
+  table.reads td.id { min-width: 18em; }
   :is(#entry-targets, #owned, #draining) td.scrape { min-width: 22em; }
   :is(#entry-targets, #owned) td.target { min-width: 18em; }
-  #reads-targets td.moved { min-width: 20em; }
+  table.reads td.moved { min-width: 20em; }
 }
 /* In a phone's row the exporter and the link to its page share a line. */
 @media (max-width: 640px) {

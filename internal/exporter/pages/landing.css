@@ -39,7 +39,7 @@ table.changes td.names a.more { white-space: nowrap; }
 /* On a phone the tables of the configuration card give each row's names
    the card's whole width, under its kind, change and count, so a name is
    not broken a letter or two to a line. */
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   table.changes thead { display: none; }
   table.changes tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: var(--sp-2) 0; }
   table.changes td { border: 0; padding: 0 var(--sp-4); }

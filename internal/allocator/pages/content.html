@@ -294,7 +294,7 @@
 <h3 class="panel-title"><b class="swatch seg-probe"></b>Probe jobs</h3>
 <p>{{len .Jobs}} probe job{{if ne (len .Jobs) 1}}s{{end}}, their probe targets by job.</p>
 <p data-help>A job's Weight is what its targets weigh together, and its targets are spread over the members its probes are routed among: Min, Avg and Max count the targets of the job a member has, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> where Max is further above Avg than hashing puts a member's targets by chance: by 3 targets or more, and by 3 standard deviations of a member's count or more, √(Targets × (1 − 1/Members) ÷ Members).</p>
-<form class="filter jobs" id="jobs" role="search" hidden>
+<form class="filter jobs" id="jobs" role="search" aria-label="Filter the probe jobs" hidden>
 <label for="jobs-filter">Filter: job, collector or source</label>
 <input id="jobs-filter" type="search" autocomplete="off" spellcheck="false">
 <span class="muted">Click a column's heading to sort by it, again for the other way.</span>

@@ -1,28 +1,29 @@
 /* The app shell: the top bar over the whole width, and below it the
    sidebar on the left and the page, which uses all the width left. The bar
    stands apart from both, so folding the sidebar never moves it. */
-.skip-link { position: absolute; left: var(--sp-2); top: -40px; z-index: 200; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface-1); }
+.skip-link { position: absolute; left: var(--sp-2); top: -6rem; z-index: 200; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface-1); }
 .skip-link:focus { top: var(--sp-2); }
 /* The sidebar's column, its background and its border, runs to the bottom
    of a long page; the sticky sidebar is only as high as the window. */
-.layout { display: flex; min-height: calc(100vh - 52px); background: linear-gradient(to right, var(--surface-1) 187px, var(--border) 187px 188px, transparent 188px); }
+.layout { display: flex; min-height: calc(100dvh - 3.25rem); background: linear-gradient(to right, var(--surface-1) calc(11.75rem - 1px), var(--border) calc(11.75rem - 1px) 11.75rem, transparent 11.75rem); }
 .side-folded .layout { background: none; }
 .layout > .content { flex: 1; min-width: 0; }
-.layout main { padding: var(--sp-5); }
+/* The room around the cards grows with the screen. */
+.layout main { padding: clamp(var(--sp-3), 2.5vw, var(--sp-5)); }
 .layout main:focus { outline: none; }
-.sidebar { flex: none; width: 188px; position: sticky; top: 52px; height: calc(100vh - 52px); height: calc(100dvh - 52px); overflow-y: auto; padding: var(--sp-3) var(--sp-2); border-right: 1px solid var(--border); background: var(--surface-1); }
+.sidebar { flex: none; width: 11.75rem; position: sticky; top: 3.25rem; height: calc(100dvh - 3.25rem); overflow-y: auto; padding: var(--sp-3) var(--sp-2); border-right: 1px solid var(--border); background: var(--surface-1); }
 .sidebar nav { display: flex; flex-direction: column; gap: 1px; }
 /* A group's title is a small capitalised caption over a thin line, as
    SwissKnife's. */
-.sidebar h2 { margin: var(--sp-4) 0 var(--sp-1); padding: 0 10px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.sidebar nav:first-child h2:first-child { margin-top: var(--sp-1); }
+.sidebar .group-title { margin: var(--sp-4) 0 var(--sp-1); padding: 0 10px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.sidebar nav:first-child .group-title:first-child { margin-top: var(--sp-1); }
 .sidebar a { display: block; padding: 5px 10px; border-radius: var(--radius); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--motion), color var(--motion); }
 .sidebar a:hover { background: var(--surface-2); color: var(--text-primary); text-decoration: none; }
 .sidebar a[aria-current] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
 .sidebar-backdrop { display: none; }
-header.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 20px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--surface-1); }
-header.top .brand { display: flex; align-items: center; gap: var(--sp-2); color: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; text-decoration: none; }
-header.top .brand img { display: block; width: 24px; height: 24px; }
+header.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 20px; height: 3.25rem; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--surface-1); }
+header.top .brand { display: flex; align-items: center; gap: var(--sp-2); color: inherit; font-size: 0.9375rem; font-weight: 700; white-space: nowrap; text-decoration: none; }
+header.top .brand img { display: block; width: 1.5rem; height: 1.5rem; }
 header.top .brand .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-weight: 600; }
 .chips { display: flex; gap: 2px; min-width: 0; }
@@ -39,30 +40,32 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
 .menu-btn { flex: none; }
 /* On a wide screen the folded sidebar slides out to the left, the page
    growing into its place, and slides back in when shown. */
-@media (min-width: 901px) {
+@media (min-width: 56.3125em) {
   .js .sidebar { transition: margin-left 200ms ease-out, visibility 200ms; }
-  .js.side-folded .sidebar { margin-left: -188px; visibility: hidden; }
+  .js.side-folded .sidebar { margin-left: -11.75rem; visibility: hidden; }
 }
-@media (min-width: 901px) and (prefers-reduced-motion: reduce) { .js .sidebar { transition: none; } }
-@media (max-width: 900px) {
+@media (min-width: 56.3125em) and (prefers-reduced-motion: reduce) { .js .sidebar { transition: none; } }
+@media (max-width: 56.25em) {
+  /* The bar has two lines here, and scrolls away on a phone, below. */
+  html { scroll-padding-top: 6.5rem; }
   .layout { background: none; }
   header.top { flex-wrap: wrap; height: auto; padding: var(--sp-2) var(--sp-3); gap: 6px var(--sp-3); }
   header.top .brand { flex: 0 1 auto; min-width: 0; }
   .chips { order: 3; flex-basis: 100%; overflow-x: auto; }
   /* The drawer runs from the top bar's lower edge, which shell.js measures
      as the bar's height varies and it scrolls away on a phone, to the bottom
-     of the screen, whatever the browser's bars do to 100vh, and scrolls
+     of the screen, whatever the browser's bars do to 100dvh, and scrolls
      itself when it is longer. The clip keeps its shadow off the bar. */
-  .js .sidebar { position: fixed; z-index: 50; left: 0; top: var(--bar-bottom, 52px); bottom: 0; height: auto; max-height: none; padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom)); overscroll-behavior: contain; transform: translateX(-100%); visibility: hidden; transition: transform var(--motion), visibility var(--motion); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); clip-path: inset(0 -32px 0 0); }
+  .js .sidebar { position: fixed; z-index: 50; left: 0; top: var(--bar-bottom, 3.25rem); bottom: 0; height: auto; max-height: none; padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom)); overscroll-behavior: contain; transform: translateX(-100%); visibility: hidden; transition: transform var(--motion), visibility var(--motion); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); clip-path: inset(0 -32px 0 0); }
   .js .sidebar.open { transform: none; visibility: visible; }
   /* cursor: pointer, or Safari on iOS sends a tap on it no click. A drag on
      it does not scroll the page behind. */
-  .js .sidebar-backdrop.open { display: block; position: fixed; inset: var(--bar-bottom, 52px) 0 0; z-index: 49; background: rgb(0 0 0 / 25%); cursor: pointer; touch-action: pinch-zoom; }
+  .js .sidebar-backdrop.open { display: block; position: fixed; inset: var(--bar-bottom, 3.25rem) 0 0; z-index: 49; background: rgb(0 0 0 / 25%); cursor: pointer; touch-action: pinch-zoom; }
   :root:not(.js) .layout { flex-direction: column; }
   :root:not(.js) .sidebar { position: static; width: auto; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
 }
-@media (max-width: 760px) {
-  .layout main { padding: var(--sp-3); }
+@media (max-width: 47.5em) {
+  html { scroll-padding-top: var(--sp-2); }
   header.top { position: static; }
   header.top .brand .sub { display: none; }
   /* The links of the bar are in the side menu too: the theme button stays
@@ -70,29 +73,29 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
   .top-controls a.btn { display: none; }
   /* The ☰ button, the name and the theme button keep to one line: the
      name gives way, with a smaller logo, rather than wrapping. */
-  header.top .brand { flex: 1 1 0; gap: 6px; font-size: 14px; line-height: 1; }
-  header.top .brand img { width: 18px; height: 18px; }
+  header.top .brand { flex: 1 1 0; gap: 6px; font-size: 0.875rem; line-height: 1; }
+  header.top .brand img { width: 1.125rem; height: 1.125rem; }
   .top-controls { flex: none; }
 }
-@media (max-width: 420px) {
+@media (max-width: 26.25em) {
   header.top { gap: 6px var(--sp-2); }
-  header.top .brand { gap: 5px; font-size: 13px; }
-  header.top .brand img { width: 16px; height: 16px; }
+  header.top .brand { gap: 5px; font-size: 0.8125rem; }
+  header.top .brand img { width: 1rem; height: 1rem; }
 }
-@media (max-width: 350px) {
-  header.top .brand { font-size: 12px; }
+@media (max-width: 21.875em) {
+  header.top .brand { font-size: 0.75rem; }
 }
 /* What the bar shows on a wider screen, the side menu has on a phone. */
-@media (min-width: 761px) { .sidebar .phone-only { display: none; } }
+@media (min-width: 47.5625em) { .sidebar .phone-only { display: none; } }
 
 /* The pages' own tooltip (tooltip.js). */
-.tooltip { position: fixed; z-index: 60; max-width: min(360px, calc(100vw - 16px)); padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 4px 12px rgb(0 0 0 / 12%); font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; animation: pop-in var(--motion); }
+.tooltip { position: fixed; z-index: 60; max-width: min(360px, calc(100vw - 16px)); padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 4px 12px rgb(0 0 0 / 12%); font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; animation: pop-in var(--motion); }
 .tooltip[hidden] { display: none; }
 
 /* The command palette, ⌘K or Ctrl+K: a floating layer, so it has a shadow. */
-dialog.palette { width: min(560px, calc(100vw - 24px)); max-height: min(480px, calc(100vh - 48px)); margin: 10vh auto auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 25%); }
+dialog.palette { width: min(560px, calc(100vw - 24px)); max-height: min(480px, calc(100dvh - 48px)); margin: 10dvh auto auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 25%); }
 dialog.palette::backdrop { background: rgb(0 0 0 / 30%); }
-dialog.palette input { width: 100%; min-height: 40px; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+dialog.palette input { width: 100%; min-height: 2.5rem; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
 dialog.palette input:focus { outline: none; }
 dialog.palette ul { margin: 0; padding: var(--sp-1); max-height: 360px; overflow-y: auto; list-style: none; }
 dialog.palette li { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 6px 10px; border-radius: var(--radius); cursor: pointer; }
@@ -107,7 +110,8 @@ dialog.palette .palette-foot { padding: 6px var(--sp-3); border-top: 1px solid v
 .help-label { display: flex; align-items: center; }
 .help-label > label { margin: 0; }
 .help { display: inline-flex; vertical-align: middle; }
-.help-btn { min-height: 0; margin-left: var(--sp-1); padding: 2px; border: 0; background: transparent; color: var(--text-muted); }
+.help-btn { justify-content: center; min-width: 1.5rem; min-height: 1.5rem; margin-left: var(--sp-1); padding: 2px; border: 0; background: transparent; color: var(--text-muted); }
+.help-btn svg { width: 0.875rem; height: 0.875rem; }
 .help-btn:hover, .help-btn[aria-expanded="true"] { background: transparent; color: var(--text-primary); }
 /* A help paragraph is the script's to make a popover of: it is never drawn
    as a paragraph first, which would push the page down and up again. */
@@ -123,4 +127,6 @@ dialog.palette .palette-foot { padding: 6px var(--sp-3); border-top: 1px solid v
 .popover-doc { display: flex; align-items: center; justify-content: space-between; margin: var(--sp-1) calc(-1 * var(--sp-3)) 0; padding: 6px var(--sp-3); border-top: 1px solid var(--border); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); color: var(--text-primary); font-weight: 600; transition: background-color var(--motion); }
 .popover-doc span { color: var(--accent); }
 .popover-doc:hover { background: var(--border); text-decoration: none; }
-@media (pointer: coarse) { .help-btn { min-height: 32px; min-width: 32px; justify-content: center; } }
+@media (pointer: coarse) { .help-btn { min-height: 2rem; min-width: 2rem; justify-content: center; } }
+/* Less motion: what pops up or slides in is there at once. */
+@media (prefers-reduced-motion: reduce) { .tooltip, .popover, .listbox { animation: none; } .js .sidebar { transition: none; } }

@@ -1,6 +1,6 @@
 form.refresh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0; }
 form.refresh label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--fs-sm); }
 form.refresh select { border-color: var(--field); }
-form.refresh a.button, form.refresh button, form.refresh select { display: inline-flex; align-items: center; height: 30px; }
+form.refresh a.button, form.refresh button, form.refresh select { display: inline-flex; align-items: center; height: 1.875rem; }
 form.refresh #refresh-state { font-size: var(--fs-sm); }
 form.refresh #refresh-state.bad { font-weight: 500; }

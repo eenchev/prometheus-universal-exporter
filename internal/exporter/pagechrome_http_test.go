@@ -214,8 +214,8 @@ func TestEveryPageHasTheSidebarAndItsScript(t *testing.T) {
 			`palette.className = "palette";`,
 			// Help, on every screen: the documentation and the endpoints
 			// page, which the top bar does not repeat.
-			`<h2>Help</h2>
-<div data-group="Help"><a href="`+up+`endpoints"`,
+			`<p class="group-title" aria-hidden="true">Help</p>
+<div role="group" aria-label="Help" data-group="Help"><a href="`+up+`endpoints"`,
 			// The pages' own dropdown, which keeps the select as what a form
 			// sends, and their own tooltip.
 			`button.setAttribute("role", "combobox");`, `select.classList.add("select-native");`,

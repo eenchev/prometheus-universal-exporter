@@ -418,11 +418,20 @@ func generations(t *testing.T, dir string) []string {
 // The first bundle is written into the cache directory, 0600 files in 0700
 // directories, the manager reloads it with the trigger "allocator", and the
 // heartbeat after it says its generation is in force. Every heartbeat says
-// the request types of the build.
+// the request types of the build, and once a bundle is in force how the
+// static targets' last scrapes went.
 func TestTheFirstBundleIsPutInForceAndReportedInTheNextHeartbeat(t *testing.T) {
 	a := newFakeAllocator(t)
-	c := startClient(t, a, func(o *Options) { o.StaticTargetsPath = "/static-targets" })
+	c := startClient(t, a, func(o *Options) {
+		o.StaticTargetsPath = "/static-targets"
+		o.Results = func() *allocapi.TargetResults {
+			return &allocapi.TargetResults{Counts: map[string]int{allocapi.ResultPartial: 1}, Targets: []allocapi.TargetResult{{Name: "eu", Result: allocapi.ResultPartial}}}
+		}
+	})
 	first := a.nextHeartbeat(t)
+	if first.Results != nil {
+		t.Errorf("the first heartbeat, without a bundle, has the results %+v", first.Results)
+	}
 	if first.Member != "pod-0" || first.Advertise != "10.0.0.7:8080" || first.StaticTargetsPath != "/static-targets" || first.Generation != "" || first.ShuttingDown || first.Refused != nil || !slices.Equal(first.RequestTypes, fetch.BuiltRequestTypes()) {
 		t.Fatalf("the first heartbeat: %+v", first.Heartbeat)
 	}
@@ -440,7 +449,7 @@ func TestTheFirstBundleIsPutInForceAndReportedInTheNextHeartbeat(t *testing.T) {
 		t.Errorf("the bundle's other files read %q", got)
 	}
 	hb := a.heartbeatWhere(t, "with the generation", func(hb sentHeartbeat) bool { return hb.Generation != "" })
-	if hb.Generation != generation || hb.Refused != nil {
+	if hb.Generation != generation || hb.Refused != nil || hb.Results == nil || len(hb.Results.Targets) != 1 || hb.Results.Targets[0].Name != "eu" {
 		t.Errorf("the heartbeat after the bundle: %+v", hb.Heartbeat)
 	}
 	if st := c.Status(); st.Generation != generation || st.LastSync.IsZero() || st.Refused != 0 || st.InForceAt.IsZero() || time.Since(st.InForceAt) > time.Minute {

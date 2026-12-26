@@ -61,8 +61,9 @@ The demo is a recording. It has no backend.
    **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
    A run without an answer, or an answer that could not be read, fails the
    recording.
-4. The recorder follows every link of the four instances' pages and gets
-   each page 12 times, one time each 5 seconds (a frame). A page that
+4. The recorder follows every link of the four instances' pages, those that
+   the Collectors page's script adds for other exporters' static targets
+   among them, and gets each page 12 times, one time each 5 seconds (a frame). A page that
    refreshes itself also gets its fragment (`?format=fragment`), which its
    script asks for. It also gets what a discovery rule's **Explain** answers
    for each endpoint in `EXPLAIN_ENDPOINTS` (`demo/src/frame.ts`), and a

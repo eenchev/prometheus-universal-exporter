@@ -27,7 +27,7 @@ func TestThePagesLinkTheEndpointsPageUnderHelp(t *testing.T) {
 		t.Errorf("the endpoints page without the token answered %d %v", rec.Code, rec.Header())
 	}
 	help := `<p class="group-title" aria-hidden="true">Help</p>
-<div role="group" aria-label="Help" data-group="Help"><a href="endpoints"`
+<div role="group" aria-label="Help" data-group="Help"><a href="./?reads=">Identify metric source</a><a href="endpoints"`
 	for _, path := range []string{"/", "/?member=r1", EndpointsPath} {
 		rec := ask(h, path, basic)
 		if rec.Code != http.StatusOK {

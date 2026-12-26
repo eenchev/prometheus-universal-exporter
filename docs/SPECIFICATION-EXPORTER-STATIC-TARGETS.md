@@ -337,8 +337,8 @@ The endpoint MUST be served, empty, without a static target document.
 
 The exporter MUST serve a status page at the static targets path followed by
 `/status`, `/static-targets/status` by default, for people who cannot ask
-Prometheus: a section of the static targets, then one of the recent probes,
-then one of the OTLP export. Of the static targets:
+Prometheus: a section of the static targets and the recent probes, a tab for
+each, then one of the OTLP export. Of the static targets:
 
 - It MUST have one row per static target in force, with its name, its
   collector, its target as its health series show it (with any credential
@@ -1573,7 +1573,8 @@ exporter's status page (`scrapes`), and a member's, an entry's and a rule's
 view each target's result, those that need attention first. A target that its
 member does not list MUST be shown as a success only when the member has its
 current bundle in force and left nothing out, and else as `not reported`.
-**Who reads a metric.** The status page MUST have, as its last card, a form
+**Who reads a metric.** The sidebar of every allocator page MUST link,
+under Help, a page of its own, *Identify metric source*, `GET /?reads=`, with a form
 that asks which targets a metric comes from, `GET /?reads=<metric>`, and
 `GET /v1/status?reads=<metric>` as JSON (`allocator.ReadsView`), for the
 collectors of every request type. The metric is found by the name it is
@@ -1585,7 +1586,7 @@ is on, linked with its status page, and its last result, or why the question
 cannot be answered. Targets whose metrics' names only a scrape settles MUST be
 told apart from those that surely read it, and a name the configuration rules
 out for them MUST leave them out. The allocator MUST ask no target anything
-for it. An empty `reads` MUST be answered `400`; a follower MUST name the
+for it. The JSON of an empty `reads` MUST be answered `400`; a follower MUST name the
 leader and answer `partial`. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
 the page, the member's view, the probe job's view, the JSON and how a browser gives the token, and
 the chart README how to reach a pod's page and find the leader's.

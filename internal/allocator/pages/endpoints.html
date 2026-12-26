@@ -19,7 +19,7 @@
 <section class="card" id="pages">
 <h2>For people</h2>
 <ul class="links">
-<li><a href="./">/</a> — the status page; <code>?member=&lt;id&gt;</code>, <code>?job=&lt;name&gt;</code>, <code>?entry=&lt;name&gt;</code> and <code>?rule=&lt;name&gt;</code> show one member, probe job, discovered_targets entry or rule; <code>?reads=&lt;item&gt;</code> says which target reads a metric type, and which exporter scrapes it</li>
+<li><a href="./">/</a> — the status page; <code>?member=&lt;id&gt;</code>, <code>?job=&lt;name&gt;</code>, <code>?entry=&lt;name&gt;</code> and <code>?rule=&lt;name&gt;</code> show one member, probe job, discovered_targets entry or rule; <a href="./?reads="><code>?reads=&lt;metric&gt;</code></a> says which target a metric comes from, and which exporter scrapes it</li>
 <li><a href="{{slice .StatusPath 1}}">{{.StatusPath}}</a> — the status as JSON, with the same parameters as the status page</li>
 <li><a href="metrics">/metrics</a> — the allocator's own metrics</li>
 <li><a href="health">/health</a> and <a href="ready">/ready</a> — liveness and readiness, which need no token</li>

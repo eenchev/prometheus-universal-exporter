@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -292,6 +293,8 @@ type RequestType struct {
 	// collectors in force: nil when it has nothing to show, as without a
 	// collector of the type. Unset, the type has no section.
 	Status func(collectors []model.Collector, now time.Time) *StatusSection
+	// StatusTitle is the title of that section, which its link has.
+	StatusTitle string
 	// Counts reports, of a collector, a count of a self-metric family the
 	// type lists in Families that none of the hooks above gives, such as
 	// gcpmonitoring's calls and series returned. Unset, the type has none.
@@ -673,6 +676,9 @@ type StatusTable struct {
 	Rows    [][]StatusCell `json:"rows"`
 	// More says what the rows leave out of a table too long to show whole.
 	More string `json:"more,omitempty"`
+	// Tab is the title of the tab the page has the table under, by
+	// default its own title; tables next to each other may share one.
+	Tab string `json:"-"`
 	// Empty is what the page says when the table has no row.
 	Empty string `json:"-"`
 	// Filter is the label of a box that filters the rows by their text, for
@@ -710,6 +716,26 @@ func (StatusTable) Match(row []StatusCell) string {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+// StatusTab is a tab of a section's page: its title and its tables.
+type StatusTab struct {
+	Title  string
+	Tables []StatusTable
+}
+
+// Tabs are the section's tables by tab, in their order.
+func (s *StatusSection) Tabs() []StatusTab {
+	var tabs []StatusTab
+	for _, table := range s.Tables {
+		title := cmp.Or(table.Tab, table.Title)
+		if n := len(tabs); n == 0 || tabs[n-1].Title != title {
+			tabs = append(tabs, StatusTab{Title: title})
+		}
+		tab := &tabs[len(tabs)-1]
+		tab.Tables = append(tab.Tables, table)
+	}
+	return tabs
 }
 
 // StatusSections are the sections of the built types that have one, in

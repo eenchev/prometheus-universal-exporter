@@ -135,27 +135,33 @@ default, with or without static targets; the landing page links it. It moves
 with `--web.static-targets-path`, so a `--web.self-metrics-path` on it is
 refused. Its sections are:
 
-- the static targets, a row per target with how its last scrape went (see
-  [Status page](STATIC-TARGETS.md#status-page) in Static targets), or a line
-  saying none are configured;
-- with collectors of `request.then`, each one's last trip, step by step, a
-  dropdown choosing the collector when there are several
-  ([Chained requests](REQUESTS-PAGINATION.md#chained-requests));
-- with `gcpmonitoring` collectors, a GCP Cloud Monitoring section: each
-  project billed's calls and series over the last minute and hour, with
-  the series billed in a month at that rate, the `rate_limits` entries
-  their calls are held to with this instance's share, each target's last
-  scrape, and the listings of prefixes kept
-  ([The status page](GCPMONITORING.md#the-status-page));
+- the targets, in two tabs:
+  - the static targets, a row per target with how its last scrape went (see
+    [Status page](STATIC-TARGETS.md#status-page) in Static targets), or a line
+    saying none are configured;
+  - the recent probes: the `/probe` requests the exporter answered, which is
+    how Prometheus scrapes most setups;
 - with `discovered_targets` entries or observers, the discovery sources,
   what discovery left out, and the
   [discovery rules](DISCOVERY-RULES.md#status-and-explanations) with a form
   that explains a rule's match (see
   [Status page](STATIC-TARGETS.md#status-page) in Static targets);
-- the recent probes: the `/probe` requests the exporter answered, which is
-  how Prometheus scrapes most setups;
 - the [OTLP export](#otlp-export): whether exports get through, or a line
   saying OTLP export is off.
+
+Two kinds of collector have a page of their own, which the sidebar of every
+page links under Help while the configuration in force has such collectors:
+
+- *Chained collectors*, `?view=chains` of the status page: the last trip of
+  each collector with `request.then`, step by step, a dropdown choosing the
+  collector when there are several
+  ([Chained requests](REQUESTS-PAGINATION.md#chained-requests));
+- *GCP Cloud Monitoring*, `?view=gcpmonitoring`: each target's last scrape,
+  each metric type's, the listings of prefixes kept, and each project
+  billed's calls and series over the last minute and hour, with the series
+  billed in a month at that rate and the `rate_limits` entries the calls are
+  held to with this instance's share
+  ([The page of its own](GCPMONITORING.md#the-page-of-its-own)).
 
 While the last OTLP export failed, a line at the top of the page says so,
 with the failed exports in a row and whether they made the exporter unready;

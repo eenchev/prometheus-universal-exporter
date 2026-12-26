@@ -347,8 +347,8 @@ func (a *Allocator) readsAsksLocked(in *Inputs, collectors map[string]*readsColl
 	return asks
 }
 
-// readsPage is what a reads view renders: the view, and the form that asks
-// for another.
+// readsPage is what the Identify metric source page renders: the form, nil
+// on an instance that does not lead, and the view of the metric asked for.
 type readsPage struct {
 	ReadsView
 	Form *readsForm

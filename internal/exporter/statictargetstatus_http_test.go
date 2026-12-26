@@ -160,7 +160,7 @@ func TestTheStatusPageShowsTheJSONsValuesEscaped(t *testing.T) {
 	if strings.Contains(body, "<script>alert") || strings.Contains(body, `<b onmouseover`) {
 		t.Fatalf("the page has a value as markup:\n%s", body)
 	}
-	if !strings.Contains(body, "7 static targets, 5 failing, 1 not yet scraped") {
+	if !strings.Contains(body, `<span class="value">7</span><span class="sub">1 not yet scraped</span>`) {
 		t.Errorf("the page has no summary line:\n%s", body)
 	}
 	for _, row := range page.Rows {
@@ -265,7 +265,7 @@ func TestTheStatusPageSaysItShowsThisReplicasTargets(t *testing.T) {
 	server := newStaticServer(t, weatherConfig(), file)
 	server.SetAllocatorStatus(func() AllocatorStatus { return AllocatorStatus{SyncErrors: map[string]uint64{}} })
 	requireContains(t, getPage(t, server, "/static-targets/status"),
-		"<h2>Static targets</h2>\n<p data-help id=\"allocator-share\">This exporter runs in allocator mode as the member",
+		"<h3 class=\"panel-title\">Static targets</h3>\n<p data-help id=\"allocator-share\">This exporter runs in allocator mode as the member",
 		"the static targets the allocator gave this replica", "No bundle from the allocator is in force yet.")
 	if !statusJSON(t, server, "/static-targets/status").Allocator {
 		t.Error("the JSON does not say the exporter is in allocator mode")
@@ -567,7 +567,7 @@ func TestATargetsRowShowsItsLastScrapes(t *testing.T) {
 		t.Errorf("the target never scraped has no empty recent list in the JSON")
 	}
 	page := getPage(t, server, "/static-targets/status")
-	requireContains(t, page, `<th data-sort="text">Result</th><th data-sort="num">Recent</th><th data-sort="num">Failures</th>`)
+	requireContains(t, page, `<th role="columnheader" data-sort="text">Result</th><th role="columnheader" data-sort="num">Recent</th><th role="columnheader" data-sort="num">Failures</th>`)
 	requireContains(t, page, `">✗</span><span class="bad" data-at="`)
 	requireContains(t, page, ` backoff">…</span></span></td>`)
 	for _, target := range server.manager.StaticTargets() {
@@ -594,11 +594,11 @@ func TestTheStaticTargetsTableSortsAndFilters(t *testing.T) {
 		`<form class="filter table" id="static-filter-form" role="search" aria-label="Filter the static targets" hidden>`,
 		`<input id="static-filter" type="search" autocomplete="off" spellcheck="false">`,
 		`<p class="note muted" data-rows-of="static-targets-table" role="status" aria-live="polite"></p>`,
-		`<table id="static-targets-table">`+"\n"+`<thead><tr><th data-sort="text">Target</th><th data-sort="text">Result</th><th data-sort="num">Recent</th><th data-sort="num">Failures</th><th data-sort="num">Interval</th><th data-sort="num">Last scrape</th>`,
-		`<tr data-order="0" data-match="backing_off`+"\ndead\n",
-		`<td data-value="60">1m</td>`,
-		`<td class="strip" data-value="2">`,
-		`<td data-value="0">`+"<span class=\"muted\">none yet</span></td>",
+		`<table class="results" id="static-targets-table" role="table">`+"\n"+`<thead role="rowgroup"><tr role="row"><th role="columnheader" data-sort="text">Target</th><th role="columnheader" data-sort="text">Result</th><th role="columnheader" data-sort="num">Recent</th><th role="columnheader" data-sort="num">Failures</th><th role="columnheader" data-sort="num">Interval</th><th role="columnheader" data-sort="num">Last scrape</th>`,
+		`<tr role="row" data-order="0" data-match="backing_off`+"\ndead\n",
+		`<td role="cell" data-label="Interval" data-value="60">1m</td>`,
+		`<td role="cell" class="strip" data-value="2">`,
+		`<td role="cell" class="last" data-label="Last scrape" data-value="0">`+"<span class=\"muted\">none yet</span></td>",
 		`let arrange = sortable(content, "static-targets-table", "static-filter", "static targets");`,
 		`arrange(() => { content.innerHTML = fragment; });`,
 		`box.setSelectionRange(typing[0], typing[1]);`,
@@ -623,7 +623,7 @@ func TestTheStatusPageWritesEachMomentAsATime(t *testing.T) {
 	row := statusRow(t, server, "ok")
 	b := statusRow(t, server, "backing_off")
 	requireContains(t, page,
-		`<td data-value="`, `<time datetime="`+row.LastScrape+`">`+row.LastScrape+`</time><br><span class="muted nowrap">`,
+		`<td role="cell" class="last" data-label="Last scrape" data-value="`, `<time datetime="`+row.LastScrape+`">`+row.LastScrape+`</time><br><span class="muted nowrap">`,
 		`backing off until <time datetime="`+b.BackoffUntil+`">`+b.BackoffUntil+`</time>`,
 		`at <time datetime="`+b.LastErrorAt+`">`+b.LastErrorAt+`</time>`,
 		`data-at="`+row.Recent[0].At+`" title="`+row.Recent[0].At+` success"`,
@@ -653,7 +653,7 @@ func TestAStripIsToldToAScreenReaderAsItsCounts(t *testing.T) {
 	probeOnce(t, server, probeOf("text", testutil.Serving(t, "text/plain", "value=1\n").URL), nil)
 	page := getPage(t, server, "/static-targets/status")
 	requireContains(t, page,
-		`<td class="strip" data-value="2"><span class="sr-only">last 2 scrapes, oldest first: 1 failed, 1 skipped by backoff; the latest skipped by backoff</span><span aria-hidden="true"><span class="bad" data-at="`,
-		`<td class="strip"><span class="sr-only">last 1 probe: 1 success; the latest success</span><span aria-hidden="true">`,
+		`<td role="cell" class="strip" data-value="2"><span class="sr-only">last 2 scrapes, oldest first: 1 failed, 1 skipped by backoff; the latest skipped by backoff</span><span aria-hidden="true"><span class="bad" data-at="`,
+		`<td role="cell" class="strip"><span class="sr-only">last 1 probe: 1 success; the latest success</span><span aria-hidden="true">`,
 		`.sr-only { position: absolute; left: 0; width: 1px; height: 1px;`)
 }

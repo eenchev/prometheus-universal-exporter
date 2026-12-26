@@ -55,7 +55,7 @@ func TestTheStatusSection(t *testing.T) {
 		}
 		return out
 	}
-	projects := text(section.Tables[0].Rows)
+	projects := text(section.Tables[3].Rows)
 	// Three calls of each scrape, a listing of the second refused; two
 	// series returned, but four reads billed, one of each returning none:
 	// four series an hour are 2,880 a month.
@@ -64,15 +64,15 @@ func TestTheStatusSection(t *testing.T) {
 	}
 	// The entry's whole rate, the half this instance takes, and the five
 	// calls at once that gives, none used since the entry came in force.
-	if limits := text(section.Tables[1].Rows); !slices.EqualFunc(limits, [][]string{{"cloud_monitoring", "10", "50.0%", "5", "5", "0, 0"}}, slices.Equal) {
+	if limits := text(section.Tables[4].Rows); !slices.EqualFunc(limits, [][]string{{"cloud_monitoring", "10", "50.0%", "5", "5", "0, 0"}}, slices.Equal) {
 		t.Errorf("rate limits %v", limits)
 	}
-	targets := text(section.Tables[2].Rows)
+	targets := text(section.Tables[0].Rows)
 	if len(targets) != 1 || targets[0][0] != "gcp" || targets[0][1] != "projects/prod-a" || targets[0][3] != "2 of 2" || targets[0][5] != "3" {
 		t.Errorf("targets %v", targets)
 	}
 	// Billed to user_project, not to the target, so the row says to which.
-	if note := section.Tables[2].Rows[0][5].Note; note != "billed to projects/central" {
+	if note := section.Tables[0].Rows[0][5].Note; note != "billed to projects/central" {
 		t.Errorf("the calls' note %q", note)
 	}
 	for _, table := range section.Tables {
@@ -80,7 +80,7 @@ func TestTheStatusSection(t *testing.T) {
 			t.Errorf("table %s has no title or no caption", table.Name)
 		}
 	}
-	listing := section.Tables[3].Rows
+	listing := section.Tables[2].Rows
 	if len(listing) != 1 || listing[0][1].Text != "compute.googleapis.com/" || listing[0][2].Text != "2" || !listing[0][5].Bad || !strings.Contains(listing[0][5].Text, "429") {
 		t.Errorf("listings %+v", listing)
 	}

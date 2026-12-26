@@ -991,8 +991,8 @@ last scheduled result, and nothing is counted in the self-metrics except
 For people who have no Prometheus to query, the exporter serves a status
 page at the static targets path followed by `/status`,
 `/static-targets/status` by default; the landing page links to it. It shows
-the static targets first, then the recent probes and the state of the OTLP
-export, which [Status page](ENDPOINTS.md#status-page) in Endpoints describes
+the static targets first, with the recent probes in a tab beside them, then the
+state of the OTLP export, which [Status page](ENDPOINTS.md#status-page) in Endpoints describes
 together with the page as a whole. With `discovered_targets` entries or [discovery rules](DISCOVERY-RULES.md),
 a *Discovery* section lists each discovery source of the file: its name,
 what it feeds (an entry's static targets, with how many are in force, or
@@ -1128,7 +1128,7 @@ static targets endpoint. A target brought back under its name is
 The page shows nothing that the endpoint's series and the log do not. It is
 protected by `web.basic_auth` like every endpoint, and answers only `GET` and
 `HEAD`. While no static target is configured it is still served, for its
-recent probes, and its static targets section says that none are configured.
+recent probes, and its static targets tab says that none are configured.
 
 In allocator mode it shows the targets that the allocator gave this replica,
 and says so: each replica has its own page. It names the member that the

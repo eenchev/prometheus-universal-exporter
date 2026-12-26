@@ -445,8 +445,8 @@ stacked block, amber when its failed items were skipped, that counts the
 items of its list (those `max_items` kept), how many went through and
 failed, how many in flight were cancelled when another failed, and, when an
 item failing under `on_item_error: fail` stopped those
-not begun, how many were not asked; a step not reached is grey and dashed. Each block also says its state in words. The status
-page draws each chained collector's last trip, and says what made it: a
+not begun, how many were not asked; a step not reached is grey and dashed. Each block also says its state in words. *Chained
+collectors*, under Help in the sidebar, draws each chained collector's last trip, and says what made it: a
 scrape of a static target, which it names, or a probe, with the target. With
 several chained collectors a dropdown chooses the one drawn, at first one
 whose last trip failed, if any. A

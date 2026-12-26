@@ -193,9 +193,10 @@ func init() {
 			"http_exporter_gcpmonitoring_calls_total", "http_exporter_gcpmonitoring_refused_calls_total", "http_exporter_gcpmonitoring_series_returned_total",
 			"http_exporter_gcpmonitoring_failed_reads_total", "http_exporter_gcpmonitoring_duplicate_series_total", "http_exporter_gcpmonitoring_dropped_series_total",
 		},
-		Counters: []fetch.TypeCounter{fetch.ResponsesCounter},
-		Counts:   collectorCount,
-		Status:   statusSection,
+		Counters:    []fetch.TypeCounter{fetch.ResponsesCounter},
+		Counts:      collectorCount,
+		Status:      statusSection,
+		StatusTitle: statusTitle,
 		// A 429, the deadline or one type's failure leaves the rest read.
 		ReadsInParts: true,
 		ReadItem:     readItem,

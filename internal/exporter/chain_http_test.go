@@ -307,7 +307,7 @@ func TestTheDebugReportOfAChain(t *testing.T) {
 	}
 }
 
-// The status page draws each chained collector's last trip, with the
+// The chained collectors' page draws each one's last trip, with the
 // requests it sent, and each chained static target's last scrape; the
 // collectors page says how many requests a chain makes.
 func TestTheStatusPagesDrawAChainsLastTrip(t *testing.T) {
@@ -318,8 +318,8 @@ func TestTheStatusPagesDrawAChainsLastTrip(t *testing.T) {
 	if r := probeOnce(t, server, "/probe?collector=chained&target="+url.QueryEscape(target.URL), nil); r.Code != http.StatusOK {
 		t.Fatalf("answered %d: %s", r.Code, r.Body)
 	}
-	status := getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()).Body.String()
-	assertContains(t, status, "<section class=\"card\" id=\"chains\">\n<h2>Chained collectors</h2>", `id="chain-chained"`, "ago, a probe of "+target.URL+"; 4 requests per trip", "<svg", "failed items skipped")
+	status := getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()+"?view=chains").Body.String()
+	assertContains(t, status, "<h1>Chained collectors</h1>", `<section class="card" id="chains"`, `id="chain-chained"`, "ago, a probe of "+target.URL+"; 4 requests per trip", "<svg", "failed items skipped")
 	collectors := getPath(server, http.MethodGet, "/collectors").Body.String()
 	assertContains(t, collectors, "a chain of 2 requests; the last trip sent 4 requests")
 	// What is kept of the trip is what the diagram shows, not the answers.
@@ -328,7 +328,7 @@ func TestTheStatusPagesDrawAChainsLastTrip(t *testing.T) {
 	}
 }
 
-// With several chained collectors the status page has a dropdown of them,
+// With several chained collectors their page has a dropdown of them,
 // which says whose last trip failed and which made none; with one it has none.
 func TestTheStatusPageChoosesAmongChainedCollectors(t *testing.T) {
 	testutil.CaptureLogs(t)
@@ -336,7 +336,7 @@ func TestTheStatusPageChoosesAmongChainedCollectors(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{jenkinsCollector("chained", model.ChainItemSkip, false)}}
 	server := landingServer(t, cfg)
 	status := func() string {
-		return getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()).Body.String()
+		return getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()+"?view=chains").Body.String()
 	}
 	if strings.Contains(status(), `<select id="chained-collector">`) {
 		t.Fatal("a dropdown of one chained collector")
@@ -352,7 +352,7 @@ func TestTheStatusPageChoosesAmongChainedCollectors(t *testing.T) {
 		`<option value="broken" data-trip="failed">broken (failed)</option>`, `<option value="idle">idle (no trip yet)</option>`)
 }
 
-// The status page says what made a chained collector's last trip: a
+// The page says what made a chained collector's last trip: a
 // scrape of a static target, named, or a probe, each with its target. A
 // debug run's trip is in its own report alone and does not replace it.
 func TestTheStatusPageSaysWhatMadeAChainsLastTrip(t *testing.T) {
@@ -367,7 +367,7 @@ func TestTheStatusPageSaysWhatMadeAChainsLastTrip(t *testing.T) {
 	if len(rows) != 1 || rows[0].StaticTarget != "ci" || rows[0].Target != target.URL {
 		t.Fatalf("after a static target's scrape: %+v", rows)
 	}
-	status := getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()).Body.String()
+	status := getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()+"?view=chains").Body.String()
 	assertContains(t, status, "ago, a scrape of the static target <strong>ci</strong> of "+target.URL+"; 4 requests per trip")
 	if r := probeOnce(t, server, "/probe?collector=chained&target="+url.QueryEscape(target.URL)+"&debug=true", nil); r.Code != http.StatusForbidden && r.Code != http.StatusOK {
 		t.Fatalf("a debug probe answered %d", r.Code)

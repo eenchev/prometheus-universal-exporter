@@ -30,8 +30,9 @@ type pageChrome struct {
 	// OTLP is what the sidebar links under OTLP: the endpoint test's page,
 	// with --web.debug on and OTLP export enabled with an endpoint.
 	OTLP []chromeLink
-	// Help is what the sidebar links under Help after Docs, the
-	// documentation: the endpoints page.
+	// Help is what the sidebar links under Help before Docs, the
+	// documentation: the status page's views that the configuration has
+	// collectors for (statusviews.go), and the endpoints page.
 	Help      []chromeLink
 	Docs      string
 	Dangerous bool
@@ -87,7 +88,7 @@ func (s *Server) chromeFor(path string) pageChrome {
 		link("Static targets", s.staticTargetsEndpoint()), status,
 		link("Self-metrics", s.selfMetricsEndpoint()), link("Health", "/health"), link("Ready", "/ready"),
 	}
-	chrome.Help = []chromeLink{link("Endpoints", pageEndpoints)}
+	chrome.Help = append(statusViewLinks(s.manager.Get().Collectors, link("Status", s.staticTargetsStatusEndpoint()).Href), link("Endpoints", pageEndpoints))
 	return chrome
 }
 

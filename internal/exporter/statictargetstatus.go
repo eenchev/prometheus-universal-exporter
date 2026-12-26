@@ -405,6 +405,14 @@ type staticStatusPage struct {
 	Chrome pageChrome `json:"-"`
 	// Refresh is the page's refresh controls (statusrefresh.go).
 	Refresh statusRefreshControl `json:"-"`
+	// AllViaOTLP says every static target is exported over OTLP, which the
+	// page then says once rather than on each row. ProbesFirst opens the
+	// targets' card on the probes, as without a static target.
+	AllViaOTLP  bool `json:"-"`
+	ProbesFirst bool `json:"-"`
+	// View is the page of its own that is shown in place of the status,
+	// nil for the status (statusviews.go).
+	View *statusView `json:"-"`
 }
 
 // discoverySourceRow is a source as the status page shows it: its status,
@@ -515,6 +523,8 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		}
 	}
 	page.OTLP = s.otlpStatusSectionFor(cfg.OTLP, exported, now)
+	page.AllViaOTLP = len(targets) > 0 && exported == len(targets)
+	page.ProbesFirst = len(targets) == 0 && page.ProbeKeys > 0
 	page.Rows = make([]staticStatusRow, 0, len(targets))
 	for i := range targets {
 		target := &targets[i]
@@ -772,6 +782,9 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 		_, _ = w.Write(append(body, '\n'))
 		return
 	}
+	if view := query.Get("view"); view != "" {
+		page.View = statusViewFor(view, &page)
+	}
 	if format == "fragment" {
 		// What a refresh swaps in: the content section, rendered by the
 		// page's own template, with the page's headers, so it is never
@@ -780,6 +793,9 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	page.Chrome = s.chromeFor(s.staticTargetsStatusEndpoint())
+	if page.View != nil {
+		page.Chrome.markView(query.Get("view"))
+	}
 	page.Refresh = s.statusRefreshControlFor(r.URL.Query().Get("refresh"))
 	s.renderPage(w, staticStatusTemplate, page)
 }

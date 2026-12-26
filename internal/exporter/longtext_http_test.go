@@ -59,8 +59,8 @@ func TestTheStatusPageShowsALongErrorsStartAndTheWholeOne(t *testing.T) {
 	}
 	preview := clipLong("error", longError).Preview
 	requireContains(t, page,
-		`<td class="err"><details class="long"><summary data-kind="error"><span class="preview">`+templateEscaped(preview)+`</span><span class="sr-only"> (show the whole error)</span></summary><pre class="whole">`+templateEscaped(longError)+`</pre></details><br>`,
-		`<td class="err">received HTTP status 500<br>`)
+		`<td role="cell" class="err"><details class="long"><summary data-kind="error"><span class="preview">`+templateEscaped(preview)+`</span><span class="sr-only"> (show the whole error)</span></summary><pre class="whole">`+templateEscaped(longError)+`</pre></details><br>`,
+		`<td role="cell" class="err">received HTTP status 500<br>`)
 	if strings.Count(page, `<details class="long">`) != 1 {
 		t.Errorf("the page has a control for other than the one long error:\n%s", page)
 	}
@@ -160,7 +160,7 @@ func TestTheStatusPagesShortColumnsKeepTheirWordsWhole(t *testing.T) {
 		`td { overflow-wrap: normal; }`,
 		`td.what { overflow-wrap: anywhere; min-width: 14em; max-width: 26em; }`,
 		`overflow-wrap: anywhere; }`,
-		`<td class="what"><a href="../static-targets?targets=`,
+		`<td role="cell" class="what"><a href="../static-targets?targets=`,
 		// A facts table, two columns with no scroll of its own, holds an
 		// error too, which must not hold it wider than a phone.
 		`table.facts td, table.facts td.err { overflow-wrap: anywhere; min-width: 0; }`,

@@ -120,8 +120,8 @@ func TestTheDebugPageEditsHeadersAndParametersAsRows(t *testing.T) {
 		// Name, value and × one line high, side by side while they fit.
 		`.kv-row { display: flex; align-items: flex-start; gap: 6px; }`,
 		`.kv-fields { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }`,
-		`.kv-fields input { flex: 1 1 11em; width: auto; min-width: 0; height: 30px; }`,
-		`.kv-row button.kv-remove { flex: 0 0 30px; justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0; margin: 0;`,
+		`.kv-fields input { flex: 1 1 11em; width: auto; min-width: 0; height: 1.875rem; }`,
+		`.kv-row button.kv-remove { flex: 0 0 1.875rem; justify-content: center; width: 1.875rem; height: 1.875rem; min-height: 0; padding: 0; margin: 0;`,
 	)
 	// The script's test of a header's name is the server's.
 	if want := "const headerName = /" + strings.ReplaceAll(debugHeaderName.String(), "`", `\x60`) + "/;"; !strings.Contains(page, want) {

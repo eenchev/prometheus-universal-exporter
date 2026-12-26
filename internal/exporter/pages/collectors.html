@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="text-scale" content="scale">
 <title>Collectors · Prometheus Universal Exporter</title>
 @@pageIcon@@
 @@themeHead@@
@@ -32,7 +33,7 @@ main .collector-list a[aria-current] .pill { background: var(--surface-1); }
 #list-head, #detail-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); min-width: 0; }
 #detail-head { justify-content: flex-start; }
 :is(#list-head, #detail-head) > * { margin: 0; min-width: 0; }
-@media (min-width: 1101px) { main[data-view="detail"] .page-head { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); } }
+@media (min-width: 68.8125em) { main[data-view="detail"] .page-head { display: grid; grid-template-columns: minmax(11.25rem, 15rem) minmax(0, 1fr); } }
 /* The list and the collector opened take each other's place at once, and
    what comes in rises a little (change). Where both are shown the list also
    narrows into the column beside the collector, as a view transition: the
@@ -55,13 +56,13 @@ main .collector-list a[aria-current] .pill { background: var(--surface-1); }
    does not fade from the colour it had for the last one. */
 .still * { transition: none !important; }
 #list a { touch-action: manipulation; }
-main[data-view="detail"] .browse { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+main[data-view="detail"] .browse { display: grid; grid-template-columns: minmax(11.25rem, 15rem) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 main[data-view="detail"] .collector-list { grid-template-columns: minmax(0, 1fr); }
 /* Beside a collector the list is as high as the window at most and stays
    in it while the page scrolls. Its rows scroll between the filter and the
    count, which stay in sight, with a scrollbar that shows even where the
    system hides them, so a list that goes on never looks cut off. */
-main[data-view="detail"] #list { position: sticky; top: 64px; display: flex; flex-direction: column; max-height: calc(100vh - 160px); min-height: 240px; padding-right: var(--sp-2); }
+main[data-view="detail"] #list { position: sticky; top: 64px; display: flex; flex-direction: column; max-height: calc(100dvh - 160px); min-height: 240px; padding-right: var(--sp-2); }
 main[data-view="detail"] #list > :not(.collector-list) { flex: none; margin-right: var(--sp-2); width: auto; }
 main[data-view="detail"] .collector-list { flex: 0 1 auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 3px var(--sp-2) 3px 3px; margin-left: -3px; }
 main[data-view="detail"] .collector-list::-webkit-scrollbar { width: 8px; }
@@ -70,13 +71,13 @@ main[data-view="detail"] .collector-list::-webkit-scrollbar-thumb { border-radiu
 main[data-view="list"] #skip-list { display: none; }
 #skip-list:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
-@media (max-width: 1100px) {
+@media (max-width: 68.75em) {
   main[data-view="detail"] .browse { display: block; }
   main[data-view="detail"] #list { display: none; }
 }
 /* On a phone a row is its name over its kind, and where it comes from beside
    them. */
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   .collector-list { grid-template-columns: minmax(0, 1fr) auto; }
   .collector-list .kind { grid-column: 1; }
   .collector-list strong + .kind { grid-column: 1 / -1; }
@@ -85,7 +86,7 @@ main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
 /* The answer still awaited has no box of its own. */
 #probe-body:empty { display: none; }
 #output-to-come { padding: var(--sp-2) 0; }
-#detail-name code { padding: 0; background: none; font-family: var(--mono); font-size: 16px; overflow-wrap: anywhere; }
+#detail-name code { padding: 0; background: none; font-family: var(--mono); font-size: 1rem; overflow-wrap: anywhere; }
 #detail-kind { color: var(--text-secondary); font-size: var(--fs-sm); }
 /* What the static targets are, below the inputs to choose from. It always
    says something of a collector, on the line it keeps while they are read,
@@ -126,19 +127,19 @@ main[data-view="list"] :is(#detail, #detail-head, .back) { display: none; }
 #static-elsewhere th { position: sticky; top: 0; background: var(--surface-1); }
 /* Level with Run and the timeout's box, at the foot of the row, and not
    with the row's middle, which the timeout's label above its box lowers. */
-.actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; gap: 0.3em; min-height: 30px; margin: 0; }
+.actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; gap: 0.3em; min-height: 1.875rem; margin: 0; }
 #auth-part { margin-top: var(--sp-3); }
 .sent { margin: var(--sp-1) 0 6px; color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 /* A column is at most as wide as the page, so a phone's narrow screen gets
    one column, never one 340px wide that the page scrolls sideways to. */
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--sp-4); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22.5rem), 1fr)); gap: var(--sp-4); }
 section.panel { min-width: 0; }
 section.panel > h2 { margin: 0 0 var(--sp-3); }
 #output { margin-top: var(--sp-4); }
 label { display: block; margin: var(--sp-2) 0 var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
 input, select, textarea, .select-wrap { width: 100%; }
 {{- if .Debug}}
-textarea { font-family: var(--mono); font-size: 13px; resize: vertical; tab-size: 2; }
+textarea { font-family: var(--mono); font-size: 0.8125rem; resize: vertical; tab-size: 2; }
 textarea[readonly] { background: var(--surface-2); }
 /* The collector's editor: a gutter of line numbers beside the textarea, and
    behind it a band for each line a run's error names. A line longer
@@ -148,10 +149,10 @@ textarea[readonly] { background: var(--surface-2); }
    its band the row's height, and follows the scroll. A line
    is 24 px, the least a fold button on it may be to be pointed at (WCAG
    2.5.8). */
-.editor { --editor-line: 24px; --editor-pad: 6px; display: flex; margin-top: 2px; border: 1px solid var(--field); border-radius: var(--radius); background: var(--surface-1); overflow: hidden; }
+.editor { --editor-line: 1.5rem; --editor-pad: 6px; display: flex; margin-top: 2px; border: 1px solid var(--field); border-radius: var(--radius); background: var(--surface-1); overflow: hidden; }
 .editor.readonly { background: var(--surface-2); }
 .editor:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
-.editor .gutter { flex: 0 0 auto; position: relative; overflow: hidden; width: 4ch; min-width: 3.2em; border-right: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary); font-family: var(--mono); font-size: 13px; line-height: var(--editor-line); text-align: right; user-select: none; }
+.editor .gutter { flex: 0 0 auto; position: relative; overflow: hidden; width: 4ch; min-width: 3.2em; border-right: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary); font-family: var(--mono); font-size: 0.8125rem; line-height: var(--editor-line); text-align: right; user-select: none; }
 /* Laid out of the flow, so the numbers of a long YAML never make the editor
    taller than its textarea. */
 .editor .gutter-lines { position: absolute; top: 0; left: 4px; right: 6px; padding-top: var(--editor-pad); will-change: transform; }
@@ -168,7 +169,7 @@ textarea[readonly] { background: var(--surface-2); }
    size the same, wrapped alike — and moved by the textarea's scroll, while the textarea's own text is transparent over it, its caret
    and selection drawn. A configured collector's YAML, and the playground's
    while a block is folded, are the layer alone, which scrolls itself. */
-.editor .yaml-view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: break-spaces; overflow-wrap: anywhere; }
+.editor .yaml-view { position: absolute; inset: 0; overflow: hidden auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 0.8125rem; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: break-spaces; overflow-wrap: anywhere; }
 /* Below the line that says the configuration is read, on a phone two. */
 #collector-to-come { position: absolute; inset: calc(var(--editor-pad) + 2 * var(--editor-line)) 0 auto; padding: 7px 8px; z-index: 1; }
 .editor .yaml-lines { padding: var(--editor-pad) 8px; }
@@ -192,20 +193,20 @@ textarea[readonly] { background: var(--surface-2); }
 /* Margins do not collapse in a flex column: each part gives its own below. */
 #collector-panel > :not(.editor-hint) { margin-top: 0; }
 #collector-panel > .editor-tools { margin-bottom: var(--sp-2); }
-@media (max-width: 600px) { #static-notes { margin-top: 0; } }
+@media (max-width: 37.5em) { #static-notes { margin-top: 0; } }
 #collector-editor, #response-panel > [data-mode="paste"], #body, .editor textarea, .editor .yaml-view { flex: 1 0 auto; }
 #body[style*="height"], .editor textarea[style*="height"], .editor .yaml-view[style*="height"],
 #collector-editor:is(.readonly, .folded):has(.yaml-view[style*="height"]), #collector-editor:not(.readonly, .folded):has(textarea[style*="height"]) { flex-grow: 0; }
 .editor:not(.readonly, .folded) .yaml-view { height: auto !important; }
 /* On a phone nothing is resized by hand: a grip is too small for a finger,
    and the pasted response wraps wherever it must. */
-@media (max-width: 760px), (pointer: coarse) {
+@media (max-width: 47.5em), (pointer: coarse) {
   textarea, .editor.readonly .yaml-view, .editor.folded .yaml-view { resize: none; }
   #body { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 /* Text of 16px, or Safari on iOS zooms the page in on a tap (style.css); the
    layer behind the editor's text has the size of the text. */
-@media (pointer: coarse) { textarea, .editor:not(.readonly) .yaml-view { font-size: 16px; } }
+@media (pointer: coarse) { textarea, .editor:not(.readonly) .yaml-view { font-size: max(16px, 1rem); } }
 /* What a folded block hides, said at the end of the line that opens it;
    not part of the text, so a copy of the view leaves it out. */
 .editor .yaml-more { margin-left: 1ch; padding: 0 6px; border: 1px dashed var(--border); border-radius: 3px; color: var(--text-secondary); cursor: pointer; user-select: none; }
@@ -231,7 +232,7 @@ textarea[readonly] { background: var(--surface-2); }
    square, a line's height, and the gutter is made wide enough for it beside
    the numbers. */
 .editor .gutter-lines div { position: relative; }
-.editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 24px; height: var(--editor-line); min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-secondary); font: inherit; line-height: var(--editor-line); text-align: center; cursor: pointer; }
+.editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 1.5rem; height: var(--editor-line); min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-secondary); font: inherit; line-height: var(--editor-line); text-align: center; cursor: pointer; }
 .editor .gutter-lines button.fold:hover { color: var(--accent); }
 .editor .gutter-lines button.fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .editor .gutter-lines div.marked button.fold { color: var(--on-accent); }
@@ -255,9 +256,9 @@ pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent
 .modes label:has(input:disabled) { color: var(--text-muted); opacity: 0.5; cursor: not-allowed; }
 .modes label:has(input:checked) { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
 .modes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (max-width: 600px) { .modes { display: flex; } .modes label { flex: 1 1 0; justify-content: center; text-align: center; } }
+@media (max-width: 37.5em) { .modes { display: flex; } .modes label { flex: 1 1 0; justify-content: center; text-align: center; } }
 /* A switch: a checkbox drawn as one, its label beside it, both pressed. */
-.slider { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 28px; max-width: 100%; margin: 0; color: var(--text-primary); font-size: var(--fs); cursor: pointer; touch-action: manipulation; }
+.slider { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 1.75rem; max-width: 100%; margin: 0; color: var(--text-primary); font-size: var(--fs); cursor: pointer; touch-action: manipulation; }
 .slider input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--field); border-radius: 10px; background: var(--surface-2); cursor: pointer; transition: background-color 120ms ease-out, border-color 120ms ease-out; }
 .slider input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-secondary); transition: transform 120ms ease-out; }
 .slider input:checked { border-color: var(--accent); background: var(--accent); }
@@ -270,7 +271,7 @@ pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent
 .modes input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
 .actions { display: flex; align-items: flex-end; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
 .actions > div { flex: 0 1 140px; }
-.actions button, .actions input { height: 30px; }
+.actions button, .actions input { height: 1.875rem; }
 button.secondary { margin-top: 6px; }
 [hidden] { display: none !important; }
 .status { font-weight: 600; margin-bottom: var(--sp-2); }
@@ -288,7 +289,7 @@ summary { cursor: pointer; font-weight: 600; }
 .series-head h3 { margin: 0; }
 .series-filters { margin-bottom: 6px; }
 .series-filters label { margin-top: 0; }
-.series-filters input, .series-filters select, .series-filters button.select { height: 30px; }
+.series-filters input, .series-filters select, .series-filters button.select { height: 1.875rem; }
 .table-box { max-height: 520px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); }
 table.series { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
 table.series th, table.series td { padding: 5px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
@@ -316,11 +317,11 @@ table.series table.buckets tbody th { font-family: var(--mono); }
 table.series table.buckets :is(th, td):last-child { padding-right: 0; }
 table.series table.buckets tbody tr:hover > :is(th, td) { background: var(--surface-2); }
 table.series table.buckets .bucket-bar { width: 100%; min-width: 48px; }
-@container (max-width: 300px) { table.series table.buckets :is(th, td) { padding-right: 8px; } }
+@container (max-width: 18.75rem) { table.series table.buckets :is(th, td) { padding-right: 8px; } }
 .bucket-bar span { display: block; height: 12px; min-width: 2px; border-radius: 0 3px 3px 0; background: var(--series-1); }
 table.series table.buckets.quantiles { width: auto; }
 #otlp-logs-table td:not(:first-child) { white-space: pre-line; }
-ul.otlp-notes { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
+ul.otlp-notes { margin: 4px 0 8px; padding-left: 18px; font-size: 0.8125rem; color: var(--text-secondary); }
 #otlp-resource th { position: static; width: 1%; }
 table.series td.span-name, table.series td.span-time { white-space: nowrap; }
 table.series td.span-bar { min-width: 10em; width: 30%; }
@@ -333,7 +334,7 @@ p.span-verdict.exported { color: var(--good); }
    its node, with the node's fold button in the gutter before it, so keys
    and items line up whether they fold or not. A long string wraps within
    the panel, which scrolls past its height. */
-.json-view { margin-top: 8px; padding: 10px 10px 10px 4px; max-height: 520px; overflow: auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+.json-view { margin-top: 8px; padding: 10px 10px 10px 4px; max-height: 520px; overflow: auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); font: 0.75rem/1.5 var(--mono); overflow-wrap: anywhere; }
 .json-view .jv-line { position: relative; padding-left: 1.6em; }
 .json-view .jv-kids { margin-left: 2ch; }
 .json-view .jv-kids > .jv-node { content-visibility: auto; contain-intrinsic-size: auto 18px; }
@@ -354,9 +355,9 @@ p.span-verdict.exported { color: var(--good); }
 .json-view pre.jv-plain { padding: 0 0 0 6px; max-height: none; border: 0; background: transparent; overflow: visible; }
 .json-view p.note { margin: 0 0 6px 6px; }
 {{if .Debug}}@@pickStyle@@{{end}}table.series details { margin: 0; }
-table.series summary, .lint-unplaced summary { font-size: 12px; font-weight: 600; color: var(--accent); }
-.lint-advice { margin: 4px 0 0; font-size: 12px; white-space: normal; }
-.lint-unplaced { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
+table.series summary, .lint-unplaced summary { font-size: 0.75rem; font-weight: 600; color: var(--accent); }
+.lint-advice { margin: 4px 0 0; font-size: 0.75rem; white-space: normal; }
+.lint-unplaced { margin: 0 0 8px; padding-left: 18px; font-size: 0.8125rem; }
 .kv-title { margin: var(--sp-2) 0 var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
 @@paramRowsStyle@@.copy-as { margin-top: 14px; }
 #only-part { margin-top: var(--sp-3); }
@@ -386,7 +387,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 /* The timeline of a run's requests (waterfallOf): a row for each request
    and each wait between them, a bar of its time on one axis from the
    run's start, the phases it timed drawn in it and its first byte a mark. */
-.timeline { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 10px; align-items: center; font-size: 12px; }
+.timeline { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 10px; align-items: center; font-size: 0.75rem; }
 .timeline .tl-label { min-width: 0; overflow-wrap: anywhere; font-family: var(--mono); }
 .timeline .tl-label .tl-facts { display: block; color: var(--text-secondary); font-family: inherit; }
 .timeline .tl-track { position: relative; height: 14px; border-radius: 3px; background: var(--surface-2); }
@@ -403,8 +404,8 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 .timeline .tl-gap-label { color: var(--text-secondary); font-family: inherit; }
 .timeline .tl-axis { display: flex; justify-content: space-between; color: var(--text-secondary); }
 /* On a narrow screen each row's words go above its bar. */
-@media (max-width: 560px) { .timeline { grid-template-columns: minmax(0, 1fr); } .timeline .tl-track { margin-bottom: 6px; } .timeline .tl-axis-label { display: none; } }
-.tl-key { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 0; font-size: 12px; color: var(--text-secondary); }
+@media (max-width: 35em) { .timeline { grid-template-columns: minmax(0, 1fr); } .timeline .tl-track { margin-bottom: 6px; } .timeline .tl-axis-label { display: none; } }
+.tl-key { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 0; font-size: 0.75rem; color: var(--text-secondary); }
 .tl-key i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; background: var(--accent); opacity: 0.35; }
 .tl-key i.tl-dns, .tl-key i.tl-connect, .tl-key i.tl-tls, .tl-key i.tl-first-byte { opacity: 1; }
 .tl-key i.tl-gap { background: var(--text-secondary); opacity: 0.5; }
@@ -2389,7 +2390,7 @@ addEventListener("pagehide", () => { history.scrollRestoration = "auto"; });
 let listTop = 0, turn = 0;
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 // Where the list stays beside a collector (the style's 1100px).
-const both = matchMedia("(min-width: 1101px)");
+const both = matchMedia("(min-width: 68.8125em)");
 // change makes update, which leaves the page showing view. When that is not
 // what it shows, what comes in is moved in: where the list and a collector
 // are both shown, with the list narrowing or widening, as a view transition;

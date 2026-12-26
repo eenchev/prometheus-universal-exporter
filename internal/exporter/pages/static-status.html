@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="text-scale" content="scale">
 <title>{{with .View}}{{.Title}}{{else}}Status{{end}} · Prometheus Universal Exporter</title>
 @@pageIcon@@
 @@themeHead@@
@@ -52,7 +53,7 @@ table.signals td.id .muted { overflow-wrap: anywhere; }
 table.signals td.id { min-width: 9.5em; }
 table.signals td.err { min-width: 11em; }
 #otlp details.sec { margin-top: var(--sp-2); }
-@container (max-width: 720px) {
+@container (max-width: 45rem) {
   table.signals, table.signals tbody { display: block; }
   table.signals thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.signals tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
@@ -102,8 +103,8 @@ table.typed td.wide { min-width: 16em; white-space: normal; overflow-wrap: anywh
 table.typed td.err { white-space: pre-wrap; }
 table.typed td.err.none { min-width: 0; }
 /* With the room for it, a type and its target keep their lines. */
-@container (min-width: 1100px) { table.typed[data-sortable] td.wide { min-width: 18em; } table.typed[data-sortable] td.wide:first-child { min-width: 25em; } }
-@container (max-width: 720px) {
+@container (min-width: 68.75rem) { table.typed[data-sortable] td.wide { min-width: 18em; } table.typed[data-sortable] td.wide:first-child { min-width: 25em; } }
+@container (max-width: 45rem) {
   table.typed, table.typed tbody { display: block; }
   table.typed thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.typed tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
@@ -125,9 +126,9 @@ table.typed td.err.none { min-width: 0; }
 .card > .scroll, .card > form.filter.table { margin-top: var(--sp-2); }
 section.typed > .views { margin-bottom: var(--sp-3); }
 @@pagekit.RefreshStyle@@@@pagekit.SortableStyle@@p.note:empty { display: none; }
-dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 25%); }
+dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 25%); }
 dialog#whole::backdrop { background: rgb(0 0 0 / 0.5); }
-dialog#whole .box { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 34px); padding: 16px; }
+dialog#whole .box { display: flex; flex-direction: column; gap: 8px; max-height: calc(100dvh - 34px); padding: 16px; }
 dialog#whole pre { flex: 1 1 auto; min-height: 0; margin: 0; overflow: auto; font: var(--fs-sm)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
@@ -466,7 +467,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- end}}
 {{- if .Total}}
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ENDPOINTS.md#status-page">Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ! partial, as some of it was not read, ✗ failed, ~ stale result served, … skipped by backoff).</p>
-<form class="filter table" id="static-filter-form" role="search" hidden>
+<form class="filter table" id="static-filter-form" role="search" aria-label="Filter the static targets" hidden>
 <label for="static-filter">Filter: name, collector, target, labels or result</label>
 <input id="static-filter" type="search" autocomplete="off" spellcheck="false">
 </form>
@@ -682,7 +683,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <p data-help="{{$section.ID}}-{{.Name}}-title">{{.Caption}}</p>
 {{- if .Rows}}
 {{- if .Filter}}
-<form class="filter table" id="{{$section.ID}}-{{.Name}}-filter-form" role="search" hidden>
+<form class="filter table" id="{{$section.ID}}-{{.Name}}-filter-form" role="search" aria-label="Filter: {{.Name}}" hidden>
 <label for="{{$section.ID}}-{{.Name}}-filter">{{.Filter}}</label>
 <input id="{{$section.ID}}-{{.Name}}-filter" type="search" autocomplete="off" spellcheck="false">
 </form>

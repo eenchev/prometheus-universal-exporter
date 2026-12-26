@@ -184,7 +184,7 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		// On a phone the diagram starts fitted, whole, below 50% if it
 		// must, and zooming out stops there; on a larger screen at 100%.
 		// The window keeps its first height, so a zoom never resizes it.
-		`const phone = matchMedia("(max-width: 640px)");`, "if (phone.matches) fewest = Math.min(zoomSteps[0], fit);",
+		`const phone = matchMedia("(max-width: 40em)");`, "if (phone.matches) fewest = Math.min(zoomSteps[0], fit);",
 		"    if (phone.matches) fitDiagram(first);\n    else zoomDiagram(1);\n    holdWindow(first);\n    onLeader(first);",
 		`box.style.height = windowHeight + "px";`, "if (windowHeight) holdWindow(after);",
 		`zoomSteps.findLast((z) => z < zoom - 0.001) || fewest`)

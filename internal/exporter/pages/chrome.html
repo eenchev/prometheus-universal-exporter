@@ -9,14 +9,14 @@
 <div class="layout">
 <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
 <aside class="sidebar" id="sidebar"><nav aria-label="Views">
-<h2>Endpoints</h2>
-<div data-group="Endpoint">{{range .Endpoints}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</div>
+<p class="group-title" aria-hidden="true">Endpoints</p>
+<div role="group" aria-label="Endpoints" data-group="Endpoint">{{range .Endpoints}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</div>
 {{- with .OTLP}}
-<h2>OTLP</h2>
-<div data-group="OTLP">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
+<p class="group-title" aria-hidden="true">OTLP</p>
+<div role="group" aria-label="OTLP" data-group="OTLP">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
 {{- end}}
-<h2>Help</h2>
-<div data-group="Help">{{range .Help}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}<a href="{{.Docs}}">Documentation</a></div>
+<p class="group-title" aria-hidden="true">Help</p>
+<div role="group" aria-label="Help" data-group="Help">{{range .Help}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}<a href="{{.Docs}}">Documentation</a></div>
 </nav></aside>
 <div class="content">{{end}}
 {{define "chromeEnd"}}</div>

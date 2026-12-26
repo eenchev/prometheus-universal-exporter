@@ -37,7 +37,8 @@
 </table>
 </div>
 {{- else if not .Failures}}
-<p id="none-read">No target reads <strong>{{.Reads}}</strong>{{with .Part}} of {{.}}{{end}}: {{if .Asked}}nothing in the request of {{range $i, $c := .Asked}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}} names it, or no target has the shard it falls to.{{else}}no collector reads such items.{{end}}</p>
+<p id="none-read">No target reads <strong>{{.Reads}}</strong>{{with .Part}} of {{.}}{{end}}.</p>
+<p class="muted">Asked of {{range $i, $c := .Asked}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}: no request names it, or no target has its shard.</p>
 {{- end}}
 </section>
 {{- end}}

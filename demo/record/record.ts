@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
 import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, PROBE_TARGETS, READ_TYPES } from "../src/frame";
 import { INSTANCES, type Instance, type Manifest, type Route, instanceAt, requestKey, tokenize } from "../src/snapshot";
+import { compare } from "./compare";
 import { tickAll } from "./tick";
 
 const OUT = process.env.OUT ?? "dist";
@@ -40,6 +41,8 @@ const MAX_PAGES = Number(process.env.MAX_PAGES ?? "600");
 const CHROME = process.env.CHROME ?? "/usr/bin/google-chrome";
 
 const routes: Record<string, Route> = {};
+/** The keys of the runs of the playground's example, by instance (Manifest.examples). */
+const examples: Record<string, string> = {};
 const files = new Map<string, string>();
 
 function sleep(ms: number): Promise<void> {
@@ -189,13 +192,15 @@ async function picks(page: Page, what: string): Promise<void> {
  * Clicks Run, or Debug as a target's run is called, and waits for its answer
  * and its series. A run the exporter does not answer fails the recording.
  */
-async function run(page: Page, what: string): Promise<void> {
+/** Presses Run, and answers what the page sent. */
+async function run(page: Page, what: string): Promise<string> {
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === "/debug/run", { timeout: 30_000 }).catch(() => undefined);
   await page.locator("#run").click();
   const r = await answer;
   await idle(page);
   log("ran", what, r ? r.status() : "no answer");
   if (r?.status() !== 200) throw new Error(`the run of ${what} got ${r ? r.status() : "no answer"}`);
+  return r.request().postData() ?? "";
 }
 
 /**
@@ -215,9 +220,14 @@ async function alone(page: Page, what: string): Promise<void> {
 /** Run of the playground, then of every static target of each collector. */
 async function debugTools(page: Page, origin: string): Promise<void> {
   await page.goto(origin + "/collectors?playground=1", { waitUntil: "networkidle" });
-  await run(page, "the playground");
+  const ran = await run(page, "the playground"), on = onDemo(origin + "/debug/run")!;
+  examples[on.instance.id] = await requestKey("POST", on.url, ran);
   await page.locator('input[name="body-view"][value="pick"]').check({ force: true });
   await picks(page, "the playground");
+  // What else is picked of the example, the Worker answers by itself.
+  const example = page.locator("#collector"), pasted = page.locator("#body");
+  const given = async (field: typeof example, name: string) => (await field.getAttribute(name)) ?? "";
+  log("compared", await compare(origin + "/", await given(example, "data-example"), await given(pasted, "data-example")), "answers of the demo to picked runs");
   for (const name of await collectorNames(page)) {
     await openCollector(page, name);
     const statics = page.locator("#mode-static");
@@ -451,7 +461,7 @@ async function main(): Promise<void> {
   for (const [name, data] of files) {
     await writeFile(join(OUT, "snap", name), data);
   }
-  const manifest: Manifest = { frameMs: FRAME_MS, recorded: new Date().toISOString(), routes };
+  const manifest: Manifest = { frameMs: FRAME_MS, recorded: new Date().toISOString(), routes, examples };
   await writeFile(join(OUT, "snap", "manifest.json"), JSON.stringify(manifest));
   await writeFile(join(OUT, ".assetsignore"), "");
   log(`wrote ${Object.keys(routes).length} requests in ${files.size} files to ${OUT}`);

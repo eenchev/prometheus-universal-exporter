@@ -59,7 +59,9 @@ The demo is a recording. It has no backend.
    `READ_TYPES` (`demo/src/frame.ts`) alone, where they are offered, and the
    OTLP endpoint tests. With [**Pick values**](DEBUGGING.md), it makes a
    metric of each value of the playground's example and of `shop_json`'s
-   answer, one at a time, and runs the collector with it. A visitor can then run any static target on the
+   answer, one at a time, and runs the collector with it. It also compares the
+   answers that the Worker works out for other picks with the exporter's own
+   (`demo/record/compare.ts`), and fails where they differ. A visitor can then run any static target on the
    Collectors page and see its series in each tab, **Table**, **Text** and
    **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
    A run without an answer, or an answer that could not be read, fails the
@@ -203,22 +205,29 @@ Every request goes to the Worker (`demo/src/handler.ts`).
 | `/` | The demo's page: the demo bar ("Shows a recording of synthetic data. Changes are not possible here."), a top bar that switches between **Target Allocator Leader**, **Target Allocator Follower**, **Exporter 1** and **Exporter 2**, and the page of the instance chosen, embedded below. The address's fragment names that page, such as `#/exporter-1/collectors`, so a link or a reload opens it again. Each instance keeps the last page opened in it. |
 | `/allocator/...`, `/allocator-follower/...`, `/exporter-1/...`, `/exporter-2/...` that is in the recording | The recorded answer of the frame that plays now, with its times moved to now, so the data looks live. The frames play in a loop of 60 seconds. `?refresh=` does not pick the recording: the Worker writes the asked interval into the page's Auto-refresh choice, and the page's script refreshes by it. An HTML page gets the frame script (`demo/src/frame.ts`). |
 | A `GET` that is not in the recording | 404, with a page that says so. |
-| A `POST`, `PUT` or `DELETE` that is not in the recording | 403 with the header `X-Demo-Refused`. The page shows the notice "Not available in the demo" for 5 seconds. A probe or a run that the visitor changed is such a request. |
+| A `POST`, `PUT` or `DELETE` that is not in the recording | 403 with the header `X-Demo-Refused`. The page shows the notice "Not available in the demo" for 5 seconds. A probe or a run that the visitor changed is such a request, but for a run of what they picked in the playground (below). |
 | A body over 64 KiB | 413. |
 | Other methods | 405. |
 
 The frame script fills the target of each probe form with the one the
 recording probed, so **Probe** shows a recorded answer at once. In a discovery
-rule's **Explain** form it suggests the endpoints the recording explained, and
-in **Who reads this metric?** the metric types it looked up. Another endpoint
-or type, or a **Search all**, shows the notice and leaves the page as
-it is. On the Collectors page **Edit a copy** opens no copy: a click
-on it only shows the notice. The playground opens on **Pick values**, to which
-**Build a collector by clicking** on the demo's bar links. Picking works in the
-page alone, so any value of any JSON answer can be picked. The run of a picked
-metric is recorded for each value of the playground's example and of
-`shop_json`'s answer, one metric at a time, and for all of them added at once
-with **Pick several**; another run shows the notice. It refuses forms that would post, and it opens the links that leave the demo, such as
+rule's **Explain** form a list of the endpoints the recording explained takes
+the place of the box, and in **Who reads this metric?** a list of the few
+metrics it looked up, of different request types, with a yellow note under
+them that the rest are not available in the demo; an allocator's own page
+takes any. A **Search all** shows the notice and leaves the page as it is. On
+the Collectors page **Edit a copy** opens no copy: a click on it only shows
+the notice. The playground opens on **Pick values**. Picking works in the
+page alone, so any value of any JSON answer can be picked, and the playground runs
+whatever is picked: every item or one, any labels, a name or type of the
+visitor's own, several metrics, and an answer the visitor changed. There are
+too many such runs to record, so the Worker works out the answer by itself
+(`demo/src/picked.ts`, and `demo/src/pickedotlp.ts` for the **OTLP** tab). It knows the YAML and the jq that **Pick values**
+writes; a run with anything else shows the notice. Its lint advice covers a
+counter's or a gauge's `_total`, capital letters, a colon, the type in a name and a missing
+help text, not the units in a name a visitor writes. In a copy of `shop_json` the
+runs are recorded: each value of its answer, one metric at a time, and all of
+them added at once with **Pick several**. It refuses forms that would post, and it opens the links that leave the demo, such as
 the documentation, in a new tab.
 
 ## Security and cost

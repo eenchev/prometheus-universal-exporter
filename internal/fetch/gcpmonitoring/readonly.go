@@ -3,6 +3,7 @@ package gcpmonitoring
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -83,8 +84,8 @@ func reads(c *model.Collector, target string, params map[string]string, item, pa
 		}
 		return fetch.ReadAnswer{}
 	}
-	if err := errNoMetricType(item); err != nil {
-		return failed(err)
+	if errNoMetricType(item) != nil {
+		return fetch.ReadAnswer{} // the name of something else, such as a series
 	}
 	entries, _, _, err := render(r, params)
 	if err != nil {
@@ -124,6 +125,73 @@ func reads(c *model.Collector, target string, params map[string]string, item, pa
 		return answer
 	}
 	return fetch.ReadAnswer{}
+}
+
+// readsNamed is the type's RequestType.ReadsNamed: whether a scrape of
+// target reads what gives series named name, in the names request.format
+// gives them. A name of stackdriver_exporter's ends in its metric type,
+// normalized (familyName), so an entry by type is told by its end. Of one by
+// prefix the name holds the prefix, but not which type under it, as
+// normalizing loses that, and so not which shard has it.
+func readsNamed(c *model.Collector, target string, params map[string]string, name, part string) (fetch.ReadAnswer, bool) {
+	failed := func(err error) (fetch.ReadAnswer, bool) { return fetch.ReadAnswer{Err: err.Error()}, true }
+	r := gcpRequest(c)
+	if c.Request.Format != formatStackdriver && c.Request.Format != formatPrometheus {
+		return fetch.ReadAnswer{}, false
+	}
+	_, s, err := parseTarget(target)
+	if err != nil {
+		return failed(fmt.Errorf("the target %w", err))
+	}
+	if len(r.PromQL) > 0 {
+		queries, _, err := renderPromQL(r, params)
+		if err != nil {
+			return failed(err)
+		}
+		// A query's series keep the names it selects, or that a function
+		// gives them, so a query without the name may still give it.
+		word := regexp.MustCompile(`(^|[^a-zA-Z0-9_:])` + regexp.QuoteMeta(name) + `($|[^a-zA-Z0-9_:])`)
+		named := false
+		for i, q := range queries {
+			if !word.MatchString(q.Query) {
+				continue
+			}
+			if named = true; s.hasQuery(i) {
+				return fetch.ReadAnswer{Reads: true, By: queryText(askedQuery{q, i})}, true
+			}
+		}
+		return fetch.ReadAnswer{}, named
+	}
+	family, ours := strings.CutPrefix(name, "stackdriver_")
+	if !ours {
+		return fetch.ReadAnswer{}, true
+	}
+	families := []string{family}
+	for _, suffix := range []string{"_bucket", "_sum", "_count"} {
+		if base, cut := strings.CutSuffix(family, suffix); cut {
+			families = append(families, base)
+		}
+	}
+	entries, _, _, err := render(r, params)
+	if err != nil {
+		return failed(err)
+	}
+	for i, m := range entries {
+		for _, family := range families {
+			switch {
+			case m.Type != "" && strings.HasSuffix(family, "_"+normalize(m.Type)):
+				return reads(c, target, params, m.Type, part), true
+			case m.Prefix != "" && strings.Contains(family, "_"+normalize(m.Prefix)):
+				answer := fetch.ReadAnswer{Reads: true, By: m.text(i), Note: "while the prefix's listing has it"}
+				if !s.whole() {
+					answer.Unsure = true
+					answer.Note = "one of the shards; give the metric type to find which"
+				}
+				return answer, true
+			}
+		}
+	}
+	return fetch.ReadAnswer{}, true
 }
 
 // onlyEntries are the entries that may read only, for a run that reads that

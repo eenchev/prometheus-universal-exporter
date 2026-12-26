@@ -10,18 +10,25 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-// Some request types read many things in a scrape and split them over
-// targets of their own, as gcpmonitoring's shards split the metric types of
-// a scoping project. When a series is missing, the first question is which
-// target reads it, and which exporter scrapes that target. The reads view,
-// at /?reads=<item> and as JSON at StatusPath?reads=<item>, answers it from
-// the configuration in force (fetch.TargetReads): nothing is asked of the
-// targets, so it costs nothing and needs no access to them.
+// When a series is missing, the first question is which target it comes from,
+// and which exporter scrapes that target. The reads view, at /?reads=<metric>
+// and as JSON at StatusPath?reads=<metric>, answers it from the configuration
+// in force: nothing is asked of the targets, so it costs nothing and needs no
+// access to them.
+//
+// Of any collector it finds a metric by the name it is exported under
+// (transform.MetricSource). Some request types also read many things in a
+// scrape and split them over targets, as gcpmonitoring's shards split the
+// metric types of a scoping project; there it finds one by the type's own
+// name for it too (fetch.TargetReads). A target or a script that chooses its
+// metrics' names leaves the question open until a scrape: such targets are
+// listed apart, as ones that may have it.
 
-// maxReadsFailures bounds the collectors a ReadsView says could not answer.
-const maxReadsFailures = 20
+// maxReadsCollectors bounds each list of collectors in a ReadsView.
+const maxReadsCollectors = 20
 
 // ReadsView is the answer at StatusPath?reads=<item>.
 type ReadsView struct {
@@ -35,13 +42,24 @@ type ReadsView struct {
 	// the members to the leader, at Leader.
 	Partial bool   `json:"partial"`
 	Leader  string `json:"leader,omitempty"`
-	// Asked are the collectors whose scrapes read such items, by name.
-	Asked []string `json:"asked"`
+	// Asked counts the collectors of the configuration.
+	Asked int `json:"asked"`
 	// Total counts the targets that read it, and Targets lists the first
 	// Limit of them, by origin and name.
 	Total   int           `json:"total"`
 	Limit   int           `json:"limit"`
 	Targets []ReadsTarget `json:"targets"`
+	// MayTotal and May are the same of the targets that may read it, as
+	// only a scrape settles.
+	MayTotal int           `json:"may_total"`
+	May      []ReadsTarget `json:"may"`
+	// MayOf counts the targets of May by collector, the first
+	// maxReadsCollectors by name, and MayOfMore the collectors past those.
+	MayOf     []ReadsCollector `json:"may_of,omitempty"`
+	MayOfMore int              `json:"may_of_more,omitempty"`
+	// Unused are the collectors that read it and that no target of the
+	// allocator uses, the first maxReadsCollectors by name.
+	Unused []string `json:"unused,omitempty"`
 	// Failures are why collectors could not answer, the first of each.
 	Failures []ReadsFailure `json:"failures,omitempty"`
 }
@@ -64,13 +82,19 @@ type ReadsTarget struct {
 	// none, and StatusPage that exporter's status page.
 	Member     string `json:"member"`
 	StatusPage string `json:"status_page,omitempty"`
-	// By is what of the collector's request reads the item, and Note what
+	// By is what of the collector's configuration reads the item, and Note what
 	// the configuration alone does not settle.
 	By   string `json:"by"`
 	Note string `json:"note,omitempty"`
 	// Scrape is how a static target's last scrape went; nil for a probe
 	// target, whose probes Prometheus asks for.
 	Scrape *ScrapeResult `json:"scrape,omitempty"`
+}
+
+// ReadsCollector counts the targets of a collector.
+type ReadsCollector struct {
+	Collector string `json:"collector"`
+	Targets   int    `json:"targets"`
 }
 
 // ReadsFailure is why the question could not be answered of a collector's
@@ -90,44 +114,90 @@ type readsForm struct {
 }
 
 // readsFormOf is the form for the collectors of the configuration in force,
-// nil when none reads several items or the instance does not lead.
+// nil when there are none or the instance does not lead.
 func (a *Allocator) readsFormOf(reads, part string) *readsForm {
 	a.mu.Lock()
 	in := a.inputs
 	p := a.peersStatusLocked(a.clock.Now())
 	a.mu.Unlock()
-	if in == nil || in.Config == nil || p != nil && p.Role != "leader" {
+	if in == nil || in.Config == nil || len(in.Config.Collectors) == 0 || p != nil && p.Role != "leader" {
 		return nil
 	}
 	f := &readsForm{Reads: reads, Part: part}
-	var labels []string
+	labels := []string{"Metric name"}
+	itemHint := ""
 	for i := range in.Config.Collectors {
 		c := &in.Config.Collectors[i]
+		for j := 0; j < len(c.Metrics) && f.Hint == ""; j++ {
+			if name := c.Metrics[j].Name; name != "" {
+				f.Hint = transform.ExportedMetricName(c, name)
+			}
+		}
 		label, hint := fetch.ReadItemOf(c)
 		if label == "" {
 			continue
 		}
+		label = strings.ToLower(label[:1]) + label[1:]
 		if !slices.Contains(labels, label) {
 			labels = append(labels, label)
 		}
-		f.Hint = cmp.Or(f.Hint, hint)
+		itemHint = cmp.Or(itemHint, hint)
 		if partLabel, partHint := fetch.ReadPartOf(c); f.PartLabel == "" {
 			f.PartLabel, f.PartHint = partLabel, partHint
 		}
 	}
-	if len(labels) == 0 {
+	f.Label = strings.Join(labels, " or ")
+	f.Hint = cmp.Or(f.Hint, itemHint, "node_cpu_seconds_total")
+	return f
+}
+
+// readsCollector is a collector the question is asked of. source is what of
+// its configuration exports the metric asked for, when named is set, and
+// item is what its request type calls one of the things a scrape reads, ""
+// when a scrape is read whole.
+type readsCollector struct {
+	*model.Collector
+	source transform.NameSource
+	named  bool
+	item   string
+}
+
+// readsCollectorOf is c, asked for item; nil when no target of c reads it.
+func readsCollectorOf(c *model.Collector, item string) *readsCollector {
+	r := &readsCollector{Collector: c}
+	r.source, r.named = transform.MetricSource(c, item)
+	if r.item, _ = fetch.ReadItemOf(c); r.item == "" && !r.named {
 		return nil
 	}
-	for i := range labels[1:] {
-		labels[i+1] = strings.ToLower(labels[i+1][:1]) + labels[i+1][1:]
+	return r
+}
+
+// reads says whether a scrape of target reads item.
+func (r *readsCollector) reads(target string, params map[string]string, item, part string) fetch.ReadAnswer {
+	var answer fetch.ReadAnswer
+	if r.item != "" {
+		if answer = fetch.TargetReads(r.Collector, target, params, item, part); answer.Reads || answer.Err != "" {
+			return answer
+		}
 	}
-	f.Label = strings.Join(labels, " or ")
-	return f
+	if !r.named {
+		return answer
+	}
+	if r.source.Read != "" {
+		if read, ok := fetch.TargetReadsNamed(r.Collector, target, params, r.source.Read, part); ok {
+			return read
+		}
+	}
+	answer = fetch.ReadAnswer{Reads: true, Unsure: !r.source.Sure, By: r.source.By, Note: r.source.Note}
+	if r.source.Sure && r.item != "" {
+		answer.Note = "of what this target reads; a " + strings.ToLower(r.item) + " finds the target that reads that one"
+	}
+	return answer
 }
 
 // readsAsk is a target the question is asked of.
 type readsAsk struct {
-	collector *model.Collector
+	collector *readsCollector
 	target    string
 	params    map[string]string
 	answer    ReadsTarget
@@ -137,7 +207,7 @@ type readsAsk struct {
 func (a *Allocator) ReadsView(item, part string) ReadsView {
 	item, part = strings.TrimSpace(item), strings.TrimSpace(part)
 	now := a.clock.Now()
-	view := ReadsView{GeneratedAt: now.UTC().Format(time.RFC3339), Reads: item, Part: part, Limit: MemberViewLimit, Asked: []string{}, Targets: []ReadsTarget{}}
+	view := ReadsView{GeneratedAt: now.UTC().Format(time.RFC3339), Reads: item, Part: part, Limit: MemberViewLimit, Targets: []ReadsTarget{}, May: []ReadsTarget{}}
 	a.mu.Lock()
 	if p := a.peersStatusLocked(now); p != nil && p.Role != "leader" {
 		a.mu.Unlock()
@@ -149,24 +219,29 @@ func (a *Allocator) ReadsView(item, part string) ReadsView {
 		a.mu.Unlock()
 		return view
 	}
-	collectors := map[string]*model.Collector{}
+	a.mu.Unlock()
+	// The collectors are asked outside the lock, and so are the targets: a
+	// configuration may have thousands of each. Inputs in force are never
+	// written.
+	collectors := map[string]*readsCollector{}
 	for i := range in.Config.Collectors {
-		c := &in.Config.Collectors[i]
-		if label, _ := fetch.ReadItemOf(c); label != "" {
-			collectors[c.Name] = c
+		if c := &in.Config.Collectors[i]; item != "" {
+			if r := readsCollectorOf(c, item); r != nil {
+				collectors[c.Name] = r
+			}
 		}
 	}
-	view.Asked = append(view.Asked, slices.Sorted(maps.Keys(collectors))...)
+	view.Asked = len(in.Config.Collectors)
+	a.mu.Lock()
 	asks := a.readsAsksLocked(in, collectors, now)
 	a.mu.Unlock()
 
-	// The targets are asked outside the lock: a configuration may have
-	// thousands, each with its placeholders to fill. Inputs in force are
-	// never written.
+	used, may := map[string]bool{}, map[string]int{}
 	failures := map[string]*ReadsFailure{}
 	for i := range asks {
 		q := &asks[i]
-		answer := fetch.TargetReads(q.collector, q.target, q.params, item, part)
+		used[q.collector.Name] = true
+		answer := q.collector.reads(q.target, q.params, item, part)
 		if answer.Err != "" {
 			f := failures[q.collector.Name]
 			if f == nil {
@@ -179,27 +254,47 @@ func (a *Allocator) ReadsView(item, part string) ReadsView {
 		if !answer.Reads {
 			continue
 		}
-		view.Total++
-		q.answer.Target = fetch.DisplayTarget(q.collector, q.target)
+		q.answer.Target = fetch.DisplayTarget(q.collector.Collector, q.target)
 		q.answer.By, q.answer.Note = answer.By, answer.Note
-		view.Targets = append(view.Targets, q.answer)
+		if answer.Unsure {
+			may[q.collector.Name]++
+			view.May = append(view.May, q.answer)
+		} else {
+			view.Targets = append(view.Targets, q.answer)
+		}
+	}
+	view.MayOfMore = max(0, len(may)-maxReadsCollectors)
+	for _, name := range slices.Sorted(maps.Keys(may))[:len(may)-view.MayOfMore] {
+		view.MayOf = append(view.MayOf, ReadsCollector{Collector: name, Targets: may[name]})
+	}
+	for _, name := range slices.Sorted(maps.Keys(collectors)) {
+		if r := collectors[name]; !used[name] && r.named && r.source.Sure && len(view.Unused) < maxReadsCollectors {
+			view.Unused = append(view.Unused, name)
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(failures)) {
-		if len(view.Failures) < maxReadsFailures {
+		if len(view.Failures) < maxReadsCollectors {
 			view.Failures = append(view.Failures, *failures[name])
 		}
 	}
-	slices.SortFunc(view.Targets, func(x, y ReadsTarget) int {
+	view.Targets, view.Total = firstReads(view.Targets)
+	view.May, view.MayTotal = firstReads(view.May)
+	return view
+}
+
+// firstReads are the first MemberViewLimit targets by origin and name, and
+// how many there are of all.
+func firstReads(targets []ReadsTarget) (first []ReadsTarget, total int) {
+	slices.SortFunc(targets, func(x, y ReadsTarget) int {
 		return cmp.Or(strings.Compare(y.Kind, x.Kind), strings.Compare(x.Entry, y.Entry), strings.Compare(x.Job, y.Job),
 			strings.Compare(x.Name, y.Name), strings.Compare(x.Target, y.Target))
 	})
-	view.Targets = slices.Clip(view.Targets[:min(len(view.Targets), MemberViewLimit)])
-	return view
+	return slices.Clip(targets[:min(len(targets), MemberViewLimit)]), len(targets)
 }
 
 // readsAsksLocked are the targets of collectors, each with the member that
 // has it. Called under a.mu.
-func (a *Allocator) readsAsksLocked(in *Inputs, collectors map[string]*model.Collector, now time.Time) []readsAsk {
+func (a *Allocator) readsAsksLocked(in *Inputs, collectors map[string]*readsCollector, now time.Time) []readsAsk {
 	var asks []readsAsk
 	if len(collectors) == 0 {
 		return nil
@@ -258,6 +353,9 @@ type readsPage struct {
 	ReadsView
 	Form *readsForm
 }
+
+// Own reports whether the metric asked for has a name of the exporter's own.
+func (p *readsPage) Own() bool { return strings.HasPrefix(p.Reads, "http_exporter_") }
 
 // resultPill is the pill's class for a result.
 func resultPill(result string) string {

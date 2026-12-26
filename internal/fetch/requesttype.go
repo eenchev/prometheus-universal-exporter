@@ -311,6 +311,12 @@ type RequestType struct {
 	// narrows the question to a part of the item, such as a monitored
 	// project. The type gives it with ReadItem.
 	Reads func(c *model.Collector, target string, params map[string]string, item, part string) ReadAnswer
+	// ReadsNamed is Reads for a type that names its answer's series after
+	// what it read, as gcpmonitoring's stackdriver_exporter format does:
+	// whether a scrape of target by c reads what gives series named name in
+	// the answer. ok is false when the name says nothing of it. The type
+	// gives it with ReadItem.
+	ReadsNamed func(c *model.Collector, target string, params map[string]string, name, part string) (answer ReadAnswer, ok bool)
 	// ReadPart names what part is of a collector's items and shows one, both
 	// "" when nothing narrows them.
 	ReadPart func(c *model.Collector) (label, hint string)
@@ -588,13 +594,15 @@ func CloseConnections() {
 
 // ReadAnswer is whether a scrape reads an item (RequestType.Reads): By is
 // what of the collector's request reads it, such as an entry of a list, and
-// Note what the configuration alone cannot settle, "" for nothing. Err is
-// why the question cannot be answered of the target at all.
+// Note what the configuration alone cannot settle, "" for nothing. Unsure
+// says that is whether the target reads the item at all. Err is why the
+// question cannot be answered of the target.
 type ReadAnswer struct {
-	Reads bool
-	By    string
-	Note  string
-	Err   string
+	Reads  bool
+	Unsure bool
+	By     string
+	Note   string
+	Err    string
 }
 
 // ReadsInParts reports whether a scrape of c may succeed without all it was
@@ -630,6 +638,16 @@ func TargetReads(c *model.Collector, target string, params map[string]string, it
 		return rt.Reads(c, target, params, item, part)
 	}
 	return ReadAnswer{}
+}
+
+// TargetReadsNamed says whether a scrape of target by c reads what gives
+// series named name in the answer (RequestType.ReadsNamed); ok is false when
+// the type cannot tell.
+func TargetReadsNamed(c *model.Collector, target string, params map[string]string, name, part string) (answer ReadAnswer, ok bool) {
+	if rt := RequestTypeOf(c); rt != nil && rt.ReadsNamed != nil {
+		return rt.ReadsNamed(c, target, params, name, part)
+	}
+	return ReadAnswer{}, false
 }
 
 // StatusSection is a request type's own section of the status page: its

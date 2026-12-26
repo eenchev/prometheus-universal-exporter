@@ -51,7 +51,7 @@ func TestWhoReadsAMetricType(t *testing.T) {
 
 	const cpu = "compute.googleapis.com/instance/cpu/utilization"
 	v := view("reads=" + cpu)
-	if v.Total != 2 || len(v.Targets) != 2 || v.Targets[0].Kind != "static" || v.Targets[1].Job != "whole" || !slices.Equal(v.Asked, []string{"gcp"}) {
+	if v.Total != 2 || len(v.Targets) != 2 || v.Targets[0].Kind != "static" || v.Targets[1].Job != "whole" || v.Asked != 1 {
 		t.Fatalf("the view is %+v", v)
 	}
 	shard := v.Targets[0]
@@ -85,10 +85,11 @@ func TestWhoReadsAMetricType(t *testing.T) {
 		t.Errorf("of a type nothing reads, the view is %+v", v)
 	}
 	requireIn(t, pageOf("/?reads=run.googleapis.com/request_count"), `<p id="none-read">No target reads <strong>run.googleapis.com/request_count</strong>`)
-	if v = view("reads=stackdriver_x"); len(v.Failures) != 1 || v.Failures[0].Targets != 4 || !strings.Contains(v.Failures[0].Error, "give the metric type") {
-		t.Errorf("of a series' name, the view is %+v", v)
+	// The rule's own name is every target's, each of what it reads.
+	if v = view("reads=v"); v.Total != 4 || v.Targets[0].By != "metrics[0]" || !strings.Contains(v.Targets[0].Note, "a metric type finds the target") {
+		t.Errorf("of the rule's name, the view is %+v", v)
 	}
-	requireIn(t, ask(h, "/", "").Body.String(), `<section class="card" id="lookup">`, `<h2>Who reads this metric?</h2>`, `<label>Metric type <input name="reads" required`, `<label>Project number (optional)`)
+	requireIn(t, ask(h, "/", "").Body.String(), `<section class="card" id="lookup">`, `<h2>Who reads this metric?</h2>`, `<label>Metric name or metric type <input name="reads" required`, `<label>Project number (optional)`)
 	for _, path := range []string{"/?reads=", StatusPath + "?reads=+"} {
 		if r := ask(h, path, ""); r.Code != http.StatusBadRequest {
 			t.Errorf("%s answered %d", path, r.Code)

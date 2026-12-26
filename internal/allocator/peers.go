@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -288,6 +290,35 @@ type peerState struct {
 	// answered that it is shutting down (noteGonePeers).
 	answered time.Time
 	shutting bool
+	// failures counts every check it failed, and failedAt and failedErr are
+	// when and why the last of them did; failedFirst says it had not yet
+	// answered this instance then, as one that is starting has not.
+	failures    uint64
+	failedAt    time.Time
+	failedErr   string
+	failedFirst bool
+}
+
+// checkFailed is why a check of a peer failed, as the status page has it: the
+// address asked, which is beside it there, is left out.
+func (p *peers) checkFailed(err error) string {
+	var request *url.Error
+	if errors.As(err, &request) {
+		if request.Timeout() {
+			return "no answer within " + p.o.CheckTimeout.String()
+		}
+		err = request.Err
+	}
+	var dial *net.OpError
+	if errors.As(err, &dial) && dial.Op == "dial" {
+		// Which system call refused it says nothing more.
+		var call *os.SyscallError
+		if errors.As(dial.Err, &call) {
+			return call.Err.Error()
+		}
+		return dial.Err.Error()
+	}
+	return fetch.RedactText(err.Error())
 }
 
 // peers runs an instance's part among its peers.
@@ -662,6 +693,8 @@ func (p *peers) round(ctx context.Context) {
 		default:
 			st.fails++
 			p.checkFailures++
+			st.failures++
+			st.failedAt, st.failedErr, st.failedFirst = now, p.checkFailed(r.err), st.answer.ID == ""
 			if errors.Is(r.err, errShuttingDown) {
 				st.fails = max(st.fails, p.o.FailureThreshold)
 				st.shutting, st.answered = true, now

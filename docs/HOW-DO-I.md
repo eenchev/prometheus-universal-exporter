@@ -114,6 +114,6 @@ that covers it, usually with an example to copy. New here? Start with
 | See why a probe failed | [When a stage of the probe fails](FAILURES.md#when-a-stage-of-the-probe-fails) and [Logging](LOGGING.md) |
 | See how each static target is doing | [Status page](STATIC-TARGETS.md#status-page) |
 | See how the static targets of every exporter are doing, on one page | [Scrape results](ALLOCATOR-RESULTS.md#scrape-results) |
-| Find the exporter that reads a Google Cloud metric | [Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric) |
+| Find the target and the exporter a metric comes from | [Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric) |
 | Watch the exporter itself | [Self-metrics](SELF-METRICS.md) |
 | Check my metric names follow Prometheus conventions | [Metric lint](DEBUGGING.md#metric-lint) |

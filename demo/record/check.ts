@@ -384,7 +384,8 @@ async function picking(base: string): Promise<number> {
       if (Boolean(r.headers()["x-demo-refused"]) === recorded) problems.push(`${what} at ${width} pixels: ${recorded ? "not in the recording" : "answered"}`);
       return recorded ? await r.text() : "";
     };
-    const each = async (what: string) => {
+    // others is whether the runs that were not recorded are answered too.
+    const each = async (what: string, others: boolean) => {
       await values.first().waitFor({ timeout: 5000 }).catch(() => undefined);
       const all = await values.count();
       if (all === 0) problems.push(`${what} at ${width} pixels: no values to pick`);
@@ -404,17 +405,31 @@ async function picking(base: string): Promise<number> {
       }
       await values.first().click();
       await frame.locator("#pick-add").click();
-      await runs(`${what} with two metrics`, false);
-      if (!(await frame.locator(".pue-demo-notice:not([hidden])").waitFor({ timeout: 5000 }).then(() => true, () => false))) problems.push(`${what} with two metrics at ${width} pixels: no demo notice`);
+      await runs(`${what} with two metrics`, others);
+      if (others) {
+        // One entry alone, without a label, renamed and of the other type.
+        await values.last().click();
+        await frame.locator("#pick-levels label").last().click();
+        for (const box of await frame.locator("#pick-labels input:checked").all()) await box.uncheck();
+        // The page has a list of its own in the select's place.
+        await frame.locator("#pick-type").evaluate((e) => {
+          Object.assign(e, { value: "counter" }).dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        await frame.locator("#pick-name").fill("renamed_total");
+        await frame.locator("#pick-add").click();
+        const text = await runs(`${what} with one entry, renamed`, true);
+        if (typeof text === "string" && !text.includes("\\nrenamed_total 17\\n")) problems.push(`${what} at ${width} pixels: the run has no renamed_total 17`);
+        if (!((await frame.locator("#series").textContent()) ?? "").includes("renamed_total")) problems.push(`${what} at ${width} pixels: the page shows no renamed_total`);
+      } else if (!(await frame.locator(".pue-demo-notice:not([hidden])").waitFor({ timeout: 5000 }).then(() => true, () => false))) problems.push(`${what} with two metrics at ${width} pixels: no demo notice`);
     };
     await page.goto(base + "/#/exporter-1/collectors?playground=1", { waitUntil: "networkidle" });
-    await each("the playground's example");
+    await each("the playground's example", true);
     for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
       await page.goto("about:blank");
       await page.goto(`${base}/#/${id}/collectors?collector=${PICKED_COLLECTOR}`, { waitUntil: "networkidle" });
       await runs(`Debug of ${PICKED_COLLECTOR} on ${id}`, true);
       await frame.locator("#pick-answer").click();
-      await each(`a copy of ${PICKED_COLLECTOR} on ${id}`);
+      await each(`a copy of ${PICKED_COLLECTOR} on ${id}`, false);
     }
     await context.close();
   }

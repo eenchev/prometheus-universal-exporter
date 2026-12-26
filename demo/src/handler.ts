@@ -6,9 +6,11 @@
 // /allocator/, /allocator-follower/, /exporter-1/ and /exporter-2/. A request there gets the recorded answer of the same
 // request (snapshot.ts), with its times moved to now. A request that was not
 // recorded gets an error, and the page shows the demo notice for a refused
-// run (frame.ts).
+// run (frame.ts), but for a run of what a visitor picked in the playground,
+// whose answer picked.ts works out.
 
 import { FRAME_CSS, FRAME_CSS_PATH, FRAME_JS, FRAME_JS_PATH, RECORDED_START, REFUSED_HEADER, withFrame } from "./frame";
+import { pickedRun } from "./picked";
 import { SHELL_CSS, SHELL_CSS_PATH, SHELL_JS, SHELL_JS_PATH, shellHTML } from "./shell";
 import { type Manifest, detokenize, frameAt, instanceOf, requestKey, withRefresh } from "./snapshot";
 
@@ -132,6 +134,15 @@ function navigation(request: Request): boolean {
   return (request.headers.get("Accept") ?? "").includes("text/html");
 }
 
+/** The recorded answer of the playground's example, of the exporter at url. */
+async function exampleRun(m: Manifest, url: URL, deps: Deps): Promise<string | null> {
+  const key = m.examples?.[instanceOf(url.pathname)?.instance.id ?? ""];
+  const file = key === undefined ? undefined : m.routes[key]?.files[0];
+  if (file === undefined) return null;
+  const res = await deps.asset("/snap/" + file);
+  return res.ok ? detokenize(await res.text(), deps.now(), url.origin) : null;
+}
+
 /** The recorded answer of a request to an instance. */
 async function recorded(request: Request, url: URL, deps: Deps): Promise<Response> {
   const body = await readBody(request);
@@ -143,6 +154,10 @@ async function recorded(request: Request, url: URL, deps: Deps): Promise<Respons
   const route = m.routes[await requestKey(method, url, body)];
   const file = route && frameAt(route.files, deps.now(), m.frameMs);
   if (route === undefined || file === undefined) {
+    const picked = method === "POST" && /^\/exporter-\d\/debug\/run$/.test(url.pathname) ? pickedRun(body, await exampleRun(m, url, deps)) : null;
+    if (picked !== null) {
+      return new Response(picked.body, { status: picked.status, headers: { "Content-Type": "application/json; charset=utf-8" } });
+    }
     return method === "GET" && navigation(request) ? notRecorded() : refused();
   }
   const res = await deps.asset("/snap/" + file);

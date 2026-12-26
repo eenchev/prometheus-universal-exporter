@@ -211,7 +211,7 @@ export const FRAME_JS = `(() => {
     settle(refused);
     const only = document.getElementById("only");
     if (refused && only && only.value.trim() !== "") show("The recording has the metric types that the box suggests.");
-    else if (refused) show(ownRun(args) ? "The recording has the runs of one metric picked at a time, and of all of them. What a metric gives shows as you pick it." : undefined);
+    else if (refused) show(ownRun(args) ? "The demo runs what you pick from JSON in the playground, and in a copy of a collector one metric at a time. What a metric gives shows as you pick it." : undefined);
     return res;
   };
 

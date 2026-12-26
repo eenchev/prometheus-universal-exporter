@@ -24,6 +24,13 @@ import (
 // price, which would go stale or be another's; the rate limits the calls
 // are held to; each target's last scrape; and the listings kept.
 
+// statusTitle is the section's title, and callsTab the tab of what the calls
+// cost and what holds them.
+const (
+	statusTitle = "GCP Cloud Monitoring"
+	callsTab    = "Calls and limits"
+)
+
 // targetStatus is a target's last scrape.
 type targetStatus struct {
 	at                                 time.Time
@@ -208,10 +215,10 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 	section := &fetch.StatusSection{
 		Type:  fetch.RequestTypeGCPMonitoring,
 		ID:    "gcpmonitoring",
-		Title: "GCP Cloud Monitoring",
+		Title: statusTitle,
 		About: "What this instance's gcpmonitoring collectors read of GCP Cloud Monitoring, and what it is billed by.",
 	}
-	section.Tables = append(section.Tables, projectsTable(now), rateLimitsTable(apis), targetsTable(names, now), listingsTable(now), typesTable(names, now))
+	section.Tables = append(section.Tables, targetsTable(names, now), typesTable(names, now), listingsTable(now), projectsTable(now), rateLimitsTable(apis))
 	return section
 }
 
@@ -220,6 +227,7 @@ func projectsTable(now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "projects",
 		Title:   "Billing",
+		Tab:     callsTab,
 		Caption: "What this instance reads of each project billed. Google bills reads by the million series, and a read that returns none as one. Multiply the series a month, estimated from the last hour, by your price a million; the free first million is not taken off. An estimate, not a bill.",
 		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series billed a month"},
 		Empty:   "No call yet.",
@@ -247,6 +255,7 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "rate_limits",
 		Title:   "Rate limits",
+		Tab:     callsTab,
 		Caption: "The rate_limits entries that hold these calls: the whole rate, the share of it this instance has (with share: cluster, the Target Allocator hands it out) and the rate that gives, how many calls may start at once now, and how many waited or were refused.",
 		Columns: []string{"Entry", "Rate a second", "This instance's share", "Its rate a second", "Calls at once now", "Waited, refused"},
 		Empty:   "No rate_limits entry holds these calls.",

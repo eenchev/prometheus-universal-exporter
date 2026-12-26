@@ -207,8 +207,6 @@ table.facts code.version { display: inline; max-width: none; white-space: normal
 /* A count marked as over its threshold is tinted as well. */
 table td.num:has(> .bad) { background: var(--bad-bg); }
 /* A card's heading with its tabs beside it, wrapping under it on a phone. */
-.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); }
-.card-head h2 { margin: 0; }
 .tabbed .spread-panel > h3 { display: none; }
 .spread-panel + .spread-panel { margin-top: var(--sp-4); }
 .tabbed .spread-panel + .spread-panel { margin-top: 0; }

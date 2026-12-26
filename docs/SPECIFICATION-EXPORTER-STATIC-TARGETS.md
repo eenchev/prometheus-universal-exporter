@@ -337,8 +337,8 @@ The endpoint MUST be served, empty, without a static target document.
 
 The exporter MUST serve a status page at the static targets path followed by
 `/status`, `/static-targets/status` by default, for people who cannot ask
-Prometheus: a section of the static targets, then one of the recent probes,
-then one of the OTLP export. Of the static targets:
+Prometheus: a section of the static targets and the recent probes, a tab for
+each, then one of the OTLP export. Of the static targets:
 
 - It MUST have one row per static target in force, with its name, its
   collector, its target as its health series show it (with any credential

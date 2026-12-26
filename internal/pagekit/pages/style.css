@@ -66,6 +66,8 @@ main > .card + .card, main > .card-grid + .card, main > .card + .card-grid, main
 .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-3) 14px; min-width: 0; }
 /* A tile's label and value keep their line; its note wraps rather than be
    cut off, the row's tiles growing to the tallest. */
+a.tile.link { color: inherit; text-decoration: none; transition: border-color .15s; }
+a.tile.link:hover, a.tile.link:focus-visible { border-color: var(--accent); }
 .tile .label, .tile .value, .tile .sub { display: block; }
 .tile .label, .tile .value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .label { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 600; }
@@ -175,6 +177,15 @@ pre.json { max-height: 360px; }
 .views button { min-height: 0; padding: 3px 10px; border: 0; border-radius: calc(var(--radius) - 2px); background: transparent; color: var(--text-secondary); }
 .views button:hover { background: transparent; color: var(--text-primary); }
 .views button[aria-selected="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
+/* A card whose panels are tabs (tabs.js): its title and tabs on one line,
+   which wrap on a narrow card. A panel's own title is for a page without
+   JavaScript, which shows every panel. */
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); }
+.card-head h2 { margin: 0; }
+.tab-panel + .tab-panel { margin-top: var(--sp-4); }
+.tabbed .tab-panel { margin-top: 0; }
+.tabbed .tab-panel > h3:first-child { margin-top: 0; }
+.tabbed .tab-panel > .panel-title { display: none; }
 /* A keyboard or mouse shortcut's hint: its .on-mac part shows on a Mac
    (the mac class, ThemeHead), its .off-mac part elsewhere, and the whole
    .kbd-hint not at all on a touch screen or a phone-wide one, which has

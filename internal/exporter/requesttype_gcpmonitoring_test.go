@@ -137,7 +137,7 @@ func TestAGCPMonitoringPromQLProbe(t *testing.T) {
 // The status page has a GCP Cloud Monitoring section with a gcpmonitoring
 // collector: its projects billed, its targets' last scrapes and its
 // listings, as HTML and as JSON.
-func TestTheStatusPageHasACloudMonitoringSection(t *testing.T) {
+func TestCloudMonitoringHasAPageUnderHelp(t *testing.T) {
 	api := gcpmonitoringtest.Start(t)
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.Descriptors["prod-a"] = []gcpmonitoringtest.Descriptor{{Type: "compute.googleapis.com/instance/cpu/utilization", Kind: "GAUGE", ValueType: "DOUBLE", Active: true}}
@@ -160,13 +160,11 @@ func TestTheStatusPageHasACloudMonitoringSection(t *testing.T) {
 	if recorder := probeOnce(t, server, "/probe?collector=status_gcp&target=prod-a", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("%d %s", recorder.Code, recorder.Body)
 	}
-	page := strings.ReplaceAll(probeOnce(t, server, "/static-targets/status", nil).Body.String(), "<wbr>", "")
-	for _, want := range []string{`<section class="card typed" id="gcpmonitoring">
-<h2>GCP Cloud Monitoring</h2>
-<p data-help>`, `<h3 id="gcpmonitoring-projects-title">Billing</h3>
+	page := strings.ReplaceAll(probeOnce(t, server, "/static-targets/status?view=gcpmonitoring", nil).Body.String(), "<wbr>", "")
+	for _, want := range []string{"<h1>GCP Cloud Monitoring</h1>\n<p data-help>", `<a href="../static-targets/status?view=gcpmonitoring" aria-current="page">GCP Cloud Monitoring</a>`, `aria-controls="gcpmonitoring-panel-3" aria-selected="false">Calls and limits</button>`, `<section class="card typed" id="gcpmonitoring"`, `<h3 id="gcpmonitoring-projects-title">Billing</h3>
 <p data-help="gcpmonitoring-projects-title">`, `<table class="typed" id="gcpmonitoring-projects"`, `data-label="Project billed"><span class="v">projects/prod-a</span></td>`, `<table class="typed" id="gcpmonitoring-listings"`, `class="wide"><span class="v">compute.googleapis.com/<br><span class="muted">active only</span></span></td>`} {
 		if !strings.Contains(page, want) {
-			t.Errorf("no %s in the status page", want)
+			t.Errorf("no %s in the page", want)
 		}
 	}
 	if body := probeOnce(t, server, "/static-targets/status?format=json", nil).Body.String(); !strings.Contains(body, `"type_sections":[{"type":"gcpmonitoring","id":"gcpmonitoring","title":"GCP Cloud Monitoring"`) {

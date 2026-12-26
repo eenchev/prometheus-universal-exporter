@@ -110,12 +110,12 @@ func TestAPartialScrapeIsMeasuredAndLogged(t *testing.T) {
 	}
 }
 
-// The status page has each metric type of a target's last scrape in a table
-// that filters and sorts.
+// The Cloud Monitoring page has each metric type of a target's last scrape in
+// a table that filters and sorts.
 func TestTheStatusPageHasTheMetricTypes(t *testing.T) {
 	server, _, _ := partialServer(t)
 	server.scrapeStaticTargets(context.Background(), 0)
-	page := getPage(t, server, "/static-targets/status")
+	page := getPage(t, server, "/static-targets/status?view=gcpmonitoring")
 	requireContains(t, page, `<table class="typed" id="gcpmonitoring-types" data-sortable="metric types"`, `<input id="gcpmonitoring-types-filter" type="search"`,
 		`<th role="columnheader" data-sort="text">Metric type or query</th>`, `<th role="columnheader" data-sort="num">Series</th>`, `data-label="Series" data-value="1"><span class="v">1</span></td>`)
 	_, table, _ := strings.Cut(page, `id="gcpmonitoring-types"`)

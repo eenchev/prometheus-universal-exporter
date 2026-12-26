@@ -167,7 +167,7 @@ func TestTheStatusFragmentIsThePageContentAlone(t *testing.T) {
 			t.Errorf("the fragment has %q:\n%s", unwanted, fragment)
 		}
 	}
-	requireContains(t, fragment, `<p class="meta" id="as-of">As of <time datetime="`, "<h2>Static targets</h2>", "<h2>Recent probes</h2>", `<section class="card" id="otlp">
+	requireContains(t, fragment, `<p class="meta" id="as-of">As of <time datetime="`, `<h3 class="panel-title">Static targets</h3>`, `<h3 class="panel-title">Recent probes</h3>`, `<section class="card" id="otlp">
 <h2>OTLP export</h2>`)
 	page := getPage(t, server, "/static-targets/status")
 	// The two are rendered a moment apart, so the time each is as of is
@@ -214,7 +214,7 @@ func TestTheStatusFragmentIsGuardedAsThePageIs(t *testing.T) {
 		t.Errorf("cross-site the fragment answered %d", r.Code)
 	}
 	r := send(true, "same-origin")
-	if r.Code != http.StatusOK || r.Header().Get("Cache-Control") != "no-store" || !strings.Contains(r.Body.String(), "<h2>Static targets</h2>") || strings.Contains(r.Body.String(), "<html") {
+	if r.Code != http.StatusOK || r.Header().Get("Cache-Control") != "no-store" || !strings.Contains(r.Body.String(), `<section class="card" id="targets">`) || strings.Contains(r.Body.String(), "<html") {
 		t.Errorf("same-origin with the credential the fragment answered %d, Cache-Control %q: %s", r.Code, r.Header().Get("Cache-Control"), r.Body)
 	}
 }

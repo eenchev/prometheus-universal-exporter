@@ -129,7 +129,7 @@ func TestTheStatusPageShowsTheRecentProbes(t *testing.T) {
 		t.Errorf("the backed off target's probes are %+v; want failed, then backing off", probes)
 	}
 	body := getPage(t, server, "/static-targets/status")
-	requireContains(t, body, "Recent probes", "8 collector and targets probed, 5 failing their latest probe", "No static targets are configured.", "rejected by limit", "refused by policy", "backing off", ">✓</span>", ">✗</span>", ">~</span>", ">…</span>")
+	requireContains(t, body, "Recent probes", `Recent probes <span class="count">8</span>`, `<span class="value">8</span><span class="sub">5 failing their latest probe</span>`, "No static targets are configured.", "rejected by limit", "refused by policy", "backing off", ">✓</span>", ">✗</span>", ">~</span>", ">…</span>")
 }
 
 // A probe that joined another's trip is recorded, marked shared.

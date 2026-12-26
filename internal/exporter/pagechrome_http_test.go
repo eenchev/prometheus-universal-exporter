@@ -132,7 +132,7 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 					t.Errorf("%s: the status page's fragment has %s", where, part)
 				}
 			}
-			if !strings.Contains(fragment, "<h2>Static targets</h2>") {
+			if !strings.Contains(fragment, `<section class="card" id="targets">`) {
 				t.Errorf("%s: the status page's fragment is not its content:\n%.300s", where, fragment)
 			}
 		}

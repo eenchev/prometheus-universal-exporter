@@ -32,8 +32,6 @@ table.changes td.names a.more { white-space: nowrap; }
 #self-metrics .groups-title { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
 #self-metrics p.types { margin: var(--sp-3) 0 0; }
 /* A tile that opens its page: the whole tile is the link. */
-a.tile.link { color: inherit; text-decoration: none; transition: border-color .15s; }
-a.tile.link:hover, a.tile.link:focus-visible { border-color: var(--accent); }
 #discovery-failing { margin: 0 0 var(--sp-4); }
 #discovery-failing code { padding: 0; }
 #endpoints details.sec > summary { font-size: var(--fs); }

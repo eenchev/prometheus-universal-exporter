@@ -1379,10 +1379,11 @@ in `http_exporter_chain_requests_total`,
 `http_exporter_chain_step_failures_total` and, for a fan-out,
 `http_exporter_chain_items` (§ 22), and with the per-request self-metrics
 `http_exporter_chain_step_duration_seconds`. The debug report, the Collectors
-page and the status page MUST show the chain step by step, the page as a
+page and the chained collectors' page MUST show the chain step by step, the pages as a
 workflow diagram in which each state has its word as well as its colour, and
 a fan-out's cancelled items are counted apart from those that went through.
-The status page MUST show each chained collector's last trip that was not a
+A page of its own (`?view=chains` of the status page), linked under Help while
+a collector is chained, MUST show each chained collector's last trip that was not a
 debug run, and say whether a static target's scrape, naming it, or a probe
 made it, with its target as the log shows it. With several chained collectors
 a dropdown MUST choose the one shown, marking those whose last trip failed and

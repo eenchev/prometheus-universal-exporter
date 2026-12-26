@@ -39,7 +39,7 @@ The type is opt-in: the default build and the published image leave it out
 - [Spreading the load](#spreading-the-load)
 - [Discovering the projects](#discovering-the-projects)
 - [What it costs](#what-it-costs)
-- [The status page](#the-status-page)
+- [The page of its own](#the-page-of-its-own)
 - [Limits](#limits)
 - [Errors and self-metrics](#errors-and-self-metrics)
 - [Limitations](#limitations)
@@ -376,7 +376,7 @@ targets:
 - **The metric limit.** `limits.max_metrics`, 10,000 a scrape unless set, is
   soon passed by a scoping project's series, and a scrape over it fails with
   its reads made: raise it to what a target returns, which the
-  [status page](#the-status-page) shows, or split the target further.
+  [status page](#the-page-of-its-own) shows, or split the target further.
 - **A longer window.** A target that is read seldom sets its own
   `lookback` with `param_lookback`, as `eu_storage` does.
 - **A project apart.** A project that needs its own interval or weight is
@@ -605,7 +605,7 @@ own:
 - **Over instances.** Each target, a [shard](#shards), a region and a prefix
   or a project, is placed on an instance by the
   [Target Allocator](ALLOCATOR.md), by its weight: set a target's `weight`, in the allocator's static target file,
-  to the weight the [status page](#the-status-page)'s targets table
+  to the weight the [status page](#the-page-of-its-own)'s targets table
   suggests for it, one for each 100 series a scrape returns, so heavy
   prefixes spread.
 - **Over time.** Each [static target](STATIC-TARGETS.md) keeps its own point
@@ -675,16 +675,18 @@ than one counting as one, and the first million of a billing account free
 
 `http_exporter_gcpmonitoring_series_returned_total` counts the series a
 collector's reads returned, so the bill can be watched where it is made, and
-the [status page](#the-status-page) gives the series billed in a month at
+the [status page](#the-page-of-its-own) gives the series billed in a month at
 the last hour's rate. Neither names a price: multiply by what the billing
 account pays for a million, which may be a negotiated price or another
 currency, and is Google's to change.
 
-## The status page
+## The page of its own
 
-With a `gcpmonitoring` collector, the [status page](ENDPOINTS.md#status-page)
-has a GCP Cloud Monitoring section, also in its JSON (`type_sections`) and its
-fragment. It shows what this instance's reads are billed by, which the
+With a `gcpmonitoring` collector, the sidebar of every page links *GCP Cloud
+Monitoring* under Help: `?view=gcpmonitoring` of the
+[status page](ENDPOINTS.md#status-page), whose JSON has the same as
+`type_sections`. Its tables are in tabs, Billing and Rate limits together under
+*Calls and limits*. It shows what this instance's reads are billed by, which the
 self-metrics alone make hard to read. The ⓘ beside each title explains it:
 
 | Table | A row for each | Columns |
@@ -989,9 +991,9 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   that failed, were incomplete or were not made, duplicates and series left
   out, by collector. The status page's counts MUST be the same counts, kept
   once, so the two agree.
-- With a `gcpmonitoring` collector in force, the status page MUST have a
-  GCP Cloud Monitoring section, with none it MUST NOT, in its HTML, its
-  JSON and its fragment alike. Its projects table MUST count each project billed's
+- With a `gcpmonitoring` collector in force, there MUST be a GCP Cloud
+  Monitoring page, linked under Help, and its section in the status page's
+  JSON, and with none there MUST NOT. Its projects table MUST count each project billed's
   calls, calls answered `429` and series returned, over the last minute and
   hour, from the calls themselves, and MUST give the series billed in a
   month at the last hour's rate, a read that returns none counted as one,

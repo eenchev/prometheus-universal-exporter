@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{with .Member}}Member {{.Member}}{{else}}{{with .Job}}Probe job {{.Job}}{{else}}{{with .Entry}}{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}{{else}}{{with .Reads}}Who reads {{.Reads}}{{else}}Status{{end}}{{end}}{{end}}{{end}} · PUE Target Allocator</title>
+<title>{{with .Member}}Member {{.Member}}{{else}}{{with .Job}}Probe job {{.Job}}{{else}}{{with .Entry}}{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}{{else}}{{with .Reads}}{{if .Reads}}Source of {{.Reads}}{{else}}Identify metric source{{end}}{{else}}Status{{end}}{{end}}{{end}}{{end}} · PUE Target Allocator</title>
 @@pagekit.Icon@@
 @@pagekit.ThemeHead@@
 <style>@@pagekit.Style@@@@pagekit.RefreshStyle@@@@statusStyle@@@@memberStyle@@</style>
@@ -26,7 +26,8 @@
 <h1>{{if .Entry.Rule}}Rule{{else}}Entry{{end}} <span class="member-id">{{.Entry.Entry}}</span> <span class="muted kind">discovered_targets{{if .Entry.Rule}} rule{{end}}</span></h1>
 {{- else if .Reads}}
 <p class="back"><a href="./">← Allocator status</a></p>
-<h1>Who reads <span class="member-id">{{template "name" .Reads.Reads}}</span>{{with .Reads.Part}} <span class="muted kind">{{.}}</span>{{end}}</h1>
+<h1>Identify metric source</h1>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#who-reads-a-metric">When a series is missing: which target it comes from, and which exporter scrapes that target. Give a metric's name as Prometheus has it, of any collector; some request types also find what they read by its own name, such as a Google Cloud metric type. It is worked out from the configuration in force, and nothing is asked of a target.</p>
 {{- else}}
 <h1>Allocator status</h1>
 {{- end}}
@@ -34,7 +35,7 @@
 <p class="meta">Version {{.Version}}, revision {{.Revision}}</p>
 {{- end}}
 </div>
-<form class="refresh" id="refresh" method="get">
+<form class="refresh" id="refresh" method="get"{{with .Reads}}{{if not .Reads}} hidden{{end}}{{end}}>
 <a class="button" id="refresh-now" href="">Refresh</a>
 <label>Auto-refresh <select name="refresh" id="refresh-every">
 {{- range .Refresh.Choices}}

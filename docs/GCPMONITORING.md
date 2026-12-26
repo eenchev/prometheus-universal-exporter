@@ -471,8 +471,8 @@ collectors:
   metrics scope to list.
 - **Finding a shard.** The Target Allocator's status page has the last
   [result of every shard](ALLOCATOR-RESULTS.md#scrape-results), those that need
-  attention first, and *Who reads this metric?*, which names the shard that
-  reads a metric type and the exporter that scrapes it
+  attention first. *Identify metric source*, under Help in its sidebar, names
+  the shard that reads a metric type and the exporter that scrapes it
   ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)).
 
 | `gcp_shards` key | Notes |

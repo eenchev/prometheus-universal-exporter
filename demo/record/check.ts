@@ -6,7 +6,7 @@
 // each collector and Run of each static target, on a persistent connection
 // too where the page offers it, on both exporters, none of which the demo may
 // refuse, checks that every link of every recorded page is recorded, uses the
-// forms that open a page (Explain, Who reads this metric?, Search all, Show source labels) and Edit a
+// forms that open a page (Explain, Identify metric source, Search all, Show source labels) and Edit a
 // copy, which must only show the notice, picks values of an answer at a
 // desktop's and a phone's size, switches instances in the demo's own
 // page, extends the status pages' long tables and chooses each chained
@@ -314,25 +314,26 @@ async function forms(base: string): Promise<number> {
     }
   }
   {
-    const path = "/allocator/";
+    const path = "/allocator/?reads=";
     const list = page.locator("form.reads button.select");
     const submit = page.locator('form.reads button[type="submit"]');
     await open(path);
-    await offers("Who reads this metric?", list, [...READ_METRICS, READ_NOTE]);
-    // A refresh makes the form anew, and keeps what was chosen.
+    await offers("Identify metric source", list, [...READ_METRICS, READ_NOTE]);
+    // A refresh of an answer makes the form anew, and keeps what was chosen.
+    await open(path + encodeURIComponent(READ_METRICS[0]!));
     await choose(list, READ_METRICS[2]!);
     await page.locator("#refresh-now").click();
     await page.waitForTimeout(1000);
-    if ((await chosen(list)) !== READ_METRICS[2]) problems.push("Who reads this metric? loses the metric chosen at a refresh");
+    if ((await chosen(list)) !== READ_METRICS[2]) problems.push("Identify metric source loses the metric chosen at a refresh");
     for (const metric of READ_METRICS) {
       await open(path);
       await choose(list, metric);
       await submit.click();
       count++;
       const shown = await page.locator("#readers").waitFor({ timeout: 5000 }).then(() => true, () => false);
-      if (!shown) problems.push(`Who reads ${metric}: no answer`);
-      else if (!(await page.title()).includes(metric)) problems.push(`Who reads ${metric}: the answer is of another`);
-      else if ((await page.locator("#reads-targets, #reads-may").count()) === 0) problems.push(`Who reads ${metric}: no target`);
+      if (!shown) problems.push(`Identify the source of ${metric}: no answer`);
+      else if (!(await page.title()).includes(metric)) problems.push(`Identify the source of ${metric}: the answer is of another`);
+      else if ((await page.locator("#reads-targets, #reads-may").count()) === 0) problems.push(`Identify the source of ${metric}: no target`);
     }
   }
   for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {

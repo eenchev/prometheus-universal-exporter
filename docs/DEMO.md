@@ -121,7 +121,7 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `cold_room_modbus` | A Modbus TCP gateway, a unit a warehouse | Floats in two registers, a meter's 32-bit counter with its registers swapped, a set point in tenths, a coil and a discrete input. |
 | `dock_sensors_mqtt` | An MQTT broker's retained messages | A topic filter with the warehouse as a parameter, JSON payloads and bare numbers. |
 | `packing_line_opcua` | An OPC UA server on each packing line | Nodes read by ID: a double, an int, a bool, a string and an array. |
-| `gcp_monitoring` | A fake Google Cloud Monitoring API, the project `shop-prod` | The whole project in [three shards](GCPMONITORING.md#shards), spread over the two exporters, in stackdriver_exporter's names: Pub/Sub backlogs, GKE containers and the load balancers' requests and latency histogram. One log-based metric was never made, so its shard is `partial`, which the allocator's *Static target results* and *Who reads this metric?* show. The token comes from a fake metadata server, and the status page has its GCP Cloud Monitoring section. |
+| `gcp_monitoring` | A fake Google Cloud Monitoring API, the project `shop-prod` | The whole project in [three shards](GCPMONITORING.md#shards), spread over the two exporters, in stackdriver_exporter's names: Pub/Sub backlogs, GKE containers and the load balancers' requests and latency histogram. One log-based metric was never made, so its shard is `partial`, which the allocator's *Static target results* and *Identify metric source* show. The token comes from a fake metadata server, and the status page has its GCP Cloud Monitoring section. |
 | `gcp_load_balancer` | The same project | Requests a second and the 95th percentile of latency, aligned and summed in Cloud Monitoring, and read with jq. |
 | `k8s_deployments` | The fake Kubernetes API | The Deployments of the `shop` namespace. |
 
@@ -215,7 +215,7 @@ Every request goes to the Worker (`demo/src/handler.ts`).
 The frame script fills the target of each probe form with the one the
 recording probed, so **Probe** shows a recorded answer at once. In a discovery
 rule's **Explain** form a list of the endpoints the recording explained takes
-the place of the box, and in **Who reads this metric?** a list of the few
+the place of the box, and in **Identify metric source** a list of the few
 metrics it looked up, of different request types, with a yellow note under
 them that the rest are not available in the demo; an allocator's own page
 takes any. A **Search all** shows the notice and leaves the page as it is. On

@@ -11,13 +11,18 @@
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- if .Partial}}
-<p class="notice">{{if .Leader}}This instance follows the leader, <strong>{{.Leader}}</strong>: the members and their targets are on the leader's page, this answer at <code>/?reads=…</code> there.{{else}}<span class="bad">No instance leads:</span> the members and their targets are shown once one does, on its page.{{end}}</p>
+<p class="notice">{{if .Leader}}This instance follows the leader, <strong>{{.Leader}}</strong>: the members and their targets are on the leader's page, and so is this lookup, at <code>/?reads={{.Reads}}</code> there.{{else}}<span class="bad">No instance leads:</span> the members and their targets are shown once one does, on its page.{{end}}</p>
 {{- else if not .Form}}
 <p class="notice" id="no-readers">The configuration in force has no collectors, so there is nothing to look up.</p>
 {{- else}}
 
+<section class="card" id="lookup" aria-label="The metric">
+{{template "readsForm" .Form}}
+</section>
+{{- if .Reads}}
+
 <section class="card" id="readers">
-<h2>Targets that read it <span class="count">{{.Total}}</span></h2>
+<h2>Targets that read <span class="member-id">{{template "name" .Reads}}</span>{{with .Part}} <span class="muted kind">of {{.}}</span>{{end}} <span class="count">{{.Total}}</span></h2>
 <p data-help>Worked out from the configuration in force and what each target names, without asking a target anything. A probe target is taken with the params its job sets, not those a scrape configuration adds.</p>
 {{- range .Failures}}
 <p class="notice"><strong>{{.Collector}}</strong>: <span class="bad">{{.Error}}</span></p>
@@ -67,10 +72,6 @@
 </div>
 </section>
 {{- end}}
-
-<section class="card" id="lookup">
-<h2>Look up another</h2>
-{{template "readsForm" .Form}}
-</section>
+{{- end}}
 {{- end}}
 {{end}}

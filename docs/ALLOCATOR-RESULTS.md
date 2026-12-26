@@ -64,8 +64,8 @@ and `http_exporter_target_partial`
 ## Who reads a metric
 
 When a series is missing, the first question is which target it comes from,
-and on which exporter. *Who reads this metric?*, at the bottom of the status
-page, takes a metric's name as Prometheus has it, such as
+and on which exporter. *Identify metric source*, under Help in the sidebar of
+every page of the allocator, takes a metric's name as Prometheus has it, such as
 `app_orders_total`, and names
 
 - each static or probe target that gives it, with its entry or its job;
@@ -130,5 +130,6 @@ The page is `GET /?reads=<metric>`, with `&part=<project number>`, and
 | `unused` | The collectors that export it and that no target of the allocator uses. |
 | `failures` | Why a collector's targets could not be told, such as a target that is none. |
 
-An empty `reads` is answered `400`; a follower names the leader, and its JSON
+`GET /?reads=` is the form alone, and the JSON of an empty `reads` is answered
+`400`; a follower names the leader, and its JSON
 is `partial`.

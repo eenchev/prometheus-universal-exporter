@@ -63,10 +63,11 @@ func TestWhoReadsAMetricOfAnyCollector(t *testing.T) {
 	if strings.Contains(page, `id="reads-may"`) {
 		t.Error("the targets that may have it are listed though some surely do")
 	}
-	// The answer comes before the form that asks for another.
-	if strings.Index(page, `id="readers"`) > strings.Index(page, `id="lookup"`) {
-		t.Error("the answer is below the form")
+	// The form stays above the answer, with what was asked in it.
+	if form := strings.Index(page, `id="lookup"`); form < 0 || strings.Index(page, `id="readers"`) < form {
+		t.Error("the answer is not below the form")
 	}
+	requireIn(t, page, `<input name="reads" required value="eu_orders_total"`)
 
 	if v = view("node_load1"); v.Total != 0 || v.MayTotal != 2 || v.Asked != 3 {
 		t.Errorf("of a name only the targets know, the view is %+v", v)
@@ -78,11 +79,18 @@ func TestWhoReadsAMetricOfAnyCollector(t *testing.T) {
 	requireIn(t, pageOf("invoices"), `<code>billing</code> exports it, but no target of this allocator uses that collector.`)
 	requireIn(t, pageOf("no/such"), `<p id="none-read">No target reads <strong>no/such</strong>`, `None of the 3 collectors has it`)
 
-	// The form is the last card of the status page.
+	// Without a metric the page is the form alone.
+	page = pageOf("")
+	requireIn(t, page, `<title>Identify metric source · PUE Target Allocator</title>`, `<label>Metric name <input name="reads" required value="" placeholder="eu_orders_total"`,
+		`<a href="./?reads=" aria-current="page">Identify metric source</a>`, `href="v1/status"`)
+	if strings.Contains(page, `id="readers"`) {
+		t.Error("the page answers though no metric was asked for")
+	}
+	// The status page links it under Help and has no card of it.
 	page = ask(h, "/", "").Body.String()
-	requireIn(t, page, `<label>Metric name <input name="reads" required value="" placeholder="eu_orders_total"`)
-	if strings.LastIndex(page, `<section class="card"`) != strings.Index(page, `<section class="card" id="lookup">`) {
-		t.Error("the lookup is not the last card")
+	requireIn(t, page, `<a href="./?reads=">Identify metric source</a>`)
+	if strings.Contains(page, `name="reads"`) {
+		t.Error("the status page still has the lookup")
 	}
 	if spread, results := strings.Index(page, `id="spread-by-origin"`), strings.Index(page, `id="scrapes"`); spread < 0 || results < spread || strings.Index(page, `id="sources"`) < results {
 		t.Error("the results are not right below the spread by origin")

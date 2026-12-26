@@ -7,7 +7,7 @@
 // target of each probe form with the target the recording probed, so Probe
 // shows a recorded answer at once, and offers in a rule's Explain form the
 // endpoints the recording explained, as it offers metric types where a page
-// takes one. A form that opens a page, Explain, Who reads this metric? and
+// takes one. A form that opens a page, Explain, Identify metric source and
 // Search all, opens it only when it was recorded: otherwise the page stays,
 // with the notice. The playground opens on Pick values, which works in the page
 // alone. Edit a copy only shows the notice, as an edited copy of a
@@ -75,7 +75,7 @@ export const EXPLAIN_ENDPOINTS: Record<string, string[]> = {
 export const EXAMPLE_ENDPOINT = "10.0.0.5:9100";
 
 /**
- * The metrics the recording looked up in "Who reads this metric?": a few, of
+ * The metrics the recording looked up in "Identify metric source": a few, of
  * different request types, as each is a page of every frame. The first four
  * are exported by a JSON API, a database, Redis and a Python script; the
  * nodes name theirs themselves, so only they may have the fifth; the last is
@@ -325,7 +325,7 @@ export const FRAME_JS = `(() => {
     box.after(list);
   }
 
-  // The boxes of a metric, "Who reads this metric?", and of a metric type, the
+  // The boxes of a metric, "Identify metric source", and of a metric type, the
   // Collectors page's "to debug alone", which starts empty.
   function types() {
     for (const box of document.querySelectorAll('form.reads input[name="reads"]')) choose(box, METRICS, NOTE);

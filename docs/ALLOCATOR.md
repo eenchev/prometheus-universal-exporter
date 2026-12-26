@@ -1941,8 +1941,9 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   A long name of a source or of its owner wraps instead of pushing the table
   past the page's edge.
 
-- at the bottom, *Who reads this metric?*
-  ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)).
+*Identify metric source*, under Help in the sidebar of every page, finds the
+target and the exporter a metric comes from
+([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)).
 
 The page writes a duration, an interval or an age, as the exporter's pages
 do: Go's form with every unit that is zero left out, `1m`, `1m30s`, `2h`

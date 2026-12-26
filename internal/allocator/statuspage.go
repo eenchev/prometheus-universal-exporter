@@ -196,22 +196,20 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 		page, content = entryPageTemplate, entryContentTemplate
 	case query.Has("reads"):
 		view := a.ReadsView(query.Get("reads"), query.Get("part"))
-		if view.Reads == "" {
-			http.Error(w, "the reads parameter names a metric; / without it is the whole status", http.StatusBadRequest)
-			return
-		}
 		frame.Reads = &readsPage{ReadsView: view, Form: a.readsFormOf(view.Reads, view.Part)}
 		frame.Content = frame.Reads
-		asked := url.Values{"reads": {view.Reads}}
-		if view.Part != "" {
-			asked.Set("part", view.Part)
+		// Without a metric it is the form alone, as the sidebar links it,
+		// and there is no answer to have as JSON.
+		if view.Reads != "" {
+			asked := url.Values{"reads": {view.Reads}}
+			if view.Part != "" {
+				asked.Set("part", view.Part)
+			}
+			frame.JSON += "?" + asked.Encode()
 		}
-		frame.JSON += "?" + asked.Encode()
 		page, content = readsPageTemplate, readsContentTemplate
 	default:
-		whole := statusPageOf(s)
-		whole.Reads = a.readsFormOf("", "")
-		frame.Content = whole
+		frame.Content = statusPageOf(s)
 	}
 	t := page
 	if format == "fragment" {
@@ -306,9 +304,6 @@ type statusPage struct {
 	Status
 	View     spreadView
 	Topology *topologyView
-	// Reads is the form that asks which target reads a metric, nil on an
-	// instance that does not lead (readsview.go).
-	Reads *readsForm
 }
 
 // spreadView is the spread as the table shows it: a row for each member,

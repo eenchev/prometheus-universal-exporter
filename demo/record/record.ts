@@ -16,7 +16,7 @@
 //    as the demo plays in a loop. A page that refreshes itself also gets its
 //    fragment (?format=fragment), which its script asks for, and a Target
 //    Allocator page its instance's role (?format=role). What a rule's
-//    Explain form, Who reads this metric? and a job's Show source labels
+//    Explain form, Identify metric source and a job's Show source labels
 //    box open is followed too,
 //    and so are the links to other exporters' static targets, which the
 //    Collectors page's script asks for and no page's HTML has;
@@ -380,7 +380,7 @@ function formPages(html: string, url: string): string[] {
       out.push(u.href);
     }
   }
-  if (html.includes('<input name="reads"') && !at.searchParams.has("reads")) {
+  if (html.includes('<input name="reads"') && !at.searchParams.get("reads")) {
     for (const metric of READ_METRICS) {
       const u = new URL("/", url);
       u.searchParams.set("reads", metric);

@@ -68,7 +68,7 @@ func TestWhoReadsAMetricType(t *testing.T) {
 	// Where a long name may break is another test's (pagekit).
 	pageOf := func(path string) string { return strings.ReplaceAll(ask(h, path, "").Body.String(), "<wbr>", "") }
 	page := pageOf("/?reads=+" + cpu + "+")
-	requireIn(t, page, `<title>Who reads `+cpu+` · PUE Target Allocator</title>`, `<strong>`+shard.Name+`</strong>`, `projects/hub-one/shards/`,
+	requireIn(t, page, `<title>Source of `+cpu+` · PUE Target Allocator</title>`, `<strong>`+shard.Name+`</strong>`, `projects/hub-one/shards/`,
 		`<a href="?member=`+shard.Member+`" title="the targets of `+shard.Member+`">`+shard.Member+`</a><br><span class="nowrap"><a href="http://`+advertiseOf(shard.Member)+`/static-targets/status"`,
 		`<span class="pill warn">partial</span>`, `HTTP 403 for `+cpu, `probe job <a href="?job=whole">whole</a>`, `name="part"`, `href="v1/status?reads=compute.googleapis.com%2Finstance%2Fcpu%2Futilization"`)
 
@@ -89,10 +89,8 @@ func TestWhoReadsAMetricType(t *testing.T) {
 	if v = view("reads=v"); v.Total != 4 || v.Targets[0].By != "metrics[0]" || !strings.Contains(v.Targets[0].Note, "a metric type finds the target") {
 		t.Errorf("of the rule's name, the view is %+v", v)
 	}
-	requireIn(t, ask(h, "/", "").Body.String(), `<section class="card" id="lookup">`, `<h2>Who reads this metric?</h2>`, `<label>Metric name or metric type <input name="reads" required`, `<label>Project number (optional)`)
-	for _, path := range []string{"/?reads=", StatusPath + "?reads=+"} {
-		if r := ask(h, path, ""); r.Code != http.StatusBadRequest {
-			t.Errorf("%s answered %d", path, r.Code)
-		}
+	requireIn(t, ask(h, "/?reads=", "").Body.String(), `<h1>Identify metric source</h1>`, `<label>Metric name or metric type <input name="reads" required`, `<label>Project number (optional)`)
+	if r := ask(h, StatusPath+"?reads=+", ""); r.Code != http.StatusBadRequest {
+		t.Errorf("the JSON of no metric answered %d", r.Code)
 	}
 }

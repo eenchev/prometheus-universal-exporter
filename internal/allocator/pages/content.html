@@ -455,12 +455,4 @@
 </section>
 {{- end}}
 {{- end}}
-{{- with .Reads}}
-
-<section class="card" id="lookup">
-<h2>Who reads this metric?</h2>
-<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#who-reads-a-metric">When a series is missing: which target it comes from, and which exporter scrapes that target. Give a metric's name as Prometheus has it, of any collector; some request types also find what they read by its own name, such as a Google Cloud metric type. It is worked out from the configuration in force, and nothing is asked of a target.</p>
-{{template "readsForm" .}}
-</section>
-{{- end}}
 {{end}}

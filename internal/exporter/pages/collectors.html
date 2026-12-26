@@ -532,17 +532,6 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 <p class="note" id="fetch-unavailable"{{if or .Chosen .Dangerous}} hidden{{end}}>{{if .Full}}Choose a configured collector, or <em>Edit a copy</em> of one, to probe a target or scrape a static target.{{else}}Choose a configured collector to probe a target.{{end}}</p>
 <div data-mode="paste"{{if .Chosen}} hidden{{end}}>
-<div class="row">
-<div id="content-type-part"{{if not .Form.ContentType}} hidden{{end}}><label for="content-type">Content-Type</label>
-<input id="content-type" type="text" value="application/json" autocomplete="off"></div>
-<div class="narrow" id="status-part"{{if not .Form.HTTPAnswer}} hidden{{end}}><label for="status">Status</label>
-<input id="status" type="number" min="100" max="599" value="200"></div>
-</div>
-<div id="headers-part" role="group" aria-labelledby="headers-title"{{if not .Form.HTTPAnswer}} hidden{{end}}>
-<div class="kv-title" id="headers-title">Other headers</div>
-<div class="kv" id="headers-rows"></div>
-<button type="button" class="secondary" id="headers-add">+ Add header</button>
-</div>
 <div class="body-head">
 <div class="help-label" id="body-heading"><label for="body">Body</label></div>
 <div class="modes" id="body-views" role="radiogroup" aria-label="Show the body as"{{if .Chosen}} hidden{{end}}>
@@ -552,7 +541,10 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 <p data-help="body-heading"><strong>Pick values</strong> shows a JSON body as a tree: press a value, and the page writes the metric that reads it, with the labels that tell its series apart, into the playground's YAML.</p>
 <div id="pick-part" hidden>
+<div class="pick-top">
 <p class="note" id="pick-note" role="status"></p>
+<label class="slider" id="pick-several-part"><input type="checkbox" id="pick-several" autocomplete="off"><span>Pick several</span></label>
+</div>
 <div class="json-view pick-tree" id="pick-tree" role="region" aria-label="The body's values, to pick from"></div>
 <form id="pick-form" class="pick-form" aria-labelledby="pick-path" autocomplete="off" hidden>
 <div class="pick-head"><code id="pick-path"></code><button type="button" class="icon-btn" id="pick-close" aria-label="Pick no value">×</button></div>
@@ -572,13 +564,38 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <p class="note pick-problem" id="pick-problem" role="status" hidden></p>
 <div class="actions"><button type="submit" class="primary" id="pick-add">Add metric</button></div>
 </form>
+<form id="pick-list-form" class="pick-form" aria-labelledby="pick-list-title" autocomplete="off" hidden>
+<div class="kv-title" id="pick-list-title">Metrics to add</div>
+<ul class="pick-list" id="pick-list"></ul>
+<div class="actions"><button type="submit" class="primary" id="pick-list-add">Add metrics</button></div>
+</form>
 <div class="pick-done" id="pick-done" hidden><span id="pick-done-text" role="status"></span><button type="button" class="secondary" id="pick-show">Show it</button><button type="button" class="secondary" id="pick-undo">Undo</button></div>
+<div class="pick-form" id="pick-finish" role="group" aria-labelledby="pick-finish-title" hidden>
+<div class="kv-title" id="pick-finish-title">Finish the collector</div>
+<div class="row">
+<div><label for="pick-collector">Collector name</label><input id="pick-collector" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="pick-finish-problem"></div>
+<div id="pick-path-part"><label for="pick-request-path">Path on the target</label><input id="pick-request-path" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="/status" aria-describedby="pick-finish-problem"></div>
+</div>
+<p class="note pick-problem wrong" id="pick-finish-problem" role="status" hidden></p>
+<div class="actions"><button type="button" class="secondary" id="pick-copy">Copy as a collectors file</button><span class="copy-done" id="pick-copied" role="status"></span></div>
+</div>
 </div>
 <textarea id="body" rows="14" spellcheck="false" autocomplete="off" placeholder="{{.Form.Answer}}" data-example="{{.ExampleBody}}">{{if not .Chosen}}{{.ExampleBody}}{{end}}</textarea>
 <div id="steps-part" role="group" aria-labelledby="steps-title" hidden>
 <div class="kv-title" id="steps-heading"><span id="steps-title">The answers of the chain's steps</span></div>
 <p data-help="steps-heading">The body above is the first request's answer. Paste each step's answer, JSON with status 200; a fan-out step's is used for every item. The report shows the URLs the chain would ask.</p>
 <div id="steps-rows"></div>
+</div>
+<div class="row">
+<div id="content-type-part"{{if not .Form.ContentType}} hidden{{end}}><label for="content-type">Content-Type</label>
+<input id="content-type" type="text" value="application/json" autocomplete="off"></div>
+<div class="narrow" id="status-part"{{if not .Form.HTTPAnswer}} hidden{{end}}><label for="status">Status</label>
+<input id="status" type="number" min="100" max="599" value="200"></div>
+</div>
+<div id="headers-part" role="group" aria-labelledby="headers-title"{{if not .Form.HTTPAnswer}} hidden{{end}}>
+<div class="kv-title" id="headers-title">Other headers</div>
+<div class="kv" id="headers-rows"></div>
+<button type="button" class="secondary" id="headers-add">+ Add header</button>
 </div>
 </div>
 {{- end}}

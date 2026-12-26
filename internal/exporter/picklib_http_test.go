@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -52,6 +55,23 @@ process.stdout.write(JSON.stringify({ yaml: pickInsert(yaml, rule.lines).yaml, r
 	var picked pickedRule
 	if err := json.Unmarshal([]byte(out), &picked); err != nil {
 		t.Fatalf("%v: %s", err, out)
+	}
+	if picked.YAML == "" {
+		return picked
+	}
+	// The rule written is known again for what it reads, whatever is around it.
+	quoted, err = json.Marshal([]string{picked.YAML, body, picked.Rule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := runDebugLib(t, pageFile("pick-lib.js")+`
+const [yaml, body, rule] = `+string(quoted)+`, path = `+path+`, levels = pickLevels(JSON.parse(body), path);
+let all = false;
+const wants = [], drops = [];
+`+choose+`
+const pattern = pickPattern(path, levels.filter((level) => all || level.every)), read = pickRead(yaml);
+process.stdout.write(JSON.stringify([read[read.length - 1].path, pickSame(read, rule.split("\n"))]) === JSON.stringify([pattern, true]) ? "" : JSON.stringify(read));`); out != "" {
+		t.Errorf("the rule at %s is read back as %s of\n%s", path, out, picked.YAML)
 	}
 	return picked
 }
@@ -102,12 +122,19 @@ func TestAPickedValueIsTheSeriesThePageShows(t *testing.T) {
 			}, rule: []string{`items: '.regions[] as $parent | $parent.rooms[] | {item: ., parent: $parent}'`, "expression: .parent.name"}},
 		{name: "one of a list in every one of another", body: regions, path: `["regions", 0, "rooms", 0, "celsius"]`, choose: `levels[1].every = false;`,
 			want: []string{`region_rooms_celsius{"region":"eu"} 21.5`, `region_rooms_celsius{"region":"us"} 30`}, rule: []string{"expression: .rooms[0].celsius"}},
-		{name: "one key of an object", body: `{"servers": {"web-1": {"cpu": 0.5}, "web-2": {"cpu": 0.7}}}`, path: `["servers", "web-1", "cpu"]`,
+		{name: "one key of an object", body: `{"servers": {"web-1": {"cpu": 0.5}, "web-2": {"cpu": 0.7}}}`, path: `["servers", "web-1", "cpu"]`, choose: `for (const level of levels) level.every = false;`,
 			want: []string{`servers_web_1_cpu 0.5`}, rule: []string{`expression: '.servers["web-1"].cpu'`}},
 		{name: "every key of an object", body: `{"servers": {"web-1": {"cpu": 0.5}, "web-2": {"cpu": 0.7}}}`, path: `["servers", "web-1", "cpu"]`, choose: `all = true;`,
 			want: []string{`server_cpu{"server":"web-1"} 0.5`, `server_cpu{"server":"web-2"} 0.7`}, rule: []string{"items: .servers | to_entries[]", "expression: .value.cpu", "expression: .key"}},
 		{name: "every key of an object of numbers", body: `{"by_status": {"ok": 5, "failed": 1}}`, path: `["by_status", "ok"]`, choose: `all = true;`,
-			want: []string{`by_status{"by_status":"failed"} 1`, `by_status{"by_status":"ok"} 5`}},
+			want: []string{`by_status{"status":"failed"} 1`, `by_status{"status":"ok"} 5`}},
+		{name: "an object of codes", body: `{"requests": {"total": 12, "by_code": {"200": 9, "404": 3}}}`, path: `["requests", "by_code", "404"]`,
+			want: []string{`requests_by_code{"code":"200"} 9`, `requests_by_code{"code":"404"} 3`}, rule: []string{"items: .requests.by_code | to_entries[]", "expression: .value"}},
+		{name: "an object of one code", body: `{"responses": {"200": 9}}`, path: `["responses", "200"]`, want: []string{`response{"code":"200"} 9`}},
+		{name: "an object of ids", body: `{"nodes": {"12": "ok", "31": "down"}}`, path: `["nodes", "12"]`, want: []string{`node_info{"node":"12","value":"ok"} 1`, `node_info{"node":"31","value":"down"} 1`}},
+		{name: "keys alike but for a number", body: `{"servers": {"web-1": {"cpu": 0.5}, "web-2": {"cpu": 0.7}}}`, path: `["servers", "web-1", "cpu"]`,
+			want: []string{`server_cpu{"server":"web-1"} 0.5`, `server_cpu{"server":"web-2"} 0.7`}},
+		{name: "keys that are dates", body: `{"sales": {"2026-10-03": 5, "2026-10-04": 6}}`, path: `["sales", "2026-10-03"]`, want: []string{`sales_2026_10_03 5`}},
 		{name: "an object at the top, with a list in each entry", body: `{"eu": {"disks": [{"name": "sda", "used": 1}]}, "us": {"disks": [{"name": "sda", "used": 2}]}}`, path: `["eu", "disks", 0, "used"]`, choose: `all = true;`,
 			want: []string{`disk_used{"disk":"sda","key":"eu"} 1`, `disk_used{"disk":"sda","key":"us"} 2`}, rule: []string{"to_entries[] as $parent | $parent.value.disks[]"}},
 		{name: "keys jq has to quote", body: `{"it's a \"key\"": {"CPU usage %": 3}}`, path: `["it's a \"key\"", "CPU usage %"]`, want: []string{`it_s_a_key_cpu_usage 3`}},
@@ -189,12 +216,93 @@ func TestAPickSaysWhatItsSeriesLack(t *testing.T) {
 	}
 }
 
+// pickScript runs script, an expression, after the page's functions and
+// requires the JSON want.
+func pickScript(t *testing.T, script, want string) {
+	t.Helper()
+	if got := runDebugLib(t, pageFile("pick-lib.js")+"\nprocess.stdout.write(JSON.stringify("+script+"));"); got != want {
+		t.Errorf("%s\ngot  %s\nwant %s", script, got, want)
+	}
+}
+
+// What a collector's own rules read is known, however they are written, so
+// that the page can mark it; what is more than a path is left alone.
+func TestThePageKnowsWhatARuleReads(t *testing.T) {
+	const yaml = `name: x
+metrics:
+- name: "a"
+  expression: .queue["the depth"] / 1024  # KiB
+- expression: '.value.cpu'
+  name: b
+  items: |
+    .servers | to_entries[]
+  labels:
+  - {name: server, expression: .key}
+- name: c
+  expression: "[.rooms[].celsius] | add"
+- name: d
+  expression: 1
+  labels:
+    - name: state
+      expression: .state
+- name: e
+  items: .a[] | select(.up)
+  expression: .n
+- name: f
+  expression: .rooms[1].celsius // 0
+`
+	quoted, _ := json.Marshal(yaml)
+	pickScript(t, "pickRead("+string(quoted)+").map((rule) => [rule.name, rule.path])",
+		`[["a",["queue","the depth"]],["b",["servers",null,"cpu"]],["c",null],["d",["state"]],["e",null],["f",["rooms",1,"celsius"]]]`)
+}
+
+// Several values added at once have a name each and labels that tell their
+// series apart, and a name another metric has is not taken.
+func TestSeveralPicksHaveNamesOfTheirOwn(t *testing.T) {
+	pickScript(t, `(() => {
+  const root = { a: { x: { y: { cpu: 1 } } }, b: { x: { y: { cpu: 2 } } }, by_total: { requests_total: { "200": 1 } }, disks: [{ host: "a", device: "sda", used: 1 }, { host: "a", device: "sdb", used: 2 }, { host: "b", device: "sda", used: 3 }] };
+  const first = pickDefault(root, ["a", "x", "y", "cpu"], []), second = pickDefault(root, ["b", "x", "y", "cpu"], [], [first.name]);
+  const again = pickDefault(root, ["a", "x", "y", "cpu"], pickRead("metrics:\n  - name: x_y_cpu\n    expression: .a.x.y.cpu\n"));
+  const code = pickDefault(root, ["by_total", "requests_total", "200"], []), disk = pickDefault(root, ["disks", 0, "used"], []);
+  return [first.name, second.name, again.name, code.type, disk.labels.filter((label) => label.chosen).map((label) => label.name)];
+})()`, `["x_y_cpu","b_x_y_cpu","x_y_cpu","counter",["host","device"]]`)
+}
+
+// The last step writes the collector's name and path into the YAML, leaving
+// the rest of it, and copies it as a file of collectors, which loads.
+func TestTheNameAndPathAreWrittenIntoTheYAML(t *testing.T) {
+	const set = `((yaml) => pickSet(pickSet(yaml, "", "name", "shop"), "request", "path", "/status"))`
+	for yaml, want := range map[string]string{
+		"# mine\nname: a # old\nrequest:\n  type: http\n  timeout: 5s\n": "# mine\nname: shop\nrequest:\n  type: http\n  path: /status\n  timeout: 5s\n",
+		"request:\n    path: '/a'\n    type: http\nname: a\n":            "request:\n    path: /status\n    type: http\nname: shop\n",
+		"- name: a\n  request:\n    type: http\n":                        "- name: shop\n  request:\n    type: http\n    path: /status\n",
+		"name: a\nrequest: {type: http}\n":                               "name: shop\nrequest: {type: http}\n",
+	} {
+		from, _ := json.Marshal(yaml)
+		to, _ := json.Marshal(want)
+		pickScript(t, set+"("+string(from)+")", string(to))
+	}
+	pickScript(t, `[pickGet("name: a\nrequest:\n  type: http\n", "request", "path"), pickGet("name: a\nrequest: {}\n", "request", "path"), pickSet("name: a\nrequest:\n  path: /b\n  type: http\n", "request", "path", "")]`,
+		`["",null,"name: a\nrequest:\n  type: http\n"]`)
+
+	yaml, _ := json.Marshal("# mine\n" + debugExample)
+	file := runDebugLib(t, pageFile("pick-lib.js")+"\nprocess.stdout.write(pickFile("+string(yaml)+"));")
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil || len(cfg.Collectors) != 1 || cfg.Collectors[0].Name != "example" {
+		t.Errorf("%v\n%s", err, file)
+	}
+}
+
 // Pick values is there with debugging on, hidden for a configured collector,
 // and nothing of it with debugging off.
 func TestPickValuesIsThePlaygroundsAlone(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	const views = `<div class="modes" id="body-views" role="radiogroup" aria-label="Show the body as"`
-	requireContains(t, getPage(t, server, "/collectors?playground=1"), views+">", `id="pick-form"`, `id="pick-answer"`)
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), views+">", `id="pick-form"`, `id="pick-several"`, `id="pick-finish"`, `id="pick-answer"`)
 	requireContains(t, getPage(t, server, "/collectors?collector=rooms"), views+" hidden>")
 	server.SetDebug(DebugOff)
 	page := getPage(t, server, "/collectors?collector=rooms")

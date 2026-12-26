@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
 import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, PROBE_TARGETS, READ_TYPES } from "../src/frame";
 import { INSTANCES, type Instance, type Manifest, type Route, instanceAt, requestKey, tokenize } from "../src/snapshot";
+import { tickAll } from "./tick";
 
 const OUT = process.env.OUT ?? "dist";
 const WARMUP_S = Number(process.env.WARMUP_S ?? "60");
@@ -162,7 +163,8 @@ async function collectors(page: Page, origin: string, opened: Set<string>): Prom
 
 /**
  * Makes a metric of each value the playground's Pick values shows, as the
- * page offers it, and runs the collector with that metric alone added.
+ * page offers it, and runs the collector with that metric alone added, then
+ * with all of them, added at once by Pick several.
  */
 async function picks(page: Page, what: string): Promise<void> {
   const values = page.locator("#pick-tree .jv-pick");
@@ -175,6 +177,12 @@ async function picks(page: Page, what: string): Promise<void> {
     await run(page, `${what} with ${path} picked`);
     await page.locator("#pick-undo").click();
   }
+  await page.locator("#pick-several").check();
+  await tickAll(values);
+  await page.locator("#pick-list-add").click();
+  await run(page, `${what} with every value picked`);
+  await page.locator("#pick-undo").click();
+  await page.locator("#pick-several").uncheck();
 }
 
 /**

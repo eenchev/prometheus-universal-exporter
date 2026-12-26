@@ -22,6 +22,7 @@ import { handle } from "../src/handler";
 import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTOR, READ_TYPES } from "../src/frame";
 import { PICK_PAGE } from "../src/shell";
 import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
+import { tickAll } from "./tick";
 
 const OUT = process.env.OUT ?? "dist";
 const PORT = Number(process.env.PORT ?? "8788");
@@ -341,8 +342,8 @@ async function forms(base: string): Promise<number> {
 /**
  * Builds metrics by clicking, at a desktop's and a phone's size: from the
  * demo's own link to the playground and from an answer of PICKED_COLLECTOR,
- * on both exporters. The run with any one value picked must be recorded and
- * have the metric. A second metric is added too, whose run is not recorded:
+ * on both exporters. The run with any one value picked, and with all of them,
+ * must be recorded and have the metric. A second metric is added too, whose run is not recorded:
  * that shows the notice.
  */
 async function picking(base: string): Promise<number> {
@@ -369,6 +370,12 @@ async function picking(base: string): Promise<number> {
       await values.first().waitFor({ timeout: 5000 }).catch(() => undefined);
       const all = await values.count();
       if (all === 0) problems.push(`${what} at ${width} pixels: no values to pick`);
+      await frame.locator("#pick-several").check();
+      await tickAll(values);
+      await frame.locator("#pick-list-add").click();
+      await runs(`${what} with every value`, true);
+      await frame.locator("#pick-undo").click();
+      await frame.locator("#pick-several").uncheck();
       for (let i = 0; i < all; i++) {
         await values.nth(i).click();
         const name = await frame.locator("#pick-name").inputValue();

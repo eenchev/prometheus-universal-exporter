@@ -505,7 +505,9 @@ number.
 pasted JSON body as a tree. Press a value, and a form below the tree has the
 metric that would read it. *Add metric* writes the rule after the
 collector's others, and the lines it wrote are marked in the editor. *Undo*
-takes it out again.
+takes it out again. JSON pasted as the whole body opens in *Pick values* by
+itself; *Text* shows it as it was pasted. On a phone the response comes
+first and the YAML below it.
 
 To pick from what a target answers, probe it through a configured collector
 with *Debug*, and press *Pick values* beside *Response* in the output. The
@@ -513,11 +515,13 @@ playground becomes a copy of that collector, and the answer its pasted body.
 
 - **Every item or one.** For a value in a list, the metric has a series for
   each item, or for the one picked alone. An object whose entries are alike,
-  such as `{"web-1": {"cpu": 0.5}, "web-2": {"cpu": 0.7}}`, offers a series
-  for every key.
+  such as `{"web": {"cpu": 0.5}, "db": {"cpu": 0.7}}`, offers a series for
+  every key too. That comes first where the keys are codes or ids, as in
+  `{"by_code": {"200": 9, "404": 3}}`: the metric has the label `code`.
 - **Labels.** The form offers the fields that name an item, those of the
   lists around it and those of the whole answer. It chooses, for each list,
-  the first that tells its items apart. While two series would have the same
+  the first that tells its items apart, or more of them where no single one
+  does. While two series would have the same
   labels, *Add metric* is disabled.
 - **What a value becomes.** A number, a number written as text, `true` and
   `false` are the value. A date (`2026-10-03`) or an RFC 3339 time is read
@@ -528,6 +532,17 @@ playground becomes a copy of that collector, and the answer its pasted body.
   has `required: false`.
 - *Gives* shows the series the answer would give. The page works them out
   itself, and *Run* gives them as the exporter makes them.
+- **Values already added.** A ✓ marks the values that the collector's rules
+  read. A metric that is there already cannot be added again.
+- **Several at once.** With *Pick several* on, a press ticks a value and
+  another press unticks it. The list below the tree has the metric of each,
+  with a name you can change, and one button adds them all. *Undo* takes them
+  all out.
+- **Finish the collector.** Once a metric is added, write the collector's name
+  and, for `http`, its path on the target there. They go into the YAML. A URL
+  pasted as the path leaves its path. *Copy as a collectors file* copies the
+  YAML as a whole [collector file](CONFIGURATION-FILES.md), ready to save and
+  name under `collector_files`.
 - The first metric picked from an answer of your own takes the place of the
   example's, if the example was not edited.
 

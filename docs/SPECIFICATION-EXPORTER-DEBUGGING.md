@@ -499,7 +499,16 @@ written: its name, type, description, for each list around it whether every
 item or the one pressed is read, its labels, and the series the body gives.
 The labels chosen first MUST tell the items apart where a field does, and
 the page MUST NOT add a rule whose series the body shows to share their
-labels. *Add metric* MUST write the rule after the collector's others, leave
+labels, nor one that the collector has already. The values that the
+collector's rules read by a path MUST be marked. For an object whose keys are
+codes or ids, a series for every key, with the key as a label, MUST be
+offered first; for one whose keys are dates or times it MUST NOT be. Several
+values MUST be addable at once, each with a name of its own, as one change.
+The page MUST offer to write the collector's name and an `http` collector's
+`request.path` into the YAML, and to copy it as a collector file, without a
+run. JSON pasted as the whole body MUST open as *Pick values* where its
+values can be picked. In one column the playground MUST have the response
+before the YAML. *Add metric* MUST write the rule after the collector's others, leave
 the rest of the YAML as it is, and be undone by *Undo* until the YAML is
 edited. The rule MUST give, when run on the body, the series shown. A run's
 answer MUST be offered to pick from when it is JSON shown whole and no

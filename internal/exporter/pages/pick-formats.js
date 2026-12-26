@@ -18,7 +18,7 @@ const pickTree = (root) => ({
   },
   pattern: pickPattern,
   fits: pickFits,
-  shown: (path, every) => path.reduce((text, key, at) => every.some((l) => l.at === at) ? (text || ".") + "[]" : pickJoin(text, key), "") || ".",
+  shown: (path, every) => pickShownPath(pickPattern(path, every)),
   title: (path, level) => {
     const holder = pickPath("", path.slice(0, level.at)), key = path[level.at];
     return { title: "Series of " + (holder === "." ? "the answer" : holder), every: "Every " + (level.map ? "key" : "item") + " (" + level.count + ")", only: "Only " + (level.map ? key : "item " + (key + 1)) };

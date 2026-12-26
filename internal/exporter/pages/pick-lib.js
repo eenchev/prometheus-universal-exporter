@@ -228,6 +228,8 @@ function pickTellApart(source, path, every, labels) {
 // pickPattern is the path that the metric reads, null standing for every
 // entry of a level.
 const pickPattern = (path, every) => path.map((key, at) => every.some((level) => level.at === at) ? null : key);
+// pickShownPath writes a pattern as jq does, with [] for every entry.
+const pickShownPath = (pattern) => pattern.reduce((text, key) => key === null ? (text || ".") + "[]" : pickJoin(text, key), "") || ".";
 const pickFits = (pattern, path) => pattern.length === path.length && pattern.every((key, at) => key === null || key === path[at]);
 // pickDefault is what is offered first for the value at path of source
 // (pick-formats.js, whose pickTree is that of a JSON document), and what
@@ -258,7 +260,7 @@ const pickTaken = (read, pattern, more = []) => new Set([...more, ...read.filter
 // description and labels, those of pickLabels to write. Beside the rule it
 // answers the series the answer gives: samples, each its labels and its
 // value; missing, how many entries have no value; unread, how many have one
-// that is no number; and same, whether two series have the same labels.
+// that is not read like the one picked; and same, whether two series have the same labels.
 function pickRule(root, path, pick) {
   const every = pick.every, reads = pickReads(pickAt(root, path)), text = reads === "text";
   const wanted = pick.labels, last = every.length - 1;
@@ -316,8 +318,8 @@ function pickRule(root, path, pick) {
       if (pickScalar(at) && at !== "") given[label.name] = String(at);
     }
     if (found === undefined || found === null || found === "") { missing++; return; }
+    if (text ? !pickScalar(found) : pickReads(found) !== reads) { unread++; return; }
     if (text) given[textName] = String(found);
-    else if (pickReads(found) !== reads) { unread++; return; }
     const identity = JSON.stringify(Object.entries(given).sort());
     if (seen.has(identity)) same = true;
     seen.add(identity);

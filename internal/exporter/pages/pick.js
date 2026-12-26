@@ -282,7 +282,6 @@ function pickLeaf(value) {
   button.append(shown);
   return button;
 }
-const pickShownPath = () => pickSource.shown(picked.path, pickEvery());
 function openPick(button) {
   const path = pickPathOf(button), reads = pickReads(pickSource.at(path));
   if (reads === "") return;
@@ -362,9 +361,8 @@ function pickRuleNow() {
 }
 const pickShown = 5;
 function drawPick() {
-  const path = pickShownPath();
+  const read = pickWritten(), pattern = pickSource.pattern(picked.path, pickEvery()), path = pickSource.shown(picked.path, pickEvery());
   $("pick-path").textContent = path;
-  const read = pickWritten(), pattern = pickSource.pattern(picked.path, pickEvery());
   if (!picked.named) $("pick-name").value = pickFreeName(pickSource, pickTaken(read, pattern), picked.path, pickEvery(), picked.reads, $("pick-type").value === "counter");
   if (!picked.described) $("pick-description").value = "Read from " + path;
   const rule = pickRuleNow(), name = $("pick-name").value.trim();

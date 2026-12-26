@@ -2,7 +2,7 @@
 {{- range .}}
 <tr>
 <td class="id"><strong>{{if .Name}}{{template "name" .Name}}{{else}}{{template "name" .Target}}{{end}}</strong>{{if and .Name .Target}}<br><span class="muted">{{template "name" .Target}}</span>{{end}}<br><span class="muted">{{if .Job}}probe job <a href="?job={{.Job}}">{{.Job}}</a>{{else}}{{template "origin" .}}{{end}}</span></td>
-<td class="exporter" data-label="Exporter"><span class="v">{{if .Member}}<a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}{{else}}<span class="muted">none yet</span>{{end}}</span></td>
+<td class="exporter" data-label="Exporter"><span class="v">{{template "exporter" .}}</span></td>
 <td class="moved" data-label="Read by"><span class="v"><code>{{.Collector}}</code> {{template "name" .By}}{{with .Note}}<br><span class="muted">{{.}}</span>{{end}}</span></td>
 <td class="scrape" data-label="Last scrape"><span class="v">{{with .Scrape}}{{template "scrape" .}}{{else}}<span class="muted">probed when Prometheus asks</span>{{end}}</span></td>
 </tr>

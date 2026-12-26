@@ -35,6 +35,7 @@
 {{- define "scrape"}}{{if .StatusPage}}<a href="{{.StatusPage}}" title="the status page of the exporter that scrapes it"><span class="{{resultPill .Result}}">{{.Result}}</span></a>{{else}}<span class="{{resultPill .Result}}">{{.Result}}</span>{{end}}{{if gt .Failures 1}} <span class="bad nowrap">{{.Failures}} in a row</span>{{end}}{{if .At}} <span class="muted nowrap"><time datetime="{{.At}}">{{.At}}</time></span>{{end}}{{with .Error}}<br><span class="muted why">{{template "name" .}}</span>{{end}}{{end}}
 {{- define "results"}}<p class="summary results">{{range $i, $r := .}}{{if $i}} · {{end}}<span class="nowrap"><span class="{{resultPill .Result}}">{{.Result}}</span> <strong>{{.Count}}</strong></span>{{end}}</p>{{end}}
 {{- define "origin"}}<span class="origin">{{if .Rule}}rule <a href="?rule={{.Entry}}">{{.Entry}}</a>{{else if .Entry}}entry <a href="?entry={{.Entry}}">{{.Entry}}</a>{{else}}static target file{{end}}</span>{{end}}
+{{- define "exporter"}}{{if .Member}}<a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}{{else}}<span class="muted">none yet</span>{{end}}{{end}}
 {{- define "readsForm"}}<form class="explain reads" method="get" action="./">
 <label>{{.Label}} <input name="reads" required value="{{.Reads}}" placeholder="{{.Hint}}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
 {{- if .PartLabel}}

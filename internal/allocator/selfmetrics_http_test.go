@@ -103,8 +103,8 @@ func TestEachInstanceExportsUnderItsOwnID(t *testing.T) {
 	}
 }
 
-// The status page's Self-metrics card shows, read only, each group on or off
-// and why, and the OTLP export's numbers; the explanation is behind the
+// The status page's Self-metrics show, read only, each group on or off
+// and why, and the OTLP export's numbers; the explanation is behind their
 // heading's ⓘ.
 func TestTheStatusPageShowsTheSelfMetricGroups(t *testing.T) {
 	cfg, err := ParseSelfMetrics([]byte("groups: {discovery: false}\notlp: {enabled: true, endpoint: http://127.0.0.1:4318/v1/metrics, interval: 10s}\n"))
@@ -114,7 +114,7 @@ func TestTheStatusPageShowsTheSelfMetricGroups(t *testing.T) {
 	a := New(mustLoad(t, writeInputs(t, testConfig, "", "")), Options{SelfMetrics: cfg, SelfMetricsFile: "self.yaml",
 		OTLPStatus: func() OTLPExportStatus { return OTLPExportStatus{Successes: 2, Points: 80} }})
 	page := ask(a.Handler(""), "/", "").Body.String()
-	requireIn(t, page, `<section class="card" id="self-metrics">`, "<p data-help", "Read only: this card shows",
+	requireIn(t, page, `<details class="sec" id="self-metrics">`, `<span class="count">4 of 6 groups, OTLP every 10s</span>`, "<p data-help", "Read only: this shows",
 		"4 of 6 groups published at <a href=\"metrics\">/metrics</a> and over OTLP every 10s, as <code>pue-allocator</code>.",
 		`<li><code>core</code><span class="pill ok">on</span><span class="how">always</span></li>`,
 		`<li><code>allocation</code><span class="pill ok">on</span></li>`,
@@ -158,7 +158,7 @@ func TestAFollowersSelfMetricsCardLeavesDiscoveryOut(t *testing.T) {
 			t.Errorf("the follower's status page shows the %s group", group)
 		}
 	}
-	requireIn(t, page, `<p data-help id="self-metrics-follower">As a follower, this instance publishes its own series alone`, `<span class="muted">allocation and discovery: the leader's</span>`)
+	requireIn(t, page, `<p data-help="self-metrics-heading" id="self-metrics-follower">As a follower, this instance publishes its own series alone`, `<span class="muted">allocation and discovery: the leader's</span>`)
 	if strings.Contains(ask(leader.a.Handler(""), "/", "").Body.String(), `id="self-metrics-follower"`) {
 		t.Error("the leader's card says it follows")
 	}
@@ -172,10 +172,10 @@ func TestAFollowersSelfMetricsCardLeavesDiscoveryOut(t *testing.T) {
 	}
 }
 
-// A follower's Peers card counts its failed snapshot fetches and peer
+// A follower's Allocator instances card counts its failed snapshot fetches and peer
 // checks in a sentence, and does not break an instance's address inside its
 // port.
-func TestAFollowersPeersCardCountsItsFailures(t *testing.T) {
+func TestAFollowersInstancesCardCountsItsFailures(t *testing.T) {
 	pa, pb := writeInputs(t, testConfig, "", ""), writeInputs(t, testConfig, "", "")
 	ca, cb := newPeerInstance(t, pa, nil), newPeerInstance(t, pb, nil)
 	leader, follower := sortedPair(ca, cb)
@@ -183,5 +183,5 @@ func TestAFollowersPeersCardCountsItsFailures(t *testing.T) {
 	leader.round()
 	follower.round()
 	page := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, page, "<p class=\"summary\">2 live, 2 needed · 0 leader changes · 0 failed checks · checked every 2s</p>", "<tr><th>Failed fetches</th><td>0</td></tr>", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
+	requireIn(t, page, "<p class=\"summary\">2 live, 2 needed · 0 leader changes · 0 failed checks · checked every 2s</p>", " · 0 failed fetches · ", `<td class="id"><span class="addr">`, "td.id .addr { white-space: nowrap; }")
 }

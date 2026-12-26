@@ -1077,7 +1077,7 @@ families while they are on, and no other family; `/v1/status`
 with `partial` true, `members`, `spread` and `sources` `null` and
 `follower` saying what it holds of the leader's snapshot and the exporters
 it hears; and `/` with what it holds of the leader, this instance and its
-peers alone, naming the leader's address, its Self-metrics card leaving out
+peers alone, naming the leader's address, its Self-metrics leaving out
 the `allocation` and `discovery` groups. The instance that leads MUST serve
 the whole of each, so the instances' allocation is in one instance's
 metrics, and each instance MUST follow its role at each request. Every page
@@ -1440,19 +1440,21 @@ no-store`), every value escaped, calling each allocator process an instance
 and never a copy (`This instance`, the peers' `Instance` column, `(this
 instance)`, `live instances`) and its process's random id its `Instance ID`
 (`ID` beside each peer's address), with each member's capacity in the
-members table, one its heartbeats changed shown as the one in the list, an
-arrow and the new one until it takes effect, the spread's table's columns
-fixed (member, static targets owned and draining under one heading,
-probe targets routed under another, total, weight, draining weight,
-capacity, fair share and the bar, never a column per probe job), the
+members table where it is not 1, one its heartbeats changed shown as the one
+in the list, an arrow and the new one until it takes effect, the members
+table's columns fixed (member, state, last heartbeat, bundle, static targets
+owned with those draining under them, probe targets routed, weight, fair share
+and the bar, never a column per probe job), its last row the totals, the
+members' version said once above it while all run one and in each row
+otherwise, the origins, probe jobs, discovery sources and discovery rules
+tabs of one section, that of the sources marked while one fails, the
 section opening with what a static target and a probe target are, each
 with its bar's colour, and how many of each the files write and the
 sources found, the sources named, its legend naming the segments static
 targets, owned and draining, and probe targets, routed, its weight
-the static and probe weight the member is placed by, its draining weight
-apart, its bar drawn in CSS alone of the static, draining and probe weight
-with the member's fair share marked on it, the imbalance of the weight the
-highest load ratio, an overloaded member's weight marked with a sentence
+the static and probe weight the member is placed by, its bar drawn in CSS alone of the static, draining and probe weight
+with the member's fair share marked on it, the highest load ratio said above
+the table, an overloaded member's weight marked with a sentence
 saying how many are and why, and each heavy unit named, with its shard key,
 weight and member, in a warning above the table; a static targets table,
 before the probe jobs table, of a row of the targets the static target file
@@ -1473,7 +1475,7 @@ sources' names (`data-match`), with plain JavaScript, a refresh keeping the
 order, the filter and the caret, and the exporter's status page's refresh controls, `?refresh=`
 keeping the interval and `?format=fragment` answering the content alone,
 without the bar; another `format` MUST be answered `400`. Each member's id
-in the members and in the spread MUST link to its view, `GET /?member=<id>`,
+in the members table MUST link to its view, `GET /?member=<id>`,
 framed as the page is, with a link back to it and refreshed as it is: the
 member as the members have it; the static targets it owns as
 `pue_allocator_assigned` counts them, by name, with collector, target,

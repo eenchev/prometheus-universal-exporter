@@ -182,6 +182,20 @@ type ScrapesStatus struct {
 	Unreported []string `json:"unreported,omitempty"`
 }
 
+// Failed counts the targets whose last scrape failed, and OtherProblems the
+// others that need attention.
+func (s *ScrapesStatus) Failed() int {
+	for _, r := range s.Results {
+		if r.Result == allocapi.ResultFailed {
+			return r.Count
+		}
+	}
+	return 0
+}
+
+// OtherProblems says what Failed leaves out of ProblemsTotal.
+func (s *ScrapesStatus) OtherProblems() int { return s.ProblemsTotal - s.Failed() }
+
 // ProblemTarget is a static target whose last scrape needs attention.
 type ProblemTarget struct {
 	Name string `json:"name"`

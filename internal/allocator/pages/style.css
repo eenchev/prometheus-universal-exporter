@@ -7,7 +7,6 @@ td.id .addr { white-space: nowrap; }
 td.id .kind { overflow-wrap: normal; }
 /* Its line is as high as the other tiles' values, so their notes line up. */
 .tile .value.addr { font-size: 1.15rem; line-height: 33px; overflow-wrap: anywhere; }
-#from-leader table.facts .addr { overflow-wrap: anywhere; }
 /* A source's kind, under its name, its owner's, and where its targets
    came from are short phrases that read badly broken over lines. The
    names of a source and its owner, a probe job's, are as long as they were
@@ -191,13 +190,13 @@ td.scrape .why { font-size: var(--fs-sm); }
 div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
 /* The facts of this instance, two to a line on a wide screen. */
 @media (min-width: 1000px) {
-  #this-instance table.facts tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-4); }
-  #this-instance table.facts tr { display: grid; grid-template-columns: 9em minmax(0, 1fr); }
+  #instances table.facts tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-4); }
+  #instances table.facts tr { display: grid; grid-template-columns: 9em minmax(0, 1fr); }
   /* A width in percent would be of the 9em column, leaving a gap beside it. */
-  #this-instance table.facts th { width: auto; }
+  #instances table.facts th { width: auto; }
   /* Shaded by pairs of rows, the two of a line alike. */
-  #this-instance table.facts tr:nth-child(even) > * { background: none; }
-  #this-instance table.facts tr:nth-child(4n+3) > *, #this-instance table.facts tr:nth-child(4n+4) > * { background: var(--surface-2); }
+  #instances table.facts tr:nth-child(even) > * { background: none; }
+  #instances table.facts tr:nth-child(4n+3) > *, #instances table.facts tr:nth-child(4n+4) > * { background: var(--surface-2); }
 }
 /* A member's version, which can be long, is cut short with its whole text
    in the tooltip. */
@@ -206,15 +205,11 @@ code.version { display: inline-block; max-width: 14em; overflow: hidden; text-ov
 table.facts code.version { display: inline; max-width: none; white-space: normal; overflow-wrap: anywhere; }
 /* A count marked as over its threshold is tinted as well. */
 table td.num:has(> .bad) { background: var(--bad-bg); }
-/* A card's heading with its tabs beside it, wrapping under it on a phone. */
-.tabbed .spread-panel > h3 { display: none; }
-.spread-panel + .spread-panel { margin-top: var(--sp-4); }
-.tabbed .spread-panel + .spread-panel { margin-top: 0; }
 /* The This instance tile's Leader / Follower pill, beside Ready, or under it
    in a narrow tile: it is never cut off. */
 .tile .value:has(.role) { white-space: normal; }
 .tile .value .role { margin-left: 4px; vertical-align: 3px; }
-/* The Self-metrics card, read only: a group a cell, its name, its pill
+/* The self-metrics, read only: a group a cell, its name, its pill
    and, when not at its default, why, kept together; the explanation is
    behind the heading's ⓘ. */
 #self-metrics p.summary { margin: 0; }

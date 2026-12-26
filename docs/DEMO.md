@@ -39,7 +39,7 @@ The demo is a recording. It has no backend.
    Both allocator instances read `demo/conf/allocator-self-metrics.yaml`
    (`--self-metrics.config-file`), which sends their own metrics to the
    fake OTLP collector, as the exporters send theirs, so their
-   *Self-metrics* cards show an export. Everything listens on the loopback
+   *Self-metrics* show an export. Everything listens on the loopback
    addresses of the runner, 127.0.0.1 and, for the follower, 127.0.0.2.
 2. The exporters scrape fake backends (`demo/feed`), each through a
    collector that shows a kind of parsing or a protocol

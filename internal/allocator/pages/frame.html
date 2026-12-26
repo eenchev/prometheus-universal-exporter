@@ -154,45 +154,6 @@
 @@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@
   const arrangeJobs = sortable(content, "probe-jobs", "jobs-filter", "probe jobs");
   localTimes(content);
-  // The spread by origin shows its static targets and its probe jobs as two
-  // tabs, when it has both: without JavaScript both are shown, one under the
-  // other. The tab chosen, or the one a link's #static-targets or
-  // #probe-jobs-section names, is kept over a refresh's swap (spreadTabs).
-  let spreadTab = location.hash === "#probe-jobs-section" ? "probe-jobs-section" : "static-targets";
-  function spreadTabs() {
-    const views = content.querySelector("#spread-views");
-    if (!views) return;
-    const tabs = [...views.querySelectorAll("[role=tab]")];
-    views.hidden = false;
-    views.closest("section").classList.add("tabbed");
-    function show(id, focus) {
-      spreadTab = id;
-      for (const tab of tabs) {
-        const on = tab.getAttribute("aria-controls") === id;
-        tab.setAttribute("aria-selected", String(on));
-        tab.tabIndex = on ? 0 : -1;
-        content.querySelector("#" + tab.getAttribute("aria-controls")).hidden = !on;
-        if (on && focus) tab.focus();
-      }
-    }
-    for (const tab of tabs) {
-      tab.addEventListener("click", () => show(tab.getAttribute("aria-controls")));
-      tab.addEventListener("keydown", (event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        const next = tabs[(tabs.indexOf(tab) + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-        show(next.getAttribute("aria-controls"), true);
-      });
-    }
-    show(spreadTab);
-  }
-  spreadTabs();
-  addEventListener("hashchange", () => {
-    if (location.hash === "#static-targets" || location.hash === "#probe-jobs-section") {
-      spreadTab = location.hash.slice(1);
-      spreadTabs();
-    }
-  });
   // The status page's diagram is drawn in a window that scrolls. Its
   // buttons, which the page hides without JavaScript, zoom it a step in or
   // out, from half its size to twice, and the mouse wheel over it, or a
@@ -438,7 +399,6 @@
         asOf();
         filterRows();
         localTimes(content);
-        spreadTabs();
       }));
     } catch (error) {
       // A refresh aborted for a later one says nothing: the later one says

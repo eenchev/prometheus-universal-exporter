@@ -113,6 +113,7 @@ func TestAPickedValueIsTheSeriesThePageShows(t *testing.T) {
 		{name: "keys jq has to quote", body: `{"it's a \"key\"": {"CPU usage %": 3}}`, path: `["it's a \"key\"", "CPU usage %"]`, want: []string{`it_s_a_key_cpu_usage 3`}},
 		{name: "a text", body: `{"services": [{"name": "api", "status": "ok"}, {"name": "db", "status": "down"}, {"name": "ui"}]}`, path: `["services", 0, "status"]`,
 			want: []string{`service_status_info{"service":"api","status":"ok"} 1`, `service_status_info{"service":"db","status":"down"} 1`}, rule: []string{"required: false"}},
+		{name: "a name YAML reads as no text", body: `{"null": 3}`, path: `["null"]`, want: []string{`null 3`}, rule: []string{"- name: 'null'"}},
 		{name: "a number written as text", body: `{"price": "12.50"}`, path: `["price"]`, want: []string{`price 12.5`}},
 		{name: "a time", body: `{"backup": {"finishedAt": "2026-10-03T09:00:00Z"}}`, path: `["backup", "finishedAt"]`,
 			want: []string{`backup_finished_at_timestamp_seconds 1791018000`}, rule: []string{"time_format: rfc3339"}},

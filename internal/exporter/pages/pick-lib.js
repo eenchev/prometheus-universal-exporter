@@ -242,7 +242,7 @@ function pickRule(root, path, pick) {
   };
   walk(0, [], root);
 
-  const lines = ["- name: " + pick.name];
+  const lines = ["- name: " + pickYAML(pick.name)];
   if (pick.description !== "") lines.push("  description: " + pickYAML(pick.description));
   lines.push("  type: " + pick.type);
   if (items !== "") lines.push("  items: " + pickYAML(items));

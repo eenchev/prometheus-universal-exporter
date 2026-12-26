@@ -199,10 +199,35 @@ type PeerStatus struct {
 	LastCheckAgeSeconds float64 `json:"last_check_age_seconds,omitempty"`
 	// Failures are the checks in a row it failed.
 	Failures int `json:"failures"`
+	// CheckFailures are all the checks it failed since this instance
+	// started, and LastFailure when the last of them did, RFC 3339 in UTC,
+	// LastFailureAgeSeconds ago, for LastFailureError. BeforeFirstAnswer
+	// says it had not yet answered this instance then, as one that is
+	// starting has not.
+	CheckFailures         uint64  `json:"check_failures"`
+	LastFailure           string  `json:"last_failure,omitempty"`
+	LastFailureAgeSeconds float64 `json:"last_failure_age_seconds,omitempty"`
+	LastFailureError      string  `json:"last_failure_error,omitempty"`
+	BeforeFirstAnswer     bool    `json:"last_failure_before_first_answer,omitempty"`
 	// stoppedAge is, for the page's diagram, how many seconds ago it answered
 	// that it is shutting down, when that was its last answer; stopped says so.
 	stopped    bool
 	stoppedAge float64
+}
+
+// Failing reports whether an instance failed its last check.
+func (s *PeersStatus) Failing() bool {
+	return slices.ContainsFunc(s.Instances, func(p PeerStatus) bool { return p.Failures > 0 })
+}
+
+// FailuresElsewhere are the failed checks of addresses that are not listed:
+// those that left --peers, or another address of an instance listed.
+func (s *PeersStatus) FailuresElsewhere() uint64 {
+	n := s.CheckFailures
+	for i := range s.Instances {
+		n -= min(n, s.Instances[i].CheckFailures)
+	}
+	return n
 }
 
 // MetricSample is one series of /metrics and its value, as written there.
@@ -1111,6 +1136,10 @@ func (a *Allocator) peersStatusLocked(now time.Time) *PeersStatus {
 				st.LiveInstances++
 			}
 			c.LastCheck, c.LastCheckAgeSeconds = whenAndAge(ps.checked, now)
+			if c.CheckFailures = ps.failures; ps.failures > 0 {
+				c.LastFailure, c.LastFailureAgeSeconds = whenAndAge(ps.failedAt, now)
+				c.LastFailureError, c.BeforeFirstAnswer = ps.failedErr, ps.failedFirst
+			}
 			if c.stopped = ps.shutting; c.stopped {
 				_, c.stoppedAge = whenAndAge(ps.answered, now)
 			}

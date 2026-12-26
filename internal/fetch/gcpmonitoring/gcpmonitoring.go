@@ -201,6 +201,7 @@ func init() {
 		ReadItem:     readItem,
 		ReadPart:     readPart,
 		Reads:        reads,
+		ReadsNamed:   readsNamed,
 		JSONDocument: func(c *model.Collector) string {
 			if c.Request.Format != formatDocument && c.Request.Format != "" {
 				return ""

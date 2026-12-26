@@ -1,0 +1,90 @@
+//go:build !select_request_types || request_type_http
+
+package allocator
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+const namesConfig = `collectors:
+  - name: shop
+    metrics_prefix: eu
+    request: {type: http}
+    transform: {type: jq}
+    metrics:
+      - {name: orders_total, type: counter, expression: .orders}
+  - name: billing
+    request: {type: http}
+    transform: {type: jq}
+    metrics:
+      - {name: invoices, type: gauge, expression: .n}
+  - name: node
+    request: {type: http}
+    decoder: {type: prometheus}
+    transform: {type: prometheus}
+`
+
+const namesTargets = `interval: 5m
+targets:
+  - {name: shop_1, collector: shop, target: http://127.0.0.1:1}
+  - {name: node_1, collector: node, target: http://127.0.0.1:2}
+  - {name: node_2, collector: node, target: http://127.0.0.1:3}
+`
+
+// A metric of any collector is found by the name Prometheus has it under. A
+// target that chooses its metrics' names is listed as one that may have it,
+// apart from those that surely do.
+func TestWhoReadsAMetricOfAnyCollector(t *testing.T) {
+	probes := "probe_jobs:\n  - name: shops\n    collector: shop\n    targets: [http://127.0.0.1:4]\n"
+	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, namesConfig, namesTargets, probes)), "r1", "r2")
+	h := a.Handler("")
+	view := func(name string) ReadsView { return statusViewOf[ReadsView](t, h, "reads="+name, "") }
+	pageOf := func(name string) string {
+		return strings.ReplaceAll(ask(h, "/?reads="+name, "").Body.String(), "<wbr>", "")
+	}
+	names := func(targets []ReadsTarget) (out []string) {
+		for _, target := range targets {
+			out = append(out, target.Name+target.Job)
+		}
+		return out
+	}
+
+	v := view("eu_orders_total")
+	if v.Total != 2 || !slices.Equal(names(v.Targets), []string{"shop_1", "shops"}) || v.Targets[0].By != "metrics[0]" || v.Targets[0].Member == "" || v.Targets[0].Scrape == nil {
+		t.Fatalf("the view is %+v", v)
+	}
+	if v.MayTotal != 2 || !slices.Equal(names(v.May), []string{"node_1", "node_2"}) || !slices.Equal(v.MayOf, []ReadsCollector{{Collector: "node", Targets: 2}}) {
+		t.Errorf("the targets that may have it are %+v", v)
+	}
+	page := pageOf("eu_orders_total")
+	requireIn(t, page, `id="reads-targets"`, `<strong>shop_1</strong>`, `<code>shop</code> metrics[0]`, `2 more targets may have a metric of this name too, which only a scrape settles: <code>node</code> (2).`)
+	if strings.Contains(page, `id="reads-may"`) {
+		t.Error("the targets that may have it are listed though some surely do")
+	}
+	// The answer comes before the form that asks for another.
+	if strings.Index(page, `id="readers"`) > strings.Index(page, `id="lookup"`) {
+		t.Error("the answer is below the form")
+	}
+
+	if v = view("node_load1"); v.Total != 0 || v.MayTotal != 2 || v.Asked != 3 {
+		t.Errorf("of a name only the targets know, the view is %+v", v)
+	}
+	requireIn(t, pageOf("node_load1"), `The configuration alone names no target that reads <strong>node_load1</strong>`, `id="reads-may"`, `<strong>node_2</strong>`, `the target chooses its metrics&#39; names`)
+	if v = view("invoices"); v.Total != 0 || !slices.Equal(v.Unused, []string{"billing"}) {
+		t.Errorf("of a collector without targets, the view is %+v", v)
+	}
+	requireIn(t, pageOf("invoices"), `<code>billing</code> exports it, but no target of this allocator uses that collector.`)
+	requireIn(t, pageOf("no/such"), `<p id="none-read">No target reads <strong>no/such</strong>`, `None of the 3 collectors has it`)
+
+	// The form is the last card of the status page.
+	page = ask(h, "/", "").Body.String()
+	requireIn(t, page, `<label>Metric name <input name="reads" required value="" placeholder="eu_orders_total"`)
+	if strings.LastIndex(page, `<section class="card"`) != strings.Index(page, `<section class="card" id="lookup">`) {
+		t.Error("the lookup is not the last card")
+	}
+	if spread, results := strings.Index(page, `id="spread-by-origin"`), strings.Index(page, `id="scrapes"`); spread < 0 || results < spread || strings.Index(page, `id="sources"`) < results {
+		t.Error("the results are not right below the spread by origin")
+	}
+}

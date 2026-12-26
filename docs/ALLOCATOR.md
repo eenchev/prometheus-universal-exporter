@@ -1801,6 +1801,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - every instance that its peers' addresses give, itself included, with its
     ID, whether it is live, discovers and knows its own address, when it was
     last checked, and the checks that it failed in a row;
+  - each instance that failed a check since this one started: how many it
+    failed, when and why the last did, and whether it answers again. The
+    count is red only while an instance fails. One failed check at the start
+    is usual: an instance checks its peers before they all listen;
   - how old the instance's snapshot is, and whether it holds the leader's
     discovered targets;
   - the series of the peers' metrics as `/metrics` has them
@@ -1818,10 +1822,6 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - the static targets that it keeps draining;
   - its version, cut short where it is long, the whole of it in the
     tooltip;
-- the results of the static targets' last scrapes, after the members
-  ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results)), and, with a collector that reads
-  metric types, *Who reads this metric?*
-  ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric));
 - this instance, after them: its version and revision (which only
   this page's facts give, not its header), its address (among its peers, or
   `--web.listen-address`), its instance ID, when it started, how often it
@@ -1921,6 +1921,8 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     whose name, collector and sources' names do not contain its text, in any
     case. A refresh keeps the order, the filter and the caret. Without
     JavaScript, the headings are plain, since nothing sorts the table then;
+- the results of the static targets' last scrapes
+  ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results));
 - the discovery sources, each with:
   - its kind;
   - what it feeds, in its kind's colour: *probe targets of the job* and the
@@ -1938,6 +1940,9 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
 
   A long name of a source or of its owner wraps instead of pushing the table
   past the page's edge.
+
+- at the bottom, *Who reads this metric?*
+  ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)).
 
 The page writes a duration, an interval or an age, as the exporter's pages
 do: Go's form with every unit that is zero left out, `1m`, `1m30s`, `2h`
@@ -1974,7 +1979,9 @@ with its age in seconds beside it. The fields are:
   `snapshot_timeout_seconds`; `live_instances`, `leader_changes`,
   `snapshot_age_seconds`, `snapshot_taken`, `holds_leader_state` and the
   failures; `instances`, each with its `address`, `self`, `leader`, `live`,
-  `id`, `discovering`, `address_known`, `last_check` and `failures`;
+  `id`, `discovering`, `address_known`, `last_check` and `failures`, and of
+  the checks it failed `check_failures`, `last_failure`,
+  `last_failure_error` and `last_failure_before_first_answer`;
   `otlp_shared`, the live instances that push over OTLP under one identity,
   a list of addresses for each such identity, left out with none; and
   `metrics`, each a `series` and its `value`;

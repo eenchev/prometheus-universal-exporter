@@ -1573,15 +1573,20 @@ exporter's status page (`scrapes`), and a member's, an entry's and a rule's
 view each target's result, those that need attention first. A target that its
 member does not list MUST be shown as a success only when the member has its
 current bundle in force and left nothing out, and else as `not reported`.
-**Who reads an item.** Where a collector's request type reads several items a
-scrape, as metric types, the status page MUST have a form that asks which
-targets read one, `GET /?reads=<item>`, and `GET /v1/status?reads=<item>` as
-JSON (`allocator.ReadsView`), optionally narrowed by `part`: each static and
-probe target that reads it, by what of the request, the member it is on,
-linked with its status page, and its last result, or why the question cannot
-be answered. The allocator MUST ask no target anything for it. An empty
-`reads` MUST be answered `400`; a follower MUST name the leader and answer
-`partial`. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
+**Who reads a metric.** The status page MUST have, as its last card, a form
+that asks which targets a metric comes from, `GET /?reads=<metric>`, and
+`GET /v1/status?reads=<metric>` as JSON (`allocator.ReadsView`), for the
+collectors of every request type. The metric is found by the name it is
+exported under (`transform.MetricSource`), and where a request type reads
+several items a scrape, as metric types, also by an item's own name,
+optionally narrowed by `part`. The answer MUST name each static and probe
+target that reads it, by what of the collector's configuration, the member it
+is on, linked with its status page, and its last result, or why the question
+cannot be answered. Targets whose metrics' names only a scrape settles MUST be
+told apart from those that surely read it, and a name the configuration rules
+out for them MUST leave them out. The allocator MUST ask no target anything
+for it. An empty `reads` MUST be answered `400`; a follower MUST name the
+leader and answer `partial`. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
 the page, the member's view, the probe job's view, the JSON and how a browser gives the token, and
 the chart README how to reach a pod's page and find the leader's.
 

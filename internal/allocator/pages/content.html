@@ -92,11 +92,11 @@
 <section class="card" id="peers">
 <h2>Peers</h2>
 <p data-help>{{if eq .Role "leader"}}This instance leads: it asks the discovery sources, and the other instances take what it finds.{{else if eq .Role "follower"}}This instance follows {{.Leader}}: it takes the leader's discovered targets from its snapshot.{{else if not .Quorum}}This instance has not yet checked its peers.{{else if .HasQuorum}}The instances are choosing the leader.{{else}}No instance leads, and none asks the discovery sources, until {{.Quorum}} are live and reach each other.{{end}} {{if .Quorum}}A leader needs the votes of {{.Quorum}} instance{{if ne .Quorum 1}}s{{end}}, a majority, so there are never two. {{end}}The instances check each other every {{interval .CheckIntervalSeconds}}, each check within {{interval .CheckTimeoutSeconds}}, and an instance stops being live after {{.FailureThreshold}} failed check{{if ne .FailureThreshold 1}}s{{end}} in a row; a follower fetches the leader's snapshot with each round of checks, a fetch within {{interval .SnapshotTimeoutSeconds}}.</p>
-<p class="summary">{{if and .Quorum (not .HasQuorum)}}<span class="bad">{{.LiveInstances}} live of the {{.Quorum}} needed</span>{{else}}{{.LiveInstances}} live{{if .Quorum}}, {{.Quorum}} needed{{end}}{{end}} · {{.LeaderChanges}} leader change{{if ne .LeaderChanges 1}}s{{end}} · {{if .CheckFailures}}<span class="bad">{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}</span>{{else}}0 failed checks{{end}} · checked every {{interval .CheckIntervalSeconds}}</p>{{if not .AddressKnown}}
+<p class="summary">{{if and .Quorum (not .HasQuorum)}}<span class="bad">{{.LiveInstances}} live of the {{.Quorum}} needed</span>{{else}}{{.LiveInstances}} live{{if .Quorum}}, {{.Quorum}} needed{{end}}{{end}} · {{.LeaderChanges}} leader change{{if ne .LeaderChanges 1}}s{{end}} · {{if .Failing}}<span class="bad">{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}</span>{{else}}{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}{{end}} · checked every {{interval .CheckIntervalSeconds}}</p>{{if not .AddressKnown}}
 <p><span class="bad">This instance does not know its own address: list every instance in <code class="flag">--peers</code>, or give <code class="flag">--peers.self</code>.</span></p>{{end}}
 <div class="scroll">
 <table>
-<thead><tr><th>Instance</th><th>Role</th><th>Live</th><th>Discovering</th><th>Address known</th><th class="num">Last check</th><th class="num">Failures</th></tr></thead>
+<thead><tr><th>Instance</th><th>Role</th><th>Live</th><th>Discovering</th><th>Address known</th><th class="num">Last check</th><th class="num">Failed in a row</th></tr></thead>
 <tbody>
 {{- $led := .Leader}}{{range .Instances}}
 <tr>
@@ -112,6 +112,16 @@
 </tbody>
 </table>
 </div>
+{{- if .CheckFailures}}
+<ul class="check-failures" id="check-failures" aria-label="Failed checks">
+{{- range .Instances}}{{if .CheckFailures}}
+<li><span class="addr">{{.Address}}</span> {{if .Failures}}<span class="pill error">failing</span>{{else}}<span class="pill ok">answers again</span>{{end}} <span class="nowrap">{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}</span>, {{if ne .CheckFailures 1}}the last {{end}}<time class="ago" datetime="{{.LastFailure}}" title="{{.LastFailure}}">{{age .LastFailureAgeSeconds}} ago</time>: <span class="why">{{.LastFailureError}}</span>{{if .BeforeFirstAnswer}} <span class="muted">(it had not answered yet, so it was likely still starting)</span>{{end}}</li>
+{{- end}}{{end}}
+{{- with .FailuresElsewhere}}
+<li class="muted">{{.}} failed check{{if ne . 1}}s{{end}} of addresses not listed above</li>
+{{- end}}
+</ul>
+{{- end}}
 <details class="sec" id="peer-metrics">
 <summary>Leader election metrics <span class="count">{{len .Metrics}}</span></summary>
 <div class="scroll">
@@ -154,46 +164,6 @@
 </table>
 </div>
 {{- end}}
-</section>
-{{- end}}
-{{- with .Scrapes}}
-
-<section class="card" id="scrapes">
-<h2>Static target results</h2>
-<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#scrape-results">How the last scrape of every static target went, as the members' heartbeats say. <em>partial</em> is a scrape that succeeded without all it was to read. A target's result links to the status page of the exporter that scrapes it, which has the details.</p>
-{{- if .Results}}
-{{template "results" .Results}}
-{{- else}}
-<p class="muted">No member has told of a scrape yet.</p>
-{{- end}}
-{{- with .Unreported}}
-<p class="note">No results from {{range $i, $m := .}}{{if $i}}, {{end}}<a href="?member={{$m}}">{{$m}}</a>{{end}}: no bundle in force yet, or a version that does not tell them.</p>
-{{- end}}
-{{- if .Problems}}
-{{- if lt (len .Problems) .ProblemsTotal}}
-<p class="note">The first {{len .Problems}} of {{.ProblemsTotal}} that need attention; the page of a member, an entry or a rule lists its own.</p>
-{{- end}}
-<div class="scroll">
-<table class="targets" id="problems">
-<thead><tr><th>Target</th><th>Last scrape</th><th>From</th><th>Exporter</th></tr></thead>
-<tbody>
-{{- range .Problems}}
-<tr><td class="id"><strong>{{template "name" .Name}}</strong></td><td class="scrape" data-label="Last scrape"><span class="v">{{template "scrape" .ScrapeResult}}</span></td><td class="from" data-label="From"><span class="v">{{template "origin" .}}</span></td><td class="exporter" data-label="Exporter"><span class="v"><a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}</span></td></tr>
-{{- end}}
-</tbody>
-</table>
-</div>
-{{- else if .Results}}
-<p class="muted">None needs attention.</p>
-{{- end}}
-</section>
-{{- end}}
-{{- with .Reads}}
-
-<section class="card" id="lookup">
-<h2>Who reads this metric?</h2>
-<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#who-reads-a-metric">When a series is missing: which target reads it, and which exporter scrapes that target. It is worked out from the configuration in force, and nothing is asked of a target.</p>
-{{template "readsForm" .}}
 </section>
 {{- end}}
 
@@ -392,6 +362,38 @@
 {{- end}}
 </section>
 {{- end}}{{end}}
+{{- with .Scrapes}}
+
+<section class="card" id="scrapes">
+<h2>Static target results</h2>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#scrape-results">How the last scrape of every static target went, as the members' heartbeats say. <em>partial</em> is a scrape that succeeded without all it was to read. A target's result links to the status page of the exporter that scrapes it, which has the details.</p>
+{{- if .Results}}
+{{template "results" .Results}}
+{{- else}}
+<p class="muted">No member has told of a scrape yet.</p>
+{{- end}}
+{{- with .Unreported}}
+<p class="note">No results from {{range $i, $m := .}}{{if $i}}, {{end}}<a href="?member={{$m}}">{{$m}}</a>{{end}}: no bundle in force yet, or a version that does not tell them.</p>
+{{- end}}
+{{- if .Problems}}
+{{- if lt (len .Problems) .ProblemsTotal}}
+<p class="note">The first {{len .Problems}} of {{.ProblemsTotal}} that need attention; the page of a member, an entry or a rule lists its own.</p>
+{{- end}}
+<div class="scroll">
+<table class="targets" id="problems">
+<thead><tr><th>Target</th><th>Last scrape</th><th>From</th><th>Exporter</th></tr></thead>
+<tbody>
+{{- range .Problems}}
+<tr><td class="id"><strong>{{template "name" .Name}}</strong></td><td class="scrape" data-label="Last scrape"><span class="v">{{template "scrape" .ScrapeResult}}</span></td><td class="from" data-label="From"><span class="v">{{template "origin" .}}</span></td><td class="exporter" data-label="Exporter"><span class="v"><a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}</span></td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- else if .Results}}
+<p class="muted">None needs attention.</p>
+{{- end}}
+</section>
+{{- end}}
 {{- if .Members}}
 
 <section class="card" id="sources">
@@ -452,5 +454,13 @@
 </div>
 </section>
 {{- end}}
+{{- end}}
+{{- with .Reads}}
+
+<section class="card" id="lookup">
+<h2>Who reads this metric?</h2>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#who-reads-a-metric">When a series is missing: which target it comes from, and which exporter scrapes that target. Give a metric's name as Prometheus has it, of any collector; some request types also find what they read by its own name, such as a Google Cloud metric type. It is worked out from the configuration in force, and nothing is asked of a target.</p>
+{{template "readsForm" .}}
+</section>
 {{- end}}
 {{end}}

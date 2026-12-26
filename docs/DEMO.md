@@ -217,7 +217,8 @@ on it only shows the notice. The playground opens on **Pick values**, to which
 **Build a collector by clicking** on the demo's bar links. Picking works in the
 page alone, so any value of any JSON answer can be picked. The run of a picked
 metric is recorded for each value of the playground's example and of
-`shop_json`'s answer, one metric at a time; another run shows the notice. It refuses forms that would post, and it opens the links that leave the demo, such as
+`shop_json`'s answer, one metric at a time, and for all of them added at once
+with **Pick several**; another run shows the notice. It refuses forms that would post, and it opens the links that leave the demo, such as
 the documentation, in a new tab.
 
 ## Security and cost

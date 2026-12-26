@@ -27,7 +27,7 @@ func TestAnHTTPRequestSaysThatItWaitedForASocket(t *testing.T) {
 		_, _ = io.WriteString(w, "{}")
 	}))
 	defer server.Close()
-	defer SetSockets(1)()
+	defer boundSockets(t, 1)()
 	for name, newConnection := range map[string]bool{"kept": false, "new": true} {
 		c := &model.Collector{Name: "sockets_" + name, Request: model.RequestConfig{Type: RequestTypeHTTP, NewConnection: newConnection}}
 		held := make(chan error, 1)
@@ -59,7 +59,7 @@ func TestAnHTTPRequestSaysThatItWaitedForASocket(t *testing.T) {
 // The wait of a dial ends with the request it is for, whose end net/http
 // does not tell it.
 func TestADialEndsWithItsRequest(t *testing.T) {
-	defer SetSockets(1)()
+	defer boundSockets(t, 1)()
 	synctest.Test(t, func(t *testing.T) {
 		seat, err := TakeSocket(t.Context(), "192.0.2.1:80")
 		if err != nil {

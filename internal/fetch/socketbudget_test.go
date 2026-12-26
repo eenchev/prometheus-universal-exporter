@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // All connections together take half of the files the process may open, and
@@ -22,6 +24,21 @@ func TestSocketsAreBoundedByTheOpenFilesLimit(t *testing.T) {
 			t.Errorf("with %d files there may be %d sockets, want %d", limit, got, want)
 		}
 	}
+}
+
+// boundSockets has at most so many sockets open until restore is called, once
+// those that earlier tests left are closed: the connections of a server that
+// has stopped are closed a moment after it.
+func boundSockets(t *testing.T, most int) (restore func()) {
+	t.Helper()
+	testutil.WaitFor(t, "earlier tests' connections to be closed", func() bool {
+		if place := oldestIdle(); place != nil {
+			place.close(place)
+		}
+		open, _, _, _ := SocketCounts()
+		return open == 0
+	})
+	return SetSockets(most)
 }
 
 // pipeDial makes connections that reach nothing.
@@ -42,7 +59,7 @@ func wantSockets(t *testing.T, open, waiting int) {
 // A dial at the bound waits for a connection to be closed, and fails at its
 // deadline as one that says nothing of the target.
 func TestADialWaitsForASocket(t *testing.T) {
-	defer SetSockets(1)()
+	defer boundSockets(t, 1)()
 	synctest.Test(t, func(t *testing.T) {
 		dial := SocketDial(pipeDial)
 		first, err := dial(t.Context(), "tcp", "192.0.2.1:80")
@@ -79,7 +96,7 @@ func TestADialWaitsForASocket(t *testing.T) {
 // of one; a dial that failed takes none.
 func TestConnectingToANameTakesTwoSockets(t *testing.T) {
 	for most, making := range map[int]int{0: 2, 1: 2, 4: 2} {
-		restore := SetSockets(most)
+		restore := boundSockets(t, most)
 		conn, err := SocketDial(func(ctx context.Context, network, address string) (net.Conn, error) {
 			wantSockets(t, making, 0)
 			return pipeDial(ctx, network, address)
@@ -108,7 +125,7 @@ func TestConnectingToANameTakesTwoSockets(t *testing.T) {
 // A scrape that has a connection goes before those that have none, and gives
 // up soon, so that scrapes that each hold what another waits for all end.
 func TestAScrapeThatHoldsASocketDoesNotWaitForLong(t *testing.T) {
-	defer SetSockets(2)()
+	defer boundSockets(t, 2)()
 	synctest.Test(t, func(t *testing.T) {
 		dial := SocketDial(pipeDial)
 		var held []net.Conn
@@ -159,7 +176,7 @@ func TestAScrapeThatHoldsASocketDoesNotWaitForLong(t *testing.T) {
 // longest first and those of pools with limits of their own after them, and
 // one that becomes idle while a scrape waits is closed then.
 func TestIdleConnectionsMakeRoomForAScrape(t *testing.T) {
-	defer SetSockets(2)()
+	defer boundSockets(t, 2)()
 	synctest.Test(t, func(t *testing.T) {
 		dial := SocketDial(pipeDial)
 		var closed []string

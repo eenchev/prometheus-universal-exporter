@@ -659,6 +659,30 @@ collectors:
             expression: .region
           - name: carrier
             expression: .name
+  # What the carriers have had of a region's parcels, a shorter chain: the
+  # region's last run, then that run's handover, which alone is the answer.
+  - name: carrier_handovers
+    request:
+      type: http
+      path: "/handovers/{{param_region:eu}}/latest"
+      extract:
+        run: {json: .run}
+      then:
+        - name: handover
+          path: "/handovers/{{param_region:eu}}/{{chain.run}}"
+    transform: {type: jq}
+    metrics:
+      - name: carrier_handover_warehouses
+        description: Warehouses of the region that hand parcels to the carriers.
+        expression: .warehouses
+      - name: carrier_handover_parcels_total
+        description: Parcels the region's warehouses handed to each carrier so far; its warehouses' manifests add up to them.
+        type: counter
+        items: .carriers[]
+        expression: .total_parcels
+        labels:
+          - name: carrier
+            expression: .name
   # The Redis the warehouses queue their parcels in, from its INFO.
   - name: redis_server
     request:

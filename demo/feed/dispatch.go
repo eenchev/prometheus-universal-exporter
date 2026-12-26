@@ -8,7 +8,9 @@ package main
 // is computed at the moment the run began, which its id names: a chain that
 // begins just before a run and ends just after it reads one run throughout.
 // The parcels are those of the dispatch textfiles and of MySQL
-// (fulfilment.go).
+// (fulfilment.go). The carrier_handovers collector reads a region's part of a
+// run in two requests: the region's last run, then what each carrier has had
+// of the region's warehouses by it.
 
 import (
 	"net/http"
@@ -43,6 +45,22 @@ func dispatchAPI(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, manifestOf(r.PathValue("warehouse"), run))
 	})
+	mux.HandleFunc("GET /handovers/{region}/latest", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := regionNamed(r.PathValue("region")); !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such region"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"run": runID(lastDispatch(worldSeconds()))})
+	})
+	mux.HandleFunc("GET /handovers/{region}/{run}", func(w http.ResponseWriter, r *http.Request) {
+		run, ok := runNamed(r.PathValue("run"), worldSeconds())
+		reg, known := regionNamed(r.PathValue("region"))
+		if !ok || !known {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such handover"})
+			return
+		}
+		writeJSON(w, http.StatusOK, handoverOf(reg, run))
+	})
 }
 
 // runID is the id of the run at t seconds of the world.
@@ -65,6 +83,24 @@ type manifest struct {
 	RunParcels   int               `json:"run_parcels"`
 	TotalParcels int               `json:"total_parcels"`
 	Carriers     []manifestCarrier `json:"carriers"`
+}
+
+// handover is what the carriers have had of a region's parcels by a run.
+type handover struct {
+	Warehouses int               `json:"warehouses"`
+	Carriers   []manifestCarrier `json:"carriers"`
+}
+
+func handoverOf(reg region, run float64) handover {
+	h := handover{Warehouses: len(reg.warehouses)}
+	for _, c := range carriers {
+		total := 0
+		for _, name := range reg.warehouses {
+			total += carrierSplit(fulfilmentAt(name, run).shipped)[c.name]
+		}
+		h.Carriers = append(h.Carriers, manifestCarrier{c.name, total})
+	}
+	return h
 }
 
 type manifestCarrier struct {

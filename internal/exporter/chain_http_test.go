@@ -328,6 +328,30 @@ func TestTheStatusPagesDrawAChainsLastTrip(t *testing.T) {
 	}
 }
 
+// With several chained collectors the status page has a dropdown of them,
+// which says whose last trip failed and which made none; with one it has none.
+func TestTheStatusPageChoosesAmongChainedCollectors(t *testing.T) {
+	testutil.CaptureLogs(t)
+	target := jenkinsTarget(t)
+	cfg := &model.Config{Collectors: []model.Collector{jenkinsCollector("chained", model.ChainItemSkip, false)}}
+	server := landingServer(t, cfg)
+	status := func() string {
+		return getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()).Body.String()
+	}
+	if strings.Contains(status(), `<select id="chained-collector">`) {
+		t.Fatal("a dropdown of one chained collector")
+	}
+	cfg = &model.Config{Collectors: []model.Collector{
+		jenkinsCollector("chained", model.ChainItemSkip, false), jenkinsCollector("broken", model.ChainItemSkip, false), jenkinsCollector("idle", model.ChainItemSkip, false),
+	}}
+	server = landingServer(t, cfg)
+	for collector, address := range map[string]string{"chained": target.URL, "broken": target.URL + "/nowhere"} {
+		probeOnce(t, server, "/probe?collector="+collector+"&target="+url.QueryEscape(address), nil)
+	}
+	assertContains(t, status(), `<select id="chained-collector">`, `<option value="chained" data-trip="ok">chained</option>`,
+		`<option value="broken" data-trip="failed">broken (failed)</option>`, `<option value="idle">idle (no trip yet)</option>`)
+}
+
 // The status page says what made a chained collector's last trip: a
 // scrape of a static target, named, or a probe, each with its target. A
 // debug run's trip is in its own report alone and does not replace it.

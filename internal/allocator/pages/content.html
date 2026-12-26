@@ -95,7 +95,7 @@
 <p class="summary">{{if and .Quorum (not .HasQuorum)}}<span class="bad">{{.LiveInstances}} live of the {{.Quorum}} needed</span>{{else}}{{.LiveInstances}} live{{if .Quorum}}, {{.Quorum}} needed{{end}}{{end}} · {{.LeaderChanges}} leader change{{if ne .LeaderChanges 1}}s{{end}} · {{if .Failing}}<span class="bad">{{end}}{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}{{if .Failing}}</span>{{end}} · checked every {{interval .CheckIntervalSeconds}}</p>{{if not .AddressKnown}}
 <p><span class="bad">This instance does not know its own address: list every instance in <code class="flag">--peers</code>, or give <code class="flag">--peers.self</code>.</span></p>{{end}}
 <div class="scroll">
-<table>
+<table id="instances">
 <thead><tr><th>Instance</th><th>Role</th><th>Live</th><th>Discovering</th><th>Address known</th><th class="num">Last check</th><th class="num">Failed in a row</th></tr></thead>
 <tbody>
 {{- $led := .Leader}}{{range .Instances}}
@@ -125,7 +125,7 @@
 <details class="sec" id="peer-metrics">
 <summary>Leader election metrics <span class="count">{{len .Metrics}}</span></summary>
 <div class="scroll">
-<table>
+<table id="election-metrics">
 <thead><tr><th>Series</th><th class="num">Value</th></tr></thead>
 <tbody>
 {{- range .Metrics}}
@@ -145,7 +145,7 @@
 <p class="summary" id="members-summary">{{if .Formed}}<strong>{{.InList}}</strong> member{{if ne .InList 1}}s{{end}}{{else}}<span class="bad" title="No bundle or service discovery answer is served until it forms.">Member list not formed yet</span>{{end}} · <strong>{{.Live}}</strong> live{{if .RequiredVersion}} · <span title="--members.same-version: only exporters of the allocator's version are taken">version <code>{{.RequiredVersion}}</code> only</span>{{end}}</p>
 {{- if .List}}
 <div class="scroll">
-<table>
+<table id="member-list">
 <thead><tr><th>Member</th><th>Address</th><th>Version</th><th class="num">Last heartbeat</th><th>Bundle in force</th><th>State</th><th class="num">Capacity</th><th class="num">Draining</th></tr></thead>
 <tbody>
 {{- range .List}}
@@ -243,7 +243,7 @@
 {{- end}}
 <p class="legend"><span><b class="seg-static"></b>static targets, owned</span><span><b class="seg-draining"></b>static targets, draining</span><span><b class="seg-probe"></b>probe targets, routed</span><span><b class="avg"></b>the member's fair share</span></p>
 <div class="scroll">
-<table class="spread">
+<table class="spread" id="member-spread">
 <thead>
 <tr><th rowspan="2">Member</th><th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th><th class="num" rowspan="2">Total</th><th class="num" rowspan="2">Weight</th><th class="num" rowspan="2">Draining weight</th><th class="num" rowspan="2">Capacity</th><th class="num" rowspan="2">Fair share</th><th rowspan="2">Share</th></tr>
 <tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>
@@ -400,7 +400,7 @@
 <h2>Discovery sources</h2>
 {{- if .Sources}}
 <div class="scroll">
-<table class="sources">
+<table class="sources" id="source-list">
 <thead><tr><th>Source</th><th>Feeds</th><th>Result</th><th class="num">Found</th><th class="num">Refreshed every</th><th class="num">Last refresh</th><th>From</th></tr></thead>
 <tbody>
 {{- range .Sources}}
@@ -435,7 +435,7 @@
 <h2>Discovery rules</h2>
 <p data-help>The rules of the input files, the static target file's then the probe targets file's, as of the last evaluation. <code>{{"/v1/status?rule=<name>&endpoint=<key>"}}</code> says what a rule makes of one endpoint, and why.</p>
 <div class="scroll">
-<table class="rules">
+<table class="rules" id="rule-list">
 <thead><tr><th>Rule</th><th>Makes</th><th>Observers</th><th class="num">Matched</th><th class="num">Targets</th><th>Skipped</th><th class="num">Errors</th></tr></thead>
 <tbody>
 {{- range .Rules}}

@@ -832,6 +832,7 @@ type chainStatusRow struct {
 	StaticTarget string        `json:"static_target,omitempty"`
 	Target       string        `json:"target,omitempty"`
 	Requests     int           `json:"requests_per_trip"`
+	Failed       bool          `json:"-"` // the trip failed at a step
 	Age          string        `json:"-"`
 	Diagram      template.HTML `json:"-"`
 }
@@ -850,6 +851,7 @@ func (s *Server) chainStatusRows(cfg *model.Config, now time.Time) []chainStatus
 			row.At, row.Age = trip.at.UTC().Format(time.RFC3339), shortDuration(max(now.Sub(trip.at), 0))
 			row.StaticTarget, row.Target = trip.staticTarget, trip.target
 			row.Requests, row.Diagram = trip.requests(), chainDiagram(trip.report, chainDiagramOptions{})
+			row.Failed = trip.report != nil && trip.report.Failed != ""
 		}
 		rows = append(rows, row)
 	}

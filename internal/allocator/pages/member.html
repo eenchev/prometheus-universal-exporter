@@ -67,7 +67,7 @@
 {{- if .Probes.Jobs}}
 <h3>By probe job</h3>
 <div class="scroll">
-<table class="jobs routed">
+<table class="jobs routed" id="routed-jobs">
 <thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>
 <tbody>
 {{- range .Probes.Jobs}}

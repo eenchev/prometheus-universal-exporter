@@ -1384,7 +1384,16 @@ workflow diagram in which each state has its word as well as its colour, and
 a fan-out's cancelled items are counted apart from those that went through.
 The status page MUST show each chained collector's last trip that was not a
 debug run, and say whether a static target's scrape, naming it, or a probe
-made it, with its target as the log shows it.
+made it, with its target as the log shows it. With several chained collectors
+a dropdown MUST choose the one shown, marking those whose last trip failed and
+starting at the first of them, and a refresh MUST keep the choice; without
+JavaScript all of them MUST show.
+
+A table with column headings on any page of the exporter or the Target
+Allocator MUST show at most its first 15 rows, of those a filter leaves, with
+a button that shows 15 more at each press and how many of the rows are shown.
+A refresh MUST keep how far a table was extended, a link to a row beyond those
+shown MUST extend the table to it, and without JavaScript every row MUST show.
 
 ##### Rate limiting
 

@@ -47,7 +47,9 @@ has the endpoints (the static targets, the status as JSON, the self-metrics,
 group with the endpoint test's page, and *Help*: the documentation and the
 endpoints page (`/endpoints`). A dropdown of more than 8 options, such as
 the Collectors page's *Static target*, opens with a filter box: typing keeps
-the options whose name holds the text. The ☰ button folds the side menu
+the options whose name holds the text. A table of more than 15 rows shows
+the first 15 with a button under it that shows 15 more at each press; without
+JavaScript it shows them all. The ☰ button folds the side menu
 away on a wide screen, which the browser keeps for later visits; below
 900 px wide the side menu is a drawer that the ☰ button opens below the bar,
 and the button again or a tap or click outside it closes. ⌘K on a Mac, Ctrl+K elsewhere, opens a command
@@ -136,7 +138,8 @@ refused. Its sections are:
 - the static targets, a row per target with how its last scrape went (see
   [Status page](STATIC-TARGETS.md#status-page) in Static targets), or a line
   saying none are configured;
-- with collectors of `request.then`, each one's last trip, step by step
+- with collectors of `request.then`, each one's last trip, step by step, a
+  dropdown choosing the collector when there are several
   ([Chained requests](REQUESTS-PAGINATION.md#chained-requests));
 - with `gcpmonitoring` collectors, a GCP Cloud Monitoring section: each
   project billed's calls and series over the last minute and hour, with

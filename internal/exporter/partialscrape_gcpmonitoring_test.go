@@ -1,4 +1,4 @@
-//go:build request_type_gcpmonitoring
+//go:build request_type_gcpmonitoring && (!select_request_types || request_type_http)
 
 package exporter
 

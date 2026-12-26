@@ -75,8 +75,8 @@ func TestReads(t *testing.T) {
 		"every shard, by project":     {c: metrics, target: "prod-a/shards/2of4", item: diskType, reads: true, note: "a part of the monitored projects"},
 		"the project's shard":         {c: metrics, target: shardOf("123"), item: diskType, part: "123", reads: true, note: "only while"},
 		"a project's ID":              {c: metrics, target: "prod-a/shards/2of4", item: diskType, part: "prod-b", reads: true, note: "by number, not by ID"},
-		"a series' name":              {c: metrics, target: "prod-a", item: "stackdriver_gce_instance_compute_googleapis_com_x", err: "give the metric type"},
-		"no metric type":              {c: metrics, target: "prod-a", item: "cpu", err: "is no metric type"},
+		"a series' name":              {c: metrics, target: "prod-a", item: "stackdriver_gce_instance_compute_googleapis_com_x"},
+		"no metric type":              {c: metrics, target: "prod-a", item: "cpu"},
 		"no target":                   {c: metrics, target: "folders/x", item: cpuType, err: "the target"},
 		"a query":                     {c: queries, target: "prod-a", item: "two", reads: true, by: "promql[1], two"},
 		"a query's shard":             {c: queries, target: "prod-a/shards/2of2", item: "promql[1]", reads: true, by: "promql[1], two"},
@@ -93,6 +93,63 @@ func TestReads(t *testing.T) {
 		target := fmt.Sprintf("prod-a/shards/%dof4", i+1)
 		if got := fetch.TargetReads(metrics, target, nil, diskType, "123").Reads; got != (target == shardOf("123")) {
 			t.Errorf("%s reads project 123: %v", target, got)
+		}
+	}
+}
+
+// The series of an answer in stackdriver_exporter's names, or of a query's,
+// are told of the shard that read them by their name alone, where it can be.
+func TestReadsNamed(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	of := func(format string, edit func(*GCPMonitoringConfig)) *model.Collector {
+		return gcpCollector(t, api, func(c *model.Collector, r *GCPMonitoringConfig) {
+			c.Request.Format = format
+			edit(r)
+		})
+	}
+	types := of(formatStackdriver, func(r *GCPMonitoringConfig) { r.Metrics = []Metric{{Type: cpuType}, {Type: diskType}} })
+	prefix := of(formatStackdriver, func(r *GCPMonitoringConfig) { r.Metrics = []Metric{{Prefix: "compute.googleapis.com/instance/"}} })
+	document := of(formatDocument, func(r *GCPMonitoringConfig) { r.Metrics = []Metric{{Type: cpuType}} })
+	queries := of(formatPrometheus, func(r *GCPMonitoringConfig) {
+		r.Metrics, r.PromQL = nil, []PromQL{{Query: `sum by (zone) (cpu_use{zone="a"})`}, {Query: "disk_use"}}
+	})
+	name := func(metricType string) string {
+		return familyName(&series{ResourceType: "gce_instance", Type: metricType})
+	}
+
+	for _, metricType := range []string{cpuType, diskType} {
+		for i := range 3 {
+			target := fmt.Sprintf("prod-a/shards/%dof3", i+1)
+			want := fetch.TargetReads(types, target, nil, metricType, "")
+			for _, suffix := range []string{"", "_bucket"} {
+				if got, ok := fetch.TargetReadsNamed(types, target, nil, name(metricType)+suffix, ""); !ok || got != want {
+					t.Errorf("%s%s of %s: %+v, %v; want %+v", name(metricType), suffix, target, got, ok, want)
+				}
+			}
+		}
+	}
+	for what, test := range map[string]struct {
+		c             *model.Collector
+		target, named string
+		known, reads  bool
+		unsure        bool
+		by, err       string
+	}{
+		"a type not read":        {c: types, target: "prod-a", named: name("pubsub.googleapis.com/topic/a"), known: true},
+		"another's name":         {c: types, target: "prod-a", named: "node_load1", known: true},
+		"under a prefix":         {c: prefix, target: "prod-a", named: name(cpuType), known: true, reads: true, by: "metrics[0], prefix"},
+		"under a prefix, shards": {c: prefix, target: "prod-a/shards/1of2", named: name(cpuType), known: true, reads: true, unsure: true, by: "metrics[0], prefix"},
+		"not under the prefix":   {c: prefix, target: "prod-a", named: name("pubsub.googleapis.com/topic/a"), known: true},
+		"a document":             {c: document, target: "prod-a", named: name(cpuType)},
+		"no target":              {c: types, target: "folders/x", named: name(cpuType), known: true, err: "the target"},
+		"a query's":              {c: queries, target: "prod-a/shards/1of2", named: "cpu_use", known: true, reads: true, by: "promql[0]"},
+		"another shard's query":  {c: queries, target: "prod-a/shards/1of2", named: "disk_use", known: true},
+		"in no query":            {c: queries, target: "prod-a", named: "cpu"},
+	} {
+		got, ok := fetch.TargetReadsNamed(test.c, test.target, nil, test.named, "")
+		if ok != test.known || got.Reads != test.reads || got.Unsure != test.unsure || !strings.HasPrefix(got.By, test.by) || (got.Err == "") != (test.err == "") || !strings.Contains(got.Err, test.err) {
+			t.Errorf("%s: %+v, %v", what, got, ok)
 		}
 	}
 }

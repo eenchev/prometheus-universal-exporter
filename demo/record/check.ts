@@ -17,10 +17,9 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { chromium } from "playwright";
+import { chromium, type Locator } from "playwright";
 import { handle } from "../src/handler";
-import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTORS, READ_TYPES } from "../src/frame";
-import { PICK_PAGE } from "../src/shell";
+import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTORS, READ_METRICS, READ_NOTE, READ_TYPES } from "../src/frame";
 import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
 import { chooseFormat, formats, metricsOf, tickAll } from "./tick";
 
@@ -275,46 +274,65 @@ async function forms(base: string): Promise<number> {
   const open = async (path: string) => {
     await page.goto(base + path, { waitUntil: "networkidle" });
   };
+  // A list is the page's own drawing of a select, whose options open below.
+  const options = page.locator('.listbox:not([hidden]) [role="option"]');
+  // A scroll closes it, so the list is brought in sight first.
+  const unfold = async (list: Locator) => {
+    await list.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    await list.click();
+  };
+  const choose = async (list: Locator, value: string) => {
+    await unfold(list);
+    await options.filter({ hasText: value }).click({ timeout: 5000 });
+  };
+  const chosen = async (list: Locator) => (await list.locator(".select-sizer > :not(.hide)").textContent({ timeout: 5000 }))?.trim();
+  /** Whether a list is in sight, offers all that known has, and starts with the first. */
+  const offers = async (what: string, list: Locator, known: string[]) => {
+    if (!(await list.isVisible())) throw new Error(`${what}: no list`);
+    await unfold(list);
+    const offered = (await options.allTextContents()).map((text) => text.replace("✓", ""));
+    await page.keyboard.press("Escape");
+    if (offered.join() !== known.join()) problems.push(`${what} offers ${offered.join(", ")}, not ${known.join(", ")}`);
+    if ((await chosen(list)) !== known[0]) problems.push(`${what} does not start with ${known[0]}`);
+  };
   for (const [rule, endpoints] of Object.entries(EXPLAIN_ENDPOINTS)) {
     const path = `/allocator/?rule=${rule}`;
-    const box = page.locator('form.explain input[name="endpoint"]');
-    const submit = page.locator("form.explain button");
+    const list = page.locator("form.explain button.select");
+    const submit = page.locator('form.explain button[type="submit"]');
+    const known = [...endpoints, EXAMPLE_ENDPOINT];
     await open(path);
-    if ((await box.inputValue().catch(() => "")) !== endpoints[0]) problems.push(`${path}: Explain does not start with ${endpoints[0]}`);
-    for (const endpoint of [...endpoints, EXAMPLE_ENDPOINT]) {
+    await offers(`${path}: Explain`, list, known);
+    for (const endpoint of known) {
       await open(path);
-      await box.fill(endpoint);
+      await choose(list, endpoint);
       await submit.click();
       count++;
       const shown = await page.locator("#explanation").waitFor({ timeout: 5000 }).then(() => true, () => false);
       if (!shown) problems.push(`Explain of ${endpoint} by ${rule}: no explanation`);
     }
-    await open(path);
-    await box.fill("192.0.2.1:1");
-    await submit.click();
-    await noticed(`Explain of an unknown endpoint by ${rule}`, path);
   }
   {
     const path = "/allocator/";
-    const box = page.locator('form.reads input[name="reads"]');
-    const submit = page.locator("form.reads button");
+    const list = page.locator("form.reads button.select");
+    const submit = page.locator('form.reads button[type="submit"]');
     await open(path);
-    if ((await box.inputValue().catch(() => "")) !== READ_TYPES[0]) problems.push(`Who reads this metric? does not start with ${READ_TYPES[0]}`);
-    let read = 0;
-    for (const type of READ_TYPES) {
+    await offers("Who reads this metric?", list, [...READ_METRICS, READ_NOTE]);
+    // A refresh makes the form anew, and keeps what was chosen.
+    await choose(list, READ_METRICS[2]!);
+    await page.locator("#refresh-now").click();
+    await page.waitForTimeout(1000);
+    if ((await chosen(list)) !== READ_METRICS[2]) problems.push("Who reads this metric? loses the metric chosen at a refresh");
+    for (const metric of READ_METRICS) {
       await open(path);
-      await box.fill(type);
+      await choose(list, metric);
       await submit.click();
       count++;
       const shown = await page.locator("#readers").waitFor({ timeout: 5000 }).then(() => true, () => false);
-      if (!shown) problems.push(`Who reads ${type}: no answer`);
-      else if (await page.locator("#reads-targets").count()) read++;
+      if (!shown) problems.push(`Who reads ${metric}: no answer`);
+      else if (!(await page.title()).includes(metric)) problems.push(`Who reads ${metric}: the answer is of another`);
+      else if ((await page.locator("#reads-targets, #reads-may").count()) === 0) problems.push(`Who reads ${metric}: no target`);
     }
-    if (read !== READ_TYPES.length - 1) problems.push(`Who reads this metric? found a target for ${read} types, not for all but the last`);
-    await open(path);
-    await box.fill("no.such/type");
-    await submit.click();
-    await noticed("Who reads a type not recorded", path);
   }
   for (const { id } of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
     const path = `/${id}/collectors?collector=shop_json`;
@@ -341,7 +359,7 @@ async function forms(base: string): Promise<number> {
 
 /**
  * Builds metrics by clicking, at a desktop's and a phone's size: from the
- * demo's own link to the playground and from the answers of
+ * playground's example and from the answers of
  * PICKED_COLLECTORS and the example in each format, on one exporter at
  * each size. The run with any one value picked, and with all of them,
  * must be recorded and have the metric. A second metric is added too, whose run is not recorded:
@@ -405,10 +423,8 @@ async function picking(base: string): Promise<number> {
         if (!((await frame.locator("#series").textContent()) ?? "").includes("renamed_total")) problems.push(`${what} at ${width} pixels: the page shows no renamed_total`);
       } else if (!(await frame.locator(".pue-demo-notice:not([hidden])").waitFor({ timeout: 5000 }).then(() => true, () => false))) problems.push(`${what} with two metrics at ${width} pixels: no demo notice`);
     };
-    await page.goto(base + "/", { waitUntil: "networkidle" });
-    await page.locator(".pue-try").click();
-    await each("the demo's link to the playground", true);
-    if (new URL(page.url()).hash !== "#" + PICK_PAGE) problems.push(`the demo's link to the playground went to ${page.url()}`);
+    await page.goto(base + "/#/exporter-1/collectors?playground=1", { waitUntil: "networkidle" });
+    await each("the playground's example", true);
     // One exporter at each size: every run takes most of a second.
     for (const { id } of INSTANCES.filter((i) => i.id === (phone ? "exporter-2" : "exporter-1"))) {
       for (const name of PICKED_COLLECTORS) {

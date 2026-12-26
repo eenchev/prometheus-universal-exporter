@@ -102,9 +102,6 @@ func TestTheScrapeResultsOfEveryTargetAreShown(t *testing.T) {
 		requireIn(t, ask(h, path, "").Body.String(), pill, `the target answered &lt;b&gt;503&lt;/b&gt; retry`)
 	}
 	requireIn(t, ask(h, "/", "").Body.String(), `<section class="card" id="scrapes">`, `<a href="?entry=node">node</a>`)
-	if strings.Contains(ask(h, "/", "").Body.String(), `id="lookup"`) {
-		t.Error("the lookup is shown though no collector reads several items")
-	}
 }
 
 // A target a member does not list is not said to have succeeded when the

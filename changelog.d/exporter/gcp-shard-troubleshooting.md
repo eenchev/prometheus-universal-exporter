@@ -20,9 +20,11 @@
   a rule show each target's result, and filter by it
   ([Scrape results](docs/ALLOCATOR-RESULTS.md#scrape-results)).
 - *Who reads this metric?* on the Target Allocator's status page: give a
-  Google Cloud metric type and it names the shard that reads it, the
-  exporter that scrapes the shard and how its last scrape went, without
-  asking Google anything
+  metric's name, of any request type, and it shows the targets that the
+  metric comes from, their collector, their exporter and how their last
+  scrape went, without asking a target anything. Targets that choose their
+  metrics' names themselves are listed as ones that may have it. It takes a
+  Google Cloud metric type too, and names the shard that reads it
   ([Who reads a metric](docs/ALLOCATOR-RESULTS.md#who-reads-a-metric)).
 - `http_exporter_target_partial` is 1 while a static target's last scrape
   succeeded without all it was to read. Such a target counts as up, so alert

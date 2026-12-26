@@ -212,12 +212,13 @@ Every request goes to the Worker (`demo/src/handler.ts`).
 
 The frame script fills the target of each probe form with the one the
 recording probed, so **Probe** shows a recorded answer at once. In a discovery
-rule's **Explain** form it suggests the endpoints the recording explained, and
-in **Who reads this metric?** the metric types it looked up. Another endpoint
-or type, or a **Search all**, shows the notice and leaves the page as
-it is. On the Collectors page **Edit a copy** opens no copy: a click
-on it only shows the notice. The playground opens on **Pick values**, to which
-**Build a collector by clicking** on the demo's bar links. Picking works in the
+rule's **Explain** form a list of the endpoints the recording explained takes
+the place of the box, and in **Who reads this metric?** a list of the few
+metrics it looked up, of different request types, with a yellow note under
+them that the rest are not available in the demo; an allocator's own page
+takes any. A **Search all** shows the notice and leaves the page as it is. On
+the Collectors page **Edit a copy** opens no copy: a click on it only shows
+the notice. The playground opens on **Pick values**. Picking works in the
 page alone for JSON and text, so any value of them can be picked, and the playground runs
 whatever is picked from JSON: every item or one, any labels, a name or type of the
 visitor's own, several metrics, and an answer the visitor changed. There are

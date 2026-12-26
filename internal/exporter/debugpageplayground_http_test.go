@@ -120,7 +120,7 @@ func TestTheDebugPagesBodyFitsTheCollectorChosen(t *testing.T) {
 		t.Errorf("a configured collector's body is %q, want it empty", got)
 	}
 	requireContains(t, debugPageScript(chosen),
-		`if (body.value !== example && body.value !== "") return;`,
+		`if (![example, "", ...Object.values(pickExamples)].includes(body.value)) return;`,
 		`body.value = $("configured").value === "" && copiedFrom === "" ? example : "";`)
 }
 

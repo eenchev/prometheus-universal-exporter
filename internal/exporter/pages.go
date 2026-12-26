@@ -20,7 +20,7 @@ var pageParts = map[string]string{
 	"pageIcon": pageIcon, "themeHead": themeHead, "pageStyle": pageStyle, "landingStyle": landingStyle,
 	"pagekit.SortOrderScript": pagekit.SortOrderScript, "pagekit.SortableStyle": pagekit.SortableStyle,
 	"pagekit.SortableScript": pagekit.SortableScript, "pagekit.RefreshStyle": pagekit.RefreshStyle,
-	"pagekit.LocalTimesScript": pagekit.LocalTimesScript, "pagekit.LateScript": pagekit.LateScript, "debugLib": pageFile("debug-lib.js"), "pickLib": pageFile("pick-lib.js"),
+	"pagekit.LocalTimesScript": pagekit.LocalTimesScript, "pagekit.LateScript": pagekit.LateScript, "debugLib": pageFile("debug-lib.js"), "pickLib": pageFile("pick-lib.js") + pageFile("pick-formats.js"),
 	"pickStyle": pageFile("pick.css"), "pickScript": pageFile("pick.js"),
 	"paramRowsStyle": pageFile("param-rows.css"), "paramRowsScript": pageFile("param-rows.js"),
 }

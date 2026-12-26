@@ -10,6 +10,7 @@ the [command-line flags](FLAGS.md).
 | `/endpoints` | What each endpoint does, linked from the side menu under *Help*. |
 | `/collectors` | The list of the collectors and, for the one chosen (`?collector=<name>`), a form that probes a target through it, taking its request parameters, forwarded headers and, when it forwards `Authorization`, a target credential. See [Probing from the browser](AUTHENTICATION.md#probing-from-the-browser). With `--web.debug` it also runs a collector, configured or written there in the playground (`?playground=1`), and shows each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
 | `/debug/run` | With `--web.debug`: where the Collectors page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
+| `/debug/decode` | With `--web.debug`: where the Collectors page posts a pasted body to pick values from, `POST` with a JSON body and `X-Debug-Run`, answered with what the collector's decoder reads in it as JSON; any other method is answered `405`. It makes no request to a target. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
 | `/debug/series` | With `--web.debug`: the further series of a Collectors page's run whose series are more than its answer carries, `GET` with `?id=<id>&from=<byte>` and `X-Debug-Run`, a page at a time as JSON, for 10 minutes after the run. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
 | `/debug/otlp` | With `--web.debug`: the OTLP endpoint test's page, linked from the sidebar under *OTLP* while `otlp.enabled` has an endpoint, with a button for each signal `otlp` exports; the test itself needs `--web.debug=full`. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
 | `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the endpoint test of `/debug/otlp`, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
@@ -23,8 +24,8 @@ the [command-line flags](FLAGS.md).
 
 `/probe`, the self-metrics path and the static targets path answer
 gzip-compressed when the client accepts it, as Prometheus does on every
-scrape. So do the pages and the Collectors page's debug runs (`/debug/run` and
-`/debug/series`), for the browser, which accepts it too.
+scrape. So do the pages and the Collectors page's debug runs (`/debug/run`,
+`/debug/decode` and `/debug/series`), for the browser, which accepts it too.
 
 - They are compressed at `--web.gzip-level`, by default `1`, the fastest. An
   answer is compressed on every scrape and read once, and level `1`

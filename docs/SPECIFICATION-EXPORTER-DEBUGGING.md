@@ -493,10 +493,17 @@ the playground is a copy, the page MUST offer *Back to the example*, which
 puts the example back.
 
 With the playground, the page MUST offer a pasted body as text or as *Pick
-values*, a tree of the JSON body whose values can be pressed, by keyboard
-too. A value pressed MUST show the metric that reads it before anything is
+values*, where its values can be pressed, by keyboard too: JSON and what
+decodes to the same kinds of value as a tree, CSV and a query's rows as a
+table, XML and HTML as their elements, and other text as its lines. The rule
+MUST be written for the collector's transform: a jq path, a column, an XPath
+expression, a CSS selector or a regular expression. While the collector has
+no rules, the page MUST guess the format of the body, write the decoder and
+the transform that read it, and let another format be chosen; it MUST NOT
+change either once there are rules. A value pressed MUST show the metric that reads it before anything is
 written: its name, type, description, for each list around it whether every
-item or the one pressed is read, its labels, and the series the body gives.
+item or the one pressed is read, its labels, and the series the body gives with their `# HELP` and `# TYPE`
+lines, a series without labels written with `{}`.
 The labels chosen first MUST tell the items apart where a field does, and
 the page MUST NOT add a rule whose series the body shows to share their
 labels, nor one that the collector has already. The values that the
@@ -506,16 +513,22 @@ offered first; for one whose keys are dates or times it MUST NOT be. Several
 values MUST be addable at once, each with a name of its own, as one change.
 The page MUST offer to write the collector's name and an `http` collector's
 `request.path` into the YAML, and to copy it as a collector file, without a
-run. JSON pasted as the whole body MUST open as *Pick values* where its
+run. An answer pasted as the whole body MUST open as *Pick values* where its
 values can be picked. In one column the playground MUST have the response
 before the YAML. *Add metric* MUST write the rule after the collector's others, leave
 the rest of the YAML as it is, and be undone by *Undo* until the YAML is
 edited. The rule MUST give, when run on the body, the series shown. A run's
-answer MUST be offered to pick from when it is JSON shown whole and no
+answer MUST be offered to pick from when it is text shown whole and no
 chain's; a configured collector's makes the playground a copy of it, as
 *Edit a copy* does. Where values cannot be picked, for the transform, the
-decoder, a chain or a body that is not JSON, the page MUST say why. Picking
-MUST make no request.
+decoder, a chain or a body the decoder does not read, the page MUST say why.
+Picking MUST make no request to a target. A body the page does not read
+itself it MUST post to `/debug/decode` with the collector's YAML and the
+body's content type. That endpoint, served, authenticated and refused to
+other sites as `/debug/run` is, MUST read of the collector only its decoder,
+its `response` block and the type of its transform, MUST open nothing the
+collector names, and MUST answer what the decoder reads, or `422` with the
+decoder's `error`.
 
 The YAML
 shown, with the lines that hold what was withheld left out and written on

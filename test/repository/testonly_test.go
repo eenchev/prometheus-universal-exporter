@@ -32,7 +32,6 @@ var testSeams = map[string]string{
 	// Written in two parts, as TestNoTestRunsInParallel looks for the name
 	// in the files of this package, none of which may call it.
 	"internal/transform.Isolate" + "PythonWorkers": "a pool of Python workers of a test's own, whose counts it reads",
-	"internal/transform.ReadableDecoders":          "the decoders a transform reads, which the checks of internal/config are held to",
 }
 
 // testSupportPackages are the packages that exist for tests: everything they

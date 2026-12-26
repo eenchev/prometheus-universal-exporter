@@ -108,6 +108,16 @@ func (t *CSVRows) Longest() int {
 	return longest
 }
 
+// Width is how many columns the header has, unnamed ones counted; 0 without
+// a header row.
+func (t *CSVRows) Width() int {
+	width := 0
+	for _, place := range t.column {
+		width = max(width, place+1)
+	}
+	return width
+}
+
 // csvColumnNumber is the column number a rule names a column of a row read
 // without a header by, from 1, and 0 for text that is not one as the number
 // would be written: "1" is column 1, "01" and "+1" are none.

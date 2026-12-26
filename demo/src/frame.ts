@@ -53,8 +53,11 @@ export const PROBE_TARGETS: Record<string, string> = {
   gcp_load_balancer: "projects/shop-prod",
 };
 
-/** The collector of whose answer the recording picked each value, in a copy of it. */
-export const PICKED_COLLECTOR = "shop_json";
+/**
+ * The collectors of whose answers the recording picked each metric, in a copy
+ * of each: JSON, CSV, XML, HTML and the rows of a query.
+ */
+export const PICKED_COLLECTORS = ["shop_json", "inventory_csv", "payments_xml", "status_html", "pg_jobs"];
 
 const pod = (app: string, port: number): string => `shop/${app}-0/00000000-0000-4000-8000-00000000${port}`;
 
@@ -188,10 +191,13 @@ export const FRAME_JS = `(() => {
     }
     pending.clear();
   }
-  // A run of the playground, whose metrics the visitor may have picked.
+  // What the demo does of a request of the playground that it refuses: a run,
+  // whose metrics the visitor may have picked, or an answer of another format
+  // to pick from.
   function ownRun(args) {
-    const c = document.getElementById("configured");
-    return new URL(args[0] instanceof Request ? args[0].url : args[0], document.baseURI).pathname.endsWith("/debug/run") && c !== null && c.value === "";
+    const c = document.getElementById("configured"), path = new URL(args[0] instanceof Request ? args[0].url : args[0], document.baseURI).pathname;
+    if (path.endsWith("/debug/decode")) return "The demo reads JSON and text that you paste. Choose another format while the example is there, and it shows the example in it.";
+    if (path.endsWith("/debug/run") && c !== null && c.value === "") return "The demo runs what you pick from JSON in the playground, and from other formats and in a copy of a collector one metric at a time. What a metric gives shows as you pick it.";
   }
   const fetch0 = window.fetch;
   window.fetch = async (...args) => {
@@ -211,7 +217,7 @@ export const FRAME_JS = `(() => {
     settle(refused);
     const only = document.getElementById("only");
     if (refused && only && only.value.trim() !== "") show("The recording has the metric types that the box suggests.");
-    else if (refused) show(ownRun(args) ? "The demo runs what you pick from JSON in the playground, and in a copy of a collector one metric at a time. What a metric gives shows as you pick it." : undefined);
+    else if (refused) show(ownRun(args));
     return res;
   };
 

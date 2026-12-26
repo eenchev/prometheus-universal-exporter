@@ -144,7 +144,7 @@ function pickLabels(root, path, every, text) {
     const entry = level.map && Object.keys(holder).every((key) => /^[1-5](\d\d|xx)$/i.test(key)) ? "code" : pickEntry(path, level.at).replace(level.map ? /^by_(?=.)/ : /^$/, "");
     if (level.map) add(i, true, [], entry, true);
     const items = Object.values(holder), below = path.slice(level.at + 1), picked = pickAt(root, path.slice(0, level.at + 1));
-    const fields = pickFields(picked).filter((field) => JSON.stringify(field) !== JSON.stringify(below));
+    const fields = pickFields(picked).filter((field) => JSON.stringify(field) !== JSON.stringify(below) && !pickIsJSON(pickAt(picked, field)));
     const tells = (field) => {
       const values = items.map((item) => pickAt(item, field));
       return values.every(pickScalar) && new Set(values.map(String)).size === values.length;
@@ -165,6 +165,8 @@ function pickLabels(root, path, every, text) {
   const chosen = labels.filter((label) => label.chosen);
   return [...chosen, ...labels.filter((label) => !label.chosen).slice(0, Math.max(0, pickLabelLimit - chosen.length))];
 }
+// A text that holds JSON, as an event's data, names nothing.
+const pickIsJSON = (value) => typeof value === "string" && /^\s*[{[]/.test(value) && /[}\]]\s*$/.test(value);
 const pickLabelName = (name) => /^[a-z_]/.test(name) ? name : "_" + name;
 // The label a picked text goes in: its key's name, or that of its list, and
 // value where every key is read, each a label itself.
@@ -191,8 +193,8 @@ function pickName(path, every, reads, counter, most = 3) {
 
 // pickFreeName is pickName's name, or a longer one where another metric,
 // one of taken, has it.
-function pickFreeName(taken, path, every, reads, counter) {
-  const short = pickName(path, every, reads, counter), long = pickName(path, every, reads, counter, path.length + 1);
+function pickFreeName(source, taken, path, every, reads, counter) {
+  const short = source.name(path, every, reads, counter), long = source.name(path, every, reads, counter, 100);
   for (const name of [short, long]) if (!taken.has(name)) return name;
   for (let i = 2; ; i++) if (!taken.has(long + "_" + i)) return long + "_" + i;
 }
@@ -207,15 +209,19 @@ function pickCounter(path, every) {
 // pickTellApart chooses more of labels, while the ones chosen leave two
 // series alike, until all are told apart. Where no field does, the choice
 // stays as it was.
-function pickTellApart(root, path, every, labels) {
-  const alike = () => pickRule(root, path, { every, labels: labels.filter((label) => label.chosen), name: "x", type: "gauge", description: "" }).same;
+function pickTellApart(source, path, every, labels) {
+  const ruleNow = () => source.rule(path, { every, labels: labels.filter((label) => label.chosen), name: "x", type: "gauge", description: "" });
   const more = labels.filter((label) => !label.chosen && label.level >= 0);
-  if (more.length === 0 || !alike()) return labels;
-  for (const label of more) {
-    label.chosen = true;
-    if (!alike()) return labels;
+  // A picked text may change, so what tells its series apart without it is
+  // better.
+  for (const alike of [() => { const rule = ruleNow(); return rule.close ?? rule.same; }, () => ruleNow().same]) {
+    if (more.length === 0 || !alike()) return labels;
+    for (const label of more) {
+      label.chosen = true;
+      if (!alike()) return labels;
+    }
+    for (const label of more) label.chosen = false;
   }
-  for (const label of more) label.chosen = false;
   return labels;
 }
 
@@ -225,13 +231,24 @@ const pickPattern = (path, every) => path.map((key, at) => every.some((level) =>
 // pickShownPath writes a pattern as jq does, with [] for every entry.
 const pickShownPath = (pattern) => pattern.reduce((text, key) => key === null ? (text || ".") + "[]" : pickJoin(text, key), "") || ".";
 const pickFits = (pattern, path) => pattern.length === path.length && pattern.every((key, at) => key === null || key === path[at]);
-// pickDefault is what is offered first for the value at path, and what
+// pickDefault is what is offered first for the value at path of source
+// (pick-formats.js, whose pickTree is that of a JSON document), and what
 // several values added at once each become: its levels, labels, type and name,
 // beside read, the collector's rules (pickRead), and taken, more names in use.
-function pickDefault(root, path, read, taken = []) {
-  const reads = pickReads(pickAt(root, path)), levels = pickLevels(root, path), every = levels.filter((level) => level.every);
-  const counter = reads === "number" && pickCounter(path, every);
-  return { path, reads, levels, labels: pickTellApart(root, path, every, pickLabels(root, path, every, reads === "text")), type: counter ? "counter" : "gauge", name: pickFreeName(pickTaken(read, pickPattern(path, every), taken), path, every, reads, counter) };
+function pickDefault(source, path, read, taken = []) {
+  const reads = pickReads(source.at(path)), levels = source.levels(path);
+  let every = levels.filter((level) => level.every);
+  const labelled = () => pickTellApart(source, path, every, source.labels(path, every, reads === "text"));
+  let labels = labelled();
+  // Entries of a document or a text that no label tells apart may have
+  // little in common: the one picked is offered alone.
+  while (source.kind !== "tree" && every.length > 0 && source.rule(path, { every, labels: labels.filter((label) => label.chosen), name: "x", type: "gauge", description: "" }).same) {
+    every.pop().every = false;
+    every = levels.filter((level) => level.every);
+    labels = labelled();
+  }
+  const counter = reads === "number" && source.counter(path, every);
+  return { path, reads, levels, labels, type: counter ? "counter" : "gauge", name: pickFreeName(source, pickTaken(read, source.pattern(path, every), taken), path, every, reads, counter) };
 }
 // pickTaken are the names that a metric of pattern cannot have: the others'.
 // The name of a rule that reads the very same is offered again, to be said to
@@ -391,9 +408,9 @@ function pickScalarText(text) {
 const pickKeyLine = /^(\s*(?:-\s+)*)(["']?)([A-Za-z_][\w-]*)\2\s*:(?:\s+(.*)|$)/;
 // pickRead reads the rules of a collector's YAML as far as picking needs:
 // each its name, the path it reads as pickPattern has it, or null for one it
-// cannot tell, and same, a text two rules share where the exporter takes them
+// cannot tell, as source reads it, and same, a text two rules share where the exporter takes them
 // for the same rule.
-function pickRead(yaml) {
+function pickRead(yaml, source) {
   const lines = yaml.split(/\r?\n/), at = pickRules(lines), rules = [];
   if (at.error || at.from < 0) return rules;
   // A mapping's keys, at one column, each with its own lines below it.
@@ -427,7 +444,7 @@ function pickRead(yaml) {
     const labels = rule.labels ? items(rule.labels.from, rule.labels.to).map((label) => Object.fromEntries(Object.entries(label).map(([key, field]) => [key, textOf(field)]))) : [];
     const [name, text, expression] = [rule.name, rule.items, rule.expression].map(textOf);
     rules.push({
-      name, path: pickReadPath(text, expression, labels),
+      name, path: source ? source.read(text, expression, labels) : null,
       same: JSON.stringify([name, text, expression, ...["time_format", "labels_from", "value_map"].map((key) => textOf(rule[key])), labels.length === 0 ? textOf(rule.labels) : labels.map((label) => JSON.stringify(Object.entries(label).sort())).sort()]),
     });
   }

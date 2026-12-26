@@ -10,11 +10,12 @@ import (
 // A probe and a static target's scrape make their trip through collect
 // alone (pipeline.go), so the two cannot drift apart again. Only a
 // directory's files are decoded and transformed elsewhere (filebatch.go),
-// one at a time, from inside collect.
+// one at a time, from inside collect. A pasted body that Pick values shows
+// makes no trip and no series, so it is decoded alone (debugdecode.go).
 func TestProbesAndStaticTargetsShareOnePipeline(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		"fetch.FetchCollector(": {"pipeline.go": true},
-		"decode.Decode(":        {"pipeline.go": true, "filebatch.go": true},
+		"decode.Decode(":        {"pipeline.go": true, "filebatch.go": true, "debugdecode.go": true},
 		"transform.Transform(":  {"pipeline.go": true, "filebatch.go": true},
 	}
 	files, err := filepath.Glob("*.go")

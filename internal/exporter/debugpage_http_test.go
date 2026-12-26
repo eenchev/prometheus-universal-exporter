@@ -275,7 +275,7 @@ func TestTheDebugPageBoundsWhatARunSends(t *testing.T) {
 // of the debug tools, nor their script; at edit and at full it has them.
 func TestTheDebugPageIsOffUnlessEnabled(t *testing.T) {
 	server := landingServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
-	for _, path := range []string{"/debug", "/debug/run"} {
+	for _, path := range []string{"/debug", "/debug/run", "/debug/decode"} {
 		if code := getPath(server, http.MethodGet, path).Code; code != http.StatusNotFound {
 			t.Errorf("GET %s answered %d with debugging off, want 404", path, code)
 		}
@@ -639,7 +639,7 @@ func TestTheDebugPageIsSelfContained(t *testing.T) {
 // The Collectors page's paths are the exporter's own, which the self-metrics and
 // static targets paths cannot take.
 func TestTheDebugPagesPathsAreReserved(t *testing.T) {
-	for _, path := range []string{"/debug", "/debug/run"} {
+	for _, path := range []string{"/debug", "/debug/run", "/debug/decode"} {
 		if _, err := SelfMetricsPath(path); err == nil {
 			t.Errorf("--web.self-metrics-path %s was accepted", path)
 		}

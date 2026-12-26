@@ -539,10 +539,11 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <label><input type="radio" name="body-view" value="pick" autocomplete="off"> Pick values</label>
 </div>
 </div>
-<p data-help="body-heading"><strong>Pick values</strong> shows a JSON body as a tree: press a value, and the page writes the metric that reads it, with the labels that tell its series apart, into the playground's YAML.</p>
+<p data-help="body-heading"><strong>Pick values</strong> shows the body as a tree, a table or its lines: press a value, and the page writes the metric that reads it, with the labels that tell its series apart, into the playground's YAML. It reads JSON, YAML, NDJSON, CSV, XML, HTML and text, and the rows of a query.</p>
 <div id="pick-part" hidden>
 <div class="pick-top">
 <p class="note" id="pick-note" role="status"></p>
+<span class="pick-format" id="pick-format-part" hidden><label for="pick-format">Format</label><select id="pick-format"></select></span>
 <label class="slider" id="pick-several-part"><input type="checkbox" id="pick-several" autocomplete="off"><span>Pick several</span></label>
 </div>
 <div class="json-view pick-tree" id="pick-tree" role="region" aria-label="The body's values, to pick from"></div>
@@ -1387,7 +1388,7 @@ const elsewhereSaid = () => null;
 // target answers. A body the visitor wrote is left as it is.
 function fitBody() {
   const body = $("body"), example = body.dataset.example;
-  if (body.value !== example && body.value !== "") return;
+  if (![example, "", ...Object.values(pickExamples)].includes(body.value)) return;
   body.value = $("configured").value === "" && copiedFrom === "" ? example : "";
 }
 // The collector's editor is a textarea, which wraps its long lines, with a
@@ -3113,7 +3114,7 @@ function jsonMake(state) {
   try {
     const end = Math.min(n, state.made + jsonChunk);
     for (let i = state.made; i < end; i++) {
-      const child = jsonNode(entries[i][0], entries[i][1], state.depth + 1, i === n - 1, state.leaf);
+      const child = state.make ? state.make(entries[i][1]) : jsonNode(entries[i][0], entries[i][1], state.depth + 1, i === n - 1, state.leaf);
       jsonPlaces.set(child, { state, key: entries[i][0] === null ? i : entries[i][0] });
       part.append(child);
     }
@@ -3182,16 +3183,21 @@ function jsonAll(box, open) {
   };
   slice();
 }
+// jsonFolds has the nodes of box fold and open.
+const jsonFolding = new WeakSet();
+function jsonFolds(box) {
+  if (jsonFolding.has(box)) return;
+  jsonFolding.add(box);
+  box.addEventListener("click", (event) => {
+    const at = event.target.closest(".jv-toggle, .jv-fold");
+    if (!at) return;
+    const node = at.closest(".jv-node");
+    jsonRuns.delete(box);
+    jsonSet(node, node.classList.contains("jv-closed"));
+  });
+}
 function jsonView(box, text, leaf) {
-  if (!jsonTexts.has(box)) {
-    box.addEventListener("click", (event) => {
-      const at = event.target.closest(".jv-toggle, .jv-fold");
-      if (!at) return;
-      const node = at.closest(".jv-node");
-      jsonRuns.delete(box);
-      jsonSet(node, node.classList.contains("jv-closed"));
-    });
-  }
+  jsonFolds(box);
   jsonTexts.set(box, text);
   jsonRuns.delete(box);
   const buttons = document.querySelectorAll('[data-json-all][aria-controls="' + box.id + '"]');

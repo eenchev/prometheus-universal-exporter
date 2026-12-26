@@ -6,12 +6,12 @@ import { pickedRun } from "../src/picked";
 // compare checks the answers that the Worker works out for the playground
 // (src/picked.ts) against the exporter's own: every value of a few answers,
 // picked in each way the page offers, by the page's own code
-// (internal/exporter/pages/pick-lib.js), alone and one after the other.
+// (internal/exporter/pages/pick-lib.js and pick-formats.js), alone and one after the other.
 
-const LIB = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../internal/exporter/pages/pick-lib.js"), "utf8");
+const LIB = ["pick-lib.js", "pick-formats.js"].map((file) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../internal/exporter/pages", file), "utf8")).join("\n");
 const PICKS = `${LIB}
 return (yaml, body, example) => {
-  const root = JSON.parse(body), paths = [], out = [];
+  const root = JSON.parse(body), source = pickTree(root), paths = [], out = [];
   const walk = (value, path) => {
     if (value !== null && typeof value === "object") for (const [key, inner] of Object.entries(value)) walk(inner, [...path, Array.isArray(value) ? Number(key) : key]);
     else if (pickReads(value) !== "") paths.push(path);
@@ -19,7 +19,7 @@ return (yaml, body, example) => {
   walk(root, []);
   let all = pickWithoutRules(yaml);
   for (const path of paths) {
-    const first = pickDefault(root, path, pickRead(all));
+    const first = pickDefault(source, path, pickRead(all, source));
     for (let chosen = 0; chosen < 1 << first.levels.length; chosen++) {
       const every = first.levels.filter((level, i) => chosen & (1 << i)), labels = pickLabels(root, path, every, first.reads === "text").slice(0, 4);
       for (let given = 0; given < 1 << labels.length; given++) {
@@ -29,7 +29,7 @@ return (yaml, body, example) => {
       }
     }
     const rule = pickRule(root, path, { every: first.levels.filter((level) => level.every), labels: first.labels.filter((label) => label.chosen), name: first.name, type: first.type, description: "Read" });
-    if (!pickSame(pickRead(all), rule.lines)) all = pickInsert(all, rule.lines).yaml;
+    if (!pickSame(pickRead(all, source), rule.lines)) all = pickInsert(all, rule.lines).yaml;
   }
   // Two rules of one metric, which make it together, or fail the collector.
   const named = (path, change) => pickRule(root, path, { every: [], labels: [], name: "one", type: "gauge", description: "Of " + path.join(" "), ...change }).lines;

@@ -247,7 +247,7 @@ func TestTheTargetsTableOrdersShardsByNumber(t *testing.T) {
 	freshState(t)
 	var want []string
 	for _, target := range []string{"projects/eu-monitoring/shards/10of16", "projects/eu-monitoring/shards/2of16", "projects/eu-monitoring/shards/1of16", "projects/eu-monitoring"} {
-		recordTarget(targetKey{"gcp", target, "x"}, &document{}, "projects/eu-monitoring")
+		recordTarget(targetKey{"gcp", target, "x"}, &document{}, "projects/eu-monitoring", staticTarget{})
 	}
 	for _, row := range targetsTable(map[string]bool{"gcp": true}, time.Now()).Rows {
 		want = append(want, row[1].Text)

@@ -646,6 +646,7 @@ func (t *collectTrip) validated(set *model.MetricSet, response *fetch.HTTPRespon
 	t.stages.step("validation", "ok", t.mark, "")
 	rec.update(func(x *serverStats) { x.emitted += uint64(len(set.Metrics)) })
 	s.tripRecovered(t.ctx, rec.read, j.log.key, j.log.recovery, j.log.attrs...)
+	t.logPartial(set.Partial)
 	// A directory read that the deadline cut short answers this probe with
 	// what it read, but is not kept. The files it did not reach are fine as
 	// far as anyone knows, and a cached copy would serve them as failed. A
@@ -664,6 +665,23 @@ func (t *collectTrip) validated(set *model.MetricSet, response *fetch.HTTPRespon
 		s.lastSuccesses.record(j.lastSuccess, t.clock.Now)
 	}
 	return collected{set: set, answer: answer, fetched: now, cut: cut}
+}
+
+// logPartial logs a trip that succeeded without all it was to read, which
+// unread says, and that a later one read it all again. It is logged as a
+// repeated failure is (failurelog.go), apart from the trip's own failure,
+// which it is not. A debug run's report says it in its verdict.
+func (t *collectTrip) logPartial(unread string) {
+	if t.trace != nil {
+		return
+	}
+	j := &t.j
+	key := j.log.key.aspect(partialAspect)
+	if unread == "" {
+		t.s.tripRecovered(t.ctx, t.rec.read, key, "everything is read again", j.log.attrs...)
+		return
+	}
+	t.s.tripFailed(t.ctx, t.rec.read, slog.LevelWarn, key, "only a part was read; the series are of what was read", "partial", nil, append(slices.Clone(j.log.attrs), "partial", unread)...)
 }
 
 // revalidatesFor reports whether j's trip revalidates a cached response, and

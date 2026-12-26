@@ -1,0 +1,44 @@
+{{define "content"}}
+<p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
+{{- if .Partial}}
+<p class="notice">{{if .Leader}}This instance follows the leader, <strong>{{.Leader}}</strong>: the members and their targets are on the leader's page, this answer at <code>/?reads=…</code> there.{{else}}<span class="bad">No instance leads:</span> the members and their targets are shown once one does, on its page.{{end}}</p>
+{{- else if not .Form}}
+<p class="notice" id="no-readers">No collector of the configuration in force splits what it reads over its targets, so there is nothing to look up.</p>
+{{- else}}
+
+<section class="card" id="lookup">
+<h2>Look up another</h2>
+{{template "readsForm" .Form}}
+</section>
+
+<section class="card" id="readers">
+<h2>Targets that read it <span class="count">{{.Total}}</span></h2>
+<p data-help>Worked out from the configuration in force and the shard each target names, without asking a target anything. A probe target is taken with the params its job sets, not those a scrape configuration adds.</p>
+{{- range .Failures}}
+<p class="notice"><strong>{{.Collector}}</strong>: <span class="bad">{{.Error}}</span></p>
+{{- end}}
+{{- if .Targets}}
+{{- if lt (len .Targets) .Total}}
+<p class="note"><span class="bad">Only the first {{len .Targets}} are listed</span>, of {{.Total}}.</p>
+{{- end}}
+<div class="scroll">
+<table class="targets" id="reads-targets">
+<thead><tr><th>Target</th><th>Exporter</th><th>Read by</th><th>Last scrape</th></tr></thead>
+<tbody>
+{{- range .Targets}}
+<tr>
+<td class="id"><strong>{{if .Name}}{{.Name}}{{else}}{{.Target}}{{end}}</strong>{{if .Name}}<br><span class="muted">{{.Target}}</span>{{end}}<br><span class="muted">{{if .Job}}probe job <a href="?job={{.Job}}">{{.Job}}</a>{{else}}{{template "origin" .}}{{end}}</span></td>
+<td data-label="Exporter"><span class="v">{{if .Member}}<a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a>{{with .StatusPage}}<br><span class="nowrap"><a href="{{.}}" title="the exporter's own status page, with the details of its scrapes">status page</a></span>{{end}}{{else}}<span class="muted">none yet</span>{{end}}</span></td>
+<td class="moved" data-label="Read by"><span class="v"><code>{{.Collector}}</code> {{.By}}{{with .Note}}<br><span class="muted">{{.}}</span>{{end}}</span></td>
+<td class="scrape" data-label="Last scrape"><span class="v">{{with .Scrape}}{{template "scrape" .}}{{else}}<span class="muted">probed when Prometheus asks</span>{{end}}</span></td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- else if not .Failures}}
+<p id="none-read">No target reads <strong>{{.Reads}}</strong>{{with .Part}} of {{.}}{{end}}: {{if .Asked}}nothing in the request of {{range $i, $c := .Asked}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}} names it, or no target has the shard it falls to.{{else}}no collector reads such items.{{end}}</p>
+{{- end}}
+</section>
+{{- end}}
+{{end}}

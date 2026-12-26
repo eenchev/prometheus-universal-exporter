@@ -377,6 +377,10 @@ The same repeat rules apply to:
   `static target recovered`). A stage passed over under `error_handling`
   `log` is `static target stage failed; continuing`, at warning level, as a
   probe's is `probe stage failed; continuing`;
+- a scrape that read only a part, which succeeds all the same, a static
+  target's or a probe's (`only a part was read; the series are of what was
+  read`, at warning level, with what was missing as `partial`, then
+  `everything is read again`);
 - a file of a directory that fails, and a directory over `max_files` or its
   listing bound;
 - probes rejected by `max_concurrent_probes`;

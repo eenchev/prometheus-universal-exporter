@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -101,6 +102,9 @@ type staticTargetStatus struct {
 	errorText string
 	failedAt  time.Time
 	failures  int
+	// callerText is errorText as a probe's caller is answered, whatever
+	// --web.debug is: what the Target Allocator is told.
+	callerText string
 	// recent are the last recentProbesPerKey scrapes, oldest first, for
 	// the row's strip: a target that fails now and then reads apart from
 	// one that failed once. Each keeps its start, length and result alone.
@@ -155,6 +159,7 @@ func (s *Server) noteStaticStatusLocked(name string, status staticScrapeStatus) 
 	default:
 		st.failures++
 		st.errorText = s.shownStatusError(status.err)
+		st.callerText = callerStatusError(status.err)
 		st.failedAt = status.started
 	}
 	status.err = nil
@@ -173,12 +178,19 @@ func (s *Server) noteStaticStatusLocked(name string, status staticScrapeStatus) 
 // answers. The caller's text is taken before the error is bounded, because
 // bounding keeps only the error's text and would lose the mark.
 func (s *Server) shownStatusError(err error) string {
+	if err == nil || s.debug != DebugFull {
+		return callerStatusError(err)
+	}
+	return shownFailureText(boundedTripFailure(fetch.RedactURLErrors(err)).Error())
+}
+
+// callerStatusError is err as shownStatusError shows it below --web.debug
+// full.
+func callerStatusError(err error) string {
 	if err == nil {
 		return "the scrape failed"
 	}
-	if s.debug != DebugFull {
-		err = &callerShownError{text: model.CallerText(err), err: err}
-	}
+	err = &callerShownError{text: model.CallerText(err), err: err}
 	return shownFailureText(boundedTripFailure(fetch.RedactURLErrors(err)).Error())
 }
 
@@ -248,14 +260,14 @@ func staticMark(result string) string {
 	return "✗"
 }
 
-// The results a row shows.
+// The results a row shows, which the Target Allocator is told of too.
 const (
-	statusSuccess    = "success"
-	statusPartial    = "partial"
-	statusFailed     = "failed"
-	statusStale      = "stale result served"
-	statusBackoff    = "skipped by backoff"
-	statusNotScraped = "not yet scraped"
+	statusSuccess    = allocapi.ResultSuccess
+	statusPartial    = allocapi.ResultPartial
+	statusFailed     = allocapi.ResultFailed
+	statusStale      = allocapi.ResultStale
+	statusBackoff    = allocapi.ResultBackoff
+	statusNotScraped = allocapi.ResultNotScraped
 )
 
 // staticStatusRow is one target's row, and its object in the JSON.

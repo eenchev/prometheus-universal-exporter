@@ -599,8 +599,8 @@ func TestTheStaticTargetsTableSortsAndFilters(t *testing.T) {
 		`<td data-value="60">1m</td>`,
 		`<td class="strip" data-value="2">`,
 		`<td data-value="0">`+"<span class=\"muted\">none yet</span></td>",
-		`const arrangeTargets = sortable(content, "static-targets-table", "static-filter", "static targets");`,
-		`arrangeTargets(() => { content.innerHTML = fragment; });`,
+		`let arrange = sortable(content, "static-targets-table", "static-filter", "static targets");`,
+		`arrange(() => { content.innerHTML = fragment; });`,
 		`box.setSelectionRange(typing[0], typing[1]);`,
 		`table.sortable th:not(.num) button::after, table.sortable th.num button::before { content: "";`)
 	_, table, _ := strings.Cut(page, `id="static-targets-table"`)
@@ -627,7 +627,7 @@ func TestTheStatusPageWritesEachMomentAsATime(t *testing.T) {
 		`backing off until <time datetime="`+b.BackoffUntil+`">`+b.BackoffUntil+`</time>`,
 		`at <time datetime="`+b.LastErrorAt+`">`+b.LastErrorAt+`</time>`,
 		`data-at="`+row.Recent[0].At+`" title="`+row.Recent[0].At+` success"`,
-		"function localTimes(root) {", "localTimes(content);\n  function swap(fragment) {", "arrangeTargets(() => { content.innerHTML = fragment; });\n    localTimes(content);")
+		"function localTimes(root) {", "localTimes(content);\n  function swap(fragment) {", "arrange(() => { content.innerHTML = fragment; });\n    arrangeTyped();\n    localTimes(content);")
 	if strings.Contains(page, `<td data-value="`+strconv.FormatInt(row.ScrapedAt, 10)+`">`+row.LastScrape) {
 		t.Error("a last scrape's moment is no <time>")
 	}

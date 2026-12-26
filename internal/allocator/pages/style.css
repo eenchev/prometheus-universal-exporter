@@ -156,6 +156,14 @@ form.filter.jobs input[type="search"] { flex: none; width: 100%; box-sizing: bor
 form.explain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0 var(--sp-1); }
 form.explain label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--fs-sm); }
 form.explain input { min-width: 16em; }
+form.reads label:first-of-type { flex: 1 1 26em; }
+form.reads label:first-of-type input { flex: 1 1 16em; min-width: 0; }
+form.reads input.part { min-width: 0; width: 12em; }
+@media (max-width: 640px) { form.reads label { flex: 1 1 100%; } form.reads input.part { flex: 1; } }
+td.scrape { min-width: 13em; overflow-wrap: anywhere; }
+/* A shard's name keeps its line on a wide screen. */
+@media (min-width: 1200px) { :is(#problems, #entry-targets, #owned) td.id { min-width: 15.5em; } #problems td:nth-child(3) { min-width: 8em; } }
+td.scrape .why { font-size: var(--fs-sm); }
 div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
 /* The facts of this instance, two to a line on a wide screen. */
 @media (min-width: 1000px) {

@@ -37,7 +37,8 @@ type EntryView struct {
 	Leader  string `json:"leader,omitempty"`
 	// Filter is the filter asked for, which the list of targets is cut
 	// to: a target is in when its name, target, collector, a label as
-	// name=value or the member that owns it holds the text, in any case.
+	// name=value, its last scrape's result or error, or the member that
+	// owns it holds the text, in any case.
 	Filter string `json:"filter,omitempty"`
 	// Limit is MemberViewLimit, the most entries of the list.
 	Limit int `json:"limit"`
@@ -55,10 +56,12 @@ type EntryView struct {
 }
 
 // EntryTargetList is an entry's targets: Total counts them all, Matching
-// those the filter matches, and List holds the first Limit of those, by
-// name.
+// those the filter matches, and List holds the first Limit of those: the
+// targets whose last scrape needs attention first, and by name. Results
+// counts them all by result.
 type EntryTargetList struct {
 	Total    int           `json:"total"`
+	Results  []ResultCount `json:"results"`
 	Matching int           `json:"matching"`
 	List     []EntryTarget `json:"list"`
 }
@@ -116,13 +119,18 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 		}
 	}
 	var targets []EntryTarget
+	counts := map[string]int{}
 	if in.Targets != nil {
 		plan, shown := a.currentPlan(), in.targetsShown()
+		results := a.resultsLocked(a.membersStatusLocked(now).List)
 		for i := range in.Targets.Targets {
 			if i >= len(in.origins) || in.origins[i] != entry {
 				continue
 			}
-			targets = append(targets, EntryTarget{MemberStaticTarget: in.shownStatic(i, shown), Member: plan.owner[in.shardKeys[i]]})
+			t := EntryTarget{MemberStaticTarget: in.shownStatic(i, shown), Member: plan.owner[in.shardKeys[i]]}
+			t.Scrape = results.of(t.Member, t.Name)
+			counts[t.Scrape.Result]++
+			targets = append(targets, t)
 		}
 	}
 	view.ShardKey = ShardKeyTarget
@@ -149,8 +157,8 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 	}
 	sort.SliceStable(spread.Members, func(i, j int) bool { return spread.Members[i].Targets > spread.Members[j].Targets })
 	view.Spread = &spread
-	sort.Slice(targets, func(i, j int) bool { return targets[i].Name < targets[j].Name })
-	view.Targets = &EntryTargetList{Total: len(targets)}
+	sortByResult(targets, func(t *EntryTarget) *MemberStaticTarget { return &t.MemberStaticTarget })
+	view.Targets = &EntryTargetList{Total: len(targets), Results: countResults(counts)}
 	view.Targets.Matching, view.Targets.List = cutTargets(targets, matcher(filter))
 	return view, true
 }

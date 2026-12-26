@@ -40,7 +40,10 @@ type Status struct {
 	Follower *FollowerStatus `json:"follower,omitempty"`
 	Members  *MembersStatus  `json:"members"`
 	Spread   *SpreadStatus   `json:"spread"`
-	Sources  []SourceStatus  `json:"sources"`
+	// Scrapes is how the last scrapes of the static targets went, nil
+	// without any and on a follower.
+	Scrapes *ScrapesStatus `json:"scrapes,omitempty"`
+	Sources []SourceStatus `json:"sources"`
 	// Rules are the discovery rules of the input files, the static target
 	// file's and then the probe targets file's, each with what it made at
 	// the last expansion; none without them (observers.go).
@@ -352,6 +355,9 @@ type StaticSpread struct {
 	Imbalance float64     `json:"imbalance"`
 	Uneven    bool        `json:"uneven"`
 	Sources   []JobSource `json:"sources"`
+	// Problems are the targets whose last scrape needs attention, of those
+	// their members told of.
+	Problems int `json:"problems"`
 }
 
 // SpreadMember is one member's targets.
@@ -566,6 +572,7 @@ func (a *Allocator) Status() Status {
 	if !s.Partial {
 		s.Members = a.membersStatusLocked(now)
 		s.Spread = a.spreadLocked()
+		s.Scrapes = a.scrapesLocked(s.Members.List)
 		s.SharedRates = a.sharedRatesLocked()
 		if a.inputs != nil {
 			for _, text := range a.inputs.leftOut {
@@ -999,6 +1006,7 @@ func (a *Allocator) staticSpreadLocked() []StaticSpread {
 			weights[origin][owner] += w
 		}
 	}
+	problems := a.problemsOfLocked(plan)
 	out := []StaticSpread{}
 	for _, origin := range order {
 		g := groups[origin]
@@ -1021,6 +1029,7 @@ func (a *Allocator) staticSpreadLocked() []StaticSpread {
 				g.Uneven = uneven(g.Max, owned, len(g.Members))
 			}
 		}
+		g.Problems = problems[origin]
 		out = append(out, *g)
 	}
 	return out

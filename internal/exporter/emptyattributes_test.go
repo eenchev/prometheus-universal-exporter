@@ -56,7 +56,7 @@ func TestTheHealthSeriesOfAStaticTargetWithoutATargetHaveNoTargetLabel(t *testin
 		for _, labels := range []map[string]string{nil, {"team": "core"}, {"team": "", "zone": "a"}, {"target": "mine", "zone": "a"}, {"target": "", "collector": "other"}} {
 			tried++
 			target := model.StaticTarget{Name: "eu", Target: address, Labels: labels}
-			got := staticTargetHealthMetrics(target, c, 1, 0.5, time.Unix(1700000000, 0))
+			got := staticTargetHealthMetrics(target, c, 1, false, 0.5, time.Unix(1700000000, 0))
 			if len(got.Metrics) != 3 {
 				t.Fatalf("%d health series", len(got.Metrics))
 			}

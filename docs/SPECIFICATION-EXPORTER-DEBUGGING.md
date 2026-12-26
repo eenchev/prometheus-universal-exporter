@@ -292,6 +292,11 @@ beside it MUST make the debug run of the same form, and stand
 alone for the playground; for a pasted response and a static target's scrape
 there MUST be the one button, *Run*.
 
+For a collector whose scrape reads several items, the page MUST, at `full`,
+let the debug run of a fetched target and of a static target's scrape name one,
+sent as `only`, and the run MUST then read that item alone. `only` MUST be
+refused for any other collector and for a pasted response.
+
 A run MUST be a JSON object of the collector — `collector`, the YAML of one
 collector as it is written under `collectors:`, or `configured`, the name of
 one of the configuration in force, not both — and one source: a pasted

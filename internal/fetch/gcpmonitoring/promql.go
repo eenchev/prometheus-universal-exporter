@@ -184,18 +184,28 @@ func fetchPromQL(ctx context.Context, target, name, shown string, part shard, c 
 	var asked []askedQuery
 	var labels []string
 	for i, q := range queries {
-		if part.whole() || i%part.count == part.index {
+		if part.hasQuery(i) {
 			asked = append(asked, askedQuery{q, i})
 			labels = append(labels, queryLabel(i, q))
 		}
 	}
+	if overrides.ReadOnly != "" {
+		if asked, labels, err = onlyQuery(overrides.ReadOnly, name, part, queries); err != nil {
+			return nil, fmt.Errorf("%s: %w", shown, err)
+		}
+	}
 	key := targetKey{c.Name, shown, strings.Join(labels, ", ")}
+	record := func(doc *document) {
+		if overrides.ReadOnly == "" {
+			recordTarget(key, doc, k.charged, staticOf(c, target, overrides))
+		}
+	}
 	doc := &promDocument{Target: shown, Series: []promSeries{}, Queries: make([]queryRead, len(asked)), Errors: []string{}}
 	kept, err := askAll(ctx, k, name, asked, labels, r.Concurrency, doc)
 	doc.Calls = k.calls.Load()
 	if err != nil {
 		doc.Errors = []string{err.Error()}
-		recordTarget(key, doc.asDocument(labels), k.charged)
+		record(doc.asDocument(labels))
 		return nil, err
 	}
 	doc.Series = kept
@@ -206,7 +216,7 @@ func fetchPromQL(ctx context.Context, target, name, shown string, part shard, c 
 	k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
 	read := doc.asDocument(labels)
-	recordTarget(key, read, k.charged)
+	record(read)
 	partial := ""
 	if read.typesRead() < len(read.Types) {
 		partial = partialText(read)

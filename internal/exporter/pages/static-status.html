@@ -72,7 +72,7 @@ table.signals td.err { min-width: 11em; }
    a narrow card a row is a block, its first cell and the long ones on lines
    of their own and the others in two columns, each under its heading. */
 section.typed { container-type: inline-size; }
-table.typed th { white-space: normal; vertical-align: bottom; }
+table.typed th { white-space: normal; vertical-align: bottom; overflow-wrap: normal; }
 table.typed td { white-space: nowrap; }
 table.typed td.wide { min-width: 16em; white-space: normal; overflow-wrap: anywhere; }
 table.typed td.err { white-space: pre-wrap; }
@@ -165,7 +165,19 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   // The static targets table sorts and filters as pagekit.SortableScript
   // says, its order and filter kept through a swap.
 @@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@
-  const arrangeTargets = sortable(content, "static-targets-table", "static-filter", "static targets");
+  // So does a request type's table that says it does, such as that of
+  // the metric types.
+  let arrange = sortable(content, "static-targets-table", "static-filter", "static targets");
+  const arranged = new Set();
+  function arrangeTyped() {
+    for (const table of content.querySelectorAll("table[data-sortable]")) {
+      if (arranged.has(table.id)) continue;
+      arranged.add(table.id);
+      const inner = arrange, own = sortable(content, table.id, table.id + "-filter", table.dataset.sortable);
+      arrange = (swapIn) => own(() => inner(swapIn));
+    }
+  }
+  arrangeTyped();
   // The OTLP export is a table on a wide card and a block for each signal
   // on a narrow one (@container). As the card's width crosses from one to
   // the other, the cells move from where they were to where they are, and
@@ -207,7 +219,8 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
     const kept = form && {rule: form.elements.rule.value, endpoint: form.elements.endpoint.value, focus: form.contains(document.activeElement) ? document.activeElement.name : ""};
     // What was opened of the OTLP export stays open.
     const opened = [...content.querySelectorAll("details.sec[id][open]")].map((d) => d.id);
-    arrangeTargets(() => { content.innerHTML = fragment; });
+    arrange(() => { content.innerHTML = fragment; });
+    arrangeTyped();
     localTimes(content);
     for (const id of opened) if ($(id)) $(id).open = true;
     watchSignals();
@@ -421,12 +434,22 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <h3 id="{{$section.ID}}-{{.Name}}-title">{{.Title}}</h3>
 <p data-help="{{$section.ID}}-{{.Name}}-title">{{.Caption}}</p>
 {{- if .Rows}}
+{{- if .Filter}}
+<form class="filter table" id="{{$section.ID}}-{{.Name}}-filter-form" role="search" hidden>
+<label for="{{$section.ID}}-{{.Name}}-filter">{{.Filter}}</label>
+<input id="{{$section.ID}}-{{.Name}}-filter" type="search" autocomplete="off" spellcheck="false">
+</form>
+<p class="note muted" data-rows-of="{{$section.ID}}-{{.Name}}" role="status" aria-live="polite"></p>
+{{- end}}
+{{- if .More}}
+<p class="note muted">{{.More}}</p>
+{{- end}}
 <div class="scroll">
-<table class="typed" id="{{$section.ID}}-{{.Name}}" role="table" aria-labelledby="{{$section.ID}}-{{.Name}}-title">
-<thead role="rowgroup"><tr role="row">{{range .Columns}}<th role="columnheader">{{.}}</th>{{end}}</tr></thead>
+<table class="typed" id="{{$section.ID}}-{{.Name}}"{{if .Filter}} data-sortable="{{.Noun}}"{{end}} role="table" aria-labelledby="{{$section.ID}}-{{.Name}}-title">
+<thead role="rowgroup"><tr role="row">{{range $i, $name := .Columns}}<th role="columnheader"{{if $table.Filter}} data-sort="{{if (index $table.Rows 0 $i).Num}}num{{else}}text{{end}}"{{end}}>{{$name}}</th>{{end}}</tr></thead>
 <tbody role="rowgroup">
-{{- range .Rows}}
-<tr role="row">{{range $i, $cell := .}}<td role="cell" data-label="{{index $table.Columns $i}}"{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}>{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{else if .Warn}}<span class="warn">partial</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Wide}}{{template "path" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">–</span>{{end}}{{if .Note}}<br><span class="muted">{{if .Wide}}{{template "path" .Note}}{{else}}{{.Note}}{{end}}</span>{{end}}</td>{{end}}</tr>
+{{- range $order, $row := .Rows}}
+<tr role="row"{{if $table.Filter}} data-order="{{$order}}" data-match="{{$table.Match $row}}"{{end}}>{{range $i, $cell := $row}}<td role="cell" data-label="{{index $table.Columns $i}}"{{with .Num}} data-value="{{.}}"{{end}}{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}>{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{else if .Warn}}<span class="warn">partial</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Wide}}{{template "path" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">–</span>{{end}}{{if .Note}}<br><span class="muted">{{if .Wide}}{{template "path" .Note}}{{else}}{{.Note}}{{end}}</span>{{end}}</td>{{end}}</tr>
 {{- end}}
 </tbody>
 </table>

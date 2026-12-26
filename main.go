@@ -173,6 +173,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.alloc != nil {
 		o.alloc.staticTargetsPath = o.staticTargetsEndpoint
 		o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
+		o.alloc.results = server.StaticResults
 		var err error
 		allocClient, stopAllocClient, err = o.alloc.startClient(unboundedProbesCheck{Manager: manager, limit: o.maxConcurrent, logger: logger}, generation, logger)
 		if err != nil {

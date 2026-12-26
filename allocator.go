@@ -49,6 +49,9 @@ type allocatorMode struct {
 	// otlpIdentity is what the configuration in force sends its OTLP export
 	// as, which the heartbeats say.
 	otlpIdentity func() string
+	// results is how the static targets' last scrapes went, which the
+	// heartbeats say.
+	results func() *allocapi.TargetResults
 }
 
 // configFile and staticTargetsFile are the files of the bundle in the cache
@@ -314,7 +317,7 @@ func (a *allocatorMode) startClient(manager allocclient.Reloader, generation str
 		Version:           exporter.BuildVersion().Version,
 		StaticTargetsPath: a.staticTargetsPath,
 		Manager:           manager, Logger: logger, Generation: generation,
-		RateShare: fetch.SetRateShare, OTLPIdentity: a.otlpIdentity,
+		RateShare: fetch.SetRateShare, OTLPIdentity: a.otlpIdentity, Results: a.results,
 	})
 	if err != nil {
 		return nil, nil, err

@@ -207,7 +207,7 @@ func (sc *staticScrape) finish(up float64) {
 	}
 	// A new slice, so the health metrics are never appended into one the
 	// result shares with a set that was cached.
-	health := staticTargetHealthMetrics(target, c, up, elapsed.Seconds(), lastSuccess).Metrics
+	health := staticTargetHealthMetrics(target, c, up, sc.status.ok && sc.status.partial != "", elapsed.Seconds(), lastSuccess).Metrics
 	published := model.MetricSet{Metrics: make([]model.Metric, 0, len(sc.result.Metrics)+len(health))}
 	published.Metrics = append(append(published.Metrics, sc.result.Metrics...), health...)
 	// Over OTLP the result is as of when it came from the target, the
@@ -340,8 +340,10 @@ func (s *Server) abortedByShutdown(target model.StaticTarget, c *model.Collector
 // endpoint then serves of it. A failed scrape leaves only these health series,
 // or, with cache.stale_if_error, the last good result marked stale. A turn
 // that publishes nothing (one skipped, or cut short by a shutdown) leaves the
-// last result as it was, values and all.
-func staticTargetHealthMetrics(target model.StaticTarget, c *model.Collector, up, duration float64, lastSuccess time.Time) model.MetricSet {
+// last result as it was, values and all. partial says the scrape succeeded
+// without all it was to read, which only a collector whose type can do so has
+// a series of (fetch.ReadsInParts).
+func staticTargetHealthMetrics(target model.StaticTarget, c *model.Collector, up float64, partial bool, duration float64, lastSuccess time.Time) model.MetricSet {
 	labels := map[string]string{"collector": c.Name, "static_target": target.Name, "target": fetch.DisplayTarget(c, target.Target)}
 	// A label written "" is the label left out (withTargetLabels).
 	for name, value := range target.Labels {
@@ -357,11 +359,19 @@ func staticTargetHealthMetrics(target model.StaticTarget, c *model.Collector, up
 	if labels["target"] == "" {
 		delete(labels, "target")
 	}
-	return model.MetricSet{Metrics: []model.Metric{
+	set := model.MetricSet{Metrics: []model.Metric{
 		{Name: "http_exporter_target_up", Help: "Whether the last scrape of this static target succeeded.", Type: model.GaugeMetricType, Value: up, Labels: model.CloneLabels(labels)},
 		{Name: "http_exporter_target_scrape_duration_seconds", Help: "Duration of the last scrape of this static target in seconds.", Type: model.GaugeMetricType, Value: duration, Labels: model.CloneLabels(labels)},
 		{Name: "http_exporter_target_last_success_timestamp_seconds", Help: "Unix time of the last successful scrape of this static target; 0 if none has succeeded.", Type: model.GaugeMetricType, Value: unixSeconds(lastSuccess), Labels: model.CloneLabels(labels)},
 	}}
+	if fetch.ReadsInParts(c) {
+		value := 0.0
+		if partial {
+			value = 1
+		}
+		set.Metrics = append(set.Metrics, model.Metric{Name: "http_exporter_target_partial", Help: "Whether the last scrape of this static target succeeded without everything it was to read.", Type: model.GaugeMetricType, Value: value, Labels: model.CloneLabels(labels)})
+	}
+	return set
 }
 
 // withTargetLabels adds a target's configured labels to every metric it

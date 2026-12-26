@@ -469,6 +469,11 @@ collectors:
   label.
 - **A folder or an organization** is split by type alone, as it has no
   metrics scope to list.
+- **Finding a shard.** The Target Allocator's status page has the last
+  [result of every shard](ALLOCATOR-RESULTS.md#scrape-results), those that need
+  attention first, and *Who reads this metric?*, which names the shard that
+  reads a metric type and the exporter that scrapes it
+  ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)).
 
 | `gcp_shards` key | Notes |
 | --- | --- |
@@ -688,6 +693,11 @@ self-metrics alone make hard to read. The ⓘ beside each title explains it:
 | Rate limits | `rate_limits` entry the calls to the API's host are held to | Its whole rate; this instance's share of it, with `share: cluster`, and the rate and burst that gives; the calls it lets through at once now; the calls that waited for their turn, and those refused |
 | Targets | Target scraped, by collector and the prefixes and types it reads, or its PromQL queries, by name or place, so the regional targets of one scoping project are rows of their own; at most 10,000, those scraped longest ago going first | When it was last scraped; the types read of those listed, or the queries answered of those asked; what it could not read; its calls, and the project billed where it is not the target; the series returned, and the `weight` they suggest for the target in the Target Allocator's static target file, one for each 100 series, from 1 to 1000, none for a scrape that read nothing; duplicates and series left out; its slowest type or query |
 | Listings | Listing kept: a project and a prefix, a type listed alone, or a scoping project's monitored projects | Its types, or its projects; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
+| Metric types | Metric type, or PromQL query, of each target's last scrape: those that failed first, then those that returned nothing, then those of the most series. At most 1,000 are shown, with how many are left out, and 20,000 kept | The series it returned, how long its reads took, when it was read, and its error. The table filters by text and sorts by a column |
+
+A static target's rows go as soon as the exporter no longer has the target,
+as when the Target Allocator moves a shard to another exporter; a probe's
+target keeps its rows for a day after its last scrape.
 
 The series billed are an estimate of this instance's reads, not a bill:
 multiplied by the price a million the billing account pays, they are what
@@ -702,6 +712,17 @@ names:
 # HELP stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization CPU utilization.
 # Cloud Monitoring's loadbalancing.googleapis.com/https/total_latencies of https_lb_rule, written stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_bucket, stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_sum and stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_count
 ```
+
+### Debugging one metric type
+
+A debug run of a scoping project reads, and is billed for, every type of its
+scope. On the [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page),
+at `--web.debug=full`, *Metric type to debug alone* reads one: write
+the type, such as `compute.googleapis.com/instance/cpu/utilization`, or with
+`promql` a query's name or place (`promql[0]`). Nothing else is read, and a
+prefix's listing only when none is kept. A type no entry reads, one that is
+another shard's, which the error names, and one its prefix's listing lacks
+are refused, each saying so.
 
 ## Limits
 
@@ -746,7 +767,18 @@ the scrape: what was read is answered, and one of
 the document's `errors` says how many reads were not made. Prometheus text
 has no place for `errors`, so watch
 `http_exporter_gcpmonitoring_failed_reads_total`, whose rate above 0 says
-that series are missing.
+that series are missing. For a static target, a shard's among them,
+`http_exporter_target_partial` is 1 while its last scrape read only a part,
+beside `http_exporter_target_up` 1:
+
+```promql
+http_exporter_target_partial == 1
+```
+
+The exporter also logs `only a part was read; the series are of what was
+read` as a warning, with what was missing (`partial`), once and then every
+five minutes while it goes on, and `everything is read again` when it ends
+([Repeated failures](LOGGING.md#repeated-failures)).
 
 The [status page](ENDPOINTS.md#status-page) shows such a scrape as `partial`,
 not `success`, with how many reads came back and the first error, as a debug
@@ -793,6 +825,12 @@ The type's self-metrics, by collector:
 
 ## Troubleshooting
 
+- **A series is missing, over many exporters.** Give its metric type to *Who
+  reads this metric?* on the Target Allocator's status page: it names the
+  shard, the exporter and the result of the shard's last scrape. That
+  exporter's status page has the type's row in *Metric types*, with its
+  series and its error, and its Collectors page
+  [debugs that type alone](#debugging-one-metric-type).
 - **`403` among `errors`.** The account lacks `roles/monitoring.viewer` on
   the project the call names: the target.
 - **No series, no error.** `active_only` lists only types with data in about
@@ -966,7 +1004,16 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   the prefixes and types it reads, for a day after it, with a scrape that
   failed as a whole and its error, and the weight its series suggest, one
   for each 100, from 1 to 1000; and its listings table each listing kept,
-  with the last refresh that failed.
+  with the last refresh that failed. Its metric types table MUST show each
+  type or query of those scrapes with its series, its time and its error,
+  failures first, bounded, saying how many it leaves out. The rows of a
+  static target MUST go once it is no longer in force with that collector
+  and target.
+- A debug run MAY name one metric type, or one query. It MUST then read that
+  one alone, and MUST be refused, saying why, for a type no entry reads, one
+  of another shard, naming the shard, and one the listings lack.
+- Whether a target reads a metric type MUST be answered from the
+  configuration alone, with no call, for the Target Allocator's lookup.
 - The document's `types` MUST give each type read its descriptor's kind,
   value type, unit, sample period and ingest delay, and the window read.
 - With `stackdriver_exporter`, each family MUST follow a comment line naming

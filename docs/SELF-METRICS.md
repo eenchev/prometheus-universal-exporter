@@ -381,7 +381,8 @@ up * on (instance) group_left (version) http_exporter_build_info
 A static target's scrapes are counted in its collector's families above, as
 probes are, and the time they take in
 `http_exporter_static_targets_scrape_seconds_total` ([Autoscaling](#autoscaling)). Each target's own health, `http_exporter_target_up` and
-`http_exporter_target_scrape_duration_seconds`, is served with its results on
+`http_exporter_target_scrape_duration_seconds`, and whether its last scrape
+read all it was to, are served with its results on
 the [static targets endpoint](STATIC-TARGETS.md#the-static-targets-endpoint),
 not here.
 

@@ -29,7 +29,7 @@ func freshState(t *testing.T) {
 		keepAccounts(func(string) bool { return false })
 		fetch.ForgetSharedGCPTokens(fetch.GCPMonitoringReadScope, func(string) bool { return false })
 		status.mu.Lock()
-		status.targets = map[targetKey]*targetStatus{}
+		status.targets, status.statics, status.types = map[targetKey]*targetStatus{}, nil, 0
 		status.mu.Unlock()
 	}
 	reset()

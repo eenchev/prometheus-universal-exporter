@@ -26,7 +26,7 @@ func TestAnEmptyStaticTargetLabelIsLeftOff(t *testing.T) {
 		}
 	}
 	target := model.StaticTarget{Name: "eu", Target: "http://a.example", Labels: map[string]string{"team": "", "zone": "a", "collector": "other"}}
-	health := staticTargetHealthMetrics(target, &model.Collector{Name: "text"}, 1, 0.5, time.Time{})
+	health := staticTargetHealthMetrics(target, &model.Collector{Name: "text"}, 1, false, 0.5, time.Time{})
 	if len(health.Metrics) != 3 {
 		t.Fatalf("%d health series", len(health.Metrics))
 	}

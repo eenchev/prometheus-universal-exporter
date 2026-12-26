@@ -2,10 +2,11 @@
 <header class="top">
 <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>
 <a class="brand" href="./">@@pagekit.LogoImage@@<span class="name">Prometheus Universal Exporter <span class="sub">Target Allocator</span></span></a>
-{{- if or .Member .Job .Entry}}<nav class="chips" aria-label="The allocator's pages">
+{{- if or .Member .Job .Entry .Reads}}<nav class="chips" aria-label="The allocator's pages">
 {{- with .Member}}<a href="?member={{.Member}}" aria-current="page">Member {{.Member}}</a>{{end}}
 {{- with .Job}}<a href="?job={{.Job}}" aria-current="page">Probe job {{.Job}}</a>{{end}}
-{{- with .Entry}}<a href="?{{if .Rule}}rule{{else}}entry{{end}}={{.Entry}}" aria-current="page">{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}</a>{{end}}</nav>{{end}}
+{{- with .Entry}}<a href="?{{if .Rule}}rule{{else}}entry{{end}}={{.Entry}}" aria-current="page">{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}</a>{{end}}
+{{- with .Reads}}<a href="?reads={{.Reads}}" aria-current="page">Who reads it</a>{{end}}</nav>{{end}}
 <div class="top-controls"><a class="btn" href="{{.JSON}}">JSON</a><a class="btn" href="metrics">Metrics</a>@@pagekit.ThemeToggle@@</div>
 </header>
 <div class="layout">

@@ -100,6 +100,7 @@ export const FRAME_JS = `(() => {
   const TARGETS = ${JSON.stringify(PROBE_TARGETS)};
   const ENDPOINTS = ${JSON.stringify(EXPLAIN_ENDPOINTS)};
   const TYPES = ${JSON.stringify(READ_TYPES)};
+  const EXAMPLE = ${JSON.stringify(EXAMPLE_ENDPOINT)};
   let notice, text, timer;
 
   // The page of a request that is not in the recording has the theme the
@@ -250,9 +251,9 @@ export const FRAME_JS = `(() => {
       } else if (form.id === "filter") {
         show("The filter has already narrowed the rows below; Search all would ask the allocator.");
       } else if (form.matches(".reads")) {
-        show("The recording has the metric types that the box suggests.");
+        show("The recording has the metric types of the list alone.");
       } else {
-        show("The recording explains the endpoints that the box suggests.");
+        show("The recording explains the endpoints of the list alone.");
       }
     },
     true,
@@ -270,26 +271,42 @@ export const FRAME_JS = `(() => {
     box.setAttribute("list", id);
   }
 
-  // The boxes of a metric type, "Who reads this metric?", which starts with
-  // the first, and the Collectors page's "to debug alone".
-  function types() {
-    for (const box of document.querySelectorAll('form.reads input[name="reads"], #only')) {
-      if (box.hasAttribute("list")) continue;
-      suggest(box, "pue-demo-types", TYPES);
-      if (!box.value && box.id !== "only") box.value = TYPES[0];
-    }
+  // choose puts a list of what the recording has in the place of a box, and
+  // starts it with the first. A box that suggests them would show none: a
+  // browser suggests only what holds the text in the box, which is filled.
+  // The box stays, hidden, with the value chosen, as the page reads it and
+  // keeps it over a refresh. The page draws the list as its others (Select).
+  function choose(box, known) {
+    if (box.style.display === "none") return;
+    if (!box.value) box.value = known[0];
+    const list = document.createElement("select");
+    list.className = "pue-demo-choice";
+    const values = known.includes(box.value) ? known : [box.value, ...known];
+    list.append(...values.map((v) => new Option(v, v, v === box.value, v === box.value)));
+    list.addEventListener("change", () => { box.value = list.value; });
+    box.style.display = "none";
+    list.setAttribute("aria-label", box.closest("label").textContent.trim());
+    // After the box: a refresh keeps the form's boxes by their order, and the
+    // drawn list has one of its own.
+    box.after(list);
   }
 
-  // A rule's Explain form suggests the endpoints the recording explained,
-  // and starts with the first.
+  // The boxes of a metric type: "Who reads this metric?", and the Collectors
+  // page's "to debug alone", which starts empty.
+  function types() {
+    for (const box of document.querySelectorAll('form.reads input[name="reads"]')) choose(box, TYPES);
+    const only = document.getElementById("only");
+    if (only && !only.hasAttribute("list")) suggest(only, "pue-demo-types", TYPES);
+  }
+
+  // A rule's Explain form offers the endpoints the recording explained, and
+  // the example that no observer has.
   function explain() {
     for (const form of document.querySelectorAll("form.explain:not(.reads)")) {
       const box = form.elements.endpoint;
       const rule = form.elements.rule || form.elements.job;
       const known = rule && Object.hasOwn(ENDPOINTS, rule.value) ? ENDPOINTS[rule.value] : [];
-      if (!box || box.hasAttribute("list") || known.length === 0) continue;
-      suggest(box, "pue-demo-endpoints", known);
-      if (!box.value) box.value = known[0];
+      if (box && known.length > 0) choose(box, [...known, EXAMPLE]);
     }
   }
 

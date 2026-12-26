@@ -1,10 +1,10 @@
 .kv-item + .kv-item { margin-top: 6px; }
 .kv-row { display: flex; align-items: flex-start; gap: 6px; }
 .kv-fields { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
-.kv-fields input { flex: 1 1 11em; width: auto; min-width: 0; height: 30px; }
+.kv-fields input { flex: 1 1 11em; width: auto; min-width: 0; height: 1.875rem; }
 .kv-fields input.kv-value { flex: 2 1 6em; }
-.kv-row button.kv-remove { flex: 0 0 30px; justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0; margin: 0; border-color: transparent; background: transparent; color: var(--text-secondary); font-size: 16px; line-height: 1; }
-@media (pointer: coarse) { .kv-row button.kv-remove { flex-basis: 40px; width: 40px; height: 40px; } }
+.kv-row button.kv-remove { flex: 0 0 1.875rem; justify-content: center; width: 1.875rem; height: 1.875rem; min-height: 0; padding: 0; margin: 0; border-color: transparent; background: transparent; color: var(--text-secondary); font-size: 1rem; line-height: 1; }
+@media (pointer: coarse) { .kv-row button.kv-remove { flex-basis: 2.5rem; width: 2.5rem; height: 2.5rem; } }
 .kv-row button.kv-remove:hover { background: var(--surface-2); color: var(--text-primary); }
 .kv-fields input[aria-invalid="true"] { border-color: var(--bad); }
-.kv-error { margin: 2px 0 0; color: var(--bad); font-size: 12px; }
+.kv-error { margin: 2px 0 0; color: var(--bad); font-size: 0.75rem; }

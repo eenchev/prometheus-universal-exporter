@@ -40,7 +40,7 @@ var Style = Fill(pageFile("style.css"), map[string]string{"pagekit.LightColours"
 
 // Scale is the design system's spacing on a 4/8 px scale, its one radius,
 // its two text sizes, its monospace stack and its one motion.
-const Scale = "--sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --radius: 6px; --fs: 13px; --fs-sm: 12px; --motion: 150ms ease-out; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;"
+const Scale = "--sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --radius: 6px; --fs: 0.8125rem; --fs-sm: 0.75rem; --motion: 150ms ease-out; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;"
 
 // LightColours and DarkColours are the pages' colours in each theme: four
 // neutral surfaces (--bg the page, --surface-1 a card, --surface-2 a hover,

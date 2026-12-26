@@ -305,7 +305,7 @@ func TestAWrappedLabelKeepsTheNameOnItsFirstLine(t *testing.T) {
 	beat(t, a, "r1")
 	keepBeating(t, a, clock, 20*time.Second, "r1")
 	page := ask(a.Handler(""), "/?member=r1", "").Body.String()
-	requireIn(t, page, `span.label { display: inline-flex;`, `table:is(.targets, .jobs) td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; }`)
+	requireIn(t, page, `span.label { display: inline-flex;`, `table:is(.targets, .jobs) td[data-label] { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); align-items: baseline; }`)
 	if strings.Contains(page, `span.label { display: inline-block;`) {
 		t.Error("a label is an inline block, whose baseline is its last line's")
 	}

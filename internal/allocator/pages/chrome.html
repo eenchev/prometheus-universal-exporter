@@ -12,10 +12,10 @@
 <div class="layout">
 <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
 <aside class="sidebar" id="sidebar"><nav aria-label="Views">
-<h2>Endpoints</h2>
-<div data-group="Endpoint"><a href="{{.JSON}}">Status as JSON</a><a href="metrics">Metrics</a><a href="health">Health</a><a href="ready">Ready</a></div>
-<h2>Help</h2>
-<div data-group="Help"><a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a><a href="{{.Docs}}">Documentation</a></div>
+<p class="group-title" aria-hidden="true">Endpoints</p>
+<div role="group" aria-label="Endpoints" data-group="Endpoint"><a href="{{.JSON}}">Status as JSON</a><a href="metrics">Metrics</a><a href="health">Health</a><a href="ready">Ready</a></div>
+<p class="group-title" aria-hidden="true">Help</p>
+<div role="group" aria-label="Help" data-group="Help"><a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a><a href="{{.Docs}}">Documentation</a></div>
 </nav></aside>
 <div class="content">
 

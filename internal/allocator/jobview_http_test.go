@@ -163,7 +163,7 @@ func TestTheStatusPageHasAProbeJobsTable(t *testing.T) {
 		`<span class="source">pod-files <span class="pill ok">ok</span></span>`,
 		`<span class="source">inventory <span class="pill error">failing</span></span>`,
 		`<td class="sources"><span class="muted">listed</span></td>`,
-		`<input id="jobs-filter" type="search"`, `<form class="filter jobs" id="jobs" role="search" hidden>`,
+		`<input id="jobs-filter" type="search"`, `<form class="filter jobs" id="jobs" role="search" aria-label="Filter the probe jobs" hidden>`,
 		// The script puts the order and the filter back on the table a
 		// refresh swaps in, and the caret in the filter being typed in.
 		"      arrangeJobs(() => keepDiagram(() => {\n        content.innerHTML = text;\n", `box.setSelectionRange(typing[0], typing[1]);`,

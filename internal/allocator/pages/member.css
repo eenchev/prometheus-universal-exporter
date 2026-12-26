@@ -18,7 +18,7 @@ p.note:empty { display: none; }
 td.target { overflow-wrap: anywhere; min-width: 14em; }
 /* The target takes no more than its share, so a name keeps its line and
    the labels theirs, side by side, and the target wraps. */
-@media (min-width: 641px) { table#owned :is(td.target, td.labels) { width: 20%; } table#draining td.target { width: 40%; } }
+@media (min-width: 40.0625em) { table#owned :is(td.target, td.labels) { width: 20%; } table#draining td.target { width: 40%; } }
 table.targets td.id { min-width: 13em; }
 /* A job's target, a URL, keeps its line where it fits: its labels, the
    source labels among them with ?meta=1, wrap first, and the target breaks
@@ -27,13 +27,13 @@ table.targets td.id { min-width: 13em; }
 table#job-targets td.target { overflow-wrap: break-word; }
 td.labels { min-width: 10em; }
 td.moved { overflow-wrap: anywhere; min-width: 9em; }
-td span.label { display: inline-flex; margin: 0 4px 2px 0; padding: 0 6px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--surface-2); font-family: var(--mono); font-size: var(--fs-sm); line-height: 18px; overflow-wrap: anywhere; text-indent: 0; }
+td span.label { display: inline-flex; margin: 0 4px 2px 0; padding: 0 6px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--surface-2); font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.125rem; overflow-wrap: anywhere; text-indent: 0; }
 /* The probe targets' two tables, by probe job and by target, have columns of
    the same widths, so they line up under each other, the collector in the
    same one; on a phone the rows of both are blocks. */
 #probe-targets h3 { margin: 0 0 var(--sp-1); font-size: var(--fs); }
 #probe-targets .scroll + h3 { margin-top: var(--sp-4); }
-@media (min-width: 641px) {
+@media (min-width: 40.0625em) {
   table.routed { table-layout: fixed; min-width: 560px; }
   table.routed :is(th, td) { overflow-wrap: anywhere; }
   table.routed :is(th, td):nth-child(1) { width: 40%; }
@@ -41,13 +41,13 @@ td span.label { display: inline-flex; margin: 0 4px 2px 0; padding: 0 6px; borde
   table.routed :is(th, td):nth-child(3) { width: 23%; }
   table.routed :is(th, td):nth-child(4) { width: 12%; }
 }
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   table:is(.targets, .jobs), table:is(.targets, .jobs) tbody, table:is(.targets, .jobs) tr, table:is(.targets, .jobs) td { display: block; width: 100%; }
   table:is(.targets, .jobs)[hidden], table:is(.targets, .jobs) tr[hidden] { display: none; }
   table:is(.targets, .jobs) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   table:is(.targets, .jobs) tr { padding: 8px 0; border-bottom: 1px solid var(--border); }
   table:is(.targets, .jobs) td, table:is(.targets, .jobs) tbody tr:last-child td { border: 0; padding: 1px 0; min-width: 0; text-align: left; white-space: normal; }
-  table:is(.targets, .jobs) td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; }
+  table:is(.targets, .jobs) td[data-label] { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); align-items: baseline; }
   table:is(.targets, .jobs) td[data-label]::before { content: attr(data-label); color: var(--text-secondary); font-size: var(--fs-sm); }
   table:is(.targets, .jobs) td > .v { overflow-wrap: anywhere; }
 }

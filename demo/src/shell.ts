@@ -39,6 +39,7 @@ export function shellHTML(): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="text-scale" content="scale">
 <title>Prometheus Universal Exporter · Demo</title>
 <meta name="description" content="A recorded demo of the web pages of Prometheus Universal Exporter and its Target Allocator, with synthetic data.">
 <link rel="icon" type="image/svg+xml" href="${ICON}">
@@ -46,7 +47,7 @@ export function shellHTML(): string {
 <script src="${SHELL_JS_PATH}" defer></script>
 </head>
 <body>
-<div class="pue-demo-bar" role="status"><span class="pue-demo-text"><b>DEMO</b> ${DEMO_TEXT} <span class="pue-demo-more">${DEMO_MORE} </span><b class="pue-demo-more">DEMO</b></span></div>
+<div class="pue-demo-bar" role="note"><span class="pue-demo-text"><b>DEMO</b> ${DEMO_TEXT} <span class="pue-demo-more">${DEMO_MORE} </span><b class="pue-demo-more">DEMO</b></span></div>
 <nav class="pue-switch" aria-label="Switch instance">
 <span class="pue-switch-label" aria-hidden="true">Switch instance</span>
 <div class="pue-tabs" role="tablist">${tabs}</div>
@@ -94,17 +95,17 @@ body {
   flex-direction: column;
   background: var(--bg);
   color: var(--text-primary);
-  font: 14px/1.4 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 0.875rem/1.4 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 .pue-demo-bar {
   flex: none;
-  height: 22px;
+  min-height: 1.375rem;
   display: flex;
   align-items: center;
   gap: 16px;
   overflow: hidden;
   white-space: nowrap;
-  font: 500 12px/22px system-ui, sans-serif;
+  font: 500 0.75rem/1.375rem system-ui, sans-serif;
   color: #4a3206;
   background: #f2c57a;
 }
@@ -130,7 +131,7 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 40px;
+  min-height: 2.5rem;
   padding: 0 16px;
   color: #4a3206;
   background: #fbe6c2;
@@ -151,7 +152,7 @@ body {
 }
 .pue-switch-label {
   flex: none;
-  font: 700 11px/1 system-ui, sans-serif;
+  font: 700 0.75rem/1 system-ui, sans-serif;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   opacity: 0.8;
@@ -161,7 +162,7 @@ body {
   display: flex;
   align-items: center;
   color: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-decoration: underline;
   text-underline-offset: 2px;
   white-space: nowrap;
@@ -175,7 +176,7 @@ body {
   border: 1px solid currentColor;
   border-radius: 999px;
   color: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -198,6 +199,10 @@ body {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+/* Forced colours take the backgrounds away: the tab shown has the chosen colours. */
+@media (forced-colors: active) {
+  .pue-tab[aria-selected="true"] { forced-color-adjust: none; color: HighlightText !important; background: Highlight !important; }
+}
 .pue-short { display: none; }
 .pue-frame {
   flex: 1 1 auto;
@@ -209,25 +214,28 @@ body {
 .pue-noscript { padding: 16px; }
 /* A phone or a narrow window shows the short texts, so nothing is cut:
    the four long names and the link need about 830 pixels. */
-@media (max-width: 860px) {
+@media (max-width: 53.75em) {
   .pue-switch { gap: 8px; padding: 0 8px; }
   .pue-switch-label { display: none; }
   .pue-long { display: none; }
   .pue-short { display: inline; }
   .pue-tab { padding: 3px 9px; }
 }
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   .pue-demo-more { display: none; }
   .pue-switch { flex-wrap: wrap; row-gap: 0; height: auto; padding-bottom: 2px; }
   .pue-tabs { padding: 6px 0 2px; }
 }
-@media (max-width: 400px) {
+@media (max-width: 25em) {
+  .pue-demo-bar { gap: 6px; }
+  .pue-demo-bar::before, .pue-demo-bar::after { min-width: 12px; }
+  .pue-demo-text { max-width: calc(100% - 36px); }
   .pue-repo { display: none; }
   .pue-switch { justify-content: center; }
   .pue-tabs { gap: 6px; }
 }
-@media (max-width: 340px) {
-  .pue-tab { padding: 3px 6px; font-size: 12px; }
+@media (max-width: 21.25em) {
+  .pue-tab { padding: 3px 6px; font-size: 0.75rem; }
 }
 `;
 
@@ -291,6 +299,7 @@ export const SHELL_JS = `(() => {
     const page = frame.contentDocument;
     if (page && page.contentType === "text/html" && !(page.body && page.body.classList.contains("pue-demo-missing"))) last[id] = path;
     mark(id);
+    if (page && page.title) frame.title = page.title;
     document.title = (page && page.title || "Prometheus Universal Exporter") + " · Demo";
     if (location.hash.slice(1) !== path) history.replaceState(null, "", "#" + path);
   }

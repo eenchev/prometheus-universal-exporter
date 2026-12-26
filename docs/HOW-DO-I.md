@@ -87,6 +87,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Keep a connection open between scrapes, instead of logging in at each | [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections) |
 | Stay under an API's rate limit | [Rate limiting](REQUESTS-PAGINATION.md#rate-limiting) and [Response caching](RUNNING.md#response-caching) |
 | Keep serving the last good result while a source is down | [Serving the last good result](RUNNING.md#serving-the-last-good-result-when-the-target-fails) |
+| Keep many scrapes at once from running out of files or memory | [The most connections at once](REQUESTS-CONNECTIONS.md#the-most-connections-at-once) and [Limiting concurrent probes](RUNNING.md#limiting-concurrent-probes) |
 | Stop the exporter reaching hosts it should not | [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets) |
 
 ## Run it
@@ -112,5 +113,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Try a collector on a live target from the browser | [Debugging collectors](DEBUGGING.md#debugging-collectors) |
 | See why a probe failed | [When a stage of the probe fails](FAILURES.md#when-a-stage-of-the-probe-fails) and [Logging](LOGGING.md) |
 | See how each static target is doing | [Status page](STATIC-TARGETS.md#status-page) |
+| See how the static targets of every exporter are doing, on one page | [Scrape results](ALLOCATOR-RESULTS.md#scrape-results) |
+| Find the exporter that reads a Google Cloud metric | [Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric) |
 | Watch the exporter itself | [Self-metrics](SELF-METRICS.md) |
 | Check my metric names follow Prometheus conventions | [Metric lint](DEBUGGING.md#metric-lint) |

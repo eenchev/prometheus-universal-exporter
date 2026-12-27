@@ -97,7 +97,7 @@ sum; a server that has had no get yet has no ratio.
 | `udp` | `false` | `true` sends `send` or `send_hex` as one UDP datagram and takes the first datagram back as the answer. See [Over UDP](#over-udp). |
 | `unix_socket` | none | The absolute path of a Unix socket the exchange is made over, in place of a connection to the target. See [Over a Unix socket](#over-a-unix-socket). |
 | `tls` | none | Speak TLS, verifying the server: see [TLS](#tls). With `starttls`, the settings of the TLS it begins. |
-| `max_response_bytes` | `10MiB` | The most bytes of the answer: see [Limits](#limits). |
+| `limits.max_response_bytes` | `10MiB` | The most bytes of the answer: see [Limits](#limits). |
 | `allowed_targets`, `denied_targets` | none | The services the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
@@ -369,7 +369,6 @@ collectors:
       answer_bytes: 13
     decoder:
       type: binary
-    response:
       binary:
         fields:
           - {type: skip, length: 7}     # the MBAP header and the unit
@@ -1034,9 +1033,10 @@ Requests
      Tcp-Starttls: smtp
 ```
 
-`start_tls: true`, the StartTLS of [`ldap`](LDAP.md#tls), is not a `tcp`
-key. Written in a `tcp` or a `tlscert` collector, it is refused, and the
-error names `starttls` and its protocols instead.
+[`ldap`](LDAP.md#tls) and [`smtp`](SMTP.md#a-collector) have the same key with other
+values, such as `starttls: required`: their protocol is known, so the key says
+only whether TLS is begun. A `tcp` or a `tlscert` collector refuses those
+values, and the error names the four protocols.
 
 ## Examples
 
@@ -1177,9 +1177,8 @@ file loads, as the collector's is.
 
 ## Limits
 
-The answer is read against `max_response_bytes`, or
-`limits.max_response_bytes`, 10 MiB when neither is set, as it arrives. An
-answer that grows past it fails the scrape at that point, without waiting
+The answer is read against `limits.max_response_bytes`, 10 MiB when it is not
+set, as it arrives. An answer that grows past it fails the scrape at that point, without waiting
 for the rest, as an exceeded limit, which counts in
 `http_exporter_series_limit_exceeded_total`.
 
@@ -1254,7 +1253,7 @@ a scrape is labelled:
   the next. A login whose answer decides what is sent next is not spoken.
   `starttls` speaks only the requests for TLS of SMTP, IMAP, POP3 and FTP,
   not those of LMTP, XMPP, LDAP (the [`ldap`](LDAP.md#tls) type's
-  `start_tls`), PostgreSQL or MySQL. Where the server takes several commands
+  `starttls`), PostgreSQL or MySQL. Where the server takes several commands
   together, write them all into `send`, as with Beanstalkd's
   `stats\r\nquit\r\n`.
 - **Text matched as written.** The terminator is matched as bytes at the end
@@ -1326,7 +1325,7 @@ body is handed to them. Its keys:
 | `connect_only` | `false` | `true`: the scrape connects, makes the TLS handshake with `tls`, and closes, writing and reading nothing; the answer is a JSON document of whether the port was open. |
 | `connect_timeout` | `5s` | With `connect_only`, how long the connection and its handshake may take; at least `10ms`. |
 | `ports` | none | With `connect_only`, up to 64 distinct ports from 1 to 65535 of the target's host, dialed at once. |
-| `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
+| `allowed_targets`, `denied_targets` | as `http` | |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
 - `send_hex` MUST be refused at load beside `send`, with a placeholder, with
@@ -1441,7 +1440,8 @@ body is handed to them. Its keys:
   read over TLS; without `send` the scrape MUST end after the handshake,
   the greeting being the answer. No static target or probe MAY set
   `starttls`. `starttls` is a key of the common part, which `tlscert` takes
-  too with the same values and dialogue ([`tlscert`](TLSCERT.md#specification)).
+  too with the same values and dialogue ([`tlscert`](TLSCERT.md#specification)),
+  and `ldap` and `smtp` with values of their own.
 - A placeholder of `send` MUST be filled from the probe's parameter, or its
   default, written as it is. A value MUST hold only ASCII letters, digits
   and `. _ - : / @ + = , %`; a value holding any other character, a blank,

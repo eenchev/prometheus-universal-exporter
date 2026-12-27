@@ -300,7 +300,7 @@ func TestABacklogOfOffsetCommitsStaysWithinTheResponseLimit(t *testing.T) {
 	leaders := []int32{1, 2, 3}
 	setOffsets(k, leaders, nil, nil, nil)
 	c := kafkaCollector(t, func(c *model.Collector, own *KafkaConfig) {
-		c.Request.MaxResponseBytes, own.OffsetCommits = limit, true
+		c.Limits.MaxResponseBytes, own.OffsetCommits = limit, true
 	})
 	if _, err := kafkaDoc(t, c, k.Brokers[0].Addr); err != nil {
 		t.Fatal(err)

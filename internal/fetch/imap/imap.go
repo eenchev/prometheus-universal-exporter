@@ -111,7 +111,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeIMAP,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included."}, {Suffix: "refused_total", Help: "Those of them the server answered NO or BAD."}},
-		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "allowed_targets", "denied_targets"},
 		Config:            IMAPConfig{},
 		KeyRules:          imapKeyRules,
 		RetriesConnecting: true,
@@ -439,7 +439,7 @@ func imapLiteralLength(braced string) (int, bool) {
 }
 
 func imapTooLarge() error {
-	return model.MarkError(model.Errorf("the server's responses are larger than the response limit; name fewer mailboxes, narrow a search, or raise request.max_response_bytes or limits.max_response_bytes"), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("the server's responses are larger than the response limit; name fewer mailboxes, narrow a search, or raise limits.max_response_bytes"), model.ErrLimitExceeded)
 }
 
 // imapQuoted is text as a quoted string of a command.

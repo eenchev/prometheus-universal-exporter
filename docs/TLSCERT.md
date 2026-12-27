@@ -76,7 +76,7 @@ collectors:
 | `starttls` | — | `smtp`, `imap`, `pop3` or `ftp`: begin TLS on a plaintext connection as that protocol asks for it ([STARTTLS](#starttls)). |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 
-The `tls` block is the one `http`, `graphite`, `grpc`, `sql`, `redis`, `tcp`, `ldap`, the opt-in `smtp`, `mqtt`, `websocket`, `ftp`, `imap` and `pop3`, `sip`, with `sip_transport: tls`, `amqp`, `nats`, `kafka`, `mongodb`, `jmx`, `gcpmonitoring`, `gnmi` and `opcua`, whose certificate is the exporter's application certificate, `dns`, with `transport: tls`, and,
+The `tls` block is the one `http`, `graphite`, `grpc`, `sql`, `redis`, `tcp`, `ldap`, the opt-in `smtp`, `mqtt`, `websocket`, `ftp`, `imap` and `pop3`, `sip`, with `transport: tls`, `amqp`, `nats`, `kafka`, `mongodb`, `jmx`, `gcpmonitoring`, `gnmi` and `opcua`, whose certificate is the exporter's application certificate, `dns`, with `transport: tls`, and,
 with `api_server`, `kubernetes` take ([TLS](REQUESTS-PAGINATION.md#tls)), read by the
 same code. The exception is `insecure_skip_verify`, which both the exporter
 and the configuration's schema refuse, because no certificate is refused
@@ -459,7 +459,7 @@ handshake. Its keys are `tls`, `starttls` and `allowed_targets` /
 | Key | Default | Rule |
 | --- | --- | --- |
 | `tls` | none | `http`'s block, read by the same code: `ca_file` adds roots to the system's, `cert_file` and `key_file` (both or neither, refused at load otherwise) a client certificate, `server_name` the name sent as SNI and verified, the target's host when unset. `insecure_skip_verify` true MUST be refused at load, and by the schema (§ 24.3). The files MUST be read at every handshake, and by `--dry-run`, which MUST warn of one a handshake would fail on. |
-| `starttls` | none | `tcp`'s key, one key of the common part with one meaning: `smtp`, `imap`, `pop3` or `ftp`, exactly, anything else refused at load naming the four; the configuration's alone, which no static target or probe MAY set. |
+| `starttls` | none | `tcp`'s key, with one meaning in both: `smtp`, `imap`, `pop3` or `ftp`, exactly, anything else refused at load naming the four; the configuration's alone, which no static target or probe MAY set. |
 | `allowed_targets`, `denied_targets` | none | As for `http`: the host's name before the connection, and the address the connection is made to. |
 
 - A target MUST be `host`, `host:port` or `[v6]:port`, port 443 when left

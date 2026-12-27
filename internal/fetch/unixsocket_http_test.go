@@ -280,7 +280,7 @@ func TestAUnixSocketIsCheckedWhenItLoads(t *testing.T) {
 	for name, c := range map[string]struct {
 		socket string
 		proxy  string
-		files  *model.ProxyBasicAuthFile
+		files  *model.ProxyBasicAuth
 		want   string
 	}{
 		"blanks":            {socket: "  ", want: "request.unix_socket is nothing but blanks"},
@@ -290,11 +290,11 @@ func TestAUnixSocketIsCheckedWhenItLoads(t *testing.T) {
 		"a line break":      {socket: "/run/docker.sock\n", want: "has a control character"},
 		"a proxy":           {socket: "/run/docker.sock", proxy: "http://proxy.example:3128", want: "sets request.unix_socket and request.proxy_url"},
 		"direct":            {socket: "/run/docker.sock", proxy: model.ProxyDirect, want: "sets request.unix_socket and request.proxy_url"},
-		"proxy credentials": {socket: "/run/docker.sock", proxy: "http://proxy.example:3128", files: &model.ProxyBasicAuthFile{Username: "/u", Password: "/p"}, want: "sets request.unix_socket and request.proxy_url"},
+		"proxy credentials": {socket: "/run/docker.sock", proxy: "http://proxy.example:3128", files: &model.ProxyBasicAuth{UsernameFile: "/u", PasswordFile: "/p"}, want: "sets request.unix_socket and request.proxy_url"},
 	} {
 		collector := testutil.Collector("api", "text")
 		collector.Request.Own, collector.Request.UnixSocket = HTTPConfig{}, c.socket
-		collector.Request.ProxyURL, collector.Request.ProxyBasicAuthFile = c.proxy, c.files
+		collector.Request.ProxyURL, collector.Request.ProxyBasicAuth = c.proxy, c.files
 		if err := ValidateRequest(&collector); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, c.want)
 		}

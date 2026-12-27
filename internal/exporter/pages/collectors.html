@@ -418,7 +418,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <p class="kind" id="detail-kind">{{if .Chosen}}{{.Form.Kind}}{{else}}a collector written in the editor, never put in force{{end}}</p>
 </div></div>
 {{- if .Dangerous}}
-<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug.dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names. Anyone who can open this page can do the same. Turn the flag off once the collector is fixed.</p>
+<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug=dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names. Anyone who can open this page can do the same. Turn the flag off once the collector is fixed.</p>
 {{- end}}
 {{- if .Unknown}}
 <p class="note" id="unknown-collector" role="status">No collector is named <code>{{.Unknown}}</code>.</p>
@@ -913,7 +913,7 @@ const showMode = () => {
 // chosen, or the one the playground was copied from; the playground makes
 // no request of its own, so without either nothing can be fetched.
 const fetcher = () => $("configured").value || copiedFrom;
-// With --web.debug.dangerous a playground copied from none makes its own
+// With --web.debug=dangerous a playground copied from none makes its own
 // request, and is asked for a target as its request type asks for one.
 const dangerous = document.querySelector("main").hasAttribute("data-dangerous");
 const throughForm = () => fetcher() === "" && debugging ? playgroundForm() : formOf(fetcher());
@@ -2658,7 +2658,7 @@ function requestOf(check) {
     // A field the collector's form leaves out is sent empty: a collector
     // that names its own target is probed with none.
     const through = throughForm();
-    // An empty request_from, with --web.debug.dangerous, is the
+    // An empty request_from, with --web.debug=dangerous, is the
     // playground's own request.
     if (request.collector !== undefined) request.request_from = copiedFrom;
     request.target = through.no_target ? "" : $("target").value;

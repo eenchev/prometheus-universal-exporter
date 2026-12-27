@@ -53,7 +53,7 @@ var graphiteOwnParams = []string{"target", "from", "until", "format"}
 // The render window used when request.from and request.until are left out.
 // Fifteen minutes holds a few points of a series stored at one-minute or
 // five-minute resolution, and the last complete point of a series that a
-// statsd flush writes late. response.graphite.max_age sets how old the
+// statsd flush writes late. decoder.graphite.max_age sets how old the
 // newest point may be.
 const (
 	graphiteDefaultFrom  = "-15min"
@@ -89,12 +89,12 @@ func init() {
 		Counters: []fetch.TypeCounter{fetch.ResponsesCounter},
 		Fields: []string{
 			"path", "query", "headers",
-			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
+			"basic_auth", "bearer_token", "bearer_token_file",
 			"forward_authorization", "forward_headers",
-			"tls", "retry", "max_response_bytes",
+			"tls", "retry",
 			"follow_redirects", "redirect_trusted_hosts", "enable_http2", "new_connection", "ip_family", "allowed_schemes",
 			"allowed_targets", "denied_targets", "accept_status", "login", "rate_limit",
-			"proxy_url", "proxy_basic_auth_file", "proxy_resolve",
+			"proxy_url", "proxy_basic_auth", "proxy_resolve",
 		},
 		Config:   GraphiteConfig{},
 		KeyRules: graphiteKeyRules,
@@ -106,7 +106,7 @@ func init() {
 		TargetFields: []string{
 			"path", "timeout", "insecure_skip_verify",
 			"follow_redirects", "enable_http2", "new_connection", "ip_family", "retry", "headers",
-			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
+			"basic_auth", "bearer_token", "bearer_token_file",
 			"targets", "from", "until",
 			"accept_status", "login", "rate_limit", "tls",
 		},

@@ -311,11 +311,10 @@ Provide clear CLI flags, for example:
 --web.self-metrics-path=/self-metrics
 --web.static-targets-path=/static-targets
 --python.path=/usr/local/bin/python3
---static-targets-file=/etc/exporter/static-targets.yaml
---config.watch
+--static-targets.file=/etc/exporter/static-targets.yaml
 --config.watch-interval=60s
---config.schema
---config.collector-file-schema
+--print-schema=config
+--print-schema=collector-file
 --probe.timeout-offset=500ms
 --probe.default-timeout=30s
 --probe.max-timeout=5m
@@ -423,12 +422,12 @@ command-line error, exit 2; the other flags MUST be checked as at a start, so
 a container's own arguments can be given with it. The image MUST declare a
 `HEALTHCHECK` running it, in exec form, at the listen address of its `CMD`.
 
-`--config.schema` prints the configuration file's JSON Schema and exits, and
-`--config.collector-file-schema` the schema of a collector file (§ 24.3).
+`--print-schema=config` prints the configuration file's JSON Schema and exits, and
+`--print-schema=collector-file` the schema of a collector file (§ 24.3).
 
-`--static-targets-file` is optional and selects the static target document
+`--static-targets.file` is optional and selects the static target document
 defined in section 42.14, and `--web.static-targets-path` where its targets are
-served (§ 42.14a). `--static-targets-file-schema` prints the document's schema
+served (§ 42.14a). `--print-schema=static-targets` prints the document's schema
 and exits, like the other schema flags.
 
 `--python.path` selects the interpreter used by the `python` transform. It MUST
@@ -456,11 +455,11 @@ ask whether a configuration would start without starting it.
 
 The check MUST run the same validation functions startup runs, in startup's
 order, and MUST honour the flags that change what startup loads:
-`--config.file`, `--static-targets-file`, `--config.expand-env`,
+`--config.file`, `--static-targets.file`, `--config.expand-env`,
 `--static-targets.expand-env`, `--python.path`,
-and `--config.watch` with `--config.watch-interval`. A malformed flag, such as
+and `--config.watch-interval`. A malformed flag, such as
 a `--web.listen-address` that is not `host:port` with a TCP port or a
-non-positive `--config.watch-interval` with `--config.watch`, MUST be a
+`--config.watch-interval` that is not from `0` to `24h`, MUST be a
 command-line error (exit 2) before the check. A configuration that
 `--dry-run` passes MUST start with the same files and flags, and one it fails MUST
 be refused by startup; a test MUST pin this agreement for every failure the
@@ -487,7 +486,7 @@ The steps MUST be:
   `graphite`) MUST be listed there with how it connects: `unix_socket`, the
   socket's path, when it sets one, and else `proxy`, the proxy in force —
   its `proxy_url`, its own or from its file's `defaults`, `direct`, or
-  `environment` when it names none — with `proxy_basic_auth_file`'s paths
+  `environment` when it names none — with `proxy_basic_auth`'s paths
   and never the contents of its files, and, beside a proxy other than
   `direct`, the `proxy_resolve` it sets; the environment's proxy settings
   MUST NOT be printed, since a proxy URL there may hold credentials;
@@ -499,10 +498,16 @@ The steps MUST be:
 - `python_scripts` — every Python script compiles and every pre-script produces
   `data` (§ 16), with each faulty script reported as its own error. A
   configuration without Python MUST pass without needing an interpreter;
-- `config_watch` — only when `--config.watch` is set, reporting the interval
-  under `details.interval` (a non-positive one never reaches the check);
-- `static_targets` — only when `--static-targets-file` is set, that the file is
+- `config_watch` — only when `--config.watch-interval` is not `0`, reporting the
+  interval under `details.interval` (a negative one never reaches the check);
+- `static_targets` — only when `--static-targets.file` is set, that the file is
   valid on its own and against the configuration (§ 42.14).
+
+`--version`, `--healthcheck`, `--print-schema` and `--dry-run`, of the
+exporter and of the allocator, each do one thing and exit: more than one of
+them on a command line MUST be a command-line error (exit 2) naming them, and
+so MUST a `--print-schema` value that names no schema, listing those there
+are.
 
 The report MUST be a single JSON document on stdout:
 
@@ -686,7 +691,7 @@ Do NOT dynamically execute `pip install` during startup or scraping by default.
 
 The supported Python dependencies should be bundled in the image and version-pinned at build time.
 
-`libraries`/`required_libs` in collector config is used to declare/validate intended dependencies.
+`transform.libraries` in a collector is used to declare/validate intended dependencies.
 
 Document exact package versions in the project.
 

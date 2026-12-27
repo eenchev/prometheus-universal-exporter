@@ -313,7 +313,7 @@ func validateCollectorLogin(x *model.Collector) error {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	r := &x.Request
-	if err := checkLoginBeside(l, r.BasicAuth != nil || r.BasicAuthFile != nil, r.BearerToken != "" || r.BearerTokenFile != "", r.Headers, "request.login"); err != nil {
+	if err := checkLoginBeside(l, r.BasicAuth != nil, r.BearerToken != "" || r.BearerTokenFile != "", r.Headers, "request.login"); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	return nil
@@ -330,7 +330,7 @@ func checkTargetLogin(c *model.Collector, t *model.StaticTarget) error {
 		return err
 	}
 	r := &t.Request
-	return checkLoginBeside(l, r.BasicAuth != nil || r.BasicAuthFile != nil, r.BearerToken != "" || r.BearerTokenFile != "", r.Headers, "request.login")
+	return checkLoginBeside(l, r.BasicAuth != nil, r.BearerToken != "" || r.BearerTokenFile != "", r.Headers, "request.login")
 }
 
 // loginFiles says what a login's files hold that a login would fail on now,

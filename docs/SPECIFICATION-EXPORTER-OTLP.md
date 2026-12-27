@@ -768,7 +768,7 @@ transform:
   type: csv
 ```
 
-With `response.csv.header: false`, a `csv` rule and its labels MUST name
+With `decoder.csv.header: false`, a `csv` rule and its labels MUST name
 columns by number, from 1, and a name — or `0`, or a number written with a
 leading zero — MUST be refused at load.
 

@@ -132,15 +132,14 @@ server:
   # interpreter path in the exporter image, which is based on python:3.X-slim.
   # Override this when running a custom image with Python installed elsewhere.
   pythonPath: /usr/local/bin/python3
-  # Re-read the configuration when it changes on disk, without restarting.
-  # Off by default: with a chart-managed ConfigMap the checksum annotation
+  # How often to read the configuration files again and reload them in place
+  # when they changed (--config.watch-interval), such as 60s; at most 24h.
+  # Empty, the default, does not watch them: with a chart-managed ConfigMap the checksum annotation
   # already rolls the Deployment on every change, so the pod restarts with the
-  # new configuration and an in-place reload never gets a chance. Turn this on
+  # new configuration and an in-place reload never gets a chance. Set this
   # when config.enabled is false and an external ConfigMap is updated without a
   # rollout.
-  watchConfig: false
-  # How often to re-check the files when watchConfig is true. Must be positive.
-  watchConfigInterval: 60s
+  configWatchInterval: ""
   # Expand ${NAME} environment variable references in the configuration and
   # its collector files (--config.expand-env), so a value can come from a
   # Secret rather than from the committed file. The static target document has
@@ -178,7 +177,7 @@ server:
   # the Deployment anyway. The endpoint is behind web.basic_auth when that is
   # configured. SIGHUP reloads whether or not this is set.
   enableLifecycle: false
-  # Debugging collectors (--web.debug): off (or empty), edit or full. edit
+  # Debugging collectors (--web.debug): off (or empty), edit, full or dangerous. edit
   # adds to /collectors tools with which a collector written there, or a configured
   # one, is run on a pasted response and each stage of its trip shown;
   # nothing is fetched. full adds fetching a target or scraping a static
@@ -186,15 +185,13 @@ server:
   # /static-targets?debug=<name>, which show what the target answered. A
   # collector written on the page never runs Python or reads a file of the
   # pod. Off by default; behind web.basic_auth when that is configured.
+  #
+  # dangerous is full, and the Collectors page's playground may also run
+  # Python, read the pod's files (any *_file key, login, a localfile root) and
+  # probe a target with its own request. Whoever can open the page can then
+  # run code in the pod and read its files and mounted secrets. For a
+  # debugging session no one else can reach, never a shared deployment.
   debug: ""
-  # Dangerous debug mode (--web.debug.dangerous), with debug: full only:
-  # the Collectors page's playground may run Python, read the pod's files (any
-  # *_file key, login, a localfile root) and probe a target with its own
-  # request. Whoever can open the page can then run code in the pod and read
-  # its files and mounted secrets. For a debugging session no one else can
-  # reach, never a shared deployment. Off by default; true without
-  # debug: full fails rendering.
-  debugDangerous: false
   # The gzip level of the answers of /probe, the self-metrics, the static
   # targets, the pages and the Collectors page's debug runs to a client that
   # accepts gzip, as Prometheus and browsers do (--web.gzip-level): 1, the
@@ -309,7 +306,7 @@ envFrom: []
 # silently overriding the value it came from — Go keeps the last occurrence of a
 # flag, so `--web.listen-address` here would move the listener while the
 # container port and the probes stayed on server.listenAddress. So is a flag
-# that prints something and exits, such as --dry-run or --config.schema, which
+# that prints something and exits, such as --dry-run or --print-schema, which
 # would restart the pod for ever.
 extraArgs: []
 
@@ -808,9 +805,9 @@ targetAuth:
 # For basic auth from a Secret, set enabled: true and type: basic, then
 # reference the mounted files from a collector:
 # request:
-#   basic_auth_file:
-#     username: /var/run/prometheus-universal-exporter/target-auth/username
-#     password: /var/run/prometheus-universal-exporter/target-auth/password
+#   basic_auth:
+#     username_file: /var/run/prometheus-universal-exporter/target-auth/username
+#     password_file: /var/run/prometheus-universal-exporter/target-auth/password
 
 # The exporter's own Basic Auth credential (web.basic_auth) from a Secret, so
 # the password stays out of the configuration's ConfigMap. The Secret's
@@ -960,15 +957,15 @@ allocator:
     timeoutSeconds: 3
     failureThreshold: 3
   # How long a changed member list has to hold before targets move
-  # (--settle), so a pod that cannot be reached for a while keeps its share.
+  # (--members.settle), so a pod that cannot be reached for a while keeps its share.
   # The static targets of a pod that is stopped move at once. A Go duration
   # from 0 to 1h; empty leaves the flag out and the allocator's default, 15s,
   # in force.
   settle: 15s
   # How often the exporter pods heartbeat to the allocator
-  # (--heartbeat.interval), which the allocator tells them in every
+  # (--members.heartbeat-interval), which the allocator tells them in every
   # heartbeat reply; a pod not heard from for three intervals stops being a
-  # member, and its targets move once --settle has passed. A Go duration
+  # member, and its targets move once --members.settle has passed. A Go duration
   # from 1s to 2m; empty leaves the flag out and the allocator's default,
   # 10s, in force. The allocator Deployment's minReadySeconds is
   # max(settle, 2m) plus it: a new pod's first member list waits for the
@@ -1112,7 +1109,7 @@ allocator:
   #       from_annotations: {prefix: prometheus.io/, collectors: [example]}
   observers: []
   # The allocator's own metrics (docs/ALLOCATOR.md#metrics), rendered as
-  # the file of --self-metrics.config-file in a ConfigMap of their own:
+  # the file of --self-metrics.file in a ConfigMap of their own:
   # groups switches each group of /metrics (allocation, discovery, peers,
   # runtime, otlp) on or off, and otlp, the exporter's otlp block for
   # metrics alone, sends every series over OTLP, each pod under its own

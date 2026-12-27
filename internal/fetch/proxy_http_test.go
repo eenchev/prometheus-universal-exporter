@@ -50,7 +50,7 @@ func TestACollectorsProxyCarriesItsRequestsInPlaceOfTheEnvironments(t *testing.T
 	unresolvable(t, nil)
 	proxy := newTestProxy(t)
 	c := proxiedCollector(t, "api", proxy.URL)
-	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
+	c.Request.ProxyBasicAuth = proxyCredentials(t, "scraper", "s3cret")
 	if err := ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestCollectorsWithDifferentProxiesShareNoConnection(t *testing.T) {
 	a := proxiedCollector(t, "a", first.URL)
 	b := proxiedCollector(t, "b", second.URL)
 	c := proxiedCollector(t, "c", first.URL)
-	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "other", "secret")
+	c.Request.ProxyBasicAuth = proxyCredentials(t, "other", "secret")
 	for range 2 {
 		for _, collector := range []*model.Collector{a, b, c} {
 			if _, err := FetchCollector(context.Background(), "http://shared.example/status", collector, RequestOverrides{}, nil); err != nil {
@@ -354,15 +354,15 @@ func socks5Proxy(t *testing.T) (addr string, seen func() string) {
 
 // request.proxy_url is checked when the configuration loads: a scheme a
 // proxy is reached by, a host, nothing after the port, no placeholder, and
-// no credentials, which go in proxy_basic_auth_file and are never quoted in
-// the refusal; and proxy_basic_auth_file needs a proxy and both its files.
+// no credentials, which go in proxy_basic_auth and are never quoted in
+// the refusal; and proxy_basic_auth needs a proxy and both its files.
 func TestAProxyURLIsCheckedWhenItLoads(t *testing.T) {
 	for name, c := range map[string]struct {
 		proxyURL string
-		files    *model.ProxyBasicAuthFile
+		files    *model.ProxyBasicAuth
 		want     string
 	}{
-		"credentials":           {proxyURL: "http://scraper:s3cret@proxy.example:3128", want: "carries credentials; write it without them, and give them in request.proxy_basic_auth_file"},
+		"credentials":           {proxyURL: "http://scraper:s3cret@proxy.example:3128", want: "carries credentials; write it without them, and give them in request.proxy_basic_auth"},
 		"a username alone":      {proxyURL: "http://s3cret@proxy.example:3128", want: "carries credentials"},
 		"an unknown scheme":     {proxyURL: "ftp://proxy.example", want: `has the scheme "ftp"`},
 		"no scheme":             {proxyURL: "proxy.example:3128", want: `has the scheme "proxy.example"`},
@@ -372,12 +372,12 @@ func TestAProxyURLIsCheckedWhenItLoads(t *testing.T) {
 		"a port out of range":   {proxyURL: "http://proxy.example:70000", want: "a port is from 1 to 65535"},
 		"a placeholder":         {proxyURL: "http://{{param_proxy}}:3128", want: "has a placeholder"},
 		"DIRECT":                {proxyURL: "DIRECT", want: `has the scheme ""`},
-		"credentials, no proxy": {files: &model.ProxyBasicAuthFile{Username: "/u", Password: "/p"}, want: "is set without a request.proxy_url"},
-		"credentials, direct":   {proxyURL: model.ProxyDirect, files: &model.ProxyBasicAuthFile{Username: "/u", Password: "/p"}, want: "is set without a request.proxy_url"},
-		"half the credentials":  {proxyURL: "http://proxy.example:3128", files: &model.ProxyBasicAuthFile{Username: "/u"}, want: "requires username and password paths"},
+		"credentials, no proxy": {files: &model.ProxyBasicAuth{UsernameFile: "/u", PasswordFile: "/p"}, want: "is set without a request.proxy_url"},
+		"credentials, direct":   {proxyURL: model.ProxyDirect, files: &model.ProxyBasicAuth{UsernameFile: "/u", PasswordFile: "/p"}, want: "is set without a request.proxy_url"},
+		"half the credentials":  {proxyURL: "http://proxy.example:3128", files: &model.ProxyBasicAuth{UsernameFile: "/u"}, want: "requires username_file and password_file"},
 	} {
 		collector := testutil.Collector("api", "text")
-		collector.Request.ProxyURL, collector.Request.ProxyBasicAuthFile = c.proxyURL, c.files
+		collector.Request.ProxyURL, collector.Request.ProxyBasicAuth = c.proxyURL, c.files
 		err := ValidateRequest(&collector)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, c.want)
@@ -405,7 +405,7 @@ func TestAProxysCredentialsAreReadFromFilesAndNeverShown(t *testing.T) {
 	proxy := newTestProxy(t)
 	proxy.refusal = "407 Proxy Authentication Required"
 	c := proxiedCollector(t, "api", proxy.URL)
-	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "first-s3cret")
+	c.Request.ProxyBasicAuth = proxyCredentials(t, "scraper", "first-s3cret")
 	if err := ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +414,7 @@ func TestAProxysCredentialsAreReadFromFilesAndNeverShown(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "s3cret") || strings.Contains(model.CallerText(err), "s3cret") {
 		t.Fatalf("err = %v", err)
 	}
-	if err := os.WriteFile(c.Request.ProxyBasicAuthFile.Password, []byte("second-s3cret"), 0o600); err != nil {
+	if err := os.WriteFile(c.Request.ProxyBasicAuth.PasswordFile, []byte("second-s3cret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, _ = FetchCollector(context.Background(), "https://api.example/", c, RequestOverrides{}, nil)
@@ -422,37 +422,37 @@ func TestAProxysCredentialsAreReadFromFilesAndNeverShown(t *testing.T) {
 	if len(auth) != 2 || auth[1] != "Basic "+base64.StdEncoding.EncodeToString([]byte("scraper:second-s3cret")) {
 		t.Fatalf("the proxy saw %q, want the rotated password at the second request", auth)
 	}
-	if err := os.Remove(c.Request.ProxyBasicAuthFile.Password); err != nil {
+	if err := os.Remove(c.Request.ProxyBasicAuth.PasswordFile); err != nil {
 		t.Fatal(err)
 	}
 	_, err = FetchCollector(context.Background(), "https://api.example/", c, RequestOverrides{}, nil)
-	if err == nil || !strings.Contains(err.Error(), "reading request.proxy_basic_auth_file password file") {
+	if err == nil || !strings.Contains(err.Error(), "reading request.proxy_basic_auth.password_file") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 // A proxy's credential file that cannot be read fails the request at once,
-// as a basic_auth_file that cannot be read does: a retry would read it again
+// as a basic_auth.password_file that cannot be read does: a retry would read it again
 // after the backoff, to fail the same way.
 func TestAProxysUnreadableCredentialsAreNotRetried(t *testing.T) {
 	proxyEnvironment(t)
 	unresolvable(t, nil)
 	proxy := newTestProxy(t)
 	c := proxiedCollector(t, "api", proxy.URL)
-	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
+	c.Request.ProxyBasicAuth = proxyCredentials(t, "scraper", "s3cret")
 	c.Request.Retry.Attempts = 3
 	c.Request.Retry.Backoff = model.Duration(time.Minute)
 	if err := ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(c.Request.ProxyBasicAuthFile.Password); err != nil {
+	if err := os.Remove(c.Request.ProxyBasicAuth.PasswordFile); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	start := time.Now()
 	_, err := FetchCollector(ctx, "http://metrics.partner.example:8080/status", c, RequestOverrides{}, nil)
-	if err == nil || !strings.Contains(err.Error(), "reading request.proxy_basic_auth_file password file") || strings.Contains(err.Error(), "cut short") {
+	if err == nil || !strings.Contains(err.Error(), "reading request.proxy_basic_auth.password_file") || strings.Contains(err.Error(), "cut short") {
 		t.Fatalf("err = %v", err)
 	}
 	if took := time.Since(start); took > 10*time.Second {
@@ -475,7 +475,7 @@ func TestASOCKSProxysFailureIsWithheldFromTheCaller(t *testing.T) {
 	for resolve, asked := range map[string]string{model.ProxyResolveProxy: "localhost", "": "127.0.0.1"} {
 		c := proxiedCollector(t, "api", "socks5://"+socks)
 		c.Request.ProxyResolve = resolve
-		c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
+		c.Request.ProxyBasicAuth = proxyCredentials(t, "scraper", "s3cret")
 		if err := ValidateRequest(c); err != nil {
 			t.Fatal(err)
 		}

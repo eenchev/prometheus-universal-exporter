@@ -225,7 +225,7 @@ type pythonSpec struct {
 func pythonWorkerSpec(pythonPath string, c *model.Collector) pythonSpec {
 	seen := map[string]bool{}
 	var modules []string
-	for _, lib := range append(append([]string(nil), c.Transform.Libraries...), c.Transform.RequiredLibs...) {
+	for _, lib := range c.Transform.Libraries {
 		for _, module := range pythonLibraryModules[lib] {
 			if !seen[module] {
 				seen[module] = true

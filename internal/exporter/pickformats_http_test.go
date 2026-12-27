@@ -271,7 +271,7 @@ func TestThePageKnowsAPastedFormat(t *testing.T) {
 func TestAFormatIsWrittenIntoTheCollector(t *testing.T) {
 	const yaml = "# mine\nname: a\nrequest:\n  type: http\ntransform:\n  pre_script: x\n  type: jq\nmetrics:\n"
 	quoted, _ := json.Marshal(yaml)
-	const csv = "# mine\nname: a\nrequest:\n  type: http\nresponse:\n  csv:\n    delimiter: \";\"\n    header: false\ndecoder:\n  type: csv\ntransform:\n  pre_script: x\n  type: csv\nmetrics:\n"
+	const csv = "# mine\nname: a\nrequest:\n  type: http\ndecoder:\n  type: csv\n  csv:\n    delimiter: \";\"\n    header: false\ntransform:\n  pre_script: x\n  type: csv\nmetrics:\n"
 	want, _ := json.Marshal([]string{csv, strings.Replace(yaml, "transform:", "decoder:\n  type: json\ntransform:", 1)})
 	pickScript(t, `(() => { const csv = pickAsFormat(`+string(quoted)+`, { format: "csv", delimiter: ";", header: false }); return [csv, pickAsFormat(csv, { format: "json" })]; })()`, string(want))
 	pickScript(t, `[["jq", ""], ["yq", "yaml"], ["xpath", "html"], ["css", ""], ["regex", ""], ["python", ""], ["jq", "protobuf"]].map(([transform, decoder]) => pickFormatOf(transform, decoder))`, `["json","yaml","html","html-css","text","",""]`)

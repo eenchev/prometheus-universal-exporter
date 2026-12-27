@@ -150,7 +150,7 @@ func checkMetricRule(x *model.Collector, r *model.MetricRule, where string) erro
 // XPath engine reads, with the collector's namespaces.
 func checkXPathRule(x *model.Collector, r *model.MetricRule, where string, fail func(error)) {
 	// xml is bound without being mapped, as XML binds it.
-	namespaces := boundNamespaces(x.Response.Namespaces)
+	namespaces := boundNamespaces(x.Transform.Namespaces)
 	if _, err := expr.CompileXPath(r.Expression, namespaces); err != nil {
 		fail(fmt.Errorf("%s XPath %q: %w", where, r.Expression, err))
 	}
@@ -167,7 +167,7 @@ func checkXPathRule(x *model.Collector, r *model.MetricRule, where string, fail 
 			// XPath error.
 			hint := ""
 			if x.Decoder.Type != "xml" && x.Decoder.Type != "html" && len(namespaces) > 0 && xpathLabelReadByName(label.Expression, "html", nil) {
-				hint = "; response.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
+				hint = "; transform.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
 			}
 			fail(fmt.Errorf("%s label %q XPath %q: %w%s", where, label.Name, label.Expression, err, hint))
 		}
@@ -180,7 +180,7 @@ func checkXPathRule(x *model.Collector, r *model.MetricRule, where string, fail 
 // when chosen per response, either, since the one that reads it by name
 // may be the one that arrives.
 //
-// With response.namespaces set, a decoder chosen per response is assumed to
+// With transform.namespaces set, a decoder chosen per response is assumed to
 // read XML, the only document kind where namespaces mean anything. Its
 // labels are checked like those of an xml decoder. When checked as either
 // kind, a label with a prefix the namespaces do not map (@x:unit,

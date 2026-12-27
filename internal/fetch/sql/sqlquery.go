@@ -244,7 +244,7 @@ func (p *sqlPool) sqlMessageLimit(col *model.Collector, err error) error {
 	if p.driver.messageTooLarge == nil || !p.driver.messageTooLarge(err) {
 		return err
 	}
-	return model.MarkError(model.Errorf("the server sent a message larger than the response limit of %d bytes and the %d bytes the protocol is allowed beside it, as a row too large for the limit is; return smaller values, or raise request.max_response_bytes or limits.max_response_bytes: %w",
+	return model.MarkError(model.Errorf("the server sent a message larger than the response limit of %d bytes and the %d bytes the protocol is allowed beside it, as a row too large for the limit is; return smaller values, or raise limits.max_response_bytes: %w",
 		model.Size(fetch.ResponseLimit(col)), sqlMessageSlack, err), model.ErrLimitExceeded)
 }
 

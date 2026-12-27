@@ -25,7 +25,7 @@ import (
 // XHTML whose XML declaration names the encoding.
 //
 // The encoding comes from the first of: a byte order mark, the collector's
-// response.charset, the charset of the Content-Type, and what the page
+// decoder.charset, the charset of the Content-Type, and what the page
 // declares: a meta and, without one, the XML declaration it starts with
 // (docs/DECODERS.md, "Character encodings").
 
@@ -62,11 +62,11 @@ const charsetCollectors = `collectors:
           - name: city
             expression: "../td[@class='city']"
 
-  # response.charset says what the target does not say, or says wrongly.
+  # decoder.charset says what the target does not say, or says wrongly.
   - name: depots_css_windows_1251
     request:
       type: http
-    response:
+    decoder:
       charset: windows-1251
     transform:
       type: css
@@ -193,7 +193,7 @@ func TestTheCharsetFixturesGiveTheSameNamesInEveryEncoding(t *testing.T) {
 }
 
 // A byte order mark is the first word: the page after one is read by it
-// whatever the Content-Type and response.charset say.
+// whatever the Content-Type and decoder.charset say.
 func TestAByteOrderMarkIsReadBeforeAnyDeclaration(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	server := htmlServer(htmlCollectors(t, charsetCollectors))
@@ -214,7 +214,7 @@ func TestAByteOrderMarkIsReadBeforeAnyDeclaration(t *testing.T) {
 	sameLogLines(t, logs, nil)
 }
 
-// response.charset is read before the Content-Type and the page's meta. It
+// decoder.charset is read before the Content-Type and the page's meta. It
 // gives a target that declares nothing its names, and it is believed over a
 // target that declares the truth: the UTF-8 page, which says so twice, is
 // read as windows-1251 and comes out as the text its bytes spell there.
@@ -294,7 +294,7 @@ func TestAnUndeclaredLegacyEncodingIsRepairedAndReported(t *testing.T) {
 				"depot_pallets{city=\"�-�\",depot=\"� �2 �\"} 75",
 			})
 			sameLogLines(t, logs, []string{
-				`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset values=4 first_metric=depot_pallets`,
+				`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set decoder.charset values=4 first_metric=depot_pallets`,
 			})
 		}
 	}
@@ -382,7 +382,7 @@ func TestACharsetIsReadFromAContentTypeThatIsNotWellFormed(t *testing.T) {
 				"depot_pallets{city=\"�-�\",depot=\"� �2 �\"} 75",
 			})
 			sameLogLines(t, logs, []string{
-				`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset values=4 first_metric=depot_pallets`,
+				`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set decoder.charset values=4 first_metric=depot_pallets`,
 			})
 		}
 	}
@@ -447,7 +447,7 @@ func TestAnXMLDeclarationNamesTheEncodingOfAnXHTMLPage(t *testing.T) {
 			"depot_pallets{city=\"�-�\",depot=\"� �2 �\"} 75",
 		})
 		sameLogLines(t, logs, []string{
-			`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset values=4 first_metric=depot_pallets`,
+			`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set decoder.charset values=4 first_metric=depot_pallets`,
 		})
 	}
 }
@@ -508,7 +508,7 @@ func TestAMetaNamingNoEncodingDeclaresNothing(t *testing.T) {
 				"depot_pallets{city=\"�-�\",depot=\"� �2 �\"} 75",
 			})
 			sameLogLines(t, logs, []string{
-				`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset values=4 first_metric=depot_pallets`,
+				`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set decoder.charset values=4 first_metric=depot_pallets`,
 			})
 		}
 	}
@@ -530,11 +530,11 @@ func TestAnUnknownCharsetFailsTheDecode(t *testing.T) {
 		}
 		sameLogLines(t, logs, []string{"ERROR probe failed stage=decode error=" + why})
 	}
-	// response.charset names an encoding of its own, and the header's is
+	// decoder.charset names an encoding of its own, and the header's is
 	// not looked at.
 	status, series, failure := probeHTML(t, server, site, "depots_css_windows_1251", "/depots")
 	if status != http.StatusOK || !strings.HasPrefix(strings.Join(series, "\n"), `depot_pallets{`) {
-		t.Errorf("with response.charset: status=%d body=%s series=%v", status, failure, series)
+		t.Errorf("with decoder.charset: status=%d body=%s series=%v", status, failure, series)
 	}
 	sameSeries(t, series, readAsWindows1251(t, depotRows(everyDepot...)))
 	sameLogLines(t, logs, nil)

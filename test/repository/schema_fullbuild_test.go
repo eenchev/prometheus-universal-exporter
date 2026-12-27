@@ -66,7 +66,7 @@ func TestCommittedConfigSchemaIsCurrent(t *testing.T) {
 
 // configs/static-targets.schema.json is the JSON Schema of the static target
 // file, generated from the StaticTargetFile struct and printed by
-// --static-targets-file-schema. The committed file is exactly what the code
+// --print-schema=static-targets. The committed file is exactly what the code
 // generates, and the shipped example matches it.
 func TestCommittedStaticTargetsSchemaIsCurrent(t *testing.T) {
 	committed, err := os.ReadFile(staticTargetsSchemaFile)

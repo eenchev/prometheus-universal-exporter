@@ -15,7 +15,7 @@ func TestTheAllocatorTakesSIPCollectors(t *testing.T) {
   - name: pbx
     request:
       type: sip
-      sip_transport: tls
+      transport: tls
       username: monitor
       password_file: MISSING/password
       tls:

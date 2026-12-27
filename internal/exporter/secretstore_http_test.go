@@ -62,9 +62,9 @@ collectors:
     request:
       type: http
       path: /basic
-      basic_auth_file:
-        username: secret://vault-prod/secret/data/api#user
-        password: secret://vault-prod/secret/data/api#password
+      basic_auth:
+        username_file: secret://vault-prod/secret/data/api#user
+        password_file: secret://vault-prod/secret/data/api#password
     decoder: {type: json}
     transform: {type: jq}
     metrics:
@@ -79,8 +79,8 @@ collectors:
 			t.Fatalf("%d %q: %s", r.Code, got, r.Body)
 		}
 	}
-	// A block of credential files, basic_auth_file's username and password,
-	// takes references too, and they are fields of the secret read already.
+	// basic_auth's username_file and password_file take references too, and
+	// they are fields of the secret read already.
 	r := probeOnce(t, server, "/probe?collector=basic&target="+url.QueryEscape(target.URL), nil)
 	if got := strings.Join(seriesLines(r.Body.String()), "\n"); r.Code != http.StatusOK || got != "basic_up 1" {
 		t.Fatalf("basic auth from the store: %d %q: %s", r.Code, got, r.Body)

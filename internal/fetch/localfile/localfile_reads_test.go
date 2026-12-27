@@ -330,7 +330,7 @@ func TestLocalDirectorySizeLimits(t *testing.T) {
 		read[filepath.Base(full)] = true
 	})
 	c := dirCollector("dir", root, "*.prom")
-	c.Request.MaxResponseBytes = 1000
+	c.Limits.MaxResponseBytes = 1000
 	c.Request.MaxTotalBytes = model.ByteSize(3*len(small) - 1)
 	resp, err := fetchLocalFile(context.Background(), "", validated(t, c), fetch.RequestOverrides{}, nil)
 	if err != nil {

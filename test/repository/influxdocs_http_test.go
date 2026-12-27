@@ -19,7 +19,7 @@ import (
 // with --config.expand-env, ask InfluxDB what the page says they ask, and
 // turn its answers into the page's series: InfluxQL's JSON with the jq
 // transform, and Flux's annotated CSV, the page's own example of it, with
-// the csv transform and response.csv.comment.
+// the csv transform and decoder.csv.comment.
 func TestQueryingInfluxDBExamples(t *testing.T) {
 	t.Setenv("INFLUX_TOKEN", "s3cret")
 	blocks := docBlocks(t, "docs/DECODERS.md", "yaml")

@@ -65,10 +65,9 @@ func TestTheSchemasTakeDefaultsWithTheKeysTheyMaySet(t *testing.T) {
   request:
     tls: {ca_file: /etc/ca.pem, insecure_skip_verify: false}
     retry: {attempts: 2, backoff: 1s, statuses: ["5xx"], codes: [UNAVAILABLE], retry_after: true, non_idempotent: true}
-    max_response_bytes: 1MiB
     allowed_targets: ["*.example.com"]
     denied_targets: [169.254.169.254]
-  limits: {max_metrics: 500, script_timeout: 1s}
+  limits: {max_metrics: 500, max_response_bytes: 1MiB, script_timeout: 1s}
   error_handling: {on_fetch_error: log, allow_missing_keys: true}
   failure_backoff: {after: 2, initial: 30s}
   cache: {ttl: 1m}
@@ -103,7 +102,7 @@ func TestTheSchemasTakeDefaultsWithTheKeysTheyMaySet(t *testing.T) {
 }
 
 // configs/config.schema.json is the JSON Schema of the configuration file, generated
-// from the Config struct (config/configschema.go) and printed by --config.schema.
+// from the Config struct (config/configschema.go) and printed by --print-schema=config.
 
 const (
 	configSchemaFile        = "configs/config.schema.json"
@@ -115,7 +114,7 @@ const (
 // pointed at it shows no false errors on the examples, those in a directory
 // of their own included. An example is checked against the schema this
 // build generates, which is the committed one in the default build and
-// names an opt-in type in a build with it, as `--config.schema` prints it
+// names an opt-in type in a build with it, as `--print-schema=config` prints it
 // for an editor; one of a type the build lacks is skipped.
 func TestShippedConfigurationsMatchTheSchema(t *testing.T) {
 	schema, built := loadSchema(t), builtSchema(t, configSchemaFile)

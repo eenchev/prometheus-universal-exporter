@@ -85,7 +85,7 @@ func soonScrapedName(t *testing.T) string {
 func TestAShutdownDoesNotWaitForStaticTargetScrapes(t *testing.T) {
 	address, accepted := silentListener(t)
 	targets := testutil.WriteIn(t, t.TempDir(), "targets.yaml", "interval: 1m\ntargets:\n  - name: "+soonScrapedName(t)+"\n    collector: slow\n    target: http://"+address+"/\n")
-	p := startExporterProcess(t, "", childOptions{}, "--static-targets-file="+targets, "--web.shutdown-timeout=10m", "--probe.max-concurrent=8")
+	p := startExporterProcess(t, "", childOptions{}, "--static-targets.file="+targets, "--web.shutdown-timeout=10m", "--probe.max-concurrent=8")
 	testutil.WaitFor(t, "the static target scrape to reach the target", func() bool { return accepted.Load() >= 1 })
 	p.signal(t, syscall.SIGINT)
 	select {
@@ -118,7 +118,7 @@ func TestAShutdownSaysWhatItWaitsFor(t *testing.T) {
 	tier.Slow(t)
 	address, accepted := silentListener(t)
 	targets := testutil.WriteIn(t, t.TempDir(), "targets.yaml", "interval: 1m\ntargets:\n  - name: "+soonScrapedName(t)+"\n    collector: slow\n    target: http://"+address+"/\n")
-	p := startHeldExporter(t, "--static-targets-file="+targets, "--web.shutdown-timeout=7s")
+	p := startHeldExporter(t, "--static-targets.file="+targets, "--web.shutdown-timeout=7s")
 	testutil.WaitFor(t, "the static target scrape to reach the target", func() bool { return accepted.Load() >= 1 })
 	start := time.Now()
 	p.signal(t, syscall.SIGINT)

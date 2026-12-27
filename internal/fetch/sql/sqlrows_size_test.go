@@ -47,7 +47,8 @@ func sqlResponseSize(result sqltest.Result) int64 {
 func TestASQLColumnsNameCountsTowardTheResponseLimitInEachRowItHasAValueIn(t *testing.T) {
 	f := newSQLFixture(t)
 	fetch := func(statement string, limit int64) (*fetch.HTTPResponse, error) {
-		c := f.collector(t, "db", fetch.SQLDriverPostgres, statement, func(r *model.RequestConfig) { r.MaxResponseBytes = model.ByteSize(limit) })
+		c := f.collector(t, "db", fetch.SQLDriverPostgres, statement)
+		c.Limits.MaxResponseBytes = model.ByteSize(limit)
 		return fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil)
 	}
 	rows := make([][]driver.Value, 10)

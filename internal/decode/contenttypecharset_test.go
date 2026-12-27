@@ -115,13 +115,13 @@ func TestABodyIsConvertedByTheCharsetOfAContentTypeThatIsNotWellFormed(t *testin
 			}
 		}
 	}
-	// response.charset and a byte order mark are read before such a header,
+	// decoder.charset and a byte order mark are read before such a header,
 	// as before any other. The header's charset, which the body was not
 	// read by and which is not true of the converted body either, says
 	// utf-8 after it.
 	text, sees, err := decodeHTML(t, "html", "text/html; charset=koi8-r; q", "windows-1251", in1251(t, `<html><body><p id=v>София</p></body></html>`))
 	if err != nil || text != "София" || sees != "text/html; charset=utf-8; q" {
-		t.Errorf("response.charset over a header that is not well formed: %q under %q, %v", text, sees, err)
+		t.Errorf("decoder.charset over a header that is not well formed: %q under %q, %v", text, sees, err)
 	}
 	text, sees, err = decodeHTML(t, "html", "text/html; charset=koi8-r; q", "", "\xef\xbb\xbf<html><body><p id=v>София</p></body></html>")
 	if err != nil || text != "София" || sees != "text/html; charset=utf-8; q" {

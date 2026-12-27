@@ -73,13 +73,13 @@ func TestATCPCollectorSpeaksUDP(t *testing.T) {
 	}
 	big := udpEcho(t, func([]byte) []byte { return bytes.Repeat([]byte("x"), 101) }, nil)
 	limited := tcpCollector(t, func(c *model.Collector) {
-		c.Request.Own, c.Request.MaxResponseBytes = TCPConfig{UDP: true, Send: "x"}, 100
+		c.Request.Own, c.Limits.MaxResponseBytes = TCPConfig{UDP: true, Send: "x"}, 100
 	})
 	if _, err := tcpScrape(t, limited, big, nil); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("a datagram of 101 bytes past a limit of 100: %v", err)
 	}
 	exact := tcpCollector(t, func(c *model.Collector) {
-		c.Request.Own, c.Request.MaxResponseBytes = TCPConfig{UDP: true, Send: "x"}, 101
+		c.Request.Own, c.Limits.MaxResponseBytes = TCPConfig{UDP: true, Send: "x"}, 101
 	})
 	if body, err := tcpScrape(t, exact, big, nil); err != nil || len(body) != 101 {
 		t.Errorf("a datagram of 101 bytes within a limit of 101: %d bytes, %v", len(body), err)

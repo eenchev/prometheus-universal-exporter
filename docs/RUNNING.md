@@ -871,22 +871,20 @@ Static targets are unaffected: their scrapes are bounded by their own
 ## Watching the configuration
 
 The exporter reads its configuration once at startup, and again on request
-(see [Reloading on demand](#reloading-on-demand)). With `--config.watch`, it
+(see [Reloading on demand](#reloading-on-demand)). With `--config.watch-interval`, it
 also re-reads the configuration file and, when one is configured, the static
 target file whenever either changes on disk:
 
 ```sh
 prometheus-universal-exporter \
   --config.file=config.yaml \
-  --config.watch \
   --config.watch-interval=60s
 ```
 
-`--config.watch-interval` defaults to 60s and must be positive. Zero or a
-negative duration together with `--config.watch` is a command-line error
-(exit 2), at startup and with [`--dry-run`](DEBUGGING.md#dry-run) alike, instead of a
-silently disabled watch. Without `--config.watch` no polling loop runs at
-all, and configuration changes take effect on restart.
+`--config.watch-interval` is `0` by default: no polling loop runs, and a
+changed file takes effect on a restart or a requested reload. A negative
+interval, or one over `24h`, is a command-line error (exit 2), at startup and
+with [`--dry-run`](DEBUGGING.md#dry-run) alike.
 
 Changes are detected by modification time, size and permissions, not by
 filesystem events. Any time other than the one last read is a change,
@@ -943,7 +941,7 @@ last reload still reported as successful. So when one of these files
 changes, appears or disappears, the next tick reloads, as it does for the
 configuration file, and the configuration is read and checked again against
 the files as they are now. There is no flag to turn this on or off; it is
-part of `--config.watch`.
+part of `--config.watch-interval`.
 
 When everything still fits, the reload is logged like any other, as
 `configuration reloaded` with `"trigger":"watch"`, and counted as a
@@ -1062,7 +1060,7 @@ However many of them changed since the last tick, there is one reload.
   The `.proto` files are compiled at that point to learn what they import,
   and the validation uses that same compilation, so a startup and a reload
   compile no file twice unless it fails to compile.
-- Without `--config.watch` none of this happens: no descriptor file is
+- Without `--config.watch-interval` none of this happens: no descriptor file is
   stamped, and a startup or a reload reads them only to check the
   configuration.
 
@@ -1133,7 +1131,7 @@ replaced is therefore rejected because of that file alone.
 - A target file rejected for its own content (it is not YAML, or a target
   has no collector) opens no other file, and is read again when it changes.
 - A target's own credential files (`request.bearer_token_file`,
-  `request.basic_auth_file`) are read at each scrape and never reject a
+  those of `request.basic_auth`) are read at each scrape and never reject a
   reload.
 
 The watch does not relax any reload rule. These are all still rejected: an
@@ -1165,7 +1163,7 @@ what applies:
   tried at every tick: `the configuration changes, and at every tick while a
   file it reads cannot be read`.
 
-Without `--config.watch` nothing is read again until a reload is requested,
+Without `--config.watch-interval` nothing is read again until a reload is requested,
 and the line has no `retried_when`.
 
 ## Reloading on demand

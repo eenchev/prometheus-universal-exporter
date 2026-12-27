@@ -10,8 +10,8 @@ import (
 
 // The graphite decoder leaves out some series before the metric rules see
 // them: those with no point that has a value, those older than
-// response.graphite.max_age, and those answered twice. Under
-// response.graphite.invalid_lines: skip it also leaves out carbon lines it
+// decoder.graphite.max_age, and those answered twice. Under
+// decoder.graphite.invalid_lines: skip it also leaves out carbon lines it
 // cannot read (decode/graphite.go). Without a word, a metric missing for one
 // of those reasons looks the same as one nobody wrote. So they are counted
 // in the collector's self-metrics. The left-out series are logged at debug

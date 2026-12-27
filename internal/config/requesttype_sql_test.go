@@ -28,7 +28,7 @@ const sqlCollector = `collectors:
         expression: n
 `
 
-// A sql collector's rows have no body: a decoder.type, a response setting
+// A sql collector's rows have no body: a decoder.type, a decoder setting
 // and a transform that reads no rows are refused when the configuration
 // loads, each saying what to do; csv, jq, yq and python are taken, with no
 // warning that the decoder is left to each response.
@@ -37,7 +37,7 @@ func TestWhatReadsASQLCollectorsRowsIsCheckedWhenItLoads(t *testing.T) {
 		replace, with, want string
 	}{
 		"a decoder":         {"    # more\n", "    decoder:\n      type: json\n", `collector "db" decodes with json, but a sql collector's rows are read by its driver, with no body to decode; leave decoder.type out`},
-		"a response":        {"    # more\n", "    response:\n      charset: latin1\n", `collector "db" sets response settings, which apply to the body of a response, and a sql collector's rows have none`},
+		"a charset":         {"    # more\n", "    decoder:\n      charset: latin1\n", `collector "db" sets decoder settings, which apply to the body of a response, and a sql collector's rows have none`},
 		"a regex transform": {"      type: csv\n", "      type: regex\n", `collector "db" transforms with regex, which cannot read the rows of a statement; use csv`},
 	} {
 		_, err := Load(testutil.WriteFile(t, "config.yaml", strings.Replace(sqlCollector, tc.replace, tc.with, 1)))

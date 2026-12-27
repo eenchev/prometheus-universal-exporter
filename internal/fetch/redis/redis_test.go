@@ -418,13 +418,13 @@ func TestARedisCollectorKeepsToItsTargetLists(t *testing.T) {
 func TestARedisServersRepliesAreHeldToTheResponseLimit(t *testing.T) {
 	server := redistest.New(t)
 	server.SetInfo(redisInfo...)
-	small := redisCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 100 })
+	small := redisCollector(t, func(c *model.Collector) { c.Limits.MaxResponseBytes = 100 })
 	if _, err := redisScrape(t, small, server.Addr, nil); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("INFO past the limit: %v", err)
 	}
 	commands := func(limit model.ByteSize) *model.Collector {
 		return redisCollector(t, func(c *model.Collector) {
-			c.Request.MaxResponseBytes = limit
+			c.Limits.MaxResponseBytes = limit
 			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
 		})
 	}
@@ -620,7 +620,7 @@ func TestAnUnusableRedisReplyFailsItsCommandInTheTrace(t *testing.T) {
 func TestARedisDocumentPastTheResponseLimitFailsTheScrape(t *testing.T) {
 	server := redistest.New(t)
 	c := redisCollector(t, func(c *model.Collector) {
-		c.Request.MaxResponseBytes = 1000
+		c.Limits.MaxResponseBytes = 1000
 		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
 	})
 	server.Reply("GET v", redistest.Bulk(strings.Repeat("\x01", 400)))

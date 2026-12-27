@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -174,12 +175,18 @@ type inForce struct {
 	generation string
 }
 
-// DefaultWatchInterval is how often an enabled watch re-stats the configuration
-// files. Changes are detected by modification time rather than by filesystem
-// events, because Kubernetes republishes a mounted ConfigMap by swapping the
-// `..data` symlink atomically: that replaces the inode a file-level event watch
-// is attached to, so such a watch stops firing after the first change.
-const DefaultWatchInterval = 60 * time.Second
+// MaxWatchInterval is the longest --config.watch-interval, of the exporter and
+// of the allocator. A longer one is taken for a mistake, such as a missing
+// unit's worth of zeros.
+const MaxWatchInterval = 24 * time.Hour
+
+// ValidateWatchInterval checks --config.watch-interval.
+func ValidateWatchInterval(interval time.Duration) error {
+	if interval < 0 || interval > MaxWatchInterval {
+		return fmt.Errorf("--config.watch-interval must be from 0 to 24h, got %s; 0 does not watch the files", interval)
+	}
+	return nil
+}
 
 // NewManager returns a manager holding c, which was read from path.
 func NewManager(c *model.Config, path string, l *slog.Logger) *Manager {
@@ -314,8 +321,12 @@ func (m *Manager) OnPrepare(prepare func(*model.Config, *model.StaticTargetFile)
 
 // SetWatchInterval enables the configuration watch and sets how often the
 // files are re-stated. A non-positive interval leaves the watch disabled, which
-// is the default: configuration is then read once at startup and changes take
-// effect on restart.
+// is the default: configuration is then read at startup and when a reload is
+// asked for. Changes are detected by modification time rather than by
+// filesystem events, because Kubernetes republishes a mounted ConfigMap by
+// swapping the `..data` symlink atomically: that replaces the inode a
+// file-level event watch is attached to, so such a watch stops firing after
+// the first change.
 //
 // Turning the watch on stamps the descriptor files of the configuration in
 // force as they are now, unless startup stamped them before reading them

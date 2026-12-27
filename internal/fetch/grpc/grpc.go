@@ -113,9 +113,9 @@ func init() {
 		Name:     fetch.RequestTypeGRPC,
 		Counters: []fetch.TypeCounter{{Suffix: "calls_total", Label: "code", Values: model.GRPCCodeNames, Help: "Calls this collector made, each attempt counted, by the gRPC status code they ended with, such as OK or UNAVAILABLE."}},
 		Fields: []string{
-			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
+			"basic_auth", "bearer_token", "bearer_token_file",
 			"forward_authorization", "forward_headers",
-			"tls", "retry", "max_response_bytes",
+			"tls", "retry",
 			"allowed_targets", "denied_targets", "proxy_resolve",
 		},
 		Config:   GRPCConfig{},
@@ -129,7 +129,7 @@ func init() {
 		},
 		TargetFields: []string{
 			"message", "metadata", "timeout", "insecure_skip_verify", "retry",
-			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
+			"basic_auth", "bearer_token", "bearer_token_file",
 			"accept_codes", "tls",
 		},
 		Requester:   grpcRequester{},
@@ -246,7 +246,7 @@ func validateGRPCRequest(x *model.Collector) error {
 	if err := fetch.CheckTLSSettings(r.TLS); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
-	if err := checkGRPCMetadata(own.Metadata, true, r.BasicAuth != nil || r.BasicAuthFile != nil || r.BearerToken != "" || r.BearerTokenFile != ""); err != nil {
+	if err := checkGRPCMetadata(own.Metadata, true, r.BasicAuth != nil || r.BearerToken != "" || r.BearerTokenFile != ""); err != nil {
 		return fmt.Errorf("collector %q request.metadata %w", x.Name, err)
 	}
 	if err := fetch.CheckForwardHeaders(r.ForwardHeaders); err != nil {
@@ -449,8 +449,8 @@ func normalizeRetryCodes(codes []string) error {
 // read at load, fit the method), its metadata, its retry codes, and its own
 // tls block. A grpc:// target asks for plaintext, so a tls block contradicts it.
 func checkGRPCTargetRequest(c *model.Collector, t *model.StaticTarget) error {
-	credentials := c.Request.BasicAuth != nil || c.Request.BasicAuthFile != nil || c.Request.BearerToken != "" || c.Request.BearerTokenFile != "" ||
-		t.Request.BasicAuth != nil || t.Request.BasicAuthFile != nil || t.Request.BearerToken != "" || t.Request.BearerTokenFile != ""
+	credentials := c.Request.BasicAuth != nil || c.Request.BearerToken != "" || c.Request.BearerTokenFile != "" ||
+		t.Request.BasicAuth != nil || t.Request.BearerToken != "" || t.Request.BearerTokenFile != ""
 	if err := checkGRPCMetadata(t.Request.Metadata, false, credentials); err != nil {
 		return fmt.Errorf("request.metadata %w", err)
 	}

@@ -34,7 +34,7 @@ import (
 //
 //	request:
 //	  type: sip
-//	  # sip_transport: tcp
+//	  # transport: tcp
 //
 // The answer is one JSON document with the response's status code and
 // reason, how long it took, how many times the request was sent, and what
@@ -63,7 +63,7 @@ import (
 type SIPConfig struct {
 	// Transport is what the request is sent over: udp, the default, tcp
 	// or tls.
-	Transport string `yaml:"sip_transport"`
+	Transport string `yaml:"transport"`
 	// RequestURI is the URI the request asks, and its To: the server's
 	// own, sip:host:port, when left out.
 	RequestURI string `yaml:"request_uri"`
@@ -111,7 +111,7 @@ var (
 	sipT2 = hook.New(4 * time.Second)
 )
 
-// sipTransports are the values of request.sip_transport.
+// sipTransports are the values of request.transport.
 var sipTransports = []string{sipUDP, sipTCP, sipTLS}
 
 // sipPorts gives a transport its default port.
@@ -126,7 +126,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeSIP,
 		Counters:     []fetch.TypeCounter{{Suffix: "responses_total", Label: "class", Values: sipStatusClasses, Help: "Final responses this collector's requests got, by the class of their status, none for a request that got no response."}, {Suffix: "resends_total", Help: "Requests this collector sent again over UDP before a response came."}},
-		Fields:       []string{"username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:       []string{"username", "password_file", "tls", "allowed_targets", "denied_targets"},
 		Config:       SIPConfig{},
 		KeyRules:     sipKeyRules,
 		Overrides:    []string{"timeout", fetch.PathParamPrefix},
@@ -172,9 +172,9 @@ func (sipRequester) Validate(c *model.Collector) error {
 	}
 	switch {
 	case !slices.Contains(sipTransports, r.Transport):
-		return fmt.Errorf("collector %q request.sip_transport is %q; want udp, tcp or tls, in lower case", c.Name, r.Transport)
+		return fmt.Errorf("collector %q request.transport is %q; want udp, tcp or tls, in lower case", c.Name, r.Transport)
 	case r.Transport != sipTLS && c.Request.TLS != (model.TLSConfig{}):
-		return fmt.Errorf("collector %q sets request.tls with sip_transport: %s; the block is for a request sent over TLS, so set sip_transport: tls or take it out", c.Name, r.Transport)
+		return fmt.Errorf("collector %q sets request.tls with transport: %s; the block is for a request sent over TLS, so set transport: tls or take it out", c.Name, r.Transport)
 	case (c.Request.Username == "") != (strings.TrimSpace(c.Request.PasswordFile) == "") && !c.RequestNotMade:
 		return fmt.Errorf("collector %q sets only one of request.username and password_file; the account a challenge is answered with needs both", c.Name)
 	case strings.ContainsAny(c.Request.Username, `"\`):
@@ -260,10 +260,10 @@ func checkSIPURI(value string) error {
 func sipKeyRules() map[string]map[string]any {
 	const uri = `^([sS][iI][pP][sS]?:[^\x00-\x20\x7f<>"]+)?$`
 	return map[string]map[string]any{
-		"sip_transport": {"enum": fetch.SchemaOptionalEnum(sipTransports), "description": "sip: what the request is sent over: udp, the default, where it is sent again while no response comes; tcp; or tls, verified as request.tls says. See docs/SIP.md#the-transport."},
-		"request_uri":   {"maxLength": sipMaxURI, "pattern": uri, "description": "sip: the URI the request asks, and its To, such as sip:1000@pbx.example.com to ask for a user; the server's own, sip:host:port, when left out."},
-		"from_uri":      {"maxLength": sipMaxURI, "pattern": uri, "description": "sip: who the request says is asking, its From; sip:prometheus-universal-exporter@ and the target's host when left out, or request.username in its place when the collector has an account."},
-		"user_agent":    {"maxLength": sipMaxUserAgent, "pattern": `^[^\x00-\x1f\x7f]*$`, "description": "sip: the request's User-Agent; prometheus-universal-exporter when left out."},
+		"transport":   {"enum": fetch.SchemaOptionalEnum(sipTransports), "description": "sip: what the request is sent over: udp, the default, where it is sent again while no response comes; tcp; or tls, verified as request.tls says. See docs/SIP.md#the-transport."},
+		"request_uri": {"maxLength": sipMaxURI, "pattern": uri, "description": "sip: the URI the request asks, and its To, such as sip:1000@pbx.example.com to ask for a user; the server's own, sip:host:port, when left out."},
+		"from_uri":    {"maxLength": sipMaxURI, "pattern": uri, "description": "sip: who the request says is asking, its From; sip:prometheus-universal-exporter@ and the target's host when left out, or request.username in its place when the collector has an account."},
+		"user_agent":  {"maxLength": sipMaxUserAgent, "pattern": `^[^\x00-\x1f\x7f]*$`, "description": "sip: the request's User-Agent; prometheus-universal-exporter when left out."},
 	}
 }
 
@@ -787,7 +787,7 @@ func readSIPMessage(r *bufio.Reader, limit int64, whole bool) (*sipMessage, erro
 		return m, nil
 	}
 	if int64(length) > limit {
-		return nil, model.MarkError(model.Errorf("its body is %d bytes, larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", model.Size(int64(length)), model.Size(limit)), model.ErrLimitExceeded)
+		return nil, model.MarkError(model.Errorf("its body is %d bytes, larger than the response limit of %d bytes; raise limits.max_response_bytes", model.Size(int64(length)), model.Size(limit)), model.ErrLimitExceeded)
 	}
 	if n, err := io.CopyN(io.Discard, r, int64(length)); err != nil && !whole {
 		return nil, err

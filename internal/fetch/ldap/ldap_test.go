@@ -185,7 +185,7 @@ func TestAnLDAPCollectorBindsWithItsDNAndPasswordFile(t *testing.T) {
 	}
 }
 
-// start_tls begins TLS with the StartTLS operation on a plaintext
+// starttls begins TLS with the StartTLS operation on a plaintext
 // connection, before the bind, verifying the server against ca_file; a
 // server that refuses StartTLS fails the scrape, and so does one whose
 // certificate does not verify. An ldaps:// target, or a bare one with a
@@ -195,7 +195,7 @@ func TestAnLDAPCollectorSpeaksTLS(t *testing.T) {
 	ldapPeople(server)
 	startTLS := ldapCollector(t, func(c *model.Collector) {
 		c.Request.TLS.CAFile = server.CAFile
-		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
+		c.Request.StartTLS = "required"
 	})
 	for _, target := range []string{server.Addr, "ldap://" + server.Addr} {
 		if _, err := ldapScrape(t, startTLS, target, nil); err != nil {
@@ -209,7 +209,7 @@ func TestAnLDAPCollectorSpeaksTLS(t *testing.T) {
 	if label, _ := fetch.RequestLabelFor(server.Addr, startTLS, fetch.RequestOverrides{}); label != "ldap://"+server.Addr {
 		t.Errorf("label %q", label)
 	}
-	if _, err := ldapScrape(t, ldapCollector(t, func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true }) }), server.Addr, nil); err == nil || !strings.Contains(err.Error(), "STARTTLS: TLS handshake with "+server.Addr) {
+	if _, err := ldapScrape(t, ldapCollector(t, func(c *model.Collector) { c.Request.StartTLS = "required" }), server.Addr, nil); err == nil || !strings.Contains(err.Error(), "STARTTLS: TLS handshake with "+server.Addr) {
 		t.Errorf("an unknown authority: %v", err)
 	}
 	server.RefuseStartTLS()
@@ -530,12 +530,12 @@ func TestAnLDAPServersMessagesAreHeldToTheResponseLimit(t *testing.T) {
 	tier.Slow(t)
 	server := ldaptest.New(t)
 	ldapMany(server, 50)
-	if _, err := ldapScrape(t, ldapCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 1000 }), server.Addr, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the server's messages are larger than the response limit") {
+	if _, err := ldapScrape(t, ldapCollector(t, func(c *model.Collector) { c.Limits.MaxResponseBytes = 1000 }), server.Addr, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the server's messages are larger than the response limit") {
 		t.Errorf("entries past the limit: %v", err)
 	}
 	// A count_only search's entries count against it too.
 	counted := ldapCollector(t, func(c *model.Collector) {
-		c.Request.MaxResponseBytes = 1000
+		c.Limits.MaxResponseBytes = 1000
 		ldapRequest(c).Searches[0].Attributes, ldapRequest(c).Searches[0].CountOnly = nil, true
 	})
 	if _, err := ldapScrape(t, counted, server.Addr, nil); !errors.Is(err, model.ErrLimitExceeded) {
@@ -576,7 +576,7 @@ func TestAnLDAPServersMessagesAreHeldToTheResponseLimit(t *testing.T) {
 	// A limit large enough to take the length the server declares: what is
 	// allocated is what came, not what was declared.
 	ldapAnswer(server, func(int) []byte { return append([]byte{0x30, 0x84, 0x3b, 0x9a, 0xca, 0x00}, "only this"...) })
-	big := ldapCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 2 << 30 })
+	big := ldapCollector(t, func(c *model.Collector) { c.Limits.MaxResponseBytes = 2 << 30 })
 	var err error
 	allocated := alloctest.BytesAtMost(1, 32<<20, func() {
 		_, err = fetch.FetchCollector(context.Background(), server.Addr, big, fetch.RequestOverrides{Timeout: 300 * time.Millisecond}, nil)
@@ -609,7 +609,7 @@ func TestAnLDAPValueThatIsNotTextFailsTheScrape(t *testing.T) {
 	escaped := ldaptest.New(t)
 	escaped.AddEntry(ldaptest.Entry{DN: "ou=people,dc=example,dc=org"},
 		ldaptest.Entry{DN: "uid=x,ou=people,dc=example,dc=org", Attributes: map[string][]string{"objectClass": {"person"}, "cn": {strings.Repeat("\x01", 400)}}})
-	limited := ldapCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 1000 })
+	limited := ldapCollector(t, func(c *model.Collector) { c.Limits.MaxResponseBytes = 1000 })
 	if _, err := ldapScrape(t, limited, escaped.Addr, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "as JSON") {
 		t.Errorf("a document past the limit: %v", err)
 	}
@@ -675,7 +675,7 @@ func TestAnLDAPCollectorKeepsToItsTargetLists(t *testing.T) {
 // filter, attributes by name, count_only without attributes or
 // max_entries; bind_dn with password_file and the other way round. A
 // target is host, host:port or an ldap:// or ldaps:// URL of one, and
-// ldap:// with a tls block but no start_tls, and ldaps:// with start_tls,
+// ldap:// with a tls block but no starttls, and ldaps:// with starttls,
 // contradict each other.
 func TestAnLDAPCollectorsKeysAndTargetsAreChecked(t *testing.T) {
 	search := func(edit func(*LDAPSearch)) func(*model.Collector) {
@@ -753,10 +753,10 @@ func TestAnLDAPCollectorsKeysAndTargetsAreChecked(t *testing.T) {
 	}
 	startTLS := ldapCollector(t, func(c *model.Collector) {
 		c.Request.TLS.CAFile = "/ca.pem"
-		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
+		c.Request.StartTLS = "required"
 	})
-	if err := fetch.CheckTarget(startTLS, "ldaps://dir.internal", false); err == nil || !strings.Contains(err.Error(), "asks for TLS from the start with ldaps://, but the collector sets request.start_tls") {
-		t.Errorf("ldaps:// with start_tls: %v", err)
+	if err := fetch.CheckTarget(startTLS, "ldaps://dir.internal", false); err == nil || !strings.Contains(err.Error(), "asks for TLS from the start with ldaps://, but the collector sets request.starttls") {
+		t.Errorf("ldaps:// with starttls: %v", err)
 	}
 	for target, want := range map[string]string{
 		"dir.internal":         "ldaps://dir.internal:636",
@@ -768,7 +768,7 @@ func TestAnLDAPCollectorsKeysAndTargetsAreChecked(t *testing.T) {
 	}
 	for target, want := range map[string]string{"dir.internal": "ldap://dir.internal:389", "ldap://dir.internal:3389": "ldap://dir.internal:3389"} {
 		if label, err := fetch.RequestLabelFor(target, startTLS, fetch.RequestOverrides{}); err != nil || label != want {
-			t.Errorf("%s with start_tls: label %q, %v", target, label, err)
+			t.Errorf("%s with starttls: label %q, %v", target, label, err)
 		}
 	}
 }
@@ -789,7 +789,7 @@ func TestAnLDAPScrapeIsTracedWithoutItsPassword(t *testing.T) {
 		c.Request.PasswordFile = passwordFile
 		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 		c.Request.TLS.CAFile = server.CAFile
-		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
+		c.Request.StartTLS = "required"
 		ldapRequest(c).Searches[0].Attributes, ldapRequest(c).Searches[0].CountOnly = nil, true
 	})
 	ctx, trace := fetch.WithRequestTrace(context.Background())
@@ -866,7 +866,7 @@ func TestAnLDAPOperationsSpanTellsItsFacts(t *testing.T) {
 		c.Request.PasswordFile = passwordFile
 		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 		c.Request.TLS.CAFile = server.CAFile
-		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
+		c.Request.StartTLS = "required"
 		ldapRequest(c).Searches[0].Attributes, ldapRequest(c).Searches[0].CountOnly = nil, true
 	})
 	ctx, trace := fetch.WithSpanTrace(context.Background())

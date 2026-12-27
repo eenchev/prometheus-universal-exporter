@@ -82,7 +82,7 @@ import (
 //   - ${NAME} references are left as written, since expanding them would
 //     show the server's environment.
 //
-// --web.debug.dangerous lifts the first three (debuglevel.go). The
+// --web.debug=dangerous lifts the first three (debuglevel.go). The
 // playground then runs Python and may name the server's files. Fetching a
 // target with no request_from then makes the request of its own request
 // block, as a configured collector's probe does. ${NAME} references stay as
@@ -295,7 +295,7 @@ type debugAnswer struct {
 	// is Report and Series one after the other.
 	ReportSeries bool   `json:"report_series,omitempty"`
 	Error        string `json:"error,omitempty"`
-	// Dangerous says the run was made with --web.debug.dangerous, whose
+	// Dangerous says the run was made with --web.debug=dangerous, whose
 	// playground runs Python, names the server's files and makes its own
 	// request.
 	Dangerous bool `json:"dangerous,omitempty"`
@@ -497,8 +497,8 @@ func refusedOnDebugPage(x *model.Collector) error {
 	}
 	// The protobuf decoder reads the files that describe its message, and
 	// what is wrong with one is said with what it holds.
-	if p := x.Response.Protobuf; p.ProtosetFile != "" || len(p.ProtoFiles) > 0 || len(p.ProtoImportPaths) > 0 {
-		return fmt.Errorf("collector %q sets response.protobuf's files, which are files on the server; a collector written on the Collectors page reads no file of the server's. Put it in the configuration and run it here by name instead", x.Name)
+	if p := x.Decoder.Protobuf; p.ProtosetFile != "" || len(p.ProtoFiles) > 0 || len(p.ProtoImportPaths) > 0 {
+		return fmt.Errorf("collector %q sets decoder.protobuf's files, which are files on the server; a collector written on the Collectors page reads no file of the server's. Put it in the configuration and run it here by name instead", x.Name)
 	}
 	return nil
 }
@@ -658,7 +658,7 @@ func (s *Server) debugRunHandler(w http.ResponseWriter, r *http.Request) {
 		refuse(code, "%v", err)
 		return
 	}
-	if source, _ := req.sources(); source != debugSourcePasted && s.debug != DebugFull {
+	if source, _ := req.sources(); source != debugSourcePasted && s.debug < DebugFull {
 		refuse(http.StatusForbidden, "fetching a target or scraping a static target shows what the target answers, so it needs --web.debug=full (the chart's server.debug: full); at --web.debug=edit, paste a response instead")
 		return
 	}
@@ -865,7 +865,7 @@ func (s *Server) debugRunCollector(followed *followedConfig, req debugRunRequest
 	}
 	refuse, opts := refusedOnDebugPage, []config.ParseOption{config.WithDeniedTargets(followed.config.DeniedTargets)}
 	if s.playgroundUnbound() {
-		// --web.debug.dangerous: nothing is refused, and a playground that
+		// --web.debug=dangerous: nothing is refused, and a playground that
 		// fetches a target with no request_from makes its own request,
 		// which is checked as a load checks a request.
 		refuse = nil

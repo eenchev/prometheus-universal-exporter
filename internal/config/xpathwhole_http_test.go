@@ -11,7 +11,7 @@ import (
 
 // An XPath expression the engine would read only the start of is refused
 // when the configuration is loaded, for a rule and for a label, over an XML
-// and over an HTML decoder and with response.namespaces set, with an error
+// and over an HTML decoder and with transform.namespaces set, with an error
 // that names the collector, the metric, the label and the place: such a
 // rule loaded, and was evaluated as the part before the place.
 func TestAnXPathExpressionReadOnlyInPartIsRefusedAtLoad(t *testing.T) {
@@ -38,7 +38,7 @@ func TestAnXPathExpressionReadOnlyInPartIsRefusedAtLoad(t *testing.T) {
 				}
 				test.rule.Type = model.GaugeMetricType
 				c := ruleCollector("xpath", test.rule)
-				c.Decoder.Type, c.Response.Namespaces = decoder, namespaces
+				c.Decoder.Type, c.Transform.Namespaces = decoder, namespaces
 				if err := validateOne(c); err == nil || !strings.Contains(err.Error(), test.want) {
 					t.Errorf("%s, decoder %q, namespaces %v: %v, want an error with %q", test.name, decoder, namespaces, err, test.want)
 				}

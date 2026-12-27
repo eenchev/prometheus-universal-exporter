@@ -66,10 +66,10 @@ func refusedByBoth(t *testing.T, schema map[string]any, name, document, message 
 // csvCollector is a configuration of one csv collector with the delimiter as
 // written.
 func csvCollector(delimiter string) string {
-	return "collectors:\n  - name: tsv\n    request: {type: http}\n    response:\n      csv:\n        delimiter: " + delimiter + "\n    transform: {type: csv}\n    metrics:\n      - name: cpu\n        expression: cpu\n"
+	return "collectors:\n  - name: tsv\n    request: {type: http}\n    decoder:\n      csv:\n        delimiter: " + delimiter + "\n    transform: {type: csv}\n    metrics:\n      - name: cpu\n        expression: cpu\n"
 }
 
-// response.csv.delimiter is one character, and not a double quote, a line
+// decoder.csv.delimiter is one character, and not a double quote, a line
 // break, the NUL or the replacement character; left empty it is the default.
 // A tab is one character when YAML reads it as one.
 func TestSchemaAndExporterAgreeOnTheCSVDelimiter(t *testing.T) {
@@ -82,7 +82,7 @@ func TestSchemaAndExporterAgreeOnTheCSVDelimiter(t *testing.T) {
 	}
 }
 
-// response.csv.comment is one character, and not a double quote, white
+// decoder.csv.comment is one character, and not a double quote, white
 // space, a control character or the replacement character; left empty no
 // line is a comment.
 func TestSchemaAndExporterAgreeOnTheCSVComment(t *testing.T) {
@@ -300,8 +300,7 @@ func TestSchemaAndExporterAgreeOnTheOTLPInterval(t *testing.T) {
 	}
 }
 
-// request.max_response_bytes and limits.max_response_bytes are sizes that,
-// when set, are at least 1KiB (config.MinResponseBytes), to the exporter and,
+// limits.max_response_bytes is a size that, when set, is at least 1KiB (config.MinResponseBytes), to the exporter and,
 // where the size is written as a number, to the schema, however the number
 // is written: 1, 10 and 1023 are refused by both, a limit whose unit was left
 // out, and 1024, 0, which is the default, and every size with a unit past
@@ -309,26 +308,21 @@ func TestSchemaAndExporterAgreeOnTheOTLPInterval(t *testing.T) {
 // refused by both too, as for limits.max_output_bytes.
 func TestSchemaAndExporterAgreeOnTheLeastResponseLimit(t *testing.T) {
 	schema := loadSchema(t)
-	inRequest := func(written string) string {
-		return strings.Replace(limitedCollector("max_metrics", "0"), "    request: {type: http}\n", "    request: {type: http, max_response_bytes: "+written+"}\n", 1)
+	const key = "limits.max_response_bytes"
+	document := func(written string) string { return limitedCollector("max_response_bytes", written) }
+	tooSmall := func(size int) string {
+		return fmt.Sprintf(`collector "sized" %s is %d bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB`, key, size)
 	}
-	for key, document := range map[string]func(string) string{
-		"limits.max_response_bytes":  func(written string) string { return limitedCollector("max_response_bytes", written) },
-		"request.max_response_bytes": inRequest,
-	} {
-		tooSmall := func(size int) string {
-			return fmt.Sprintf(`collector "sized" %s is %d bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB`, key, size)
-		}
-		for _, written := range []string{"0", "0.0", "-0", "1024", "1.024e3", "1024.0", "0x400", "1KiB", "1MiB", "'1024'", "10MiB", "0B", "0.0001KiB"} {
-			agree(t, schema, key+": "+written, document(written), true)
-		}
-		for written, size := range map[string]int{"1": 1, "10": 10, "1e1": 10, "100": 100, "1023": 1023, "1.023e3": 1023, "+1023": 1023} {
-			refusedByBoth(t, schema, key+": "+written, document(written), tooSmall(size))
-		}
-		for written, size := range map[string]int{"'10'": 10, "10B": 10, "1kB": 1000, "0.5KiB": 512, "1023 B": 1023, "0.0009MiB": 943} {
-			refusedByBoth(t, schema, key+": "+written, document(written), tooSmall(size))
-		}
+	for _, written := range []string{"0", "0.0", "-0", "1024", "1.024e3", "1024.0", "0x400", "1KiB", "1MiB", "'1024'", "10MiB", "0B", "0.0001KiB"} {
+		agree(t, schema, key+": "+written, document(written), true)
 	}
+	for written, size := range map[string]int{"1": 1, "10": 10, "1e1": 10, "100": 100, "1023": 1023, "1.023e3": 1023, "+1023": 1023} {
+		refusedByBoth(t, schema, key+": "+written, document(written), tooSmall(size))
+	}
+	for written, size := range map[string]int{"'10'": 10, "10B": 10, "1kB": 1000, "0.5KiB": 512, "1023 B": 1023, "0.0009MiB": 943} {
+		refusedByBoth(t, schema, key+": "+written, document(written), tooSmall(size))
+	}
+
 }
 
 // limits.script_timeout is a duration to both, at least 1ms: one of one part
@@ -792,9 +786,8 @@ func TestSchemaAndExporterAgreeOnAPaginationKeyOfAnotherType(t *testing.T) {
 // A request holds one credential, to the exporter (ValidateCredentials,
 // validateStaticTargets) and to the schemas, which took a collector's and a
 // static target's with two: bearer_token beside bearer_token_file,
-// basic_auth beside basic_auth_file, and a Basic credential beside a bearer
-// token. A basic_auth_file names both its files, with something other than
-// blanks. A token written "" is no token, to both.
+// a username or a password beside its file, and a Basic credential beside a
+// bearer token. The path of a file is something other than blanks. A token written "" is no token, to both.
 func TestSchemaAndExporterAgreeOnTwoCredentials(t *testing.T) {
 	schema, targetSchema := loadSchema(t), loadSchemaFile(t, staticTargetsSchemaFile)
 	collector := func(credentials string) string {
@@ -817,18 +810,19 @@ func TestSchemaAndExporterAgreeOnTwoCredentials(t *testing.T) {
 		return problems, err
 	}
 	for credentials, accepted := range map[string]bool{
-		"bearer_token: t, bearer_token_file: /t":                                                false,
-		"basic_auth: {username: u, password: p}, basic_auth_file: {username: /u, password: /p}": false,
-		"basic_auth: {username: u, password: p}, bearer_token: t":                               false,
-		"basic_auth_file: {username: /u, password: /p}, bearer_token_file: /t":                  false,
-		"basic_auth_file: {username: /u}":                                                       false,
-		"basic_auth_file: {password: /p}":                                                       false,
-		"basic_auth_file: {username: ' ', password: /p}":                                        false,
-		"basic_auth_file: {username: /u, password: ''}":                                         false,
+		"bearer_token: t, bearer_token_file: /t":                                    false,
+		"basic_auth: {username: u, username_file: /u, password: p}":                 false,
+		"basic_auth: {username: u, password: p, password_file: /p}":                 false,
+		"basic_auth: {username: u, password: p}, bearer_token: t":                   false,
+		"basic_auth: {username_file: /u, password_file: /p}, bearer_token_file: /t": false,
+		"basic_auth: {username: u, password_file: /p}":                              true,
+		"basic_auth: {username_file: /u, password: p}":                              true,
+		"basic_auth: {username_file: ' ', password_file: /p}":                       false,
+		"basic_auth: {username: u, username_file: '', password_file: /p}":           true,
 		"bearer_token: t":                                          true,
 		`bearer_token: t, bearer_token_file: ""`:                   true,
 		`basic_auth: {username: u, password: p}, bearer_token: ""`: true,
-		"basic_auth_file: {username: /u, password: /p}":            true,
+		"basic_auth: {username_file: /u, password_file: /p}":       true,
 	} {
 		agree(t, schema, "a collector's "+credentials, collector(credentials), accepted)
 		if problems, err := target(credentials); (len(problems) == 0) != accepted || (err == nil) != accepted {

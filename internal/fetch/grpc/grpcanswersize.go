@@ -76,7 +76,7 @@ func (c *answerCodec) Unmarshal(data mem.BufferSlice, v any) error {
 	// A message that does not parse is left to the decoder, to fail with
 	// its own words.
 	if !count.bad && count.n > c.limit {
-		c.over = model.MarkError(model.Errorf("the answer is at least %d bytes as JSON, over the response limit of %d; raise request.max_response_bytes or limits.max_response_bytes", model.Size(count.n), c.limit), model.ErrLimitExceeded)
+		c.over = model.MarkError(model.Errorf("the answer is at least %d bytes as JSON, over the response limit of %d; raise limits.max_response_bytes", model.Size(count.n), c.limit), model.ErrLimitExceeded)
 		return c.over
 	}
 	return proto.Unmarshal(raw, m)

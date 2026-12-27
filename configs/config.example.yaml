@@ -337,7 +337,7 @@ collectors:
       files: ["*.prom"]
       # Bounds on one scrape: files beyond max_files are skipped and logged,
       # and a file that would take the scrape past max_total_bytes, or is over
-      # max_response_bytes on its own, is refused without being read.
+      # limits.max_response_bytes on its own, is refused without being read.
       max_files: 100
       max_total_bytes: 64MiB
       max_age: 1h

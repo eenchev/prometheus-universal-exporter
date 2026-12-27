@@ -22,7 +22,7 @@ collectors:
       targets:
         - app.*.requests.count
         - "seriesByTag('name=cpu.load', 'env={{param_env:prod}}')"
-    response:
+    decoder:
       graphite:
         max_age: 5m
     transform:
@@ -62,7 +62,7 @@ is its host:
 | `until` | `now` | The end of the window. |
 | `path` | `/render` | Joined onto the target, for a Graphite served under a prefix or behind a proxy such as Grafana's. |
 | `query` | — | Further render parameters, such as [`maxDataPoints`](#the-window). `target`, `from`, `until` and `format` are the type's own and refused here. |
-| `headers`, credentials, `login`, `tls`, `retry`, `max_response_bytes`, `follow_redirects`, `redirect_trusted_hosts`, `enable_http2`, `new_connection`, `ip_family`, `allowed_schemes`, `accept_status`, `allowed_targets`, `denied_targets`, `forward_authorization`, `forward_headers`, `rate_limit`, `proxy_url`, `proxy_basic_auth_file`, `proxy_resolve` | as for `http` | The request is an `http` request in everything but its URL; see [Target requests](REQUESTS.md), [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy) for `proxy_url` and [Authentication](AUTHENTICATION.md), and [Logging in to a target](AUTHENTICATION.md#logging-in-to-a-target) for `login`. |
+| `headers`, credentials, `login`, `tls`, `retry`, `follow_redirects`, `redirect_trusted_hosts`, `enable_http2`, `new_connection`, `ip_family`, `allowed_schemes`, `accept_status`, `allowed_targets`, `denied_targets`, `forward_authorization`, `forward_headers`, `rate_limit`, `proxy_url`, `proxy_basic_auth`, `proxy_resolve` | as for `http` | The request is an `http` request in everything but its URL; see [Target requests](REQUESTS.md), [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy) for `proxy_url` and [Authentication](AUTHENTICATION.md), and [Logging in to a target](AUTHENTICATION.md#logging-in-to-a-target) for `login`. |
 
 The probe's target is the Graphite server. A query that it carries is sent
 as written, before `query` and the type's own parameters, except for a pair
@@ -139,7 +139,7 @@ Whatever Graphite answers is decoded into one document:
 | `path` | The series' name as Graphite answered it, without tags: its path, or what a function such as `alias()` named it. |
 | `segments` | `path` split on dots, so a rule can label by position: `.segments[1]`. |
 | `tags` | The series' tags, as the render API gives them, or as a tagged name (`cpu.load;env=prod`) writes them. Always holds `name`, the path when the render API's tags leave it out. |
-| `value` | The points reduced to one value by [`response.graphite.value`](#which-value): the newest point by default. |
+| `value` | The points reduced to one value by [`decoder.graphite.value`](#which-value): the newest point by default. |
 | `time` | The newest point's time, in Unix seconds. Only for rules to read: samples are exported without a timestamp, like every collector's. |
 | `points` | Every point with a value, `[value, time]`, oldest first, for a rule that wants more than `value`. |
 
@@ -201,10 +201,10 @@ the render API's JSON reaches the rules as Graphite sent it.
 
 ## Which value
 
-`response.graphite` sets how the decoder reduces a series:
+`decoder.graphite` sets how the decoder reduces a series:
 
 ```yaml
-response:
+decoder:
   graphite:
     value: max    # last (default), max, min, avg or sum over the window's points
     max_age: 5m   # leave out a series whose newest point is older
@@ -216,7 +216,7 @@ response:
 | `max_age` | off | A series whose newest point is older is left out. Without it, a host that stopped writing keeps exporting its last value for as long as the window reaches back. |
 | `invalid_lines` | `fail` | Carbon lines only: `fail` fails the decode on a line that cannot be read, naming it; `skip` [leaves it out](#carbon-lines-from-a-file). |
 
-`response.graphite` applies to the `graphite` decoder, and a collector whose
+`decoder.graphite` applies to the `graphite` decoder, and a collector whose
 `decoder.type` names another is refused at startup; with `auto` it applies to
 the responses read as Graphite series. The `graphite` decoder is for `jq`,
 `yq` and `python` transforms, which read the document; any other transform
@@ -271,7 +271,7 @@ collectors:
       type: localfile
       root: /var/lib/metrics
       path: backup.graphite
-    response:
+    decoder:
       graphite:
         max_age: 26h
     transform:
@@ -311,7 +311,7 @@ Each line is `<path> <value> <timestamp>`, the timestamp in Unix seconds.
 
 A file that a job appends to can end in a line that the job is still
 writing, and one torn line then fails the whole file.
-`response.graphite.invalid_lines: skip` leaves such lines out instead and
+`decoder.graphite.invalid_lines: skip` leaves such lines out instead and
 reads the rest. Skipped lines are counted in
 `http_exporter_decoder_lines_skipped_total` and logged at warn level with
 the first of them: once, and then sparingly while they keep being skipped,
@@ -326,7 +326,7 @@ Under `request` it may set:
 - `path`, `timeout`, `insecure_skip_verify`, `follow_redirects`,
   `enable_http2`, `new_connection`, `ip_family`, `retry` and static
   `headers`;
-- the credential keys (`basic_auth`, `basic_auth_file`, `bearer_token`,
+- the credential keys (`basic_auth`, `bearer_token`,
   `bearer_token_file`);
 - its own [`login`](AUTHENTICATION.md#logging-in-to-a-target),
   [`rate_limit`](REQUESTS-PAGINATION.md#rate-limiting),
@@ -391,7 +391,7 @@ lines: it only pulls. Its keys:
 | `from` | `-15min` | The window's start, sent as `from`. Wide enough to hold a point of a series stored at one- or five-minute resolution. |
 | `until` | `now` | The window's end, sent as `until`. |
 | `path` | `/render` | As `http`'s. |
-| `query`, `headers`, `basic_auth` / `basic_auth_file`, `bearer_token` / `bearer_token_file`, `login`, `forward_authorization`, `forward_headers`, `tls`, `retry`, `max_response_bytes`, `follow_redirects`, `redirect_trusted_hosts`, `enable_http2`, `new_connection`, `ip_family`, `allowed_schemes`, `accept_status`, `allowed_targets`, `denied_targets`, `rate_limit`, `proxy_url`, `proxy_basic_auth_file`, `proxy_resolve` | as `http` | With `http`'s rules. |
+| `query`, `headers`, `basic_auth`, `bearer_token` / `bearer_token_file`, `login`, `forward_authorization`, `forward_headers`, `tls`, `retry`, `follow_redirects`, `redirect_trusted_hosts`, `enable_http2`, `new_connection`, `ip_family`, `allowed_schemes`, `accept_status`, `allowed_targets`, `denied_targets`, `rate_limit`, `proxy_url`, `proxy_basic_auth`, `proxy_resolve` | as `http` | With `http`'s rules. |
 
 - The request MUST be `http`'s in everything but its URL — the same transport,
   credentials, retries, limits and proxy — and a `GET`; `method` and `body`

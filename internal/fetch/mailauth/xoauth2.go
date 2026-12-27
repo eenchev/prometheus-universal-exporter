@@ -74,7 +74,7 @@ func CheckLogin(x *model.Collector, sends string, more ...string) error {
 	withToken := AuthWithToken(r.Auth)
 	switch {
 	case withToken && r.XOAuth2 == nil && !x.RequestNotMade:
-		return fmt.Errorf("collector %q request.auth is %s without request.xoauth2, which says where the access token comes from: token_file, or token_url with refresh_token_file or grant: client_credentials", x.Name, r.Auth)
+		return fmt.Errorf("collector %q request.auth is %s without request.xoauth2, which says where the access token comes from: token_file, or token_url with refresh_token_file or grant_type: client_credentials", x.Name, r.Auth)
 	case !withToken && r.XOAuth2 != nil:
 		return fmt.Errorf("collector %q sets request.xoauth2, but request.auth is %s; leave auth out, or write xoauth2 or oauthbearer", x.Name, r.Auth)
 	case withToken && r.PasswordFile != "":
@@ -109,22 +109,22 @@ func CheckTargetLogin(c *model.Collector, t *model.StaticTarget) error {
 // token grant needs its refresh token, and the client credentials grant
 // its secret.
 func checkNetXOAuth2(o *model.XOAuth2Config) error {
-	grant := o.Grant != "" || o.TokenURL != "" || o.ClientID != "" || o.ClientIDFile != "" || o.ClientSecretFile != "" || o.RefreshTokenFile != "" || len(o.Scopes) > 0
+	grant := o.GrantType != "" || o.TokenURL != "" || o.ClientID != "" || o.ClientIDFile != "" || o.ClientSecretFile != "" || o.RefreshTokenFile != "" || len(o.Scopes) > 0
 	switch {
-	case o.Grant != "" && !slices.Contains(model.XOAuth2Grants, o.Grant):
-		return fmt.Errorf("request.xoauth2.grant %q is not %s", o.Grant, model.Choices(model.XOAuth2Grants))
+	case o.GrantType != "" && !slices.Contains(model.XOAuth2Grants, o.GrantType):
+		return fmt.Errorf("request.xoauth2.grant_type %q is not %s", o.GrantType, model.Choices(model.XOAuth2Grants))
 	case o.TokenFile != "" && grant:
 		return errors.New("request.xoauth2 sets token_file beside the keys of a grant; the token comes from the file or from token_url, not both")
 	case o.TokenFile != "":
 		return nil
 	case o.TokenURL == "":
 		return errors.New("request.xoauth2 names neither token_file nor token_url; say where the access token comes from")
-	case o.Grant == netGrantClientCredentials && o.RefreshTokenFile != "":
-		return errors.New("request.xoauth2 sets refresh_token_file beside grant: client_credentials, which asks for a token with the client's id and secret alone")
-	case o.Grant == netGrantClientCredentials && o.ClientSecretFile == "":
-		return errors.New("request.xoauth2 sets grant: client_credentials without client_secret_file, the secret the endpoint knows the client by")
-	case o.Grant != netGrantClientCredentials && o.RefreshTokenFile == "":
-		return errors.New("request.xoauth2 sets token_url without refresh_token_file, the refresh token the endpoint trades for an access token; an application's own token is grant: client_credentials")
+	case o.GrantType == netGrantClientCredentials && o.RefreshTokenFile != "":
+		return errors.New("request.xoauth2 sets refresh_token_file beside grant_type: client_credentials, which asks for a token with the client's id and secret alone")
+	case o.GrantType == netGrantClientCredentials && o.ClientSecretFile == "":
+		return errors.New("request.xoauth2 sets grant_type: client_credentials without client_secret_file, the secret the endpoint knows the client by")
+	case o.GrantType != netGrantClientCredentials && o.RefreshTokenFile == "":
+		return errors.New("request.xoauth2 sets token_url without refresh_token_file, the refresh token the endpoint trades for an access token; an application's own token is grant_type: client_credentials")
 	case (o.ClientID == "") == (o.ClientIDFile == ""):
 		return errors.New("request.xoauth2 needs one of client_id and client_id_file")
 	}
@@ -325,7 +325,7 @@ var Tokens = &netTokenCache{entries: map[string]*netTokenEntry{}}
 const netTokenMargin = time.Minute
 
 func netTokenKey(collector string, o *model.XOAuth2Config) string {
-	return strings.Join([]string{collector, o.Grant, o.TokenURL, o.ClientID, o.ClientIDFile, o.ClientSecretFile, o.RefreshTokenFile, strings.Join(o.Scopes, " ")}, "\x00")
+	return strings.Join([]string{collector, o.GrantType, o.TokenURL, o.ClientID, o.ClientIDFile, o.ClientSecretFile, o.RefreshTokenFile, strings.Join(o.Scopes, " ")}, "\x00")
 }
 
 // Forget drops the access token kept, after a server refused it, so the next
@@ -368,7 +368,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	}
 	var turn *fetch.RefreshTurn
 	form := url.Values{"grant_type": {netGrantRefreshToken}}
-	if o.Grant == netGrantClientCredentials {
+	if o.GrantType == netGrantClientCredentials {
 		form.Set("grant_type", netGrantClientCredentials)
 	}
 	for _, file := range []struct{ key, name, path string }{

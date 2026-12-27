@@ -22,7 +22,7 @@ import (
 
 // csvBodies is CSV bodies to decode, each with the settings to decode it
 // by: every fixture of testdata/csv and every CSV the examples read, under
-// every setting of response.csv, and generated bodies of every shape the
+// every setting of decoder.csv, and generated bodies of every shape the
 // decoder reads — headers of named, unnamed, duplicate and padded columns,
 // rows shorter than the header, as long and longer, empty, blank and quoted
 // cells, blank lines, three kinds of line end — under random settings.
@@ -89,7 +89,7 @@ func csvBodies(t *testing.T, generated int) (bodies [][]byte, settings []model.C
 // what it decoded and the same rows as the decoder gave them before
 // (decode.CSVRows.Document); nil for a body it refuses.
 func decodeCSVRows(body []byte, cfg model.CSVConfig) (now, was *decode.Decoded, r *fetch.HTTPResponse) {
-	c := model.Collector{Name: "rows", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: cfg}}
+	c := model.Collector{Name: "rows", Decoder: model.DecoderConfig{Type: "csv", CSV: cfg}}
 	r = &fetch.HTTPResponse{StatusCode: http.StatusOK, Body: body, Headers: http.Header{"Content-Type": {"text/csv"}}, Target: "http://rows.example/"}
 	now, err := decode.Decode(r, &c)
 	if err != nil {
@@ -226,7 +226,7 @@ func TestAScriptEchoesTheCSVRowsItEchoed(t *testing.T) {
 				{Type: "csv", PreScript: "import json\ndata = [{'n': len(data), 'echo': json.dumps(data)}]\n"},
 				{Type: "python", Script: "import json\nmetric(name='rows', value=len(data), labels={'echo': json.dumps(data)})\n"},
 			} {
-				c := model.Collector{Name: "echo", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: header}}, Transform: transform,
+				c := model.Collector{Name: "echo", Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Header: header}}, Transform: transform,
 					Metrics: []model.MetricRule{{Name: "rows", Type: model.GaugeMetricType, Expression: "n", Labels: []model.LabelRule{{Name: "echo", Expression: "echo"}}}},
 					Limits:  model.Limits{ScriptTimeout: model.Duration(10 * time.Second), MaxOutputBytes: 8 << 20}}
 				echo := func(d *decode.Decoded) string {
@@ -323,7 +323,7 @@ func TestAPythonRequestPastItsLimitFailsTheTransform(t *testing.T) {
 		}
 		return list
 	}
-	headerless := model.Collector{Name: "rows", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(bool)}}}
+	headerless := model.Collector{Name: "rows", Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Header: new(bool)}}}
 	rowsResponse := &fetch.HTTPResponse{StatusCode: http.StatusOK, Body: []byte(strings.Repeat("0123456789\n", 10000))}
 	rows, err := decode.Decode(rowsResponse, &headerless)
 	if err != nil {

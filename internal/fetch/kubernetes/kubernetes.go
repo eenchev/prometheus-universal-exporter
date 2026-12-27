@@ -129,7 +129,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:           fetch.RequestTypeKubernetes,
 		Counters:       []fetch.TypeCounter{fetch.ResponsesCounter, {Suffix: "throttled_total", Help: "Requests of this collector the API server answered 429 Too Many Requests, its priority and fairness throttling them; each was asked again after the wait its Retry-After asked."}},
-		Fields:         []string{"tls", "bearer_token_file", "max_response_bytes"},
+		Fields:         []string{"tls", "bearer_token_file"},
 		Config:         KubernetesConfig{},
 		KeyRules:       kubernetesKeyRules,
 		Overrides:      []string{"timeout", fetch.PathParamPrefix},

@@ -25,7 +25,7 @@ import (
 // the collector in force: a directory with more entries than one scrape
 // lists, one with more matching files than request.max_files, and a file
 // that fails and is left out. The same holds for the carbon lines the
-// graphite decoder skips under response.graphite.invalid_lines: skip.
+// graphite decoder skips under decoder.graphite.invalid_lines: skip.
 func TestALateScrapeWritesNothingToTheFailureLogOfAFileRead(t *testing.T) {
 	static := func(collector string) model.StaticTarget {
 		return model.StaticTarget{Name: "one", Collector: collector, Interval: model.Duration(time.Minute)}
@@ -74,7 +74,7 @@ func TestALateScrapeWritesNothingToTheFailureLogOfAFileRead(t *testing.T) {
 	now := strconv.FormatInt(time.Now().Unix(), 10)
 	carbon := testutil.FileCollector("carbon", lines, "jobs.graphite")
 	carbon.Transform = model.TransformConfig{Type: "jq"}
-	carbon.Response.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour), InvalidLines: "skip"}
+	carbon.Decoder.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour), InvalidLines: "skip"}
 	carbon.Metrics = []model.MetricRule{{Name: "jobs_done", Items: ".series[]", Expression: ".value", Labels: []model.LabelRule{{Name: "job", Expression: ".segments[1]"}}}}
 	checkLateSite(t, lateSite{
 		name: "carbon lines the graphite decoder skips", collector: carbon, static: static("carbon"),

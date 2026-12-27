@@ -10,7 +10,7 @@ which lists its parts and keeps its section numbers.
 The exporter MAY be started with an optional static target document:
 
 ```text
---static-targets-file=/etc/prometheus-universal-exporter/static-targets.yaml
+--static-targets.file=/etc/prometheus-universal-exporter/static-targets.yaml
 ```
 
 The document lists fully specified requests that the exporter scrapes itself,
@@ -80,7 +80,7 @@ while the reason stays the same. Each source MUST be reported by `entry`
 and `source` in `http_exporter_discovery_targets`,
 `http_exporter_discovery_refreshes_total{result}` and
 `http_exporter_discovery_last_success_timestamp_seconds`.
-`--static-targets-file-schema` MUST
+`--print-schema=static-targets` MUST
 print the document's JSON Schema, and the committed
 `configs/static-targets.schema.json` MUST be that output (§ 24.3). Every
 target MUST name a configured collector; an unknown collector MUST be rejected
@@ -766,8 +766,8 @@ peers (**Peers** below), of which only the leader asks the sources, and the
 chart MUST run them so (SPECIFICATION-CHART.md § 33.10c).
 
 **Inputs.** `--config.file` MUST be loaded and checked with the exporter's
-configuration loader, `--static-targets-file` with the static target file's
-loader and checks, against the configuration, and `--probe-targets-file` MUST
+configuration loader, `--static-targets.file` with the static target file's
+loader and checks, against the configuration, and `--probe-targets.file` MUST
 be a document of one key, `probe_jobs`, besides `x-` keys, whose jobs each
 have a `name` (unique, `[A-Za-z0-9_][A-Za-z0-9_.-]*`), a `collector` of the
 configuration, `targets` (not empty unless the job has `discovery`, each
@@ -1089,7 +1089,7 @@ the peers, their flags, timings and metrics, how long a failover takes
 with the timings, how many instances a leader needs of how many, that with
 two instances both are needed, and what the majority does not cover.
 
-**Own metrics.** `--self-metrics.config-file` MUST name an optional YAML
+**Own metrics.** `--self-metrics.file` MUST name an optional YAML
 file, read at the start, whose unknown keys stop the allocator with exit 1:
 `groups` switches the groups `allocation`, `discovery`, `peers`, `runtime`
 and `otlp` of `/metrics`, each on unless set `false`, the core families
@@ -1119,8 +1119,8 @@ static target file then valid with `targets` empty or left out; and
 `configs/allocator-self-metrics.schema.json`, the self-metrics file's. A discovery
 source MUST declare exactly the keys of the allocator's `DiscoveryConfig`,
 with each kind's own, and require one kind. `pue-allocator
---static-targets-file-schema`, `--probe-targets-file-schema` and
-`--self-metrics-file-schema` MUST print
+--print-schema=static-targets`, `--print-schema=probe-targets` and
+`--print-schema=self-metrics` MUST print
 them and exit 0, and `make schemas` MUST write them. The exporter's
 `configs/static-targets.schema.json` MUST describe `discovered_targets` with
 the same sources, and the keys of every kind of source in both schemas
@@ -1132,11 +1132,11 @@ job's of the chart's values schema included (SPECIFICATION-CHART.md
 its schema, and when a schema accepts any of a set of invalid files.
 
 **Members.** The allocator MUST take its heartbeat interval from
-`--heartbeat.interval` (default `10s`), and MUST refuse one below `1s` or
+`--members.heartbeat-interval` (default `10s`), and MUST refuse one below `1s` or
 above `2m` as a command-line error; the member TTL MUST be three intervals
 (`allocapi.MemberTTL`), and no other setting of either MUST exist, on the
-allocator or on the exporter. `--heartbeat.interval` MUST NOT be checked
-against `--settle`: the two are independent. It MUST NOT change the timings of the
+allocator or on the exporter. `--members.heartbeat-interval` MUST NOT be checked
+against `--members.settle`: the two are independent. It MUST NOT change the timings of the
 peers either, which check each other every `--peers.check-interval` whatever it is. A member MUST be live while its last heartbeat is younger than
 the member TTL and did not say `shutting_down`; one that did MUST stop
 being live at once. A heartbeat whose `sequence` is not greater than that of
@@ -1197,10 +1197,10 @@ their build or their version, and to none when every one is.
 A refusal a heartbeat reports
 MUST be logged once while the member keeps reporting it, and again when it
 reports one after a heartbeat without. A change of the live members MUST take effect when it has
-held for `--settle` (default `15s`; from `0` to `1h`, else exit 2), so a
+held for `--members.settle` (default `15s`; from `0` to `1h`, else exit 2), so a
 member live again within it keeps its share; the first member list MUST form only once the live members have
-not changed for `--settle`, and MUST NOT form before a member is live,
-before `max(--settle, --heartbeat.interval)` after the start, while a
+not changed for `--members.settle`, and MUST NOT form before a member is live,
+before `max(--members.settle, --members.heartbeat-interval)` after the start, while a
 discovery source of an instance that asks its sources, or follows a leader,
 has neither answered nor failed, here or in the leader's snapshot, unless
 the longest `timeout` of the sources has passed since the start (with
@@ -1216,11 +1216,11 @@ start, and since a replica says the longest interval the instances it finds
 said (§ 42.14e), `I` after it covers the replicas still on an older, longer
 interval for as long as an instance that said it is found. A member
 that stops being live without a word MUST leave the member list only after
-`--settle`, as any other change does. The first heartbeat of a member of the
+`--members.settle`, as any other change does. The first heartbeat of a member of the
 member list that says `shutting_down` MUST put the live members in force as
-the member list at once, those that joined within `--settle` included, unless
+the member list at once, those that joined within `--members.settle` included, unless
 no member is live, when the list MUST stay until a change of the live members
-has held for `--settle`. The allocator MUST take at most `--members.max`
+has held for `--members.settle`. The allocator MUST take at most `--members.max`
 (default `1000`, at least `1`) live members: the heartbeat of a member it
 does not hold, not shutting down, while that many are live MUST be refused
 and add nothing, logged once until a new member is taken again and counted;
@@ -1321,7 +1321,7 @@ floating point.
 (`allocapi.CapacityMilli`): 1 when it says none, `0.1` for one below it,
 NaN included, and `100` for one above. A member's capacity MUST be part of
 the member list: a changed capacity MUST take effect as a change of the
-live members does, once it has held for `--settle`.
+live members does, once it has held for `--members.settle`.
 
 **API.** `POST /v1/heartbeat` MUST take an `allocapi.Heartbeat` and answer
 an `allocapi.HeartbeatReply` with the generation of the member's bundle, `""`
@@ -1393,7 +1393,7 @@ the leader's targets, its check and snapshot failures, every address of its
 peers, its own included (`instances`), with liveness, the last answer's
 `id`, discovering and address-known, the last check and the failures in a
 row, and the series of the peers' metric families exactly as `/metrics`
-writes them; the heartbeat interval, the member TTL and `--settle` in
+writes them; the heartbeat interval, the member TTL and `--members.settle` in
 seconds, which the page MUST show; every
 member known with its address, last heartbeat, whether it is late (live,
 with its last heartbeat more than one and a half heartbeat intervals old,
@@ -1648,7 +1648,7 @@ its own (allocator mode), as the bundle of files the allocator serves it
 (`internal/allocapi`). `--allocator.url` MUST be an `http://` URL with a
 host and no user, query or fragment. `--allocator.cache-dir` MUST be given
 with it. `--allocator.url` together with `--config.file` or
-`--static-targets-file` given explicitly, and an `--allocator.` flag without
+`--static-targets.file` given explicitly, and an `--allocator.` flag without
 `--allocator.url`, MUST be command-line errors (exit status `2`) naming the
 flags, at a start and with `--dry-run` alike. `--allocator.member` MUST
 default to the host name, and `--allocator.advertise` to the
@@ -1784,7 +1784,7 @@ another bundle.
 
 The manager MUST read `<cache-dir>/config.yaml` and
 `<cache-dir>/static-targets.yaml` with the loader of file mode, so the
-`--config.expand-env`, `--static-targets.expand-env` and `--config.watch`
+`--config.expand-env`, `--static-targets.expand-env` and `--config.watch-interval`
 flags apply; an absent static target file MUST be a file without targets. At
 startup, a bundle the exporter installed in the cache directory that loads
 MUST be put in force at once, ready, whether or not the allocator answers.

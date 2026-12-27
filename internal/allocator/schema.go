@@ -15,8 +15,8 @@ import (
 // with discovered_targets beside targets. configs/probe-targets.schema.json
 // is for the probe targets file. Each is generated from the structs the
 // allocator decodes, with rules by path adding what a struct cannot say.
-// They are printed by pue-allocator --static-targets-file-schema and
-// --probe-targets-file-schema and written by make schemas. A test fails when
+// They are printed by pue-allocator --print-schema=static-targets and
+// --print-schema=probe-targets and written by make schemas. A test fails when
 // a committed file and its generation differ, and another when a schema's
 // keys and the decoder's differ. The exporter's own static target schema
 // keeps refusing discovered_targets, as the exporter does. As with the
@@ -74,7 +74,7 @@ func staticTargetsSchema() map[string]any {
 		map[string]any{"required": []string{"targets"}, "properties": map[string]any{"targets": map[string]any{"minItems": 1}}},
 		map[string]any{"required": []string{config.DiscoveredTargetsKey}},
 	}
-	schema["description"] = "The static target file of the target allocator (pue-allocator --static-targets-file): the exporter's static target file, split among the replicas, with discovered_targets beside targets, or in their place. See docs/ALLOCATOR.md#static-targets."
+	schema["description"] = "The static target file of the target allocator (pue-allocator --static-targets.file): the exporter's static target file, split among the replicas, with discovered_targets beside targets, or in their place. See docs/ALLOCATOR.md#static-targets."
 	schema["$id"] = config.SchemaID(StaticTargetsSchemaFile)
 	schema["title"] = "prometheus-universal-exporter allocator static target file"
 	return schema
@@ -143,7 +143,7 @@ func probeTargetsSchemaRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"": {
 			"required":    []string{"probe_jobs"},
-			"description": "The probe targets file of the target allocator (pue-allocator --probe-targets-file): probe jobs, whose targets the allocator hands Prometheus through HTTP service discovery at /v1/sd/<name>, each pointed at the replica that probes it. See docs/ALLOCATOR.md#probe-targets.",
+			"description": "The probe targets file of the target allocator (pue-allocator --probe-targets.file): probe jobs, whose targets the allocator hands Prometheus through HTTP service discovery at /v1/sd/<name>, each pointed at the replica that probes it. See docs/ALLOCATOR.md#probe-targets.",
 		},
 		"probe_jobs": {"minItems": 1, "description": "The probe jobs."},
 		"probe_jobs[]": {
@@ -262,7 +262,7 @@ func discoverySchemaRules() map[string]map[string]any {
 const SelfMetricsSchemaFile = "allocator-self-metrics.schema.json"
 
 // SelfMetricsSchemaJSON renders the schema of the file of
-// --self-metrics.config-file (SelfMetricsConfig): its groups, and the
+// --self-metrics.file (SelfMetricsConfig): its groups, and the
 // exporter's otlp block without the keys the allocator refuses.
 func SelfMetricsSchemaJSON() ([]byte, error) {
 	return config.RenderSchema(selfMetricsSchema())
@@ -283,7 +283,7 @@ func selfMetricsSchema() map[string]any {
 		"$schema":              "https://json-schema.org/draft/2020-12/schema",
 		"$id":                  config.SchemaID(SelfMetricsSchemaFile),
 		"title":                "prometheus-universal-exporter allocator self-metrics file",
-		"description":          "The Target Allocator's own metrics (pue-allocator --self-metrics.config-file), read at the start. See docs/ALLOCATOR.md#metrics.",
+		"description":          "The Target Allocator's own metrics (pue-allocator --self-metrics.file), read at the start. See docs/ALLOCATOR.md#metrics.",
 		"type":                 "object",
 		"additionalProperties": false,
 		"properties": map[string]any{

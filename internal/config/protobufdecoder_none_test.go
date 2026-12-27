@@ -13,10 +13,10 @@ import (
 // so when a configuration asks for it.
 func TestABuildWithoutGRPCRefusesTheProtobufDecoder(t *testing.T) {
 	c := model.Collector{
-		Name:      "report",
-		Request:   model.RequestConfig{Type: "http"},
-		Decoder:   model.DecoderConfig{Type: "protobuf"},
-		Response:  model.ResponseConfig{Protobuf: model.ProtobufConfig{Message: "metrics.v1.Report", ProtoFiles: []string{"report.proto"}}},
+		Name:    "report",
+		Request: model.RequestConfig{Type: "http"},
+		Decoder: model.DecoderConfig{Type: "protobuf", Protobuf: model.ProtobufConfig{Message: "metrics.v1.Report", ProtoFiles: []string{"report.proto"}}},
+
 		Transform: model.TransformConfig{Type: "jq"},
 		Metrics:   []model.MetricRule{{Name: "total", Expression: ".total"}},
 	}

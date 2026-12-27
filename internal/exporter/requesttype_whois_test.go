@@ -33,7 +33,7 @@ collectors:
   - name: domain
     request:
       type: whois
-      whois_server: `+stub.Addr+`
+      server: `+stub.Addr+`
     transform:
       type: jq
     metrics:
@@ -51,7 +51,7 @@ collectors:
   - name: domainpy
     request:
       type: whois
-      whois_server: `+stub.Addr+`
+      server: `+stub.Addr+`
     transform:
       type: python
       script: |

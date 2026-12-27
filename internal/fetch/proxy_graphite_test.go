@@ -19,7 +19,7 @@ func TestAGraphiteCollectorsProxyCarriesItsRequests(t *testing.T) {
 	c := graphiteCollector("app.requests")
 	c.Request.ProxyURL = proxy.URL
 	c.Request.ProxyResolve = model.ProxyResolveProxy
-	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
+	c.Request.ProxyBasicAuth = proxyCredentials(t, "scraper", "s3cret")
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}

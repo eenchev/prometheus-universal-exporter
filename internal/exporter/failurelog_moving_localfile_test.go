@@ -70,7 +70,7 @@ func TestALineSkippedFurtherDownTheFileIsOneFailureToTheLog(t *testing.T) {
 			collector: func(root string) model.Collector {
 				c := testutil.FileCollector("lines", root, "jobs.graphite")
 				c.Transform = model.TransformConfig{Type: "jq"}
-				c.Response.Graphite = model.GraphiteConfig{InvalidLines: "skip"}
+				c.Decoder.Graphite = model.GraphiteConfig{InvalidLines: "skip"}
 				c.Metrics = []model.MetricRule{{Name: "jobs_done", Items: ".series[]", Expression: ".value", Labels: []model.LabelRule{{Name: "job", Expression: ".segments[1]"}}}}
 				return c
 			},

@@ -61,7 +61,7 @@ function pickPlan(yaml, body) {
     if (rows) return { key, source: () => rows };
     if (typeWrittenIn(yaml, "request") === "sql") return { refusal: "The rows of a query are pasted as JSON, a list of objects: [{\"column\": 1}]." };
   }
-  return { key: key + pickBlockOf(yaml, "response"), ask: { collector: yaml, body, content_type: readerForm().content_type ? $("content-type").value : "" }, transform };
+  return { key: key + pickBlockOf(yaml, "decoder") + pickBlockOf(yaml, "transform"), ask: { collector: yaml, body, content_type: readerForm().content_type ? $("content-type").value : "" }, transform };
 }
 // pickBlockOf is the lines of a block of the collector.
 function pickBlockOf(yaml, name) {

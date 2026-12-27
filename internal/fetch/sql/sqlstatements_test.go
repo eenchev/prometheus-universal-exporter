@@ -98,7 +98,7 @@ func TestSQLStatementsAreBoundedAndTracedTogether(t *testing.T) {
 		t.Errorf("traced %+v", requests)
 	}
 
-	c.Request.MaxResponseBytes = 1000
+	c.Limits.MaxResponseBytes = 1000
 	_, err = fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "request.statements[1], b") {
 		t.Errorf("two statements of 601 bytes each under a limit of 1000: %v", err)

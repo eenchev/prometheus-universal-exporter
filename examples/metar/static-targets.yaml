@@ -5,7 +5,7 @@
 # http_exporter_target_up and the others, carry the target's labels and its
 # name, so there the city and static_target say which airport it is.)
 #
-#   go run . --config.file=examples/metar/config.yaml --static-targets-file=examples/metar/static-targets.yaml
+#   go run . --config.file=examples/metar/config.yaml --static-targets.file=examples/metar/static-targets.yaml
 #   curl http://localhost:8080/static-targets
 #
 # x-metar is this file's own key, which the exporter ignores: it holds what

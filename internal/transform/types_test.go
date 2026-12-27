@@ -37,7 +37,7 @@ func TestEveryListedTransformIsHandled(t *testing.T) {
 			header := true
 			c := &model.Collector{
 				Name: "types", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
-				Decoder: model.DecoderConfig{Type: s.decoder}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: &header}},
+				Decoder:   model.DecoderConfig{Type: s.decoder, CSV: model.CSVConfig{Header: &header}},
 				Transform: model.TransformConfig{Type: transformType},
 				Metrics:   []model.MetricRule{{Name: "v", Type: model.GaugeMetricType, Expression: s.expression, ErrorMode: model.ErrorModeFail}},
 			}

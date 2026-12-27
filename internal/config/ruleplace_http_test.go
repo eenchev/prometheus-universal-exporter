@@ -24,7 +24,7 @@ import (
 // wrong with the name.
 func TestARuleWithoutANameIsToldOfByItsPlace(t *testing.T) {
 	sound := map[string]string{"jq": ".v", "yq": ".v", "xpath": "//v", "css": "td.v", "regex": `'v=(\d+)'`, "csv": "v", "prometheus": "'^v$'", "python": ".v"}
-	const headless, small = "    response:\n      csv:\n        header: false\n", "    limits:\n      max_help_length: 10\n      max_label_value_length: 5\n"
+	const headless, small = "    decoder:\n      csv:\n        header: false\n", "    limits:\n      max_help_length: 10\n      max_label_value_length: 5\n"
 	const pythonNeeds = ` has no name, which a python rule needs: the rule makes no series and only names one of the script's, whose labels it cuts with truncate: true and which a debug probe's report lists when the script made none; write the name the script gives the series, as in metric("up", ...), or take the rule out`
 	for _, tc := range []struct {
 		transform, collector, rule string
@@ -41,7 +41,7 @@ func TestARuleWithoutANameIsToldOfByItsPlace(t *testing.T) {
 		{"css", "", "expression: td.v\n", []string{" has no name"}},
 		{"regex", "", "expression: 'v=(\\d+)'\n", []string{" has no name"}},
 		{"csv", "", "expression: v\n", []string{" has no name"}},
-		{"csv", headless, "expression: host\n        labels:\n          - name: rack\n            expression: rack\n", []string{" has no name", ` reads column "host", but response.csv.header is false, so columns are named by number, from 1; write the column's number, such as "2"`, ` label "rack" reads column "rack", but response.csv.header is false`}},
+		{"csv", headless, "expression: host\n        labels:\n          - name: rack\n            expression: rack\n", []string{" has no name", ` reads column "host", but decoder.csv.header is false, so columns are named by number, from 1; write the column's number, such as "2"`, ` label "rack" reads column "rack", but decoder.csv.header is false`}},
 		{"jq", "", "expression: .v\n        error_mode: panic\n", []string{` error_mode has invalid value "panic"; want fail, log or ignore`}},
 		{"jq", "", "expression: .v\n        type: timer\n", []string{` has invalid type "timer"`}},
 		{"jq", "", "expression: .v\n        type: histogram\n", []string{" has type histogram, which only a prometheus transform can give, passing through a histogram that has its buckets or quantiles; a jq rule reads one value, so use gauge, counter or untyped, or add a histogram block with the upper bounds of its buckets, as in histogram: {buckets: [0.1, 0.5, 1]}, to count the values the rule reads in a histogram"}},
@@ -80,7 +80,7 @@ func TestARuleWithoutANameIsToldOfByItsPlace(t *testing.T) {
 		{"python", "", "name: \"  \"\n", []string{`: "  " is not a valid Prometheus metric name; use letters, digits, underscores and colons, not starting with a digit`}},
 	} {
 		first := "      - name: w\n        expression: " + sound[tc.transform] + "\n      - name: x\n        expression: " + sound[tc.transform] + "\n"
-		if tc.collector == "    response:\n      csv:\n        header: false\n" {
+		if tc.collector == "    decoder:\n      csv:\n        header: false\n" {
 			first = "      - name: w\n        expression: \"1\"\n      - name: x\n        expression: \"2\"\n"
 		}
 		for place, before := range map[int]string{1: "", 3: first} {

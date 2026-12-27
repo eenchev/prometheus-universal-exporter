@@ -239,12 +239,12 @@ func TestATCPGreetingThatIsNotThereFailsTheScrape(t *testing.T) {
 		_, _ = io.WriteString(conn, strings.Repeat("x", 2048))
 		<-release
 	})
-	_, err = greetingScrape(t, big.Addr, "^x", "", func(c *model.Collector) { c.Request.MaxResponseBytes = 1024 })
+	_, err = greetingScrape(t, big.Addr, "^x", "", func(c *model.Collector) { c.Limits.MaxResponseBytes = 1024 })
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the greeting of "+big.Addr+" is larger than the response limit of 1024 bytes") {
 		t.Errorf("a greeting past the limit: %v", err)
 	}
 	exact := testutil.NewTCPStub(t, greeter(0, strings.Repeat("x", 1023)+"\n", "", nil))
-	if resp, err := greetingScrape(t, exact.Addr, "^x", "", func(c *model.Collector) { c.Request.MaxResponseBytes = 1024 }); err != nil || len(resp.Body) != 1024 {
+	if resp, err := greetingScrape(t, exact.Addr, "^x", "", func(c *model.Collector) { c.Limits.MaxResponseBytes = 1024 }); err != nil || len(resp.Body) != 1024 {
 		t.Errorf("a greeting of the limit: %v", err)
 	}
 }
@@ -447,7 +447,7 @@ func TestATCPGreetingOfTheLimitWithoutALineEndFailsAtOnce(t *testing.T) {
 		_, _ = io.WriteString(conn, strings.Repeat("x", 1024))
 		<-release
 	})
-	_, err := greetingScrape(t, server.Addr, "^x", "", func(c *model.Collector) { c.Request.MaxResponseBytes = 1024 })
+	_, err := greetingScrape(t, server.Addr, "^x", "", func(c *model.Collector) { c.Limits.MaxResponseBytes = 1024 })
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the greeting of "+server.Addr+" is larger than the response limit of 1024 bytes") {
 		t.Errorf("a greeting of the limit with no line end: %v", err)
 	}
@@ -474,7 +474,7 @@ func TestATCPDocumentIsHeldToTheResponseLimit(t *testing.T) {
 		for _, document := range []bool{false, true} {
 			own := tc.own
 			own.Document = document
-			c := tcpCollector(t, func(c *model.Collector) { c.Request.Own, c.Request.MaxResponseBytes = own, 1024 })
+			c := tcpCollector(t, func(c *model.Collector) { c.Request.Own, c.Limits.MaxResponseBytes = own, 1024 })
 			resp, err := fetch.FetchCollector(context.Background(), tc.target, c, fetch.RequestOverrides{Timeout: 5 * time.Second}, nil)
 			switch {
 			case !document && err != nil:

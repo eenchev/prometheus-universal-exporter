@@ -26,7 +26,10 @@ func TestAnLDAPCollectorBindsAsItsClientCertificate(t *testing.T) {
 		ldapPeople(tc.server)
 		c := ldapCollector(t, func(c *model.Collector) {
 			c.Request.TLS = model.TLSConfig{CAFile: tc.server.CAFile, CertFile: certFile, KeyFile: keyFile}
-			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal, r.StartTLS = true, tc.startTLS })
+			if tc.startTLS {
+				c.Request.StartTLS = "required"
+			}
+			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal = true })
 		})
 		target := tc.server.Addr
 		if !tc.startTLS {
@@ -57,7 +60,8 @@ func TestAnLDAPCollectorBindsAsItsClientCertificate(t *testing.T) {
 	})
 	c := ldapCollector(t, func(c *model.Collector) {
 		c.Request.TLS = model.TLSConfig{CAFile: server.CAFile, CertFile: certFile, KeyFile: keyFile}
-		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal, r.StartTLS = true, true })
+		c.Request.StartTLS = "required"
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal = true })
 	})
 	if _, err := ldapScrape(t, c, server.Addr, nil); err == nil || !strings.Contains(err.Error(), "BIND SASL EXTERNAL") {
 		t.Errorf("a refused bind: %v", err)

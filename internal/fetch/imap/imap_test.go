@@ -628,7 +628,8 @@ func TestAnIMAPScrapeGivesUpOnWhatIsNoIMAP(t *testing.T) {
 		}
 	}
 	large := answering(strings.Repeat("* CAPABILITY IMAP4rev1 "+strings.Repeat("X", 1000)+"\r\n", 4) + "a1 OK done\r\n")
-	limited := imapCollector(t, nil, IMAPConfig{}, func(r *model.RequestConfig) { r.MaxResponseBytes = 2048 })
+	limited := imapCollector(t, nil, IMAPConfig{})
+	limited.Limits.MaxResponseBytes = 2048
 	if _, err := fetch.FetchCollector(ctx, large.Addr, limited, fetch.RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("responses past the limit: err=%v", err)
 	}
@@ -833,7 +834,7 @@ func TestAnIMAPSearchAnswerMayBeALongLine(t *testing.T) {
 	}
 	// Past what the responses may be, it is a limit exceeded, which says
 	// what to do, and no line that is not IMAP.
-	c.Request.MaxResponseBytes = 8 << 10
+	c.Limits.MaxResponseBytes = 8 << 10
 	if _, err := fetch.FetchCollector(context.Background(), "imap://"+s.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "narrow a search") {
 		t.Errorf("a search's answer past the response limit: err=%v", err)
 	}

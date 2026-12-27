@@ -53,13 +53,12 @@ func protobufCollector(t *testing.T, message string) *model.Collector {
 		t.Fatal(err)
 	}
 	return &model.Collector{
-		Name:     "report",
-		Decoder:  model.DecoderConfig{Type: "protobuf"},
-		Response: model.ResponseConfig{Protobuf: model.ProtobufConfig{Message: message, ProtoFiles: []string{file}}},
+		Name:    "report",
+		Decoder: model.DecoderConfig{Type: "protobuf", Protobuf: model.ProtobufConfig{Message: message, ProtoFiles: []string{file}}},
 	}
 }
 
-// The protobuf decoder reads a body as the message response.protobuf names
+// The protobuf decoder reads a body as the message decoder.protobuf names
 // and hands on what a grpc answer reads as: fields by their .proto names,
 // the unset ones with their zero values, a 64-bit integer as a string.
 func TestTheProtobufDecoderReadsTheMessage(t *testing.T) {
@@ -107,7 +106,7 @@ message Envelope { google.protobuf.Any detail = 1; }
 		t.Fatal(err)
 	}
 	c := protobufCollector(t, "metrics.v1.Envelope")
-	c.Response.Protobuf.ProtoFiles = []string{file}
+	c.Decoder.Protobuf.ProtoFiles = []string{file}
 	// carrying is an Envelope whose Any names the type and holds one varint
 	// field.
 	carrying := func(name string, field protowire.Number, value uint64) []byte {

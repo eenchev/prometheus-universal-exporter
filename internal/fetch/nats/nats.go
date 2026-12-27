@@ -84,7 +84,7 @@ func init() {
 	fetch.RegisterRequestType(natsConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeNATS,
 		Counters:          []fetch.TypeCounter{{Suffix: "jetstream_requests_total", Help: "Requests this collector sent to the JetStream API, of the account, its streams and its consumers."}},
-		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
+		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            NATSConfig{},
 		KeyRules:          natsKeyRules,
 		RetriesConnecting: true,
@@ -382,7 +382,7 @@ func (c *natsConn) next(want ...string) (string, *natsMessage, error) {
 			return "", nil, fmt.Errorf("%s sent a %s that does not parse, which is %w", c.address.HostPort, verb, errNATSProtocol)
 		}
 		if int64(total) > c.limit {
-			return "", nil, model.MarkError(model.Errorf("an answer of %s is %d bytes, larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", c.address.HostPort, model.Size(int64(total)), model.Size(c.limit)), model.ErrLimitExceeded)
+			return "", nil, model.MarkError(model.Errorf("an answer of %s is %d bytes, larger than the response limit of %d bytes; raise limits.max_response_bytes", c.address.HostPort, model.Size(int64(total)), model.Size(c.limit)), model.ErrLimitExceeded)
 		}
 		data := make([]byte, total+2)
 		if _, err := io.ReadFull(c.Reader, data); err != nil {

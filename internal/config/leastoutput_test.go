@@ -40,9 +40,8 @@ func TestTheSchemasHoldAnOutputLimitToTheLeastOfTheLoader(t *testing.T) {
 			bytes int64
 			says  string
 		}{
-			"limits.max_response_bytes":  {limits["max_response_bytes"], MinResponseBytes, "At least 1KiB"},
-			"request.max_response_bytes": {request["max_response_bytes"], MinResponseBytes, "At least 1KiB"},
-			"limits.max_script_memory":   {limits["max_script_memory"], minScriptMemory, "At least 32MiB"},
+			"limits.max_response_bytes": {limits["max_response_bytes"], MinResponseBytes, "At least 1KiB"},
+			"limits.max_script_memory":  {limits["max_script_memory"], minScriptMemory, "At least 32MiB"},
 		} {
 			described, _ := least.node.(map[string]any)
 			want := map[string]any{"type": size["type"], "minimum": 0, "pattern": model.ByteSizePattern, "description": described["description"],

@@ -827,7 +827,7 @@ that the European Central Bank publishes every working day. The XML document
 has every element in a namespace and the data in attributes.
 
 - The collector gives the two namespaces its own prefixes with
-  [`response.namespaces`](DECODERS.md#xml-namespaces).
+  [`transform.namespaces`](DECODERS.md#xml-namespaces).
 - One rule selects the `rate` attributes themselves,
   `//e:Cube[@currency]/@rate`, and reads each one's currency from the
   attribute beside it, `../@currency`.
@@ -1168,7 +1168,7 @@ A map that is long, or shared by many rules, can go in a file.
   beside it, whose entries take precedence. From then on the rule behaves as
   if the whole map were written in it.
 - The path is absolute.
-- With `--config.watch`, an edit of the file reloads the configuration. A
+- With `--config.watch-interval`, an edit of the file reloads the configuration. A
   file that is missing or is not a mapping refuses the load, with an error
   that names the rule and the file.
 - The [target allocator](ALLOCATOR.md) does not open the file. Mount it on

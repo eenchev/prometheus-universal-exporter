@@ -89,7 +89,7 @@ collectors:
 | `counts` | — | Up to 20 [counts of the messages that match a search](#counting-messages-by-a-search). |
 | `allow_plaintext` | `false` | Log in over a connection that is not TLS, to a server that has none. The password is then sent as it is. |
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
-| `max_response_bytes` | the collector's limit | The most the server's responses may be, together. |
+| `limits.max_response_bytes` | `10MiB` | The most the server's responses may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `retry` | — | A connection that could not be made, or that the server closed before it greeted, is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
@@ -375,7 +375,7 @@ for it with `request_type_imap`.
 | `counts` | — | At most 20, each a `name` of letters, digits and underscores that no other has, a `mailbox`, `INBOX` when left out, that is no pattern, and a `search` of printable ASCII, not empty and not ending in a literal's `{n}`; `mailbox` and `search` MAY hold placeholders; optionally `oldest`. It MUST need `username`. |
 
 Of the common part it takes `username`, `password_file`, `auth`, `xoauth2`,
-`allow_plaintext`, `tls`, `retry`, `max_response_bytes`, `allowed_targets` and `denied_targets`; `auth`
+`allow_plaintext`, `tls`, `retry`, `allowed_targets` and `denied_targets`; `auth`
 and `xoauth2` MUST be held to the rules of the
 [`smtp` type's](SMTP.md#specification), and a token got and kept as there;
 `username` MUST hold no placeholder. A static

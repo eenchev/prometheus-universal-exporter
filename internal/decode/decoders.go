@@ -220,17 +220,17 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 	if c.Decoder.Type == model.DecoderNone {
 		return &Decoded{Kind: model.DecoderNone, Raw: r.Body}, nil
 	}
-	// A binary answer is bytes, read as response.binary lays them out: no
+	// A binary answer is bytes, read as decoder.binary lays them out: no
 	// charset applies to it, and a conversion would move every byte after
 	// one it rewrote (binary.go).
 	if c.Decoder.Type == "binary" {
-		v, err := decodeBinary(r.Body, c.Response.Binary)
+		v, err := decodeBinary(r.Body, c.Decoder.Binary)
 		if err != nil {
 			return nil, fmt.Errorf("binary decode: %w", err)
 		}
 		return &Decoded{Kind: "binary", Data: v, Raw: r.Body}, nil
 	}
-	// A protobuf answer is bytes too, read as the message response.protobuf
+	// A protobuf answer is bytes too, read as the message decoder.protobuf
 	// names and handed on as the JSON of it (fetch/grpc/protobufdecoder.go).
 	if c.Decoder.Type == "protobuf" {
 		written, err := fetch.DecodeProtobuf(r.Body, c)
@@ -272,7 +272,7 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 		return &Decoded{Kind: kind, Data: v, Raw: r.Body}, nil
 	case "yaml":
 		decodeBody := decodeYAML
-		if c.Response.YAML.Documents == "list" {
+		if c.Decoder.YAML.Documents == "list" {
 			decodeBody = decodeYAMLDocuments
 		}
 		v, err := decodeBody(r.Body)
@@ -333,7 +333,7 @@ func decodedDocument(kind, name string, body []byte, v any, err error) (*Decoded
 }
 
 func decodeCSV(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
-	cfg := c.Response.CSV
+	cfg := c.Decoder.CSV
 	delim := ','
 	if cfg.Delimiter != "" {
 		rr := []rune(cfg.Delimiter)
@@ -390,7 +390,7 @@ func decodeCSV(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 			// the row.
 			if len(row) > len(heads) {
 				if i := len(heads) + firstValue(row[len(heads):], cfg.TrimSpace); i < len(row) {
-					return nil, model.Errorf("CSV line %d has a value in column %d, which the header does not name; name the column in the header, or set response.csv.header: false and read the columns by number; if the line is split where it should not be, check response.csv.delimiter and response.csv.trim_space", model.Position(csvFieldLine(body, delim, cfg.TrimSpace, record(n), i)), model.Position(i+1))
+					return nil, model.Errorf("CSV line %d has a value in column %d, which the header does not name; name the column in the header, or set decoder.csv.header: false and read the columns by number; if the line is split where it should not be, check decoder.csv.delimiter and decoder.csv.trim_space", model.Position(csvFieldLine(body, delim, cfg.TrimSpace, record(n), i)), model.Position(i+1))
 				}
 				row = row[:len(heads)]
 				data[n] = row
@@ -436,10 +436,10 @@ func csvColumns(heads []string, data [][]string, trimSpace bool) (map[string]int
 			if !filled[i] {
 				continue
 			}
-			return nil, fmt.Errorf("CSV header leaves column %d unnamed, and it holds values; name it, or set response.csv.header: false and read the columns by number", i+1)
+			return nil, fmt.Errorf("CSV header leaves column %d unnamed, and it holds values; name it, or set decoder.csv.header: false and read the columns by number", i+1)
 		}
 		if first, seen := column[heads[i]]; seen {
-			return nil, model.Errorf("CSV header names column %s twice, as columns %d and %d; rename one, or set response.csv.header: false and read the columns by number", model.Quoted(heads[i]), first+1, i+1)
+			return nil, model.Errorf("CSV header names column %s twice, as columns %d and %d; rename one, or set decoder.csv.header: false and read the columns by number", model.Quoted(heads[i]), first+1, i+1)
 		}
 		column[heads[i]] = i
 	}
@@ -736,7 +736,7 @@ func decodeYAMLDocuments(body []byte) (any, error) {
 }
 
 // errYAMLSecondDocument is the refusal of a body of more than one document.
-var errYAMLSecondDocument = errors.New("the body holds more than one YAML document (separated by ---); set response.yaml.documents: list to read them as a list")
+var errYAMLSecondDocument = errors.New("the body holds more than one YAML document (separated by ---); set decoder.yaml.documents: list to read them as a list")
 
 func (r yamlReading) decode(body []byte) (v any, err error) {
 	defer func() {
@@ -773,7 +773,7 @@ func (r yamlReading) decode(body []byte) (v any, err error) {
 }
 
 // documents is the body as the list of its documents, in order, for
-// response.yaml.documents: list. A document that holds nothing, such as the
+// decoder.yaml.documents: list. A document that holds nothing, such as the
 // one a trailing --- begins, is not in the list, so an empty body is the
 // empty list. A document written null is a null in it. Each is decoded as
 // the one document of a body is, and the first refused one refuses the body.

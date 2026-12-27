@@ -36,7 +36,7 @@ var unusedRefusals = map[string]string{
 	RequestTypeSMTP:          `probe parameters param_tenat are not used by collector "places": no placeholder in its request.mail_from, request.rcpt_to or label values names them`,
 	RequestTypeModbus:        `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 	RequestTypeMQTT:          `probe parameters param_tenat are not used by collector "places": no placeholder in its request.topics or label values names them`,
-	RequestTypeWebSocket:     `probe parameters param_tenat are not used by collector "places": no placeholder in its request.send_text, header values or label values names them`,
+	RequestTypeWebSocket:     `probe parameters param_tenat are not used by collector "places": no placeholder in its request.send, header values or label values names them`,
 	RequestTypeFTP:           `probe parameters param_tenat are not used by collector "places": no placeholder in its request.path ("/p/{{param_path:x}}") or its label values names them`,
 	RequestTypeIMAP:          `probe parameters param_tenat are not used by collector "places": no placeholder in its request.mailboxes, request.counts or label values names them`,
 	RequestTypePOP3:          `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
@@ -71,7 +71,7 @@ var ownPlaceholders = map[string]string{
 	RequestTypeSSHExec:       `command: [systemctl, is-active, "{{param_unit:x}}"]`,
 	RequestTypeSMTP:          `{mail_from: "{{param_from:a}}@example.com", rcpt_to: ["{{param_to:b}}@example.com"]}`,
 	RequestTypeMQTT:          `topics: ["sites/{{param_site:x}}/status"]`,
-	RequestTypeWebSocket:     `send_text: '{"channel":{{param_channel:x|json}}}'`,
+	RequestTypeWebSocket:     `send: '{"channel":{{param_channel:x|json}}}'`,
 	RequestTypeIMAP:          `{username: me, password_file: /password, mailboxes: ["Archive/{{param_year:2026}}"]}`,
 	RequestTypeGCPMonitoring: `{metrics: [{prefix: "{{param_prefix:compute.googleapis.com/}}", filter: 'resource.labels.zone = "{{param_zone:z}}"'}], lookback: "{{param_lookback:5m}}", user_project: "{{param_user:central}}"}`,
 }

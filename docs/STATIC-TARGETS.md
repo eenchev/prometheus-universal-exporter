@@ -12,10 +12,10 @@ Prometheus discovers, keep using `/probe`.
 
 ## The target file
 
-Pass the list with `--static-targets-file`.
+Pass the list with `--static-targets.file`.
 `configs/static-targets.example.yaml` is a complete example.
 `configs/static-targets.schema.json`, printed by
-`--static-targets-file-schema`, is the file's JSON Schema for editors. Start
+`--print-schema=static-targets`, is the file's JSON Schema for editors. Start
 a target file with
 
 ```yaml
@@ -71,9 +71,9 @@ soon as the file is read, before its collector is looked up.)
 
 | Type | `target` | What a target's `request` may set |
 | --- | --- | --- |
-| `http` | an absolute URL | `method`, `path`, `body`, `timeout`, `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`, `headers`, [`accept_status`](REQUESTS-RETRIES.md#accepting-other-statuses), [`rate_limit`](REQUESTS-PAGINATION.md#rate-limiting), its own credentials: `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file` and [`login`](AUTHENTICATION.md#logging-in-to-a-target), and its own `tls` |
+| `http` | an absolute URL | `method`, `path`, `body`, `timeout`, `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`, `headers`, [`accept_status`](REQUESTS-RETRIES.md#accepting-other-statuses), [`rate_limit`](REQUESTS-PAGINATION.md#rate-limiting), its own credentials: `basic_auth`, `bearer_token`, `bearer_token_file` and [`login`](AUTHENTICATION.md#logging-in-to-a-target), and its own `tls` |
 | [`graphite`](GRAPHITE.md#static-targets) | the Graphite server's URL | all `http`'s keys but `method` and `body`, plus its own `targets`, `from` and `until` |
-| [`grpc`](GRPC.md#static-targets) | the server | `message`, `metadata`, `timeout`, `insecure_skip_verify`, `retry`, with its `codes`, [`accept_codes`](GRPC.md#errors-and-retries), its own credentials, `basic_auth`, `basic_auth_file`, `bearer_token` and `bearer_token_file`, and its own `tls` |
+| [`grpc`](GRPC.md#static-targets) | the server | `message`, `metadata`, `timeout`, `insecure_skip_verify`, `retry`, with its `codes`, [`accept_codes`](GRPC.md#errors-and-retries), its own credentials, `basic_auth`, `bearer_token` and `bearer_token_file`, and its own `tls` |
 | [`localfile`](LOCALFILE.md#static-targets) | a file under `request.root`, optional | `path` and `timeout` |
 | [`sshfile`](SSHFILE.md#static-targets) | the host | `path`, `timeout`, and its own account and credential files: `username`, `private_key_file`, `passphrase_file` and `password_file` |
 | [`sql`](SQL.md#static-targets) | the database server, or a `snowflake` account | `timeout`, its own `username` and `password_file` or `private_key_file`, its own `tls`, and `connections` but `max_targets`, a target whose `connections` change a setting being a target of its own for the collector's limits |
@@ -87,7 +87,7 @@ soon as the file is read, before its collector is looked up.)
 | [`ldap`](LDAP.md#static-targets) | the server, required | `timeout`, and its own account and TLS settings: `bind_dn` and `password_file`, and `tls`; and `connections` |
 | [`sshexec`](SSHEXEC.md#static-targets) | the host, required | `timeout`, and its own account and credential files: `username`, `private_key_file`, `passphrase_file` and `password_file`; nothing of the command |
 | [`icmp`](ICMP.md#static-targets) | the host, required | `timeout` |
-| [`snmp`](SNMP.md#static-targets) | the agent, required | `timeout`, `request_timeout` and `retries`, and its own account: `community_file`, or of v3 `username`, `auth_password_file` and `priv_password_file` |
+| [`snmp`](SNMP.md#static-targets) | the agent, required | `timeout`, `resend_interval` and `resends`, and its own account: `community_file`, or of v3 `username`, `auth_password_file` and `priv_password_file` |
 | [`smtp`](SMTP.md#static-targets), opt-in | the mail server, required | `timeout`, and its own account and TLS settings: `username` and `password_file`, and `tls` |
 | [`modbus`](MODBUS.md#static-targets), opt-in | the device, with its unit when it is not the collector's, required | `timeout` |
 | [`mqtt`](MQTT.md#static-targets), opt-in | the broker, required | `timeout`, and its own account and TLS settings: `username` and `password_file`, and `tls` |
@@ -120,7 +120,7 @@ or file-backed, as basic authentication or a bearer token.
   startup, and one read from its file fails the target's scrape
   ([Authentication](AUTHENTICATION.md#credentials-in-the-configuration)).
 - A target's own credential is sent instead of the collector's, whose
-  `bearer_token_file` or `basic_auth_file` is then not read for that target.
+  `bearer_token_file` or `basic_auth` files are then not read for that target.
   A missing collector credential file therefore fails only the targets that
   would have sent it.
 
@@ -290,7 +290,7 @@ That is
 shortened. The configuration with its collector is
 [`config.yaml`](../examples/open-meteo/config.yaml) next to it. The two run
 together as
-`prometheus-universal-exporter --config.file=examples/open-meteo/config.yaml --static-targets-file=examples/open-meteo/static-targets.yaml`,
+`prometheus-universal-exporter --config.file=examples/open-meteo/config.yaml --static-targets.file=examples/open-meteo/static-targets.yaml`,
 which `make run EXAMPLE=open-meteo` builds and runs.
 
 A merge key works inside a target's `request` too
@@ -315,7 +315,7 @@ allocator's file has its own schema that accepts them,
 [`configs/allocator-static-targets.schema.json`](../configs/allocator-static-targets.schema.json).
 
 Check a target file together with its configuration before deploying it:
-`prometheus-universal-exporter --dry-run --config.file=config.yaml --static-targets-file=static-targets.yaml`
+`prometheus-universal-exporter --dry-run --config.file=config.yaml --static-targets.file=static-targets.yaml`
 reports whether each would load, including whether every target names a
 collector that exists and whether a target exported over OTLP has an OTLP
 export to go to. See [Dry run](DEBUGGING.md#dry-run).
@@ -527,9 +527,9 @@ password or client certificate: a target names its own account, or its own
 
 | Type | A target's own account | A target's own `tls` |
 | --- | --- | --- |
-| `http`, `graphite` | `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file`, `login`, each replacing the collector's as above | yes, or `insecure_skip_verify` alone |
-| `jmx` | `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file`, each replacing the collector's as above | yes, or `insecure_skip_verify` alone |
-| `grpc` | `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file` | yes |
+| `http`, `graphite` | `basic_auth`, `bearer_token`, `bearer_token_file`, `login`, each replacing the collector's as above | yes, or `insecure_skip_verify` alone |
+| `jmx` | `basic_auth`, `bearer_token`, `bearer_token_file`, each replacing the collector's as above | yes, or `insecure_skip_verify` alone |
+| `grpc` | `basic_auth`, `bearer_token`, `bearer_token_file` | yes |
 | `sshfile`, `sshexec` | `username`, and `private_key_file`, `passphrase_file` and `password_file`, any of the three replacing all three of the collector's | no; the host is verified with the collector's `known_hosts_file` |
 | `sql` | `username`, and `password_file` or, for `snowflake`, `private_key_file`, either replacing the collector's credential file | yes |
 | `redis` | `password_file`, replacing the collector's, and `username`, which needs the target's own `password_file` | yes |
@@ -560,7 +560,7 @@ certificate also names the CA that it verifies the server with.
 - It is checked when the file loads, like the collector's: a client
   certificate needs both `cert_file` and `key_file`. A target with its own
   block whose address requests plaintext (`redis://`, `ldap://` without the
-  collector's `start_tls`, `grpc://`) is refused, as is one for which the
+  collector's `starttls`, `grpc://`) is refused, as is one for which the
   `sql` driver's options switch TLS off.
 
 For `http`, `graphite` and `jmx`, the scheme of the target URL decides whether TLS
@@ -798,7 +798,7 @@ targets:
 ```sh
 BILLING_URL=https://billing.internal BILLING_TOKEN=... REGION=eu \
   prometheus-universal-exporter --config.file=config.yaml \
-    --static-targets-file=static-targets.yaml --static-targets.expand-env
+    --static-targets.file=static-targets.yaml --static-targets.expand-env
 ```
 
 It follows the configuration's
@@ -1244,7 +1244,7 @@ export enabled that goes with `configs/static-targets.example.yaml`.
 ## Reloading
 
 The file is reloaded on the same terms as the exporter configuration: on
-`SIGHUP`, on `POST /-/reload` and, with `--config.watch`, when it changes
+`SIGHUP`, on `POST /-/reload` and, with `--config.watch-interval`, when it changes
 (see [Reloading on demand](RUNNING.md#reloading-on-demand) and
 [Watching the configuration](RUNNING.md#watching-the-configuration)).
 An invalid document, or a configuration change that would disable OTLP
@@ -1280,7 +1280,7 @@ cadence's next turn.
   reload neither adds to it nor is logged as the target's recovery.
 
 **Rejected reloads.** A rejected reload is tried again when the file
-changes. With `--config.watch` it is also tried again, with the file
+changes. With `--config.watch-interval` it is also tried again, with the file
 unchanged, when a file that its check opened changes: the descriptor files
 (`request.protoset_file`, `request.proto_files`, and the files that those
 `.proto` files import) of a grpc collector whose target sets a

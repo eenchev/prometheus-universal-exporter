@@ -19,7 +19,7 @@ import (
 // each rule's failures, as csvFixtureResult writes them.
 type csvExpectation struct {
 	name     string
-	response model.ResponseConfig
+	decoder  model.DecoderConfig
 	pre      string
 	body     string
 	rules    []model.MetricRule
@@ -35,7 +35,7 @@ func (e csvExpectation) run(t *testing.T) {
 		if e.pre != "" {
 			requirePython(t)
 		}
-		c := csvFixtureCollector(t, e.response, e.rules...)
+		c := csvFixtureCollector(t, e.decoder, e.rules...)
 		c.Transform.PreScript = e.pre
 		if e.decode != "" {
 			_, err := decode.Decode(&fetch.HTTPResponse{StatusCode: http.StatusOK, Body: []byte(e.body), Headers: http.Header{}}, &c)
@@ -76,7 +76,7 @@ func TestCSVExpectedOfTheLinesOfAFile(t *testing.T) {
 			series:   []string{`used{host="web01"} 72`, `used{host="db1"} 5`},
 			failures: []string{`used: 1 failed, 1 missing, logged: CSV column "used" is empty in row 2`}},
 		{name: "under trim_space too", body: blanks, rules: []model.MetricRule{used},
-			response: model.ResponseConfig{CSV: model.CSVConfig{TrimSpace: true}},
+			decoder:  model.DecoderConfig{CSV: model.CSVConfig{TrimSpace: true}},
 			series:   []string{`used{host="web01"} 72`, `used{host="db1"} 5`},
 			failures: []string{`used: 1 failed, 1 missing, logged: CSV column "used" is empty in row 2`}},
 	} {
@@ -95,14 +95,14 @@ func TestCSVExpectedOfASpaceAsTheDelimiter(t *testing.T) {
 	for _, expectation := range []csvExpectation{
 		// HOST, two columns without a name, USED; and the 72 is in the third.
 		{name: "aligned columns without trim_space fail at the header", body: "HOST   USED\nweb01  72\n", rules: []model.MetricRule{used},
-			response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: " "}},
-			decode:   "CSV header leaves column 3 unnamed, and it holds values"},
+			decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: " "}},
+			decode:  "CSV header leaves column 3 unnamed, and it holds values"},
 		{name: "an empty field is a pair of quotes", body: aligned, rules: []model.MetricRule{used},
-			response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: " ", TrimSpace: true}},
-			series:   []string{`used{host="web01"} 72`, `used{host="db1",note="two words"} 5`}},
+			decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: " ", TrimSpace: true}},
+			series:  []string{`used{host="web01"} 72`, `used{host="db1",note="two words"} 5`}},
 		{name: "between single spaces too, without trim_space", body: "HOST NOTE USED\nweb01 \"\" 72\ndb1 \"two words\" 5\n", rules: []model.MetricRule{used},
-			response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: " "}},
-			series:   []string{`used{host="web01"} 72`, `used{host="db1",note="two words"} 5`}},
+			decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: " "}},
+			series:  []string{`used{host="web01"} 72`, `used{host="db1",note="two words"} 5`}},
 	} {
 		expectation.run(t)
 	}
@@ -114,14 +114,14 @@ func TestCSVExpectedOfASpaceAsTheDelimiter(t *testing.T) {
 // skips lines: a pre-script drops the row.
 func TestCSVExpectedOfAHeaderLineReadWithoutAHeader(t *testing.T) {
 	headerless := false
-	response := model.ResponseConfig{CSV: model.CSVConfig{Header: &headerless}}
+	headless := model.DecoderConfig{CSV: model.CSVConfig{Header: &headerless}}
 	used := model.MetricRule{Name: "used", Expression: "2", Labels: columns("host", "1")}
 	const body = "host,used\nweb01,72\ndb1,5\n"
 	for _, expectation := range []csvExpectation{
-		{name: "the header line is a row", response: response, body: body, rules: []model.MetricRule{used},
+		{name: "the header line is a row", decoder: headless, body: body, rules: []model.MetricRule{used},
 			series:   []string{`used{host="web01"} 72`, `used{host="db1"} 5`},
 			failures: []string{`used: 1 failed, 0 missing, logged: value "used" is not a number; map text to numbers with value_map`}},
-		{name: "which a pre-script drops", response: response, body: body, rules: []model.MetricRule{used},
+		{name: "which a pre-script drops", decoder: headless, body: body, rules: []model.MetricRule{used},
 			pre:    "data = data[1:]\n",
 			series: []string{`used{host="web01"} 72`, `used{host="db1"} 5`}},
 	} {
@@ -142,7 +142,7 @@ func TestCSVExpectedOfAHeaderLineReadWithoutAHeader(t *testing.T) {
 // names fails the decode instead, the header's second column being unnamed.
 func TestCSVExpectedOfAColumnThatIsMissing(t *testing.T) {
 	optional := false
-	semicolons := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";"}}
+	semicolons := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";"}}
 	used := model.MetricRule{Name: "used", Expression: "used", Labels: columns("host", "host")}
 	absent := func(count int, columns string) []string {
 		return []string{fmt.Sprintf(`used: %d failed, %d missing, logged: CSV column "used" is not in the response, %s; column names are matched exactly`, count, count, columns)}
@@ -172,11 +172,11 @@ func TestCSVExpectedOfAColumnThatIsMissing(t *testing.T) {
 			failures: []string{`used: 1 failed, 1 missing, logged: CSV column "used" is not in the response, whose only column is "host;used"; column names are matched exactly`}},
 		{name: "a header with blanks after its commas", body: "host, used\nweb01, 72\n", rules: []model.MetricRule{used}, failures: absent(1, `whose columns are " used", "host"`)},
 		{name: "which trim_space reads", body: "host, used\nweb01, 72\n", rules: []model.MetricRule{used},
-			response: model.ResponseConfig{CSV: model.CSVConfig{TrimSpace: true}},
-			series:   []string{`used{host="web01"} 72`}},
+			decoder: model.DecoderConfig{CSV: model.CSVConfig{TrimSpace: true}},
+			series:  []string{`used{host="web01"} 72`}},
 		{name: "a name in another case", body: "Host,Used\nweb01,72\n", rules: []model.MetricRule{used}, failures: absent(1, `whose columns are "Used", "Host"`)},
 		{name: "a sep= line before the header", body: "sep=;\nhost;used\nweb01;72\n", rules: []model.MetricRule{used}, failures: absent(2, `whose only column is "sep=;"`)},
-		{name: "a sep= line read with its delimiter", response: semicolons, body: "sep=;\nhost;used\nweb01;72\n", rules: []model.MetricRule{used},
+		{name: "a sep= line read with its delimiter", decoder: semicolons, body: "sep=;\nhost;used\nweb01;72\n", rules: []model.MetricRule{used},
 			decode: "CSV header leaves column 2 unnamed, and it holds values"},
 	} {
 		expectation.run(t)
@@ -206,9 +206,9 @@ func TestCSVExpectedOfAPreScript(t *testing.T) {
 			pre:    "assert isinstance(data, list) and all(isinstance(row, dict) for row in data), data\nassert data[0] == {'host': 'web01', 'used': '72'}, data\n",
 			series: []string{`used{host="web01"} 72`, `used{host="db1"} 5`}},
 		{name: "without one they are lists", body: "web01,72\ndb1,5\n", rules: []model.MetricRule{byNumber},
-			response: model.ResponseConfig{CSV: model.CSVConfig{Header: &headerless}},
-			pre:      "assert isinstance(data, list) and all(isinstance(row, list) for row in data), data\nassert data[0] == ['web01', '72'], data\n",
-			series:   []string{`used{host="web01"} 72`, `used{host="db1"} 5`}},
+			decoder: model.DecoderConfig{CSV: model.CSVConfig{Header: &headerless}},
+			pre:     "assert isinstance(data, list) and all(isinstance(row, list) for row in data), data\nassert data[0] == ['web01', '72'], data\n",
+			series:  []string{`used{host="web01"} 72`, `used{host="db1"} 5`}},
 		{name: "a column the script adds is read", body: body,
 			rules:  []model.MetricRule{{Name: "free", Expression: "free", Labels: columns("host", "host")}},
 			pre:    "for row in data:\n    row['free'] = 100 - int(row['used'])\n",
@@ -234,19 +234,19 @@ func TestCSVExpectedOfAPreScript(t *testing.T) {
 // later in a field is text, and a text that starts with a quote is written
 // as a quoted field with its quotes doubled.
 func TestCSVExpectedOfAQuoteInTabSeparatedValues(t *testing.T) {
-	tabs := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t"}}
+	tabs := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: "\t"}}
 	used := model.MetricRule{Name: "used", Expression: "used", Labels: columns("disk", "disk")}
 	for _, expectation := range []csvExpectation{
-		{name: "a field that starts with a quote is a quoted field", response: tabs, rules: []model.MetricRule{used},
+		{name: "a field that starts with a quote is a quoted field", decoder: tabs, rules: []model.MetricRule{used},
 			body:   "disk\tused\n\"rack\t7\"\t72\nsda\t5\n",
 			series: []string{"used{disk=\"rack\t7\"} 72", `used{disk="sda"} 5`}},
-		{name: "and left open fails the decode", response: tabs, rules: []model.MetricRule{used},
+		{name: "and left open fails the decode", decoder: tabs, rules: []model.MetricRule{used},
 			body:   "disk\tused\n\"big disk\t72\nsda\t5\n",
 			decode: `extraneous or missing " in quoted-field`},
-		{name: "a quote later in a field is text", response: tabs, rules: []model.MetricRule{used},
+		{name: "a quote later in a field is text", decoder: tabs, rules: []model.MetricRule{used},
 			body:   "disk\tused\n5\" disk\t72\nsda\t5\n",
 			series: []string{`used{disk="5\" disk"} 72`, `used{disk="sda"} 5`}},
-		{name: "a text that starts with one is written in quotes, its own doubled", response: tabs, rules: []model.MetricRule{used},
+		{name: "a text that starts with one is written in quotes, its own doubled", decoder: tabs, rules: []model.MetricRule{used},
 			body:   "disk\tused\n\"\"\"big\"\" disk\"\t72\n",
 			series: []string{`used{disk="\"big\" disk"} 72`}},
 	} {

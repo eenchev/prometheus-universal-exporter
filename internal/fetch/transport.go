@@ -139,7 +139,7 @@ type TransportSettings struct {
 	// through one proxy, or with one proxy credential, must not carry a
 	// request meant for another.
 	proxy     string
-	proxyAuth model.ProxyBasicAuthFile
+	proxyAuth model.ProxyBasicAuth
 	// socket is the http collector's request.unix_socket, "" for none
 	// (unixsocket.go). Every connection of the pool goes to it, so a
 	// connection to one socket must not carry a request meant for another

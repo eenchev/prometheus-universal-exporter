@@ -25,13 +25,13 @@ func TestTheProblemsOfOneLineAreSaidInTheOrderOfTheFile(t *testing.T) {
 		order    []string
 	}{
 		"a defaults block": {
-			document: "defaults: {bogus1: 1, request: {retry: {backoff: d1, bogus2: 1}, max_response_bytes: s1, bogus3: 1}, limits: {bogus4: 1, script_timeout: d2, max_script_memory: s2, bogus5: 1}, error_handling: {on_fetch_error: [log]}, bogus6: 1}\n" + strings.Replace(collector, "%s", "", 1),
-			order: []string{`unknown key "bogus1" in defaults`, `"d1" is not a duration`, `unknown key "bogus2" in retry`, `size "s1" is not`, `unknown key "request.bogus3" in defaults`,
+			document: "defaults: {bogus1: 1, request: {retry: {backoff: d1, bogus2: 1}, bogus3: 1}, limits: {bogus4: 1, script_timeout: d2, max_script_memory: s2, bogus5: 1}, error_handling: {on_fetch_error: [log]}, bogus6: 1}\n" + strings.Replace(collector, "%s", "", 1),
+			order: []string{`unknown key "bogus1" in defaults`, `"d1" is not a duration`, `unknown key "bogus2" in retry`, `unknown key "request.bogus3" in defaults`,
 				`unknown key "bogus4" in limits`, `"d2" is not a duration`, `size "s2" is not`, `unknown key "bogus5" in limits`, `expected a single value, not a list`, `unknown key "bogus6" in defaults`},
 		},
 		"a collector's request block": {
-			document: strings.Replace(collector, "%s", ", bogus1: 1, max_response_bytes: s1, retry: {bogus2: 1, backoff: d1}, bogus3: 1, follow_redirects: maybe", 1),
-			order:    []string{`unknown key "bogus1" in request`, `size "s1" is not`, `unknown key "bogus2" in retry`, `"d1" is not a duration`, `unknown key "bogus3" in request`, `expected true or false`},
+			document: strings.Replace(collector, "%s", ", bogus1: 1, retry: {bogus2: 1, backoff: d1}, bogus3: 1, follow_redirects: maybe", 1),
+			order:    []string{`unknown key "bogus1" in request`, `unknown key "bogus2" in retry`, `"d1" is not a duration`, `unknown key "bogus3" in request`, `expected true or false`},
 		},
 		"the otlp block": {
 			document: "otlp: {enabled: true, endpoint: 'http://x/v1/metrics', timeout: d1, bogus1: 1, interval: d2, batch_max_bytes: s1, bogus2: 1}\n" + strings.Replace(collector, "%s", "", 1),

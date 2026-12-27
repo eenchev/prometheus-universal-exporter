@@ -165,7 +165,7 @@ The exporter MUST support a configuration-only non-bridge mode in which:
 2. `request.forward_authorization` is disabled; and
 3. the exporter supplies the target's bearer token from
    `request.bearer_token_file` or basic credentials from
-   `request.basic_auth_file`.
+   the `username_file` and `password_file` of `request.basic_auth`.
 
 The bearer token file MAY be populated by a projected or mounted Kubernetes
 Secret. The exporter MUST trim surrounding whitespace, reject an unreadable
@@ -179,14 +179,14 @@ For basic authentication, the exporter MUST support:
 
 ```yaml
 request:
-  basic_auth_file:
-    username: /var/run/prometheus-universal-exporter/target-auth/username
-    password: /var/run/prometheus-universal-exporter/target-auth/password
+  basic_auth:
+    username_file: /var/run/prometheus-universal-exporter/target-auth/username
+    password_file: /var/run/prometheus-universal-exporter/target-auth/password
 ```
 
 The exporter MUST trim the mounted username and password files and reject
 missing or empty credentials. A username, of a collector's or a static
-target's `basic_auth` or read from its `basic_auth_file`, MUST NOT hold a
+target's `basic_auth.username` or read from its `username_file`, MUST NOT hold a
 colon, which ends the username in the Basic credential (RFC 7617), so that
 the target would read a shorter username and a password starting with the
 rest: one written in the configuration or the target file MUST be refused
@@ -519,9 +519,7 @@ types registered.
   one to a `vault` store without a field; one with a `?stage=` to a store
   of a type other than `aws`; one to an `aws` store with a `?version=` of
   fewer than 32 or more than 64 characters, which is no version id; and one in `web.basic_auth` or in
-  a key a store itself is reached with. The keys of a block that names
-  credential files, `basic_auth_file`'s `username` and `password`, MUST take
-  one as a key that names a file does. A static target file MUST be held
+  a key a store itself is reached with. A static target file MUST be held
   to the stores of the configuration it is checked against.
 - A secret read MUST be kept in memory, by store, path and version or stage, and
   MUST NOT be written to disk. A read within `cache_ttl` of it, 5m unless

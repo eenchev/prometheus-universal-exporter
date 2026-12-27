@@ -62,7 +62,7 @@ metadata:
     {{- include "prometheus-universal-exporter.allocatorLabels" (list $) | nindent 4 }}
   annotations:
     {{- include "prometheus-universal-exporter.metadataAnnotations" (list $) | nindent 4 }}
-{{- /* The file of --self-metrics.config-file, as it is given. */}}
+{{- /* The file of --self-metrics.file, as it is given. */}}
 data:
   self-metrics.yaml: |
 {{ toYaml . | indent 4 }}

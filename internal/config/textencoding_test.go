@@ -92,11 +92,11 @@ func TestTheDeclaredCharsetIsConverted(t *testing.T) {
 	}
 }
 
-// response.charset names the encoding a target, or a file, does not declare,
+// decoder.charset names the encoding a target, or a file, does not declare,
 // and wins over one it declares wrongly.
 func TestResponseCharsetOverridesTheTarget(t *testing.T) {
 	c := regexCollector("cyrillic")
-	c.Response.Charset = "windows-1251"
+	c.Decoder.Charset = "windows-1251"
 	body := cyrillic(t, "v=1 Москва\n")
 	for _, contentType := range []string{"", "text/plain; charset=utf-8"} {
 		if got := firstLabel(t, collect(t, c, body, contentType), "who"); got != "Москва" {
@@ -104,10 +104,10 @@ func TestResponseCharsetOverridesTheTarget(t *testing.T) {
 		}
 	}
 	bad := regexCollector("bad")
-	bad.Response.Charset = "klingon"
+	bad.Decoder.Charset = "klingon"
 	cfg := &model.Config{Collectors: []model.Collector{bad}}
-	if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), `response.charset: unsupported charset "klingon"`) {
-		t.Fatalf("an unknown response.charset: %v", err)
+	if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), `decoder.charset: unsupported charset "klingon"`) {
+		t.Fatalf("an unknown decoder.charset: %v", err)
 	}
 }
 

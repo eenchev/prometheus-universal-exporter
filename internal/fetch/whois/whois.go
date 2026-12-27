@@ -26,7 +26,7 @@ import (
 // its registrar, its status and its name servers. Its target is the
 // domain. A scrape asks the registry's WHOIS server (RFC 3912: the name and
 // a line end over TCP port 43, then the answer until the server closes).
-// request.whois_server names the server. If it is left out, IANA's server
+// request.server names the server. If it is left out, IANA's server
 // names the one for the domain's top-level domain. The answer is one JSON
 // document with:
 //   - the dates the answer holds, parsed from the many formats registries use;
@@ -36,7 +36,7 @@ import (
 //
 //	request:
 //	  type: whois
-//	  # whois_server: whois.nic.example
+//	  # server: whois.nic.example
 //
 // WHOIS has no format, so the document holds what could be read. A date no
 // line holds is null, and the rule that reads it fails, rather than the
@@ -51,7 +51,7 @@ import (
 type WhoisConfig struct {
 	// Server is the WHOIS server asked, host or host:port; IANA's server
 	// is asked which it is when left out.
-	Server string `yaml:"whois_server"`
+	Server string `yaml:"server"`
 	// QueryPrefix is written before the domain in the question, for a
 	// server that wants more than the name, as DENIC's "-T dn,ace ".
 	QueryPrefix string `yaml:"query_prefix"`
@@ -87,7 +87,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeWhois,
 		Counters:          []fetch.TypeCounter{{Suffix: "referrals_followed_total", Help: "Questions this collector asked of the root server for a top-level domain's WHOIS server; one it asked within the day is answered from memory and not counted."}},
-		Fields:            []string{"retry", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "allowed_targets", "denied_targets"},
 		Config:            WhoisConfig{},
 		KeyRules:          whoisKeyRules,
 		RetriesConnecting: true,
@@ -126,7 +126,7 @@ func (whoisRequester) Validate(c *model.Collector) error {
 	r := whoisRequest(c)
 	if r.Server != "" {
 		if _, err := parseWhoisServer(r.Server); err != nil {
-			return fmt.Errorf("collector %q request.whois_server: %w", c.Name, err)
+			return fmt.Errorf("collector %q request.server: %w", c.Name, err)
 		}
 	}
 	switch {
@@ -142,7 +142,7 @@ func (whoisRequester) Validate(c *model.Collector) error {
 // collector's own keys.
 func whoisKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"whois_server": {"description": "whois: the WHOIS server asked, host or host:port, port 43 when it names none. Left out, IANA's server is asked which server answers for the domain's top-level domain, and that one is asked. See docs/WHOIS.md#the-server-asked."},
+		"server":       {"description": "whois: the WHOIS server asked, host or host:port, port 43 when it names none. Left out, IANA's server is asked which server answers for the domain's top-level domain, and that one is asked. See docs/WHOIS.md#the-server-asked."},
 		"query_prefix": {"maxLength": whoisMaxPrefix, "pattern": `^[^\x00-\x1f\x7f]*$`, "description": "whois: text written before the domain in the question, for a server that wants more than the name, such as \"-T dn,ace \" for DENIC; at most 64 characters, none of them a control character."},
 	}
 }
@@ -207,7 +207,7 @@ func parseWhoisServer(raw string) (string, error) {
 type whoisDocument struct {
 	Domain string `json:"domain"`
 	// Server is the server that answered, host:port, and ReferredBy the
-	// server that named it, empty when request.whois_server did.
+	// server that named it, empty when request.server did.
 	Server     string `json:"server"`
 	ReferredBy string `json:"referred_by"`
 	// Registered is false when the server said it knows no such domain.
@@ -308,7 +308,7 @@ func whoisExchange(ctx context.Context, guard *fetch.PolicyGuard, server, questi
 	answer, err := io.ReadAll(io.LimitReader(conn, limit+1))
 	switch {
 	case int64(len(answer)) > limit:
-		return "", model.MarkError(model.Errorf("the answer of %s is larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", server, model.Size(limit)), model.ErrLimitExceeded)
+		return "", model.MarkError(model.Errorf("the answer of %s is larger than the response limit of %d bytes; raise limits.max_response_bytes", server, model.Size(limit)), model.ErrLimitExceeded)
 	case err != nil && ctx.Err() != nil:
 		return "", fmt.Errorf("reading the answer of %s: %w", server, ctx.Err())
 	case errors.Is(err, os.ErrDeadlineExceeded):
@@ -356,7 +356,7 @@ func (k *whoisReferralCache) server(ctx context.Context, guard *fetch.PolicyGuar
 	fields := whoisFields(text)
 	named := slices.Concat(fields["refer"], fields["whois"])
 	if len(named) == 0 {
-		return "", fmt.Errorf("%s names no WHOIS server for .%s; set request.whois_server to the registry's, if it has one", whoisRootServer.Get(), tld)
+		return "", fmt.Errorf("%s names no WHOIS server for .%s; set request.server to the registry's, if it has one", whoisRootServer.Get(), tld)
 	}
 	server, err := parseWhoisServer(named[0])
 	if err != nil {

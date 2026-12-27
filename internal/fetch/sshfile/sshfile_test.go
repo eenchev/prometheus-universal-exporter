@@ -320,7 +320,8 @@ func TestSSHFilePlaceholdersAndLimits(t *testing.T) {
 	if _, err := f.fetch(aged, fetch.RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "longer than request.max_age 1h0m0s") {
 		t.Errorf("an old file: %v", err)
 	}
-	small := f.collector(t, "small", "eu.prom", func(r *model.RequestConfig) { r.MaxResponseBytes = 10 })
+	small := f.collector(t, "small", "eu.prom")
+	small.Limits.MaxResponseBytes = 10
 	if _, err := f.fetch(small, fetch.RequestOverrides{}); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("a file past max_response_bytes: %v", err)
 	}

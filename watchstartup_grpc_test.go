@@ -142,7 +142,7 @@ func TestADescriptorFileEditedDuringStartupIsReloadedByTheFirstTickOnce(t *testi
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestRunHelperProcess$")
 	cmd.Env = append(os.Environ(), helperSaysTicksEnv+"=1",
-		helperArgsEnv+"="+strings.Join([]string{"--config.file=" + conf, "--web.listen-address=" + address, "--python.path=" + python, "--config.watch", "--config.watch-interval=20ms"}, "\x1f"))
+		helperArgsEnv+"="+strings.Join([]string{"--config.file=" + conf, "--web.listen-address=" + address, "--python.path=" + python, "--config.watch-interval=20ms"}, "\x1f"))
 	cmd.Stderr = written
 	// The exporter leads a process group of its own, which the interpreter
 	// it starts is in: a test that fails with the startup still held ends

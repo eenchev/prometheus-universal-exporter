@@ -77,7 +77,7 @@ func TestTheResponseLimitReportsTheRealSize(t *testing.T) {
 		}
 	}))
 	defer declared.Close()
-	c := httpCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 100 })
+	c := httpCollector(t, func(c *model.Collector) { c.Limits.MaxResponseBytes = 100 })
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	_, err := FetchCollector(ctx, declared.URL, c, RequestOverrides{}, nil)
@@ -91,7 +91,7 @@ func TestTheResponseLimitReportsTheRealSize(t *testing.T) {
 	}
 	// A HEAD answer has no body, whatever size it says the body would be.
 	head := httpCollector(t, func(c *model.Collector) {
-		c.Request.MaxResponseBytes = 100
+		c.Limits.MaxResponseBytes = 100
 		testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method = http.MethodHead })
 		c.Request.AcceptStatus = []string{"2xx"}
 	})

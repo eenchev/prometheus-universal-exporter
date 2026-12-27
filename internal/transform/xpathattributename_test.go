@@ -28,8 +28,8 @@ const attributePage = `<html xml:lang="en" lang="en"><body><table>
 // labelOf is the label l of the one series the collector makes of body.
 // setTheDecoderToHTML is what the load adds to an XPath error for a label
 // that is a name only HTML has, of a collector whose decoder is left to each
-// response and which is taken to read XML for its response.namespaces.
-const setTheDecoderToHTML = "; response.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
+// response and which is taken to read XML for its transform.namespaces.
+const setTheDecoderToHTML = "; transform.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
 
 func labelOf(t *testing.T, c model.Collector, contentType, body string) string {
 	t.Helper()
@@ -65,9 +65,9 @@ func mainsAttributeLabel(t *testing.T, page, rule, label string) string {
 // for XPath, they named a prefix no HTML attribute has: the label was
 // silently left off, and `@:href`, `@@click` and `@2x` no longer loaded.
 // Every @ followed by one attribute name is read by the name as written,
-// what main read it as, whatever response.namespaces holds, and without the
+// what main read it as, whatever transform.namespaces holds, and without the
 // blanks around its value, which main kept and no other label has. Only a
-// collector that sets response.namespaces and leaves its decoder to each
+// collector that sets transform.namespaces and leaves its decoder to each
 // response has its labels checked as XML's when it loads
 // (TestNamespacesMakeADecoderLeftToEachResponseCheckItsLabelsAsXML): a name
 // XML cannot have is refused there, and one it can is read from HTML by the
@@ -248,7 +248,7 @@ func feedLabels(t *testing.T, c model.Collector) []string {
 }
 
 // XML reserves the prefix xml for one namespace, which no document declares
-// and no collector should have to map. Once response.namespaces mapped any
+// and no collector should have to map. Once transform.namespaces mapped any
 // prefix, `@xml:lang` was an unmapped one and the configuration no longer
 // loaded. xml is bound whatever the map holds, in a label read from the
 // node, in one the engine evaluates, and in a rule's own expression.
@@ -290,10 +290,10 @@ func TestThePrefixXMLIsAlwaysBound(t *testing.T) {
 	}
 }
 
-// Without response.namespaces a prefixed attribute is read by the name as
+// Without transform.namespaces a prefixed attribute is read by the name as
 // written, with the document's own prefix, as main read it and as
 // configurations written before there were namespaces to set expect. With
-// response.namespaces set a prefix is the collector's own: one it maps
+// transform.namespaces set a prefix is the collector's own: one it maps
 // matches by the URI, whatever the document's prefix, and one it does not
 // map, other than xml, is refused when the configuration loads.
 func TestAPrefixedXMLAttributeLabel(t *testing.T) {
@@ -304,10 +304,10 @@ func TestAPrefixedXMLAttributeLabel(t *testing.T) {
 		return c
 	}
 	if got := strings.Join(feedLabels(t, own("@x:kind", nil)), " "); got != "post page" {
-		t.Errorf("the document's own prefix, without response.namespaces: %q", got)
+		t.Errorf("the document's own prefix, without transform.namespaces: %q", got)
 	}
 	if _, byName := ownAttributeLabel("@x:kind", false, nil); !byName {
-		t.Error("@x:kind is not read by name without response.namespaces")
+		t.Error("@x:kind is not read by name without transform.namespaces")
 	}
 	if got := strings.Join(feedLabels(t, own("@nope:kind", nil)), " "); got != " " {
 		t.Errorf("a prefix the document does not have: %q", got)
@@ -323,7 +323,7 @@ func TestAPrefixedXMLAttributeLabel(t *testing.T) {
 	}
 	c := xpathLabelCollector("xml", entries, "@x:kind", map[string]string{"a": "http://www.w3.org/2005/Atom"})
 	if err := CheckMetricRule(&c, &c.Metrics[0]); err == nil || !strings.Contains(err.Error(), `label "l" XPath "@x:kind": prefix x not defined`) {
-		t.Errorf("an unmapped prefix with response.namespaces set: %v", err)
+		t.Errorf("an unmapped prefix with transform.namespaces set: %v", err)
 	}
 	// What is read by name in XML is a plain name, and a plain name with a
 	// plain prefix where no namespaces are set; a name the engine reads
@@ -354,7 +354,7 @@ func TestAPrefixedXMLAttributeLabel(t *testing.T) {
 const unitFeed = `<feed xmlns="urn:d" xmlns:x="urn:x"><entry xml:lang="de" x:kind="post" kind="plain"><v class="v" x:unit="ms" unit="s">1</v></entry></feed>`
 
 // Namespaces mean something only in XML, so a collector that sets
-// response.namespaces reads XML, whatever its decoder is left to. With the
+// transform.namespaces reads XML, whatever its decoder is left to. With the
 // decoder unset or auto its labels were checked as those of either kind of
 // document, and `@x:unit`, whose prefix the namespaces do not map, passed as
 // the name of an HTML attribute: the configuration loaded, and the label was
@@ -428,7 +428,7 @@ func TestNamespacesMakeADecoderLeftToEachResponseCheckItsLabelsAsXML(t *testing.
 	}
 }
 
-// Without response.namespaces a collector whose decoder is left to each
+// Without transform.namespaces a collector whose decoder is left to each
 // response may get either kind of document, and a label one of them can
 // give is accepted: `@1x`, `@a:b:c` and `../@:kind` are attributes HTML can
 // have and XPath cannot say. When the answer is XML, such a label cannot be
@@ -482,7 +482,7 @@ func TestALabelTheDocumentThatArrivedCannotGiveFailsTheRule(t *testing.T) {
 	}
 }
 
-// A prefixed attribute read by name, as it is without response.namespaces,
+// A prefixed attribute read by name, as it is without transform.namespaces,
 // is what the XPath engine reads there too, at every element of documents
 // with prefixes of every kind: the value, trimmed as the engine's is, and
 // empty where the engine finds none.

@@ -217,7 +217,7 @@ func TestASOCKS5ProxyConnectsToTheCheckedAddress(t *testing.T) {
 	} {
 		collector := proxiedCollector(t, "api", "socks5://"+socks)
 		collector.Request.ProxyResolve = c.resolve
-		collector.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
+		collector.Request.ProxyBasicAuth = proxyCredentials(t, "scraper", "s3cret")
 		collector.Request.TLS.InsecureSkipVerify = true
 		if err := ValidateRequest(collector); err != nil {
 			t.Fatal(err)
@@ -284,7 +284,7 @@ func TestAPinnedTunnelsCredentialsAndFailures(t *testing.T) {
 	proxy := newTestProxy(t)
 	c := proxiedCollector(t, "api", proxy.URL)
 	c.Request.ProxyResolve = ""
-	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
+	c.Request.ProxyBasicAuth = proxyCredentials(t, "scraper", "s3cret")
 	if err := ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}

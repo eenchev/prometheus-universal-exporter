@@ -43,7 +43,7 @@ The published image and a build without the tag refuse `observers` and a
 rule, an entry or probe job with any of `observers`, `match`, `when` and
 `from_annotations`, and say which tag builds them in. The schemas in `configs/` are the
 default build's; a binary built with the tag prints schemas with the rules'
-keys (`--static-targets-file-schema`, `--probe-targets-file-schema`).
+keys (`--print-schema=static-targets`, `--print-schema=probe-targets`).
 
 ## Observers
 

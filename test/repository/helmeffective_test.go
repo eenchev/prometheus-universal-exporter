@@ -1078,8 +1078,8 @@ var helmCheckMutations = []struct {
 	},
 	{
 		"a loop of refusals of the workflow ends before its check", "ci.yml",
-		"          for oneshot in --dry-run --config.schema --config.collector-file-schema --static-targets-file-schema --version --help; do\n",
-		"          for oneshot in --dry-run --config.schema --config.collector-file-schema --static-targets-file-schema --version --help; do\n            break\n",
+		"          for oneshot in --dry-run --print-schema=config --print-schema=collector-file --print-schema=static-targets --version --help; do\n",
+		"          for oneshot in --dry-run --print-schema=config --print-schema=collector-file --print-schema=static-targets --version --help; do\n            break\n",
 		[]string{".github/workflows/ci.yml:", "`break` leaves the loop, or this turn of it, before the checks after it are made", "\tbreak"},
 	},
 	{

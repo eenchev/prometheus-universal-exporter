@@ -33,7 +33,7 @@ func labelCases() []labelCase {
 		c := model.Collector{Name: "labels", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: format}, Transform: model.TransformConfig{Type: transform}, Metrics: rule(expression, label)}
 		if format == "csv" {
 			header := true
-			c.Response.CSV.Header = &header
+			c.Decoder.CSV.Header = &header
 		}
 		return c
 	}

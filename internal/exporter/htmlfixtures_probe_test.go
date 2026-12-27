@@ -116,8 +116,8 @@ func TestHTMLIsReadByTheDecoderTheCollectorSetsOrTheAnswerNames(t *testing.T) {
 			asXML:       "XML decode: XML syntax error on line 16: element <meta> closed by </head>",
 			xmlAnswered: "XML decode: XML syntax error on line 16: element <" + model.WithheldMark + "> closed by </" + model.WithheldMark + ">",
 			asYAML:      "YAML decode: yaml: line 8: mapping values are not allowed in this context",
-			asCSV: "CSV line 8 has a value in column 2, which the header does not name; name the column in the header, or set response.csv.header: false and read the columns by number; " +
-				"if the line is split where it should not be, check response.csv.delimiter and response.csv.trim_space",
+			asCSV: "CSV line 8 has a value in column 2, which the header does not name; name the column in the header, or set decoder.csv.header: false and read the columns by number; " +
+				"if the line is split where it should not be, check decoder.csv.delimiter and decoder.csv.trim_space",
 		},
 		{
 			fixture: "sloppy.html", title: "PDU-7 Outlet Status",
@@ -271,11 +271,10 @@ const namespacedCollector = `collectors:
     request:
       type: http
     DECODER
-    response:
-      namespaces:
-        m: urn:example:metrics
     transform:
       type: xpath
+      namespaces:
+        m: urn:example:metrics
     metrics:
       - name: host_load
         expression: "//ul[@id='hosts']/li/span[@class='load']"
@@ -286,7 +285,7 @@ const namespacedCollector = `collectors:
             expression: LABEL
 `
 
-// response.namespaces says a collector reads XML. With the decoder left to
+// transform.namespaces says a collector reads XML. With the decoder left to
 // each answer, unset or auto, its labels are then checked as XML's when the
 // configuration loads: a name only HTML has, and a prefix the map does not
 // have, are refused, and the error says to set decoder.type to html if the
@@ -295,7 +294,7 @@ const namespacedCollector = `collectors:
 // attributes of the HTML page by their names as written.
 func TestAttributeLabelsOfACollectorWithNamespacesAreCheckedAsXML(t *testing.T) {
 	testutil.CaptureLogs(t)
-	const advice = "response.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
+	const advice = "transform.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
 	page := htmlFixture(t, "attribute-names.html")
 	for label, test := range map[string]struct{ why, read string }{
 		"../@2x":                 {"expression must evaluate to a node-set", "hi-dpi"},

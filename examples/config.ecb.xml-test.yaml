@@ -21,7 +21,7 @@
 #
 # Two things make it a good XML example. Every element is in a namespace, the
 # `Cube`s in the document's default one. A plain `//Cube` finds them only for
-# as long as the ECB writes them without a prefix, so response.namespaces
+# as long as the ECB writes them without a prefix, so transform.namespaces
 # gives each namespace a prefix of this collector's own choosing. And the data is in attributes rather than in text, so the rule
 # selects the `rate` attributes themselves and reads each one's currency from
 # the attribute beside it.
@@ -45,15 +45,14 @@ collectors:
     # makes the collector independent of that.
     decoder:
       type: xml
-    response:
+    transform:
+      type: xpath
       # The prefixes are this collector's, matched by namespace: `e` finds the
       # elements the document writes without a prefix, and `g` those it writes
       # as `gesmes:`, whatever prefix the ECB uses for them tomorrow.
       namespaces:
         e: http://www.ecb.int/vocabulary/2002-08-01/eurofxref
         g: http://www.gesmes.org/xml/2002-08-01
-    transform:
-      type: xpath
     metrics:
       - name: ecb_euro_reference_rate
         description: Units of the currency one euro buys, as the ECB last published it

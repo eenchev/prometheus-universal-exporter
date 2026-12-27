@@ -593,8 +593,6 @@ collectors:
     request:
       type: http
       ...
-    response:
-      ...
     decoder:
       ...
     transform:
@@ -666,23 +664,23 @@ The configuration file and each collector file MAY have a top-level
 the keys of it they do not set themselves:
 
 - `defaults` MUST take exactly the keys of `request.tls`, `request.retry`,
-  `request.max_response_bytes`, `request.allowed_targets`,
+  `request.allowed_targets`,
   `request.denied_targets`, `request.proxy_url`,
-  `request.proxy_basic_auth_file`, `request.proxy_resolve`, `limits`,
+  `request.proxy_basic_auth`, `request.proxy_resolve`, `limits`,
   `error_handling`, `failure_backoff` and `cache`, each of the kind a
   collector's takes. A
   collector that writes a `proxy_url` of its own MUST leave out the
-  `proxy_basic_auth_file` the block gives it when the block sets
+  `proxy_basic_auth` the block gives it when the block sets
   `proxy_url` too, whatever proxy it names or `direct`: those credentials
   are for the block's proxy alone, and MUST NOT be sent to another. Given
   without a `proxy_url`, the block's credentials MUST go to the collectors
   that name their own proxies, and a collector that writes `proxy_url:
   direct` MUST leave them out. A collector leaving the credentials out MUST
-  NOT list `request.proxy_basic_auth_file` under `--dry-run`'s
+  NOT list `request.proxy_basic_auth` under `--dry-run`'s
   `details.collector_defaults`, and credentials no collector takes MUST be
   refused as a key that applies to no collector, saying that each collector
   names its own proxy or goes direct. A collector with a `request.unix_socket`
-  or a `request.fastcgi` (§ 42.15b) MUST take none of `proxy_url`, `proxy_basic_auth_file` and
+  or a `request.fastcgi` (§ 42.15b) MUST take none of `proxy_url`, `proxy_basic_auth` and
   `proxy_resolve` from the block, and a block's proxy key that only such collectors would take
   MUST be refused as one that applies to no collector, saying so. One that writes the credentials itself
   beside `direct` MUST be refused. A collector that writes `proxy_url:
@@ -779,8 +777,7 @@ and probe errors MUST name a metric rule as configured, without the prefix.
 
 ### 5.0a Sizes
 
-Every setting that is a number of bytes — `request.max_response_bytes`,
-`limits.max_response_bytes`, `limits.max_output_bytes`,
+Every setting that is a number of bytes — `limits.max_response_bytes`, `limits.max_output_bytes`,
 `limits.max_script_memory` and
 `request.max_total_bytes` — MUST accept a YAML number that is a whole number
 of bytes, or a string of
@@ -941,7 +938,8 @@ list the opt-in types.
   into a struct its registration declares, behind the type's constraint,
   so that a build without the type does not carry it. The request block's
   common part MUST hold only `type` and the keys that several types accept,
-  and a test MUST enforce it. The configuration MUST stay as it is written,
+  and a test MUST enforce it. Two types MAY each have an own key of one name,
+  read into the same Go type. The configuration MUST stay as it is written,
   a type's own keys flat beside the common ones under `request`. Every build
   MUST know the own keys of every type of the tree, from a catalogue
   generated from a build with every type: a key of a type the build left out,
@@ -1148,14 +1146,13 @@ list the opt-in types.
 | `query` | none | Query parameters added to the request, after the target's own query (§ 4). A name MUST NOT be empty or hold a control character, either of which MUST be refused at load; any other name is sent escaped. |
 | `headers` | none | Headers sent to the target. |
 | `body` | none | Raw request body. |
-| `basic_auth` / `basic_auth_file` | none | Mutually exclusive; the file form needs both paths. A username with a colon MUST be refused (§ 42.6). |
+| `basic_auth` | none | `username` or `username_file`, and `password` or `password_file`: one of each pair at most, and no bearer token beside it. A file MUST be read at every request. A username with a colon MUST be refused (§ 42.6). |
 | `bearer_token` / `bearer_token_file` | none | Mutually exclusive, and exclusive with basic authentication. |
 | `login` | none | A login made before the request, whose token is sent on it (§ 42.6a). |
 | `forward_authorization` | `false` | Forward the probe's `Authorization` header (§ 42.4). |
 | `forward_headers` | none | Allowlist for `header_<name>` probe parameters (§ 42.4). |
 | `tls` | verify | CA, client certificate and `insecure_skip_verify` (§ 42.9). |
 | `retry` | none | `attempts`, from 0 to 10, `backoff`, `max_backoff` and `attempt_timeout`, each non-negative (§ 3.2a); `non_idempotent`; `statuses`, the statuses retried, `408`, `425`, `429` and `5xx` when left out; `retry_after`, off by default, waiting a retried answer's `Retry-After` in place of `backoff` (§ 3.2a). |
-| `max_response_bytes` | 10 MiB | Response size cap (§ 20). |
 | `follow_redirects` | `false` | § 42.15. |
 | `redirect_trusted_hosts` | none | Hosts a followed redirect may carry the request's headers, credentials and body to, and present its TLS client certificate to, besides its own origin (§ 42.15c). |
 | `enable_http2` | `false` | § 42.15. |
@@ -1169,7 +1166,7 @@ list the opt-in types.
 | `extract`, `then` | none | Read values from the answer, and make up to 12 more requests to the same target that send them (Chained requests, below). |
 | `rate_limit` | none | The most requests a second sent to one origin of the collector's targets (below). |
 | `proxy_url` | the environment's | The proxy every request of the collector goes through, or `direct` (§ 42.15b). |
-| `proxy_basic_auth_file` | none | The files of the username and the password sent to `proxy_url` (§ 42.15b). |
+| `proxy_basic_auth` | none | The files of the username and the password sent to `proxy_url` (§ 42.15b). |
 | `proxy_resolve` | `exporter` | Behind a proxy, whether the proxy is asked for the address the exporter looked the target up at and checked, `exporter`, or for the name, `proxy` (§ 26.1). |
 | `fastcgi` | none | Send the requests as FastCGI requests to the URL's host and port, or `unix_socket`, in place of HTTP (§ 42.15b). |
 | `unix_socket` | none | The absolute path of the Unix domain socket every request of the collector is sent over in place of a TCP connection to the URL's host (§ 42.15b). The `http` type's and `tcp`'s (§ 5, `tcp`), and of the request's common part. |
@@ -1183,7 +1180,7 @@ target using an `http` collector MAY set `method`, `path`, `body`, `timeout`,
 the basic and bearer credential keys, `accept_status`, `login` and
 `rate_limit`. No probe parameter MAY set or change `login` or `rate_limit`.
 Neither a probe parameter nor a static target MAY set `proxy_url`,
-`proxy_basic_auth_file` or `proxy_resolve`, nor `unix_socket`, which `defaults` MUST NOT set
+`proxy_basic_auth` or `proxy_resolve`, nor `unix_socket`, which `defaults` MUST NOT set
 either.
 
 ##### Pagination

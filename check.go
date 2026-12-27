@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"regexp"
@@ -22,7 +21,7 @@ import (
 // without starting it.
 //
 // Every check below calls the function that startup calls for the same step
-// (config.Load, config.CheckPythonScripts, validateWatchInterval,
+// (config.Load, config.CheckPythonScripts,
 // config.LoadStaticTargets, config.ValidateStaticTargets and
 // config.ValidateStaticTargetsAgainst), so the verdict cannot drift from what
 // a real start would do. A check that passes means that the same files, with
@@ -54,8 +53,8 @@ type checkInputs struct {
 	// ExporterInstance is the --allocator.member name in allocator mode,
 	// the value otlp.exporter_instance takes when it is left out.
 	ExporterInstance string
-	Watch            bool
-	WatchInterval    time.Duration
+	// WatchInterval is --config.watch-interval, 0 without a watch.
+	WatchInterval time.Duration
 }
 
 // checkReport is the document --dry-run prints. Status is "ok" only when every
@@ -160,11 +159,8 @@ func checkStartup(in checkInputs) checkReport {
 		}
 	}
 
-	// The watch is reported only when it is asked for, as at startup, where
-	// an interval without --config.watch is never read. A non-positive
-	// interval never gets here: like at startup, it is a command-line error
-	// (exit 2) before the check.
-	if in.Watch {
+	// The watch is reported only when it is asked for, as at startup.
+	if in.WatchInterval > 0 {
 		results = append(results, checkResult{Check: "config_watch", Status: checkOK, Details: map[string]any{"interval": in.WatchInterval.String()}})
 	}
 
@@ -229,10 +225,10 @@ type requestPolicy struct {
 	// reaches its targets (requestProxy): the proxy_url in force, its own
 	// or its file's defaults', direct, or environment.
 	Proxy string `json:"proxy,omitempty"`
-	// ProxyBasicAuthFile is request.proxy_basic_auth_file: the files the
+	// ProxyBasicAuth is request.proxy_basic_auth: the files the
 	// proxy's credentials are read from, never what they hold, as a
 	// login's are shown.
-	ProxyBasicAuthFile *model.ProxyBasicAuthFile `json:"proxy_basic_auth_file,omitempty"`
+	ProxyBasicAuth *model.ProxyBasicAuth `json:"proxy_basic_auth,omitempty"`
 	// ProxyResolve is request.proxy_resolve, its own or from its file's
 	// defaults, of a collector that goes through a proxy: who looks its
 	// targets' names up. Left out, it is exporter, the default.
@@ -332,7 +328,7 @@ func requestPolicies(conf *model.Config) map[string]requestPolicy {
 			p.RetryStatuses = &retried
 		}
 		p.RetryAfter = c.Request.Retry.RetryAfter
-		p.UnixSocket, p.Proxy, p.ProxyBasicAuthFile = own.UnixSocket, requestProxy(c, own.UnixSocket), c.Request.ProxyBasicAuthFile
+		p.UnixSocket, p.Proxy, p.ProxyBasicAuth = own.UnixSocket, requestProxy(c, own.UnixSocket), c.Request.ProxyBasicAuth
 		if p.Proxy != "" && p.Proxy != model.ProxyDirect {
 			p.ProxyResolve = c.Request.ProxyResolve
 		}
@@ -490,17 +486,6 @@ func failedCheck(check, file string, err error) checkResult {
 
 func skippedCheck(check, file, reason string) checkResult {
 	return checkResult{Check: check, File: file, Status: checkSkipped, Reason: reason}
-}
-
-// validateWatchInterval checks the watch flags with the other flags, before
-// startup or --dry-run. A non-positive interval with the watch on is a
-// command-line error, instead of a silently disabled watch that was
-// explicitly requested.
-func validateWatchInterval(watch bool, interval time.Duration) error {
-	if watch && interval <= 0 {
-		return fmt.Errorf("--config.watch-interval must be positive with --config.watch, got %s", interval)
-	}
-	return nil
 }
 
 // chainPlan is a chain as --dry-run reports it: what the collector's

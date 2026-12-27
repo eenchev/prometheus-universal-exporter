@@ -107,7 +107,7 @@ func readSQLRows(rs *sql.Rows, own func(v any, dbType string) (any, error), maxR
 				n += int64(len(columns[i]))
 			}
 			if size += n; size > maxBytes {
-				return nil, model.MarkError(model.Errorf("the statement's rows hold more than the response limit of %d bytes of values and column names; return fewer rows or columns, or raise request.max_response_bytes or limits.max_response_bytes", model.Size(maxBytes)), model.ErrLimitExceeded)
+				return nil, model.MarkError(model.Errorf("the statement's rows hold more than the response limit of %d bytes of values and column names; return fewer rows or columns, or raise limits.max_response_bytes", model.Size(maxBytes)), model.ErrLimitExceeded)
 			}
 			if present {
 				row[columns[i]] = value

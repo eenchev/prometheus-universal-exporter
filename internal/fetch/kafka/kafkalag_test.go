@@ -351,7 +351,7 @@ func TestEveryPartitionOfALeaderLagsFromItsMessage(t *testing.T) {
 	scrape := func(limit model.ByteSize) (lags []string, errs []string) {
 		t.Helper()
 		c := kafkaCollector(t, func(c *model.Collector, own *KafkaConfig) {
-			c.Request.MaxResponseBytes, own.LagTimestamps = limit, true
+			c.Limits.MaxResponseBytes, own.LagTimestamps = limit, true
 		})
 		doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
 		if err != nil {
@@ -368,7 +368,7 @@ func TestEveryPartitionOfALeaderLagsFromItsMessage(t *testing.T) {
 	}
 	// The first batch, answered whole, takes more than the share.
 	lags, errs = scrape(300 << 10)
-	if lags[0] != "60" || len(errs) != 1 || !strings.Contains(errs[0], "of the groups' committed offsets could not be read, their lag_seconds estimated; the first: wide partition ") || !strings.Contains(errs[0], "broker 1's share of the response limit; raise request.max_response_bytes") {
+	if lags[0] != "60" || len(errs) != 1 || !strings.Contains(errs[0], "of the groups' committed offsets could not be read, their lag_seconds estimated; the first: wide partition ") || !strings.Contains(errs[0], "broker 1's share of the response limit; raise limits.max_response_bytes") {
 		t.Errorf("held to a small limit: lags %v, errors %q", lags, errs)
 	}
 }

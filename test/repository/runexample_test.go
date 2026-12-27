@@ -227,7 +227,7 @@ func TestRunExampleRunsTheBinOfMakeBuild(t *testing.T) {
 			"Open http://127.0.0.1:9115/static-targets/status for the static targets' last scrapes and the recent probes.",
 			"arg: --config.file=examples/open-meteo/config.yaml",
 			"arg: --web.listen-address=127.0.0.1:9115",
-			"arg: --static-targets-file=examples/open-meteo/static-targets.yaml",
+			"arg: --static-targets.file=examples/open-meteo/static-targets.yaml",
 			"arg: --log.level=debug",
 		},
 		"ecb": {
@@ -254,7 +254,7 @@ func TestRunExampleRunsTheBinOfMakeBuild(t *testing.T) {
 			"Open http://127.0.0.1:9115/probe?collector=metar&target=https://tgftp.nws.noaa.gov&param_station=EGLL for a probe.",
 			"arg: --config.file=examples/metar/config.yaml",
 			"arg: --web.listen-address=127.0.0.1:9115",
-			"arg: --static-targets-file=examples/metar/static-targets.yaml",
+			"arg: --static-targets.file=examples/metar/static-targets.yaml",
 			"arg: --log.level=debug",
 		},
 		"stale": {
@@ -527,7 +527,7 @@ func TestAnExampleDirectoryMayHaveCollectorFiles(t *testing.T) {
 		t.Errorf("opt-in-types team gives %q (%v), want zzopt from the collector file", out, err)
 	}
 	out, err = runExampleIn(t, dir, "run", "team", "127.0.0.1", "9115")
-	if err != nil || !strings.Contains(out, "arg: --config.file=examples/team/config.yaml\n") || !strings.Contains(out, "arg: --static-targets-file=examples/team/static-targets.yaml\n") ||
+	if err != nil || !strings.Contains(out, "arg: --config.file=examples/team/config.yaml\n") || !strings.Contains(out, "arg: --static-targets.file=examples/team/static-targets.yaml\n") ||
 		!strings.Contains(out, "Open http://127.0.0.1:9115/probe?collector=extra&target=http://127.0.0.1:8080 for a probe.") {
 		t.Errorf("run team gives (%v):\n%s", err, out)
 	}

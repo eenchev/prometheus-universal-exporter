@@ -8,7 +8,7 @@
        with a discovery source: the allocator would refuse them without. */}}
 {{- if not (include "prometheus-universal-exporter.allocatorDiscovers" .) }}
 {{- range $key := list "peerCheckInterval" "peerCheckTimeout" "peerSnapshotTimeout" "peerFailureThreshold" }}
-{{- with include "prometheus-universal-exporter.allocatorDuration" (get $allocator $key) }}
+{{- with include "prometheus-universal-exporter.optionalDuration" (get $allocator $key) }}
 {{- fail (printf "allocator.%s is set, but no probe job nor discovered_targets entry has a discovery source, so the allocator's pods are no peers and check none: leave it empty, or add a discovery source" $key) }}
 {{- end }}
 {{- end }}
@@ -134,13 +134,13 @@ spec:
             - "--web.listen-address=:{{ include "prometheus-universal-exporter.allocatorPort" . }}"
             - "--config.file=/etc/prometheus-universal-exporter/config.yaml"
             {{- if include "prometheus-universal-exporter.allocatorStaticTargets" . }}
-            - "--static-targets-file=/etc/prometheus-universal-exporter-static-targets/static-targets.yaml"
+            - "--static-targets.file=/etc/prometheus-universal-exporter-static-targets/static-targets.yaml"
             {{- end }}
             {{- if $allocator.probeJobs }}
-            - "--probe-targets-file=/etc/prometheus-universal-exporter-probe-targets/probe-targets.yaml"
+            - "--probe-targets.file=/etc/prometheus-universal-exporter-probe-targets/probe-targets.yaml"
             {{- end }}
             {{- if $allocator.selfMetrics }}
-            - "--self-metrics.config-file=/etc/prometheus-universal-exporter-self-metrics/self-metrics.yaml"
+            - "--self-metrics.file=/etc/prometheus-universal-exporter-self-metrics/self-metrics.yaml"
             {{- end }}
             - {{ printf "--web.token-file=%s/token" (include "prometheus-universal-exporter.allocatorTokenDir" .) | quote }}
             - {{ printf "--log.level=%s" ($allocator.logLevel | default "info") | quote }}
@@ -149,21 +149,21 @@ spec:
             {{- with include "prometheus-universal-exporter.memoryLimitRatio" . }}
             - {{ printf "--runtime.memory-limit-ratio=%s" . | quote }}
             {{- end }}
-            {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.settle }}
-            - {{ printf "--settle=%s" . | quote }}
+            {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.settle }}
+            - {{ printf "--members.settle=%s" . | quote }}
             {{- end }}
             {{- with $allocator.heartbeatInterval }}
-            - {{ printf "--heartbeat.interval=%s" . | quote }}
+            - {{ printf "--members.heartbeat-interval=%s" . | quote }}
             {{- end }}
             {{- /* Empty leaves the allocator's default; 0, which reads the
                    files once, is a value of its own, not taken for unset. */}}
-            {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.configWatchInterval }}
+            {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.configWatchInterval }}
             - {{ printf "--config.watch-interval=%s" . | quote }}
             {{- end }}
-            {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.discoveryRefreshInterval }}
+            {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.discoveryRefreshInterval }}
             - {{ printf "--discovery.refresh-interval=%s" . | quote }}
             {{- end }}
-            {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.showGone }}
+            {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.showGone }}
             - {{ printf "--web.show-gone=%s" . | quote }}
             {{- end }}
             {{- /* Unset takes the allocator's default, 1000; 0 is refused, not
@@ -190,13 +190,13 @@ spec:
             - "--peers.self=$(POD_IP)"
             {{- /* Empty, or null for the threshold, leaves the allocator's
                    default. */}}
-            {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.peerCheckInterval }}
+            {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.peerCheckInterval }}
             - {{ printf "--peers.check-interval=%s" . | quote }}
             {{- end }}
-            {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.peerCheckTimeout }}
+            {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.peerCheckTimeout }}
             - {{ printf "--peers.check-timeout=%s" . | quote }}
             {{- end }}
-            {{- with include "prometheus-universal-exporter.allocatorDuration" $allocator.peerSnapshotTimeout }}
+            {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.peerSnapshotTimeout }}
             - {{ printf "--peers.snapshot-timeout=%s" . | quote }}
             {{- end }}
             {{- with include "prometheus-universal-exporter.wholeNumber" (list "allocator.peerFailureThreshold" $allocator.peerFailureThreshold 1 20) }}

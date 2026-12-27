@@ -24,7 +24,7 @@ func TestAGraphiteCollectorsLabelsTakeAProbeParameter(t *testing.T) {
       type: graphite
       targets:
         - "app.{{param_host:web01}}.requests"
-    response:
+    decoder:
       graphite:
         max_age: 10m
     transform:

@@ -760,7 +760,9 @@ func TestASnowflakeAnswerLargerThanTheResponseLimitFailsWithTheLimit(t *testing.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	collector := func(statement string) *model.Collector {
-		return f.collector(t, "db", fetch.SQLDriverSnowflake, statement, func(r *model.RequestConfig) { r.MaxResponseBytes = limit })
+		c := f.collector(t, "db", fetch.SQLDriverSnowflake, statement)
+		c.Limits.MaxResponseBytes = limit
+		return c
 	}
 	for _, statement := range []string{"SELECT large", "SELECT bomb"} {
 		c := collector(statement)

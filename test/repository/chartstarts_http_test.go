@@ -79,7 +79,7 @@ func flagValue(args []string, name string) string {
 // file. Laid out as the pod sees them, the rendered files now load as the
 // exporter loads them at startup: the configuration with the collector file
 // the pattern matches and nothing else, and the static target document from
-// the path --static-targets-file names, checked against that configuration.
+// the path --static-targets.file names, checked against that configuration.
 func TestTheExporterStartsWithACollectorPatternBesideStaticTargets(t *testing.T) {
 	helm := requireHelm(t)
 	values := `config:
@@ -107,12 +107,12 @@ staticTargets:
         target: http://x
 `
 	root, args := podFiles(t, helm, "-f", valuesFile(t, values))
-	configFile, targetFile := flagValue(args, "config.file"), flagValue(args, "static-targets-file")
+	configFile, targetFile := flagValue(args, "config.file"), flagValue(args, "static-targets.file")
 	if configFile == "" || targetFile == "" {
-		t.Fatalf("the container has no --config.file or --static-targets-file: %q", args)
+		t.Fatalf("the container has no --config.file or --static-targets.file: %q", args)
 	}
 	if filepath.Dir(targetFile) == filepath.Dir(configFile) {
-		t.Errorf("--static-targets-file %s is in the configuration directory", targetFile)
+		t.Errorf("--static-targets.file %s is in the configuration directory", targetFile)
 	}
 	c, err := config.Load(filepath.Join(root, configFile))
 	if err != nil {

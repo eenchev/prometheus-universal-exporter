@@ -1,4 +1,4 @@
-# The Target Allocator's own metrics (pue-allocator --self-metrics.config-file,
+# The Target Allocator's own metrics (pue-allocator --self-metrics.file,
 # docs/ALLOCATOR.md#metrics): every group is on, runtime written out so the
 # status page's Self-metrics card shows a group the file sets. The metrics
 # go to the demo's fake OTLP collector (demo/feed), as the exporters' do.

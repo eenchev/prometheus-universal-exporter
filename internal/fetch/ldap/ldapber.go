@@ -200,7 +200,7 @@ func (s *ldapConn) charge(n int64) error {
 }
 
 func (s *ldapConn) overLimit() error {
-	return model.MarkError(model.Errorf("the server's messages are larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes, or narrow the searches", model.Size(s.limit)), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("the server's messages are larger than the response limit of %d bytes; raise limits.max_response_bytes, or narrow the searches", model.Size(s.limit)), model.ErrLimitExceeded)
 }
 
 // ldapMessage is a message of the server's: its ID, the operation's tag and

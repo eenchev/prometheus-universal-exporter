@@ -81,24 +81,24 @@ func TestLabelsFromIsCheckedWhenTheConfigurationLoads(t *testing.T) {
 	}
 }
 
-// response.yaml.documents is one or list, and a setting of the yaml
+// decoder.yaml.documents is one or list, and a setting of the yaml
 // decoder: a collector whose decoder is another refuses it.
 func TestTheYAMLDocumentsSettingIsChecked(t *testing.T) {
 	collector := func(decoder, documents string) string {
-		return "collectors:\n  - name: a\n    request: {type: http}\n" + decoder + "    transform: {type: yq}\n    response: {yaml: {documents: " + documents + "}}\n    metrics:\n      - name: m\n        expression: .x\n"
+		return "collectors:\n  - name: a\n    request: {type: http}\n" + "    decoder: {" + decoder + "yaml: {documents: " + documents + "}}\n    transform: {type: yq}\n    metrics:\n      - name: m\n        expression: .x\n"
 	}
-	for _, decoder := range []string{"    decoder: {type: yaml}\n", ""} {
+	for _, decoder := range []string{"type: yaml, ", ""} {
 		for _, documents := range []string{"list", "one"} {
 			cfg, err := Load(testutil.WriteFile(t, "config.yaml", collector(decoder, documents)))
-			if err != nil || cfg.Collectors[0].Response.YAML.Documents != documents {
+			if err != nil || cfg.Collectors[0].Decoder.YAML.Documents != documents {
 				t.Errorf("decoder %q, documents %s: %v", decoder, documents, err)
 			}
 		}
 	}
 	for name, tc := range map[string]struct{ document, want string }{
-		"another value":   {collector("    decoder: {type: yaml}\n", "all"), `collector "a" response.yaml.documents is "all"; want one or list, in lower case`},
-		"another case":    {collector("    decoder: {type: yaml}\n", "List"), `collector "a" response.yaml.documents is "List"; want one or list, in lower case`},
-		"another decoder": {collector("    decoder: {type: json}\n", "list"), `collector "a" sets response.yaml, which applies to the yaml decoder, but its decoder is json`},
+		"another value":   {collector("type: yaml, ", "all"), `collector "a" decoder.yaml.documents is "all"; want one or list, in lower case`},
+		"another case":    {collector("type: yaml, ", "List"), `collector "a" decoder.yaml.documents is "List"; want one or list, in lower case`},
+		"another decoder": {collector("type: json, ", "list"), `collector "a" sets decoder.yaml, which applies to the yaml decoder, but its decoder is json`},
 	} {
 		if _, err := Load(testutil.WriteFile(t, "config.yaml", tc.document)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %q", name, err, tc.want)

@@ -56,7 +56,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name: fetch.RequestTypeSSHFile,
 		Fields: []string{
-			"retry", "root", "path", "files", "max_files", "max_total_bytes", "max_age", "max_response_bytes",
+			"retry", "root", "path", "files", "max_files", "max_total_bytes", "max_age",
 			"username", "private_key_file", "password_file",
 			"passphrase_file", "known_hosts_file", "keepalive_interval", "keepalive_count_max", "idle_timeout", "max_open_connections",
 			"allowed_targets", "denied_targets",

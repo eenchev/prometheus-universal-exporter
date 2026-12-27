@@ -349,7 +349,7 @@ func snowflakeReadAll(r io.Reader, limit int64) ([]byte, error) {
 // account was larger than limit, the response limit, in the words of the
 // sql type's other limit failures.
 func snowflakeLimitError(limit int64) error {
-	return model.MarkError(model.Errorf("the statement's answer from Snowflake was larger than the response limit of %d bytes (decompressed, when it came gzipped), and was refused; return fewer rows or columns, with WHERE, GROUP BY or LIMIT, or raise request.max_response_bytes or limits.max_response_bytes", model.Size(limit)), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("the statement's answer from Snowflake was larger than the response limit of %d bytes (decompressed, when it came gzipped), and was refused; return fewer rows or columns, with WHERE, GROUP BY or LIMIT, or raise limits.max_response_bytes", model.Size(limit)), model.ErrLimitExceeded)
 }
 
 // snowflakeChunked says body, an answer of the account, is a result that

@@ -78,7 +78,7 @@ collectors:
 | `username`, `password_file` | — | The user logged in as, both or neither. The file is read at each scrape. |
 | `bearer_token_file` | — | A token logged in with, in place of a user and a password. The file is read at each scrape. |
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), when the connection is TLS (see [The target](#the-target)). |
-| `max_response_bytes` | `10MiB` | The most bytes of one answer of the JetStream API. |
+| `limits.max_response_bytes` | `10MiB` | The most bytes of one answer of the JetStream API. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the connection is made to. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
@@ -180,8 +180,7 @@ targets:
 
 A scrape is bounded by its deadline, the probe's `timeout` or the scrape's
 own, 30 seconds when neither is set. An answer of the JetStream API larger
-than the response limit, `request.max_response_bytes` or
-`limits.max_response_bytes`, fails the scrape. A collector names at most
+than the response limit, `limits.max_response_bytes`, fails the scrape. A collector names at most
 100 streams and 100 consumers, and a line of the protocol is read up to
 1 MiB.
 
@@ -265,7 +264,7 @@ MUST be opt-in, built only under the tag `request_type_nats`.
 | `username`, `password_file` | — | Both or neither; the file is read at each scrape, and an empty one fails it. |
 | `bearer_token_file` | — | A token, read at each scrape; refused beside `username` or `password_file`. |
 | `tls` | — | As for `http` (§ 42.14), used when the connection is TLS; `cert_file` and `key_file` together. |
-| `max_response_bytes` | § 20 | The most bytes of one message the server delivers. |
+| `limits.max_response_bytes` | § 20 | The most bytes of one message the server delivers. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, on the server's name before the connection and on the address it is made to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |

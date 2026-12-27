@@ -149,7 +149,7 @@ func transformMetrics(ctx context.Context, d *decode.Decoded, r *fetch.HTTPRespo
 		if !ok {
 			return nil, false, errors.New("XPath transformation requires XML or HTML data")
 		}
-		set, err = transformXPath(ctx, n, c.Metrics, c, c.Response.Namespaces)
+		set, err = transformXPath(ctx, n, c.Metrics, c, c.Transform.Namespaces)
 	default:
 		return nil, false, fmt.Errorf("unsupported transformation %q", c.Transform.Type)
 	}

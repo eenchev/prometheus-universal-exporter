@@ -307,7 +307,7 @@ collectors:
     request:
       type: http
       path: /oblasti-windows-1251.csv
-    response:
+    decoder:
       charset: windows-1251
     transform:
       type: csv
@@ -441,7 +441,7 @@ collectors:
     request:
       type: http
       path: /queues-pipe.txt
-    response:
+    decoder:
       csv:
         delimiter: "|"
     transform:
@@ -514,7 +514,7 @@ collectors:
     request:
       type: http
       path: /readings-noheader.csv
-    response:
+    decoder:
       csv:
         header: false
     transform:
@@ -531,7 +531,7 @@ collectors:
     request:
       type: http
       path: /stock-padded-quotes.csv
-    response:
+    decoder:
       csv:
         delimiter: ";"
         trim_space: true
@@ -556,7 +556,7 @@ collectors:
     request:
       type: http
       path: /stock-padded-quotes.csv
-    response:
+    decoder:
       csv:
         delimiter: ";"
     transform:
@@ -690,7 +690,7 @@ collectors:
     request:
       type: http
       path: /scale-mixed-line-ends.txt
-    response:
+    decoder:
       csv:
         delimiter: ";"
         header: false
@@ -1102,7 +1102,7 @@ fleet_service_info{instance="web03",service="auth",source="status_export",versio
 
 // A body in another encoding gives the series of its text when the
 // encoding is named: by the charset of the response's Content-Type, by the
-// collector's response.charset when the response names none or the wrong
+// collector's decoder.charset when the response names none or the wrong
 // one, and by a byte order mark whatever either says. Sent without a word
 // of its encoding, a windows-1251 list has no column of the names the rules
 // read, which every rule reports of every row; a charset the exporter does
@@ -1402,7 +1402,7 @@ func TestCSVFixtureProbeRowsARuleCannotReadAreLoggedOrFailTheProbe(t *testing.T)
 	for collector, want := range map[string]string{
 		"readings_by_sensor": `collector readings_by_sensor validation failed: duplicate metric series "reading_temperature_celsius" with labels sensor (values in the exporter's log)`,
 		"usage": `collector usage decode failed: CSV header names column ` + model.WithheldMark + ` twice, as columns 2 and 4; ` +
-			`rename one, or set response.csv.header: false and read the columns by number`,
+			`rename one, or set decoder.csv.header: false and read the columns by number`,
 	} {
 		response := probeCSV(t, server, service, collector, false)
 		if response.Code != http.StatusBadGateway || response.Body.String() != want+"\n" {
@@ -1425,7 +1425,7 @@ func TestCSVFixtureProbeRowsARuleCannotReadAreLoggedOrFailTheProbe(t *testing.T)
 	}
 	failures, others = ruleFailureLogs(t, logs)
 	if len(failures) != 0 || len(others) != 1 || !strings.Contains(others[0], `"level":"WARN"`) ||
-		!strings.Contains(others[0], "CSV header leaves column 2 unnamed, and it holds values; name it, or set response.csv.header: false and read the columns by number") {
+		!strings.Contains(others[0], "CSV header leaves column 2 unnamed, and it holds values; name it, or set decoder.csv.header: false and read the columns by number") {
 		t.Errorf("logged %v and %v, want the one warning of the header's unnamed column", failures, others)
 	}
 	response = probeCSV(t, server, service, "usage_unnamed", true)
@@ -1490,8 +1490,8 @@ func TestCSVFixtureProbeARowLongerThanTheHeaderFailsTheDecode(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	service := newCSVStandIn(t)
 	server := csvFixtureServer(t, csvProbeConfig)
-	const long = "CSV line 5 has a value in column 5, which the header does not name; name the column in the header, or set response.csv.header: false and read the columns by number; " +
-		"if the line is split where it should not be, check response.csv.delimiter and response.csv.trim_space"
+	const long = "CSV line 5 has a value in column 5, which the header does not name; name the column in the header, or set decoder.csv.header: false and read the columns by number; " +
+		"if the line is split where it should not be, check decoder.csv.delimiter and decoder.csv.trim_space"
 
 	for _, collector := range []string{"jobs", "jobs_script"} {
 		response := probeCSV(t, server, service, collector, false)

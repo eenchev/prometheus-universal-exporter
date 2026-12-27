@@ -30,7 +30,7 @@ import (
 // The proxy is part of the transport's settings. So collectors with
 // different proxies, or different credentials for one, never share a
 // connection pool, and a reload that changes the proxy gets its own pool.
-// Its credentials come from files (request.proxy_basic_auth_file), read on
+// Its credentials come from files (request.proxy_basic_auth), read on
 // every request. They never come from the URL, because the configuration
 // shows the URL to whoever reads it, and so do --dry-run and a debug report.
 //
@@ -51,7 +51,7 @@ func withProxy(settings TransportSettings, c *model.Collector) TransportSettings
 	if collectorFastCGI != nil && c.Request.Type == RequestTypeHTTP {
 		settings.fastcgi = collectorFastCGI(c)
 	}
-	if files := c.Request.ProxyBasicAuthFile; files != nil {
+	if files := c.Request.ProxyBasicAuth; files != nil {
 		settings.proxyAuth = *files
 	}
 	return settings
@@ -84,7 +84,7 @@ func transportProxy(settings TransportSettings) (func(*http.Request) (*url.URL, 
 	auth := settings.proxyAuth
 	return func(*http.Request) (*url.URL, error) {
 		through := *u
-		if auth.Username != "" || auth.Password != "" {
+		if auth.UsernameFile != "" || auth.PasswordFile != "" {
 			username, password, err := readProxyCredentials(auth)
 			if err != nil {
 				return nil, &proxyCredentialsError{err}
@@ -99,42 +99,42 @@ func transportProxy(settings TransportSettings) (func(*http.Request) (*url.URL, 
 // which Go's transport returns as the request's own error. A retry would
 // read the files again, wait out the backoff, and fail as the first
 // attempt did. So the request ends at once (fetcher.go), as a request whose
-// basic_auth_file cannot be read ends before it is sent.
+// basic_auth.password_file cannot be read ends before it is sent.
 type proxyCredentialsError struct{ err error }
 
 func (e *proxyCredentialsError) Error() string { return e.err.Error() }
 func (e *proxyCredentialsError) Unwrap() error { return e.err }
 
 // readProxyCredentials reads the username and the password of
-// request.proxy_basic_auth_file. What they hold is never shown.
-func readProxyCredentials(files model.ProxyBasicAuthFile) (username, password string, err error) {
-	if username, err = ReadCredentialFile(files.Username); err != nil {
-		return "", "", fmt.Errorf("reading request.proxy_basic_auth_file username file: %w", err)
+// request.proxy_basic_auth. What they hold is never shown.
+func readProxyCredentials(files model.ProxyBasicAuth) (username, password string, err error) {
+	if username, err = ReadCredentialFile(files.UsernameFile); err != nil {
+		return "", "", fmt.Errorf("reading request.proxy_basic_auth.username_file: %w", err)
 	}
-	if password, err = ReadCredentialFile(files.Password); err != nil {
-		return "", "", fmt.Errorf("reading request.proxy_basic_auth_file password file: %w", err)
+	if password, err = ReadCredentialFile(files.PasswordFile); err != nil {
+		return "", "", fmt.Errorf("reading request.proxy_basic_auth.password_file: %w", err)
 	}
 	if username == "" || password == "" {
-		return "", "", errors.New("request.proxy_basic_auth_file credential files must not be empty")
+		return "", "", errors.New("the files of request.proxy_basic_auth must not be empty")
 	}
 	if err := CheckBasicUsername(username); err != nil {
-		return "", "", fmt.Errorf("request.proxy_basic_auth_file username file %s %w", files.Username, err)
+		return "", "", fmt.Errorf("request.proxy_basic_auth.username_file %s %w", files.UsernameFile, err)
 	}
 	return username, password, nil
 }
 
 // CheckProxy refuses a request.proxy_url that names no proxy a request can
-// be sent through, and a request.proxy_basic_auth_file without both its
+// be sent through, and a request.proxy_basic_auth without both its
 // paths, whether a collector or a defaults block writes them. "",
 // model.ProxyDirect and no files all pass.
-func CheckProxy(proxyURL string, files *model.ProxyBasicAuthFile) error {
+func CheckProxy(proxyURL string, files *model.ProxyBasicAuth) error {
 	if proxyURL != "" && proxyURL != model.ProxyDirect {
 		if _, err := parseProxyURL(proxyURL); err != nil {
 			return err
 		}
 	}
-	if files != nil && (strings.TrimSpace(files.Username) == "" || strings.TrimSpace(files.Password) == "") {
-		return errors.New("request.proxy_basic_auth_file requires username and password paths")
+	if files != nil && (strings.TrimSpace(files.UsernameFile) == "" || strings.TrimSpace(files.PasswordFile) == "") {
+		return errors.New("request.proxy_basic_auth requires username_file and password_file")
 	}
 	return nil
 }
@@ -183,7 +183,7 @@ func parseProxyURL(raw string) (*url.URL, error) {
 	case !known:
 		return nil, fmt.Errorf("request.proxy_url %s has the scheme %q; a proxy is reached over http, https, socks5 or socks5h, or the requests go direct with %q", shownProxyURL(raw), u.Scheme, model.ProxyDirect)
 	case u.User != nil:
-		return nil, fmt.Errorf("request.proxy_url %s carries credentials; write it without them, and give them in request.proxy_basic_auth_file, files the username and the password are read from", shownProxyURL(raw))
+		return nil, fmt.Errorf("request.proxy_url %s carries credentials; write it without them, and give them in request.proxy_basic_auth, the files the username and the password are read from", shownProxyURL(raw))
 	case u.Hostname() == "":
 		return nil, fmt.Errorf("request.proxy_url %s names no host", shownProxyURL(raw))
 	case u.Opaque != "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "":

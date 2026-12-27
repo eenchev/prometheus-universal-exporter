@@ -37,7 +37,7 @@ The demo is a recording. It has no backend.
    Service would have, so both instances get every heartbeat and serve the
    same bundles.
    Both allocator instances read `demo/conf/allocator-self-metrics.yaml`
-   (`--self-metrics.config-file`), which sends their own metrics to the
+   (`--self-metrics.file`), which sends their own metrics to the
    fake OTLP collector, as the exporters send theirs, so their
    *Self-metrics* show an export. Everything listens on the loopback
    addresses of the runner, 127.0.0.1 and, for the follower, 127.0.0.2.

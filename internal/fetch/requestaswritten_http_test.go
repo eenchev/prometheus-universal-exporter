@@ -419,8 +419,7 @@ func TestTheLargestResponseLimitReadsTheAnswer(t *testing.T) {
 	}))
 	defer server.Close()
 	for name, edit := range map[string]func(*model.Collector){
-		"request.max_response_bytes": func(c *model.Collector) { c.Request.MaxResponseBytes = math.MaxInt64 },
-		"limits.max_response_bytes":  func(c *model.Collector) { c.Limits.MaxResponseBytes = math.MaxInt64 },
+		"limits.max_response_bytes": func(c *model.Collector) { c.Limits.MaxResponseBytes = math.MaxInt64 },
 	} {
 		c := httpCollector(t, edit)
 		if limit := ResponseLimit(c); limit != math.MaxInt64-1 {
@@ -431,7 +430,7 @@ func TestTheLargestResponseLimitReadsTheAnswer(t *testing.T) {
 			t.Errorf("%s: resp=%+v err=%v, want the answer whole", name, resp, err)
 		}
 	}
-	if limit := ResponseLimit(httpCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 4096 })); limit != 4096 {
+	if limit := ResponseLimit(httpCollector(t, func(c *model.Collector) { c.Limits.MaxResponseBytes = 4096 })); limit != 4096 {
 		t.Fatalf("an ordinary limit became %d", limit)
 	}
 }
@@ -454,7 +453,7 @@ func TestResponseHeadersAreBounded(t *testing.T) {
 	}))
 	defer server.Close()
 	c := httpCollector(t, func(c *model.Collector) {
-		c.Request.MaxResponseBytes = 100
+		c.Limits.MaxResponseBytes = 100
 		c.Request.Retry.Attempts = 2
 	})
 	resp, err := FetchCollector(context.Background(), server.URL+"/modest", c, RequestOverrides{}, nil)
@@ -584,8 +583,8 @@ func TestATargetsOwnCredentialDoesNotNeedTheCollectors(t *testing.T) {
 	}
 	for name, edit := range map[string]func(*model.Collector){
 		"bearer_token_file": func(c *model.Collector) { c.Request.BearerTokenFile = "/nonexistent/default-token" },
-		"basic_auth_file": func(c *model.Collector) {
-			c.Request.BasicAuthFile = &model.BasicAuthFile{Username: "/nonexistent/user", Password: "/nonexistent/password"}
+		"basic_auth's files": func(c *model.Collector) {
+			c.Request.BasicAuth = &model.BasicAuth{UsernameFile: "/nonexistent/user", PasswordFile: "/nonexistent/password"}
 		},
 	} {
 		c := httpCollector(t, edit)

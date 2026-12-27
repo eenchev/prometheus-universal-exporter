@@ -230,7 +230,7 @@ func TestAKubernetesListingIsBounded(t *testing.T) {
 	huge[0]["spec"] = map[string]any{"replicas": 3, "note": strings.Repeat("x", 5000)}
 	s.Serve("/apis/apps/v1/namespaces/big/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: huge})
 	_, err = listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		c.Request.MaxResponseBytes = 5000
+		c.Limits.MaxResponseBytes = 5000
 		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"big"} })
 	}))
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "a page of a single one of the deployments, the least a listing can ask for, is larger than 5000 bytes, the response limit") {
@@ -241,14 +241,14 @@ func TestAKubernetesListingIsBounded(t *testing.T) {
 	s.Serve("/apis/apps/v1/namespaces/a/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("a", 20)})
 	s.Serve("/apis/apps/v1/namespaces/b/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("b", 20)})
 	_, err = listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		c.Request.MaxResponseBytes = 5000
+		c.Limits.MaxResponseBytes = 5000
 		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
 	}))
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "come to more than the response limit, 5000 bytes") {
 		t.Errorf("two pages under the limit whose objects come to more: %v", err)
 	}
 	if _, err := listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		c.Request.MaxResponseBytes = 6000
+		c.Limits.MaxResponseBytes = 6000
 		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
 	})); err != nil {
 		t.Errorf("two pages whose objects come to less than the limit without their managed fields: %v", err)
@@ -265,7 +265,7 @@ func TestAKubernetesPageOverTheLimitIsAskedForAgainSmaller(t *testing.T) {
 	s := kubeAPI(t)
 	s.Serve("/apis/apps/v1/namespaces/monitoring/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("monitoring", 30)})
 	c := kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		c.Request.MaxResponseBytes = 5000
+		c.Limits.MaxResponseBytes = 5000
 		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.MaxObjects = 30 })
 	})
 	ctx, trace := fetch.WithRequestTrace(context.Background())

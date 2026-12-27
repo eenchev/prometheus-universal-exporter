@@ -10,8 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The credential keys, basic_auth, basic_auth_file, bearer_token and
-// bearer_token_file, mean the same for every type that sends them: an
+// The credential keys, basic_auth, bearer_token and bearer_token_file, mean the same for every type that sends them: an
 // Authorization header over HTTP, the authorization metadata over gRPC.
 
 // CollectorAuthorization is RequestAuthorization for a request that also
@@ -45,40 +44,85 @@ func CheckBasicUsername(username string) error {
 	return nil
 }
 
+// CheckBasicAuth refuses a request.basic_auth, of a collector or a static
+// target, that writes its username or its password both ways, or names a
+// blank path. The files themselves are read at each request.
+func CheckBasicAuth(b *model.BasicAuth) error {
+	if b == nil {
+		return nil
+	}
+	for _, half := range []struct{ key, value, file string }{{"username", b.Username, b.UsernameFile}, {"password", b.Password, b.PasswordFile}} {
+		switch {
+		case half.value != "" && half.file != "":
+			return fmt.Errorf("request.basic_auth sets both %s and %s_file; use one", half.key, half.key)
+		case half.file != "" && strings.TrimSpace(half.file) == "":
+			return fmt.Errorf("request.basic_auth.%s_file is blank; write the path of the file, or leave it out", half.key)
+		}
+	}
+	return nil
+}
+
+// basicCredential is the username and the password of a request.basic_auth,
+// those of files read now.
+func basicCredential(b *model.BasicAuth) (username, password string, err error) {
+	if b == nil {
+		return "", "", nil
+	}
+	username, password = b.Username, b.Password
+	if b.UsernameFile != "" {
+		if username, err = readBasicFile("username", b.UsernameFile); err != nil {
+			return "", "", err
+		}
+		if err := CheckBasicUsername(username); err != nil {
+			return "", "", fmt.Errorf("request.basic_auth.username_file %s %w", b.UsernameFile, err)
+		}
+	}
+	if b.PasswordFile != "" {
+		if password, err = readBasicFile("password", b.PasswordFile); err != nil {
+			return "", "", err
+		}
+	}
+	return username, password, nil
+}
+
+// readBasicFile reads a file of a request.basic_auth, half of which is the
+// username or the password. An empty one is refused: the target would only
+// refuse the credential.
+func readBasicFile(half, path string) (string, error) {
+	value, err := ReadCredentialFile(path)
+	if err != nil {
+		return "", fmt.Errorf("reading request.basic_auth.%s_file: %w", half, err)
+	}
+	if value == "" {
+		return "", fmt.Errorf("request.basic_auth.%s_file %s is empty", half, path)
+	}
+	return value, nil
+}
+
 // RequestAuthorization is the Authorization value a collector's credential
 // keys make, or "" when it sets none. Credential files are read on every
 // call, so a rotated secret is picked up at the next request.
 func RequestAuthorization(c *model.Collector) (string, error) {
-	var username, password string
-	if c.Request.BasicAuth != nil {
-		username, password = c.Request.BasicAuth.Username, c.Request.BasicAuth.Password
-	}
-	if c.Request.BasicAuthFile != nil {
-		var err error
-		if username, err = ReadCredentialFile(c.Request.BasicAuthFile.Username); err != nil {
-			return "", fmt.Errorf("reading basic auth username file: %w", err)
-		}
-		if password, err = ReadCredentialFile(c.Request.BasicAuthFile.Password); err != nil {
-			return "", fmt.Errorf("reading basic auth password file: %w", err)
-		}
-		if username == "" || password == "" {
-			return "", errors.New("basic auth credential files must not be empty")
-		}
-		if err := CheckBasicUsername(username); err != nil {
-			return "", fmt.Errorf("basic auth username file %s %w", c.Request.BasicAuthFile.Username, err)
-		}
+	return authorization(c.Request.BasicAuth, c.Request.BearerToken, c.Request.BearerTokenFile)
+}
+
+// authorization is the Authorization value of the credential keys of a
+// collector or a static target.
+func authorization(basic *model.BasicAuth, token, tokenFile string) (string, error) {
+	username, password, err := basicCredential(basic)
+	if err != nil {
+		return "", err
 	}
 	if username != "" || password != "" {
 		return "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password)), nil
 	}
-	token := c.Request.BearerToken
-	if c.Request.BearerTokenFile != "" {
-		value, err := ReadCredentialFile(c.Request.BearerTokenFile)
+	if tokenFile != "" {
+		value, err := ReadCredentialFile(tokenFile)
 		if err != nil {
 			return "", fmt.Errorf("reading bearer token file: %w", err)
 		}
 		if value == "" {
-			return "", fmt.Errorf("bearer token file %s is empty", c.Request.BearerTokenFile)
+			return "", fmt.Errorf("bearer token file %s is empty", tokenFile)
 		}
 		token = value
 	}

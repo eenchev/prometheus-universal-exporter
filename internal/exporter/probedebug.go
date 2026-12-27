@@ -612,7 +612,7 @@ func (s *Server) debugTrip(ctx context.Context, trace *probeTrace, p debugProbe)
 		revalidateKey: p.staleKey,
 	}
 	// An edited collector does not belong to the configuration whose workers
-	// would count it. The Python it runs with --web.debug.dangerous counts only
+	// would count it. The Python it runs with --web.debug=dangerous counts only
 	// for the pool as a whole, under no collector. Its worker is stopped once
 	// it has run, leaving none idle.
 	if !p.edited {

@@ -60,6 +60,12 @@ func ValidateStartTLS(name, requestType, protocol string) error {
 	return nil
 }
 
+// StartTLSProtocolRule is what the configuration schema holds
+// request.starttls to for a type whose STARTTLS is a protocol's.
+func StartTLSProtocolRule() map[string]any {
+	return map[string]any{"enum": SchemaOptionalEnum(startTLSProtocols)}
+}
+
 // startTLSIMAPTag is the tag of the IMAP STARTTLS command: the only command
 // sent before TLS, so any tag is unique.
 const startTLSIMAPTag = "a1"
@@ -181,15 +187,14 @@ func hasPrefixFold(b []byte, prefix string) bool {
 // answers. The caller makes the handshake next, on the connection reader
 // reads. conn is what the commands are written to. local is the
 // connection's own address, which names the client to an SMTP server. Each
-// answer is held to limit, and an error says to raise it by limitKeys, the
-// keys that set it for the type. The connection's deadline ends a server
+// answer is held to limit, limits.max_response_bytes. The connection's deadline ends a server
 // that does not answer, as ctx's cancellation does (NetFailure). A server
 // that wrote more than its yes before the handshake fails it. Those bytes
 // came in plaintext, where anyone on the path could have put them, and would
 // be read as if they had come over TLS (CVE-2011-0411 is the server's side
 // of the same).
-func StartTLS(ctx context.Context, conn io.Writer, reader *bufio.Reader, protocol, hostPort string, local net.Addr, limit int64, limitKeys string) ([]StartTLSStep, error) {
-	d := startTLSDialogue{ctx: ctx, conn: conn, reader: reader, protocol: protocol, hostPort: hostPort, limit: limit, limitKeys: limitKeys}
+func StartTLS(ctx context.Context, conn io.Writer, reader *bufio.Reader, protocol, hostPort string, local net.Addr, limit int64) ([]StartTLSStep, error) {
+	d := startTLSDialogue{ctx: ctx, conn: conn, reader: reader, protocol: protocol, hostPort: hostPort, limit: limit}
 	var err error
 	switch protocol {
 	case StartTLSSMTP:
@@ -220,9 +225,7 @@ type startTLSDialogue struct {
 	protocol string
 	hostPort string
 	limit    int64
-	// limitKeys are the keys an error says to raise limit by.
-	limitKeys string
-	steps     []StartTLSStep
+	steps    []StartTLSStep
 }
 
 // smtp sends EHLO. When the server's answer lists STARTTLS among its
@@ -317,7 +320,7 @@ func (d *startTLSDialogue) ask(command string, read func(*bufio.Reader, int64) (
 	case err == nil:
 		return reply, nil
 	case errors.Is(err, errReplyTooLarge):
-		return nil, model.MarkError(model.Errorf("the answer of %s to %s is larger than the response limit of %d bytes; raise %s", d.hostPort, verb, model.Size(d.limit), d.limitKeys), model.ErrLimitExceeded)
+		return nil, model.MarkError(model.Errorf("the answer of %s to %s is larger than the response limit of %d bytes; raise limits.max_response_bytes", d.hostPort, verb, model.Size(d.limit)), model.ErrLimitExceeded)
 	case errors.Is(err, io.EOF) && len(reply) == 0:
 		return nil, fmt.Errorf("the server %s closed the connection without answering %s, which request.starttls %s sends", d.hostPort, verb, d.protocol)
 	case errors.Is(err, io.EOF):
@@ -391,9 +394,9 @@ func StartTLSShown(steps []StartTLSStep) string {
 // returned separately, in before. The greeting is the reply after them,
 // which StartTLSGreeted and a tcp collector's request.greeting check. All of
 // it is held to limit together, and to the connection's deadline.
-func ReadStartTLSGreeting(ctx context.Context, reader *bufio.Reader, protocol, hostPort string, limit int64, limitKeys, key string) (before, greeting []byte, err error) {
+func ReadStartTLSGreeting(ctx context.Context, reader *bufio.Reader, protocol, hostPort string, limit int64, key string) (before, greeting []byte, err error) {
 	for {
-		greeting, err = readGreeting(ctx, reader, hostPort, limit, int64(len(before)), limitKeys, key)
+		greeting, err = readGreeting(ctx, reader, hostPort, limit, int64(len(before)), key)
 		if err != nil || protocol != StartTLSFTP || replyCode(greeting) != "120" {
 			return before, greeting, err
 		}
@@ -405,17 +408,16 @@ func ReadStartTLSGreeting(ctx context.Context, reader *bufio.Reader, protocol, h
 // reads it as readReply reads a reply: its first line, or, after a line
 // beginning with three digits and a '-', every line up to the one beginning
 // with the same digits and no '-'. The greeting is held to limit, less the
-// used bytes the server said before it, and an error says to raise it by
-// limitKeys. It ends at the connection's deadline, so a server that writes
+// used bytes the server said before it. It ends at the connection's deadline, so a server that writes
 // no line end, or never ends its continuation, fails the scrape. Its
 // failures name key, the key that expects a greeting.
-func readGreeting(ctx context.Context, reader *bufio.Reader, hostPort string, limit, used int64, limitKeys, key string) ([]byte, error) {
+func readGreeting(ctx context.Context, reader *bufio.Reader, hostPort string, limit, used int64, key string) ([]byte, error) {
 	greeting, err := readReply(reader, limit-used)
 	switch {
 	case err == nil:
 		return greeting, nil
 	case errors.Is(err, errReplyTooLarge):
-		return nil, model.MarkError(model.Errorf("the greeting of %s is larger than the response limit of %d bytes; raise %s", hostPort, model.Size(limit), limitKeys), model.ErrLimitExceeded)
+		return nil, model.MarkError(model.Errorf("the greeting of %s is larger than the response limit of %d bytes; raise limits.max_response_bytes", hostPort, model.Size(limit)), model.ErrLimitExceeded)
 	case errors.Is(err, io.EOF) && len(greeting) == 0:
 		return nil, fmt.Errorf("the server %s closed the connection without a greeting; %s expects one", hostPort, key)
 	case errors.Is(err, io.EOF):

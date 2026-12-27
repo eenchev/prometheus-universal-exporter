@@ -61,9 +61,9 @@ changes. `cache.ttl` keeps one answer for every scrape within it
 | Key | Default | Notes |
 | --- | --- | --- |
 | `type` | — | **Required.** `whois`. |
-| `whois_server` | — | The WHOIS server asked, `host` or `host:port`, port 43 when it names none (see [The server asked](#the-server-asked)). |
+| `server` | — | The WHOIS server asked, `host` or `host:port`, port 43 when it names none (see [The server asked](#the-server-asked)). |
 | `query_prefix` | — | Text written before the domain in the question, at most 64 characters, for a server that wants more than the name: `"-T dn,ace "` for DENIC (`.de`). |
-| `max_response_bytes` | `10MiB` | The most bytes of one answer. |
+| `limits.max_response_bytes` | `10MiB` | The most bytes of one answer. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on each WHOIS server a question goes to, not on the domain. |
 
 No other request key applies, and setting one is a startup error. A probe
@@ -91,7 +91,7 @@ server answers for the domain's top-level domain, and asks that one for the
 domain. What IANA said of a top-level domain is kept for a day, so a scrape
 after the first asks the registry alone.
 
-`whois_server` names the server and skips IANA: for a registry IANA lists
+`server` names the server and skips IANA: for a registry IANA lists
 no server for, a registrar's server with more detail, or a mirror of your
 own. A collector with it serves the domains of that server alone.
 
@@ -154,7 +154,7 @@ The document is what could be read of the answer.
 - `text` is the answer as it came, for a `python` transform or a `jq`
   `capture` to read what no line holds as a key and a value.
 - `server` is the server that answered, and `referred_by` the server that
-  named it, empty with `whois_server`.
+  named it, empty with `server`.
 
 ## Static targets
 
@@ -188,8 +188,7 @@ discovered_targets:
 
 A scrape is bounded by its deadline, the probe's `timeout` or the scrape's
 own, 30 seconds when neither is set, which covers both questions. An answer
-larger than the response limit, `request.max_response_bytes` or
-`limits.max_response_bytes`, fails the scrape. The document holds at most
+larger than the response limit, `limits.max_response_bytes`, fails the scrape. The document holds at most
 256 keys in `fields`, and 32 values of one key.
 
 ## Errors and self-metrics
@@ -199,7 +198,7 @@ A failed request is reported in the `whois` stage and follows
 that cannot be reached, one that closed the connection without an answer,
 an answer past the response limit, and a top-level domain that IANA names
 no server for (`whois.iana.org:43 names no WHOIS server for .example; set
-request.whois_server to the registry's, if it has one`). A host that the
+request.server to the registry's, if it has one`). A host that the
 target lists refuse counts in `http_exporter_targets_refused_total` and is
 answered `403`. Transforms see no status (`$status` is `null`, and Python's
 `response.status_code` is `None`) and the header
@@ -226,7 +225,7 @@ a request is labelled `url="whois://example.com"` and `http_method="QUERY"`.
   them all.
 - **The registry is asked, not the registrar.** A registry that refers to
   its registrar's server for the details is not followed there; name that
-  server with `whois_server` to ask it.
+  server with `server` to ask it.
 - **Rate limits are the registry's.** An answer that says the limit was
   exceeded reads as a registration with no dates: the rule over the date
   fails, and `text` says why.
@@ -263,9 +262,9 @@ MUST be opt-in, built only under the tag `request_type_whois`.
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `whois_server` | — | `host`, `host:port` or `[v6]:port`, port 43 when left out; anything else refused at load. |
+| `server` | — | `host`, `host:port` or `[v6]:port`, port 43 when left out; anything else refused at load. |
 | `query_prefix` | — | At most 64 characters, no control character. |
-| `max_response_bytes` | § 20 | The most bytes of one answer. |
+| `limits.max_response_bytes` | § 20 | The most bytes of one answer. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, on each server a question goes to: its name before the question and the address its connection is made to (§ 26.1). They are not asked of the domain. |
 
 - Any other request key MUST be refused at load. A probe MUST take
@@ -281,11 +280,11 @@ MUST be opt-in, built only under the tag `request_type_whois`.
   (§ 20), and a connection closed with no answer MUST fail it. The scrape's
   deadline — the probe's `timeout`, the scrape's own, 30 seconds when
   neither is set — MUST bound all its questions.
-- With `whois_server` that server MUST be asked, and no other. Without it,
+- With `server` that server MUST be asked, and no other. Without it,
   `whois.iana.org:43` MUST be asked for the domain's top-level domain, and
   the server its answer names, by `refer` or else `whois`, asked for the
   domain; an answer that names none MUST fail the scrape, naming
-  `request.whois_server`. What it named MUST be kept, per top-level domain,
+  `request.server`. What it named MUST be kept, per top-level domain,
   for at most a day and for at most 512 of them, and the server it named
   MUST be held to the target lists each time it is used.
 - The answer's lines MUST be read as fields: `key: value`, the key before
@@ -303,7 +302,7 @@ MUST be opt-in, built only under the tag `request_type_whois`.
   a key MUST be kept.
 - The answer MUST be a JSON document of `domain`; `server`, the server that
   answered, as `host:port`; `referred_by`, the server that named it, `""`
-  with `whois_server`; `registered`; `registrar`; `registrar_iana_id`;
+  with `server`; `registered`; `registrar`; `registrar_iana_id`;
   `created`, `updated` and `expires`, as RFC 3339 in UTC, each with its
   `_timestamp_seconds`; `status`, each value without a URL after it;
   `name_servers`, in lower case, without addresses; `dnssec`; `fields`;

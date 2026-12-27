@@ -328,7 +328,7 @@ would match it and the exporter would refuse to start reading it as a
 collector file. The chart MUST render it into a ConfigMap of its own,
 `<fullname>-static-targets`, whether or not `config.enabled` is on, mount
 that read-only at `/etc/prometheus-universal-exporter-static-targets` and
-pass `--static-targets-file` with the file there. No other file the chart
+pass `--static-targets.file` with the file there. No other file the chart
 mounts is in the configuration directory either: the credentials and
 `known_hosts` are in their own `mountPath`s, which may not be inside it
 (§ 33.10a).

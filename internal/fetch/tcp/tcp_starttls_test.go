@@ -265,7 +265,7 @@ func TestATCPSTARTTLSAnswersAreBounded(t *testing.T) {
 		_, _ = io.WriteString(conn, strings.Repeat("* CAPABILITY IMAP4rev1\r\n", 100))
 		<-release
 	})
-	_, err := tcpScrape(t, startTLSCollector(t, "imap", "", big.CAFile, func(c *model.Collector) { c.Request.MaxResponseBytes = 1024 }), big.Addr, nil)
+	_, err := tcpScrape(t, startTLSCollector(t, "imap", "", big.CAFile, func(c *model.Collector) { c.Limits.MaxResponseBytes = 1024 }), big.Addr, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the answer of "+big.Addr+" to STARTTLS is larger than the response limit of 1024 bytes") {
 		t.Errorf("an answer past the limit: %v", err)
 	}

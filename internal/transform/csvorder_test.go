@@ -106,7 +106,7 @@ func csvRuleByRule(t *testing.T, data any, c model.Collector) (ruleByRule bool, 
 // failures are the same ones.
 func TestCSVSeriesAreKeptRuleByRule(t *testing.T) {
 	optional := false
-	c := csvFixtureCollector(t, model.ResponseConfig{},
+	c := csvFixtureCollector(t, model.DecoderConfig{},
 		model.MetricRule{Name: "host_cpu", Expression: "cpu", Labels: columns("host", "host")},
 		model.MetricRule{Name: "host_mem", Expression: "mem", Required: &optional, Labels: columns("host", "host")},
 		model.MetricRule{Name: "host_disk", Expression: "disk", Labels: columns("host", "host")},
@@ -210,7 +210,7 @@ func TestCSVSeriesOfRulesWithoutRoomOfTheirOwn(t *testing.T) {
 // is not UTF-8, the warning's first metric is the first rule's, though the
 // second rule's value is on an earlier row.
 func TestCSVFinishedSetIsCheckedRuleByRule(t *testing.T) {
-	c := csvFixtureCollector(t, model.ResponseConfig{},
+	c := csvFixtureCollector(t, model.DecoderConfig{},
 		model.MetricRule{Name: "m_a", Expression: "a", Labels: columns("l", "la")},
 		model.MetricRule{Name: "m_b", Expression: "b", Labels: columns("l", "lb")},
 	)

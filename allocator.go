@@ -68,7 +68,7 @@ func (a *allocatorMode) awaitingSentence() string {
 
 // fileFlags are the flags that name the exporter's own configuration files,
 // which allocator mode leaves to the allocator.
-var fileFlags = []string{"config.file", "static-targets-file"}
+var fileFlags = []string{"config.file", "static-targets.file"}
 
 // allocatorOnlyFlags are the flags read only in allocator mode.
 var allocatorOnlyFlags = []string{"allocator.cache-dir", "allocator.member", "allocator.advertise", "allocator.token-file", "allocator.capacity"}

@@ -109,9 +109,9 @@ func blanksKeys() []blanksKey {
 		{key: "collectors[].request.method", document: jqCollector, at: request, setting: "      method: %s\n", blanks: bothRefuse("has unsupported method"), empty: bothTake},
 		{key: "collectors[].metrics_prefix", document: jqCollector, at: collector, setting: "    metrics_prefix: %s\n", blanks: bothRefuse("has invalid metrics_prefix"), empty: bothTake},
 		{key: "collectors[].name_escaping", document: jqCollector, at: collector, setting: "    name_escaping: %s\n", blanks: bothRefuse("name_escaping must be"), empty: bothTake},
-		{key: "collectors[].response.charset", document: jqCollector, at: collector, setting: "    response:\n      charset: %s\n", blanks: loaderRefuses("unsupported charset"), empty: bothTake},
-		{key: "collectors[].response.namespaces{}", document: xpath, at: collector, setting: "    response:\n      namespaces: {x: \"urn:x\", %s: \"urn:y\"}\n", blanks: bothRefuse("which no expression can write"), empty: bothRefuse("has an empty prefix")},
-		{key: "collectors[].response.namespaces.*", document: xpath, at: collector, setting: "    response:\n      namespaces: {x: %s}\n", blanks: loaderRefuses("with blanks around the URI"), empty: bothTake},
+		{key: "collectors[].decoder.charset", document: jqCollector, at: collector, setting: "    decoder:\n      charset: %s\n", blanks: loaderRefuses("unsupported charset"), empty: bothTake},
+		{key: "collectors[].transform.namespaces{}", document: xpath, at: "      type: xpath\n", setting: "      type: xpath\n      namespaces: {x: \"urn:x\", %s: \"urn:y\"}\n", blanks: bothRefuse("which no expression can write"), empty: bothRefuse("has an empty prefix")},
+		{key: "collectors[].transform.namespaces.*", document: xpath, at: "      type: xpath\n", setting: "      type: xpath\n      namespaces: {x: %s}\n", blanks: loaderRefuses("with blanks around the URI"), empty: bothTake},
 		{key: "collectors[].name", document: jqCollector, at: "    name: demo\n", setting: "    name: %s\n", blanks: bothRefuse("has invalid name"), empty: bothRefuse("has invalid name")},
 	}
 }
@@ -135,7 +135,7 @@ func blanksKeys() []blanksKey {
 // rest is as it was. Blanks
 // are refused where no text of blanks is what the key takes: a rule's
 // expression, name and items, a time_format and a time_zone, a key of a
-// value_map, a prefix and a URI of response.namespaces, and every key held to
+// value_map, a prefix and a URI of transform.namespaces, and every key held to
 // a set of values or a pattern. They are
 // taken where the text is used as it is written: a label's value, a
 // constant of blanks; the names transform.rename,

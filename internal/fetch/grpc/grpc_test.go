@@ -557,7 +557,7 @@ func TestGRPCResponseLimit(t *testing.T) {
 		return `{"shards": [{"id": "` + strings.Repeat("x", 2048) + `"}]}`, nil
 	}})
 	c := grpcCollector()
-	c.Request.MaxResponseBytes = 1024
+	c.Limits.MaxResponseBytes = 1024
 	_, err := fetch.FetchCollector(context.Background(), server.Addr, validGRPC(t, c), fetch.RequestOverrides{}, nil)
 	var callErr *fetch.CallStatusError
 	if !errors.As(err, &callErr) || callErr.CodeName != "RESOURCE_EXHAUSTED" || !errors.Is(err, model.ErrLimitExceeded) {
@@ -703,7 +703,7 @@ func TestGRPCTheJSONAnswerIsLimitedToo(t *testing.T) {
 		return `{"shards": [` + strings.TrimSuffix(strings.Repeat(`{},`, 200), ",") + `]}`, nil
 	}})
 	c := grpcCollector()
-	c.Request.MaxResponseBytes = 1024
+	c.Limits.MaxResponseBytes = 1024
 	checked := validGRPC(t, c)
 	_, err := fetch.FetchCollector(context.Background(), server.Addr, checked, fetch.RequestOverrides{}, nil)
 	if err == nil || !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "bytes as JSON, over the response limit of 1024") {

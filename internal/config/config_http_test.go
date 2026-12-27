@@ -111,7 +111,7 @@ func TestJSONArrayMissingValuesRespectMetricErrorMode(t *testing.T) {
 }
 
 func TestStandardCSVMetricLabelsUseRowExpressions(t *testing.T) {
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Name: "csv", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(true)}}, Transform: model.TransformConfig{Type: "csv"}, Metrics: []model.MetricRule{{Name: "server_cpu", Description: "Server CPU utilization", Type: model.GaugeMetricType, Expression: "cpu", Labels: []model.LabelRule{{Name: "server", Expression: "server"}, {Name: "environment", Value: "production"}}}}, Limits: model.Limits{MaxMetrics: 10}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Name: "csv", Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Header: new(true)}}, Transform: model.TransformConfig{Type: "csv"}, Metrics: []model.MetricRule{{Name: "server_cpu", Description: "Server CPU utilization", Type: model.GaugeMetricType, Expression: "cpu", Labels: []model.LabelRule{{Name: "server", Expression: "server"}, {Name: "environment", Value: "production"}}}}, Limits: model.Limits{MaxMetrics: 10}}
 	if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestCSVFormatIsInferredAndMissingRowsRespectMetricErrorMode(t *testing.T) {
 		t.Run(errorMode, func(t *testing.T) {
 			c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 				Name:      "csv_missing",
-				Response:  model.ResponseConfig{CSV: model.CSVConfig{Header: new(true)}},
+				Decoder:   model.DecoderConfig{CSV: model.CSVConfig{Header: new(true)}},
 				Transform: model.TransformConfig{Type: "csv"},
 				Metrics:   []model.MetricRule{{Name: "server_cpu", Type: model.GaugeMetricType, ErrorMode: errorMode, Expression: "cpu", Labels: []model.LabelRule{{Name: "server", Expression: "server"}}}},
 				Limits:    model.Limits{MaxMetrics: 10},
@@ -178,8 +178,8 @@ func TestCSVTransformDefaultsWithoutResponseConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &cfg.Collectors[0]
-	if c.Decoder.Type != "csv" || c.Response.CSV.Header != nil {
-		t.Fatalf("unexpected CSV defaults: decoder=%q header=%v", c.Decoder.Type, c.Response.CSV.Header)
+	if c.Decoder.Type != "csv" || c.Decoder.CSV.Header != nil {
+		t.Fatalf("unexpected CSV defaults: decoder=%q header=%v", c.Decoder.Type, c.Decoder.CSV.Header)
 	}
 	r := &fetch.HTTPResponse{Body: []byte("server,cpu\nweb01,72\nweb02,31\n"), Headers: make(http.Header)}
 	d, err := decode.Decode(r, c)
@@ -274,7 +274,7 @@ func TestADecoderTheTransformCannotReadIsRefused(t *testing.T) {
 			c.Transform.Script, c.Metrics = `metric(name="m", value=1)`, nil
 		}
 		if decoder == "binary" {
-			c.Response.Binary.Fields = []model.BinaryField{{Name: "x", Type: "u8"}}
+			c.Decoder.Binary.Fields = []model.BinaryField{{Name: "x", Type: "u8"}}
 		}
 		return &model.Config{Collectors: []model.Collector{c}}
 	}

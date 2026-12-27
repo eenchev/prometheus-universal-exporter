@@ -409,6 +409,7 @@ type RequestType struct {
 	// Unset, "an" before a vowel and "a" otherwise.
 	Article string
 	// KeyRules is what the configuration schema says of the type's own keys
+	// and of what a common part's key, such as starttls, may be for the type,
 	// beyond their Go types, keyed by each key's path under the request block,
 	// such as send or commands[].name. It holds their descriptions and any
 	// pattern, bound or required key, written as the configuration schema's
@@ -427,12 +428,6 @@ type RequestType struct {
 	// the type's own, beyond the body, header and query values every type
 	// may hold (RequestTemplates). Unset, it has none.
 	Templates func(c *model.Collector, overrides RequestOverrides) []TemplateField
-	// KeyAdvice maps a key of another type, set on a collector of this type, to
-	// the type's own key that does what the collector meant it for. It is said
-	// after the refusal. For example, ldap's start_tls for the starttls of tcp
-	// and tlscert, which names a protocol ldap does not speak. Unset, the
-	// refusal says nothing more.
-	KeyAdvice map[string]string
 }
 
 // Takes reports whether the type accepts the request key.
@@ -787,7 +782,7 @@ func CollectorConnectionLimit(requestType, collector string) (waited, failed uin
 // which its method and message are checked against. The collector need not
 // have been validated: its request.type is taken as ReadFiles takes it.
 //
-// The files of a protobuf decoder, its response.protobuf.protoset_file and
+// The files of a protobuf decoder, its decoder.protobuf.protoset_file and
 // proto_files, are named as well, since its message is looked up in them.
 func NamedFiles(c *model.Collector) []string {
 	var files []string
@@ -874,9 +869,11 @@ func RegisterRequestType(rt *RequestType) {
 		if slices.ContainsFunc(yamlKeysOf(reflect.TypeFor[model.RequestConfig]()), func(field yamlField) bool { return field.key == key }) {
 			panic(fmt.Sprintf("request type %q has its own request.%s, which is a key of the common part", rt.Name, key))
 		}
+		// Two types may have a key of the same name, which a request block
+		// reads into the same Go type whichever its type is.
 		for _, other := range registered {
-			if slices.Contains(other.OwnKeys(), key) {
-				panic(fmt.Sprintf("request types %q and %q both have their own request.%s; a key several types take is one of the common part", other.Name, rt.Name, key))
+			if theirs, ours := other.ownKeyType(key), rt.ownKeyType(key); theirs != nil && theirs != ours {
+				panic(fmt.Sprintf("request.%s is read into %s for request type %q and into %s for %q; two types may share a key's name only with the same Go type", key, theirs, other.Name, ours, rt.Name))
 			}
 		}
 	}
@@ -969,9 +966,6 @@ func ValidateRequest(c *model.Collector) error {
 	retryKeys := retryKeysSet(reflect.ValueOf(c.Request.Retry))
 	for _, key := range model.InFileOrder(append(setKeys(reflect.ValueOf(c.Request), "type"), c.Request.Foreign...), c.Request.Order) {
 		if !rt.Takes(key) {
-			if advice := rt.KeyAdvice[key]; advice != "" {
-				return fmt.Errorf("collector %q sets request.%s, which does not apply to request.type %q; %s", c.Name, key, rt.Name, advice)
-			}
 			return fmt.Errorf("collector %q sets request.%s, which does not apply to request.type %q", c.Name, key, rt.Name)
 		}
 		if key == "retry" && slices.Contains(c.Request.Order, key) {
@@ -996,8 +990,8 @@ func ValidateRequest(c *model.Collector) error {
 	if err := checkRetryKeys(rt, retryKeys, c.Request.Order); err != nil {
 		return fmt.Errorf("collector %q %w", c.Name, err)
 	}
-	if c.Request.MaxResponseBytes < 0 {
-		return fmt.Errorf("collector %q request.max_response_bytes must not be negative", c.Name)
+	if c.Limits.MaxResponseBytes < 0 {
+		return fmt.Errorf("collector %q limits.max_response_bytes must not be negative", c.Name)
 	}
 	if err := validateTargetPolicy(c); err != nil {
 		return err

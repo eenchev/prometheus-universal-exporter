@@ -299,7 +299,9 @@ func TestAWebSocketScrapeHoldsItsWindowAndTheResponseLimit(t *testing.T) {
 		})
 	}
 	s.set(func() { s.frames = []wsFrame{{0x80 | wsText, strings.Repeat("x", 70000)}} })
-	_, err = fetch.FetchCollector(context.Background(), s.Addr, wsCollector(t, WebSocketConfig{}, func(r *model.RequestConfig) { r.MaxResponseBytes = 65536 }), fetch.RequestOverrides{}, nil)
+	limited := wsCollector(t, WebSocketConfig{})
+	limited.Limits.MaxResponseBytes = 65536
+	_, err = fetch.FetchCollector(context.Background(), s.Addr, limited, fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("err=%v, want the response limit", err)
 	}

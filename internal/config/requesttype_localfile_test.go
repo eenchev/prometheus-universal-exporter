@@ -39,7 +39,7 @@ func TestLocalFileValidation(t *testing.T) {
 		"bad placeholder":     {func(c *model.Collector) { c.Request.Path = "{{tenant}}.json" }, "not a path parameter"},
 		"an http key":         {func(c *model.Collector) { c.Request.Foreign = []string{"method"} }, `request.method, which does not apply to request.type "localfile"`},
 		"an http credential":  {func(c *model.Collector) { c.Request.BearerToken = "t" }, "request.bearer_token, which does not apply"},
-		"negative size limit": {func(c *model.Collector) { c.Request.MaxResponseBytes = -1 }, "max_response_bytes must not be negative"},
+		"negative size limit": {func(c *model.Collector) { c.Limits.MaxResponseBytes = -1 }, "max_response_bytes must not be negative"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := testutil.FileCollector("files", root, "app.prom")
@@ -60,7 +60,7 @@ func TestGraphiteDecoderSettingsOfALocalFileCollector(t *testing.T) {
 	for name, edit := range map[string]func(*model.Collector){
 		"a localfile, auto": func(c *model.Collector) {
 			c.Request = model.RequestConfig{Type: fetch.RequestTypeLocalFile, Root: t.TempDir()}
-			c.Response.Graphite.Value = "sum"
+			c.Decoder.Graphite.Value = "sum"
 		},
 		"a graphite decoder on a localfile": func(c *model.Collector) {
 			c.Request = model.RequestConfig{Type: fetch.RequestTypeLocalFile, Root: t.TempDir()}

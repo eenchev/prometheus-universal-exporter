@@ -47,10 +47,11 @@ func columns(pairs ...string) []model.LabelRule {
 // csvFixtureCollector is a collector reading CSV with the csv transform and
 // rules, each a gauge logging its failures unless it says otherwise, as a
 // loaded configuration has them, and checked as loading checks a rule.
-func csvFixtureCollector(t *testing.T, response model.ResponseConfig, rules ...model.MetricRule) model.Collector {
+func csvFixtureCollector(t *testing.T, decoder model.DecoderConfig, rules ...model.MetricRule) model.Collector {
 	t.Helper()
+	decoder.Type = "csv"
 	c := model.Collector{
-		Name: "fixture", Decoder: model.DecoderConfig{Type: "csv"}, Transform: model.TransformConfig{Type: "csv"}, Response: response, Metrics: rules,
+		Name: "fixture", Decoder: decoder, Transform: model.TransformConfig{Type: "csv"}, Metrics: rules,
 		Limits: model.Limits{MaxMetrics: 10000, ScriptTimeout: model.Duration(5 * time.Second), MaxOutputBytes: 1 << 20},
 	}
 	for i := range c.Metrics {
@@ -217,7 +218,7 @@ func (r csvFixtureResult) holds(t *testing.T, series []string, failures ...strin
 //     have, a missing value of every row.
 //   - Bodies in UTF-8 with a byte order mark, UTF-16 and legacy encodings
 //     give the same series as their UTF-8 text, whether the byte order mark,
-//     the Content-Type or response.charset names the encoding; with nothing
+//     the Content-Type or decoder.charset names the encoding; with nothing
 //     naming it the header's names are not the ones the rules read.
 //   - Columns aligned with spaces are read with a space as the delimiter
 //     and trim_space, a note of several words from its quotes.
@@ -231,14 +232,14 @@ func (r csvFixtureResult) holds(t *testing.T, series []string, failures ...strin
 //     it, and an empty cell is named by its row.
 func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 	optional, hundredth := false, 0.01
-	semicolons := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";"}}
-	tabs := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t"}}
-	tabsTrimmed := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t", TrimSpace: true}}
-	pipes := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "|"}}
-	noHeader := model.ResponseConfig{CSV: model.CSVConfig{Header: &optional}}
-	colons := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ":", Header: &optional}}
-	spaces := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: " ", TrimSpace: true}}
-	charset := func(name string) model.ResponseConfig { return model.ResponseConfig{Charset: name} }
+	semicolons := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";"}}
+	tabs := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: "\t"}}
+	tabsTrimmed := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: "\t", TrimSpace: true}}
+	pipes := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: "|"}}
+	noHeader := model.DecoderConfig{CSV: model.CSVConfig{Header: &optional}}
+	colons := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ":", Header: &optional}}
+	spaces := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: " ", TrimSpace: true}}
+	charset := func(name string) model.DecoderConfig { return model.DecoderConfig{Charset: name} }
 
 	sensors := func(battery string) []model.MetricRule {
 		return []model.MetricRule{
@@ -457,7 +458,7 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, fixture, contentType string
-		response                   model.ResponseConfig
+		decoder                    model.DecoderConfig
 		rules                      []model.MetricRule
 		series, failures           []string
 	}{
@@ -490,7 +491,7 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 			`ticket_replies{id="10241"} 1`,
 			`ticket_replies{id="10242"} 0`,
 		}},
-		{name: "semicolons and decimal commas", fixture: "inventory-semicolon.csv", contentType: "text/csv", response: semicolons, rules: []model.MetricRule{
+		{name: "semicolons and decimal commas", fixture: "inventory-semicolon.csv", contentType: "text/csv", decoder: semicolons, rules: []model.MetricRule{
 			{Name: "stock_items", Expression: "Bestand", Labels: columns("item", "Artikel", "site", "Lager")},
 			{Name: "stock_items_minimum", Expression: "Mindestbestand", Labels: columns("item", "Artikel", "site", "Lager")},
 			{Name: "stock_price_euros", Expression: "Preis", Labels: columns("item", "Artikel")},
@@ -533,7 +534,7 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 			`stock_shelf_used_ratio: 4 failed, 0 missing, logged: value "62,5" is not a number; map text to numbers with value_map`,
 		}},
 		{name: "texts in quotes, padded with blanks after them", fixture: "stock-padded-quotes.csv", contentType: "text/csv",
-			response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";", TrimSpace: true}}, rules: []model.MetricRule{
+			decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";", TrimSpace: true}}, rules: []model.MetricRule{
 				{Name: "stock_items", Expression: "Bestand", Labels: columns("item", "Artikel", "site", "Lager", "note", "Hinweis")},
 				{Name: "stock_items_minimum", Expression: "Mindestbestand", Labels: columns("item", "Artikel", "site", "Lager")},
 			}, series: []string{
@@ -558,26 +559,26 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 				`stock_items_minimum{item="Winkelverbinder 90",site="Leipzig"} 400`,
 				`stock_items_minimum{item="Kabelbinder 200 mm",site="Hamburg"} 8000`,
 			}},
-		{name: "tabs", fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: tabs, rules: sensors(model.ErrorModeLog), series: wantSensors, failures: []string{
+		{name: "tabs", fixture: "sensors.tsv", contentType: "text/tab-separated-values", decoder: tabs, rules: sensors(model.ErrorModeLog), series: wantSensors, failures: []string{
 			`sensor_temperature_celsius: 2 failed, 2 missing, logged: CSV column "temperature" is empty in row 2`,
 			`sensor_battery_percent: 3 failed, 3 missing, logged: CSV column "battery" is empty in row 3`,
 		}},
-		{name: "tabs, trimmed", fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: tabsTrimmed, rules: sensors(model.ErrorModeLog), series: wantSensorsTrimmed, failures: []string{
+		{name: "tabs, trimmed", fixture: "sensors.tsv", contentType: "text/tab-separated-values", decoder: tabsTrimmed, rules: sensors(model.ErrorModeLog), series: wantSensorsTrimmed, failures: []string{
 			`sensor_temperature_celsius: 2 failed, 2 missing, logged: CSV column "temperature" is empty in row 2`,
 			`sensor_battery_percent: 3 failed, 3 missing, logged: CSV column "battery" is empty in row 3`,
 		}},
-		{name: "tabs, the battery under ignore", fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: tabsTrimmed, rules: sensors(model.ErrorModeIgnore), series: wantSensorsTrimmed, failures: []string{
+		{name: "tabs, the battery under ignore", fixture: "sensors.tsv", contentType: "text/tab-separated-values", decoder: tabsTrimmed, rules: sensors(model.ErrorModeIgnore), series: wantSensorsTrimmed, failures: []string{
 			`sensor_temperature_celsius: 2 failed, 2 missing, logged: CSV column "temperature" is empty in row 2`,
 			`sensor_battery_percent: 3 failed, 3 missing, not logged: CSV column "battery" is empty in row 3`,
 		}},
-		{name: "a psql result with its footer", fixture: "queues-pipe.txt", contentType: "text/plain", response: pipes, rules: queues(nil), series: wantQueues, failures: []string{
+		{name: "a psql result with its footer", fixture: "queues-pipe.txt", contentType: "text/plain", decoder: pipes, rules: queues(nil), series: wantQueues, failures: []string{
 			`queue_messages_ready: 1 failed, 1 missing, logged: CSV column "messages_ready" is empty in row 13`,
 			`queue_messages_unacked: 1 failed, 1 missing, logged: CSV column "messages_unacked" is empty in row 13`,
 			`queue_consumers: 1 failed, 1 missing, logged: CSV column "consumers" is empty in row 13`,
 			`queue_state: 1 failed, 1 missing, logged: CSV column "state" is empty in row 13`,
 		}},
-		{name: "a psql result, its rules not required", fixture: "queues-pipe.txt", contentType: "text/plain", response: pipes, rules: queues(&optional), series: wantQueues},
-		{name: "colons and no header", fixture: "accounts-colon.txt", contentType: "text/plain", response: colons, rules: []model.MetricRule{
+		{name: "a psql result, its rules not required", fixture: "queues-pipe.txt", contentType: "text/plain", decoder: pipes, rules: queues(&optional), series: wantQueues},
+		{name: "colons and no header", fixture: "accounts-colon.txt", contentType: "text/plain", decoder: colons, rules: []model.MetricRule{
 			{Name: "account_uid", Expression: "3", Labels: columns("user", "1", "shell", "7", "comment", "5")},
 			{Name: "account_gid", Expression: "4", Labels: columns("user", "1")},
 		}, series: []string{
@@ -608,7 +609,7 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 			`account_uid{shell="/usr/sbin/nologin",user="prometheus"} 1002`,
 			`account_uid{shell="/usr/sbin/nologin",user="sshd"} 105`,
 		}},
-		{name: "no header", fixture: "readings-noheader.csv", contentType: "text/csv", response: noHeader, rules: []model.MetricRule{
+		{name: "no header", fixture: "readings-noheader.csv", contentType: "text/csv", decoder: noHeader, rules: []model.MetricRule{
 			{Name: "reading_temperature_celsius", Expression: "3", Labels: readingLabels},
 			{Name: "reading_humidity_percent", Expression: "4", Labels: readingLabels},
 			{Name: "reading_ok", Expression: "5", ValueMap: map[string]float64{"ok": 1, "low-battery": 0}, Labels: readingLabels},
@@ -668,13 +669,13 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 		{name: "UTF-8 with a byte order mark", fixture: "cities-utf8-bom.csv", contentType: "text/csv", rules: cities, series: wantCities},
 		{name: "UTF-8 with a byte order mark, and a Content-Type naming another encoding", fixture: "cities-utf8-bom.csv", contentType: "text/csv; charset=windows-1252", rules: cities, series: wantCities},
 		{name: "UTF-16 with a byte order mark", fixture: "cities-utf16le-bom.csv", contentType: "text/csv", rules: cities, series: wantCities},
-		{name: "UTF-16 with a byte order mark, and response.charset naming another encoding", fixture: "cities-utf16le-bom.csv", response: charset("windows-1251"), rules: cities, series: wantCities},
+		{name: "UTF-16 with a byte order mark, and decoder.charset naming another encoding", fixture: "cities-utf16le-bom.csv", decoder: charset("windows-1251"), rules: cities, series: wantCities},
 		{name: "UTF-16 by the Content-Type", fixture: "cities-utf16be.csv", contentType: "text/csv; charset=utf-16be", rules: cities, series: wantCities},
-		{name: "UTF-16 by response.charset", fixture: "cities-utf16be.csv", response: charset("utf-16be"), rules: cities, series: wantCities},
+		{name: "UTF-16 by decoder.charset", fixture: "cities-utf16be.csv", decoder: charset("utf-16be"), rules: cities, series: wantCities},
 		{name: "UTF-8 without a byte order mark", fixture: "oblasti-utf8.csv", contentType: "text/csv; charset=utf-8", rules: oblasti, series: wantOblasti},
 		{name: "windows-1251 by the Content-Type", fixture: "oblasti-windows-1251.csv", contentType: "text/csv; charset=windows-1251", rules: oblasti, series: wantOblasti},
-		{name: "windows-1251 by response.charset", fixture: "oblasti-windows-1251.csv", response: charset("windows-1251"), rules: oblasti, series: wantOblasti},
-		{name: "windows-1251 by response.charset, and a Content-Type saying UTF-8", fixture: "oblasti-windows-1251.csv", contentType: "text/csv; charset=utf-8", response: charset("windows-1251"), rules: oblasti, series: wantOblasti},
+		{name: "windows-1251 by decoder.charset", fixture: "oblasti-windows-1251.csv", decoder: charset("windows-1251"), rules: oblasti, series: wantOblasti},
+		{name: "windows-1251 by decoder.charset, and a Content-Type saying UTF-8", fixture: "oblasti-windows-1251.csv", contentType: "text/csv; charset=utf-8", decoder: charset("windows-1251"), rules: oblasti, series: wantOblasti},
 		{name: "windows-1251 that nothing names", fixture: "oblasti-windows-1251.csv", contentType: "text/csv", rules: oblasti, failures: []string{
 			`city_temperature_celsius: 10 failed, 10 missing, logged: CSV column "температура" is not in the response, ` + unnamedOblasti,
 			`city_humidity_percent: 10 failed, 10 missing, logged: CSV column "влажност" is not in the response, ` + unnamedOblasti,
@@ -704,7 +705,7 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 			`city_temperature_celsius{city="Saint-Étienne",department="Loire",state="brouillard"} 10`,
 			`city_temperature_celsius{city="Sète, port",department="Hérault",state="ensoleillé"} 22`,
 		}},
-		{name: "columns aligned with spaces", fixture: "nodes-space-aligned.txt", contentType: "text/plain", response: spaces, rules: []model.MetricRule{
+		{name: "columns aligned with spaces", fixture: "nodes-space-aligned.txt", contentType: "text/plain", decoder: spaces, rules: []model.MetricRule{
 			{Name: "node_cpu_percent", Expression: "CPU", Labels: nodeLabels},
 			{Name: "node_memory_percent", Expression: "MEM", Labels: nodeLabels},
 			{Name: "node_pods", Expression: "PODS", Labels: nodeLabels},
@@ -854,7 +855,7 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 			`volume_used_percent: 1 failed, 1 missing, logged: CSV column "used_percent" is empty in row 4`,
 		}},
 		{name: "lines that end in three ways, and no header", fixture: "scale-mixed-line-ends.txt", contentType: "text/plain",
-			response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";", Header: &optional, TrimSpace: true}}, rules: []model.MetricRule{
+			decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";", Header: &optional, TrimSpace: true}}, rules: []model.MetricRule{
 				{Name: "scale_weight_kilograms", Expression: "3", Labels: columns("scale", "2", "state", "4", "at", "1")},
 			}, series: []string{
 				`scale_weight_kilograms{at="2026-10-03T09:00:00Z",scale="A1",state="stable"} 12.5`,
@@ -867,7 +868,7 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := csvFixtureCollector(t, tc.response, tc.rules...)
+			c := csvFixtureCollector(t, tc.decoder, tc.rules...)
 			transformCSVFixture(t, c, tc.contentType, tc.fixture).holds(t, tc.series, tc.failures...)
 		})
 	}
@@ -882,7 +883,7 @@ func TestCSVFixturesBecomeTheSeriesOfTheirRows(t *testing.T) {
 // refuses it with a header row because nothing else would say so.
 func TestCSVFixtureColumnsWithoutNamesAreReadByNumber(t *testing.T) {
 	header := false
-	noHeader := model.ResponseConfig{CSV: model.CSVConfig{Header: &header}}
+	noHeader := model.DecoderConfig{CSV: model.CSVConfig{Header: &header}}
 	rules := []model.MetricRule{
 		{Name: "host_memory_used_megabytes", Expression: "2", Labels: columns("host", "1")},
 		{Name: "host_disk_used_percent", Expression: "4", Labels: columns("host", "1")},
@@ -964,7 +965,7 @@ func TestCSVFixtureColumnsWithoutNamesAreReadByNumber(t *testing.T) {
 // written, the dot of the thousands taken out and the comma made a dot, and
 // the rules read what it leaves.
 func TestCSVFixtureDecimalCommasNeedAValueMapOrAPreScript(t *testing.T) {
-	semicolons := model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";"}}
+	semicolons := model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";"}}
 	item, hundredth := columns("item", "Artikel"), 0.01
 	mapped := csvFixtureCollector(t, semicolons,
 		model.MetricRule{Name: "stock_shelf_used_ratio", Expression: "Auslastung", Scale: &hundredth, Labels: item,
@@ -1108,7 +1109,7 @@ var numberForms = map[string]string{
 // numberRows is the rows of testdata/csv/numbers.csv, by their form.
 func numberRows(t *testing.T, trim bool) (forms []string, rows map[string]any) {
 	t.Helper()
-	c := model.Collector{Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{TrimSpace: trim}}}
+	c := model.Collector{Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{TrimSpace: trim}}}
 	d, err := decode.Decode(&fetch.HTTPResponse{Body: readCSVFixture(t, "numbers.csv"), Headers: http.Header{}}, &c)
 	if err != nil {
 		t.Fatal(err)
@@ -1130,7 +1131,7 @@ func numberRows(t *testing.T, trim bool) (forms []string, rows map[string]any) {
 // without failing, or its failure's words.
 func numberOutcome(t *testing.T, rule model.MetricRule, row any) string {
 	t.Helper()
-	c := csvFixtureCollector(t, model.ResponseConfig{}, rule)
+	c := csvFixtureCollector(t, model.DecoderConfig{}, rule)
 	c.Metrics[0].ErrorMode = model.ErrorModeIgnore
 	ctx, report := WithRuleReport(t.Context())
 	set, err := Transform(ctx, &decode.Decoded{Kind: "csv", Data: []any{row}}, &fetch.HTTPResponse{StatusCode: http.StatusOK, Headers: http.Header{}}, &c, "python3")
@@ -1264,14 +1265,14 @@ func TestCSVFixtureNumbersUnderRequiredValueMapAndErrorMode(t *testing.T) {
 
 	const first = `value "0x1F" is not a number; map text to numbers with value_map`
 	for mode, how := range map[string]string{model.ErrorModeLog: "logged", model.ErrorModeIgnore: "not logged"} {
-		c := csvFixtureCollector(t, model.ResponseConfig{}, model.MetricRule{Name: "plain", Expression: "value", ErrorMode: mode})
+		c := csvFixtureCollector(t, model.DecoderConfig{}, model.MetricRule{Name: "plain", Expression: "value", ErrorMode: mode})
 		result := transformCSVFixture(t, c, "text/csv", "numbers.csv")
 		if len(result.series) != len(forms)-failures-missing {
 			t.Errorf("under %s the rule made %d series of %d rows, %d of them no numbers and %d empty", mode, len(result.series), len(forms), failures, missing)
 		}
 		result.holds(t, result.series, fmt.Sprintf("plain: %d failed, %d missing, %s: %s", failures+missing, missing, how, first))
 	}
-	strict := csvFixtureCollector(t, model.ResponseConfig{}, model.MetricRule{Name: "strict", Expression: "value", ErrorMode: model.ErrorModeFail})
+	strict := csvFixtureCollector(t, model.DecoderConfig{}, model.MetricRule{Name: "strict", Expression: "value", ErrorMode: model.ErrorModeFail})
 	result := transformCSVFixture(t, strict, "text/csv", "numbers.csv")
 	if result.err == nil || result.err.Error() != `metric "strict": `+first || len(result.series) != 0 {
 		t.Errorf("under fail: %v, with %d series; want the transform to fail on the first cell that is no number", result.err, len(result.series))
@@ -1300,7 +1301,7 @@ func TestCSVFixtureNumbersUnderRequiredValueMapAndErrorMode(t *testing.T) {
 // fails the rule, naming the text and the format.
 func TestCSVFixtureTimesAreReadByTheirColumnsFormats(t *testing.T) {
 	job, thousandth, thousand := columns("job", "job"), 0.001, 1000.0
-	c := csvFixtureCollector(t, model.ResponseConfig{},
+	c := csvFixtureCollector(t, model.DecoderConfig{},
 		model.MetricRule{Name: "backup_started_timestamp_seconds", Expression: "started_local", TimeFormat: "2006-01-02 15:04:05", TimeZone: "Europe/Sofia", Labels: job},
 		model.MetricRule{Name: "backup_finished_timestamp_seconds", Expression: "finished", TimeFormat: "rfc3339", Labels: job},
 		model.MetricRule{Name: "backup_verified_timestamp_seconds", Expression: "verified_de", TimeFormat: "02.01.2006 15:04", TimeZone: "Europe/Berlin", Labels: job},

@@ -313,9 +313,8 @@ self-metrics.
 [Debugging](AUTHENTICATION.md#debugging-collectors) describes what each
 level lets a visitor of the exporter's pages do.
 
-`--web.debug.dangerous` (the chart's `server.debugDangerous`) is valid with
-`full` only. It lifts the restrictions that protect the server from the
-playground: see [Dangerous debug mode](#dangerous-debug-mode).
+A fourth level, `dangerous`, is `full` without the restrictions that protect
+the server from the playground: see [Dangerous debug mode](#dangerous-debug-mode).
 
 ### Debugging on the Collectors page
 
@@ -420,7 +419,7 @@ instead, under the rules for the playground.
   (`tls.ca_file`, `password_file`, `bearer_token_file`, `known_hosts_file`,
   …) and a `login`. Each line is replaced by a comment that says what was
   dropped and why, such as
-  `# tls.ca_file dropped: the playground reads no file of the server's (--web.debug.dangerous lets it)`.
+  `# tls.ca_file dropped: the playground reads no file of the server's (--web.debug=dangerous lets it)`.
   A block left empty, such as a `tls:` that held only `ca_file`, is dropped
   with it, so that the copy loads. A block written in flow style,
   `tls: {ca_file: /etc/ca.pem, server_name: api.example}`, is written out
@@ -439,7 +438,7 @@ instead, under the rules for the playground.
   until the script is removed, as for any playground, except in dangerous
   debug mode.
 - **`protobuf` descriptors.** The files of a
-  [`protobuf` decoder](DECODERS.md#protobuf-responses) (`response.protobuf`) are also
+  [`protobuf` decoder](DECODERS.md#protobuf-responses) (`decoder.protobuf`) are also
   files of the server. A playground that names them is refused in the same
   way, and the note above the editor says so, so run a collector with that
   decoder by its name.
@@ -520,7 +519,7 @@ the YAML below it.
 
 While the collector has no rules, *Format* follows what is pasted, and
 writes `decoder.type`, `transform.type` and, for a CSV that needs it,
-`response.csv` into the YAML. Choose another format there if the guess is
+`decoder.csv` into the YAML. Choose another format there if the guess is
 wrong. With the example's answer there, choosing a format shows the example
 in it. Once there are rules, the body is read as the collector reads it.
 Prometheus text needs no rules: *Run* gives all its metrics.
@@ -1029,7 +1028,7 @@ there is nothing to test.
 - At `edit` the buttons are disabled.
 
 The playground is restricted beyond reading the response, because what it is
-given runs on the server. [`--web.debug.dangerous`](#dangerous-debug-mode)
+given runs on the server. [`--web.debug=dangerous`](#dangerous-debug-mode)
 lifts these restrictions:
 
 - **Python is never run.** A collector with `transform.type: python` or a
@@ -1200,7 +1199,7 @@ explains what holds for every run. A `distribution` has `count`, `sum`, and
 
 A refused collector is answered `422` with `error`, a malformed run `400`, a
 run that is too large `413`, and a fetch or a scrape below `full` `403`.
-With `--web.debug.dangerous` an answer also has `dangerous: true`.
+With `--web.debug=dangerous` an answer also has `dangerous: true`.
 
 The endpoint test is `POST /debug/otlp-test` with `X-Debug-Run` and a JSON
 body `{"signal": "metrics"}`, `{"signal": "logs"}` or
@@ -1212,11 +1211,10 @@ body `{"signal": "metrics"}`, `{"signal": "logs"}` or
 
 ### Dangerous debug mode
 
-`--web.debug.dangerous`, off by default, lets the playground do what a
+`--web.debug=dangerous`, off by default, lets the playground do what a
 configured collector does. It is for writing a collector whose script or
 files cannot otherwise be tried without putting it in the configuration. It
-needs `--web.debug=full` and is refused at startup without it (exit status
-2). The exporter logs at `warn` when it starts with it on. The playground
+shows everything `full` shows. The exporter logs at `warn` when it starts with it on. The playground
 then:
 
 - **Runs Python**, both a `python` transform and a `pre_script`, as a
@@ -1529,12 +1527,12 @@ the same validation as startup, prints a JSON report on stdout, and exits:
 | --- | --- |
 | `0` | Every check passed; the exporter would start with these files and flags. |
 | `1` | At least one check failed; the report says which, and why. |
-| `2` | The command line itself could not be parsed, or a flag is invalid — a `--web.listen-address` that is not `host:port`, such as a bare `9115`, a negative duration or limit, a `--config.watch-interval` that is not positive with `--config.watch` — so nothing was checked. |
+| `2` | The command line itself could not be parsed, or a flag is invalid — a `--web.listen-address` that is not `host:port`, such as a bare `9115`, a negative duration or limit, a `--config.watch-interval` over `24h` — so nothing was checked. |
 
 ```sh
 prometheus-universal-exporter --dry-run --config.file=config.yaml
 prometheus-universal-exporter --dry-run \
-  --config.file=config.yaml --static-targets-file=static-targets.yaml
+  --config.file=config.yaml --static-targets.file=static-targets.yaml
 ```
 
 It checks everything that startup checks, including that every expression
@@ -1594,7 +1592,7 @@ The `config` entry's `details` also list:
   `proxy`, the proxy in force. The proxy is its `proxy_url` (its own or from
   its file's `defaults`), `direct`, or `environment` for a collector that
   names none and therefore follows `HTTP_PROXY`, `HTTPS_PROXY` and
-  `NO_PROXY`. The files of `proxy_basic_auth_file` are shown, never their
+  `NO_PROXY`. The files of `proxy_basic_auth` are shown, never their
   content, and never what the environment names, which may hold a password
   ([A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy)).
   Beside a proxy other than `direct`, `proxy_resolve` is shown when the
@@ -1632,14 +1630,13 @@ both a collector's files and those that a static target sets itself:
 
 The dry run takes the same flags as a real start, and they matter:
 
-- `--config.file` and `--static-targets-file` choose what is checked.
+- `--config.file` and `--static-targets.file` choose what is checked.
 - `--config.expand-env` and `--static-targets.expand-env` decide whether
   `${NAME}` references are expanded in each file. A check run where a
   referenced variable is not set therefore fails, exactly as startup would.
 - `--python.path` is the interpreter that the Python scripts are compiled
   with.
-- `--config.watch` and `--config.watch-interval` are reported when the watch
-  is on.
+- `--config.watch-interval` is reported when it is not `0`.
 
 It never binds a port, starts a watch or contacts a target.
 
@@ -1678,8 +1675,8 @@ The report lists one entry per startup step, in the order startup runs them:
 | --- | --- | --- |
 | `config` | always | The configuration file and its collector files load and are valid, and no collector name is defined twice. With [`otlp.exporter_instance`](OTLP.md#the-exporter-instance) on, `details.otlp_exporter_instance` has its `attribute` and its `value` as startup resolves it: the host name, or in allocator mode the `--allocator.member` name, when the file writes none. |
 | `python_scripts` | always | Every pre-script and `python` transform compiles, and every pre-script produces `data`. Each faulty script is its own entry in `errors`, which names the [collector file](CONFIGURATION-FILES.md#collector-files) of a collector defined in one. A configuration without Python needs no interpreter and passes with `"scripts": 0`. |
-| `config_watch` | with `--config.watch` | Reports `--config.watch-interval` under `details.interval`. A non-positive interval is a command-line error (exit 2) before the check, so this entry does not fail. |
-| `static_targets` | with `--static-targets-file` | The [static target file](STATIC-TARGETS.md) is valid on its own, and against the configuration: every collector exists, and a target with `export_via_otlp` has OTLP export enabled. `details.targets` names the targets the file writes, and `details.discovered_targets`, when it has some, its [entries](STATIC-TARGETS.md#discovering-targets), each checked at a sample address; their targets are found once the exporter runs. |
+| `config_watch` | with `--config.watch-interval` | Reports the interval under `details.interval`. A negative one is a command-line error (exit 2) before the check, so this entry does not fail. |
+| `static_targets` | with `--static-targets.file` | The [static target file](STATIC-TARGETS.md) is valid on its own, and against the configuration: every collector exists, and a target with `export_via_otlp` has OTLP export enabled. `details.targets` names the targets the file writes, and `details.discovered_targets`, when it has some, its [entries](STATIC-TARGETS.md#discovering-targets), each checked at a sample address; their targets are found once the exporter runs. |
 
 Each entry's `status` is `ok`, `failed` with `errors`, or `skipped` with a
 `reason` when it depends on a step that failed. The Python scripts cannot be

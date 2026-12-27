@@ -263,7 +263,7 @@ func TestTheFilesTheCheckOfATargetFileOpens(t *testing.T) {
 		{Name: "a", Collector: "set", Request: model.TargetRequestConfig{Message: "{}", BearerTokenFile: "/run/target-token"}},
 		{Name: "b", Collector: "sources", Request: message},
 		{Name: "c", Collector: "set", Request: message},
-		{Name: "d", Collector: "plain", Request: model.TargetRequestConfig{BasicAuthFile: &model.BasicAuthFile{Username: "/run/u", Password: "/run/p"}}},
+		{Name: "d", Collector: "plain", Request: model.TargetRequestConfig{BasicAuth: &model.BasicAuth{UsernameFile: "/run/u", PasswordFile: "/run/p"}}},
 		{Name: "e", Collector: "gone", Request: message},
 	}}
 	if got, want := targetsNamedFiles(file, candidate, inForce, nil), []string{"/proto/next.protoset", "/proto/a.protoset", "/proto/b.proto", "/proto/common.proto"}; !slices.Equal(got, want) {

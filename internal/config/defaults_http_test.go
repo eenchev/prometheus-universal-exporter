@@ -57,8 +57,7 @@ func TestDefaultsApplyKeyByKey(t *testing.T) {
     retry: {attempts: 2, backoff: 3s}
     allowed_targets: [example.com, example.org]
     tls: {insecure_skip_verify: true}
-    max_response_bytes: 2MiB
-  limits: {max_metrics: 500, max_labels_per_metric: 7}
+  limits: {max_response_bytes: 2MiB, max_metrics: 500, max_labels_per_metric: 7}
   error_handling: {on_fetch_error: log, allow_missing_keys: true}
   failure_backoff: {initial: 1m, after: 4}
   cache: {ttl: 30s}
@@ -88,7 +87,7 @@ collectors:
 	if plain.Limits.MaxMetrics != 500 || plain.Limits.MaxLabelsPerMetric != 7 || plain.Limits.MaxHelpLength != 2000 {
 		t.Errorf("plain limits = %+v, want the defaults' and the default of the rest", plain.Limits)
 	}
-	if plain.Request.Retry.Attempts != 2 || plain.Request.Retry.Backoff != model.Duration(3*time.Second) || !slices.Equal(plain.Request.AllowedTargets, []string{"example.com", "example.org"}) || plain.Request.MaxResponseBytes != 2<<20 {
+	if plain.Request.Retry.Attempts != 2 || plain.Request.Retry.Backoff != model.Duration(3*time.Second) || !slices.Equal(plain.Request.AllowedTargets, []string{"example.com", "example.org"}) || plain.Limits.MaxResponseBytes != 2<<20 {
 		t.Errorf("plain request = %+v", plain.Request)
 	}
 	if !plain.Request.TLS.Set || !plain.Request.TLS.InsecureSkipVerify {
@@ -133,7 +132,7 @@ collectors:
 	}
 
 	// What each took is recorded, for the errors and the dry run.
-	want := []string{"request.retry.backoff", "request.tls.insecure_skip_verify", "request.max_response_bytes", "limits.max_metrics", "limits.max_labels_per_metric", "error_handling.on_fetch_error", "error_handling.allow_missing_keys", "failure_backoff", "failure_backoff.initial", "failure_backoff.after", "cache.ttl"}
+	want := []string{"request.retry.backoff", "request.tls.insecure_skip_verify", "limits.max_response_bytes", "limits.max_metrics", "limits.max_labels_per_metric", "error_handling.on_fetch_error", "error_handling.allow_missing_keys", "failure_backoff", "failure_backoff.initial", "failure_backoff.after", "cache.ttl"}
 	if !slices.Equal(ownRequest.FromDefaults, want) {
 		t.Errorf("own_request took %q, want %q", ownRequest.FromDefaults, want)
 	}
@@ -171,7 +170,7 @@ func TestDefaultsApplyToTheCollectorsOfTheirFileAlone(t *testing.T) {
 func TestDefaultsRefuseTheKeysTheyCannotSet(t *testing.T) {
 	collectors := "collectors:\n" + defaultsCollector("a", "http")
 	for name, tc := range map[string]struct{ defaults, want string }{
-		"a collector key":         {"defaults:\n  metrics: []\n", `line 2: defaults cannot set metrics; defaults set the keys of request.tls, request.retry, request.max_response_bytes, request.allowed_targets, request.denied_targets, request.proxy_url, request.proxy_basic_auth_file, request.proxy_resolve, limits, error_handling, failure_backoff and cache`},
+		"a collector key":         {"defaults:\n  metrics: []\n", `line 2: defaults cannot set metrics; defaults set the keys of request.tls, request.retry, request.allowed_targets, request.denied_targets, request.proxy_url, request.proxy_basic_auth, request.proxy_resolve, limits, error_handling, failure_backoff and cache`},
 		"an unknown key":          {"defaults:\n  limitz: {}\n", `line 2: unknown key "limitz" in defaults; defaults set the keys of`},
 		"a request key":           {"defaults:\n  request: {path: /x}\n", "line 2: defaults cannot set request.path;"},
 		"the request type":        {"defaults:\n  request:\n    type: http\n", "line 3: defaults cannot set request.type;"},
@@ -206,7 +205,7 @@ func TestDefaultsRefuseABadValueNamingTheBlock(t *testing.T) {
 	collectors := "collectors:\n" + defaultsCollector("a", "http") + defaultsCollector("b", "http")
 	for name, tc := range map[string]struct{ defaults, want string }{
 		"a negative limit":   {"limits: {max_metrics: -1}", "defaults.limits.max_metrics is -1, and a limit must not be negative"},
-		"a small response":   {"request: {max_response_bytes: 10}", "defaults.request.max_response_bytes is 10 bytes, under the least, 1KiB"},
+		"a small response":   {"limits: {max_response_bytes: 10}", "defaults.limits.max_response_bytes is 10 bytes, under the least, 1KiB"},
 		"an error policy":    {"error_handling: {on_fetch_error: panic}", `defaults.error_handling.on_fetch_error has invalid value "panic"; want fail, log or ignore`},
 		"retry attempts":     {"request: {retry: {attempts: 11}}", "defaults.request.retry.attempts must be from 0 to 10"},
 		"a backoff":          {"failure_backoff: {initial: 0s}", "defaults.failure_backoff.initial must be a positive duration"},
@@ -297,7 +296,7 @@ func TestAProblemWithADefaultedValueSaysWhereItIsWritten(t *testing.T) {
 	if want := `collector "a" failure_backoff.max 5m0s must not be shorter than failure_backoff.initial 20m0s`; err == nil || err.Error() != want {
 		t.Errorf("err = %v\nwant %s", err, want)
 	}
-	if !namesKey("request.tls.ca_file is missing.", "request.tls.ca_file") || namesKey("request.tls.ca_file is missing", "request.tls") || namesKey("limits.max_response_bytes", "request.max_response_bytes") {
+	if !namesKey("request.tls.ca_file is missing.", "request.tls.ca_file") || namesKey("request.tls.ca_file is missing", "request.tls") || namesKey("defaults.limits.max_metrics", "limits.max_metrics") {
 		t.Error("namesKey does not name a key as a whole")
 	}
 }

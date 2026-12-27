@@ -13,7 +13,6 @@ const binaryCollector = `collectors:
       type: http
     decoder:
       type: binary
-    response:
       binary:
         # layout
         fields:
@@ -27,17 +26,17 @@ const binaryCollector = `collectors:
         expression: .value
 `
 
-// binarySchemaKeys are the keys of response.binary that a schema holds to
+// binarySchemaKeys are the keys of decoder.binary that a schema holds to
 // allowed values: the layout's byte order, a field's and a field's type.
 func binarySchemaKeys() []schemaKey {
 	return []schemaKey{
-		{key: "collectors[].response.binary.byte_order", document: binaryCollector, at: "        # layout\n", setting: "        byte_order: %s\n", valid: "little", invalid: "middle", absent: true, empty: true},
-		{key: "collectors[].response.binary.fields[].byte_order", document: binaryCollector, at: "            # field\n", setting: "            byte_order: %s\n", valid: "little", invalid: "Little", absent: true, empty: true},
-		{key: "collectors[].response.binary.fields[].type", document: binaryCollector, at: "            type: u16\n", setting: "            type: %s\n", valid: "i32", invalid: "u24"},
+		{key: "collectors[].decoder.binary.byte_order", document: binaryCollector, at: "        # layout\n", setting: "        byte_order: %s\n", valid: "little", invalid: "middle", absent: true, empty: true},
+		{key: "collectors[].decoder.binary.fields[].byte_order", document: binaryCollector, at: "            # field\n", setting: "            byte_order: %s\n", valid: "little", invalid: "Little", absent: true, empty: true},
+		{key: "collectors[].decoder.binary.fields[].type", document: binaryCollector, at: "            type: u16\n", setting: "            type: %s\n", valid: "i32", invalid: "u24"},
 	}
 }
 
-// The keys of response.binary get one verdict from the schema and the
+// The keys of decoder.binary get one verdict from the schema and the
 // exporter, left out, written "", written well and written badly: a byte
 // order written "" is big, the default, and a field's type is required.
 func TestSchemaAndExporterAgreeOnBinaryKeysWrittenEmpty(t *testing.T) {

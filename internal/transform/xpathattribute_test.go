@@ -10,15 +10,15 @@ import (
 // xpathLabelCollector is an xpath collector of one rule with one label, read
 // with the namespaces given.
 func xpathLabelCollector(decoder, expression, label string, namespaces map[string]string) model.Collector {
-	return model.Collector{Name: "attributes", Decoder: model.DecoderConfig{Type: decoder}, Transform: model.TransformConfig{Type: "xpath"},
-		Response: model.ResponseConfig{Namespaces: namespaces},
-		Metrics:  []model.MetricRule{{Name: "v", Expression: expression, ErrorMode: model.ErrorModeFail, Labels: []model.LabelRule{{Name: "l", Expression: label}}}}}
+	return model.Collector{Name: "attributes", Decoder: model.DecoderConfig{Type: decoder}, Transform: model.TransformConfig{Type: "xpath", Namespaces: namespaces},
+
+		Metrics: []model.MetricRule{{Name: "v", Expression: expression, ErrorMode: model.ErrorModeFail, Labels: []model.LabelRule{{Name: "l", Expression: label}}}}}
 }
 
 // A label expression starting with @ is read straight from the node only
 // when it is one attribute by a plain name. Anything else is XPath, as the
 // same expression is behind ./ : a prefixed attribute means what
-// response.namespaces says its prefix means, and a union, a predicate, a
+// transform.namespaces says its prefix means, and a union, a predicate, a
 // comparison or a step after the attribute is evaluated. They were all taken
 // for an attribute's name, which no node has, and the label was silently
 // left off.
@@ -52,7 +52,7 @@ func TestXPathLabelsStartingWithAtAreXPath(t *testing.T) {
 			t.Errorf("label %s = %q (set: %v), want %q", label, got, has, want)
 		}
 	}
-	// Without response.namespaces a prefix is the document's own.
+	// Without transform.namespaces a prefix is the document's own.
 	c := xpathLabelCollector("xml", "//*[local-name()='job']", "@xl:href", nil)
 	if set, err := runBody(t, c, "application/xml", body); err != nil || set.Metrics[0].Labels["l"] != "http://x" {
 		t.Fatalf("the document's own prefix: %+v, %v", set, err)
@@ -65,7 +65,7 @@ func TestXPathLabelsStartingWithAtAreXPath(t *testing.T) {
 }
 
 // Such a label is checked when the configuration loads, like any other
-// expression: a prefix response.namespaces does not have, and an expression
+// expression: a prefix transform.namespaces does not have, and an expression
 // that does not parse, are refused naming the label, where everything after
 // an @ was accepted unread.
 func TestXPathLabelsStartingWithAtAreCheckedAtLoad(t *testing.T) {
@@ -86,7 +86,7 @@ func TestXPathLabelsStartingWithAtAreCheckedAtLoad(t *testing.T) {
 			t.Errorf("%s: %v", label, err)
 		}
 	}
-	// What is read straight from an XML node, with response.namespaces set,
+	// What is read straight from an XML node, with transform.namespaces set,
 	// is a plain name and nothing else.
 	for expression, want := range map[string]bool{
 		"@id": true, "@data-id": true, "@_a.b9": true, "@A": true,

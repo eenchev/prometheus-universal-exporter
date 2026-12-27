@@ -62,13 +62,13 @@ func TestGraphiteDocumentationExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// So do the Python example and the response.graphite snippet.
+	// So do the Python example and the decoder.graphite snippet.
 	python := docBlock(t, blocks, "collectors:\n  - name: graphite_peaks\n")
 	if _, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", python)); err != nil {
 		t.Fatalf("%v\n%s", err, python)
 	}
-	snippet := docBlock(t, blocks, "response:\n  graphite:\n")
-	withSnippet := strings.Replace(conf, "    response:\n      graphite:\n        max_age: 5m\n", indent(snippet, "    "), 1)
+	snippet := docBlock(t, blocks, "decoder:\n  graphite:\n")
+	withSnippet := strings.Replace(conf, "    decoder:\n      graphite:\n        max_age: 5m\n", indent(snippet, "    "), 1)
 	if _, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", withSnippet)); err != nil {
 		t.Fatalf("%v\n%s", err, withSnippet)
 	}

@@ -45,7 +45,7 @@ func TestTheSASLCredentialsAreTheirRFCsExamples(t *testing.T) {
 	}
 }
 
-// grant: client_credentials asks the endpoint for an application's own
+// grant_type: client_credentials asks the endpoint for an application's own
 // token, with the client's id and secret and no refresh token, and keeps
 // it as the refresh token grant's is kept. The block is held to what the
 // grant needs: its secret, no refresh token, a grant there is.
@@ -64,7 +64,7 @@ func TestAnApplicationsTokenComesFromTheClientCredentialsGrant(t *testing.T) {
 	saved := OAuthClient.Get()
 	OAuthClient.Set(endpoint.Client())
 	t.Cleanup(func() { OAuthClient.Set(saved) })
-	grant := &model.XOAuth2Config{Grant: "client_credentials", TokenURL: endpoint.URL + "/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n"), Scopes: []string{"https://outlook.office365.com/.default"}}
+	grant := &model.XOAuth2Config{GrantType: "client_credentials", TokenURL: endpoint.URL + "/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n"), Scopes: []string{"https://outlook.office365.com/.default"}}
 	if err := checkNetXOAuth2(grant); err != nil {
 		t.Fatal(err)
 	}
@@ -78,17 +78,17 @@ func TestAnApplicationsTokenComesFromTheClientCredentialsGrant(t *testing.T) {
 		t.Errorf("the endpoint was asked %d times, want once for two scrapes", asked)
 	}
 	for want, o := range map[string]model.XOAuth2Config{
-		"grant: client_credentials without client_secret_file":        {Grant: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app"},
-		"refresh_token_file beside grant: client_credentials":         {Grant: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s", RefreshTokenFile: "/r"},
-		`grant "password" is not refresh_token or client_credentials`: {Grant: "password", TokenURL: "https://login.example.com/token", ClientID: "app"},
-		"token_file beside the keys of a grant":                       {Grant: "client_credentials", TokenFile: "/t"},
-		"an application's own token is grant: client_credentials":     {TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s"},
+		"grant_type: client_credentials without client_secret_file":        {GrantType: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app"},
+		"refresh_token_file beside grant_type: client_credentials":         {GrantType: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s", RefreshTokenFile: "/r"},
+		`grant_type "password" is not refresh_token or client_credentials`: {GrantType: "password", TokenURL: "https://login.example.com/token", ClientID: "app"},
+		"token_file beside the keys of a grant":                            {GrantType: "client_credentials", TokenFile: "/t"},
+		"an application's own token is grant_type: client_credentials":     {TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s"},
 	} {
 		if err := checkNetXOAuth2(&o); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q, got %v", want, err)
 		}
 	}
-	if err := checkNetXOAuth2(&model.XOAuth2Config{Grant: "refresh_token", TokenURL: "https://login.example.com/token", ClientID: "app", RefreshTokenFile: "/r"}); err != nil {
+	if err := checkNetXOAuth2(&model.XOAuth2Config{GrantType: "refresh_token", TokenURL: "https://login.example.com/token", ClientID: "app", RefreshTokenFile: "/r"}); err != nil {
 		t.Errorf("the refresh token grant, named: %v", err)
 	}
 }
@@ -110,7 +110,7 @@ func TestATokenRequestIsTraced(t *testing.T) {
 	saved := OAuthClient.Get()
 	OAuthClient.Set(endpoint.Client())
 	t.Cleanup(func() { OAuthClient.Set(saved) })
-	grant := &model.XOAuth2Config{Grant: "client_credentials", TokenURL: endpoint.URL + "/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n")}
+	grant := &model.XOAuth2Config{GrantType: "client_credentials", TokenURL: endpoint.URL + "/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n")}
 	t.Cleanup(func() { Tokens.Forget("app", grant) })
 	for _, refused := range []bool{true, false} {
 		refuse = refused
@@ -275,7 +275,7 @@ func TestALifetimeWrittenAsTextIsRead(t *testing.T) {
 		}))
 		saved := OAuthClient.Get()
 		OAuthClient.Set(endpoint.Client())
-		grant := &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", Grant: model.XOAuth2GrantClientCredentials, ClientSecretFile: testutil.WriteFile(t, "secret", "s3cret")}
+		grant := &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", GrantType: model.XOAuth2GrantClientCredentials, ClientSecretFile: testutil.WriteFile(t, "secret", "s3cret")}
 		for range 2 {
 			if token, err := AccessToken(context.Background(), "text", grant); err != nil || token != "at" {
 				t.Errorf("%s: token %q, %v", lifetime, token, err)
@@ -419,7 +419,7 @@ func TestATokenRequestHoldsAConnection(t *testing.T) {
 	saved := OAuthClient.Get()
 	OAuthClient.Set(&http.Client{Transport: fetch.CountedDefaultTransport()})
 	t.Cleanup(func() { OAuthClient.Set(saved) })
-	grant := &model.XOAuth2Config{Grant: "client_credentials", TokenURL: "https://127.0.0.1:1/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n")}
+	grant := &model.XOAuth2Config{GrantType: "client_credentials", TokenURL: "https://127.0.0.1:1/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n")}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	if _, err := AccessToken(ctx, "app", grant); !errors.Is(err, fetch.ErrSocketLimit) || ctx.Err() != nil {

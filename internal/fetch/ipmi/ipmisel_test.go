@@ -33,7 +33,7 @@ func TestAnIPMIScrapeReadsTheEventLog(t *testing.T) {
 		b.SEL = ipmitest.SELInfo(3, 1_700_000_100, 1_699_000_000)
 	})
 	c := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) {
-		own.Reads = []string{"sensors", "sel_entries"}
+		own.Reports = []string{"sensors", "sel_entries"}
 	})
 	asked := 0
 	entriesAsked := func() int {
@@ -140,7 +140,7 @@ func TestAnIPMIScrapeReadsTheEventLog(t *testing.T) {
 	bmc.Edit(func(b *ipmitest.BMC) {
 		b.Codes = map[[2]byte]byte{{ipmitest.NetFnStorage, ipmitest.CmdGetSELInfo}: 0xd4}
 	})
-	both := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{"sel", "sel_entries"} })
+	both := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reports = []string{"sel", "sel_entries"} })
 	if doc, err := ipmiDoc(t, both, bmc.Addr, 0); err != nil || doc.SEL != nil || len(doc.Errors) != 1 || entriesAsked() != 0 {
 		t.Errorf("a refused Get SEL Info: %v, sel %+v, errors %q", err, doc.SEL, doc.Errors)
 	}
@@ -150,8 +150,8 @@ func TestAnIPMIScrapeReadsTheEventLog(t *testing.T) {
 	if err != nil || doc.SEL == nil || doc.SEL.Events != nil || entriesAsked() != 0 {
 		t.Errorf("without sel_entries: %v, sel %+v", err, doc.SEL)
 	}
-	if own := ipmiRequest(ipmiCollector(t, "secret", nil)); slices.Contains(own.Reads, readSELEntries) {
-		t.Errorf("the reads left out include sel_entries: %q", own.Reads)
+	if own := ipmiRequest(ipmiCollector(t, "secret", nil)); slices.Contains(own.Reports, readSELEntries) {
+		t.Errorf("the reads left out include sel_entries: %q", own.Reports)
 	}
 }
 
@@ -166,7 +166,7 @@ func TestAnIPMIEventLogOfUnknownTimesOrALoop(t *testing.T) {
 		b.SELEntries = [][]byte{ipmitest.SystemEvent(1, 1_700_000_000, 0x0c, 0x10, 0x6f, 0x03), stamped}
 		b.SEL = ipmitest.SELInfo(2, 0xffffffff, 0xffffffff)
 	})
-	c := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{"sel_entries"} })
+	c := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reports = []string{"sel_entries"} })
 	entries := func() int {
 		n := 0
 		for _, a := range bmc.Asked() {

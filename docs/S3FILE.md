@@ -55,7 +55,7 @@ The object read is `reports/backup/last-run.json` in the bucket
 | `max_files` | `100` | With `files`: the most objects one scrape reads. |
 | `max_total_bytes` | `64MiB` | With `files`: the most one scrape reads across every object. |
 | `max_age` | off | Refuse an object last modified longer ago than this. |
-| `max_response_bytes` | limit | The most that is read of one object; a larger one fails the scrape. |
+| `limits.max_response_bytes` | `10MiB` | The most that is read of one object; a larger one fails the scrape. |
 | `region` | the SDK's | The region requests are signed for, as the store names it: `eu-west-1`, `auto` for R2. Left out, the AWS SDK's (`AWS_REGION`, the shared config), else `us-east-1`. |
 | `endpoint` | AWS | The scheme, host and port of a store other than AWS, such as `https://minio.example.com:9000`; nothing after them. See [Other stores](#other-stores). |
 | `path_style` | `false` | Name the bucket in the URL's path, `endpoint/bucket/key`, rather than in its host, `bucket.endpoint/key`. A bucket whose name has a dot needs it over HTTPS, since the store's certificate does not cover the dotted host. |
@@ -414,7 +414,7 @@ file and of a directory (§ 5.1a), the same response. Its keys:
 | Key | Default | Rule |
 | --- | --- | --- |
 | `root` | none | **Required.** As `localfile`'s, an absolute directory, read as the key prefix of the objects under it: `/a/b` is the keys that start with `a/b/`. `/`, every key of the bucket, MUST be taken. |
-| `path`, `files`, `max_files`, `max_total_bytes`, `max_age`, `max_response_bytes` | as `localfile` | With `localfile`'s rules; an object's key is `root`'s prefix and the file's path under it joined. |
+| `path`, `files`, `max_files`, `max_total_bytes`, `max_age` | as `localfile` | With `localfile`'s rules; an object's key is `root`'s prefix and the file's path under it joined. |
 | `region` | the AWS SDK's, else `us-east-1` | Letters, digits, `-` and `_`. |
 | `endpoint` | AWS's | An `http://` or `https://` URL of a host, with a port or not, and no user, path, query or fragment. |
 | `path_style` | `false` | The bucket in the URL's path rather than its host. |

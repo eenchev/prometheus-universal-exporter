@@ -18,7 +18,7 @@ import (
 // The fixtures of testdata/html read from disk by the localfile request
 // type, as a page a job writes or a device's saved report is: the same
 // collectors' rules, with the file's extension and content in the place of
-// a Content-Type, and response.charset or the page's own meta in the place
+// a Content-Type, and decoder.charset or the page's own meta in the place
 // of a declared encoding, since a file declares none.
 
 const htmlFileCollectors = `collectors:
@@ -85,7 +85,7 @@ const htmlFileCollectors = `collectors:
     request:
       type: localfile
       root: ROOT
-    response:
+    decoder:
       charset: windows-1251
     transform:
       type: css
@@ -172,9 +172,9 @@ func TestHTMLFixturesAreReadFromLocalFiles(t *testing.T) {
 // A file declares no encoding. A page that says its own in a meta, also
 // one that comes after things that only look like one, or in the XML
 // declaration it starts with, or starts with a byte order mark, is read by
-// it; one that says nothing is read by response.charset, and without that
+// it; one that says nothing is read by decoder.charset, and without that
 // its legacy bytes are no UTF-8: the scrape answers with U+FFFD in their
-// place and a warning that says to set response.charset.
+// place and a warning that says to set decoder.charset.
 func TestHTMLFilesAreReadInTheirOwnEncodingOrResponseCharset(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	server := htmlFileServer(t)
@@ -207,7 +207,7 @@ func TestHTMLFilesAreReadInTheirOwnEncodingOrResponseCharset(t *testing.T) {
 		"depot_pallets{city=\"�-�\",depot=\"� �2 �\"} 75",
 	})
 	records := testutil.AssertJSONLines(t, logs, 1)
-	if msg, _ := records[0]["msg"].(string); records[0]["level"] != "WARN" || !strings.Contains(msg, "set response.charset") || records[0]["values"] != float64(4) || records[0]["first_metric"] != "depot_pallets" {
+	if msg, _ := records[0]["msg"].(string); records[0]["level"] != "WARN" || !strings.Contains(msg, "set decoder.charset") || records[0]["values"] != float64(4) || records[0]["first_metric"] != "depot_pallets" {
 		t.Errorf("the repair was logged as\n%s", logs)
 	}
 }

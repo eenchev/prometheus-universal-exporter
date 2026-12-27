@@ -236,7 +236,7 @@ func TestAJMXScrapeFailsAsItShould(t *testing.T) {
 		t.Errorf("without the account: %+v, %v", resp, err)
 	}
 	withAccount := jmxCollector(t, func(c *model.Collector, _ *JMXConfig) {
-		c.Request.BasicAuthFile = &model.BasicAuthFile{Username: testutil.WriteFile(t, "username", "monitor\n"), Password: testutil.WriteFile(t, "password", "s3cret\n")}
+		c.Request.BasicAuth = &model.BasicAuth{UsernameFile: testutil.WriteFile(t, "username", "monitor\n"), PasswordFile: testutil.WriteFile(t, "password", "s3cret\n")}
 	})
 	if doc, err := jmxDoc(t, withAccount, agent.URL); err != nil || len(doc.MBeans) != 8 {
 		t.Errorf("with the account: %+v, %v", doc, err)

@@ -50,18 +50,18 @@ type snmpSession struct {
 }
 
 // newSNMPSession reads the account a scrape reads as: the collector's, or
-// a static target's own in its place, and its request_timeout and retries.
+// a static target's own in its place, and its resend_interval and resends.
 func newSNMPSession(c *model.Collector, o fetch.RequestOverrides, address snmpAddress) (*snmpSession, error) {
 	r := snmpRequest(c)
-	s := &snmpSession{r: r, address: address, version: r.Version, timeout: time.Duration(r.RequestTimeout)}
-	if r.Retries != nil {
-		s.retries = *r.Retries
+	s := &snmpSession{r: r, address: address, version: r.Version, timeout: time.Duration(r.ResendInterval)}
+	if r.Resends != nil {
+		s.retries = *r.Resends
 	}
-	if o.RequestTimeout != nil && *o.RequestTimeout != 0 {
-		s.timeout = *o.RequestTimeout
+	if o.ResendInterval != nil && *o.ResendInterval != 0 {
+		s.timeout = *o.ResendInterval
 	}
-	if o.Retries != nil {
-		s.retries = *o.Retries
+	if o.Resends != nil {
+		s.retries = *o.Resends
 	}
 	var err error
 	if s.version != 3 {
@@ -126,7 +126,7 @@ func snmpRequestID() int64 {
 // integers after the request-id are 0 and b: error-status and error-index,
 // 0 in a request, or GetBulk's non-repeaters, none, and max-repetitions,
 // b. The PDU is sent again after
-// request_timeout, retries times. For v3 it is also sent once more after a
+// resend_interval, retries times. For v3 it is also sent once more after a
 // Report that the request was outside the engine's time window, with the
 // time the Report brings.
 func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmpOID) (snmpPDU, error) {

@@ -26,6 +26,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/healthcheck"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/oneshot"
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
@@ -34,6 +35,10 @@ import (
 var version, revision string
 
 func init() { exporter.Version, exporter.Revision = version, revision }
+
+// defaultWatchInterval is how often the input files are read again unless
+// --config.watch-interval says otherwise.
+const defaultWatchInterval = time.Minute
 
 // shutdownTimeout bounds the graceful shutdown. Long polls end at its start
 // (BeginShutdown), so only a heartbeat or a bundle being written is waited
@@ -62,8 +67,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// Its listings of EndpointSlices name the allocator and its version
 	// (kubeapi).
 	kubeapi.UserAgent.Set(exporter.UserAgent("pue-allocator"))
-	if o.printStaticTargetsSchema || o.printProbeTargetsSchema || o.printSelfMetricsSchema {
-		return printSchema(o, stdout, stderr)
+	if o.printSchema.Asked() {
+		if err := o.printSchema.Print(stdout); err != nil {
+			slog.New(slog.NewJSONHandler(stderr, nil)).Error("printing the schema failed", "error", err.Error())
+			return 1
+		}
+		return 0
 	}
 
 	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: o.level}))
@@ -167,37 +176,35 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // options are the command line's flags, read and checked.
 type options struct {
-	listenAddress            string
-	configFile               string
-	staticTargetsFile        string
-	probeTargetsFile         string
-	tokenFile                string
-	selfMetricsFile          string
-	allowedHostsList         string
-	allowedHosts             *webguard.Hosts
-	logLevel                 string
-	watchInterval            time.Duration
-	settle                   time.Duration
-	heartbeatInterval        time.Duration
-	balanceFactor            float64
-	maxMembers               int
-	sameVersion              bool
-	showGone                 time.Duration
-	discoveryRefresh         time.Duration
-	maxDiscovered            int
-	peerList                 string
-	peerSelf                 string
-	peerCount                int
-	peerCheckInterval        time.Duration
-	peerCheckTimeout         time.Duration
-	peerFailureThreshold     int
-	peerSnapshotTimeout      time.Duration
-	memoryLimitRatio         float64
-	showVersion              bool
-	printStaticTargetsSchema bool
-	printProbeTargetsSchema  bool
-	printSelfMetricsSchema   bool
-	healthcheck              healthcheck.Flag
+	listenAddress        string
+	configFile           string
+	staticTargetsFile    string
+	probeTargetsFile     string
+	tokenFile            string
+	selfMetricsFile      string
+	allowedHostsList     string
+	allowedHosts         *webguard.Hosts
+	logLevel             string
+	watchInterval        time.Duration
+	settle               time.Duration
+	heartbeatInterval    time.Duration
+	balanceFactor        float64
+	maxMembers           int
+	sameVersion          bool
+	showGone             time.Duration
+	discoveryRefresh     time.Duration
+	maxDiscovered        int
+	peerList             string
+	peerSelf             string
+	peerCount            int
+	peerCheckInterval    time.Duration
+	peerCheckTimeout     time.Duration
+	peerFailureThreshold int
+	peerSnapshotTimeout  time.Duration
+	memoryLimitRatio     float64
+	showVersion          bool
+	printSchema          oneshot.PrintSchema
+	healthcheck          healthcheck.Flag
 
 	// What the flags above are read into.
 	level slog.Level
@@ -212,16 +219,16 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&o.listenAddress, "web.listen-address", ":9116", "Address on which to expose the allocator's API, status page, metrics and health endpoints")
 	flags.StringVar(&o.configFile, "config.file", "/etc/prometheus-universal-exporter/config.yaml", "Path to the configuration the replicas are served, with the collector files it lists, which must be relative paths inside its directory")
-	flags.StringVar(&o.staticTargetsFile, "static-targets-file", "", "Optional static target file, split among the replicas; a target's shard_key, when set, is hashed in place of its name")
-	flags.StringVar(&o.probeTargetsFile, "probe-targets-file", "", "Optional probe targets file of probe_jobs, served to Prometheus at /v1/sd/<job>")
+	flags.StringVar(&o.staticTargetsFile, "static-targets.file", "", "Optional static target file, split among the replicas; a target's shard_key, when set, is hashed in place of its name")
+	flags.StringVar(&o.probeTargetsFile, "probe-targets.file", "", "Optional probe targets file of probe_jobs, served to Prometheus at /v1/sd/<job>")
 	flags.StringVar(&o.allowedHostsList, "web.allowed-hosts", "", "Without --web.token-file, the host names, comma-separated, or globs such as *.example.com, by which the allocator may be reached besides IP addresses, localhost, names of one label and names under svc, local, internal, lan, home, home.arpa, intranet, corp and private. Any other name is refused with 403 without a token, since a page of another site could point it at the allocator (DNS rebinding)")
 	flags.StringVar(&o.tokenFile, "web.token-file", "", "Optional file holding a bearer token every request but /health and /ready must carry; the status page, /v1/status and /metrics also take it as Basic auth's password, for a browser")
 	flags.DurationVar(&o.showGone, "web.show-gone", allocator.DefaultShowGone, "How long the status page's diagram goes on drawing an exporter or an allocator instance that stopped, in grey, or that stopped answering, in red, at most 24h; 0 drops it from the diagram at once")
-	flags.StringVar(&o.selfMetricsFile, "self-metrics.config-file", "", "Optional YAML file of the allocator's own metrics, read at the start: groups switches each group of /metrics (allocation, discovery, peers, runtime, otlp) on or off, and otlp, the exporter's otlp block for metrics alone, sends every series of /metrics over OTLP each interval")
+	flags.StringVar(&o.selfMetricsFile, "self-metrics.file", "", "Optional YAML file of the allocator's own metrics, read at the start: groups switches each group of /metrics (allocation, discovery, peers, runtime, otlp) on or off, and otlp, the exporter's otlp block for metrics alone, sends every series of /metrics over OTLP each interval")
 	flags.StringVar(&o.logLevel, "log.level", "info", "Log level: debug, info, warn, or error")
-	flags.DurationVar(&o.watchInterval, "config.watch-interval", config.DefaultWatchInterval, "How often to read the input files again for changes, at most 24h; 0 reads them once")
-	flags.DurationVar(&o.settle, "settle", allocator.DefaultSettle, "How long a changed member list must hold before targets move, at most 1h; a replica back within it keeps its share")
-	flags.DurationVar(&o.heartbeatInterval, "heartbeat.interval", allocapi.DefaultHeartbeatInterval, "How often the replicas heartbeat, which every heartbeat reply tells them, from 1s to 2m; a replica not heard from for three intervals stops being a member")
+	flags.DurationVar(&o.watchInterval, "config.watch-interval", defaultWatchInterval, "How often to read the input files again for changes, at most 24h; 0 reads them once")
+	flags.DurationVar(&o.settle, "members.settle", allocator.DefaultSettle, "How long a changed member list must hold before targets move, at most 1h; a replica back within it keeps its share")
+	flags.DurationVar(&o.heartbeatInterval, "members.heartbeat-interval", allocapi.DefaultHeartbeatInterval, "How often the replicas heartbeat, which every heartbeat reply tells them, from 1s to 2m; a replica not heard from for three intervals stops being a member")
 	flags.Float64Var(&o.balanceFactor, "allocation.balance-factor", allocator.DefaultBalanceFactor, "How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals; 1 holds every member to its fair share, 10 lets hashing alone place the targets of up to 10 members")
 	flags.IntVar(&o.maxMembers, "members.max", allocator.DefaultMaxMembers, "How many live members to take; a heartbeat of a new member beyond them is refused with 429 until one stops heartbeating")
 	flags.BoolVar(&o.sameVersion, "members.same-version", false, "Keep out of the member list every exporter whose version is not the allocator's, or that says none: it is listed, but gets no targets and no probes until it runs the allocator's version, and both sides log it")
@@ -236,10 +243,13 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.DurationVar(&o.peerSnapshotTimeout, "peers.snapshot-timeout", allocator.DefaultPeerSnapshotTimeout, "With --peers, how long a follower's fetch of the leader's snapshot may take, besides the 10s for which the leader may hold it until the snapshot changes, from --peers.check-timeout to 5m")
 	flags.Float64Var(&o.memoryLimitRatio, "runtime.memory-limit-ratio", 0, "Set the Go memory limit to this share of the container's memory limit, read from its cgroup at startup, so the Go runtime collects harder as its heap nears it instead of growing past the container's limit. 0, the default, leaves the Go runtime's own default; otherwise from 0.1 to 1. GOMEMLIMIT in the environment wins")
 	flags.BoolVar(&o.showVersion, "version", false, "Print the version, revision, Go version and request types of this build, and exit")
-	flags.BoolVar(&o.printStaticTargetsSchema, "static-targets-file-schema", false, "Print the JSON Schema of the static target file, which may have discovered_targets, for editors, and exit")
+	o.printSchema.Schemas = []oneshot.Schema{
+		{Name: "static-targets", Render: allocator.StaticTargetsSchemaJSON},
+		{Name: "probe-targets", Render: allocator.ProbeTargetsSchemaJSON},
+		{Name: "self-metrics", Render: allocator.SelfMetricsSchemaJSON},
+	}
+	flags.Var(&o.printSchema, "print-schema", "Print the JSON Schema of a file, for editors, and exit: static-targets, the static target file, which may have discovered_targets; probe-targets, the file of --probe-targets.file; or self-metrics, the file of --self-metrics.file")
 	flags.Var(&o.healthcheck, "healthcheck", "Ask the allocator at --web.listen-address whether it is ready, GET /ready, or with --healthcheck=health whether it is alive, GET /health, and exit 0 on 200 or 1 otherwise, within 5s, without starting the allocator or reading its files; for a container health check")
-	flags.BoolVar(&o.printProbeTargetsSchema, "probe-targets-file-schema", false, "Print the JSON Schema of the probe targets file, for editors, and exit")
-	flags.BoolVar(&o.printSelfMetricsSchema, "self-metrics-file-schema", false, "Print the JSON Schema of the file of --self-metrics.config-file, for editors, and exit")
 	return flags
 }
 
@@ -261,6 +271,9 @@ func parseCommandLine(args []string, stdout, stderr io.Writer) (o *options, stat
 	if flags.NArg() > 0 {
 		return nil, commandLineError(stderr, fmt.Errorf("unexpected argument %q; flags take --name=value", flags.Arg(0))), false
 	}
+	if err := oneshot.Check(flags); err != nil {
+		return nil, commandLineError(stderr, err), false
+	}
 	if err := o.checkFlags(); err != nil {
 		return nil, commandLineError(stderr, err), false
 	}
@@ -280,13 +293,14 @@ func (o *options) checkFlags() error {
 	if o.level, err = parseLogLevel(o.logLevel); err != nil {
 		return err
 	}
+	if err := config.ValidateWatchInterval(o.watchInterval); err != nil {
+		return err
+	}
 	switch {
-	case o.watchInterval < 0 || o.watchInterval > allocator.MaxWatchInterval:
-		return fmt.Errorf("--config.watch-interval must be from 0 to 24h, got %s; 0 reads the files once", o.watchInterval)
 	case o.settle < 0 || o.settle > allocator.MaxSettle:
-		return fmt.Errorf("--settle must be from 0 to 1h, got %s", o.settle)
+		return fmt.Errorf("--members.settle must be from 0 to 1h, got %s", o.settle)
 	case o.heartbeatInterval < allocapi.MinHeartbeatInterval || o.heartbeatInterval > allocapi.MaxHeartbeatInterval:
-		return fmt.Errorf("--heartbeat.interval must be from 1s to 2m, got %s", o.heartbeatInterval)
+		return fmt.Errorf("--members.heartbeat-interval must be from 1s to 2m, got %s", o.heartbeatInterval)
 	case o.showGone < 0 || o.showGone > allocator.MaxShowGone:
 		return fmt.Errorf("--web.show-gone must be from 0 to 24h, got %s", o.showGone)
 	case o.maxMembers < 1:
@@ -345,24 +359,6 @@ func (o *options) readPeers(flags *flag.FlagSet) error {
 		return fmt.Errorf("--%s is given without --peers: an instance without peers checks none", flagsGiven[0])
 	}
 	return nil
-}
-
-// printSchema prints the JSON Schema that the command line asks for.
-func printSchema(o *options, stdout, stderr io.Writer) int {
-	render := allocator.StaticTargetsSchemaJSON
-	switch {
-	case o.printProbeTargetsSchema:
-		render = allocator.ProbeTargetsSchemaJSON
-	case o.printSelfMetricsSchema:
-		render = allocator.SelfMetricsSchemaJSON
-	}
-	schema, err := render()
-	if err != nil {
-		slog.New(slog.NewJSONHandler(stderr, nil)).Error("rendering the schema failed", "error", err.Error())
-		return 1
-	}
-	_, _ = stdout.Write(schema)
-	return 0
 }
 
 // startupFields are the fields of the log line that says the allocator is

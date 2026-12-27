@@ -21,14 +21,14 @@ var (
 	OTLPMetricNamings = []string{OTLPMetricNamesPrometheus, OTLPMetricNamesOTel}
 	// NameValidationSchemes are metric_name_validation_scheme's values.
 	NameValidationSchemes = []string{NameValidationLegacy, NameValidationUTF8}
-	// XOAuth2Grants are request.xoauth2.grant's values: the grants a token
+	// XOAuth2Grants are request.xoauth2.grant_type's values: the grants a token
 	// is asked for at token_url with.
 	XOAuth2Grants = []string{XOAuth2GrantRefreshToken, XOAuth2GrantClientCredentials}
 	// SQLKeepaliveChecks are request.connections.keepalive.check's values.
 	SQLKeepaliveChecks = []string{SQLKeepaliveCheckTCP, SQLKeepaliveCheckPing}
 )
 
-// The values of request.xoauth2.grant and request.connections.keepalive.check.
+// The values of request.xoauth2.grant_type and request.connections.keepalive.check.
 const (
 	XOAuth2GrantRefreshToken      = "refresh_token"
 	XOAuth2GrantClientCredentials = "client_credentials"

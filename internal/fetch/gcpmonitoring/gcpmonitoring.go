@@ -168,9 +168,9 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name: fetch.RequestTypeGCPMonitoring,
 		Fields: []string{
-			"format", "tls", "retry", "max_response_bytes",
+			"format", "tls", "retry",
 			"enable_http2", "new_connection", "ip_family", "rate_limit",
-			"proxy_url", "proxy_basic_auth_file", "proxy_resolve",
+			"proxy_url", "proxy_basic_auth", "proxy_resolve",
 		},
 		Config:   GCPMonitoringConfig{},
 		KeyRules: gcpKeyRules,

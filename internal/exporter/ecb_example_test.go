@@ -40,7 +40,7 @@ func newECB(t *testing.T) (*standIn, *Server) {
 // set with the sender, and one whose value is the day the rates are for, read
 // from the time attribute by time_format as the Unix time of that day's start
 // in UTC; no series carries the date as a label. The prefixes of
-// response.namespaces find the Cubes of the default namespace and the gesmes:
+// transform.namespaces find the Cubes of the default namespace and the gesmes:
 // elements, and the currency is read from the attribute beside each rate.
 // Nothing is logged, and the document is asked for once.
 func TestTheECBExampleReadsTheReferenceRates(t *testing.T) {

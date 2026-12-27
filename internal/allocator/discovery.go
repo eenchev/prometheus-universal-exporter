@@ -85,14 +85,12 @@ const (
 	// MinDiscoveryRefresh is the shortest refresh_interval taken, and the
 	// shortest --discovery.refresh-interval.
 	MinDiscoveryRefresh = time.Second
-	// MaxDiscoveryRefresh is the longest --discovery.refresh-interval, and
-	// MaxWatchInterval the longest --config.watch-interval. A day is longer
+	// MaxDiscoveryRefresh is the longest --discovery.refresh-interval. A day is longer
 	// than anyone waits for a change. Bounding them also gives the chart a
 	// bound to check, so a value no duration holds fails rendering rather
 	// than the allocator's start.
 	MaxDiscoveryRefresh = 24 * time.Hour
-	MaxWatchInterval    = 24 * time.Hour
-	// MaxSettle is the longest --settle. The targets of a replica that
+	// MaxSettle is the longest --members.settle. The targets of a replica that
 	// stopped without a word stay with it, unscraped, until the settle time
 	// has passed after its member TTL. So an hour is the most worth waiting
 	// for it to come back. Like the two above, the bound gives the chart one

@@ -14,35 +14,18 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-// --web.debug.dangerous (debuglevel.go): the playground may run Python,
-// name the server's files and make its own request, at full alone.
+// --web.debug=dangerous (debuglevel.go): the playground may run Python,
+// name the server's files and make its own request, at that level alone.
 
-// dangerousServer serves cfg at full, with --web.debug.dangerous as given.
+// dangerousServer serves cfg at dangerous, or else at full.
 func dangerousServer(t *testing.T, cfg *model.Config, dangerous bool) *Server {
 	t.Helper()
 	server := debugPageServer(t, cfg)
 	server.SetDebug(DebugFull)
-	server.SetDebugDangerous(dangerous)
+	if dangerous {
+		server.SetDebug(DebugDangerous)
+	}
 	return server
-}
-
-// The flag is refused below full, and taken at full or left off at any
-// level.
-func TestTheDangerousDebugModeNeedsFull(t *testing.T) {
-	for _, level := range []DebugLevel{DebugOff, DebugEdit} {
-		err := ValidateDebugDangerous(level, true)
-		if err == nil || !strings.Contains(err.Error(), "--web.debug.dangerous needs --web.debug=full, not "+level.String()) {
-			t.Errorf("at %s: %v", level, err)
-		}
-	}
-	for _, level := range []DebugLevel{DebugOff, DebugEdit, DebugFull} {
-		if err := ValidateDebugDangerous(level, false); err != nil {
-			t.Errorf("off at %s: %v", level, err)
-		}
-	}
-	if err := ValidateDebugDangerous(DebugFull, true); err != nil {
-		t.Errorf("at full: %v", err)
-	}
 }
 
 // The playground's Python is refused without the flag, and with it runs
@@ -160,8 +143,8 @@ func TestTheDangerousDebugModeLeavesEnvironmentReferencesAsWritten(t *testing.T)
 func TestTheDebugPageSaysWhatThePlaygroundMayDoInEachMode(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}
 	const quiet = "The playground never runs Python, and one that names a file of the server's is refused."
-	const warning = `<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug.dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names.`
-	const badge = `<span class="pill error danger-badge" title="--web.debug.dangerous: the Collectors page's playground runs Python and reads the server's files">Dangerous debug mode</span>`
+	const warning = `<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug=dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names.`
+	const badge = `<span class="pill error danger-badge" title="--web.debug=dangerous: the Collectors page's playground runs Python and reads the server's files">Dangerous debug mode</span>`
 	off := dangerousServer(t, cfg, false)
 	page := getPage(t, off, "/collectors?playground=1")
 	requireContains(t, page, quiet, `id="mode-fetch" disabled>`, "The playground makes no request of its own")

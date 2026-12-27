@@ -133,7 +133,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeTCP,
 		Counters:          []fetch.TypeCounter{{Suffix: "greeting_mismatches_total", Help: "Greetings that did not match this collector's request.greeting, which failed their scrape."}, {Suffix: "closed_before_answer_total", Help: "Connections the server closed before this collector's whole answer came: before request.terminator or request.answer_bytes."}},
-		Fields:            []string{"retry", "tls", "starttls", "max_response_bytes", "allowed_targets", "denied_targets", "unix_socket"},
+		Fields:            []string{"retry", "tls", "starttls", "allowed_targets", "denied_targets", "unix_socket"},
 		Config:            TCPConfig{},
 		KeyRules:          tcpKeyRules,
 		RetriesConnecting: true,
@@ -143,9 +143,6 @@ func init() {
 		TargetHint:        func(*model.Collector) (string, string) { return "Server", "host:port" },
 		AnswerHint:        "Paste what the service answers, or the JSON document the exporter makes of it with request.document, as the Response of a run shows it",
 		Templates:         tcpTemplates,
-		// start_tls is ldap's StartTLS, a boolean: this type's names the
-		// protocol that asks for TLS.
-		KeyAdvice: map[string]string{"start_tls": "a tcp collector begins TLS on its plaintext connection with starttls, which names the protocol that asks for it: smtp, imap, pop3 or ftp"},
 
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			if len(tcpRequest(c).Steps) > 0 {
@@ -701,7 +698,7 @@ func (x *tcpExchanged) document(address tcpAddress, limit int64) ([]byte, error)
 		return nil, err
 	}
 	if int64(len(document)) > limit {
-		return nil, model.MarkError(model.Errorf("the JSON document request.document makes of what %s said is %d bytes, larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", address.hostPort, len(document), model.Size(limit)), model.ErrLimitExceeded)
+		return nil, model.MarkError(model.Errorf("the JSON document request.document makes of what %s said is %d bytes, larger than the response limit of %d bytes; raise limits.max_response_bytes", address.hostPort, len(document), model.Size(limit)), model.ErrLimitExceeded)
 	}
 	return document, nil
 }
@@ -915,7 +912,7 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 		}
 		began := time.Now()
 		var err error
-		if x.steps, err = fetch.StartTLS(ctx, conn, reader, c.Request.StartTLS, address.hostPort, raw.LocalAddr(), limit, tcpLimitKeys); err != nil {
+		if x.steps, err = fetch.StartTLS(ctx, conn, reader, c.Request.StartTLS, address.hostPort, raw.LocalAddr(), limit); err != nil {
 			return nil, err
 		}
 		x.upgrade = time.Since(began)
@@ -1005,11 +1002,8 @@ func tcpReadGreeting(ctx context.Context, reader *bufio.Reader, address tcpAddre
 	if tcpRequest(c).Greeting == "" {
 		key = "request.starttls"
 	}
-	return fetch.ReadStartTLSGreeting(ctx, reader, c.Request.StartTLS, address.hostPort, limit, tcpLimitKeys, key)
+	return fetch.ReadStartTLSGreeting(ctx, reader, c.Request.StartTLS, address.hostPort, limit, key)
 }
-
-// tcpLimitKeys are the keys that set a tcp collector's response limit.
-const tcpLimitKeys = "request.max_response_bytes or limits.max_response_bytes"
 
 // tcpRead reads the answer from conn until it ends with terminator, or,
 // without one, until the server closes the connection. It holds the answer
@@ -1023,9 +1017,9 @@ func tcpRead(ctx context.Context, conn io.Reader, address tcpAddress, terminator
 		if n > 0 {
 			if shared+int64(len(body))+int64(n) > limit {
 				if shared > 0 {
-					return nil, "", model.MarkError(model.Errorf("the greeting and the answer of %s are larger together than the response limit of %d bytes, which the JSON document of request.document is held to; raise request.max_response_bytes or limits.max_response_bytes", address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
+					return nil, "", model.MarkError(model.Errorf("the greeting and the answer of %s are larger together than the response limit of %d bytes, which the JSON document of request.document is held to; raise limits.max_response_bytes", address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
 				}
-				return nil, "", model.MarkError(model.Errorf("the answer of %s is larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
+				return nil, "", model.MarkError(model.Errorf("the answer of %s is larger than the response limit of %d bytes; raise limits.max_response_bytes", address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
 			}
 			body = append(body, chunk[:n]...)
 			if len(terminator) > 0 && bytes.HasSuffix(body, terminator) {
@@ -1076,7 +1070,7 @@ func udpRead(ctx context.Context, conn net.Conn, address tcpAddress, limit int64
 		return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: no datagram came back: %w", address.hostPort, err))
 	}
 	if int64(n) > limit {
-		return nil, "", model.MarkError(model.Errorf("the answer of %s is larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
+		return nil, "", model.MarkError(model.Errorf("the answer of %s is larger than the response limit of %d bytes; raise limits.max_response_bytes", address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
 	}
 	return buf[:n], "the answer is the first datagram that came back", nil
 }
@@ -1088,7 +1082,7 @@ func udpRead(ctx context.Context, conn net.Conn, address tcpAddress, limit int64
 // answer is short.
 func tcpReadBytes(ctx context.Context, reader io.Reader, address tcpAddress, want int, limit, shared int64) ([]byte, string, error) {
 	if shared+int64(want) > limit {
-		return nil, "", model.MarkError(model.Errorf("request.answer_bytes is %d, and the answer of %s would be larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", want, address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
+		return nil, "", model.MarkError(model.Errorf("request.answer_bytes is %d, and the answer of %s would be larger than the response limit of %d bytes; raise limits.max_response_bytes", want, address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
 	}
 	body := make([]byte, want)
 	n, err := io.ReadFull(reader, body)
@@ -1159,6 +1153,7 @@ func refuseEmptySend(where string, placeholders []fetch.PathPlaceholder, rendere
 // own keys.
 func tcpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
+		"starttls":        fetch.StartTLSProtocolRule(),
 		"connect_only":    {"description": "tcp: true makes the scrape a check that the port takes a connection: it dials the target, makes the TLS handshake when a tls block is set, and closes, writing and reading nothing. The answer is a JSON document: open, true or false, and when false the reason (refused, timeout, unreachable, reset, tls or error) and error; when the connection was made, address, the address reached, connect_seconds, and with tls tls_seconds and tls_version; and duration_seconds. A port that is not open is an answer, not a failed scrape. Not with send, send_hex, steps, greeting, terminator, answer_bytes, starttls, udp or unix_socket. See docs/TCP.md#checking-that-a-port-is-open."},
 		"connect_timeout": {"not": fetch.SchemaLeastDuration(tcpMinConnectTimeout, true), "description": "tcp: with connect_only, how long the connection and its TLS handshake may take before the port counts as not open, reason timeout: at least 10ms, 5s when left out, and at most nine tenths of the time the scrape has left. Only with connect_only."},
 		"ports":           {"minItems": 1, "maxItems": tcpMaxPorts, "uniqueItems": true, "items": map[string]any{"type": "integer", "minimum": 1, "maximum": 65535}, "description": "tcp: with connect_only, the ports of the target's host dialed at once, such as [22, 443, 5432], the target then being the host alone. The document has each port in ports, keyed by its number, as the document of one port is, open, whether every port was, and open_ports, how many were. At most 64, each once. See docs/TCP.md#several-ports-of-a-host."},

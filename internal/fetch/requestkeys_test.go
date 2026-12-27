@@ -3,6 +3,7 @@ package fetch
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,13 +54,15 @@ func TestAKeyOfAnotherTypesOwnIsRefusedWhetherTheBuildHasTheTypeOrNot(t *testing
 	}
 	checked := 0
 	for _, entry := range RequestKeyCatalogue() {
-		owner := built[0]
-		if owner == entry.Type {
-			if len(built) == 1 {
-				continue
-			}
-			owner = built[1]
+		// Under a type that has no key of the name itself, as several
+		// types may.
+		at := slices.IndexFunc(built, func(name string) bool {
+			return name != entry.Type && !slices.Contains(RequestTypes[name].OwnKeys(), entry.Key)
+		})
+		if at < 0 {
+			continue
 		}
+		owner := built[at]
 		set, unset := ownKeyValue(entry.GoType)
 		for value, refused := range map[string]bool{set: true, unset: false} {
 			var c model.Collector
@@ -68,10 +71,7 @@ func TestAKeyOfAnotherTypesOwnIsRefusedWhetherTheBuildHasTheTypeOrNot(t *testing
 			}
 			err := ValidateRequest(&c)
 			want := fmt.Sprintf(`collector "c" sets request.%s, which does not apply to request.type %q`, entry.Key, owner)
-			// A key another type has a key like is followed by the advice
-			// to write that one, such as ldap's start_tls under tcp.
-			got := err != nil && (err.Error() == want || strings.HasPrefix(err.Error(), want+"; "))
-			if got != refused {
+			if got := err != nil && err.Error() == want; got != refused {
 				t.Errorf("%s of %s written %s under %s: %v, want refused %t", entry.Key, entry.Type, value, owner, err, refused)
 			}
 		}
@@ -114,25 +114,30 @@ func TestARequestBlockRefusesAnUnknownKeyAndAWrongKind(t *testing.T) {
 	}
 }
 
-// Every type's own keys are its own: no key is the common part's, and no
-// two types share one, since a key several types take belongs to the
-// common part; and the catalogue names the keys of every built type's
-// struct as the struct has them.
-func TestEveryOwnKeyIsOneTypesAlone(t *testing.T) {
-	owners := map[string]string{}
+// No own key of a type is the common part's too, and types that have an own
+// key by one name have it of one Go type, since they share its field of the
+// request block (RegisterRequestType). The catalogue names the keys of every
+// built type's struct as the struct has them.
+func TestAnOwnKeyIsNoCommonKeyAndOfOneGoType(t *testing.T) {
+	common := map[string]bool{}
 	for _, field := range yamlKeysOf(reflect.TypeFor[model.RequestConfig]()) {
-		owners[field.key] = "the common part"
+		common[field.key] = true
 	}
+	goTypes, catalogued := map[string]string{}, map[string]bool{}
 	for _, entry := range RequestKeyCatalogue() {
-		if was, ok := owners[entry.Key]; ok {
-			t.Errorf("request.%s is %s's and %s's", entry.Key, was, entry.Type)
+		if common[entry.Key] {
+			t.Errorf("request.%s of %s is the common part's too", entry.Key, entry.Type)
 		}
-		owners[entry.Key] = entry.Type
+		if was, ok := goTypes[entry.Key]; ok && was != entry.GoType {
+			t.Errorf("request.%s is of %s and of %s", entry.Key, was, entry.GoType)
+		}
+		goTypes[entry.Key] = entry.GoType
+		catalogued[entry.Type+"."+entry.Key] = true
 	}
 	for _, rt := range OwnKeyTypes() {
 		for _, key := range rt.OwnKeys() {
-			if owners[key] != rt.Name {
-				t.Errorf("request.%s of %s is %q's in the catalogue", key, rt.Name, owners[key])
+			if !catalogued[rt.Name+"."+key] {
+				t.Errorf("request.%s of %s is not in the catalogue", key, rt.Name)
 			}
 		}
 	}

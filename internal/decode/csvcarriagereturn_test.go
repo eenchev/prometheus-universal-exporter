@@ -13,7 +13,7 @@ import (
 // decodedCSV decodes a body with the csv decoder under the settings given.
 func decodedCSV(t *testing.T, body string, cfg model.CSVConfig) (any, error) {
 	t.Helper()
-	c := model.Collector{Name: "lines", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: cfg}}
+	c := model.Collector{Name: "lines", Decoder: model.DecoderConfig{Type: "csv", CSV: cfg}}
 	d, err := Decode(&fetch.HTTPResponse{StatusCode: http.StatusOK, Body: []byte(body), Headers: make(http.Header)}, &c)
 	if err != nil {
 		return nil, err

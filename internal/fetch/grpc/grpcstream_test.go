@@ -96,7 +96,7 @@ func TestAGRPCServerStreamsFailures(t *testing.T) {
 	}
 	many := grpctest.Start(t, grpctest.Options{Reflection: "v1", Watch: countingWatch(50, false)})
 	small := watchCollector(t, 50)
-	small.Request.MaxResponseBytes = 600
+	small.Limits.MaxResponseBytes = 600
 	if _, err := fetch.FetchCollector(context.Background(), many.Addr, small, fetch.RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the stream's messages") {
 		t.Errorf("messages past the limit together: %v", err)
 	}

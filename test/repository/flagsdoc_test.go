@@ -44,7 +44,9 @@ func TestFlagReferenceListsEveryFlag(t *testing.T) {
 // --log.format for logs that are always JSON: a reader would pass it and get
 // "flag provided but not defined" instead of a running exporter. Flags of the
 // exporter's own prefixes are checked, which leaves helm's and go's out. A
-// flag of the target allocator, cmd/pue-allocator, is one too.
+// flag of the target allocator, cmd/pue-allocator, is one too. The changelog is
+// left out: it names the flags of earlier releases, and those a release took
+// away.
 func TestDocsNameOnlyFlagsTheExporterHas(t *testing.T) {
 	tier.Slow(t)
 	flags := map[string]bool{}
@@ -62,10 +64,10 @@ func TestDocsNameOnlyFlagsTheExporterHas(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() && (entry.Name() == ".git" || entry.Name() == "node_modules") {
+		if entry.IsDir() && (entry.Name() == ".git" || entry.Name() == "node_modules" || path == "changelog.d") {
 			return filepath.SkipDir
 		}
-		if entry.IsDir() || filepath.Ext(path) != ".md" {
+		if entry.IsDir() || filepath.Ext(path) != ".md" || path == "CHANGELOG.md" {
 			return nil
 		}
 		raw, err := os.ReadFile(path) // #nosec G304 -- a file of the repository

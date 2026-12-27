@@ -15,7 +15,7 @@ import (
 // how a column the response lacks is told.
 
 // csvRow is a decoded CSV row as a mapping of column to value: by header
-// name, or, with response.csv.header false, by column number from 1, as the
+// name, or, with decoder.csv.header false, by column number from 1, as the
 // rules name them then.
 func csvRow(raw any) map[string]any {
 	switch row := raw.(type) {

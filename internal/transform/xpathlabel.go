@@ -38,7 +38,7 @@ import (
 // The node's own attribute is read by its name as the document writes it
 // (ownAttributeLabel). In HTML, which has no namespaces, that is any name,
 // including one with a colon. In XML it is a name without a prefix, or a
-// name with the document's own prefix when response.namespaces is not set.
+// name with the document's own prefix when transform.namespaces is not set.
 // The value is trimmed of surrounding blanks, like every other label.
 // Kept as written, `@title` had them and `../@title` did not.
 //
@@ -51,7 +51,7 @@ import (
 //
 //   - A name without a prefix matches by local name when the node has no
 //     prefix. This holds in any namespace, a default namespace included,
-//     and whatever response.namespaces binds. The engine compares
+//     and whatever transform.namespaces binds. The engine compares
 //     namespaces only for a name with a prefix.
 //   - Of several children with the name, the first in document order is
 //     read. Its text is that of everything beneath it, without comments and
@@ -132,7 +132,7 @@ type xpathLabel struct {
 // document and without a declaration (Namespaces in XML, § 3).
 const xmlNamespace = "http://www.w3.org/XML/1998/namespace"
 
-// boundNamespaces is response.namespaces as used to compile XPath
+// boundNamespaces is transform.namespaces as used to compile XPath
 // expressions over XML: the operator's prefixes, plus xml, which XML
 // reserves for one namespace and no document declares. Without it
 // `@xml:lang` was an unmapped prefix, refused at load, as soon as any other
@@ -155,12 +155,12 @@ func boundNamespaces(namespaces map[string]string) map[string]string {
 // HTML has no namespaces, and a colon is an ordinary name character:
 // xml:lang, og:type, v-on:click, :href and @click are attribute names.
 // Every @ followed by one name is read by that name (htmlAttributeName),
-// whatever response.namespaces holds.
+// whatever transform.namespaces holds.
 //
 // In XML that is a plain name without a prefix, ^[A-Za-z_][\w.-]*$. When
-// response.namespaces is not set, it is also a plain name with a plain
+// transform.namespaces is not set, it is also a plain name with a plain
 // prefix, which is then the document's own, as before namespaces could be
-// set. With response.namespaces set, a prefixed attribute means what the
+// set. With transform.namespaces set, a prefixed attribute means what the
 // map says its prefix means. It is then XPath, compiled with the
 // namespaces and checked at load, like every other expression starting
 // with @: a union, a predicate, a comparison, a step after the attribute.

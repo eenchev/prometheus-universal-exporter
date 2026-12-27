@@ -73,7 +73,7 @@ func TestDecodeFailuresThatDifferInTheirPlaceAreRecognisedAsOne(t *testing.T) {
 func TestWhatADecoderLeftOutIsRecognisedWhereverItsLineIs(t *testing.T) {
 	skipped := func(body string) error {
 		t.Helper()
-		c := &model.Collector{Name: "carbon", Decoder: model.DecoderConfig{Type: "graphite"}, Response: model.ResponseConfig{Graphite: model.GraphiteConfig{InvalidLines: "skip"}}}
+		c := &model.Collector{Name: "carbon", Decoder: model.DecoderConfig{Type: "graphite", Graphite: model.GraphiteConfig{InvalidLines: "skip"}}}
 		d, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}, c)
 		if err != nil || d.Graphite == nil || d.Graphite.FirstSkipped == nil {
 			t.Fatalf("%q: %v, %+v", body, err, d)

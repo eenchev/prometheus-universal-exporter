@@ -28,7 +28,7 @@ collectors:
       type: ipmi
       username: monitor
       password_file: `+password+`
-      reads: [sensors, chassis]
+      reports: [sensors, chassis]
     transform:
       type: jq
     metrics:
@@ -49,7 +49,7 @@ collectors:
       type: ipmi
       username: monitor
       password_file: `+password+`
-      reads: [sel]
+      reports: [sel]
     transform:
       type: python
       script: |

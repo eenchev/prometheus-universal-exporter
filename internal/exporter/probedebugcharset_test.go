@@ -69,7 +69,7 @@ func TestTheDecodeLeavesTheReportsCopyOfTheResponseAlone(t *testing.T) {
 // decode's order, and nothing for a body that is not converted.
 func TestConvertedFromFollowsTheDecode(t *testing.T) {
 	plain := &model.Collector{Name: "plain"}
-	configured := &model.Collector{Name: "configured", Response: model.ResponseConfig{Charset: "koi8-r"}}
+	configured := &model.Collector{Name: "configured", Decoder: model.DecoderConfig{Charset: "koi8-r"}}
 	for name, tc := range map[string]struct {
 		contentType string
 		body        []byte
@@ -78,7 +78,7 @@ func TestConvertedFromFollowsTheDecode(t *testing.T) {
 	}{
 		"nothing names one":                   {"text/plain", []byte("abc"), plain, "text", ""},
 		"the Content-Type":                    {"text/plain; charset=ISO-8859-2", []byte("abc"), plain, "text", "iso-8859-2"},
-		"response.charset over Content-Type":  {"text/plain; charset=ISO-8859-2", []byte("abc"), configured, "text", "koi8-r"},
+		"decoder.charset over Content-Type":   {"text/plain; charset=ISO-8859-2", []byte("abc"), configured, "text", "koi8-r"},
 		"a byte order mark over both":         {"text/plain; charset=ISO-8859-2", []byte{0xFF, 0xFE, 'a', 0}, configured, "text", "utf-16le"},
 		"UTF-8 by its Content-Type":           {"text/plain; charset=utf8", []byte("abc"), plain, "text", ""},
 		"UTF-8 by its byte order mark":        {"text/plain; charset=koi8-r", []byte{0xEF, 0xBB, 0xBF, 'a'}, plain, "text", ""},

@@ -803,13 +803,12 @@ function pickAsFormat(yaml, { format, delimiter, header }) {
   const metrics = format === "prometheus" && blockOf("metrics", column);
   if (metrics && metrics[1] === metrics[0] + 1) lines.splice(metrics[0], 1);
   // What the last CSV pasted needed, the next may not.
-  const response = blockOf("response", column), inner = response && keyAt(response[0] + 1), csv = inner && blockOf("csv", inner.column, response[0] + 1, response[1]);
+  const own = blockOf("decoder", column), inside = " ".repeat(keyAt(own[0] + 1).column), csv = blockOf("csv", inside.length, own[0] + 1, own[1]);
   if (csv) lines.splice(csv[0], csv[1] - csv[0]);
-  if (response && csv && csv[1] - csv[0] === response[1] - response[0] - 1) lines.splice(response[0], 1);
-  if (format === "csv" && ((delimiter && delimiter !== ",") || header === false)) {
-    const own = blockOf("response", column), written = [...(delimiter && delimiter !== "," ? ["    delimiter: " + JSON.stringify(delimiter)] : []), ...(header === false ? ["    header: false"] : [])].map((line) => pad + line);
-    if (own) lines.splice(own[0] + 1, 0, pad + "  csv:", ...written);
-    else lines.splice(blockOf("decoder", column)[0], 0, pad + "response:", pad + "  csv:", ...written);
+  const written = [...(delimiter && delimiter !== "," ? ["delimiter: " + JSON.stringify(delimiter)] : []), ...(header === false ? ["header: false"] : [])];
+  if (format === "csv" && written.length) {
+    const type = blockOf("type", inside.length, own[0] + 1, blockOf("decoder", column)[1]);
+    lines.splice(type[1], 0, inside + "csv:", ...written.map((line) => inside + "  " + line));
   }
   return lines.join("\n") + "\n";
 }

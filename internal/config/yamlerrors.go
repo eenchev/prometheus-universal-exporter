@@ -40,13 +40,11 @@ var yamlPlaces = map[string]string{
 	"RetryConfig":                "retry",
 	"TargetRetryConfig":          "retry",
 	"BasicAuth":                  "basic_auth",
-	"BasicAuthFile":              "basic_auth_file",
-	"ProxyBasicAuthFile":         "proxy_basic_auth_file",
+	"ProxyBasicAuth":             "proxy_basic_auth",
 	"TLSConfig":                  "tls",
-	"ResponseConfig":             "response",
-	"CSVConfig":                  "response.csv",
-	"GraphiteConfig":             "response.graphite",
-	"YAMLConfig":                 "response.yaml",
+	"CSVConfig":                  "decoder.csv",
+	"GraphiteConfig":             "decoder.graphite",
+	"YAMLConfig":                 "decoder.yaml",
 	"DecoderConfig":              "decoder",
 	"ErrorHandling":              "error_handling",
 	"OTLPConfig":                 "otlp",
@@ -143,7 +141,7 @@ func yamlMessage(message string) string {
 		switch {
 		case m[2] == "type" && shortTypeName(m[3]) == "LabelRule":
 			out += "; a label has no type: set value for a static label, or expression to read it from the response"
-		case m[2] == "format" && shortTypeName(m[3]) == "ResponseConfig":
+		case m[2] == "format" && shortTypeName(m[3]) == "DecoderConfig":
 			out += "; the decoder is chosen by decoder.type"
 		}
 		return out

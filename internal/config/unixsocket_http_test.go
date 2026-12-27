@@ -47,14 +47,14 @@ func TestAUnixSocketIsRefusedWhenTheConfigurationLoads(t *testing.T) {
 // proxy_resolve, which the others take; a defaults proxy that only such
 // collectors would take is refused, saying why.
 func TestACollectorOnAUnixSocketTakesNoProxyFromTheDefaults(t *testing.T) {
-	proxy := "defaults:\n  request:\n    proxy_url: http://proxy.corp.example:3128\n    proxy_resolve: proxy\n    proxy_basic_auth_file: {username: /run/secrets/u, password: /run/secrets/p}\ncollectors:\n"
+	proxy := "defaults:\n  request:\n    proxy_url: http://proxy.corp.example:3128\n    proxy_resolve: proxy\n    proxy_basic_auth: {username_file: /run/secrets/u, password_file: /run/secrets/p}\ncollectors:\n"
 	c, err := Load(testutil.WriteFile(t, "config.yaml", proxy+defaultsCollector("web", "http")+socketCollector("docker", "unix_socket: /var/run/docker.sock")+socketCollector("php", "fastcgi: {}")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"docker", "php"} {
 		x := collectorNamed(t, c, name)
-		if x.Request.ProxyURL != "" || x.Request.ProxyBasicAuthFile != nil || x.Request.ProxyResolve != "" || slices.Contains(x.FromDefaults, "request.proxy_url") {
+		if x.Request.ProxyURL != "" || x.Request.ProxyBasicAuth != nil || x.Request.ProxyResolve != "" || slices.Contains(x.FromDefaults, "request.proxy_url") {
 			t.Errorf("%s request = %+v, took %q; want no proxy", name, x.Request, x.FromDefaults)
 		}
 	}

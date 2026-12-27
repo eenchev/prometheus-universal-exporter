@@ -57,12 +57,12 @@ The probe's `target` is the server, `host:port`:
 | `proto_files` | — | With `descriptors: proto`: the `.proto` files that define the service. |
 | `proto_import_paths` | the directory of each file | With `descriptors: proto`: the directories `import` statements are resolved in. |
 | `tls` | none | `ca_file`, `cert_file`, `key_file`, `insecure_skip_verify`, `server_name`, as for `http`. The block written, even empty, makes the call use TLS. See [TLS](#tls). |
-| `bearer_token`, `bearer_token_file`, `basic_auth`, `basic_auth_file` | — | Sent as the `authorization` metadata. See [Authentication](#authentication). |
+| `bearer_token`, `bearer_token_file`, `basic_auth` | — | Sent as the `authorization` metadata. See [Authentication](#authentication). |
 | `forward_authorization`, `forward_headers` | off | The probe's `Authorization` and listed headers, forwarded as metadata. |
 | `retry` | none | `attempts`, `backoff`, and `codes`, the status codes retried: `[UNAVAILABLE]` when left out. See [Errors and retries](#errors-and-retries). |
 | `allowed_targets`, `denied_targets` | none | Hosts, globs, addresses and networks the calls may and may not reach, checked for the server and each connection; see [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `proxy_resolve` | `exporter` | Behind the environment's proxy, whether the proxy is asked to connect to the addresses the exporter checked, `exporter`, or to the name, `proxy`; see [Who looks the name up](REQUESTS-CONNECTIONS.md#who-looks-the-name-up). |
-| `max_response_bytes` | the collector's limit | The largest answer accepted: the message as it arrives, and the JSON it becomes, which writing every zero value can make many times larger (see [The answer](#the-answer)). With `reflection`, also the most bytes of files a reflection question takes, never less than 10 MiB. |
+| `limits.max_response_bytes` | `10MiB` | The largest answer accepted: the message as it arrives, and the JSON it becomes, which writing every zero value can make many times larger (see [The answer](#the-answer)). With `reflection`, also the most bytes of files a reflection question takes, never less than 10 MiB. |
 
 `path`, `query`, `headers`, `body`, `method`, `follow_redirects`,
 `redirect_trusted_hosts`, `enable_http2`, `new_connection`, `ip_family` and `allowed_schemes` are `http`'s
@@ -256,7 +256,7 @@ An import that the set does not carry is taken from the types built into the
 exporter when it has them, as it has the well-known types
 (`google/protobuf/*.proto`). Any other missing import fails, naming it. The
 file is read again when it changes on disk, so a new set is picked up at the
-next call without a reload. With `--config.watch`, the configuration is
+next call without a reload. With `--config.watch-interval`, the configuration is
 checked against the new set as well, [as below](#proto-sources).
 
 ### .proto sources
@@ -318,7 +318,7 @@ renamed over it, which its device and inode show.
 
 A call finds out only when it fails that a changed file no longer fits: the
 method is gone, the request type no longer takes the `message`, or the files
-do not compile. With [`--config.watch`](RUNNING.md#descriptor-files):
+do not compile. With [`--config.watch-interval`](RUNNING.md#descriptor-files):
 
 - The watch follows the descriptor files of the collectors in force: a
   `protoset_file`, the `proto_files` and the files they import.
@@ -615,7 +615,7 @@ server can stop work the exporter no longer waits for.
 
 The credential keys work as for `http`, and are sent as the `authorization`
 metadata: `bearer_token` and `bearer_token_file` as `Bearer <token>`,
-`basic_auth` and `basic_auth_file` as `Basic <base64>`. A file is read at every
+`basic_auth` as `Basic <base64>`. A file is read at every
 call, so a rotated token, such as a Kubernetes service account token, is used
 from the next scrape. Setting `authorization` in `metadata` as well is refused.
 
@@ -669,7 +669,7 @@ set:
 - `timeout` and `insecure_skip_verify`;
 - `retry`, whose `codes` replaces the collector's, and
   [`accept_codes`](#errors-and-retries), which replaces the collector's;
-- the credential keys (`basic_auth`, `basic_auth_file`, `bearer_token`,
+- the credential keys (`basic_auth`, `bearer_token`,
   `bearer_token_file`);
 - its own `tls` block.
 
@@ -793,7 +793,7 @@ keys:
 | `protoset_file` | none | Required with, and only with, `protoset`. |
 | `proto_files` | none | Required with, and only with, `proto`. |
 | `proto_import_paths` | each file's directory | Only with `proto`. |
-| `basic_auth` / `basic_auth_file`, `bearer_token` / `bearer_token_file`, `forward_authorization`, `forward_headers`, `tls`, `max_response_bytes` | as `http` | With `http`'s rules; credentials MUST be sent as the `authorization` metadata, their files read at every call. A `forward_headers` name gRPC reserves MUST be refused. |
+| `basic_auth`, `bearer_token` / `bearer_token_file`, `forward_authorization`, `forward_headers`, `tls` | as `http` | With `http`'s rules; credentials MUST be sent as the `authorization` metadata, their files read at every call. A `forward_headers` name gRPC reserves MUST be refused. |
 | `retry` | none | `attempts` and `backoff` as `http`'s; `codes`, the gRPC status codes retried by name, case-insensitive, `[UNAVAILABLE]` when left out. An unknown name and `OK` MUST be refused. `non_idempotent`, `statuses` and `retry_after` MUST be refused, and `codes` for every other type, in a collector and a static target. |
 | `stream_messages` | none | From 1 to 1000; set, the method MUST be server streaming, and unset it MUST be unary, either refused naming the key otherwise. The stream MUST be read until the server ends it or that many messages have come, when the call MUST end it; the answer MUST be `{"messages": [...], "ended": ...}`, each message rendered as a unary answer, `ended` true when the server ended the stream. A status other than `OK` ending it MUST be the call's status, as a unary call's; the messages MUST be held to the response limit together as JSON, a limit exceeded past it naming the message. |
 | `accept_codes` | none | Status codes other than `OK`, by name as `retry.codes`, whose calls are answers: such a call MUST NOT be retried, and MUST be answered as an empty JSON object with the code as its status (`$status`, `response.status_code`, `http_exporter_scrape_grpc_status_code`) and the status message as the `grpc-message` header, `grpc-status` holding the code. An unknown name and `OK` MUST be refused, and the key for every other type. |

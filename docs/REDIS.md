@@ -73,7 +73,7 @@ collectors:
 | `info_sections` | INFO's default sections | The sections of `INFO` read, such as `[server, memory, keyspace]`, each with an `INFO` of its own, which every version of Redis takes. Left out, `INFO` alone, the server's default sections, unless `commands` is set: see [What a scrape reads](#what-a-scrape-reads). |
 | `commands` | none | Read-only commands whose replies the document holds besides: see [Commands](#commands). |
 | `tls` | none | Speak TLS, verifying the server: see [TLS](#tls). |
-| `max_response_bytes` | `10MiB` | The most bytes of the server's replies to one scrape's commands, together: see [Limits](#limits). |
+| `limits.max_response_bytes` | `10MiB` | The most bytes of the server's replies to one scrape's commands, together: see [Limits](#limits). |
 | `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
@@ -424,7 +424,7 @@ own.
 ## Limits
 
 Everything that the server answers a scrape is read against
-`max_response_bytes`, or `limits.max_response_bytes`, 10 MiB when neither is
+`limits.max_response_bytes`, 10 MiB when it is not
 set, counted in the bytes of the replies as they come off the connection.
 
 - A string whose declared length is past what is left fails the scrape
@@ -538,7 +538,7 @@ lists, handed to the transforms as one JSON document. Its keys:
 | `commands` | none | Entries of `name` and `command`, the reply of each put under its name. |
 | `sentinel` | none | `master`, required, not blanks, with no blank at an end, control character or placeholder; `username`, only with `password_file`, and `password_file`, not blanks alone: the Sentinel's own account. |
 | `tls` | none | As `http`'s; written, even empty (`tls: {}`), the scrape speaks TLS. |
-| `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
+| `allowed_targets`, `denied_targets` | as `http` | |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
 | `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |

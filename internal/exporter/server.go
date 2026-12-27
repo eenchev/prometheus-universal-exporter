@@ -45,10 +45,6 @@ type Server struct {
 	// debugOTLPTesting is set while the Collectors page's OTLP endpoint test is
 	// in progress, which one at a time may be (debugotlptest.go).
 	debugOTLPTesting atomic.Bool
-	// debugDangerous is --web.debug.dangerous: the playground may run
-	// Python, name the server's files and make its own request
-	// (debuglevel.go).
-	debugDangerous bool
 	// allowedHosts is --web.allowed-hosts: the names, besides those that
 	// cannot be rebound, that the exporter answers by without Basic Auth
 	// (hostguard.go).
@@ -1224,5 +1220,5 @@ func (s *Server) noteUTF8Repairs(ctx context.Context, repaired utf8Repairs, rec 
 		return
 	}
 	rec.update(func(x *serverStats) { x.invalidUTF8 += changed })
-	s.tripFailed(ctx, rec.read, slog.LevelWarn, key, "label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset", "utf8", nil, "collector", c.Name, "target", target, "values", changed, "first_metric", model.ShownName(first))
+	s.tripFailed(ctx, rec.read, slog.LevelWarn, key, "label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set decoder.charset", "utf8", nil, "collector", c.Name, "target", target, "values", changed, "first_metric", model.ShownName(first))
 }

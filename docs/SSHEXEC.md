@@ -64,7 +64,7 @@ each rule reads a column of the line mounted on `/`. `-k` counts in units of
 | `type` | — | **Required.** `sshexec`. |
 | `command` | — | **Required.** The command, as a list: the program and its arguments, `[df, -P, /]`. Never a line a shell reads; see [The command](#the-command). The program is an absolute path, `/usr/local/bin/check`, or a bare name the account's `PATH` finds, `df`. An argument may hold `{{param_name}}` placeholders; the program takes none. At most 64 KiB. |
 | `success_exit_codes` | `[0]` | The exit statuses that are a success, such as `[0, 1]` for `grep`, whose 1 says it found nothing. Any other fails the scrape. Each from 0 to 255; the list replaces `[0]`, so name 0 in it when 0 is a success too. |
-| `max_response_bytes` | limit | The most the command may write to stdout; see [Limits](#limits). |
+| `limits.max_response_bytes` | `10MiB` | The most the command may write to stdout; see [Limits](#limits). |
 | `username` | — | **Required.** The account the command runs as. Not blanks alone. |
 | `private_key_file`, `passphrase_file`, `password_file` | — | The account's credentials, as [`sshfile`'s](SSHFILE.md#authentication): a private key, a password, or both, the key tried first. One of `private_key_file` and `password_file` is required. |
 | `known_hosts_file` | — | **Required.** The known_hosts file the host's key is verified against, as [`sshfile`'s](SSHFILE.md#host-keys). There is no way to skip the check. |
@@ -415,8 +415,7 @@ targets:
 
 ## Limits
 
-The command's stdout is read against `max_response_bytes`, or
-`limits.max_response_bytes`, 10 MiB when neither is set, as it arrives. A
+The command's stdout is read against `limits.max_response_bytes`, 10 MiB when it is not set, as it arrives. A
 command that writes past it fails the scrape at that point, as an exceeded
 limit, which counts in `http_exporter_series_limit_exceeded_total`. The
 command is sent `KILL` and its session is closed instead of being read to
@@ -554,7 +553,7 @@ Its keys:
 | `command` | none | **Required.** A list: the program, then its arguments. The program an absolute path or a bare name, with no `/` otherwise, no placeholder and no control character, not blanks alone. No word with a NUL. At most 64 KiB together. `{{param_name}}` placeholders in the arguments, without filters. |
 | `success_exit_codes` | `[0]` | The exit statuses that are a success, each from 0 to 255; a list replaces `[0]`. |
 | `username`, `private_key_file`, `passphrase_file`, `password_file`, `known_hosts_file`, `keepalive_interval`, `keepalive_count_max`, `idle_timeout`, `max_open_connections` | as `sshfile` | With `sshfile`'s rules. |
-| `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
+| `allowed_targets`, `denied_targets` | as `http` | |
 
 - The keys the two types share MUST be keys of the request block's common
   part, with one description in the schema naming both types, and their

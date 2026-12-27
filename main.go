@@ -34,6 +34,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/oneshot"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
@@ -96,8 +97,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.healthcheck.Endpoint != "" {
 		return healthcheck.Run(o.listenAddress, o.healthcheck.Endpoint, stderr)
 	}
-	if o.printSchema || o.printCollectorFileSchema || o.printStaticTargetsSchema {
-		return printSchema(o, stdout, stderr)
+	if o.printSchema.Asked() {
+		if err := o.printSchema.Print(stdout); err != nil {
+			newLogger("info", stderr).Error("printing the schema failed", "error", err)
+			return 1
+		}
+		return 0
 	}
 
 	// Each document is read as its own flag says, and the manager is told so
@@ -129,7 +134,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	var generation string
 	if o.alloc != nil {
 		o.configFile = o.alloc.configFile()
-		manager, generation = o.alloc.startManager(logger, o.pythonPath, loadOptions, staticTargetsLoadOptions, o.watchConfig)
+		manager, generation = o.alloc.startManager(logger, o.pythonPath, loadOptions, staticTargetsLoadOptions, o.watchInterval > 0)
 	} else if manager = loadStartupFiles(o, logger, loadOptions, staticTargetsLoadOptions); manager == nil {
 		return 1
 	}
@@ -137,7 +142,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	manager.SetEnvExpansion(o.expandEnv)
 	manager.SetStaticTargetsEnvExpansion(o.expandStaticTargetsEnv)
 	manager.SetExporterInstanceName(instanceName)
-	if o.watchConfig {
+	if o.watchInterval > 0 {
 		manager.SetWatchInterval(o.watchInterval)
 	}
 	server := newServer(o, manager, logger, otlpLogs)
@@ -219,40 +224,36 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // options are the command line's flags, read and checked.
 type options struct {
-	configFile               string
-	listenAddress            string
-	selfMetricsPath          string
-	staticTargetsPath        string
-	enableLifecycle          bool
-	debugLevel               string
-	debugDangerous           bool
-	statusRefresh            string
-	allowedHostsList         string
-	gzipLevel                int
-	shutdownDelay            time.Duration
-	shutdownTimeout          time.Duration
-	timeoutOffset            time.Duration
-	defaultProbeTimeout      time.Duration
-	maxProbeTimeout          time.Duration
-	maxConcurrent            int
-	memoryLimitRatio         float64
-	pythonPath               string
-	pythonMaxWorkers         int
-	pythonMaxIdleWorkers     int
-	pythonIdleTimeout        time.Duration
-	targetFile               string
-	watchConfig              bool
-	watchInterval            time.Duration
-	logLevel                 string
-	expandEnv                bool
-	expandStaticTargetsEnv   bool
-	printSchema              bool
-	printCollectorFileSchema bool
-	printStaticTargetsSchema bool
-	showVersion              bool
-	allocator                allocatorFlags
-	healthcheck              healthcheck.Flag
-	check                    bool
+	configFile             string
+	listenAddress          string
+	selfMetricsPath        string
+	staticTargetsPath      string
+	enableLifecycle        bool
+	debugLevel             string
+	statusRefresh          string
+	allowedHostsList       string
+	gzipLevel              int
+	shutdownDelay          time.Duration
+	shutdownTimeout        time.Duration
+	timeoutOffset          time.Duration
+	defaultProbeTimeout    time.Duration
+	maxProbeTimeout        time.Duration
+	maxConcurrent          int
+	memoryLimitRatio       float64
+	pythonPath             string
+	pythonMaxWorkers       int
+	pythonMaxIdleWorkers   int
+	pythonIdleTimeout      time.Duration
+	targetFile             string
+	watchInterval          time.Duration
+	logLevel               string
+	expandEnv              bool
+	expandStaticTargetsEnv bool
+	printSchema            oneshot.PrintSchema
+	showVersion            bool
+	allocator              allocatorFlags
+	healthcheck            healthcheck.Flag
+	check                  bool
 
 	// What the flags above are read into.
 	selfMetricsEndpoint   string
@@ -275,8 +276,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.StringVar(&o.selfMetricsPath, "web.self-metrics-path", exporter.DefaultSelfMetricsPath, "Path of the exporter's own metrics, such as /metrics; it is served there and nowhere else")
 	flags.StringVar(&o.staticTargetsPath, "web.static-targets-path", exporter.DefaultStaticTargetsPath, "Path the static targets' latest results are served at, for Prometheus to scrape")
 	flags.BoolVar(&o.enableLifecycle, "web.enable-lifecycle", false, "Enable /-/reload, which on POST or PUT reloads the configuration and static target files and reports whether they were accepted. SIGHUP reloads either way")
-	flags.StringVar(&o.debugLevel, "web.debug", "off", "Debugging collectors: off, where the Collectors page only probes; edit, which adds tools to that page, where a collector written there or a configured one is run on a pasted response and each stage of its trip shown, nothing fetched; or full, which adds fetching a target or a static target's scrape on that page, /probe?...&debug=true and /static-targets?debug=<name>, all of which show what the target answered")
-	flags.BoolVar(&o.debugDangerous, "web.debug.dangerous", false, "With --web.debug=full only: let the Collectors page's playground, a collector written on the page, run Python, name the server's files (any *_file or *_files key, and login) and probe a target with its own request. Whoever can open the page can then run code and read files as the exporter's user; for a debugging session on one's own machine, never a shared deployment")
+	flags.StringVar(&o.debugLevel, "web.debug", "off", "Debugging collectors: off, where the Collectors page only probes; edit, which adds tools to that page, where a collector written there or a configured one is run on a pasted response and each stage of its trip shown, nothing fetched; full, which adds fetching a target or a static target's scrape on that page, /probe?...&debug=true and /static-targets?debug=<name>, all of which show what the target answered; or dangerous, which adds that the page's playground, a collector written on the page, may run Python, name the server's files (any *_file or *_files key, and login) and probe a target with its own request. With dangerous, whoever can open the page can run code and read files as the exporter's user; for a debugging session on one's own machine, never a shared deployment")
 	flags.StringVar(&o.allowedHostsList, "web.allowed-hosts", "", "Host names, comma-separated, or globs such as *.example.com, by which a browser may reach the exporter while it has no Basic Auth (web.basic_auth), besides IP addresses, localhost, names of one label and names under svc, local, internal, lan, home, home.arpa, intranet, corp and private. Any other name is refused with 403 without Basic Auth, since a page of another site could point it at the exporter (DNS rebinding)")
 	flags.StringVar(&o.statusRefresh, "web.status-refresh", "off", "The status page's auto-refresh when its URL gives none with ?refresh=: off, or a duration in whole seconds from 30s to 24h, such as 30s or 5m. The page offers off and 30s to 1h, and keeps the interval chosen in its URL")
 	flags.IntVar(&o.gzipLevel, "web.gzip-level", exporter.DefaultGzipLevel, "The gzip level of the answers of /probe, the self-metrics, the static targets and the pages to a client that accepts gzip, as Prometheus does: 1, the fastest, to 9, the smallest; or 0 to answer uncompressed whatever the client accepts")
@@ -291,17 +291,19 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.IntVar(&o.pythonMaxWorkers, "python.max-workers", 0, "How many Python workers, of every collector together, may be alive at once, starting, running a script or idle. A run that finds none free takes the place of the idle worker unused for longest, or waits within its probe's deadline. 0, the default, leaves them bounded only per script")
 	flags.IntVar(&o.pythonMaxIdleWorkers, "python.max-idle-workers", transform.PythonDefaultMaxIdleWorkers, "How many Python workers of each collector's script stay idle, ready for its next run, after a burst of concurrent scrapes. Each is a Python process of 11 MB or more. 0 keeps none: a worker stops when its run ends, and every run starts an interpreter")
 	flags.DurationVar(&o.pythonIdleTimeout, "python.idle-timeout", transform.PythonDefaultIdleTimeout, "How long an idle Python worker is kept unused before it is stopped, at least 1s. Keep it longer than the scrape interval of the Python collectors, or each scrape starts an interpreter")
-	flags.StringVar(&o.targetFile, "static-targets-file", "", "Optional file of static targets, scraped by the exporter on their intervals and served at --web.static-targets-path; a target with export_via_otlp is also delivered over OTLP")
-	flags.BoolVar(&o.watchConfig, "config.watch", false, "Reload the configuration, collector and static target files when they change on disk, or a grpc collector's descriptor files do")
-	flags.DurationVar(&o.watchInterval, "config.watch-interval", config.DefaultWatchInterval, "How often to check the configuration files for changes when config.watch is set")
+	flags.StringVar(&o.targetFile, "static-targets.file", "", "Optional file of static targets, scraped by the exporter on their intervals and served at --web.static-targets-path; a target with export_via_otlp is also delivered over OTLP")
+	flags.DurationVar(&o.watchInterval, "config.watch-interval", 0, "How often to read the configuration, collector and static target files again for changes, and a grpc collector's descriptor files, such as 1m, at most 24h. 0, the default, reads them again only on SIGHUP or /-/reload")
 	flags.StringVar(&o.logLevel, "log.level", "info", "Log level: debug, info, warn, or error")
 	flags.BoolVar(&o.expandEnv, "config.expand-env", false, "Expand ${NAME} environment variable references in the configuration and collector files")
 	flags.BoolVar(&o.expandStaticTargetsEnv, "static-targets.expand-env", false, "Expand ${NAME} environment variable references in the static target file")
-	flags.BoolVar(&o.printSchema, "config.schema", false, "Print the JSON Schema of the configuration file, for editors, and exit")
-	flags.BoolVar(&o.printCollectorFileSchema, "config.collector-file-schema", false, "Print the JSON Schema of a collector file listed under collector_files, for editors, and exit")
-	flags.BoolVar(&o.printStaticTargetsSchema, "static-targets-file-schema", false, "Print the JSON Schema of the static target file, for editors, and exit")
+	o.printSchema.Schemas = []oneshot.Schema{
+		{Name: "config", Render: config.SchemaJSON},
+		{Name: "collector-file", Render: config.CollectorFileSchemaJSON},
+		{Name: "static-targets", Render: config.StaticTargetsSchemaJSON},
+	}
+	flags.Var(&o.printSchema, "print-schema", "Print the JSON Schema of a file, for editors, and exit: config, the configuration file; collector-file, a file listed under collector_files; or static-targets, the static target file")
 	flags.BoolVar(&o.showVersion, "version", false, "Print the version, revision, Go version, request types and sql drivers of this build, and exit")
-	flags.StringVar(&o.allocator.url, "allocator.url", "", "Take the configuration and this replica's static targets from the target allocator at this http:// URL, kept in --allocator.cache-dir, rather than from --config.file and --static-targets-file, which cannot be given with it")
+	flags.StringVar(&o.allocator.url, "allocator.url", "", "Take the configuration and this replica's static targets from the target allocator at this http:// URL, kept in --allocator.cache-dir, rather than from --config.file and --static-targets.file, which cannot be given with it")
 	flags.StringVar(&o.allocator.cacheDir, "allocator.cache-dir", "", "Directory the bundle from the allocator is written into and loaded from, and a restart resumes from; required with --allocator.url")
 	flags.StringVar(&o.allocator.member, "allocator.member", "", "This replica's name in the allocator's member list; the host name, such as the pod's name, when left out")
 	flags.StringVar(&o.allocator.advertise, "allocator.advertise", "", "host:port the allocator tells Prometheus to send this replica's probes to; the listen address's host, or else the host's first address that is not a loopback one, with the listen port, when left out")
@@ -330,12 +332,15 @@ func parseCommandLine(args []string, stdout, stderr io.Writer) (o *options, stat
 	}
 	// The flag package stops reading at the first argument that is not a
 	// flag, and silently leaves every flag after it unread:
-	// "--config.watch true --static-targets-file=targets.yaml" would start an
+	// "--web.enable-lifecycle true --static-targets.file=targets.yaml" would start an
 	// exporter with no static targets. No argument is taken that way, so one
 	// is a mistake, most often a value written after its flag instead of
 	// with it.
 	if flags.NArg() > 0 {
 		return nil, invalidCommandLine(stderr, fmt.Errorf("unexpected argument %q; flags take --name=value", flags.Arg(0))), false
+	}
+	if err := oneshot.Check(flags); err != nil {
+		return nil, invalidCommandLine(stderr, err), false
 	}
 	if err := o.checkFlags(flags); err != nil {
 		return nil, invalidCommandLine(stderr, err), false
@@ -384,9 +389,6 @@ func (o *options) checkFlags(flags *flag.FlagSet) error {
 	if o.debug, err = exporter.ParseDebugLevel(o.debugLevel); err != nil {
 		return err
 	}
-	if err := exporter.ValidateDebugDangerous(o.debug, o.debugDangerous); err != nil {
-		return err
-	}
 	if o.refresh, err = exporter.ParseStatusRefresh(o.statusRefresh); err != nil {
 		return err
 	}
@@ -398,33 +400,11 @@ func (o *options) checkFlags(flags *flag.FlagSet) error {
 	if _, err := parseLogLevel(o.logLevel); err != nil {
 		return err
 	}
-	// A non-positive watch interval is a flag's value, not the
-	// configuration's, so it is a command-line error, like a negative
-	// duration. Without --config.watch the interval is never read, and is
-	// not checked.
-	if err := validateWatchInterval(o.watchConfig, o.watchInterval); err != nil {
+	if err := config.ValidateWatchInterval(o.watchInterval); err != nil {
 		return err
 	}
 	o.alloc, err = o.allocator.setUp(flags, o.listenAddress)
 	return err
-}
-
-// printSchema prints the JSON Schema that the command line asks for.
-func printSchema(o *options, stdout, stderr io.Writer) int {
-	render := config.SchemaJSON
-	switch {
-	case o.printCollectorFileSchema:
-		render = config.CollectorFileSchemaJSON
-	case o.printStaticTargetsSchema:
-		render = config.StaticTargetsSchemaJSON
-	}
-	schema, err := render()
-	if err != nil {
-		newLogger("info", stderr).Error("rendering the configuration schema failed", "error", err)
-		return 1
-	}
-	_, _ = stdout.Write(schema)
-	return 0
 }
 
 // runDryRun checks the configuration and static target files for
@@ -443,7 +423,6 @@ func runDryRun(o *options, instanceName string, stdout io.Writer, logger *slog.L
 		ExpandEnv:        o.expandEnv,
 		ExpandTargetsEnv: o.expandStaticTargetsEnv,
 		ExporterInstance: instanceName,
-		Watch:            o.watchConfig,
 		WatchInterval:    o.watchInterval,
 	}, stdout, logger)
 }
@@ -460,7 +439,7 @@ func loadStartupFiles(o *options, logger *slog.Logger, loadOptions, staticTarget
 	configStamp := config.TakeStamp(o.configFile, true, loadOptions...)
 	targetsStamp := config.TakeStamp(o.targetFile, false)
 	load := config.Load
-	if o.watchConfig {
+	if o.watchInterval > 0 {
 		load = func(path string, opts ...config.LoadOption) (*model.Config, error) {
 			return config.LoadStamped(path, &configStamp, opts...)
 		}
@@ -511,8 +490,7 @@ func newServer(o *options, manager *config.Manager, logger *slog.Logger, otlpLog
 	server.SetMaxConcurrent(o.maxConcurrent)
 	server.SetLifecycle(o.enableLifecycle)
 	server.SetDebug(o.debug)
-	server.SetDebugDangerous(o.debugDangerous)
-	if o.debugDangerous {
+	if o.debug == exporter.DebugDangerous {
 		logger.Warn(exporter.DebugDangerousWarning)
 	}
 	// In allocator mode there may be no configuration yet: the first bundle

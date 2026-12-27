@@ -14,9 +14,11 @@ import (
 )
 
 // A collector's request block is written flat: request.type and, beside it,
-// the keys of that type. Only keys that several request types take are
-// fields of RequestConfig, its common part. A key that only one type takes
-// is read into that type's own struct. The type's registration declares this
+// the keys of that type. The fields of RequestConfig, its common part, are
+// keys that several request types take. The others are read into the struct of
+// the type's own. Two types may each have an own key of the same name, such as
+// the transport of dns and sip, when it is read into the same Go type; each
+// says what it means there. The type's registration declares this
 // struct (fetch.RequestType.Config) in the type's own file, so a build that
 // leaves the type out has neither. RequestConfig holds the struct of its
 // type in Own.
@@ -97,7 +99,8 @@ type requestLayout struct {
 }
 
 // ownedKey is a field of a decoded request block that holds a key of one
-// type's own struct. at is the field's index in the decoded struct. field is
+// type's own struct. at is the field's index in the decoded struct, which the
+// types that have a key of the same name share. field is
 // the index of the target field in the type's own struct, or -1 for a key of
 // a type the build left out.
 type ownedKey struct {
@@ -144,8 +147,20 @@ func newRequestLayout(keys *RequestKeys) *requestLayout {
 		fields = append(fields, field)
 		layout.common = append(layout.common, i)
 	}
+	shared := map[string]int{}
 	add := func(owner, key string, goType reflect.Type, field int) {
-		layout.owned = append(layout.owned, ownedKey{owner: owner, key: key, at: len(fields), field: field})
+		at, taken := shared[key]
+		if taken && fields[at].Type != goType {
+			panic("request." + key + " of " + owner + " is read into " + goType.String() + ", and another type's into " + fields[at].Type.String())
+		}
+		if !taken {
+			at = len(fields)
+			shared[key] = at
+		}
+		layout.owned = append(layout.owned, ownedKey{owner: owner, key: key, at: at, field: field})
+		if taken {
+			return
+		}
 		fields = append(fields, reflect.StructField{Name: "K" + strconv.Itoa(len(layout.owned)), Type: goType, Tag: reflect.StructTag(`yaml:"` + key + `"`)})
 	}
 	if keys != nil {
@@ -193,11 +208,8 @@ func (r *RequestConfig) UnmarshalYAML(n *yaml.Node) error {
 	}
 	layout.store(decoded.Elem(), r)
 	// A key the block's type does not take is refused for that reason,
-	// whatever its value, in the validation's words. These may say which
-	// key of the type's own was meant (fetch.RequestType.KeyAdvice). The
-	// decoder's complaint about its value is not reported before it: for
-	// example, start_tls: smtp in a tlscert block is no boolean to ldap's
-	// key. The key stays among those the block sets, so that it is refused.
+	// whatever its value, in the validation's words. The decoder's complaint
+	// about its value is not reported before it. The key stays among those the block sets, so that it is refused.
 	refused := layout.refusedKeys(n, r.Type)
 	var problems []keyProblem
 	var failed []string
@@ -310,12 +322,18 @@ func (l *requestLayout) store(decoded reflect.Value, r *RequestConfig) {
 	if structType, ok := l.structs[owner]; ok {
 		own = reflect.New(structType).Elem()
 	}
+	taken := map[int]bool{}
 	for _, key := range l.owned {
-		value := decoded.Field(key.at)
-		switch {
-		case key.owner == owner && own.IsValid():
-			own.Field(key.field).Set(value)
-		case key.owner != owner && isSet(value):
+		if key.owner == owner {
+			taken[key.at] = true
+			if own.IsValid() {
+				own.Field(key.field).Set(decoded.Field(key.at))
+			}
+		}
+	}
+	for _, key := range l.owned {
+		if !taken[key.at] && isSet(decoded.Field(key.at)) {
+			taken[key.at] = true
 			r.Foreign = append(r.Foreign, key.key)
 		}
 	}
@@ -395,7 +413,7 @@ func StoreRequestView(view reflect.Value, r *RequestConfig) {
 	}
 	var merged []string
 	for _, key := range layout.owned {
-		if slices.Contains(foreign, key.key) || slices.Contains(r.Foreign, key.key) {
+		if !slices.Contains(merged, key.key) && (slices.Contains(foreign, key.key) || slices.Contains(r.Foreign, key.key)) {
 			merged = append(merged, key.key)
 		}
 	}

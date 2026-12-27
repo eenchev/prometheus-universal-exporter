@@ -76,8 +76,8 @@ func validateFastCGI(c *model.Collector, f *FastCGIConfig) error {
 		return nil
 	}
 	switch {
-	case c.Request.ProxyURL != "" || c.Request.ProxyBasicAuthFile != nil || c.Request.ProxyResolve != "":
-		return fmt.Errorf("collector %q sets request.fastcgi and request.proxy_url, proxy_basic_auth_file or proxy_resolve; a FastCGI request goes to the application, never through an HTTP proxy, so leave the proxy keys out", c.Name)
+	case c.Request.ProxyURL != "" || c.Request.ProxyBasicAuth != nil || c.Request.ProxyResolve != "":
+		return fmt.Errorf("collector %q sets request.fastcgi and request.proxy_url, proxy_basic_auth or proxy_resolve; a FastCGI request goes to the application, never through an HTTP proxy, so leave the proxy keys out", c.Name)
 	case c.Request.Login != nil:
 		return fmt.Errorf("collector %q sets request.fastcgi and request.login; a login is an HTTP request of its own, which a FastCGI application does not answer, so leave login out", c.Name)
 	case c.Request.TLS != model.TLSConfig{}:

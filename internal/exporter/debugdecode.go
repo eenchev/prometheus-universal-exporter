@@ -103,20 +103,20 @@ func (s *Server) debugDecodeHandler(w http.ResponseWriter, r *http.Request) {
 
 // decodeToPick decodes the body as the collector's decoder does. The
 // collector is one being written, whose rules may be none yet or wrong, so
-// it is not checked as a run checks it: only its decoder, its response block
-// and the kind of its transform are read, and nothing it names is opened.
+// it is not checked as a run checks it: only its decoder, and the kind and
+// the namespaces of its transform, are read, and nothing it names is opened.
 func decodeToPick(req debugDecodeRequest) (*debugDecoded, error) {
 	var written struct {
-		Response  model.ResponseConfig `yaml:"response"`
-		Decoder   model.DecoderConfig  `yaml:"decoder"`
+		Decoder   model.DecoderConfig `yaml:"decoder"`
 		Transform struct {
-			Type string `yaml:"type"`
+			Type       string            `yaml:"type"`
+			Namespaces map[string]string `yaml:"namespaces"`
 		} `yaml:"transform"`
 	}
 	if err := yaml.Unmarshal([]byte(req.Collector), &written); err != nil {
 		return nil, fmt.Errorf("the collector's YAML: %w", err)
 	}
-	c := &model.Collector{Response: written.Response, Decoder: written.Decoder}
+	c := &model.Collector{Decoder: written.Decoder}
 	switch c.Decoder.Type {
 	case "protobuf", "binary":
 		// Bytes, which a text box does not hold as they were.
@@ -137,7 +137,7 @@ func decodeToPick(req debugDecodeRequest) (*debugDecoded, error) {
 	}
 	answer := &debugDecoded{Decoder: d.Kind}
 	nodes := markupNodes{prefixes: map[string]string{}}
-	for prefix, namespace := range c.Response.Namespaces {
+	for prefix, namespace := range written.Transform.Namespaces {
 		nodes.prefixes[namespace] = prefix
 	}
 	switch data := d.Data.(type) {
@@ -231,12 +231,12 @@ func tableToPick(rows *decode.CSVRows) *debugTable {
 // out: comments, declarations and blanks between elements.
 type markupNodes struct {
 	count int
-	// prefixes are those that response.namespaces gives, by namespace.
+	// prefixes are those that transform.namespaces gives, by namespace.
 	prefixes map[string]string
 }
 
 // name is the name of an XML element or attribute as an expression of the
-// collector writes it: as the document does or, with response.namespaces,
+// collector writes it: as the document does or, with transform.namespaces,
 // by the prefix given to its namespace.
 func (m *markupNodes) name(prefix, local, namespace string) string {
 	if given := m.prefixes[namespace]; namespace != "" && given != "" {

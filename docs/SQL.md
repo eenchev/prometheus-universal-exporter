@@ -62,7 +62,7 @@ collectors:
 | `tls` | — | `ca_file`, `cert_file` and `key_file`, `server_name`, `insecure_skip_verify`, as for [any request](REQUESTS-PAGINATION.md#tls): the block written, even empty, switches TLS on, verified, unless the driver's TLS option says otherwise (see [Drivers](#drivers)). |
 | `options` | — | The driver's own settings, from a short list for each (see [Drivers](#drivers)); any other is a startup error. |
 | `max_rows` | `10000` | The most rows the statement may return; one more fails the scrape, and the statement is ended there, the rest of its rows not read (the driver may close its connection to do so). |
-| `max_response_bytes` | limit | The most bytes the rows may hold: each value, text and binary data by its length and every other value as 8, with its column's name's length, which the rows the transforms read have in each row the column has a value in; a `NULL`, left out of its row, counts nothing. A driver reads a row before the limit sees it: how much a row larger than the limit costs is under [Limitations](#limitations). |
+| `limits.max_response_bytes` | `10MiB` | The most bytes the rows may hold: each value, text and binary data by its length and every other value as 8, with its column's name's length, which the rows the transforms read have in each row the column has a value in; a `NULL`, left out of its row, counts nothing. A driver reads a row before the limit sees it: how much a row larger than the limit costs is under [Limitations](#limitations). |
 | `connections` | — | How connections to a target are kept (see [Connections](#connections)). |
 | `allowed_targets`, `denied_targets` | — | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on every connection. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
@@ -306,7 +306,7 @@ A long statement reads, and is reviewed, better in its own file.
 ```
 
 The file is read when the configuration loads, and again at each reload.
-With [`--config.watch`](RUNNING.md#watching-the-configuration), an edit
+With [`--config.watch-interval`](RUNNING.md#watching-the-configuration), an edit
 of it reloads at the next tick, as an edit of the configuration does, so the
 statement in force is always the one on disk that the configuration was
 checked with. A collector whose statement file changed counts as changed in
@@ -461,8 +461,8 @@ columns by name:
 - `jq` and `yq` read the list: `items: .[]` and `expression: .jobs`.
 - `python` receives the list as `data`.
 
-No other transform reads rows, and `decoder.type` and the `response` block
-do not apply: the driver reads the values, and there is no body to decode.
+No other transform reads rows, and the `decoder` block does
+not apply: the driver reads the values, and there is no body to decode.
 
 | The column holds | The transforms see |
 | --- | --- |
@@ -923,7 +923,7 @@ without the `sql` type, `--version` and the label say nothing about drivers.
     it, and closes the connection: `the server sent a message larger than
     the response limit of 1048576 bytes and the 1048576 bytes the protocol
     is allowed beside it, as a row too large for the limit is; return
-    smaller values, or raise request.max_response_bytes or
+    smaller values, or raise
     limits.max_response_bytes`. Unbounded, pgx would read a message of up to
     1 GiB.
   - `sqlserver` sets `TEXTSIZE` to twice the limit plus two bytes on each
@@ -958,7 +958,7 @@ without the `sql` type, `--version` and the label say nothing about drivers.
     statement's answer from Snowflake was larger than the response limit of
     1048576 bytes (decompressed, when it came gzipped), and was refused;
     return fewer rows or columns, with WHERE, GROUP BY or LIMIT, or raise
-    request.max_response_bytes or limits.max_response_bytes`. A gzipped
+    limits.max_response_bytes`. A gzipped
     answer within the limit is passed to the driver decompressed. The
     exporter therefore holds one copy of an answer of at most the limit, and
     the driver another while it decodes it. What the driver builds from that
@@ -1023,7 +1023,7 @@ of objects, one a row, of its columns by name. Its keys:
 | `tls` | none | The `tls` block of § 4. |
 | `options` | none | The driver's allow-listed options and values (below). |
 | `max_rows` | `10000` | Not negative. |
-| `max_response_bytes` | limit | § 20. |
+| `limits.max_response_bytes` | `10MiB` | § 20. |
 | `connections` | defaults | Below. |
 | `allowed_targets`, `denied_targets` | none | § 26.1. |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
@@ -1340,7 +1340,7 @@ of objects, one a row, of its columns by name. Its keys:
   applies, and SQL.md MUST say so. The rows MUST be read by a `csv` transform by column name, one row
   at a time as a CSV file's with a header, and by `jq`, `yq` and `python` as
   the list; `decoder.type` other than its default, any other transform and
-  any `response` setting MUST be refused at load, with no warning that the
+  any other `decoder` setting MUST be refused at load, with no warning that the
   decoder is left to each response. The answer has no status.
 - **Connections.** A collector MUST keep its connections to a target in a
   pool of its own, one for each target and connection settings — account,

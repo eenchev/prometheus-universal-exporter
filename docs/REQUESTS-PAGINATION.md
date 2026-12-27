@@ -699,7 +699,7 @@ Other request types take the same block:
 - A [`tcp`](TCP.md#tls) collector takes the whole block too, and uses TLS
   when it is set.
 - An [`ldap`](LDAP.md#tls) collector does the same, with `ldaps://`, or
-  after StartTLS with `start_tls`.
+  after StartTLS with `starttls`.
 
 A [static target](STATIC-TARGETS.md#credentials-and-tls-of-a-target) of an
 `http`, `graphite` or `jmx` collector may name its own `tls` block, which replaces

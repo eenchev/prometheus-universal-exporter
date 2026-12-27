@@ -328,11 +328,9 @@ func (w *valueWalk) walk(n *yaml.Node, t reflect.Type, out reflect.Value, at wri
 	// writes into the view is written back into the block. The value of a
 	// key that the block's request type does not take is held to no kind.
 	// The key is refused for that, whatever its value
-	// (fetch.ValidateRequest), with the type's own key where one does what
-	// the collector meant (fetch.RequestType.KeyAdvice). It is not told the
-	// values of another type's key, which would point the wrong way, as
-	// starttls: true in an ldap collector was told tcp's protocols. A value
-	// that is none is refused there as anywhere.
+	// (fetch.ValidateRequest). It is not told the values of another type's
+	// key, which would point the wrong way. A value that is none is refused
+	// there as anywhere.
 	var foreign func(key string) bool
 	if t == requestConfigType {
 		foreign = keysOfAnotherType(n)

@@ -489,7 +489,7 @@ func TestASIPStreamThatIsNoResponseFailsTheScrape(t *testing.T) {
 			_, _ = conn.Write([]byte(said))
 			_ = conn.Close()
 		})
-		c := sipCollector(t, func(c *model.Collector, r *SIPConfig) { r.Transport, c.Request.MaxResponseBytes = "tcp", 1024 })
+		c := sipCollector(t, func(c *model.Collector, r *SIPConfig) { r.Transport, c.Limits.MaxResponseBytes = "tcp", 1024 })
 		_, err := sipDoc(t, c, stub.Addr, 5*time.Second)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err=%v, want %q", err, want)
@@ -519,8 +519,8 @@ func TestASIPTargetAndKeysAreChecked(t *testing.T) {
 		}
 	}
 	for want, edit := range map[string]func(*model.Collector, *SIPConfig){
-		"request.sip_transport is \"sctp\"":             func(_ *model.Collector, r *SIPConfig) { r.Transport = "sctp" },
-		"sets request.tls with sip_transport: udp":      func(c *model.Collector, _ *SIPConfig) { c.Request.TLS.CAFile = "/ca.pem" },
+		"request.transport is \"sctp\"":                 func(_ *model.Collector, r *SIPConfig) { r.Transport = "sctp" },
+		"sets request.tls with transport: udp":          func(c *model.Collector, _ *SIPConfig) { c.Request.TLS.CAFile = "/ca.pem" },
 		"sets only one of request.username and passwor": func(c *model.Collector, _ *SIPConfig) { c.Request.Username = "monitor" },
 		"request.tls sets only one of cert_file":        func(c *model.Collector, r *SIPConfig) { r.Transport, c.Request.TLS.CertFile = "tls", "/c.pem" },
 		"request.username or password_file has a place": func(c *model.Collector, _ *SIPConfig) {

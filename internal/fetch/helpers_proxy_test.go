@@ -135,12 +135,12 @@ func unresolvable(t *testing.T, addrs map[string]string) {
 }
 
 // proxyCredentials writes a username and a password to files and returns
-// the proxy_basic_auth_file naming them.
-func proxyCredentials(t *testing.T, username, password string) *model.ProxyBasicAuthFile {
+// the proxy_basic_auth naming them.
+func proxyCredentials(t *testing.T, username, password string) *model.ProxyBasicAuth {
 	t.Helper()
 	dir := t.TempDir()
-	files := &model.ProxyBasicAuthFile{Username: filepath.Join(dir, "username"), Password: filepath.Join(dir, "password")}
-	for file, value := range map[string]string{files.Username: username, files.Password: password} {
+	files := &model.ProxyBasicAuth{UsernameFile: filepath.Join(dir, "username"), PasswordFile: filepath.Join(dir, "password")}
+	for file, value := range map[string]string{files.UsernameFile: username, files.PasswordFile: password} {
 		if err := os.WriteFile(file, []byte(value+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}

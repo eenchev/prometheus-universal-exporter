@@ -84,7 +84,7 @@ type collectorsPage struct {
 	// Debug is --web.debug at edit or full, and Full at full, which offers
 	// a debug run of a probe and of a static target's scrape.
 	Debug, Full bool
-	// Dangerous is --web.debug.dangerous: the playground runs Python, names
+	// Dangerous is --web.debug=dangerous: the playground runs Python, names
 	// the server's files and probes a target with its own request.
 	Dangerous bool
 	// Example and ExampleBody are what the playground starts with.
@@ -188,11 +188,17 @@ func (s *Server) pageTimeouts() (start, most float64) {
 func configuredCredentials(c *model.Collector) []string {
 	var out []string
 	r := c.Request
-	if r.BasicAuth != nil {
-		out = append(out, "basic auth from the configuration")
-	}
-	if r.BasicAuthFile != nil {
-		out = append(out, "basic auth read from files")
+	if b := r.BasicAuth; b != nil {
+		switch {
+		case b.UsernameFile != "" && b.PasswordFile != "":
+			out = append(out, "basic auth read from files")
+		case b.PasswordFile != "":
+			out = append(out, "basic auth with its password read from a file")
+		case b.UsernameFile != "":
+			out = append(out, "basic auth with its username read from a file")
+		default:
+			out = append(out, "basic auth from the configuration")
+		}
 	}
 	if r.BearerToken != "" {
 		out = append(out, "a bearer token from the configuration")
@@ -227,7 +233,7 @@ func (s *Server) collectorsHandler(w http.ResponseWriter, r *http.Request) {
 	start, most := s.pageTimeouts()
 	page := collectorsPage{
 		Chrome: s.chromeFor(pageCollectors), ProbeTimeoutSeconds: start, MaxTimeoutSeconds: most, FromAllocator: s.configSourceOf(),
-		Debug: s.debug != DebugOff, Full: s.debug == DebugFull, Dangerous: s.playgroundUnbound(),
+		Debug: s.debug != DebugOff, Full: s.debug >= DebugFull, Dangerous: s.playgroundUnbound(),
 		Forms: collectorForms{Collectors: map[string]collectorForm{}},
 	}
 	// The collectors and the static targets in force, read together, as a

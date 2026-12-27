@@ -121,10 +121,10 @@ func TestThePeerTimingFlagsReachTheAllocator(t *testing.T) {
 	}
 }
 
-// --heartbeat.interval reaches the allocator, which says it in its status
+// --members.heartbeat-interval reaches the allocator, which says it in its status
 // and in every heartbeat reply.
 func TestTheHeartbeatIntervalFlagReachesTheAllocator(t *testing.T) {
-	address := startRun(t, "--heartbeat.interval=2500ms")
+	address := startRun(t, "--members.heartbeat-interval=2500ms")
 	if s := fetchStatus(t, address); s.Members == nil || s.Members.HeartbeatIntervalSeconds != 2.5 || s.Members.MemberTTLSeconds != 7.5 {
 		t.Errorf("the members are %+v, want a heartbeat interval of 2.5s and a member TTL of 7.5s", s.Members)
 	}
@@ -140,7 +140,7 @@ func TestTheHeartbeatIntervalFlagReachesTheAllocator(t *testing.T) {
 	}
 }
 
-// --config.watch-interval, --settle and --discovery.refresh-interval reach
+// --config.watch-interval, --members.settle and --discovery.refresh-interval reach
 // the allocator, which says them in its status: how often it reads the
 // input files again, how long a changed member list holds, and how often
 // it asks a discovery source that sets no refresh_interval, where one that
@@ -157,7 +157,7 @@ func TestTheIntervalFlagsReachTheAllocator(t *testing.T) {
       - name: own
         file_sd: {files: [sd/a.json], refresh_interval: 2m}
 `)
-	address := startRun(t, "--probe-targets-file="+probes, "--config.watch-interval=45s", "--settle=3s", "--discovery.refresh-interval=7s")
+	address := startRun(t, "--probe-targets.file="+probes, "--config.watch-interval=45s", "--members.settle=3s", "--discovery.refresh-interval=7s")
 	s := fetchStatus(t, address)
 	if s.Instance.WatchIntervalSeconds != 45 || s.Members == nil || s.Members.SettleSeconds != 3 {
 		t.Errorf("the instance is %+v and the members %+v; want a watch interval of 45s and a settle time of 3s", s.Instance, s.Members)

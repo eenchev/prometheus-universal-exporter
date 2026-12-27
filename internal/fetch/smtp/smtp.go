@@ -30,7 +30,7 @@ import (
 //
 //	request:
 //	  type: smtp
-//	  starttls_mode: auto                           # auto, required or never
+//	  starttls: auto                           # auto, required or never
 //	  username: monitor@example.com            # optional: AUTH
 //	  password_file: /etc/exporter/smtp-pass   # PLAIN or LOGIN
 //	  auth: plain                              # optional: plain, login or xoauth2
@@ -49,14 +49,14 @@ import (
 // The target is host, host:port, smtp://host:port or smtps://host:port.
 // The default port is 25, or 465 for smtps://, which is TLS from the first byte. A
 // password is never sent over a connection that is not TLS, unless
-// starttls_mode: never says the server has none.
+// starttls: never says the server has none.
 //
 // The type imports nothing outside the standard library.
 
 // SMTPConfig is an smtp collector's own request keys. How it logs in, auth
-// and xoauth2, is of the common part, which imap takes too.
+// and xoauth2, and starttls are of the common part, which other types take
+// too.
 type SMTPConfig struct {
-	StartTLS string   `yaml:"starttls_mode,omitempty"`
 	Hello    string   `yaml:"hello,omitempty"`
 	MailFrom string   `yaml:"mail_from,omitempty"`
 	RcptTo   []string `yaml:"rcpt_to,omitempty"`
@@ -96,7 +96,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeSMTP,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included."}, {Suffix: "refused_total", Help: "Those of them the server answered with a 4xx or 5xx reply."}},
-		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "tls", "starttls", "allowed_targets", "denied_targets"},
 		Config:            SMTPConfig{},
 		KeyRules:          smtpKeyRules,
 		RetriesConnecting: true,
@@ -137,12 +137,12 @@ func (smtpRequester) Validate(x *model.Collector) error {
 	}
 	r := &x.Request
 	own := smtpRequest(x)
-	switch own.StartTLS {
+	switch r.StartTLS {
 	case "":
-		own.StartTLS = smtpStartTLSAuto
+		r.StartTLS = smtpStartTLSAuto
 	case smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever:
 	default:
-		return fmt.Errorf("collector %q request.starttls_mode %q is not auto, required or never", x.Name, own.StartTLS)
+		return fmt.Errorf("collector %q request.starttls %q is not auto, required or never", x.Name, r.StartTLS)
 	}
 	if own.Hello != "" && (strings.ContainsFunc(own.Hello, func(c rune) bool { return c <= ' ' || c == 0x7f }) || fetch.HasPathParams(own.Hello)) {
 		return fmt.Errorf("collector %q request.hello %q is not a name a client gives in EHLO: a host name or an address literal such as [192.0.2.7], with no blank and no placeholder", x.Name, own.Hello)
@@ -193,7 +193,7 @@ func (smtpRequester) CheckTarget(c *model.Collector, target string, _ bool) erro
 }
 
 // smtpTarget reads a target, and whether its session is TLS from the first
-// byte: smtps://, which a collector that says starttls_mode: required or never
+// byte: smtps://, which a collector that says starttls: required or never
 // contradicts.
 func smtpTarget(c *model.Collector, target string) (fetch.NetAddress, bool, error) {
 	a, err := fetch.ParseNetTarget("smtp", target, smtpPorts, false)
@@ -201,8 +201,8 @@ func smtpTarget(c *model.Collector, target string) (fetch.NetAddress, bool, erro
 		return a, false, err
 	}
 	implicit := a.Scheme == "smtps"
-	if mode := smtpRequest(c).StartTLS; implicit && mode != "" && mode != smtpStartTLSAuto {
-		return a, false, fmt.Errorf("target %q is smtps://, TLS from the first byte, but the collector sets request.starttls_mode: %s; use smtp://, or leave starttls out", target, mode)
+	if mode := c.Request.StartTLS; implicit && mode != "" && mode != smtpStartTLSAuto {
+		return a, false, fmt.Errorf("target %q is smtps://, TLS from the first byte, but the collector sets request.starttls: %s; use smtp://, or leave starttls out", target, mode)
 	}
 	return a, implicit, nil
 }
@@ -296,7 +296,7 @@ func (s *smtpSession) read() (smtpReply, error) {
 		line, err := fetch.NetLine(s.conn.Reader, smtpReplyLimit-size)
 		size += len(line)
 		if s.left -= int64(len(line)); s.left < 0 {
-			return reply, model.MarkError(model.Errorf("the server's replies are larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes"), model.ErrLimitExceeded)
+			return reply, model.MarkError(model.Errorf("the server's replies are larger than the response limit; raise limits.max_response_bytes"), model.ErrLimitExceeded)
 		}
 		if errors.Is(err, fetch.ErrNetLineTooLong) {
 			return reply, fmt.Errorf("a reply is longer than %d bytes, which no SMTP reply is", smtpReplyLimit)
@@ -435,7 +435,7 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	}
 	_, offered := doc.Extensions["STARTTLS"]
 	switch {
-	case implicit || own.StartTLS == smtpStartTLSNever:
+	case implicit || c.Request.StartTLS == smtpStartTLSNever:
 	case offered:
 		reply, err := s.command("STARTTLS", "")
 		if err != nil {
@@ -452,12 +452,12 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		if err := hello(); err != nil {
 			return nil, err
 		}
-	case own.StartTLS == smtpStartTLSRequired:
-		return nil, fmt.Errorf("the server %s does not offer STARTTLS, which request.starttls_mode: required asks for", address.HostPort)
+	case c.Request.StartTLS == smtpStartTLSRequired:
+		return nil, fmt.Errorf("the server %s does not offer STARTTLS, which request.starttls: required asks for", address.HostPort)
 	}
 	if c.Request.Username != "" {
-		if !doc.TLS && own.StartTLS != smtpStartTLSNever {
-			return nil, fmt.Errorf("the server %s offers no STARTTLS, and the account's credential is not sent over a connection that is not TLS; use smtps://, or request.starttls_mode: never for a server that has none", address.HostPort)
+		if !doc.TLS && c.Request.StartTLS != smtpStartTLSNever {
+			return nil, fmt.Errorf("the server %s offers no STARTTLS, and the account's credential is not sent over a connection that is not TLS; use smtps://, or request.starttls: never for a server that has none", address.HostPort)
 		}
 		done, err := s.auth(c, password, doc.AuthMechanisms, address.HostPort)
 		if err != nil {
@@ -673,9 +673,9 @@ func checkSMTPFiles(c *model.Collector, t *model.StaticTarget) []string {
 // own keys.
 func smtpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"starttls_mode": {"enum": fetch.SchemaOptionalEnum([]string{smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever}), "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md."},
-		"hello":         {"description": "smtp: the name given in EHLO. Left out, the exporter's address as an address literal, such as [192.0.2.7]."},
-		"mail_from":     {"description": "smtp: the sender MAIL FROM names, an address or <> for the null sender; may contain {{param_name}} placeholders. Left out, the session ends after EHLO, or AUTH. Nothing is sent: no DATA follows."},
-		"rcpt_to":       {"maxItems": smtpMaxRecipients, "description": "smtp: the recipients RCPT TO asks the server about, one command each, after request.mail_from; each may contain {{param_name}} placeholders. The server's answer to each is in the document, and a refusal fails nothing."},
+		"starttls":  {"enum": fetch.SchemaOptionalEnum([]string{smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever}), "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md."},
+		"hello":     {"description": "smtp: the name given in EHLO. Left out, the exporter's address as an address literal, such as [192.0.2.7]."},
+		"mail_from": {"description": "smtp: the sender MAIL FROM names, an address or <> for the null sender; may contain {{param_name}} placeholders. Left out, the session ends after EHLO, or AUTH. Nothing is sent: no DATA follows."},
+		"rcpt_to":   {"maxItems": smtpMaxRecipients, "description": "smtp: the recipients RCPT TO asks the server about, one command each, after request.mail_from; each may contain {{param_name}} placeholders. The server's answer to each is in the document, and a refusal fails nothing."},
 	}
 }

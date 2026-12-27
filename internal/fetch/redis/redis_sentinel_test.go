@@ -133,7 +133,7 @@ func TestARedisSentinelsRepliesCountTowardTheResponseLimit(t *testing.T) {
 	primary.SetInfo(redistest.Section{Name: "Server", Lines: []string{"redis_version:7.2.4", "x:" + strings.Repeat("y", 150)}})
 	sentinel := redisSentinelOf(t, primary.Addr)
 	limited := func(limit model.ByteSize) *model.Collector {
-		return redisCollector(t, withSentinel(RedisSentinel{Master: "mymaster"}), func(c *model.Collector) { c.Request.MaxResponseBytes = limit })
+		return redisCollector(t, withSentinel(RedisSentinel{Master: "mymaster"}), func(c *model.Collector) { c.Limits.MaxResponseBytes = limit })
 	}
 	if _, err := redisScrape(t, limited(4096), sentinel.Addr, nil); err != nil {
 		t.Fatal(err)

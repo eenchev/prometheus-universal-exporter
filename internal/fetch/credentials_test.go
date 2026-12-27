@@ -73,23 +73,23 @@ func TestAnEmptyCredentialFileIsRefused(t *testing.T) {
 	}
 	full, empty := write("full", "secret\n"), write("empty", " \n")
 	for name, test := range map[string]struct {
-		basic  *model.BasicAuthFile
+		basic  *model.BasicAuth
 		bearer string
 		want   string
 	}{
-		"empty username file": {basic: &model.BasicAuthFile{Username: empty, Password: full}, want: "basic auth credential files must not be empty"},
-		"empty password file": {basic: &model.BasicAuthFile{Username: full, Password: empty}, want: "basic auth credential files must not be empty"},
+		"empty username file": {basic: &model.BasicAuth{UsernameFile: empty, PasswordFile: full}, want: "request.basic_auth.username_file " + empty + " is empty"},
+		"empty password file": {basic: &model.BasicAuth{UsernameFile: full, PasswordFile: empty}, want: "request.basic_auth.password_file " + empty + " is empty"},
 		"empty bearer file":   {bearer: empty, want: "bearer token file " + empty + " is empty"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server, sent := credentialTarget(t)
 			c := httpCollector(t, func(c *model.Collector) {
-				c.Request.BasicAuthFile, c.Request.BearerTokenFile = test.basic, test.bearer
+				c.Request.BasicAuth, c.Request.BearerTokenFile = test.basic, test.bearer
 			})
 			if _, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Errorf("collector: err=%v, want %q", err, test.want)
 			}
-			target := &model.StaticTarget{Name: "t", Request: model.TargetRequestConfig{BasicAuthFile: test.basic, BearerTokenFile: test.bearer}}
+			target := &model.StaticTarget{Name: "t", Request: model.TargetRequestConfig{BasicAuth: test.basic, BearerTokenFile: test.bearer}}
 			if _, err := TargetHeaders(target); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Errorf("static target: err=%v, want %q", err, test.want)
 			}
@@ -102,7 +102,7 @@ func TestAnEmptyCredentialFileIsRefused(t *testing.T) {
 	}
 }
 
-// A username read from a basic_auth_file that holds a colon is refused at
+// A username read from basic_auth's username_file that holds a colon is refused at
 // the request and nothing is sent, a collector's and a static target's: a
 // Basic credential ends the username at the first colon (RFC 7617), so the
 // target read a shorter username and a password that started with the rest,
@@ -119,13 +119,13 @@ func TestABasicUsernameFileWithAColonIsRefused(t *testing.T) {
 	}
 	colon, plain, password := write("colon", "metrics:reader\n"), write("plain", "metrics\n"), write("password", "se:cret\n")
 	server, sent := credentialTarget(t)
-	refused := &model.BasicAuthFile{Username: colon, Password: password}
-	want := "basic auth username file " + colon + ` holds a colon (":")`
-	c := httpCollector(t, func(c *model.Collector) { c.Request.BasicAuthFile = refused })
+	refused := &model.BasicAuth{UsernameFile: colon, PasswordFile: password}
+	want := "request.basic_auth.username_file " + colon + ` holds a colon (":")`
+	c := httpCollector(t, func(c *model.Collector) { c.Request.BasicAuth = refused })
 	if _, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "reader") {
 		t.Errorf("collector: err=%v, want %q", err, want)
 	}
-	if _, err := TargetHeaders(&model.StaticTarget{Name: "t", Request: model.TargetRequestConfig{BasicAuthFile: refused}}); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "reader") {
+	if _, err := TargetHeaders(&model.StaticTarget{Name: "t", Request: model.TargetRequestConfig{BasicAuth: refused}}); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "reader") {
 		t.Errorf("static target: err=%v, want %q", err, want)
 	}
 	select {
@@ -134,7 +134,7 @@ func TestABasicUsernameFileWithAColonIsRefused(t *testing.T) {
 	default:
 	}
 	c = httpCollector(t, func(c *model.Collector) {
-		c.Request.BasicAuthFile = &model.BasicAuthFile{Username: plain, Password: password}
+		c.Request.BasicAuth = &model.BasicAuth{UsernameFile: plain, PasswordFile: password}
 	})
 	if _, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)

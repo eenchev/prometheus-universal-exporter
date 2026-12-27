@@ -284,7 +284,7 @@ are skipped and the text checks of the templates still run:
    a `server.probeDefaultTimeout` longer than `server.probeMaxTimeout`, or
    than the exporter's 5m when that is left out, naming both; the default
    MUST render `--log.level=info` and neither timeout flag.
-9a. Static targets enabled, which MUST add the `--static-targets-file`
+9a. Static targets enabled, which MUST add the `--static-targets.file`
    argument and render the target document into its own ConfigMap, mounted
    outside the configuration directory (§ 33.2). An
    empty document MUST fail rendering. Static targets MUST render without OTLP
@@ -360,17 +360,12 @@ are skipped and the text checks of the templates still run:
    `defaultLabels` and `defaultAnnotations`; a `podLabels` key the chart sets
    itself MUST fail rendering, and a `podAnnotations` `checksum/config` MUST
    be replaced by the chart's.
-19. Debugging collectors: `server.debug: edit` and `server.debug: full`
-   MUST render `--web.debug=edit` and `--web.debug=full`; the default and
+19. Debugging collectors: `server.debug` of `edit`, `full` and `dangerous`
+   MUST render `--web.debug` with that level; the default and
    `off` MUST render no `--web.debug`; any other value MUST fail rendering,
    naming `server.debug`; and the flag in `extraArgs` MUST fail rendering,
-   naming `server.debug`. `server.debugDangerous: true` with `server.debug:
-   full` MUST render `--web.debug.dangerous` right after `--web.debug=full`,
-   and `false` none; `true` with the default or `edit` MUST fail rendering
-   saying that `server.debugDangerous` needs `server.debug: full`, a string
-   MUST fail rendering naming `debugDangerous`, `--web.debug.dangerous` in
-   `extraArgs` MUST fail rendering naming `server.debugDangerous`, and the
-   notes MUST warn of it with it on, at `full` alone and by default not.
+   naming `server.debug`. The notes MUST warn of `dangerous`, and at `full`
+   and by default not.
    Likewise `server.gzipLevel` of `0`, `9` and `"6"`
    MUST render `--web.gzip-level` with that level, the default MUST render
    none, `10`, `-1`, `1.5` and `"fast"` MUST fail rendering naming
@@ -824,7 +819,7 @@ are skipped and the text checks of the templates still run:
 43. The static target directory (§ 33.2): with `collector_files: ["*.yaml"]`
    in `config.yaml`, a further collector file and static targets enabled,
    the rendered ConfigMaps laid out at the Deployment's mount paths MUST
-   hold `--static-targets-file` outside the directory of `--config.file`,
+   hold `--static-targets.file` outside the directory of `--config.file`,
    and MUST load as the exporter loads them at startup: the configuration
    with its own collector and the collector file's, and the static target
    document, checked against it. An `extraVolumeMounts` entry at
@@ -879,8 +874,8 @@ are skipped and the text checks of the templates still run:
    - The chart with `allocator.enabled` renders the allocator's Deployment of
      `allocator.replicas` pods running `/bin/pue-allocator` from the exporter's
      image with `--web.listen-address=:9116`, `--config.file`,
-     `--static-targets-file`, `--probe-targets-file`, `--log.level`,
-     `--settle` and `--members.max`, mounting the configuration ConfigMap and its own static target
+     `--static-targets.file`, `--probe-targets.file`, `--log.level`,
+     `--members.settle` and `--members.max`, mounting the configuration ConfigMap and its own static target
      and probe target ConfigMaps (the probe jobs under `probe_jobs` as given); a
      headless Service on port `http`, 9116; a PodDisruptionBudget of
      `maxUnavailable: 1`; and a NetworkPolicy admitting the exporter's pods and,
@@ -888,7 +883,7 @@ are skipped and the text checks of the templates still run:
    - The exporter pods in allocator mode get `--allocator.url` naming the
      allocator's Service, `--allocator.cache-dir`, `--allocator.member=$(POD_NAME)`
      and `--allocator.advertise=$(POD_IP):<port>` from the downward API, a cache
-     `emptyDir`, and neither `--config.file`, `--static-targets-file` nor the
+     `emptyDir`, and neither `--config.file`, `--static-targets.file` nor the
      configuration ConfigMap; the credential Secrets stay mounted.
    - No selector of the exporter's (its Service, the self-metrics and static
      targets monitors) selects the allocator's pods, and the allocator's Service
@@ -952,12 +947,12 @@ are skipped and the text checks of the templates still run:
      seconds fail at either key, by the schema and with it skipped; each set
      without a discovery source, or outside the allocator's bounds, fails
      rendering, with the values schema and with it skipped.
-   - `allocator.heartbeatInterval` renders `--heartbeat.interval` with its
+   - `allocator.heartbeatInterval` renders `--members.heartbeat-interval` with its
      value and nothing when empty; the Deployment's `minReadySeconds` is
      `max(settle, 2m)` plus `heartbeatInterval`, each rounded up, 130 with both
      empty, 150 with `30s`, 122 with `settle: 0s` and `1.5s`, 310 with `settle:
      5m`, 3610 with `settle: 1h`, the bound, and 130 with an integer `0` of
-     `settle` and the values schema skipped, which renders `--settle=0`; a
+     `settle` and the values schema skipped, which renders `--members.settle=0`; a
      `heartbeatInterval` that is no duration fails with the values schema and
      with it skipped, and one under `1s` or over `2m` with the template; `make
      helm-test` renders `30s`, with `minReadySeconds: 150`, and refuses `3m`.
@@ -1025,7 +1020,7 @@ are skipped and the text checks of the templates still run:
    append the argument, the volume and the mount to the ones the chart renders
    and leave those unchanged. Further renderings MUST fail: an `extraArgs`
    entry naming a flag the chart manages, an `extraArgs` entry of `--dry-run`
-   or of another one-shot flag such as `--config.schema`, an
+   or of another one-shot flag such as `--print-schema`, an
    `extraArgs` entry that does not begin with `--`, and an `extraVolumeMounts`
    entry whose `mountPath` is one the chart already mounts. A rendering that succeeds for any of these is a
    test failure, since each produces a pod that starts and then behaves as

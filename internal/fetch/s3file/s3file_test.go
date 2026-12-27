@@ -559,7 +559,9 @@ func TestS3FileDecompressesAnObjectStoredWithGzip(t *testing.T) {
 		"good": {body: "up 1\n"}, "chunked": {body: "up 1\n"}, "plain": {body: "up 1\n"}, "empty": {}, "raw": {body: good},
 		"bad": {fails: "checksum did not match"}, "cut": {fails: "unexpected EOF"}, "large": {fails: "response size exceeds limit 2000"},
 	} {
-		resp, err := fetch.FetchCollector(context.Background(), "metrics", f.collector(t, "zipped", name+".prom", func(r *model.RequestConfig) { r.MaxResponseBytes = 2000 }), fetch.RequestOverrides{}, nil)
+		c := f.collector(t, "zipped", name+".prom")
+		c.Limits.MaxResponseBytes = 2000
+		resp, err := fetch.FetchCollector(context.Background(), "metrics", c, fetch.RequestOverrides{}, nil)
 		if want.fails != "" {
 			if err == nil || !strings.Contains(err.Error(), want.fails) {
 				t.Errorf("%s: %v, want %q", name, err, want.fails)
@@ -596,9 +598,9 @@ func TestS3FileHoldsAnObjectToTheResponseLimitAndMaxAge(t *testing.T) {
 	f.put("metrics", "exports/app/big.prom", strings.Repeat("x", 2048), time.Now())
 	f.put("metrics", "exports/app/stale.prom", "a 1\n", time.Now().Add(-3*time.Hour))
 	c := f.collector(t, "limited", "big.prom", func(r *model.RequestConfig) {
-		r.MaxResponseBytes = 1024
 		r.MaxAge = model.Duration(time.Hour)
 	})
+	c.Limits.MaxResponseBytes = 1024
 	if _, err := fetch.FetchCollector(context.Background(), "metrics", c, fetch.RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("an object over the limit: err=%v, want ErrLimitExceeded", err)
 	}

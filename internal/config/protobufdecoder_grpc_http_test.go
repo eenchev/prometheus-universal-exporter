@@ -19,16 +19,16 @@ func protobufTestCollector(t *testing.T) model.Collector {
 		t.Fatal(err)
 	}
 	return model.Collector{
-		Name:      "report",
-		Request:   model.RequestConfig{Type: "http"},
-		Decoder:   model.DecoderConfig{Type: "protobuf"},
-		Response:  model.ResponseConfig{Protobuf: model.ProtobufConfig{Message: "metrics.v1.Report", ProtoFiles: []string{file}}},
+		Name:    "report",
+		Request: model.RequestConfig{Type: "http"},
+		Decoder: model.DecoderConfig{Type: "protobuf", Protobuf: model.ProtobufConfig{Message: "metrics.v1.Report", ProtoFiles: []string{file}}},
+
 		Transform: model.TransformConfig{Type: "jq"},
 		Metrics:   []model.MetricRule{{Name: "total", Expression: ".total | tonumber"}},
 	}
 }
 
-// response.protobuf and the protobuf decoder are checked when the
+// decoder.protobuf and the protobuf decoder are checked when the
 // configuration loads: the decoder needs a message and one source of its
 // description, the block the decoder, and the message is looked up in the
 // files, which the watch of the configuration then looks at.
@@ -37,12 +37,12 @@ func TestTheProtobufDecoderIsCheckedAtLoad(t *testing.T) {
 		edit func(*model.Collector)
 		want string
 	}{
-		"another decoder":   {func(c *model.Collector) { c.Decoder.Type = "json" }, "sets response.protobuf, the message of the protobuf decoder, but its decoder is json"},
-		"no message":        {func(c *model.Collector) { c.Response.Protobuf.Message = "" }, "has no response.protobuf.message"},
-		"no files":          {func(c *model.Collector) { c.Response.Protobuf.ProtoFiles = nil }, "names no file that describes metrics.v1.Report"},
-		"both sources":      {func(c *model.Collector) { c.Response.Protobuf.ProtosetFile = "set.binpb" }, "so keep one"},
-		"an empty file":     {func(c *model.Collector) { c.Response.Protobuf.ProtoFiles = append(c.Response.Protobuf.ProtoFiles, " ") }, "response.protobuf.proto_files[1] is empty"},
-		"a missing message": {func(c *model.Collector) { c.Response.Protobuf.Message = "metrics.v1.Other" }, `response.protobuf: message "metrics.v1.Other" is not in proto_files`},
+		"another decoder":   {func(c *model.Collector) { c.Decoder.Type = "json" }, "sets decoder.protobuf, the message of the protobuf decoder, but its decoder is json"},
+		"no message":        {func(c *model.Collector) { c.Decoder.Protobuf.Message = "" }, "has no decoder.protobuf.message"},
+		"no files":          {func(c *model.Collector) { c.Decoder.Protobuf.ProtoFiles = nil }, "names no file that describes metrics.v1.Report"},
+		"both sources":      {func(c *model.Collector) { c.Decoder.Protobuf.ProtosetFile = "set.binpb" }, "so keep one"},
+		"an empty file":     {func(c *model.Collector) { c.Decoder.Protobuf.ProtoFiles = append(c.Decoder.Protobuf.ProtoFiles, " ") }, "decoder.protobuf.proto_files[1] is empty"},
+		"a missing message": {func(c *model.Collector) { c.Decoder.Protobuf.Message = "metrics.v1.Other" }, `decoder.protobuf: message "metrics.v1.Other" is not in proto_files`},
 		"a regex transform": {func(c *model.Collector) {
 			c.Transform.Type = "regex"
 			c.Metrics = []model.MetricRule{{Name: "v", Expression: "(.*)"}}
@@ -61,7 +61,7 @@ func TestTheProtobufDecoderIsCheckedAtLoad(t *testing.T) {
 	if err := Validate(config); err != nil {
 		t.Fatal(err)
 	}
-	if named := namedDescriptorFiles(config); len(named) != 1 || named[0] != c.Response.Protobuf.ProtoFiles[0] {
+	if named := namedDescriptorFiles(config); len(named) != 1 || named[0] != c.Decoder.Protobuf.ProtoFiles[0] {
 		t.Fatalf("the watch looks at %v, want the decoder's .proto file", named)
 	}
 }

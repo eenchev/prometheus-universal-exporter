@@ -62,6 +62,7 @@ func init() {
 		Name:              fetch.RequestTypeTLSCert,
 		Counters:          []fetch.TypeCounter{{Suffix: "unverified_total", Help: "Handshakes of this collector whose certificate chain did not verify, which the document tells and the collector may accept."}, {Suffix: "ocsp_stapled_total", Help: "Handshakes of this collector in which the server stapled an OCSP response."}},
 		Fields:            []string{"retry", "tls", "starttls", "allowed_targets", "denied_targets"},
+		KeyRules:          tlsCertKeyRules,
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
 		TargetFields:      []string{"retry", "timeout"},
@@ -72,9 +73,6 @@ func init() {
 		UnusedParams:      fetch.UnusedParamsInLabels,
 		SchemaRule:        tlsCertSchemaRule,
 		Stage:             "tls",
-		// start_tls is ldap's StartTLS, a boolean: this type's names the
-		// protocol that asks for TLS.
-		KeyAdvice: map[string]string{"start_tls": "a tlscert collector begins TLS on its plaintext connection with starttls, which names the protocol that asks for it: smtp, imap, pop3 or ftp"},
 
 		CheckFiles: checkTLSCertFiles,
 	})
@@ -139,10 +137,6 @@ const tlsCertDefaultPort = "443"
 // submits it, because a mail server's certificate is the one others deliver
 // to it with. The submission port is written as :587.
 var tlsCertStartTLSPorts = map[string]string{fetch.StartTLSSMTP: "25", fetch.StartTLSIMAP: "143", fetch.StartTLSPOP3: "110", fetch.StartTLSFTP: "21"}
-
-// tlsCertLimitKeys is the key that sets the bound of what a server says
-// before TLS: tlscert reads no body, so takes no request.max_response_bytes.
-const tlsCertLimitKeys = "limits.max_response_bytes"
 
 // tlsCertTimeout bounds a handshake with no deadline of its own.
 const tlsCertTimeout = 30 * time.Second
@@ -489,14 +483,14 @@ func tlsCertStartTLS(ctx context.Context, conn net.Conn, address tlsCertAddress,
 	// would miss.
 	reader := bufio.NewReader(conn)
 	limit := fetch.ResponseLimit(c)
-	before, greeting, err := fetch.ReadStartTLSGreeting(ctx, reader, protocol, address.hostPort, limit, tlsCertLimitKeys, "request.starttls")
+	before, greeting, err := fetch.ReadStartTLSGreeting(ctx, reader, protocol, address.hostPort, limit, "request.starttls")
 	if err != nil {
 		return "", err
 	}
 	if err := fetch.StartTLSGreeted(protocol, address.hostPort, greeting); err != nil {
 		return "", err
 	}
-	steps, err := fetch.StartTLS(ctx, conn, reader, protocol, address.hostPort, conn.LocalAddr(), limit, tlsCertLimitKeys)
+	steps, err := fetch.StartTLS(ctx, conn, reader, protocol, address.hostPort, conn.LocalAddr(), limit)
 	if err != nil {
 		return "", err
 	}
@@ -692,4 +686,10 @@ func tlsCertConnect(ctx, timedCtx context.Context, timing *fetch.ConnTiming, add
 		}
 	}
 	return tlsConn, began, err
+}
+
+// tlsCertKeyRules is what the configuration schema holds a tlscert
+// collector's keys to.
+func tlsCertKeyRules() map[string]map[string]any {
+	return map[string]map[string]any{"starttls": fetch.StartTLSProtocolRule()}
 }

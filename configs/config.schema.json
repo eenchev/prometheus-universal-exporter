@@ -755,8 +755,301 @@
           "decoder": {
             "additionalProperties": false,
             "properties": {
+              "binary": {
+                "additionalProperties": false,
+                "description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/DECODERS.md#binary-answers.",
+                "properties": {
+                  "byte_order": {
+                    "description": "binary decoder: the byte order of the numbers of a field that sets none: big, the default, as network protocols write them, or little.",
+                    "enum": [
+                      "big",
+                      "little",
+                      ""
+                    ],
+                    "type": "string"
+                  },
+                  "fields": {
+                    "description": "binary decoder: the fields, read in order, each from the byte after the one before it unless it sets offset. A field past the end of the answer fails the decode; bytes after the last are left unread.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "byte_order": {
+                          "description": "The field's byte order, big or little, in place of the layout's.",
+                          "enum": [
+                            "big",
+                            "little",
+                            ""
+                          ],
+                          "type": "string"
+                        },
+                        "count": {
+                          "description": "Numbers only: the field is a list of this many values of its type, one after another, such as a run of registers; left out, one value and no list.",
+                          "maximum": 65536,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "length": {
+                          "description": "string and skip, required: how many bytes; cstring: the most bytes read for its NUL; no number takes it.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "name": {
+                          "description": "The field's name in the document, unique, such as registers; required but for a skip, which has none.",
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean"
+                          ]
+                        },
+                        "offset": {
+                          "description": "The byte the field starts at, from 0 at the start of the answer; left out, right after the field before it.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": {
+                          "description": "Required. u8, u16, u32, u64: unsigned integers of 1, 2, 4 and 8 bytes; i8 to i64 two's complement ones; f32, f64: IEEE 754 floats; string: length bytes of text; cstring: text up to a NUL byte; skip: length bytes passed over.",
+                          "enum": [
+                            "u8",
+                            "i8",
+                            "u16",
+                            "i16",
+                            "u32",
+                            "i32",
+                            "u64",
+                            "i64",
+                            "f32",
+                            "f64",
+                            "string",
+                            "cstring",
+                            "skip"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "charset": {
+                "description": "The encoding of the response when the target does not declare it or declares it wrongly, and of local files: a WHATWG name such as windows-1252, iso-8859-2, windows-1251 or shift_jis. See docs/DECODERS.md#character-encodings.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "csv": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "description": "csv decoder: the character that starts a comment line, which is left out, such as # for the annotation lines of InfluxDB's annotated CSV. Only a line that begins with it is a comment. One character, not the delimiter, a double quote, white space or a control character. Unset, no line is a comment.",
+                    "maxLength": 1,
+                    "not": {
+                      "enum": [
+                        "\"",
+                        "�",
+                        "\u0000",
+                        "\u0001",
+                        "\u0002",
+                        "\u0003",
+                        "\u0004",
+                        "\u0005",
+                        "\u0006",
+                        "\u0007",
+                        "\b",
+                        "\t",
+                        "\n",
+                        "\u000b",
+                        "\f",
+                        "\r",
+                        "\u000e",
+                        "\u000f",
+                        "\u0010",
+                        "\u0011",
+                        "\u0012",
+                        "\u0013",
+                        "\u0014",
+                        "\u0015",
+                        "\u0016",
+                        "\u0017",
+                        "\u0018",
+                        "\u0019",
+                        "\u001a",
+                        "\u001b",
+                        "\u001c",
+                        "\u001d",
+                        "\u001e",
+                        "\u001f",
+                        " ",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        " ",
+                        "\u2028",
+                        "\u2029",
+                        " ",
+                        " ",
+                        "　"
+                      ]
+                    },
+                    "type": "string"
+                  },
+                  "delimiter": {
+                    "description": "csv decoder: the one character between fields, any but a double quote and a line break. Defaults to a comma. For a tab, write \"\\t\" in double quotes, where YAML reads \\t as the tab character.",
+                    "maxLength": 1,
+                    "not": {
+                      "enum": [
+                        "\"",
+                        "\r",
+                        "\n",
+                        "\u0000",
+                        "�"
+                      ]
+                    },
+                    "type": "string"
+                  },
+                  "header": {
+                    "type": "boolean"
+                  },
+                  "trim_space": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "graphite": {
+                "additionalProperties": false,
+                "properties": {
+                  "invalid_lines": {
+                    "description": "graphite decoder: what a carbon line that cannot be read does: fail the decode, the default, or skip, leaving it out, counted in http_exporter_decoder_lines_skipped_total and logged.",
+                    "enum": [
+                      "fail",
+                      "skip",
+                      ""
+                    ],
+                    "type": "string"
+                  },
+                  "max_age": {
+                    "description": "graphite decoder: leave out a series whose newest point is older than this, so a series nobody writes any more is not exported with its last value.",
+                    "maximum": 0,
+                    "minimum": 0,
+                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "value": {
+                    "description": "graphite decoder: how a series' points become its value: last, the newest point, by default, or max, min, avg or sum.",
+                    "enum": [
+                      "last",
+                      "max",
+                      "min",
+                      "avg",
+                      "sum",
+                      ""
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "protobuf": {
+                "additionalProperties": false,
+                "description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/DECODERS.md#protobuf-responses.",
+                "properties": {
+                  "message": {
+                    "description": "protobuf decoder: the message the body is, by its full name, package and all, such as metrics.v1.Report. Required.",
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  "proto_files": {
+                    "description": "protobuf decoder: the .proto files that define the message, compiled when the configuration loads.",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "proto_import_paths": {
+                    "description": "protobuf decoder: the directories the imports of proto_files are resolved in, as protoc -I; each file's own directory when left out.",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "protoset_file": {
+                    "description": "protobuf decoder: in place of proto_files, a descriptor set written with its imports, as protoc --descriptor_set_out --include_imports or buf build -o writes.",
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
               "type": {
-                "description": "How to decode the response. Defaults to auto, which the transform or the Content-Type decides. none reads no body: jq and yq rules read null, with $status and $headers, and a Python script's data is None. binary reads the answer of a binary protocol by the layout of response.binary, never chosen by auto.",
+                "description": "How to decode the response. Defaults to auto, which the transform or the Content-Type decides. none reads no body: jq and yq rules read null, with $status and $headers, and a Python script's data is None. binary reads the answer of a binary protocol by the layout of decoder.binary, never chosen by auto.",
                 "enum": [
                   "auto",
                   "json",
@@ -779,6 +1072,21 @@
                   ""
                 ],
                 "type": "string"
+              },
+              "yaml": {
+                "additionalProperties": false,
+                "properties": {
+                  "documents": {
+                    "description": "yaml decoder: one, the default, refuses a body of more than one document; list makes the body a list of its documents, in their order, whether it holds one, several or none, as a stream of Kubernetes manifests is read.",
+                    "enum": [
+                      "one",
+                      "list",
+                      ""
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
               }
             },
             "type": "object"
@@ -1155,7 +1463,7 @@
                     "minimum": 1024
                   }
                 ],
-                "description": "The most bytes of an answer the collector reads, decompressed, whatever its request.max_response_bytes; the smaller of the two wins. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1KiB, since a limit under it is one whose unit was left out; 0, like the key left out, is the default. The range is checked by the exporter when the configuration loads.",
+                "description": "The most bytes of an answer the collector reads, decompressed; 10MiB by default. Of a request type that makes several requests or reads several files, its page says what one limit covers. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1KiB, since a limit under it is one whose unit was left out; 0, like the key left out, is the default. The range is checked by the exporter when the configuration loads.",
                 "minimum": 0,
                 "not": {
                   "not": {
@@ -1589,6 +1897,42 @@
           "request": {
             "additionalProperties": false,
             "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "dns"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "server": {
+                      "not": {
+                        "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                        "type": "string"
+                      },
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "transport": {
+                      "enum": [
+                        "udp",
+                        "tcp",
+                        "tls",
+                        ""
+                      ],
+                      "type": "string"
+                    }
+                  }
+                }
+              },
               {
                 "if": {
                   "properties": {
@@ -2122,6 +2466,30 @@
                 "if": {
                   "properties": {
                     "type": {
+                      "const": "ldap"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "starttls": {
+                      "description": "ldap: required begins TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says. Not with an ldaps:// target. See docs/LDAP.md#tls.",
+                      "enum": [
+                        "required",
+                        "never",
+                        ""
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
                       "const": "localfile"
                     }
                   },
@@ -2288,6 +2656,26 @@
                 "if": {
                   "properties": {
                     "type": {
+                      "const": "s3file"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "region": {
+                      "pattern": "^$|^[A-Za-z0-9_-]+$",
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
                       "const": "snmp"
                     }
                   },
@@ -2435,6 +2823,43 @@
                       }
                     }
                   ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "snmp"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "resend_interval": {
+                      "maximum": 0,
+                      "minimum": 0,
+                      "not": {
+                        "not": {
+                          "pattern": "^\\+?((0*((\\.[0-9]*)?))ns|(0*((\\.(|0|00(0[0-9]*)?))?))(us|µs|μs)|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?))ms|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?))s|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000(0[0-9]*)?|00000000001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-1][0-9]*)?|0000000000002(7)*(([0-6][0-9]*)?)))?))h)$"
+                        },
+                        "pattern": "^\\+?((0*(([1-9][0-9]{0,6})?(\\.[0-9]*)?))ns|(0*(([1-9][0-9]{0,3})?(\\.[0-9]*)?))(us|µs|μs)|(0*(([1-9][0-9]{0,0})?(\\.[0-9]*)?))ms|(0*((\\.(|0(0[0-9]*)?))?))s|(0*((\\.(|0|00|000(0[0-9]*)?|0001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000([0-1][0-9]*)?|000002(7)*(([0-6][0-9]*)?)))?))h)$",
+                        "type": "string"
+                      },
+                      "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "resends": {
+                      "maximum": 5,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  }
                 }
               },
               {
@@ -2714,6 +3139,38 @@
                 "if": {
                   "properties": {
                     "type": {
+                      "const": "tcp"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "send": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "starttls": {
+                      "enum": [
+                        "smtp",
+                        "imap",
+                        "pop3",
+                        "ftp",
+                        ""
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
                       "const": "tlscert"
                     }
                   },
@@ -2731,6 +3188,31 @@
                           }
                         }
                       }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "tlscert"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "starttls": {
+                      "enum": [
+                        "smtp",
+                        "imap",
+                        "pop3",
+                        "ftp",
+                        ""
+                      ]
                     }
                   }
                 }
@@ -2768,25 +3250,10 @@
                   ]
                 },
                 {
-                  "required": [
-                    "basic_auth",
-                    "basic_auth_file"
-                  ]
-                },
-                {
                   "allOf": [
                     {
-                      "anyOf": [
-                        {
-                          "required": [
-                            "basic_auth"
-                          ]
-                        },
-                        {
-                          "required": [
-                            "basic_auth_file"
-                          ]
-                        }
+                      "required": [
+                        "basic_auth"
                       ]
                     },
                     {
@@ -3004,11 +3471,6 @@
                 "pattern": "^(?:[^/\\\\. \"$\\x00]{1,63})?$",
                 "type": "string"
               },
-              "aws_region": {
-                "description": "kafka: the region an AWS_MSK_IAM login signs for, such as eu-west-1; left out, the region of the target's MSK name, such as b-1.prod.abc123.c2.kafka.eu-west-1.amazonaws.com, else the AWS SDK's configuration's, such as AWS_REGION.",
-                "pattern": "^([a-z0-9][a-z0-9-]*)?$",
-                "type": "string"
-              },
               "aws_sigv4": {
                 "additionalProperties": false,
                 "description": "http: sign each request with AWS Signature Version 4, with the credentials the AWS SDK's default chain finds, so the collector reads an AWS API. In the builds that have the s3file request type. See docs/AUTHENTICATION.md#signing-requests-for-aws.",
@@ -3055,8 +3517,82 @@
               },
               "basic_auth": {
                 "additionalProperties": false,
+                "description": "http, graphite, grpc and jmx: the Basic credential sent to the target: a username and a password, each written here or read from a file. Not with a bearer token.",
+                "not": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "username": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "username"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "username_file": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "username_file"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "password": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "password"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "password_file": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "password_file"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
                 "properties": {
                   "password": {
+                    "description": "The password sent in the Basic credential. Not with password_file.",
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  "password_file": {
+                    "description": "Read the password from this file instead of password, at every request, such as a mounted Secret. An empty file fails the request.",
+                    "not": {
+                      "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                      "type": "string"
+                    },
                     "type": [
                       "string",
                       "number",
@@ -3064,7 +3600,7 @@
                     ]
                   },
                   "username": {
-                    "description": "http, graphite and grpc: the username sent in the Basic credential. Not with a colon, which ends the username in the credential (RFC 7617).",
+                    "description": "http, graphite and grpc: the username sent in the Basic credential. Not with username_file, and not with a colon, which ends the username in the credential (RFC 7617).",
                     "not": {
                       "pattern": ":",
                       "type": "string"
@@ -3074,54 +3610,13 @@
                       "number",
                       "boolean"
                     ]
-                  }
-                },
-                "type": "object"
-              },
-              "basic_auth_file": {
-                "additionalProperties": false,
-                "allOf": [
-                  {
-                    "properties": {
-                      "password": {
-                        "not": {
-                          "anyOf": [
-                            {
-                              "const": ""
-                            },
-                            {
-                              "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
-                              "type": "string"
-                            }
-                          ]
-                        }
-                      },
-                      "username": {
-                        "not": {
-                          "anyOf": [
-                            {
-                              "const": ""
-                            },
-                            {
-                              "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
-                              "type": "string"
-                            }
-                          ]
-                        }
-                      }
-                    }
-                  }
-                ],
-                "description": "http, graphite and grpc: the files the username and the password of the Basic credential are read from, at every request, such as a mounted Secret. Both are required. Not with basic_auth or a bearer token.",
-                "properties": {
-                  "password": {
-                    "type": [
-                      "string",
-                      "number",
-                      "boolean"
-                    ]
                   },
-                  "username": {
+                  "username_file": {
+                    "description": "Read the username from this file instead of username, at every request, such as a mounted Secret. An empty file fails the request.",
+                    "not": {
+                      "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                      "type": "string"
+                    },
                     "type": [
                       "string",
                       "number",
@@ -3129,10 +3624,6 @@
                     ]
                   }
                 },
-                "required": [
-                  "username",
-                  "password"
-                ],
                 "type": "object"
               },
               "bearer_token": {
@@ -6192,30 +6683,6 @@
                 "minimum": 0,
                 "type": "integer"
               },
-              "max_response_bytes": {
-                "anyOf": [
-                  {
-                    "const": 0
-                  },
-                  {
-                    "minimum": 1024
-                  }
-                ],
-                "description": "http, graphite, grpc, localfile, sshfile and s3file: the most bytes of an answer, or of a file, the collector reads, decompressed. kubernetes: the most bytes of a page of the listing, and of the objects listed without their managed fields. redis: the most bytes of the server's replies to one scrape's commands, together. tcp: the most bytes of the server's answer. ldap: the most bytes of the server's messages to one scrape, every page of every search together, count_only searches' among them. sql: the most bytes of the values the statement's rows hold, text and binary data by their length and every other value as 8, each with its column's name's length, a NULL counting nothing. 10MiB when neither it nor limits.max_response_bytes is set. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1KiB, since a limit under it is one whose unit was left out; 0, like the key left out, is the default. The range is checked by the exporter when the configuration loads.",
-                "minimum": 0,
-                "not": {
-                  "not": {
-                    "pattern": "^((0*((\\.[0-9]*)?))|(0*((\\.[0-9]*)?)) ?[bB]|(0*((\\.(|0|00(0[0-9]*)?))?)) ?[kK][bB]?|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?)) ?[mM][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?)) ?[gG][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000(0[0-9]*)?))?)) ?[tT][bB]?|(0*((\\.(|0|00|000([0-8][0-9]*)?|0009([0-6][0-9]*)?|00097([0-5][0-9]*)?|000976([0-4][0-9]*)?|0009765([0-5][0-9]*)?|00097656([0-1][0-9]*)?|000976562([0-4][0-9]*)?))?)) ?[kK][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000([0-8][0-9]*)?|0000009([0-4][0-9]*)?|00000095([0-2][0-9]*)?|000000953([0-5][0-9]*)?|0000009536([0-6][0-9]*)?|00000095367([0-3][0-9]*)?|000000953674([0-2][0-9]*)?|0000009536743(0[0-9]*)?|00000095367431([0-5][0-9]*)?|000000953674316([0-3][0-9]*)?|0000009536743164|00000095367431640([0-5][0-9]*)?|000000953674316406([0-1][0-9]*)?|0000009536743164062([0-4][0-9]*)?))?)) ?[mM][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000([0-8][0-9]*)?|0000000009([0-2][0-9]*)?|00000000093(0[0-9]*)?|000000000931([0-2][0-9]*)?|0000000009313([0-1][0-9]*)?|00000000093132([0-1][0-9]*)?|000000000931322([0-4][0-9]*)?|0000000009313225([0-6][0-9]*)?|00000000093132257([0-3][0-9]*)?|000000000931322574([0-5][0-9]*)?|0000000009313225746(0[0-9]*)?|00000000093132257461([0-4][0-9]*)?|000000000931322574615([0-3][0-9]*)?|0000000009313225746154([0-6][0-9]*)?|00000000093132257461547([0-7][0-9]*)?|000000000931322574615478([0-4][0-9]*)?|0000000009313225746154785(0[0-9]*)?|00000000093132257461547851([0-4][0-9]*)?|000000000931322574615478515([0-5][0-9]*)?|0000000009313225746154785156([0-1][0-9]*)?|00000000093132257461547851562([0-4][0-9]*)?))?)) ?[gG][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-8][0-9]*)?|0000000000009|00000000000090([0-8][0-9]*)?|000000000000909([0-3][0-9]*)?|0000000000009094([0-8][0-9]*)?|00000000000090949([0-3][0-9]*)?|000000000000909494([0-6][0-9]*)?|0000000000009094947|00000000000090949470(0[0-9]*)?|000000000000909494701([0-6][0-9]*)?|0000000000009094947017([0-6][0-9]*)?|00000000000090949470177([0-1][0-9]*)?|000000000000909494701772([0-8][0-9]*)?|0000000000009094947017729([0-1][0-9]*)?|00000000000090949470177292([0-7][0-9]*)?|000000000000909494701772928([0-1][0-9]*)?|0000000000009094947017729282([0-2][0-9]*)?|00000000000090949470177292823([0-6][0-9]*)?|000000000000909494701772928237([0-8][0-9]*)?|0000000000009094947017729282379(0[0-9]*)?|00000000000090949470177292823791([0-4][0-9]*)?|000000000000909494701772928237915|0000000000009094947017729282379150([0-2][0-9]*)?|00000000000090949470177292823791503([0-8][0-9]*)?|000000000000909494701772928237915039|0000000000009094947017729282379150390([0-5][0-9]*)?|00000000000090949470177292823791503906([0-1][0-9]*)?|000000000000909494701772928237915039062([0-4][0-9]*)?))?)) ?[tT][iI][bB]?)$"
-                  },
-                  "pattern": "^((0*(([1-9][0-9]{0,2})?(\\.[0-9]*)?|10[0-1][0-9](\\.[0-9]*)?|102[0-3](\\.[0-9]*)?))|(0*(([1-9][0-9]{0,2})?(\\.[0-9]*)?|10[0-1][0-9](\\.[0-9]*)?|102[0-3](\\.[0-9]*)?)) ?[bB]|(0*((\\.[0-9]*)?|1(\\.(|0([0-1][0-9]*)?|02([0-3][0-9]*)?))?)) ?[kK][bB]?|(0*((\\.(|0|00(0[0-9]*)?|001|0010([0-1][0-9]*)?|00102([0-3][0-9]*)?))?)) ?[mM][bB]?|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?|000001|0000010([0-1][0-9]*)?|00000102([0-3][0-9]*)?))?)) ?[gG][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?|000000001|0000000010([0-1][0-9]*)?|00000000102([0-3][0-9]*)?))?)) ?[tT][bB]?|(0*((\\.[0-9]*)?)) ?[kK][iI][bB]?|(0*((\\.(|0|00|000([0-8][0-9]*)?|0009([0-6][0-9]*)?|00097([0-5][0-9]*)?|000976([0-4][0-9]*)?|0009765([0-5][0-9]*)?|00097656([0-1][0-9]*)?|000976562([0-4][0-9]*)?))?)) ?[mM][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000([0-8][0-9]*)?|0000009([0-4][0-9]*)?|00000095([0-2][0-9]*)?|000000953([0-5][0-9]*)?|0000009536([0-6][0-9]*)?|00000095367([0-3][0-9]*)?|000000953674([0-2][0-9]*)?|0000009536743(0[0-9]*)?|00000095367431([0-5][0-9]*)?|000000953674316([0-3][0-9]*)?|0000009536743164|00000095367431640([0-5][0-9]*)?|000000953674316406([0-1][0-9]*)?|0000009536743164062([0-4][0-9]*)?))?)) ?[gG][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000([0-8][0-9]*)?|0000000009([0-2][0-9]*)?|00000000093(0[0-9]*)?|000000000931([0-2][0-9]*)?|0000000009313([0-1][0-9]*)?|00000000093132([0-1][0-9]*)?|000000000931322([0-4][0-9]*)?|0000000009313225([0-6][0-9]*)?|00000000093132257([0-3][0-9]*)?|000000000931322574([0-5][0-9]*)?|0000000009313225746(0[0-9]*)?|00000000093132257461([0-4][0-9]*)?|000000000931322574615([0-3][0-9]*)?|0000000009313225746154([0-6][0-9]*)?|00000000093132257461547([0-7][0-9]*)?|000000000931322574615478([0-4][0-9]*)?|0000000009313225746154785(0[0-9]*)?|00000000093132257461547851([0-4][0-9]*)?|000000000931322574615478515([0-5][0-9]*)?|0000000009313225746154785156([0-1][0-9]*)?|00000000093132257461547851562([0-4][0-9]*)?))?)) ?[tT][iI][bB]?)$",
-                  "type": "string"
-                },
-                "pattern": "^([0-9]+|[0-9]+(\\.[0-9]+)? ?([kKmMgGtT][iI]?[bB]?|[bB]))$",
-                "type": [
-                  "integer",
-                  "string"
-                ]
-              },
               "max_rows": {
                 "description": "sql: the most rows the statement may return; one more fails the scrape. Defaults to 10000.",
                 "minimum": 0,
@@ -6943,18 +7410,18 @@
                   "boolean"
                 ]
               },
-              "proxy_basic_auth_file": {
+              "proxy_basic_auth": {
                 "additionalProperties": false,
                 "description": "http and graphite, with proxy_url: the files the username and the password sent to the proxy are read from, at every request, such as a mounted Secret.",
                 "properties": {
-                  "password": {
+                  "password_file": {
                     "type": [
                       "string",
                       "number",
                       "boolean"
                     ]
                   },
-                  "username": {
+                  "username_file": {
                     "type": [
                       "string",
                       "number",
@@ -6963,8 +7430,8 @@
                   }
                 },
                 "required": [
-                  "username",
-                  "password"
+                  "username_file",
+                  "password_file"
                 ],
                 "type": "object"
               },
@@ -6978,7 +7445,7 @@
                 "type": "string"
               },
               "proxy_url": {
-                "description": "http and graphite: the proxy every request of the collector goes through, its login's, redirects' and pages' included, in place of the one HTTP_PROXY, HTTPS_PROXY and NO_PROXY name: http://host:port, https://host:port, over TLS to the proxy, or socks5://host:port, without credentials, which go in proxy_basic_auth_file. direct reaches the targets without a proxy. Left out, the environment's proxy applies. allowed_targets and denied_targets apply to the target, not to the proxy. No probe parameter or static target sets it. See docs/REQUESTS-CONNECTIONS.md#a-collectors-own-proxy.",
+                "description": "http and graphite: the proxy every request of the collector goes through, its login's, redirects' and pages' included, in place of the one HTTP_PROXY, HTTPS_PROXY and NO_PROXY name: http://host:port, https://host:port, over TLS to the proxy, or socks5://host:port, without credentials, which go in proxy_basic_auth. direct reaches the targets without a proxy. Left out, the environment's proxy applies. allowed_targets and denied_targets apply to the target, not to the proxy. No probe parameter or static target sets it. See docs/REQUESTS-CONNECTIONS.md#a-collectors-own-proxy.",
                 "pattern": "^$|^direct$|^([Hh][Tt][Tt][Pp][Ss]?|[Ss][Oo][Cc][Kk][Ss]5[Hh]?)://[^/?#@{}]+/?$",
                 "type": "string"
               },
@@ -7136,7 +7603,7 @@
                 "type": "integer"
               },
               "read_window": {
-                "description": "websocket: how long the messages are waited for after the handshake, and send_text; 5s when left out, and ended within the scrape's deadline.",
+                "description": "websocket: how long the messages are waited for after the handshake, and send; 5s when left out, and ended within the scrape's deadline.",
                 "maximum": 0,
                 "minimum": 0,
                 "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
@@ -7144,21 +7611,6 @@
                   "string",
                   "integer"
                 ]
-              },
-              "reads": {
-                "description": "ipmi: what a scrape asks for: sensors, chassis, sel and power, all of them when left out, and sel_entries, the event log's entries, read since the last scrape (Get SEL Entry). Get Device ID is always asked.",
-                "items": {
-                  "enum": [
-                    "sensors",
-                    "chassis",
-                    "sel",
-                    "power",
-                    "sel_entries"
-                  ]
-                },
-                "minItems": 1,
-                "type": "array",
-                "uniqueItems": true
               },
               "record_type": {
                 "description": "dns: the record type asked for, in any case and with blanks around it or not: A, the default, AAAA, CNAME, MX, NS, TXT, SRV, SOA, CAA, DNSKEY, RRSIG, the name's DNSSEC signatures and when they expire, or PTR, whose target is an IP address. See docs/DNS.md.",
@@ -7174,8 +7626,7 @@
                 "type": "array"
               },
               "region": {
-                "description": "s3file: the region requests are signed for, as the store names it, such as eu-west-1, auto for R2. Defaults to the AWS SDK's (AWS_REGION, the shared config), else us-east-1. See docs/S3FILE.md.",
-                "pattern": "^$|^[A-Za-z0-9_-]+$",
+                "description": "kafka: the region an AWS_MSK_IAM login signs for, such as eu-west-1; left out, the region of the target's MSK name, such as b-1.prod.abc123.c2.kafka.eu-west-1.amazonaws.com, else the AWS SDK's configuration's, such as AWS_REGION. s3file: the region requests are signed for, as the store names it, such as eu-west-1, auto for R2. Defaults to the AWS SDK's (AWS_REGION, the shared config), else us-east-1. See docs/S3FILE.md.",
                 "type": "string"
               },
               "reply_timeout": {
@@ -7196,35 +7647,23 @@
                 ]
               },
               "reports": {
-                "description": "chrony: what a scrape asks chronyd for: tracking, the system clock's offset, frequency and reference; sources, each source's state and last measurement; sourcestats, each source's statistics; serverstats, the packets chronyd served, which it answers over request.unix_socket alone. tracking when left out. See docs/CHRONY.md.",
+                "description": "chrony: what a scrape asks chronyd for: tracking, the system clock's offset, frequency and reference; sources, each source's state and last measurement; sourcestats, each source's statistics; serverstats, the packets chronyd served, which it answers over request.unix_socket alone. tracking when left out. See docs/CHRONY.md. ipmi: what a scrape asks for: sensors, chassis, sel and power, all of them when left out, and sel_entries, the event log's entries, read since the last scrape (Get SEL Entry). Get Device ID is always asked.",
                 "items": {
                   "enum": [
                     "tracking",
                     "sources",
                     "sourcestats",
-                    "serverstats"
+                    "serverstats",
+                    "sensors",
+                    "chassis",
+                    "sel",
+                    "power",
+                    "sel_entries"
                   ]
                 },
                 "minItems": 1,
                 "type": "array",
                 "uniqueItems": true
-              },
-              "request_timeout": {
-                "description": "snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too.",
-                "maximum": 0,
-                "minimum": 0,
-                "not": {
-                  "not": {
-                    "pattern": "^\\+?((0*((\\.[0-9]*)?))ns|(0*((\\.(|0|00(0[0-9]*)?))?))(us|µs|μs)|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?))ms|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?))s|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000(0[0-9]*)?|00000000001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-1][0-9]*)?|0000000000002(7)*(([0-6][0-9]*)?)))?))h)$"
-                  },
-                  "pattern": "^\\+?((0*(([1-9][0-9]{0,6})?(\\.[0-9]*)?))ns|(0*(([1-9][0-9]{0,3})?(\\.[0-9]*)?))(us|µs|μs)|(0*(([1-9][0-9]{0,0})?(\\.[0-9]*)?))ms|(0*((\\.(|0(0[0-9]*)?))?))s|(0*((\\.(|0|00|000(0[0-9]*)?|0001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000([0-1][0-9]*)?|000002(7)*(([0-6][0-9]*)?)))?))h)$",
-                  "type": "string"
-                },
-                "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
-                "type": [
-                  "string",
-                  "integer"
-                ]
               },
               "request_uri": {
                 "description": "sip: the URI the request asks, and its To, such as sip:1000@pbx.example.com to ask for a user; the server's own, sip:host:port, when left out.",
@@ -7237,16 +7676,9 @@
                 "type": "boolean"
               },
               "resend_interval": {
-                "description": "radius: how long a reply is waited for before the request is sent again, at least 100ms; 2s when left out.",
+                "description": "radius: how long a reply is waited for before the request is sent again, at least 100ms; 2s when left out. snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too.",
                 "maximum": 0,
                 "minimum": 0,
-                "not": {
-                  "not": {
-                    "pattern": "^\\+?((0*((\\.[0-9]*)?))ns|(0*((\\.(|0|00(0[0-9]*)?))?))(us|µs|μs)|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?))ms|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?))s|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000(0[0-9]*)?|00000000001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-1][0-9]*)?|0000000000002(7)*(([0-6][0-9]*)?)))?))h)$"
-                  },
-                  "pattern": "^\\+?((0*(([1-9][0-9]{0,7})?(\\.[0-9]*)?))ns|(0*(([1-9][0-9]{0,4})?(\\.[0-9]*)?))(us|µs|μs)|(0*(([1-9][0-9]{0,1})?(\\.[0-9]*)?))ms|(0*((\\.((0[0-9]*)?))?))s|(0*((\\.(|0|00(0[0-9]*)?|001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000([0-1][0-9]*)?|00002(7)*(([0-6][0-9]*)?)))?))h)$",
-                  "type": "string"
-                },
                 "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
                 "type": [
                   "string",
@@ -7254,7 +7686,7 @@
                 ]
               },
               "resends": {
-                "description": "radius: how many more times the request is sent while no reply comes, from 0 to 5; 2 when left out.",
+                "description": "radius: how many more times the request is sent while no reply comes, from 0 to 5; 2 when left out. snmp: how many times a request unanswered within resend_interval is sent again, from 0 to 5; 1 when left out. A static target may set its own.",
                 "maximum": 5,
                 "minimum": 0,
                 "type": "integer"
@@ -7264,12 +7696,6 @@
                 "maxLength": 63,
                 "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
                 "type": "string"
-              },
-              "retries": {
-                "description": "snmp: how many times a request unanswered within request_timeout is sent again, from 0 to 5; 1 when left out. A static target may set its own.",
-                "maximum": 5,
-                "minimum": 0,
-                "type": "integer"
               },
               "retry": {
                 "additionalProperties": false,
@@ -7539,7 +7965,7 @@
                 "type": "string"
               },
               "send": {
-                "description": "tcp: the text written once the connection is made, such as \"stats\\r\\n\" for memcached, written in double quotes so that \\r\\n is a carriage return and a line feed; nothing when left out, the answer then being what the server says first. May contain {{param_name}} placeholders, whose values, and defaults, may hold only letters, digits and . _ - : / @ + = , %, so a probe adds no command or argument; a send they leave empty is refused. At most 64 KiB. See docs/TCP.md.",
+                "description": "tcp: the text written once the connection is made, such as \"stats\\r\\n\" for memcached, written in double quotes so that \\r\\n is a carriage return and a line feed; nothing when left out, the answer then being what the server says first. May contain {{param_name}} placeholders, whose values, and defaults, may hold only letters, digits and . _ - : / @ + = , %, so a probe adds no command or argument; a send they leave empty is refused. At most 64 KiB. See docs/TCP.md. websocket: a text message sent once the handshake is made, such as a subscription. May contain {{param_name}} placeholders, written as |json, |number, |form, |xml or |raw, as an http body's are. Left out, nothing is sent. See docs/WEBSOCKET.md.",
                 "type": [
                   "string",
                   "number",
@@ -7548,14 +7974,6 @@
               },
               "send_hex": {
                 "description": "tcp: the bytes written, as pairs of hexadecimal digits with blanks between them or none, such as \"00 01 00 00 00 06 01 03 00 00 00 02\", for a protocol whose requests are binary, as Modbus TCP's are; in place of send, and with no placeholder. At most 64 KiB. Read a binary answer with decoder.type binary. See docs/TCP.md#binary-protocols.",
-                "type": [
-                  "string",
-                  "number",
-                  "boolean"
-                ]
-              },
-              "send_text": {
-                "description": "websocket: a text message sent once the handshake is made, such as a subscription. May contain {{param_name}} placeholders, written as |json, |number, |form, |xml or |raw, as an http body's are. Left out, nothing is sent. See docs/WEBSOCKET.md.",
                 "type": [
                   "string",
                   "number",
@@ -7671,11 +8089,7 @@
                 "type": "object"
               },
               "server": {
-                "description": "dns: the server every question is sent to, host or host:port, port 53 when left out; the system's resolver, as /etc/resolv.conf names it, when the key is left out.",
-                "not": {
-                  "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
-                  "type": "string"
-                },
+                "description": "dns: the server every question is sent to, host or host:port, port 53 when left out; the system's resolver, as /etc/resolv.conf names it, when the key is left out. whois: the WHOIS server asked, host or host:port, port 43 when it names none. Left out, IANA's server is asked which server answers for the domain's top-level domain, and that one is asked. See docs/WHOIS.md#the-server-asked.",
                 "type": [
                   "string",
                   "number",
@@ -7787,40 +8201,19 @@
                 ],
                 "type": "object"
               },
-              "sip_transport": {
-                "description": "sip: what the request is sent over: udp, the default, where it is sent again while no response comes; tcp; or tls, verified as request.tls says. See docs/SIP.md#the-transport.",
-                "enum": [
-                  "udp",
-                  "tcp",
-                  "tls",
-                  ""
-                ],
-                "type": "string"
-              },
               "snmp_version": {
                 "description": "snmp: the SNMP version, 1, 2 for v2c, or 3; 2 when left out. 1 and 2 read with community_file, 3 as username with security_level. See docs/SNMP.md.",
                 "maximum": 3,
                 "minimum": 0,
                 "type": "integer"
               },
-              "start_tls": {
-                "description": "ldap: begin TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says. Not with an ldaps:// target. See docs/LDAP.md#tls.",
-                "type": "boolean"
-              },
               "starttls": {
-                "description": "tcp and tlscert: smtp, imap, pop3 or ftp: begin TLS on the plaintext connection as that protocol asks for it, after the server's greeting, which is read and must be the protocol's ready greeting (220, * OK, +OK, 220): EHLO and STARTTLS, a1 STARTTLS, STLS or AUTH TLS. A server that does not offer STARTTLS, refuses it or answers otherwise fails the scrape; it never goes on in plaintext. tcp: the handshake takes the tls block's settings, or verifies against the system's roots without one; send is written only over TLS, and without it the scrape ends with the handshake; with neither send nor send_hex, neither terminator nor answer_bytes may be set. tlscert: the certificates the handshake presents are the document, as on a TLS port, which names the protocol in starttls, and a target without a port is at the protocol's own, 25, 143, 110 or 21; write :587 for SMTP submission. See docs/TCP.md#starttls and docs/TLSCERT.md#starttls.",
+                "description": "tcp and tlscert: smtp, imap, pop3 or ftp: begin TLS on the plaintext connection as that protocol asks for it, after the server's greeting, which is read and must be the protocol's ready greeting (220, * OK, +OK, 220): EHLO and STARTTLS, a1 STARTTLS, STLS or AUTH TLS. A server that does not offer STARTTLS, refuses it or answers otherwise fails the scrape; it never goes on in plaintext. tcp: the handshake takes the tls block's settings, or verifies against the system's roots without one; send is written only over TLS, and without it the scrape ends with the handshake; with neither send nor send_hex, neither terminator nor answer_bytes may be set. tlscert: the certificates the handshake presents are the document, as on a TLS port, which names the protocol in starttls, and a target without a port is at the protocol's own, 25, 143, 110 or 21; write :587 for SMTP submission. See docs/TCP.md#starttls and docs/TLSCERT.md#starttls. smtp: auto, the default, begins TLS where the server offers STARTTLS; required fails the scrape where it does not; never leaves the connection plaintext. See docs/SMTP.md. ldap: required begins TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says, and not with an ldaps:// target; never, the default, does not. See docs/LDAP.md#tls.",
                 "enum": [
                   "smtp",
                   "imap",
                   "pop3",
                   "ftp",
-                  ""
-                ],
-                "type": "string"
-              },
-              "starttls_mode": {
-                "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md.",
-                "enum": [
                   "auto",
                   "required",
                   "never",
@@ -8421,7 +8814,7 @@
                 "type": "array"
               },
               "transport": {
-                "description": "dns: udp, the default, which asks again over TCP for an answer too long for UDP, tcp, which asks over TCP alone, or tls, DNS over TLS (RFC 7858), of request.server alone, port 853 when it names none, verified with request.tls. See docs/DNS.md#dns-over-tls.",
+                "description": "dns: udp, the default, which asks again over TCP for an answer too long for UDP, tcp, which asks over TCP alone, or tls, DNS over TLS (RFC 7858), of request.server alone, port 853 when it names none, verified with request.tls. See docs/DNS.md#dns-over-tls. sip: what the request is sent over: udp, the default, where it is sent again while no response comes; tcp; or tls, verified as request.tls says. See docs/SIP.md#the-transport.",
                 "enum": [
                   "udp",
                   "tcp",
@@ -8533,14 +8926,6 @@
                 "minimum": 0,
                 "type": "integer"
               },
-              "whois_server": {
-                "description": "whois: the WHOIS server asked, host or host:port, port 43 when it names none. Left out, IANA's server is asked which server answers for the domain's top-level domain, and that one is asked. See docs/WHOIS.md#the-server-asked.",
-                "type": [
-                  "string",
-                  "number",
-                  "boolean"
-                ]
-              },
               "window": {
                 "description": "mqtt: how long a scrape reads after subscribing: the retained messages come at once, and whatever is published within the window after them. Defaults to 1s, and ends within the scrape's deadline. With keep_connection, how long the scrape that makes the connection waits for the first messages.",
                 "maximum": 0,
@@ -8553,7 +8938,7 @@
               },
               "xoauth2": {
                 "additionalProperties": false,
-                "description": "smtp, imap and pop3: where the OAuth 2.0 access token of an XOAUTH2 or OAUTHBEARER login comes from: token_file, a file that holds one, or a grant at token_url, with client_id or client_id_file: the refresh token grant, with refresh_token_file and, for a confidential client, client_secret_file, or grant: client_credentials, an application's own token, with client_secret_file. See docs/SMTP.md#xoauth2.",
+                "description": "smtp, imap and pop3: where the OAuth 2.0 access token of an XOAUTH2 or OAUTHBEARER login comes from: token_file, a file that holds one, or a grant at token_url, with client_id or client_id_file: the refresh token grant, with refresh_token_file and, for a confidential client, client_secret_file, or grant_type: client_credentials, an application's own token, with client_secret_file. See docs/SMTP.md#xoauth2.",
                 "properties": {
                   "client_id": {
                     "description": "The OAuth client's id, written; or client_id_file.",
@@ -8579,7 +8964,7 @@
                       "boolean"
                     ]
                   },
-                  "grant": {
+                  "grant_type": {
                     "description": "How a token is asked of token_url: refresh_token, the default, trades refresh_token_file for one, an account's own consent; client_credentials asks with the client's id and secret alone, an application's token, which logs in to the mailboxes the application was given.",
                     "enum": [
                       "refresh_token",
@@ -8630,334 +9015,6 @@
             "required": [
               "type"
             ],
-            "type": "object"
-          },
-          "response": {
-            "additionalProperties": false,
-            "properties": {
-              "binary": {
-                "additionalProperties": false,
-                "description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/DECODERS.md#binary-answers.",
-                "properties": {
-                  "byte_order": {
-                    "description": "binary decoder: the byte order of the numbers of a field that sets none: big, the default, as network protocols write them, or little.",
-                    "enum": [
-                      "big",
-                      "little",
-                      ""
-                    ],
-                    "type": "string"
-                  },
-                  "fields": {
-                    "description": "binary decoder: the fields, read in order, each from the byte after the one before it unless it sets offset. A field past the end of the answer fails the decode; bytes after the last are left unread.",
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "byte_order": {
-                          "description": "The field's byte order, big or little, in place of the layout's.",
-                          "enum": [
-                            "big",
-                            "little",
-                            ""
-                          ],
-                          "type": "string"
-                        },
-                        "count": {
-                          "description": "Numbers only: the field is a list of this many values of its type, one after another, such as a run of registers; left out, one value and no list.",
-                          "maximum": 65536,
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "length": {
-                          "description": "string and skip, required: how many bytes; cstring: the most bytes read for its NUL; no number takes it.",
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "name": {
-                          "description": "The field's name in the document, unique, such as registers; required but for a skip, which has none.",
-                          "type": [
-                            "string",
-                            "number",
-                            "boolean"
-                          ]
-                        },
-                        "offset": {
-                          "description": "The byte the field starts at, from 0 at the start of the answer; left out, right after the field before it.",
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "type": {
-                          "description": "Required. u8, u16, u32, u64: unsigned integers of 1, 2, 4 and 8 bytes; i8 to i64 two's complement ones; f32, f64: IEEE 754 floats; string: length bytes of text; cstring: text up to a NUL byte; skip: length bytes passed over.",
-                          "enum": [
-                            "u8",
-                            "i8",
-                            "u16",
-                            "i16",
-                            "u32",
-                            "i32",
-                            "u64",
-                            "i64",
-                            "f32",
-                            "f64",
-                            "string",
-                            "cstring",
-                            "skip"
-                          ],
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "type"
-                      ],
-                      "type": "object"
-                    },
-                    "maxItems": 1000,
-                    "type": "array"
-                  }
-                },
-                "type": "object"
-              },
-              "charset": {
-                "description": "The encoding of the response when the target does not declare it or declares it wrongly, and of local files: a WHATWG name such as windows-1252, iso-8859-2, windows-1251 or shift_jis. See docs/DECODERS.md#character-encodings.",
-                "type": [
-                  "string",
-                  "number",
-                  "boolean"
-                ]
-              },
-              "csv": {
-                "additionalProperties": false,
-                "properties": {
-                  "comment": {
-                    "description": "csv decoder: the character that starts a comment line, which is left out, such as # for the annotation lines of InfluxDB's annotated CSV. Only a line that begins with it is a comment. One character, not the delimiter, a double quote, white space or a control character. Unset, no line is a comment.",
-                    "maxLength": 1,
-                    "not": {
-                      "enum": [
-                        "\"",
-                        "�",
-                        "\u0000",
-                        "\u0001",
-                        "\u0002",
-                        "\u0003",
-                        "\u0004",
-                        "\u0005",
-                        "\u0006",
-                        "\u0007",
-                        "\b",
-                        "\t",
-                        "\n",
-                        "\u000b",
-                        "\f",
-                        "\r",
-                        "\u000e",
-                        "\u000f",
-                        "\u0010",
-                        "\u0011",
-                        "\u0012",
-                        "\u0013",
-                        "\u0014",
-                        "\u0015",
-                        "\u0016",
-                        "\u0017",
-                        "\u0018",
-                        "\u0019",
-                        "\u001a",
-                        "\u001b",
-                        "\u001c",
-                        "\u001d",
-                        "\u001e",
-                        "\u001f",
-                        " ",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        " ",
-                        "\u2028",
-                        "\u2029",
-                        " ",
-                        " ",
-                        "　"
-                      ]
-                    },
-                    "type": "string"
-                  },
-                  "delimiter": {
-                    "description": "csv decoder: the one character between fields, any but a double quote and a line break. Defaults to a comma. For a tab, write \"\\t\" in double quotes, where YAML reads \\t as the tab character.",
-                    "maxLength": 1,
-                    "not": {
-                      "enum": [
-                        "\"",
-                        "\r",
-                        "\n",
-                        "\u0000",
-                        "�"
-                      ]
-                    },
-                    "type": "string"
-                  },
-                  "header": {
-                    "type": "boolean"
-                  },
-                  "trim_space": {
-                    "type": "boolean"
-                  }
-                },
-                "type": "object"
-              },
-              "graphite": {
-                "additionalProperties": false,
-                "properties": {
-                  "invalid_lines": {
-                    "description": "graphite decoder: what a carbon line that cannot be read does: fail the decode, the default, or skip, leaving it out, counted in http_exporter_decoder_lines_skipped_total and logged.",
-                    "enum": [
-                      "fail",
-                      "skip",
-                      ""
-                    ],
-                    "type": "string"
-                  },
-                  "max_age": {
-                    "description": "graphite decoder: leave out a series whose newest point is older than this, so a series nobody writes any more is not exported with its last value.",
-                    "maximum": 0,
-                    "minimum": 0,
-                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
-                    "type": [
-                      "string",
-                      "integer"
-                    ]
-                  },
-                  "value": {
-                    "description": "graphite decoder: how a series' points become its value: last, the newest point, by default, or max, min, avg or sum.",
-                    "enum": [
-                      "last",
-                      "max",
-                      "min",
-                      "avg",
-                      "sum",
-                      ""
-                    ],
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              },
-              "namespaces": {
-                "additionalProperties": {
-                  "type": [
-                    "string",
-                    "number",
-                    "boolean"
-                  ]
-                },
-                "description": "xpath: the prefixes of the collector's expressions, each with its namespace URI, such as {a: \"http://www.w3.org/2005/Atom\"}. A prefix is not empty: a document's default namespace gets one too. A prefix with the URI \"\" matches the names in no namespace.",
-                "propertyNames": {
-                  "pattern": "^[^\\s:0-9.-][^\\s:]*$"
-                },
-                "type": "object"
-              },
-              "protobuf": {
-                "additionalProperties": false,
-                "description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/DECODERS.md#protobuf-responses.",
-                "properties": {
-                  "message": {
-                    "description": "protobuf decoder: the message the body is, by its full name, package and all, such as metrics.v1.Report. Required.",
-                    "type": [
-                      "string",
-                      "number",
-                      "boolean"
-                    ]
-                  },
-                  "proto_files": {
-                    "description": "protobuf decoder: the .proto files that define the message, compiled when the configuration loads.",
-                    "items": {
-                      "type": [
-                        "string",
-                        "number",
-                        "boolean"
-                      ]
-                    },
-                    "type": "array"
-                  },
-                  "proto_import_paths": {
-                    "description": "protobuf decoder: the directories the imports of proto_files are resolved in, as protoc -I; each file's own directory when left out.",
-                    "items": {
-                      "type": [
-                        "string",
-                        "number",
-                        "boolean"
-                      ]
-                    },
-                    "type": "array"
-                  },
-                  "protoset_file": {
-                    "description": "protobuf decoder: in place of proto_files, a descriptor set written with its imports, as protoc --descriptor_set_out --include_imports or buf build -o writes.",
-                    "type": [
-                      "string",
-                      "number",
-                      "boolean"
-                    ]
-                  }
-                },
-                "type": "object"
-              },
-              "yaml": {
-                "additionalProperties": false,
-                "properties": {
-                  "documents": {
-                    "description": "yaml decoder: one, the default, refuses a body of more than one document; list makes the body a list of its documents, in their order, whether it holds one, several or none, as a stream of Kubernetes manifests is read.",
-                    "enum": [
-                      "one",
-                      "list",
-                      ""
-                    ],
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            },
             "type": "object"
           },
           "transform": {
@@ -9020,6 +9077,20 @@
                 },
                 "type": "array"
               },
+              "namespaces": {
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "description": "xpath: the prefixes of the collector's expressions, each with its namespace URI, such as {a: \"http://www.w3.org/2005/Atom\"}. A prefix is not empty: a document's default namespace gets one too. A prefix with the URI \"\" matches the names in no namespace.",
+                "propertyNames": {
+                  "pattern": "^[^\\s:0-9.-][^\\s:]*$"
+                },
+                "type": "object"
+              },
               "pre_script": {
                 "description": "Python run before the transform. It receives data and must leave its result in data.",
                 "type": [
@@ -9057,20 +9128,6 @@
                   ]
                 },
                 "type": "object"
-              },
-              "required_libs": {
-                "items": {
-                  "description": "A bundled Python library the script uses. Declared libraries are imported when the interpreter starts.",
-                  "enum": [
-                    "PyYAML",
-                    "dateutil",
-                    "lxml",
-                    "python-dateutil",
-                    "yaml"
-                  ],
-                  "type": "string"
-                },
-                "type": "array"
               },
               "script": {
                 "description": "Python for the python transform. It emits metrics with metric(...).",
@@ -9389,7 +9446,7 @@
                   "minimum": 1024
                 }
               ],
-              "description": "The most bytes of an answer the collector reads, decompressed, whatever its request.max_response_bytes; the smaller of the two wins. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1KiB, since a limit under it is one whose unit was left out; 0, like the key left out, is the default. The range is checked by the exporter when the configuration loads.",
+              "description": "The most bytes of an answer the collector reads, decompressed; 10MiB by default. Of a request type that makes several requests or reads several files, its page says what one limit covers. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1KiB, since a limit under it is one whose unit was left out; 0, like the key left out, is the default. The range is checked by the exporter when the configuration loads.",
               "minimum": 0,
               "not": {
                 "not": {
@@ -9504,42 +9561,18 @@
               },
               "type": "array"
             },
-            "max_response_bytes": {
-              "anyOf": [
-                {
-                  "const": 0
-                },
-                {
-                  "minimum": 1024
-                }
-              ],
-              "description": "http, graphite, grpc, localfile, sshfile and s3file: the most bytes of an answer, or of a file, the collector reads, decompressed. kubernetes: the most bytes of a page of the listing, and of the objects listed without their managed fields. redis: the most bytes of the server's replies to one scrape's commands, together. tcp: the most bytes of the server's answer. ldap: the most bytes of the server's messages to one scrape, every page of every search together, count_only searches' among them. sql: the most bytes of the values the statement's rows hold, text and binary data by their length and every other value as 8, each with its column's name's length, a NULL counting nothing. 10MiB when neither it nor limits.max_response_bytes is set. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1KiB, since a limit under it is one whose unit was left out; 0, like the key left out, is the default. The range is checked by the exporter when the configuration loads.",
-              "minimum": 0,
-              "not": {
-                "not": {
-                  "pattern": "^((0*((\\.[0-9]*)?))|(0*((\\.[0-9]*)?)) ?[bB]|(0*((\\.(|0|00(0[0-9]*)?))?)) ?[kK][bB]?|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?)) ?[mM][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?)) ?[gG][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000(0[0-9]*)?))?)) ?[tT][bB]?|(0*((\\.(|0|00|000([0-8][0-9]*)?|0009([0-6][0-9]*)?|00097([0-5][0-9]*)?|000976([0-4][0-9]*)?|0009765([0-5][0-9]*)?|00097656([0-1][0-9]*)?|000976562([0-4][0-9]*)?))?)) ?[kK][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000([0-8][0-9]*)?|0000009([0-4][0-9]*)?|00000095([0-2][0-9]*)?|000000953([0-5][0-9]*)?|0000009536([0-6][0-9]*)?|00000095367([0-3][0-9]*)?|000000953674([0-2][0-9]*)?|0000009536743(0[0-9]*)?|00000095367431([0-5][0-9]*)?|000000953674316([0-3][0-9]*)?|0000009536743164|00000095367431640([0-5][0-9]*)?|000000953674316406([0-1][0-9]*)?|0000009536743164062([0-4][0-9]*)?))?)) ?[mM][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000([0-8][0-9]*)?|0000000009([0-2][0-9]*)?|00000000093(0[0-9]*)?|000000000931([0-2][0-9]*)?|0000000009313([0-1][0-9]*)?|00000000093132([0-1][0-9]*)?|000000000931322([0-4][0-9]*)?|0000000009313225([0-6][0-9]*)?|00000000093132257([0-3][0-9]*)?|000000000931322574([0-5][0-9]*)?|0000000009313225746(0[0-9]*)?|00000000093132257461([0-4][0-9]*)?|000000000931322574615([0-3][0-9]*)?|0000000009313225746154([0-6][0-9]*)?|00000000093132257461547([0-7][0-9]*)?|000000000931322574615478([0-4][0-9]*)?|0000000009313225746154785(0[0-9]*)?|00000000093132257461547851([0-4][0-9]*)?|000000000931322574615478515([0-5][0-9]*)?|0000000009313225746154785156([0-1][0-9]*)?|00000000093132257461547851562([0-4][0-9]*)?))?)) ?[gG][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-8][0-9]*)?|0000000000009|00000000000090([0-8][0-9]*)?|000000000000909([0-3][0-9]*)?|0000000000009094([0-8][0-9]*)?|00000000000090949([0-3][0-9]*)?|000000000000909494([0-6][0-9]*)?|0000000000009094947|00000000000090949470(0[0-9]*)?|000000000000909494701([0-6][0-9]*)?|0000000000009094947017([0-6][0-9]*)?|00000000000090949470177([0-1][0-9]*)?|000000000000909494701772([0-8][0-9]*)?|0000000000009094947017729([0-1][0-9]*)?|00000000000090949470177292([0-7][0-9]*)?|000000000000909494701772928([0-1][0-9]*)?|0000000000009094947017729282([0-2][0-9]*)?|00000000000090949470177292823([0-6][0-9]*)?|000000000000909494701772928237([0-8][0-9]*)?|0000000000009094947017729282379(0[0-9]*)?|00000000000090949470177292823791([0-4][0-9]*)?|000000000000909494701772928237915|0000000000009094947017729282379150([0-2][0-9]*)?|00000000000090949470177292823791503([0-8][0-9]*)?|000000000000909494701772928237915039|0000000000009094947017729282379150390([0-5][0-9]*)?|00000000000090949470177292823791503906([0-1][0-9]*)?|000000000000909494701772928237915039062([0-4][0-9]*)?))?)) ?[tT][iI][bB]?)$"
-                },
-                "pattern": "^((0*(([1-9][0-9]{0,2})?(\\.[0-9]*)?|10[0-1][0-9](\\.[0-9]*)?|102[0-3](\\.[0-9]*)?))|(0*(([1-9][0-9]{0,2})?(\\.[0-9]*)?|10[0-1][0-9](\\.[0-9]*)?|102[0-3](\\.[0-9]*)?)) ?[bB]|(0*((\\.[0-9]*)?|1(\\.(|0([0-1][0-9]*)?|02([0-3][0-9]*)?))?)) ?[kK][bB]?|(0*((\\.(|0|00(0[0-9]*)?|001|0010([0-1][0-9]*)?|00102([0-3][0-9]*)?))?)) ?[mM][bB]?|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?|000001|0000010([0-1][0-9]*)?|00000102([0-3][0-9]*)?))?)) ?[gG][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?|000000001|0000000010([0-1][0-9]*)?|00000000102([0-3][0-9]*)?))?)) ?[tT][bB]?|(0*((\\.[0-9]*)?)) ?[kK][iI][bB]?|(0*((\\.(|0|00|000([0-8][0-9]*)?|0009([0-6][0-9]*)?|00097([0-5][0-9]*)?|000976([0-4][0-9]*)?|0009765([0-5][0-9]*)?|00097656([0-1][0-9]*)?|000976562([0-4][0-9]*)?))?)) ?[mM][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000([0-8][0-9]*)?|0000009([0-4][0-9]*)?|00000095([0-2][0-9]*)?|000000953([0-5][0-9]*)?|0000009536([0-6][0-9]*)?|00000095367([0-3][0-9]*)?|000000953674([0-2][0-9]*)?|0000009536743(0[0-9]*)?|00000095367431([0-5][0-9]*)?|000000953674316([0-3][0-9]*)?|0000009536743164|00000095367431640([0-5][0-9]*)?|000000953674316406([0-1][0-9]*)?|0000009536743164062([0-4][0-9]*)?))?)) ?[gG][iI][bB]?|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000([0-8][0-9]*)?|0000000009([0-2][0-9]*)?|00000000093(0[0-9]*)?|000000000931([0-2][0-9]*)?|0000000009313([0-1][0-9]*)?|00000000093132([0-1][0-9]*)?|000000000931322([0-4][0-9]*)?|0000000009313225([0-6][0-9]*)?|00000000093132257([0-3][0-9]*)?|000000000931322574([0-5][0-9]*)?|0000000009313225746(0[0-9]*)?|00000000093132257461([0-4][0-9]*)?|000000000931322574615([0-3][0-9]*)?|0000000009313225746154([0-6][0-9]*)?|00000000093132257461547([0-7][0-9]*)?|000000000931322574615478([0-4][0-9]*)?|0000000009313225746154785(0[0-9]*)?|00000000093132257461547851([0-4][0-9]*)?|000000000931322574615478515([0-5][0-9]*)?|0000000009313225746154785156([0-1][0-9]*)?|00000000093132257461547851562([0-4][0-9]*)?))?)) ?[tT][iI][bB]?)$",
-                "type": "string"
-              },
-              "pattern": "^([0-9]+|[0-9]+(\\.[0-9]+)? ?([kKmMgGtT][iI]?[bB]?|[bB]))$",
-              "type": [
-                "integer",
-                "string"
-              ]
-            },
-            "proxy_basic_auth_file": {
+            "proxy_basic_auth": {
               "additionalProperties": false,
               "description": "http and graphite, with proxy_url: the files the username and the password sent to the proxy are read from, at every request, such as a mounted Secret.",
               "properties": {
-                "password": {
+                "password_file": {
                   "type": [
                     "string",
                     "number",
                     "boolean"
                   ]
                 },
-                "username": {
+                "username_file": {
                   "type": [
                     "string",
                     "number",
@@ -9548,8 +9581,8 @@
                 }
               },
               "required": [
-                "username",
-                "password"
+                "username_file",
+                "password_file"
               ],
               "type": "object"
             },
@@ -9563,7 +9596,7 @@
               "type": "string"
             },
             "proxy_url": {
-              "description": "http and graphite: the proxy every request of the collector goes through, its login's, redirects' and pages' included, in place of the one HTTP_PROXY, HTTPS_PROXY and NO_PROXY name: http://host:port, https://host:port, over TLS to the proxy, or socks5://host:port, without credentials, which go in proxy_basic_auth_file. direct reaches the targets without a proxy. Left out, the environment's proxy applies. allowed_targets and denied_targets apply to the target, not to the proxy. No probe parameter or static target sets it. See docs/REQUESTS-CONNECTIONS.md#a-collectors-own-proxy.",
+              "description": "http and graphite: the proxy every request of the collector goes through, its login's, redirects' and pages' included, in place of the one HTTP_PROXY, HTTPS_PROXY and NO_PROXY name: http://host:port, https://host:port, over TLS to the proxy, or socks5://host:port, without credentials, which go in proxy_basic_auth. direct reaches the targets without a proxy. Left out, the environment's proxy applies. allowed_targets and denied_targets apply to the target, not to the proxy. No probe parameter or static target sets it. See docs/REQUESTS-CONNECTIONS.md#a-collectors-own-proxy.",
               "pattern": "^$|^direct$|^([Hh][Tt][Tt][Pp][Ss]?|[Ss][Oo][Cc][Kk][Ss]5[Hh]?)://[^/?#@{}]+/?$",
               "type": "string"
             },

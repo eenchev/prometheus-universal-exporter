@@ -123,7 +123,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name: fetch.RequestTypeSQL,
 		Fields: []string{
-			"retry", "username", "password_file", "private_key_file", "tls", "max_response_bytes",
+			"retry", "username", "password_file", "private_key_file", "tls",
 			"allowed_targets", "denied_targets", "connections",
 		},
 		Config:            SQLConfig{},

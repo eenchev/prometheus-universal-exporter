@@ -25,7 +25,7 @@ func TestALocalFileIsNotReadPastTheLimit(t *testing.T) {
 		t.Skipf("cannot make a sparse file here: %v", err)
 	}
 	c := testutil.FileCollector("files", root, "huge.prom")
-	c.Request.MaxResponseBytes = 1024
+	c.Limits.MaxResponseBytes = 1024
 	var err error
 	allocated := alloctest.BytesAtMost(1, 256<<20, func() {
 		_, err = fetchLocalFile(context.Background(), "", &c, fetch.RequestOverrides{}, nil)

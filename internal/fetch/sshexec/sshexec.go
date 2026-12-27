@@ -103,7 +103,7 @@ func init() {
 		Name:    fetch.RequestTypeSSHExec,
 		Article: "an",
 		Fields: []string{
-			"retry", "max_response_bytes",
+			"retry",
 			"username", "private_key_file", "password_file",
 			"passphrase_file", "known_hosts_file", "keepalive_interval", "keepalive_count_max", "idle_timeout", "max_open_connections",
 			"allowed_targets", "denied_targets",
@@ -780,7 +780,7 @@ func readSSHExecStdout(stdout io.Reader, limit int64) ([]byte, error) {
 		n, err := stdout.Read(chunk)
 		if n > 0 {
 			if int64(len(body))+int64(n) > limit {
-				return nil, model.MarkError(model.Errorf("the command's output is larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", model.Size(limit)), model.ErrLimitExceeded)
+				return nil, model.MarkError(model.Errorf("the command's output is larger than the response limit of %d bytes; raise limits.max_response_bytes", model.Size(limit)), model.ErrLimitExceeded)
 			}
 			body = append(body, chunk[:n]...)
 		}

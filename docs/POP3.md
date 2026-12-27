@@ -69,7 +69,7 @@ collectors:
 | `list` | `false` | Also ask `LIST`, for the size of the largest message: `largest_bytes` in the document. The answer has a line for each message. |
 | `allow_plaintext` | `false` | Log in over a connection that is not TLS, to a server that has none. |
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
-| `max_response_bytes` | the collector's limit | The most the server's responses may be, together. |
+| `limits.max_response_bytes` | `10MiB` | The most the server's responses may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `retry` | — | A connection that could not be made, or that the server closed before it greeted, is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
@@ -296,7 +296,7 @@ library, and MUST be opt-in: in no build that does not ask for it with
 
 Of the common part it takes `username`,
 `password_file`, `auth`, `xoauth2`, `allow_plaintext`, `tls`, `retry`,
-`max_response_bytes`, `allowed_targets` and `denied_targets`. `auth` MUST
+`allowed_targets` and `denied_targets`. `auth` MUST
 be `user`, `apop`, `plain`, `login`, `cram-md5`, `xoauth2` or
 `oauthbearer`; it MUST need `username`, each but `xoauth2` and
 `oauthbearer` MUST need `password_file`, and those two the

@@ -144,8 +144,7 @@ func TestCSVLenientReadingAgreesWithTheStrictReader(t *testing.T) {
 // trim_space trims both sides of every field without a header row too, where
 // only the blanks leading a field were trimmed.
 func TestCSVTrimSpaceWithoutAHeader(t *testing.T) {
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(false), TrimSpace: true}}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Header: new(false), TrimSpace: true}}}
 	r := &fetch.HTTPResponse{Body: []byte(" web01 , 72 \n\"web02  \",31\t\n"), Headers: make(http.Header)}
 	d, err := Decode(r, &c)
 	if err != nil {
@@ -154,7 +153,7 @@ func TestCSVTrimSpaceWithoutAHeader(t *testing.T) {
 	if got := asJSON(t, d.Data); got != `[["web01","72"],["web02","31"]]` {
 		t.Fatalf("trimmed rows %s", got)
 	}
-	c.Response.CSV.TrimSpace = false
+	c.Decoder.CSV.TrimSpace = false
 	if d, err = Decode(r, &c); err != nil {
 		t.Fatal(err)
 	}
@@ -172,8 +171,7 @@ func TestCSVTrimSpaceKeepsTheColumnsOfTabSeparatedValues(t *testing.T) {
 	for _, delimiter := range []string{"\t", "\u00a0", "\v"} {
 		body := strings.ReplaceAll("host|note|cpu\nweb01| x |72\nweb02||31\n|y|\n", "|", delimiter)
 		for _, trim := range []bool{false, true} {
-			c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-				Response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: delimiter, TrimSpace: trim}}}
+			c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Delimiter: delimiter, TrimSpace: trim}}}
 			d, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: make(http.Header)}, &c)
 			if err != nil {
 				t.Fatalf("delimiter %q, trim_space %v: %v", delimiter, trim, err)
@@ -189,8 +187,7 @@ func TestCSVTrimSpaceKeepsTheColumnsOfTabSeparatedValues(t *testing.T) {
 	}
 	// A comma is no blank: blanks around a field, and before a quoted one,
 	// are trimmed as before.
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-		Response: model.ResponseConfig{CSV: model.CSVConfig{TrimSpace: true}}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{TrimSpace: true}}}
 	d, err := Decode(&fetch.HTTPResponse{Body: []byte("host, note ,cpu\n web01 ,  \"x, y\", 72\nweb02, ,31\n"), Headers: make(http.Header)}, &c)
 	if err != nil {
 		t.Fatal(err)
@@ -203,8 +200,7 @@ func TestCSVTrimSpaceKeepsTheColumnsOfTabSeparatedValues(t *testing.T) {
 // csvRows decodes a body with a header row under a delimiter and trim_space.
 func csvRows(t *testing.T, delimiter string, trim bool, body string) (string, error) {
 	t.Helper()
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-		Response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: delimiter, TrimSpace: trim}}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Delimiter: delimiter, TrimSpace: trim}}}
 	d, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: make(http.Header)}, &c)
 	if err != nil {
 		return "", err
@@ -467,8 +463,7 @@ func TestCSVTrimSpaceTrimsTheBlanksAfterAQuotedField(t *testing.T) {
 		}
 	}
 	// Without a header row too, and the repro of the bug: one blank.
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(false), TrimSpace: true}}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Header: new(false), TrimSpace: true}}}
 	d, err := Decode(&fetch.HTTPResponse{Body: []byte("host,cpu\n\"web01\" ,1\n"), Headers: make(http.Header)}, &c)
 	if err != nil || asJSON(t, d.Data) != `[["host","cpu"],["web01","1"]]` {
 		t.Errorf("without a header row: %v, %v", err, d)

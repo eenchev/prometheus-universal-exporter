@@ -130,9 +130,8 @@ collectors:
 | `credentials_file` | — | A service account's key file; see [Credentials](#credentials). |
 | `api_url` | `https://monitoring.googleapis.com` | The API's URL, such as a private endpoint. |
 
-The connection's keys are `http`'s: `tls`, `retry`, `max_response_bytes`,
-`enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url`,
-`proxy_basic_auth_file` and `proxy_resolve`. They apply to every call, and `max_response_bytes`
+The connection's keys are `http`'s: `tls`, `retry`, `enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url`,
+`proxy_basic_auth` and `proxy_resolve`. They apply to every call, and `limits.max_response_bytes`
 to each page. Unlike `http`'s, `retry` is on when the collector writes
 none: `{attempts: 2, backoff: 2s, retry_after: true}`, so a call answered
 `429` or `503` is sent again, after what Google's `Retry-After` asks, within
@@ -636,7 +635,7 @@ folders or organizations, so a new project is read within the source's
 refresh, as a new pod is:
 
 ```yaml
-# The allocator's static target file (--static-targets-file of pue-allocator).
+# The allocator's static target file (--static-targets.file of pue-allocator).
 interval: 5m
 discovered_targets:
   - name: eu_projects
@@ -732,8 +731,7 @@ A scrape is bounded by these:
 
 - **Its deadline:** the probe's `timeout`, or the scrape's own. Every call
   of the scrape, its listings and reads, is within it.
-- **The response limit,** `request.max_response_bytes` or
-  `limits.max_response_bytes`, on each page. `page_size` bounds a page's
+- **The response limit,** `limits.max_response_bytes`, on each page. `page_size` bounds a page's
   points.
 - **Calls at once:** `concurrency` types for a scrape. Across scrapes, the
   static targets' `concurrency` and the collectors' `max_concurrent_probes`
@@ -894,9 +892,9 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
 | `api_url` | `https://monitoring.googleapis.com` | An http or https URL without credentials, query or fragment. |
 
 - The connection's keys MUST be `http`'s, checked as `http` checks them:
-  `format`, `tls`, `retry`, `max_response_bytes`, `enable_http2`,
+  `format`, `tls`, `retry`, `enable_http2`,
   `new_connection`, `ip_family`, `rate_limit`, `proxy_url`,
-  `proxy_basic_auth_file` and `proxy_resolve`. Any other request key MUST be refused at load. A
+  `proxy_basic_auth` and `proxy_resolve`. Any other request key MUST be refused at load. A
   collector that writes no `retry` block MUST retry as `{attempts: 2, backoff:
   2s, retry_after: true}`, and one that writes `retry: {}` MUST retry as the
   file's defaults' retry keys say, none without them. A

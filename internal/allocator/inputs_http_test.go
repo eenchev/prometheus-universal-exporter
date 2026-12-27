@@ -268,3 +268,34 @@ func TestABundleCarriesTheDefaultsOfEachFile(t *testing.T) {
 		t.Errorf("the replica's collectors take demo %+v %+v, other %+v %+v", demo.Limits, demo.Cache, other.Limits, other.Cache)
 	}
 }
+
+// A target whose name is written empty has the name its place in the whole
+// file gives it in every share, as one without a name has, so no two
+// replicas have targets of one name.
+func TestATargetNamedEmptyKeepsItsNameInEveryShare(t *testing.T) {
+	in := mustLoad(t, writeInputs(t, testConfig, "interval: 30s\ntargets:\n  - {name: \"\", collector: demo, target: http://a}\n  - {name: \"\", collector: demo, target: http://b}\n", ""))
+	for i, want := range []string{"demo_0", "demo_1"} {
+		if item := in.static.targets[i]; !strings.Contains(item, "name: "+want) {
+			t.Errorf("target %d is served as %s, want the name %s", i, item, want)
+		}
+	}
+}
+
+// Targets and discovered_targets that a merge key brings into the file are
+// read as those written out, as the exporter reads them.
+func TestAStaticTargetFilesKeysMayBeMergedIn(t *testing.T) {
+	in := mustLoad(t, writeInputs(t, testConfig, `x-all: &all
+  interval: 30s
+  targets:
+    - {collector: demo, target: http://a}
+  discovered_targets:
+    - name: found
+      collector: demo
+      target_template: "http://{{address}}"
+      discovery: [{file_sd: {files: [found.json]}}]
+<<: *all
+`, ""))
+	if len(in.static.targets) != 1 || len(in.entries) != 1 || strings.Contains(in.static.headText, "targets") {
+		t.Errorf("%d targets and %d entries are read, and every share begins with\n%s", len(in.static.targets), len(in.entries), in.static.headText)
+	}
+}

@@ -92,6 +92,8 @@ func (s *ruleSet) evaluate(endpoints map[string][]discovery.Endpoint, host disco
 		out.Rules = append(out.Rules, o)
 		names := map[string]bool{}
 		var mine []string
+		// targetOf are the targets made, by their endpoints' keys.
+		targetOf := map[string]string{}
 		for _, observer := range r.observers {
 			list := slices.Clone(endpoints[observer])
 			slices.SortFunc(list, func(a, b discovery.Endpoint) int { return strings.Compare(a.Key, b.Key) })
@@ -127,6 +129,17 @@ func (s *ruleSet) evaluate(endpoints map[string][]discovery.Endpoint, host disco
 					continue
 				}
 				mine = append(mine, id)
+				if tcp, other := samePortOverTCP(e.Key); other && targetOf[tcp] != "" {
+					// The port over TCP, whose key sorts before, is this
+					// target already, unless the rule tells the two apart.
+					if m, err := r.fill(e, observer, s.opts.Probe, collectorOf, lookup); err == nil && m.Target == targetOf[tcp] {
+						o.Matched--
+						if tracing {
+							t.say("the rule matches it, but made the target %s of the same port over TCP already", m.Target)
+						}
+						continue
+					}
+				}
 				reason, m, err := s.make(r, e, observer, host, collectorOf, names, len(o.Made))
 				if reason != "" {
 					o.Skipped[reason]++
@@ -135,6 +148,7 @@ func (s *ruleSet) evaluate(endpoints map[string][]discovery.Endpoint, host disco
 					}
 					continue
 				}
+				targetOf[e.Key] = m.Target
 				names[m.Name] = true
 				o.Made = append(o.Made, m)
 				if tracing {

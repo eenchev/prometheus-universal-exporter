@@ -266,9 +266,9 @@ func filledMaps(named map[string]map[string]string) map[string]map[string]string
 
 // podEndpoints are a pod's endpoint, keyed <namespace>/<name>/<uid>, and an
 // endpoint of each port its containers and its sidecars (init containers with
-// restartPolicy Always, which run beside them) declare, keyed the same and :<port>;
-// a port declared twice is taken once, with the first container that
-// declares it. A pod without an IP has none. So a pod made again with a new
+// restartPolicy Always, which run beside them) declare, keyed the same and
+// :<port> (portKey); a port declared twice is taken once, with the first
+// container that declares it. A pod without an IP has none. So a pod made again with a new
 // UID, as a StatefulSet's pod of the same name is, is a new endpoint.
 func podEndpoints(p *pod, includeNotReady bool) []discovery.Endpoint {
 	if p.Status.PodIP == "" {
@@ -294,16 +294,25 @@ func podEndpoints(p *pod, includeNotReady bool) []discovery.Endpoint {
 			running = append(running, c)
 		}
 	}
+	overTCP := map[int]bool{}
+	for _, c := range running {
+		for _, port := range c.Ports {
+			overTCP[port.ContainerPort] = overTCP[port.ContainerPort] || protocolOf(port.Protocol) == "TCP"
+		}
+	}
+	taken := map[string]bool{}
 	for _, c := range running {
 		for _, port := range c.Ports {
 			if port.ContainerPort <= 0 {
 				continue
 			}
 			number := strconv.Itoa(port.ContainerPort)
-			if _, dup := declared[number]; dup {
+			declared[number] = number
+			own := portKey(key+":"+number, port.Protocol, overTCP[port.ContainerPort])
+			if taken[own] {
 				continue
 			}
-			declared[number] = number
+			taken[own] = true
 			if port.Name != "" {
 				declared[port.Name] = number
 			}
@@ -314,7 +323,7 @@ func podEndpoints(p *pod, includeNotReady bool) []discovery.Endpoint {
 			if port.Name != "" {
 				fields["port_name"] = port.Name
 			}
-			ports = append(ports, discovery.Endpoint{Type: TypePort, Key: key + ":" + number, Fields: fields,
+			ports = append(ports, discovery.Endpoint{Type: TypePort, Key: own, Fields: fields,
 				Maps: filledMaps(map[string]map[string]string{"pod.labels": p.Metadata.Labels, "pod.annotations": p.Metadata.Annotations})})
 		}
 	}
@@ -326,12 +335,18 @@ func podEndpoints(p *pod, includeNotReady bool) []discovery.Endpoint {
 }
 
 // sliceEndpoints are an endpoint of each address of each endpoint of an
-// EndpointSlice at each of its ports, keyed <namespace>/<service>/<address>,
-// the slice's name in place of a service it names none of.
+// EndpointSlice at each of its ports, keyed <namespace>/<service>/<address>
+// (portKey), the slice's name in place of a service it names none of.
 func sliceEndpoints(s *endpointSlice, includeNotReady bool) []discovery.Endpoint {
 	owner := s.Metadata.Labels[serviceNameLabel]
 	if owner == "" {
 		owner = s.Metadata.Name
+	}
+	overTCP := map[int]bool{}
+	for _, port := range s.Ports {
+		if port.Port != nil {
+			overTCP[*port.Port] = overTCP[*port.Port] || protocolOf(port.Protocol) == "TCP"
+		}
 	}
 	var out []discovery.Endpoint
 	for _, ep := range s.Endpoints {
@@ -360,7 +375,7 @@ func sliceEndpoints(s *endpointSlice, includeNotReady bool) []discovery.Endpoint
 				if ep.TargetRef != nil && ep.TargetRef.Kind == "Pod" {
 					fields["pod.name"] = ep.TargetRef.Name
 				}
-				out = append(out, discovery.Endpoint{Type: TypePort, Key: s.Metadata.Namespace + "/" + owner + "/" + fields["address"], Fields: fields,
+				out = append(out, discovery.Endpoint{Type: TypePort, Key: portKey(s.Metadata.Namespace+"/"+owner+"/"+fields["address"], port.Protocol, overTCP[*port.Port]), Fields: fields,
 					Maps: filledMaps(map[string]map[string]string{"slice.labels": s.Metadata.Labels})})
 			}
 		}
@@ -369,8 +384,12 @@ func sliceEndpoints(s *endpointSlice, includeNotReady bool) []discovery.Endpoint
 }
 
 // serviceEndpoints are an endpoint of each port of a Service, at
-// <name>.<namespace>.svc, keyed <namespace>/<name>:<port>.
+// <name>.<namespace>.svc, keyed <namespace>/<name>:<port> (portKey).
 func serviceEndpoints(s *service) []discovery.Endpoint {
+	overTCP := map[int]bool{}
+	for _, port := range s.Spec.Ports {
+		overTCP[port.Port] = overTCP[port.Port] || protocolOf(port.Protocol) == "TCP"
+	}
 	var out []discovery.Endpoint
 	host := s.Metadata.Name + "." + s.Metadata.Namespace + ".svc"
 	for _, port := range s.Spec.Ports {
@@ -385,7 +404,7 @@ func serviceEndpoints(s *service) []discovery.Endpoint {
 		if port.Name != "" {
 			fields["port_name"] = port.Name
 		}
-		out = append(out, discovery.Endpoint{Type: TypeService, Key: s.Metadata.Namespace + "/" + s.Metadata.Name + ":" + strconv.Itoa(port.Port), Fields: fields,
+		out = append(out, discovery.Endpoint{Type: TypeService, Key: portKey(s.Metadata.Namespace+"/"+s.Metadata.Name+":"+strconv.Itoa(port.Port), port.Protocol, overTCP[port.Port]), Fields: fields,
 			Maps: filledMaps(map[string]map[string]string{"service.labels": s.Metadata.Labels, "service.annotations": s.Metadata.Annotations})})
 	}
 	return out
@@ -418,6 +437,27 @@ func nodeEndpoint(n *node, includeNotReady bool) (discovery.Endpoint, bool) {
 	withAddress(fields, ip, port)
 	return discovery.Endpoint{Type: TypeNode, Key: n.Metadata.Name + ":" + strconv.Itoa(port), Fields: fields,
 		Maps: filledMaps(map[string]map[string]string{"node.labels": n.Metadata.Labels, "node.annotations": n.Metadata.Annotations})}, true
+}
+
+// portKey is the key of a port, which ends in its number: of a port served
+// over TCP and another protocol, as DNS's 53 and HTTP/3's 443 are, each is an
+// endpoint with a name of its own, the other's key ending in /udp or /sctp.
+func portKey(key, protocol string, overTCP bool) string {
+	if p := protocolOf(protocol); overTCP && p != "TCP" {
+		return key + "/" + strings.ToLower(p)
+	}
+	return key
+}
+
+// samePortOverTCP is the key of the port of key over TCP, and whether key is
+// that of the port over another protocol.
+func samePortOverTCP(key string) (string, bool) {
+	for _, p := range []string{"/udp", "/sctp"} {
+		if tcp, ok := strings.CutSuffix(key, p); ok {
+			return tcp, true
+		}
+	}
+	return key, false
 }
 
 func protocolOf(p string) string {

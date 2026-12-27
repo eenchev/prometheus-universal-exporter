@@ -164,3 +164,60 @@ func TestAKubernetesListingFails(t *testing.T) {
 		t.Error("a forbidden listing succeeded")
 	}
 }
+
+// A port served over TCP and UDP under one number is two endpoints, in
+// whichever order they are declared, so a rule matches either by its name or
+// protocol; a rule that tells them not apart makes one target of the two.
+func TestAPortOfTwoProtocolsIsTwoEndpoints(t *testing.T) {
+	ports := func(key string) []any {
+		return []any{map[string]any{"name": "dns", key: 53, "protocol": "UDP"}, map[string]any{"name": "dns-tcp", key: 53, "protocol": "TCP"}, map[string]any{"name": "syslog", key: 514, "protocol": "UDP"}}
+	}
+	s := kubetest.New(t)
+	s.InCluster(t)
+	s.Serve("/api/v1/namespaces/monitoring/pods", kubetest.List{Kind: "PodList", APIVersion: "v1", Items: []map[string]any{
+		{"metadata": map[string]any{"name": "dns-0", "namespace": "monitoring", "uid": "u1"},
+			"spec":   map[string]any{"containers": []any{map[string]any{"name": "app", "ports": ports("containerPort")}}},
+			"status": map[string]any{"phase": "Running", "podIP": "10.0.0.5", "conditions": ready("True")}}}})
+	s.Serve("/apis/discovery.k8s.io/v1/namespaces/monitoring/endpointslices", kubetest.List{Kind: "EndpointSliceList", APIVersion: "discovery.k8s.io/v1", Items: []map[string]any{
+		{"metadata": map[string]any{"name": "dns-abc", "namespace": "monitoring", "labels": map[string]any{serviceNameLabel: "dns"}}, "addressType": "IPv4",
+			"endpoints": []any{map[string]any{"addresses": []any{"10.0.0.5"}}}, "ports": ports("port")}}})
+	s.Serve("/api/v1/namespaces/monitoring/services", kubetest.List{Kind: "ServiceList", APIVersion: "v1", Items: []map[string]any{
+		{"metadata": map[string]any{"name": "dns", "namespace": "monitoring"}, "spec": map[string]any{"ports": ports("port")}}}})
+	for _, tc := range []struct{ role, observer, key, address string }{
+		{RolePod, "pods", "monitoring/dns-0/u1:", "10.0.0.5"},
+		{RoleEndpointSlice, "slices", "monitoring/dns/10.0.0.5:", "10.0.0.5"},
+		{RoleService, "services", "monitoring/dns:", "dns.monitoring.svc"},
+	} {
+		got, err := listRole(t, s, tc.role, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.role == RolePod {
+			if p := got[0].Maps["pod.ports"]; p["dns"] != "53" || p["dns-tcp"] != "53" {
+				t.Errorf("pod.ports %v", p)
+			}
+			got = got[1:]
+		}
+		named := map[string]string{}
+		for _, e := range got {
+			named[e.Fields["port_name"]] = e.Key
+		}
+		if want := map[string]string{"dns-tcp": tc.key + "53", "dns": tc.key + "53/udp", "syslog": tc.key + "514"}; !reflect.DeepEqual(named, want) {
+			t.Errorf("%s: %v, want %v", tc.role, named, want)
+		}
+		if a, b := shardKeyOf(tc.key+"53/udp"), shardKeyOf(tc.key+"53"); a != b {
+			t.Errorf("shard keys %q and %q", a, b)
+		}
+		set := mustRead(t, `
+- {name: loose, observers: [`+tc.observer+`], match: {port: "53"}, max_targets: 1}
+- {name: udp, observers: [`+tc.observer+`], match: {port_name: dns}}
+- {name: apart, observers: [`+tc.observer+`], match: {port: "53"}, target_template: "{{endpoint.port_name}}.example"}
+`, options(false))
+		ev := set.Evaluate(map[string][]discovery.Endpoint{tc.observer: got}, host{}, map[string]bool{}, nil)
+		for i, want := range [][]string{{tc.address + ":53"}, {tc.address + ":53"}, {"dns-tcp.example", "dns.example"}} {
+			if made := targets(ev.Rules[i]); !reflect.DeepEqual(made, want) || ev.Rules[i].Matched != len(want) || len(ev.Rules[i].Skipped) != 0 {
+				t.Errorf("%s: rule %d made %v of %d matched, skipped %v, want %v", tc.role, i, made, ev.Rules[i].Matched, ev.Rules[i].Skipped, want)
+			}
+		}
+	}
+}

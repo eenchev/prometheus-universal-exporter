@@ -146,6 +146,10 @@ func TestAPickedValueIsTheSeriesThePageShows(t *testing.T) {
 			want: []string{`backup_finished_at_timestamp_seconds 1791018000`}, rule: []string{"time_format: rfc3339"}},
 		{name: "a date", body: `{"expires": "2026-10-03"}`, path: `["expires"]`, want: []string{`expires_timestamp_seconds 1790985600`}, rule: []string{`time_format: "2006-01-02"`}},
 		{name: "what only looks like a date", body: `{"expires": "0000-00-00"}`, path: `["expires"]`, want: []string{`expires_info{"expires":"0000-00-00"} 1`}},
+		{name: "a day there is not", body: `{"expires": "2026-02-30"}`, path: `["expires"]`, want: []string{`expires_info{"expires":"2026-02-30"} 1`}},
+		{name: "an hour there is not", body: `{"at": "2026-10-03T24:00:00Z"}`, path: `["at"]`, want: []string{`at_info{"at":"2026-10-03T24:00:00Z"} 1`}},
+		{name: "a number past a float's range", body: `{"size": "1e400"}`, path: `["size"]`, want: []string{`size_info{"size":"1e400"} 1`}},
+		{name: "a key with a line break", body: `{"CPU\nload": 3}`, path: `["CPU\nload"]`, want: []string{`cpu_load 3`}},
 		{name: "a value some items lack", body: `{"rooms": [{"name": "a", "celsius": 1}, {"name": "b", "celsius": null}, {"name": "c"}]}`, path: `["rooms", 0, "celsius"]`,
 			want: []string{`room_celsius{"room":"a"} 1`}, rule: []string{"required: false"}},
 		{name: "a list some items lack", body: `{"regions": [{"name": "eu", "rooms": [{"id": 1, "celsius": 3}]}, {"name": "us"}, {"name": "ap", "rooms": null}]}`, path: `["regions", 0, "rooms", 0, "celsius"]`,
@@ -204,6 +208,9 @@ func TestAPickedRuleGoesAfterTheOthers(t *testing.T) {
 	}
 	if got := pickIn(t, pickStart+"metrics: [{name: a, expression: .a}]\n", body, `["up"]`, ""); got.YAML != "" {
 		t.Errorf("rules in flow style were added to:\n%s", got.YAML)
+	}
+	if got := pickIn(t, "# mine\n{name: a, request: {type: http}}\n", body, `["up"]`, ""); got.YAML != "" {
+		t.Errorf("a collector in flow style was added to:\n%s", got.YAML)
 	}
 }
 
@@ -272,6 +279,15 @@ func TestSeveralPicksHaveNamesOfTheirOwn(t *testing.T) {
 })()`, `["x_y_cpu","b_x_y_cpu","x_y_cpu","counter",["host","device"]]`)
 }
 
+// Entries with nothing to tell them apart by, as a list of numbers, are not
+// offered as series alike: the one picked is offered alone.
+func TestAnEntryNothingTellsApartIsOfferedAlone(t *testing.T) {
+	pickScript(t, `(() => {
+  const root = pickTree({ site: "sofia", load: [0.5, 0.6], disks: [{ used: 1 }, { used: 2 }], hosts: [{ name: "a", up: 1 }, { name: "b", up: 0 }] });
+  return [["load", 1], ["disks", 0, "used"], ["hosts", 0, "up"]].map((path) => { const first = pickDefault(root, path, []); return root.shown(path, first.levels.filter((level) => level.every)); });
+})()`, `[".load[1]",".disks[0].used",".hosts[].up"]`)
+}
+
 // The last step writes the collector's name and path into the YAML, leaving
 // the rest of it, and copies it as a file of collectors, which loads.
 func TestTheNameAndPathAreWrittenIntoTheYAML(t *testing.T) {
@@ -289,7 +305,7 @@ func TestTheNameAndPathAreWrittenIntoTheYAML(t *testing.T) {
 	pickScript(t, `[pickGet("name: a\nrequest:\n  type: http\n", "request", "path"), pickGet("name: a\nrequest: {}\n", "request", "path"), pickSet("name: a\nrequest:\n  path: /b\n  type: http\n", "request", "path", "")]`,
 		`["",null,"name: a\nrequest:\n  type: http\n"]`)
 
-	yaml, _ := json.Marshal("# mine\n" + debugExample)
+	yaml, _ := json.Marshal("---\n# mine\n" + debugExample + "...\n")
 	file := runDebugLib(t, pageParts["pickLib"]+"\nprocess.stdout.write(pickFile("+string(yaml)+"));")
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {

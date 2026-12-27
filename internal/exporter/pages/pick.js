@@ -379,7 +379,7 @@ function drawPick() {
   // What stops the metric, and what is only to be known of it.
   const there = pickSame(read, rule.lines), by = read.filter((other) => pickFitsAlike(other.path, pattern)).map((other) => other.name);
   const wrong = pickNameWrong(name)
-    || (there ? "Already added: " + name + " reads this value." : "") || (rule.same ? "Two series would have the same labels: choose a label that tells them apart." : "");
+    || (there ? "Already added: " + name + " reads this value." : "") || (rule.same ? "Two series would have the same labels: " + (picked.labels.some((label) => label.level >= 0) ? "choose a label that tells them apart." : "nothing tells them apart, so choose the one picked alone.") : "");
   if (rule.unread > 0) said.push(rule.unread + " of the values " + (rule.unread === 1 ? "is" : "are") + " not read like the one picked, so " + (rule.unread === 1 ? "it gives" : "they give") + " no series.");
   if (rule.missing > 0) said.push(rule.missing + (rule.missing === 1 ? " entry has" : " entries have") + " no value, so the rule is not required to give one.");
   if (wrong === "" && read.some((other) => other.name === name)) said.push("The collector has a metric of this name already; the two rules make one metric.");
@@ -501,7 +501,7 @@ $("pick-tree").addEventListener("keydown", (event) => {
   const at = event.target.closest(".jv-pick");
   if (!at || event.altKey || event.ctrlKey || event.metaKey || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
-  const all = [...$("pick-tree").querySelectorAll(".jv-pick")].filter((button) => !button.closest(".jv-closed > .jv-kids")), i = all.indexOf(at);
+  const all = [...$("pick-tree").querySelectorAll(".jv-pick")].filter((button) => !button.closest(".jv-closed > .jv-kids, [data-beyond]")), i = all.indexOf(at);
   const next = all[{ ArrowDown: Math.min(all.length - 1, i + 1), ArrowUp: Math.max(0, i - 1), Home: 0, End: all.length - 1 }[event.key]];
   at.tabIndex = -1;
   next.tabIndex = 0;

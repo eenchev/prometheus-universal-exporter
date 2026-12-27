@@ -30,15 +30,23 @@ function pickAt(root, path) {
 // "date" by a time_format, "text" as the label of a series of 1, or "" for
 // one that no rule reads.
 function pickReads(value) {
-  if (typeof value === "number" || typeof value === "boolean") return "number";
+  // One past a 64-bit float's range, 1e400, is no number to the exporter.
+  if (typeof value === "number") return Number.isFinite(value) ? "number" : "";
+  if (typeof value === "boolean") return "number";
   if (typeof value !== "string" || value.trim() === "") return "";
-  if (pickNumber.test(value)) return "number";
+  if (pickNumber.test(value)) return Number.isFinite(Number(value)) ? "number" : "text";
   // One that only looks like a time, as 0000-00-00 does, is a text.
-  if (!Number.isNaN(Date.parse(value.replace(",", ".")))) {
+  if (pickRealDay(value) && !Number.isNaN(Date.parse(value.replace(",", ".")))) {
     if (pickTime.test(value)) return "time";
     if (pickDate.test(value)) return "date";
   }
   return "text";
+}
+// pickRealDay is whether a text starts with a day there is, at an hour there
+// is: Date.parse takes February 30 for March 2, and 24:00 for the next day.
+function pickRealDay(value) {
+  const day = Date.parse(value.slice(0, 10) + "T00:00:00Z");
+  return !Number.isNaN(day) && new Date(day).toISOString().slice(0, 10) === value.slice(0, 10) && value.slice(10, 13) !== "T24";
 }
 
 // pickReaches is whether a value like the one picked is at rest below value,
@@ -241,8 +249,9 @@ function pickDefault(source, path, read, taken = []) {
   const labelled = () => pickTellApart(source, path, every, source.labels(path, every, reads === "text"));
   let labels = labelled();
   // Entries of a document or a text that no label tells apart may have
-  // little in common: the one picked is offered alone.
-  while (source.kind !== "tree" && every.length > 0 && source.rule(path, { every, labels: labels.filter((label) => label.chosen), name: "x", type: "gauge", description: "" }).same) {
+  // little in common, and those of a list of numbers have no label to choose:
+  // the one picked is offered alone.
+  while ((source.kind !== "tree" || labels.every((label) => label.level < 0)) && every.length > 0 && source.rule(path, { every, labels: labels.filter((label) => label.chosen), name: "x", type: "gauge", description: "" }).same) {
     every.pop().every = false;
     every = levels.filter((level) => level.every);
     labels = labelled();
@@ -341,8 +350,10 @@ function pickRule(root, path, pick) {
   return { lines, items, value, samples, missing, unread, same };
 }
 
-// pickYAML writes text as a YAML string, plain where it is read as that.
+// pickYAML writes text as a YAML string, plain where it is read as that. Only
+// a double-quoted one holds a line break as it is.
 function pickYAML(text) {
+  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029\ufeff]/.test(text)) return JSON.stringify(text).replace(/[\x7f-\x9f\u2028\u2029\ufeff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
   if (/^[A-Za-z_$./][^:#'"\\\n]*$/.test(text) && !/\s$/.test(text) && !/^(true|false|yes|no|on|off|y|n|null)$/i.test(text) && !/^\.(inf|nan)$/i.test(text)) return text;
   return "'" + text.replaceAll("'", "''") + "'";
 }
@@ -353,6 +364,7 @@ function pickYAML(text) {
 // from is -1 where there is no such key.
 function pickRules(lines) {
   let top = -1, from = -1;
+  if (/^\s*(-\s+)?\{/.test(lines.find((line) => !/^\s*(#|---\s*$|$)/.test(line)) || "")) return { error: "The collector is written in braces. Write it as a block to add metrics to it here." };
   for (let i = 0; i < lines.length; i++) {
     const at = /^(\s*(?:-\s+)?)(["']?)([A-Za-z_][\w-]*)\2\s*:(?:\s+(.*)|$)/.exec(lines[i]);
     if (!at || /^\s*#/.test(lines[i])) continue;
@@ -546,7 +558,7 @@ function pickSet(yaml, above, key, value) {
 }
 // pickFile is the YAML of a collector as a file of collectors has it.
 function pickFile(yaml) {
-  const lines = yaml.replace(/\s+$/, "").split(/\r?\n/).filter((line) => line.trim() !== "---");
+  const lines = yaml.replace(/\s+$/, "").split(/\r?\n/).filter((line) => !/^(---|\.\.\.)\s*$/.test(line));
   const first = lines.findIndex((line) => line.trim() !== "" && !/^\s*#/.test(line));
   return "collectors:\n" + lines.map((line, i) => line.trim() === "" ? "" : (i === first && !/^\s*-\s/.test(line) ? "  - " : /^\s*-\s/.test(lines[first] || "") ? "  " : "    ") + line).join("\n") + "\n";
 }

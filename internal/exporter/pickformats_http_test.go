@@ -95,6 +95,9 @@ func requirePickedOf(t *testing.T, body, format string) []string {
 		}
 		if pick.Chosen == 0 {
 			texts := seriesTexts(pick.Samples)
+			if len(texts) == 0 {
+				t.Fatalf("%s: what is offered first has no series:\n%s", pick.Path, pick.Rule)
+			}
 			shown = append(shown, texts[0]+fmt.Sprintf(" of %d", len(texts)))
 		}
 		if pick.Same {
@@ -170,14 +173,19 @@ var pickedAnswers = map[string]struct {
 	"xml": {body: `<?xml version="1.0"?>
 <payments at="2026-10-03T09:00:00Z"><gateway name="stripe" region="eu"><latency unit="ms">120</latency><status>up</status><total>7</total></gateway>
 <gateway name="it's &quot;x&quot;" region="us"><latency unit="ms">340</latency><status>degraded</status></gateway><queue>5</queue></payments>`, format: `pickDetect(body)`},
-	"xml with namespaces": {body: `<m:multistatus xmlns:m="DAV:" xmlns="urn:x"><m:response><m:href>/a</m:href><size>5</size></m:response><m:response><m:href>/b</m:href><size>7</size></m:response></m:multistatus>`, format: `pickDetect(body)`},
-	"html":                {body: pickedHTML, format: `pickDetect(body)`},
-	"html, css":           {body: pickedHTML, format: `{ format: "html-css" }`},
-	"text":                {body: pickedTextBody, format: `{ format: "text" }`},
-	"a log":               {body: "09:00:01 level=info path=/cart status=200 took=13ms\n09:00:02 level=warn path=/pay status=500 took=1200ms\n09:00:05 level=info path=/x status=200 took=9.5ms\n", format: `{ format: "text" }`},
-	"a table in text":     {body: "Filesystem     1K-blocks      Used Use% Mounted\n/dev/sda1      102400  51200  50% /\n/dev/sdb1       20480   1024   5% /data\n", format: `{ format: "text" }`},
-	"ini":                 {body: "[main]\nworkers = 5\n[cache]\nsize = 12\n", format: `pickDetect(body)`},
-	"logfmt":              {body: "host=a load=0.5\nhost=b load=0.7\n", format: `pickDetect(body)`},
+	"csv with line breaks and blanks": {body: "\"Room\nname\",\"Temp\n(C)\"\nkitchen,21.5\n attic ,17\n", format: `pickDetect(body)`, want: []string{`temp_c{"room_name":" attic "} 17 of 2`}},
+	"xml with odd names and blanks":   {body: "<a><température é='2'>1</température><c·d>3</c·d><i><name>p\u00a0q</name><v>1</v></i><i><name>\n r  s\n</name><v>2\u00a0</v></i></a>", format: `pickDetect(body)`},
+	"html with odd names and blanks":  {body: pickedOddHTML, format: `pickDetect(body)`, want: []string{"users 42 of 1"}},
+	"html with odd names, css":        {body: pickedOddHTML, format: `{ format: "html-css" }`},
+	"text with no-break spaces":       {body: "Temp:\u00a021.5\u00a0°C\nLoad 5\u00a0% busy\nPrix: 1\u202f234 kB\nx\u2003y 5\n C:\\\\S [ \\t] 5\u00a0q\n", format: `{ format: "text" }`, want: []string{"temp 21.5 of 1"}},
+	"xml with namespaces":             {body: `<m:multistatus xmlns:m="DAV:" xmlns="urn:x"><m:response><m:href>/a</m:href><size>5</size></m:response><m:response><m:href>/b</m:href><size>7</size></m:response></m:multistatus>`, format: `pickDetect(body)`},
+	"html":                            {body: pickedHTML, format: `pickDetect(body)`},
+	"html, css":                       {body: pickedHTML, format: `{ format: "html-css" }`},
+	"text":                            {body: pickedTextBody, format: `{ format: "text" }`},
+	"a log":                           {body: "09:00:01 level=info path=/cart status=200 took=13ms\n09:00:02 level=warn path=/pay status=500 took=1200ms\n09:00:05 level=info path=/x status=200 took=9.5ms\n", format: `{ format: "text" }`},
+	"a table in text":                 {body: "Filesystem     1K-blocks      Used Use% Mounted\n/dev/sda1      102400  51200  50% /\n/dev/sdb1       20480   1024   5% /data\n", format: `{ format: "text" }`},
+	"ini":                             {body: "[main]\nworkers = 5\n[cache]\nsize = 12\n", format: `pickDetect(body)`},
+	"logfmt":                          {body: "host=a load=0.5\nhost=b load=0.7\n", format: `pickDetect(body)`},
 }
 
 const pickedHTML = `<!doctype html><html><head><title>Status</title><style>p{}</style></head><body><div id="app"><h1>Rooms</h1>
@@ -188,6 +196,15 @@ const pickedHTML = `<!doctype html><html><head><title>Status</title><style>p{}</
 <table><tr><th>Uptime</th><td>99</td></tr><tr><th>Errors</th><td>3</td></tr></table>
 <ul class="disks"><li data-name="sda">10</li><li data-name="sdb">20</li></ul>
 <p>Total: <strong>1234</strong> <time datetime="2026-10-03T09:00:00Z">today</time></p><div><div>5</div><div>6</div></div></div><script>var x = 5;</script></body></html>`
+
+// pickedOddHTML has values of attributes and texts with blanks in them, line
+// breaks around texts, no-break spaces, and names that no expression writes.
+const pickedOddHTML = `<div><p title="CPU load">5</p><p title="a]b > c">6</p><p id="1a">7</p></div>
+<dl><dt>
+ Users
+</dt><dd>42</dd><dt>Queue&nbsp;depth </dt><dd>7</dd></dl>
+<table><tr><td>CPU&nbsp;load</td><td>5</td></tr><tr><td>Memory</td><td>6</td></tr></table>
+<o:p>8</o:p><ul><li data-a:b="q">10</li><li data-a:b="w">20</li></ul>`
 
 const pickedTextBody = `Active connections: 291
 server accepts handled requests
@@ -233,6 +250,7 @@ func TestThePageKnowsAPastedFormat(t *testing.T) {
 		"Users: 5\nQueue: 7\n":                   "yaml",
 		"event: x\ndata: {\"a\": 1}\n":           "sse",
 		"Active connections: 291\nserver accepts handled requests\n 1 1 3\n": "text",
+		"\"a\nb\",c\nx,1\n":        "csv",
 		"Hello, world\nBye, all\n": "text",
 		"42":                       "text",
 	} {

@@ -345,6 +345,8 @@ function numberOf(value: Value, timeFormat: string): number | null {
     if (typeof value !== "string") throw new Unknown();
     const form = timeFormat === "rfc3339" ? /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)$/ : /^(\d{4}-\d\d-\d\d)()()$/;
     const parts = form.exec(value.trim());
+    // Date.parse takes February 30 for March 2, and 24:00 for the next day.
+    if (parts && (parts[1]!.slice(10, 13) === "T24" || !sameDay(parts[1]!.slice(0, 10)))) throw new Unknown();
     const at = parts ? Date.parse(parts[1]! + parts[3]!) : NaN;
     return Number.isNaN(at) ? null : at / 1000 + Number("0" + (parts![2] || ""));
   }
@@ -353,7 +355,14 @@ function numberOf(value: Value, timeFormat: string): number | null {
   if (typeof value !== "string") throw new Unknown();
   const text = value.trim();
   if (/^[+-]?(nan|inf|infinity)$/i.test(text)) throw new Unknown();
-  return NUMBER.test(text) ? Number(text) : null;
+  if (!NUMBER.test(text)) return null;
+  // One past a 64-bit float's range fails with an error of its own.
+  return Number.isFinite(Number(text)) ? Number(text) : fail();
+}
+
+function sameDay(day: string): boolean {
+  const at = Date.parse(day + "T00:00:00Z");
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === day;
 }
 
 /** The value a path of jq reads, or the two expressions of a picked text. */

@@ -90,7 +90,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypePOP3,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included, each answer to a challenge counted."}, {Suffix: "refused_total", Help: "Those of them the server answered -ERR."}},
-		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "allowed_targets", "denied_targets"},
 		Config:            POP3Config{},
 		KeyRules:          pop3KeyRules,
 		RetriesConnecting: true,
@@ -216,7 +216,7 @@ func (a pop3Answer) status() string {
 }
 
 func pop3TooLarge() error {
-	return model.MarkError(model.Errorf("the server's responses are larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes"), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("the server's responses are larger than the response limit; raise limits.max_response_bytes"), model.ErrLimitExceeded)
 }
 
 // line reads one line of a response, without its line ending.

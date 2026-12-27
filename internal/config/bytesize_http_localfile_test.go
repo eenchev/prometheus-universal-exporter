@@ -18,7 +18,6 @@ func TestByteSizeSettings(t *testing.T) {
   - name: web
     request:
       type: http
-      max_response_bytes: 1MiB
     transform:
       type: regex
     metrics:
@@ -43,8 +42,8 @@ func TestByteSizeSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	web, files := cfg.Collectors[0], cfg.Collectors[1]
-	if web.Request.MaxResponseBytes != 1<<20 || web.Limits.MaxResponseBytes != 2_000_000 || web.Limits.MaxOutputBytes != 64<<10 || files.Request.MaxTotalBytes != 3<<19 {
-		t.Fatalf("sizes: %d %d %d %d", web.Request.MaxResponseBytes, web.Limits.MaxResponseBytes, web.Limits.MaxOutputBytes, files.Request.MaxTotalBytes)
+	if web.Limits.MaxResponseBytes != 2_000_000 || web.Limits.MaxOutputBytes != 64<<10 || files.Request.MaxTotalBytes != 3<<19 {
+		t.Fatalf("sizes: %d %d %d", web.Limits.MaxResponseBytes, web.Limits.MaxOutputBytes, files.Request.MaxTotalBytes)
 	}
 	if web.Limits.MaxScriptMemory != 256<<20 {
 		t.Fatalf("max_script_memory %d", web.Limits.MaxScriptMemory)
@@ -53,7 +52,7 @@ func TestByteSizeSettings(t *testing.T) {
 	if _, err := Load(small); err == nil || !strings.Contains(err.Error(), "limits.max_script_memory must be 0, for no limit, or at least 32MiB") {
 		t.Fatalf("a memory limit too small for the interpreter: %v", err)
 	}
-	bad := testutil.WriteIn(t, t.TempDir(), "config.yaml", "collectors:\n  - name: web\n    request:\n      type: http\n      max_response_bytes: lots\n")
+	bad := testutil.WriteIn(t, t.TempDir(), "config.yaml", "collectors:\n  - name: web\n    request:\n      type: http\n    limits:\n      max_response_bytes: lots\n")
 	if _, err := Load(bad); err == nil || !strings.Contains(err.Error(), `size "lots"`) {
 		t.Fatalf("a malformed size: %v", err)
 	}

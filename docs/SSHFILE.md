@@ -47,7 +47,7 @@ collectors:
 | `max_files` | `100` | With `files`: the most files one scrape reads. |
 | `max_total_bytes` | `64MiB` | With `files`: the most one scrape reads across every file. |
 | `max_age` | off | Refuse a file last modified longer ago than this. |
-| `max_response_bytes` | limit | The most that is read of one file; a larger file fails the scrape. |
+| `limits.max_response_bytes` | `10MiB` | The most that is read of one file; a larger file fails the scrape. |
 | `username` | — | **Required.** The account the file is read as. Not blanks alone. |
 | `private_key_file` | — | The account's private key, tried first. |
 | `passphrase_file` | — | The passphrase of an encrypted `private_key_file`; only with it. |
@@ -547,7 +547,7 @@ the same response. Its keys:
 | Key | Default | Rule |
 | --- | --- | --- |
 | `root` | none | **Required.** As `localfile`'s, a directory on the host, but `/` MUST be taken, and a backslash MUST be refused. |
-| `path`, `files`, `max_files`, `max_total_bytes`, `max_age`, `max_response_bytes` | as `localfile` | With `localfile`'s rules; `path` without a backslash. |
+| `path`, `files`, `max_files`, `max_total_bytes`, `max_age` | as `localfile` | With `localfile`'s rules; `path` without a backslash. |
 | `username` | none | **Required**, not blanks alone. |
 | `private_key_file` | none | A private key, OpenSSH, PKCS#1 or SEC 1, encrypted or not, or unencrypted PKCS#8. |
 | `passphrase_file` | none | Only with `private_key_file`. |

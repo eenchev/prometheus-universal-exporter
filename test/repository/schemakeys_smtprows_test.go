@@ -40,14 +40,14 @@ const smtpTokenCollector = `collectors:
 `
 
 // smtpSchemaKeys are the keys of an smtp collector that a schema holds to
-// a rule: starttls_mode, auth and the grant of xoauth2, each one of a few
+// a rule: starttls, auth and the grant of xoauth2, each one of a few
 // values, "" the key left out. auth is held to the mechanisms smtp speaks,
 // which apop, pop3's, is none of.
 func smtpSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
-		{key: "collectors[].request.starttls_mode", document: smtpCollector, at: request, setting: "      starttls_mode: %s\n", valid: "required", invalid: "always", absent: true, empty: true, built: true},
+		{key: "collectors[].request.starttls", document: smtpCollector, at: request, setting: "      starttls: %s\n", valid: "required", invalid: "always", absent: true, empty: true, built: true},
 		{key: "collectors[].request.auth", document: smtpCollector, at: request, setting: "      auth: %s\n", valid: "cram-md5", invalid: "apop", absent: true, empty: true, built: true},
-		{key: "collectors[].request.xoauth2.grant", document: smtpTokenCollector, at: "        # xoauth2\n", setting: "        grant: %s\n", valid: "refresh_token", invalid: "password", absent: true, empty: true, built: true},
+		{key: "collectors[].request.xoauth2.grant_type", document: smtpTokenCollector, at: "        # xoauth2\n", setting: "        grant_type: %s\n", valid: "refresh_token", invalid: "password", absent: true, empty: true, built: true},
 	}
 }

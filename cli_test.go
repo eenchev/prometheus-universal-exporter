@@ -127,8 +127,8 @@ func TestCheckAgreesWithStartup(t *testing.T) {
 		"invalid configuration": {"--config.file=" + testutil.WriteFile(t, "config.yaml", broken)},
 		"missing configuration": {"--config.file=" + t.TempDir() + "/absent.yaml"},
 		"no interpreter":        {"--config.file=configs/config.example.yaml", "--python.path=/nonexistent/python"},
-		"invalid targets file":  {"--config.file=configs/config.otlp.example.yaml", "--static-targets-file=" + badTargets},
-		"targets without OTLP":  {"--config.file=configs/config.example.yaml", "--static-targets-file=configs/static-targets.example.yaml"},
+		"invalid targets file":  {"--config.file=configs/config.otlp.example.yaml", "--static-targets.file=" + badTargets},
+		"targets without OTLP":  {"--config.file=configs/config.example.yaml", "--static-targets.file=configs/static-targets.example.yaml"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if check := runCheckCLI(t, args...); check.code != 1 {
@@ -159,7 +159,7 @@ func TestCommandLineErrorsAreNotCheckResults(t *testing.T) {
 }
 
 func TestConfigSchemaFlagPrintsTheSchema(t *testing.T) {
-	out := runCLI(t, "--config.schema")
+	out := runCLI(t, "--print-schema=config")
 	generated, _ := config.SchemaJSON()
 	if out.code != 0 || out.stdout != string(generated) || out.stderr != "" {
 		t.Fatalf("exit=%d stderr=%q stdout starts %q", out.code, out.stderr, testutil.FirstLines(out.stdout, 3))
@@ -171,7 +171,7 @@ func TestConfigSchemaFlagPrintsTheSchema(t *testing.T) {
 }
 
 func TestCollectorFileSchemaFlagPrintsTheSchema(t *testing.T) {
-	out := runCLI(t, "--config.collector-file-schema")
+	out := runCLI(t, "--print-schema=collector-file")
 	generated, _ := config.CollectorFileSchemaJSON()
 	if out.code != 0 || out.stdout != string(generated) || out.stderr != "" {
 		t.Fatalf("exit=%d stderr=%q stdout starts %q", out.code, out.stderr, testutil.FirstLines(out.stdout, 3))
@@ -222,18 +222,18 @@ func TestANegativeTimeoutOffsetIsACommandLineError(t *testing.T) {
 	}
 }
 
-// A non-positive --config.watch-interval with --config.watch is a flag's
+// A --config.watch-interval below 0 or over a day is a flag's
 // value, not the configuration's, so it is a command-line error (exit 2)
 // before anything is loaded, at startup and with --dry-run alike, as a
 // negative duration is, rather than a failed config_watch check.
-func TestANonPositiveWatchIntervalIsACommandLineError(t *testing.T) {
-	for _, interval := range []string{"0s", "-1s"} {
+func TestAWatchIntervalOutOfBoundsIsACommandLineError(t *testing.T) {
+	for _, interval := range []string{"-1s", "25h0m0s"} {
 		for _, args := range [][]string{
-			{"--config.file=configs/config.example.yaml", "--config.watch", "--config.watch-interval=" + interval},
-			{"--dry-run", "--config.file=configs/config.example.yaml", "--config.watch", "--config.watch-interval=" + interval},
+			{"--config.file=configs/config.example.yaml", "--config.watch-interval=" + interval},
+			{"--dry-run", "--config.file=configs/config.example.yaml", "--config.watch-interval=" + interval},
 		} {
 			out := runCLI(t, args...)
-			if out.code != 2 || !strings.Contains(out.stderr, "--config.watch-interval must be positive with --config.watch, got "+interval) || out.stdout != "" {
+			if out.code != 2 || !strings.Contains(out.stderr, "--config.watch-interval must be from 0 to 24h, got "+interval) || out.stdout != "" {
 				t.Fatalf("%v: exit=%d stderr=%s stdout=%s", args, out.code, out.stderr, out.stdout)
 			}
 		}
@@ -352,7 +352,7 @@ func TestAStaticTargetsPathOfAnotherEndpointIsACommandLineError(t *testing.T) {
 }
 
 func TestStaticTargetsFileSchemaFlagPrintsTheSchema(t *testing.T) {
-	out := runCLI(t, "--static-targets-file-schema")
+	out := runCLI(t, "--print-schema=static-targets")
 	generated, _ := config.StaticTargetsSchemaJSON()
 	if out.code != 0 || out.stdout != string(generated) || out.stderr != "" {
 		t.Fatalf("exit=%d stderr=%q stdout starts %q", out.code, out.stderr, testutil.FirstLines(out.stdout, 3))

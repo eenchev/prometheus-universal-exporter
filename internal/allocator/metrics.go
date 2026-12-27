@@ -38,7 +38,7 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 		}
 		return a.finishMetrics(w, &b, family)
 	}
-	family("pue_allocator_members", "gauge", "Members in the member list allocation uses: the replicas heard from within three heartbeat intervals (--heartbeat.interval), once the list has held for the settle time.")
+	family("pue_allocator_members", "gauge", "Members in the member list allocation uses: the replicas heard from within three heartbeat intervals (--members.heartbeat-interval), once the list has held for the settle time.")
 	fmt.Fprintf(&b, "pue_allocator_members %d\n", len(a.effective))
 
 	if groups.On(SelfMetricsAllocation) {

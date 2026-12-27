@@ -25,7 +25,7 @@ func TestTheAllocatorDiscoversTargetsOfEachType(t *testing.T) {
 		{kind: "websocket", request: "{}", template: "ws://{{address}}/feed", target: "ws://10.0.0.7:5000/feed"},
 		{kind: "kafka", request: "{}"},
 		{kind: "mqtt", request: "{topics: [a/#], max_messages: 1, window: 20s}"},
-		{kind: "ipmi", request: "{username: monitor, password_file: MISSING/password, reads: [sensors]}"},
+		{kind: "ipmi", request: "{username: monitor, password_file: MISSING/password, reports: [sensors]}"},
 		{kind: "snmp", request: "{community_file: MISSING/community, get: {up: 1.3.6.1.2.1.1.3.0}}"},
 		{kind: "smtp", request: "{}"},
 		{kind: "imap", request: "{username: monitor, password_file: MISSING/password}"},

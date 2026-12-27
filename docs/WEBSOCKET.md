@@ -36,7 +36,7 @@ collectors:
   - name: queue
     request:
       type: websocket
-      send_text: '{"op":"stats","queue":{{param_queue|json}}}'
+      send: '{"op":"stats","queue":{{param_queue|json}}}'
       bearer_token_file: /etc/exporter/feed-token
     decoder:
       type: json
@@ -57,19 +57,19 @@ collectors:
 | Key | Default | Notes |
 | --- | --- | --- |
 | `type` | — | **Required.** `websocket`. |
-| `send_text` | — | A text message sent once the handshake is made. May contain `{{param_name}}` placeholders, written with a filter as an [http body's](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query) are: `\|json`, `\|number`, `\|form`, `\|xml` or `\|raw`. |
+| `send` | — | A text message sent once the handshake is made. May contain `{{param_name}}` placeholders, written with a filter as an [http body's](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query) are: `\|json`, `\|number`, `\|form`, `\|xml` or `\|raw`. |
 | `read_messages` | `1` | How many messages are read (see [The answer](#the-answer)). |
 | `read_window` | `5s` | How long they are waited for. |
 | `subprotocols` | — | The subprotocols offered, such as `[graphql-transport-ws]`. |
 | `headers` | — | Headers of the handshake; values may contain placeholders. `Host`, `Upgrade`, `Connection` and the `Sec-WebSocket-` headers are the handshake's own. |
 | `bearer_token_file` | — | A token sent as `Authorization: Bearer`, read at each scrape. |
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
-| `max_response_bytes` | the collector's limit | The most the messages read may be, together. |
+| `limits.max_response_bytes` | `10MiB` | The most the messages read may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
-placeholders of `send_text`, the header values and the collector's
+placeholders of `send`, the header values and the collector's
 [label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 ## The target
@@ -164,10 +164,10 @@ URL without its query, and `SEND` or `READ`.
 ## Troubleshooting
 
 - **`no message came ... within request.read_window`**: the server sends
-  only when asked; set `send_text`, or a longer window.
+  only when asked; set `send`, or a longer window.
 - **`the server closed the WebSocket with status 4401, "Unauthorized"`**: the
   server refused what was asked; the status and the reason are its own. Check
-  the credential, `subprotocols` and `send_text`.
+  the credential, `subprotocols` and `send`.
 - **`HTTP status 400` or `403`**: many servers check the `Origin` header;
   set it in `headers`.
 - **`HTTP status 200`**: the path serves a page, not a socket; check the
@@ -193,7 +193,7 @@ no connection beyond a scrape.
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `send_text` | — | UTF-8. MAY hold placeholders, written with the filters of an `http` body. |
+| `send` | — | UTF-8. MAY hold placeholders, written with the filters of an `http` body. |
 | `read_messages` | `1` | 1 to 10000. |
 | `read_window` | `5s` | Not negative. |
 | `subprotocols` | — | HTTP tokens, none twice. |
@@ -202,8 +202,7 @@ Of the common part it takes `headers`, whose values MAY hold placeholders
 and whose names may not, and which MUST NOT set `Host`, `Upgrade`,
 `Connection` or a `Sec-WebSocket-` header, nor `Authorization` beside
 `bearer_token_file`;
-`bearer_token_file`, `tls`, `retry`, `max_response_bytes`,
-`allowed_targets` and `denied_targets`. A static target's request block
+`bearer_token_file`, `tls`, `retry`, `allowed_targets` and `denied_targets`. A static target's request block
 takes `timeout`, `retry` and `tls`.
 
 - A target MUST be `ws://host[:port][/path][?query]` or `wss://`, ports 80
@@ -247,5 +246,5 @@ takes `timeout`, `retry` and `tls`.
   bound the whole scrape, 30 seconds when none is set.
 - The per-request `url` label and what a log shows of a target MUST leave the
   query out, which may hold a credential; `http_method` MUST be `SEND` for
-  a collector with `send_text` and `READ` otherwise. `$tls` MUST describe
+  a collector with `send` and `READ` otherwise. `$tls` MUST describe
   a `wss` connection's certificate.

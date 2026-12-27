@@ -158,10 +158,10 @@ func TestAnSNMPCollectorsDocumentInPython(t *testing.T) {
 }
 
 // Static targets of one caching snmp collector read each with its own
-// account and its own request_timeout and retries: a target's community
+// account and its own resend_interval and resends: a target's community
 // where the collector's is not the agent's, a v3 target's own user and
 // password, and a target that waits less, sent its requests no more than
-// its retries say; a target of the wrong community is not answered from
+// its resends say; a target of the wrong community is not answered from
 // the cache entry of the target beside it with the right one.
 func TestSNMPStaticTargetsReadWithTheirOwnAccounts(t *testing.T) {
 	agent := snmpSwitch(t, testutil.SNMPAgentConfig{Community: "tenant"})
@@ -175,8 +175,8 @@ func TestSNMPStaticTargetsReadWithTheirOwnAccounts(t *testing.T) {
     request:
       type: snmp
       community_file: `+files["collector"]+`
-      request_timeout: 2s
-      retries: 3
+      resend_interval: 2s
+      resends: 3
       get:
         sysName: 1.3.6.1.2.1.1.5.0
     cache:
@@ -211,11 +211,11 @@ targets:
   - name: collectors_account
     collector: switch
     target: `+agent.Addr+`
-    request: {request_timeout: 20ms, retries: 0}
+    request: {resend_interval: 20ms, resends: 0}
   - name: impatient
     collector: switch
     target: `+silent.Addr+`
-    request: {request_timeout: 20ms, retries: 1}
+    request: {resend_interval: 20ms, resends: 1}
   - name: secure
     collector: switch_v3
     target: `+secure.Addr+`
@@ -246,7 +246,7 @@ func TestAStaticTargetOfAnSNMPCollectorIsChecked(t *testing.T) {
 	for targets, want := range map[string]string{
 		"interval: 1m\ntargets:\n  - name: a\n    collector: switch\n    target: sw1\n    request: {bind_dn: x}\n":             `request.bind_dn`,
 		"interval: 1m\ntargets:\n  - name: a\n    collector: switch\n    target: sw1\n    request: {auth_password_file: /x}\n": "and collector \"switch\" reads with SNMP v2c",
-		"interval: 1m\ntargets:\n  - name: a\n    collector: switch\n    target: sw1\n    request: {request_timeout: 1ms}\n":   "request.request_timeout is 1ms",
+		"interval: 1m\ntargets:\n  - name: a\n    collector: switch\n    target: sw1\n    request: {resend_interval: 1ms}\n":   "request.resend_interval is 1ms",
 		"interval: 1m\ntargets:\n  - name: a\n    collector: switch\n    target: sw1:99999\n":                                  `has the port "99999"`,
 	} {
 		file, err := config.ParseStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", targets), []byte(targets))

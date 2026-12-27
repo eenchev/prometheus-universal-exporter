@@ -124,7 +124,7 @@ func TestLintUnitSuffix(t *testing.T) {
 		{"heap_memory_bytes", model.GaugeMetricType, ""},
 		{"memory_usage_ratio", model.GaugeMetricType, ""},
 		{"request_timeouts_total", model.CounterMetricType, ""},
-		{"request_timeout", model.GaugeMetricType, ""},
+		{"resend_interval", model.GaugeMetricType, ""},
 		{"queue_size", model.GaugeMetricType, ""},
 		{"page_views_total", model.CounterMetricType, ""},
 		{"storage_objects", model.GaugeMetricType, ""},

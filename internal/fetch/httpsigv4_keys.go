@@ -72,7 +72,7 @@ func validateSigV4(c *model.Collector, s *SigV4Config) error {
 		return fmt.Errorf("%s sets session_token_file without access_key_id_file and secret_access_key_file; the token is the temporary access key's", where)
 	case strings.Contains(s.AccessKeyIDFile+s.SecretAccessKeyFile+s.SessionTokenFile, "{{"):
 		return fmt.Errorf("%s names a file with a placeholder; the credentials are the configuration's", where)
-	case r.BasicAuth != nil || r.BasicAuthFile != nil || r.BearerToken != "" || r.BearerTokenFile != "" || r.ForwardAuthorization:
+	case r.BasicAuth != nil || r.BearerToken != "" || r.BearerTokenFile != "" || r.ForwardAuthorization:
 		return fmt.Errorf("%s is set beside a credential sent in Authorization (basic_auth, bearer_token or forward_authorization); the signature is the request's Authorization", where)
 	case r.Login != nil && strings.EqualFold(LoginHeader(r.Login), "Authorization"):
 		return fmt.Errorf("%s is set beside a login whose token is sent in Authorization; the signature is the request's Authorization", where)

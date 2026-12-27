@@ -46,7 +46,7 @@ func TestCSVColumnsWithoutAHeader(t *testing.T) {
 	header := false
 	c := testutil.Collector("c", "csv")
 	c.Transform.Type = "csv"
-	c.Response.CSV.Header = &header
+	c.Decoder.CSV.Header = &header
 	c.Metrics = []model.MetricRule{{Name: "v", Expression: "2", Labels: []model.LabelRule{{Name: "host", Expression: "1"}, {Name: "env", Value: "prod"}}}}
 	if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestCSVColumnsWithoutAHeader(t *testing.T) {
 		{Name: "v", Expression: "2", Labels: []model.LabelRule{{Name: "host", Expression: "server"}}},
 	} {
 		c.Metrics = []model.MetricRule{rule}
-		if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err == nil || !strings.Contains(err.Error(), "response.csv.header is false, so columns are named by number, from 1") {
+		if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err == nil || !strings.Contains(err.Error(), "decoder.csv.header is false, so columns are named by number, from 1") {
 			t.Errorf("%+v: err=%v", rule, err)
 		}
 	}

@@ -31,16 +31,16 @@ func FuzzDecodersRefuseWhatTheyCannotRead(f *testing.F) {
 		c := &model.Collector{Name: "fuzz", Decoder: model.DecoderConfig{Type: fuzzDecoders[int(which)%len(fuzzDecoders)]}}
 		c.Limits.MaxDocumentNodes = 10000
 		if options&1 != 0 {
-			c.Response.YAML.Documents = "list"
+			c.Decoder.YAML.Documents = "list"
 		}
 		if options&2 != 0 {
-			c.Response.CSV.Delimiter = ";"
+			c.Decoder.CSV.Delimiter = ";"
 		}
 		if options&4 != 0 {
-			c.Response.CSV.Comment = "#"
+			c.Decoder.CSV.Comment = "#"
 		}
 		if options&8 != 0 {
-			c.Response.CSV.TrimSpace = true
+			c.Decoder.CSV.TrimSpace = true
 		}
 		headers := http.Header{}
 		if contentType != "" {

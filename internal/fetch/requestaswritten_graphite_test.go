@@ -66,7 +66,7 @@ func TestTheLargestResponseLimitReadsAGraphiteAnswer(t *testing.T) {
 	}))
 	defer server.Close()
 	c := graphiteCollector("a.b")
-	c.Request.MaxResponseBytes = model.ByteSize(math.MaxInt64)
+	c.Limits.MaxResponseBytes = model.ByteSize(math.MaxInt64)
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}

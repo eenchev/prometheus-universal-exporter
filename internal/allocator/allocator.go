@@ -85,7 +85,7 @@ type Options struct {
 	// an exporter or an allocator instance after it went (gone.go); 0 draws
 	// none.
 	ShowGone time.Duration
-	// SelfMetrics is --self-metrics.config-file's, SelfMetricsFile its
+	// SelfMetrics is --self-metrics.file's, SelfMetricsFile its
 	// path: which groups /metrics publishes, and the OTLP export of them,
 	// which the command runs.
 	SelfMetrics     SelfMetricsConfig

@@ -64,7 +64,7 @@ The lines of a name that only one rule exports have neither attribute.
   the sample of its own name, where another rule of that name has an
   expression.
 
-`config_watch_interval` appears only when `--config.watch` is on, since that is
+`config_watch_interval` appears only when `--config.watch-interval` is set, since that is
 what bounds how stale a running configuration can be; with the watch off there
 is no interval to report.
 

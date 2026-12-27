@@ -135,7 +135,7 @@ func TestBearerTokenFileIsUsedIndependentlyOfExporterAuth(t *testing.T) {
 	}
 }
 
-func TestBasicAuthFileIsUsedForTarget(t *testing.T) {
+func TestBasicAuthFilesAreUsedForTarget(t *testing.T) {
 	dir := t.TempDir()
 	usernameFile := dir + "/username"
 	passwordFile := dir + "/password"
@@ -153,7 +153,7 @@ func TestBasicAuthFileIsUsedForTarget(t *testing.T) {
 	}))
 	defer target.Close()
 	c := testutil.Collector("file_basic", "text")
-	c.Request.BasicAuthFile = &model.BasicAuthFile{Username: usernameFile, Password: passwordFile}
+	c.Request.BasicAuth = &model.BasicAuth{UsernameFile: usernameFile, PasswordFile: passwordFile}
 	cfg := &model.Config{Collectors: []model.Collector{c}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)

@@ -35,7 +35,7 @@ collectors:
 | `root` | — | **Required.** The absolute directory the collector may read under. Nothing outside it can be read. `/` is refused. |
 | `path` | — | The file, relative to `root` and to the target. May use [path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters). |
 | `max_age` | off | Refuse a file last modified longer ago than this. |
-| `max_response_bytes` | limit | The most that is read of one file; a larger file fails the scrape. |
+| `limits.max_response_bytes` | `10MiB` | The most that is read of one file; a larger file fails the scrape. |
 | `files` | — | Read a whole directory instead of one file: the [file name patterns](#reading-a-directory) to read. Not with `path`. |
 | `max_files` | `100` | With `files`: the most files one scrape reads. |
 | `max_total_bytes` | `64MiB` | With `files`: the most one scrape reads across every file. A [size](CONFIGURATION-FILES.md#sizes), with or without a unit. |
@@ -285,9 +285,8 @@ A directory is easy to fill, so reading one is bounded:
   are skipped, counted in `localfile_files_skipped` and logged as a warning
   naming how many matched and the first one skipped. They get no series of
   their own, so the `file` label never has more than `max_files` values.
-- **The response limit for each file**, `max_response_bytes` or the
-  collector's `limits.max_response_bytes`, the smaller when both are set, and
-  10 MiB when neither is. A larger file is
+- **The response limit for each file**, `limits.max_response_bytes`,
+  10 MiB when it is not set. A larger file is
   refused from its size, before it is opened, so a 1 GiB file costs a `stat`,
   not a read.
 - **`max_total_bytes`** across the files of one scrape, 64 MiB by default. A
@@ -369,7 +368,7 @@ would fail. A `jq` or `yq` transform with a `pre_script` may read any file.
 An extension a placeholder or a glob character can change, as in
 `a.{{param_ext}}`, and a file named by the probe's `path` parameter are
 checked when the file is read. A file
-declares no encoding: one in anything but UTF-8 needs `response.charset`, such
+declares no encoding: one in anything but UTF-8 needs `decoder.charset`, such
 as `windows-1252`, unless it starts with a byte order mark (see
 [Character encodings](DECODERS.md#character-encodings)). A
 `.prom` file with `transform.type: prometheus` is passed through, and
@@ -504,7 +503,7 @@ textfile collector — and follows that collector's practice.
 | `root` | none | **Required.** An absolute directory, stored cleaned. The filesystem root MUST be refused. Its existence is not checked at load, so a volume mounted later works. |
 | `path` | none | Relative to `root` and the target; MUST NOT be absolute or lead outside with `..`. May carry path parameters (§ 42.10a). |
 | `max_age` | off | Non-negative duration. A file last modified longer ago MUST fail the scrape, naming its age and the limit. |
-| `max_response_bytes` | limit | As for `http`; with `files`, the limit of each file. |
+| `limits.max_response_bytes` | `10MiB` | As for `http`; with `files`, the limit of each file. |
 | `files` | none | A list of file name patterns, `path.Match` syntax. Setting it makes the collector read a directory (§ 5.1a). MUST NOT be combined with `path`; a pattern MUST NOT be empty, contain `/`, `\` or NUL, or be malformed. |
 | `max_files` | 100 | With `files` only; not negative. |
 | `max_total_bytes` | 64 MiB | With `files` only; not negative. A size (§ 5.0a). |

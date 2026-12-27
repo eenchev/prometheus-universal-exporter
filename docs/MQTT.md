@@ -76,7 +76,7 @@ collectors:
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 | `keep_alive` | `30s` | The keep alive told to the broker, which counts it in whole seconds. |
 | `tls` | — | How the broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
-| `max_response_bytes` | the collector's limit | The most the messages of a scrape may be, together. |
+| `limits.max_response_bytes` | `10MiB` | The most the messages of a scrape may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
@@ -281,7 +281,7 @@ are CONNECT, SUBSCRIBE, PUBACK, PINGREQ and DISCONNECT.
 | `keep_alive` | `30s` | Not negative; told to the broker in whole seconds, a part of one counted as one, and 65535 at most. |
 
 Of the common part it takes `username`, `password_file` (only beside
-`username`), `tls`, `retry`, `max_response_bytes`, `allowed_targets`,
+`username`), `tls`, `retry`, `allowed_targets`,
 `denied_targets` and `idle_timeout` (only beside `keep_connection`, not
 negative, 5m when left out, 0 never closing an idle connection); a static target's request block takes
 `timeout`, `retry`, `username`, `password_file` and `tls`.

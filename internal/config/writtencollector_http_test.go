@@ -49,7 +49,7 @@ defaults:
   limits:
     max_metrics: 50
   request:
-    max_response_bytes: 2MiB
+    denied_targets: [192.0.2.1]
 collectors:
   - name: own
     # a comment of the collector's
@@ -96,7 +96,7 @@ request:
     type: http
     headers:
         Accept: application/json
-    max_response_bytes: 2MiB # from the file's defaults
+    denied_targets: [192.0.2.1] # from the file's defaults
 transform: {type: jq}
 limits:
     max_label_value_length: 100

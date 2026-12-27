@@ -115,7 +115,7 @@ func TestTwoSlashesInALabelAreTheDocumentsAndNotTheNodes(t *testing.T) {
 	}
 }
 
-// With response.namespaces an absolute path in a label matches by the
+// With transform.namespaces an absolute path in a label matches by the
 // namespace its prefix is bound to, as a relative one does.
 func TestAnAbsolutePathInALabelMatchesByNamespace(t *testing.T) {
 	const feed = `<s:status xmlns:s="urn:status" site="fra1"><s:job id="7">12</s:job><job id="8">30</job></s:status>`
@@ -124,7 +124,7 @@ func TestAnAbsolutePathInALabelMatchesByNamespace(t *testing.T) {
 		{Name: "other", Expression: "//job/@id"},
 		{Name: "unbound", Expression: "/status/@site"},
 	}})
-	c.Response.Namespaces = map[string]string{"n": "urn:status"}
+	c.Transform.Namespaces = map[string]string{"n": "urn:status"}
 	set, err := runBody(t, c, "application/xml", feed)
 	if got, want := htmlSeries(set), []string{`m{other="8",site="fra1"} 12`}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("made %q, %v, want %q", got, err, want)

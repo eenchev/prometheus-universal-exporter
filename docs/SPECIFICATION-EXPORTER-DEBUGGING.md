@@ -8,10 +8,10 @@ which lists its parts and keeps its section numbers.
 ## 42.17 Debugging collectors
 
 One flag, `--web.debug`, MUST set how far collectors can be debugged: `off`,
-the default; `edit`; or `full`, in any case. Any other value MUST be a
-command-line error (exit 2, before `--dry-run` or startup). There MUST be no
-other flag for any part of it but `--web.debug.dangerous` (below), which
-lifts what the playground is refused.
+the default; `edit`; `full`; or `dangerous`, in any case. Any other value
+MUST be a command-line error (exit 2, before `--dry-run` or startup). There
+MUST be no other flag for any part of it. `dangerous` MUST do everything
+`full` does, and lifts what the playground is refused (below).
 
 - At `off`, the collectors page MUST only probe, with no debug tool and
   nothing of their script on it; `/debug/run` and every other path under
@@ -337,7 +337,7 @@ refuse MUST be answered `422` with the loader's message, its line numbers
 counted from the collector's first line. `${NAME}` references MUST NOT be
 expanded, whatever `--config.expand-env` says, and reading it MUST NOT size
 the expression caches, which are the configuration in force's. Before it is
-checked, at `full` as at `edit`, unless `--web.debug.dangerous` is on, the
+checked, at `full` as at `edit`, but not at `dangerous`, the
 page MUST refuse with `422`, saying why: a collector that runs Python (`transform.type: python` or
 `transform.pre_script`), which MUST NOT be run; and one whose request block
 sets a key ending in `_file` or `_files` (but `max_files`, a count), at its
@@ -345,7 +345,7 @@ top or in a mapping it holds, of any request type — `request.bearer_token_file
 a `request.tls` file, `request.known_hosts_file` — or `request.login`
 (§ 42.6a), naming every such key in the order the collector has them.
 Nothing a file holds
-MUST reach the answer. Without `--web.debug.dangerous`, its own request
+MUST reach the answer. Without `--web.debug=dangerous`, its own request
 block MUST NOT make a request on any path of a run — a pasted response, a target fetched through `request_from`
 or a static target's scrape — whatever its type: it MUST be accepted of
 every request type the build has, its type saying only how its answer is
@@ -356,10 +356,8 @@ or password, a `kubernetes` collector's credential beside `api_server`, the
 password files of an `ldap` `bind_dn` and a `redis` `username`, a `grpc`
 collector's `protoset_file` or `proto_files`) MUST NOT be required of it.
 
-`--web.debug.dangerous`, a boolean flag off by default, MUST be a
-command-line error (exit 2, before `--dry-run` or startup) unless
-`--web.debug` is `full`, and the exporter MUST log a line at `warn` when it
-starts with it, saying that the playground runs Python and reads the
+With `--web.debug=dangerous` the exporter MUST log a line at `warn` when it
+starts, saying that the playground runs Python and reads the
 server's files with the exporter's permissions. With it, a collector
 written on the page MUST NOT be refused for Python, for a key naming a file
 or for `request.login`. Its Python MUST run as a configured collector's
@@ -378,8 +376,8 @@ the server's files with the exporter's permissions and makes its own
 request, in place of the note that it runs no Python, whichever collector
 is open and on the list too; every page's bar
 MUST carry a *Dangerous debug mode* badge, and every answer of a run of
-`/debug/run` MUST carry `dangerous: true`. Without the flag, or below
-`full`, none of these MUST show.
+`/debug/run` MUST carry `dangerous: true`. At any other level
+none of these MUST show.
 
 A configured collector MUST be run as it is configured, its Python
 included, at `edit` as at `full`: its scripts are the operator's, and read
@@ -430,10 +428,10 @@ mapping written in flow style (`tls: {ca_file: …, server_name: …}`) that
 loses a key, and each mapping that holds it, MUST be written in block
 style, so that every comment has a line of its own. The `value_map_file` of
 a metric rule and of its labels MUST be left out in the same way, and the
-page MUST say that a copy with `response.protobuf`'s files is refused. The
+page MUST say that a copy with `decoder.protobuf`'s files is refused. The
 page MUST say above the editor which keys the copy left out, and, for a
 collector that runs Python, that a run of the copy is refused until the
-script is taken out. With `--web.debug.dangerous` the copy MUST keep a
+script is taken out. With `--web.debug=dangerous` the copy MUST keep a
 `login`, and MUST still leave out the keys ending in `_file` or `_files`,
 whose paths the page withholds, each comment saying to write the path in its
 place. `/debug/collector` MUST answer the copy as `copy` and the note as
@@ -525,8 +523,8 @@ decoder, a chain or a body the decoder does not read, the page MUST say why.
 Picking MUST make no request to a target. A body the page does not read
 itself it MUST post to `/debug/decode` with the collector's YAML and the
 body's content type. That endpoint, served, authenticated and refused to
-other sites as `/debug/run` is, MUST read of the collector only its decoder,
-its `response` block and the type of its transform, MUST open nothing the
+other sites as `/debug/run` is, MUST read of the collector only its `decoder`
+block and the type and namespaces of its transform, MUST open nothing the
 collector names, and MUST answer what the decoder reads, or `422` with the
 decoder's `error`.
 

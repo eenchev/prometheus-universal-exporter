@@ -100,7 +100,7 @@ func init() {
 	fetch.RegisterRequestType(redisConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeRedis,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, logins and the Sentinel's included."}, {Suffix: "command_errors_total", Help: "Those of them answered with an error reply, or that got no reply."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            RedisConfig{},
 		KeyRules:          redisKeyRules,
 		RetriesConnecting: true,
@@ -679,7 +679,7 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	// control character as six bytes, \u0001, and a quote or backslash as
 	// two, so replies within the limit can make a document past it.
 	if limit := fetch.ResponseLimit(c); int64(len(body)) > limit {
-		return nil, model.MarkError(model.Errorf("the document of the replies is %d bytes as JSON, larger than the response limit of %d bytes, the replies' control characters, quotes and backslashes taking more as JSON escapes them; raise request.max_response_bytes or limits.max_response_bytes, or ask for less", len(body), model.Size(limit)), model.ErrLimitExceeded)
+		return nil, model.MarkError(model.Errorf("the document of the replies is %d bytes as JSON, larger than the response limit of %d bytes, the replies' control characters, quotes and backslashes taking more as JSON escapes them; raise limits.max_response_bytes, or ask for less", len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
 	return fetch.JSONBody(body, target, c, start), nil
 }

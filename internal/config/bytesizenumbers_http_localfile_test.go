@@ -19,7 +19,6 @@ func sizedCollectors(root, size string) string {
   - name: web
     request:
       type: http
-      max_response_bytes: SIZE
     transform: {type: regex}
     metrics:
       - name: v
@@ -43,7 +42,7 @@ func sizedCollectors(root, size string) string {
 // max_metrics.
 func sizesOf(cfg *model.Config) ([]model.ByteSize, int) {
 	web, files := &cfg.Collectors[0], &cfg.Collectors[1]
-	return []model.ByteSize{web.Request.MaxResponseBytes, web.Limits.MaxResponseBytes, web.Limits.MaxOutputBytes, web.Limits.MaxScriptMemory, files.Request.MaxTotalBytes}, web.Limits.MaxMetrics
+	return []model.ByteSize{web.Limits.MaxResponseBytes, web.Limits.MaxOutputBytes, web.Limits.MaxScriptMemory, files.Request.MaxTotalBytes}, web.Limits.MaxMetrics
 }
 
 // Every key that takes a size takes a whole number of bytes however YAML
@@ -125,13 +124,13 @@ func TestEverySizeKeyRefusesWhatIsNoWholeNumberOfBytes(t *testing.T) {
 			continue
 		}
 		want := fmt.Sprintf(message, strings.Trim(written, `'"`))
-		for _, line := range []int{5, 11, 12, 13, 19} {
+		for _, line := range []int{10, 11, 12, 18} {
 			if at := fmt.Sprintf("line %d: %s", line, want); strings.Count(err.Error(), at) != 1 {
 				t.Errorf("sizes written %s: want %q once; got %v", written, at, err)
 			}
 		}
-		if problems := strings.Count(err.Error(), "line "); problems != 5 {
-			t.Errorf("sizes written %s: %d problems, want one for each of the five sizes: %v", written, problems, err)
+		if problems := strings.Count(err.Error(), "line "); problems != 4 {
+			t.Errorf("sizes written %s: %d problems, want one for each of the four sizes: %v", written, problems, err)
 		}
 	}
 	for written, want := range map[string]string{
@@ -140,8 +139,8 @@ func TestEverySizeKeyRefusesWhatIsNoWholeNumberOfBytes(t *testing.T) {
 		"8388608TiB":          `size "8388608TiB" is too large; a size is under 8EiB, which is 2^63 bytes`,
 	} {
 		document := strings.Replace(sizedCollectors(root, written), "      max_metrics: "+written+"\n", "", 1)
-		if _, err := Load(testutil.WriteFile(t, "config.yaml", document)); err == nil || strings.Count(err.Error(), want) != 5 {
-			t.Errorf("sizes written %s: want %q of each of the five sizes; got %v", written, want, err)
+		if _, err := Load(testutil.WriteFile(t, "config.yaml", document)); err == nil || strings.Count(err.Error(), want) != 4 {
+			t.Errorf("sizes written %s: want %q of each of the four sizes; got %v", written, want, err)
 		}
 	}
 }
@@ -165,25 +164,25 @@ func TestASizeKeyReadsAWholeNumberExactly(t *testing.T) {
 func TestASizeFromTheEnvironmentIsReadAsItWouldBeWritten(t *testing.T) {
 	for value, want := range map[string]model.ByteSize{"1e6": 1_000_000, "1000000.0": 1_000_000, "2.5e6": 2_500_000, "1000000": 1_000_000, "1MB": 1_000_000} {
 		t.Setenv("PUE_TEST_SIZE", value)
-		path := testutil.WriteFile(t, "config.yaml", checkedCollector("      max_response_bytes: ${PUE_TEST_SIZE}\n", "", ""))
+		path := testutil.WriteFile(t, "config.yaml", checkedCollector("", "    limits:\n      max_response_bytes: ${PUE_TEST_SIZE}\n", ""))
 		cfg, err := Load(path, WithEnvExpansion())
-		if err != nil || cfg.Collectors[0].Request.MaxResponseBytes != want {
+		if err != nil || cfg.Collectors[0].Limits.MaxResponseBytes != want {
 			t.Errorf("max_response_bytes: ${PUE_TEST_SIZE} of %s: %v, want %d", value, err, want)
 		}
 	}
 	for value, want := range map[string]string{
-		"1e6":       `line 5: size "1e6" is not a number of bytes or a number with a unit such as 512KiB, 10MB or 1.5GiB`,
-		"1000000.0": `line 5: size "1000000.0" is not a whole number of bytes; write a whole number, or a number with a unit such as 1.5KiB`,
+		"1e6":       `line 8: size "1e6" is not a number of bytes or a number with a unit such as 512KiB, 10MB or 1.5GiB`,
+		"1000000.0": `line 8: size "1000000.0" is not a whole number of bytes; write a whole number, or a number with a unit such as 1.5KiB`,
 	} {
 		t.Setenv("PUE_TEST_SIZE", value)
-		path := testutil.WriteFile(t, "config.yaml", checkedCollector("      max_response_bytes: \"${PUE_TEST_SIZE}\"\n", "", ""))
+		path := testutil.WriteFile(t, "config.yaml", checkedCollector("", "    limits:\n      max_response_bytes: \"${PUE_TEST_SIZE}\"\n", ""))
 		if _, err := Load(path, WithEnvExpansion()); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("max_response_bytes: \"${PUE_TEST_SIZE}\" of %s: %v, want %q", value, err, want)
 		}
 	}
 	t.Setenv("PUE_TEST_SIZE", "1.5")
-	path := testutil.WriteFile(t, "config.yaml", checkedCollector("      max_response_bytes: ${PUE_TEST_SIZE}\n", "", ""))
-	if _, err := Load(path, WithEnvExpansion()); err == nil || !strings.Contains(err.Error(), `line 5: size "1.5" is not a whole number of bytes`) {
+	path := testutil.WriteFile(t, "config.yaml", checkedCollector("", "    limits:\n      max_response_bytes: ${PUE_TEST_SIZE}\n", ""))
+	if _, err := Load(path, WithEnvExpansion()); err == nil || !strings.Contains(err.Error(), `line 8: size "1.5" is not a whole number of bytes`) {
 		t.Errorf("max_response_bytes: ${PUE_TEST_SIZE} of 1.5: %v", err)
 	}
 }

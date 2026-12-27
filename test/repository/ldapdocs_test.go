@@ -96,7 +96,7 @@ func TestLDAPDocumentationExamples(t *testing.T) {
 	collector := func(request string) string {
 		return "collectors:\n  - name: c\n    " + strings.ReplaceAll(strings.TrimSuffix(request, "\n"), "\n", "\n    ") + "\n    transform:\n      type: jq\n    metrics:\n      - name: v\n        expression: .searches[].count\n"
 	}
-	withTLS := collector(docBlock(t, blocks, "request:\n  type: ldap\n  start_tls: true\n"))
+	withTLS := collector(docBlock(t, blocks, "request:\n  type: ldap\n  starttls: required\n"))
 	if _, err := config.Load(testutil.WriteIn(t, dir, "tls.yaml", withTLS)); err != nil {
 		t.Errorf("%v\n%s", err, withTLS)
 	}

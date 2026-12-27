@@ -109,7 +109,7 @@ exporter's address.
 - **`full`** also fetches a target through a configured collector, with its
   target policy and its credentials, and shows what the target answered.
   Turn it on while you fix a collector, not permanently.
-- **`--web.debug.dangerous`** lets the page run Python, read the server's
+- **`--web.debug=dangerous`** lets the page run Python, read the server's
   files and make its own requests. Whoever can open the page can then run
   code on the server. Use it only on your own machine. The exporter warns at
   startup and every page says that the mode is on.

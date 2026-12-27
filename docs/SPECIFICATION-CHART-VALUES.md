@@ -68,16 +68,15 @@ values schema:
 | `server.shutdownTimeout` | `--web.shutdown-timeout`, whole hours, minutes and seconds such as `30s` or `1m30s`, positive |
 | `server.shutdownDelay` | `--web.shutdown-delay`, whole hours, minutes and seconds such as `5s`, `0s` allowed; empty, the default, renders `5s`, or with the allocator the longest of `5s`, `allocator.scrapeConfig.refreshInterval` plus 10 seconds while a probe job's ScrapeConfig is rendered, and `staticTargets.monitor.interval` plus 15 seconds while the static targets monitor of the allocator's static targets is a PodMonitor, at most `60s`; either interval empty counts as `1m`, and a part of a second as one |
 | `server.enableLifecycle` | `--web.enable-lifecycle`, rendered only when `true`; default `false` |
-| `server.debug` | `--web.debug=<level>`, rendered only for `edit` or `full`; empty, the default, and `off` render no flag, and any other value MUST fail rendering, by the schema's enum and in the template |
-| `server.debugDangerous` | `--web.debug.dangerous`, rendered only when `true`; default `false`. `true` MUST fail rendering, naming `server.debugDangerous` and `server.debug: full`, unless `server.debug` is `full`, and the schema MUST take a boolean alone. While it is on, the install notes MUST warn that the playground runs Python, reads the pod's files and makes its own requests, and that it is never for a shared deployment |
+| `server.debug` | `--web.debug=<level>`, rendered only for `edit`, `full` or `dangerous`; empty, the default, and `off` render no flag, and any other value MUST fail rendering, by the schema's enum and in the template. At `dangerous` the install notes MUST warn that the playground runs Python, reads the pod's files and makes its own requests, and that it is never for a shared deployment |
 | `server.gzipLevel` | `--web.gzip-level=<level>`, a whole number from 0 to 9, as a number or as a string; empty, the default, renders no flag, `0` MUST render, and any other value MUST fail rendering, by the schema and in the template |
 | `server.allocatorCapacity` | `--allocator.capacity=<capacity>`, rendered only with `allocator.enabled`: a number from `0.1` to `100` with at most three decimals, as a number or as a string; empty, the default, renders no flag, set without `allocator.enabled` MUST fail rendering naming both, and any other value MUST fail rendering, in the template whether or not the schema is checked |
 | `server.statusRefresh` | `--web.status-refresh=<interval>`, `off` or whole hours, minutes and seconds from `30s` to `24h`; empty, the default, renders no flag, and any other value MUST fail rendering, in the template whether or not the schema is checked |
 | `server.allowedHosts` | `--web.allowed-hosts=<names>`, the list's entries and, with `ingress.enabled`, each `ingress.hosts` entry's `host`, each once, comma-separated; with neither, no flag MUST be rendered, and an entry that is no host name or `*.` glob of one MUST fail the schema |
-| `server.watchConfig`, `server.watchConfigInterval` | `--config.watch`, `--config.watch-interval` |
+| `server.configWatchInterval` | `--config.watch-interval=<interval>`: a Go duration from `0` to `24h`; empty, the default, renders no flag, and any other value MUST fail rendering, in the template whether or not the schema is checked |
 | `server.expandEnv` | `--config.expand-env` |
 | `staticTargets.expandEnv` | `--static-targets.expand-env`, rendered only when `true` and `staticTargets.enabled` |
-| `staticTargets.enabled`, `staticTargets.fileName` | `--static-targets-file=/etc/prometheus-universal-exporter-static-targets/<fileName>`, rendered only when enabled (§ 33.2) |
+| `staticTargets.enabled`, `staticTargets.fileName` | `--static-targets.file=/etc/prometheus-universal-exporter-static-targets/<fileName>`, rendered only when enabled (§ 33.2) |
 | `staticTargets.path` | `--web.static-targets-path`, always rendered; a path of plain segments that is neither `selfMetrics.path` nor another endpoint's; default `/static-targets` |
 | `goMemLimit.enabled`, `goMemLimit.ratio` | `--runtime.memory-limit-ratio` of the exporter and the target allocator, rendered only when enabled (§ 33.1) |
 | `config` | `--config.file`, the chart's mount path of `config.yaml` (§ 33.2), rendered unless `allocator.enabled` |
@@ -244,8 +243,8 @@ An `extraArgs` entry that does not begin with `--` MUST be rejected as well: a
 bare word is read as a positional argument and ignored, so it would fail by
 doing nothing. So MUST every one-shot flag, which prints something and exits so
 that a pod started with it would restart for ever instead of serving:
-`--dry-run` (SPECIFICATION-EXPORTER.md § 30), `--config.schema`,
-`--config.collector-file-schema`, `--static-targets-file-schema`, `--version`,
+`--dry-run` (SPECIFICATION-EXPORTER.md § 30), `--print-schema`,
+`--version`,
 `--healthcheck` and `--help`.
 
 ### 33.10b Values schema
@@ -355,14 +354,14 @@ README MUST say how to reach an allocator pod's status page with `kubectl
 port-forward`, give the token as a browser asks for it, and find the leader's
 pod by the address every pod's page and `pue_allocator_leader{peer}` name.
 The allocator MUST be run with `--web.listen-address=:9116`, `--config.file` naming the
-configuration's `config.yaml`, `--static-targets-file` while
-`allocator.staticTargets.data` is not empty, `--probe-targets-file` while
+configuration's `config.yaml`, `--static-targets.file` while
+`allocator.staticTargets.data` is not empty, `--probe-targets.file` while
 `allocator.probeJobs` is not empty, `--web.token-file` naming the token's
 mounted file, `--log.level`
 from `allocator.logLevel`, `--runtime.memory-limit-ratio` from `goMemLimit`
-as the exporter's (§ 33.1), `--settle` from `allocator.settle` unless it is
+as the exporter's (§ 33.1), `--members.settle` from `allocator.settle` unless it is
 empty (a Go duration from zero to `1h`, the allocator's bound, or rendering
-MUST fail), `--heartbeat.interval` from `allocator.heartbeatInterval` unless it
+MUST fail), `--members.heartbeat-interval` from `allocator.heartbeatInterval` unless it
 is empty, `--config.watch-interval` from `allocator.configWatchInterval`
 unless it is empty (a Go duration from zero to `24h`, the allocator's bound,
 `0s` reading the input files once, or rendering MUST fail),
@@ -538,7 +537,7 @@ credentials. Being asked for, it MUST NOT wait on the
 CRD's presence, and counts as another monitor for the self monitor (§ 33.5).
 
 In allocator mode the exporter pods MUST NOT be given `--config.file`,
-`--static-targets-file` or `--config.watch`, and MUST NOT mount the
+`--static-targets.file` or `--config.watch-interval`, and MUST NOT mount the
 configuration or a static target ConfigMap; they MUST be given
 `--allocator.url` naming the allocator's Service in the release's namespace on
 port 9116, `--allocator.cache-dir=/var/cache/prometheus-universal-exporter`,

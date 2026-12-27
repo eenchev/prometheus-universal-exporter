@@ -20,7 +20,7 @@ const fluxAnswer = "#group,false,false,true,false\r\n" +
 	",,1,web02,40\r\n" +
 	"\r\n"
 
-// With response.csv.comment, the lines that begin with it are left out:
+// With decoder.csv.comment, the lines that begin with it are left out:
 // annotated CSV is read as its header and its rows, the unnamed first column
 // left out as an empty one always is. Without it, the first annotation line
 // is the header, and its columns are what the rows are read by.

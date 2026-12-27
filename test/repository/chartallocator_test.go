@@ -149,12 +149,12 @@ func TestChartRendersTheAllocatorAndTheExporterInAllocatorMode(t *testing.T) {
 	wantArgs := []string{
 		"--web.listen-address=:9116",
 		"--config.file=/etc/prometheus-universal-exporter/config.yaml",
-		"--static-targets-file=/etc/prometheus-universal-exporter-static-targets/static-targets.yaml",
-		"--probe-targets-file=/etc/prometheus-universal-exporter-probe-targets/probe-targets.yaml",
+		"--static-targets.file=/etc/prometheus-universal-exporter-static-targets/static-targets.yaml",
+		"--probe-targets.file=/etc/prometheus-universal-exporter-probe-targets/probe-targets.yaml",
 		"--web.token-file=/var/run/prometheus-universal-exporter/allocator-token/token",
 		"--log.level=info",
 		"--runtime.memory-limit-ratio=0.8",
-		"--settle=15s",
+		"--members.settle=15s",
 		"--members.max=1000",
 	}
 	if got := scalars(path(container, "args")); !slices.Equal(got, wantArgs) {
@@ -213,7 +213,7 @@ func TestChartRendersTheAllocatorAndTheExporterInAllocatorMode(t *testing.T) {
 		}
 	}
 	for _, arg := range args {
-		for _, refused := range []string{"--config.file", "--static-targets-file"} {
+		for _, refused := range []string{"--config.file", "--static-targets.file"} {
 			if strings.HasPrefix(arg, refused) {
 				t.Errorf("the exporter in allocator mode is given %s", arg)
 			}

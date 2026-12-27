@@ -108,10 +108,10 @@ func TestAReflectionQuestionTakesNoMoreBytesThanTheResponseLimit(t *testing.T) {
 	sent := int64(0)
 	for _, limit := range []model.ByteSize{1024, 1024, fetch.DefaultResponseLimit + 2<<20} {
 		c := grpcCollector()
-		c.Request.MaxResponseBytes = limit
+		c.Limits.MaxResponseBytes = limit
 		bound := max(int64(limit), fetch.DefaultResponseLimit)
 		_, err := fetch.FetchCollector(context.Background(), addr, validGRPC(t, c), fetch.RequestOverrides{}, nil)
-		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("come to more than %d bytes, the most a reflection question takes: the collector's response limit, or 10 MiB when that is smaller; raise request.max_response_bytes or limits.max_response_bytes past it, or use descriptors: protoset or proto", bound)) {
+		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("come to more than %d bytes, the most a reflection question takes: the collector's response limit, or 10 MiB when that is smaller; raise limits.max_response_bytes past it, or use descriptors: protoset or proto", bound)) {
 			t.Fatalf("limit %d: got %v, want the failure at %d bytes", limit, err, bound)
 		}
 		if !errors.Is(err, model.ErrLimitExceeded) {
@@ -231,7 +231,7 @@ func TestAReflectionAnswerOfJustTheLimitIsTaken(t *testing.T) {
 func TestAReflectionQuestionIsNotHeldToASmallResponseLimit(t *testing.T) {
 	server := grpctest.Start(t, grpctest.Options{Reflection: "v1", Answer: statsAnswer})
 	c := grpcCollector()
-	c.Request.MaxResponseBytes = 1024
+	c.Limits.MaxResponseBytes = 1024
 	checked := validGRPC(t, c)
 	if _, err := fetch.FetchCollector(context.Background(), server.Addr, checked, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)

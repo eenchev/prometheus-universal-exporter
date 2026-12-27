@@ -67,7 +67,7 @@ const graphiteExporterConfig = `collectors:
       targets:
         - app.*.requests
         - "seriesByTag('name=cpu.load', 'env={{param_env:prod}}')"
-    response:
+    decoder:
       graphite:
         max_age: 10m
     transform:

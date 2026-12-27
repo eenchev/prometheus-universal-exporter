@@ -67,7 +67,7 @@ collectors:
       type: localfile
       root: ROOT
       path: scale-mixed-line-ends.txt
-    response:
+    decoder:
       csv:
         delimiter: ";"
         header: false
@@ -105,7 +105,6 @@ collectors:
       root: ROOT
     decoder:
       type: csv
-    response:
       csv:
         delimiter: "\t"
     transform:
@@ -124,13 +123,13 @@ collectors:
     metrics: *jobs
 
   # A directory of lists in three encodings: the two with a byte order mark
-  # are read by it, the one without by response.charset.
+  # are read by it, the one without by decoder.charset.
   - name: lists
     request:
       type: localfile
       root: LISTS
       files: ["*.csv"]
-    response:
+    decoder:
       charset: windows-1251
     transform:
       type: csv
@@ -435,7 +434,7 @@ func TestCSVFixtureFilesADirectoryOfReportsIsReadFileByFile(t *testing.T) {
 // A directory of lists in three encodings is read by one collector: a file
 // declares no encoding, so the ones in UTF-8 and UTF-16 are read by their
 // byte order marks, and the one in windows-1251 by the collector's
-// response.charset, which the byte order marks of the others come before.
+// decoder.charset, which the byte order marks of the others come before.
 // The two rules of one metric each read the header one kind of list has,
 // and, not required, make nothing of the other kind, without a word.
 func TestCSVFixtureFilesADirectoryInSeveralEncodingsIsReadByMarkAndCharset(t *testing.T) {

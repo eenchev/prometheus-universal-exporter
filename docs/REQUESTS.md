@@ -203,7 +203,7 @@ Go would hand the decoder the compressed bytes. One that the probe carries
 is never forwarded (Prometheus sends `Accept-Encoding: gzip` on every
 scrape), and listing it in `forward_headers` is refused at startup.
 
-`max_response_bytes` counts the answer as the decoder gets it, decompressed.
+`limits.max_response_bytes`, 10 MiB when it is not set, counts the answer as the decoder gets it, decompressed.
 
 - An answer whose `Content-Length` is over the limit is refused before its
   body is read: `response size 5000 exceeds limit 1024`.
@@ -218,14 +218,13 @@ scrape), and listing it in `forward_headers` is refused at startup.
   `9223372036854775807`, is held one byte lower and reads the whole answer.
 - There is no limit under 1 KiB either. A size without a unit is a number of
   bytes, and `max_response_bytes: 10`, written for 10 MiB, would fail every
-  scrape. A limit from 1 to 1023 bytes, this one or
-  `limits.max_response_bytes`, is therefore refused at startup:
+  scrape. A limit from 1 to 1023 bytes is therefore refused at startup:
 
 ```text
-collector "api" request.max_response_bytes is 10 bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB
+collector "api" limits.max_response_bytes is 10 bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB
 ```
 
-`max_response_bytes` bounds the body. The response's status line and headers
+The limit bounds the body. The response's status line and headers
 have their own bound, 1 MiB, which no setting changes. A target that sends
 more fails the scrape as a limit does (`the response headers are larger than
 1048576 bytes, the most the exporter reads of a response's headers`) and is

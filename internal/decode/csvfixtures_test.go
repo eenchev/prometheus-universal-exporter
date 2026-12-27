@@ -63,15 +63,16 @@ func readCSVFixture(t *testing.T, name string) []byte {
 }
 
 // decodeCSVFixture decodes a fixture as the csv decoder reads a response
-// with the Content-Type given, if any, under the collector's response
+// with the Content-Type given, if any, under the collector's decoder
 // settings.
-func decodeCSVFixture(t *testing.T, name, contentType string, response model.ResponseConfig) (*Decoded, error) {
+func decodeCSVFixture(t *testing.T, name, contentType string, decoder model.DecoderConfig) (*Decoded, error) {
 	t.Helper()
 	headers := make(http.Header)
 	if contentType != "" {
 		headers.Set("Content-Type", contentType)
 	}
-	c := model.Collector{Name: "fixture", Decoder: model.DecoderConfig{Type: "csv"}, Response: response}
+	decoder.Type = "csv"
+	c := model.Collector{Name: "fixture", Decoder: decoder}
 	return Decode(&fetch.HTTPResponse{StatusCode: http.StatusOK, Body: readCSVFixture(t, name), Headers: headers}, &c)
 }
 
@@ -133,7 +134,7 @@ func TestTheCSVFixturesAreWrittenAsTheirNamesSay(t *testing.T) {
 		t.Error("cities-utf16be.csv starts with a byte order mark")
 	}
 	text := func(name, charset string) string {
-		c := model.Collector{Decoder: model.DecoderConfig{Type: "text"}, Response: model.ResponseConfig{Charset: charset}}
+		c := model.Collector{Decoder: model.DecoderConfig{Type: "text", Charset: charset}}
 		d, err := Decode(&fetch.HTTPResponse{Body: readCSVFixture(t, name), Headers: make(http.Header)}, &c)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -194,7 +195,7 @@ func TestTheCSVFixturesAreWrittenAsTheirNamesSay(t *testing.T) {
 //     included.
 //   - A byte order mark is no part of the first column's name; a body in
 //     UTF-16 or a legacy encoding is read by its byte order mark, by
-//     response.charset, which a Content-Type naming another does not undo,
+//     decoder.charset, which a Content-Type naming another does not undo,
 //     or by the Content-Type's charset.
 //   - With a space as the delimiter and trim_space, a run of spaces is one
 //     delimiter and a quoted field keeps its spaces.
@@ -229,7 +230,7 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 	noHeader := new(false)
 	for _, tc := range []struct {
 		fixture, contentType string
-		response             model.ResponseConfig
+		decoder              model.DecoderConfig
 		// rows is how many rows the fixture decodes into; columns the
 		// header's names, as the header writes them, or, without a header
 		// row, how many fields every row has.
@@ -250,50 +251,50 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 			10: map[string]any{"id": "10241", "queue": "billing", "subject": `Quote for 5" tablets, 20 units`, "customer": "Initech", "priority": "low", "age_hours": "96", "replies": "1"},
 			11: map[string]any{"id": "10242", "queue": "network", "subject": "", "customer": "Globex", "priority": "normal", "age_hours": "3", "replies": "0"},
 		}},
-		{fixture: "inventory-semicolon.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";"}}, rows: 12, columns: "Artikel;Lager;Bestand;Mindestbestand;Preis;Gewicht_kg;Auslastung", want: map[int]any{
+		{fixture: "inventory-semicolon.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";"}}, rows: 12, columns: "Artikel;Lager;Bestand;Mindestbestand;Preis;Gewicht_kg;Auslastung", want: map[int]any{
 			0:  map[string]any{"Artikel": "Schraube M4x20", "Lager": "Hamburg", "Bestand": "12500", "Mindestbestand": "2000", "Preis": "0,04", "Gewicht_kg": "0,003", "Auslastung": "62,5"},
 			4:  map[string]any{"Artikel": "Unterlegscheibe 4,3", "Lager": "München", "Bestand": "44000", "Mindestbestand": "10000", "Preis": "0,01", "Gewicht_kg": "0,0005", "Auslastung": "88"},
 			11: map[string]any{"Artikel": "Stahlträger IPE 100", "Lager": "Leipzig", "Bestand": "48", "Mindestbestand": "10", "Preis": "1.234,56", "Gewicht_kg": "48,6", "Auslastung": "4,8"},
 		}},
-		{fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t"}}, rows: 12, columns: "sensor\tlocation\ttemperature\thumidity\tbattery\tnote", want: sensorRows(map[int]any{
+		{fixture: "sensors.tsv", contentType: "text/tab-separated-values", decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: "\t"}}, rows: 12, columns: "sensor\tlocation\ttemperature\thumidity\tbattery\tnote", want: sensorRows(map[int]any{
 			2:  map[string]any{"sensor": "th-03", "location": `  "dock, east"`, "temperature": "17.9", "humidity": "", "battery": "", "note": ""},
 			3:  map[string]any{"sensor": "th-04", "location": " office ", "temperature": " 21.5", "humidity": "40 ", "battery": " 12 ", "note": "battery low"},
 			10: map[string]any{"sensor": "th-11", "location": "freezer", "temperature": "-18.4", "humidity": "52", "battery": "9", "note": " battery low "},
 		})},
-		{fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t", TrimSpace: true}}, rows: 12, columns: "sensor\tlocation\ttemperature\thumidity\tbattery\tnote", want: sensorRows(map[int]any{
+		{fixture: "sensors.tsv", contentType: "text/tab-separated-values", decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: "\t", TrimSpace: true}}, rows: 12, columns: "sensor\tlocation\ttemperature\thumidity\tbattery\tnote", want: sensorRows(map[int]any{
 			2:  map[string]any{"sensor": "th-03", "location": "dock, east", "temperature": "17.9", "humidity": "", "battery": "", "note": ""},
 			3:  map[string]any{"sensor": "th-04", "location": "office", "temperature": "21.5", "humidity": "40", "battery": "12", "note": "battery low"},
 			10: map[string]any{"sensor": "th-11", "location": "freezer", "temperature": "-18.4", "humidity": "52", "battery": "9", "note": "battery low"},
 		})},
-		{fixture: "queues-pipe.txt", contentType: "text/plain", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "|"}}, rows: 13, columns: "queue|vhost|consumers|messages_ready|messages_unacked|state", want: map[int]any{
+		{fixture: "queues-pipe.txt", contentType: "text/plain", decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: "|"}}, rows: 13, columns: "queue|vhost|consumers|messages_ready|messages_unacked|state", want: map[int]any{
 			0:  map[string]any{"queue": "orders", "vhost": "/shop", "consumers": "4", "messages_ready": "120", "messages_unacked": "3", "state": "running"},
 			12: map[string]any{"queue": "(12 rows)", "vhost": "", "consumers": "", "messages_ready": "", "messages_unacked": "", "state": ""},
 		}},
-		{fixture: "accounts-colon.txt", contentType: "text/plain", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ":", Header: noHeader}}, rows: 13, columns: "7", want: map[int]any{
+		{fixture: "accounts-colon.txt", contentType: "text/plain", decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ":", Header: noHeader}}, rows: 13, columns: "7", want: map[int]any{
 			0:  []any{"root", "x", "0", "0", "root", "/root", "/bin/bash"},
 			8:  []any{"sshd", "x", "105", "65534", "", "/run/sshd", "/usr/sbin/nologin"},
 			9:  []any{"postgres", "x", "112", "120", "PostgreSQL administrator,,,", "/var/lib/postgresql", "/bin/bash"},
 			11: []any{"deploy", "x", "1001", "1001", `Deploy "bot" user`, "/srv/deploy", "/bin/sh"},
 		}},
-		{fixture: "readings-noheader.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{Header: noHeader}}, rows: 16, columns: "5", want: map[int]any{
+		{fixture: "readings-noheader.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{Header: noHeader}}, rows: 16, columns: "5", want: map[int]any{
 			0:  []any{"2026-10-03T09:00:00Z", "th-01", "4.20", "71", "ok"},
 			15: []any{"2026-10-03T09:15:00Z", "th-04", "21.83", "43", "low-battery"},
 		}},
 		{fixture: "cities-utf8-bom.csv", contentType: "text/csv", rows: 12, columns: citiesColumns, want: map[int]any{0: sofia, 11: quebec}},
 		{fixture: "cities-utf8-bom.csv", contentType: "text/csv; charset=iso-8859-1", rows: 12, columns: citiesColumns, want: map[int]any{0: sofia, 11: quebec}},
 		{fixture: "cities-utf16le-bom.csv", contentType: "text/csv", rows: 12, columns: citiesColumns, want: map[int]any{0: sofia, 11: quebec}},
-		{fixture: "cities-utf16le-bom.csv", response: model.ResponseConfig{Charset: "windows-1251"}, rows: 12, columns: citiesColumns, want: map[int]any{0: sofia, 11: quebec}},
+		{fixture: "cities-utf16le-bom.csv", decoder: model.DecoderConfig{Charset: "windows-1251"}, rows: 12, columns: citiesColumns, want: map[int]any{0: sofia, 11: quebec}},
 		{fixture: "cities-utf16be.csv", contentType: "text/csv; charset=utf-16be", rows: 12, columns: citiesColumns, want: map[int]any{0: sofia, 11: quebec}},
-		{fixture: "cities-utf16be.csv", response: model.ResponseConfig{Charset: "utf-16be"}, rows: 12, columns: citiesColumns, want: map[int]any{0: sofia, 11: quebec}},
+		{fixture: "cities-utf16be.csv", decoder: model.DecoderConfig{Charset: "utf-16be"}, rows: 12, columns: citiesColumns, want: map[int]any{0: sofia, 11: quebec}},
 		{fixture: "oblasti-utf8.csv", contentType: "text/csv", rows: 10, columns: oblastiColumns, want: map[int]any{9: bansko}},
 		{fixture: "oblasti-windows-1251.csv", contentType: "text/csv; charset=windows-1251", rows: 10, columns: oblastiColumns, want: map[int]any{9: bansko}},
-		{fixture: "oblasti-windows-1251.csv", response: model.ResponseConfig{Charset: "windows-1251"}, rows: 10, columns: oblastiColumns, want: map[int]any{9: bansko}},
-		{fixture: "oblasti-windows-1251.csv", contentType: "text/csv; charset=utf-8", response: model.ResponseConfig{Charset: "windows-1251"}, rows: 10, columns: oblastiColumns, want: map[int]any{9: bansko}},
+		{fixture: "oblasti-windows-1251.csv", decoder: model.DecoderConfig{Charset: "windows-1251"}, rows: 10, columns: oblastiColumns, want: map[int]any{9: bansko}},
+		{fixture: "oblasti-windows-1251.csv", contentType: "text/csv; charset=utf-8", decoder: model.DecoderConfig{Charset: "windows-1251"}, rows: 10, columns: oblastiColumns, want: map[int]any{9: bansko}},
 		{fixture: "communes-iso-8859-1.csv", contentType: "text/csv; charset=ISO-8859-1", rows: 10, columns: "commune,département,température,humidité,état", want: map[int]any{
 			6: map[string]any{"commune": "L'Haÿ-les-Roses", "département": "Val-de-Marne", "température": "12", "humidité": "72", "état": "nuageux"},
 			9: map[string]any{"commune": "Sète, port", "département": "Hérault", "température": "22", "humidité": "61", "état": "ensoleillé"},
 		}},
-		{fixture: "nodes-space-aligned.txt", contentType: "text/plain", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: " ", TrimSpace: true}}, rows: 13, columns: "NODE ROLE CPU MEM PODS AGE_DAYS STATUS NOTE", want: map[int]any{
+		{fixture: "nodes-space-aligned.txt", contentType: "text/plain", decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: " ", TrimSpace: true}}, rows: 13, columns: "NODE ROLE CPU MEM PODS AGE_DAYS STATUS NOTE", want: map[int]any{
 			0: map[string]any{"NODE": "web01", "ROLE": "worker", "CPU": "72", "MEM": "61.5", "PODS": "14", "AGE_DAYS": "212", "STATUS": "Ready", "NOTE": "two words"},
 			1: map[string]any{"NODE": "web02", "ROLE": "worker", "CPU": "31", "MEM": "48.0", "PODS": "9", "AGE_DAYS": "212", "STATUS": "Ready", "NOTE": "-"},
 			6: map[string]any{"NODE": "batch01", "ROLE": "worker", "CPU": "0", "MEM": "4.0", "PODS": "0", "AGE_DAYS": "3", "STATUS": "NotReady", "NOTE": "kubelet stopped posting"},
@@ -301,7 +302,7 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 		{fixture: "hosts-trailing-delimiter.csv", contentType: "text/csv", rows: 10, columns: "host,cpu_percent,memory_percent,disk_percent", want: map[int]any{
 			0: map[string]any{"host": "web01", "cpu_percent": "72", "memory_percent": "61", "disk_percent": "40"},
 		}},
-		{fixture: "hosts-trailing-delimiter.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{Header: noHeader}}, rows: 11, columns: "5", want: map[int]any{
+		{fixture: "hosts-trailing-delimiter.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{Header: noHeader}}, rows: 11, columns: "5", want: map[int]any{
 			0: []any{"host", "cpu_percent", "memory_percent", "disk_percent", ""},
 			1: []any{"web01", "72", "61", "40", ""},
 		}},
@@ -319,17 +320,17 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 			5:  map[string]any{"job": "sync-ldap", "state": "ok", "duration_seconds": "12", "records": "830"},
 			10: map[string]any{"job": "renew-certs", "state": "skipped", "duration_seconds": "0", "records": "0"},
 		}},
-		{fixture: "jobs-blank-lines.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{TrimSpace: true}}, rows: 11, columns: jobsColumns, want: map[int]any{
+		{fixture: "jobs-blank-lines.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{TrimSpace: true}}, rows: 11, columns: jobsColumns, want: map[int]any{
 			4: map[string]any{"job": "", "state": "", "duration_seconds": "", "records": ""},
 		}},
 		{fixture: "jobs-no-final-newline.csv", contentType: "text/csv", rows: 10, columns: jobsColumns, want: map[int]any{
 			9: map[string]any{"job": "renew-certs", "state": "skipped", "duration_seconds": "0", "records": "0"},
 		}},
-		{fixture: "usage-duplicate-columns.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{Header: noHeader}}, rows: 11, columns: "5", want: map[int]any{
+		{fixture: "usage-duplicate-columns.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{Header: noHeader}}, rows: 11, columns: "5", want: map[int]any{
 			0: []any{"host", "used", "free", "used", "free"},
 			1: []any{"web01", "412", "612", "61", "39"},
 		}},
-		{fixture: "usage-unnamed-column.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{Header: noHeader}}, rows: 11, columns: "4", want: map[int]any{
+		{fixture: "usage-unnamed-column.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{Header: noHeader}}, rows: 11, columns: "4", want: map[int]any{
 			0: []any{"host", "", "used", "free"},
 			7: []any{"batch01", "", "40", "984"},
 		}},
@@ -344,12 +345,12 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 			44: map[string]any{"form": "blanks", "value": "   "},
 			45: map[string]any{"form": "quoted empty", "value": ""},
 		}},
-		{fixture: "numbers.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{TrimSpace: true}}, rows: 57, columns: "form,value", want: map[int]any{
+		{fixture: "numbers.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{TrimSpace: true}}, rows: 57, columns: "form,value", want: map[int]any{
 			11: map[string]any{"form": "blanks around", "value": "42"},
 			13: map[string]any{"form": "quoted with blanks", "value": "42"},
 			44: map[string]any{"form": "blanks", "value": ""},
 		}},
-		{fixture: "stock-padded-quotes.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";", TrimSpace: true}}, rows: 10, columns: "Artikel;Lager;Bestand;Mindestbestand;Hinweis", want: map[int]any{
+		{fixture: "stock-padded-quotes.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";", TrimSpace: true}}, rows: 10, columns: "Artikel;Lager;Bestand;Mindestbestand;Hinweis", want: map[int]any{
 			0: map[string]any{"Artikel": "Schraube M4x20", "Lager": "Hamburg", "Bestand": "12500", "Mindestbestand": "2000", "Hinweis": "ok"},
 			2: map[string]any{"Artikel": "Mutter M4", "Lager": "Hamburg", "Bestand": "30000", "Mindestbestand": "5000", "Hinweis": ""},
 			4: map[string]any{"Artikel": "Unterlegscheibe; 4,3", "Lager": "München", "Bestand": "44000", "Mindestbestand": "10000", "Hinweis": "ok"},
@@ -363,7 +364,7 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 			7: map[string]any{"job": "ci-cache", "started_local": "2026-10-03 05:00:00", "finished": "", "verified_de": "never", "next_run_us": "Oct 4, 2026 5:00 AM",
 				"snapshot": "20261003T020000Z", "uploaded": "", "expires": "2026-10-04", "started_unix": "1790992800", "finished_ms": "", "size_bytes": "0"},
 		}},
-		{fixture: "usgs-all-hour.csv", contentType: "text/csv", response: model.ResponseConfig{CSV: model.CSVConfig{TrimSpace: true}}, rows: 12,
+		{fixture: "usgs-all-hour.csv", contentType: "text/csv", decoder: model.DecoderConfig{CSV: model.CSVConfig{TrimSpace: true}}, rows: 12,
 			columns: "time,latitude,longitude,depth,mag,magType,nst,gap,dmin,rms,net,id,updated,place,type,horizontalError,depthError,magError,magNst,status,locationSource,magSource", want: map[int]any{
 				2: map[string]any{"time": "2026-10-03T09:08:47.823Z", "latitude": "61.4375", "longitude": "-150.0462", "depth": "45.2", "mag": "1.6", "magType": "ml", "nst": "", "gap": "", "dmin": "", "rms": "0.42",
 					"net": "ak", "id": "ak0269cx1f2k", "updated": "2026-10-03T09:10:55.412Z", "place": "11 km WNW of Susitna, Alaska", "type": "earthquake", "horizontalError": "", "depthError": "0.3", "magError": "",
@@ -380,7 +381,7 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 			3: map[string]any{"volume": "scratch", "pool": "slow", "used_percent": "", "free_gib": "1024", "note": "not mounted"},
 			4: map[string]any{"volume": "backup", "pool": "cold", "used_percent": "64.25", "free_gib": "5120", "note": ""},
 		}},
-		{fixture: "scale-mixed-line-ends.txt", contentType: "text/plain", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";", Header: noHeader, TrimSpace: true}}, rows: 6, columns: "4", want: map[int]any{
+		{fixture: "scale-mixed-line-ends.txt", contentType: "text/plain", decoder: model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";", Header: noHeader, TrimSpace: true}}, rows: 6, columns: "4", want: map[int]any{
 			0: []any{"2026-10-03T09:00:00Z", "A1", "12.5", "stable"},
 			1: []any{"2026-10-03T09:01:00Z", "A1", "12.75", "stable"},
 			2: []any{"2026-10-03T09:02:00Z", "A2", "7.25", "tare; zeroed"},
@@ -389,8 +390,8 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 			5: []any{"2026-10-03T09:05:00Z", "B7", "0.5", "unstable"},
 		}},
 	} {
-		t.Run(strings.TrimSpace(tc.fixture+" "+tc.contentType+" "+responseSettings(tc.response)), func(t *testing.T) {
-			d, err := decodeCSVFixture(t, tc.fixture, tc.contentType, tc.response)
+		t.Run(strings.TrimSpace(tc.fixture+" "+tc.contentType+" "+decoderSettings(tc.decoder)), func(t *testing.T) {
+			d, err := decodeCSVFixture(t, tc.fixture, tc.contentType, tc.decoder)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -398,7 +399,7 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 			if d.Kind != "csv" || !ok || len(rows) != tc.rows {
 				t.Fatalf("decoded as %s into %d rows (%T), want %d rows of csv", d.Kind, len(rows), d.Data, tc.rows)
 			}
-			delimiter := tc.response.CSV.Delimiter
+			delimiter := tc.decoder.CSV.Delimiter
 			if delimiter == "" {
 				delimiter = ","
 			}
@@ -427,8 +428,8 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 	}
 }
 
-// responseSettings words the response settings of a case for its name.
-func responseSettings(r model.ResponseConfig) string {
+// decoderSettings words the decoder settings of a case for its name.
+func decoderSettings(r model.DecoderConfig) string {
 	var out []string
 	if r.Charset != "" {
 		out = append(out, "charset "+r.Charset)
@@ -460,16 +461,16 @@ func responseSettings(r model.ResponseConfig) string {
 // (TestTheCSVFixturesDecodeIntoTheirRows), and so does the row that is too
 // long (TestACSVFixtureWithALongRowIsReadByNumber).
 func TestCSVFixturesWhoseHeaderCannotNameTheColumnsFailTheDecode(t *testing.T) {
-	const byNumber = "; name it, or set response.csv.header: false and read the columns by number"
-	const pastTheHeader = ", which the header does not name; name the column in the header, or set response.csv.header: false and read the columns by number; " +
-		"if the line is split where it should not be, check response.csv.delimiter and response.csv.trim_space"
+	const byNumber = "; name it, or set decoder.csv.header: false and read the columns by number"
+	const pastTheHeader = ", which the header does not name; name the column in the header, or set decoder.csv.header: false and read the columns by number; " +
+		"if the line is split where it should not be, check decoder.csv.delimiter and decoder.csv.trim_space"
 	for _, tc := range []struct {
 		fixture, contentType string
 		csv                  model.CSVConfig
 		want                 string
 	}{
 		{"usage-duplicate-columns.csv", "text/csv", model.CSVConfig{},
-			`CSV header names column "used" twice, as columns 2 and 4; rename one, or set response.csv.header: false and read the columns by number`},
+			`CSV header names column "used" twice, as columns 2 and 4; rename one, or set decoder.csv.header: false and read the columns by number`},
 		{"usage-unnamed-column.csv", "text/csv", model.CSVConfig{}, "CSV header leaves column 2 unnamed, and it holds values" + byNumber},
 		{"usage-unnamed-column.csv", "text/csv", model.CSVConfig{TrimSpace: true}, "CSV header leaves column 2 unnamed, and it holds values" + byNumber},
 		{"nodes-space-aligned.txt", "text/plain", model.CSVConfig{Delimiter: " "}, "CSV header leaves column 3 unnamed, and it holds values" + byNumber},
@@ -480,7 +481,7 @@ func TestCSVFixturesWhoseHeaderCannotNameTheColumnsFailTheDecode(t *testing.T) {
 		{"oblasti-windows-1251.csv", "text/csv; charset=cp-bulgarian", model.CSVConfig{},
 			`unsupported charset "cp-bulgarian"; use a name from the WHATWG Encoding Standard, such as utf-8, windows-1252, iso-8859-2, windows-1251, shift_jis or gbk`},
 	} {
-		d, err := decodeCSVFixture(t, tc.fixture, tc.contentType, model.ResponseConfig{CSV: tc.csv})
+		d, err := decodeCSVFixture(t, tc.fixture, tc.contentType, model.DecoderConfig{CSV: tc.csv})
 		if err == nil || err.Error() != tc.want {
 			t.Errorf("%s with %+v:\ngot  %v (decoded %v)\nwant %s", tc.fixture, tc.csv, err, d != nil, tc.want)
 		}
@@ -491,7 +492,7 @@ func TestCSVFixturesWhoseHeaderCannotNameTheColumnsFailTheDecode(t *testing.T) {
 // decodes: there is no column a row may not have then, and the row is the
 // list of its five fields beside the others' four.
 func TestACSVFixtureWithALongRowIsReadByNumber(t *testing.T) {
-	d, err := decodeCSVFixture(t, "jobs-unquoted-comma.csv", "text/csv", model.ResponseConfig{CSV: model.CSVConfig{Header: new(false)}})
+	d, err := decodeCSVFixture(t, "jobs-unquoted-comma.csv", "text/csv", model.DecoderConfig{CSV: model.CSVConfig{Header: new(false)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +519,7 @@ func TestACSVFixtureWithALongRowIsReadByNumber(t *testing.T) {
 // decode at its first field, as a stray quote, naming the line and the
 // column of the quote.
 func TestACSVFixturePaddedAfterItsQuotesNeedsTrimSpace(t *testing.T) {
-	d, err := decodeCSVFixture(t, "stock-padded-quotes.csv", "text/csv", model.ResponseConfig{CSV: model.CSVConfig{Delimiter: ";"}})
+	d, err := decodeCSVFixture(t, "stock-padded-quotes.csv", "text/csv", model.DecoderConfig{CSV: model.CSVConfig{Delimiter: ";"}})
 	if want := `CSV decode: parse error on line 1, column 9: extraneous or missing " in quoted-field`; err == nil || err.Error() != want {
 		t.Errorf("got %v (decoded %v), want %s", err, d != nil, want)
 	}

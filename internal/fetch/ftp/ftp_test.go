@@ -363,7 +363,8 @@ func TestAnFTPScrapeFailsOnAMissingOrALargeFile(t *testing.T) {
 		t.Errorf("a probe's caller is told %q", told)
 	}
 	s.files["/exports/berlin/meters.csv"] = strings.Repeat("x", 5000)
-	small := ftpCollector(t, func(r *model.RequestConfig) { r.MaxResponseBytes = 1024 })
+	small := ftpCollector(t)
+	small.Limits.MaxResponseBytes = 1024
 	if _, err := fetch.FetchCollector(context.Background(), s.Addr, small, berlin, nil); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("err=%v; want the limit by SIZE", err)
 	}

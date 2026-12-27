@@ -60,7 +60,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeLocalFile,
 		Counters:     []fetch.TypeCounter{{Suffix: "files_read_total", Help: "Files this collector read, of a directory each one read."}, {Suffix: "bytes_read_total", Help: "Bytes of the files this collector read."}},
-		Fields:       []string{"root", "path", "max_age", "max_response_bytes", "files", "max_files", "max_total_bytes"},
+		Fields:       []string{"root", "path", "max_age", "files", "max_files", "max_total_bytes"},
 		Overrides:    []string{"path", "timeout", fetch.PathParamPrefix},
 		TargetFields: []string{"path", "timeout"},
 		Requester:    localFileRequester{},

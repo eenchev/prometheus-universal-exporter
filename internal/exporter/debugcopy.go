@@ -20,7 +20,7 @@ import (
 // So the copy leaves them out. Each line is replaced by a comment that says
 // what was dropped and why. A mapping left empty (tls: with only its
 // ca_file) is dropped with it, so that the copy loads. With
-// --web.debug.dangerous the playground may read files and keeps a login,
+// --web.debug=dangerous the playground may read files and keeps a login,
 // but the paths are still withheld: they are dropped anyway, and the comment
 // says to write the path in. Python is kept: dropping a script would leave a
 // collector that does not load, and the refusal says what to do. The note
@@ -52,8 +52,8 @@ func copiedCollectorYAML(x *model.Collector, dangerous bool) (string, string, er
 			notes = append(notes, "It leaves out the value_map_file of "+names+", a file of the server's too: write the entries it needs in value_map, or its values are as the expression gives them.")
 		}
 	}
-	if p := x.Response.Protobuf; !dangerous && (p.ProtosetFile != "" || len(p.ProtoFiles) > 0 || len(p.ProtoImportPaths) > 0) {
-		notes = append(notes, "Its response.protobuf is described by files of the server's, which the playground does not read: a run of the copy is refused, so run the collector by its name.")
+	if p := x.Decoder.Protobuf; !dangerous && (p.ProtosetFile != "" || len(p.ProtoFiles) > 0 || len(p.ProtoImportPaths) > 0) {
+		notes = append(notes, "Its decoder.protobuf is described by files of the server's, which the playground does not read: a run of the copy is refused, so run the collector by its name.")
 	}
 	if runsPython(x) && !dangerous {
 		notes = append(notes, "It runs Python, which the playground never runs: a run of the copy is refused until transform.pre_script, or the python transform, is taken out.")
@@ -81,7 +81,7 @@ type copyDrops struct {
 // dropFrom leaves out of the collector's mapping n what the playground
 // refuses of its request block and of its rules. The files that describe a
 // protobuf message are left out only when dangerous, to be written in: a
-// response.protobuf without them does not load.
+// decoder.protobuf without them does not load.
 func (d *copyDrops) dropFrom(n *yaml.Node) {
 	if request := mappingValue(n, "request"); request != nil && request.Kind == yaml.MappingNode {
 		paths, _ := d.dropIn(request, "")
@@ -89,11 +89,11 @@ func (d *copyDrops) dropFrom(n *yaml.Node) {
 			d.dropped = append(d.dropped, "request."+path)
 		}
 	}
-	if response := mappingValue(n, "response"); response != nil && d.dangerous {
-		if protobuf := mappingValue(response, "protobuf"); protobuf != nil && protobuf.Kind == yaml.MappingNode {
-			if paths, _ := d.dropIn(protobuf, "response.protobuf"); len(paths) > 0 {
+	if decoder := mappingValue(n, "decoder"); decoder != nil && d.dangerous {
+		if protobuf := mappingValue(decoder, "protobuf"); protobuf != nil && protobuf.Kind == yaml.MappingNode {
+			if paths, _ := d.dropIn(protobuf, "decoder.protobuf"); len(paths) > 0 {
 				d.dropped = append(d.dropped, paths...)
-				response.Style &^= yaml.FlowStyle
+				decoder.Style &^= yaml.FlowStyle
 			}
 		}
 	}
@@ -143,7 +143,7 @@ func (d *copyDrops) dropValueMaps(list *yaml.Node, of string) {
 				continue
 			}
 			d.valueMaps = append(d.valueMaps, name)
-			why := "value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (--web.debug.dangerous lets it)"
+			why := "value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (--web.debug=dangerous lets it)"
 			if d.dangerous {
 				why = d.why("value_map_file", "value_map_file")
 			}
@@ -184,11 +184,11 @@ func (d *copyDrops) refused(path, key string) bool {
 func (d *copyDrops) why(path, written string) string {
 	switch {
 	case path == "login":
-		return written + " dropped: a login reads its secrets from the server's files, which the playground reads none of (--web.debug.dangerous lets it)"
+		return written + " dropped: a login reads its secrets from the server's files, which the playground reads none of (--web.debug=dangerous lets it)"
 	case d.dangerous:
 		return written + " dropped: the page does not show the path it names; write it here"
 	}
-	return written + " dropped: the playground reads no file of the server's (--web.debug.dangerous lets it)"
+	return written + " dropped: the playground reads no file of the server's (--web.debug=dangerous lets it)"
 }
 
 // dropIn removes the refused keys from the mapping n, at path under request

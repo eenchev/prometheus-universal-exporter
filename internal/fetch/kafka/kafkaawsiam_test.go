@@ -100,7 +100,7 @@ func kafkaMSKCheck(token, region string) string {
 
 // An AWS_MSK_IAM login sends, as OAUTHBEARER, a URL presigned for
 // kafka-cluster:Connect with the credentials the AWS SDK finds, for the
-// region of request.aws_region, else the SDK's, and every broker of the
+// region of request.region, else the SDK's, and every broker of the
 // cluster takes it. A token the broker does not take is refused, as is a
 // target without TLS, a broker without OAUTHBEARER, a listener without
 // SASL, and a login with no region known.
@@ -157,12 +157,12 @@ func TestAKafkaScrapeLogsInToMSKWithIAM(t *testing.T) {
 		t.Errorf("a listener without SASL: %v", err)
 	}
 	kafkaAWSEnvironment(t, "")
-	if _, err := kafkaDoc(t, iam(&KafkaConfig{}), target); err == nil || !strings.Contains(err.Error(), "no AWS region is known for the AWS_MSK_IAM login; set request.aws_region, or AWS_REGION") {
+	if _, err := kafkaDoc(t, iam(&KafkaConfig{}), target); err == nil || !strings.Contains(err.Error(), "no AWS region is known for the AWS_MSK_IAM login; set request.region, or AWS_REGION") {
 		t.Errorf("no region: %v", err)
 	}
 }
 
-// The region of an AWS_MSK_IAM login is request.aws_region, else that of
+// The region of an AWS_MSK_IAM login is request.region, else that of
 // the broker's MSK name, provisioned or serverless, else none, for the
 // SDK's; and the keys are checked when the configuration loads.
 func TestTheRegionOfAnMSKLogin(t *testing.T) {
@@ -180,7 +180,7 @@ func TestTheRegionOfAnMSKLogin(t *testing.T) {
 		}
 	}
 	if got := kafkaAWSRegion(kafkaCollector(t, func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism, r.AWSRegion = kafkaAWSMSKIAM, "eu-north-1" }), "b-1.x.c2.kafka.eu-west-1.amazonaws.com"); got != "eu-north-1" {
-		t.Errorf("request.aws_region: %q", got)
+		t.Errorf("request.region: %q", got)
 	}
 	for want, edit := range map[string]func(*model.Collector, *KafkaConfig){
 		"sets request.sasl_mechanism AWS_MSK_IAM beside request.username": func(c *model.Collector, r *KafkaConfig) {

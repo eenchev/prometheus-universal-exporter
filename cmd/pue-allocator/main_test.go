@@ -24,10 +24,10 @@ func TestAMalformedCommandLineExits2(t *testing.T) {
 		"--nope": "flag provided but not defined",
 		"--peers=127.0.0.1:9116 --peers.leader-only": "flag provided but not defined: -peers.leader-only",
 		"stray":                                                       `unexpected argument "stray"`,
-		"--settle=-1s":                                                "--settle must be from 0 to 1h, got -1s",
-		"--settle=2h":                                                 "--settle must be from 0 to 1h, got 2h0m0s",
-		"--settle=1h0m0.001s":                                         "--settle must be from 0 to 1h, got 1h0m0.001s",
-		"--settle=2562047h":                                           "--settle must be from 0 to 1h, got 2562047h0m0s",
+		"--members.settle=-1s":                                        "--members.settle must be from 0 to 1h, got -1s",
+		"--members.settle=2h":                                         "--members.settle must be from 0 to 1h, got 2h0m0s",
+		"--members.settle=1h0m0.001s":                                 "--members.settle must be from 0 to 1h, got 1h0m0.001s",
+		"--members.settle=2562047h":                                   "--members.settle must be from 0 to 1h, got 2562047h0m0s",
 		"--web.show-gone=-1s":                                         "--web.show-gone must be from 0 to 24h, got -1s",
 		"--web.show-gone=25h":                                         "--web.show-gone must be from 0 to 24h, got 25h0m0s",
 		"--members.max=0":                                             "--members.max must be 1 or more",
@@ -35,9 +35,9 @@ func TestAMalformedCommandLineExits2(t *testing.T) {
 		"--allocation.balance-factor=10.5":                            "--allocation.balance-factor must be from 1 to 10 with at most three decimals, got 10.5",
 		"--allocation.balance-factor=1.2345":                          "--allocation.balance-factor must be from 1 to 10 with at most three decimals, got 1.2345",
 		"--allocation.balance-factor=NaN":                             "--allocation.balance-factor must be from 1 to 10 with at most three decimals, got NaN",
-		"--heartbeat.interval=999ms":                                  "--heartbeat.interval must be from 1s to 2m, got 999ms",
-		"--heartbeat.interval=2m1s":                                   "--heartbeat.interval must be from 1s to 2m, got 2m1s",
-		"--heartbeat.interval=0s":                                     "--heartbeat.interval must be from 1s to 2m, got 0s",
+		"--members.heartbeat-interval=999ms":                          "--members.heartbeat-interval must be from 1s to 2m, got 999ms",
+		"--members.heartbeat-interval=2m1s":                           "--members.heartbeat-interval must be from 1s to 2m, got 2m1s",
+		"--members.heartbeat-interval=0s":                             "--members.heartbeat-interval must be from 1s to 2m, got 0s",
 		"--discovery.max-targets=0":                                   "--discovery.max-targets must be 1 or more",
 		"--discovery.refresh-interval=999ms":                          "--discovery.refresh-interval must be from 1s to 24h, or 0 for each kind's own default, got 999ms",
 		"--discovery.refresh-interval=-1s":                            "--discovery.refresh-interval must be from 1s to 24h, or 0 for each kind's own default, got -1s",
@@ -81,15 +81,15 @@ func TestAMalformedCommandLineExits2(t *testing.T) {
 	}
 }
 
-// --settle takes 0 and its bound, 1h, however written: with them the
+// --members.settle takes 0 and its bound, 1h, however written: with them the
 // command line is accepted and the start goes on to read the inputs, here a
 // missing configuration, which exits 1 rather than 2.
 func TestTheLongestSettleIsNoCommandLineError(t *testing.T) {
 	missing := "--config.file=" + filepath.Join(t.TempDir(), "missing.yaml")
 	for _, settle := range []string{"0", "0s", "1h", "60m", "3600s"} {
 		var stdout, stderr bytes.Buffer
-		if code := run([]string{"--settle=" + settle, missing}, &stdout, &stderr); code != 1 {
-			t.Errorf("--settle=%s: exited %d, want 1 for the missing configuration: %s", settle, code, stderr.String())
+		if code := run([]string{"--members.settle=" + settle, missing}, &stdout, &stderr); code != 1 {
+			t.Errorf("--members.settle=%s: exited %d, want 1 for the missing configuration: %s", settle, code, stderr.String())
 		}
 	}
 }
@@ -104,7 +104,7 @@ func TestVersionAndHelp(t *testing.T) {
 	if code := run([]string{"-h"}, &stdout, &stderr); code != 0 {
 		t.Errorf("-h exited %d", code)
 	}
-	for _, flag := range []string{"-web.listen-address", "-config.file", "-static-targets-file", "-probe-targets-file", "-web.token-file", "-log.level", "-config.watch-interval", "-settle", "-heartbeat.interval", "-allocation.balance-factor", "-members.max", "-web.show-gone", "-discovery.max-targets", "-discovery.refresh-interval", "-peers", "-peers.self", "-peers.check-interval", "-peers.check-timeout", "-peers.failure-threshold", "-peers.snapshot-timeout", "-runtime.memory-limit-ratio", "-version", "-static-targets-file-schema", "-probe-targets-file-schema"} {
+	for _, flag := range []string{"-web.listen-address", "-config.file", "-static-targets.file", "-probe-targets.file", "-web.token-file", "-log.level", "-config.watch-interval", "-members.settle", "-members.heartbeat-interval", "-allocation.balance-factor", "-members.max", "-web.show-gone", "-discovery.max-targets", "-discovery.refresh-interval", "-peers", "-peers.self", "-peers.check-interval", "-peers.check-timeout", "-peers.failure-threshold", "-peers.snapshot-timeout", "-runtime.memory-limit-ratio", "-version", "-print-schema", "-healthcheck"} {
 		if !strings.Contains(stdout.String(), "  "+flag+" ") && !strings.Contains(stdout.String(), "  "+flag+"\n") {
 			t.Errorf("-h does not list %s:\n%s", flag, stdout.String())
 		}
@@ -129,14 +129,14 @@ func TestTheFlagHelpSaysInstance(t *testing.T) {
 	}
 }
 
-// --static-targets-file-schema, --probe-targets-file-schema and
-// --self-metrics-file-schema print the schemas of the allocator's own files, for editors, and exit 0 without
+// --print-schema=static-targets, --print-schema=probe-targets and
+// --print-schema=self-metrics print the schemas of the allocator's own files, for editors, and exit 0 without
 // reading a file.
 func TestSchemaFlagsPrintTheSchemas(t *testing.T) {
 	for flag, render := range map[string]func() ([]byte, error){
-		"--static-targets-file-schema": allocator.StaticTargetsSchemaJSON,
-		"--probe-targets-file-schema":  allocator.ProbeTargetsSchemaJSON,
-		"--self-metrics-file-schema":   allocator.SelfMetricsSchemaJSON,
+		"--print-schema=static-targets": allocator.StaticTargetsSchemaJSON,
+		"--print-schema=probe-targets":  allocator.ProbeTargetsSchemaJSON,
+		"--print-schema=self-metrics":   allocator.SelfMetricsSchemaJSON,
 	} {
 		want, err := render()
 		if err != nil {
@@ -217,7 +217,7 @@ func TestTheStartReadsInputsAgainThatChangeWhileRead(t *testing.T) {
 func TestTheAllocatorNamesItselfToTheAPIServer(t *testing.T) {
 	t.Cleanup(kubeapi.UserAgent.Set(""))
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"--static-targets-file-schema", "--config.file=/nonexistent/config.yaml"}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"--print-schema=static-targets", "--config.file=/nonexistent/config.yaml"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("exited %d: %s", code, stderr.String())
 	}
 	if want := "pue-allocator/" + exporter.BuildVersion().Version; kubeapi.UserAgent.Get() != want {

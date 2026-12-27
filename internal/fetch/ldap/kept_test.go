@@ -23,9 +23,9 @@ func TestAKeptLDAPConnection(t *testing.T) {
 		edit   func(*model.Collector)
 	}{
 		"ldap": {plain, "ldap://", func(*model.Collector) {}},
-		"start_tls": {plain, "ldap://", func(c *model.Collector) {
+		"starttls": {plain, "ldap://", func(c *model.Collector) {
 			c.Request.TLS.CAFile = plain.CAFile
-			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
+			c.Request.StartTLS = "required"
 		}},
 		"ldaps": {secured, "ldaps://", func(c *model.Collector) { c.Request.TLS.CAFile = secured.CAFile }},
 	} {

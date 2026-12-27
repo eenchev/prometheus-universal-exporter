@@ -35,7 +35,7 @@ import (
 //	             "points": [[40, 1726999940], [42, 1727000000]]}]}
 //
 // where value is the series' points reduced to one by
-// response.graphite.value (by default the newest point, which is what a
+// decoder.graphite.value (by default the newest point, which is what a
 // dashboard shows), time is the newest point's, in Unix seconds, and points
 // is every point with a value, oldest first. A metric rule reads it like any
 // JSON, with items: .series[].
@@ -45,7 +45,7 @@ import (
 // written. A series left with no point is left out altogether: it would
 // otherwise reach the rules as a series without a value and fail them on
 // every scrape. Also left out are a series whose newest point is older than
-// response.graphite.max_age, as its writer has stopped, and a series the
+// decoder.graphite.max_age, as its writer has stopped, and a series the
 // render API answered twice, path, tags and points alike, because two
 // expressions matched it. What was left out is reported with the document
 // (GraphiteReport), for the self-metrics and the log.
@@ -101,9 +101,9 @@ func impliesGraphite(c *model.Collector) bool {
 
 // decodeGraphite reads render JSON, a body starting with [, or carbon lines.
 func decodeGraphite(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
-	settings := c.Response.Graphite
+	settings := c.Decoder.Graphite
 	if how := settings.Value; how != "" && !slices.Contains(model.GraphiteValues, how) {
-		return nil, fmt.Errorf("unknown response.graphite.value %q; want one of %s", how, strings.Join(model.GraphiteValues, ", "))
+		return nil, fmt.Errorf("unknown decoder.graphite.value %q; want one of %s", how, strings.Join(model.GraphiteValues, ", "))
 	}
 	now := graphiteNow.Get()()
 	report := &GraphiteReport{}
@@ -509,7 +509,7 @@ func unixTime(seconds float64) time.Time {
 	return time.Unix(int64(whole), int64(fraction*float64(time.Second)))
 }
 
-// reduceGraphitePoints is response.graphite.value applied to points, which
+// reduceGraphitePoints is decoder.graphite.value applied to points, which
 // hold at least one and are oldest first. Unset, or last, it is the newest.
 func reduceGraphitePoints(how string, points []graphitePoint) float64 {
 	switch how {

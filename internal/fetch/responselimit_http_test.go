@@ -27,7 +27,7 @@ func TestAnEndlessBodyIsNotReadPastTheLimit(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	c := httpCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 1024 })
+	c := httpCollector(t, func(c *model.Collector) { c.Limits.MaxResponseBytes = 1024 })
 	// The body never ends, so only the limit or the deadline ends the fetch:
 	// the limit's error, with the deadline a minute away and not passed, is
 	// the limit ending it.

@@ -10,16 +10,17 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// The files of response.protobuf, without which it does not load, are not
+// The files of decoder.protobuf, without which it does not load, are not
 // left out of a copy: the note says that a run of it is refused. With
-// --web.debug.dangerous they are, each to be written in.
+// --web.debug=dangerous they are, each to be written in.
 func TestEditACopyNotesTheProtobufDecodersFiles(t *testing.T) {
 	proto := testutil.WriteFile(t, "m.proto", "syntax = \"proto3\";\npackage p;\nmessage M { int64 v = 1; }\n")
 	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", `collectors:
   - name: message
     request: {type: http}
-    decoder: {type: protobuf}
-    response: {protobuf: {message: p.M, proto_files: [`+proto+`]}}
+    decoder:
+      type: protobuf
+      protobuf: {message: p.M, proto_files: [`+proto+`]}
     transform: {type: jq}
     metrics: [{name: v, expression: .v}]
 `))

@@ -588,7 +588,9 @@ func TestAPOP3ScrapeListsTheMailboxForItsLargestMessage(t *testing.T) {
 		many = append(many, fmt.Sprintf("%d 1000", i))
 	}
 	large := newPOP3Stub(t, func(s *pop3Stub) { s.list = many })
-	_, err := fetch.FetchCollector(context.Background(), large.Addr, pop3Collector(t, large, account, listing, func(r *model.RequestConfig) { r.MaxResponseBytes = 4096 }), fetch.RequestOverrides{}, nil)
+	limited := pop3Collector(t, large, account, listing)
+	limited.Limits.MaxResponseBytes = 4096
+	_, err := fetch.FetchCollector(context.Background(), large.Addr, limited, fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("a list past the response limit: err=%v", err)
 	}
@@ -655,7 +657,9 @@ func TestAPOP3ScrapeGivesUpOnWhatIsNoPOP3(t *testing.T) {
 		}
 	}
 	large := answering("+OK\r\n" + strings.Repeat("X-"+strings.Repeat("A", 90)+"\r\n", 40) + ".\r\n")
-	_, err = fetch.FetchCollector(ctx, large.Addr, pop3Collector(t, nil, func(r *model.RequestConfig) { r.MaxResponseBytes = 1024 }), fetch.RequestOverrides{}, nil)
+	limited := pop3Collector(t, nil)
+	limited.Limits.MaxResponseBytes = 1024
+	_, err = fetch.FetchCollector(ctx, large.Addr, limited, fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("responses past the limit: err=%v, want a limit exceeded", err)
 	}

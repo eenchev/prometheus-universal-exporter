@@ -36,7 +36,7 @@ targets, those that need attention first, and their filter finds a result or
 an error's words: `partial`, `403`. A target is `not reported` until its
 member has the bundle with it in force, and where the member had more
 problems than a heartbeat holds; the counts hold those too. The results are as
-old as the last heartbeat (`--heartbeat.interval`), and a target that
+old as the last heartbeat (`--members.heartbeat-interval`), and a target that
 [drains](ALLOCATOR.md#members-and-allocation) is counted by both of its members.
 
 `GET /v1/status` has them as `scrapes`: `results` (each a `result` and a

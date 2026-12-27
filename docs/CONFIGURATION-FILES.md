@@ -150,7 +150,7 @@ collectors:
   and every collector file; see [Collectors](CONFIGURATION.md#collectors).
 - **Environment variables.** With `--config.expand-env`, `${NAME}` references
   are expanded in collector files as in the configuration.
-- **Reloading.** With `--config.watch`, editing, adding or removing a
+- **Reloading.** With `--config.watch-interval`, editing, adding or removing a
   collector file reloads the configuration, even though the configuration
   file itself did not change. The files watched are those the configuration
   file lists, even while it is refused: a configuration that adds a
@@ -164,7 +164,7 @@ collectors:
   and the configuration's to the configuration's; see
   [Defaults for the collectors of a file](#defaults-for-the-collectors-of-a-file).
 
-`prometheus-universal-exporter --config.collector-file-schema` prints the JSON
+`prometheus-universal-exporter --print-schema=collector-file` prints the JSON
 Schema of a collector file, published as
 [`configs/collector-file.schema.json`](../configs/collector-file.schema.json). Start a collector
 file with this line:
@@ -215,9 +215,9 @@ collectors:
 ```
 
 - **The keys.** `defaults` sets the keys of `request.tls`, `request.retry`,
-  `request.max_response_bytes`, `request.allowed_targets`,
+  `request.allowed_targets`,
   `request.denied_targets`, `request.proxy_url`,
-  `request.proxy_basic_auth_file`, `request.proxy_resolve`, `limits`,
+  `request.proxy_basic_auth`, `request.proxy_resolve`, `limits`,
   `error_handling`, `failure_backoff` and `cache`, each written as a
   collector writes it.
   These are settings that are the same for collectors of different request
@@ -226,7 +226,7 @@ collectors:
   `request.type`, a key specific to one request type) or unknown, is refused
   when the configuration loads, with an error that names the key and its
   line. So is a value of the wrong kind.
-- **Proxy credentials.** The `proxy_basic_auth_file` of a block that also
+- **Proxy credentials.** The `proxy_basic_auth` of a block that also
   sets `proxy_url` is for that proxy only: a collector that writes its own
   `proxy_url`, another proxy or `direct`, does not take it. Without a
   `proxy_url` in the block, the credentials are for the collectors that
@@ -401,7 +401,7 @@ of a longer one. The variable is always exactly that value.
   braces are not valid YAML there.
 - Errors name the line numbers of the file as you wrote it.
 
-`--config.watch` expands again on every reload, so a reload cannot silently
+`--config.watch-interval` expands again on every reload, so a reload cannot silently
 replace a working configuration with literal references.
 
 The static target document has its own flag, `--static-targets.expand-env`,
@@ -417,8 +417,7 @@ default can itself be an environment reference.
 
 ## Sizes
 
-Every setting that is a number of bytes (`max_response_bytes`,
-`limits.max_output_bytes`, `max_total_bytes`) takes either a number of bytes
+Every setting that is a number of bytes (`limits.max_output_bytes`, `max_total_bytes`) takes either a number of bytes
 or a number with a unit:
 
 | Written | Bytes |
@@ -446,8 +445,8 @@ line:
 The [schema](CONFIGURATION.md#editor-support) flags the same spellings except the last: the
 range is checked when the configuration loads.
 
-**Minimum sizes.** The response limits, `request.max_response_bytes` and
-`limits.max_response_bytes`, are at least 1 KiB when they are set. A size
+**Minimum sizes.** The response limit,
+`limits.max_response_bytes`, is at least 1 KiB when it is set. A size
 without a unit is a number of bytes, so a limit under a kibibyte is one
 whose unit was left out: `max_response_bytes: 10`, meant as 10 MiB, would
 fail every scrape. A smaller limit fails to load, and the schema flags it,
@@ -511,7 +510,7 @@ it, and serves each exporter its bundle: the configuration with its
 collector files, and its share of the static targets. The exporter writes
 the bundle into `--allocator.cache-dir` and loads it there as it loads
 mounted files. `--config.expand-env`, `--static-targets.expand-env`,
-`--config.watch` and `SIGHUP` therefore work as without the allocator, on
+`--config.watch-interval` and `SIGHUP` therefore work as without the allocator, on
 the files in the cache directory.
 
 ```sh
@@ -527,9 +526,9 @@ prometheus-universal-exporter \
 | `--allocator.member` | the host name | This exporter's name among the allocator's members: in Kubernetes the pod's name, which the host name is. |
 | `--allocator.advertise` | an address of the host, listen port | `host:port` Prometheus is told to send this exporter's probes to: the `--web.listen-address` host when it is one address and not a loopback one, or else the host's first address that is not, IPv4 first, with the listen port. An IPv6 address may be written without brackets, `fd00::12:8080`, as a pod's `$(POD_IP):8080` is in an IPv6 cluster. |
 | `--allocator.token-file` | none | A file holding a bearer token sent with every request to the allocator, read again for each, so a rotated Secret takes effect at once. |
-| `--allocator.capacity` | `1` | This exporter's share of the targets' weight against the other members', from 0.1 to 100 with at most three decimals, said in every heartbeat: a member of capacity 2 is given about twice the weight of one of capacity 1. A change takes effect, as a restart does, once the allocator's member list has held for its `--settle` ([Weights and capacity](ALLOCATOR.md#weights-and-capacity)). |
+| `--allocator.capacity` | `1` | This exporter's share of the targets' weight against the other members', from 0.1 to 100 with at most three decimals, said in every heartbeat: a member of capacity 2 is given about twice the weight of one of capacity 1. A change takes effect, as a restart does, once the allocator's member list has held for its `--members.settle` ([Weights and capacity](ALLOCATOR.md#weights-and-capacity)). |
 
-`--config.file` and `--static-targets-file` cannot be given with
+`--config.file` and `--static-targets.file` cannot be given with
 `--allocator.url`, and the other `--allocator.` flags cannot be given
 without it. The start is refused with exit status `2` and an error that
 names both flags. Files that a configuration names, such as CA files,
@@ -539,7 +538,7 @@ the configuration names.
 
 **Heartbeats.** The exporter heartbeats to the allocator at the interval
 that the allocator gives in its heartbeat answers (its
-`--heartbeat.interval`). The interval is 10 seconds until an answer gives
+`--members.heartbeat-interval`). The interval is 10 seconds until an answer gives
 one, and the shortest one when the answering instances differ
 ([Members and allocation](ALLOCATOR.md#members-and-allocation)). The
 exporter has no setting for it.

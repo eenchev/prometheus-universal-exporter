@@ -48,7 +48,7 @@ metrics:
   document, such as `.x`, reads `null` and is a missing value.
 - **Python**: a script's `data` is `None`, and `response.body` and
   `response.text` are the body as the target sent it, unconverted.
-  `response.charset` is refused together with `none`, because no decoder
+  `decoder.charset` is refused together with `none`, because no decoder
   reads the body in it.
 - A `regex`, `csv`, `css`, `xpath` or `prometheus` transform reads a body, so
   `none` is refused with it when the configuration loads, like any decoder a
@@ -213,7 +213,7 @@ says how long to read it
 ## Binary answers
 
 `decoder.type: binary` reads the answer of a binary protocol by a layout the
-collector writes in `response.binary`. Examples are a Modbus TCP read over
+collector writes in `decoder.binary`. Examples are a Modbus TCP read over
 [`tcp`](TCP.md#binary-protocols), a game server's UDP query, or a device's
 status frame over HTTP. The document maps each field's name to its value, so
 a `jq` or `yq` rule reads `.registers[0]` and a [Python
@@ -223,7 +223,6 @@ transform reads it, and the rules never take bytes apart themselves.
 ```yaml
 decoder:
   type: binary
-response:
   binary:
     byte_order: big          # the default, as network protocols write numbers
     fields:
@@ -260,10 +259,10 @@ metrics:
 - Bytes after the last field are left unread, because an answer is often
   longer than its layout. A field that runs past the end of the answer fails
   the scrape in the `decode` stage, naming the field: `binary decode:
-  response.binary field "registers" needs 4 bytes from byte 9, and the
+  decoder.binary field "registers" needs 4 bytes from byte 9, and the
   answer is 11 bytes`.
 - No charset is applied to a binary answer.
-- `response.binary` with any other decoder is refused when the configuration
+- `decoder.binary` with any other decoder is refused when the configuration
   loads, as are a layout without the decoder and the decoder without a
   layout.
 
@@ -343,7 +342,7 @@ last 5 minutes.
 
 The token below is read from the environment with
 [`--config.expand-env`](FLAGS.md). InfluxDB 1.x without a token takes a
-username and password: use `basic_auth` or `basic_auth_file` in place of the
+username and password: use `basic_auth` in place of the
 `Authorization` header (see [Authentication](AUTHENTICATION.md)).
 
 **InfluxQL**, of InfluxDB 1.x and of the 1.x API of later versions:
@@ -389,7 +388,7 @@ collectors:
 
 **Flux**, of InfluxDB 2.x and InfluxDB Cloud: `/api/v2/query` answers
 annotated CSV, which the `csv` transform reads when
-`response.csv.comment` leaves out its annotation lines.
+`decoder.csv.comment` leaves out its annotation lines.
 
 ```yaml
 collectors:
@@ -410,7 +409,7 @@ collectors:
           |> filter(fn: (r) => r._measurement == "cpu" and r._field == "usage_idle")
           |> last()
           |> keep(columns: ["host", "_value"])
-    response:
+    decoder:
       csv:
         comment: "#"
     transform:
@@ -453,12 +452,11 @@ and the first column has no name and is empty:
 `decoder.type: protobuf` reads a body that is one protobuf message, as an API
 that answers `application/x-protobuf` sends, and passes it on as the same
 JSON a [`grpc`](GRPC.md) answer is. The message's type comes from the files
-that `response.protobuf` names, either `.proto` files or a descriptor set:
+that `decoder.protobuf` names, either `.proto` files or a descriptor set:
 
 ```yaml
 decoder:
   type: protobuf
-response:
   protobuf:
     message: metrics.v1.Report
     proto_files: [/etc/exporter/proto/report.proto]
@@ -504,7 +502,7 @@ another encoding is converted before it is decoded. The encoding is taken
 from the first of these that gives one:
 
 1. A byte order mark (UTF-8, UTF-16LE or UTF-16BE).
-2. The collector's `response.charset`.
+2. The collector's `decoder.charset`.
 3. The `charset` of the `Content-Type` header.
 4. What the document declares in itself. For XML, that is the encoding of the
    XML declaration. For a document decoded as HTML, it is a `<meta>` in its
@@ -558,12 +556,12 @@ closed (`charset="; q`).
   - name: legacy_status
     request:
       type: http
-    response:
+    decoder:
       # The target sends windows-1251 and says nothing, or says the wrong thing.
       charset: windows-1251
 ```
 
-`response.charset` is for a target that does not declare its encoding or
+`decoder.charset` is for a target that does not declare its encoding or
 declares the wrong one, and for [local files](LOCALFILE.md), which declare
 none.
 
@@ -571,7 +569,7 @@ none.
   `windows-1252`, `iso-8859-2`, `windows-1251`, `koi8-r`, `shift_jis`, `gbk`,
   `euc-kr` and the rest. `iso-8859-1` and `latin1` are read as
   `windows-1252`, as browsers do.
-- An unknown name in `response.charset` fails the load. An unknown name in
+- An unknown name in `decoder.charset` fails the load. An unknown name in
   the `Content-Type` header, or in the XML declaration of a document decoded
   as XML, fails the `decode` stage, which names it.
 - Transforms and Python scripts see the converted body, and its
@@ -589,7 +587,7 @@ from a target that says UTF-8 and is not, do not fail the scrape.
   bytes and its length, as an [error](LOGGING.md#repeated-failures) shows
   one.
 
-Setting `response.charset` fixes the problem at the source.
+Setting `decoder.charset` fixes the problem at the source.
 
 Each run of invalid bytes becomes one `�`, however long it is, so names that
 differ only in such bytes are repaired into the same text. For example, a
@@ -813,7 +811,7 @@ value. Labels map to capture-group numbers or names.
   match.
 
 **`csv`.** The expression is the numeric column's name, and labels map to
-column names. With `response.csv.header: false` there are no names, and
+column names. With `decoder.csv.header: false` there are no names, and
 columns are named by number from 1: `expression: "2"` reads the second
 column. A name is then refused at startup.
 
@@ -840,7 +838,7 @@ Header and row shape:
 
 Comment lines:
 
-- `response.csv.comment: "#"` leaves out every line that begins with `#`,
+- `decoder.csv.comment: "#"` leaves out every line that begins with `#`,
   such as the annotation lines of InfluxDB's
   [annotated CSV](#querying-influxdb). Only a line that begins with the
   character is a comment. A line that begins with a blank, and a line inside
@@ -871,7 +869,7 @@ Line ends and quotes:
 
 Blanks and delimiters:
 
-- `response.csv.trim_space: true` trims the blanks on both sides of every
+- `decoder.csv.trim_space: true` trims the blanks on both sides of every
   field, with or without a header row, and lets a quoted field begin after
   blanks and end before them: `a,  "x, y"  ,b` is read as `a`, `x, y` and
   `b`. Without it, blanks after a closing quote fail the scrape as a stray
@@ -990,7 +988,7 @@ HTML and XML differences:
 - In HTML, the text of a node is
   [the text of an HTML element](METRICS.md#the-text-of-an-html-element).
 - In XML, prefixes in expressions mean what
-  [`response.namespaces`](#xml-namespaces) says.
+  [`transform.namespaces`](#xml-namespaces) says.
 - HTML has no namespaces. A label that is `@` and one attribute name, on the
   node or after `../` steps, is read by that name as the page writes it,
   including a colon, as in `@xml:lang`, `@og:type`, `@v-on:click` or
@@ -1178,7 +1176,7 @@ table shows what a `csv` rule does with the variants:
 | Has rows shorter than the header | The columns a row lacks are empty in it, so missing values. | `required: false` where that is expected. |
 | Has blank lines, or a last line without a line end | A blank line is no row, and the last line is read like the others. | Nothing. |
 | Has a line of blanks | It is a row, missing every value. | `required: false`, or drop it in a pre-script. |
-| Has comment lines, such as `# exported at 10:00`, or the annotation lines of InfluxDB's annotated CSV | Each is a row, or the header when it comes first. | `response.csv.comment: "#"`, which leaves them out. For InfluxDB, see [Querying InfluxDB](#querying-influxdb). |
+| Has comment lines, such as `# exported at 10:00`, or the annotation lines of InfluxDB's annotated CSV | Each is a row, or the header when it comes first. | `decoder.csv.comment: "#"`, which leaves them out. For InfluxDB, see [Querying InfluxDB](#querying-influxdb). |
 | Ends its lines with a carriage return alone, as a spreadsheet's "CSV (Macintosh)" and some instruments do | Each is a line end, as LF and CRLF are, and a file may end some lines one way and some another. Inside a quoted field a carriage return is the field's text, and one with a line feed after it is read as the line feed alone. | Nothing. |
 | Is tab-separated, with a field that starts with `"` | Quoting cannot be turned off: such a field is a quoted field and runs to its closing quote, over tabs and line ends, and one never closed fails the decode. A quote later in a field is text. | Write the quote doubled inside quotes, `"""big"" disk"`, or have the export put the field in quotes. |
 | Has columns aligned with spaces | With `delimiter: " "` alone every space is a delimiter and the header fails as an unnamed column. | `trim_space: true`, which makes one delimiter of a run of spaces; an empty field is then written `""`. |
@@ -1195,7 +1193,7 @@ A row that lacks a column that other rows have holds an empty cell there.
 When the header lacks a column, look at the file, because nothing is wrong
 with the rule. The usual causes are:
 
-- the header was split by a delimiter other than `response.csv.delimiter`;
+- the header was split by a delimiter other than `decoder.csv.delimiter`;
 - the header is written `host, used` and read without `trim_space`, so the
   column is named ` used`;
 - the name is in another letter case (`Used`);
@@ -1242,9 +1240,9 @@ them. That works until the target picks another prefix for the same
 namespace, and it cannot distinguish an `entry` in one default namespace
 from an `entry` in another. It also fails in a document that binds two
 prefixes to one namespace, where only one of the two matches.
-`response.namespaces` solves all three.
+`transform.namespaces` solves all three.
 
-`response.namespaces` maps prefixes of your choice to namespace URIs, for all
+`transform.namespaces` maps prefixes of your choice to namespace URIs, for all
 of the collector's XPath expressions, in metrics and labels alike. A prefixed
 name then matches by the URI, whatever prefix the document uses for it, or
 none:
@@ -1261,12 +1259,11 @@ none:
       type: http
     decoder:
       type: xml
-    response:
+    transform:
+      type: xpath
       namespaces:
         a: http://www.w3.org/2005/Atom
         x: urn:example:metrics
-    transform:
-      type: xpath
     metrics:
       - name: entry_size
         expression: //a:entry/x:size      # a prefixed element
@@ -1283,7 +1280,7 @@ entry_size{entry="db01",unit="bytes"} 5120
 
 `x` finds what the document writes as `m:`, and `a:entry` finds the `entry`
 of the Atom namespace, which the document writes without a prefix, and no
-other. Once `response.namespaces` is set, the prefixes in the collector's
+other. Once `transform.namespaces` is set, the prefixes in the collector's
 expressions are the map's own. A prefix it does not map, such as the
 document's `m` here, is refused when the configuration loads, instead of
 matching nothing on every scrape.
@@ -1297,7 +1294,7 @@ that are in no namespace.
 The prefix `xml` needs no mapping and accepts none. XML reserves it for
 `http://www.w3.org/XML/1998/namespace`, which no document declares, so
 `@xml:lang`, `../@xml:lang` and `//entry[@xml:lang='en']` work with or
-without `response.namespaces`, whatever the map holds for `xml`.
+without `transform.namespaces`, whatever the map holds for `xml`.
 
 ### Attribute labels
 
@@ -1306,15 +1303,15 @@ directly from the node, by the name as the document writes it:
 
 - **In XML**, a plain name (`@name`, `@data-id`: letters, digits, `_`, `.` and
   `-`, not starting with a digit, `.` or `-`) is always read this way. A
-  prefixed name, `@m:unit`, is read this way too while `response.namespaces`
+  prefixed name, `@m:unit`, is read this way too while `transform.namespaces`
   is not set: the prefix is then the document's own. With
-  `response.namespaces` set, a prefixed attribute is XPath: its prefix means
+  `transform.namespaces` set, a prefixed attribute is XPath: its prefix means
   what the map says (`@x:unit` above), and a prefix the map does not have,
   other than `xml`, is refused when the configuration loads.
 - **In HTML**, which has no namespaces, any name works: `@xml:lang`,
   `@og:type`, `@v-on:click`, `@x-on:click.prevent`, `@:href`, `@@click` for
   the attribute `@click`, `@2x`. A colon is a character of the name, and
-  `response.namespaces` plays no part. An attribute of a parent is read the
+  `transform.namespaces` plays no part. An attribute of a parent is read the
   same way, `../@og:type`, also where the rule selects text nodes, as
   `//td/text()` does. So is an attribute to which HTML gives a namespace
   inside `svg` or `math`, such as `@xlink:href`. Names are as the HTML
@@ -1339,10 +1336,10 @@ XPath, such as `@[attr]`, is refused at load.
   label is not left off. The metric fails, as its
   [`error_mode`](METRICS.md#when-a-metric-cannot-be-extracted) says, with a message
   that says which label cannot be read in which kind of document.
-- Setting `response.namespaces` declares that the collector reads XML. Its
+- Setting `transform.namespaces` declares that the collector reads XML. Its
   labels are then checked as with `decoder.type: xml`, even while the
   decoder is unset or `auto`. A prefix the map does not have, as in
   `@m:unit` or `../@m:kind`, is refused when the configuration loads, and so
   is a name only HTML can have. The error says to set `decoder.type: html`
   if the target answers HTML, where such a label is an attribute's name as
-  written and `response.namespaces` plays no part.
+  written and `transform.namespaces` plays no part.

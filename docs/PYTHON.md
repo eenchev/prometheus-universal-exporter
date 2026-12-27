@@ -260,9 +260,9 @@ for row in data:
 | `ini` | A dict of each section's dict of strings, and of each key before the first section to its string. |
 | `influx` | The list of the points, a dict per line of its `measurement`, its `tags`, a dict of strings, its `fields`, a dict of floats, ints, booleans and strings, and its `timestamp`, an int or `None` ([InfluxDB line protocol](DECODERS.md#influxdb-line-protocol)). |
 | `protobuf` | A dict of the message's fields by their `.proto` names, as a `grpc` answer is, a 64-bit integer a string ([Protobuf responses](DECODERS.md#protobuf-responses)); `response.body` is the bytes as they came. |
-| `binary` | A dict of each field's name to its int, float, str or list of numbers, as `response.binary` lays them out ([Binary answers](DECODERS.md#binary-answers)); `response.body` is the bytes. |
+| `binary` | A dict of each field's name to its int, float, str or list of numbers, as `decoder.binary` lays them out ([Binary answers](DECODERS.md#binary-answers)); `response.body` is the bytes. |
 | `graphite` | The [series document](GRAPHITE.md#the-series-document), `{"series": [...]}`. |
-| `csv` | A list of rows: a dict per row, by header, or with `response.csv.header: false` a list of the row's fields. |
+| `csv` | A list of rows: a dict per row, by header, or with `decoder.csv.header: false` a list of the row's fields. |
 | `prometheus` | `{"metrics": [...]}`, a dict per series with `name`, `type`, `help`, `labels` and `value` — or, for a histogram, `buckets` (each `{"le": ..., "count": ...}`, the `+Inf` bucket as `float("inf")`), `sum` and `count`, and for a summary `quantiles` (each `{"quantile": ..., "value": ...}`), `sum` and `count` — and `timestamp`, in milliseconds, when the series has one. A histogram or summary the target wrote without a `_sum` or a `_count` has no `sum` or `count` key: read one with `series.get("sum")`. A histogram's `count` and the `count` of its `+Inf` bucket are each what the target wrote, and [may differ](DECODERS.md#character-encodings) for a target scraped between two of its updates. A `count`, the series' or a bucket's, must stay a whole number from 0: `2.5` fails the scrape. |
 | `text`, `html`, `xml` | The body as a string; parse HTML and XML with [lxml](#parsing-html-with-lxml). |
 | `none` | `None`; `response.body` and `response.text` are the body as the target sent it, not converted from its encoding ([No decoder](DECODERS.md#no-decoder)). |
@@ -1024,9 +1024,9 @@ transform:
   type: csv
 ```
 
-The entire `response` block may be omitted. The exporter infers CSV for the
+The `decoder` block may be omitted. The exporter infers CSV for the
 `csv` transform, and header-based CSV parsing is enabled by default. Use
-`response.csv` only when changing CSV behavior, such as selecting a custom
+`decoder.csv` only when changing CSV behavior, such as selecting a custom
 delimiter or disabling the header row. Likewise, a regex transform implies
 `decoder.type: text`.
 

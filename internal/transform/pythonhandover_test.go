@@ -55,7 +55,7 @@ func handoverInputs(t *testing.T) []handoverInput {
 	}
 	headerless := &model.Collector{Name: "handover", Decoder: model.DecoderConfig{Type: "csv"}}
 	no := false
-	headerless.Response.CSV.Header = &no
+	headerless.Decoder.CSV.Header = &no
 	r := &fetch.HTTPResponse{NoStatus: true, Body: []byte("a,1\nb,2\n")}
 	d, err := decode.Decode(r, headerless)
 	if err != nil {

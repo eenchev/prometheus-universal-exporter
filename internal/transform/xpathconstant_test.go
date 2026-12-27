@@ -174,7 +174,7 @@ func someOf[N any](nodes []N, limit int) []N {
 // expression taken to be constant, at elements, text nodes, comments, the
 // document and the nodes made of attributes, in whatever order a rule may
 // come to them, over the fixtures, the documents of the label tests and
-// random ones, XML with and without response.namespaces and HTML. Under the
+// random ones, XML with and without transform.namespaces and HTML. Under the
 // race detector a document's nodes are four in their order and two from the
 // last back, the first and the last still among them, and the random
 // documents three: every expression is still read over every document in

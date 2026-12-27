@@ -233,7 +233,7 @@ func valueCutCases() []valueCutCase {
 			return "x," + t + "," + t + "\n1,2,3\n"
 		},
 			func(q, _ show, t string, _ place) string {
-				return "CSV header names column " + q(t) + " twice, as columns 2 and 3; rename one, or set response.csv.header: false and read the columns by number"
+				return "CSV header names column " + q(t) + " twice, as columns 2 and 3; rename one, or set decoder.csv.header: false and read the columns by number"
 			}},
 	}
 }
@@ -336,7 +336,7 @@ func TestADecoderShowsTheStartOfAValueAndKeepsWhatItSaysAfterIt(t *testing.T) {
 // its length, and the error still says which names there are: named by the
 // Content-Type of a response, where a name of 100 kB made an error of
 // 100 kB, cut at the bound before its advice; by the XML declaration of a
-// document; and by response.charset, which the configuration is refused
+// document; and by decoder.charset, which the configuration is refused
 // with. A name of 64 bytes or fewer reads as it did, as %q quotes it.
 func TestAnUnknownCharsetIsShownByItsStartAndStillSaysWhichNamesThereAre(t *testing.T) {
 	const advice = "; use a name from the WHATWG Encoding Standard, such as utf-8, windows-1252, iso-8859-2, windows-1251, shift_jis or gbk"
@@ -347,7 +347,7 @@ func TestAnUnknownCharsetIsShownByItsStartAndStillSaysWhichNamesThereAre(t *test
 			want = fmt.Sprintf("unsupported charset %q", name) + advice
 		}
 		if err := CheckCharset(name); err == nil || err.Error() != want || model.SameFailureText(err) != lengthsMarked(want) {
-			t.Errorf("response.charset of %d bytes is refused with %.300v, recognised by %.300q, want %.300q", len(name), err, model.SameFailureText(err), want)
+			t.Errorf("decoder.charset of %d bytes is refused with %.300v, recognised by %.300q, want %.300q", len(name), err, model.SameFailureText(err), want)
 		}
 		if strings.ContainsAny(name, "\" ") || !utf8.ValidString(name) {
 			continue

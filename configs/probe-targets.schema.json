@@ -2,7 +2,7 @@
   "$id": "https://raw.githubusercontent.com/eenchev/prometheus-universal-exporter/main/configs/probe-targets.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The probe targets file of the target allocator (pue-allocator --probe-targets-file): probe jobs, whose targets the allocator hands Prometheus through HTTP service discovery at /v1/sd/\u003cname\u003e, each pointed at the replica that probes it. See docs/ALLOCATOR.md#probe-targets.",
+  "description": "The probe targets file of the target allocator (pue-allocator --probe-targets.file): probe jobs, whose targets the allocator hands Prometheus through HTTP service discovery at /v1/sd/\u003cname\u003e, each pointed at the replica that probes it. See docs/ALLOCATOR.md#probe-targets.",
   "patternProperties": {
     "^x-.+": {
       "description": "The file's own, ignored by the exporter: a place for YAML anchors (\u0026name) the rest of the file reuses with aliases (*name) and merge keys (\u003c\u003c: *name)."

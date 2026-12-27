@@ -98,7 +98,7 @@ func init() {
 		Name:     fetch.RequestTypeS3File,
 		Counters: []fetch.TypeCounter{{Suffix: "objects_read_total", Help: "Objects this collector read from its bucket, of a prefix each one read."}, {Suffix: "bytes_read_total", Help: "Bytes of the objects this collector read."}},
 		Fields: []string{
-			"root", "path", "files", "max_files", "max_total_bytes", "max_age", "max_response_bytes",
+			"root", "path", "files", "max_files", "max_total_bytes", "max_age",
 			"allowed_targets", "denied_targets",
 		},
 		Config:         S3FileConfig{},

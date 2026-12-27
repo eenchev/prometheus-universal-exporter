@@ -956,7 +956,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Series the graphite decoder left out before the metric rules saw them: with no point that has a value, with the newest point older than response.graphite.max_age, or answered twice. Lines a decoder left out and read on: carbon lines the graphite decoder could not read, under response.graphite.invalid_lines: skip, and sample lines the prometheus decoder found to be no part of their histogram or summary family.",
+      "description": "Series the graphite decoder left out before the metric rules saw them: with no point that has a value, with the newest point older than decoder.graphite.max_age, or answered twice. Lines a decoder left out and read on: carbon lines the graphite decoder could not read, under decoder.graphite.invalid_lines: skip, and sample lines the prometheus decoder found to be no part of their histogram or summary family.",
       "fieldConfig": {
         "defaults": {
           "min": 0,

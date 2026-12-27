@@ -302,7 +302,7 @@ func TestAllocatorModeIgnoresAConfigurationItDidNotInstall(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteIn(t, dir, "config.yaml", allocatorTestConfig)
 	goneURL := "http://" + testutil.RefusingAddress(t)
-	p := startAllocatorExporter(t, "--allocator.url="+goneURL, "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080", "--config.watch")
+	p := startAllocatorExporter(t, "--allocator.url="+goneURL, "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080", "--config.watch-interval=1m")
 	if code, body := p.get(t, "/ready"); code != http.StatusServiceUnavailable {
 		t.Fatalf("/ready: %d %q\n%s", code, body, p.logs.String())
 	}

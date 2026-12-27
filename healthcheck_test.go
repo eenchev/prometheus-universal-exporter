@@ -41,7 +41,7 @@ func TestTheHealthcheckPassesOnAReadyExporter(t *testing.T) {
 		{"--healthcheck"},
 		{"--healthcheck=ready"},
 		{"--healthcheck=health"},
-		{"--healthcheck", "--config.file=/nonexistent/config.yaml", "--static-targets-file=/nonexistent/targets.yaml"},
+		{"--healthcheck", "--config.file=/nonexistent/config.yaml", "--static-targets.file=/nonexistent/targets.yaml"},
 	} {
 		out := runCLI(t, append(args, "--web.listen-address=127.0.0.1:"+port)...)
 		if out.code != 0 || out.stdout != "" || out.stderr != "" {

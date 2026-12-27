@@ -102,7 +102,7 @@ var ErrChanged = errors.New("the input files changed while they were read")
 
 // LoadInputs reads the input files and checks them as the exporter checks
 // its own: the configuration with config.Load, the static target file with
-// the checks of --static-targets-file, and both target files against the
+// the checks of --static-targets.file, and both target files against the
 // configuration. It also refuses a collector_files entry that is absolute
 // or leaves the configuration's directory, since the bundle carries
 // collector files at their paths relative to it. It also refuses one whose

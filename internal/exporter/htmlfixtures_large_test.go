@@ -157,9 +157,10 @@ collectors:
     transform: {type: xpath}
     metrics: *xpath
 
-  # The answer's size, bounded by the request and by the limits.
-  - name: fleet_css_small_request
-    request: {type: http, max_response_bytes: 100KiB}
+  # The answer's size, bounded by the limits.
+  - name: fleet_css_small_limit
+    request: {type: http}
+    limits: {max_response_bytes: 100KiB}
     transform: {type: css}
     metrics: *css
   - name: fleet_xpath_small_limit
@@ -197,8 +198,8 @@ collectors:
 // the order of the page, with the limits as they are by default and with
 // limits.max_metrics at exactly the number of rows. One series past
 // max_metrics fails the scrape in validation, saying the count it stopped
-// at. An answer larger than max_response_bytes, of the request or of the
-// limits, is refused by the size the target says, before it is read. A
+// at. An answer larger than limits.max_response_bytes
+// is refused by the size the target says, before it is read. A
 // label value over limits.max_label_value_length fails the scrape naming
 // the metric and the label, and with truncate it is cut to the limit on a
 // character boundary, the "…" that ends it included, in both transforms.
@@ -224,7 +225,7 @@ func TestALargePageIsReadWholeAndHeldToTheLimits(t *testing.T) {
 		{collector: "fleet_css_exactly", series: fleetSeries(false, 0)},
 		{collector: "fleet_css_one_short", stage: "validation", failure: `metric count 2000 exceeds limit 1999; metric "fleet_cpu_percent" made 2000 of them, the most`},
 		{collector: "fleet_xpath_one_short", stage: "validation", failure: `metric count 2000 exceeds limit 1999; metric "fleet_cpu_percent" made 2000 of them, the most`},
-		{collector: "fleet_css_small_request", stage: "http", failure: tooLarge},
+		{collector: "fleet_css_small_limit", stage: "http", failure: tooLarge},
 		{collector: "fleet_xpath_small_limit", stage: "http", failure: tooLarge},
 		{collector: "fleet_css_notes", series: fleetSeries(true, 0)},
 		{collector: "fleet_css_long_notes", stage: "validation", failure: `metric "fleet_cpu_percent" label "note" value is 67 bytes, longer than limits.max_label_value_length 40; a label one of the collector's rules gives can be cut to fit with truncate: true on that label, or raise limits.max_label_value_length`},

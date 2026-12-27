@@ -201,7 +201,7 @@ func TestASQLResultThatCannotBeReadByNameIsRefused(t *testing.T) {
 }
 
 // request.max_rows lets that many rows through and fails one more, as a
-// limit; request.max_response_bytes bounds the values the rows hold, text by
+// limit; limits.max_response_bytes bounds the values the rows hold, text by
 // its length and anything else as eight bytes, each with its column's name,
 // failing as a limit past it.
 func TestTheRowsOfASQLStatementAreBounded(t *testing.T) {
@@ -218,9 +218,9 @@ func TestTheRowsOfASQLStatementAreBounded(t *testing.T) {
 		{0, 18, "the statement's rows hold more than the response limit of 18 bytes of values and column names"},
 	} {
 		c := f.collector(t, "db", fetch.SQLDriverMySQL, "three", func(r *model.RequestConfig) {
-			r.MaxResponseBytes = tc.maxBytes
 			testutil.EditOwn(r, func(o *SQLConfig) { o.MaxRows = tc.maxRows })
 		})
+		c.Limits.MaxResponseBytes = tc.maxBytes
 		resp, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil)
 		switch {
 		case tc.want == "" && (err != nil || len(resp.Rows) != 3):

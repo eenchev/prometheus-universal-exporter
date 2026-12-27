@@ -29,7 +29,7 @@ response.header(name, default=None)
 response.body
 response.text
 response.json()
-response.yaml()
+decoder.yaml()
 ```
 
 Also expose:
@@ -295,11 +295,11 @@ the blocked `threading` module. A collector that declares `beautifulsoup4` or
 
 Initially do NOT bundle general-purpose data science packages such as `pandas`, `numpy`, or `scipy` unless a concrete project requirement is later established.
 
-### 16.4 `required_libs` / `libraries`
+### 16.4 `libraries`
 
 The collector configuration MUST allow Python scripts to declare third-party dependencies.
 
-Preferred syntax:
+Syntax:
 
 ```yaml
 transform:
@@ -312,8 +312,6 @@ transform:
     from lxml import etree
     import yaml
 ```
-
-The implementation may use `required_libs` instead, but the field must be clearly documented.
 
 These declarations are metadata/validation, not an instruction to perform `pip install` during a scrape. The declared libraries are also imported when a worker starts (§ 16.7), so their import time is not counted against `script_timeout`.
 

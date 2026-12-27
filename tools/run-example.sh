@@ -247,7 +247,7 @@ run)
 	# anything probes.
 	if [ -n "$targets" ]; then
 		echo "Open http://$host:$port/static-targets/status for the static targets' last scrapes and the recent probes."
-		set -- "--static-targets-file=$targets" "$@"
+		set -- "--static-targets.file=$targets" "$@"
 	else
 		echo "Open http://$host:$port/static-targets/status for the recent probes."
 	fi

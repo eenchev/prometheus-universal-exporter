@@ -28,16 +28,16 @@ const graphiteCollector = `collectors:
 func graphiteSchemaKeys() []schemaKey {
 	collector := "    # collector\n"
 	return []schemaKey{
-		{key: "collectors[].response.graphite.value", document: graphiteCollector, at: collector, setting: "    response:\n      graphite:\n        value: %s\n", valid: "max", invalid: "median", absent: true, empty: true},
-		{key: "collectors[].response.graphite.invalid_lines", document: graphiteCollector, at: collector, setting: "    response:\n      graphite:\n        invalid_lines: %s\n", valid: "skip", invalid: "drop", absent: true, empty: true},
-		{key: "collectors[].response.graphite.max_age", document: graphiteCollector, at: collector, setting: "    response:\n      graphite:\n        max_age: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
+		{key: "collectors[].decoder.graphite.value", document: graphiteCollector, at: collector, setting: "    decoder:\n      graphite:\n        value: %s\n", valid: "max", invalid: "median", absent: true, empty: true},
+		{key: "collectors[].decoder.graphite.invalid_lines", document: graphiteCollector, at: collector, setting: "    decoder:\n      graphite:\n        invalid_lines: %s\n", valid: "skip", invalid: "drop", absent: true, empty: true},
+		{key: "collectors[].decoder.graphite.max_age", document: graphiteCollector, at: collector, setting: "    decoder:\n      graphite:\n        max_age: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "collectors[].request.method", of: "of a graphite collector", document: graphiteCollector, at: "      # request\n", setting: "      method: %s\n", absent: true, empty: true},
 	}
 }
 
 // The keys of a graphite collector get one verdict from the schema and the
 // exporter, left out, written "", written well and written badly:
-// response.graphite.value: "" is last, the default, invalid_lines: "" is
+// decoder.graphite.value: "" is last, the default, invalid_lines: "" is
 // fail, and method: "" is the key a graphite collector does not have.
 func TestSchemaAndExporterAgreeOnGraphiteKeysWrittenEmpty(t *testing.T) {
 	checkSchemaKeys(t, graphiteSchemaKeys())

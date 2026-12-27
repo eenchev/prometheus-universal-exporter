@@ -130,7 +130,7 @@ func readStream(ctx context.Context, stop context.CancelCauseFunc, resp *http.Re
 			stop(errStreamStopped)
 			return body[:scan.whole], scan.messages, false, nil
 		case counted || int64(len(body)) > limit:
-			return nil, 0, false, model.MarkError(fmt.Errorf("the stream's messages are larger than the response limit %d; lower request.stream.messages or request.stream.window, or raise request.max_response_bytes or limits.max_response_bytes", limit), model.ErrLimitExceeded)
+			return nil, 0, false, model.MarkError(fmt.Errorf("the stream's messages are larger than the response limit %d; lower request.stream.messages or request.stream.window, or raise limits.max_response_bytes", limit), model.ErrLimitExceeded)
 		case readErr == io.EOF:
 			return body, scan.messages, true, nil
 		case readErr != nil && errors.Is(context.Cause(ctx), errStreamStopped):

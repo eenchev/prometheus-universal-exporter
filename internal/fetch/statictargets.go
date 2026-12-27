@@ -1,7 +1,6 @@
 package fetch
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -112,13 +111,13 @@ func TargetOverrides(t *model.StaticTarget) RequestOverrides {
 	}
 	out.Username, out.BindDN, out.PrivateKeyFile, out.PassphraseFile, out.PasswordFile = t.Request.Username, t.Request.BindDN, t.Request.PrivateKeyFile, t.Request.PassphraseFile, t.Request.PasswordFile
 	out.CommunityFile, out.AuthPasswordFile, out.PrivPasswordFile = t.Request.CommunityFile, t.Request.AuthPasswordFile, t.Request.PrivPasswordFile
-	if t.Request.RequestTimeout != nil {
-		timeout := time.Duration(*t.Request.RequestTimeout)
-		out.RequestTimeout = &timeout
+	if t.Request.ResendInterval != nil {
+		timeout := time.Duration(*t.Request.ResendInterval)
+		out.ResendInterval = &timeout
 	}
-	if t.Request.Retries != nil {
-		retries := *t.Request.Retries
-		out.Retries = &retries
+	if t.Request.Resends != nil {
+		retries := *t.Request.Resends
+		out.Resends = &retries
 	}
 	if t.Request.TLS != nil {
 		settings := *t.Request.TLS
@@ -162,46 +161,12 @@ func TargetHeaders(t *model.StaticTarget) (http.Header, error) {
 	for name, value := range t.Request.Headers {
 		out.Set(name, value)
 	}
-	username, password := "", ""
-	if t.Request.BasicAuth != nil {
-		username, password = t.Request.BasicAuth.Username, t.Request.BasicAuth.Password
+	credential, err := authorization(t.Request.BasicAuth, t.Request.BearerToken, t.Request.BearerTokenFile)
+	if err != nil {
+		return nil, err
 	}
-	if t.Request.BasicAuthFile != nil {
-		value, err := ReadCredentialFile(t.Request.BasicAuthFile.Username)
-		if err != nil {
-			return nil, fmt.Errorf("reading basic auth username file: %w", err)
-		}
-		username = value
-		value, err = ReadCredentialFile(t.Request.BasicAuthFile.Password)
-		if err != nil {
-			return nil, fmt.Errorf("reading basic auth password file: %w", err)
-		}
-		password = value
-		if username == "" || password == "" {
-			return nil, errors.New("basic auth credential files must not be empty")
-		}
-		if err := CheckBasicUsername(username); err != nil {
-			return nil, fmt.Errorf("basic auth username file %s %w", t.Request.BasicAuthFile.Username, err)
-		}
-	}
-	if username != "" || password != "" {
-		request := &http.Request{Header: make(http.Header)}
-		request.SetBasicAuth(username, password)
-		out.Set("Authorization", request.Header.Get("Authorization"))
-	}
-	token := t.Request.BearerToken
-	if t.Request.BearerTokenFile != "" {
-		value, err := ReadCredentialFile(t.Request.BearerTokenFile)
-		if err != nil {
-			return nil, fmt.Errorf("reading bearer token file: %w", err)
-		}
-		if value == "" {
-			return nil, fmt.Errorf("bearer token file %s is empty", t.Request.BearerTokenFile)
-		}
-		token = value
-	}
-	if token != "" {
-		out.Set("Authorization", "Bearer "+token)
+	if credential != "" {
+		out.Set("Authorization", credential)
 	}
 	return out, nil
 }

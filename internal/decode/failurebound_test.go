@@ -192,7 +192,7 @@ func TestAnErrorOverTheBoundIsCutAndLetGoOf(t *testing.T) {
 // reported as it was.
 func TestTheFirstLineADecoderLeavesOutIsReportedByItsStartAndWhole(t *testing.T) {
 	skipping := model.Collector{Decoder: model.DecoderConfig{Type: "graphite"}}
-	skipping.Response.Graphite.InvalidLines = "skip"
+	skipping.Decoder.Graphite.InvalidLines = "skip"
 	exposition := model.Collector{Decoder: model.DecoderConfig{Type: "prometheus"}}
 	stray := func(kind, sample string) func(string) string {
 		return func(name string) string {

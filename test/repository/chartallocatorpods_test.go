@@ -92,7 +92,7 @@ func TestChartSchedulesTheAllocatorByItsOwnValues(t *testing.T) {
 // covers them, so a rollout does not count a new allocator available while
 // it hands out nothing; an empty settle is the allocator's default, 15s, and
 // an empty heartbeatInterval its 10s. allocator.heartbeatInterval is the
-// allocator's --heartbeat.interval, left out when empty. At settle's bound,
+// allocator's --members.heartbeat-interval, left out when empty. At settle's bound,
 // 1h, a rollout waits a little over an hour for each new allocator pod.
 func TestChartHoldsANewAllocatorUnavailableUntilItAllocates(t *testing.T) {
 	tier.Slow(t)
@@ -111,26 +111,26 @@ func TestChartHoldsANewAllocatorUnavailableUntilItAllocates(t *testing.T) {
 		args := scalars(path(deployment, "spec", "template", "spec", "containers", "0", "args"))
 		flags := 0
 		for _, arg := range args {
-			if strings.HasPrefix(arg, "--heartbeat.interval") {
+			if strings.HasPrefix(arg, "--members.heartbeat-interval") {
 				flags++
-				if arg != "--heartbeat.interval="+c.interval {
+				if arg != "--members.heartbeat-interval="+c.interval {
 					t.Errorf("with heartbeat interval %q the allocator has %s", c.interval, arg)
 				}
 			}
 		}
 		if want := map[bool]int{true: 0, false: 1}[c.interval == ""]; flags != want {
-			t.Errorf("with heartbeat interval %q the allocator has %d --heartbeat.interval flags, want %d: %v", c.interval, flags, want, args)
+			t.Errorf("with heartbeat interval %q the allocator has %d --members.heartbeat-interval flags, want %d: %v", c.interval, flags, want, args)
 		}
-		if c.settle != "" && !slices.Contains(args, "--settle="+c.settle) {
-			t.Errorf("with settle %q the allocator's arguments are %v, want --settle=%s", c.settle, args, c.settle)
+		if c.settle != "" && !slices.Contains(args, "--members.settle="+c.settle) {
+			t.Errorf("with settle %q the allocator's arguments are %v, want --members.settle=%s", c.settle, args, c.settle)
 		}
 	}
 	// With the values schema skipped an integer 0 of allocator.settle is
 	// the text 0, not taken for empty: the allocator settles at once rather
 	// than after its default 15s, and minReadySeconds counts it as 0.
 	deployment := manifest(t, manifests(t, helm, "--skip-schema-validation", "--set", "allocator.enabled=true", "--set", "allocator.settle=0"), allocatorDeployment)
-	if args := scalars(path(deployment, "spec", "template", "spec", "containers", "0", "args")); !slices.Contains(args, "--settle=0") {
-		t.Errorf("an integer 0 of allocator.settle renders %v, want --settle=0", args)
+	if args := scalars(path(deployment, "spec", "template", "spec", "containers", "0", "args")); !slices.Contains(args, "--members.settle=0") {
+		t.Errorf("an integer 0 of allocator.settle renders %v, want --members.settle=0", args)
 	}
 	if got := text(path(deployment, "spec", "minReadySeconds")); got != "130" {
 		t.Errorf("an integer 0 of allocator.settle makes minReadySeconds %q, want 130", got)

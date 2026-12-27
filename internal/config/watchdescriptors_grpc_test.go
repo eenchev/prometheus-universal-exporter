@@ -454,7 +454,7 @@ func TestADescriptorFileEditedWhileTheReloadIsPreparedIsReadAtTheNextTick(t *tes
 	quietTicks(t, p, logs, looks, reloadFileConfig)
 }
 
-// startedPair is a manager started as the exporter with --config.watch
+// startedPair is a manager started as the exporter with --config.watch-interval
 // starts one (main.go): the files stamped, the configuration read with its
 // stamp, between is called, and the manager made of them, with the watch on.
 // Not stamped, the configuration is read by Load, as a manager that is not

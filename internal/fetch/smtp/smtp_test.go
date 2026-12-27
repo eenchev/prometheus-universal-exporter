@@ -186,6 +186,11 @@ func smtpCollector(t *testing.T, s *smtpStub, own SMTPConfig, change ...func(*mo
 	return c
 }
 
+// withStartTLS sets request.starttls.
+func withStartTLS(mode string) func(*model.RequestConfig) {
+	return func(r *model.RequestConfig) { r.StartTLS = mode }
+}
+
 func smtpDoc(t *testing.T, c *model.Collector, target string, overrides fetch.RequestOverrides) smtpDocument {
 	t.Helper()
 	resp, err := fetch.FetchCollector(context.Background(), target, c, overrides, nil)
@@ -391,8 +396,8 @@ func TestAnSMTPScrapeAsksAboutRecipientsAndSendsNothing(t *testing.T) {
 }
 
 // A password is not sent over a connection that is not TLS: a server that
-// offers no STARTTLS fails the scrape before AUTH, unless starttls_mode: never
-// says it has none; starttls_mode: required fails where it is not offered, with
+// offers no STARTTLS fails the scrape before AUTH, unless starttls: never
+// says it has none; starttls: required fails where it is not offered, with
 // or without an account; and a greeting that is no 220 fails saying what
 // the server said.
 func TestAnSMTPScrapeHoldsTheSessionToTLS(t *testing.T) {
@@ -402,11 +407,11 @@ func TestAnSMTPScrapeHoldsTheSessionToTLS(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "the account's credential is not sent over a connection that is not TLS") || strings.Contains(strings.Join(s.sent(), "|"), "AUTH") {
 		t.Errorf("err=%v, sent %v; want no AUTH in plaintext", err, s.sent())
 	}
-	if doc := smtpDoc(t, smtpCollector(t, s, SMTPConfig{StartTLS: "never"}, testutil.WithAccount("me@example.com", password)), s.Addr, fetch.RequestOverrides{}); doc.Auth == nil || doc.TLS {
+	if doc := smtpDoc(t, smtpCollector(t, s, SMTPConfig{}, withStartTLS("never"), testutil.WithAccount("me@example.com", password)), s.Addr, fetch.RequestOverrides{}); doc.Auth == nil || doc.TLS {
 		t.Errorf("starttls never: %+v", doc)
 	}
-	_, err = fetch.FetchCollector(context.Background(), s.Addr, smtpCollector(t, s, SMTPConfig{StartTLS: "required"}), fetch.RequestOverrides{}, nil)
-	if err == nil || !strings.Contains(err.Error(), "does not offer STARTTLS, which request.starttls_mode: required asks for") {
+	_, err = fetch.FetchCollector(context.Background(), s.Addr, smtpCollector(t, s, SMTPConfig{}, withStartTLS("required")), fetch.RequestOverrides{}, nil)
+	if err == nil || !strings.Contains(err.Error(), "does not offer STARTTLS, which request.starttls: required asks for") {
 		t.Errorf("required: err=%v", err)
 	}
 	busy := newSMTPStub(t, func(s *smtpStub) { s.greeting = "554 no service for you" })
@@ -437,14 +442,14 @@ func TestAnSMTPSTargetIsTLSFromTheFirstByte(t *testing.T) {
 
 // A collector is refused at load for a mechanism without what it logs in
 // with, a recipient without a sender, an address that is none, a token
-// endpoint that is not https, and smtps:// beside starttls_mode: required.
+// endpoint that is not https, and smtps:// beside starttls: required.
 func TestSMTPConfigurationRules(t *testing.T) {
 	for name, tc := range map[string]struct {
 		own    SMTPConfig
 		change func(*model.RequestConfig)
 		want   string
 	}{
-		"starttls":           {SMTPConfig{StartTLS: "maybe"}, nil, `request.starttls_mode "maybe" is not auto, required or never`},
+		"starttls":           {SMTPConfig{}, withStartTLS("maybe"), `request.starttls "maybe" is not auto, required or never`},
 		"auth":               {SMTPConfig{}, testutil.WithLogin("apop", nil, nil), `request.auth "apop" is not plain, login, cram-md5, xoauth2 or oauthbearer`},
 		"no username":        {SMTPConfig{}, testutil.WithLogin("plain", nil, nil), "logs in without request.username"},
 		"no password":        {SMTPConfig{}, testutil.WithAccount("me@example.com", ""), "sets request.username without request.password_file"},
@@ -466,8 +471,8 @@ func TestSMTPConfigurationRules(t *testing.T) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
 		}
 	}
-	c := smtpCollector(t, nil, SMTPConfig{StartTLS: "required"})
-	if _, err := fetch.FetchCollector(context.Background(), "smtps://mail.example:465", c, fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "is smtps://, TLS from the first byte, but the collector sets request.starttls_mode: required") {
+	c := smtpCollector(t, nil, SMTPConfig{}, withStartTLS("required"))
+	if _, err := fetch.FetchCollector(context.Background(), "smtps://mail.example:465", c, fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "is smtps://, TLS from the first byte, but the collector sets request.starttls: required") {
 		t.Errorf("smtps beside required: err=%v", err)
 	}
 	for _, target := range []string{"imap://mail.example", "mail.example/inbox", "user@mail.example", "mail.example:0", ""} {

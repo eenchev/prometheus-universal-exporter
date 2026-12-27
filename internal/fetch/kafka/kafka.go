@@ -71,7 +71,7 @@ type KafkaConfig struct {
 	SASLMechanism string `yaml:"sasl_mechanism"`
 	// AWSRegion is the region an AWS_MSK_IAM login signs for; left out, the
 	// region of the target's MSK name, else the AWS SDK's configuration's.
-	AWSRegion string `yaml:"aws_region"`
+	AWSRegion string `yaml:"region"`
 	// IncludeTopics and IncludeGroups are regular expressions, one of
 	// which a topic's or a group's whole name matches to be reported, every
 	// one when left out; ExcludeTopics and ExcludeGroups leave out those one
@@ -125,7 +125,7 @@ func init() {
 	fetch.RegisterRequestType(kafkaConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeKafka,
 		Counters:          []fetch.TypeCounter{{Suffix: "broker_connects_total", Help: "Connections this collector made to brokers, the bootstrap broker's and each broker it asked."}, {Suffix: "requests_total", Help: "Requests this collector sent to brokers, its login's included."}},
-		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
+		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            KafkaConfig{},
 		KeyRules:          kafkaKeyRules,
 		RetriesConnecting: true,
@@ -195,9 +195,9 @@ func (kafkaRequester) Validate(c *model.Collector) error {
 	case mechanism == kafkaOAuthBearer && req.BearerTokenFile == "":
 		return fmt.Errorf("collector %q request.sasl_mechanism is OAUTHBEARER, which sends a token: set request.bearer_token_file", c.Name)
 	case r.AWSRegion != "" && mechanism != kafkaAWSMSKIAM:
-		return fmt.Errorf("collector %q sets request.aws_region without request.sasl_mechanism AWS_MSK_IAM, the login it signs for", c.Name)
+		return fmt.Errorf("collector %q sets request.region without request.sasl_mechanism AWS_MSK_IAM, the login it signs for", c.Name)
 	case r.AWSRegion != "" && !kafkaRegionName.MatchString(r.AWSRegion):
-		return fmt.Errorf("collector %q request.aws_region is %q; want a region's name, such as eu-west-1", c.Name, r.AWSRegion)
+		return fmt.Errorf("collector %q request.region is %q; want a region's name, such as eu-west-1", c.Name, r.AWSRegion)
 	case mechanism == kafkaAWSMSKIAM && (req.Username != "" || req.PasswordFile != "" || req.BearerTokenFile != ""):
 		return fmt.Errorf("collector %q sets request.sasl_mechanism AWS_MSK_IAM beside request.username, password_file or bearer_token_file; the login signs its token with the AWS credentials the AWS SDK finds", c.Name)
 	case mechanism == kafkaAWSMSKIAM && fetch.KafkaAWSBuilt() != nil:
@@ -268,7 +268,7 @@ func kafkaKeyRules() map[string]map[string]any {
 	item := map[string]any{"minLength": 1, "maxLength": kafkaMaxPattern}
 	return map[string]map[string]any{
 		"sasl_mechanism":   {"enum": append(slices.Clone(kafkaMechanisms), ""), "description": "kafka: the SASL mechanism of the login. PLAIN, SCRAM-SHA-256 and SCRAM-SHA-512 send username and password_file, OAUTHBEARER sends bearer_token_file, and AWS_MSK_IAM a token signed with the AWS credentials the AWS SDK finds, to an Amazon MSK listener of IAM's logins over TLS. Left out, PLAIN with a username, OAUTHBEARER with a bearer_token_file, and no login without either."},
-		"aws_region":       {"pattern": `^([a-z0-9][a-z0-9-]*)?$`, "description": "kafka: the region an AWS_MSK_IAM login signs for, such as eu-west-1; left out, the region of the target's MSK name, such as b-1.prod.abc123.c2.kafka.eu-west-1.amazonaws.com, else the AWS SDK's configuration's, such as AWS_REGION."},
+		"region":           {"pattern": `^([a-z0-9][a-z0-9-]*)?$`, "description": "kafka: the region an AWS_MSK_IAM login signs for, such as eu-west-1; left out, the region of the target's MSK name, such as b-1.prod.abc123.c2.kafka.eu-west-1.amazonaws.com, else the AWS SDK's configuration's, such as AWS_REGION."},
 		"include_topics":   pattern("regular expressions, one of which the whole name of a topic matches to be reported, at most 100; every topic when left out."),
 		"include_topics[]": item,
 		"exclude_topics":   pattern("regular expressions whose topics are left out, whole names matched, at most 100."),
@@ -294,7 +294,7 @@ var kafkaMSKHost = regexp.MustCompile(`\.kafka(?:-serverless)?\.([a-z0-9-]+)\.am
 var kafkaRegionName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // kafkaAWSRegion is the region an AWS_MSK_IAM login to host signs for:
-// request.aws_region, else host's, else "" for the AWS SDK's
+// request.region, else host's, else "" for the AWS SDK's
 // configuration's.
 func kafkaAWSRegion(c *model.Collector, host string) string {
 	if region := kafkaRequest(c).AWSRegion; region != "" {
@@ -308,7 +308,7 @@ func kafkaAWSRegion(c *model.Collector, host string) string {
 
 // kafkaTooLarge is the failure of a scrape whose answers pass limit.
 func kafkaTooLarge(limit int64) error {
-	return model.MarkError(model.Errorf("the brokers' answers come to more than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes, or narrow request.include_topics and request.include_groups", model.Size(limit)), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("the brokers' answers come to more than the response limit of %d bytes; raise limits.max_response_bytes, or narrow request.include_topics and request.include_groups", model.Size(limit)), model.ErrLimitExceeded)
 }
 
 // The document a kafka scrape hands the transforms.

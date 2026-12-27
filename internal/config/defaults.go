@@ -75,7 +75,7 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 		// proxy to send them to, nor one to leave its names to, so it takes
 		// no proxy_resolve either.
 		if slices.Contains(written, "request.proxy_url") && (x.Request.ProxyURL == model.ProxyDirect || slices.Contains(defaults.Keys, "request.proxy_url")) {
-			written = append(written, "request.proxy_basic_auth_file")
+			written = append(written, "request.proxy_basic_auth")
 		}
 		if slices.Contains(written, "request.proxy_url") && x.Request.ProxyURL == model.ProxyDirect {
 			written = append(written, "request.proxy_resolve")
@@ -84,7 +84,7 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 		// application takes no proxy, which they stand in place of
 		// (fetch/unixsocket.go, fetch/fastcgi.go).
 		if fetch.TakesNoProxy(x) {
-			written = append(written, "request.proxy_url", "request.proxy_basic_auth_file", "request.proxy_resolve")
+			written = append(written, "request.proxy_url", "request.proxy_basic_auth", "request.proxy_resolve")
 			socketed = true
 		}
 		x.FromDefaults = defaults.ApplyTo(x, written, applies)
@@ -117,7 +117,7 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 			if socketed && strings.HasPrefix(key, "request.proxy_") {
 				how += ", or sends its requests to its request.unix_socket or a FastCGI application"
 			}
-			if key == "request.proxy_basic_auth_file" {
+			if key == "request.proxy_basic_auth" {
 				how += ", or goes direct with request.proxy_url: " + model.ProxyDirect
 				if slices.Contains(defaults.Keys, "request.proxy_url") {
 					how = "sets " + key + " itself, or names a request.proxy_url of its own, and the credentials are for defaults.request.proxy_url alone"
@@ -204,7 +204,6 @@ func checkDefaults(d *model.CollectorDefaults) error {
 	// The checks name the collector they check; one without a name stands
 	// for the block, and its name is replaced by it.
 	x := &model.Collector{Limits: d.Limits, Cache: d.Cache}
-	x.Request.MaxResponseBytes = d.Request.MaxResponseBytes
 	var errs []error
 	if d.FailureBackoff != nil {
 		backoff := *d.FailureBackoff
@@ -235,9 +234,9 @@ func checkDefaults(d *model.CollectorDefaults) error {
 	if err := fetch.CheckRetry(d.Request.Retry); err != nil {
 		errs = append(errs, fmt.Errorf(`collector "" %w`, err))
 	}
-	// A proxy_basic_auth_file may stand without a proxy_url here, for
+	// A proxy_basic_auth may stand without a proxy_url here, for
 	// collectors that name their own proxies.
-	if err := fetch.CheckProxy(d.Request.ProxyURL, d.Request.ProxyBasicAuthFile); err != nil {
+	if err := fetch.CheckProxy(d.Request.ProxyURL, d.Request.ProxyBasicAuth); err != nil {
 		errs = append(errs, fmt.Errorf(`collector "" %w`, err))
 	}
 	if err := fetch.CheckProxyResolve(d.Request.ProxyResolve); err != nil {
@@ -300,7 +299,6 @@ func defaultsNote(text string, x *model.Collector) string {
 }
 
 // namesKey says whether text names a key by its path, as a whole: not
-// limits.max_response_bytes for request.max_response_bytes, nor
 // request.tls for request.tls.ca_file.
 func namesKey(text, key string) bool {
 	for start := 0; ; {

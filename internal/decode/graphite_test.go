@@ -24,7 +24,7 @@ func graphiteNowIs(t *testing.T, now time.Time) {
 // decodeGraphiteBody decodes body with the graphite decoder and settings.
 func decodeGraphiteBody(t *testing.T, body string, settings model.GraphiteConfig) []any {
 	t.Helper()
-	c := &model.Collector{Name: "graphite", Decoder: model.DecoderConfig{Type: "graphite"}, Response: model.ResponseConfig{Graphite: settings}}
+	c := &model.Collector{Name: "graphite", Decoder: model.DecoderConfig{Type: "graphite", Graphite: settings}}
 	d, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}, c)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestGraphiteRenderJSONErrors(t *testing.T) {
 	})
 }
 
-// response.graphite.value reduces the points, and max_age leaves out a
+// decoder.graphite.value reduces the points, and max_age leaves out a
 // series whose newest point is older.
 func TestGraphiteValueAndMaxAge(t *testing.T) {
 	graphiteNowIs(t, time.Unix(1000, 0))
@@ -100,8 +100,8 @@ func TestGraphiteValueAndMaxAge(t *testing.T) {
 	if series := decodeGraphiteBody(t, body, model.GraphiteConfig{MaxAge: model.Duration(100 * time.Second)}); len(series) != 0 {
 		t.Fatalf("max_age 100s at 1000 kept %s", asJSON(t, series))
 	}
-	c := &model.Collector{Decoder: model.DecoderConfig{Type: "graphite"}, Response: model.ResponseConfig{Graphite: model.GraphiteConfig{Value: "median"}}}
-	if _, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}, c); err == nil || !strings.Contains(err.Error(), `unknown response.graphite.value "median"`) {
+	c := &model.Collector{Decoder: model.DecoderConfig{Type: "graphite", Graphite: model.GraphiteConfig{Value: "median"}}}
+	if _, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}, c); err == nil || !strings.Contains(err.Error(), `unknown decoder.graphite.value "median"`) {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -228,7 +228,7 @@ func TestGraphiteDuplicateSeries(t *testing.T) {
 	  {"target":"a.b;env=x","datapoints":[[1,1990]]},
 	  {"target":"c.d","datapoints":[[null,1990]]},
 	  {"target":"e.f","datapoints":[[1,10]]}
-	]`)}, &model.Collector{Decoder: model.DecoderConfig{Type: "graphite"}, Response: model.ResponseConfig{Graphite: model.GraphiteConfig{MaxAge: model.Duration(time.Minute)}}})
+	]`)}, &model.Collector{Decoder: model.DecoderConfig{Type: "graphite", Graphite: model.GraphiteConfig{MaxAge: model.Duration(time.Minute)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestGraphiteDuplicateSeries(t *testing.T) {
 // counted, and the first one described; the rest are read.
 func TestGraphiteSkipsInvalidCarbonLines(t *testing.T) {
 	graphiteNowIs(t, time.Unix(2000, 0))
-	c := &model.Collector{Decoder: model.DecoderConfig{Type: "graphite"}, Response: model.ResponseConfig{Graphite: model.GraphiteConfig{InvalidLines: "skip"}}}
+	c := &model.Collector{Decoder: model.DecoderConfig{Type: "graphite", Graphite: model.GraphiteConfig{InvalidLines: "skip"}}}
 	d, err := Decode(&fetch.HTTPResponse{Headers: http.Header{}, Body: []byte("a.b 1 1990\na.b 2 199\nc.d one 1990\ntorn.li\ne.f 3 1990\n")}, c)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func TestGraphiteSkipsInvalidCarbonLines(t *testing.T) {
 		t.Fatalf("report %+v", *d.Graphite)
 	}
 	// The default fails on the first.
-	c.Response.Graphite.InvalidLines = ""
+	c.Decoder.Graphite.InvalidLines = ""
 	if _, err := Decode(&fetch.HTTPResponse{Headers: http.Header{}, Body: []byte("a.b 1 1990\nc.d one 1990\n")}, c); err == nil || !strings.Contains(err.Error(), "carbon line 2") {
 		t.Fatalf("err=%v", err)
 	}
@@ -307,7 +307,7 @@ func TestGraphiteCarbonNumbersAreNotInGoSyntax(t *testing.T) {
 		if _, err := Decode(&fetch.HTTPResponse{Body: body, Headers: http.Header{}}, c); err == nil || err.Error() != "carbon line 2: "+want {
 			t.Errorf("%q: err=%v, want carbon line 2: %s", line, err, want)
 		}
-		c.Response.Graphite.InvalidLines = "skip"
+		c.Decoder.Graphite.InvalidLines = "skip"
 		d, err := Decode(&fetch.HTTPResponse{Body: body, Headers: http.Header{}}, c)
 		if err != nil {
 			t.Errorf("%q, skipped: %v", line, err)
@@ -338,7 +338,7 @@ func TestGraphiteCarbonTimestampMustBeFinite(t *testing.T) {
 		if d, err := Decode(&fetch.HTTPResponse{Body: body, Headers: http.Header{}}, c); err == nil || err.Error() != want {
 			t.Errorf("%s: err=%v, data %v; want %s", stamp, err, d, want)
 		}
-		c.Response.Graphite.InvalidLines = "skip"
+		c.Decoder.Graphite.InvalidLines = "skip"
 		d, err := Decode(&fetch.HTTPResponse{Body: body, Headers: http.Header{}}, c)
 		if err != nil || d.Graphite.SkippedLines != 1 || fmt.Sprint(d.Graphite.FirstSkipped) != want {
 			t.Errorf("%s, skipped: %v, report %+v", stamp, err, d.Graphite)

@@ -328,7 +328,8 @@ func TestAnSSHExecOutputIsHeldToTheResponseLimit(t *testing.T) {
 		}
 		return 0
 	})
-	c := f.collector(t, "c", []string{"yes"}, func(r *model.RequestConfig) { r.MaxResponseBytes = 4096 })
+	c := f.collector(t, "c", []string{"yes"})
+	c.Limits.MaxResponseBytes = 4096
 	_, err := f.fetch(c, fetch.RequestOverrides{})
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "larger than the response limit of 4096 bytes") {
 		t.Errorf("err=%v, want the response limit", err)
@@ -448,7 +449,8 @@ func TestAnSSHExecCommandPastTheLimitThatDoesNotEndRetiresItsConnection(t *testi
 	sshclient.AbandonGrace.Set(50 * time.Millisecond)
 	t.Cleanup(func() { sshclient.AbandonGrace.Set(saved) })
 
-	c := f.collector(t, "c", []string{"yes"}, func(r *model.RequestConfig) { r.MaxResponseBytes = 4096 })
+	c := f.collector(t, "c", []string{"yes"})
+	c.Limits.MaxResponseBytes = 4096
 	if _, err := f.fetch(c, fetch.RequestOverrides{}); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Fatalf("err=%v, want the response limit", err)
 	}

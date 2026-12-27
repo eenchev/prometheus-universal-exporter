@@ -11,11 +11,11 @@ import (
 
 // decoder.type none is taken with the transforms that read null, jq, yq and
 // python, and refused at load with each that reads a body, as a decoder a
-// transform cannot read is, and with response.charset, which it would
+// transform cannot read is, and with decoder.charset, which it would
 // ignore; it is a value the error names among the decoders.
 func TestDecoderNoneIsTakenByTheTransformsThatReadNull(t *testing.T) {
-	collector := func(transform, rule, response string) string {
-		return "collectors:\n  - name: up\n    request:\n      type: http\n      method: HEAD\n    decoder: {type: none}\n    transform: {type: " + transform + "}\n" + response + "    metrics:\n      - name: m\n        expression: '" + rule + "'\n"
+	collector := func(transform, rule, decoder string) string {
+		return "collectors:\n  - name: up\n    request:\n      type: http\n      method: HEAD\n    decoder: {type: none" + decoder + "}\n    transform: {type: " + transform + "}\n    metrics:\n      - name: m\n        expression: '" + rule + "'\n"
 	}
 	for _, taken := range []struct{ transform, rule string }{{"jq", "$status"}, {"yq", "$status"}, {"python", "x"}} {
 		document := collector(taken.transform, taken.rule, "")
@@ -33,9 +33,9 @@ func TestDecoderNoneIsTakenByTheTransformsThatReadNull(t *testing.T) {
 			t.Errorf("%s: %v, want %q", transform, err, want)
 		}
 	}
-	_, err := Load(testutil.WriteFile(t, "config.yaml", collector("jq", "$status", "    response: {charset: windows-1252}\n")))
-	if want := `collector "up" sets response.charset, which names the encoding a decoder reads the body in, but its decoder is none, which reads no body`; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("response.charset: %v", err)
+	_, err := Load(testutil.WriteFile(t, "config.yaml", collector("jq", "$status", ", charset: windows-1252")))
+	if want := `collector "up" sets decoder.charset, which names the encoding a decoder reads the body in, but its decoder is none, which reads no body`; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("decoder.charset: %v", err)
 	}
 	_, err = Load(testutil.WriteFile(t, "config.yaml", strings.Replace(collector("jq", "$status", ""), "type: none", "type: nothing", 1)))
 	if err == nil || !strings.Contains(err.Error(), "ndjson, sse, logfmt, toml, ini, influx, binary, protobuf, none, in lower case") {

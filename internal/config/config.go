@@ -193,7 +193,7 @@ func validateCollector(c *model.Config, x *model.Collector) error {
 	if err := checkProbeSeriesNames(x); err != nil {
 		return err
 	}
-	for _, lib := range append(x.Transform.Libraries, x.Transform.RequiredLibs...) {
+	for _, lib := range x.Transform.Libraries {
 		if err := checkPythonLibrary(x.Name, lib); err != nil {
 			return err
 		}
@@ -214,8 +214,7 @@ func validateCollector(c *model.Config, x *model.Collector) error {
 	return transform.CheckDerived(x)
 }
 
-// checkLimitValues refuses a limit, or request.max_response_bytes, that is
-// no limit: negative, or under the least it may be. A defaults block's are
+// checkLimitValues refuses a limit that is no limit: negative, or under the least it may be. A defaults block's are
 // checked with it too (checkDefaults).
 func checkLimitValues(x *model.Collector) error {
 	if x.Limits.MaxResponseBytes < 0 {
@@ -237,17 +236,17 @@ func checkLimitValues(x *model.Collector) error {
 }
 
 // checkCSVColumns requires a csv transform that reads rows without a header
-// row to name its columns by number, from 1. With response.csv.header false
+// row to name its columns by number, from 1. With decoder.csv.header false
 // there is no name to find a column by, and a rule naming one would find
 // nothing in any row.
 func checkCSVColumns(x *model.Collector) error {
-	if x.Transform.Type != "csv" || x.Response.CSV.Header == nil || *x.Response.CSV.Header {
+	if x.Transform.Type != "csv" || x.Decoder.CSV.Header == nil || *x.Decoder.CSV.Header {
 		return nil
 	}
 	var errs []error
 	check := func(what, column string) {
 		if n, err := strconv.Atoi(column); err != nil || n < 1 || strconv.Itoa(n) != column {
-			errs = append(errs, fmt.Errorf("collector %q %s reads column %q, but response.csv.header is false, so columns are named by number, from 1; write the column's number, such as \"2\"", x.Name, what, column))
+			errs = append(errs, fmt.Errorf("collector %q %s reads column %q, but decoder.csv.header is false, so columns are named by number, from 1; write the column's number, such as \"2\"", x.Name, what, column))
 		}
 	}
 	for i := range x.Metrics {
@@ -272,9 +271,8 @@ const minScriptMemory = 32 << 20
 const minExpressionMemory = 1 << 20
 
 // applyLimitDefaults gives every unset limit its default.
-// limits.max_response_bytes is not filled in: when it is unset,
-// request.max_response_bytes alone decides, and 10 MiB applies when neither
-// is set (fetch.responseLimit).
+// limits.max_response_bytes is not filled in: 10 MiB applies when it is
+// unset (fetch.ResponseLimit).
 func applyLimitDefaults(l *model.Limits) {
 	if l.MaxMetrics <= 0 {
 		l.MaxMetrics = 10000
@@ -324,8 +322,8 @@ func requestTypeOf(x *model.Collector) *fetch.RequestType {
 // written: lower case, without surrounding blanks, the only spelling the
 // schemas accept.
 func normalizeFormats(x *model.Collector) error {
-	if err := decode.CheckCharset(x.Response.Charset); err != nil {
-		return fmt.Errorf("collector %q response.charset: %w", x.Name, err)
+	if err := decode.CheckCharset(x.Decoder.Charset); err != nil {
+		return fmt.Errorf("collector %q decoder.charset: %w", x.Name, err)
 	}
 	switch {
 	case x.Transform.Type == "":
@@ -449,7 +447,7 @@ func checkJSONAnswer(x *model.Collector, rt *fetch.RequestType) error {
 }
 
 // checkSQLFormats checks what reads a sql collector's rows. The driver reads
-// them value by value, so no decoder and no response setting applies to
+// them value by value, so no decoder and none of its settings apply to
 // them. Only the transforms that read rows by column or a list of objects
 // can map them.
 func checkSQLFormats(x *model.Collector) error {
@@ -464,13 +462,13 @@ func checkSQLFormats(x *model.Collector) error {
 	if x.Transform.Type == "csv" && fetch.SQLNamedResults(x) {
 		return fmt.Errorf("collector %q transforms with csv, which reads the rows of one statement by column, and runs request.statements, whose document is an object of each one's rows by its name; use jq, yq or python, which read .<name>, or a collector of each statement", x.Name)
 	}
-	if r := x.Response; r.Charset != "" || r.CSV != (model.CSVConfig{}) || len(r.Namespaces) > 0 || r.Graphite != (model.GraphiteConfig{}) || r.Binary.Set() || r.YAML != (model.YAMLConfig{}) {
-		return fmt.Errorf("collector %q sets response settings, which apply to the body of a response, and a sql collector's rows have none; leave the response block out", x.Name)
+	if d := x.Decoder; d.Charset != "" || d.CSV != (model.CSVConfig{}) || d.Graphite != (model.GraphiteConfig{}) || d.Binary.Set() || d.YAML != (model.YAMLConfig{}) || d.Protobuf.Set() {
+		return fmt.Errorf("collector %q sets decoder settings, which apply to the body of a response, and a sql collector's rows have none; leave the decoder block out", x.Name)
 	}
 	return nil
 }
 
-// checkProtobufResponse checks response.protobuf and the protobuf decoder,
+// checkProtobufResponse checks decoder.protobuf and the protobuf decoder,
 // which reads a body as the message it names (fetch/grpc/protobufdecoder.go).
 // The decoder needs a message and the files that describe it: a descriptor
 // set or .proto files, not both. The block is for the decoder, chosen by
@@ -478,29 +476,29 @@ func checkSQLFormats(x *model.Collector) error {
 // are read now, so a message that is not in them fails the configuration,
 // unless it was loaded without them (model.Collector.DescriptorFilesUnread).
 func checkProtobufResponse(x *model.Collector) error {
-	p := x.Response.Protobuf
+	p := x.Decoder.Protobuf
 	switch {
 	case p.Set() && x.Decoder.Type != "protobuf":
-		return fmt.Errorf("collector %q sets response.protobuf, the message of the protobuf decoder, but its decoder is %s; set decoder.type to protobuf", x.Name, cmp.Or(x.Decoder.Type, "chosen by the transform or the answer"))
+		return fmt.Errorf("collector %q sets decoder.protobuf, the message of the protobuf decoder, but its decoder is %s; set decoder.type to protobuf", x.Name, cmp.Or(x.Decoder.Type, "chosen by the transform or the answer"))
 	case x.Decoder.Type != "protobuf":
 		return nil
 	case !fetch.HasProtobufDecoder():
 		return fmt.Errorf("collector %q decodes with protobuf: %w", x.Name, fetch.CheckProtobufDecoder(x))
 	case strings.TrimSpace(p.Message) == "":
-		return fmt.Errorf("collector %q decodes with protobuf and has no response.protobuf.message; name the message the body is, by its full name, such as metrics.v1.Report", x.Name)
+		return fmt.Errorf("collector %q decodes with protobuf and has no decoder.protobuf.message; name the message the body is, by its full name, such as metrics.v1.Report", x.Name)
 	case p.ProtosetFile != "" && (len(p.ProtoFiles) > 0 || len(p.ProtoImportPaths) > 0):
-		return fmt.Errorf("collector %q sets response.protobuf.protoset_file and proto_files or proto_import_paths; the message is read from a descriptor set or from .proto files, so keep one", x.Name)
+		return fmt.Errorf("collector %q sets decoder.protobuf.protoset_file and proto_files or proto_import_paths; the message is read from a descriptor set or from .proto files, so keep one", x.Name)
 	case p.ProtosetFile == "" && len(p.ProtoFiles) == 0:
-		return fmt.Errorf("collector %q decodes with protobuf and names no file that describes %s; set response.protobuf.proto_files to the .proto files, or protoset_file to a descriptor set that protoc --descriptor_set_out --include_imports or buf build -o writes", x.Name, p.Message)
+		return fmt.Errorf("collector %q decodes with protobuf and names no file that describes %s; set decoder.protobuf.proto_files to the .proto files, or protoset_file to a descriptor set that protoc --descriptor_set_out --include_imports or buf build -o writes", x.Name, p.Message)
 	}
 	for i, file := range p.ProtoFiles {
 		if strings.TrimSpace(file) == "" {
-			return fmt.Errorf("collector %q response.protobuf.proto_files[%d] is empty", x.Name, i)
+			return fmt.Errorf("collector %q decoder.protobuf.proto_files[%d] is empty", x.Name, i)
 		}
 	}
 	for i, dir := range p.ProtoImportPaths {
 		if strings.TrimSpace(dir) == "" {
-			return fmt.Errorf("collector %q response.protobuf.proto_import_paths[%d] is empty", x.Name, i)
+			return fmt.Errorf("collector %q decoder.protobuf.proto_import_paths[%d] is empty", x.Name, i)
 		}
 	}
 	switch x.Transform.Type {
@@ -512,12 +510,12 @@ func checkProtobufResponse(x *model.Collector) error {
 		return nil
 	}
 	if err := fetch.CheckProtobufDecoder(x); err != nil {
-		return fmt.Errorf("collector %q response.protobuf: %w", x.Name, err)
+		return fmt.Errorf("collector %q decoder.protobuf: %w", x.Name, err)
 	}
 	return nil
 }
 
-// checkBinaryResponse checks response.binary and the binary decoder, which
+// checkBinaryResponse checks decoder.binary and the binary decoder, which
 // reads a body by that layout alone (decode/binary.go). The decoder needs a
 // layout, and a layout is for the decoder, chosen by decoder.type, since no
 // response is recognized as binary by its content. Its document is
@@ -528,18 +526,18 @@ func checkProtobufResponse(x *model.Collector) error {
 // count, for a list of numbers, is at most model.MaxBinaryCount. Nothing is
 // negative.
 func checkBinaryResponse(x *model.Collector) error {
-	b := x.Response.Binary
+	b := x.Decoder.Binary
 	switch {
 	case b.Set() && x.Decoder.Type != "binary":
-		return fmt.Errorf("collector %q sets response.binary, the layout of the binary decoder, but its decoder is %s; set decoder.type to binary", x.Name, cmp.Or(x.Decoder.Type, "chosen by the transform or the answer"))
+		return fmt.Errorf("collector %q sets decoder.binary, the layout of the binary decoder, but its decoder is %s; set decoder.type to binary", x.Name, cmp.Or(x.Decoder.Type, "chosen by the transform or the answer"))
 	case x.Decoder.Type != "binary":
 		return nil
 	case len(b.Fields) == 0:
-		return fmt.Errorf("collector %q decodes with binary and response.binary.fields is empty; list the fields the answer holds, in order, such as - {name: registers, type: u16, count: 2}", x.Name)
+		return fmt.Errorf("collector %q decodes with binary and decoder.binary.fields is empty; list the fields the answer holds, in order, such as - {name: registers, type: u16, count: 2}", x.Name)
 	case len(b.Fields) > model.MaxBinaryFields:
-		return fmt.Errorf("collector %q response.binary has %d fields, more than the %d it may have", x.Name, len(b.Fields), model.MaxBinaryFields)
+		return fmt.Errorf("collector %q decoder.binary has %d fields, more than the %d it may have", x.Name, len(b.Fields), model.MaxBinaryFields)
 	case b.ByteOrder != "" && !slices.Contains(model.BinaryByteOrders, b.ByteOrder):
-		return fmt.Errorf("collector %q response.binary.byte_order is %q; want big or little, in lower case", x.Name, b.ByteOrder)
+		return fmt.Errorf("collector %q decoder.binary.byte_order is %q; want big or little, in lower case", x.Name, b.ByteOrder)
 	}
 	switch x.Transform.Type {
 	case "jq", "yq", "python":
@@ -548,7 +546,7 @@ func checkBinaryResponse(x *model.Collector) error {
 	}
 	names := map[string]int{}
 	for i, f := range b.Fields {
-		at := fmt.Sprintf("collector %q response.binary.fields[%d]", x.Name, i)
+		at := fmt.Sprintf("collector %q decoder.binary.fields[%d]", x.Name, i)
 		if !slices.Contains(model.BinaryTypes, f.Type) {
 			return fmt.Errorf("%s type is %q; want one of %s, in lower case", at, f.Type, strings.Join(model.BinaryTypes, ", "))
 		}
@@ -585,25 +583,25 @@ func checkBinaryResponse(x *model.Collector) error {
 	return nil
 }
 
-// checkGraphiteResponse checks response.graphite; value defaults to last. It
+// checkGraphiteResponse checks decoder.graphite; value defaults to last. It
 // applies to the graphite decoder, which a per-response decoder choice may
 // turn out to be. A collector with another decoder refuses the block, since
 // it would be ignored. The graphite decoder's document is JSON-like, so only
 // the transforms that read one can map it.
 func checkGraphiteResponse(x *model.Collector) error {
-	g := &x.Response.Graphite
+	g := &x.Decoder.Graphite
 	set := *g != model.GraphiteConfig{}
 	if set && x.Decoder.Type != "graphite" && x.Decoder.Type != "auto" {
-		return fmt.Errorf("collector %q sets response.graphite, which applies to the graphite decoder, but its decoder is %s", x.Name, x.Decoder.Type)
+		return fmt.Errorf("collector %q sets decoder.graphite, which applies to the graphite decoder, but its decoder is %s", x.Name, x.Decoder.Type)
 	}
 	if g.Value != "" && !slices.Contains(model.GraphiteValues, g.Value) {
-		return fmt.Errorf("collector %q response.graphite.value is %q; want one of %s, in lower case", x.Name, g.Value, strings.Join(model.GraphiteValues, ", "))
+		return fmt.Errorf("collector %q decoder.graphite.value is %q; want one of %s, in lower case", x.Name, g.Value, strings.Join(model.GraphiteValues, ", "))
 	}
 	if g.MaxAge < 0 {
-		return fmt.Errorf("collector %q response.graphite.max_age must not be negative", x.Name)
+		return fmt.Errorf("collector %q decoder.graphite.max_age must not be negative", x.Name)
 	}
 	if g.InvalidLines != "" && !slices.Contains(model.GraphiteInvalidLines, g.InvalidLines) {
-		return fmt.Errorf("collector %q response.graphite.invalid_lines is %q; want fail or skip, in lower case", x.Name, g.InvalidLines)
+		return fmt.Errorf("collector %q decoder.graphite.invalid_lines is %q; want fail or skip, in lower case", x.Name, g.InvalidLines)
 	}
 	if x.Decoder.Type == "graphite" {
 		switch x.Transform.Type {

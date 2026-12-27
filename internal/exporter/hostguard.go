@@ -16,7 +16,7 @@ import (
 // /health and /ready refuses, with 403, a request whose Host is a name that
 // an attacker could answer for, unless --web.allowed-hosts lists it. Such a
 // page could otherwise run probes and read their answers, open the Collectors
-// page and, with --web.debug.dangerous, run code on the exporter's machine.
+// page and, with --web.debug=dangerous, run code on the exporter's machine.
 //
 // An IP address, localhost, a name of one label, and names under the
 // suffixes kept for private networks (Kubernetes' svc and cluster.local

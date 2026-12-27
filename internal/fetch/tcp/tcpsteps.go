@@ -170,7 +170,7 @@ func tcpReadStep(ctx context.Context, reader *bufio.Reader, address tcpAddress, 
 		n, err := reader.Read(chunk)
 		if n > 0 {
 			if used+int64(len(answer))+int64(n) > limit {
-				return nil, model.MarkError(model.Errorf("the answers of %s to request.steps, to the step at %d, are larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", address.hostPort, i, model.Size(limit)), model.ErrLimitExceeded)
+				return nil, model.MarkError(model.Errorf("the answers of %s to request.steps, to the step at %d, are larger than the response limit of %d bytes; raise limits.max_response_bytes", address.hostPort, i, model.Size(limit)), model.ErrLimitExceeded)
 			}
 			answer = append(answer, chunk[:n]...)
 			if pattern != nil && pattern.Match(answer) {

@@ -517,16 +517,13 @@ func TestReferencesToSecretStoresAreChecked(t *testing.T) {
 		return c
 	}
 	for want, c := range map[string]*model.Collector{
-		"password_file: it names the secret store \"other\"":                        collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://other/a#b" }),
-		"password_file is secret://vault/a, which names no field":                   collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://vault/a" }),
-		"password_file: \"secret://vault/a#\" ends in # and names no field":         collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://vault/a#" }),
-		"password_file: \"secret://vault\" names no secret":                         collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://vault" }),
-		"has a placeholder; a reference to a secret store is used as it is written": collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://vault/{{param_team}}/db#password" }),
-		"basic_auth_file: it names the secret store \"other\"": collector(func(c *model.Collector) {
-			c.Request.BasicAuthFile = &model.BasicAuthFile{Username: "/u", Password: "secret://other/a#b"}
-		}),
-		"takes one of ?version=":              collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://gcp/a?v=1" }),
-		"has the query \"version=1&stage=b\"": collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://aws/a?version=1&stage=b" }),
+		"password_file: it names the secret store \"other\"":                                              collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://other/a#b" }),
+		"password_file is secret://vault/a, which names no field":                                         collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://vault/a" }),
+		"password_file: \"secret://vault/a#\" ends in # and names no field":                               collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://vault/a#" }),
+		"password_file: \"secret://vault\" names no secret":                                               collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://vault" }),
+		"has a placeholder; a reference to a secret store is used as it is written":                       collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://vault/{{param_team}}/db#password" }),
+		"takes one of ?version=":                                                                          collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://gcp/a?v=1" }),
+		"has the query \"version=1&stage=b\"":                                                             collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://aws/a?version=1&stage=b" }),
 		"password_file: secret://gcp/a?stage=blue names a stage, which a store of type gcp does not have": collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://gcp/a?stage=blue" }),
 		"a version id of AWS Secrets Manager has 32 to 64 characters; pick a stage":                       collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://aws/a?version=AWSPREVIOUS" }),
 		"ca_file is secret://vault/ca#pem, a reference to a secret store, and the key":                    collector(func(c *model.Collector) { c.Request.TLS.CAFile = "secret://vault/ca#pem" }),
@@ -538,12 +535,11 @@ func TestReferencesToSecretStoresAreChecked(t *testing.T) {
 		}
 	}
 	taken := collector(func(c *model.Collector) {
-		// The files of a block of credential files are that block's.
-		c.Request.BasicAuthFile = &model.BasicAuthFile{Username: "secret://vault/secret/data/api#user", Password: "secret://vault/secret/data/api#password"}
-		c.Request.ProxyBasicAuthFile = &model.ProxyBasicAuthFile{Username: "/run/proxy/user", Password: "secret://gcp/proxy-password"}
+		c.Request.BasicAuth = &model.BasicAuth{UsernameFile: "secret://vault/secret/data/api#user", PasswordFile: "secret://vault/secret/data/api#password"}
+		c.Request.ProxyBasicAuth = &model.ProxyBasicAuth{UsernameFile: "/run/proxy/user", PasswordFile: "secret://gcp/proxy-password"}
 		c.Request.PasswordFile = "secret://vault/secret/data/db#password"
 		c.Request.BearerTokenFile = " secret://gcp/api-token?version=3 "
-		c.Request.ProxyBasicAuthFile.Username = "secret://aws/proxy?stage=AWSPREVIOUS#user"
+		c.Request.ProxyBasicAuth.UsernameFile = "secret://aws/proxy?stage=AWSPREVIOUS#user"
 		c.Request.TLS.CAFile = "/etc/ssl/ca.pem"
 	})
 	if err := NewSecretReferences(stores).Check("collector", "c", taken); err != nil {

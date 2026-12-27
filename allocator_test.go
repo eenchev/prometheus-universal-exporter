@@ -25,8 +25,8 @@ func TestAllocatorModeCommandLineErrors(t *testing.T) {
 	}{
 		{append(mode, "--config.file=configs/config.example.yaml"), "--allocator.url and --config.file cannot be given together"},
 		{append(mode, "--config.file=/etc/prometheus-universal-exporter/config.yaml"), "--allocator.url and --config.file cannot be given together"},
-		{append(mode, "--static-targets-file=targets.yaml"), "--allocator.url and --static-targets-file cannot be given together"},
-		{append([]string{"--dry-run"}, append(mode, "--static-targets-file=targets.yaml")...), "--allocator.url and --static-targets-file cannot be given together"},
+		{append(mode, "--static-targets.file=targets.yaml"), "--allocator.url and --static-targets.file cannot be given together"},
+		{append([]string{"--dry-run"}, append(mode, "--static-targets.file=targets.yaml")...), "--allocator.url and --static-targets.file cannot be given together"},
 		{[]string{"--allocator.cache-dir=" + dir}, "--allocator.cache-dir is only read in allocator mode"},
 		{[]string{"--allocator.token-file=token"}, "--allocator.token-file is only read in allocator mode"},
 		{[]string{"--allocator.url=http://pue-allocator:8080"}, "--allocator.url needs --allocator.cache-dir"},

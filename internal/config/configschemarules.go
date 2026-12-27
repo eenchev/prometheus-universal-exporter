@@ -260,8 +260,8 @@ func collectorKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.rate_limit":                     {"required": []string{"requests_per_second"}, "description": "http and graphite: the most requests a second the collector sends to one origin (scheme, host and port) of its targets, every attempt, page, followed redirect and login request counted where it is sent. A request waits within its deadline for its turn, and one whose turn would come at or past its deadline fails at once. Each collector has its own limit for an origin. No probe parameter sets or changes it. See docs/REQUESTS-PAGINATION.md#rate-limiting."},
 		"collectors[].request.rate_limit.requests_per_second": {"exclusiveMinimum": 0, "description": "Required. The requests a second on average, greater than 0, such as 5, or 0.5 for one every 2 seconds."},
 		"collectors[].request.rate_limit.burst":               {"minimum": 1, "description": "How many requests may be sent at once after a pause, before the rest wait their turn. 1 when left out."},
-		"collectors[].request.proxy_url":                      {"pattern": fetch.ProxyURLPattern, "description": "http and graphite: the proxy every request of the collector goes through, its login's, redirects' and pages' included, in place of the one HTTP_PROXY, HTTPS_PROXY and NO_PROXY name: http://host:port, https://host:port, over TLS to the proxy, or socks5://host:port, without credentials, which go in proxy_basic_auth_file. direct reaches the targets without a proxy. Left out, the environment's proxy applies. allowed_targets and denied_targets apply to the target, not to the proxy. No probe parameter or static target sets it. See docs/REQUESTS-CONNECTIONS.md#a-collectors-own-proxy."},
-		"collectors[].request.proxy_basic_auth_file":          {"required": []string{"username", "password"}, "description": "http and graphite, with proxy_url: the files the username and the password sent to the proxy are read from, at every request, such as a mounted Secret."},
+		"collectors[].request.proxy_url":                      {"pattern": fetch.ProxyURLPattern, "description": "http and graphite: the proxy every request of the collector goes through, its login's, redirects' and pages' included, in place of the one HTTP_PROXY, HTTPS_PROXY and NO_PROXY name: http://host:port, https://host:port, over TLS to the proxy, or socks5://host:port, without credentials, which go in proxy_basic_auth. direct reaches the targets without a proxy. Left out, the environment's proxy applies. allowed_targets and denied_targets apply to the target, not to the proxy. No probe parameter or static target sets it. See docs/REQUESTS-CONNECTIONS.md#a-collectors-own-proxy."},
+		"collectors[].request.proxy_basic_auth":               {"required": []string{"username_file", "password_file"}, "description": "http and graphite, with proxy_url: the files the username and the password sent to the proxy are read from, at every request, such as a mounted Secret."},
 		"collectors[].request.proxy_resolve":                  {"enum": optionalEnum(fetch.ProxyResolves), "description": "http, graphite, jmx, gcpmonitoring and grpc: who looks a target's name up when a request goes through a proxy, the collector's proxy_url or the environment's. exporter, the default: the exporter looks it up, holds every address to allowed_targets, denied_targets and the cloud metadata addresses, and asks the proxy for the address it checked, the TLS handshake still naming the host; a name it cannot look up is not sent. proxy: the proxy is asked for the name and looks it up itself, for a proxy that allows targets by name alone or a network whose names only the proxy can look up; the name is still checked, and the addresses when the exporter can look them up. See docs/REQUESTS-CONNECTIONS.md#who-looks-the-name-up."},
 		"collectors[].request.accept_status":                  acceptStatusSchema("The HTTP statuses whose answers are decoded, such as [200, 503] or [\"2xx\", 503], or [any] alone for every status from 100 to 599; every 2xx when left out. Any other status fails the scrape in the http_status stage. An accepted status is not retried. http and graphite."),
 		"collectors[].request.allowed_targets":                {"description": "Hosts, globs such as *.example.com, IP addresses and CIDR networks the collector's requests may reach: a target is allowed when its host matches by name, or every address it resolves to is in an allowed network. Checked before the request, on every redirect and on every connection. Written in ASCII, as a target's host is: an internationalised name is listed, and requested, in its xn-- form. http, graphite, grpc, sshfile, sql, tlscert, redis, tcp and ldap; dns matches its names by name alone, and a PTR target by address; for s3file, whose target is a bucket, the buckets it may read, by name or glob, and no address."},
@@ -295,19 +295,21 @@ func collectorKeySchemaRules() map[string]map[string]any {
 			"maxItems":    model.MaxHistogramBuckets,
 			"description": "The upper bounds of the histogram's buckets, finite numbers in increasing order, each once, at most " + strconv.Itoa(model.MaxHistogramBuckets) + "; a value is counted in every bucket whose bound it is at most. The bucket +Inf is added. scale applies to each value before it is counted. The order and that each bound is finite are checked by the exporter when the configuration loads.",
 		},
-		"collectors[].limits.max_script_memory":     leastSizeRule(minScriptMemory, "The most memory, as address space, each of the collector's Python workers may use, the interpreter and its libraries included, such as 256MiB. A script that needs more fails with a MemoryError. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 32MiB; 0, the default, leaves it unbounded. Enforced on Linux."),
-		"collectors[].limits.max_expression_memory": leastSizeRule(minExpressionMemory, "jq and yq: the most the exporter's memory may grow by while the collector's transform runs, or a jq expression of its pagination or its login, such as 64MiB. One that takes it past that is stopped and its scrape fails as a limit exceeded. The memory is the whole exporter's, so scrapes running beside it count. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1MiB; 0, or left out, is the default, 256MiB."),
-		"collectors[].limits.max_output_bytes":      leastOutputRule(),
-		"collectors[].limits.script_timeout":        {"not": fetch.SchemaLeastDuration(MinScriptTimeout, true), "description": "How long a Python script may run. Starting the interpreter is not counted. At least 1ms; defaults to 100ms."},
-		"collectors[].limits.max_response_bytes":    leastResponseRule("The most bytes of an answer the collector reads, decompressed, whatever its request.max_response_bytes; the smaller of the two wins."),
-		"collectors[].request.max_response_bytes":   leastResponseRule("http, graphite, grpc, localfile, sshfile and s3file: the most bytes of an answer, or of a file, the collector reads, decompressed. kubernetes: the most bytes of a page of the listing, and of the objects listed without their managed fields. redis: the most bytes of the server's replies to one scrape's commands, together. tcp: the most bytes of the server's answer. ldap: the most bytes of the server's messages to one scrape, every page of every search together, count_only searches' among them. sql: the most bytes of the values the statement's rows hold, text and binary data by their length and every other value as 8, each with its column's name's length, a NULL counting nothing. 10MiB when neither it nor limits.max_response_bytes is set."),
-		"collectors[].response.namespaces":          {"propertyNames": map[string]any{"pattern": `^[^\s:0-9.-][^\s:]*$`}, "description": "xpath: the prefixes of the collector's expressions, each with its namespace URI, such as {a: \"http://www.w3.org/2005/Atom\"}. A prefix is not empty: a document's default namespace gets one too. A prefix with the URI \"\" matches the names in no namespace."},
-		"collectors[].request.headers":              {"propertyNames": headerNames(), "description": "http and graphite: headers sent to the target. A name is an HTTP token, letters, digits and !#$%&'*+-.^_`|~, set once whatever its case, and not Accept-Encoding, which the exporter sets itself. Values may contain {{param_name}} placeholders."},
-		"collectors[].request.forward_headers":      {"description": "http, graphite and grpc: the headers a probe forwards to the target, from its header_<name> parameters. Not Authorization, which forward_authorization forwards, Accept-Encoding, which the exporter sets itself, or Host, Connection, Content-Length, Transfer-Encoding, Trailer, TE, Upgrade and any Proxy- header, which describe the connection to the exporter; each would never be forwarded."},
-		"collectors[].request.forward_headers[]":    forwardHeaderEntry(),
-		"collectors[].request.basic_auth_file":      basicAuthFileRule("http, graphite and grpc: the files the username and the password of the Basic credential are read from, at every request, such as a mounted Secret. Both are required. Not with basic_auth or a bearer token."),
-		"collectors[].request.basic_auth.username":  {"not": basicUsernameColon(), "description": "http, graphite and grpc: the username sent in the Basic credential. Not with a colon, which ends the username in the credential (RFC 7617)."},
-		"collectors[].request.query":                {"propertyNames": queryNames(), "description": "http and graphite: query parameters added to the request, after the target's own query, each name and value sent escaped. A name is not empty and holds no control character. Values may contain {{param_name}} placeholders."},
+		"collectors[].limits.max_script_memory":         leastSizeRule(minScriptMemory, "The most memory, as address space, each of the collector's Python workers may use, the interpreter and its libraries included, such as 256MiB. A script that needs more fails with a MemoryError. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 32MiB; 0, the default, leaves it unbounded. Enforced on Linux."),
+		"collectors[].limits.max_expression_memory":     leastSizeRule(minExpressionMemory, "jq and yq: the most the exporter's memory may grow by while the collector's transform runs, or a jq expression of its pagination or its login, such as 64MiB. One that takes it past that is stopped and its scrape fails as a limit exceeded. The memory is the whole exporter's, so scrapes running beside it count. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1MiB; 0, or left out, is the default, 256MiB."),
+		"collectors[].limits.max_output_bytes":          leastOutputRule(),
+		"collectors[].limits.script_timeout":            {"not": fetch.SchemaLeastDuration(MinScriptTimeout, true), "description": "How long a Python script may run. Starting the interpreter is not counted. At least 1ms; defaults to 100ms."},
+		"collectors[].limits.max_response_bytes":        leastResponseRule("The most bytes of an answer the collector reads, decompressed; 10MiB by default. Of a request type that makes several requests or reads several files, its page says what one limit covers."),
+		"collectors[].transform.namespaces":             {"propertyNames": map[string]any{"pattern": `^[^\s:0-9.-][^\s:]*$`}, "description": "xpath: the prefixes of the collector's expressions, each with its namespace URI, such as {a: \"http://www.w3.org/2005/Atom\"}. A prefix is not empty: a document's default namespace gets one too. A prefix with the URI \"\" matches the names in no namespace."},
+		"collectors[].request.headers":                  {"propertyNames": headerNames(), "description": "http and graphite: headers sent to the target. A name is an HTTP token, letters, digits and !#$%&'*+-.^_`|~, set once whatever its case, and not Accept-Encoding, which the exporter sets itself. Values may contain {{param_name}} placeholders."},
+		"collectors[].request.forward_headers":          {"description": "http, graphite and grpc: the headers a probe forwards to the target, from its header_<name> parameters. Not Authorization, which forward_authorization forwards, Accept-Encoding, which the exporter sets itself, or Host, Connection, Content-Length, Transfer-Encoding, Trailer, TE, Upgrade and any Proxy- header, which describe the connection to the exporter; each would never be forwarded."},
+		"collectors[].request.forward_headers[]":        forwardHeaderEntry(),
+		"collectors[].request.basic_auth":               basicAuthRule("http, graphite, grpc and jmx: the Basic credential sent to the target: a username and a password, each written here or read from a file. Not with a bearer token."),
+		"collectors[].request.basic_auth.username":      {"not": basicUsernameColon(), "description": "http, graphite and grpc: the username sent in the Basic credential. Not with username_file, and not with a colon, which ends the username in the credential (RFC 7617)."},
+		"collectors[].request.basic_auth.username_file": credentialFileRule("Read the username from this file instead of username, at every request, such as a mounted Secret. An empty file fails the request."),
+		"collectors[].request.basic_auth.password":      {"description": "The password sent in the Basic credential. Not with password_file."},
+		"collectors[].request.basic_auth.password_file": credentialFileRule("Read the password from this file instead of password, at every request, such as a mounted Secret. An empty file fails the request."),
+		"collectors[].request.query":                    {"propertyNames": queryNames(), "description": "http and graphite: query parameters added to the request, after the target's own query, each name and value sent escaped. A name is not empty and holds no control character. Values may contain {{param_name}} placeholders."},
 	}
 	maps.Copy(rules, collectorRequestKeySchemaRules())
 	maps.Copy(rules, collectorFormatKeySchemaRules())
@@ -331,8 +333,8 @@ func collectorRequestKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.password_file":                   {"not": onlyBlanks(), "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape. ipmi, required: the file of the BMC user's password, at most 20 bytes, read at every scrape and never sent: the RAKP login proves it. mongodb, with username: the file of the user's password, read at every scrape and never sent: the SCRAM login proves it. opcua, with username: the file of the user's password, read at every scrape and sent only encrypted. gnmi, with username: the file of the password sent as the gRPC metadata password, read at every scrape."},
 		"collectors[].request.auth":                            {"enum": optionalEnum([]string{"plain", "login", "cram-md5", "xoauth2", "oauthbearer", "user", "apop"}), "description": "smtp, imap and pop3: the mechanism the session logs in with: plain, login or cram-md5, with username and password_file, or xoauth2 or oauthbearer, with username and xoauth2; pop3 also takes user (USER and PASS) and apop, each with username and password_file. Left out, the type's choice of what the server offers, or xoauth2 when xoauth2 is set."},
 		"collectors[].request.allow_plaintext":                 {"description": "imap and pop3: log in over a connection that is not TLS, to a server that offers none. gnmi: send username and password in the metadata of a plaintext Get. The password is then sent as it is; left out, such a scrape fails before it logs in."},
-		"collectors[].request.xoauth2":                         {"description": "smtp, imap and pop3: where the OAuth 2.0 access token of an XOAUTH2 or OAUTHBEARER login comes from: token_file, a file that holds one, or a grant at token_url, with client_id or client_id_file: the refresh token grant, with refresh_token_file and, for a confidential client, client_secret_file, or grant: client_credentials, an application's own token, with client_secret_file. See docs/SMTP.md#xoauth2."},
-		"collectors[].request.xoauth2.grant":                   {"enum": optionalEnum(model.XOAuth2Grants), "description": "How a token is asked of token_url: refresh_token, the default, trades refresh_token_file for one, an account's own consent; client_credentials asks with the client's id and secret alone, an application's token, which logs in to the mailboxes the application was given."},
+		"collectors[].request.xoauth2":                         {"description": "smtp, imap and pop3: where the OAuth 2.0 access token of an XOAUTH2 or OAUTHBEARER login comes from: token_file, a file that holds one, or a grant at token_url, with client_id or client_id_file: the refresh token grant, with refresh_token_file and, for a confidential client, client_secret_file, or grant_type: client_credentials, an application's own token, with client_secret_file. See docs/SMTP.md#xoauth2."},
+		"collectors[].request.xoauth2.grant_type":              {"enum": optionalEnum(model.XOAuth2Grants), "description": "How a token is asked of token_url: refresh_token, the default, trades refresh_token_file for one, an account's own consent; client_credentials asks with the client's id and secret alone, an application's token, which logs in to the mailboxes the application was given."},
 		"collectors[].request.xoauth2.token_file":              {"description": "A file holding an access token, read at every scrape; whatever wrote it keeps it current."},
 		"collectors[].request.xoauth2.token_url":               {"description": "The token endpoint of the grant, an https:// URL, such as https://oauth2.googleapis.com/token."},
 		"collectors[].request.xoauth2.client_id":               {"description": "The OAuth client's id, written; or client_id_file."},
@@ -365,7 +367,7 @@ func collectorRequestKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.read[].type":                     {"enum": optionalEnum([]string{"u16", "i16", "u32", "i32", "u64", "i64", "f32", "f64", "string", "bool"}), "description": "What a value of a register table is: u16, the default, i16, u32, i32, u64, i64, f32, f64, or string, two characters a register. Not for coil and discrete, whose values are true or false."},
 		"collectors[].request.read[].count":                    {"minimum": 0, "description": "How many values are read, 1 when left out; more than 1 makes the value a list. Of a string, how many registers it takes. At most 125 registers or 2000 bits a read."},
 		"collectors[].request.read[].order":                    {"enum": optionalEnum([]string{"abcd", "badc", "cdab", "dcba"}), "description": "Where the bytes of a value are in its registers: abcd, the default, big-endian; cdab, the registers swapped; badc, the bytes of each register swapped; dcba, both, little-endian."},
-		"collectors[].request.starttls":                        {"enum": optionalEnum(model.StartTLSProtocols), "description": "tcp and tlscert: smtp, imap, pop3 or ftp: begin TLS on the plaintext connection as that protocol asks for it, after the server's greeting, which is read and must be the protocol's ready greeting (220, * OK, +OK, 220): EHLO and STARTTLS, a1 STARTTLS, STLS or AUTH TLS. A server that does not offer STARTTLS, refuses it or answers otherwise fails the scrape; it never goes on in plaintext. tcp: the handshake takes the tls block's settings, or verifies against the system's roots without one; send is written only over TLS, and without it the scrape ends with the handshake; with neither send nor send_hex, neither terminator nor answer_bytes may be set. tlscert: the certificates the handshake presents are the document, as on a TLS port, which names the protocol in starttls, and a target without a port is at the protocol's own, 25, 143, 110 or 21; write :587 for SMTP submission. See docs/TCP.md#starttls and docs/TLSCERT.md#starttls."},
+		"collectors[].request.starttls":                        {"enum": optionalEnum(slices.Concat(model.StartTLSProtocols, model.StartTLSModes)), "description": "tcp and tlscert: smtp, imap, pop3 or ftp: begin TLS on the plaintext connection as that protocol asks for it, after the server's greeting, which is read and must be the protocol's ready greeting (220, * OK, +OK, 220): EHLO and STARTTLS, a1 STARTTLS, STLS or AUTH TLS. A server that does not offer STARTTLS, refuses it or answers otherwise fails the scrape; it never goes on in plaintext. tcp: the handshake takes the tls block's settings, or verifies against the system's roots without one; send is written only over TLS, and without it the scrape ends with the handshake; with neither send nor send_hex, neither terminator nor answer_bytes may be set. tlscert: the certificates the handshake presents are the document, as on a TLS port, which names the protocol in starttls, and a target without a port is at the protocol's own, 25, 143, 110 or 21; write :587 for SMTP submission. See docs/TCP.md#starttls and docs/TLSCERT.md#starttls. smtp: auto, the default, begins TLS where the server offers STARTTLS; required fails the scrape where it does not; never leaves the connection plaintext. See docs/SMTP.md. ldap: required begins TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says, and not with an ldaps:// target; never, the default, does not. See docs/LDAP.md#tls."},
 		"collectors[].request.retry.attempts":                  {"maximum": fetch.MaxRetryAttempts, "description": "How many times a failed request is retried, from 0, the default, to 10."},
 		"collectors[].request.retry.backoff":                   {"description": "The most the wait before the first retry may be. Each wait is a random time from half to all of it, doubled at each retry. Defaults to none."},
 		"collectors[].request.retry.max_backoff":               {"description": "The longest any wait between retries may be. Unset, only the probe's time bounds it."},
@@ -385,23 +387,23 @@ func collectorRequestKeySchemaRules() map[string]map[string]any {
 func collectorFormatKeySchemaRules() map[string]map[string]any {
 	libraries := map[string]any{"enum": model.SortedKeys(transform.PythonLibraries), "description": "A bundled Python library the script uses. Declared libraries are imported when the interpreter starts."}
 	return map[string]map[string]any{
-		"collectors[].response.graphite.value": {
+		"collectors[].decoder.graphite.value": {
 			"enum":        optionalEnum(model.GraphiteValues),
 			"description": "graphite decoder: how a series' points become its value: last, the newest point, by default, or max, min, avg or sum.",
 		},
-		"collectors[].response.graphite.max_age": {"description": "graphite decoder: leave out a series whose newest point is older than this, so a series nobody writes any more is not exported with its last value."},
-		"collectors[].response.graphite.invalid_lines": {
+		"collectors[].decoder.graphite.max_age": {"description": "graphite decoder: leave out a series whose newest point is older than this, so a series nobody writes any more is not exported with its last value."},
+		"collectors[].decoder.graphite.invalid_lines": {
 			"enum":        optionalEnum(model.GraphiteInvalidLines),
 			"description": "graphite decoder: what a carbon line that cannot be read does: fail the decode, the default, or skip, leaving it out, counted in http_exporter_decoder_lines_skipped_total and logged.",
 		},
-		"collectors[].response.yaml.documents": {
+		"collectors[].decoder.yaml.documents": {
 			"enum":        optionalEnum(model.YAMLDocuments),
 			"description": "yaml decoder: one, the default, refuses a body of more than one document; list makes the body a list of its documents, in their order, whether it holds one, several or none, as a stream of Kubernetes manifests is read.",
 		},
 		// What checkCSVDelimiter refuses: more than one character, which a
 		// schema counts as the exporter does, and the four that are one and
 		// cannot separate fields.
-		"collectors[].response.csv.delimiter": {
+		"collectors[].decoder.csv.delimiter": {
 			"type":        "string",
 			"maxLength":   1,
 			"not":         map[string]any{"enum": []string{`"`, "\r", "\n", "\x00", "\uFFFD"}},
@@ -411,7 +413,7 @@ func collectorFormatKeySchemaRules() map[string]map[string]any {
 		// cannot compare with another key's value: the characters listed,
 		// so that every validator reads them alike, which the classes of a
 		// pattern such as \s do not.
-		"collectors[].response.csv.comment": {
+		"collectors[].decoder.csv.comment": {
 			"type":        "string",
 			"maxLength":   1,
 			"not":         map[string]any{"enum": csvCommentRefused()},
@@ -419,33 +421,32 @@ func collectorFormatKeySchemaRules() map[string]map[string]any {
 		},
 		"collectors[].decoder.type": {
 			"enum":        optionalEnum(model.DecoderTypes),
-			"description": "How to decode the response. Defaults to auto, which the transform or the Content-Type decides. none reads no body: jq and yq rules read null, with $status and $headers, and a Python script's data is None. binary reads the answer of a binary protocol by the layout of response.binary, never chosen by auto.",
+			"description": "How to decode the response. Defaults to auto, which the transform or the Content-Type decides. none reads no body: jq and yq rules read null, with $status and $headers, and a Python script's data is None. binary reads the answer of a binary protocol by the layout of decoder.binary, never chosen by auto.",
 		},
-		"collectors[].response.binary":                      {"description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/DECODERS.md#binary-answers."},
-		"collectors[].response.protobuf":                    {"description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/DECODERS.md#protobuf-responses."},
-		"collectors[].response.protobuf.message":            {"description": "protobuf decoder: the message the body is, by its full name, package and all, such as metrics.v1.Report. Required."},
-		"collectors[].response.protobuf.proto_files":        {"description": "protobuf decoder: the .proto files that define the message, compiled when the configuration loads."},
-		"collectors[].response.protobuf.proto_import_paths": {"description": "protobuf decoder: the directories the imports of proto_files are resolved in, as protoc -I; each file's own directory when left out."},
-		"collectors[].response.protobuf.protoset_file":      {"description": "protobuf decoder: in place of proto_files, a descriptor set written with its imports, as protoc --descriptor_set_out --include_imports or buf build -o writes."},
-		"collectors[].response.binary.byte_order":           {"enum": optionalEnum(model.BinaryByteOrders), "description": "binary decoder: the byte order of the numbers of a field that sets none: big, the default, as network protocols write them, or little."},
-		"collectors[].response.binary.fields":               {"maxItems": model.MaxBinaryFields, "description": "binary decoder: the fields, read in order, each from the byte after the one before it unless it sets offset. A field past the end of the answer fails the decode; bytes after the last are left unread."},
-		"collectors[].response.binary.fields[]":             {"required": []string{"type"}},
-		"collectors[].response.binary.fields[].name":        {"description": "The field's name in the document, unique, such as registers; required but for a skip, which has none."},
-		"collectors[].response.binary.fields[].type":        {"enum": model.BinaryTypes, "description": "Required. u8, u16, u32, u64: unsigned integers of 1, 2, 4 and 8 bytes; i8 to i64 two's complement ones; f32, f64: IEEE 754 floats; string: length bytes of text; cstring: text up to a NUL byte; skip: length bytes passed over."},
-		"collectors[].response.binary.fields[].offset":      {"minimum": 0, "description": "The byte the field starts at, from 0 at the start of the answer; left out, right after the field before it."},
-		"collectors[].response.binary.fields[].count":       {"minimum": 0, "maximum": model.MaxBinaryCount, "description": "Numbers only: the field is a list of this many values of its type, one after another, such as a run of registers; left out, one value and no list."},
-		"collectors[].response.binary.fields[].length":      {"minimum": 0, "description": "string and skip, required: how many bytes; cstring: the most bytes read for its NUL; no number takes it."},
-		"collectors[].response.binary.fields[].byte_order":  {"enum": optionalEnum(model.BinaryByteOrders), "description": "The field's byte order, big or little, in place of the layout's."},
+		"collectors[].decoder.binary":                      {"description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/DECODERS.md#binary-answers."},
+		"collectors[].decoder.protobuf":                    {"description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/DECODERS.md#protobuf-responses."},
+		"collectors[].decoder.protobuf.message":            {"description": "protobuf decoder: the message the body is, by its full name, package and all, such as metrics.v1.Report. Required."},
+		"collectors[].decoder.protobuf.proto_files":        {"description": "protobuf decoder: the .proto files that define the message, compiled when the configuration loads."},
+		"collectors[].decoder.protobuf.proto_import_paths": {"description": "protobuf decoder: the directories the imports of proto_files are resolved in, as protoc -I; each file's own directory when left out."},
+		"collectors[].decoder.protobuf.protoset_file":      {"description": "protobuf decoder: in place of proto_files, a descriptor set written with its imports, as protoc --descriptor_set_out --include_imports or buf build -o writes."},
+		"collectors[].decoder.binary.byte_order":           {"enum": optionalEnum(model.BinaryByteOrders), "description": "binary decoder: the byte order of the numbers of a field that sets none: big, the default, as network protocols write them, or little."},
+		"collectors[].decoder.binary.fields":               {"maxItems": model.MaxBinaryFields, "description": "binary decoder: the fields, read in order, each from the byte after the one before it unless it sets offset. A field past the end of the answer fails the decode; bytes after the last are left unread."},
+		"collectors[].decoder.binary.fields[]":             {"required": []string{"type"}},
+		"collectors[].decoder.binary.fields[].name":        {"description": "The field's name in the document, unique, such as registers; required but for a skip, which has none."},
+		"collectors[].decoder.binary.fields[].type":        {"enum": model.BinaryTypes, "description": "Required. u8, u16, u32, u64: unsigned integers of 1, 2, 4 and 8 bytes; i8 to i64 two's complement ones; f32, f64: IEEE 754 floats; string: length bytes of text; cstring: text up to a NUL byte; skip: length bytes passed over."},
+		"collectors[].decoder.binary.fields[].offset":      {"minimum": 0, "description": "The byte the field starts at, from 0 at the start of the answer; left out, right after the field before it."},
+		"collectors[].decoder.binary.fields[].count":       {"minimum": 0, "maximum": model.MaxBinaryCount, "description": "Numbers only: the field is a list of this many values of its type, one after another, such as a run of registers; left out, one value and no list."},
+		"collectors[].decoder.binary.fields[].length":      {"minimum": 0, "description": "string and skip, required: how many bytes; cstring: the most bytes read for its NUL; no number takes it."},
+		"collectors[].decoder.binary.fields[].byte_order":  {"enum": optionalEnum(model.BinaryByteOrders), "description": "The field's byte order, big or little, in place of the layout's."},
 		"collectors[].transform.type": {
 			"enum":        model.TransformTypes,
 			"description": "How metrics are extracted from the decoded response. Required.",
 		},
-		"collectors[].transform":                 {"required": []string{"type"}},
-		"collectors[].transform.libraries[]":     libraries,
-		"collectors[].transform.required_libs[]": libraries,
-		"collectors[].transform.pre_script":      {"description": "Python run before the transform. It receives data and must leave its result in data."},
-		"collectors[].transform.state":           {"description": "python: true gives the collector's scripts a dict named state that the exporter keeps from one run of a script to its next for the same target, in memory: what a run leaves in it, JSON of at most 64KiB, is what the next finds. For a script that counts what is new since it last ran. See docs/PYTHON.md#state-between-runs."},
-		"collectors[].transform.script":          {"description": "Python for the python transform. It emits metrics with metric(...)."},
+		"collectors[].transform":             {"required": []string{"type"}},
+		"collectors[].transform.libraries[]": libraries,
+		"collectors[].transform.pre_script":  {"description": "Python run before the transform. It receives data and must leave its result in data."},
+		"collectors[].transform.state":       {"description": "python: true gives the collector's scripts a dict named state that the exporter keeps from one run of a script to its next for the same target, in memory: what a run leaves in it, JSON of at most 64KiB, is what the next finds. For a script that counts what is new since it last ran. See docs/PYTHON.md#state-between-runs."},
+		"collectors[].transform.script":      {"description": "Python for the python transform. It emits metrics with metric(...)."},
 	}
 }
 
@@ -483,7 +484,7 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"web.self_metrics.groups.types":                      {"propertyNames": map[string]any{"enum": fetch.KnownRequestTypes}, "description": "The families of a request type of its own, by its name, such as sql: false; a type left out is published. Its families appear for its collectors alone. A type switched on must be one the build includes."},
 		"collectors[].name_escaping":                         {"enum": optionalEnum(transform.NameEscapings), "description": "What to do with a metric or label name that is not a classic Prometheus name, such as http.server.duration: fail the scrape (the default), replace what a classic name may not have with underscores, or use Prometheus's reversible values encoding (U__…). A name the collector writes itself, a rule's or a label's, is held to the same when the configuration loads: refused under fail, exported escaped under the other two. See docs/METRICS.md#utf-8-names."},
 		"collectors[].metric_name_validation_scheme":         {"enum": optionalEnum(model.NameValidationSchemes), "description": "Prometheus's setting of the name: legacy, the default, holds metric and label names to letters, digits, _ and, for metrics, :, a name outside them handled by name_escaping; utf8 takes any UTF-8 name, as Prometheus 3 does, and each answer writes it as its scraper's Accept asks, quoted for escaping=allow-utf-8 and escaped otherwise. See docs/METRICS.md#utf-8-names."},
-		"collectors[].response.charset":                      {"description": "The encoding of the response when the target does not declare it or declares it wrongly, and of local files: a WHATWG name such as windows-1252, iso-8859-2, windows-1251 or shift_jis. See docs/DECODERS.md#character-encodings."},
+		"collectors[].decoder.charset":                       {"description": "The encoding of the response when the target does not declare it or declares it wrongly, and of local files: a WHATWG name such as windows-1252, iso-8859-2, windows-1251 or shift_jis. See docs/DECODERS.md#character-encodings."},
 		"otlp.max_pending_points":                            {"minimum": nil, "description": "The most data points kept waiting for export while the endpoint fails; past it the oldest are dropped and counted. Defaults to 100000."},
 		"otlp.batch_max_size":                                {"minimum": nil, "description": "The most data points one export request carries; an export of more is sent as several requests, one after another. Defaults to 8192."},
 		"otlp.batch_max_bytes":                               {"description": "The most bytes the body of one export request may hold before compression, such as 4MiB; an export of more is sent as several requests, one after another, and a data point larger alone is sent in a request of its own. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB. At least 64KiB once the block is switched on; 0, like the key left out, is the default, 4MiB."},
@@ -908,16 +909,26 @@ func labelSchemaRule() map[string]any {
 
 // requestSchemaRule requires type, and for each built request type with a
 // rule of its own beyond its keys (fetch.RequestType.SchemaRule), that rule
-// when the type is chosen.
+// when the type is chosen, with what it holds the keys to that another type
+// has too (sharedKeyRules).
 func requestSchemaRule() map[string]any {
 	rule := withCredentialsRule(map[string]any{"required": []string{"type"}, "description": "How the collector reaches its data. See docs/REQUESTS.md, docs/LOCALFILE.md for localfile, docs/GRAPHITE.md for graphite, docs/GRPC.md for grpc, docs/SSHFILE.md for sshfile, docs/SQL.md for sql, docs/DNS.md for dns, docs/TLSCERT.md for tlscert, docs/S3FILE.md for s3file, docs/KUBERNETES.md for kubernetes, docs/REDIS.md for redis, docs/TCP.md for tcp and docs/LDAP.md for ldap."})
 	var conditions []any
+	add := func(name string, then map[string]any) {
+		conditions = append(conditions, map[string]any{
+			"if":   map[string]any{"properties": map[string]any{"type": map[string]any{"const": name}}, "required": []string{"type"}},
+			"then": then,
+		})
+	}
+	shared := sharedKeyRules("collectors[].request", nil)
 	for _, name := range fetch.BuiltRequestTypes() {
 		if rt := fetch.RequestTypes[name]; rt.SchemaRule != nil {
-			conditions = append(conditions, map[string]any{
-				"if":   map[string]any{"properties": map[string]any{"type": map[string]any{"const": name}}, "required": []string{"type"}},
-				"then": rt.SchemaRule(),
-			})
+			add(name, rt.SchemaRule())
+		}
+		keys := commonKeyRules(fetch.RequestTypes[name])
+		maps.Copy(keys, shared[name])
+		if len(keys) > 0 {
+			add(name, map[string]any{"properties": keys})
 		}
 	}
 	if len(conditions) > 0 {
@@ -931,7 +942,7 @@ func staticTargetsSchemaRules() map[string]map[string]any {
 	return withLoginRules("targets[].request", "http and graphite: replaces the collector's request.login for this target, as its own credential replaces the collector's. See docs/AUTHENTICATION.md#logging-in-to-a-target.", map[string]map[string]any{
 		"": {
 			"required":    []string{"interval"},
-			"description": "Static targets of the exporter, scraped by the exporter itself on their intervals and served together on the static targets endpoint (--web.static-targets-path); a target with export_via_otlp is also delivered over OTLP. Passed with --static-targets-file. See docs/STATIC-TARGETS.md.",
+			"description": "Static targets of the exporter, scraped by the exporter itself on their intervals and served together on the static targets endpoint (--web.static-targets-path); a target with export_via_otlp is also delivered over OTLP. Passed with --static-targets.file. See docs/STATIC-TARGETS.md.",
 		},
 		"interval":            {"not": fetch.SchemaLeastDuration(time.Second, false), "description": "How often a target that sets no interval is scraped, such as 1m. Required; at least 1s."},
 		"concurrency":         {"minimum": 0, "description": "How many targets are scraped at once. A target due while all are busy waits for a slot within its interval, and is skipped if none frees. Omit or 0 for the default, 8."},
@@ -949,27 +960,30 @@ func staticTargetsSchemaRules() map[string]map[string]any {
 			"propertyNames": map[string]any{"minLength": 1, "not": map[string]any{"enum": []string{StaticTargetLabel, "job", "instance"}}},
 			"description":   "Added to every metric the target produces, without overwriting a label the collector extracted. A label written \"\" is the label left out. static_target is set by the endpoint, and job and instance by Prometheus when it scrapes the endpoint, so none of the three can be used.",
 		},
-		"targets[].export_via_otlp":             {"description": "Also deliver this target's results over OTLP, on otlp.interval, besides serving them on the static targets endpoint. Needs otlp.enabled. Defaults to false."},
-		"targets[].request":                     withCredentialsRule(map[string]any{"description": "Overrides of the collector's request for this target, as the /probe parameters override it for a probe."}),
-		"targets[].request.method":              {"enum": optionalEnum(fetch.HTTPMethodSpellings()), "description": "Replaces the collector's HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD, in upper case or lower case, and sent in upper case."},
-		"targets[].request.path":                {"description": "Replaces the collector's request.path. It cannot hold {{param_...}} placeholders."},
-		"targets[].request.ip_family":           {"enum": fetch.IPFamilies, "description": "http and graphite: replaces the collector's request.ip_family: ip4, ip6, prefer_ip4 or prefer_ip6."},
-		"targets[].request.timeout":             {"description": "How long a scrape of this target may take. At most the target's interval."},
-		"targets[].request.targets":             {"description": "graphite: replaces the collector's request.targets for this target. It cannot hold {{param_...}} placeholders."},
-		"targets[].request.from":                {"description": "graphite: replaces the collector's request.from for this target."},
-		"targets[].request.until":               {"description": "graphite: replaces the collector's request.until for this target."},
-		"targets[].request.message":             {"description": "grpc: replaces the collector's request.message for this target. It cannot hold {{param_...}} placeholders."},
-		"targets[].request.headers":             {"propertyNames": headerNames(), "description": "http and graphite: headers sent to this target, as written, without placeholders. A name is an HTTP token, set once whatever its case, and not Accept-Encoding."},
-		"targets[].request.metadata":            {"propertyNames": map[string]any{"pattern": "^[0-9a-z_.-]+$"}, "description": "grpc: metadata sent besides the collector's; a key of both takes this value. It cannot hold {{param_...}} placeholders."},
-		"targets[].request.basic_auth_file":     basicAuthFileRule("http, graphite and grpc: the files of the target's own Basic credential, both required. Not with basic_auth or a bearer token."),
-		"targets[].request.basic_auth.username": {"not": basicUsernameColon(), "description": "http, graphite and grpc: the username of the target's own Basic credential. Not with a colon, which ends the username in the credential (RFC 7617)."},
-		"targets[].request.username":            {"not": blanksOrPlaceholder(), "description": "sshfile and sql: replaces the collector's request.username for this target. redis: replaces the collector's ACL user for this target, with the target's own password_file, which it requires. snmp: replaces an SNMPv3 collector's user for this target. Neither it nor a credential file key of a target holds {{param_...}} placeholders: they are used as written."},
-		"targets[].request.community_file":      {"description": "snmp, of snmp_version 1 or 2: replaces the collector's community_file for this target. No {{param_...}} placeholder."},
-		"targets[].request.auth_password_file":  {"description": "snmp, of snmp_version 3 with authNoPriv or authPriv: replaces the collector's auth_password_file for this target, the password of the target's own username or, without one, of the collector's. No {{param_...}} placeholder."},
-		"targets[].request.priv_password_file":  {"description": "snmp, of snmp_version 3 with authPriv: replaces the collector's priv_password_file for this target. No {{param_...}} placeholder."},
-		"targets[].request.request_timeout":     {"not": fetch.SchemaLeastDuration(10*time.Millisecond, true), "description": "snmp: replaces the collector's request_timeout for this target: how long each request waits for its answer before it is sent again, at least 10ms; 0 keeps the collector's. The scrape as a whole ends at timeout."},
-		"targets[].request.retries":             {"description": "snmp: replaces the collector's retries for this target: how many times a request unanswered is sent again, from 0 to 5."},
-		"targets[].request.bind_dn":             {"not": blanksOrPlaceholder(), "description": "ldap: replaces the collector's bind_dn for this target, with the target's own password_file, which it requires."},
+		"targets[].export_via_otlp":                  {"description": "Also deliver this target's results over OTLP, on otlp.interval, besides serving them on the static targets endpoint. Needs otlp.enabled. Defaults to false."},
+		"targets[].request":                          withCredentialsRule(map[string]any{"description": "Overrides of the collector's request for this target, as the /probe parameters override it for a probe."}),
+		"targets[].request.method":                   {"enum": optionalEnum(fetch.HTTPMethodSpellings()), "description": "Replaces the collector's HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD, in upper case or lower case, and sent in upper case."},
+		"targets[].request.path":                     {"description": "Replaces the collector's request.path. It cannot hold {{param_...}} placeholders."},
+		"targets[].request.ip_family":                {"enum": fetch.IPFamilies, "description": "http and graphite: replaces the collector's request.ip_family: ip4, ip6, prefer_ip4 or prefer_ip6."},
+		"targets[].request.timeout":                  {"description": "How long a scrape of this target may take. At most the target's interval."},
+		"targets[].request.targets":                  {"description": "graphite: replaces the collector's request.targets for this target. It cannot hold {{param_...}} placeholders."},
+		"targets[].request.from":                     {"description": "graphite: replaces the collector's request.from for this target."},
+		"targets[].request.until":                    {"description": "graphite: replaces the collector's request.until for this target."},
+		"targets[].request.message":                  {"description": "grpc: replaces the collector's request.message for this target. It cannot hold {{param_...}} placeholders."},
+		"targets[].request.headers":                  {"propertyNames": headerNames(), "description": "http and graphite: headers sent to this target, as written, without placeholders. A name is an HTTP token, set once whatever its case, and not Accept-Encoding."},
+		"targets[].request.metadata":                 {"propertyNames": map[string]any{"pattern": "^[0-9a-z_.-]+$"}, "description": "grpc: metadata sent besides the collector's; a key of both takes this value. It cannot hold {{param_...}} placeholders."},
+		"targets[].request.basic_auth":               basicAuthRule("http, graphite, grpc and jmx: the target's own Basic credential, in place of the collector's: a username and a password, each written here or read from a file. Not with a bearer token."),
+		"targets[].request.basic_auth.username":      {"not": basicUsernameColon(), "description": "http, graphite and grpc: the username of the target's own Basic credential. Not with username_file, and not with a colon, which ends the username in the credential (RFC 7617)."},
+		"targets[].request.basic_auth.username_file": credentialFileRule("Read the username from this file instead of username, at every request, such as a mounted Secret. An empty file fails the request."),
+		"targets[].request.basic_auth.password":      {"description": "The password sent in the Basic credential. Not with password_file."},
+		"targets[].request.basic_auth.password_file": credentialFileRule("Read the password from this file instead of password, at every request, such as a mounted Secret. An empty file fails the request."),
+		"targets[].request.username":                 {"not": blanksOrPlaceholder(), "description": "sshfile and sql: replaces the collector's request.username for this target. redis: replaces the collector's ACL user for this target, with the target's own password_file, which it requires. snmp: replaces an SNMPv3 collector's user for this target. Neither it nor a credential file key of a target holds {{param_...}} placeholders: they are used as written."},
+		"targets[].request.community_file":           {"description": "snmp, of snmp_version 1 or 2: replaces the collector's community_file for this target. No {{param_...}} placeholder."},
+		"targets[].request.auth_password_file":       {"description": "snmp, of snmp_version 3 with authNoPriv or authPriv: replaces the collector's auth_password_file for this target, the password of the target's own username or, without one, of the collector's. No {{param_...}} placeholder."},
+		"targets[].request.priv_password_file":       {"description": "snmp, of snmp_version 3 with authPriv: replaces the collector's priv_password_file for this target. No {{param_...}} placeholder."},
+		"targets[].request.resend_interval":          {"not": fetch.SchemaLeastDuration(10*time.Millisecond, true), "description": "snmp: replaces the collector's resend_interval for this target: how long each request waits for its answer before it is sent again, at least 10ms; 0 keeps the collector's. The scrape as a whole ends at timeout."},
+		"targets[].request.resends":                  {"description": "snmp: replaces the collector's resends for this target: how many times a request unanswered is sent again, from 0 to 5."},
+		"targets[].request.bind_dn":                  {"not": blanksOrPlaceholder(), "description": "ldap: replaces the collector's bind_dn for this target, with the target's own password_file, which it requires."},
 		"targets[].request.tls": {
 			"description": "redis, ldap, tcp, sql, grpc, http and graphite: replaces the collector's whole request.tls block for this target, keys it leaves out not being taken from the collector's. Written, even as tls: {}, it asks for TLS, so a target cannot leave out TLS its collector asks for; for http and graphite, whose URL's scheme decides, it is the block every https request of the target's trips is made with, its redirects' and its login's, and is not written beside the target's insecure_skip_verify. A client certificate is cert_file and key_file together. Its values hold no {{param_...}} placeholders. See docs/STATIC-TARGETS.md#credentials-and-tls-of-a-target.",
 		},
@@ -1141,7 +1155,7 @@ func withLoginRules(request, description string, rules map[string]map[string]any
 }
 
 // csvCommentRefused are the characters checkCSVComment refuses as
-// response.csv.comment, the delimiter aside: a double quote, the replacement
+// decoder.csv.comment, the delimiter aside: a double quote, the replacement
 // character, and every character that is white space or a control
 // character.
 func csvCommentRefused() []string {

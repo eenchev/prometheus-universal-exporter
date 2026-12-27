@@ -2,7 +2,7 @@
   "$id": "https://raw.githubusercontent.com/eenchev/prometheus-universal-exporter/main/configs/allocator-self-metrics.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The Target Allocator's own metrics (pue-allocator --self-metrics.config-file), read at the start. See docs/ALLOCATOR.md#metrics.",
+  "description": "The Target Allocator's own metrics (pue-allocator --self-metrics.file), read at the start. See docs/ALLOCATOR.md#metrics.",
   "properties": {
     "groups": {
       "additionalProperties": false,

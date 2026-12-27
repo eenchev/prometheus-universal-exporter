@@ -77,7 +77,7 @@ curl 'http://localhost:8080/probe?collector=bmc&target=bmc1.example.com'
 | `cipher_suite` | `17` | `17`, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or `3`, the same over SHA-1, for a BMC without 17. |
 | `privilege` | `user` | The session's privilege level: `user`, `operator` or `administrator`. Every read needs `user` at most. |
 | `kg_file` | — | The file of the BMC key of a BMC set up with one (two-key login), at most 20 bytes, written as they are or as `0x` and hexadecimal digits. |
-| `reads` | all but `sel_entries` | What a scrape asks for: `sensors`, `chassis`, `sel`, `power` and `sel_entries`, the event log's entries ([The event log](#the-event-log)). Get Device ID is always asked. |
+| `reports` | all but `sel_entries` | What a scrape asks for: `sensors`, `chassis`, `sel`, `power` and `sel_entries`, the event log's entries ([The event log](#the-event-log)). Get Device ID is always asked. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the datagrams are sent to. |
 
 The decoder is `json`, and the transform `jq`, `yq` or `python`.
@@ -134,7 +134,7 @@ value. A sensor of another controller than the BMC is listed with an
 
 ## The event log
 
-With `sel_entries` in `reads`, a scrape reads the event log's entries
+With `sel_entries` in `reports`, a scrape reads the event log's entries
 (Get SEL Entry), and `sel` lists the newest 100 of them, the newest first,
 in `events`, and counts every entry by sensor type in
 `events_by_sensor_type`. An event the BMC logs, such as a memory error, a
@@ -227,7 +227,7 @@ entries.
   with its power management off. `period_seconds` is the window the
   minimum, maximum and average are of.
 - Each of `device`, `chassis`, `sensors`, `sel` and `power` is `null` when
-  `reads` leaves it out, or when the BMC refused its read, which `errors`
+  `reports` leaves it out, or when the BMC refused its read, which `errors`
   then says.
 
 ## The target
@@ -363,7 +363,7 @@ the BMC.
 | `cipher_suite` | `17` | `17` or `3`; anything else refused at load. |
 | `privilege` | `user` | `user`, `operator` or `administrator`; anything else refused at load. |
 | `kg_file` | — | Read at each scrape: `0x` and hexadecimal digits are the bytes they spell, else the file's text; an unreadable or empty file, digits that are not hexadecimal, or a key past 20 bytes MUST fail the scrape. |
-| `reads` | all but `sel_entries` | One or more of `sensors`, `chassis`, `sel`, `power` and `sel_entries`, each once. |
+| `reports` | all but `sel_entries` | One or more of `sensors`, `chassis`, `sel`, `power` and `sel_entries`, each once. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, the host's name before the session and the address the UDP socket is connected to before anything is sent (§ 26.1). |
 
 - Any other request key, and a placeholder in `username`, `password_file`
@@ -412,7 +412,7 @@ the BMC.
   `context.Canceled`. An error of the socket, as when the host answers that
   nothing listens on the port, MUST fail it at once, whatever read it
   came in.
-- A scrape MUST ask Get Device ID, then, as `reads` lists them, Get Chassis
+- A scrape MUST ask Get Device ID, then, as `reports` lists them, Get Chassis
   Status; the SDR repository and Get Sensor Reading of each sensor; Get SEL
   Info; with `sel_entries`, Get SEL Info, unless `sel` asked it, and the
   log's entries, none when Get SEL Info was refused; and DCMI Get Power Reading of the system's power

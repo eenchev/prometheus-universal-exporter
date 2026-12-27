@@ -155,7 +155,7 @@ func TestAPostgresRowOverTheResponseLimitIsRefusedBeforeItIsRead(t *testing.T) {
 	c := &model.Collector{
 		Name: "pg",
 		Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "metrics",
-			PasswordFile: testutil.WriteIn(t, t.TempDir(), "password", "s3cret\n"), MaxResponseBytes: 1 << 20, Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "SELECT v"}},
+			PasswordFile: testutil.WriteIn(t, t.TempDir(), "password", "s3cret\n"), Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "SELECT v"}}, Limits: model.Limits{MaxResponseBytes: 1 << 20},
 		Transform: model.TransformConfig{Type: "jq"},
 	}
 	if err := fetch.ValidateRequest(c); err != nil {

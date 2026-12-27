@@ -28,12 +28,12 @@ func TestXPathExpressionsReadOnlyInPartAreRefusedWhenARuleIsChecked(t *testing.T
 					continue
 				}
 				c := xpathRuleCollector(decoder, model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: expression})
-				c.Response.Namespaces = namespaces
+				c.Transform.Namespaces = namespaces
 				if err := CheckMetricRule(&c, &c.Metrics[0]); err == nil || !strings.HasPrefix(err.Error(), `collector "attributes" metric "m" XPath "`) || !strings.HasSuffix(err.Error(), want) {
 					t.Errorf("%.30q over %s: %v, want the rule's refusal ending %q", expression, decoder, err, want)
 				}
 				c = xpathRuleCollector(decoder, model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: "//a", Labels: []model.LabelRule{{Name: "l", Expression: expression}}})
-				c.Response.Namespaces = namespaces
+				c.Transform.Namespaces = namespaces
 				if err := CheckMetricRule(&c, &c.Metrics[0]); err == nil || !strings.HasPrefix(err.Error(), `collector "attributes" metric "m" label "l" XPath "`) || !strings.HasSuffix(err.Error(), want) {
 					t.Errorf("label %.30q over %s: %v, want the label's refusal ending %q", expression, decoder, err, want)
 				}
@@ -74,7 +74,7 @@ func TestChainedPredicatesAfterParenthesesLoadAndSelect(t *testing.T) {
 					{Name: "x", Expression: "string(@x)"},
 					{Name: "last", Expression: "string((//td)[@x][3][. = 4]/@x)"},
 				}})
-				c.Response.Namespaces = namespaces
+				c.Transform.Namespaces = namespaces
 				if err := CheckMetricRule(&c, &c.Metrics[0]); err != nil {
 					t.Errorf("%s over %s: the load refuses it: %v", expression, decoder, err)
 					continue

@@ -403,7 +403,7 @@ func (call *grpcCall) send() (*fetch.HTTPResponse, error) {
 		// larger, so the count before decoding can fall short of the JSON's
 		// size.
 		if int64(len(body)) > call.limit {
-			return nil, &fetch.CallAnswerError{Err: model.MarkError(model.Errorf("the answer is %d bytes as JSON, over the response limit of %d; raise request.max_response_bytes or limits.max_response_bytes", model.Size(len(body)), call.limit), model.ErrLimitExceeded)}
+			return nil, &fetch.CallAnswerError{Err: model.MarkError(model.Errorf("the answer is %d bytes as JSON, over the response limit of %d; raise limits.max_response_bytes", model.Size(len(body)), call.limit), model.ErrLimitExceeded)}
 		}
 		ok := 0
 		return &fetch.HTTPResponse{StatusCode: http.StatusOK, GRPCCode: &ok, Headers: grpcHeaders(header, trailer), Body: body, Target: call.target, Collector: c.Name, Duration: time.Since(call.start)}, nil
@@ -579,7 +579,7 @@ func grpcReadStream(ctx context.Context, conn *grpc.ClientConn, m grpcMethod, in
 // grpcStreamOver is the refusal of a stream whose messages, read as far
 // as the nth, are more than the response limit as JSON together.
 func grpcStreamOver(limit int64, n int) error {
-	return model.MarkError(model.Errorf("the stream's messages are more than %d bytes as JSON together, over the response limit, at message %d; raise request.max_response_bytes or limits.max_response_bytes, or lower request.stream_messages", model.Size(limit), n), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("the stream's messages are more than %d bytes as JSON together, over the response limit, at message %d; raise limits.max_response_bytes, or lower request.stream_messages", model.Size(limit), n), model.ErrLimitExceeded)
 }
 
 // grpcTraceScheme is how a debug probe shows a call's scheme, as the url

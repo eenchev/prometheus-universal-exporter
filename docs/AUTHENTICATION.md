@@ -791,7 +791,7 @@ or changes `login`. A [static target](STATIC-TARGETS.md) may set its own
     refused at load: it would let the path that a probe names choose where
     the secrets go.
   - The secrets then go to whichever target a probe names, as those of
-    `basic_auth_file` do. Restrict the collector's targets with
+    `basic_auth` do. Restrict the collector's targets with
     [`allowed_targets`](REQUESTS-CONNECTIONS.md#restricting-targets).
   - A target reached by its address with a
     [`Host` header](REQUESTS.md#the-host-header), the collector's or a
@@ -895,7 +895,7 @@ used until then.
 ### Beside other credentials
 
 A login sent in `Authorization` is refused beside `basic_auth`,
-`basic_auth_file`, `bearer_token` or `bearer_token_file`, which send that
+`bearer_token` or `bearer_token_file`, which send that
 header too. A login sent in its own header may be combined with them, for a
 gateway that requires a Basic credential and an application behind it that
 requires a session.
@@ -1049,7 +1049,7 @@ for depends on the collector:
   saying *This collector names its own target.*, for a `kubernetes`
   collector.
 - **A credential in the collector's configuration** (`basic_auth`,
-  `basic_auth_file`, `bearer_token`, `bearer_token_file`, a
+  `bearer_token`, `bearer_token_file`, a
   [`login`](#logging-in-to-a-target), a TLS client certificate) is sent by
   the exporter. The page says which kind the collector sends, never its
   value, and there is nothing to enter.
@@ -1178,7 +1178,7 @@ do is prevented from reaching further than that:
   against the response, bounded by the probe's deadline, the collector's
   limits and 4 runs of the page at a time.
 
-`--web.debug.dangerous` lifts the two rules above that restrict the
+`--web.debug=dangerous` lifts the two rules above that restrict the
 playground to the response (no file of the server's, and no Python), and
 lets it make its own request
 ([Dangerous debug mode](DEBUGGING.md#dangerous-debug-mode)). With it,
@@ -1284,7 +1284,7 @@ the exporter for requests to the page's own origin. They are `same-origin`,
 the page reads their answers, and no header tells them from the exporter's
 own pages. With Basic Auth they fail, since the browser holds no credential
 for the page's name. Without it, the page could probe targets and read what
-they answered, open the Collectors page, and with `--web.debug.dangerous` run
+they answered, open the Collectors page, and with `--web.debug=dangerous` run
 code on the exporter's machine.
 
 So, while the exporter has no Basic Auth, every endpoint except `/health`
@@ -1324,9 +1324,9 @@ collectors:
     request:
       type: http
       path: /status
-      basic_auth_file:
-        username: /var/run/prometheus-universal-exporter/target-auth/username
-        password: /var/run/prometheus-universal-exporter/target-auth/password
+      basic_auth:
+        username_file: /var/run/prometheus-universal-exporter/target-auth/username
+        password_file: /var/run/prometheus-universal-exporter/target-auth/password
     transform:
       type: jq
     metrics:
@@ -1342,12 +1342,12 @@ endpoint. For bearer auth, use `type: bearer`, `secretKey`, `fileName`, and
 `auth.type: basic` to authenticate its scrape of the exporter;
 `request.forward_authorization` must remain `false`.
 
-A credential file (`bearer_token_file`, or the username and password of
-`basic_auth_file`) is read at every request. The whitespace around its
+A credential file (`bearer_token_file`, or the `username_file` and `password_file` of
+`basic_auth`) is read at every request. The whitespace around its
 content is trimmed, such as the line break that `echo token >file`, or a
 Secret made from such a file, leaves at its end. A username file that holds
 a colon fails the scrape and sends nothing, with an error that names the
-file but not its content (`basic auth username file /var/run/.../username
+file but not its content (`request.basic_auth.username_file /var/run/.../username
 holds a colon (":"), ...`), just as a username with a colon written in the
 configuration is refused at startup (see the next section).
 
@@ -1416,8 +1416,8 @@ one; for an `aws` store, `?stage=` in its place reads the version with that
 staging label.
 
 - It works wherever a credential is read from a file at a scrape:
-  `password_file`, `bearer_token_file`, the username and password of
-  `basic_auth_file`, a login's `field_files` and client secret,
+  `password_file`, `bearer_token_file`, the `username_file` and
+  `password_file` of `basic_auth`, a login's `field_files` and client secret,
   `community_file`, `secret_file` and similar keys, of a collector and of a
   static target. The value read is trimmed like a file's content.
 - It does not work for the files that are opened as files: the `ca_file`,

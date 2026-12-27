@@ -125,7 +125,7 @@ func TestAnAnswerIsReadWholeWithOrWithoutALength(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := httpCollector(t, func(c *model.Collector) {
-				c.Request.MaxResponseBytes = model.ByteSize(test.limit)
+				c.Limits.MaxResponseBytes = model.ByteSize(test.limit)
 				if test.method != "" {
 					testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method = test.method })
 					c.Request.AcceptStatus = []string{"2xx"}

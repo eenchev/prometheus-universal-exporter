@@ -18,7 +18,7 @@ import (
 )
 
 // utf8Warning is the message of the warning of repaired UTF-8.
-const utf8Warning = "label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset"
+const utf8Warning = "label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set decoder.charset"
 
 // bareServer is an exporter of no collector, which logs nowhere until a
 // test gives it a logger.

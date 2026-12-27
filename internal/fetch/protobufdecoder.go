@@ -13,12 +13,12 @@ import (
 
 // ProtobufDecoderHooks is the protobuf decoder a build has.
 type ProtobufDecoderHooks struct {
-	// Check reads the files of a collector's response.protobuf and finds
+	// Check reads the files of a collector's decoder.protobuf and finds
 	// its message.
 	Check func(c *model.Collector) error
 	// Decode reads body as the message and returns it as JSON.
 	Decode func(body []byte, c *model.Collector) ([]byte, error)
-	// NamedFiles are the files a collector's response.protobuf names.
+	// NamedFiles are the files a collector's decoder.protobuf names.
 	NamedFiles func(c *model.Collector) []string
 	// ReadFiles is what compiling the collector's .proto files looked at.
 	ReadFiles func(c *model.Collector) (paths []string, read string)
@@ -35,7 +35,7 @@ var errNoProtobufDecoder = errors.New("this build has no protobuf decoder, which
 // HasProtobufDecoder says whether this build has the protobuf decoder.
 func HasProtobufDecoder() bool { return protobufDecoder != nil }
 
-// CheckProtobufDecoder reads the files of a collector's response.protobuf
+// CheckProtobufDecoder reads the files of a collector's decoder.protobuf
 // and finds its message, so a file that does not compile or a message that
 // is not there fails the configuration rather than every scrape. A build
 // without the decoder refuses it.
@@ -47,7 +47,7 @@ func CheckProtobufDecoder(c *model.Collector) error {
 }
 
 // DecodeProtobuf reads body as the message of the collector's
-// response.protobuf and returns it as JSON.
+// decoder.protobuf and returns it as JSON.
 func DecodeProtobuf(body []byte, c *model.Collector) ([]byte, error) {
 	if protobufDecoder == nil {
 		return nil, errNoProtobufDecoder
@@ -55,7 +55,7 @@ func DecodeProtobuf(body []byte, c *model.Collector) ([]byte, error) {
 	return protobufDecoder.Decode(body, c)
 }
 
-// protobufDecoderNamedFiles are the files a collector's response.protobuf
+// protobufDecoderNamedFiles are the files a collector's decoder.protobuf
 // names, which checking it reads when the configuration loads.
 func protobufDecoderNamedFiles(c *model.Collector) []string {
 	if protobufDecoder == nil {
@@ -65,7 +65,7 @@ func protobufDecoderNamedFiles(c *model.Collector) []string {
 }
 
 // protobufDecoderReadFiles is what compiling the .proto files of a
-// collector's response.protobuf looked at.
+// collector's decoder.protobuf looked at.
 func protobufDecoderReadFiles(c *model.Collector) (paths []string, read string) {
 	if protobufDecoder == nil {
 		return nil, ""

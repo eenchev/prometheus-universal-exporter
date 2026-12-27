@@ -133,13 +133,14 @@ spec:
             - {{ printf "--python.path=%s" (include "prometheus-universal-exporter.pythonPath" .) | quote }}
             {{- /* In allocator mode a new bundle reloads the configuration
                    itself. */}}
-            {{- if and .Values.server.watchConfig (not $allocator) }}
-            - --config.watch
-            - {{ printf "--config.watch-interval=%s" (include "prometheus-universal-exporter.watchConfigInterval" .) | quote }}
+            {{- if not $allocator }}
+            {{- with (include "prometheus-universal-exporter.configWatchInterval" .) }}
+            - {{ printf "--config.watch-interval=%s" . | quote }}
+            {{- end }}
             {{- end }}
             - {{ printf "--web.static-targets-path=%s" (include "prometheus-universal-exporter.staticTargetsPath" .) | quote }}
             {{- if .Values.staticTargets.enabled }}
-            - {{ printf "--static-targets-file=%s/%s" (include "prometheus-universal-exporter.staticTargetsDir" .) (include "prometheus-universal-exporter.staticTargetsFile" .) | quote }}
+            - {{ printf "--static-targets.file=%s/%s" (include "prometheus-universal-exporter.staticTargetsDir" .) (include "prometheus-universal-exporter.staticTargetsFile" .) | quote }}
             {{- if .Values.staticTargets.expandEnv }}
             - --static-targets.expand-env
             {{- end }}
@@ -158,9 +159,6 @@ spec:
             {{- end }}
             {{- with (include "prometheus-universal-exporter.debug" .) }}
             - {{ printf "--web.debug=%s" . | quote }}
-            {{- end }}
-            {{- if include "prometheus-universal-exporter.debugDangerous" . }}
-            - --web.debug.dangerous
             {{- end }}
             {{- with (include "prometheus-universal-exporter.gzipLevel" .) }}
             - {{ printf "--web.gzip-level=%s" . | quote }}

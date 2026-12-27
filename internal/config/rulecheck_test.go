@@ -96,7 +96,7 @@ func TestValidExpressionsPass(t *testing.T) {
 		}
 	}
 	ns := ruleCollector("xpath", model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: "//a:item"})
-	ns.Response.Namespaces = map[string]string{"a": "urn:example"}
+	ns.Transform.Namespaces = map[string]string{"a": "urn:example"}
 	if err := validateOne(ns); err != nil {
 		t.Errorf("namespaced XPath: %v", err)
 	}

@@ -160,12 +160,12 @@ and nothing else; a path, a query, a fragment, a placeholder, an unknown
 scheme and userinfo MUST be refused when the configuration loads, the
 refusal naming the URL by its scheme and host alone, never the credentials
 or path written in it. Credentials for the proxy MUST come from
-`request.proxy_basic_auth_file`, `username` and `password` files, both
+`request.proxy_basic_auth`, `username_file` and `password_file`, both
 required, read at every request and sent as `Proxy-Authorization` or as the
 SOCKS5 username and password; the files without a `proxy_url` to send them
 to MUST be refused. A credential file that cannot be read, or is empty,
 MUST fail the request at once, without its retries, as an unreadable
-`basic_auth_file` does. The scheme MUST be taken in any case
+`basic_auth.password_file` does. The scheme MUST be taken in any case
 (`HTTP://proxy:3128`), by the exporter and the schemas' pattern alike. The TLS connection to an `https://` proxy MUST be
 verified against the system's roots, with the proxy's host as the server
 name and no client certificate: the collector's `tls` block MUST apply to
@@ -190,7 +190,7 @@ the socket. The host MUST NOT be looked up or dialed. No proxy, the
 environment's included, MUST apply to such a collector. The socket MUST be
 an absolute path; one of nothing but blanks, a relative one, one with a
 placeholder or a control character, and one beside `proxy_url` or
-`proxy_basic_auth_file` MUST be refused when the configuration loads, and
+`proxy_basic_auth` MUST be refused when the configuration loads, and
 `""` MUST be the key left out, by the exporter and the schema alike. A path
 longer than the `sun_path` of the system the exporter runs on holds, less
 its closing NUL — 107 bytes on Linux, 103 on macOS and the BSDs — MUST be
@@ -228,7 +228,7 @@ control characters as blanks. An answer that is no FastCGI record MUST fail
 the request, saying so; an end of the connection before `FCGI_END_REQUEST`
 and an end with a status other than complete MUST fail it. No proxy, the
 environment's included, MUST apply; `request.fastcgi` beside `proxy_url`,
-`proxy_basic_auth_file`, `login` or `tls`, a `document_root` that is not
+`proxy_basic_auth`, `login` or `tls`, a `document_root` that is not
 absolute or holds a placeholder, and a parameter whose name is no CGI
 variable's (letters, digits and `_`, not starting with a digit) or whose
 value holds a placeholder or a control character MUST be refused when the

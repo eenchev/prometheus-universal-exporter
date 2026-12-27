@@ -8,7 +8,7 @@ import (
 )
 
 // StaticTargetFile is the optional static target document, loaded with
-// --static-targets-file. Its targets are scraped by the exporter itself, each
+// --static-targets.file. Its targets are scraped by the exporter itself, each
 // on its own interval, and their latest results are served together on the
 // static targets endpoint (--web.static-targets-path) for Prometheus to scrape.
 // A target with export_via_otlp is also delivered over OTLP.
@@ -92,7 +92,6 @@ type TargetRequestConfig struct {
 	Retry              *TargetRetryConfig `yaml:"retry"`
 	Headers            map[string]string  `yaml:"headers"`
 	BasicAuth          *BasicAuth         `yaml:"basic_auth"`
-	BasicAuthFile      *BasicAuthFile     `yaml:"basic_auth_file"`
 	BearerToken        string             `yaml:"bearer_token"`
 	BearerTokenFile    string             `yaml:"bearer_token_file"`
 	// Targets, From and Until replace a graphite collector's own.
@@ -117,14 +116,14 @@ type TargetRequestConfig struct {
 	PasswordFile   string `yaml:"password_file"`
 	// CommunityFile, AuthPasswordFile and PrivPasswordFile replace an snmp
 	// collector's: the community of v1 and v2c, and the passwords of a v3
-	// user, whose name is Username. RequestTimeout and Retries replace the
+	// user, whose name is Username. ResendInterval and Retries replace the
 	// collector's own: how long each request waits for its answer, and how
 	// many times an unanswered request is sent again.
 	CommunityFile    string    `yaml:"community_file"`
 	AuthPasswordFile string    `yaml:"auth_password_file"`
 	PrivPasswordFile string    `yaml:"priv_password_file"`
-	RequestTimeout   *Duration `yaml:"request_timeout"`
-	Retries          *int      `yaml:"retries"`
+	ResendInterval   *Duration `yaml:"resend_interval"`
+	Resends          *int      `yaml:"resends"`
 	// TLS replaces, as a whole block, the request.tls of a redis, ldap,
 	// tcp, sql, grpc, http or graphite collector for this target. nil keeps
 	// the collector's. When written, even as tls: {}, it asks for TLS

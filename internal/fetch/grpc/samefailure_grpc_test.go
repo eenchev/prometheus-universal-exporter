@@ -65,7 +65,7 @@ func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testi
 			return `{"shards":[{"id":"` + strings.Repeat("x", 5000+int(answers.Add(1))) + `"}]}`, nil
 		}})
 		c := protosetCollector(t)
-		c.Request.MaxResponseBytes = 1000
+		c.Limits.MaxResponseBytes = 1000
 		a, b := fetchFailures(t, validGRPC(t, c), server.Addr)
 		if a.Error() == b.Error() || !strings.HasPrefix(a.Error(), "gRPC call failed: RESOURCE_EXHAUSTED: grpc: received message larger than max (50") || !errors.Is(a, model.ErrLimitExceeded) {
 			t.Fatalf("the failures read\n%v\n%v\nwant each with the size of its answer, as a limit", a, b)

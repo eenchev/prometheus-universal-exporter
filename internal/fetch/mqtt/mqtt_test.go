@@ -308,7 +308,8 @@ func TestAnMQTTScrapeEndsAtMaxMessagesAndHoldsTheResponseLimit(t *testing.T) {
 	if len(doc.Messages) != 2 || cut.Load() {
 		t.Errorf("%d messages, cut short by the deadline %t; want 2 at once", len(doc.Messages), cut.Load())
 	}
-	small := mqttCollector(t, MQTTConfig{Topics: []string{"#"}}, func(r *model.RequestConfig) { r.MaxResponseBytes = 1024 })
+	small := mqttCollector(t, MQTTConfig{Topics: []string{"#"}})
+	small.Limits.MaxResponseBytes = 1024
 	_, err = fetch.FetchCollector(context.Background(), b.Addr, small, fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("err=%v, want the response limit", err)
@@ -609,7 +610,8 @@ func TestAnMQTTKeptConnectionKeepsWhatFitsTheDocument(t *testing.T) {
 	b.seen(func() {
 		b.retained = []mqttSent{{topic: "a", payload: payload}, {topic: "b", payload: payload}, {topic: "c", payload: payload}}
 	})
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"#"}}, func(r *model.RequestConfig) { r.KeepConnection = true; r.MaxResponseBytes = 1024 })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"#"}}, func(r *model.RequestConfig) { r.KeepConnection = true })
+	c.Limits.MaxResponseBytes = 1024
 	doc := mqttDoc(t, c, b.Addr, nil)
 	if len(doc.Messages) != 1 || doc.Connection.Dropped != 2 || doc.Connection.Received != 3 {
 		t.Errorf("%d messages kept, %d dropped of %d; want one that fits and two dropped", len(doc.Messages), doc.Connection.Dropped, doc.Connection.Received)

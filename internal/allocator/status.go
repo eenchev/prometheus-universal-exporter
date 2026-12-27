@@ -245,12 +245,12 @@ type MembersStatus struct {
 	// the live members.
 	InList int `json:"in_list"`
 	Live   int `json:"live"`
-	// HeartbeatIntervalSeconds is --heartbeat.interval, and
+	// HeartbeatIntervalSeconds is --members.heartbeat-interval, and
 	// MemberTTLSeconds how long a member is live after its last heartbeat,
 	// three intervals.
 	HeartbeatIntervalSeconds float64 `json:"heartbeat_interval_seconds"`
 	MemberTTLSeconds         float64 `json:"member_ttl_seconds"`
-	// SettleSeconds is --settle, how long a changed member list must hold
+	// SettleSeconds is --members.settle, how long a changed member list must hold
 	// before targets move.
 	SettleSeconds float64 `json:"settle_seconds"`
 	// RequiredVersion is the allocator's version with

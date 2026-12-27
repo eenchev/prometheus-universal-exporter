@@ -78,7 +78,7 @@ loads, as a collector's request is, rather than failing every export:
   `ca_file` too — must be there and hold a certificate or key: the export
   needs them from its first request. A reload that finds one missing or
   half replaced, as while a Secret is rotated, is rejected, and with
-  `--config.watch` tried again once the file
+  `--config.watch-interval` tried again once the file
   [is in place](RUNNING.md#watching-the-configuration);
 - `interval` is at least `1s`, and `timeout` is not negative; left out, they
   are `30s` and `5s`;
@@ -729,7 +729,7 @@ changes on a move.
 ## The Target Allocator's own metrics
 
 The Target Allocator sends its own metrics with the same `otlp` block, for
-the metrics alone, from the file of `--self-metrics.config-file`
+the metrics alone, from the file of `--self-metrics.file`
 ([Metrics](ALLOCATOR.md#metrics)).
 
 ## Static targets

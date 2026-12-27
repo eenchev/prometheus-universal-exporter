@@ -35,7 +35,7 @@ func TestADebugRunOfAWebSocketCollectorShowsItsUpgradeSendAndRead(t *testing.T) 
   - name: feed
     request:
       type: websocket
-      send_text: subscribe
+      send: subscribe
     transform:
       type: jq
     metrics:

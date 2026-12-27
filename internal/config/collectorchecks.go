@@ -63,7 +63,7 @@ func checkLimits(x *model.Collector) error {
 }
 
 // MinResponseBytes is the least a response limit may be when it is set
-// (request.max_response_bytes or limits.max_response_bytes). No answer needs
+// (limits.max_response_bytes). No answer needs
 // less than a byte, so no smaller limit is wrong in itself. But a size with
 // no unit is a number of bytes, and a limit under a kibibyte is one whose
 // unit was left out, such as max_response_bytes: 10 for 10MiB, which fails
@@ -82,16 +82,8 @@ const MinScriptTimeout = time.Millisecond
 // script_timeout under MinScriptTimeout. 0, like the key left out, is the
 // default, as for every limit.
 func checkLeastLimits(x *model.Collector) error {
-	for _, limit := range []struct {
-		key   string
-		value model.ByteSize
-	}{
-		{"request.max_response_bytes", x.Request.MaxResponseBytes},
-		{"limits.max_response_bytes", x.Limits.MaxResponseBytes},
-	} {
-		if limit.value > 0 && limit.value < MinResponseBytes {
-			return fmt.Errorf("collector %q %s is %d bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB", x.Name, limit.key, limit.value)
-		}
+	if n := x.Limits.MaxResponseBytes; n > 0 && n < MinResponseBytes {
+		return fmt.Errorf("collector %q limits.max_response_bytes is %d bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB", x.Name, n)
 	}
 	if t := time.Duration(x.Limits.ScriptTimeout); t > 0 && t < MinScriptTimeout {
 		return fmt.Errorf("collector %q limits.script_timeout is %s, under the least, 1ms, in which even a script that does nothing may not answer; leave it out, or 0, for the default, 100ms", x.Name, t)
@@ -226,7 +218,7 @@ func walkStrings(v reflect.Value, path string, visit func(path, text string)) {
 }
 
 // checkSettingsApply refuses a setting that belongs to a decoder or a
-// transform the collector does not have, as response.graphite is refused
+// transform the collector does not have, as decoder.graphite is refused
 // without the graphite decoder (checkGraphiteResponse). If accepted, it would
 // be ignored, and the collector would not do what its configuration says. It
 // runs after the decoder implied by a transform is filled in. A decoder left
@@ -241,28 +233,26 @@ func checkSettingsApply(x *model.Collector) error {
 		return fmt.Errorf("collector %q sets transform.libraries, which are imported for the collector's Python code, but it has neither a python transform nor a pre_script", x.Name)
 	case t.State && !runsPython:
 		return fmt.Errorf("collector %q sets transform.state, which keeps a dict between the runs of the collector's Python code, but it has neither a python transform nor a pre_script", x.Name)
-	case len(t.RequiredLibs) > 0 && !runsPython:
-		return fmt.Errorf("collector %q sets transform.required_libs, which are imported for the collector's Python code, but it has neither a python transform nor a pre_script", x.Name)
 	}
-	csv := x.Response.CSV
+	csv := x.Decoder.CSV
 	if (csv.Header != nil || csv.Delimiter != "" || csv.TrimSpace || csv.Comment != "") && x.Decoder.Type != "csv" && x.Decoder.Type != "auto" {
-		return fmt.Errorf("collector %q sets response.csv, which applies to the csv decoder, but its decoder is %s", x.Name, x.Decoder.Type)
+		return fmt.Errorf("collector %q sets decoder.csv, which applies to the csv decoder, but its decoder is %s", x.Name, x.Decoder.Type)
 	}
-	if documents := x.Response.YAML.Documents; documents != "" {
+	if documents := x.Decoder.YAML.Documents; documents != "" {
 		if x.Decoder.Type != "yaml" && x.Decoder.Type != "auto" {
-			return fmt.Errorf("collector %q sets response.yaml, which applies to the yaml decoder, but its decoder is %s", x.Name, x.Decoder.Type)
+			return fmt.Errorf("collector %q sets decoder.yaml, which applies to the yaml decoder, but its decoder is %s", x.Name, x.Decoder.Type)
 		}
 		if !slices.Contains(model.YAMLDocuments, documents) {
-			return fmt.Errorf("collector %q response.yaml.documents is %q; want one or list, in lower case", x.Name, documents)
+			return fmt.Errorf("collector %q decoder.yaml.documents is %q; want one or list, in lower case", x.Name, documents)
 		}
 	}
 	// decoder none converts no body (decode.Decode), so a charset would
 	// be ignored.
-	if x.Response.Charset != "" && x.Decoder.Type == model.DecoderNone {
-		return fmt.Errorf("collector %q sets response.charset, which names the encoding a decoder reads the body in, but its decoder is none, which reads no body", x.Name)
+	if x.Decoder.Charset != "" && x.Decoder.Type == model.DecoderNone {
+		return fmt.Errorf("collector %q sets decoder.charset, which names the encoding a decoder reads the body in, but its decoder is none, which reads no body", x.Name)
 	}
-	if len(x.Response.Namespaces) > 0 && t.Type != "xpath" {
-		return fmt.Errorf("collector %q sets response.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is %s", x.Name, t.Type)
+	if len(x.Transform.Namespaces) > 0 && t.Type != "xpath" {
+		return fmt.Errorf("collector %q sets transform.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is %s", x.Name, t.Type)
 	}
 	if err := checkNamespaces(x); err != nil {
 		return err
@@ -276,31 +266,31 @@ func checkSettingsApply(x *model.Collector) error {
 // xpathPrefix is a prefix an XPath expression can write before a name.
 var xpathPrefix = regexp.MustCompile(`^[\p{L}_][\p{L}\p{M}\p{N}_.-]*$`)
 
-// checkNamespaces refuses an entry of response.namespaces that no expression
+// checkNamespaces refuses an entry of transform.namespaces that no expression
 // can use, or that matches nothing: left to the scrape, its rules were
 // missing values with no hint of why. An empty URI is kept: a prefix mapped
 // to it matches the names that are in no namespace.
 func checkNamespaces(x *model.Collector) error {
-	for _, prefix := range slices.Sorted(maps.Keys(x.Response.Namespaces)) {
+	for _, prefix := range slices.Sorted(maps.Keys(x.Transform.Namespaces)) {
 		if prefix == "" {
-			return fmt.Errorf("collector %q response.namespaces has an empty prefix; XPath has no default namespace, so give the namespace a prefix, such as a, and write it in the expressions, as in //a:name", x.Name)
+			return fmt.Errorf("collector %q transform.namespaces has an empty prefix; XPath has no default namespace, so give the namespace a prefix, such as a, and write it in the expressions, as in //a:name", x.Name)
 		}
 		if !xpathPrefix.MatchString(prefix) {
-			return fmt.Errorf("collector %q response.namespaces has the prefix %q, which no expression can write; a prefix is letters, digits, _, . and -, and starts with a letter or _", x.Name, prefix)
+			return fmt.Errorf("collector %q transform.namespaces has the prefix %q, which no expression can write; a prefix is letters, digits, _, . and -, and starts with a letter or _", x.Name, prefix)
 		}
-		if uri := x.Response.Namespaces[prefix]; strings.TrimSpace(uri) != uri {
-			return fmt.Errorf("collector %q response.namespaces.%s is %q, with blanks around the URI, which matches no namespace; remove them", x.Name, prefix, uri)
+		if uri := x.Transform.Namespaces[prefix]; strings.TrimSpace(uri) != uri {
+			return fmt.Errorf("collector %q transform.namespaces.%s is %q, with blanks around the URI, which matches no namespace; remove them", x.Name, prefix, uri)
 		}
 	}
 	return nil
 }
 
-// checkCSVDelimiter requires response.csv.delimiter to be one character that
+// checkCSVDelimiter requires decoder.csv.delimiter to be one character that
 // the CSV reader can split fields on: any except a double quote, a line
 // break, or something that is not a character at all. Left to the scrape, a
 // delimiter of two characters failed every scrape, and a quote read no file.
 func checkCSVDelimiter(x *model.Collector) error {
-	delimiter := x.Response.CSV.Delimiter
+	delimiter := x.Decoder.CSV.Delimiter
 	if delimiter == "" {
 		return nil
 	}
@@ -314,19 +304,19 @@ func checkCSVDelimiter(x *model.Collector) error {
 	if strings.ContainsFunc(delimiter, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		written = strconv.Quote(delimiter)
 	}
-	return fmt.Errorf(`collector %q response.csv.delimiter %s must be one character, and not a double quote or a line break; for a tab, write delimiter: "\t" in double quotes, where YAML reads \t as the tab character`, x.Name, written)
+	return fmt.Errorf(`collector %q decoder.csv.delimiter %s must be one character, and not a double quote or a line break; for a tab, write delimiter: "\t" in double quotes, where YAML reads \t as the tab character`, x.Name, written)
 }
 
-// checkCSVComment requires response.csv.comment to be one character that is
+// checkCSVComment requires decoder.csv.comment to be one character that is
 // not the delimiter, a double quote, white space or a control character. A
 // comment character that is white space would leave out every line that
 // begins with a blank.
 func checkCSVComment(x *model.Collector) error {
-	comment := x.Response.CSV.Comment
+	comment := x.Decoder.CSV.Comment
 	if comment == "" {
 		return nil
 	}
-	delimiter := x.Response.CSV.Delimiter
+	delimiter := x.Decoder.CSV.Delimiter
 	if delimiter == "" {
 		delimiter = ","
 	}
@@ -334,7 +324,7 @@ func checkCSVComment(x *model.Collector) error {
 	if size == len(comment) && r != '"' && r != utf8.RuneError && !unicode.IsSpace(r) && !unicode.IsControl(r) && comment != delimiter {
 		return nil
 	}
-	return fmt.Errorf("collector %q response.csv.comment %s must be one character that starts a comment line, such as #, and not the delimiter, a double quote, white space or a control character", x.Name, strconv.Quote(comment))
+	return fmt.Errorf("collector %q decoder.csv.comment %s must be one character that starts a comment line, such as #, and not the delimiter, a double quote, white space or a control character", x.Name, strconv.Quote(comment))
 }
 
 // checkProbeSeriesNames refuses, on a collector with report_failures, a rule

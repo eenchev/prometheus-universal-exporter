@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -23,17 +24,99 @@ var requestConfigType = reflect.TypeFor[model.RequestConfig]()
 //     (fetch.UnbuiltRequestKeys).
 //
 // So the schema describes every key of every type of the tree in every build.
+//
+// A key that several types have of their own is described by each in turn,
+// and held to what holds for all of them (sharedKeySchema). What only one of
+// them holds it to is a rule of that type (sharedKeyRules).
 func ownRequestKeys(properties map[string]any, path string, rules map[string]map[string]any) {
+	for key, owners := range ownKeyOwners(path, rules) {
+		properties[key] = sharedKeySchema(owners)
+	}
+}
+
+// ownKeyOwners are the schemas of every type's own keys, by key and then by
+// type, for the request block at path.
+func ownKeyOwners(path string, rules map[string]map[string]any) map[string]map[string]map[string]any {
+	owners := map[string]map[string]map[string]any{}
+	add := func(key, requestType string, schema any) {
+		if owners[key] == nil {
+			owners[key] = map[string]map[string]any{}
+		}
+		owners[key][requestType] = schema.(map[string]any)
+	}
 	for _, rt := range fetch.OwnKeyTypes() {
-		maps.Copy(properties, ownKeySchemas(rt, path, rules))
+		for key, schema := range ownKeySchemas(rt, path, rules) {
+			add(key, rt.Name, schema)
+		}
 	}
 	for _, entry := range fetch.UnbuiltRequestKeys() {
 		var schema any
 		if err := json.Unmarshal([]byte(entry.Schema), &schema); err != nil {
 			panic(fmt.Sprintf("internal/fetch/requestkeys_catalogue.go: request.%s: %v", entry.Key, err))
 		}
-		properties[entry.Key] = asMade(schema)
+		add(entry.Key, entry.Type, asMade(schema))
 	}
+	return owners
+}
+
+// sharedKeySchema is the schema of a key that the types of owners have of
+// their own: the one owner's, or, of several, what their schemas agree on,
+// the values any of them takes, and their descriptions one after another.
+func sharedKeySchema(owners map[string]map[string]any) map[string]any {
+	names := slices.Sorted(maps.Keys(owners))
+	shared := owners[names[0]]
+	for _, name := range names[1:] {
+		shared = commonSchema(shared, owners[name])
+	}
+	return shared
+}
+
+// commonSchema is the schema that takes what either of two schemas of one Go
+// type takes. The entries of a list are taken so too.
+func commonSchema(one, other map[string]any) map[string]any {
+	common := map[string]any{}
+	for keyword, value := range one {
+		beside, ok := other[keyword]
+		switch {
+		case !ok:
+		case keyword == "description":
+			common[keyword] = value.(string) + " " + beside.(string)
+		case keyword == "enum":
+			values := slices.Clone(value.([]string))
+			for _, added := range beside.([]string) {
+				if !slices.Contains(values, added) {
+					values = append(values, added)
+				}
+			}
+			common[keyword] = values
+		case keyword == "items":
+			common[keyword] = commonSchema(value.(map[string]any), beside.(map[string]any))
+		case reflect.DeepEqual(value, beside):
+			common[keyword] = value
+		}
+	}
+	return common
+}
+
+// sharedKeyRules are, by built type, the schemas of the own keys the type
+// shares the name of with another, without their descriptions: what a request
+// block of the type holds them to beyond sharedKeySchema.
+func sharedKeyRules(path string, rules map[string]map[string]any) map[string]map[string]any {
+	held := map[string]map[string]any{}
+	for key, owners := range ownKeyOwners(path, rules) {
+		if len(owners) < 2 {
+			continue
+		}
+		for requestType, schema := range owners {
+			schema = maps.Clone(schema)
+			delete(schema, "description")
+			if held[requestType] == nil {
+				held[requestType] = map[string]any{}
+			}
+			held[requestType][key] = schema
+		}
+	}
+	return held
 }
 
 // asMade is a schema read back from JSON in the shapes schemaFor and the
@@ -70,10 +153,28 @@ func asMade(value any) any {
 // request block at path, with rt's KeyRules beside rules.
 func ownKeySchemas(rt *fetch.RequestType, path string, rules map[string]map[string]any) map[string]any {
 	if rt.KeyRules != nil {
-		rules = maps.Clone(rules)
+		own := map[string]map[string]any{}
+		maps.Copy(own, rules)
+		rules = own
 		for at, rule := range rt.KeyRules() {
 			rules[joinSchemaPath(path, at)] = rule
 		}
 	}
 	return fieldSchemas(reflect.TypeOf(rt.Config), path, rules)
+}
+
+// commonKeyRules are what a request block of the type holds the common part's
+// keys to beyond the schema every type has of them, by key, such as the values
+// starttls has for the type.
+func commonKeyRules(rt *fetch.RequestType) map[string]any {
+	held := map[string]any{}
+	if rt.KeyRules == nil {
+		return held
+	}
+	for key, rule := range rt.KeyRules() {
+		if slices.Contains(rt.Fields, key) {
+			held[key] = rule
+		}
+	}
+	return held
 }

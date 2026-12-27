@@ -662,10 +662,10 @@ checked:
   themselves: a collector's, a rule's, a label's and a static target's
   `name`, `metrics_prefix`, `name_escaping`, `request.type`, `method`, `rpc`
   and `descriptors`, `decoder.type`, `transform.type`, the error policies, a
-  rule's `type`, `error_mode` and `time_zone`, `response.csv.delimiter`,
-  `response.graphite.value` and `invalid_lines`, and an entry of
+  rule's `type`, `error_mode` and `time_zone`, `decoder.csv.delimiter`,
+  `decoder.graphite.value` and `invalid_lines`, and an entry of
   `collector_files`, `redirect_trusted_hosts`, `accept_codes`,
-  `retry.codes`, `transform.libraries` and `required_libs` — MUST refuse
+  `retry.codes` and `transform.libraries` — MUST refuse
   such a scalar, which the decoder took as its text, so that `name: true`
   was the name `true`: `line 9: name is written true, which YAML reads as a
   boolean, not as text; to use that text there, quote it: "true"`, naming
@@ -744,8 +744,7 @@ type does not take comes before, which MUST be left to be refused once that
 key is gone, so that the error names the first in the file (§ 5.1). A key
 of a collector's `request` block that its type does not take MUST be refused
 as such whatever its value: a value of the wrong kind for the type that
-takes it, `starttls: true` in an `ldap` collector or `start_tls: smtp` in a
-`tlscert` one, MUST NOT be refused for its kind before it, neither by the
+takes it, such as `starttls: true` in an `http` collector, MUST NOT be refused for its kind before it, neither by the
 decoder's word nor by the words of what text YAML read as a boolean or a
 number, which would tell the values of another type's key; a mistake of
 another key that is on the same line MUST still be said. A YAML syntax error is reported as the YAML
@@ -799,7 +798,7 @@ file, `configs/config.schema.json`, so editors can complete keys, show descripti
 flag unknown keys and invalid values. It MUST be generated from the Go
 configuration structs, with the allowed values, patterns, required keys and
 descriptions the structs cannot express added by path, so a key added to the
-configuration cannot be missing from it. `--config.schema` MUST print the
+configuration cannot be missing from it. `--print-schema=config` MUST print the
 schema of the running binary — its `request.type` values are the request types
 that binary was built with (§ 5.1) — and exit 0.
 
@@ -820,12 +819,12 @@ non-empty `collectors` list, `defaults` and no other key, its collectors describ
 same rules as the configuration's, which a test MUST check. Both schemas MUST
 describe `defaults` (§ 5.0b) with exactly the keys it takes, each by the rules
 of the collector's key it sets, which a test MUST check.
-`--config.collector-file-schema` MUST print it and exit 0; a test MUST fail when
+`--print-schema=collector-file` MUST print it and exit 0; a test MUST fail when
 the committed file differs from what the code generates.
 
 The repository MUST likewise publish `configs/static-targets.schema.json`, the schema
 of the static target file (§ 42.14), generated from the Go target structs
-with its own rules by path, and `--static-targets-file-schema` MUST print it and
+with its own rules by path, and `--print-schema=static-targets` MUST print it and
 exit 0. A test MUST fail when the committed file differs from what the code
 generates, when the example target file does not validate against it, and when
 it accepts any of a set of invalid target files; the example target file MUST
@@ -840,8 +839,8 @@ A key the schemas hold to a set of words MUST be taken by the exporter in the
 spelling the schemas take and no other, so that a file an editor marks is one
 the exporter refuses: `request.type`, `transform.type`, `decoder.type`, the
 three `error_handling` policies, a rule's `error_mode`,
-`request.pagination.type`, `request.descriptors`, `response.graphite.value`
-and `response.graphite.invalid_lines` in lower case and without blanks around
+`request.pagination.type`, `request.descriptors`, `decoder.graphite.value`
+and `decoder.graphite.invalid_lines` in lower case and without blanks around
 them, and `request.method`, a collector's and a static target's, in upper case
 or lower case; any other spelling MUST be refused at load naming the values
 taken. A key whose values the exporter matches in any case, as a standard or
@@ -874,7 +873,7 @@ validation remains the authority on what is valid.
 Where a schema can tell, it MUST refuse what the exporter refuses, and a test
 MUST put a table of documents through both the committed schema and the
 exporter's loader and require the same verdict of each, for at least:
-`response.csv.delimiter`, a string of at most one character (`maxLength`,
+`decoder.csv.delimiter`, a string of at most one character (`maxLength`,
 which counts characters, so a tab or a letter of several bytes is one) that
 is not a double quote, a carriage return, a line feed, NUL or U+FFFD; the
 sizes of § 5.0a; the blocks an `enabled` key switches on (§ 42.1), every
@@ -956,7 +955,7 @@ configuration and of a collector file as far as a schema can tell it: a
 number at the key MUST be 0 or at least 38, with the least taken from the
 constant the loader checks against, so that `1`, `37`, `1e1` and `26.0` are
 refused by both and `0` and `38` taken by both, which the test of the two
-verdicts MUST show. So MUST the least of `request.max_response_bytes` and
+verdicts MUST show. So MUST the least of
 `limits.max_response_bytes`, 1KiB (§ 20), from the constant the loader
 checks against: `1`, `1e1` and `1023` refused by both, `0` and `1024` taken
 by both. So MUST the least of `limits.max_script_memory`, 32MiB, and of
@@ -979,9 +978,10 @@ the `defaults` block to neither; of defaults that write one and a collector
 that writes neither, the exporter alone MUST refuse it. A request's
 credentials MUST be held by the schemas to what the exporter refuses of
 them, a collector's and a static target's: `bearer_token` beside
-`bearer_token_file`, `basic_auth` beside `basic_auth_file`, a Basic
-credential beside a bearer token, and a `basic_auth_file` without both its
-files written with something other than blanks. So MUST an `http`
+`bearer_token_file`, a Basic
+credential beside a bearer token, a `basic_auth` that writes its username or
+its password beside the file of it, and one whose `username_file` or
+`password_file` is blanks alone. So MUST an `http`
 collector's `pagination` keys of another way of paging (§ 5.1, Pagination), a `grpc`
 collector's descriptor files beside another source of `descriptors`, or
 that source without its files, and a `python` transform without a `script`.
@@ -1008,8 +1008,8 @@ last among the allowed values, and `^$|` before the pattern — and the
 exporter MUST load it as the key left out: `decoder.type`, `name_escaping`,
 `request.method`, `request.descriptors`, `request.rpc`, the three
 `error_handling` policies, a rule's `type`, `error_mode` and `name`,
-`metrics_prefix`, `response.graphite.value`,
-`response.graphite.invalid_lines`, `otlp.compression`, and a static target's
+`metrics_prefix`, `decoder.graphite.value`,
+`decoder.graphite.invalid_lines`, `otlp.compression`, and a static target's
 `name` and `request.method`. A rule of the schemas about a key MUST go by
 the key being written with a value other than `""`, not by its being there:
 a label MUST have exactly one of `value` and `expression` so written, and
@@ -1029,8 +1029,8 @@ static target's `collector`. A duration and a size have no empty form, and
 MUST be refused by both written `""`; so MUST an empty entry of
 `collector_files`, `request.accept_status`, `request.retry.statuses`,
 `request.allowed_targets`, `request.denied_targets`,
-`request.redirect_trusted_hosts`, `transform.include`, `transform.exclude`,
-`transform.libraries` and `transform.required_libs`, and an empty key of a
+`request.redirect_trusted_hosts`, `transform.include`, `transform.exclude`
+and `transform.libraries`, and an empty key of a
 `value_map`, of `request.metadata`, `request.headers` and `request.query`,
 of a static target's `params`, `labels` and `request.headers`, and an empty
 entry of `request.forward_headers`. An entry of `transform.include` or `transform.exclude` of nothing

@@ -14,7 +14,7 @@ import (
 // collector that binds anonymously, a bind_dn is a DN, a password_file is
 // not blanks alone, a client certificate needs both files, and an ldap://
 // target asks for plaintext, which its own tls block contradicts unless
-// the collector begins TLS with start_tls. None of them takes a
+// the collector begins TLS with starttls. None of them takes a
 // placeholder, and username is another type's. The label of a target with
 // its own block is ldaps://.
 func TestAnLDAPStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
@@ -36,9 +36,9 @@ func TestAnLDAPStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 		"ldap:// with its own tls":   {Target: "ldap://dir.internal", Request: model.TargetRequestConfig{TLS: ca}, Want: "asks for plaintext with ldap://, but sets request.tls of its own"},
 		"a redis account":            {Target: "dir.internal", Request: model.TargetRequestConfig{Username: "tenant", PasswordFile: "/p"}, Want: "sets request.username, which does not apply"},
 	})
-	startTLS := ldapCollector(t, func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true }) })
+	startTLS := ldapCollector(t, func(c *model.Collector) { c.Request.StartTLS = "required" })
 	testutil.CheckTargetRequests(t, startTLS.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, startTLS) }, map[string]testutil.TargetCase{
-		"ldap:// with its own tls and start_tls":     {Target: "ldap://dir.internal", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
+		"ldap:// with its own tls and starttls":      {Target: "ldap://dir.internal", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
 		"a password file alone, binding anonymously": {Target: "dir.internal", Request: model.TargetRequestConfig{PasswordFile: "/secrets/tenant"}, Want: `sets request.password_file without request.bind_dn, and collector "directory" binds anonymously`},
 	})
 	target := &model.StaticTarget{Name: "x", Collector: c.Name, Target: "dir.internal", Request: model.TargetRequestConfig{TLS: ca}}

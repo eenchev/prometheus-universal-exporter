@@ -565,7 +565,7 @@ func TestTheRefusalOfAKeptOutReplicaDoesNotBlameTheConfiguration(t *testing.T) {
 	}
 }
 
-// An instance started with a shorter --heartbeat.interval, 5s, than the
+// An instance started with a shorter --members.heartbeat-interval, 5s, than the
 // instances before it said, 40s, hears each replica first at the replica's
 // next heartbeat on the old interval. The first replica's heartbeat says 40s,
 // so the first member list waits 40s after the start, by which every replica

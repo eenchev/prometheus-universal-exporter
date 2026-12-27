@@ -32,7 +32,7 @@ import (
 //
 //	request:
 //	  type: websocket
-//	  send_text: '{"op":"subscribe","channel":{{param_channel|json}}}'   # optional
+//	  send: '{"op":"subscribe","channel":{{param_channel|json}}}'   # optional
 //	  read_messages: 1             # how many messages are read; 1 when left out
 //	  read_window: 5s              # how long they are waited for; 5s when left out
 //	  subprotocols: [graphql-transport-ws]
@@ -58,7 +58,7 @@ import (
 
 // WebSocketConfig is a websocket collector's own request keys.
 type WebSocketConfig struct {
-	SendText     string         `yaml:"send_text,omitempty"`
+	SendText     string         `yaml:"send,omitempty"`
 	ReadMessages int            `yaml:"read_messages,omitempty"`
 	ReadWindow   model.Duration `yaml:"read_window,omitempty"`
 	Subprotocols []string       `yaml:"subprotocols,omitempty"`
@@ -101,7 +101,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeWebSocket,
 		Counters:          []fetch.TypeCounter{{Suffix: "messages_total", Help: "Messages this collector read from its endpoints."}},
-		Fields:            []string{"retry", "headers", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "headers", "bearer_token_file", "tls", "allowed_targets", "denied_targets"},
 		Config:            WebSocketConfig{},
 		KeyRules:          webSocketKeyRules,
 		RetriesConnecting: true,
@@ -115,7 +115,7 @@ func init() {
 		AnswerHint: "Paste the message the server sends, or, of a collector that reads several, the JSON list the exporter makes of them, as the Response of a run shows it",
 		Templates:  webSocketTemplates,
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its request.send_text, header values or label values")
+			return fetch.UnusedParamsIn(c, unused, "its request.send, header values or label values")
 		},
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return fetch.CheckNetTargetAccount(t) },
 		CheckFiles:         checkWebSocketFiles,
@@ -126,7 +126,7 @@ func init() {
 			return ""
 		},
 	})
-	// send_text is written as an http body is, with its filters.
+	// send is written as an http body is, with its filters.
 	fetch.TemplateFilterRules[webSocketSendKind] = func(string, fetch.PathPlaceholder) error { return nil }
 }
 
@@ -179,7 +179,7 @@ func (webSocketRequester) Validate(x *model.Collector) error {
 		}
 	}
 	if !utf8.ValidString(own.SendText) {
-		return fmt.Errorf("collector %q request.send_text is not UTF-8, which a text message is", x.Name)
+		return fmt.Errorf("collector %q request.send is not UTF-8, which a text message is", x.Name)
 	}
 	switch {
 	case own.ReadMessages < 0 || own.ReadMessages > webSocketMaxMessages:
@@ -206,7 +206,7 @@ func (webSocketRequester) Validate(x *model.Collector) error {
 // takes placeholders.
 func webSocketTemplates(c *model.Collector, _ fetch.RequestOverrides) []fetch.TemplateField {
 	if text := webSocketRequest(c).SendText; fetch.HasPathParams(text) {
-		return []fetch.TemplateField{{Where: "request.send_text", Text: text, Kind: webSocketSendKind}}
+		return []fetch.TemplateField{{Where: "request.send", Text: text, Kind: webSocketSendKind}}
 	}
 	return nil
 }
@@ -388,7 +388,7 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 			return fail(fmt.Errorf("no message came from %s: %w", label, closing))
 		}
 		if len(messages) == 0 {
-			return fail(fmt.Errorf("no message came from %s within request.read_window %s; a server that sends only when asked needs request.send_text", label, window.Round(time.Millisecond)))
+			return fail(fmt.Errorf("no message came from %s within request.read_window %s; a server that sends only when asked needs request.send", label, window.Round(time.Millisecond)))
 		}
 		resp.Body = single
 		if binaryAnswer {
@@ -402,7 +402,7 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 			return nil, err
 		}
 		if int64(len(resp.Body)) > fetch.ResponseLimit(c) {
-			return fail(model.MarkError(model.Errorf("the list of %d messages is %d bytes, larger than the response limit; lower request.read_messages, or raise request.max_response_bytes or limits.max_response_bytes", len(messages), model.Size(int64(len(resp.Body)))), model.ErrLimitExceeded))
+			return fail(model.MarkError(model.Errorf("the list of %d messages is %d bytes, larger than the response limit; lower request.read_messages, or raise limits.max_response_bytes", len(messages), model.Size(int64(len(resp.Body)))), model.ErrLimitExceeded))
 		}
 		resp.Headers.Set("Content-Type", "application/json")
 	}
@@ -602,7 +602,7 @@ func (w *webSocket) frame() (bool, byte, []byte, error) {
 	}
 	if opcode < wsClose {
 		if length > uint64(max(w.left, 0)) {
-			return false, 0, nil, model.MarkError(model.Errorf("the messages are larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes"), model.ErrLimitExceeded)
+			return false, 0, nil, model.MarkError(model.Errorf("the messages are larger than the response limit; raise limits.max_response_bytes"), model.ErrLimitExceeded)
 		}
 		w.left -= int64(length)
 	}
@@ -663,9 +663,9 @@ func (w *webSocket) message() (byte, []byte, error) {
 // collector's own keys.
 func webSocketKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"send_text":     {"description": "websocket: a text message sent once the handshake is made, such as a subscription. May contain {{param_name}} placeholders, written as |json, |number, |form, |xml or |raw, as an http body's are. Left out, nothing is sent. See docs/WEBSOCKET.md."},
+		"send":          {"description": "websocket: a text message sent once the handshake is made, such as a subscription. May contain {{param_name}} placeholders, written as |json, |number, |form, |xml or |raw, as an http body's are. Left out, nothing is sent. See docs/WEBSOCKET.md."},
 		"read_messages": {"minimum": 0, "maximum": webSocketMaxMessages, "description": "websocket: how many messages are read. 1, the default, makes the answer the message itself, and none within read_window fails the scrape; more makes it a JSON list of those that came, each with payload, json when it is JSON, or payload_base64 when binary. See docs/WEBSOCKET.md#the-answer."},
-		"read_window":   {"description": "websocket: how long the messages are waited for after the handshake, and send_text; 5s when left out, and ended within the scrape's deadline."},
+		"read_window":   {"description": "websocket: how long the messages are waited for after the handshake, and send; 5s when left out, and ended within the scrape's deadline."},
 		"subprotocols":  {"description": "websocket: the subprotocols offered in Sec-WebSocket-Protocol, such as [graphql-transport-ws]; one the server chooses that is not among them fails the scrape."},
 	}
 }

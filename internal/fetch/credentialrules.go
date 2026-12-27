@@ -21,13 +21,10 @@ func ValidateCredentials(x *model.Collector) error {
 	if x.Request.BearerToken != "" && x.Request.BearerTokenFile != "" {
 		return fmt.Errorf("collector %q cannot set both request.bearer_token and request.bearer_token_file", x.Name)
 	}
-	if x.Request.BasicAuth != nil && x.Request.BasicAuthFile != nil {
-		return fmt.Errorf("collector %q cannot set both request.basic_auth and request.basic_auth_file", x.Name)
+	if err := CheckBasicAuth(x.Request.BasicAuth); err != nil {
+		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
-	if x.Request.BasicAuthFile != nil && (strings.TrimSpace(x.Request.BasicAuthFile.Username) == "" || strings.TrimSpace(x.Request.BasicAuthFile.Password) == "") {
-		return fmt.Errorf("collector %q basic_auth_file requires username and password paths", x.Name)
-	}
-	if (x.Request.BasicAuth != nil || x.Request.BasicAuthFile != nil) && (x.Request.BearerToken != "" || x.Request.BearerTokenFile != "") {
+	if x.Request.BasicAuth != nil && (x.Request.BearerToken != "" || x.Request.BearerTokenFile != "") {
 		return fmt.Errorf("collector %q cannot configure basic and bearer authentication together", x.Name)
 	}
 	if err := checkInlineCredentials(x.Request.BearerToken, x.Request.BasicAuth); err != nil {

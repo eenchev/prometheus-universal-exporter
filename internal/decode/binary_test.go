@@ -15,7 +15,7 @@ import (
 // order order.
 func decodeBinaryBody(t *testing.T, body []byte, order string, fields ...model.BinaryField) (*Decoded, error) {
 	t.Helper()
-	c := &model.Collector{Name: "b", Decoder: model.DecoderConfig{Type: "binary"}, Response: model.ResponseConfig{Binary: model.BinaryConfig{ByteOrder: order, Fields: fields}}}
+	c := &model.Collector{Name: "b", Decoder: model.DecoderConfig{Type: "binary", Binary: model.BinaryConfig{ByteOrder: order, Fields: fields}}}
 	return Decode(&fetch.HTTPResponse{StatusCode: http.StatusOK, Body: body, Headers: http.Header{}}, c)
 }
 
@@ -87,7 +87,7 @@ func TestTheBinaryDecoderRefusesAShortAnswer(t *testing.T) {
 			t.Errorf("%x %+v: %v, want %q", c.body, c.field, err, c.want)
 		}
 	}
-	c := &model.Collector{Name: "b", Decoder: model.DecoderConfig{Type: "binary"}, Response: model.ResponseConfig{Charset: "iso-8859-1", Binary: model.BinaryConfig{Fields: []model.BinaryField{{Name: "s", Type: "string", Length: 2}}}}}
+	c := &model.Collector{Name: "b", Decoder: model.DecoderConfig{Type: "binary", Charset: "iso-8859-1", Binary: model.BinaryConfig{Fields: []model.BinaryField{{Name: "s", Type: "string", Length: 2}}}}}
 	d, err := Decode(&fetch.HTTPResponse{StatusCode: http.StatusOK, Body: []byte{0xe9, 'a'}, Headers: http.Header{"Content-Type": {"text/plain; charset=iso-8859-1"}}}, c)
 	if err != nil || d.Data.(map[string]any)["s"] != "�a" {
 		t.Errorf("a binary answer was converted from its charset: %#v, %v", d, err)

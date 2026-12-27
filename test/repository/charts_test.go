@@ -460,7 +460,7 @@ func tableFlags(t *testing.T, name, text, heading string) map[string]bool {
 // lists them in a table; the specification holds the same table as the
 // requirement. Both left flags out, --web.static-targets-path and
 // --runtime.memory-limit-ratio among them, and the README's list of the
-// one-shot flags, which have no value, left out --static-targets-file-schema.
+// one-shot flags, which have no value, left out --print-schema=static-targets.
 // The tables name exactly the flags the Deployment renders, and the one-shot
 // sentence every other flag the exporter defines, so a flag added to the
 // exporter or to the chart cannot be left out of either again.

@@ -15,7 +15,7 @@ import (
 // the JSON a grpc answer is written as (grpcJSON), so the two read alike:
 // fields by their names in the .proto file, unset fields with their zero
 // values, and 64-bit integers as strings. The message's type comes from the
-// files response.protobuf names, read and kept as a grpc request's
+// files decoder.protobuf names, read and kept as a grpc request's
 // descriptor files are (descriptorFiles). So the decoder is in the builds
 // that have the grpc request type and in no other, since the modules that
 // read descriptors are linked for that type alone.
@@ -31,7 +31,7 @@ func init() {
 	})
 }
 
-// protobufMessage is the type of a collector's response.protobuf.message,
+// protobufMessage is the type of a collector's decoder.protobuf.message,
 // and the files that hold it.
 func protobufMessage(p model.ProtobufConfig) (protoreflect.MessageDescriptor, *protoregistry.Files, error) {
 	var (
@@ -60,20 +60,20 @@ func protobufMessage(p model.ProtobufConfig) (protoreflect.MessageDescriptor, *p
 	return message, files, nil
 }
 
-// checkProtobufDecoder reads the files of a collector's response.protobuf
+// checkProtobufDecoder reads the files of a collector's decoder.protobuf
 // and finds its message, so a file that does not compile or a message that
 // is not there fails the configuration rather than every scrape.
 func checkProtobufDecoder(c *model.Collector) error {
-	_, _, err := protobufMessage(c.Response.Protobuf)
+	_, _, err := protobufMessage(c.Decoder.Protobuf)
 	return err
 }
 
 // decodeProtobuf reads body as the message of the collector's
-// response.protobuf and returns it as JSON. A google.protobuf.Any is written
+// decoder.protobuf and returns it as JSON. A google.protobuf.Any is written
 // as the message it carries, its type found as a grpc answer's is: in the
 // collector's files, then among the types built into the exporter.
 func decodeProtobuf(body []byte, c *model.Collector) ([]byte, error) {
-	desc, files, err := protobufMessage(c.Response.Protobuf)
+	desc, files, err := protobufMessage(c.Decoder.Protobuf)
 	if err != nil {
 		return nil, err
 	}
@@ -86,13 +86,13 @@ func decodeProtobuf(body []byte, c *model.Collector) ([]byte, error) {
 	return options.Marshal(message)
 }
 
-// protobufDecoderNamedFiles are the files a collector's response.protobuf
+// protobufDecoderNamedFiles are the files a collector's decoder.protobuf
 // names, which checking it reads when the configuration loads.
 func protobufDecoderNamedFiles(c *model.Collector) []string {
 	if c.Decoder.Type != "protobuf" {
 		return nil
 	}
-	p := c.Response.Protobuf
+	p := c.Decoder.Protobuf
 	var files []string
 	if p.ProtosetFile != "" {
 		files = append(files, p.ProtosetFile)
@@ -101,9 +101,9 @@ func protobufDecoderNamedFiles(c *model.Collector) []string {
 }
 
 // protobufDecoderReadFiles is what compiling the .proto files of a
-// collector's response.protobuf looked at (fileSets.protoLooked).
+// collector's decoder.protobuf looked at (fileSets.protoLooked).
 func protobufDecoderReadFiles(c *model.Collector) (paths []string, read string) {
-	p := c.Response.Protobuf
+	p := c.Decoder.Protobuf
 	if c.Decoder.Type != "protobuf" || p.ProtosetFile != "" || len(p.ProtoFiles) == 0 {
 		return nil, ""
 	}

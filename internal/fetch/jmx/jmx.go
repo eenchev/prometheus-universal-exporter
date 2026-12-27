@@ -174,11 +174,11 @@ func init() {
 		Counters: []fetch.TypeCounter{fetch.ResponsesCounter, {Suffix: "mbeans_read_total", Help: "MBeans the agent answered for this collector's reads."}, {Suffix: "unread_attributes_total", Help: "Attributes of those MBeans the agent could not read, left out of the document."}},
 		Fields: []string{
 			"path", "headers", "format",
-			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
-			"tls", "retry", "max_response_bytes",
+			"basic_auth", "bearer_token", "bearer_token_file",
+			"tls", "retry",
 			"follow_redirects", "enable_http2", "new_connection", "ip_family",
 			"allowed_targets", "denied_targets", "rate_limit",
-			"proxy_url", "proxy_basic_auth_file", "proxy_resolve",
+			"proxy_url", "proxy_basic_auth", "proxy_resolve",
 		},
 		Config:   JMXConfig{},
 		KeyRules: jmxKeyRules,
@@ -190,7 +190,7 @@ func init() {
 		TargetFields: []string{
 			"path", "timeout", "insecure_skip_verify",
 			"follow_redirects", "enable_http2", "new_connection", "ip_family", "retry", "headers",
-			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
+			"basic_auth", "bearer_token", "bearer_token_file",
 			"rate_limit", "tls",
 		},
 		Requester: jmxRequester{},

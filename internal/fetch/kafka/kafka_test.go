@@ -461,7 +461,7 @@ func TestAKafkaScrapeSpeaksTLS(t *testing.T) {
 // more partitions or groups than a scrape reports.
 func TestAKafkaScrapeIsBounded(t *testing.T) {
 	k := kafkaCluster3(t, false)
-	small := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) { c.Request.MaxResponseBytes = 64 })
+	small := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) { c.Limits.MaxResponseBytes = 64 })
 	if _, err := kafkaDoc(t, small, k.Brokers[0].Addr); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("answers past the limit: %v", err)
 	}
@@ -502,16 +502,16 @@ func TestAKafkaTargetAndKeysAreChecked(t *testing.T) {
 		"sets request.bearer_token_file beside request.user": func(c *model.Collector, _ *KafkaConfig) {
 			c.Request.BearerTokenFile, c.Request.Username, c.Request.PasswordFile = "/t", "u", "/p"
 		},
-		"is OAUTHBEARER, which sends a token":                                func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism = kafkaOAuthBearer },
-		"is SCRAM-SHA-256, which sends a user and a password":                func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism = kafkaScram256 },
-		`request.include_topics[1] "(" is not a regular expression`:          func(_ *model.Collector, r *KafkaConfig) { r.IncludeTopics = []string{"a", "("} },
-		"request.exclude_groups[0] is longer than 1000":                      func(_ *model.Collector, r *KafkaConfig) { r.ExcludeGroups = []string{strings.Repeat("a", 1001)} },
-		"request.exclude_topics[0] is empty":                                 func(_ *model.Collector, r *KafkaConfig) { r.ExcludeTopics = []string{""} },
-		"request.include_groups has more than 100 patterns":                  func(_ *model.Collector, r *KafkaConfig) { r.IncludeGroups = slices.Repeat([]string{"a"}, 101) },
-		"sets only one of request.username and password_file":                func(c *model.Collector, _ *KafkaConfig) { c.Request.Username = "monitor" },
-		"request.bearer_token_file has a placeholder":                        func(c *model.Collector, _ *KafkaConfig) { c.Request.BearerTokenFile = "/{{param_x}}" },
-		"sets request.aws_region without request.sasl_mechanism AWS_MSK_IAM": func(_ *model.Collector, r *KafkaConfig) { r.AWSRegion = "eu-west-1" },
-		`request.aws_region is "EU West"`:                                    func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism, r.AWSRegion = kafkaAWSMSKIAM, "EU West" },
+		"is OAUTHBEARER, which sends a token":                            func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism = kafkaOAuthBearer },
+		"is SCRAM-SHA-256, which sends a user and a password":            func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism = kafkaScram256 },
+		`request.include_topics[1] "(" is not a regular expression`:      func(_ *model.Collector, r *KafkaConfig) { r.IncludeTopics = []string{"a", "("} },
+		"request.exclude_groups[0] is longer than 1000":                  func(_ *model.Collector, r *KafkaConfig) { r.ExcludeGroups = []string{strings.Repeat("a", 1001)} },
+		"request.exclude_topics[0] is empty":                             func(_ *model.Collector, r *KafkaConfig) { r.ExcludeTopics = []string{""} },
+		"request.include_groups has more than 100 patterns":              func(_ *model.Collector, r *KafkaConfig) { r.IncludeGroups = slices.Repeat([]string{"a"}, 101) },
+		"sets only one of request.username and password_file":            func(c *model.Collector, _ *KafkaConfig) { c.Request.Username = "monitor" },
+		"request.bearer_token_file has a placeholder":                    func(c *model.Collector, _ *KafkaConfig) { c.Request.BearerTokenFile = "/{{param_x}}" },
+		"sets request.region without request.sasl_mechanism AWS_MSK_IAM": func(_ *model.Collector, r *KafkaConfig) { r.AWSRegion = "eu-west-1" },
+		`request.region is "EU West"`:                                    func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism, r.AWSRegion = kafkaAWSMSKIAM, "EU West" },
 		`request.topic_configs[1] is "Retention MS"`: func(_ *model.Collector, r *KafkaConfig) {
 			r.TopicConfigs = []string{"retention.ms", "Retention MS"}
 		},

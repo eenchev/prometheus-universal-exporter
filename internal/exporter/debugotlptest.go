@@ -96,7 +96,7 @@ func (p otlpTestPage) frame() pageChrome { return p.Chrome }
 var otlpTestTemplate = pageTemplate("otlp-test", page("otlp-test.html"))
 
 func (s *Server) otlpTestPageHandler(w http.ResponseWriter, _ *http.Request) {
-	page := otlpTestPage{Chrome: s.chromeFor(debugOTLPPagePath), Full: s.debug == DebugFull}
+	page := otlpTestPage{Chrome: s.chromeFor(debugOTLPPagePath), Full: s.debug >= DebugFull}
 	if otlp := s.manager.Get().OTLP; otlp.Enabled && otlp.Endpoint != "" {
 		page.OTLP, page.OTLPLogs, page.OTLPTraces = true, otlpLogsOn(otlp), otlpTracesOn(otlp)
 	}
@@ -120,7 +120,7 @@ func (s *Server) debugOTLPTestHandler(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnsupportedMediaType, "an endpoint test is a JSON body, sent with Content-Type: application/json")
 		return
 	}
-	if s.debug != DebugFull {
+	if s.debug < DebugFull {
 		refuse(http.StatusForbidden, "testing the OTLP endpoint sends it a request and shows what it answers, so it needs --web.debug=full (the chart's server.debug: full)")
 		return
 	}

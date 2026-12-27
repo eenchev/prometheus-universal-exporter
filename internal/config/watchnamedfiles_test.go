@@ -270,7 +270,7 @@ func TestTheFilesAConfigurationNamesAndTheLoadOpens(t *testing.T) {
 		Web:  model.WebConfig{BasicAuth: &model.ExporterBasicAuth{Enabled: true, UsernameFile: "/auth/username", PasswordFile: "/auth/password"}},
 		Collectors: []model.Collector{
 			{Name: "a", Request: model.RequestConfig{Type: fetch.RequestTypeGRPC, BearerTokenFile: "/run/token", TLS: model.TLSConfig{CAFile: "/collector/ca.pem"}}},
-			{Name: "b", Request: model.RequestConfig{Type: fetch.RequestTypeGRPC, BasicAuthFile: &model.BasicAuthFile{Username: "/run/u", Password: "/run/p"}}},
+			{Name: "b", Request: model.RequestConfig{Type: fetch.RequestTypeGRPC, BasicAuth: &model.BasicAuth{UsernameFile: "/run/u", PasswordFile: "/run/p"}}},
 		},
 	}
 	setOwnKey(&c.Collectors[0], "protoset_file", "/proto/a.protoset")

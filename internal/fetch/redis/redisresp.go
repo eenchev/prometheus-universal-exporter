@@ -120,7 +120,7 @@ func (s *redisConn) charge(n int64) error {
 func (s *redisConn) left() int64 { return s.limit - s.read }
 
 func (s *redisConn) overLimit() error {
-	return model.MarkError(model.Errorf("the replies are larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes, or ask for less", model.Size(s.limit)), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("the replies are larger than the response limit of %d bytes; raise limits.max_response_bytes, or ask for less", model.Size(s.limit)), model.ErrLimitExceeded)
 }
 
 // line reads a line of a reply, without its CRLF.

@@ -666,9 +666,9 @@ func TestALoginBlockIsCheckedWhenItLoads(t *testing.T) {
 	// credential, which goes in Authorization.
 	c := testutil.Collector("api", "text")
 	c.Request.Login = &model.LoginConfig{Type: "json", URL: "/login", Token: ".token", FieldFiles: files, Header: "X-Auth-Token"}
-	c.Request.BasicAuthFile = &model.BasicAuthFile{Username: "/run/u", Password: "/run/p"}
+	c.Request.BasicAuth = &model.BasicAuth{UsernameFile: "/run/u", PasswordFile: "/run/p"}
 	if err := ValidateRequest(&c); err != nil {
-		t.Errorf("a login in X-Auth-Token beside basic_auth_file: %v", err)
+		t.Errorf("a login in X-Auth-Token beside basic_auth: %v", err)
 	}
 	// A static target's login is held to the same, and to its own
 	// credentials.

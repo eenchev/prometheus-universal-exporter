@@ -342,10 +342,10 @@ func TestGraphiteWindowProbeParameters(t *testing.T) {
 	}
 }
 
-// A negative request.max_response_bytes is refused for a graphite collector
-// as it is for an http one (TestRequestMaxResponseBytesCanRaiseTheLimit).
+// A negative limits.max_response_bytes is refused for a graphite collector
+// as it is for an http one (TestANegativeMaxResponseBytesIsRefused).
 func TestANegativeMaxResponseBytesIsRefusedForAGraphiteCollector(t *testing.T) {
-	negative := model.Collector{Name: "n", Request: model.RequestConfig{Type: fetch.RequestTypeGraphite, MaxResponseBytes: -1}}
+	negative := model.Collector{Name: "n", Request: model.RequestConfig{Type: fetch.RequestTypeGraphite}, Limits: model.Limits{MaxResponseBytes: -1}}
 	testutil.EditCollectorOwn(&negative, func(r *GraphiteConfig) { r.Targets = []string{"a.b"} })
 	if err := fetch.ValidateRequest(&negative); err == nil || !strings.Contains(err.Error(), "max_response_bytes must not be negative") {
 		t.Errorf("%s: %v", fetch.RequestTypeGraphite, err)

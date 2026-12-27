@@ -304,7 +304,7 @@ func TestAPageOverTheResponseLimitIsHalved(t *testing.T) {
 	api := regionAPI(t, 40, 1)
 	c := gcpCollector(t, api, func(co *model.Collector, r *GCPMonitoringConfig) {
 		r.Scope = scopeScope
-		co.Request.MaxResponseBytes = 3 << 10
+		co.Limits.MaxResponseBytes = 3 << 10
 	})
 	for i := range 2 {
 		doc := scrapeDoc(t, c, "projects/eu-monitoring", nil)

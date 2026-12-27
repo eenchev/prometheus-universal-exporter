@@ -36,8 +36,8 @@ func spellings() []spelling {
 		{key: "defaults.error_handling.on_fetch_error", document: "defaults:\n  error_handling: {on_fetch_error: %s}\n" + jqCollector, at: "%s", setting: "%s", taken: []string{"log"}, refused: []string{"LOG", "' log'"}},
 		{key: "collectors[].metrics[].error_mode", document: jqCollector, at: metric, setting: "        error_mode: %s\n", taken: []string{"fail", "log", "ignore"}, refused: []string{"FAIL", "Log", "' ignore '"}},
 		{key: "collectors[].request.pagination.type", document: paginatedCollector, at: "        type: page\n", setting: "        type: %s\n", taken: []string{"page"}, refused: []string{"PAGE", "Page", "' page'"}},
-		{key: "collectors[].response.graphite.value", document: graphite, at: collector, setting: "    response:\n      graphite: {value: %s}\n", taken: []string{"max", "last"}, refused: []string{"MAX", "Last", "' max'"}},
-		{key: "collectors[].response.graphite.invalid_lines", document: graphite, at: collector, setting: "    response:\n      graphite: {invalid_lines: %s}\n", taken: []string{"skip", "fail"}, refused: []string{"SKIP", "Fail", "'skip '"}},
+		{key: "collectors[].decoder.graphite.value", document: graphite, at: "    decoder: {type: graphite}\n", setting: "    decoder:\n      type: graphite\n      graphite: {value: %s}\n", taken: []string{"max", "last"}, refused: []string{"MAX", "Last", "' max'"}},
+		{key: "collectors[].decoder.graphite.invalid_lines", document: graphite, at: "    decoder: {type: graphite}\n", setting: "    decoder:\n      type: graphite\n      graphite: {invalid_lines: %s}\n", taken: []string{"skip", "fail"}, refused: []string{"SKIP", "Fail", "'skip '"}},
 		{key: "collectors[].request.method", document: jqCollector, at: request, setting: "      method: %s\n", taken: []string{"GET", "get", "POST", "post", "HEAD", "head"}, refused: []string{"Get", "pOST", "' GET'", "'get '"}},
 	}
 }
@@ -45,7 +45,7 @@ func spellings() []spelling {
 // A key that takes one of a few words takes them in the spelling the
 // schema has, and no other, to the exporter as to the schema: request.type,
 // transform.type, decoder.type, the three error policies, the defaults'
-// too, a rule's error_mode, request.pagination.type and response.graphite's
+// too, a rule's error_mode, request.pagination.type and decoder.graphite's
 // value and invalid_lines in lower case and without blanks around them, and
 // request.method in upper case or lower case. The exporter took each in any
 // case and with blanks around it, which the schema refused: error_handling

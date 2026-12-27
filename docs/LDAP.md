@@ -81,11 +81,11 @@ by name, or with `+`.
 | `type` | — | **Required.** `ldap`. |
 | `bind_dn` | none: an anonymous bind | The DN of the account the scrape binds as with a simple bind, such as `cn=exporter,ou=services,dc=example,dc=org`. Only with `password_file`. See [Binding](#binding). |
 | `password_file` | none | The file of the account's password, read at every scrape, its surrounding whitespace taken off. Only with `bind_dn`. |
-| `start_tls` | `false` | Begin TLS with the StartTLS operation on a plaintext connection: see [TLS](#tls). |
+| `starttls` | `never` | `required` begins TLS with the StartTLS operation on a plaintext connection: see [TLS](#tls). |
 | `sasl_external` | `false` | Bind as the TLS client certificate, with SASL `EXTERNAL`, in place of a simple bind: see [A client certificate](#a-client-certificate). |
 | `searches` | — | **Required.** The searches whose results the document holds: see [Searches](#searches). |
 | `tls` | none | Verify the server, and present a client certificate: see [TLS](#tls). |
-| `max_response_bytes` | `10MiB` | The most bytes of the server's messages to one scrape, every page of every search together: see [Limits](#limits). |
+| `limits.max_response_bytes` | `10MiB` | The most bytes of the server's messages to one scrape, every page of every search together: see [Limits](#limits). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 | `connections.max_per_target` | `0` | With `keep_connection`, the most connections open to one target at once; a scrape beyond waits for one within its deadline. `0` is no limit. |
@@ -134,7 +134,7 @@ mechanism's name is sent: no DN, no password, no authorization identity.
 ```yaml
 request:
   type: ldap
-  start_tls: true                 # or an ldaps:// target
+  starttls: required                 # or an ldaps:// target
   sasl_external: true
   tls:
     ca_file: /etc/exporter/ldap-ca.pem
@@ -151,7 +151,7 @@ request:
   target's own `bind_dn` or `password_file`. A static target's own `tls`
   block replaces the collector's whole block and names its own certificate.
 - The certificate makes the connection TLS: an `ldaps://` target or
-  `start_tls`, as for any `tls` block.
+  `starttls: required`, as for any `tls` block.
 - A server that saw no certificate, or maps it to no account, answers the
   bind `inappropriateAuthentication` or `invalidCredentials`, which fails
   the scrape as `BIND SASL EXTERNAL: …`.
@@ -174,7 +174,7 @@ A scrape speaks TLS:
 - from the start, with an `ldaps://` target, or with a bare `host:port` when
   the collector has a `tls` block;
 - or by beginning TLS on a plaintext connection (port 389) with the
-  StartTLS operation, when the collector sets `start_tls`. This happens
+  StartTLS operation, with `starttls: required`. This happens
   before the bind, with or without `tls`.
 
 Either way, the server's certificate is verified against the system's roots
@@ -192,7 +192,7 @@ no keys.
 ```yaml
 request:
   type: ldap
-  start_tls: true
+  starttls: required
   tls:
     ca_file: /etc/exporter/ldap-ca.pem
   bind_dn: cn=exporter,ou=services,dc=example,dc=org
@@ -203,18 +203,15 @@ request:
       count_only: true
 ```
 
-`ldap://` with a `tls` block, empty or not, and no `start_tls` is refused, the two saying
-opposite things, and so is `ldaps://` with `start_tls`, TLS being begun
-twice. A server that refuses StartTLS fails the scrape, with the server's
-words, before the password is sent.
+`ldap://` with a `tls` block, empty or not, and no `starttls: required` is
+refused, the two saying opposite things. So is `ldaps://` with
+`starttls: required`, because TLS would begin twice. A server that refuses
+StartTLS fails the scrape, with the server's words, before the password is
+sent.
 
-`starttls`, the key in which [`tcp`](TCP.md#starttls) and
-[`tlscert`](TLSCERT.md) name a protocol's STARTTLS, is not an `ldap` key.
-Written in an `ldap` collector, as `starttls: true` or as `starttls: smtp`,
-it is refused, and the error names the key to write instead: `sets
-request.starttls, which does not apply to request.type "ldap"; an ldap
-collector asks for StartTLS on its plaintext connection with its own key,
-start_tls: true, the handshake taking the tls block's settings`.
+[`tcp`](TCP.md#starttls) and [`tlscert`](TLSCERT.md) have the same key, and
+name in it the protocol whose STARTTLS they speak, such as `smtp`. An `ldap`
+collector refuses those values.
 
 ## Searches
 
@@ -394,7 +391,7 @@ no value at all.
 A [static target](STATIC-TARGETS.md) of an `ldap` collector names the server
 as its `target`, which it requires, and may set under its `request`
 `timeout`, `retry`, `connections` and its own account and TLS settings: `bind_dn` and
-`password_file`, and `tls`. `start_tls` and the searches are the
+`password_file`, and `tls`. `starttls` and the searches are the
 collector's, and `params` fills its placeholders:
 
 ```yaml
@@ -431,8 +428,8 @@ their own.
 - **TLS.** A target's `tls` replaces the collector's whole block: a key that
   it leaves out is not taken from the collector's. Written, even as
   `tls: {}`, it asks for TLS, from the start or by StartTLS when the
-  collector sets `start_tls`. An `ldap://` target with it and no
-  `start_tls` is refused when the file loads. A target cannot turn off the
+  collector sets `starttls: required`. An `ldap://` target with it and no
+  `starttls: required` is refused when the file loads. A target cannot turn off the
   TLS that its collector asks for.
 - **Files.** Its password and TLS files are read at each scrape, as the
   collector's are, and by [`--dry-run`](DEBUGGING.md#dry-run), which
@@ -447,7 +444,7 @@ their own.
 ## Limits
 
 Everything that the server answers a scrape is read against
-`max_response_bytes`, or `limits.max_response_bytes`, 10 MiB when neither is
+`limits.max_response_bytes`, 10 MiB when it is not
 set. It is counted in the bytes of the messages as they come off the
 connection: the answers to the bind and StartTLS, and every page of every
 search, including a `count_only` search's.
@@ -556,7 +553,7 @@ start, and `http_method="SEARCH"`.
 | `... sizeLimitExceeded (4); the server's own size limit ...` | The server limits what the account may read even page by page, as OpenLDAP's `sizelimit size.pr` does: narrow the filter, or raise the limit. |
 | `... matches more than its max_entries, 1000; ...` | Narrow the base or filter, raise `max_entries`, or set `count_only`. |
 | `... the attribute objectGUID of ... holds bytes that are not UTF-8 text ...` | Leave the binary attribute out of `attributes`. |
-| `... the server's messages are larger than the response limit ...` | Raise `max_response_bytes`, ask for fewer attributes, or narrow the searches. |
+| `... the server's messages are larger than the response limit ...` | Raise `limits.max_response_bytes`, ask for fewer attributes, or narrow the searches. |
 | `STARTTLS: the server answered protocolError (2): ...` | The server has no TLS on that port: use `ldaps://`, or configure TLS on the server. |
 | `TLS handshake with ...: ... certificate signed by unknown authority` | Name the server's CA in `tls.ca_file`. |
 | `... a message begins with 0x48, which no LDAP message does; is the target an LDAP server?` | The target is not an LDAP server: the port, or `ldaps://` for a server that speaks TLS from the start. |
@@ -581,10 +578,10 @@ hands the transforms what its searches find as one JSON document. Its keys:
 | `bind_dn` | none | The DN of a simple bind. A DN as RFC 4514 writes one, not blanks alone, no placeholder; only with `password_file`. Without it the bind is anonymous. |
 | `password_file` | none | The file of the bind's password. Not blanks alone; only with `bind_dn`. |
 | `sasl_external` | `false` | A SASL `EXTERNAL` bind in place of the simple one: only with `tls.cert_file` and `key_file`, and MUST be refused beside `bind_dn` or `password_file`; a static target of such a collector MUST be refused its own `bind_dn` or `password_file`, and a `tls` block of its own without `cert_file`. |
-| `start_tls` | `false` | Begin TLS with the StartTLS extended operation on a plaintext connection. |
+| `starttls` | `never` | `required` or `never`; anything else MUST be refused at load. `required` begins TLS with the StartTLS extended operation on a plaintext connection. |
 | `searches` | — | Required, one or more: entries of `name`, `base`, `scope`, `filter`, `attributes`, `count_only` and `max_entries`. |
 | `tls` | none | As `http`'s. |
-| `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
+| `allowed_targets`, `denied_targets` | as `http` | |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
 | `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |
 
@@ -619,8 +616,8 @@ hands the transforms what its searches find as one JSON document. Its keys:
   leave with no substring, `(cn=*{{param_x:}}*)`, MUST be sent as the
   presence filter `(cn=*)`, as `(cn={{param_x:}}*)` fills in to, and never
   as a SubstringFilter of no substring.
-- A scrape MUST make one connection, begin TLS on it when `start_tls` is
-  set, send a simple bind, as `bind_dn` or anonymous, or with
+- A scrape MUST make one connection, begin TLS on it when `starttls` is
+  `required`, send a simple bind, as `bind_dn` or anonymous, or with
   `sasl_external` a bind of SASL credentials of the mechanism `EXTERNAL`
   alone, no DN, password or authorization identity, shown as `BIND SASL
   EXTERNAL`, and then each search
@@ -680,19 +677,16 @@ hands the transforms what its searches find as one JSON document. Its keys:
   names none, with no user, path, query or other scheme, which MUST be
   answered `400` before anything is sent, as a static target's is refused
   at load. It is required. `ldaps://`, or a written `tls` block without
-  `start_tls`, an empty one (`tls: {}`) as much as one with keys, MUST
+  `starttls`, an empty one (`tls: {}`) as much as one with keys, MUST
   make the scrape speak TLS from the start, port 636 for a bare host, so
   that the bind's password never goes out in plaintext, and
-  `start_tls` MUST make it send StartTLS before the bind, either verifying
+  `starttls: required` MUST make it send StartTLS before the bind, either verifying
   the certificate against `tls.server_name` or the target's host; a
   refused StartTLS MUST fail the scrape. `ldap://` with a written `tls`
-  block and no `start_tls`, and `ldaps://` with `start_tls`, MUST be refused.
-  `starttls`, the protocol `tcp` and `tlscert` begin TLS in, MUST be refused
-  in an `ldap` collector, however it is written, as a key the type does not
-  take with the type's own key named after it: `an ldap collector asks for
-  StartTLS on its plaintext connection with its own key, start_tls: true`;
-  and `start_tls` in a `tcp` or a `tlscert` collector MUST be refused naming
-  `starttls` and its four protocols. The
+  block and no `starttls: required`, and `ldaps://` with it, MUST be refused.
+  `starttls` is a key of the common part, whose values are the type's: a
+  protocol that `tcp` and `tlscert` name in it MUST be refused in an `ldap`
+  collector, naming the two values it takes. The
   target lists MUST be applied to the host before the connection and to the
   address connected to, as `http`'s are, a refused one answered `403`,
   counted in `http_exporter_targets_refused_total`, and never connected to.
@@ -716,7 +710,7 @@ hands the transforms what its searches find as one JSON document. Its keys:
   target's own, which MUST replace the collector's; a target's `bind_dn`
   without its own `password_file`, a `password_file` alone of a target
   whose collector binds anonymously, and an `ldap://` target with its own
-  `tls` block and no `start_tls` on its collector MUST be refused at load.
+  `tls` block and no `starttls` on its collector MUST be refused at load.
 
 A collector MAY set `cache`, a mapping of `ttl`, the time to live of a cached
 collector result, and `stale_if_error`, how much longer a result stands in for

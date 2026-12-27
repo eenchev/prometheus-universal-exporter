@@ -36,7 +36,7 @@ func TestDecodeJSONAutoDetectionAndMalformedInput(t *testing.T) {
 }
 
 func TestDecodeCSVQuotedFieldsAndRowsWithoutHeader(t *testing.T) {
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(true), Delimiter: ";", TrimSpace: true}}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Header: new(true), Delimiter: ";", TrimSpace: true}}}
 	r := &fetch.HTTPResponse{Body: []byte("server;note;cpu\n\"web;01\";\"up;ok\"; 72 \n"), Headers: make(http.Header)}
 	d, err := Decode(r, &c)
 	if err != nil {
@@ -48,7 +48,7 @@ func TestDecodeCSVQuotedFieldsAndRowsWithoutHeader(t *testing.T) {
 		t.Fatalf("decoded CSV row=%#v", row)
 	}
 
-	c.Response.CSV.Header = new(false)
+	c.Decoder.CSV.Header = new(false)
 	r.Body = []byte("web01;72\nweb02;31\n")
 	d, err = Decode(r, &c)
 	if err != nil {
@@ -78,7 +78,7 @@ func TestDecodePrometheusPreservesTimestamp(t *testing.T) {
 // the later column overwriting the earlier; unnamed columns empty in every
 // row, as a delimiter ending each line leaves, may repeat.
 func TestCSVHeadersNamingAColumnTwiceAreRefused(t *testing.T) {
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{TrimSpace: true}}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{TrimSpace: true}}}
 	r := &fetch.HTTPResponse{Body: []byte("server,cpu, cpu\nweb01,72,9\n"), Headers: make(http.Header)}
 	if _, err := Decode(r, &c); err == nil || !strings.Contains(err.Error(), `names column "cpu" twice, as columns 2 and 3`) {
 		t.Fatalf("%v", err)
@@ -87,7 +87,7 @@ func TestCSVHeadersNamingAColumnTwiceAreRefused(t *testing.T) {
 	if _, err := Decode(r, &c); err != nil {
 		t.Fatalf("repeated empty names: %v", err)
 	}
-	c.Response.CSV.Header = new(false)
+	c.Decoder.CSV.Header = new(false)
 	r.Body = []byte("server,cpu,cpu\nweb01,72,9\n")
 	if _, err := Decode(r, &c); err != nil {
 		t.Fatalf("without a header: %v", err)
@@ -128,7 +128,7 @@ func TestJSONTrailingDataIsRefused(t *testing.T) {
 // empty body are fine.
 func TestYAMLMultipleDocumentsAreRefused(t *testing.T) {
 	for _, body := range []string{"a: 1\n---\na: 2\n", "---\na: 1\n---\n- 2\n", "a: 1\n--- ~\n"} {
-		if _, err := decodeAs(t, "yaml", "", body); err == nil || !strings.Contains(err.Error(), "set response.yaml.documents: list to read them as a list") {
+		if _, err := decodeAs(t, "yaml", "", body); err == nil || !strings.Contains(err.Error(), "set decoder.yaml.documents: list to read them as a list") {
 			t.Errorf("%q: err=%v", body, err)
 		}
 	}
@@ -190,8 +190,8 @@ func TestCSVUnnamedColumnsWithValuesAreRefused(t *testing.T) {
 // in a delimiter names no column there either, and its column of values is
 // refused first, as it was.
 func TestCSVRowsWithAValuePastTheHeaderAreRefused(t *testing.T) {
-	const advice = ", which the header does not name; name the column in the header, or set response.csv.header: false and read the columns by number; " +
-		"if the line is split where it should not be, check response.csv.delimiter and response.csv.trim_space"
+	const advice = ", which the header does not name; name the column in the header, or set decoder.csv.header: false and read the columns by number; " +
+		"if the line is split where it should not be, check decoder.csv.delimiter and decoder.csv.trim_space"
 	for _, tc := range []struct {
 		delimiter string
 		trim      bool
@@ -210,7 +210,7 @@ func TestCSVRowsWithAValuePastTheHeaderAreRefused(t *testing.T) {
 		{"\t", true, " \"host\" \t\"note\"\n\n \"web01\" \t \"x\ty\" \t7\n", "CSV line 3 has a value in column 3" + advice},
 		{" ", true, "host  cpu\nweb01  72  two words\n", "CSV line 2 has a value in column 3" + advice},
 		{"", false, "a,b,\n1,2,,4\n", "CSV line 2 has a value in column 4" + advice},
-		{"", false, "a,b,\n1,2,3,4\n", "CSV header leaves column 3 unnamed, and it holds values; name it, or set response.csv.header: false and read the columns by number"},
+		{"", false, "a,b,\n1,2,3,4\n", "CSV header leaves column 3 unnamed, and it holds values; name it, or set decoder.csv.header: false and read the columns by number"},
 	} {
 		if got, err := csvRows(t, tc.delimiter, tc.trim, tc.body); err == nil || err.Error() != tc.want {
 			t.Errorf("delimiter %q, trim_space %v, %q:\ngot  %v (rows %s)\nwant %s", tc.delimiter, tc.trim, tc.body, err, got, tc.want)
@@ -239,8 +239,7 @@ func TestCSVEmptyFieldsPastTheHeaderAndShortRowsAreRead(t *testing.T) {
 			t.Errorf("trim_space %v, %q: %v, rows %s, want %s", tc.trim, tc.body, err, got, tc.want)
 		}
 	}
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv"},
-		Response: model.ResponseConfig{CSV: model.CSVConfig{Header: new(false)}}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Header: new(false)}}}
 	d, err := Decode(&fetch.HTTPResponse{Body: []byte("a,b\n1,2,3\n4\n5,6,,x,\n"), Headers: make(http.Header)}, &c)
 	if err != nil {
 		t.Fatalf("without a header row: %v", err)

@@ -33,7 +33,7 @@ func engineXPathLabels[N comparable](nodes xpathNodes[N], node N, rule model.Met
 			labels[label.Name] = strings.TrimSpace(nodes.attr(node, strings.TrimPrefix(label.Expression, "@")))
 		default:
 			// A prefixed attribute read by its name as written, as it is
-			// in XML without response.namespaces, is not the engine's to
+			// in XML without transform.namespaces, is not the engine's to
 			// read: by name it is the value, and empty where there is
 			// none, as a plain one is.
 			// TestAPrefixedAttributeByNameIsTheEnginesAtAnElement holds
@@ -282,12 +282,12 @@ func randomXML(r *rand.Rand) string {
 // at every node of every document: the labels are compared as a rule would
 // get them, absent, empty or trimmed alike, for every shape that is walked
 // and for near misses that are not, over XML with and without namespaces
-// and response.namespaces, random XML, and HTML, at elements, text,
+// and transform.namespaces, random XML, and HTML, at elements, text,
 // comments, processing instructions, the document itself and the nodes made
 // of attributes. The shapes listed as walked are walked, and the near
 // misses are not, so neither half of the comparison is the engine against
 // itself. Under the race detector the random documents are four, and each
-// of the three response.namespaces reads a document at every fifth node
+// of the three transform.namespaces reads a document at every fifth node
 // from a node of its own: every expression is still read over every
 // document under each of them, at fewer of its nodes.
 func TestXPathLabelFastPathsAgreeWithTheEngine(t *testing.T) {
@@ -304,7 +304,7 @@ func TestXPathLabelFastPathsAgreeWithTheEngine(t *testing.T) {
 		}
 	}
 	expressions := append(append([]string{}, walked...), xpathEngineExpressions...)
-	// response.namespaces: none, the documents' own, and bindings that give
+	// transform.namespaces: none, the documents' own, and bindings that give
 	// the prefixes other namespaces and the empty prefix one, none of which
 	// changes what a name without a prefix matches.
 	bindings := []map[string]string{nil, {"x": "urn:x", "y": "urn:y"}, {"x": "urn:other", "y": "urn:default", "": "urn:default"}}

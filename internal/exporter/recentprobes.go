@@ -457,7 +457,7 @@ func (s *Server) probeRowsAt(now time.Time) []probeStatusRow {
 			results[i] = p.Result
 		}
 		row.StripText = stripText(results, "probe")
-		if s.debug == DebugFull && entry.key.replay != "" {
+		if s.debug >= DebugFull && entry.key.replay != "" {
 			row.DebugLink = probeLink + entry.key.replay + "&" + probeDebugParam + "=true"
 		}
 		rows = append(rows, row)

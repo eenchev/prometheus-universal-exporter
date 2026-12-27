@@ -82,7 +82,7 @@ func TestResponseHeadersAreBoundedOverHTTP2(t *testing.T) {
 		c.Request.AllowedSchemes = []string{"https"}
 		c.Request.TLS.InsecureSkipVerify = true
 		c.Request.EnableHTTP2 = true
-		c.Request.MaxResponseBytes = 100
+		c.Limits.MaxResponseBytes = 100
 		c.Request.Retry.Attempts = 2
 	})
 	fetchWith := func(path string, overrides RequestOverrides) (*HTTPResponse, error) {

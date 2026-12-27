@@ -19,7 +19,7 @@
       ]
     }
   ],
-  "description": "The static target file of the target allocator (pue-allocator --static-targets-file): the exporter's static target file, split among the replicas, with discovered_targets beside targets, or in their place. See docs/ALLOCATOR.md#static-targets.",
+  "description": "The static target file of the target allocator (pue-allocator --static-targets.file): the exporter's static target file, split among the replicas, with discovered_targets beside targets, or in their place. See docs/ALLOCATOR.md#static-targets.",
   "patternProperties": {
     "^x-.+": {
       "description": "The file's own, ignored by the exporter: a place for YAML anchors (\u0026name) the rest of the file reuses with aliases (*name) and merge keys (\u003c\u003c: *name)."
@@ -924,25 +924,10 @@
                   ]
                 },
                 {
-                  "required": [
-                    "basic_auth",
-                    "basic_auth_file"
-                  ]
-                },
-                {
                   "allOf": [
                     {
-                      "anyOf": [
-                        {
-                          "required": [
-                            "basic_auth"
-                          ]
-                        },
-                        {
-                          "required": [
-                            "basic_auth_file"
-                          ]
-                        }
+                      "required": [
+                        "basic_auth"
                       ]
                     },
                     {
@@ -1021,8 +1006,82 @@
               },
               "basic_auth": {
                 "additionalProperties": false,
+                "description": "http, graphite, grpc and jmx: the target's own Basic credential, in place of the collector's: a username and a password, each written here or read from a file. Not with a bearer token.",
+                "not": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "username": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "username"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "username_file": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "username_file"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "password": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "password"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "password_file": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "password_file"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
                 "properties": {
                   "password": {
+                    "description": "The password sent in the Basic credential. Not with password_file.",
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  "password_file": {
+                    "description": "Read the password from this file instead of password, at every request, such as a mounted Secret. An empty file fails the request.",
+                    "not": {
+                      "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                      "type": "string"
+                    },
                     "type": [
                       "string",
                       "number",
@@ -1030,7 +1089,7 @@
                     ]
                   },
                   "username": {
-                    "description": "http, graphite and grpc: the username of the target's own Basic credential. Not with a colon, which ends the username in the credential (RFC 7617).",
+                    "description": "http, graphite and grpc: the username of the target's own Basic credential. Not with username_file, and not with a colon, which ends the username in the credential (RFC 7617).",
                     "not": {
                       "pattern": ":",
                       "type": "string"
@@ -1040,54 +1099,13 @@
                       "number",
                       "boolean"
                     ]
-                  }
-                },
-                "type": "object"
-              },
-              "basic_auth_file": {
-                "additionalProperties": false,
-                "allOf": [
-                  {
-                    "properties": {
-                      "password": {
-                        "not": {
-                          "anyOf": [
-                            {
-                              "const": ""
-                            },
-                            {
-                              "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
-                              "type": "string"
-                            }
-                          ]
-                        }
-                      },
-                      "username": {
-                        "not": {
-                          "anyOf": [
-                            {
-                              "const": ""
-                            },
-                            {
-                              "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
-                              "type": "string"
-                            }
-                          ]
-                        }
-                      }
-                    }
-                  }
-                ],
-                "description": "http, graphite and grpc: the files of the target's own Basic credential, both required. Not with basic_auth or a bearer token.",
-                "properties": {
-                  "password": {
-                    "type": [
-                      "string",
-                      "number",
-                      "boolean"
-                    ]
                   },
-                  "username": {
+                  "username_file": {
+                    "description": "Read the username from this file instead of username, at every request, such as a mounted Secret. An empty file fails the request.",
+                    "not": {
+                      "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                      "type": "string"
+                    },
                     "type": [
                       "string",
                       "number",
@@ -1095,10 +1113,6 @@
                     ]
                   }
                 },
-                "required": [
-                  "username",
-                  "password"
-                ],
                 "type": "object"
               },
               "bearer_token": {
@@ -3510,8 +3524,8 @@
                 ],
                 "type": "object"
               },
-              "request_timeout": {
-                "description": "snmp: replaces the collector's request_timeout for this target: how long each request waits for its answer before it is sent again, at least 10ms; 0 keeps the collector's. The scrape as a whole ends at timeout.",
+              "resend_interval": {
+                "description": "snmp: replaces the collector's resend_interval for this target: how long each request waits for its answer before it is sent again, at least 10ms; 0 keeps the collector's. The scrape as a whole ends at timeout.",
                 "maximum": 0,
                 "minimum": 0,
                 "not": {
@@ -3527,8 +3541,8 @@
                   "integer"
                 ]
               },
-              "retries": {
-                "description": "snmp: replaces the collector's retries for this target: how many times a request unanswered is sent again, from 0 to 5.",
+              "resends": {
+                "description": "snmp: replaces the collector's resends for this target: how many times a request unanswered is sent again, from 0 to 5.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -3978,25 +3992,10 @@
                   ]
                 },
                 {
-                  "required": [
-                    "basic_auth",
-                    "basic_auth_file"
-                  ]
-                },
-                {
                   "allOf": [
                     {
-                      "anyOf": [
-                        {
-                          "required": [
-                            "basic_auth"
-                          ]
-                        },
-                        {
-                          "required": [
-                            "basic_auth_file"
-                          ]
-                        }
+                      "required": [
+                        "basic_auth"
                       ]
                     },
                     {
@@ -4075,8 +4074,82 @@
               },
               "basic_auth": {
                 "additionalProperties": false,
+                "description": "http, graphite, grpc and jmx: the target's own Basic credential, in place of the collector's: a username and a password, each written here or read from a file. Not with a bearer token.",
+                "not": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "username": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "username"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "username_file": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "username_file"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "password": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "password"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "password_file": {
+                              "not": {
+                                "const": ""
+                              }
+                            }
+                          },
+                          "required": [
+                            "password_file"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
                 "properties": {
                   "password": {
+                    "description": "The password sent in the Basic credential. Not with password_file.",
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  "password_file": {
+                    "description": "Read the password from this file instead of password, at every request, such as a mounted Secret. An empty file fails the request.",
+                    "not": {
+                      "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                      "type": "string"
+                    },
                     "type": [
                       "string",
                       "number",
@@ -4084,7 +4157,7 @@
                     ]
                   },
                   "username": {
-                    "description": "http, graphite and grpc: the username of the target's own Basic credential. Not with a colon, which ends the username in the credential (RFC 7617).",
+                    "description": "http, graphite and grpc: the username of the target's own Basic credential. Not with username_file, and not with a colon, which ends the username in the credential (RFC 7617).",
                     "not": {
                       "pattern": ":",
                       "type": "string"
@@ -4094,54 +4167,13 @@
                       "number",
                       "boolean"
                     ]
-                  }
-                },
-                "type": "object"
-              },
-              "basic_auth_file": {
-                "additionalProperties": false,
-                "allOf": [
-                  {
-                    "properties": {
-                      "password": {
-                        "not": {
-                          "anyOf": [
-                            {
-                              "const": ""
-                            },
-                            {
-                              "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
-                              "type": "string"
-                            }
-                          ]
-                        }
-                      },
-                      "username": {
-                        "not": {
-                          "anyOf": [
-                            {
-                              "const": ""
-                            },
-                            {
-                              "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
-                              "type": "string"
-                            }
-                          ]
-                        }
-                      }
-                    }
-                  }
-                ],
-                "description": "http, graphite and grpc: the files of the target's own Basic credential, both required. Not with basic_auth or a bearer token.",
-                "properties": {
-                  "password": {
-                    "type": [
-                      "string",
-                      "number",
-                      "boolean"
-                    ]
                   },
-                  "username": {
+                  "username_file": {
+                    "description": "Read the username from this file instead of username, at every request, such as a mounted Secret. An empty file fails the request.",
+                    "not": {
+                      "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                      "type": "string"
+                    },
                     "type": [
                       "string",
                       "number",
@@ -4149,10 +4181,6 @@
                     ]
                   }
                 },
-                "required": [
-                  "username",
-                  "password"
-                ],
                 "type": "object"
               },
               "bearer_token": {
@@ -6564,8 +6592,8 @@
                 ],
                 "type": "object"
               },
-              "request_timeout": {
-                "description": "snmp: replaces the collector's request_timeout for this target: how long each request waits for its answer before it is sent again, at least 10ms; 0 keeps the collector's. The scrape as a whole ends at timeout.",
+              "resend_interval": {
+                "description": "snmp: replaces the collector's resend_interval for this target: how long each request waits for its answer before it is sent again, at least 10ms; 0 keeps the collector's. The scrape as a whole ends at timeout.",
                 "maximum": 0,
                 "minimum": 0,
                 "not": {
@@ -6581,8 +6609,8 @@
                   "integer"
                 ]
               },
-              "retries": {
-                "description": "snmp: replaces the collector's retries for this target: how many times a request unanswered is sent again, from 0 to 5.",
+              "resends": {
+                "description": "snmp: replaces the collector's resends for this target: how many times a request unanswered is sent again, from 0 to 5.",
                 "minimum": 0,
                 "type": "integer"
               },

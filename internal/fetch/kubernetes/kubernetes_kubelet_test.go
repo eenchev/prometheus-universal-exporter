@@ -107,7 +107,7 @@ func TestAKubeletCollectorAsksEachNodesKubelet(t *testing.T) {
 		kubeletNodeObject(t, "node-3", kubelets[3].URL), kubeletNodeObject(t, "node-4", kubelets[2].URL),
 	}})
 	c := kubeletCollector(t, func(r *KubernetesConfig) { r.LabelSelector = "pool=web" })
-	c.Request.MaxResponseBytes = 15000
+	c.Limits.MaxResponseBytes = 15000
 	doc, err := kubeletDoc(t, c)
 	if err != nil {
 		t.Fatal(err)

@@ -310,7 +310,7 @@ func TestHTMLExpectedOfASelectorWithAnIDInYAML(t *testing.T) {
 // bytes it holds, so the names of a page in windows-1251 that says nothing
 // of its encoding, each a word of Cyrillic, are all the same label value:
 // the series are duplicates of one and the probe fails in validation, after
-// the warning that names response.charset. With response.charset the names
+// the warning that names decoder.charset. With decoder.charset the names
 // are read and the probe answers.
 func TestHTMLExpectedOfNamesRepairedIntoOne(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
@@ -330,7 +330,7 @@ func TestHTMLExpectedOfNamesRepairedIntoOne(t *testing.T) {
   - name: depots_with_charset
     request:
       type: http
-    response:
+    decoder:
       charset: windows-1251
     transform:
       type: css
@@ -348,7 +348,7 @@ func TestHTMLExpectedOfNamesRepairedIntoOne(t *testing.T) {
 		t.Errorf("the probe answered %d %s, want 502 %s", status, failure, want)
 	}
 	sameLogLines(t, logs, []string{
-		`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset values=2 first_metric=depot_pallets`,
+		`WARN label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set decoder.charset values=2 first_metric=depot_pallets`,
 		`ERROR probe failed stage=validation error=duplicate metric series "depot_pallets" with labels city="�"`,
 	})
 

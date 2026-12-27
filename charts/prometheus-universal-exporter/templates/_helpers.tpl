@@ -34,9 +34,8 @@
   "--web.listen-address" "set server.listenAddress instead"
   "--web.self-metrics-path" "set selfMetrics.path instead"
   "--python.path" "set server.pythonPath instead"
-  "--config.watch" "set server.watchConfig instead"
-  "--config.watch-interval" "set server.watchConfigInterval instead"
-  "--static-targets-file" "set staticTargets.enabled and staticTargets.data instead"
+  "--config.watch-interval" "set server.configWatchInterval instead"
+  "--static-targets.file" "set staticTargets.enabled and staticTargets.data instead"
   "--web.static-targets-path" "set staticTargets.path instead"
   "--config.expand-env" "set server.expandEnv instead"
   "--static-targets.expand-env" "set staticTargets.expandEnv instead, or allocator.staticTargets.expandEnv with the allocator"
@@ -51,7 +50,6 @@
   "--runtime.memory-limit-ratio" "set goMemLimit.ratio instead"
   "--web.enable-lifecycle" "set server.enableLifecycle instead"
   "--web.debug" "set server.debug instead"
-  "--web.debug.dangerous" "set server.debugDangerous instead"
   "--web.gzip-level" "set server.gzipLevel instead"
   "--web.status-refresh" "set server.statusRefresh instead"
   "--web.allowed-hosts" "set server.allowedHosts instead; with ingress.enabled the chart adds ingress.hosts' names itself"
@@ -67,9 +65,7 @@
        serving, so a pod started with one would restart for ever. */ -}}
 {{- $oneShot := dict
   "--dry-run" "would make the exporter validate its configuration and exit, so the pod would never serve; run --dry-run as a separate command, a Job or an init container instead"
-  "--config.schema" "would make the exporter print the configuration schema and exit, so the pod would never serve; run it as a separate command instead"
-  "--config.collector-file-schema" "would make the exporter print the collector file schema and exit, so the pod would never serve; run it as a separate command instead"
-  "--static-targets-file-schema" "would make the exporter print the static target file schema and exit, so the pod would never serve; run it as a separate command instead"
+  "--print-schema" "would make the exporter print a JSON Schema and exit, so the pod would never serve; run it as a separate command instead"
   "--version" "would make the exporter print its version and exit, so the pod would never serve; the version is in the http_exporter_build_info self-metric"
   "--healthcheck" "would make the exporter run its health check and exit, so the pod would never serve; set healthProbes.mode to exec for probes that run it"
   "--help" "would make the exporter print its usage and exit, so the pod would never serve"
@@ -516,12 +512,12 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- /* listenAddress has already validated the shape and the range. */ -}}
 {{- include "prometheus-universal-exporter.listenAddress" . | splitList ":" | last | int -}}
 {{- end }}
-{{- define "prometheus-universal-exporter.watchConfigInterval" -}}
-{{- $interval := default "60s" .Values.server.watchConfigInterval -}}
-{{- /* A Go duration, compound ones such as 1m30s included, and more than
-       zero: the exporter refuses 0s, and the pod would never start. */ -}}
-{{- if not (and (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$" $interval) (regexMatch "[1-9]" $interval)) -}}
-{{- fail (printf "server.watchConfigInterval %q must be a positive Go duration, for example \"60s\" or \"1m30s\"" $interval) -}}
+{{- define "prometheus-universal-exporter.configWatchInterval" -}}
+{{- /* Empty leaves the flag out, and the files unwatched, as 0 does. Anything
+       the exporter would refuse at its start fails rendering here instead. */ -}}
+{{- $interval := include "prometheus-universal-exporter.optionalDuration" .Values.server.configWatchInterval -}}
+{{- if and $interval (or (not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $interval)) (gt (include "prometheus-universal-exporter.goDurationMilliseconds" $interval | float64) 86400000.0)) -}}
+{{- fail (printf "server.configWatchInterval %q must be a Go duration from 0 to 24h, for example \"60s\" or \"1m30s\"; 0 does not watch the files" $interval) -}}
 {{- end -}}
 {{- $interval -}}
 {{- end }}
@@ -535,22 +531,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- define "prometheus-universal-exporter.debug" -}}
 {{- /* Empty and off leave the flag out: debugging is off by default. */ -}}
 {{- $level := .Values.server.debug | default "" | toString -}}
-{{- if not (has $level (list "" "off" "edit" "full")) -}}
-{{- fail (printf "server.debug %q must be off, edit or full" $level) -}}
+{{- if not (has $level (list "" "off" "edit" "full" "dangerous")) -}}
+{{- fail (printf "server.debug %q must be off, edit, full or dangerous" $level) -}}
 {{- end -}}
-{{- if has $level (list "edit" "full") -}}
+{{- if has $level (list "edit" "full" "dangerous") -}}
 {{- $level -}}
-{{- end -}}
-{{- end }}
-{{- define "prometheus-universal-exporter.debugDangerous" -}}
-{{- /* The exporter refuses --web.debug.dangerous below --web.debug=full and
-       would exit at once, restarting for ever; refused here instead, where
-       the values are. */ -}}
-{{- if .Values.server.debugDangerous -}}
-{{- if ne (include "prometheus-universal-exporter.debug" .) "full" -}}
-{{- fail (printf "server.debugDangerous needs server.debug: full, not %q: it lets the Collectors page's playground run Python, read the pod's files and make its own requests" (.Values.server.debug | default "" | toString)) -}}
-{{- end -}}
-true
 {{- end -}}
 {{- end }}
 {{- define "prometheus-universal-exporter.gzipLevel" -}}
@@ -1691,7 +1676,7 @@ true
        one before it is available. Empty settle and heartbeatInterval are the
        allocator's defaults, 15s and 10s. */ -}}
 {{- define "prometheus-universal-exporter.allocatorMinReadySeconds" -}}
-{{- $settle := include "prometheus-universal-exporter.allocatorDuration" .Values.allocator.settle | default "15s" -}}
+{{- $settle := include "prometheus-universal-exporter.optionalDuration" .Values.allocator.settle | default "15s" -}}
 {{- $interval := .Values.allocator.heartbeatInterval | default "" | toString | default "10s" -}}
 {{- $settleSeconds := ceil (divf (include "prometheus-universal-exporter.goDurationMilliseconds" $settle) 1000) | int64 -}}
 {{- $intervalSeconds := ceil (divf (include "prometheus-universal-exporter.goDurationMilliseconds" $interval) 1000) | int64 -}}
@@ -1702,8 +1687,8 @@ true
        counts for a majority. */ -}}
 {{- $hold := int64 0 -}}
 {{- if include "prometheus-universal-exporter.allocatorDiscovers" . -}}
-{{- $checkInterval := include "prometheus-universal-exporter.goDurationMilliseconds" (include "prometheus-universal-exporter.allocatorDuration" .Values.allocator.peerCheckInterval | default "2s") -}}
-{{- $checkTimeout := include "prometheus-universal-exporter.goDurationMilliseconds" (include "prometheus-universal-exporter.allocatorDuration" .Values.allocator.peerCheckTimeout | default "1s") -}}
+{{- $checkInterval := include "prometheus-universal-exporter.goDurationMilliseconds" (include "prometheus-universal-exporter.optionalDuration" .Values.allocator.peerCheckInterval | default "2s") -}}
+{{- $checkTimeout := include "prometheus-universal-exporter.goDurationMilliseconds" (include "prometheus-universal-exporter.optionalDuration" .Values.allocator.peerCheckTimeout | default "1s") -}}
 {{- $threshold := include "prometheus-universal-exporter.wholeNumber" (list "allocator.peerFailureThreshold" .Values.allocator.peerFailureThreshold 1 20) | default "3" -}}
 {{- $hold = ceil (divf (mulf (addf (mulf $threshold (addf $checkInterval $checkTimeout)) $checkTimeout) 1.1) 1000) | int64 -}}
 {{- end -}}
@@ -1731,8 +1716,8 @@ true
 {{- $delay := int64 0 -}}
 {{- $peers := include "prometheus-universal-exporter.allocatorDiscovers" . -}}
 {{- if $peers -}}
-{{- $interval := include "prometheus-universal-exporter.allocatorDuration" $allocator.peerCheckInterval | default "2s" -}}
-{{- $timeout := include "prometheus-universal-exporter.allocatorDuration" $allocator.peerCheckTimeout | default "1s" -}}
+{{- $interval := include "prometheus-universal-exporter.optionalDuration" $allocator.peerCheckInterval | default "2s" -}}
+{{- $timeout := include "prometheus-universal-exporter.optionalDuration" $allocator.peerCheckTimeout | default "1s" -}}
 {{- $timeoutMs := include "prometheus-universal-exporter.goDurationMilliseconds" $timeout -}}
 {{- $delay = ceil (divf (addf (include "prometheus-universal-exporter.goDurationMilliseconds" $interval) $timeoutMs $timeoutMs) 1000) | int64 -}}
 {{- end -}}
@@ -1804,7 +1789,7 @@ true
 {{- end }}
 {{- /* A duration setting of the allocator as text: "" when unset (null),
        and any other value as written, so an integer 0 is "0", not unset. */ -}}
-{{- define "prometheus-universal-exporter.allocatorDuration" -}}
+{{- define "prometheus-universal-exporter.optionalDuration" -}}
 {{- if not (kindIs "invalid" .) -}}
 {{- toString . -}}
 {{- end -}}
@@ -1830,7 +1815,7 @@ true
 {{- end -}}
 {{- /* Taken as written unless null, and at most 1h, the flag's bound, as
        the intervals below are. */ -}}
-{{- $settle := include "prometheus-universal-exporter.allocatorDuration" $allocator.settle -}}
+{{- $settle := include "prometheus-universal-exporter.optionalDuration" $allocator.settle -}}
 {{- if and $settle (or (not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $settle)) (gt (include "prometheus-universal-exporter.goDurationMilliseconds" $settle | float64) 3600000.0)) -}}
 {{- fail (printf "allocator.settle %q must be a Go duration from 0 to 1h, for example \"15s\"" $settle) -}}
 {{- end -}}
@@ -1846,15 +1831,15 @@ true
        would take for unset. At most 24h, the flags' bound: a duration no
        Go duration holds passes the pattern and would stop the allocator's
        start. */ -}}
-{{- $watch := include "prometheus-universal-exporter.allocatorDuration" $allocator.configWatchInterval -}}
+{{- $watch := include "prometheus-universal-exporter.optionalDuration" $allocator.configWatchInterval -}}
 {{- if and $watch (or (not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $watch)) (gt (include "prometheus-universal-exporter.goDurationMilliseconds" $watch | float64) 86400000.0)) -}}
 {{- fail (printf "allocator.configWatchInterval %q must be a Go duration from 0 to 24h, for example \"1m\"; 0 reads the input files once" $watch) -}}
 {{- end -}}
-{{- $showGone := include "prometheus-universal-exporter.allocatorDuration" $allocator.showGone -}}
+{{- $showGone := include "prometheus-universal-exporter.optionalDuration" $allocator.showGone -}}
 {{- if and $showGone (or (not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $showGone)) (gt (include "prometheus-universal-exporter.goDurationMilliseconds" $showGone | float64) 86400000.0)) -}}
 {{- fail (printf "allocator.showGone %q must be a Go duration from 0 to 24h, for example \"1h\"; 0 draws nothing that has gone" $showGone) -}}
 {{- end -}}
-{{- $refresh := include "prometheus-universal-exporter.allocatorDuration" $allocator.discoveryRefreshInterval -}}
+{{- $refresh := include "prometheus-universal-exporter.optionalDuration" $allocator.discoveryRefreshInterval -}}
 {{- if $refresh -}}
 {{- $milliseconds := include "prometheus-universal-exporter.goDurationMilliseconds" $refresh | float64 -}}
 {{- if or (not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$" $refresh)) (lt $milliseconds 1000.0) (gt $milliseconds 86400000.0) -}}
@@ -1866,9 +1851,9 @@ true
        timeout below the interval, a snapshot timeout of at least the check
        timeout. */ -}}
 {{- $durationPattern := "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$" -}}
-{{- $peerInterval := include "prometheus-universal-exporter.allocatorDuration" $allocator.peerCheckInterval -}}
-{{- $peerTimeout := include "prometheus-universal-exporter.allocatorDuration" $allocator.peerCheckTimeout -}}
-{{- $peerSnapshot := include "prometheus-universal-exporter.allocatorDuration" $allocator.peerSnapshotTimeout -}}
+{{- $peerInterval := include "prometheus-universal-exporter.optionalDuration" $allocator.peerCheckInterval -}}
+{{- $peerTimeout := include "prometheus-universal-exporter.optionalDuration" $allocator.peerCheckTimeout -}}
+{{- $peerSnapshot := include "prometheus-universal-exporter.optionalDuration" $allocator.peerSnapshotTimeout -}}
 {{- $intervalMilliseconds := include "prometheus-universal-exporter.goDurationMilliseconds" ($peerInterval | default "2s") | float64 -}}
 {{- $timeoutMilliseconds := include "prometheus-universal-exporter.goDurationMilliseconds" ($peerTimeout | default "1s") | float64 -}}
 {{- if and $peerInterval (or (not (regexMatch $durationPattern $peerInterval)) (lt $intervalMilliseconds 500.0) (gt $intervalMilliseconds 60000.0)) -}}

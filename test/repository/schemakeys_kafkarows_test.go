@@ -23,7 +23,7 @@ const kafkaCollector = `collectors:
 var kafkaLoginCollector = strings.Replace(kafkaCollector, "      # request\n", "      username: monitor\n      password_file: /etc/kafka-password\n      # request\n", 1)
 
 // kafkaIAMCollector is kafkaCollector with an AWS_MSK_IAM login, whose
-// region aws_region is.
+// region region is.
 var kafkaIAMCollector = strings.Replace(kafkaCollector, "      # request\n", "      sasl_mechanism: AWS_MSK_IAM\n      # request\n", 1)
 
 // kafkaSchemaKeys are the keys of a kafka collector that a schema holds to
@@ -38,7 +38,7 @@ func kafkaSchemaKeys() []schemaKey {
 		{key: "collectors[].request.include_topics[]", of: "kafka", document: kafkaCollector, at: request, setting: "      include_topics: [%s]\n", valid: "'orders\\..*'", invalid: long, absent: true, built: true},
 		{key: "collectors[].request.exclude_topics[]", of: "kafka", document: kafkaCollector, at: request, setting: "      exclude_topics: [%s]\n", valid: "'__.*'", invalid: long, absent: true, built: true},
 		{key: "collectors[].request.include_groups[]", of: "kafka", document: kafkaCollector, at: request, setting: "      include_groups: [%s]\n", valid: "billing", invalid: long, absent: true, built: true},
-		{key: "collectors[].request.aws_region", of: "kafka", document: kafkaIAMCollector, at: request, setting: "      aws_region: %s\n", valid: "eu-west-1", invalid: `"EU West"`, absent: true, empty: true, built: true},
+		{key: "collectors[].request.region", of: "kafka", document: kafkaIAMCollector, at: request, setting: "      region: %s\n", valid: "eu-west-1", invalid: `"EU West"`, absent: true, empty: true, built: true},
 		{key: "collectors[].request.topic_configs[]", of: "kafka", document: kafkaCollector, at: request, setting: "      topic_configs: [%s]\n", valid: "retention.ms", invalid: "Retention.MS", absent: true, built: true},
 		{key: "collectors[].request.exclude_groups[]", of: "kafka", document: kafkaCollector, at: request, setting: "      exclude_groups: [%s]\n", valid: "'console-.*'", invalid: long, absent: true, built: true},
 	}

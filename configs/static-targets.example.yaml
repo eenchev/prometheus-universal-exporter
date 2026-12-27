@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/eenchev/prometheus-universal-exporter/main/configs/static-targets.schema.json
 # Static targets, scraped by the exporter itself on their own intervals.
 #
-# Pass this file with --static-targets-file. The latest result of every target
+# Pass this file with --static-targets.file. The latest result of every target
 # is served together at --web.static-targets-path (/static-targets by default)
 # for Prometheus to scrape, each series labelled static_target with the
 # target's name, alongside http_exporter_target_up and
@@ -51,9 +51,9 @@ targets:
       # basic_auth:
       #   username: exporter
       #   password: change-me
-      # basic_auth_file:
-      #   username: /var/run/prometheus-universal-exporter/target-auth/username
-      #   password: /var/run/prometheus-universal-exporter/target-auth/password
+      # basic_auth:
+      #   username_file: /var/run/prometheus-universal-exporter/target-auth/username
+      #   password_file: /var/run/prometheus-universal-exporter/target-auth/password
 
     # Added to every metric this target produces. A label the collector already
     # extracted is never overwritten. static_target is set by the endpoint.

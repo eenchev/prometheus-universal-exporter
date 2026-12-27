@@ -299,10 +299,8 @@ limits:
   max_expression_memory: 256MiB
 ```
 
-The response a collector reads MUST be bounded by `request.max_response_bytes`
-and `limits.max_response_bytes`: the smaller when both are set, the one set
-otherwise, and 10 MiB when neither is. Neither MUST be filled in with the
-default, so that either alone may raise the bound past it; a negative value
+The response a collector reads MUST be bounded by `limits.max_response_bytes`,
+10 MiB when it is not set, the only key that sets it; a negative value
 MUST be refused, and so MUST a value from 1 to 1023 bytes, naming the
 collector, the key, the value and the least, 1KiB: a size without a unit is a
 number of bytes, and a limit under a kibibyte is one whose unit was left out

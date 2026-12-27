@@ -29,7 +29,7 @@ const configSchemaID = schemaBaseURL + "config.schema.json"
 // configSchemaRules adds what the struct cannot express: allowed values,
 // patterns, required keys and descriptions. configs/config.schema.json in the
 // repository is this function's output for a default build. It is printed by
-// --config.schema and written by make schemas, and a test fails when the two
+// --print-schema=config and written by make schemas, and a test fails when the two
 // differ.
 //
 // The schema describes the canonical spelling, and the exporter accepts the
@@ -82,11 +82,11 @@ func CollectorFileSchemaJSON() ([]byte, error) {
 // staticTargetsSchemaID is where the published static target file schema lives.
 const staticTargetsSchemaID = schemaBaseURL + "static-targets.schema.json"
 
-// staticTargetsSchema describes the static target file (--static-targets-file).
+// staticTargetsSchema describes the static target file (--static-targets.file).
 // It is generated from the StaticTargetFile struct, as configSchema is from
 // Config, and staticTargetsSchemaRules adds what the struct cannot express.
 // configs/static-targets.schema.json is its output, printed by
-// --static-targets-file-schema, and a test fails when the two differ. As with
+// --print-schema=static-targets, and a test fails when the two differ. As with
 // the configuration, startup validation remains the authority. It also checks
 // the targets against the collectors they name.
 func staticTargetsSchema() map[string]any {
@@ -326,8 +326,7 @@ func forwardHeaderEntry() map[string]any {
 // control character. Any other is sent escaped.
 func queryNames() map[string]any { return fetch.SchemaQueryNames() }
 
-// leastResponseRule is the rule of request.max_response_bytes and
-// limits.max_response_bytes. Besides the rule for every size, the value is
+// leastResponseRule is the rule of limits.max_response_bytes. Besides the rule for every size, the value is
 // 0 (the default) or at least config.MinResponseBytes, as in the exporter
 // (leastSizeRule).
 func leastResponseRule(description string) map[string]any {
@@ -374,19 +373,15 @@ func collectorTLSPairRule() []any {
 }
 
 // credentialsRule is what the exporter refuses in a request's credentials,
-// for a collector and a static target (fetch.validateCredentials,
-// validateStaticTargets), and which the schemas accepted: bearer_token
-// beside bearer_token_file, basic_auth beside basic_auth_file, either of
-// those beside a bearer token, and a basic_auth_file without a username or a
-// password file written with something other than blanks. To both, a token
-// written "" is no token, and a basic_auth block counts if written at all.
+// for a collector and a static target (fetch.ValidateCredentials,
+// checkStaticTargetAuth): bearer_token beside bearer_token_file, and
+// basic_auth beside a bearer token. To both, a token written "" is no token,
+// and a basic_auth block counts if written at all.
 func credentialsRule() map[string]any {
-	basic := map[string]any{"anyOf": []any{map[string]any{"required": []string{"basic_auth"}}, map[string]any{"required": []string{"basic_auth_file"}}}}
 	bearer := map[string]any{"anyOf": []any{writtenKey("bearer_token"), writtenKey("bearer_token_file")}}
 	return map[string]any{"not": map[string]any{"anyOf": []any{
 		map[string]any{"allOf": []any{writtenKey("bearer_token"), writtenKey("bearer_token_file")}},
-		map[string]any{"required": []string{"basic_auth", "basic_auth_file"}},
-		map[string]any{"allOf": []any{basic, bearer}},
+		map[string]any{"allOf": []any{map[string]any{"required": []string{"basic_auth"}}, bearer}},
 	}}}
 }
 
@@ -396,16 +391,22 @@ func withCredentialsRule(rule map[string]any) map[string]any {
 	return rule
 }
 
-// basicAuthFileRule is a basic_auth_file block's: both files named, each
-// with something other than blanks. The rule is under allOf, so that the
-// keys keep the types the struct gives them.
-func basicAuthFileRule(description string) map[string]any {
-	named := map[string]any{"not": map[string]any{"anyOf": []any{map[string]any{"const": ""}, onlyBlanks()}}}
+// basicAuthRule is a request's basic_auth block: the username and the
+// password each written one way (fetch.CheckBasicAuth).
+func basicAuthRule(description string) map[string]any {
 	return map[string]any{
-		"required":    []string{"username", "password"},
-		"allOf":       []any{map[string]any{"properties": map[string]any{"username": named, "password": named}}},
+		"not": map[string]any{"anyOf": []any{
+			map[string]any{"allOf": []any{writtenKey("username"), writtenKey("username_file")}},
+			map[string]any{"allOf": []any{writtenKey("password"), writtenKey("password_file")}},
+		}},
 		"description": description,
 	}
+}
+
+// credentialFileRule is a key that names a file a credential is read from:
+// "" is the key left out, and blanks alone name no file.
+func credentialFileRule(description string) map[string]any {
+	return map[string]any{"not": map[string]any{"type": "string", "pattern": "^[" + fetch.SchemaSurroundingBlank + "]+$"}, "description": description}
 }
 
 // positiveDuration is what a duration that must be more than zero refuses,

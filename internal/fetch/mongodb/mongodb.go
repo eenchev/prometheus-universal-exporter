@@ -113,7 +113,7 @@ func init() {
 	fetch.RegisterRequestType(mongoConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeMongoDB,
 		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included."}, {Suffix: "command_errors_total", Help: "Those of them answered with an error, or that got no answer."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            MongoDBConfig{},
 		KeyRules:          mongoKeyRules,
 		RetriesConnecting: true,
@@ -252,7 +252,7 @@ func (mongoRequester) Fetch(ctx context.Context, target string, c *model.Collect
 
 // tooLarge is the failure of answers past the response limit.
 func tooLarge(limit int64) error {
-	return model.MarkError(model.Errorf("the server's answers come to more than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes, or narrow request.databases", model.Size(limit)), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("the server's answers come to more than the response limit of %d bytes; raise limits.max_response_bytes, or narrow request.databases", model.Size(limit)), model.ErrLimitExceeded)
 }
 
 // unauthorized is a command error as the document's errors hold it, with

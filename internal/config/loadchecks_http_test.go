@@ -232,33 +232,31 @@ func TestAStaticTargetsPortOutOfRangeIsRefusedAtLoad(t *testing.T) {
 	}
 }
 
-// A response limit, request.max_response_bytes or limits.max_response_bytes,
-// under 1KiB, and a limits.script_timeout under 1ms, are refused when they
+// limits.max_response_bytes under 1KiB, and a limits.script_timeout under 1ms, are refused when they
 // load, naming the collector, the key, the value and the least; 0, like the
 // key left out, is the default, and the least itself loads. A limit under a
 // kibibyte is a unit left out, max_response_bytes: 10 for 10MiB, and a
 // script given less than a millisecond times out by chance.
 func TestAResponseLimitOrAScriptTimeoutUnderItsLeastIsRefusedAtLoad(t *testing.T) {
-	for name, test := range map[string]struct{ request, collector, want string }{
-		"a request limit of 1":       {"      max_response_bytes: 1\n", "", `collector "c" request.max_response_bytes is 1 bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB`},
-		"a request limit of 1023B":   {"      max_response_bytes: 1023B\n", "", `request.max_response_bytes is 1023 bytes, under the least, 1KiB`},
-		"a request limit of 0.5KiB":  {"      max_response_bytes: 0.5KiB\n", "", `request.max_response_bytes is 512 bytes, under the least, 1KiB`},
-		"a collector limit of 10":    {"", "    limits:\n      max_response_bytes: 10\n", `collector "c" limits.max_response_bytes is 10 bytes, under the least, 1KiB`},
-		"a request limit of 1KiB":    {"      max_response_bytes: 1KiB\n", "", ""},
-		"a request limit of 1024":    {"      max_response_bytes: 1024\n", "", ""},
-		"a collector limit of 1kB":   {"", "    limits:\n      max_response_bytes: 1kB\n", `limits.max_response_bytes is 1000 bytes, under the least, 1KiB`},
-		"a request limit of 0":       {"      max_response_bytes: 0\n", "", ""},
-		"a collector limit of 0":     {"", "    limits:\n      max_response_bytes: 0\n", ""},
-		"a script timeout of 1ns":    {"", "    limits:\n      script_timeout: 1ns\n", `collector "c" limits.script_timeout is 1ns, under the least, 1ms, in which even a script that does nothing may not answer; leave it out, or 0, for the default, 100ms`},
-		"a script timeout of 999µs":  {"", "    limits:\n      script_timeout: 999us\n", `limits.script_timeout is 999µs, under the least, 1ms`},
-		"a script timeout of 1ms":    {"", "    limits:\n      script_timeout: 1ms\n", ""},
-		"a script timeout of 0":      {"", "    limits:\n      script_timeout: 0\n", ""},
-		"a negative script timeout":  {"", "    limits:\n      script_timeout: -1ns\n", "limits.script_timeout is -1ns, and a timeout must not be negative"},
-		"a negative response limit":  {"      max_response_bytes: -1\n", "", "size -1 is negative"},
-		"a script timeout of 0.5ms":  {"", "    limits:\n      script_timeout: 0.5ms\n", `limits.script_timeout is 500µs, under the least, 1ms`},
-		"a script timeout of 1000µs": {"", "    limits:\n      script_timeout: 1000us\n", ""},
+	for name, test := range map[string]struct{ limits, want string }{
+		"a response limit of 1":      {"max_response_bytes: 1", `collector "c" limits.max_response_bytes is 1 bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB`},
+		"a response limit of 1023B":  {"max_response_bytes: 1023B", `limits.max_response_bytes is 1023 bytes, under the least, 1KiB`},
+		"a response limit of 0.5KiB": {"max_response_bytes: 0.5KiB", `limits.max_response_bytes is 512 bytes, under the least, 1KiB`},
+		"a response limit of 10":     {"max_response_bytes: 10", `collector "c" limits.max_response_bytes is 10 bytes, under the least, 1KiB`},
+		"a response limit of 1KiB":   {"max_response_bytes: 1KiB", ""},
+		"a response limit of 1024":   {"max_response_bytes: 1024", ""},
+		"a response limit of 1kB":    {"max_response_bytes: 1kB", `limits.max_response_bytes is 1000 bytes, under the least, 1KiB`},
+		"a response limit of 0":      {"max_response_bytes: 0", ""},
+		"a script timeout of 1ns":    {"script_timeout: 1ns", `collector "c" limits.script_timeout is 1ns, under the least, 1ms, in which even a script that does nothing may not answer; leave it out, or 0, for the default, 100ms`},
+		"a script timeout of 999µs":  {"script_timeout: 999us", `limits.script_timeout is 999µs, under the least, 1ms`},
+		"a script timeout of 1ms":    {"script_timeout: 1ms", ""},
+		"a script timeout of 0":      {"script_timeout: 0", ""},
+		"a negative script timeout":  {"script_timeout: -1ns", "limits.script_timeout is -1ns, and a timeout must not be negative"},
+		"a negative response limit":  {"max_response_bytes: -1", "size -1 is negative"},
+		"a script timeout of 0.5ms":  {"script_timeout: 0.5ms", `limits.script_timeout is 500µs, under the least, 1ms`},
+		"a script timeout of 1000µs": {"script_timeout: 1000us", ""},
 	} {
-		_, err := Load(testutil.WriteFile(t, "config.yaml", checkedHTTPCollector(test.request, test.collector)))
+		_, err := Load(testutil.WriteFile(t, "config.yaml", checkedHTTPCollector("", "    limits:\n      "+test.limits+"\n")))
 		checkRefusal(t, name, err, test.want)
 	}
 }
@@ -269,16 +267,9 @@ func TestAResponseLimitOrAScriptTimeoutUnderItsLeastIsRefusedAtLoad(t *testing.T
 // check of the limits before it refuses in its own words.
 func TestTheLeastLimitsRefuseOnlyWhatIsUnderThem(t *testing.T) {
 	for _, size := range []model.ByteSize{-1, 0, 1, 512, 1023, 1024, 1025, 1 << 20, 1<<63 - 1} {
-		for _, key := range []string{"request", "limits"} {
-			x := &model.Collector{Name: "c"}
-			if key == "request" {
-				x.Request.MaxResponseBytes = size
-			} else {
-				x.Limits.MaxResponseBytes = size
-			}
-			if err := checkLeastLimits(x); (err != nil) != (size > 0 && size < MinResponseBytes) {
-				t.Errorf("%s.max_response_bytes %d: %v", key, size, err)
-			}
+		x := &model.Collector{Name: "c", Limits: model.Limits{MaxResponseBytes: size}}
+		if err := checkLeastLimits(x); (err != nil) != (size > 0 && size < MinResponseBytes) {
+			t.Errorf("limits.max_response_bytes %d: %v", size, err)
 		}
 	}
 	for _, timeout := range []time.Duration{-time.Second, 0, 1, time.Microsecond, time.Millisecond - 1, time.Millisecond, time.Second, 1<<63 - 1} {

@@ -21,7 +21,7 @@ import (
 // The allocator's own metrics come in groups, as the exporter's do
 // (web.self_metrics.groups): core, whether the allocator works, always; and
 // allocation, discovery, peers, runtime and otlp, each on unless
-// --self-metrics.config-file switches it off. peers is published only with
+// --self-metrics.file switches it off. peers is published only with
 // --peers, otlp only while the file's otlp block sends the metrics over
 // OTLP. The same file's otlp block is the exporter's, for the metrics alone:
 // the allocator sends every series of its /metrics, every interval.
@@ -30,7 +30,7 @@ import (
 // sets none.
 const DefaultOTLPServiceName = "pue-allocator"
 
-// SelfMetricsConfig is the file of --self-metrics.config-file.
+// SelfMetricsConfig is the file of --self-metrics.file.
 type SelfMetricsConfig struct {
 	Groups SelfMetricGroups `yaml:"groups"`
 	// OTLP is the exporter's otlp block, which sends the allocator's own
@@ -88,7 +88,7 @@ func (g SelfMetricGroups) On(group string) bool {
 	return on
 }
 
-// LoadSelfMetrics reads the file of --self-metrics.config-file: its keys
+// LoadSelfMetrics reads the file of --self-metrics.file: its keys
 // checked as the allocator's other files' are, and its otlp block as the
 // exporter's configuration's, with its defaults filled in.
 func LoadSelfMetrics(path string) (SelfMetricsConfig, error) {
@@ -143,7 +143,7 @@ type SelfMetricsStatus struct {
 	Follower bool `json:"follower,omitempty"`
 	// GroupsOn counts those published.
 	GroupsOn int `json:"groups_on"`
-	// File is --self-metrics.config-file, "" for none.
+	// File is --self-metrics.file, "" for none.
 	File string `json:"file,omitempty"`
 	// OTLP is the export's, nil while the metrics are not sent over OTLP.
 	OTLP *SelfMetricsOTLPStatus `json:"otlp,omitempty"`
@@ -230,7 +230,7 @@ func (a *Allocator) writeOTLPFamilies(b *strings.Builder, family func(name, kind
 		return
 	}
 	e := a.otlpStatus()
-	family("pue_allocator_otlp_exports_total", "counter", "Exports of the allocator's own metrics over OTLP (--self-metrics.config-file), by result.")
+	family("pue_allocator_otlp_exports_total", "counter", "Exports of the allocator's own metrics over OTLP (--self-metrics.file), by result.")
 	fmt.Fprintf(b, "pue_allocator_otlp_exports_total{result=\"failure\"} %d\npue_allocator_otlp_exports_total{result=\"success\"} %d\n", e.Failures, e.Successes)
 	family("pue_allocator_otlp_points_sent_total", "counter", "Data points of the allocator's own metrics that its OTLP exports delivered.")
 	fmt.Fprintf(b, "pue_allocator_otlp_points_sent_total %d\n", e.Points)

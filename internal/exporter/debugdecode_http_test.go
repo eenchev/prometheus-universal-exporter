@@ -34,8 +34,8 @@ func TestADecodeAnswersWhatTheCollectorsDecoderReads(t *testing.T) {
 		{"yaml", "decoder: {type: yaml}\ntransform: {type: jq}", "", "a: 1\nb: [x]\n", `{"decoder":"yaml","document":{"a":1,"b":["x"]}}`},
 		{"by its content type", "transform: {type: jq}", "application/x-ndjson", "{\"a\":1}\n{\"a\":2}\n", `{"decoder":"ndjson","document":[{"a":1},{"a":2}]}`},
 		{"csv in the header's order", "transform: {type: csv}", "", "z,a\n1,2\n", `{"decoder":"csv","table":{"columns":["z","a"],"rows":[["1","2"]]}}`},
-		{"csv with no header", "response: {csv: {header: false, delimiter: \";\"}}\ntransform: {type: csv}", "", "z;1\n", `{"decoder":"csv","table":{"columns":["1","2"],"rows":[["z","1"]]}}`},
-		{"xml by the collector's prefixes", "response: {namespaces: {n: \"urn:a\"}}\ndecoder: {type: xml}\ntransform: {type: xpath}", "", `<x:up xmlns:x="urn:a" id="1">2<!-- no value --></x:up>`, `{"decoder":"xml","markup":[["n:up",[["id","1"]],["2"]]]}`},
+		{"csv with no header", "decoder: {csv: {header: false, delimiter: \";\"}}\ntransform: {type: csv}", "", "z;1\n", `{"decoder":"csv","table":{"columns":["1","2"],"rows":[["z","1"]]}}`},
+		{"xml by the collector's prefixes", "decoder: {type: xml}\ntransform: {type: xpath, namespaces: {n: \"urn:a\"}}", "", `<x:up xmlns:x="urn:a" id="1">2<!-- no value --></x:up>`, `{"decoder":"xml","markup":[["n:up",[["id","1"]],["2"]]]}`},
 		{"a script is no value of a page", "decoder: {type: html}\ntransform: {type: css}", "", "<p>1</p><script>2</script>", `{"decoder":"html","markup":[["html",[],[["head",[],[]],["body",[],[["p",[],["1"]],["script",[],[]]]]]]]}`},
 		{"rules that are not finished", "decoder: {type: yaml}\ntransform: {type: jq}\nmetrics:\n  - name:", "", "a: 1", `{"decoder":"yaml","document":{"a":1}}`},
 	} {

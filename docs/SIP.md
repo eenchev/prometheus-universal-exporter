@@ -60,13 +60,13 @@ collectors:
 | Key | Default | Notes |
 | --- | --- | --- |
 | `type` | — | **Required.** `sip`. |
-| `sip_transport` | `udp` | `udp`, `tcp` or `tls` (see [The transport](#the-transport)). |
+| `transport` | `udp` | `udp`, `tcp` or `tls` (see [The transport](#the-transport)). |
 | `request_uri` | `sip:` and the target | The URI the request asks, and its `To`: `sip:1000@pbx.example.com` asks for a user. At most 255 bytes. |
 | `from_uri` | `sip:prometheus-universal-exporter@` and the target's host | Who the request says is asking, its `From`. With an account, `username` is the user in the default. |
 | `user_agent` | `prometheus-universal-exporter` | The request's `User-Agent`, at most 128 bytes. |
 | `username`, `password_file` | — | The account a Digest challenge is answered with (see [Authentication](#authentication)); both or neither. The file is read at each scrape. |
-| `tls` | — | With `sip_transport: tls`, how the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
-| `max_response_bytes` | `10MiB` | The most bytes of a response's body. |
+| `tls` | — | With `transport: tls`, how the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
+| `limits.max_response_bytes` | `10MiB` | The most bytes of a response's body. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the request is sent to. |
 
 No other request key applies, and setting one is a startup error. The URIs
@@ -93,7 +93,7 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 ## The target
 
 The target is `host:port`, `host` alone for port 5060, or 5061 with
-`sip_transport: tls`, an IPv6 address in brackets: `pbx.example.com`,
+`transport: tls`, an IPv6 address in brackets: `pbx.example.com`,
 `10.0.0.1:5080`, `[2001:db8::1]:5060`. A SIP URI, a scheme, a path or a
 user is refused with `400` before anything is sent, a static target's when
 it loads: the user asked for is `request_uri`'s. A name is resolved when
@@ -217,7 +217,7 @@ targets:
 
 A scrape is bounded by its deadline. A response's start line and headers
 are held to 64 KiB and its body to the response limit,
-`request.max_response_bytes` or `limits.max_response_bytes`; a body past
+`limits.max_response_bytes`; a body past
 it fails the scrape. The document keeps at most 128 headers and 32 values
 of one.
 
@@ -273,7 +273,7 @@ TLS, and `http_method="OPTIONS"`.
 
 - **No response, nothing ignored.** A firewall drops UDP 5060, the server
   listens on another port or transport, or it ignores requests from
-  addresses it does not know. Try `sip_transport: tcp`.
+  addresses it does not know. Try `transport: tcp`.
 - **`ok` is false with `404`, `405` or `403`.** The server is up and
   refuses the question. Ask for a user it knows with `request_uri`, or
   let the rule take the status as up.
@@ -303,20 +303,20 @@ opt-in, built only under the tag `request_type_sip`.
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `sip_transport` | `udp` | `udp`, `tcp` or `tls`, in lower case. |
+| `transport` | `udp` | `udp`, `tcp` or `tls`, in lower case. |
 | `request_uri` | `sip:` and the target's `host:port` | A `sip:` or `sips:` URI of at most 255 bytes, without a blank, a control character, a quote, an angle bracket or a placeholder. |
 | `from_uri` | `sip:prometheus-universal-exporter@` and the target's host, `username` in the user's place when it is set | As `request_uri`. |
 | `user_agent` | `prometheus-universal-exporter` | At most 128 bytes, no control character. |
 | `username`, `password_file` | — | Both or neither; no placeholder; a username without a quote or a backslash. |
-| `tls` | — | With `sip_transport: tls` alone, as the other opt-in types that speak TLS take it; refused at load with another transport. |
-| `max_response_bytes` | § 20 | The most bytes of a response's body. |
+| `tls` | — | With `transport: tls` alone, as the other opt-in types that speak TLS take it; refused at load with another transport. |
+| `limits.max_response_bytes` | § 20 | The most bytes of a response's body. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, on the host's name before the request and on the address it is sent to (§ 26.1). |
 
 - Any other request key MUST be refused at load. A probe MUST take
   `timeout` and `param_<name>` parameters, and a static target's request
   block `timeout`.
 - A target MUST be `host`, `host:port` or `[v6]:port`, port 5060 when it
-  names none and 5061 with `sip_transport: tls`. A scheme, a path, a query
+  names none and 5061 with `transport: tls`. A scheme, a path, a query
   or a user MUST be refused, a probe's with `400` before anything is sent
   and a static target's at load.
 - A scrape MUST send an OPTIONS request for `request_uri`, with `To` the

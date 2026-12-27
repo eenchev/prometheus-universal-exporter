@@ -60,14 +60,14 @@ type RequestOverrides struct {
 	PasswordFile   string
 	TLS            *model.TLSConfig
 	// CommunityFile, AuthPasswordFile and PrivPasswordFile are a static target's
-	// and replace an snmp collector's community and v3 passwords. RequestTimeout
-	// and Retries are its request.request_timeout and retries. No probe parameter
+	// and replace an snmp collector's community and v3 passwords. ResendInterval
+	// and Resends are its request.resend_interval and resends. No probe parameter
 	// sets them.
 	CommunityFile    string
 	AuthPasswordFile string
 	PrivPasswordFile string
-	RequestTimeout   *time.Duration
-	Retries          *int
+	ResendInterval   *time.Duration
+	Resends          *int
 	// Connections is a static target's request.connections, whose keys
 	// replace the collector's; no probe parameter sets it.
 	Connections *model.Connections

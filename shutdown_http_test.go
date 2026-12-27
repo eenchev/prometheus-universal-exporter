@@ -341,7 +341,7 @@ func TestStaticTargetsAreScrapedThroughTheShutdownDelay(t *testing.T) {
 	tier.Slow(t)
 	target, scrapes := testutil.CountedTarget(t, http.StatusOK, "", "v=1\n")
 	targets := testutil.WriteIn(t, t.TempDir(), "targets.yaml", "interval: 1s\ntargets:\n  - name: fast\n    collector: slow\n    target: "+target.URL+"\n")
-	p := startHeldExporter(t, "--static-targets-file="+targets, "--web.shutdown-delay=1s", "--web.shutdown-timeout=1s")
+	p := startHeldExporter(t, "--static-targets.file="+targets, "--web.shutdown-delay=1s", "--web.shutdown-timeout=1s")
 	testutil.WaitFor(t, "the static target to be scraped", func() bool { return scrapes.Load() >= 1 })
 	p.signal(t, syscall.SIGTERM)
 	testutil.WaitFor(t, "the delay to begin", func() bool { return strings.Contains(p.logs.String(), "shutting down: /ready answers 503") })

@@ -152,11 +152,13 @@ var TransformTypes = []string{"jq", "yq", "xpath", "css", "csv", "regex", "pytho
 // expressions are written in, the scripts, and the renaming and filtering
 // applied to the metrics produced.
 type TransformConfig struct {
-	Type         string   `yaml:"type"`
-	PreScript    string   `yaml:"pre_script"`
-	Script       string   `yaml:"script"`
-	Libraries    []string `yaml:"libraries"`
-	RequiredLibs []string `yaml:"required_libs"`
+	Type      string   `yaml:"type"`
+	PreScript string   `yaml:"pre_script"`
+	Script    string   `yaml:"script"`
+	Libraries []string `yaml:"libraries"`
+	// Namespaces are the prefixes an xpath transform's expressions use for
+	// XML namespaces, by prefix.
+	Namespaces map[string]string `yaml:"namespaces"`
 	// State gives the collector's Python scripts a dict named state that
 	// is kept from one run of a script to its next, for each target
 	// (transform/pythonstate.go).

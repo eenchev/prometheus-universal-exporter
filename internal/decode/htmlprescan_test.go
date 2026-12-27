@@ -189,7 +189,7 @@ func decodeHTML(t *testing.T, kind, contentType, charset, body string) (text, se
 		headers.Set("Content-Type", contentType)
 	}
 	r := &fetch.HTTPResponse{Body: []byte(body), Headers: headers}
-	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: kind}, Response: model.ResponseConfig{Charset: charset}}
+	c := model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: kind, Charset: charset}}
 	d, err := Decode(r, &c)
 	if err != nil {
 		return "", headers.Get("Content-Type"), err
@@ -377,7 +377,7 @@ func TestAnXMLDeclarationNamesTheEncodingOfAPageDecodedAsHTML(t *testing.T) {
 }
 
 // The XML declaration of a page decoded as HTML is the last word in the
-// order: after a byte order mark, response.charset and the charset of the
+// order: after a byte order mark, decoder.charset and the charset of the
 // Content-Type, and after a meta of the same page, which a browser believes
 // over it; it was read before the meta, so that a UTF-8 page declared so by
 // its meta under a declaration saying ISO-8859-1 came out as the text its
@@ -407,7 +407,7 @@ func TestTheXMLDeclarationOfAnHTMLPageInTheOrderOfDeclarations(t *testing.T) {
 		"a meta naming nothing leaves it":   {"text/html", "", in1251(t, page(`<?xml version="1.0" encoding="windows-1251"?>`, `<meta charset=windows-1251/>`, "София")), "София"},
 		"a description leaves it":           {"text/html", "", in1251(t, page(`<?xml version="1.0" encoding="windows-1251"?>`, `<meta name="description" content="charset=koi8-r">`, "София")), "София"},
 		"a Content-Type before it":          {"text/html; charset=windows-1251", "", in1251(t, page(`<?xml version="1.0" encoding="koi8-r"?>`, "", "София")), "София"},
-		"response.charset before it":        {"text/html", "windows-1251", in1251(t, page(`<?xml version="1.0" encoding="koi8-r"?>`, "", "София")), "София"},
+		"decoder.charset before it":         {"text/html", "windows-1251", in1251(t, page(`<?xml version="1.0" encoding="koi8-r"?>`, "", "София")), "София"},
 		"a byte order mark before it":       {"text/html", "", "\xef\xbb\xbf" + page(`<?xml version="1.0" encoding="windows-1251"?>`, "", "София"), "София"},
 		"without an encoding, the meta":     {"text/html", "", in1251(t, page(`<?xml version="1.0"?>`, `<meta charset="windows-1251" />`, "София")), "София"},
 		"after a comment it is none":        {"text/html", "", page(`<!-- generated --><?xml version="1.0" encoding="windows-1251"?>`, "", "София"), "София"},

@@ -436,7 +436,7 @@ func (s *Server) debugCollectorHandler(w http.ResponseWriter, r *http.Request) {
 		answer(http.StatusNotFound, debugCollectorAnswer{Error: fmt.Sprintf("unknown collector %q; name a collector of the configuration in force", name)})
 		return
 	}
-	if s.debug == DebugFull && r.URL.Query().Has("elsewhere") {
+	if s.debug >= DebugFull && r.URL.Query().Has("elsewhere") {
 		elsewhere, known := s.staticElsewhere(r.Context(), x.Name, debugStaticTargets(followed, x.Name))
 		writeDebugJSON(w, http.StatusOK, debugElsewhereAnswer{Name: x.Name, Elsewhere: elsewhere, Unknown: !known})
 		return
@@ -455,7 +455,7 @@ func (s *Server) debugCollectorHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	form := s.configuredForm(x)
 	a := debugCollectorAnswer{Name: x.Name, YAML: shown, Copy: copied, CopyNote: note, FromDefaults: x.FromDefaults, Form: &form}
-	if s.debug == DebugFull {
+	if s.debug >= DebugFull {
 		// The page offers them when this collector is chosen or the
 		// playground is a copy of it, read at each change of collector, so
 		// they follow a reload of the static target file.

@@ -107,24 +107,11 @@ func TestATargetsEscapedPathIsKept(t *testing.T) {
 	}
 }
 
-// request.max_response_bytes alone raises the limit past the default: the
-// configuration no longer fills limits.max_response_bytes in, and a negative
-// value is refused, for a graphite collector too
-// (TestANegativeMaxResponseBytesIsRefusedForAGraphiteCollector).
-func TestRequestMaxResponseBytesCanRaiseTheLimit(t *testing.T) {
-	c := model.Collector{Name: "big", Request: model.RequestConfig{Type: RequestTypeHTTP, MaxResponseBytes: 50 << 20}}
-	if err := ValidateRequest(&c); err != nil {
-		t.Fatal(err)
-	}
-	if got := ResponseLimit(&c); got != 50<<20 {
-		t.Fatalf("limit %d, want 50 MiB", got)
-	}
-	c.Limits.MaxResponseBytes = 20 << 20
-	if got := ResponseLimit(&c); got != 20<<20 {
-		t.Fatalf("limit %d, want the smaller, 20 MiB", got)
-	}
-	negative := model.Collector{Name: "n", Request: model.RequestConfig{Type: RequestTypeHTTP, MaxResponseBytes: -1}}
-	if err := ValidateRequest(&negative); err == nil || !strings.Contains(err.Error(), "max_response_bytes must not be negative") {
+// A negative limits.max_response_bytes is refused, for a graphite collector
+// too (TestANegativeMaxResponseBytesIsRefusedForAGraphiteCollector).
+func TestANegativeMaxResponseBytesIsRefused(t *testing.T) {
+	negative := model.Collector{Name: "n", Request: model.RequestConfig{Type: RequestTypeHTTP}, Limits: model.Limits{MaxResponseBytes: -1}}
+	if err := ValidateRequest(&negative); err == nil || !strings.Contains(err.Error(), "limits.max_response_bytes must not be negative") {
 		t.Errorf("%s: %v", RequestTypeHTTP, err)
 	}
 }

@@ -36,7 +36,7 @@ script's `data` MUST be `None` while `response.body` and `response.text`
 are the body — and the decode MUST NOT fail, whatever the body holds, empty,
 HTML, broken JSON or in an encoding the exporter does not know. The body
 MUST NOT be converted to UTF-8 (§ 6.1a), so a debug report MUST name no
-encoding it was converted from, and `response.charset` beside `none` MUST be
+encoding it was converted from, and `decoder.charset` beside `none` MUST be
 refused at load, naming the collector, the key and the decoder. `auto` MUST
 never choose `none`.
 
@@ -76,8 +76,8 @@ single quotes, for a pattern that does mean a blank. Every other entry, and
 every other transform setting, MUST get from the load what it got before
 this rule.
 
-The decoder MUST be chosen by `decoder.type`, the one key for it; `response`
-MUST NOT take a format. `decoder.type` is optional and defaults to `auto`. When
+The decoder MUST be chosen by `decoder.type`, the one key for it, and every
+setting of a decoder MUST be beside it in the `decoder` block. `decoder.type` is optional and defaults to `auto`. When
 it is omitted, the implementation MUST infer a deterministic response decoder from the transform
 where possible: `regex` to text, `csv` to CSV, `css` to HTML, and `prometheus`
 to Prometheus exposition, and a `graphite` collector to the `graphite`
@@ -122,10 +122,9 @@ collector's answer MUST NOT be so refused.
 A setting that belongs to a decoder or a transform the collector does not
 have MUST be refused at load rather than ignored, naming the setting and the
 decoder or transform the collector has: `transform.script` without a `python`
-transform; `transform.libraries` and `transform.required_libs` on a collector
-with neither a `python` transform nor a `pre_script`; `response.csv` on a
-collector whose decoder is neither `csv` nor `auto`; `response.namespaces`
-without an `xpath` transform; and `response.graphite` as § 15a says.
+transform; `transform.libraries` on a collector with neither a `python` transform nor a `pre_script`; `decoder.csv` on a
+collector whose decoder is neither `csv` nor `auto`; `transform.namespaces`
+without an `xpath` transform; and `decoder.graphite` as § 15a says.
 
 Where the transform implies no decoder and `decoder.type` is left unset, each
 response MUST be decoded by its `Content-Type` header for `http`, by its file
@@ -153,17 +152,17 @@ decodes, at startup, on every reload and in the `--dry-run` report; it MUST NOT
 fail the load. An explicit `decoder.type`, `auto` included, MUST NOT be
 warned about.
 
-The entire `response` block is optional. CSV decoding MUST use a header row by
-default when `response.csv.header` is omitted. The `response.csv` block is only
+The `decoder` block is optional. CSV decoding MUST use a header row by
+default when `decoder.csv.header` is omitted. The `decoder.csv` block is only
 needed for non-default CSV options such as a custom delimiter, trimming, or a
-headerless response. Omitting response configuration MUST NOT weaken validation:
+headerless response. Omitting it MUST NOT weaken validation:
 decode failures and transform/input incompatibilities remain collector-level
 errors controlled by `error_handling`; `metric.error_mode` applies after a
 response has been decoded and an individual metric is being extracted.
 
 ### 6.0b The binary decoder
 
-`decoder.type: binary` MUST read a body by `response.binary`, its fields in
+`decoder.type: binary` MUST read a body by `decoder.binary`, its fields in
 order, into a mapping of each field's name to its value, for `jq`, `yq` and
 `python` alone; `auto` MUST never choose it, and no charset MUST be applied
 to the body it reads.
@@ -183,7 +182,7 @@ to the body it reads.
 - A field that runs past the end of the body, and a `cstring` whose NUL does
   not come within the body or its `length`, MUST fail the decode naming the
   field, quoted, the byte it starts at and the bytes the body has.
-- At load MUST be refused: `response.binary` beside another decoder, or with
+- At load MUST be refused: `decoder.binary` beside another decoder, or with
   the decoder left to the response; the decoder with no field, with more than
   1,000, or with a transform other than `jq`, `yq` and `python`; a
   `byte_order` other than `big` and `little`; a field of another type, of no
@@ -195,7 +194,7 @@ to the body it reads.
 ### 6.0c The protobuf decoder
 
 `decoder.type: protobuf` MUST read a body as one message of the type
-`response.protobuf.message` names, described by `proto_files`, with
+`decoder.protobuf.message` names, described by `proto_files`, with
 `proto_import_paths`, or by `protoset_file`, each read as a `grpc` request's
 are, and MUST hand on the JSON a `grpc` answer is written as: fields by
 their names in the `.proto` file, unset fields with their zero values. It
@@ -207,7 +206,7 @@ charset MUST be applied to the body it reads.
   `@type`, its type looked up in the files the collector names and then among
   the types built into the exporter; a type in neither MUST fail the decode,
   naming it.
-- At load MUST be refused: `response.protobuf` beside another decoder, or
+- At load MUST be refused: `decoder.protobuf` beside another decoder, or
   with the decoder left to the response; the decoder without `message`,
   without a file, with both `protoset_file` and `proto_files` or
   `proto_import_paths`, with an empty entry of either list, or with a
@@ -380,7 +379,7 @@ Ambiguous formats SHOULD be rejected or require explicit configuration rather th
 
 A response MUST be converted to UTF-8 before its format is detected or it is
 decoded, from the first of: a byte order mark (UTF-8, UTF-16LE, UTF-16BE),
-which MUST be removed; the collector's `response.charset`; the `charset`
+which MUST be removed; the collector's `decoder.charset`; the `charset`
 parameter of `Content-Type`; and, only when none of those named one, what the
 document declares in itself: for a document decoded as XML, the encoding of
 its XML declaration; for a document decoded as HTML, a `<meta>` in its first
@@ -423,9 +422,9 @@ Encoding names MUST be looked up as the WHATWG Encoding Standard defines
 them. As the WHATWG HTML prescan does, a `<meta>`, and likewise the XML
 declaration of a document decoded as HTML, naming UTF-16 (`utf-16`,
 `utf-16le`, `utf-16be`) MUST be read as UTF-8 and one naming `x-user-defined`
-as `windows-1252`; a byte order mark, `response.charset` and the
+as `windows-1252`; a byte order mark, `decoder.charset` and the
 `Content-Type` header MUST be taken as they say. An unknown
-`response.charset` MUST fail to load; an unknown name in the `Content-Type`
+`decoder.charset` MUST fail to load; an unknown name in the `Content-Type`
 header, or in the XML declaration of a document decoded as XML, MUST fail the
 `decode` stage naming it. The converted body MUST be what decoders, transforms
 and Python scripts see, with `charset=utf-8` in its `Content-Type` — in one
@@ -441,7 +440,7 @@ scrape, since Prometheus refuses a whole scrape over one of them. Each value
 repaired MUST be counted in `http_exporter_invalid_utf8_total` for the
 collector, and a probe that repaired any MUST log a warning with the count and
 the first metric (`first_metric`, a name past 200 bytes by its first 200 and
-its length, as below), suggesting `response.charset`. A label map a transform
+its length, as below), suggesting `decoder.charset`. A label map a transform
 shares among metrics MUST NOT be changed in place.
 
 A decoder names what it could not read with that part of the body — a token
@@ -473,7 +472,7 @@ YAML library words it, holds a part of the document by the rules of § 10):
   no `[value, timestamp]`, which is shown as it was, `[x 1]`, by the first 64
   bytes of that;
 - of the CSV decoder (§ 13), a column the header names twice;
-- the name of an encoding that is none, from `response.charset`, a
+- the name of an encoding that is none, from `decoder.charset`, a
   `Content-Type` or an XML declaration;
 - the report of the first line a decoder left out of a body it decoded: a
   carbon line that is skipped, and the sample and its family of a sample
@@ -711,6 +710,9 @@ this order, without cycles:
 16. `allocator`: the target allocator (§ 42.14d).
 17. `healthcheck`: `--healthcheck`, which the exporter's command line and
     the target allocator's share (§ 30). It imports `hook` alone.
+18. `oneshot`: what the same two command lines share for the flags that do
+    one thing and exit, such as `--print-schema` (§ 30). It imports no other
+    package of the exporter.
 
 The target allocator's command line MUST live in `cmd/pue-allocator`, and
 nothing else of it there.
@@ -854,7 +856,7 @@ The YAML decoder MUST:
   one, rather than dropping all but the first; a leading `---`, and
   an empty document after the first, as a trailing `---` makes, are not a
   second document.
-- With `response.yaml.documents: list`, decode the body into the list of its
+- With `decoder.yaml.documents: list`, decode the body into the list of its
   documents, in their order, whether it holds several, one or none: a
   document that holds nothing is none of them, one written `null` is a null
   among them, and each MUST be decoded, bounded and refused as the one
@@ -1332,16 +1334,16 @@ for the node's own attribute, `@title`, as for one read through a path,
 `../@title`, over XML and over HTML; an attribute of blanks alone is an empty
 value, which leaves the label off (§ 18.1).
 
-`response.namespaces` MUST map prefixes to namespace URIs for every XPath
+`transform.namespaces` MUST map prefixes to namespace URIs for every XPath
 expression of the collector, its metrics' and its labels' alike. A prefixed
 name in an expression MUST then match by the URI, whatever prefix the document
 writes for that namespace, or none, and an expression using a prefix the map
-does not have MUST be refused at load. Without `response.namespaces` a prefix
+does not have MUST be refused at load. Without `transform.namespaces` a prefix
 MUST be matched against the prefixes as the document writes them. The prefix
 `xml` MUST always be bound to `http://www.w3.org/XML/1998/namespace`, which
 XML reserves it for and no document declares: an expression using it, as
 `@xml:lang` and `../@xml:lang` do, MUST load and match with
-`response.namespaces` set or not, without the map naming it and whatever the
+`transform.namespaces` set or not, without the map naming it and whatever the
 map holds for it. An empty prefix, one that no expression can write (`a:b`,
 `1a`) and a URI with blanks around it MUST be refused at load; an empty URI
 MUST be accepted, for the names in no namespace.
@@ -1370,7 +1372,7 @@ where that is what it means:
 - Over HTML, which has no namespaces, every name: whatever follows the `@`
   when it holds no `/`, `|`, `[`, `]`, `(`, `)`, `=`, `<`, `>`, `!`, `+`,
   `*`, `,`, `$`, quote or blank — `@xml:lang`, `@og:type`, `@v-on:click`,
-  `@:href`, `@@click`, `@2x`, `@data-id` — whatever `response.namespaces`
+  `@:href`, `@@click`, `@2x`, `@data-id` — whatever `transform.namespaces`
   holds. The same name after one or more `../` steps MUST be read from that
   ancestor by the name as written, whether the node the rule selected is an
   element or not — a text node, as `//td/text()` selects them, has an
@@ -1378,29 +1380,29 @@ where that is what it means:
   gives a namespace, as `xlink:href` inside `svg`, MUST be found by its name
   as written too.
 - Over XML, a plain name, `^@[A-Za-z_][\w.-]*$`, as `@name` or `@data-id`;
-  and, while `response.namespaces` is not set, a plain name with a plain
+  and, while `transform.namespaces` is not set, a plain name with a plain
   prefix, `@m:unit`, the prefix being the document's own.
 
 Every other label expression, those starting with `@` included — over XML
-with `response.namespaces` set a prefixed attribute such as `@x:unit`, whose
+with `transform.namespaces` set a prefixed attribute such as `@x:unit`, whose
 prefix MUST then mean what the map says and MUST be refused at load when the
 map lacks it and it is not `xml`; over either a union, a predicate, a
 comparison, a step after the attribute — MUST be compiled and evaluated as
 XPath with the collector's namespaces, and checked at load (§ 24.2); it MUST
 NOT be taken for an attribute's name, which leaves the label off without a
 word. For a collector whose decoder is left to each response, unset or
-`auto`, and which does not set `response.namespaces`, a label MUST
+`auto`, and which does not set `transform.namespaces`, a label MUST
 be accepted at load when the document of either kind would read it. One that
-sets `response.namespaces` reads XML, the one kind of document namespaces
+sets `transform.namespaces` reads XML, the one kind of document namespaces
 mean anything in: with the decoder left to each response its labels MUST be
 checked at load as those of an `xml` decoder are, so that a label with a
 prefix the map lacks, `@x:unit` or `../@x:kind`, and a name only HTML can
 have, `@1x`, `@a:b:c` or `../@:kind`, are refused with the message the `xml`
 decoder gives; where the label is one attribute's name as an HTML document
-would read it, the message MUST go on to say that `response.namespaces` has
+would read it, the message MUST go on to say that `transform.namespaces` has
 the labels checked as XML's and that `decoder.type: html` is the setting for
 a target that answers HTML. An `html` decoder's labels MUST be checked as HTML's whatever
-`response.namespaces` holds. On the scrape, a label that cannot be read in
+`transform.namespaces` holds. On the scrape, a label that cannot be read in
 the kind of document that arrived — XML, for a name only HTML can have, where
 the load accepted it for HTML — MUST NOT be left off: the rule MUST fail,
 handled by its `error_mode` as any failure of the rule is, with a message
@@ -1565,7 +1567,7 @@ other. A column with an empty header name that holds a value in any row MUST
 fail the decode naming its number; one empty in every row, as a trailing
 delimiter leaves, MUST be left out of the rows. With a header row, a row with
 more fields than the header in which any field past the header's last holds
-a value — one that is not empty, nor, under `response.csv.trim_space`,
+a value — one that is not empty, nor, under `decoder.csv.trim_space`,
 whitespace alone — MUST fail the decode naming the line of the body that
 value is on and its column number (`CSV line 5 has a value in column 5,
 which the header does not name`), rather than the value being dropped: it
@@ -1575,9 +1577,9 @@ last that all hold nothing MUST be left out, as a trailing delimiter's
 column is; a row with fewer fields than the header MUST have empty text in
 the columns it lacks; and without a header row rows MAY have any number of
 fields each, and the first line of the body MUST be a row like the others:
-no setting but `response.csv.comment` skips lines.
+no setting but `decoder.csv.comment` skips lines.
 
-`response.csv.comment` MUST name one character that is not the delimiter, a
+`decoder.csv.comment` MUST name one character that is not the delimiter, a
 double quote, white space or a control character, and the configuration
 MUST be refused, by the exporter and by the schema alike, otherwise; the
 schema cannot compare it with the delimiter, which the exporter alone
@@ -1607,7 +1609,7 @@ line feed follows, as a spreadsheet's "CSV (Macintosh)" ends its lines: a
 body MAY end some lines one way and some another, and the lines an error
 names MUST count each. Inside a quoted field a carriage return MUST be the
 field's text, as a line feed is, but for one with a line feed after it, which
-MUST be read as the line feed alone, and under `response.csv.trim_space` one
+MUST be read as the line feed alone, and under `decoder.csv.trim_space` one
 that ends a line MUST NOT be taken for whitespace before the field after
 it. A quoted field left open has no end to be inside of: the body MUST be
 refused with the error the same body gives with line feeds in place of the
@@ -1623,7 +1625,7 @@ does not start with one MUST be read as written rather than failing the
 decode; a quoted field left open, or holding a quote that is neither doubled
 nor the one closing it, MUST still fail it, with the error it has in a body
 without such a field, whatever the other fields of the body hold: it MUST NOT
-be read on over the rows after it. `response.csv.trim_space` MUST trim the
+be read on over the rows after it. `decoder.csv.trim_space` MUST trim the
 whitespace on both sides of every field, with a header row and without one,
 and a field whose first character after whitespace is a quote MUST be read
 as a quoted field, the delimiters inside it kept. Whitespace between a
@@ -1645,7 +1647,7 @@ read as one. A space after a closing quote is the delimiter there, and only
 other whitespace is trimmed after it. Without `trim_space` every space MUST
 be a delimiter of its own, as any other delimiter is.
 
-`response.csv.delimiter` MUST be exactly one character, and one the CSV
+`decoder.csv.delimiter` MUST be exactly one character, and one the CSV
 reader can split on: not a double quote, a carriage return, a line feed or
 the Unicode replacement character. Anything else — two characters such as
 the backslash and `t` of a single-quoted `'\t'`, a word such as `tab`, a
@@ -1989,12 +1991,12 @@ decoder MUST produce one document for every transform:
   MUST be left out, graphite-web's `1e9999` and `-1e9999`, out of the float
   range, read as infinities rather than failing the decode, and a series left with no point MUST be left out of the
   document.
-- `value` MUST be the points reduced by `response.graphite.value`: `last`, the
+- `value` MUST be the points reduced by `decoder.graphite.value`: `last`, the
   default, the newest point, the last read among points for one time; or
   `max`, `min`, `avg` or `sum` over every point. `time` MUST be the newest
   point's time in Unix seconds. Samples MUST NOT be exported with it as a
   timestamp.
-- A series whose newest point is older than `response.graphite.max_age`, when
+- A series whose newest point is older than `decoder.graphite.max_age`, when
   set, MUST be left out. Its age MUST be computed from whole and fractional
   seconds, without overflow for any time a float can hold.
 - A render series equal to an earlier one — path, tags and points — MUST be
@@ -2004,7 +2006,7 @@ decoder MUST produce one document for every transform:
   path, a tag that is not `name=value`, anything but blanks after the list —
   MUST fail the decode, naming the series where there is one. A line that is
   not a carbon line MUST fail it naming the line number, unless
-  `response.graphite.invalid_lines` is `skip`, when it MUST be left out and
+  `decoder.graphite.invalid_lines` is `skip`, when it MUST be left out and
   the rest read.
 - What was left out — series with no point, older than `max_age` and repeated,
   and skipped lines, the first described — MUST be reported with the
@@ -2015,7 +2017,7 @@ decoder MUST produce one document for every transform:
   the first of them, repeats suppressed and the end logged as the failure log
   does (§ 25.1), per collector, target and file.
 
-`response.graphite` MUST be refused at load on a collector whose decoder is
+`decoder.graphite` MUST be refused at load on a collector whose decoder is
 neither `graphite` nor `auto`, as must a `value` outside the five, an
 `invalid_lines` other than `fail` or `skip`, and a negative `max_age`. A collector whose decoder is `graphite` MUST have a `jq`,
 `yq` or `python` transform; any other MUST be refused at load.

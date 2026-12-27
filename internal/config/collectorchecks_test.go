@@ -66,7 +66,7 @@ func TestAFractionWhereAWholeNumberBelongsIsRefused(t *testing.T) {
 		"a limit":                 {"", "    limits: {max_metrics: 0.5}\n", "line 7: max_metrics is 0.5, which is not a whole number"},
 		"max_concurrent_probes":   {"", "    max_concurrent_probes: 1.9\n", "line 7: max_concurrent_probes is 1.9, which is not a whole number"},
 		"retry attempts":          {"      retry: {attempts: 2.5}\n", "", "line 5: attempts is 2.5, which is not a whole number"},
-		"a size without a unit":   {"      max_response_bytes: 1.5\n", "", `line 5: size "1.5" is not a whole number of bytes; write a whole number, or a number with a unit such as 1.5KiB`},
+		"a size without a unit":   {"", "    limits:\n      max_response_bytes: 1.5\n", `line 8: size "1.5" is not a whole number of bytes; write a whole number, or a number with a unit such as 1.5KiB`},
 		"merged in from an x-key": {"", "    limits: {<<: *limits}\nx-limits: &limits {max_metrics: 2.5}\n", "max_metrics is 2.5, which is not a whole number"},
 	} {
 		document := checkedCollector(test.request, test.collector, "")
@@ -210,7 +210,7 @@ func TestAPlaceholderWhereNoneIsFilledIsRefused(t *testing.T) {
 		"basic_auth password":          {"      basic_auth: {username: u, password: \"{{param_password}}\"}\n", "", "", "request.basic_auth.password"},
 		"tls.server_name":              {"      tls: {server_name: \"{{param_host}}\"}\n", "", "", "request.tls.server_name"},
 		"bearer_token_file":            {"      bearer_token_file: \"/run/{{param_tenant}}/token\"\n", "", "", "request.bearer_token_file"},
-		"a basic_auth_file path":       {"      basic_auth_file: {username: \"/run/{{param_tenant}}/user\", password: /run/password}\n", "", "", "request.basic_auth_file.username"},
+		"a basic_auth file's path":     {"      basic_auth: {username_file: \"/run/{{param_tenant}}/user\", password_file: /run/password}\n", "", "", "request.basic_auth.username_file"},
 		"a transform.labels name":      {"", "    transform: {type: jq, labels: {\"{{param_tenant:acme}}\": x}}\n", "", "transform.labels"},
 		"a rename_labels target":       {"", "    transform: {type: jq, rename_labels: {tenant: \"{{param_tenant:acme}}\"}}\n", "", "transform.rename_labels.tenant"},
 		"a value beside an expression": {"", "", "        labels:\n          - name: region\n            expression: .region\n            value: \"{{param_region:eu}}\"\n", `metric "m" label "region" value`},
@@ -315,30 +315,29 @@ func TestCodeExpressionsAndDescriptionsMayHoldTheTextOfAPlaceholder(t *testing.T
 }
 
 // A setting of a decoder or a transform the collector does not have is
-// refused, as response.graphite is without the graphite decoder, rather than
+// refused, as decoder.graphite is without the graphite decoder, rather than
 // accepted and ignored; with the decoder or transform it is for, it loads.
 func TestASettingOfAnotherDecoderOrTransformIsRefused(t *testing.T) {
-	base := func(decoder, transform, response, rule string) string {
+	base := func(decoder, transform, collector, rule string) string {
 		document := "collectors:\n  - name: a\n    request: {type: http}\n"
 		if decoder != "" {
 			document += "    decoder: {type: " + decoder + "}\n"
 		}
-		return document + "    transform: " + transform + "\n" + response + rule
+		return document + "    transform: " + transform + "\n" + collector + rule
 	}
 	jqRule := "    metrics:\n      - name: m\n        expression: .x\n"
 	xpathRule := "    metrics:\n      - name: m\n        expression: //x\n"
 	for name, test := range map[string]struct{ document, want string }{
-		"transform.script on jq":        {base("json", `{type: jq, script: "data = {'x': 1}"}`, "", jqRule), `collector "a" sets transform.script, which is the script of a python transform, but its transform is jq; set transform.type to python, or, to change the response before the jq rules read it, move the code to transform.pre_script`},
-		"transform.libraries on jq":     {base("json", "{type: jq, libraries: [lxml]}", "", jqRule), `collector "a" sets transform.libraries, which are imported for the collector's Python code, but it has neither a python transform nor a pre_script`},
-		"transform.required_libs on jq": {base("json", "{type: jq, required_libs: [lxml]}", "", jqRule), `collector "a" sets transform.required_libs, which are imported for the collector's Python code`},
-		"response.csv with json":        {base("json", "{type: jq}", "    response: {csv: {delimiter: \";\", header: false}}\n", jqRule), `collector "a" sets response.csv, which applies to the csv decoder, but its decoder is json`},
-		"response.csv.trim_space alone": {base("text", "{type: regex}", "    response: {csv: {trim_space: true}}\n", "    metrics:\n      - name: m\n        expression: 'x=(\\d+)'\n"), `sets response.csv, which applies to the csv decoder, but its decoder is text`},
-		"response.namespaces on jq":     {base("json", "{type: jq}", "    response: {namespaces: {a: \"urn:x\"}}\n", jqRule), `collector "a" sets response.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is jq`},
-		"response.namespaces on python": {base("xml", "{type: python, script: \"metric(name='m', value=1)\"}", "    response: {namespaces: {a: \"urn:x\"}}\n", ""), `sets response.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is python`},
-		"namespaces, empty prefix":      {base("xml", "{type: xpath}", "    response: {namespaces: {\"\": \"urn:x\"}}\n", xpathRule), `response.namespaces has an empty prefix; XPath has no default namespace`},
-		"namespaces, colon in prefix":   {base("xml", "{type: xpath}", "    response: {namespaces: {\"a:b\": \"urn:x\"}}\n", xpathRule), `response.namespaces has the prefix "a:b", which no expression can write`},
-		"namespaces, digit first":       {base("xml", "{type: xpath}", "    response: {namespaces: {1a: \"urn:x\"}}\n", xpathRule), `response.namespaces has the prefix "1a", which no expression can write`},
-		"namespaces, blank by the URI":  {base("xml", "{type: xpath}", "    response: {namespaces: {a: \" urn:x\"}}\n", xpathRule), `response.namespaces.a is " urn:x", with blanks around the URI`},
+		"transform.script on jq":         {base("json", `{type: jq, script: "data = {'x': 1}"}`, "", jqRule), `collector "a" sets transform.script, which is the script of a python transform, but its transform is jq; set transform.type to python, or, to change the response before the jq rules read it, move the code to transform.pre_script`},
+		"transform.libraries on jq":      {base("json", "{type: jq, libraries: [lxml]}", "", jqRule), `collector "a" sets transform.libraries, which are imported for the collector's Python code, but it has neither a python transform nor a pre_script`},
+		"decoder.csv with json":          {base("json, csv: {delimiter: \";\", header: false}", "{type: jq}", "", jqRule), `collector "a" sets decoder.csv, which applies to the csv decoder, but its decoder is json`},
+		"decoder.csv.trim_space alone":   {base("text, csv: {trim_space: true}", "{type: regex}", "", "    metrics:\n      - name: m\n        expression: 'x=(\\d+)'\n"), `sets decoder.csv, which applies to the csv decoder, but its decoder is text`},
+		"transform.namespaces on jq":     {base("json", "{type: jq, namespaces: {a: \"urn:x\"}}", "", jqRule), `collector "a" sets transform.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is jq`},
+		"transform.namespaces on python": {base("xml", "{type: python, namespaces: {a: \"urn:x\"}, script: \"metric(name='m', value=1)\"}", "", ""), `sets transform.namespaces, which name the prefixes of an xpath transform's expressions, but its transform is python`},
+		"namespaces, empty prefix":       {base("xml", "{type: xpath, namespaces: {\"\": \"urn:x\"}}", "", xpathRule), `transform.namespaces has an empty prefix; XPath has no default namespace`},
+		"namespaces, colon in prefix":    {base("xml", "{type: xpath, namespaces: {\"a:b\": \"urn:x\"}}", "", xpathRule), `transform.namespaces has the prefix "a:b", which no expression can write`},
+		"namespaces, digit first":        {base("xml", "{type: xpath, namespaces: {1a: \"urn:x\"}}", "", xpathRule), `transform.namespaces has the prefix "1a", which no expression can write`},
+		"namespaces, blank by the URI":   {base("xml", "{type: xpath, namespaces: {a: \" urn:x\"}}", "", xpathRule), `transform.namespaces.a is " urn:x", with blanks around the URI`},
 	} {
 		if _, err := Load(testutil.WriteFile(t, "config.yaml", test.document)); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: error %v, want %q", name, err, test.want)
@@ -346,10 +345,10 @@ func TestASettingOfAnotherDecoderOrTransformIsRefused(t *testing.T) {
 	}
 	for name, document := range map[string]string{
 		"libraries for a pre_script":                      base("json", "{type: jq, libraries: [lxml], pre_script: \"data = data\"}", "", jqRule),
-		"response.csv with csv":                           base("", "{type: csv}", "    response: {csv: {delimiter: \";\"}}\n", "    metrics:\n      - name: m\n        expression: x\n"),
-		"response.csv, decoder undecided":                 base("", "{type: python, script: \"metric(name='m', value=1)\"}", "    response: {csv: {header: false}}\n", ""),
-		"namespaces with xpath":                           base("xml", "{type: xpath}", "    response: {namespaces: {a: \"urn:x\"}}\n", "    metrics:\n      - name: m\n        expression: //a:x\n"),
-		"a prefix for no namespace, and one with accents": base("xml", "{type: xpath}", "    response: {namespaces: {a: \"\", é-1: \"urn:x\", xml: \"urn:y\"}}\n", "    metrics:\n      - name: m\n        expression: //a:x/é-1:y\n"),
+		"decoder.csv with csv":                            base("auto, csv: {delimiter: \";\"}", "{type: csv}", "", "    metrics:\n      - name: m\n        expression: x\n"),
+		"decoder.csv, decoder undecided":                  base("auto, csv: {header: false}", "{type: python, script: \"metric(name='m', value=1)\"}", "", ""),
+		"namespaces with xpath":                           base("xml", "{type: xpath, namespaces: {a: \"urn:x\"}}", "", "    metrics:\n      - name: m\n        expression: //a:x\n"),
+		"a prefix for no namespace, and one with accents": base("xml", "{type: xpath, namespaces: {a: \"\", é-1: \"urn:x\", xml: \"urn:y\"}}", "", "    metrics:\n      - name: m\n        expression: //a:x/é-1:y\n"),
 	} {
 		if _, err := Load(testutil.WriteFile(t, "config.yaml", document)); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -357,13 +356,13 @@ func TestASettingOfAnotherDecoderOrTransformIsRefused(t *testing.T) {
 	}
 }
 
-// response.csv.comment is one character that starts a comment line: two
+// decoder.csv.comment is one character that starts a comment line: two
 // characters, a double quote, white space, a control character and the
 // delimiter are refused when the configuration loads, and so is the key
 // beside a decoder other than csv; # and any other single character load.
 func TestTheCSVCommentIsOneCharacter(t *testing.T) {
 	document := func(csv string) string {
-		return "collectors:\n  - name: flux\n    request: {type: http}\n    response:\n      csv: {" + csv + "}\n    transform: {type: csv}\n    metrics:\n      - name: cpu\n        expression: cpu\n"
+		return "collectors:\n  - name: flux\n    request: {type: http}\n    decoder:\n      csv: {" + csv + "}\n    transform: {type: csv}\n    metrics:\n      - name: cpu\n        expression: cpu\n"
 	}
 	for name, csv := range map[string]string{
 		"two characters":            `comment: "##"`,
@@ -377,7 +376,7 @@ func TestTheCSVCommentIsOneCharacter(t *testing.T) {
 		"the replacement character": `comment: "\uFFFD"`,
 	} {
 		_, err := Load(testutil.WriteFile(t, "config.yaml", document(csv)))
-		if err == nil || !strings.Contains(err.Error(), `collector "flux" response.csv.comment `) || !strings.Contains(err.Error(), "must be one character that starts a comment line") {
+		if err == nil || !strings.Contains(err.Error(), `collector "flux" decoder.csv.comment `) || !strings.Contains(err.Error(), "must be one character that starts a comment line") {
 			t.Errorf("%s: error %v", name, err)
 		}
 	}
@@ -392,20 +391,20 @@ func TestTheCSVCommentIsOneCharacter(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	json := "collectors:\n  - name: flux\n    request: {type: http}\n    decoder: {type: json}\n    response:\n      csv: {comment: \"#\"}\n    transform: {type: jq}\n    metrics:\n      - name: cpu\n        expression: .cpu\n"
-	if _, err := Load(testutil.WriteFile(t, "config.yaml", json)); err == nil || !strings.Contains(err.Error(), `collector "flux" sets response.csv, which applies to the csv decoder, but its decoder is json`) {
+	json := "collectors:\n  - name: flux\n    request: {type: http}\n    decoder:\n      type: json\n      csv: {comment: \"#\"}\n    transform: {type: jq}\n    metrics:\n      - name: cpu\n        expression: .cpu\n"
+	if _, err := Load(testutil.WriteFile(t, "config.yaml", json)); err == nil || !strings.Contains(err.Error(), `collector "flux" sets decoder.csv, which applies to the csv decoder, but its decoder is json`) {
 		t.Errorf("with a json decoder: %v", err)
 	}
 }
 
-// response.csv.delimiter is one character the CSV reader can split on. More
+// decoder.csv.delimiter is one character the CSV reader can split on. More
 // than one, such as the two characters \t of a single-quoted '\t', a double
 // quote and a line break are refused when the configuration loads, saying
 // how a tab is written; a tab written "\t", and any other single character,
 // load.
 func TestTheCSVDelimiterIsOneCharacter(t *testing.T) {
 	document := func(delimiter string) string {
-		return "collectors:\n  - name: tsv\n    request: {type: http}\n    response:\n      csv:\n        delimiter: " + delimiter + "\n    transform: {type: csv}\n    metrics:\n      - name: cpu\n        expression: cpu\n"
+		return "collectors:\n  - name: tsv\n    request: {type: http}\n    decoder:\n      csv:\n        delimiter: " + delimiter + "\n    transform: {type: csv}\n    metrics:\n      - name: cpu\n        expression: cpu\n"
 	}
 	for name, test := range map[string]struct{ written, shown string }{
 		"backslash and t":           {`'\t'`, `'\t'`},
@@ -417,7 +416,7 @@ func TestTheCSVDelimiterIsOneCharacter(t *testing.T) {
 		"the replacement character": {`"\uFFFD"`, "'\uFFFD'"},
 	} {
 		_, err := Load(testutil.WriteFile(t, "config.yaml", document(test.written)))
-		want := `collector "tsv" response.csv.delimiter ` + test.shown + ` must be one character, and not a double quote or a line break; for a tab, write delimiter: "\t" in double quotes, where YAML reads \t as the tab character`
+		want := `collector "tsv" decoder.csv.delimiter ` + test.shown + ` must be one character, and not a double quote or a line break; for a tab, write delimiter: "\t" in double quotes, where YAML reads \t as the tab character`
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: error %v, want %q", name, err, want)
 		}
@@ -430,7 +429,7 @@ func TestTheCSVDelimiterIsOneCharacter(t *testing.T) {
 		"a letter of two bytes": {`"§"`, "§"},
 	} {
 		cfg, err := Load(testutil.WriteFile(t, "config.yaml", document(test.written)))
-		if err != nil || cfg.Collectors[0].Response.CSV.Delimiter != test.want {
+		if err != nil || cfg.Collectors[0].Decoder.CSV.Delimiter != test.want {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

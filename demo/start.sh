@@ -68,9 +68,9 @@ for role in leader follower; do
   ip=127.0.0.1
   [ "$role" = follower ] && ip=127.0.0.2
   "$BIN/pue-allocator" --config.file=config.yaml \
-    --static-targets-file=static-targets.yaml --probe-targets-file=probe-targets.yaml \
-    --web.listen-address="$ip:8090" --settle=3s --heartbeat.interval=3s \
-    --peers=127.0.0.1:8090,127.0.0.2:8090 --self-metrics.config-file=allocator-self-metrics.yaml \
+    --static-targets.file=static-targets.yaml --probe-targets.file=probe-targets.yaml \
+    --web.listen-address="$ip:8090" --members.settle=3s --members.heartbeat-interval=3s \
+    --peers=127.0.0.1:8090,127.0.0.2:8090 --self-metrics.file=allocator-self-metrics.yaml \
     >"$OUT/allocator-$role.log" 2>&1 &
 done
 cd ..

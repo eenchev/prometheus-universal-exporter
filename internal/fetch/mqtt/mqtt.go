@@ -139,7 +139,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeMQTT,
 		Counters:          []fetch.TypeCounter{{Suffix: "messages_total", Help: "Messages this collector's answers held, each scrape's counted."}},
-		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
+		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout"},
 		Config:            MQTTConfig{},
 		KeyRules:          mqttKeyRules,
 		RetriesConnecting: true,
@@ -456,7 +456,7 @@ func (l *mqttLink) read() (byte, []byte, error) {
 		}
 	}
 	if length > l.most {
-		return 0, nil, model.MarkError(model.Errorf("the broker sent a packet of %d bytes, larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes", model.Size(length)), model.ErrLimitExceeded)
+		return 0, nil, model.MarkError(model.Errorf("the broker sent a packet of %d bytes, larger than the response limit; raise limits.max_response_bytes", model.Size(length)), model.ErrLimitExceeded)
 	}
 	rest := make([]byte, length)
 	if _, err := io.ReadFull(l.conn.Reader, rest); err != nil {
@@ -761,7 +761,7 @@ func (mqttRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		return nil, err
 	}
 	if int64(len(body)) > fetch.ResponseLimit(c) {
-		return nil, model.MarkError(model.Errorf("the document of %d messages is %d bytes, larger than the response limit; lower request.max_messages, or raise request.max_response_bytes or limits.max_response_bytes", len(doc.Messages), model.Size(int64(len(body)))), model.ErrLimitExceeded)
+		return nil, model.MarkError(model.Errorf("the document of %d messages is %d bytes, larger than the response limit; lower request.max_messages, or raise limits.max_response_bytes", len(doc.Messages), model.Size(int64(len(body)))), model.ErrLimitExceeded)
 	}
 	fetch.TraceFacts(ctx, fetch.IntFact("mqtt.messages", len(doc.Messages)))
 	fetch.CountType(ctx, "messages_total", "", uint64(len(doc.Messages)))
@@ -794,7 +794,7 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 	var tooLarge error
 	add := func(m mqttMessage) {
 		if size += m.size; size > limit && tooLarge == nil {
-			tooLarge = model.MarkError(model.Errorf("the messages read are larger than the response limit; lower request.max_messages or request.window, or raise request.max_response_bytes or limits.max_response_bytes"), model.ErrLimitExceeded)
+			tooLarge = model.MarkError(model.Errorf("the messages read are larger than the response limit; lower request.max_messages or request.window, or raise limits.max_response_bytes"), model.ErrLimitExceeded)
 		}
 		if len(doc.Messages) < s.own.MaxMessages {
 			doc.Messages = append(doc.Messages, m)

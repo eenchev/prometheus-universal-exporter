@@ -21,7 +21,7 @@ import (
 // current one marked. Endpoints are what the sidebar links under Endpoints: the
 // exporter's machine-readable answers. Docs is the documentation, which
 // the sidebar links under Help.
-// Dangerous is --web.debug.dangerous, which every page's bar warns of, as
+// Dangerous is --web.debug=dangerous, which every page's bar warns of, as
 // the Collectors page's playground then runs Python and reads the server's files.
 type pageChrome struct {
 	Home      string

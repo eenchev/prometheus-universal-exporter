@@ -20,7 +20,7 @@ import (
 // in another encoding is converted first. The encoding is, in this order:
 //
 //  1. a byte order mark (UTF-8, UTF-16LE or UTF-16BE), which is removed;
-//  2. the collector's response.charset, for a target that declares none, or
+//  2. the collector's decoder.charset, for a target that declares none, or
 //     declares the wrong one, and for local files, which declare none;
 //  3. the charset parameter of the Content-Type header, read also from a
 //     header that is not well formed (contentTypeCharset);
@@ -73,7 +73,7 @@ func lookupCharset(name string) (encoding.Encoding, string, error) {
 	return enc, canonical, nil
 }
 
-// CheckCharset validates response.charset when the configuration loads.
+// CheckCharset validates decoder.charset when the configuration loads.
 func CheckCharset(name string) error {
 	if name == "" {
 		return nil
@@ -191,10 +191,10 @@ func bomOf(r *fetch.HTTPResponse) (string, int) {
 	return "", 0
 }
 
-// namedCharset is the encoding the collector's response.charset or, without
+// namedCharset is the encoding the collector's decoder.charset or, without
 // one, the Content-Type header names for r's body, empty when neither does.
 func namedCharset(r *fetch.HTTPResponse, c *model.Collector) string {
-	name := c.Response.Charset
+	name := c.Decoder.Charset
 	if name == "" && r.Headers != nil {
 		name = declaredCharset(r.Headers.Get("Content-Type"))
 	}
@@ -232,7 +232,7 @@ func documentCharset(r *fetch.HTTPResponse, kind string) string {
 }
 
 // convertToUTF8 converts r's body to UTF-8 by its byte order mark, the
-// collector's response.charset or the Content-Type charset, before the format
+// collector's decoder.charset or the Content-Type charset, before the format
 // is detected. It reports whether one of them named the encoding.
 func convertToUTF8(r *fetch.HTTPResponse, c *model.Collector) (bool, error) {
 	if name, mark := bomOf(r); name != "" {
@@ -269,7 +269,7 @@ func convertFromDocument(r *fetch.HTTPResponse, kind string) error {
 
 // ConvertedFrom is the encoding, by its WHATWG name, that Decode converts the
 // body of sent from, for a response the collector c reads as the decoder
-// kind. It is what the byte order mark, response.charset, the Content-Type or
+// kind. It is what the byte order mark, decoder.charset, the Content-Type or
 // the document itself names, in Decode's own order. It is empty for a body
 // that is not converted: one that nothing names an encoding for, or that is
 // already UTF-8. sent is the response as the target sent it, before Decode
@@ -299,8 +299,8 @@ func ConvertedFrom(sent *fetch.HTTPResponse, c *model.Collector, kind string) st
 // of an HTML document, names, as the WHATWG HTML standard's prescan takes it.
 // A page whose <meta> could be read as ASCII is not UTF-16, whatever it says,
 // so a UTF-16 name means UTF-8. x-user-defined means windows-1252. A name
-// that is no encoding's names nothing, where one in response.charset or a
-// Content-Type fails. A byte order mark, response.charset and the
+// that is no encoding's names nothing, where one in decoder.charset or a
+// Content-Type fails. A byte order mark, decoder.charset and the
 // Content-Type header are taken as they say.
 func metaCharset(name string) string {
 	enc, err := htmlindex.Get(strings.TrimSpace(name))

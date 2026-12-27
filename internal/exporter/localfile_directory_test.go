@@ -151,7 +151,7 @@ func TestLocalDirectorySizeLimits(t *testing.T) {
 	testutil.WriteIn(t, root, "c.prom", small)
 	testutil.WriteIn(t, root, "d.prom", small)
 	c := dirCollector("dir", root, "*.prom")
-	c.Request.MaxResponseBytes = 1024
+	c.Limits.MaxResponseBytes = 1024
 	c.Request.MaxTotalBytes = model.ByteSize(3*len(small) - 1)
 	server := fileServer(t, c)
 	logs := testutil.CaptureLogs(t)
@@ -314,14 +314,14 @@ func TestLocalDirectoryListingIsBounded(t *testing.T) {
 	}
 }
 
-// Files are converted from response.charset, and what still is not valid
+// Files are converted from decoder.charset, and what still is not valid
 // UTF-8 is repaired, file by file.
 func TestLocalDirectoryFilesInOtherEncodings(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "a.txt", "v=1 caf\xe9\n")
 	c := regexCollector("latin")
 	c.Request = model.RequestConfig{Type: fetch.RequestTypeLocalFile, Root: root, Files: []string{"*.txt"}}
-	c.Response.Charset = "iso-8859-1"
+	c.Decoder.Charset = "iso-8859-1"
 	broken := regexCollector("broken")
 	broken.Request = model.RequestConfig{Type: fetch.RequestTypeLocalFile, Root: root, Files: []string{"*.txt"}}
 	server := fileServer(t, c, broken)

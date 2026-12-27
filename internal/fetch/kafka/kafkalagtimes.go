@@ -76,7 +76,7 @@ func (k *kafkaCluster) messageTimes(wanted []kafkaMessageAt, leaders map[kafkaPa
 				mu.Lock()
 				defer mu.Unlock()
 				for _, m := range waiting {
-					refuse(fmt.Sprintf("%s partition %d: the messages before it filled broker %d's share of the response limit; raise request.max_response_bytes or limits.max_response_bytes", m.key.topic, m.key.partition, id))
+					refuse(fmt.Sprintf("%s partition %d: the messages before it filled broker %d's share of the response limit; raise limits.max_response_bytes", m.key.topic, m.key.partition, id))
 				}
 				return nil
 			}

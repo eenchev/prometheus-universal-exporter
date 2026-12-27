@@ -63,7 +63,7 @@ type OwnedTarget struct {
 }
 
 // The timings that both sides follow. The allocator has one heartbeat
-// interval, its --heartbeat.interval (DefaultHeartbeatInterval unless set),
+// interval, its --members.heartbeat-interval (DefaultHeartbeatInterval unless set),
 // and states it in every HeartbeatReply. A replica heartbeats at the
 // interval it was last told, DefaultHeartbeatInterval until then. The
 // allocator drops a member that it has not heard from for MemberTTL of its

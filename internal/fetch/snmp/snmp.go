@@ -40,7 +40,7 @@ import (
 //
 // The probe's target is the agent, host or host:port, with port 161 when it
 // names none. The requests go over UDP, through the target policy, on one
-// socket for the scrape. A request unanswered within request_timeout is sent
+// socket for the scrape. A request unanswered within resend_interval is sent
 // again, retries times. v1 walks with GetNext, v2c and v3 with GetBulk of
 // max_repetitions. An object the agent does not have is left out of the
 // document. A v1 agent's noSuchName names such an object: it is taken out of
@@ -77,12 +77,12 @@ type SNMPConfig struct {
 	// Hex are the names, of get or table.column of walk, whose values are
 	// written as hexadecimal bytes whatever they hold.
 	Hex []string `yaml:"hex,omitempty"`
-	// MaxRepetitions is how many values a GetBulk asks for; RequestTimeout
+	// MaxRepetitions is how many values a GetBulk asks for; ResendInterval
 	// how long a request waits for its answer, and Retries how many times
 	// one unanswered is sent again; WalkLimit the most values of a column.
 	MaxRepetitions int            `yaml:"max_repetitions,omitempty"`
-	RequestTimeout model.Duration `yaml:"request_timeout,omitempty"`
-	Retries        *int           `yaml:"retries,omitempty"`
+	ResendInterval model.Duration `yaml:"resend_interval,omitempty"`
+	Resends        *int           `yaml:"resends,omitempty"`
 	WalkLimit      int            `yaml:"walk_limit,omitempty"`
 }
 
@@ -99,10 +99,10 @@ const (
 	snmpDefaultPort           = "161"
 	snmpDefaultMaxRepetitions = 25
 	snmpMaxMaxRepetitions     = 255
-	snmpDefaultRequestTimeout = time.Second
-	snmpMinRequestTimeout     = 10 * time.Millisecond
+	snmpDefaultResendInterval = time.Second
+	snmpMinResendInterval     = 10 * time.Millisecond
 	snmpDefaultRetries        = 1
-	snmpMaxRetries            = 5
+	snmpMaxResends            = 5
 	snmpDefaultWalkLimit      = 10000
 	snmpMaxWalkLimit          = 1000000
 	snmpMaxGets               = 256
@@ -140,12 +140,12 @@ var snmpNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:               fetch.RequestTypeSNMP,
-		Counters:           []fetch.TypeCounter{{Suffix: "requests_total", Help: "Requests this collector sent to its agents, each one sent again counted."}, {Suffix: "resends_total", Help: "Those of them sent again, the one before unanswered within request_timeout."}, {Suffix: "varbinds_total", Help: "Variable bindings the agents answered this collector's requests with."}},
-		Fields:             []string{"username", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Counters:           []fetch.TypeCounter{{Suffix: "requests_total", Help: "Requests this collector sent to its agents, each one sent again counted."}, {Suffix: "resends_total", Help: "Those of them sent again, the one before unanswered within resend_interval."}, {Suffix: "varbinds_total", Help: "Variable bindings the agents answered this collector's requests with."}},
+		Fields:             []string{"username", "allowed_targets", "denied_targets"},
 		Config:             SNMPConfig{},
 		KeyRules:           snmpKeyRules,
 		Overrides:          []string{"timeout", fetch.PathParamPrefix},
-		TargetFields:       []string{"timeout", "community_file", "username", "auth_password_file", "priv_password_file", "request_timeout", "retries"},
+		TargetFields:       []string{"timeout", "community_file", "username", "auth_password_file", "priv_password_file", "resend_interval", "resends"},
 		Requester:          snmpRequester{},
 		JSONAnswer:         true,
 		Article:            "an",
@@ -196,16 +196,16 @@ func (snmpRequester) Validate(c *model.Collector) error {
 		return fmt.Errorf("collector %q request.max_repetitions is %d; it is how many values a GetBulk asks for, from 1 to %d", c.Name, r.MaxRepetitions, snmpMaxMaxRepetitions)
 	}
 	switch {
-	case r.RequestTimeout == 0:
-		r.RequestTimeout = model.Duration(snmpDefaultRequestTimeout)
-	case time.Duration(r.RequestTimeout) < snmpMinRequestTimeout:
-		return fmt.Errorf("collector %q request.request_timeout is %s; it is how long a request waits for its answer before it is sent again, at least %s", c.Name, time.Duration(r.RequestTimeout), snmpMinRequestTimeout)
+	case r.ResendInterval == 0:
+		r.ResendInterval = model.Duration(snmpDefaultResendInterval)
+	case time.Duration(r.ResendInterval) < snmpMinResendInterval:
+		return fmt.Errorf("collector %q request.resend_interval is %s; it is how long a request waits for its answer before it is sent again, at least %s", c.Name, time.Duration(r.ResendInterval), snmpMinResendInterval)
 	}
-	if r.Retries == nil {
+	if r.Resends == nil {
 		n := snmpDefaultRetries
-		r.Retries = &n
-	} else if *r.Retries < 0 || *r.Retries > snmpMaxRetries {
-		return fmt.Errorf("collector %q request.retries is %d; it is how many times a request unanswered is sent again, from 0 to %d", c.Name, *r.Retries, snmpMaxRetries)
+		r.Resends = &n
+	} else if *r.Resends < 0 || *r.Resends > snmpMaxResends {
+		return fmt.Errorf("collector %q request.resends is %d; it is how many times a request unanswered is sent again, from 0 to %d", c.Name, *r.Resends, snmpMaxResends)
 	}
 	switch {
 	case r.WalkLimit == 0:
@@ -401,7 +401,7 @@ func parseSNMPTarget(raw string) (snmpAddress, error) {
 
 // checkSNMPTargetRequest checks a static target's own keys against its
 // collector: a community for v1 and v2c, and for v3 a user and the passwords
-// its level uses, each written out. request_timeout and retries are held to
+// its level uses, each written out. resend_interval and resends are held to
 // the same rules as the collector's.
 func checkSNMPTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 	r, own := snmpRequest(c), &t.Request
@@ -427,11 +427,11 @@ func checkSNMPTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 			return fmt.Errorf("sets request.priv_password_file, and collector %q is of security_level %s, which encrypts nothing", c.Name, r.SecurityLevel)
 		}
 	}
-	if own.RequestTimeout != nil && *own.RequestTimeout != 0 && time.Duration(*own.RequestTimeout) < snmpMinRequestTimeout {
-		return fmt.Errorf("request.request_timeout is %s; it is how long a request waits for its answer before it is sent again, at least %s", time.Duration(*own.RequestTimeout), snmpMinRequestTimeout)
+	if own.ResendInterval != nil && *own.ResendInterval != 0 && time.Duration(*own.ResendInterval) < snmpMinResendInterval {
+		return fmt.Errorf("request.resend_interval is %s; it is how long a request waits for its answer before it is sent again, at least %s", time.Duration(*own.ResendInterval), snmpMinResendInterval)
 	}
-	if own.Retries != nil && (*own.Retries < 0 || *own.Retries > snmpMaxRetries) {
-		return fmt.Errorf("request.retries is %d; it is how many times a request unanswered is sent again, from 0 to %d", *own.Retries, snmpMaxRetries)
+	if own.Resends != nil && (*own.Resends < 0 || *own.Resends > snmpMaxResends) {
+		return fmt.Errorf("request.resends is %d; it is how many times a request unanswered is sent again, from 0 to %d", *own.Resends, snmpMaxResends)
 	}
 	return nil
 }
@@ -585,7 +585,7 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 		return nil, err
 	}
 	if limit := fetch.ResponseLimit(c); int64(len(body)) > limit {
-		return nil, model.MarkError(model.Errorf("the JSON document of what %s answered is %d bytes, larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes, or walk fewer columns", address.hostPort, len(body), model.Size(limit)), model.ErrLimitExceeded)
+		return nil, model.MarkError(model.Errorf("the JSON document of what %s answered is %d bytes, larger than the response limit of %d bytes; raise limits.max_response_bytes, or walk fewer columns", address.hostPort, len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
 	return fetch.JSONBody(body, target, c, start), nil
 }
@@ -632,8 +632,8 @@ func snmpKeyRules() map[string]map[string]any {
 		"walk.*":             {"minProperties": 1, "maxProperties": snmpMaxColumns, "additionalProperties": map[string]any{"type": "string"}},
 		"hex":                {"description": "snmp: names of get, and table.column of walk, whose values are written as hexadecimal bytes by colons even when they read as text, such as a MAC address of printable bytes."},
 		"max_repetitions":    {"minimum": 0, "maximum": snmpMaxMaxRepetitions, "description": "snmp: with snmp_version 2 or 3, how many values a GetBulk of a walk asks for, from 1 to 255; 25 when left out. An agent that answers tooBig is asked for half as many."},
-		"request_timeout":    {"not": fetch.SchemaLeastDuration(snmpMinRequestTimeout, true), "description": "snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too."},
-		"retries":            {"minimum": 0, "maximum": snmpMaxRetries, "description": "snmp: how many times a request unanswered within request_timeout is sent again, from 0 to 5; 1 when left out. A static target may set its own."},
+		"resend_interval":    {"not": fetch.SchemaLeastDuration(snmpMinResendInterval, true), "description": "snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too."},
+		"resends":            {"minimum": 0, "maximum": snmpMaxResends, "description": "snmp: how many times a request unanswered within resend_interval is sent again, from 0 to 5; 1 when left out. A static target may set its own."},
 		"walk_limit":         {"minimum": 0, "maximum": snmpMaxWalkLimit, "description": "snmp: the most values a column of a walk may have, past which the scrape fails as a limit exceeded; 10000 when left out."},
 	}
 }

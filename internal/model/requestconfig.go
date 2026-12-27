@@ -29,14 +29,12 @@ type RequestConfig struct {
 	Query                map[string]string `yaml:"query"`
 	Headers              map[string]string `yaml:"headers"`
 	BasicAuth            *BasicAuth        `yaml:"basic_auth"`
-	BasicAuthFile        *BasicAuthFile    `yaml:"basic_auth_file"`
 	BearerToken          string            `yaml:"bearer_token"`
 	BearerTokenFile      string            `yaml:"bearer_token_file"`
 	ForwardAuthorization bool              `yaml:"forward_authorization"`
 	ForwardHeaders       []string          `yaml:"forward_headers"`
 	TLS                  TLSConfig         `yaml:"tls"`
 	Retry                RetryConfig       `yaml:"retry"`
-	MaxResponseBytes     ByteSize          `yaml:"max_response_bytes"`
 	FollowRedirects      bool              `yaml:"follow_redirects"`
 	EnableHTTP2          bool              `yaml:"enable_http2"`
 	NewConnection        bool              `yaml:"new_connection"`
@@ -111,9 +109,11 @@ type RequestConfig struct {
 	Unit *int         `yaml:"unit,omitempty"`
 	Read []ModbusRead `yaml:"read,omitempty"`
 	// StartTLS belongs to the types that begin TLS on a plaintext
-	// connection, tcp and tlscert: the protocol, one of StartTLSProtocols,
-	// whose own request for TLS is spoken after the server's greeting,
-	// none when empty (fetch/starttls.go).
+	// connection. For tcp and tlscert it is the protocol, one of
+	// StartTLSProtocols, whose own request for TLS is spoken after the
+	// server's greeting, none when empty (fetch/starttls.go). smtp and ldap
+	// speak one protocol: for them it is whether TLS is begun, one of
+	// StartTLSModes, auto being smtp's alone.
 	StartTLS string `yaml:"starttls"`
 	// Auth and XOAuth2 belong to smtp, imap and pop3: the login mechanism
 	// (plain, login, cram-md5, xoauth2 or oauthbearer, plus user and apop
@@ -138,11 +138,11 @@ type RequestConfig struct {
 	// ProxyURL belongs to http and graphite: the proxy that every request
 	// of the collector, including its login, goes through instead of the
 	// environment's, or ProxyDirect for none; "" keeps the environment's
-	// (fetch/proxy.go). ProxyBasicAuthFile is the files of the credentials
+	// (fetch/proxy.go). ProxyBasicAuth is the files of the credentials
 	// sent to that proxy, which its URL may not carry. Both are omitted
 	// from YAML when unset.
-	ProxyURL           string              `yaml:"proxy_url,omitempty"`
-	ProxyBasicAuthFile *ProxyBasicAuthFile `yaml:"proxy_basic_auth_file,omitempty"`
+	ProxyURL       string          `yaml:"proxy_url,omitempty"`
+	ProxyBasicAuth *ProxyBasicAuth `yaml:"proxy_basic_auth,omitempty"`
 	// ProxyResolve belongs to http, graphite and the other types that
 	// reach their targets through a proxy: who looks a target's name up
 	// behind one. ProxyResolveExporter, or "", has the exporter look it
@@ -170,12 +170,12 @@ type RequestConfig struct {
 // XOAuth2Config is request.xoauth2: the source of the OAuth 2.0 access token
 // of a mail collector's XOAUTH2 or OAUTHBEARER login. It is either a file
 // holding a token that something else keeps current, or a grant at
-// token_url: the refresh token grant (RFC 6749 § 6), named by Grant or the
+// token_url: the refresh token grant (RFC 6749 § 6), named by GrantType or the
 // default, or the client credentials grant (§ 4.4), with which a service
 // account logs in to mailboxes.
 type XOAuth2Config struct {
 	TokenFile        string   `yaml:"token_file,omitempty"`
-	Grant            string   `yaml:"grant,omitempty"`
+	GrantType        string   `yaml:"grant_type,omitempty"`
 	TokenURL         string   `yaml:"token_url,omitempty"`
 	ClientID         string   `yaml:"client_id,omitempty"`
 	ClientIDFile     string   `yaml:"client_id_file,omitempty"`
@@ -240,7 +240,7 @@ type LoginConfig struct {
 	ClientID         string `yaml:"client_id" json:"client_id,omitempty"`
 	ClientIDFile     string `yaml:"client_id_file" json:"client_id_file,omitempty"`
 	ClientSecretFile string `yaml:"client_secret_file" json:"client_secret_file,omitempty"`
-	// GrantType is an oauth2 login's grant: client_credentials when
+	// GrantType is an oauth2 login's grant_type: client_credentials when
 	// empty, or refresh_token, which sends the refresh token held in
 	// RefreshTokenFile, a user's consent given once, for an API that acts
 	// on a user's account, such as Gmail's.
@@ -419,6 +419,10 @@ var PaginationTypes = []string{PaginationLink, PaginationNextURL, PaginationCurs
 // build, names them even in a build without the types that take the key.
 var StartTLSProtocols = []string{"smtp", "imap", "pop3", "ftp"}
 
+// StartTLSModes are the values of request.starttls of the types that speak one
+// protocol, smtp and ldap.
+var StartTLSModes = []string{"auto", "required", "never"}
+
 // GRPCCodeNames are the gRPC status codes by number, as a configuration
 // names them in request.retry.codes and accept_codes, in any case. They
 // are here, apart from the grpc request type, for the schemas of every
@@ -553,27 +557,23 @@ func writtenBlockYAML[P any](plain P, set bool) any {
 	}{plain, true}
 }
 
-// BasicAuth is request.basic_auth, credentials written in the configuration.
+// BasicAuth is request.basic_auth: a username and a password, each written
+// in the configuration or read from a file. The files are read on every
+// request, so a rotated secret is picked up.
 type BasicAuth struct {
-	Username string `yaml:"username"`
-	Password string `yaml:"password"`
+	Username     string `yaml:"username"`
+	UsernameFile string `yaml:"username_file"`
+	Password     string `yaml:"password"`
+	PasswordFile string `yaml:"password_file"`
 }
 
-// BasicAuthFile is request.basic_auth_file: the paths of files holding the
-// username and the password, read on every request so a rotated secret is
-// picked up.
-type BasicAuthFile struct {
-	Username string `yaml:"username"`
-	Password string `yaml:"password"`
-}
-
-// ProxyBasicAuthFile is request.proxy_basic_auth_file: the paths of files
-// holding the username and the password a collector's request.proxy_url is
-// sent, read on every request so a rotated secret is picked up. Its JSON
-// names are its keys', for --dry-run.
-type ProxyBasicAuthFile struct {
-	Username string `yaml:"username" json:"username"`
-	Password string `yaml:"password" json:"password"`
+// ProxyBasicAuth is request.proxy_basic_auth: the files holding the username
+// and the password a collector's request.proxy_url is sent, read on every
+// request so a rotated secret is picked up. Its JSON names are its keys',
+// for --dry-run.
+type ProxyBasicAuth struct {
+	UsernameFile string `yaml:"username_file" json:"username_file"`
+	PasswordFile string `yaml:"password_file" json:"password_file"`
 }
 
 // ProxyDirect is the request.proxy_url that sends a collector's requests to

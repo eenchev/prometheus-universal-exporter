@@ -16,7 +16,9 @@ import (
 //     ever shown;
 //   - full adds what shows a target's answer: the page fetching a target
 //     through a configured collector, or scraping a static target,
-//     /probe?...&debug=true and /static-targets?debug=<name>.
+//     /probe?...&debug=true and /static-targets?debug=<name>;
+//   - dangerous lifts what full keeps the playground from for the server's
+//     sake (below).
 //
 // Every run is made by one engine (runDebug, probedebug.go) and reported in
 // one structure (debugReport), written as text for the two URLs and as JSON
@@ -30,13 +32,14 @@ const (
 	DebugOff DebugLevel = iota
 	DebugEdit
 	DebugFull
+	DebugDangerous
 )
 
-var debugLevelNames = [...]string{DebugOff: "off", DebugEdit: "edit", DebugFull: "full"}
+var debugLevelNames = [...]string{DebugOff: "off", DebugEdit: "edit", DebugFull: "full", DebugDangerous: "dangerous"}
 
 func (l DebugLevel) String() string { return debugLevelNames[l] }
 
-// ParseDebugLevel reads --web.debug: off, edit or full, in any case. Any
+// ParseDebugLevel reads --web.debug: off, edit, full or dangerous, in any case. Any
 // other value is a command-line error, as a misspelt level would otherwise
 // leave debugging off, or on, without a word.
 func ParseDebugLevel(value string) (DebugLevel, error) {
@@ -45,7 +48,7 @@ func ParseDebugLevel(value string) (DebugLevel, error) {
 			return DebugLevel(level), nil
 		}
 	}
-	return DebugOff, fmt.Errorf("--web.debug %q is not a level; use off, edit or full", value)
+	return DebugOff, fmt.Errorf("--web.debug %q is not a level; use off, edit, full or dangerous", value)
 }
 
 // SetDebug sets the level of debugging, --web.debug.
@@ -56,7 +59,7 @@ func (s *Server) SetDebug(level DebugLevel) {
 	}
 }
 
-// --web.debug.dangerous lifts, at full, what the playground (a collector
+// --web.debug=dangerous lifts what the playground (a collector
 // written on the Collectors page) is refused for the server's sake:
 //   - it may run Python, a python transform or a pre_script, in the workers
 //     a configured collector's scripts run in, bounded by the same limits;
@@ -77,28 +80,13 @@ func (s *Server) SetDebug(level DebugLevel) {
 // so: the environment is where a deployment keeps its secrets, and nothing
 // written on the page needs them, since it can name a file instead.
 
-// ValidateDebugDangerous refuses --web.debug.dangerous below
-// --web.debug=full: the playground's own request shows what a target
-// answered, which full alone allows, and the flag is meant for a session
-// that is debugging in earnest, not one left on at edit by mistake.
-func ValidateDebugDangerous(level DebugLevel, dangerous bool) error {
-	if dangerous && level != DebugFull {
-		return fmt.Errorf("--web.debug.dangerous needs --web.debug=full, not %s: it lets the Collectors page's playground run Python, read the server's files and make its own requests", level)
-	}
-	return nil
-}
-
 // DebugDangerousWarning is what the exporter logs at warn when it starts
-// with --web.debug.dangerous.
-const DebugDangerousWarning = "--web.debug.dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions, and makes its own requests to any target it names; never use it on a shared deployment"
-
-// SetDebugDangerous sets --web.debug.dangerous, which the caller has checked
-// with ValidateDebugDangerous.
-func (s *Server) SetDebugDangerous(dangerous bool) { s.debugDangerous = dangerous }
+// with --web.debug=dangerous.
+const DebugDangerousWarning = "--web.debug=dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions, and makes its own requests to any target it names; never use it on a shared deployment"
 
 // playgroundUnbound reports whether the playground runs with
-// --web.debug.dangerous's freedoms.
-func (s *Server) playgroundUnbound() bool { return s.debugDangerous && s.debug == DebugFull }
+// --web.debug=dangerous's freedoms.
+func (s *Server) playgroundUnbound() bool { return s.debug == DebugDangerous }
 
 // debugKind is what asked for a run: a debug probe, a debug scrape of a
 // static target, or the Collectors page.
@@ -172,7 +160,7 @@ func (s *Server) debugServes(kind debugKind) bool {
 	if kind == debugKindPage {
 		return s.debug != DebugOff
 	}
-	return s.debug == DebugFull
+	return s.debug >= DebugFull
 }
 
 // debugReportsRefused is the refusal of a debug probe or debug scrape below

@@ -10,14 +10,14 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// With response.yaml.documents: list a YAML body is the list of its
+// With decoder.yaml.documents: list a YAML body is the list of its
 // documents, in their order, whether it holds several, one or none; a
 // document that holds nothing is none of them, and each is decoded as the
 // one document of a body is. Without it a second document is refused,
 // naming the setting.
 func TestAYAMLBodyOfSeveralDocumentsIsAListOfThem(t *testing.T) {
 	decoded := func(body, documents string) (any, error) {
-		c := &model.Collector{Decoder: model.DecoderConfig{Type: "yaml"}, Response: model.ResponseConfig{YAML: model.YAMLConfig{Documents: documents}}}
+		c := &model.Collector{Decoder: model.DecoderConfig{Type: "yaml", YAML: model.YAMLConfig{Documents: documents}}}
 		d, err := Decode(&fetch.HTTPResponse{Body: []byte(body)}, c)
 		if err != nil {
 			return nil, err
@@ -56,7 +56,7 @@ func TestAYAMLBodyOfSeveralDocumentsIsAListOfThem(t *testing.T) {
 		}
 	}
 	for _, documents := range []string{"", "one"} {
-		if _, err := decoded("a: 1\n---\nb: 2\n", documents); err == nil || !strings.Contains(err.Error(), "YAML decode: the body holds more than one YAML document (separated by ---); set response.yaml.documents: list to read them as a list") {
+		if _, err := decoded("a: 1\n---\nb: 2\n", documents); err == nil || !strings.Contains(err.Error(), "YAML decode: the body holds more than one YAML document (separated by ---); set decoder.yaml.documents: list to read them as a list") {
 			t.Errorf("documents %q: %v", documents, err)
 		}
 		if got, err := decoded("a: 1\n---\n", documents); err != nil || !reflect.DeepEqual(got, map[string]any{"a": 1}) {

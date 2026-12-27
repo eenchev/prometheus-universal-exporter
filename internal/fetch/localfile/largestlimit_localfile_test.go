@@ -13,7 +13,7 @@ import (
 )
 
 // The largest limit that can be written, as someone writes "no limit", reads
-// a file whole, whichever of the two keys holds it: the one byte read past
+// a file whole: the one byte read past
 // the limit does not wrap round to a read of nothing.
 func TestTheLargestResponseLimitReadsAFile(t *testing.T) {
 	root := t.TempDir()
@@ -21,8 +21,7 @@ func TestTheLargestResponseLimitReadsAFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, edit := range map[string]func(*model.Collector){
-		"request.max_response_bytes": func(c *model.Collector) { c.Request.MaxResponseBytes = math.MaxInt64 },
-		"limits.max_response_bytes":  func(c *model.Collector) { c.Limits.MaxResponseBytes = math.MaxInt64 },
+		"limits.max_response_bytes": func(c *model.Collector) { c.Limits.MaxResponseBytes = math.MaxInt64 },
 	} {
 		c := testutil.FileCollector("files", root, "up.prom")
 		edit(&c)

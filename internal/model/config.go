@@ -258,7 +258,6 @@ type Collector struct {
 	// last step's answer, or all, one JSON document of every answer
 	// (ChainAnswerLast when left out). See fetch/chain.go.
 	Answer    string          `yaml:"answer"`
-	Response  ResponseConfig  `yaml:"response"`
 	Decoder   DecoderConfig   `yaml:"decoder"`
 	Transform TransformConfig `yaml:"transform"`
 	Metrics   []MetricRule    `yaml:"metrics"`

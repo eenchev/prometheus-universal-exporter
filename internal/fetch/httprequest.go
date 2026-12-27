@@ -153,19 +153,19 @@ func validateHTTPRequest(x *model.Collector) error {
 	return validateRequestTemplates(x)
 }
 
-// validateProxy checks request.proxy_url, request.proxy_basic_auth_file
+// validateProxy checks request.proxy_url, request.proxy_basic_auth
 // and request.proxy_resolve (proxy.go) when the configuration loads. Which
 // collectors take the credentials and proxy_resolve from their file's
 // defaults, and which leave them out, is decided when the defaults are
 // applied (config/defaults.go).
 func validateProxy(x *model.Collector) error {
-	if x.Request.ProxyBasicAuthFile != nil && (x.Request.ProxyURL == "" || x.Request.ProxyURL == model.ProxyDirect) {
-		return fmt.Errorf("collector %q request.proxy_basic_auth_file is set without a request.proxy_url to send the credentials to", x.Name)
+	if x.Request.ProxyBasicAuth != nil && (x.Request.ProxyURL == "" || x.Request.ProxyURL == model.ProxyDirect) {
+		return fmt.Errorf("collector %q request.proxy_basic_auth is set without a request.proxy_url to send the credentials to", x.Name)
 	}
 	if x.Request.ProxyResolve != "" && x.Request.ProxyURL == model.ProxyDirect {
 		return fmt.Errorf("collector %q sets request.proxy_resolve with request.proxy_url: %s; a request that goes direct has no proxy to look the name up, so leave proxy_resolve out", x.Name, model.ProxyDirect)
 	}
-	if err := CheckProxy(x.Request.ProxyURL, x.Request.ProxyBasicAuthFile); err != nil {
+	if err := CheckProxy(x.Request.ProxyURL, x.Request.ProxyBasicAuth); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	return nil

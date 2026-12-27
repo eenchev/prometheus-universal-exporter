@@ -474,7 +474,7 @@ func targetCacheQuery(t *model.StaticTarget) url.Values {
 // collector's account and credential files; a redis, ldap, tcp, sql, grpc,
 // http or graphite collector's tls block; an http or graphite collector's
 // login; that its params hold a clock placeholder; an snmp collector's community or v3 passwords and its
-// request_timeout and retries. Each section names itself and how many values
+// resend_interval and resends. Each section names itself and how many values
 // follow. So a value that looks like the next section's name cannot move the
 // boundary between two sections, and two different targets never share a key.
 func targetOwnRequest(t *model.StaticTarget) []string {
@@ -504,19 +504,19 @@ func targetOwnRequest(t *model.StaticTarget) []string {
 		own = append(own, "account", "5", r.Username, r.BindDN, r.PrivateKeyFile, r.PassphraseFile, r.PasswordFile)
 	}
 	// An snmp target's own community or v3 passwords are the account it
-	// reads as. Its request_timeout and retries only set how long it waits,
+	// reads as. Its resend_interval and resends only set how long it waits,
 	// but a target that gives up sooner may answer what one that waits does
 	// not.
 	if r := &t.Request; r.CommunityFile != "" || r.AuthPasswordFile != "" || r.PrivPasswordFile != "" {
 		own = append(own, "snmp_account", "3", r.CommunityFile, r.AuthPasswordFile, r.PrivPasswordFile)
 	}
-	if r := &t.Request; r.RequestTimeout != nil || r.Retries != nil {
+	if r := &t.Request; r.ResendInterval != nil || r.Resends != nil {
 		timeout, retries := "", ""
-		if r.RequestTimeout != nil {
-			timeout = time.Duration(*r.RequestTimeout).String()
+		if r.ResendInterval != nil {
+			timeout = time.Duration(*r.ResendInterval).String()
 		}
-		if r.Retries != nil {
-			retries = strconv.Itoa(*r.Retries)
+		if r.Resends != nil {
+			retries = strconv.Itoa(*r.Resends)
 		}
 		own = append(own, "snmp_waits", "2", timeout, retries)
 	}

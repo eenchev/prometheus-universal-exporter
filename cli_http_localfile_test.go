@@ -22,7 +22,7 @@ func TestCheckPassesTheShippedExamples(t *testing.T) {
 		t.Fatal("the example's Python scripts should pass")
 	}
 
-	withTargets := runCheckCLI(t, "--config.file=configs/config.otlp.example.yaml", "--static-targets-file=configs/static-targets.example.yaml")
+	withTargets := runCheckCLI(t, "--config.file=configs/config.otlp.example.yaml", "--static-targets.file=configs/static-targets.example.yaml")
 	if withTargets.code != 0 || withTargets.result(t, "static_targets").Status != checkOK {
 		t.Fatalf("exit=%d\n%s", withTargets.code, withTargets.stdout)
 	}
@@ -49,7 +49,7 @@ func TestCheckNeedsAnInterpreterOnlyForScripts(t *testing.T) {
 func TestCheckValidatesTheStaticTargetsFile(t *testing.T) {
 	t.Run("invalid on its own", func(t *testing.T) {
 		targets := testutil.WriteFile(t, "targets.yaml", "interval: 1m\ntargets:\n  - name: bad-name\n    collector: legacy_text\n    target: http://a.example\n")
-		out := runCheckCLI(t, "--config.file=configs/config.otlp.example.yaml", "--static-targets-file="+targets)
+		out := runCheckCLI(t, "--config.file=configs/config.otlp.example.yaml", "--static-targets.file="+targets)
 		if out.code != 1 || out.result(t, "static_targets").Status != checkFailed || !strings.Contains(out.result(t, "static_targets").Errors[0], "invalid name") {
 			t.Fatalf("exit=%d\n%s", out.code, out.stdout)
 		}
@@ -57,7 +57,7 @@ func TestCheckValidatesTheStaticTargetsFile(t *testing.T) {
 	t.Run("valid, but not against this configuration", func(t *testing.T) {
 		// configs/config.example.yaml leaves OTLP disabled, and static targets
 		// need it.
-		out := runCheckCLI(t, "--config.file=configs/config.example.yaml", "--static-targets-file=configs/static-targets.example.yaml")
+		out := runCheckCLI(t, "--config.file=configs/config.example.yaml", "--static-targets.file=configs/static-targets.example.yaml")
 		targets := out.result(t, "static_targets")
 		if out.code != 1 || targets.Status != checkFailed || !strings.Contains(targets.Errors[0], "otlp.enabled") {
 			t.Fatalf("exit=%d targets=%+v", out.code, targets)
@@ -67,7 +67,7 @@ func TestCheckValidatesTheStaticTargetsFile(t *testing.T) {
 		}
 	})
 	t.Run("valid, with the configuration broken", func(t *testing.T) {
-		out := runCheckCLI(t, "--config.file="+t.TempDir()+"/absent.yaml", "--static-targets-file=configs/static-targets.example.yaml")
+		out := runCheckCLI(t, "--config.file="+t.TempDir()+"/absent.yaml", "--static-targets.file=configs/static-targets.example.yaml")
 		targets := out.result(t, "static_targets")
 		if out.code != 1 || targets.Status != checkSkipped || targets.Details["targets"] == nil {
 			t.Fatalf("targets=%+v, want skipped, still listing what it loaded", targets)
@@ -116,11 +116,11 @@ func TestCheckDoesNotStartTheServer(t *testing.T) {
 // document without it passes against the plain example configuration, and the
 // shipped one, which exports a target over OTLP, does not.
 func TestCheckStaticTargetsWithoutOTLP(t *testing.T) {
-	endpointOnly := runCheckCLI(t, "--config.file=configs/config.example.yaml", "--static-targets-file=testdata/chart/static-targets-endpoint-only.yaml")
+	endpointOnly := runCheckCLI(t, "--config.file=configs/config.example.yaml", "--static-targets.file=testdata/chart/static-targets-endpoint-only.yaml")
 	if endpointOnly.code != 0 || endpointOnly.result(t, "static_targets").Status != checkOK {
 		t.Fatalf("exit=%d\n%s", endpointOnly.code, endpointOnly.stdout)
 	}
-	exported := runCheckCLI(t, "--config.file=configs/config.example.yaml", "--static-targets-file=configs/static-targets.example.yaml")
+	exported := runCheckCLI(t, "--config.file=configs/config.example.yaml", "--static-targets.file=configs/static-targets.example.yaml")
 	result := exported.result(t, "static_targets")
 	if exported.code != 1 || result.Status != checkFailed || !strings.Contains(result.Errors[0], "export_via_otlp") {
 		t.Fatalf("exit=%d\n%s", exported.code, exported.stdout)

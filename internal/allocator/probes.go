@@ -19,7 +19,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ProbeFile is the probe targets file (--probe-targets-file): the probe
+// ProbeFile is the probe targets file (--probe-targets.file): the probe
 // targets the allocator hands Prometheus through HTTP service discovery,
 // each already pointed at the replica that probes it.
 type ProbeFile struct {

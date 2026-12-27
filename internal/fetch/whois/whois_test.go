@@ -173,7 +173,7 @@ func TestAWhoisScrapeReadsTheRegistration(t *testing.T) {
 	}
 }
 
-// request.whois_server is asked without the root server, with the prefix before
+// request.server is asked without the root server, with the prefix before
 // the domain; a domain the server does not know is a document that says
 // so, with no dates.
 func TestAWhoisServerNamedIsAskedDirectly(t *testing.T) {
@@ -334,7 +334,7 @@ func TestAWhoisScrapeIsHeldToThePolicyAndTheLimit(t *testing.T) {
 	if asked := registry.questions(); len(asked) != 0 {
 		t.Errorf("a server the policy denies was asked %q", asked)
 	}
-	small := whoisCollector(t, WhoisConfig{Server: registry.addr}, func(c *model.Collector) { c.Request.MaxResponseBytes = 64 })
+	small := whoisCollector(t, WhoisConfig{Server: registry.addr}, func(c *model.Collector) { c.Limits.MaxResponseBytes = 64 })
 	if _, err := whoisDoc(t, small, "example.test"); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("err=%v, want the limit exceeded", err)
 	}
@@ -345,7 +345,7 @@ func TestAWhoisScrapeIsHeldToThePolicyAndTheLimit(t *testing.T) {
 	startedRoot := startWhois(t, nil, "% This query returned 0 objects.\n")
 	whoisRootServer.Set(startedRoot.addr)
 	whoisReferrals.reset()
-	if _, err := whoisDoc(t, whoisCollector(t, WhoisConfig{}, nil), "example.nowhere"); err == nil || !strings.Contains(err.Error(), "names no WHOIS server for .nowhere; set request.whois_server") {
+	if _, err := whoisDoc(t, whoisCollector(t, WhoisConfig{}, nil), "example.nowhere"); err == nil || !strings.Contains(err.Error(), "names no WHOIS server for .nowhere; set request.server") {
 		t.Errorf("err=%v", err)
 	}
 }
@@ -403,7 +403,7 @@ func TestAWhoisTargetAndKeysAreChecked(t *testing.T) {
 		t.Errorf("label %q, %v", label, err)
 	}
 	for want, own := range map[string]WhoisConfig{
-		"request.whois_server":                     {Server: "whois://whois.nic.example"},
+		"request.server":                           {Server: "whois://whois.nic.example"},
 		"has the port":                             {Server: "whois.nic.example:0"},
 		"request.query_prefix is 65 characters":    {QueryPrefix: strings.Repeat("x", 65)},
 		"request.query_prefix has a control chara": {QueryPrefix: "a\r\nb "},

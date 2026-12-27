@@ -833,7 +833,7 @@ func askReflection(ctx context.Context, conn *grpc.ClientConn, service string, l
 				return model.MarkError(fmt.Errorf("the reflection service sent more than %d files for the service %s, the most the exporter takes for one service, whose files and imports are far fewer; the server's reflection answer is broken, so use descriptors: protoset or proto", maxReflectionFiles, service), model.ErrLimitExceeded)
 			}
 			if size > limit {
-				return model.MarkError(fmt.Errorf("the reflection service's files for the service %s come to more than %d bytes, the most a reflection question takes: the collector's response limit, or 10 MiB when that is smaller; raise request.max_response_bytes or limits.max_response_bytes past it, or use descriptors: protoset or proto", service, limit), model.ErrLimitExceeded)
+				return model.MarkError(fmt.Errorf("the reflection service's files for the service %s come to more than %d bytes, the most a reflection question takes: the collector's response limit, or 10 MiB when that is smaller; raise limits.max_response_bytes past it, or use descriptors: protoset or proto", service, limit), model.ErrLimitExceeded)
 			}
 			fd := &descriptorpb.FileDescriptorProto{}
 			if err := proto.Unmarshal(b, fd); err != nil {

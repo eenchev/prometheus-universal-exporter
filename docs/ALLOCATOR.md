@@ -47,22 +47,22 @@ another, as such an exporter does.
 ```sh
 pue-allocator \
   --config.file=/etc/pue/config.yaml \
-  --static-targets-file=/etc/pue/static-targets.yaml \
-  --probe-targets-file=/etc/pue/probe-targets.yaml
+  --static-targets.file=/etc/pue/static-targets.yaml \
+  --probe-targets.file=/etc/pue/probe-targets.yaml
 ```
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--web.listen-address` | `:9116` | Where the API, the [status page](#status-page), `/metrics`, `/health` and `/ready` are served, over plain HTTP. |
 | `--config.file` | `/etc/prometheus-universal-exporter/config.yaml` | The configuration the replicas are served, with the collector files it lists. |
-| `--static-targets-file` | none | The static target file, split among the replicas. |
-| `--probe-targets-file` | none | The probe targets file, served to Prometheus at `/v1/sd/<job>`. |
+| `--static-targets.file` | none | The static target file, split among the replicas. |
+| `--probe-targets.file` | none | The probe targets file, served to Prometheus at `/v1/sd/<job>`. |
 | `--web.token-file` | none | A file holding a bearer token every request but `/health` and `/ready` must carry, read again when it changes, so a rotated Secret takes effect without a restart. The status page, `/v1/status` and `/metrics` also take it as the password of Basic auth, for a browser ([Status page](#status-page)). |
 | `--web.allowed-hosts` | none | Without `--web.token-file`, host names, comma-separated, or globs such as `*.example.com`, by which the allocator may be reached besides IP addresses, `localhost`, names of one label and names under `svc`, `local`, `internal`, `lan`, `home`, `home.arpa`, `intranet`, `corp` and `private`. Any other name is refused with `403` without a token, since a page of another site could point it at the allocator ([DNS rebinding](AUTHENTICATION.md#dns-rebinding)). An entry that is no name stops the allocator with exit status `2`. |
 | `--web.show-gone` | `1h` | How long the diagram of the [status page](#status-page) goes on drawing an exporter or an allocator instance that has gone, at most `24h`; `0` drops it at once. |
 | `--config.watch-interval` | `1m` | How often the input files are read again for changes, at most `24h`; `0` reads them once. |
-| `--settle` | `15s` | How long a changed member list must hold before targets move, at most `1h`. |
-| `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
+| `--members.settle` | `15s` | How long a changed member list must hold before targets move, at most `1h`. |
+| `--members.heartbeat-interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
 | `--allocation.balance-factor` | `1.25` | How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals ([Weights and capacity](#weights-and-capacity)); the chart's `allocator.balanceFactor`. |
 | `--members.max` | `1000` | How many live members the allocator takes; a heartbeat of a new member beyond them is answered `429`. |
 | `--members.same-version` | off | Keep out of the member list every exporter whose version, as its heartbeats say it, is not the allocator's, or that says none ([Exporters of another version](#exporters-of-another-version)). |
@@ -76,13 +76,11 @@ pue-allocator \
 | `--peers.check-timeout` | `1s` | How long a check of another instance, and a lookup of a `--peers` name, may take, from `100ms` to less than `--peers.check-interval`. Only with `--peers`. |
 | `--peers.failure-threshold` | `3` | How many checks in a row an instance must fail before it stops being live, and how many rounds a leader that cannot renew its votes leads on, from 1 to 20; a follower whose snapshot fetches fail, or leave it holding other targets than the leader, as many times in a row logs so once. Only with `--peers`. |
 | `--peers.snapshot-timeout` | `30s` | How long a follower's fetch of the leader's snapshot may take, besides the 10s for which the leader may hold it until the snapshot changes, from `--peers.check-timeout` to `5m`. Only with `--peers`. |
-| `--self-metrics.config-file` | none | A YAML file of the allocator's own metrics, read at the start: `groups` switches each group of `/metrics` on or off, and `otlp`, the exporter's `otlp` block for metrics alone, sends them over OTLP ([Metrics](#metrics)). A file that does not check stops the allocator with exit status `1`. |
+| `--self-metrics.file` | none | A YAML file of the allocator's own metrics, read at the start: `groups` switches each group of `/metrics` on or off, and `otlp`, the exporter's `otlp` block for metrics alone, sends them over OTLP ([Metrics](#metrics)). A file that does not check stops the allocator with exit status `1`. |
 | `--log.level` | `info` | `debug`, `info`, `warn` or `error`. Every line is JSON, as the exporter's. |
 | `--healthcheck` | off | Ask the allocator at `--web.listen-address` whether it is ready (`GET /ready`), or with `--healthcheck=health` whether it is alive (`GET /health`), and exit `0` on `200` or `1` otherwise, within 5 seconds, without starting it or reading its files; for a container health check, as the exporter's [`--healthcheck`](RUNNING.md#health-checks). The chart's `healthProbes.mode: exec` runs it. |
 | `--version` | | Print the version and the request types of the build, and exit. |
-| `--static-targets-file-schema` | | Print the JSON Schema of the static target file, with `discovered_targets`, for editors, and exit. |
-| `--probe-targets-file-schema` | | Print the JSON Schema of the probe targets file, for editors, and exit. |
-| `--self-metrics-file-schema` | | Print the JSON Schema of the file of `--self-metrics.config-file`, `configs/allocator-self-metrics.schema.json`, for editors, and exit. |
+| `--print-schema` | | Print the JSON Schema of a file, for editors, and exit: `static-targets`, the static target file, with `discovered_targets`; `probe-targets`, the probe targets file; or `self-metrics`, the file of `--self-metrics.file`, `configs/allocator-self-metrics.schema.json`. |
 
 Input files that are refused at the start stop the allocator with exit
 status 1, and a malformed command line with 2. Files that change while the
@@ -169,7 +167,7 @@ own checks:
 
 ### Static targets
 
-`--static-targets-file` is a [static target file](STATIC-TARGETS.md) as the
+`--static-targets.file` is a [static target file](STATIC-TARGETS.md) as the
 exporter reads it, checked against the configuration. A target may set
 `shard_key`: the allocator then allocates it by that key in place of its
 name, so every target of one key lands on one replica and shares its pools.
@@ -208,7 +206,7 @@ then be left out.
 The exporter's schema of the file, `configs/static-targets.schema.json`,
 refuses `discovered_targets`, as the exporter does. The allocator's file has
 a schema of its own, [`configs/allocator-static-targets.schema.json`](../configs/allocator-static-targets.schema.json),
-printed by `pue-allocator --static-targets-file-schema`: the exporter's,
+printed by `pue-allocator --print-schema=static-targets`: the exporter's,
 with `discovered_targets`. Start the file with
 
 ```yaml
@@ -239,7 +237,7 @@ and the values kept to the exporter a target moves to (see
 
 ### Probe targets
 
-`--probe-targets-file` lists probe jobs: targets probed with one collector,
+`--probe-targets.file` lists probe jobs: targets probed with one collector,
 with the parameters and labels Prometheus should send and attach.
 
 ```yaml
@@ -292,7 +290,7 @@ probe_jobs:
 
 The file may keep YAML anchors under top-level `x-` keys, as the exporter's
 files may. Its schema, [`configs/probe-targets.schema.json`](../configs/probe-targets.schema.json),
-printed by `pue-allocator --probe-targets-file-schema`, is for editors:
+printed by `pue-allocator --print-schema=probe-targets`, is for editors:
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/eenchev/prometheus-universal-exporter/main/configs/probe-targets.schema.json
@@ -944,7 +942,7 @@ Every instance holds the same allocation. Only the leader serves it in
 ServiceMonitor does, has one series of `pue_allocator_assigned`, and a `sum`
 over the instances counts each target once. There is no flag for it: a
 follower always serves what is its own alone, whatever
-`--self-metrics.config-file` switches on.
+`--self-metrics.file` switches on.
 
 - A follower answers `200` with the reloads of its own input files,
   `pue_allocator_reloads_total`, and the peers' families:
@@ -991,7 +989,7 @@ A replica in allocator mode heartbeats to the allocator every heartbeat
 interval with its id, the address that Prometheus should send its probes to,
 and the generation of the bundle that it has in force.
 
-**The interval.** The interval is the allocator's `--heartbeat.interval`,
+**The interval.** The interval is the allocator's `--members.heartbeat-interval`,
 10s by default, and only the allocator's. Every heartbeat answer says it,
 and the replica heartbeats at it from the next heartbeat on, so the two
 sides cannot disagree, and the exporter has no setting for it.
@@ -1038,12 +1036,12 @@ go to the others while it still scrapes them ([Handover](#members-and-allocation
 below).
 
 Any other change to the live members takes effect once it has held for
-`--settle`: a replica that is killed, or cannot be reached for a while, and is
+`--members.settle`: a replica that is killed, or cannot be reached for a while, and is
 back within it keeps its share, and nothing moves.
 
 **The first member list** forms once the live members have not changed for
-`--settle`, with each replica heard from for the first time starting the
-wait again. It forms no sooner than `--settle` or the allocator's own
+`--members.settle`, with each replica heard from for the first time starting the
+wait again. It forms no sooner than `--members.settle` or the allocator's own
 heartbeat interval, whichever is longer, after the allocator started, so a
 restarted allocator has heard from every replica before it hands out
 shares. Nor does it form sooner than the longest interval that the replicas
@@ -1065,7 +1063,7 @@ keep their bundles and Prometheus its last answers, as while the allocator
 is down.
 
 **Rollouts that shorten the interval.** Say a new instance starts with a
-shorter `--heartbeat.interval` than the instances before it said.
+shorter `--members.heartbeat-interval` than the instances before it said.
 
 - A replica first hears of it at the replica's next lookup of the instances'
   addresses on the old interval, once the instance can be found. That is
@@ -1104,20 +1102,20 @@ shorter `--heartbeat.interval` than the instances before it said.
 - What is left: a replica started once no instance from before is found any
   more has no one to learn the old interval from, and says the new one. If
   the new instance hears only such replicas before its own interval and
-  `--settle` have passed, they form the first list by themselves, and it
+  `--members.settle` have passed, they form the first list by themselves, and it
   changes as the replicas still on the old interval arrive. A rollout that
   keeps an old instance until a new one is ready, as the chart's does, finds
   an old instance throughout.
 
-`--heartbeat.interval` and `--settle` are independent, and no value of one
+`--members.heartbeat-interval` and `--members.settle` are independent, and no value of one
 is refused for the other. A shorter interval finds a replica that has
 stopped sooner, at the cost of more heartbeats: a replica whose heartbeats
 stop leaves the live members after the member TTL, and its static targets
-move `--settle` after that. A replica that restarts under the same id
-within the member TTL is never missed, whatever `--settle` is; `--settle`
+move `--members.settle` after that. A replica that restarts under the same id
+within the member TTL is never missed, whatever `--members.settle` is; `--members.settle`
 is what keeps a replica that is gone for longer without a word, but back
-within it, from moving its share. An interval longer than `--settle` makes the first member
-list wait the interval rather than `--settle`. The instances of the allocator
+within it, from moving its share. An interval longer than `--members.settle` makes the first member
+list wait the interval rather than `--members.settle`. The instances of the allocator
 check each other every `--peers.check-interval` whatever the interval
 ([Instances with discovery](#instances-with-discovery)): it is the replicas'
 timing alone. Until then the bundle and service
@@ -1167,7 +1165,7 @@ seconds (30 by default). That is logged once while the allocator stays full,
 and counted in `pue_allocator_members_refused_total`. The members that it
 has keep heartbeating, and a replica whose heartbeats stop frees its place
 when its member TTL runs out, though it stays in the member list until
-`--settle` after that.
+`--members.settle` after that.
 
 Every target, static or probe, is placed on a member by its shard key, with
 rendezvous hashing: the first 8 bytes of the SHA-256 of the member's id, a
@@ -1200,7 +1198,7 @@ at once.
 
 **A replica that stops** (on `SIGTERM` or `SIGINT`) hands its share over
 before it is gone. Its shutdown heartbeat puts the member list without it in
-force at once, without waiting for `--settle`, and the others get its static
+force at once, without waiting for `--members.settle`, and the others get its static
 targets in their bundles. The replica takes no new bundle from then on: it
 scrapes and serves its last share until its
 [`--web.shutdown-delay`](RUNNING.md#shutting-down) has passed, by when the new
@@ -1210,10 +1208,10 @@ owners scrape the targets too.
   same change. In a rollout, the new replicas thus take over from the old
   ones, rather than the old ones that are left, which stop next.
 - When no other replica is live there is nobody to hand the share to. The
-  list stays until another replica has held for `--settle`, so when all
+  list stays until another replica has held for `--members.settle`, so when all
   replicas restart at once, the first one back does not take every target.
 - A replica that restarts, under the same name too, joins again as a new one
-  does: it gets a share after `--settle`, and the replicas that had it
+  does: it gets a share after `--members.settle`, and the replicas that had it
   meanwhile drain it.
 - While both scrape a target, its series are served twice, and a rate limit
   with `share: cluster` can be exceeded by the stopping replica's part.
@@ -1229,7 +1227,7 @@ interval together, no target is missing. The
 [Helm chart](#on-kubernetes) sets both up by default.
 
 A replica that is killed, or whose host fails, hands nothing over: its targets
-are scraped by nobody until the member TTL and `--settle` have passed.
+are scraped by nobody until the member TTL and `--members.settle` have passed.
 
 Exported over OTLP with
 [`otlp.exporter_instance`](OTLP.md#the-exporter-instance), a static target's
@@ -1380,7 +1378,7 @@ they weigh together.
 
 A capacity is part of the member list: a replica that restarts with another
 capacity changes the placement as a member's coming or going does, once the
-list has held for `--settle`. A static target that moves weighs on its new
+list has held for `--members.settle`. A static target that moves weighs on its new
 owner from the moment it moves; the member that keeps it draining for one of
 its intervals ([Handover](#members-and-allocation)) holds its weight
 separately, as draining.
@@ -1582,7 +1580,7 @@ probe's `__address__`), `instance` (the replica process's name, of 1 to 64 bytes
 
 The answer is `{"generation": "…", "heartbeat_interval_seconds": 10,
 "instance": "…"}`: the generation of the member's bundle (or `""` while the
-member list has not formed), `--heartbeat.interval` in seconds, and the name
+member list has not formed), `--members.heartbeat-interval` in seconds, and the name
 of the instance that answered, random and made at its start. It also has
 `"same_name": true` while another process heartbeats under the member's
 name ([Members and allocation](#members-and-allocation)), and
@@ -1684,7 +1682,7 @@ Prometheus asking again. Each wait has its own setting:
 | A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is` and `solarman_scan`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
 | A follower's targets, among peers | at once, by the fetch of the leader's snapshot that it keeps open; within `2s` right after another change | `--peers.check-interval`; the chart's `allocator.peerCheckInterval` ([Instances with discovery](#instances-with-discovery)) |
 | The leader, among peers, when it stops answering | once its votes have run out, within about `15s`; never while fewer than a majority are live | `--peers.failure-threshold`, `--peers.check-interval` and `--peers.check-timeout`; the chart's `allocator.peerFailureThreshold`, `allocator.peerCheckInterval` and `allocator.peerCheckTimeout`. A leader shutting down cleanly is replaced at the next check. |
-| The members: a replica joining, shutting down or gone | the settle time for a replica joining; nothing for one shutting down cleanly, whose heartbeat says so (on `SIGTERM`), while another is live; for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--heartbeat.interval` (`10s`) and `--settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |
+| The members: a replica joining, shutting down or gone | the settle time for a replica joining; nothing for one shutting down cleanly, whose heartbeat says so (on `SIGTERM`), while another is live; for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--members.heartbeat-interval` (`10s`) and `--members.settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |
 | A bundle, to a replica | nothing: the long poll answers at once | |
 | A probe target, to Prometheus | Prometheus's next ask of `/v1/sd/<job>`, every `1m` by its default | the scrape configuration's `http_sd_configs` `refresh_interval`; the chart's `allocator.scrapeConfig.refreshInterval` (`30s`) |
 
@@ -1817,14 +1815,14 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     it reads the input files again (`--config.watch-interval`) or that it
     read them once. On a wide screen the facts stand two to a line;
   - folded away, *Self-metrics*: which [groups of `/metrics`](#metrics)
-    are published, each on or off and whether `--self-metrics.config-file`
+    are published, each on or off and whether `--self-metrics.file`
     sets it, read only, and, with an OTLP export, how often it sends them, as
     which service, and how its exports went. A failing export is marked while
     it is folded too;
 - the members, in one table with what each carries. A line above it says how
   many there are, how much of its fair share the most loaded one holds, and
   the version all of them run; the heartbeat interval, the member TTL and
-  `--settle` are behind the heading's ⓘ. A row has:
+  `--members.settle` are behind the heading's ⓘ. A row has:
   - its address, and how long ago its last heartbeat came, marked when a
     heartbeat is overdue (more than one and a half intervals after the last);
   - its version, only while the members run different ones;
@@ -1841,7 +1839,7 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     ([Weights and capacity](#weights-and-capacity)). A capacity other than 1
     is said under it; one that its heartbeats changed is shown as the one
     that the member list places it by, an arrow and the new one, until it has
-    held for `--settle`;
+    held for `--members.settle`;
   - a bar of its weight, with a segment each for the static, the draining
     and the probe weight, and its fair share marked on it. The legend above
     the table names them *static targets, owned*, *static targets, draining*,
@@ -1939,7 +1937,7 @@ The page writes a duration, an interval or an age, as the exporter's pages
 do: Go's form with every unit that is zero left out, `1m`, `1m30s`, `2h`
 and `1h30s` rather than `1m0s`, `1m30s`, `2h0m0s` and `1h0m30s`. An
 interval configured keeps its fraction, a `--config.watch-interval` of
-`500ms` as `500ms` and a `--settle` of `1500ms` as `1.5s`; an age, how long
+`500ms` as `500ms` and a `--members.settle` of `1500ms` as `1.5s`; an age, how long
 ago something was, is in whole seconds. The JSON keeps its values: seconds
 as numbers, and a static target's `interval` as Go writes it, `1m0s`.
 
@@ -2047,7 +2045,7 @@ with its age in seconds beside it. The fields are:
 - `self_metrics`: `groups` (all but `discovery` on an instance that does
   not lead), each with its `name`, `on`, `how` (`always`,
   `set` or `default`) and `in_use`, `groups_on`, `file` (the file of
-  `--self-metrics.config-file`) and, while the metrics are sent over OTLP,
+  `--self-metrics.file`) and, while the metrics are sent over OTLP,
   `otlp`: `interval_seconds`, `service_name`, `successes`, `failures`,
   `points`, `last_success`, `last_attempt`, each with how long ago it was,
   and `last_error` ([Metrics](#metrics)). A follower's `last_refresh` and
@@ -2264,7 +2262,7 @@ exporter's [self-metrics](SELF-METRICS.md#groups) are:
 | `runtime` | The `go_` and `process_` series every Go program publishes, named and meaning as `prometheus/client_golang` has them, as the exporter's runtime group does ([Self-metrics](SELF-METRICS.md)). |
 | `otlp` | `pue_allocator_otlp_exports_total{result}`, `pue_allocator_otlp_points_sent_total` and `pue_allocator_otlp_last_export_success_timestamp_seconds`; published only while the metrics are sent over OTLP. |
 
-Every group is on unless the file of `--self-metrics.config-file` switches
+Every group is on unless the file of `--self-metrics.file` switches
 it off. On a follower `allocation` and `discovery`, and the members and
 generations of `core`, are off whatever the file says: they are the
 leader's ([Leader-only metrics](#leader-only-metrics)), and they come back
@@ -2280,7 +2278,7 @@ again. It is logged once, until one succeeds again. The file is read at
 the start; a change takes a restart.
 
 ```yaml
-# pue-allocator --self-metrics.config-file=self-metrics.yaml
+# pue-allocator --self-metrics.file=self-metrics.yaml
 groups:
   discovery: false   # every other group stays on
 otlp:
@@ -2295,7 +2293,7 @@ for `peers` without `--peers` and `otlp` while nothing is sent over OTLP,
 and how the OTLP export goes. An instance that does not lead leaves the
 `allocation` and `discovery` groups out, which it does not publish, and
 says that they are the leader's. `/v1/status` gives the same as
-`self_metrics`. `pue-allocator --self-metrics-file-schema` prints the
+`self_metrics`. `pue-allocator --print-schema=self-metrics` prints the
 file's JSON Schema, `configs/allocator-self-metrics.schema.json`.
 
 | Metric | Type | Meaning |

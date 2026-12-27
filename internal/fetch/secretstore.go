@@ -793,14 +793,11 @@ func (names SecretReferences) walk(v reflect.Value, key string) (at, written str
 		}
 		return names.walk(v.Elem(), key)
 	case reflect.Struct:
-		// The keys of a block that names credential files, as
-		// basic_auth_file's username and password are, are that key's.
-		inFiles := strings.HasSuffix(key, "_file") || strings.HasSuffix(key, "_files")
 		for i, name := range secretFieldKeys(v.Type()) {
-			switch {
-			case name == "-":
+			switch name {
+			case "-":
 				continue
-			case name == "" || inFiles:
+			case "":
 				name = key
 			}
 			if at, written, err := names.walk(v.Field(i), name); err != nil {

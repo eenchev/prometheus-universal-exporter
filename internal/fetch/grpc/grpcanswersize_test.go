@@ -84,7 +84,7 @@ func TestGRPCAnAnswerWhoseJSONIsOverTheLimitIsRefusedBeforeItIsDecoded(t *testin
 	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) {
 		r.Descriptors, r.ProtoFiles, r.ProtoImportPaths = "proto", []string{grpctest.WriteSources(t, dir)}, []string{dir}
 	})
-	c.Request.MaxResponseBytes = 10 << 20
+	c.Limits.MaxResponseBytes = 10 << 20
 	checked := validGRPC(t, c)
 
 	var err error
@@ -138,7 +138,7 @@ func TestGRPCAnAnswerTheCountLetsThroughIsMeasuredAsJSON(t *testing.T) {
 	if count.bad || count.n >= int64(len(resp.Body)) {
 		t.Fatalf("count %d of %d bytes", count.n, len(resp.Body))
 	}
-	c.Request.MaxResponseBytes = model.ByteSize((count.n + int64(len(resp.Body))) / 2)
+	c.Limits.MaxResponseBytes = model.ByteSize((count.n + int64(len(resp.Body))) / 2)
 	checked = validGRPC(t, c)
 	_, err = fetch.FetchCollector(context.Background(), server.Addr, checked, fetch.RequestOverrides{}, nil)
 	if err == nil || !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), fmt.Sprintf("the answer is %d bytes as JSON", len(resp.Body))) {

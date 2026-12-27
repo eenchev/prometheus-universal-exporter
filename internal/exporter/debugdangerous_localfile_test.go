@@ -14,7 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// With --web.debug.dangerous a localfile playground probed with no
+// With --web.debug=dangerous a localfile playground probed with no
 // request_from reads the file its request names, under the root it names,
 // as a configured localfile collector's probe reads it; without the flag it
 // is told it makes no request of its own, and reads nothing.
@@ -49,7 +49,7 @@ func TestTheDangerousDebugModeLetsALocalfilePlaygroundReadAFile(t *testing.T) {
 	if answer := run(server, http.StatusBadRequest); !strings.Contains(answer.Error, "makes no request of its own") {
 		t.Errorf("without the flag: %+v", answer)
 	}
-	server.SetDebugDangerous(true)
+	server.SetDebug(DebugDangerous)
 	answer := run(server, http.StatusOK)
 	if !answer.OK || !strings.Contains(answer.Series, "file_series 7") || !answer.Dangerous {
 		t.Errorf("with the flag: %+v", answer)

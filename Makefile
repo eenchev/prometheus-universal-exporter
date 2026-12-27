@@ -262,12 +262,12 @@ new-request-type:
 # request type.
 schemas:
 	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && go test -count=1 -tags "$$tags" -run '^TestTheRequestKeyCatalogueIsCurrent$$' ./internal/config/ -args -update-request-keys
-	go run . --config.schema > configs/config.schema.json
-	go run . --config.collector-file-schema > configs/collector-file.schema.json
-	go run . --static-targets-file-schema > configs/static-targets.schema.json
-	go run ./cmd/pue-allocator --static-targets-file-schema > configs/allocator-static-targets.schema.json
-	go run ./cmd/pue-allocator --probe-targets-file-schema > configs/probe-targets.schema.json
-	go run ./cmd/pue-allocator --self-metrics-file-schema > configs/allocator-self-metrics.schema.json
+	go run . --print-schema=config > configs/config.schema.json
+	go run . --print-schema=collector-file > configs/collector-file.schema.json
+	go run . --print-schema=static-targets > configs/static-targets.schema.json
+	go run ./cmd/pue-allocator --print-schema=static-targets > configs/allocator-static-targets.schema.json
+	go run ./cmd/pue-allocator --print-schema=probe-targets > configs/probe-targets.schema.json
+	go run ./cmd/pue-allocator --print-schema=self-metrics > configs/allocator-self-metrics.schema.json
 
 vet:
 	go vet ./...
@@ -449,7 +449,7 @@ helm-test: helm-version
 	@# Static targets without OTLP, and the monitor of their endpoint.
 	@set -eu; \
 	out="$$(helm template test charts/prometheus-universal-exporter --set staticTargets.enabled=true --set-file staticTargets.data=testdata/chart/static-targets-endpoint-only.yaml)"; \
-	echo "$$out" | grep -q -- '--static-targets-file=/etc/prometheus-universal-exporter-static-targets/static-targets.yaml'; \
+	echo "$$out" | grep -q -- '--static-targets.file=/etc/prometheus-universal-exporter-static-targets/static-targets.yaml'; \
 	echo "$$out" | grep -q -- '--web.static-targets-path=/static-targets'; \
 	echo "$$out" | grep -q 'name: ".*-static-targets"$$'; \
 	echo "$$out" | grep -q 'path: "/static-targets"'; \
@@ -462,8 +462,8 @@ helm-test: helm-version
 		exit 1; \
 	fi; \
 	out="$$(helm template test charts/prometheus-universal-exporter)"; \
-	if echo "$$out" | grep -q -- '--static-targets-file'; then \
-		echo "--static-targets-file rendered without staticTargets.enabled" >&2; \
+	if echo "$$out" | grep -q -- '--static-targets.file'; then \
+		echo "--static-targets.file rendered without staticTargets.enabled" >&2; \
 		exit 1; \
 	fi
 	@# The Recreate strategy renders no rollingUpdate, which Kubernetes refuses
@@ -547,10 +547,10 @@ helm-test: helm-version
 	@# mode, with the ScrapeConfig of a probe job; and what the allocator
 	@# cannot run with is rejected.
 	@# The allocator's self-metrics file: a ConfigMap of its own, mounted
-	@# and named by --self-metrics.config-file; a key it lacks is refused.
+	@# and named by --self-metrics.file; a key it lacks is refused.
 	@set -eu; \
 	out="$$(helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set-json 'allocator.selfMetrics={"groups":{"discovery":false},"otlp":{"enabled":true,"endpoint":"http://otel-collector:4318/v1/metrics"}}')"; \
-	echo "$$out" | grep -q -- '--self-metrics.config-file=/etc/prometheus-universal-exporter-self-metrics/self-metrics.yaml'; \
+	echo "$$out" | grep -q -- '--self-metrics.file=/etc/prometheus-universal-exporter-self-metrics/self-metrics.yaml'; \
 	echo "$$out" | grep -q 'name: "test-prometheus-universal-exporter-allocator-self-metrics"'; \
 	echo "$$out" | python3 tools/check-manifests.py; \
 	if helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set-json 'allocator.selfMetrics={"grups":{}}' >/dev/null 2>&1; then \
@@ -576,7 +576,7 @@ helm-test: helm-version
 		exit 1; \
 	fi; \
 	out="$$(helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set allocator.heartbeatInterval=30s)"; \
-	echo "$$out" | grep -q -- '- "--heartbeat.interval=30s"'; \
+	echo "$$out" | grep -q -- '- "--members.heartbeat-interval=30s"'; \
 	echo "$$out" | grep -q 'minReadySeconds: 150'; \
 	if helm template test charts/prometheus-universal-exporter --set allocator.enabled=true --set allocator.heartbeatInterval=3m >/dev/null 2>&1; then \
 		echo "helm template accepted an allocator heartbeat interval over 2m" >&2; \
@@ -627,7 +627,7 @@ helm-test: helm-version
 		echo "helm template accepted --log.level in extraArgs, which server.logLevel manages" >&2; \
 		exit 1; \
 	fi
-	@for oneshot in --dry-run --config.schema --config.collector-file-schema --static-targets-file-schema --version --help; do \
+	@for oneshot in --dry-run --print-schema=config --print-schema=collector-file --print-schema=static-targets --version --help; do \
 		if helm template test charts/prometheus-universal-exporter --set-json "extraArgs=[\"$$oneshot\"]" >/dev/null 2>&1; then \
 			echo "helm template accepted $$oneshot in extraArgs, which would make the pod exit instead of serving" >&2; \
 			exit 1; \

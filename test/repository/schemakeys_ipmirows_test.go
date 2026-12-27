@@ -26,6 +26,6 @@ func ipmiSchemaKeys() []schemaKey {
 	return []schemaKey{
 		{key: "collectors[].request.privilege", of: "ipmi", document: ipmiCollector, at: request, setting: "      privilege: %s\n", valid: "operator", invalid: "root", absent: true, empty: true, built: true},
 		{key: "collectors[].request.cipher_suite", of: "ipmi", document: ipmiCollector, at: request, setting: "      cipher_suite: %s\n", valid: "3", invalid: "18", absent: true, built: true},
-		{key: "collectors[].request.reads[]", of: "ipmi", document: ipmiCollector, at: request, setting: "      reads: [%s]\n", valid: "sel", invalid: "fans", absent: true, built: true},
+		{key: "collectors[].request.reports[]", of: "ipmi", document: ipmiCollector, at: request, setting: "      reports: [%s]\n", valid: "sel", invalid: "fans", absent: true, built: true},
 	}
 }

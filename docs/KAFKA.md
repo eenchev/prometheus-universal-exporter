@@ -89,7 +89,7 @@ collectors:
 | `username`, `password_file` | — | The account of a PLAIN or SCRAM login, both or neither. The file is read at each scrape. |
 | `bearer_token_file` | — | The token of an OAUTHBEARER login, in place of an account. The file is read at each scrape. |
 | `sasl_mechanism` | see notes | `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`, `OAUTHBEARER` or `AWS_MSK_IAM`. Left out, `PLAIN` with a username, `OAUTHBEARER` with a token file, and no login without either. |
-| `aws_region` | see notes | The region an `AWS_MSK_IAM` login signs for, such as `eu-west-1`. Left out, the region in the target's MSK name, else the AWS SDK's configuration's, such as `AWS_REGION`. Set only with `AWS_MSK_IAM`. |
+| `region` | see notes | The region an `AWS_MSK_IAM` login signs for, such as `eu-west-1`. Left out, the region in the target's MSK name, else the AWS SDK's configuration's, such as `AWS_REGION`. Set only with `AWS_MSK_IAM`. |
 | `include_topics`, `exclude_topics` | every topic | Regular expressions ([RE2](https://github.com/google/re2/wiki/Syntax)), at most 100 each. A topic is reported when its whole name matches one of `include_topics`, or that key is left out, and none of `exclude_topics`. |
 | `internal_topics` | `false` | Report Kafka's own topics too, such as `__consumer_offsets`. Without it they are left out whatever `include_topics` says. |
 | `include_groups`, `exclude_groups` | every group | The same, for consumer groups. |
@@ -98,7 +98,7 @@ collectors:
 | `offset_commits` | `false` | Read the groups' offset commits in Kafka's own topic, `__consumer_offsets`, and count them by group and topic in `offset_commits` ([Offset commits](#offset-commits)). The login needs the `READ` permission on that topic. |
 | `lag_timestamps` | `false` | Read a lagging group's `lag_seconds` from the time the message at its committed offset was written, in place of the estimate from the scrapes' offsets ([Lag in seconds](#lag-in-seconds)). The login needs the `READ` permission on the topics. |
 | `tls` | — | How each broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), over TLS (see [The target](#the-target)). |
-| `max_response_bytes` | `10MiB` | The most bytes the brokers' answers come to, together, in one scrape. |
+| `limits.max_response_bytes` | `10MiB` | The most bytes the brokers' answers come to, together, in one scrape. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). They apply to every broker, by the name the cluster gives it and by the address it is reached at. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
@@ -494,7 +494,7 @@ made at each scrape and is good for 15 minutes.
   `kafka-cluster:DescribeTopic` and `kafka-cluster:DescribeGroup` on the
   cluster, its topics and its groups, and
   `kafka-cluster:DescribeTopicDynamicConfiguration` for `topic_configs`.
-- **The region** is `aws_region`, else the one in the target's name, as
+- **The region** is `region`, else the one in the target's name, as
   `eu-west-1` is in `b-1.prod.abc123.c2.kafka.eu-west-1.amazonaws.com`,
   provisioned or serverless, else the AWS SDK's configuration's.
 - **The target** must be written `tls://`, or without a scheme beside a
@@ -532,9 +532,8 @@ targets:
 A scrape is bounded by these:
 
 - **Its deadline:** the probe's `timeout`, or the scrape's own, 30 seconds
-  when neither is set.
-- **The response limit,** `request.max_response_bytes` or
-  `limits.max_response_bytes`: the brokers' answers together may come to no
+  when it is not set.
+- **The response limit,** `limits.max_response_bytes`: the brokers' answers together may come to no
   more than this, or the scrape fails.
 - **Partitions and groups:** at most 10,000 partitions of the chosen topics
   and 1,000 chosen groups are reported. More fail the scrape, saying to
@@ -646,7 +645,7 @@ done here: see [Limitations](#limitations).
 - **`refused the AWS_MSK_IAM login of the AWS credentials`.** The broker
   does not take the signature or the policy: the credentials lack
   `kafka-cluster:Connect` on the cluster, the region is not the cluster's
-  (set `aws_region`), or the exporter's clock is more than five minutes
+  (set `region`), or the exporter's clock is more than five minutes
   off.
 - **`listed no log directories`.** Kafka answers so a login without the
   `DESCRIBE` permission on the cluster; grant it, or leave `log_dirs` out.
@@ -691,7 +690,7 @@ committed offsets, and MUST send no request that changes the cluster.
 | Key | Default | Rule |
 | --- | --- | --- |
 | `sasl_mechanism` | see rule | `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`, `OAUTHBEARER` or `AWS_MSK_IAM`, or `""`, the key left out. Left out, `PLAIN` with a `username`, `OAUTHBEARER` with a `bearer_token_file`, and no login without either. `OAUTHBEARER` without `bearer_token_file`, `AWS_MSK_IAM` with `username`, `password_file` or `bearer_token_file`, `AWS_MSK_IAM` in a build without `s3file`, and another mechanism without `username`, MUST be refused. |
-| `aws_region` | see rule | The region an `AWS_MSK_IAM` login signs for: lower case letters, digits and `-`. Left out, the region of a target named `….kafka.<region>.amazonaws.com` or `….kafka-serverless.<region>.amazonaws.com`, or the same under `.amazonaws.com.cn`, else the AWS SDK's configuration's. Refused without `AWS_MSK_IAM`. |
+| `region` | see rule | The region an `AWS_MSK_IAM` login signs for: lower case letters, digits and `-`. Left out, the region of a target named `….kafka.<region>.amazonaws.com` or `….kafka-serverless.<region>.amazonaws.com`, or the same under `.amazonaws.com.cn`, else the AWS SDK's configuration's. Refused without `AWS_MSK_IAM`. |
 | `username`, `password_file` | — | Both or neither; the file is read at each scrape, and an empty one fails it. |
 | `bearer_token_file` | — | A token, read at each scrape; refused beside `username` or `password_file`, and with a placeholder. |
 | `include_topics`, `exclude_topics`, `include_groups`, `exclude_groups` | — | At most 100 regular expressions each, each 1 to 1,000 bytes and one that compiles (RE2). A name is chosen when it matches one of the include list whole, or that list is left out, and none of the exclude list. |
@@ -701,7 +700,7 @@ committed offsets, and MUST send no request that changes the cluster.
 | `lag_timestamps` | `false` | Read `lag_seconds` from the headers of the batches at the groups' committed offsets (Fetch). |
 | `topic_configs` | — | At most 100 distinct names of topics' settings, each 1 to 100 bytes of `a-z`, `0-9`, `.`, `_` and `-`, beginning with a letter or a digit, to ask of the chosen topics (DescribeConfigs). |
 | `tls` | — | As for `http` (§ 42.14), used over TLS, on every connection; `cert_file` and `key_file` together. |
-| `max_response_bytes` | § 20 | The most bytes the answers of one scrape come to, together. |
+| `limits.max_response_bytes` | § 20 | The most bytes the answers of one scrape come to, together. |
 | `allowed_targets`, `denied_targets` | — | As for `http` (§ 26.1), on the target's name, on each other broker's name before its connection, and on every address a connection is made to. |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |
@@ -752,7 +751,7 @@ committed offsets, and MUST send no request that changes the cluster.
   of the client ID added after. The credentials MUST be those of the AWS
   SDK's default chain, and the token MUST be made once a scrape. A target
   that is not TLS MUST fail the scrape before anything is sent, and a
-  region known neither way MUST fail it naming `aws_region`.
+  region known neither way MUST fail it naming `region`.
 - A scrape MUST ask the target the cluster's metadata for every topic,
   without creating one. It MUST then ask every broker the metadata lists
   for the groups it coordinates, then the broker that listed each chosen

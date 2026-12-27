@@ -38,7 +38,7 @@ func KafkaAWSBuilt() error { return nil }
 func KafkaMSKToken(ctx context.Context, region, userAgent string) (string, error) {
 	cfg, err := sigV4Configuration(ctx, region)
 	if errors.Is(err, errNoAWSRegion) {
-		return "", errors.New("no AWS region is known for the AWS_MSK_IAM login; set request.aws_region, or AWS_REGION")
+		return "", errors.New("no AWS region is known for the AWS_MSK_IAM login; set request.region, or AWS_REGION")
 	}
 	if err != nil {
 		return "", err

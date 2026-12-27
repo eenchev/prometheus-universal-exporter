@@ -43,7 +43,7 @@ targets:
     collector: remote
     target: db2.example.com
 `)
-	out := runCheckCLI(t, "--config.file="+config, "--static-targets-file="+targets)
+	out := runCheckCLI(t, "--config.file="+config, "--static-targets.file="+targets)
 	if out.code != 0 {
 		t.Fatalf("exit=%d\n%s", out.code, out.stderr)
 	}

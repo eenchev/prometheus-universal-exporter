@@ -24,7 +24,7 @@ func (r checkRun) has(check string) bool {
 }
 
 // Only the steps that apply are reported: no targets check without a targets
-// file, and no watch check without --config.watch.
+// file, and no watch check without --config.watch-interval.
 func TestCheckReportsOnlyTheStepsThatApply(t *testing.T) {
 	out := runCheckCLI(t, "--config.file="+testutil.WriteFile(t, "config.yaml", testutil.MinimalConfig))
 	if out.code != 0 {
@@ -156,16 +156,16 @@ func TestStartupAndDryRunNameTheCollectorFileOfAPythonFault(t *testing.T) {
 	}
 }
 
-// With --config.watch the report has a config_watch entry with the interval;
-// a non-positive one is a command-line error before the check
-// (TestANonPositiveWatchIntervalIsACommandLineError).
+// With --config.watch-interval the report has a config_watch entry with the
+// interval; one out of bounds is a command-line error before the check
+// (TestAWatchIntervalOutOfBoundsIsACommandLineError).
 func TestCheckValidatesTheWatchFlags(t *testing.T) {
 	conf := "--config.file=" + testutil.WriteFile(t, "config.yaml", testutil.MinimalConfig)
-	good := runCheckCLI(t, conf, "--config.watch", "--config.watch-interval=90s")
+	good := runCheckCLI(t, conf, "--config.watch-interval=90s")
 	if good.code != 0 || good.result(t, "config_watch").Details["interval"] != "1m30s" {
 		t.Fatalf("exit=%d\n%s", good.code, good.stdout)
 	}
-	// Without the watch the interval is never read, at startup or here.
+	// 0 is no watch, and says nothing of one.
 	if unused := runCheckCLI(t, conf, "--config.watch-interval=0s"); unused.code != 0 || unused.has("config_watch") {
 		t.Fatalf("exit=%d\n%s", unused.code, unused.stdout)
 	}
@@ -194,7 +194,7 @@ func TestCheckHonoursEnvironmentExpansion(t *testing.T) {
 // own flag says so.
 func TestCheckExpandsTheStaticTargetFileByItsOwnFlag(t *testing.T) {
 	conf := "--config.file=" + testutil.WriteFile(t, "config.yaml", strings.Replace(testutil.MinimalConfig, "path: /status", "path: ${CHECK_DEMO_PATH}", 1))
-	targets := "--static-targets-file=" + testutil.WriteFile(t, "targets.yaml", "interval: 1m\ntargets:\n  - name: one\n    collector: demo\n    target: ${CHECK_DEMO_TARGET}\n")
+	targets := "--static-targets.file=" + testutil.WriteFile(t, "targets.yaml", "interval: 1m\ntargets:\n  - name: one\n    collector: demo\n    target: ${CHECK_DEMO_TARGET}\n")
 	t.Setenv("CHECK_DEMO_PATH", "/status")
 	t.Setenv("CHECK_DEMO_TARGET", "http://api.example:8080")
 
@@ -223,7 +223,7 @@ func TestCheckExpandsTheStaticTargetFileByItsOwnFlag(t *testing.T) {
 
 // An argument that is not a flag is a command-line error, at a start and at a
 // --dry-run alike. The flag package stops reading at one and leaves the flags
-// after it unread, so "--config.watch true --static-targets-file=..." would
+// after it unread, so "--web.enable-lifecycle true --static-targets.file=..." would
 // otherwise start an exporter without its static targets, and without a word.
 func TestAnArgumentThatIsNotAFlagIsACommandLineError(t *testing.T) {
 	conf := "--config.file=" + testutil.WriteFile(t, "config.yaml", testutil.MinimalConfig)
@@ -231,7 +231,7 @@ func TestAnArgumentThatIsNotAFlagIsACommandLineError(t *testing.T) {
 	// status 1, rather than serve.
 	missing := "--config.file=/nonexistent/config.yaml"
 	for argument, args := range map[string][]string{
-		"true":         {missing, "--config.watch", "true", "--static-targets-file=/nonexistent/targets.yaml"},
+		"true":         {missing, "--web.enable-lifecycle", "true", "--static-targets.file=/nonexistent/targets.yaml"},
 		"false":        {"--dry-run", conf, "--config.expand-env", "false"},
 		"targets.yaml": {"--dry-run", conf, "targets.yaml"},
 		"":             {missing, ""},
@@ -304,7 +304,7 @@ func TestDryRunReportsAnInvalidMetricsPrefix(t *testing.T) {
 // still fails it, at its line.
 func TestDryRunTakesASizeWrittenWithAnExponent(t *testing.T) {
 	sized := func(size string) string {
-		return testutil.WriteFile(t, "config.yaml", "collectors:\n  - name: sized\n    request:\n      type: http\n      max_response_bytes: "+size+"\n    transform: {type: regex}\n    limits: {max_output_bytes: "+size+"}\n    metrics:\n      - name: v\n        expression: 'v=(\\d+)'\n")
+		return testutil.WriteFile(t, "config.yaml", "collectors:\n  - name: sized\n    request:\n      type: http\n    limits:\n      max_response_bytes: "+size+"\n      max_output_bytes: "+size+"\n    transform: {type: regex}\n    metrics:\n      - name: v\n        expression: 'v=(\\d+)'\n")
 	}
 	for _, size := range []string{"1e6", "1000000.0", "2.5e6"} {
 		out := runCheckCLI(t, "--config.file="+sized(size))
@@ -314,7 +314,7 @@ func TestDryRunTakesASizeWrittenWithAnExponent(t *testing.T) {
 	}
 	out := runCheckCLI(t, "--config.file="+sized("1e-1"))
 	result := out.result(t, "config")
-	if out.code != 1 || result.Status != checkFailed || len(result.Errors) != 1 || !strings.Contains(result.Errors[0], `line 5: size "1e-1" is not a number of bytes or a number with a unit such as 512KiB, 10MB or 1.5GiB; line 7: size "1e-1" is not`) {
+	if out.code != 1 || result.Status != checkFailed || len(result.Errors) != 1 || !strings.Contains(result.Errors[0], `line 6: size "1e-1" is not a number of bytes or a number with a unit such as 512KiB, 10MB or 1.5GiB; line 7: size "1e-1" is not`) {
 		t.Fatalf("sizes written 1e-1: exit=%d config=%+v", out.code, result)
 	}
 }
@@ -418,7 +418,7 @@ func TestDryRunWarnsOfAnUnsetDecoder(t *testing.T) {
 // own flag expands it, refusing to start without the variable.
 func TestStartupExpandsTheStaticTargetFileByItsOwnFlag(t *testing.T) {
 	conf := "--config.file=" + testutil.WriteFile(t, "config.yaml", testutil.MinimalConfig)
-	targets := "--static-targets-file=" + testutil.WriteFile(t, "targets.yaml", "interval: 1m\ntargets:\n  - name: one\n    collector: demo\n    target: ${STARTUP_DEMO_TARGET}\n")
+	targets := "--static-targets.file=" + testutil.WriteFile(t, "targets.yaml", "interval: 1m\ntargets:\n  - name: one\n    collector: demo\n    target: ${STARTUP_DEMO_TARGET}\n")
 	os.Unsetenv("STARTUP_DEMO_TARGET")
 	for flag, want := range map[string]string{
 		"--config.expand-env":         "must have an absolute target URL",
@@ -570,7 +570,7 @@ func TestDryRunReportsHowACollectorConnects(t *testing.T) {
     request:
       type: http
       proxy_url: http://proxy.example:3128
-      proxy_basic_auth_file: {username: `+username+`, password: `+password+`}
+      proxy_basic_auth: {username_file: `+username+`, password_file: `+password+`}
     transform: {type: regex}
     metrics: [{name: v, expression: 'v=(\d+)'}]
   - name: direct
@@ -598,7 +598,7 @@ collectors:
 	policies, _ := check.result(t, "config").Details["request_policies"].(map[string]any)
 	want := map[string]any{
 		"docker":      map[string]any{"unix_socket": "/var/run/docker.sock"},
-		"proxied":     map[string]any{"proxy": "http://proxy.example:3128", "proxy_basic_auth_file": map[string]any{"username": username, "password": password}},
+		"proxied":     map[string]any{"proxy": "http://proxy.example:3128", "proxy_basic_auth": map[string]any{"username_file": username, "password_file": password}},
 		"direct":      map[string]any{"proxy": "direct"},
 		"environment": map[string]any{"proxy": "environment"},
 		"by_name":     map[string]any{"proxy": "environment", "proxy_resolve": "proxy"},
@@ -817,7 +817,7 @@ func TestDryRunReportsALabelExpressionOfBlanks(t *testing.T) {
 	}
 }
 
-// --web.debug takes off, edit or full, in any case, and nothing else, which
+// --web.debug takes off, edit, full or dangerous, in any case, and nothing else, which
 // is a command-line error before --dry-run.
 func TestTheDebugLevelIsACommandLineChoice(t *testing.T) {
 	for _, level := range []string{"off", "edit", "full", "FULL"} {
@@ -828,7 +828,7 @@ func TestTheDebugLevelIsACommandLineChoice(t *testing.T) {
 	}
 	for _, args := range [][]string{{"--web.debug=on"}, {"--dry-run", "--config.file=configs/config.example.yaml", "--web.debug=true"}, {"--web.debug="}} {
 		out := runCLI(t, args...)
-		if out.code != 2 || !strings.Contains(out.stderr, "is not a level; use off, edit or full") || out.stdout != "" {
+		if out.code != 2 || !strings.Contains(out.stderr, "is not a level; use off, edit, full or dangerous") || out.stdout != "" {
 			t.Errorf("%v: exit=%d stderr=%s stdout=%s", args, out.code, out.stderr, out.stdout)
 		}
 	}
@@ -864,21 +864,10 @@ func TestTheDebugLevelReachesTheServer(t *testing.T) {
 	}
 }
 
-// --web.debug.dangerous is a command-line error below --web.debug=full, at
-// a start and with --dry-run alike; at full the exporter starts and warns,
-// at warn, of what it lets the Collectors page's playground do.
-func TestTheDangerousDebugModeNeedsFullAndIsWarnedOf(t *testing.T) {
-	for _, args := range [][]string{
-		{"--web.debug.dangerous"},
-		{"--web.debug=edit", "--web.debug.dangerous"},
-		{"--dry-run", "--config.file=configs/config.example.yaml", "--web.debug=edit", "--web.debug.dangerous=true"},
-	} {
-		out := runCLI(t, args...)
-		if out.code != 2 || !strings.Contains(out.stderr, "--web.debug.dangerous needs --web.debug=full") || out.stdout != "" {
-			t.Errorf("%v: exit=%d stderr=%s stdout=%s", args, out.code, out.stderr, out.stdout)
-		}
-	}
-	p := startHeldExporter(t, "--web.debug=full", "--web.debug.dangerous")
+// At --web.debug=dangerous the exporter starts and warns, at warn, of what it
+// lets the Collectors page's playground do.
+func TestTheDangerousDebugModeIsWarnedOf(t *testing.T) {
+	p := startHeldExporter(t, "--web.debug=dangerous")
 	defer func() { _ = p.cmd.Process.Kill() }()
 	resp, err := http.Get("http://" + p.address + "/collectors")
 	if err != nil {
@@ -887,7 +876,7 @@ func TestTheDangerousDebugModeNeedsFullAndIsWarnedOf(t *testing.T) {
 	_ = resp.Body.Close()
 	warned := false
 	for line := range strings.SplitSeq(p.logs.String(), "\n") {
-		if strings.Contains(line, `"level":"WARN"`) && strings.Contains(line, `"msg":"--web.debug.dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions`) {
+		if strings.Contains(line, `"level":"WARN"`) && strings.Contains(line, `"msg":"--web.debug=dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions`) {
 			warned = true
 		}
 	}
@@ -925,13 +914,13 @@ func TestDryRunReportsAChain(t *testing.T) {
 func TestCheckNamesTheDiscoveredTargetsEntries(t *testing.T) {
 	conf := "--config.file=" + testutil.WriteFile(t, "config.yaml", testutil.MinimalConfig)
 	entries := "interval: 1m\ndiscovered_targets:\n  - name: node\n    collector: demo\n    target_template: http://{{address}}/m\n    discovery:\n      - dns_sd: {names: [_m._tcp.a.test]}\n"
-	run := runCheckCLI(t, conf, "--static-targets-file="+testutil.WriteFile(t, "targets.yaml", entries))
+	run := runCheckCLI(t, conf, "--static-targets.file="+testutil.WriteFile(t, "targets.yaml", entries))
 	details := run.result(t, "static_targets").Details
 	if run.code != 0 || fmt.Sprint(details["discovered_targets"]) != "[node]" || fmt.Sprint(details["targets"]) != "[]" {
 		t.Fatalf("exit=%d\n%s", run.code, run.stdout)
 	}
 	bare := strings.Replace(entries, "    target_template: http://{{address}}/m\n", "", 1)
-	if run := runCheckCLI(t, conf, "--static-targets-file="+testutil.WriteFile(t, "targets.yaml", bare)); run.code != 1 || !strings.Contains(strings.Join(run.result(t, "static_targets").Errors, " "), "checked with the address 192.0.2.1:9100") {
+	if run := runCheckCLI(t, conf, "--static-targets.file="+testutil.WriteFile(t, "targets.yaml", bare)); run.code != 1 || !strings.Contains(strings.Join(run.result(t, "static_targets").Errors, " "), "checked with the address 192.0.2.1:9100") {
 		t.Fatalf("an entry the collector refuses: exit=%d\n%s", run.code, run.stdout)
 	}
 }

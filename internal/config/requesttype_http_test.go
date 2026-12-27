@@ -76,7 +76,7 @@ func TestHTTPAcceptsEveryHTTPKey(t *testing.T) {
 		Headers:         map[string]string{"Accept": "application/json"},
 		BearerTokenFile: "/run/token", ForwardHeaders: []string{"X-Tenant"},
 		TLS: model.TLSConfig{InsecureSkipVerify: true}, Retry: model.RetryConfig{Attempts: 2, Backoff: model.Duration(1)},
-		MaxResponseBytes: 1024, FollowRedirects: true, EnableHTTP2: true, AllowedSchemes: []string{"https"}, Own: fetch.HTTPConfig{Method: "POST", Body: "{}"},
+		FollowRedirects: true, EnableHTTP2: true, AllowedSchemes: []string{"https"}, Own: fetch.HTTPConfig{Method: "POST", Body: "{}"},
 	}
 	if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err != nil {
 		t.Fatal(err)
@@ -93,8 +93,12 @@ func TestHTTPRulesStillApply(t *testing.T) {
 		{"unsupported method", func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *fetch.HTTPConfig) { o.Method = "TRACE" }) }, "unsupported method"},
 		{"two bearer sources", func(r *model.RequestConfig) { r.BearerToken, r.BearerTokenFile = "t", "/f" }, "bearer_token_file"},
 		{"two basic sources", func(r *model.RequestConfig) {
-			r.BasicAuth, r.BasicAuthFile = &model.BasicAuth{Username: "u"}, &model.BasicAuthFile{Username: "/u", Password: "/p"}
-		}, "basic_auth_file"},
+			r.BasicAuth = &model.BasicAuth{Username: "u", UsernameFile: "/u", PasswordFile: "/p"}
+		}, "request.basic_auth sets both username and username_file"},
+		{"two basic passwords", func(r *model.RequestConfig) {
+			r.BasicAuth = &model.BasicAuth{Username: "u", Password: "p", PasswordFile: "/p"}
+		}, "request.basic_auth sets both password and password_file"},
+		{"a blank path", func(r *model.RequestConfig) { r.BasicAuth = &model.BasicAuth{Username: "u", PasswordFile: " "} }, "request.basic_auth.password_file is blank"},
 		{"basic and bearer", func(r *model.RequestConfig) { r.BasicAuth, r.BearerToken = &model.BasicAuth{Username: "u"}, "t" }, "basic and bearer"},
 		{"negative retries", func(r *model.RequestConfig) { r.Retry.Attempts = -1 }, "retry.attempts"},
 		{"malformed path parameter", func(r *model.RequestConfig) { r.Path = "/{{tenant}}" }, "not a path parameter"},

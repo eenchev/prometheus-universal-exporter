@@ -90,7 +90,7 @@ out, labelled with the interface's name.
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 | `connections.max_per_target` | `0` | With `keep_connection`, the most connections open to one target at once; a scrape beyond waits for one within its deadline. `0` is no limit. |
 | `connections.max_idle_per_target` | `8` | With `keep_connection`, how many connections to one target stay open between scrapes. `0` keeps none. |
-| `max_response_bytes` | the limit | Bounds the answer, as the message arrives and as the document made of it. |
+| `limits.max_response_bytes` | `10MiB` | Bounds the answer, as the message arrives and as the document made of it. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters for the collector's
@@ -211,8 +211,8 @@ the devices a `file_sd` or `http_sd` source lists, with the port in a
 A scrape ends at its deadline: the probe's `timeout` or the scrape timeout,
 or 10 seconds when it has neither. It makes one Get, on a connection of its
 own, or with `keep_connection` on one [kept](REQUESTS-CONNECTIONS.md#kept-connections) for it. The
-answer is held to the response limit, `max_response_bytes` or the
-configuration's, both as the message arrives and as the JSON document made
+answer is held to the response limit, `limits.max_response_bytes`,
+both as the message arrives and as the JSON document made
 of it, and to a million leaves. Ask for narrower paths when a device's
 answer is over either.
 
@@ -331,7 +331,7 @@ and the protobuf runtime, and MUST call no other RPC.
 | `connections.max_per_target`, `connections.max_idle_per_target` | `0`, `8` | The bounds of the connections kept (SPECIFICATION-EXPORTER.md § 3.2b); MUST be refused without `keep_connection`, and when negative, as MUST the other keys of `connections`, which are `sql`'s. |
 
 Of the common part it takes `username`, `password_file`,
-`allow_plaintext`, `tls`, `retry`, `max_response_bytes`, `allowed_targets`
+`allow_plaintext`, `tls`, `retry`, `allowed_targets`
 and `denied_targets`; a static
 target's request block takes `timeout` and `retry`. `username` and
 `password_file` MUST be set together, and a Get with them over a

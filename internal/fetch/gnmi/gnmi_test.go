@@ -393,8 +393,9 @@ func TestAFailedGetSaysWhy(t *testing.T) {
 func TestAnAnswerOverTheLimitIsRefused(t *testing.T) {
 	big := updateOf(path(t, "/a"), bytesField(1, []byte(strings.Repeat("x", 4000))))
 	d := startDevice(t, false, answered(notificationOf(1, nil, big)))
-	c1 := model.RequestConfig{MaxResponseBytes: 1000}
-	_, _, err := scrape(t, collectorOf(t, GNMIConfig{Paths: []string{"/"}}, c1), d.addr)
+	c := collectorOf(t, GNMIConfig{Paths: []string{"/"}}, model.RequestConfig{})
+	c.Limits.MaxResponseBytes = 1000
+	_, _, err := scrape(t, c, d.addr)
 	if err == nil || !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "response limit of 1000") {
 		t.Errorf("%v, want the limit's refusal", err)
 	}
@@ -404,8 +405,8 @@ func TestAnAnswerOverTheLimitIsRefused(t *testing.T) {
 		many = append(many, bytesField(4, updateOf(path(t, "/interfaces/interface[name=x]/state/counters/in"), varintField(3, 1)))...)
 	}
 	d = startDevice(t, false, answered(many))
-	c1 = model.RequestConfig{MaxResponseBytes: 3000}
-	_, _, err = scrape(t, collectorOf(t, GNMIConfig{Paths: []string{"/"}}, c1), d.addr)
+	c.Limits.MaxResponseBytes = 3000
+	_, _, err = scrape(t, c, d.addr)
 	if err == nil || !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "as JSON") {
 		t.Errorf("%v, want the document's refusal", err)
 	}

@@ -29,7 +29,7 @@ import (
 //	  type: ldap
 //	  bind_dn: cn=exporter,ou=services,dc=example,dc=org  # optional: anonymous without it
 //	  password_file: /etc/exporter/ldap-pass               # with bind_dn
-//	  start_tls: true                                      # optional
+//	  starttls: required                                      # optional
 //	  searches:
 //	    - name: people
 //	      base: ou=people,dc=example,dc=org
@@ -43,10 +43,10 @@ import (
 // The probe's target is host, host:port, [v6]:port, or an ldap:// or
 // ldaps:// URL of one. The port defaults to 389, or 636 for ldaps://.
 //
-//   - ldaps://, or a tls block on a target that does not use start_tls, asks
+//   - ldaps://, or a tls block on a target that does not use starttls, asks
 //     for TLS from the start.
-//   - start_tls asks for StartTLS on a plaintext connection.
-//   - ldap:// with a tls block but no start_tls is refused, as redis:// with
+//   - starttls asks for StartTLS on a plaintext connection.
+//   - ldap:// with a tls block but no starttls is refused, as redis:// with
 //     one is.
 //
 // The exporter dials the target through the target policy, as every type
@@ -61,12 +61,12 @@ import (
 // BER of ldapber.go, and the filters are parsed by ldapfilter.go.
 
 // LDAPConfig is an ldap collector's own request keys. They give the DN a
-// simple bind is made as (none for an anonymous bind), whether TLS is begun
-// with the StartTLS operation on a plaintext connection, and the searches
-// whose results the document holds.
+// simple bind is made as (none for an anonymous bind) and the searches whose
+// results the document holds. Whether TLS is begun with the StartTLS
+// operation on a plaintext connection is request.starttls, of the common part
+// (ldapStartsTLS).
 type LDAPConfig struct {
 	BindDN   string       `yaml:"bind_dn,omitempty"`
-	StartTLS bool         `yaml:"start_tls,omitempty"`
 	Searches []LDAPSearch `yaml:"searches,omitempty"`
 	// SASLExternal binds with SASL EXTERNAL: as the identity of the TLS
 	// client certificate, with no DN or password sent.
@@ -128,11 +128,22 @@ func withLDAPTargetAccount(c *model.Collector, o fetch.RequestOverrides) *model.
 	return x
 }
 
+// The values of an ldap collector's request.starttls. Left out, it is never:
+// whether a connection is encrypted is not left to what the server offers.
+const (
+	ldapStartTLSRequired = "required"
+	ldapStartTLSNever    = "never"
+)
+
+// ldapStartsTLS says whether the collector begins TLS with the StartTLS
+// operation on a plaintext connection.
+func ldapStartsTLS(c *model.Collector) bool { return c.Request.StartTLS == ldapStartTLSRequired }
+
 func init() {
 	fetch.RegisterRequestType(ldapConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeLDAP,
 		Counters:          []fetch.TypeCounter{{Suffix: "searches_total", Help: "Searches this collector sent, each page of a paged search counted."}, {Suffix: "entries_total", Help: "Entries those searches returned."}, {Suffix: "result_errors_total", Help: "Operations of this collector, binds, StartTLS and searches, that the server answered with a result code other than success."}},
-		Fields:            []string{"retry", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
+		Fields:            []string{"retry", "password_file", "tls", "starttls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            LDAPConfig{},
 		KeyRules:          ldapKeyRules,
 		RetriesConnecting: true,
@@ -150,12 +161,9 @@ func init() {
 		},
 		SchemaRule:         ldapSchemaRule,
 		CheckTargetRequest: checkLDAPTargetRequest,
-		// starttls names the protocol of tcp's and tlscert's STARTTLS,
-		// which ldap does not speak: its own is a boolean.
-		KeyAdvice:  map[string]string{"starttls": "an ldap collector asks for StartTLS on its plaintext connection with its own key, start_tls: true, the handshake taking the tls block's settings"},
-		Stage:      "ldap",
-		CheckFiles: checkLDAPFiles,
-		Families:   []string{"http_exporter_ldap_connections", "http_exporter_ldap_connects_total", "http_exporter_ldap_limit_waits_total", "http_exporter_ldap_limit_failures_total"},
+		Stage:              "ldap",
+		CheckFiles:         checkLDAPFiles,
+		Families:           []string{"http_exporter_ldap_connections", "http_exporter_ldap_connects_total", "http_exporter_ldap_limit_waits_total", "http_exporter_ldap_limit_failures_total"},
 	}))
 	fetch.TemplateEscapers["ldap_dn"] = func(where, name, value string) (string, error) {
 		written, err := ldapEscapeDNValue(value)
@@ -233,6 +241,9 @@ var ldapScopes = map[string]int64{"base": 0, "one": 1, "sub": 2}
 func validateLDAPRequest(x *model.Collector) error {
 	r := &x.Request
 	own := ldapRequest(x)
+	if s := r.StartTLS; s != "" && s != ldapStartTLSRequired && s != ldapStartTLSNever {
+		return fmt.Errorf("collector %q request.starttls %q is not required or never", x.Name, s)
+	}
 	t := r.TLS
 	if (t.CertFile == "") != (t.KeyFile == "") {
 		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
@@ -386,22 +397,22 @@ func parseLDAPTarget(raw string) (ldapAddress, error) {
 }
 
 // security says how a scrape of a is secured. ldaps://, or a tls block on a
-// target that does not use start_tls, is TLS from the start. An empty block
+// target that does not use starttls, is TLS from the start. An empty block
 // counts as much as one with keys (model.TLSConfig.Set), so tls: {} never
-// sends the bind's password in plaintext. start_tls is StartTLS on ldap://
-// or a bare host. ldap:// with a tls block and no start_tls contradict each
-// other, and so do ldaps:// and start_tls.
+// sends the bind's password in plaintext. starttls is StartTLS on ldap://
+// or a bare host. ldap:// with a tls block and no starttls contradict each
+// other, and so do ldaps:// and starttls.
 func (a ldapAddress) security(c *model.Collector) (ldapSecurity, error) {
 	configured := c.Request.TLS != model.TLSConfig{}
 	switch {
-	case a.scheme == "ldaps" && ldapRequest(c).StartTLS:
-		return 0, errors.New("target asks for TLS from the start with ldaps://, but the collector sets request.start_tls, which begins TLS on a plaintext connection; use ldap:// or a bare host:port with start_tls")
+	case a.scheme == "ldaps" && ldapStartsTLS(c):
+		return 0, errors.New("target asks for TLS from the start with ldaps://, but the collector sets request.starttls, which begins TLS on a plaintext connection; use ldap:// or a bare host:port with starttls")
 	case a.scheme == "ldaps":
 		return ldapImplicitTLS, nil
-	case ldapRequest(c).StartTLS:
+	case ldapStartsTLS(c):
 		return ldapStartTLS, nil
 	case a.scheme == "ldap" && configured:
-		return 0, errors.New("target asks for plaintext with ldap://, but the collector sets request.tls; use ldaps://, a bare host:port, or set request.start_tls for StartTLS")
+		return 0, errors.New("target asks for plaintext with ldap://, but the collector sets request.tls; use ldaps://, a bare host:port, or set request.starttls for StartTLS")
 	case configured:
 		return ldapImplicitTLS, nil
 	}
@@ -439,7 +450,7 @@ func (a ldapAddress) url(security ldapSecurity) string {
 // is allowed only for a collector with a bind_dn, since the password is sent
 // with the DN of its account. No value of them takes a placeholder: a
 // target's own values are used as written. An ldap:// target, which asks for
-// plaintext, with a tls block of its own and no start_tls contradicts
+// plaintext, with a tls block of its own and no starttls contradicts
 // itself, as with the collector's.
 func checkLDAPTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 	r := &t.Request
@@ -481,8 +492,8 @@ func checkLDAPTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 	if err := fetch.CheckTargetTLS(t); err != nil {
 		return err
 	}
-	if a, err := parseLDAPTarget(t.Target); err == nil && a.scheme == "ldap" && r.TLS != nil && !ldapRequest(c).StartTLS {
-		return errors.New("target asks for plaintext with ldap://, but sets request.tls of its own; use ldaps://, a bare host:port, or set the collector's request.start_tls for StartTLS")
+	if a, err := parseLDAPTarget(t.Target); err == nil && a.scheme == "ldap" && r.TLS != nil && !ldapStartsTLS(c) {
+		return errors.New("target asks for plaintext with ldap://, but sets request.tls of its own; use ldaps://, a bare host:port, or set the collector's request.starttls for StartTLS")
 	}
 	return nil
 }
@@ -640,7 +651,7 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	// control character as six bytes, \u0001, and a quote or backslash as
 	// two, so messages within the limit can make a document past it.
 	if limit := fetch.ResponseLimit(c); int64(len(body)) > limit {
-		return nil, model.MarkError(model.Errorf("the document of the searches is %d bytes as JSON, larger than the response limit of %d bytes, the values' control characters, quotes and backslashes taking more as JSON escapes them; raise request.max_response_bytes or limits.max_response_bytes, or narrow the searches", len(body), model.Size(limit)), model.ErrLimitExceeded)
+		return nil, model.MarkError(model.Errorf("the document of the searches is %d bytes as JSON, larger than the response limit of %d bytes, the values' control characters, quotes and backslashes taking more as JSON escapes them; raise limits.max_response_bytes, or narrow the searches", len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
 	return fetch.JSONBody(body, target, c, start), nil
 }
@@ -654,7 +665,7 @@ type ldapOwn struct {
 // ldapConns are the connections kept between scrapes.
 var ldapConns = fetch.NewKeptConns[*ldapConn](fetch.RequestTypeLDAP, func(c *model.Collector) any {
 	own := ldapRequest(c)
-	return ldapOwn{own.BindDN, own.StartTLS, own.SASLExternal}
+	return ldapOwn{own.BindDN, ldapStartsTLS(c), own.SASLExternal}
 }).WithAccount(withLDAPTargetAccount)
 
 // ldapConnect makes a connection, secures it and binds.
@@ -1173,7 +1184,7 @@ func ldapKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"bind_dn":                 {"not": fetch.SchemaOnlyBlanks(), "description": "ldap: the DN a simple bind is made as, such as cn=exporter,ou=services,dc=example,dc=org, with password_file, which it requires; left out, the bind is anonymous. See docs/LDAP.md#binding."},
 		"sasl_external":           {"description": "ldap: bind with SASL EXTERNAL, as the identity of the TLS client certificate request.tls.cert_file and key_file present, in place of a simple bind; not with bind_dn or password_file. A client certificate makes the connection TLS. See docs/LDAP.md#a-client-certificate."},
-		"start_tls":               {"description": "ldap: begin TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says. Not with an ldaps:// target. See docs/LDAP.md#tls."},
+		"starttls":                {"enum": fetch.SchemaOptionalEnum([]string{ldapStartTLSRequired, ldapStartTLSNever}), "description": "ldap: required begins TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says. Not with an ldaps:// target. See docs/LDAP.md#tls."},
 		"searches":                {"minItems": 1, "description": "ldap, required: the searches whose results the document holds under .searches.<name>, each {name, base, scope, filter, attributes, count_only, max_entries}. See docs/LDAP.md#searches."},
 		"searches[]":              {"required": []string{"name"}},
 		"searches[].name":         {"pattern": ldapSearchNamePattern, "description": "The name the result is put under in the document's searches: letters, digits and _, not starting with a digit, unique among the collector's searches."},

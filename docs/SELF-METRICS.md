@@ -83,8 +83,8 @@ configured, each as its [group](#groups) says:
 | `http_exporter_python_states_dropped_total` | counter | Collectors with `transform.state` only: the states of the collector's scripts dropped to keep the states of every collector within 4,096 and 64 MiB, those used longest ago first, since the collector's counters began. Each cost a script what it remembered; one that rises says the collector keeps state for more targets, or more in each, than fits. |
 | `http_exporter_metrics_emitted_total` | counter | Metrics produced, across scrapes. |
 | `http_exporter_invalid_utf8_total` | counter | Label values and help texts that were not valid UTF-8, whose invalid bytes were replaced with `�`. See [Character encodings](DECODERS.md#character-encodings). |
-| `http_exporter_decoder_series_left_out_total` | counter | Series the [`graphite` decoder](GRAPHITE.md#the-series-document) left out before the metric rules saw them: with no point that has a value, older than `response.graphite.max_age`, or answered twice. `0` for other decoders. |
-| `http_exporter_decoder_lines_skipped_total` | counter | Lines a decoder left out and read on: carbon lines the `graphite` decoder could not read, under [`response.graphite.invalid_lines: skip`](GRAPHITE.md#carbon-lines-from-a-file), and sample lines the `prometheus` decoder found to be [no part of their histogram or summary family](CONFIGURATION.md#collectors), such as Micrometer's `x{quantile="0.95"}` under `# TYPE x histogram`. |
+| `http_exporter_decoder_series_left_out_total` | counter | Series the [`graphite` decoder](GRAPHITE.md#the-series-document) left out before the metric rules saw them: with no point that has a value, older than `decoder.graphite.max_age`, or answered twice. `0` for other decoders. |
+| `http_exporter_decoder_lines_skipped_total` | counter | Lines a decoder left out and read on: carbon lines the `graphite` decoder could not read, under [`decoder.graphite.invalid_lines: skip`](GRAPHITE.md#carbon-lines-from-a-file), and sample lines the `prometheus` decoder found to be [no part of their histogram or summary family](CONFIGURATION.md#collectors), such as Micrometer's `x{quantile="0.95"}` under `# TYPE x histogram`. |
 | `http_exporter_pages_fetched_total` | counter | `http` collectors with [`request.pagination`](REQUESTS-PAGINATION.md#pagination) only: the pages its pagination fetched, the first page of each trip included, in trips that ended with an answer — merged, or a page whose status failed the trip. Divided by `http_exporter_scrapes_total` less the cache hits, the pages a trip takes. |
 | `http_exporter_pagination_max_pages_reached_total` | counter | `http` collectors only: the trips that stopped at `request.pagination.max_pages` with another page to come, answered with the pages they fetched, whose series then describe part of what the target holds. Each is logged at warn level, once and then sparingly while it repeats. |
 | `http_exporter_logins_total` | counter | `http` and `graphite` collectors with [`request.login`](AUTHENTICATION.md#logging-in-to-a-target), theirs or a static target's, only: the logins its login, or a static target's own, made for a token — the first, each made again before the token expired, and each after the target refused a token with `401`, or a status of `relogin_on` — but not those of a debug run, nor a token a `steps` login read from its `keep_file`, which is no login. A token kept answers the probes between them, so the rate is far below that of the scrapes; one near it is a token not kept, its lifetime too short or the target refusing it. |
@@ -242,7 +242,7 @@ time or is cancelled keeps what it counted before.
 | `smtp` | `http_exporter_smtp_commands_total` | Commands this collector sent, its login's included. |
 | `smtp` | `http_exporter_smtp_refused_total` | Those of them the server answered with a 4xx or 5xx reply. |
 | `snmp` | `http_exporter_snmp_requests_total` | Requests this collector sent to its agents, each one sent again counted. |
-| `snmp` | `http_exporter_snmp_resends_total` | Those of them sent again, the one before unanswered within request_timeout. |
+| `snmp` | `http_exporter_snmp_resends_total` | Those of them sent again, the one before unanswered within resend_interval. |
 | `snmp` | `http_exporter_snmp_varbinds_total` | Variable bindings the agents answered this collector's requests with. |
 | `solarmanv5` | `http_exporter_solarmanv5_reads_total` | Reads this collector sent through its loggers. |
 | `solarmanv5` | `http_exporter_solarmanv5_exceptions_total` | Those of them a device answered with an exception. |
@@ -561,7 +561,7 @@ says how it keeps up with the allocator; one outside it has none of these:
 
 The allocator's own metrics, `pue_allocator_*` with its `go_` and
 `process_` series, come in groups of their own, which its
-`--self-metrics.config-file` switches ([ALLOCATOR.md](ALLOCATOR.md#metrics)).
+`--self-metrics.file` switches ([ALLOCATOR.md](ALLOCATOR.md#metrics)).
 
 The reloads of the bundle's files are counted in the
 [configuration reload](#configuration-reloads) series too; an exporter that
@@ -675,7 +675,7 @@ its target, the most that any metric asks for: with 1,000 static targets and
 `targetStaticTargetsPerPod: 200`, five. Keep `targetBusy` well below
 `server.probeMaxConcurrent`, 64 by default, since a pod at its limit turns
 probes away rather than getting busier. A new pod reports no static targets
-until the allocator's member list has taken it in, after `--settle`, which
+until the allocator's member list has taken it in, after `--members.settle`, which
 lowers the average meanwhile; Kubernetes' default scale-down stabilization
 window, five minutes, outlasts that, and a shorter one in
 `behavior.scaleDown` should too.

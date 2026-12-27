@@ -204,12 +204,9 @@ func TestWatchIntervalIsHonoured(t *testing.T) {
 			t.Fatalf("a %s interval must leave the watch disabled", interval)
 		}
 	}
-	manager.SetWatchInterval(DefaultWatchInterval)
+	manager.SetWatchInterval(time.Minute)
 	if !manager.WatchEnabled() {
 		t.Fatal("a positive interval must enable the watch")
-	}
-	if DefaultWatchInterval != 60*time.Second {
-		t.Fatalf("DefaultWatchInterval=%s, want the documented 60s", DefaultWatchInterval)
 	}
 }
 

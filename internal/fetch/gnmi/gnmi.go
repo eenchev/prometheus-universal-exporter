@@ -89,7 +89,7 @@ func init() {
 			{Suffix: "gets_total", Label: "code", Values: model.GRPCCodeNames, Help: "Get calls this collector made, by the gRPC status code they ended with, such as OK or UNAUTHENTICATED."},
 			{Suffix: "updates_total", Help: "Leaves the answers to them held, once flattened."},
 		},
-		Fields:            []string{"username", "password_file", "allow_plaintext", "tls", "retry", "max_response_bytes", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
+		Fields:            []string{"username", "password_file", "allow_plaintext", "tls", "retry", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            GNMIConfig{},
 		KeyRules:          gnmiKeyRules,
 		RetriesConnecting: true,
@@ -345,7 +345,7 @@ func (gnmiRequester) Fetch(ctx context.Context, raw string, c *model.Collector, 
 			return "", fetch.Refused(err)
 		}
 		if limit := fetch.ResponseLimit(c); int64(len(body)) > limit {
-			err := model.MarkError(model.Errorf("the answer is %d bytes as JSON, over the response limit of %d; ask for narrower paths, or raise request.max_response_bytes or limits.max_response_bytes", model.Size(len(body)), limit), model.ErrLimitExceeded)
+			err := model.MarkError(model.Errorf("the answer is %d bytes as JSON, over the response limit of %d; ask for narrower paths, or raise limits.max_response_bytes", model.Size(len(body)), limit), model.ErrLimitExceeded)
 			return "", fetch.Refused(&fetch.CallAnswerError{Err: err})
 		}
 		return fmt.Sprintf("grpc OK, %d notifications, %d updates", doc.Notifications, len(doc.Updates)), nil
@@ -513,7 +513,7 @@ func callError(ctx context.Context, err error, limit int64, secure bool) error {
 		}
 	case codes.ResourceExhausted:
 		if strings.Contains(said, "larger than max") {
-			return &fetch.CallAnswerError{Err: model.MarkError(model.Errorf("the answer is over the response limit of %d; ask for narrower paths, or raise request.max_response_bytes or limits.max_response_bytes", model.Size(limit)), model.ErrLimitExceeded)}
+			return &fetch.CallAnswerError{Err: model.MarkError(model.Errorf("the answer is over the response limit of %d; ask for narrower paths, or raise limits.max_response_bytes", model.Size(limit)), model.ErrLimitExceeded)}
 		}
 	}
 	return fmt.Errorf("the device answered %s: %s", name, said)

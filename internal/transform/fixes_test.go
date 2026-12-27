@@ -143,7 +143,7 @@ for s in data["metrics"]:
 // Without a header row, a csv rule names its columns by number, from 1.
 func TestCSVColumnsByNumber(t *testing.T) {
 	header := false
-	c := model.Collector{Name: "csv", Decoder: model.DecoderConfig{Type: "csv"}, Response: model.ResponseConfig{CSV: model.CSVConfig{Header: &header}}, Transform: model.TransformConfig{Type: "csv"},
+	c := model.Collector{Name: "csv", Decoder: model.DecoderConfig{Type: "csv", CSV: model.CSVConfig{Header: &header}}, Transform: model.TransformConfig{Type: "csv"},
 		Metrics: []model.MetricRule{{Name: "cpu", Type: model.GaugeMetricType, Expression: "2", Labels: []model.LabelRule{{Name: "host", Expression: "1"}}}}}
 	set, err := runBody(t, c, "text/csv", "web01,0.5\nweb02,0.7\n")
 	if err != nil {

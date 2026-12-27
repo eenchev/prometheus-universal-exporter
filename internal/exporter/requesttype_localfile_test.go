@@ -147,7 +147,7 @@ func TestLocalFileSizeLimit(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "big.prom", promFile+strings.Repeat("# padding\n", 200))
 	c := testutil.FileCollector("files", root, "big.prom")
-	c.Request.MaxResponseBytes = 1024
+	c.Limits.MaxResponseBytes = 1024
 	server := fileServer(t, c)
 	probeFile(t, server, "collector=files").must(t, http.StatusBadGateway, "response size exceeds limit 1024")
 	if !strings.Contains(selfMetrics(t, server), `http_exporter_series_limit_exceeded_total{collector="files"} 1`) {
@@ -267,10 +267,10 @@ func TestLocalFileCarbonLines(t *testing.T) {
 	testutil.WriteIn(t, root, "backup.txt", lines(9))
 	c := testutil.FileCollector("carbon", root, "")
 	c.Transform = model.TransformConfig{Type: "jq"}
-	c.Response.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour)}
+	c.Decoder.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour)}
 	c.Metrics = []model.MetricRule{{Name: "backup_duration_seconds", Items: ".series[]", Expression: ".value", Labels: []model.LabelRule{{Name: "host", Expression: ".segments[1]"}}}}
 	dir := dirCollector("carbon_dir", root, "*.graphite", "*.txt")
-	dir.Transform, dir.Response, dir.Metrics = c.Transform, c.Response, c.Metrics
+	dir.Transform, dir.Decoder, dir.Metrics = c.Transform, c.Decoder, c.Metrics
 	server := fileServer(t, c, dir)
 	probeFile(t, server, "collector=carbon&target=backup.graphite").must(t, http.StatusOK, `backup_duration_seconds{host="web01"} 42`)
 	probeFile(t, server, "collector=carbon&target=batch/backup.carbon").must(t, http.StatusOK, `backup_duration_seconds{host="web01"} 5`)
@@ -292,7 +292,7 @@ func TestLocalFileCarbonLinesSkipped(t *testing.T) {
 	file := testutil.WriteIn(t, root, "jobs.graphite", "jobs.a.done 1 "+now+"\njobs.b.do\njobs.old.done 1 1000\n")
 	c := testutil.FileCollector("carbon", root, "jobs.graphite")
 	c.Transform = model.TransformConfig{Type: "jq"}
-	c.Response.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour), InvalidLines: "skip"}
+	c.Decoder.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour), InvalidLines: "skip"}
 	c.Metrics = []model.MetricRule{{Name: "jobs_done", Items: ".series[]", Expression: ".value", Labels: []model.LabelRule{{Name: "job", Expression: ".segments[1]"}}}}
 	server := fileServer(t, c)
 	var logs bytes.Buffer

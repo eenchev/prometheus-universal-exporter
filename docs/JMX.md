@@ -58,9 +58,9 @@ collectors:
   - name: jvm
     request:
       type: jmx
-      basic_auth_file:
-        username: /etc/exporter/jolokia-user
-        password: /etc/exporter/jolokia-password
+      basic_auth:
+        username_file: /etc/exporter/jolokia-user
+        password_file: /etc/exporter/jolokia-password
       mbeans:
         - mbean: java.lang:type=Memory
           attributes: [HeapMemoryUsage, NonHeapMemoryUsage]
@@ -99,8 +99,8 @@ curl 'http://localhost:8080/probe?collector=jvm&target=http://app1:8778'
 | `mbeans` | every MBean | The MBeans read. Each entry's `mbean` is an ObjectName, `domain:key=value,...`, or a pattern: `*` and `?` in the domain, `*` in a value, or a property list that ends in `,*`, as `kafka.server:type=BrokerTopicMetrics,*`. Its `attributes` are the attributes read of each MBean it matches, every one when left out. At most 100 entries. An MBean two entries match is read by the first. |
 | `format` | `document` | `document`, the JSON document below, or `jmx_exporter`, Prometheus text in [jmx_exporter's names](#jmx_exporters-names). |
 | `path` | `/jolokia/` | Added to the target, as for [`http`](REQUESTS.md). An agent served elsewhere, such as ActiveMQ's at `/api/jolokia/`, sets it. |
-| `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file` | — | The agent's account, as for [`http`](AUTHENTICATION.md). |
-| `headers`, `tls`, `retry`, `max_response_bytes`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url`, `proxy_basic_auth_file`, `proxy_resolve`, `allowed_targets`, `denied_targets` | — | As for `http`: the request is an `http` request. |
+| `basic_auth`, `bearer_token`, `bearer_token_file` | — | The agent's account, as for [`http`](AUTHENTICATION.md). |
+| `headers`, `tls`, `retry`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url`, `proxy_basic_auth`, `proxy_resolve`, `allowed_targets`, `denied_targets` | — | As for `http`: the request is an `http` request. |
 
 With `document`, the decoder is `json`, and the transform `jq`, `yq` or
 `python`. With `jmx_exporter`, it is `prometheus`, which `decoder.type`
@@ -230,7 +230,7 @@ A [static target](STATIC-TARGETS.md) of a `jmx` collector names the
 agent's base URL, and may set under its `request` what an `http` target
 may but `method` and `body`: `path`, `timeout`, `insecure_skip_verify`,
 `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`,
-`headers`, `basic_auth`, `basic_auth_file`, `bearer_token`,
+`headers`, `basic_auth`, `bearer_token`,
 `bearer_token_file`, `rate_limit` and `tls`:
 
 ```yaml
@@ -253,8 +253,7 @@ A scrape is bounded by these:
 
 - **Its deadline:** the probe's `timeout`, or the scrape's own, as for
   `http`.
-- **The response limit,** `request.max_response_bytes` or
-  `limits.max_response_bytes`, on the agent's answer. Every MBean, the
+- **The response limit,** `limits.max_response_bytes`, on the agent's answer. Every MBean, the
   default, can be a large answer: name the MBeans and attributes a
   collector needs.
 - **MBeans:** at most 10,000 in an answer; more fail the scrape, saying to
@@ -315,7 +314,7 @@ request's, a POST to the target and `path`.
 
 ## Troubleshooting
 
-- **`401`.** The agent asks for a login: set `basic_auth_file` to its
+- **`401`.** The agent asks for a login: set `basic_auth` to its
   `user` and `password`.
 - **`403` among `errors`.** The agent's policy denies the MBean or the
   read.
@@ -350,11 +349,10 @@ MUST ask for nothing but `version` and `read`.
 | `path` | `/jolokia/` | As for `http`. |
 
 - The connection's keys MUST be `http`'s, checked as `http` checks them:
-  `path`, `headers`, `basic_auth`, `basic_auth_file`, `bearer_token`,
-  `bearer_token_file`, `tls`, `retry`, `max_response_bytes`,
-  `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
+  `path`, `headers`, `basic_auth`, `bearer_token`,
+  `bearer_token_file`, `tls`, `retry`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
   `allowed_targets`, `denied_targets`, `rate_limit`, `proxy_url`,
-  `proxy_basic_auth_file` and `proxy_resolve`. Any other request key MUST be refused at load. A
+  `proxy_basic_auth` and `proxy_resolve`. Any other request key MUST be refused at load. A
   probe MUST take `path`, `timeout`, `insecure_skip_verify`,
   `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
   `header_<name>` and `param_<name>`.

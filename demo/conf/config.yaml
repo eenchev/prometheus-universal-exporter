@@ -148,11 +148,11 @@ collectors:
   - name: payments_xml
     request: {type: http, path: /payments/status.xml}
     decoder: {type: xml}
-    response:
+    transform:
+      type: xpath
       namespaces:
         gw: urn:demo:payments:gateway
         p: urn:demo:payments:provider
-    transform: {type: xpath}
     metrics:
       - name: payments_transactions_total
         description: Payments each provider took.

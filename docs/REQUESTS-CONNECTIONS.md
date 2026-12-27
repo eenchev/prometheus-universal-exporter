@@ -812,9 +812,9 @@ collectors:
     request:
       type: http
       proxy_url: http://egress.partner.example:3128
-      proxy_basic_auth_file:
-        username: /run/secrets/egress/username
-        password: /run/secrets/egress/password
+      proxy_basic_auth:
+        username_file: /run/secrets/egress/username
+        password_file: /run/secrets/egress/password
   - name: in_cluster
     request:
       type: http
@@ -845,7 +845,7 @@ collectors:
 - **`socks5://`** is asked to connect to the address the exporter checked,
   or with [`proxy_resolve: proxy`](#who-looks-the-name-up) to the name,
   which the proxy resolves.
-- **Credentials** come from the files of `proxy_basic_auth_file`, its
+- **Credentials** come from the files of `proxy_basic_auth`, its
   `username` and `password`. They are read at every request, so a rotated
   Secret is picked up, and sent as `Proxy-Authorization` (`http` and
   `https`) or as the SOCKS username and password. A `proxy_url` with
@@ -853,7 +853,7 @@ collectors:
   them. So are credentials without a `proxy_url` to send them to. A
   credential file that cannot be read, or is empty, fails the request
   immediately, without its retries, as a
-  [`basic_auth_file`](AUTHENTICATION.md) does.
+  [`basic_auth.password_file`](AUTHENTICATION.md) does.
 - **Target lists** apply to the target, as behind the environment's proxy:
   to its name, and to the addresses that the exporter resolves it to and
   asks the proxy for ([Restricting targets](#restricting-targets)). The proxy's own address
@@ -869,7 +869,7 @@ collectors:
   in force under `request_policies` as `proxy`: its `proxy_url` (its own or
   from its file's `defaults`), `direct`, or `environment` when it names none
   and follows `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. It shows the files
-  of `proxy_basic_auth_file`, never their content. What the environment
+  of `proxy_basic_auth`, never their content. What the environment
   names is not shown, because a proxy URL there may hold a password.
 - **Configuration only.** No probe parameter sets the proxy, and neither
   does a static target: a target behind another proxy needs its own
@@ -892,9 +892,9 @@ collectors:
   defaults:
     request:
       proxy_url: http://proxy.corp.example:3128
-      proxy_basic_auth_file:          # for proxy.corp.example alone
-        username: /run/secrets/corp-proxy/username
-        password: /run/secrets/corp-proxy/password
+      proxy_basic_auth:          # for proxy.corp.example alone
+        username_file: /run/secrets/corp-proxy/username
+        password_file: /run/secrets/corp-proxy/password
   collectors:
     - name: billing                   # through proxy.corp.example, with its credentials
       request: {type: http}
@@ -902,9 +902,9 @@ collectors:
       request:
         type: http
         proxy_url: http://egress.partner.example:3128
-        proxy_basic_auth_file:
-          username: /run/secrets/egress/username
-          password: /run/secrets/egress/password
+        proxy_basic_auth:
+          username_file: /run/secrets/egress/username
+          password_file: /run/secrets/egress/password
   ```
 
 ### Who looks the name up
@@ -1002,7 +1002,7 @@ A probe of `target=http://docker` sends `GET /v1.43/info` with
   their retries, pages and followed redirects (whatever host a redirect
   names), and its [login](AUTHENTICATION.md#logging-in-to-a-target).
 - **No proxy.** The socket takes the place of a proxy. `proxy_url` and
-  `proxy_basic_auth_file` beside `unix_socket` are refused, the
+  `proxy_basic_auth` beside `unix_socket` are refused, the
   environment's proxy does not apply, and the collector takes neither from
   its file's
   [`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file).
@@ -1113,7 +1113,7 @@ request goes to the socket and the URL's host only names it.
   `host:port` as Prometheus's discovery produces it, which is read as
   `http://`. The port is the application's FastCGI port, or `80` when the
   target names none.
-  - `https` targets, `tls`, `proxy_url`, `proxy_basic_auth_file` and `login`
+  - `https` targets, `tls`, `proxy_url`, `proxy_basic_auth` and `login`
     are refused beside `fastcgi`, and the environment's proxy does not
     apply.
   - A redirect to an `https://` URL is not followed. It fails the request

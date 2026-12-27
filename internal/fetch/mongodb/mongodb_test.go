@@ -213,7 +213,7 @@ func TestTheCommandsOfAMongoDBScrape(t *testing.T) {
 func TestAMongoDBScrapeFailsAsItShould(t *testing.T) {
 	s := replicaServer(t)
 	s.Edit(func(s *mongotest.Server) { s.Users = nil })
-	small := mongoCollector(t, func(c *model.Collector, _ *MongoDBConfig) { c.Request.MaxResponseBytes = 400 })
+	small := mongoCollector(t, func(c *model.Collector, _ *MongoDBConfig) { c.Limits.MaxResponseBytes = 400 })
 	if _, _, err := mongoDoc(t, small, s.Addr); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("past the limit: %v", err)
 	}

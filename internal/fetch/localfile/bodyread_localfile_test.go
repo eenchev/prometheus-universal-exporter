@@ -42,7 +42,7 @@ func TestAFileIsReadWholeIntoABufferOfItsSize(t *testing.T) {
 		"the largest limit": {file: "text.prom", limit: math.MaxInt64, want: text},
 	} {
 		c := testutil.FileCollector("files", root, test.file)
-		c.Request.MaxResponseBytes = model.ByteSize(test.limit)
+		c.Limits.MaxResponseBytes = model.ByteSize(test.limit)
 		response, err := fetchLocalFile(context.Background(), "", validated(t, c), fetch.RequestOverrides{}, nil)
 		if test.wantErr != "" {
 			if err == nil || err.Error() != test.wantErr || !errors.Is(err, model.ErrLimitExceeded) {

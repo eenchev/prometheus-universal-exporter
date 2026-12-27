@@ -91,7 +91,7 @@ curl 'http://localhost:8080/probe?collector=mongodb&target=db1.example.com'
 | `top` | `false` | Also read the time the server spent on each collection of the chosen databases, by kind of operation (`top`). See [Time by collection](#time-by-collection). |
 | `compression` | `none` | `zlib` asks the server to send its answers compressed. See [Compression](#compression). |
 | `tls` | — | For a connection over TLS (see [The target](#the-target)): the CA, the client certificate and `server_name`, as for [`redis`](REDIS.md). |
-| `max_response_bytes` | `limits.max_response_bytes` | The most the server's answers to one scrape may come to. |
+| `limits.max_response_bytes` | `10MiB` | The most the server's answers to one scrape may come to. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 | `keep_connection` | `false` | Keep the connection between scrapes: see [Kept connections](REQUESTS-CONNECTIONS.md#kept-connections). |
@@ -309,9 +309,8 @@ targets:
 A scrape is bounded by these:
 
 - **Its deadline:** the probe's `timeout`, or the scrape's own, 30 seconds
-  when neither is set.
-- **The response limit,** `request.max_response_bytes` or
-  `limits.max_response_bytes`: the server's answers together may come to no
+  when it is not set.
+- **The response limit,** `limits.max_response_bytes`: the server's answers together may come to no
   more than this, or the scrape fails. A message of more than 48 MB,
   MongoDB's own bound, is refused.
 - **Databases and collections:** at most 1,000 chosen databases and 1,000
@@ -426,7 +425,7 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
 | `collection_stats`, `index_stats`, `top` | `false` | Booleans. |
 | `compression` | `none` | `zlib` or `none`. |
 | `tls` | — | As for `redis`, used over TLS. |
-| `max_response_bytes` | `limits.max_response_bytes` | The bound on all the answers of a scrape together. |
+| `limits.max_response_bytes` | `10MiB` | The bound on all the answers of a scrape together. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, the host's name before connecting and the address connected to (§ 26.1). |
 | `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 | `keep_connection`, `idle_timeout` | `false`, `5m` | Keep the connection between scrapes (SPECIFICATION-EXPORTER.md § 3.2b); `idle_timeout` MUST be refused without `keep_connection`, and when negative. |

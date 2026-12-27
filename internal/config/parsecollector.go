@@ -47,7 +47,7 @@ func WithDeniedTargets(denied []string) ParseOption {
 }
 
 // WithRequestMade reads a collector whose request block is made, as the
-// Collectors page's playground does with --web.debug.dangerous when it fetches a
+// Collectors page's playground does with --web.debug=dangerous when it fetches a
 // target itself. The files its request needs are required, and a grpc
 // collector's descriptor files are read, as in a load. ${NAME} references
 // are still left as written.

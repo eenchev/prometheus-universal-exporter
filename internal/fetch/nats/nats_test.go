@@ -238,7 +238,7 @@ func TestANATSScrapeAsksJetStream(t *testing.T) {
 		t.Errorf("without JetStream: %+v, %v", doc, err)
 	}
 	// An answer past the response limit fails the scrape as the limit.
-	small := natsCollector(t, func(c *model.Collector, r *NATSConfig) { r.JetStream, c.Request.MaxResponseBytes = true, 16 })
+	small := natsCollector(t, func(c *model.Collector, r *NATSConfig) { r.JetStream, c.Limits.MaxResponseBytes = true, 16 })
 	if _, err := natsDoc(t, small, testutil.NewStartTLSStub(t, newNATSStandIn().serve).Addr); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("an answer past the limit: %v", err)
 	}

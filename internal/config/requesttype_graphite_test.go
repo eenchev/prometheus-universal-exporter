@@ -19,7 +19,7 @@ const graphiteConfig = `collectors:
       targets:
         - app.*.requests.count
         - "seriesByTag('name=cpu.load', 'env={{param_env:prod}}')"
-    response:
+    decoder:
       graphite:
         max_age: 2m
     transform:
@@ -42,7 +42,7 @@ func TestAGraphiteCollectorLoads(t *testing.T) {
 	}
 	c := cfg.Collectors[0]
 	window := c.Request.Own.(graphite.GraphiteConfig)
-	if c.Decoder.Type != "graphite" || c.Request.Path != "/render" || window.From != "-15min" || window.Until != "now" || time.Duration(c.Response.Graphite.MaxAge) != 2*time.Minute {
+	if c.Decoder.Type != "graphite" || c.Request.Path != "/render" || window.From != "-15min" || window.Until != "now" || time.Duration(c.Decoder.Graphite.MaxAge) != 2*time.Minute {
 		t.Fatalf("collector %+v", c)
 	}
 	if len(cfg.Warnings) != 0 {
@@ -53,9 +53,9 @@ func TestAGraphiteCollectorLoads(t *testing.T) {
 	if err := Validate(cfg); err != nil {
 		t.Fatal(err)
 	}
-	// Unknown keys under response.graphite are refused in the file's terms.
+	// Unknown keys under decoder.graphite are refused in the file's terms.
 	_, err = Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", strings.Replace(graphiteConfig, "max_age: 2m", "maxage: 2m", 1)))
-	if err == nil || !strings.Contains(err.Error(), `unknown key "maxage" in response.graphite`) {
+	if err == nil || !strings.Contains(err.Error(), `unknown key "maxage" in decoder.graphite`) {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -111,16 +111,16 @@ func TestGraphiteDecoderSettings(t *testing.T) {
 		edit func(*model.Collector)
 		want string
 	}{
-		"a bad value":        {func(c *model.Collector) { c.Response.Graphite.Value = "median" }, `response.graphite.value is "median"; want one of last, max, min, avg, sum`},
-		"a negative max_age": {func(c *model.Collector) { c.Response.Graphite.MaxAge = model.Duration(-time.Second) }, "response.graphite.max_age must not be negative"},
-		"bad invalid_lines":  {func(c *model.Collector) { c.Response.Graphite.InvalidLines = "drop" }, `response.graphite.invalid_lines is "drop"; want fail or skip`},
+		"a bad value":        {func(c *model.Collector) { c.Decoder.Graphite.Value = "median" }, `decoder.graphite.value is "median"; want one of last, max, min, avg, sum`},
+		"a negative max_age": {func(c *model.Collector) { c.Decoder.Graphite.MaxAge = model.Duration(-time.Second) }, "decoder.graphite.max_age must not be negative"},
+		"bad invalid_lines":  {func(c *model.Collector) { c.Decoder.Graphite.InvalidLines = "drop" }, `decoder.graphite.invalid_lines is "drop"; want fail or skip`},
 		// Each is taken as the schema takes it, in lower case and without
 		// blanks around it.
-		"a value in capitals":        {func(c *model.Collector) { c.Response.Graphite.Value = "MAX" }, `response.graphite.value is "MAX"; want one of last, max, min, avg, sum, in lower case`},
-		"a value with blanks":        {func(c *model.Collector) { c.Response.Graphite.Value = " max " }, `response.graphite.value is " max "; want one of`},
-		"invalid_lines in capitals":  {func(c *model.Collector) { c.Response.Graphite.InvalidLines = "Skip" }, `response.graphite.invalid_lines is "Skip"; want fail or skip, in lower case`},
-		"invalid_lines with a blank": {func(c *model.Collector) { c.Response.Graphite.InvalidLines = "skip " }, `response.graphite.invalid_lines is "skip "; want fail or skip`},
-		"another decoder":            {func(c *model.Collector) { c.Decoder.Type = "json"; c.Response.Graphite.Value = "max" }, "sets response.graphite, which applies to the graphite decoder, but its decoder is json"},
+		"a value in capitals":        {func(c *model.Collector) { c.Decoder.Graphite.Value = "MAX" }, `decoder.graphite.value is "MAX"; want one of last, max, min, avg, sum, in lower case`},
+		"a value with blanks":        {func(c *model.Collector) { c.Decoder.Graphite.Value = " max " }, `decoder.graphite.value is " max "; want one of`},
+		"invalid_lines in capitals":  {func(c *model.Collector) { c.Decoder.Graphite.InvalidLines = "Skip" }, `decoder.graphite.invalid_lines is "Skip"; want fail or skip, in lower case`},
+		"invalid_lines with a blank": {func(c *model.Collector) { c.Decoder.Graphite.InvalidLines = "skip " }, `decoder.graphite.invalid_lines is "skip "; want fail or skip`},
+		"another decoder":            {func(c *model.Collector) { c.Decoder.Type = "json"; c.Decoder.Graphite.Value = "max" }, "sets decoder.graphite, which applies to the graphite decoder, but its decoder is json"},
 		"a regex transform": {func(c *model.Collector) {
 			c.Transform.Type = "regex"
 			c.Decoder.Type = "graphite"
@@ -138,8 +138,8 @@ func TestGraphiteDecoderSettings(t *testing.T) {
 	}
 	for name, edit := range map[string]func(*model.Collector){
 		"value and invalid_lines": func(c *model.Collector) {
-			c.Response.Graphite.Value = "max"
-			c.Response.Graphite.InvalidLines = "skip"
+			c.Decoder.Graphite.Value = "max"
+			c.Decoder.Graphite.InvalidLines = "skip"
 		},
 		"a python transform": func(c *model.Collector) {
 			c.Transform = model.TransformConfig{Type: "python", Script: "pass"}
@@ -159,7 +159,7 @@ func TestGraphiteDecoderSettings(t *testing.T) {
 			if err := Validate(cfg); err != nil {
 				t.Fatal(err)
 			}
-			if g := cfg.Collectors[0].Response.Graphite; name == "value and invalid_lines" && (g.Value != "max" || g.InvalidLines != "skip") {
+			if g := cfg.Collectors[0].Decoder.Graphite; name == "value and invalid_lines" && (g.Value != "max" || g.InvalidLines != "skip") {
 				t.Fatalf("settings %+v", g)
 			}
 		})

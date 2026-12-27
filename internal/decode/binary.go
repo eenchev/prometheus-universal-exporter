@@ -12,7 +12,7 @@ import (
 
 // The binary decoder reads the answer of a binary protocol (a Modbus TCP
 // read, a game server's query, a device's status frame) by the layout in
-// response.binary, with a small reader of its own. Its document maps each
+// decoder.binary, with a small reader of its own. Its document maps each
 // field's name to its value, so that a jq rule reads .registers[0] and a
 // Python script data["players"], and the rules never take bytes apart
 // themselves.
@@ -51,7 +51,7 @@ func decodeBinary(body []byte, layout model.BinaryConfig) (map[string]any, error
 		}
 		need := func(n int) error {
 			if at < 0 || n > len(body)-at {
-				return model.Errorf("response.binary field %s needs %d bytes from byte %d, and the answer is %d bytes", model.Quoted([]byte(name)), n, at, len(body))
+				return model.Errorf("decoder.binary field %s needs %d bytes from byte %d, and the answer is %d bytes", model.Quoted([]byte(name)), n, at, len(body))
 			}
 			return nil
 		}
@@ -79,7 +79,7 @@ func decodeBinary(body []byte, layout model.BinaryConfig) (map[string]any, error
 			}
 			nul := bytes.IndexByte(body[at:end], 0)
 			if nul < 0 {
-				return nil, model.Errorf("response.binary field %s is text up to a NUL byte from byte %d, and no NUL comes in the %d bytes after it", model.Quoted([]byte(name)), at, end-at)
+				return nil, model.Errorf("decoder.binary field %s is text up to a NUL byte from byte %d, and no NUL comes in the %d bytes after it", model.Quoted([]byte(name)), at, end-at)
 			}
 			document[f.Name] = binaryText(body[at : at+nul])
 			at += nul + 1

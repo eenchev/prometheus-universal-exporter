@@ -307,7 +307,7 @@ func TestTheSDRRepositoryIsReadInPartsAndAfterACancelledReservation(t *testing.T
 // error of the document, its part null, and the other reads are made; a
 // BMC without DCMI leaves power null and is no error, and one without
 // sensors lists none. Only what
-// request.reads lists is asked, beside Get Device ID, and a privilege above
+// request.reports lists is asked, beside Get Device ID, and a privilege above
 // user is asked for after the session opens.
 func TestTheReadsOfAnIPMIScrape(t *testing.T) {
 	bmc := serverBMC(t)
@@ -325,7 +325,7 @@ func TestTheReadsOfAnIPMIScrape(t *testing.T) {
 
 	before := len(bmc.Asked())
 	c := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) {
-		own.Reads, own.Privilege = []string{readSEL}, "operator"
+		own.Reports, own.Privilege = []string{readSEL}, "operator"
 	})
 	if _, err := ipmiDoc(t, c, bmc.Addr, 0); err != nil {
 		t.Fatal(err)
@@ -362,7 +362,7 @@ func TestTheReadsOfAnIPMIScrape(t *testing.T) {
 func TestAnUnansweredIPMIRequestIsSentAgain(t *testing.T) {
 	bmc := serverBMC(t)
 	bmc.Edit(func(b *ipmitest.BMC) { b.Drop = 1 })
-	chassis := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{readChassis} })
+	chassis := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reports = []string{readChassis} })
 	if _, err := ipmiDoc(t, chassis, bmc.Addr, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -429,9 +429,9 @@ func TestAnIPMICollectorIsValidated(t *testing.T) {
 		{func(c *model.Collector, _ *IPMIConfig) { c.Request.PasswordFile = "" }, "has no request.password_file"},
 		{func(_ *model.Collector, own *IPMIConfig) { own.CipherSuite = 1 }, "request.cipher_suite is 1; want 17"},
 		{func(_ *model.Collector, own *IPMIConfig) { own.Privilege = "Admin" }, `request.privilege is "Admin"`},
-		{func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{} }, "request.reads is empty"},
-		{func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{"fans"} }, `request.reads has "fans"`},
-		{func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{"sel", "sel"} }, "request.reads lists sel twice"},
+		{func(_ *model.Collector, own *IPMIConfig) { own.Reports = []string{} }, "request.reports is empty"},
+		{func(_ *model.Collector, own *IPMIConfig) { own.Reports = []string{"fans"} }, `request.reports has "fans"`},
+		{func(_ *model.Collector, own *IPMIConfig) { own.Reports = []string{"sel", "sel"} }, "request.reports lists sel twice"},
 		{func(_ *model.Collector, own *IPMIConfig) { own.KgFile = "/keys/{{param_bmc}}" }, "has a placeholder"},
 	} {
 		col, own := &model.Collector{Name: "ipmi", Request: model.RequestConfig{Type: fetch.RequestTypeIPMI, Username: "monitor", PasswordFile: "/p"}}, IPMIConfig{}

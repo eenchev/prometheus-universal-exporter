@@ -165,7 +165,7 @@ func TestATCPAnswerIsHeldToTheResponseLimit(t *testing.T) {
 	exact := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = io.WriteString(conn, strings.Repeat("x", 1020)+"END\n") })
 	for _, terminator := range []string{"", "END\n"} {
 		c := tcpCollector(t, func(c *model.Collector) {
-			c.Request.Own, c.Request.MaxResponseBytes = TCPConfig{Terminator: terminator}, 1024
+			c.Request.Own, c.Limits.MaxResponseBytes = TCPConfig{Terminator: terminator}, 1024
 		})
 		if _, err := tcpScrape(t, c, big.Addr, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "larger than the response limit") {
 			t.Errorf("terminator %q: %v", terminator, err)

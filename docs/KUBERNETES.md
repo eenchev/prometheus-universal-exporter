@@ -70,7 +70,7 @@ collectors:
 | `label_selector` | none | A [label selector](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors) the API server filters by: `app=shop,tier!=cache`, `environment in (prod)`. |
 | `field_selector` | none | A [field selector](https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/), of the fields the resource can be selected by: `status.phase=Running`, `spec.nodeName=node-1`. |
 | `max_objects` | `10000` | The most objects a listing may hold; one more fails the scrape. |
-| `max_response_bytes` | `10MiB` | The most bytes of a page of the listing, and of the objects listed: see [Limits](#limits). |
+| `limits.max_response_bytes` | `10MiB` | The most bytes of a page of the listing, and of the objects listed: see [Limits](#limits). |
 | `api_server`, `tls`, `bearer_token_file` | the exporter's own cluster | Another cluster's API server: see [Outside the cluster](#outside-the-cluster). |
 | `metadata_only` | `false` | List the objects' metadata alone: see [Metadata alone](#metadata-alone). |
 | `kubelet` | none | `stats/summary`: ask each node's kubelet for what its pods use, of a listing of `nodes`: see [Kubelet statistics](#kubelet-statistics). |
@@ -556,8 +556,7 @@ kubelets' port on the nodes' addresses.
   its namespaces; one more fails the scrape as a limit exceeded. Narrow the
   listing with `namespaces`, `label_selector` or `field_selector` rather
   than raising it.
-- The collector's response limit, `request.max_response_bytes` or
-  `limits.max_response_bytes`, 10 MiB when neither is set, bounds two
+- The collector's response limit, `limits.max_response_bytes`, 10 MiB when it is not set, bounds two
   things: each page as the API server sends it, managed fields included,
   and the objects of the whole listing, without them.
 - A page over the limit is not taken but asked for again with half as many
@@ -825,7 +824,7 @@ keys:
 | `all_namespaces` | `false` | The listing across the cluster; with `namespaces` MUST be refused at load. |
 | `label_selector`, `field_selector` | none | Sent as written; blanks alone MUST be refused at load. |
 | `max_objects` | 10000 | Zero or more, `0` the default; negative MUST be refused at load. |
-| `max_response_bytes` | 10 MiB | As every type's response limit (§ 20). |
+| `limits.max_response_bytes` | 10 MiB | As every type's response limit (§ 20). |
 | `api_server` | the exporter's own cluster's | An `https` URL with a host, a path or not, and no user, query or fragment; anything else MUST be refused at load. |
 | `tls`, `bearer_token_file` | none | Only with `api_server`, MUST be refused at load without it, a written `tls` block even when empty (`tls: {}`). With it, `bearer_token_file` or `tls.cert_file` and `tls.key_file` (both or neither) MUST be set, and `tls.insecure_skip_verify` true MUST be refused. |
 | `metadata_only` | `false` | The objects' metadata alone; with `kubelet` MUST be refused at load. |

@@ -502,7 +502,7 @@ type yamlReading struct {
 	large int
 	hands func(n *yaml.Node)
 	// list makes the body a list of its documents
-	// (response.yaml.documents).
+	// (decoder.yaml.documents).
 	list bool
 }
 

@@ -196,7 +196,7 @@ func TestChartRendersItsOptions(t *testing.T) {
 			want: []string{"replacement: test-prometheus-universal-exporter.monitoring.svc:8080"},
 		},
 		"a compound watch interval": {
-			args: []string{"--set", "server.watchConfig=true", "--set", "server.watchConfigInterval=1m30s"},
+			args: []string{"--set", "server.configWatchInterval=1m30s"},
 			want: []string{`"--config.watch-interval=1m30s"`},
 		},
 		"a disruption budget of no eviction": {
@@ -221,12 +221,8 @@ func TestChartRendersItsOptions(t *testing.T) {
 			avoid: []string{"--web.debug"},
 		},
 		"dangerous debugging": {
-			args: []string{"--set", "server.debug=full", "--set", "server.debugDangerous=true"},
-			want: []string{"- \"--web.debug=full\"\n            - --web.debug.dangerous\n"},
-		},
-		"debugging at full, not dangerous": {
-			args:  []string{"--set", "server.debug=full", "--set", "server.debugDangerous=false"},
-			avoid: []string{"--web.debug.dangerous"},
+			args: []string{"--set", "server.debug=dangerous"},
+			want: []string{"- \"--web.debug=dangerous\"\n"},
 		},
 		"answers uncompressed": {
 			args: []string{"--set", "server.gzipLevel=0"},
@@ -376,6 +372,8 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		args []string
 		want string
 	}{
+		"a watch interval that is no duration":         {[]string{"--skip-schema-validation", "--set-string", "server.configWatchInterval=60"}, "server.configWatchInterval \"60\" must be a Go duration from 0 to 24h"},
+		"a watch interval over a day":                  {[]string{"--set", "server.configWatchInterval=25h"}, "server.configWatchInterval \"25h\" must be a Go duration from 0 to 24h"},
 		"negative probe limit":                         {[]string{"--set", "server.probeMaxConcurrent=-1"}, "probeMaxConcurrent"},
 		"fractional worker limit":                      {[]string{"--set", "server.pythonMaxWorkers=1.5"}, "pythonMaxWorkers"},
 		"memory ratio above 1":                         {[]string{"--set", "goMemLimit.ratio=1.5"}, "ratio"},
@@ -395,14 +393,8 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		"a monitor without a collector":                {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service"}]`}, "names no collector"},
 		"a monitor of an unknown collector":            {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service","collector":"nope"}]`}, `names collector "nope", which config.data does not define`},
 		"the self monitor without the Service":         {[]string{"--set", "service.enabled=false", "--api-versions", "monitoring.coreos.com/v1/ServiceMonitor"}, "selfMetrics.type service"},
-		"a zero watch interval":                        {[]string{"--set", "server.watchConfig=true", "--set", "server.watchConfigInterval=0s"}, "watchConfigInterval"},
-		"a zero compound watch interval":               {[]string{"--set", "server.watchConfig=true", "--set", "server.watchConfigInterval=0m0s"}, "watchConfigInterval"},
 		"debugging as an extra":                        {[]string{"--set", "extraArgs[0]=--web.debug=full"}, "server.debug"},
 		"a debug level that is none":                   {[]string{"--set", "server.debug=on"}, "server.debug"},
-		"dangerous debugging without debugging":        {[]string{"--set", "server.debugDangerous=true"}, "server.debugDangerous needs server.debug: full"},
-		"dangerous debugging at edit":                  {[]string{"--set", "server.debug=edit", "--set", "server.debugDangerous=true"}, "server.debugDangerous needs server.debug: full"},
-		"dangerous debugging as an extra":              {[]string{"--set", "server.debug=full", "--set", "extraArgs[0]=--web.debug.dangerous"}, "server.debugDangerous"},
-		"dangerous debugging that is no boolean":       {[]string{"--set", "server.debug=full", "--set-string", "server.debugDangerous=yes"}, "debugDangerous"},
 		"a gzip level above 9":                         {[]string{"--set", "server.gzipLevel=10"}, "server.gzipLevel"},
 		"a negative gzip level":                        {[]string{"--set", "server.gzipLevel=-1"}, "server.gzipLevel"},
 		"a fractional gzip level":                      {[]string{"--set", "server.gzipLevel=1.5"}, "server.gzipLevel"},
@@ -1284,7 +1276,7 @@ func TestChartRefusesAStaticTargetsMonitorTimeoutOverItsInterval(t *testing.T) {
 	}
 }
 
-// The notes warn while server.debugDangerous is on, and not otherwise.
+// The notes warn while server.debug is dangerous, and not otherwise.
 func TestChartNotesWarnAboutDangerousDebugging(t *testing.T) {
 	helm := requireHelm(t)
 	dir := chartWithNotesAsAManifest(t)
@@ -1292,7 +1284,7 @@ func TestChartNotesWarnAboutDangerousDebugging(t *testing.T) {
 		args   []string
 		warned bool
 	}{
-		"dangerous":     {[]string{"--set", "server.debug=full", "--set", "server.debugDangerous=true"}, true},
+		"dangerous":     {[]string{"--set", "server.debug=dangerous"}, true},
 		"at full alone": {[]string{"--set", "server.debug=full"}, false},
 		"the default":   {nil, false},
 	} {
@@ -1301,7 +1293,7 @@ func TestChartNotesWarnAboutDangerousDebugging(t *testing.T) {
 			if !ok {
 				t.Fatalf("rendering failed:\n%s", out)
 			}
-			if warned := strings.Contains(out, "WARNING: server.debugDangerous is on.") && strings.Contains(out, "never leave it on in a shared deployment"); warned != tc.warned {
+			if warned := strings.Contains(out, "WARNING: server.debug is dangerous.") && strings.Contains(out, "never leave it so in a shared deployment"); warned != tc.warned {
 				t.Errorf("warned %v, want %v:\n%s", warned, tc.warned, out)
 			}
 		})

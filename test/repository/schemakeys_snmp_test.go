@@ -49,11 +49,11 @@ const snmpV3Collector = `collectors:
 
 // snmpTarget is a static target file of one target of snmpCollector's
 // collector, with a comment where a row writes a key of its request.
-const snmpTarget = "interval: 1m\ntargets:\n  - name: a\n    collector: demo\n    target: switch.example\n    request:\n      retries: 1\n      # target\n"
+const snmpTarget = "interval: 1m\ntargets:\n  - name: a\n    collector: demo\n    target: switch.example\n    request:\n      resends: 1\n      # target\n"
 
 // snmpSchemaKeys are the keys of an snmp collector that a schema holds to
 // a rule: security_level, auth_protocol and priv_protocol, each one of a
-// few words, exactly, and request_timeout, a duration of at least 10ms, a
+// few words, exactly, and resend_interval, a duration of at least 10ms, a
 // collector's and a static target's.
 // The schema and the exporter give each one verdict
 // (TestEveryConstrainedKeyOfTheSchemasIsInATable reads the table).
@@ -63,9 +63,9 @@ func snmpSchemaKeys() []schemaKey {
 		{key: "collectors[].request.security_level", of: "an snmp collector's", document: snmpV3Collector, at: request, setting: "      security_level: %s\n      auth_protocol: SHA\n      priv_protocol: AES\n", valid: "authPriv", invalid: "authpriv"},
 		{key: "collectors[].request.auth_protocol", of: "an snmp collector's", document: snmpV3Collector, at: request, setting: "      security_level: authPriv\n      priv_protocol: AES\n      auth_protocol: %s\n", valid: "SHA256", invalid: "sha256"},
 		{key: "collectors[].request.priv_protocol", of: "an snmp collector's", document: snmpV3Collector, at: request, setting: "      security_level: authPriv\n      auth_protocol: SHA\n      priv_protocol: %s\n", valid: "AES256C", invalid: "AES-256"},
-		{key: "collectors[].request.request_timeout", of: "an snmp collector's", document: snmpCollector, at: request, setting: "      request_timeout: %s\n", valid: "2s", invalid: "soon", absent: true, duration: true},
-		{key: "targets[].request.request_timeout", of: "an snmp target's", file: inTargetFile, configuration: snmpCollector, document: snmpTarget, at: "      # target\n", setting: "      request_timeout: %s\n", valid: "2s", invalid: "soon", absent: true, duration: true},
-		{key: "targets[].request.request_timeout", of: "an snmp target's under its least", file: inTargetFile, configuration: snmpCollector, document: snmpTarget, at: "      # target\n", setting: "      request_timeout: %s\n", valid: "10ms", invalid: "1ms", absent: true},
-		{key: "collectors[].request.request_timeout", of: "an snmp collector's under its least", document: snmpCollector, at: request, setting: "      request_timeout: %s\n", valid: "10ms", invalid: "1ms", absent: true},
+		{key: "collectors[].request.resend_interval", of: "an snmp collector's", document: snmpCollector, at: request, setting: "      resend_interval: %s\n", valid: "2s", invalid: "soon", absent: true, duration: true},
+		{key: "targets[].request.resend_interval", of: "an snmp target's", file: inTargetFile, configuration: snmpCollector, document: snmpTarget, at: "      # target\n", setting: "      resend_interval: %s\n", valid: "2s", invalid: "soon", absent: true, duration: true},
+		{key: "targets[].request.resend_interval", of: "an snmp target's under its least", file: inTargetFile, configuration: snmpCollector, document: snmpTarget, at: "      # target\n", setting: "      resend_interval: %s\n", valid: "10ms", invalid: "1ms", absent: true},
+		{key: "collectors[].request.resend_interval", of: "an snmp collector's under its least", document: snmpCollector, at: request, setting: "      resend_interval: %s\n", valid: "10ms", invalid: "1ms", absent: true},
 	}
 }

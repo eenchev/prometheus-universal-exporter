@@ -1,20 +1,25 @@
 package model
 
-// ResponseConfig is a collector's response block: how to read the body the
-// target returns. Which decoder reads it is decoder.type.
-type ResponseConfig struct {
+// DecoderConfig is a collector's decoder block: how the body the target
+// returns is read. Type names the decoder: json, ndjson, sse, yaml, toml,
+// ini, xml, csv, html, logfmt, influx, prometheus, text, graphite, binary or
+// protobuf, or none, which reads no body. Unset or auto, the transform's
+// type picks it when it implies one, and otherwise the response's content
+// type or its content. The rest are the settings of the decoders, each in a
+// block named after the one it is for.
+type DecoderConfig struct {
+	Type string `yaml:"type"`
 	// Charset names the encoding of the response when the target does not
 	// declare it, or declares it wrongly (decode/textencoding.go).
-	Charset    string            `yaml:"charset"`
-	CSV        CSVConfig         `yaml:"csv"`
-	Namespaces map[string]string `yaml:"namespaces"`
-	Graphite   GraphiteConfig    `yaml:"graphite"`
-	Binary     BinaryConfig      `yaml:"binary"`
-	YAML       YAMLConfig        `yaml:"yaml"`
-	Protobuf   ProtobufConfig    `yaml:"protobuf"`
+	Charset  string         `yaml:"charset"`
+	CSV      CSVConfig      `yaml:"csv"`
+	YAML     YAMLConfig     `yaml:"yaml"`
+	Graphite GraphiteConfig `yaml:"graphite"`
+	Binary   BinaryConfig   `yaml:"binary"`
+	Protobuf ProtobufConfig `yaml:"protobuf"`
 }
 
-// ProtobufConfig is response.protobuf: the message the protobuf decoder
+// ProtobufConfig is decoder.protobuf: the message the protobuf decoder
 // reads a body as, and the files that describe it, a descriptor set or
 // .proto files, as a grpc request names them (fetch/grpc/protobufdecoder.go).
 type ProtobufConfig struct {
@@ -33,7 +38,7 @@ func (p ProtobufConfig) Set() bool {
 	return p.Message != "" || p.ProtosetFile != "" || len(p.ProtoFiles) > 0 || len(p.ProtoImportPaths) > 0
 }
 
-// YAMLConfig is response.yaml: how the yaml decoder reads a body of more
+// YAMLConfig is decoder.yaml: how the yaml decoder reads a body of more
 // than one document.
 type YAMLConfig struct {
 	// Documents is one, the default, which refuses a second document, or
@@ -42,10 +47,10 @@ type YAMLConfig struct {
 	Documents string `yaml:"documents"`
 }
 
-// YAMLDocuments are the values of response.yaml.documents.
+// YAMLDocuments are the values of decoder.yaml.documents.
 var YAMLDocuments = []string{"one", "list"}
 
-// BinaryConfig is response.binary: the layout the binary decoder reads a
+// BinaryConfig is decoder.binary: the layout the binary decoder reads a
 // body of a binary protocol by (decode/binary.go), its fields in order, and
 // the byte order of those that set none, big by default.
 type BinaryConfig struct {
@@ -53,10 +58,10 @@ type BinaryConfig struct {
 	Fields    []BinaryField `yaml:"fields"`
 }
 
-// Set reports whether response.binary says anything.
+// Set reports whether decoder.binary says anything.
 func (b BinaryConfig) Set() bool { return b.ByteOrder != "" || len(b.Fields) > 0 }
 
-// BinaryField is one field of response.binary: its name in the document, its
+// BinaryField is one field of decoder.binary: its name in the document, its
 // type, its start (after the previous field when Offset is nil), its count
 // (an array when Count is set), the byte length of a string or skip, and its
 // byte order (the layout's when empty).
@@ -69,15 +74,15 @@ type BinaryField struct {
 	ByteOrder string `yaml:"byte_order"`
 }
 
-// BinaryTypes are the types of a response.binary field: integers of 1, 2, 4 and 8 bytes,
+// BinaryTypes are the types of a decoder.binary field: integers of 1, 2, 4 and 8 bytes,
 // unsigned (u) and two's complement (i); IEEE 754 floats of 4 and 8 bytes;
 // text of a length, and text up to a NUL byte; and bytes passed over.
 var BinaryTypes = []string{"u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "f32", "f64", "string", "cstring", "skip"}
 
-// BinaryByteOrders are the values of response.binary's byte_order.
+// BinaryByteOrders are the values of decoder.binary's byte_order.
 var BinaryByteOrders = []string{"big", "little"}
 
-// MaxBinaryFields is the most fields response.binary may have, and
+// MaxBinaryFields is the most fields decoder.binary may have, and
 // MaxBinaryCount the most values one field may hold: a layout is a
 // protocol's header and a few registers, and a bound keeps the document one
 // rule of its size makes.
@@ -86,7 +91,7 @@ const (
 	MaxBinaryCount  = 65536
 )
 
-// GraphiteConfig is response.graphite: how the graphite decoder turns each
+// GraphiteConfig is decoder.graphite: how the graphite decoder turns each
 // series' points into the one value a metric rule reads (decode/graphite.go).
 type GraphiteConfig struct {
 	// Value is how the points of a series become its value: last, the
@@ -101,13 +106,13 @@ type GraphiteConfig struct {
 	InvalidLines string `yaml:"invalid_lines"`
 }
 
-// GraphiteValues are the values of response.graphite.value.
+// GraphiteValues are the values of decoder.graphite.value.
 var GraphiteValues = []string{"last", "max", "min", "avg", "sum"}
 
-// GraphiteInvalidLines are the values of response.graphite.invalid_lines.
+// GraphiteInvalidLines are the values of decoder.graphite.invalid_lines.
 var GraphiteInvalidLines = []string{"fail", "skip"}
 
-// CSVConfig is response.csv: how a CSV body is split into rows and fields.
+// CSVConfig is decoder.csv: how a CSV body is split into rows and fields.
 type CSVConfig struct {
 	Header    *bool  `yaml:"header"`
 	Delimiter string `yaml:"delimiter"`
@@ -116,15 +121,6 @@ type CSVConfig struct {
 	// out, such as the # of the annotation lines of InfluxDB's annotated
 	// CSV. Unset, no line is a comment.
 	Comment string `yaml:"comment"`
-}
-
-// DecoderConfig is a collector's decoder block. Type names the decoder that
-// reads the response: json, ndjson, sse, yaml, toml, ini, xml, csv, html,
-// logfmt, influx, prometheus, text, graphite, binary or protobuf, or none, which reads no body. Unset or auto, the transform's type
-// picks it when it implies one, and otherwise the response's content type or
-// its content.
-type DecoderConfig struct {
-	Type string `yaml:"type"`
 }
 
 // DecoderTypes are the values of decoder.type: auto, which chooses a decoder

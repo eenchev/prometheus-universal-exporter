@@ -158,7 +158,7 @@ func validateSignature(c *model.Collector, s *SignatureConfig) error {
 	if strings.Contains(signaturePart.ReplaceAllString(s.Payload, ""), "{{") {
 		return fmt.Errorf("%s.payload has a {{ that is none of {{method}}, {{path}}, {{query}}, {{body}}, {{host}}, {{url}} and {{header:Name}}; a timestamp to sign goes in a header or the query, as a clock placeholder there, and is signed as part of it", where)
 	}
-	if r := c.Request; s.Header != "" && strings.EqualFold(s.Header, "Authorization") && (r.BasicAuth != nil || r.BasicAuthFile != nil || r.BearerToken != "" || r.BearerTokenFile != "" || r.Login != nil && strings.EqualFold(LoginHeader(r.Login), "Authorization")) {
+	if r := c.Request; s.Header != "" && strings.EqualFold(s.Header, "Authorization") && (r.BasicAuth != nil || r.BearerToken != "" || r.BearerTokenFile != "" || r.Login != nil && strings.EqualFold(LoginHeader(r.Login), "Authorization")) {
 		return fmt.Errorf("%s sends the signature in Authorization, which the collector's credential or login is sent in; one request has one", where)
 	}
 	return nil

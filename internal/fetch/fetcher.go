@@ -678,15 +678,13 @@ func (t *httpTrip) answer(resp *http.Response, body []byte, trip *HTTPTrip, atte
 	return nil, true
 }
 
-// DefaultResponseLimit is the response limit of a collector that sets neither
-// limits.max_response_bytes nor request.max_response_bytes.
+// DefaultResponseLimit is the response limit of a collector that does not set
+// limits.max_response_bytes.
 const DefaultResponseLimit = 10 << 20
 
-// ResponseLimit is the most a collector reads from its target: the smaller of
-// limits.max_response_bytes and request.max_response_bytes when both are set,
-// the one that is set otherwise, and 10 MiB when neither is. Neither is
-// filled in with the default, so either alone may raise the limit past it.
-// Every request type reads through it.
+// ResponseLimit is the most a collector reads from its target:
+// limits.max_response_bytes, or 10 MiB when it is not set. Every request type
+// reads through it.
 //
 // Each request type reads one byte past the limit to tell an answer of
 // exactly the limit from a longer one. So the limit is at most
@@ -694,9 +692,6 @@ const DefaultResponseLimit = 10 << 20
 // as that number, meaning "no limit", would wrap around to a read of nothing.
 func ResponseLimit(c *model.Collector) int64 {
 	limit := c.Limits.MaxResponseBytes
-	if limit <= 0 || c.Request.MaxResponseBytes > 0 && c.Request.MaxResponseBytes < limit {
-		limit = c.Request.MaxResponseBytes
-	}
 	if limit <= 0 {
 		limit = DefaultResponseLimit
 	}

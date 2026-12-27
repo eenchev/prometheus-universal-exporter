@@ -33,11 +33,11 @@ collectors:
   - name: report
     request:
       type: http
-      basic_auth_file:
-        username: secret://vault-prod/secret/data/report#user
-        password: secret://vault-prod/secret/data/report#password
-    decoder: {type: protobuf}
-    response:
+      basic_auth:
+        username_file: secret://vault-prod/secret/data/report#user
+        password_file: secret://vault-prod/secret/data/report#password
+    decoder:
+      type: protobuf
       protobuf:
         message: metrics.v1.Report
         proto_files: [` + missing + `/report.proto]

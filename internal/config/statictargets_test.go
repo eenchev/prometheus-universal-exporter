@@ -226,8 +226,8 @@ discovered_targets:
 // discovered_targets is, rather than as an unknown key.
 func TestTheExporterRefusesTheAllocatorsWeights(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
-		{"default_weight: 2\ntargets:\n  - name: a\n    collector: c\n    target: http://a.example\n", "line 1: default_weight is read by the target allocator (pue-allocator --static-targets-file)"},
-		{"targets:\n  - name: a\n    collector: c\n    target: http://a.example\n    weight: 2\n", "line 5: weight is read by the target allocator (pue-allocator --static-targets-file)"},
+		{"default_weight: 2\ntargets:\n  - name: a\n    collector: c\n    target: http://a.example\n", "line 1: default_weight is read by the target allocator (pue-allocator --static-targets.file)"},
+		{"targets:\n  - name: a\n    collector: c\n    target: http://a.example\n    weight: 2\n", "line 5: weight is read by the target allocator (pue-allocator --static-targets.file)"},
 		{"targets:\n  - name: a\n    collector: c\n    target: http://a.example\n    weight_label: w\n", "line 5: weight_label is read by the target allocator"},
 	} {
 		_, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", c.text))

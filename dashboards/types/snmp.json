@@ -273,7 +273,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Those of them sent again, the one before unanswered within request_timeout.",
+      "description": "Those of them sent again, the one before unanswered within resend_interval.",
       "fieldConfig": {
         "defaults": {
           "min": 0,

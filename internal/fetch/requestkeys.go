@@ -10,7 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The keys that only one request type takes are read into that type's own
+// The keys that a request type has of its own are read into that type's own
 // struct (RequestType.Config), declared in the type's file, so a build that
 // leaves the type out carries neither. Every build still knows the keys from
 // requestKeysCatalogue (requestkeys_catalogue.go). It holds the own keys of
@@ -124,4 +124,18 @@ func (rt *RequestType) OwnKeys() []string {
 		keys[i] = field.key
 	}
 	return keys
+}
+
+// ownKeyType is the Go type of the field the type's own key is read into, nil
+// when the type has no such key of its own.
+func (rt *RequestType) ownKeyType(key string) reflect.Type {
+	if rt.Config == nil {
+		return nil
+	}
+	for field := range reflect.TypeOf(rt.Config).Fields() {
+		if name, _, _ := strings.Cut(field.Tag.Get("yaml"), ","); name == key {
+			return field.Type
+		}
+	}
+	return nil
 }

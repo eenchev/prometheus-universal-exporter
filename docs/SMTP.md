@@ -84,7 +84,7 @@ collectors:
 | Key | Default | Notes |
 | --- | --- | --- |
 | `type` | — | **Required.** `smtp`. |
-| `starttls_mode` | `auto` | `auto` begins TLS with `STARTTLS` where the server offers it; `required` fails the scrape where it does not; `never` leaves the session in plaintext. Not for an `smtps://` target. |
+| `starttls` | `auto` | `auto` begins TLS with `STARTTLS` where the server offers it; `required` fails the scrape where it does not; `never` leaves the session in plaintext. Not for an `smtps://` target. |
 | `hello` | the exporter's address, as `[192.0.2.7]` | The name given in `EHLO`. |
 | `username`, `password_file` | — | The account `AUTH` logs in with. The file is read at each scrape. Left out, the session does not log in. |
 | `auth` | `plain`, or `login` where the server offers that alone | The mechanism: `plain`, `login`, `cram-md5`, `xoauth2` or `oauthbearer`. |
@@ -92,7 +92,7 @@ collectors:
 | `mail_from` | — | The sender `MAIL FROM` names, or `<>` for the null sender. May contain `{{param_name}}` placeholders. |
 | `rcpt_to` | — | Up to 20 recipients, each asked with a `RCPT TO` of its own, after `mail_from`. May contain placeholders. |
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
-| `max_response_bytes` | the collector's limit | The most the server's replies may be, together. |
+| `limits.max_response_bytes` | `10MiB` | The most the server's replies may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `retry` | — | A connection that could not be made, or that the server closed before it greeted, is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
@@ -109,7 +109,7 @@ other decoder, and a transform that does not read JSON (`regex`, `csv`,
 
 A password or a token is never sent over a connection that is not TLS: a
 server that offers no `STARTTLS` fails the scrape before `AUTH`, unless
-`starttls_mode: never` says the server has none.
+`starttls: never` says the server has none.
 
 ## The target
 
@@ -201,7 +201,7 @@ request:
 | Key | Notes |
 | --- | --- |
 | `token_file` | A file holding an access token, read at each scrape. Not beside the keys below. |
-| `grant` | `refresh_token`, the default, or `client_credentials` ([An application's own token](#an-applications-own-token)). |
+| `grant_type` | `refresh_token`, the default, or `client_credentials` ([An application's own token](#an-applications-own-token)). |
 | `token_url` | The token endpoint of the grant, `https://`. |
 | `client_id`, `client_id_file` | The OAuth client's id, written or in a file. One of them. |
 | `client_secret_file` | The client's secret; left out for a public client, required with `client_credentials`. |
@@ -240,7 +240,7 @@ request:
   type: smtp
   username: alerts@example.com
   xoauth2:
-    grant: client_credentials
+    grant_type: client_credentials
     token_url: https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token
     client_id: 00000000-0000-0000-0000-000000000000
     client_secret_file: /etc/exporter/app-secret
@@ -318,7 +318,7 @@ With `web.self_metrics.groups.per_request`, a scrape is labelled with
 
 - **`the account's credential is not sent over a connection that is not
   TLS`**: the server offered no `STARTTLS`. Use port 587, or `smtps://` on
-  465; `starttls_mode: never` only for a server that has no TLS at all.
+  465; `starttls: never` only for a server that has no TLS at all.
 - **`535 5.7.8 Username and Password not accepted` from Gmail**: the
   account's own password is not taken; use an app password or `xoauth2`.
 - **`the token endpoint ... answered HTTP status 400, invalid_grant`**: the
@@ -349,13 +349,13 @@ with `request_type_smtp`.
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `starttls_mode` | `auto` | `auto`, `required` or `never`; anything else MUST be refused at load. |
+| `starttls` | `auto` | `auto`, `required` or `never`; anything else MUST be refused at load. |
 | `hello` | the connection's local address as an address literal | No blank, control character or placeholder. |
 | `mail_from` | — | An address, `local@domain`, or `<>`; MAY hold placeholders. |
 | `rcpt_to` | — | At most 20 addresses, never `<>`, only beside `mail_from`; each MAY hold placeholders. |
 
 Of the common part it takes `username`, `password_file`, `auth`, `xoauth2`,
-`tls`, `retry`, `max_response_bytes`, `allowed_targets` and
+`tls`, `retry`, `allowed_targets` and
 `denied_targets`, the login's keys as [`imap` does](IMAP.md#specification). `auth` MUST be
 `plain`, `login`, `cram-md5`, `xoauth2` or `oauthbearer`, which the schema
 MUST hold it to for the type, and left out is `plain` where the server
@@ -363,10 +363,10 @@ offers it, else `login`. It MUST need `username`; `plain`, `login` and
 `cram-md5` MUST need `password_file`, and `xoauth2` and `oauthbearer` the
 `xoauth2` block and no `password_file`. `xoauth2` MUST be `token_file`, or
 `token_url` (https, no credentials) with one of `client_id` and
-`client_id_file` and, by its `grant`: for `refresh_token`, which it is
+`client_id_file` and, by its `grant_type`: for `refresh_token`, which it is
 left out, `refresh_token_file` and optionally `client_secret_file`; for
 `client_credentials`, `client_secret_file` and no `refresh_token_file`;
-optionally `scopes`. Both sources together, and another `grant`, MUST be
+optionally `scopes`. Both sources together, and another `grant_type`, MUST be
 refused. The block implies `auth: xoauth2`. A static target's request
 block takes `timeout`, `retry`, `username`, `password_file` and `tls`; under a
 collector that logs in with a token its `password_file` MUST be refused at
@@ -377,7 +377,7 @@ to with the collector's token.
   `smtps://host:port`, port 25, and 465 for `smtps://`; anything else, a
   path and a user MUST be refused, a probe's with `400` before anything is
   sent. `smtps://` MUST be TLS from the first byte, and MUST be refused for
-  a collector whose `starttls_mode` is `required` or `never`.
+  a collector whose `starttls` is `required` or `never`.
 - The session MUST be: the greeting, which MUST be a 220; `EHLO`; where
   the server offers `STARTTLS` and the mode is not `never`, `STARTTLS`, the
   handshake with the `tls` block's settings, and `EHLO` again, whose

@@ -257,21 +257,21 @@ func TestAnSNMPWalkIsHeldToItsLimits(t *testing.T) {
 	if _, err := snmpScrape(t, c, agent.Addr, fetch.RequestOverrides{}); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "more than request.walk_limit's 1 values") {
 		t.Errorf("walk_limit: %v", err)
 	}
-	small := snmpCollector(t, func(c *model.Collector, _ *SNMPConfig) { c.Request.MaxResponseBytes = 50 })
+	small := snmpCollector(t, func(c *model.Collector, _ *SNMPConfig) { c.Limits.MaxResponseBytes = 50 })
 	if _, err := snmpScrape(t, small, agent.Addr, fetch.RequestOverrides{}); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("max_response_bytes: %v", err)
 	}
 }
 
-// A request unanswered within request_timeout is sent again, retries times,
+// A request unanswered within resend_interval is sent again, retries times,
 // and one never answered fails the scrape saying how many were sent; a
-// static target's own request_timeout, retries and community are used in
+// static target's own resend_interval, retries and community are used in
 // place of the collector's.
 func TestAnSNMPRequestUnansweredIsSentAgain(t *testing.T) {
-	// The request sent again has to be answered within request_timeout.
+	// The request sent again has to be answered within resend_interval.
 	testutil.GrowDeadline(t, 50*time.Millisecond, func(wait time.Duration) error {
 		agent := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{Community: "public", Drop: 1, Values: switchValues})
-		doc, err := snmpScrape(t, snmpCollector(t, func(*model.Collector, *SNMPConfig) {}), agent.Addr, fetch.RequestOverrides{RequestTimeout: &wait})
+		doc, err := snmpScrape(t, snmpCollector(t, func(*model.Collector, *SNMPConfig) {}), agent.Addr, fetch.RequestOverrides{ResendInterval: &wait})
 		if err != nil {
 			return fmt.Errorf("one dropped: %w", err)
 		}
@@ -280,19 +280,19 @@ func TestAnSNMPRequestUnansweredIsSentAgain(t *testing.T) {
 		}
 		return nil
 	})
-	c := snmpCollector(t, func(_ *model.Collector, r *SNMPConfig) { r.RequestTimeout = model.Duration(50 * time.Millisecond) })
+	c := snmpCollector(t, func(_ *model.Collector, r *SNMPConfig) { r.ResendInterval = model.Duration(50 * time.Millisecond) })
 	other := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{Community: "private", Values: switchValues})
 	_, err := snmpScrape(t, c, other.Addr, fetch.RequestOverrides{})
 	if err == nil || !strings.Contains(err.Error(), "no answer from "+other.Addr+" to 2 requests, each waited for 50ms") {
 		t.Errorf("a community the agent drops: %v", err)
 	}
 	zero, wait := 0, 30*time.Millisecond
-	_, err = snmpScrape(t, c, other.Addr, fetch.RequestOverrides{Retries: &zero, RequestTimeout: &wait})
+	_, err = snmpScrape(t, c, other.Addr, fetch.RequestOverrides{Resends: &zero, ResendInterval: &wait})
 	if err == nil || !strings.Contains(err.Error(), "to 1 requests, each waited for 30ms") || other.Requests() != 3 {
-		t.Errorf("the target's own retries and request_timeout: %v, %d requests", err, other.Requests())
+		t.Errorf("the target's own retries and resend_interval: %v, %d requests", err, other.Requests())
 	}
 	private, long := testutil.WriteFile(t, "private", "private"), 10*time.Second
-	if doc, err := snmpScrape(t, c, other.Addr, fetch.RequestOverrides{CommunityFile: private, RequestTimeout: &long}); err != nil || doc.Get["sysName"].Value != "sw1" {
+	if doc, err := snmpScrape(t, c, other.Addr, fetch.RequestOverrides{CommunityFile: private, ResendInterval: &long}); err != nil || doc.Get["sysName"].Value != "sw1" {
 		t.Errorf("the target's own community: %+v, %v", doc, err)
 	}
 	if _, err := snmpScrape(t, c, testutil.RefusingAddress(t), fetch.RequestOverrides{}); err == nil {
@@ -508,8 +508,8 @@ func TestAnSNMPCollectorsKeysAreChecked(t *testing.T) {
 		"a hex of nothing":         {func(_ *model.Collector, r *SNMPConfig) { r.Hex = []string{"ifPhysAddress"} }, `request.hex names "ifPhysAddress", which is no object`},
 		"max_repetitions of v1":    {func(_ *model.Collector, r *SNMPConfig) { r.Version, r.MaxRepetitions = 1, 25 }, "sets request.max_repetitions with snmp_version 1"},
 		"max_repetitions 256":      {func(_ *model.Collector, r *SNMPConfig) { r.MaxRepetitions = 256 }, "request.max_repetitions is 256"},
-		"a request_timeout of 1ms": {func(_ *model.Collector, r *SNMPConfig) { r.RequestTimeout = model.Duration(time.Millisecond) }, "request.request_timeout is 1ms"},
-		"retries -1":               {func(_ *model.Collector, r *SNMPConfig) { r.Retries = &negative }, "request.retries is -1"},
+		"a resend_interval of 1ms": {func(_ *model.Collector, r *SNMPConfig) { r.ResendInterval = model.Duration(time.Millisecond) }, "request.resend_interval is 1ms"},
+		"retries -1":               {func(_ *model.Collector, r *SNMPConfig) { r.Resends = &negative }, "request.resends is -1"},
 		"walk_limit -1":            {func(_ *model.Collector, r *SNMPConfig) { r.WalkLimit = -1 }, "request.walk_limit is -1"},
 		"a key of another type":    {func(c *model.Collector, _ *SNMPConfig) { c.Request.Foreign = []string{"send"} }, "sets request.send, which does not apply"},
 		"a tls block":              {func(c *model.Collector, _ *SNMPConfig) { c.Request.TLS.CAFile = "/ca.pem" }, "sets request.tls, which does not apply"},
@@ -523,7 +523,7 @@ func TestAnSNMPCollectorsKeysAreChecked(t *testing.T) {
 		}
 	}
 	c := snmpCollector(t)
-	if r := snmpRequest(c); r.Version != 2 || r.MaxRepetitions != 25 || time.Duration(r.RequestTimeout) != time.Second || *r.Retries != 1 || r.WalkLimit != 10000 {
+	if r := snmpRequest(c); r.Version != 2 || r.MaxRepetitions != 25 || time.Duration(r.ResendInterval) != time.Second || *r.Resends != 1 || r.WalkLimit != 10000 {
 		t.Errorf("defaults %+v", r)
 	}
 	for target, want := range map[string]string{
@@ -547,7 +547,7 @@ func TestAnSNMPCollectorsKeysAreChecked(t *testing.T) {
 }
 
 // A static target's own account goes with its collector's version and
-// level, and its request_timeout and retries are held as the collector's
+// level, and its resend_interval and resends are held as the collector's
 // are; --dry-run warns of a file a scrape would fail on.
 func TestAStaticTargetOfAnSNMPCollectorKeepsToItsAccount(t *testing.T) {
 	file := testutil.WriteFile(t, "secret", "secretpassword")
@@ -565,8 +565,8 @@ func TestAStaticTargetOfAnSNMPCollectorKeepsToItsAccount(t *testing.T) {
 		"a user and auth of v3":   {v3, model.TargetRequestConfig{Username: "other", AuthPasswordFile: file}, ""},
 		"a priv of authNoPriv":    {v3, model.TargetRequestConfig{PrivPasswordFile: file}, "is of security_level authNoPriv, which encrypts nothing"},
 		"a placeholder":           {v2, model.TargetRequestConfig{CommunityFile: "/{{param_x}}"}, "has a placeholder"},
-		"a short request_timeout": {v2, model.TargetRequestConfig{RequestTimeout: &short}, "request.request_timeout is 1ms"},
-		"retries -1":              {v2, model.TargetRequestConfig{Retries: &negative}, "request.retries is -1"},
+		"a short resend_interval": {v2, model.TargetRequestConfig{ResendInterval: &short}, "request.resend_interval is 1ms"},
+		"retries -1":              {v2, model.TargetRequestConfig{Resends: &negative}, "request.resends is -1"},
 	} {
 		err := checkSNMPTargetRequest(tc.c, &model.StaticTarget{Name: "sw", Request: tc.own})
 		if (tc.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.want) {
@@ -598,12 +598,12 @@ func TestAnSNMPv3AnswerIsHeldToTheRequestsSecurityLevel(t *testing.T) {
 // own.
 func TestAnSNMPAnswerToAnEarlierSendingIsTaken(t *testing.T) {
 	// The late answer comes halfway between the sending again, at one
-	// request_timeout, and the end of the second's wait, at two: half a
+	// resend_interval, and the end of the second's wait, at two: half a
 	// second either side for a loaded machine.
 	agent := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{EngineID: []byte{0x80, 0, 0x1f, 0x88, 4, 'l'}, Values: switchValues, Late: 1500 * time.Millisecond, Users: map[string]testutil.SNMPAgentUser{"exporter": {}}})
 	c := snmpV3Collector(t, snmpNoAuthNoPriv, "", "")
 	r := snmpRequest(c)
-	r.RequestTimeout = model.Duration(time.Second)
+	r.ResendInterval = model.Duration(time.Second)
 	c.Request.Own = r
 	doc, err := snmpScrape(t, c, agent.Addr, fetch.RequestOverrides{})
 	if err != nil || doc.Get["sysName"].Value != "sw1" || doc.Requests != 3 {

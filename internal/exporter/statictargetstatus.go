@@ -178,7 +178,7 @@ func (s *Server) noteStaticStatusLocked(name string, status staticScrapeStatus) 
 // answers. The caller's text is taken before the error is bounded, because
 // bounding keeps only the error's text and would lose the mark.
 func (s *Server) shownStatusError(err error) string {
-	if err == nil || s.debug != DebugFull {
+	if err == nil || s.debug < DebugFull {
 		return callerStatusError(err)
 	}
 	return shownFailureText(boundedTripFailure(fetch.RedactURLErrors(err)).Error())
@@ -509,7 +509,7 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		Total:             len(targets),
 		StaticTargetsPath: s.staticTargetsEndpoint(),
 		SeriesLink:        "../" + path.Base(s.staticTargetsEndpoint()),
-		DebugLinks:        s.debug == DebugFull,
+		DebugLinks:        s.debug >= DebugFull,
 		CollectorsLink:    rootLink(s.staticTargetsStatusEndpoint()) + relativeLink(pageCollectors),
 		PerKey:            recentProbesPerKey,
 		MaxKeys:           recentProbeKeys,

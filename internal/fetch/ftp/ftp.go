@@ -66,7 +66,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeFTP,
 		Counters:          []fetch.TypeCounter{{Suffix: "files_read_total", Help: "Files this collector downloaded whole."}, {Suffix: "bytes_read_total", Help: "Bytes of the files this collector downloaded."}},
-		Fields:            []string{"retry", "root", "path", "max_age", "max_response_bytes", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
+		Fields:            []string{"retry", "root", "path", "max_age", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
 		RetriesConnecting: true,
 		Overrides:         []string{"path", "timeout", fetch.PathParamPrefix},
 		TargetFields:      []string{"retry", "path", "timeout", "username", "password_file", "tls"},
@@ -464,7 +464,7 @@ func (s *ftpSession) login(c *model.Collector, password string, secured bool) er
 // ftpTooLarge is the failure of a file of size bytes, past the response
 // limit.
 func ftpTooLarge(full string, size int64) error {
-	return model.MarkError(model.Errorf("file %s is %d bytes, larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes", full, model.Size(size)), model.ErrLimitExceeded)
+	return model.MarkError(model.Errorf("file %s is %d bytes, larger than the response limit; raise limits.max_response_bytes", full, model.Size(size)), model.ErrLimitExceeded)
 }
 
 // fileFacts asks a server that has them for the file's size, refused past

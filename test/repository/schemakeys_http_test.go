@@ -208,8 +208,8 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].metrics[].labels[].truncate", of: "of a python rule's label", document: pythonLabel, at: "            truncate: true\n", setting: "            truncate: %s\n", valid: "true", invalid: "false"},
 		{key: "collectors[].metrics[].labels[].expression", of: "of blanks beside a value, in a csv rule", document: strings.NewReplacer("type: jq", "type: csv", "expression: .v", "expression: v", "expression: .l\n", "value: x\n").Replace(jqCollector), at: label, setting: "            expression: %s\n", invalid: `"\t "`, absent: true, empty: true},
 		// Free text of at most one character: "" was the default already.
-		{key: "collectors[].response.csv.delimiter", document: csvCollector("';'"), at: "    response:\n      csv:\n        delimiter: ';'\n", setting: "    response:\n      csv:\n        delimiter: %s\n", valid: "';'", invalid: "';;'", absent: true, empty: true},
-		{key: "collectors[].response.csv.comment", document: strings.Replace(csvCollector("';'"), "        delimiter: ';'\n", "        delimiter: ';'\n        # comment\n", 1), at: "        # comment\n", setting: "        comment: %s\n", valid: "'#'", invalid: "'##'", absent: true, empty: true},
+		{key: "collectors[].decoder.csv.delimiter", document: csvCollector("';'"), at: "    decoder:\n      csv:\n        delimiter: ';'\n", setting: "    decoder:\n      csv:\n        delimiter: %s\n", valid: "';'", invalid: "';;'", absent: true, empty: true},
+		{key: "collectors[].decoder.csv.comment", document: strings.Replace(csvCollector("';'"), "        delimiter: ';'\n", "        delimiter: ';'\n        # comment\n", 1), at: "        # comment\n", setting: "        comment: %s\n", valid: "'#'", invalid: "'##'", absent: true, empty: true},
 		// Entries of lists and keys of mappings: an empty one is refused by
 		// both, which the schema did not do for a target it may or may not
 		// reach.
@@ -277,8 +277,7 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].transform.include[]", document: passthroughCollector, at: "      # transform\n", setting: "      include: [%s]\n", valid: `"^node_"`, invalid: `"  "`, absent: true},
 		{key: "collectors[].transform.exclude[]", document: passthroughCollector, at: "      # transform\n", setting: "      exclude: [%s]\n", valid: `"^go_"`, invalid: `"\t"`, absent: true},
 		{key: "collectors[].transform.libraries[]", document: pythonCollector, at: "      # transform\n", setting: "      libraries: [%s]\n", valid: "lxml", invalid: "requests", absent: true},
-		{key: "collectors[].transform.required_libs[]", document: pythonCollector, at: "      # transform\n", setting: "      required_libs: [%s]\n", valid: "PyYAML", invalid: "requests", absent: true},
-		{key: "collectors[].response.namespaces{}", document: strings.NewReplacer("type: jq", "type: xpath", "expression: .", "expression: //").Replace(jqCollector), at: "    # collector\n", setting: "    response: {namespaces: {%s: \"urn:x\"}}\n", valid: "atom", invalid: `"a:b"`, absent: true},
+		{key: "collectors[].transform.namespaces{}", document: strings.NewReplacer("type: jq", "type: xpath\n      # transform", "expression: .", "expression: //").Replace(jqCollector), at: "      # transform\n", setting: "      namespaces: {%s: \"urn:x\"}\n", valid: "atom", invalid: `"a:b"`, absent: true},
 		{key: "collectors[].metrics[].value_map{}", document: jqCollector, at: metric, setting: "        value_map: {%s: 1}\n", valid: "up", invalid: `" up"`, absent: true},
 		{key: "collectors[].metrics[].labels[].value_map{}", document: jqCollector, at: label, setting: "            value_map: {%s: other}\n", valid: `"1"`, invalid: `"1 "`, absent: true},
 		// Names of headers and of query parameters, and entries of
@@ -298,11 +297,17 @@ func httpSchemaKeys() []schemaKey {
 		// password.
 		{key: "collectors[].request.basic_auth.username", document: strings.Replace(jqCollector, request, "      basic_auth:\n        password: p\n        # auth\n", 1), at: "        # auth\n", setting: "        username: %s\n", valid: "metrics", invalid: `"metrics:reader"`, absent: true, empty: true},
 		{key: "targets[].request.basic_auth.username", file: inTargetFile, document: strings.Replace(oneTarget, target, "    request:\n      basic_auth:\n        password: p\n        # auth\n", 1), at: "        # auth\n", setting: "        username: %s\n", valid: "metrics", invalid: `":"`, absent: true, empty: true},
+		// A credential's file: both refuse a path of nothing but blanks, and
+		// take "" as the key left out.
+		{key: "collectors[].request.basic_auth.username_file", document: strings.Replace(jqCollector, request, "      basic_auth:\n        password: p\n        # auth\n", 1), at: "        # auth\n", setting: "        username_file: %s\n", valid: "/etc/exporter/username_file", invalid: `"  "`, absent: true, empty: true},
+		{key: "collectors[].request.basic_auth.password_file", document: strings.Replace(jqCollector, request, "      basic_auth:\n        username: p\n        # auth\n", 1), at: "        # auth\n", setting: "        password_file: %s\n", valid: "/etc/exporter/password_file", invalid: `"  "`, absent: true, empty: true},
+		{key: "targets[].request.basic_auth.username_file", file: inTargetFile, document: strings.Replace(oneTarget, target, "    request:\n      basic_auth:\n        password: p\n        # auth\n", 1), at: "        # auth\n", setting: "        username_file: %s\n", valid: "/etc/exporter/username_file", invalid: `"  "`, absent: true, empty: true},
+		{key: "targets[].request.basic_auth.password_file", file: inTargetFile, document: strings.Replace(oneTarget, target, "    request:\n      basic_auth:\n        username: p\n        # auth\n", 1), at: "        # auth\n", setting: "        password_file: %s\n", valid: "/etc/exporter/password_file", invalid: `"  "`, absent: true, empty: true},
 		// Sizes: "" is no size, to both, and a number of bytes is one
 		// however YAML writes the whole number. An output limit has a least
 		// besides, which both hold a number to, so its 1 is refused by both
 		// (TestSchemaAndExporterAgreeOnTheLeastOutputLimit).
-		{key: "collectors[].response.yaml.documents", document: jqCollector, at: collector, setting: "    response:\n      yaml:\n        documents: %s\n", valid: "list", invalid: "all", absent: true, empty: true},
+		{key: "collectors[].decoder.yaml.documents", document: jqCollector, at: collector, setting: "    decoder:\n      yaml:\n        documents: %s\n", valid: "list", invalid: "all", absent: true, empty: true},
 		{key: "collectors[].limits.max_output_bytes", document: jqCollector, at: collector, setting: "    limits:\n      max_output_bytes: %s\n", valid: "1MiB", invalid: "lots", absent: true, size: true},
 		{key: "collectors[].limits.max_response_bytes", document: jqCollector, at: collector, setting: "    limits:\n      max_response_bytes: %s\n", valid: "1MiB", invalid: "lots", absent: true, size: true},
 		{key: "collectors[].limits.max_script_memory", document: jqCollector, at: collector, setting: "    limits:\n      max_script_memory: %s\n", valid: "64MiB", invalid: "lots", absent: true, size: true},
@@ -314,9 +319,7 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].limits.max_expression_memory", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_expression_memory: %s\n", valid: "1MiB", invalid: "512KiB", absent: true},
 		{key: "collectors[].limits.max_output_bytes", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_output_bytes: %s\n", valid: "38B", invalid: "37B", absent: true},
 		{key: "collectors[].limits.max_response_bytes", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_response_bytes: %s\n", valid: "1KiB", invalid: "1kB", absent: true},
-		{key: "collectors[].request.max_response_bytes", of: "under its least", document: jqCollector, at: request, setting: "      max_response_bytes: %s\n", valid: "1KiB", invalid: "1023B", absent: true},
 		{key: "otlp.batch_max_bytes", of: "under its least", document: switchedOnOTLP, at: "  # otlp\n", setting: "  batch_max_bytes: %s\n", valid: "64KiB", invalid: "63KiB", absent: true},
-		{key: "collectors[].request.max_response_bytes", document: jqCollector, at: request, setting: "      max_response_bytes: %s\n", valid: "1MiB", invalid: "lots", absent: true, size: true},
 		{key: "otlp.batch_max_bytes", document: switchedOnOTLP, at: "  # otlp\n", setting: "  batch_max_bytes: %s\n", valid: "4MiB", invalid: "lots", absent: true, size: true},
 		{key: "otlp.batch_max_bytes", of: "switched off", document: strings.Replace(switchedOnOTLP, "enabled: true", "enabled: false", 1), at: "  # otlp\n", setting: "  batch_max_bytes: %s\n", valid: "4MiB", invalid: "lots", absent: true, size: true},
 		// Durations: "" is no duration, to both, and the number 0 is one.

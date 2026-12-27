@@ -135,7 +135,7 @@ func refuseAllocatorKeys(doc *yaml.Node) error {
 	}
 	root := doc.Content[0]
 	weighted := func(key *yaml.Node) error {
-		return fmt.Errorf("line %d: %s is read by the target allocator (pue-allocator --static-targets-file), which places the targets on the replicas by their weights; the exporter scrapes every target of its file, so leave %s out, or run the exporter with the allocator", key.Line, key.Value, key.Value)
+		return fmt.Errorf("line %d: %s is read by the target allocator (pue-allocator --static-targets.file), which places the targets on the replicas by their weights; the exporter scrapes every target of its file, so leave %s out, or run the exporter with the allocator", key.Line, key.Value, key.Value)
 	}
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		key, value := root.Content[i], root.Content[i+1]
@@ -298,19 +298,16 @@ func checkStaticTargetInterval(t *model.StaticTarget, defaultInterval model.Dura
 }
 
 // checkStaticTargetAuth checks a static target's credentials: one kind,
-// written one way.
+// each part of it written one way.
 func checkStaticTargetAuth(t *model.StaticTarget) error {
 	if t.Request.BearerToken != "" && t.Request.BearerTokenFile != "" {
 		return fmt.Errorf("target %q cannot set both request.bearer_token and request.bearer_token_file", t.Name)
 	}
-	if t.Request.BasicAuth != nil && t.Request.BasicAuthFile != nil {
-		return fmt.Errorf("target %q cannot set both request.basic_auth and request.basic_auth_file", t.Name)
+	if err := fetch.CheckBasicAuth(t.Request.BasicAuth); err != nil {
+		return fmt.Errorf("target %q %w", t.Name, err)
 	}
-	if (t.Request.BasicAuth != nil || t.Request.BasicAuthFile != nil) && (t.Request.BearerToken != "" || t.Request.BearerTokenFile != "") {
+	if t.Request.BasicAuth != nil && (t.Request.BearerToken != "" || t.Request.BearerTokenFile != "") {
 		return fmt.Errorf("target %q cannot configure basic and bearer authentication together", t.Name)
-	}
-	if t.Request.BasicAuthFile != nil && (strings.TrimSpace(t.Request.BasicAuthFile.Username) == "" || strings.TrimSpace(t.Request.BasicAuthFile.Password) == "") {
-		return fmt.Errorf("target %q basic_auth_file requires username and password paths", t.Name)
 	}
 	for name := range t.Request.Headers {
 		if strings.TrimSpace(name) == "" {

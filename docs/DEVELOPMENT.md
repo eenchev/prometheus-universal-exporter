@@ -183,6 +183,7 @@ ones above them in this list:
 | Package | What it holds |
 | --- | --- |
 | `internal/hook` | `hook.Var`, a package variable that tests set in place of a clock, a file system call or a time to wait, read and set atomically, since work that outlives a test may read one while another test sets it ([Repeatable tests](DEVELOPMENT-TESTS.md#repeatable-tests)). It imports nothing of the exporter. |
+| `internal/oneshot` | What the exporter's and the allocator's command lines share for the flags that do one thing and exit: `--print-schema` and its choices, and the refusal of two such flags together. |
 | `internal/model` | The shared data types: the configuration as written, the static target file, and `MetricSet`, what a probe produces. |
 | `internal/allocapi` | What the target allocator and an exporter in allocator mode say to each other: the heartbeat, the bundle, the API's paths and timings, the rendezvous hash (`Score`) the allocator's weighted placement ranks the members by, and the bounds of a replica's capacity. |
 | `internal/pagekit` | What the HTML pages of the exporter and of the target allocator share, so they look and behave alike: the design tokens (`LightColours`, `DarkColours`, `Scale`: the colours, the 4/8 spacing, the radius, the type sizes) and the stylesheet built on them, the app shell's style and script (`chrome.css`, `shell.js`: the top bar, the side menu and its drawer, the skip link and the ⌘K palette), the theme button and the head script that applies the theme kept, the logo in the bar (`LogoImage`), the logo as the browser-tab icon (`logo.svg`, a copy of `docs/logo.svg`), the pages' Content-Security-Policy, the refresh controls of a page that refreshes itself, the parameters a page's form sends again to keep its other settings (`OtherParams`), and how a page writes a duration (`1m`, not `1m0s`), a rate (`1500`, not `1.5e+03`), a share (`12.5%`) and an age (`Age`). It imports no other package of the exporter, so a request type's status section uses it too. The stylesheets, scripts and theme button are files of their own under `pages/`, which the package embeds, as the exporter's and the allocator's pages are. |
@@ -321,6 +322,12 @@ fields of `model.RequestConfig`, its common part.
 type takes. The keys that only one type takes are fields of the type's own
 struct, declared in its file next to the registration and given as its
 `Config`, such as `fetch.TCPConfig{}` with `send` and `terminator`.
+
+Give a key the name another type has for the same thing, without a prefix of
+the type's: `transport` belongs to both `dns` and `sip`, and `region` to both
+`s3file` and `kafka`. Two types may each have an own key of one
+name as long as its field has the same Go type in both; the schema then holds
+what either allows and both descriptions.
 
 - The loader reads `request.type` and puts the keys that belong to that type
   into a value of its struct, which the collector holds in `Request.Own`.

@@ -154,10 +154,10 @@ docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/prometheus-universal-exporter/config.yaml:ro" \
   -v "$PWD/static-targets.yaml:/etc/prometheus-universal-exporter/static-targets.yaml:ro" \
   ghcr.io/eenchev/prometheus-universal-exporter:latest \
-  --static-targets-file=/etc/prometheus-universal-exporter/static-targets.yaml
+  --static-targets.file=/etc/prometheus-universal-exporter/static-targets.yaml
 
 # Or from a checkout.
-go run . --config.file=config.yaml --static-targets-file=static-targets.yaml
+go run . --config.file=config.yaml --static-targets.file=static-targets.yaml
 ```
 
 Then scrape `http://localhost:8080/static-targets` like any other exporter. The

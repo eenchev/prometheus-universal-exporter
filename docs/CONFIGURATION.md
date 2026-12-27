@@ -215,8 +215,8 @@ Supported decoders are `json`, `yaml`, `xml`, `csv`, `html`,
 
 - `none` reads no body (see [No decoder](DECODERS.md#no-decoder)).
 - `binary` reads the answer of a binary protocol by the layout in
-  `response.binary` (see [Binary answers](DECODERS.md#binary-answers)), and `protobuf`
-  reads a protobuf message by `response.protobuf` (see [Protobuf
+  `decoder.binary` (see [Binary answers](DECODERS.md#binary-answers)), and `protobuf`
+  reads a protobuf message by `decoder.protobuf` (see [Protobuf
   responses](DECODERS.md#protobuf-responses)). `auto` never selects either of the two.
 - `graphite` reads Graphite series, from a render API answer or carbon lines,
   for jq, yq and Python; see [Graphite](GRAPHITE.md).
@@ -241,7 +241,7 @@ document. NDJSON, or anything other than whitespace after the JSON value,
 fails the scrape with a message that says so (`decoder.type: ndjson` reads
 NDJSON). So does a second YAML document after `---`; a leading `---`, and a
 trailing one with nothing after it, are accepted. Nothing after the first
-value is silently dropped. With `response.yaml.documents: list` the body is
+value is silently dropped. With `decoder.yaml.documents: list` the body is
 instead the list of its documents, in order, whether it holds several, one or
 none, which is how a stream of Kubernetes manifests is read. An empty
 document is not counted. Rules then read `.[]`, or `items: .[]`.
@@ -468,7 +468,7 @@ and `method` defaults to `GET`:
 | `query` | — | Query parameters added to the request, after the target's own query, which is sent as written; values may use [placeholders](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query). A name is sent escaped, and may not be empty or hold a control character. |
 | `headers` | — | Sent to the target; values may use [placeholders](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query). Not `Accept-Encoding`, which is the exporter's own ([Target requests](REQUESTS.md#compression-and-the-response-size)). |
 | `body` | — | Request body; may use [placeholders](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query), encoded with `\|json`, `\|number`, `\|form` or `\|xml`. |
-| `basic_auth`, `basic_auth_file` | — | Use one; see [Authentication](AUTHENTICATION.md). |
+| `basic_auth` | — | `username` or `username_file`, and `password` or `password_file`; not with a bearer token. See [Authentication](AUTHENTICATION.md). |
 | `bearer_token`, `bearer_token_file` | — | Use one; not together with basic auth. |
 | `login` | — | Log in before the request and send the token the login gives: `type: json` posts a JSON object to `url` and reads the token from the answer's body, a header or a cookie; `type: oauth2` asks a token endpoint with the client credentials grant, or, with `grant_type: refresh_token`, the refresh token of `refresh_token_file`, for an API on a user's account such as Gmail's; `type: jwt` signs a JWT with a service account's key and exchanges it for a token, for Google's APIs and GitHub Apps; `type: steps` makes a list of requests, each reading values from its answer for the steps after it, one of them the token, with `refresh_steps` and `keep_file` for a sign-in made seldom. Secrets are read from files at each login; the token is kept until shortly before it expires, and a `401`, or a status of `relogin_on`, makes one new login. See [Logging in to a target](AUTHENTICATION.md#logging-in-to-a-target). |
 | `signature` | — | `http` alone: sign each request with an HMAC of a shared secret, sent in a header or a query parameter; see [Signing requests](AUTHENTICATION.md#signing-requests). |
@@ -476,7 +476,6 @@ and `method` defaults to `GET`:
 | `forward_authorization`, `forward_headers` | off | See [Authentication](AUTHENTICATION.md). |
 | `tls` | verify | See [Target requests](REQUESTS-PAGINATION.md#tls). |
 | `retry` | none | `attempts`, at most 10; `backoff`, the most the first wait may be, each wait a random time from half to all of it, doubled at each retry; `max_backoff`, a bound on every wait; `attempt_timeout`, the most time one attempt may take; `budget`, the collector's retries over 10 seconds at most `ratio` (0.2) of its requests plus `min_per_second` (1) a second; `non_idempotent`, `statuses`, the statuses retried: `[408, 425, 429, "5xx"]` when left out, and a list replaces that set, and `retry_after`, off by default: a retried answer's `Retry-After` is waited in place of `backoff`. See [Target requests](REQUESTS-RETRIES.md#retries) and [Waiting as Retry-After asks](REQUESTS-RETRIES.md#waiting-as-retry-after-asks). |
-| `max_response_bytes` | 10 MiB | Response size cap, on the decompressed answer; one whose `Content-Length` is over it is refused before it is read ([Target requests](REQUESTS.md#compression-and-the-response-size)). With `limits.max_response_bytes` set too, the smaller wins; either alone may be above 10 MiB. It bounds the body; the response's headers are bounded apart, at 1 MiB, and a `grpc` answer's headers, and its trailers, each at the same ([gRPC](GRPC.md#errors-and-retries)). At least 1 KiB when set ([Target requests](REQUESTS.md#compression-and-the-response-size)). |
 | `follow_redirects`, `enable_http2` | off | See [Target requests](REQUESTS-CONNECTIONS.md#redirects-and-http2). |
 | `new_connection` | off | Send every request, each retry and redirect too, on a new connection closed after its answer, rather than on one kept from an earlier request, so every probe looks the name up, connects and verifies the certificate the target serves now; for uptime checks. See [Connections](REQUESTS-CONNECTIONS.md#connections). |
 | `ip_family` | both | The address family its requests connect over: `ip4` or `ip6` alone, failing when the target has no address of it, or `prefer_ip4` or `prefer_ip6` first and the other after; left out, both, as Go connects. Not with `unix_socket` or a `proxy_url` other than `direct`. See [Address families](REQUESTS-CONNECTIONS.md#address-families). |
@@ -488,13 +487,13 @@ and `method` defaults to `GET`:
 | `stream` | none | Read an answer that may never end, such as server-sent events or a watch API, for `window`, 5s by default, or until `messages` have come. See [Answers that never end](REQUESTS.md#answers-that-never-end). |
 | `rate_limit` | none | The most requests a second sent to one origin of its targets, `requests_per_second`, greater than 0, and how many at once after a pause, `burst`, 1 by default; every attempt, page, redirect and login request counts, and a request whose turn would come past its deadline fails at once. Each collector has its own limit for an origin; the top-level [`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host) limit a host for every collector together, in addition. See [Rate limiting](REQUESTS-PAGINATION.md#rate-limiting). |
 | `proxy_url` | the environment's | The proxy every request of the collector, its login's included, goes through instead of the one `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` name: `http://host:port`, `https://host:port` or `socks5://host:port`, without credentials; `direct` for none. See [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy). |
-| `proxy_basic_auth_file` | none | With `proxy_url`: the files the `username` and the `password` sent to the proxy are read from, at every request. |
+| `proxy_basic_auth` | none | With `proxy_url`: `username_file` and `password_file`, the files the username and the password sent to the proxy are read from, at every request. |
 | `proxy_resolve` | `exporter` | Behind a proxy, the collector's or the environment's: `exporter` looks the target's name up, checks the addresses and asks the proxy for the address; `proxy` asks the proxy for the name. See [Who looks the name up](REQUESTS-CONNECTIONS.md#who-looks-the-name-up). |
 | `fastcgi` | none | Send the requests to a FastCGI application, such as PHP-FPM's status page, in place of an HTTP server, `{}` or with `document_root` and `params`. Not with `proxy_url`, `login` or `tls`. See [FastCGI](REQUESTS-CONNECTIONS.md#fastcgi). |
 | `unix_socket` | none | The absolute path of a Unix domain socket every request of the collector, its login's included, is sent over in place of a TCP connection to the URL's host, as `curl --unix-socket` does, such as `/var/run/docker.sock`; the URL's host is still the `Host` header and its path and query the request's. Not with `proxy_url`; no probe parameter, static target or `defaults` sets it. See [Over a Unix socket](REQUESTS-CONNECTIONS.md#over-a-unix-socket). |
 
-For `localfile`, `root` is required. `path`, `max_age` and
-`max_response_bytes` are optional, as are `files`, `max_files` and
+For `localfile`, `root` is required. `path` and `max_age`
+are optional, as are `files`, `max_files` and
 `max_total_bytes` to
 [read a whole directory](LOCALFILE.md#reading-a-directory). Its table is in
 [Local files](LOCALFILE.md#a-collector).
@@ -502,11 +501,10 @@ For `localfile`, `root` is required. `path`, `max_age` and
 For `graphite`, `targets` is required: the Graphite expressions to render.
 `from` and `until` set the window, `-15min` to `now` by default, and `path`
 defaults to `/render`. Every `http` key about the connection applies:
-`query`, `headers`, credentials, `tls`, `retry`, `max_response_bytes`,
-`follow_redirects`, `redirect_trusted_hosts`, `enable_http2`,
+`query`, `headers`, credentials, `tls`, `retry`, `follow_redirects`, `redirect_trusted_hosts`, `enable_http2`,
 `new_connection`, `ip_family`, `allowed_schemes`, `accept_status`,
 `allowed_targets`, `denied_targets`, `rate_limit`, `proxy_url`,
-`proxy_basic_auth_file` and `proxy_resolve`. `method` and `body` do not apply. Its table is in
+`proxy_basic_auth` and `proxy_resolve`. `method` and `body` do not apply. Its table is in
 [Graphite](GRAPHITE.md#a-collector).
 
 For `grpc`, `rpc` is required: the method as `package.Service/Method`.
@@ -514,14 +512,14 @@ For `grpc`, `rpc` is required: the method as `package.Service/Method`.
 `proto`), is also required, except for the built-in health service.
 `message` is the request as JSON, `{}` by default, and `metadata` is its
 metadata. The credential keys, `tls`, `retry` with its `codes`,
-`max_response_bytes`, the forwarding keys, `allowed_targets` and
+the forwarding keys, `allowed_targets` and
 `denied_targets` apply as for `http`; the other `http` keys do not. Its
 table is in [gRPC](GRPC.md#a-collector).
 
 For `sshfile`, `root`, `username` and `known_hosts_file` are required,
 together with `private_key_file` or `password_file`, or both. `path` (or
-`files`, `max_files` and `max_total_bytes`), `max_age` and
-`max_response_bytes` work as for `localfile`. `passphrase_file`,
+`files`, `max_files` and `max_total_bytes`) and `max_age`
+work as for `localfile`. `passphrase_file`,
 `keepalive_interval`, `keepalive_count_max`, `idle_timeout`,
 `max_open_connections`, `allowed_targets` and `denied_targets` apply too.
 Its table is in [Files over SSH](SSHFILE.md#a-collector).
@@ -529,8 +527,8 @@ Its table is in [Files over SSH](SSHFILE.md#a-collector).
 For `sql`, `driver`, `statement` and `username` are required, and
 `service_name` for the `oracle` driver. `args`, `database`, `password_file`,
 `private_key_file` (`snowflake` only), `tls`, `options`, `max_rows`,
-`max_response_bytes`, `connections`, `allowed_targets` and `denied_targets`
-apply too. No `decoder` or `response` setting applies: its rows are read by
+`connections`, `allowed_targets` and `denied_targets`
+apply too. No `decoder` setting applies: its rows are read by
 a `csv`, `jq`, `yq` or `python` transform. Its table is in
 [Databases over SQL](SQL.md#a-collector).
 
@@ -554,7 +552,7 @@ address the request is sent to. The decoder is `json`. Its table is in
 
 For `kubernetes`, `resource` is required. These keys apply too: `group` and
 `version`; `namespaces` or `all_namespaces`; `label_selector` and
-`field_selector`; `max_objects`, `max_response_bytes` and `metadata_only`;
+`field_selector`; `max_objects` and `metadata_only`;
 `kubelet`, with `kubelet_via_api_server` or `kubelet_ca_file`, for the
 statistics of the nodes' kubelets; and `api_server`, with `tls` and
 `bearer_token_file`, for a cluster other than the exporter's own.
@@ -563,7 +561,7 @@ target. The decoder is `json`. Its table is in
 [Kubernetes objects](KUBERNETES.md#a-collector).
 
 For `s3file`, `root` is required. `path` (or `files`, `max_files` and
-`max_total_bytes`), `max_age` and `max_response_bytes` work as for
+`max_total_bytes`) and `max_age` work as for
 `localfile`. `region`, `endpoint`, `path_style`, `access_key_id_file`,
 `secret_access_key_file`, `session_token_file`, `allowed_targets` and
 `denied_targets` apply too. Its table is in
@@ -572,7 +570,7 @@ For `s3file`, `root` is required. `path` (or `files`, `max_files` and
 For `redis`, no key is required. `info_sections` names the sections of INFO
 to read (the default ones when omitted), and `commands` names the read-only
 commands whose replies are read in addition. `username` and `password_file`,
-`db`, `tls`, `max_response_bytes`, `allowed_targets` and `denied_targets`
+`db`, `tls`, `allowed_targets` and `denied_targets`
 apply too. The decoder is `json`. Its table is in
 [Redis and Valkey](REDIS.md#a-collector).
 
@@ -588,7 +586,7 @@ For `tcp`, no key is required.
 - `send_hex` writes binary bytes in place of `send`, `answer_bytes` ends an
   answer of a known length, `udp` sends one datagram and reads one back, and
   `unix_socket` makes the exchange over a Unix socket.
-- `tls`, `max_response_bytes`, `allowed_targets` and `denied_targets` apply
+- `tls`, `allowed_targets` and `denied_targets` apply
   too.
 
 The answer is a body, read by any decoder, including `binary`. Its table is
@@ -596,15 +594,14 @@ in [Text protocols over TCP](TCP.md#a-collector).
 
 For `ldap`, `searches` is required. Each search has its `name`, `base`,
 `scope`, `filter`, `attributes`, `count_only` and `max_entries`. `bind_dn`
-and `password_file`, `start_tls`, `tls`, `max_response_bytes`,
-`allowed_targets` and `denied_targets` apply too. The decoder is `json`. Its
-table is in [LDAP directories](LDAP.md#a-collector).
+and `password_file`, `sasl_external`, `starttls`, `tls`, `allowed_targets`
+and `denied_targets` apply too. The decoder is `json`. Its table is in [LDAP directories](LDAP.md#a-collector).
 
 For `sshexec`, `command` is required: the program and its arguments as a
 list. `username`, `known_hosts_file` and a private key or a password are
 required as for `sshfile`. `success_exit_codes` names the exit statuses that
 count as success, `[0]` when omitted. `passphrase_file`, the connection's
-keepalive, idle and limit keys, `max_response_bytes`, `allowed_targets` and
+keepalive, idle and limit keys, `allowed_targets` and
 `denied_targets` apply too. The command's output is a body, read by any
 decoder. Its table is in [Commands over SSH](SSHEXEC.md#a-collector).
 
@@ -620,16 +617,16 @@ collector's choosing and its numeric identifier. `snmp_version` is 1, 2 (for
 v2c, the default) or 3. v1 and v2c require `community_file`. v3 requires
 `username` and `security_level`, with `auth_protocol`, `auth_password_file`,
 `priv_protocol` and `priv_password_file` as its level demands.
-`request_timeout`, `retries`, `max_repetitions`, `walk_limit`, `hex`,
-`context_name`, `max_response_bytes`, `allowed_targets` and `denied_targets`
+`resend_interval`, `resends`, `max_repetitions`, `walk_limit`, `hex`,
+`context_name`, `allowed_targets` and `denied_targets`
 apply too. The decoder is `json`. Its table is in
 [SNMP agents](SNMP.md#a-collector).
 
-For `smtp`, an opt-in type, no key is required. `starttls_mode` controls
+For `smtp`, an opt-in type, no key is required. `starttls` controls
 whether TLS is started. `username` with `password_file` or `xoauth2` logs
 in, using the mechanism that `auth` names. `mail_from` and `rcpt_to` ask the
 server about a sender and recipients, with nothing sent. `hello`, `tls`,
-`max_response_bytes`, `allowed_targets` and `denied_targets` apply too. The
+`allowed_targets` and `denied_targets` apply too. The
 decoder is `json`. Its table is in [SMTP](SMTP.md#a-collector).
 
 For `modbus`, an opt-in type, `read` is required: the registers and bits to
@@ -654,20 +651,19 @@ subscribe to, at `qos`. `window` and `max_messages` bound what a scrape
 reads. `persistent_session` with `client_id` makes the broker keep the
 session between scrapes, and `keep_connection` makes the exporter keep the
 connection, for `idle_timeout`. `keep_alive`, `username`, `password_file`,
-`tls`, `max_response_bytes`, `allowed_targets` and `denied_targets` apply
+`tls`, `allowed_targets` and `denied_targets` apply
 too. The decoder is `json`. Its table is in [MQTT](MQTT.md#a-collector).
 
-For `websocket`, an opt-in type, no key is required. `send_text` is a
+For `websocket`, an opt-in type, no key is required. `send` is a
 message sent after the handshake, `read_messages` is how many messages are
 read, and `read_window` is how long to wait for them. `subprotocols`,
-`headers`, `bearer_token_file`, `tls`, `max_response_bytes`,
-`allowed_targets` and `denied_targets` apply too. One message is a body,
+`headers`, `bearer_token_file`, `tls`, `allowed_targets` and `denied_targets` apply too. One message is a body,
 read by any decoder, and several messages are a JSON list. Its table is in
 [WebSocket](WEBSOCKET.md#a-collector).
 
 For `ftp`, an opt-in type, `root` is required: the directory the collector
 may read under. `path` names the file under it. `max_age`, `username`,
-`password_file`, `tls`, `max_response_bytes`, `allowed_targets` and
+`password_file`, `tls`, `allowed_targets` and
 `denied_targets` apply too. The file is read by the decoder that its
 extension selects. Its table is in [Files over FTP](FTP.md#a-collector).
 
@@ -676,8 +672,7 @@ For `imap`, an opt-in type, no key is required. `username` with
 `mailboxes` names the mailboxes that `STATUS` asks about, by name or by
 pattern, `INBOX` when omitted. `quota` asks for the account's quota, and
 `counts` counts the messages of a mailbox that match a search, with the
-mailbox opened read-only. `allow_plaintext`, `tls`, `max_response_bytes`,
-`allowed_targets` and `denied_targets` apply too. The decoder is `json`. Its
+mailbox opened read-only. `allow_plaintext`, `tls`, `allowed_targets` and `denied_targets` apply too. The decoder is `json`. Its
 table is in [IMAP](IMAP.md#a-collector).
 
 For `pop3`, an opt-in type, no key is required. `username` with
@@ -685,7 +680,7 @@ For `pop3`, an opt-in type, no key is required. `username` with
 `user`, `apop`, `plain`, `login`, `cram-md5`, `xoauth2` or `oauthbearer`.
 The number of messages in the mailbox and their size are requested with
 `STAT`, with nothing fetched, and `list` asks for the size of the largest
-message. `allow_plaintext`, `tls`, `max_response_bytes`, `allowed_targets`
+message. `allow_plaintext`, `tls`, `allowed_targets`
 and `denied_targets` apply too. The decoder is `json`. Its table is in
 [POP3](POP3.md#a-collector).
 
@@ -700,18 +695,16 @@ The decoder is `json`. Its table is in [RADIUS](RADIUS.md#a-collector).
 
 For `whois`, an opt-in type, no key is required. The registry's WHOIS server
 is asked about the domain that is the target. The server is the one IANA
-names for the top-level domain, or the one `whois_server` names, and
-`query_prefix` is sent before the domain. `max_response_bytes`,
-`allowed_targets` and `denied_targets` apply too. The decoder is `json`. Its
+names for the top-level domain, or the one `server` names, and
+`query_prefix` is sent before the domain. `allowed_targets` and `denied_targets` apply too. The decoder is `json`. Its
 table is in [WHOIS](WHOIS.md#a-collector).
 
 For `sip`, an opt-in type, no key is required. The SIP server that is the
 target is sent an OPTIONS request to see whether it answers, over
-`sip_transport` (`udp`, `tcp` or `tls`, the last verified as `tls` says).
+`transport` (`udp`, `tcp` or `tls`, the last verified as `tls` says).
 `request_uri` is the URI asked, `from_uri` identifies the sender, and
 `user_agent` is the request's User-Agent. `username` and `password_file`
-are the account used to answer a Digest challenge. `max_response_bytes`,
-`allowed_targets` and `denied_targets` apply too. The decoder is `json`. Its
+are the account used to answer a Digest challenge. `allowed_targets` and `denied_targets` apply too. The decoder is `json`. Its
 table is in [SIP](SIP.md#a-collector).
 
 For `amqp`, an opt-in type, no key is required. The exporter logs in to the
@@ -725,7 +718,7 @@ For `nats`, an opt-in type, no key is required. The exporter logs in to the
 NATS server that is the target with `username` and `password_file`, or with
 the token in `bearer_token_file`, and times a PING to it. `jetstream: true`
 asks for the account's JetStream state, and `streams` and `consumers` for
-each one named. `tls`, `max_response_bytes`, `allowed_targets` and
+each one named. `tls`, `allowed_targets` and
 `denied_targets` apply too. The decoder is `json`. Its table is in
 [NATS](NATS.md#a-collector).
 
@@ -735,13 +728,13 @@ and oldest offsets of the partitions of the chosen topics, and each chosen
 consumer group's state, members and committed offsets, on a connection to
 each broker it needs. It logs in with `username` and `password_file`, or the
 token in `bearer_token_file`, by `sasl_mechanism`, or to Amazon MSK with
-IAM by `sasl_mechanism: AWS_MSK_IAM`, for `aws_region`. `include_topics`,
+IAM by `sasl_mechanism: AWS_MSK_IAM`, for `region`. `include_topics`,
 `exclude_topics`, `internal_topics`, `include_groups` and `exclude_groups`
 choose what it reports. `log_dirs` adds the disk the brokers, the topics and
 the partitions take, and `topic_configs` the topics' settings it names.
 `offset_commits` counts the groups' offset commits, and `lag_timestamps`
 reads the lag in seconds from the messages' timestamps. `tls` is for a target written `tls://`, and
-`max_response_bytes`, `allowed_targets` and `denied_targets` apply too. The
+`allowed_targets` and `denied_targets` apply too. The
 decoder is `json`. Its table is in [Kafka](KAFKA.md#a-collector).
 
 For `ipmi`, an opt-in type, `username` and `password_file` are required:
@@ -762,7 +755,7 @@ and each database's dbStats; `databases` narrows the databases,
 `collection_stats` adds each collection's storage stats, `index_stats` its
 indexes' use and `top` the time spent on it, and `compression: zlib` asks
 for the answers compressed. `tls` is for a
-target written `tls://`, and `max_response_bytes`, `allowed_targets` and
+target written `tls://`, and `allowed_targets` and
 `denied_targets` apply too. The decoder is `json`. Its table is in
 [MongoDB](MONGODB.md#a-collector).
 
@@ -775,7 +768,7 @@ JSON document of the MBeans and a sample of each number among their
 attributes, or `jmx_exporter`, those samples as Prometheus text in
 jmx_exporter's names, for the `prometheus` decoder and transform. The
 connection's keys are `http`'s: `headers`, the account keys, `tls`, `retry`,
-`max_response_bytes`, the proxy keys, `rate_limit`, `allowed_targets` and
+the proxy keys, `rate_limit`, `allowed_targets` and
 `denied_targets`. Its table is in [JMX](JMX.md#a-collector).
 
 For `gcpmonitoring`, an opt-in type, `metrics` is required: each entry
@@ -789,7 +782,7 @@ which project is billed, `active_only`, `lookback`, `ingest_delay`,
 a `name`, answered as `document` or `prometheus`
 ([PromQL queries](GCPMONITORING.md#promql-queries)). The
 connection's keys are `http`'s: `tls`, `retry`, on unless written,
-`max_response_bytes`, `enable_http2`, `new_connection`, `ip_family`,
+`enable_http2`, `new_connection`, `ip_family`,
 `rate_limit` and the proxy keys. Its table is in
 [Google Cloud Monitoring](GCPMONITORING.md#a-collector).
 
@@ -818,7 +811,7 @@ in one Get. `prefix` and `gnmi_target` name the Get's prefix, `encoding`
 (`json_ietf` unless written) and `data_type` (`all`) what is asked,
 `username` and `password_file` the account sent as metadata, over TLS
 unless `allow_plaintext` is set, `tls` asks for TLS, and `retry`,
-`max_response_bytes`, `allowed_targets` and `denied_targets` apply too.
+`allowed_targets` and `denied_targets` apply too.
 The decoder is `json`. Its table is in [gNMI](GNMI.md#a-collector).
 <!-- /request-types -->
 
@@ -841,10 +834,9 @@ refuses two keys for the same reason, for example:
 - a login's keys of another kind.
 
 A key the type does not take is refused for that reason, whatever its value.
-`starttls: true` in an `ldap` collector is not told that `true` is not one
-of `tcp`'s protocols; it is told that the key does not apply, and the error
-names `ldap`'s own `start_tls: true`. `start_tls` in a `tcp` or a `tlscert`
-collector names `starttls` and its protocols.
+Types that share a key may give it different values: `starttls` is a protocol
+for `tcp` and `tlscert`, and `required` or `never` for `ldap`. The error names
+the values that the collector's own type takes.
 
 <!-- request-types: all -->
 A key that belongs to a different type is an error instead of being ignored.
@@ -1057,7 +1049,7 @@ configuration can be checked against the build that will run it. Beyond that
 message, the omitted types do not exist for such a build:
 
 - the message for a collector without `type` suggests a type the build has;
-- the schema that `--config.schema` prints lists only its types;
+- the schema that `--print-schema=config` prints lists only its types;
 - a `/probe` parameter that only an omitted type accepts is one that no
   request type knows, so it is ignored instead of answered with `400`.
 
@@ -1287,15 +1279,15 @@ The checks are:
 - An explicit `decoder.type` must be one the transform
   [reads](#collectors).
 - A setting must belong to the decoder or transform the collector has:
-  `transform.script` to a `python` transform; `transform.libraries` and
-  `required_libs` to a collector with a `python` transform or a
-  `pre_script`; `response.csv` to the `csv` decoder; `response.graphite` to
-  the `graphite` decoder; `response.yaml` to the `yaml` decoder (each of
+  `transform.script` to a `python` transform; `transform.libraries` to a
+  collector with a `python` transform or a
+  `pre_script`; `decoder.csv` to the `csv` decoder; `decoder.graphite` to
+  the `graphite` decoder; `decoder.yaml` to the `yaml` decoder (each of
   these three is also accepted when the decoder is left to each response
-  with `auto`); and `response.namespaces` to an `xpath` transform. Anywhere
+  with `auto`); and `transform.namespaces` to an `xpath` transform. Anywhere
   else the setting would be ignored, so it is refused, with an error that
   names it and the decoder or transform the collector has instead.
-- `response.csv.delimiter` must be one character, and not a double quote or
+- `decoder.csv.delimiter` must be one character, and not a double quote or
   a line break. For tab-separated values write `delimiter: "\t"` in double
   quotes, where YAML reads `\t` as the tab character. In single quotes, or
   unquoted, `\t` is a backslash and a `t`, and is refused.
@@ -1371,7 +1363,7 @@ The checks are:
     label's `name`, `metrics_prefix`, `name_escaping`, `request.type`,
     `method`, `rpc` and `descriptors`, `decoder.type`, `transform.type`, the
     error policies, a rule's `type`, `error_mode` and `time_zone`,
-    `response.csv.delimiter`, `response.graphite.value` and `invalid_lines`,
+    `decoder.csv.delimiter`, `decoder.graphite.value` and `invalid_lines`,
     an entry of `collector_files`, `redirect_trusted_hosts`, `accept_codes`,
     `retry.codes`, the Python libraries, and a static target's `name` and
     `request.method`. A number or a boolean there is refused:
@@ -1696,7 +1688,7 @@ examples and all regenerated with `make schemas` (see
   [`configs/probe-targets.schema.json`](../configs/probe-targets.schema.json);
 - the [collector file](CONFIGURATION-FILES.md#collector-files).
 
-`prometheus-universal-exporter --config.schema` prints the schema of the
+`prometheus-universal-exporter --print-schema=config` prints the schema of the
 binary you are running. Its `request.type` values are the request types that
 binary was built with.
 
@@ -1707,7 +1699,7 @@ does:
 - `request.type: http`, `transform.type: jq`, `decoder.type`, the
   `error_handling` policies and a rule's `error_mode` (`log`, not `LOG`),
   `request.pagination.type`, `request.descriptors`, and
-  `response.graphite`'s `value` and `invalid_lines` are in lower case and
+  `decoder.graphite`'s `value` and `invalid_lines` are in lower case and
   without surrounding blanks.
 - `request.method` is in upper case or lower case, `GET` or `get`.
 - The keys whose values are matched in any case where they are used
@@ -1739,7 +1731,7 @@ validation also checks what a schema cannot:
 **What the schema refuses too.** Where a schema can tell, it refuses what the
 exporter refuses:
 
-- a `response.csv.delimiter` of more than one character;
+- a `decoder.csv.delimiter` of more than one character;
 - a size with a fraction and no unit;
 - a block that sets keys beside a missing `enabled`;
 - a `value_map` key that is empty or has surrounding blanks;
@@ -1771,7 +1763,8 @@ exporter refuses:
   `defaults`;
 - a request with two credentials, such as `bearer_token` beside
   `bearer_token_file`, or `basic_auth` beside a bearer token; a
-  `basic_auth_file` without both its files;
+  `basic_auth` that writes its username or its password and names a file
+  for it too;
 - a `pagination` key that belongs to another way of paging, such as `next`
   beside `type: page`;
 - a `grpc` collector's `protoset_file`, `proto_files` or
@@ -1855,8 +1848,8 @@ omitted, for the exporter and the schemas alike.
     type of the series that it passes through;
   - `otlp.compression: ""` is `gzip`, and `otlp.metric_names: ""` is
     `prometheus`;
-  - `metrics_prefix: ""`, `response.graphite.value: ""`,
-    `response.graphite.invalid_lines: ""`, and a static target's `name: ""`
+  - `metrics_prefix: ""`, `decoder.graphite.value: ""`,
+    `decoder.graphite.invalid_lines: ""`, and a static target's `name: ""`
     and `request.method: ""` count as those keys omitted.
 - A key that belongs to another request type, such as `rpc`, `descriptors`
   or `method`, is omitted when it is written `""`, and so is not counted in

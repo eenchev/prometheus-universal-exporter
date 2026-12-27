@@ -152,10 +152,10 @@ that they spell.
 | `walk` | none | The tables read whole: a name of yours, and its columns, each a name and the column's identifier. At most 32 tables, of 64 columns each; a column may not be named `index`. One of `get` and `walk` is required. |
 | `hex` | none | Names of `get` and `table.column` of `walk` written in hexadecimal whatever they hold. |
 | `max_repetitions` | `25` | With `2` and `3`, how many values a GetBulk of a walk asks for, 1 to 255. Not with `1`, which has no GetBulk. |
-| `request_timeout` | `1s` | How long each request waits for its answer before it is sent again, at least `10ms`. |
-| `retries` | `1` | How many times a request unanswered is sent again, 0 to 5. |
+| `resend_interval` | `1s` | How long each request waits for its answer before it is sent again, at least `10ms`. |
+| `resends` | `1` | How many times a request unanswered is sent again, 0 to 5. |
 | `walk_limit` | `10000` | The most values a column of a walk may have, 1 to 1000000. |
-| `max_response_bytes` | `10MiB` | The most bytes of the document: see [Limits](#limits). |
+| `limits.max_response_bytes` | `10MiB` | The most bytes of the document: see [Limits](#limits). |
 | `allowed_targets`, `denied_targets` | none | The agents the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the socket. |
 
 No other request key applies, and setting one is a startup error. The
@@ -201,7 +201,7 @@ the socket is opened and against the address it is connected to, and the
 cloud metadata service is refused without them, as for `http`.
 
 The requests go over UDP, one socket for the scrape. A request unanswered
-within `request_timeout` is sent again, `retries` times; a scrape whose
+within `resend_interval` is sent again, `resends` times; a scrape whose
 request is never answered fails, saying how many were sent and how long each
 waited. An agent of another community, or a v1 or v2c agent asked as a v3
 one, is silent rather than refusing, so that failure is often a wrong
@@ -296,8 +296,8 @@ A [static target](STATIC-TARGETS.md) of an `snmp` collector names the agent
 as its `target`, which is required. Under its `request` it may set:
 
 - `timeout`, the whole scrape's budget;
-- `request_timeout` and `retries`: how long each request waits and how many
-  times it is sent again (a `request_timeout` of 0 keeps the collector's);
+- `resend_interval` and `resends`: how long each request waits and how many
+  times it is sent again (a `resend_interval` of 0 keeps the collector's);
 - its own account: `community_file` for a v1 or v2c collector, and
   `username`, `auth_password_file` and `priv_password_file` for a v3 one,
   each as its collector's security level uses it.
@@ -317,8 +317,8 @@ targets:
     target: 198.51.100.7
     request:
       community_file: /etc/exporter/branch-community
-      request_timeout: 3s
-      retries: 2
+      resend_interval: 3s
+      resends: 2
 ```
 
 The files hold no placeholder, and no probe parameter sets them, so a probe
@@ -355,12 +355,11 @@ The numbers of the objects most collectors read:
 ## Limits
 
 Every request of the scrape ends at the probe's deadline (its `timeout`, or
-the scrape's, 30 seconds without one) as well as at `request_timeout`: a
+the scrape's, 30 seconds without one) as well as at `resend_interval`: a
 scrape of a large table over a slow link needs a deadline for all its
 requests.
 
-The document is held to `max_response_bytes`, or
-`limits.max_response_bytes`, 10 MiB when neither is set. A document past it
+The document is held to `limits.max_response_bytes`, 10 MiB when it is not set. A document past it
 fails the scrape as an exceeded limit, which counts in
 `http_exporter_series_limit_exceeded_total`, and so does a column past
 `walk_limit`. A Get asks for at most 32 objects, and one that the agent
@@ -469,10 +468,10 @@ named by the collector and numbered by their identifiers. Its keys:
 | `walk` | none | Tables by name, each columns by name and identifier, at most 32 tables of 64 columns. |
 | `hex` | none | Names of `get` and `table.column` of `walk` written as hexadecimal. |
 | `max_repetitions` | `25` | With 2 and 3, the values a GetBulk asks for, 1 to 255. |
-| `request_timeout` | `1s` | How long a request waits for its answer, at least `10ms`. |
-| `retries` | `1` | How many times one unanswered is sent again, 0 to 5. |
+| `resend_interval` | `1s` | How long a request waits for its answer, at least `10ms`. |
+| `resends` | `1` | How many times one unanswered is sent again, 0 to 5. |
 | `walk_limit` | `10000` | The most values of a column, 1 to 1000000. |
-| `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
+| `allowed_targets`, `denied_targets` | as `http` | |
 
 - `get` or `walk` MUST name at least one object. A name of `get`, of a
   table and of a column MUST be letters, digits and `_`, not beginning with
@@ -496,8 +495,8 @@ named by the collector and numbered by their identifiers. Its keys:
   without. The target lists MUST hold the name before the socket is opened
   and the address when it is connected, as an `ntp` request's.
 - The requests MUST go over one UDP socket of the scrape. A request
-  unanswered within `request_timeout`, or the scrape's deadline when sooner,
-  MUST be sent again, `retries` times, and a scrape with none answered MUST
+  unanswered within `resend_interval`, or the scrape's deadline when sooner,
+  MUST be sent again, `resends` times, and a scrape with none answered MUST
   fail saying how many were sent and how long each waited, or, when the
   scrape's deadline came, with the deadline's error, sending nothing more; a
   datagram that is not the answer, by its request-id, of v3 its msgID, MUST
@@ -572,7 +571,7 @@ named by the collector and numbered by their identifiers. Its keys:
   how many objects the agent had of how many, in how many requests; and
   each table as a `WALK` with `Snmp-Table` and `Snmp-Columns`, its outcome
   the rows and columns and the requests.
-- A static target MAY set `timeout`, `request_timeout` and `retries`, held
+- A static target MAY set `timeout`, `resend_interval` and `resends`, held
   as the collector's are, and its own account as its collector's version
   and level use it: `community_file` of 1 and 2, `username`,
   `auth_password_file` and `priv_password_file` of 3, none holding a

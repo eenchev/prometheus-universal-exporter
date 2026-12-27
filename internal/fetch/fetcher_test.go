@@ -147,22 +147,13 @@ func TestSafeTargetRedactsCredentials(t *testing.T) {
 	}
 }
 
-// The smaller of the two response limits applies, and 10 MiB when neither is
-// set.
+// limits.max_response_bytes applies, larger than the default too, and 10 MiB
+// when it is not set.
 func TestResponseLimit(t *testing.T) {
-	for _, test := range []struct {
-		request, limits model.ByteSize
-		want            int64
-	}{
-		{0, 0, 10 << 20},
-		{1 << 20, 0, 1 << 20},
-		{0, 2_000_000, 2_000_000},
-		{1 << 20, 2_000_000, 1 << 20},
-		{3_000_000, 2_000_000, 2_000_000},
-	} {
-		c := model.Collector{Request: model.RequestConfig{MaxResponseBytes: test.request}, Limits: model.Limits{MaxResponseBytes: test.limits}}
-		if got := ResponseLimit(&c); got != test.want {
-			t.Errorf("request=%d limits=%d: limit %d, want %d", test.request, test.limits, got, test.want)
+	for limit, want := range map[model.ByteSize]int64{0: 10 << 20, 1 << 20: 1 << 20, 50 << 20: 50 << 20} {
+		c := model.Collector{Limits: model.Limits{MaxResponseBytes: limit}}
+		if got := ResponseLimit(&c); got != want {
+			t.Errorf("max_response_bytes %d: limit %d, want %d", limit, got, want)
 		}
 	}
 }

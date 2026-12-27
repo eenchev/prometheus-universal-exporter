@@ -152,7 +152,7 @@
   }
   // The status page's probe jobs table sorts and filters as
   // pagekit.SortableScript says.
-@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@
+@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@@@pagekit.KeepPlaceScript@@
   const arrangeJobs = sortable(content, "probe-jobs", "jobs-filter", "probe jobs");
   localTimes(content);
   // The status page's diagram is drawn in a window that scrolls. Its
@@ -388,28 +388,21 @@
       if (!response.ok) throw new Error("HTTP " + response.status);
       const text = await response.text();
       if (inFlight !== mine) return;
-      // A form of the content keeps what was typed, and focus.
+      // A form of the content keeps what was typed.
       const typed = (form) => [...form.querySelectorAll('input:not([type="hidden"])')];
       const form = content.querySelector("form.explain");
-      const kept = form && typed(form).map((input) => ({value: input.value, focused: input === document.activeElement}));
-      // A section opened by hand stays open over the swap.
-      const opened = [...content.querySelectorAll("details[id][open]")].map((d) => d.id);
-      arrangeJobs(() => keepDiagram(() => {
+      const kept = form && typed(form).map((input) => input.value);
+      keepPlace(content, () => arrangeJobs(() => keepDiagram(() => {
         content.innerHTML = text;
-        for (const id of opened) { const d = document.getElementById(id); if (d) d.open = true; }
         const now = content.querySelector("form.explain");
         if (kept && now) {
-          typed(now).forEach((input, i) => {
-            if (!kept[i]) return;
-            input.value = kept[i].value;
-            if (kept[i].focused) input.focus();
-          });
+          typed(now).forEach((input, i) => { if (kept[i] !== undefined) input.value = kept[i]; });
         }
         refreshedAt = Date.now();
         asOf();
         filterRows();
         localTimes(content);
-      }));
+      })));
     } catch (error) {
       // A refresh aborted for a later one says nothing: the later one says
       // how it went.

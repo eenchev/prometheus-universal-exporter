@@ -201,12 +201,9 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   const dataClock = () => clock(Date.parse(dataAt) || refreshedAt);
   asOf();
   state.textContent = "As of " + dataClock();
-  // A swap takes away what had focus in the content, such as a long text's
-  // control the dialog gave focus back to; the control at the same place in
-  // the new content takes it.
   // The static targets table sorts and filters as pagekit.SortableScript
   // says, its order and filter kept through a swap.
-@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@
+@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@@@pagekit.KeepPlaceScript@@
   // So does a request type's table that says it does, such as that of
   // the metric types.
   let arrange = sortable(content, "static-targets-table", "static-filter", "static targets");
@@ -284,30 +281,21 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   addEventListener("hashchange", showLinkedChain);
   localTimes(content);
   function swap(fragment) {
-    const summaries = () => [...content.querySelectorAll("details.long > summary, details.sec > summary")];
-    const focused = summaries().indexOf(document.activeElement);
-    // The rule explanation form keeps what was chosen and typed, and focus.
+    // The rule explanation form keeps what was chosen and typed.
     const explain = () => content.querySelector("form.explain");
     const form = explain();
-    const kept = form && {rule: form.elements.rule.value, endpoint: form.elements.endpoint.value, focus: form.contains(document.activeElement) ? document.activeElement.name : ""};
-    // What was opened of the OTLP export stays open.
-    const opened = [...content.querySelectorAll("details.sec[id][open]")].map((d) => d.id);
-    const pick = content.querySelector(".chain-pick"), picking = pick && pick.contains(document.activeElement);
-    arrange(() => { content.innerHTML = fragment; });
-    arrangeTyped();
-    localTimes(content);
-    showChain();
-    // The dropdown takes the focus once select.js has made it.
-    if (picking) setTimeout(() => { const select = $("chained-collector"); if (select) select.focus(); });
-    for (const id of opened) if ($(id)) $(id).open = true;
-    watchSignals();
-    if (focused >= 0 && summaries()[focused]) summaries()[focused].focus();
-    if (kept && explain()) {
-      const now = explain().elements;
-      now.rule.value = kept.rule;
-      now.endpoint.value = kept.endpoint;
-      if (kept.focus && now[kept.focus]) now[kept.focus].focus();
-    }
+    const kept = form && {rule: form.elements.rule.value, endpoint: form.elements.endpoint.value};
+    keepPlace(content, () => {
+      arrange(() => { content.innerHTML = fragment; });
+      arrangeTyped();
+      localTimes(content);
+      showChain();
+      watchSignals();
+      if (kept && explain()) {
+        explain().elements.rule.value = kept.rule;
+        explain().elements.endpoint.value = kept.endpoint;
+      }
+    });
     refreshedAt = Date.now();
     state.className = "muted";
     asOf();

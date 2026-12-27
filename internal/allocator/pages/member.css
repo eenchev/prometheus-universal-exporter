@@ -25,7 +25,7 @@ table.targets td.id { min-width: 13em; }
    only where it is longer than the line, never a letter alone onto the
    next for want of the room the labels took. */
 table#job-targets td.target { overflow-wrap: break-word; }
-td.labels { min-width: 10em; }
+td.labels { min-width: 14em; }
 td.moved { overflow-wrap: anywhere; min-width: 9em; }
 td span.label { display: inline-flex; margin: 0 4px 2px 0; padding: 0 6px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--surface-2); font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.125rem; overflow-wrap: anywhere; text-indent: 0; }
 /* The probe targets' two tables, by probe job and by target, have columns of

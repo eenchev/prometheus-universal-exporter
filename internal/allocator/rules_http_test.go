@@ -425,7 +425,7 @@ func TestTheStatusPageShowsTheRules(t *testing.T) {
 	}
 	view := page(t, a, "rule=node")
 	for _, want := range []string{"<h1>Rule", "<strong>cmdb</strong>", discovery.Name("node", "a.example:9100"),
-		"<tr><th>Matched</th>", "The rule's targets are spread over", "r1: 3 static targets of the rule owned", `<form class="explain" method="get" action="#explanation">`, `<input type="hidden" name="rule" value="node">`} {
+		"<tr><th>Matched</th>", "The rule's targets are spread over 1 member: 3 owned by each, the most", "r1: 3 static targets of the rule owned", `<form class="explain" method="get" action="#explanation">`, `<input type="hidden" name="rule" value="node">`} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the rule's view lacks %q", want)
 		}

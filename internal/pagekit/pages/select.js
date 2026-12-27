@@ -84,9 +84,11 @@
     const shownOption = (i) => { const o = select.options[i]; return !!o && (filter === "" || o.label.toLowerCase().includes(filter)); };
     const usable = (i) => { const o = select.options[i]; return o && shownOption(i) && !o.disabled && !(o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled); };
     const step = (i, dir) => { for (let j = i + dir; j >= 0 && j < select.options.length; j += dir) if (usable(j)) return j; return i; };
+    // One letter goes on to the next option; more of a text may leave the
+    // option that the text so far found.
     const match = (from, text) => {
       const all = options(), t = text.toLowerCase();
-      for (let k = 1; k <= all.length; k++) { const j = (from + k) % all.length; if (usable(j) && all[j].label.toLowerCase().startsWith(t)) return j; }
+      for (let k = text.length > 1 ? 0 : 1; k <= all.length; k++) { const j = (from + k) % all.length; if (usable(j) && all[j].label.toLowerCase().startsWith(t)) return j; }
       return -1;
     };
 

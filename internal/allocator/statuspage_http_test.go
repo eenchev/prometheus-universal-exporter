@@ -376,7 +376,7 @@ func TestAFollowerServesThePeersPartAlone(t *testing.T) {
 		// The peers' series are folded away, and one opened stays open over
 		// a refresh.
 		`<details class="sec" id="peer-metrics">`+"\n"+`<summary>Leader election metrics <span class="count">9</span></summary>`,
-		`const opened = [...content.querySelectorAll("details[id][open]")].map((d) => d.id);`)
+		`const opened = [...content.querySelectorAll("details[open]")].map(placeOf);`)
 	for _, full := range []string{`id="members"`, `id="discovery"`, `id="sources"`, `id="scrapes"`} {
 		if strings.Contains(page, full) {
 			t.Errorf("the follower's page has %s", full)

@@ -232,7 +232,7 @@ body {
   .pue-demo-text { max-width: calc(100% - 36px); }
   .pue-repo { display: none; }
   .pue-switch { justify-content: center; }
-  .pue-tabs { gap: 6px; }
+  .pue-tab { padding: 3px 7px; }
 }
 @media (max-width: 21.25em) {
   .pue-tab { padding: 3px 6px; font-size: 0.75rem; }
@@ -309,6 +309,8 @@ export const SHELL_JS = `(() => {
   addEventListener("pue-demo-moved", follow);
   for (const tab of tabs) {
     tab.addEventListener("click", (event) => {
+      // A click that asks for a new tab or window is the browser's.
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       const id = tab.dataset.instance;
       // The tab of the page shown goes to the instance's first page.
@@ -320,10 +322,17 @@ export const SHELL_JS = `(() => {
     });
     tab.addEventListener("keydown", (event) => {
       const i = tabs.indexOf(tab);
-      const to = event.key === "ArrowRight" ? tabs[(i + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(i + tabs.length - 1) % tabs.length] : null;
+      const to = tabs[{ ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key]];
       if (to) { event.preventDefault(); to.focus(); to.click(); }
     });
   }
+  // The pages' own palette opens from the demo's bar as well.
+  addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || event.altKey || !frame.contentDocument) return;
+    event.preventDefault();
+    frame.focus();
+    frame.contentDocument.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+  });
   addEventListener("hashchange", () => open(wanted()));
   addEventListener("popstate", () => open(wanted()));
   const first = wanted();

@@ -96,13 +96,8 @@ func init() {
 		AnswerHint:        "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams:      fetch.UnusedParamsInLabels,
 		Stage:             "nats",
-		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
-			if t != nil {
-				return nil
-			}
-			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
-		},
-		Families: []string{"http_exporter_nats_connections", "http_exporter_nats_connects_total", "http_exporter_nats_limit_waits_total", "http_exporter_nats_limit_failures_total"},
+		CheckFiles:        fetch.BrokerFileWarnings,
+		Families:          []string{"http_exporter_nats_connections", "http_exporter_nats_connects_total", "http_exporter_nats_limit_waits_total", "http_exporter_nats_limit_failures_total"},
 	}))
 }
 
@@ -290,7 +285,7 @@ var errNATSProtocol = errors.New("not the NATS protocol")
 
 // fail is the failure of a read or a write.
 func (c *natsConn) fail(doing string, err error) error {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+	if fetch.PeerClosed(err) {
 		return fmt.Errorf("%s closed the connection while %s", c.address.HostPort, doing)
 	}
 	return fetch.NetFailure(c.ctx, fmt.Errorf("%s %s: %w", doing, c.address.HostPort, err))

@@ -300,12 +300,13 @@ func TestSchemaAndExporterAgreeOnTheOTLPInterval(t *testing.T) {
 	}
 }
 
-// limits.max_response_bytes is a size that, when set, is at least 1KiB (config.MinResponseBytes), to the exporter and,
-// where the size is written as a number, to the schema, however the number
-// is written: 1, 10 and 1023 are refused by both, a limit whose unit was left
-// out, and 1024, 0, which is the default, and every size with a unit past
-// the least are taken by both. A size written as text under the least is
-// refused by both too, as for limits.max_output_bytes.
+// limits.max_response_bytes is a size that, when set, is at least 1KiB
+// (config.MinResponseBytes), to the exporter and, where the size is written as
+// a number, to the schema, however the number is written: 1, 10 and 1023 are
+// refused by both, a limit whose unit was left out, and 1024, 0, which is the
+// default, and every size with a unit past the least are taken by both. A size
+// written as text under the least is refused by both too, as for
+// limits.max_output_bytes.
 func TestSchemaAndExporterAgreeOnTheLeastResponseLimit(t *testing.T) {
 	schema := loadSchema(t)
 	const key = "limits.max_response_bytes"
@@ -785,9 +786,10 @@ func TestSchemaAndExporterAgreeOnAPaginationKeyOfAnotherType(t *testing.T) {
 
 // A request holds one credential, to the exporter (ValidateCredentials,
 // validateStaticTargets) and to the schemas, which took a collector's and a
-// static target's with two: bearer_token beside bearer_token_file,
-// a username or a password beside its file, and a Basic credential beside a
-// bearer token. The path of a file is something other than blanks. A token written "" is no token, to both.
+// static target's with two: bearer_token beside bearer_token_file, a username
+// or a password beside its file, and a Basic credential beside a bearer token.
+// The path of a file is something other than blanks. A token written "" is no
+// token, to both.
 func TestSchemaAndExporterAgreeOnTwoCredentials(t *testing.T) {
 	schema, targetSchema := loadSchema(t), loadSchemaFile(t, staticTargetsSchemaFile)
 	collector := func(credentials string) string {

@@ -106,13 +106,8 @@ func init() {
 		SchemaRule: func() map[string]any {
 			return map[string]any{"required": []any{"paths"}}
 		},
-		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
-			if t != nil {
-				return nil
-			}
-			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
-		},
-		Families: []string{"http_exporter_gnmi_connections", "http_exporter_gnmi_connects_total", "http_exporter_gnmi_limit_waits_total", "http_exporter_gnmi_limit_failures_total"},
+		CheckFiles: fetch.BrokerFileWarnings,
+		Families:   []string{"http_exporter_gnmi_connections", "http_exporter_gnmi_connects_total", "http_exporter_gnmi_limit_waits_total", "http_exporter_gnmi_limit_failures_total"},
 	}))
 }
 

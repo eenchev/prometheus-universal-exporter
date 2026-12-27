@@ -67,10 +67,10 @@ func CheckNetAccount(x *model.Collector) error {
 // to the same.
 func CheckNetTargetAccount(t *model.StaticTarget) error {
 	r := &t.Request
+	if err := CheckTargetAccountWritten(t); err != nil {
+		return err
+	}
 	for _, key := range []struct{ name, value string }{{"request.username", r.Username}, {"request.password_file", r.PasswordFile}} {
-		if strings.Contains(key.value, "{{") {
-			return fmt.Errorf("%s %q has a placeholder; a static target's account and credential files are used as they are written, with no probe to fill one, so write the value out", key.name, key.value)
-		}
 		if key.value != "" && strings.TrimSpace(key.value) == "" {
 			return fmt.Errorf("%s is blanks alone; write it, or take the key out", key.name)
 		}

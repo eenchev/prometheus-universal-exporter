@@ -116,7 +116,7 @@ type TargetRequestConfig struct {
 	PasswordFile   string `yaml:"password_file"`
 	// CommunityFile, AuthPasswordFile and PrivPasswordFile replace an snmp
 	// collector's: the community of v1 and v2c, and the passwords of a v3
-	// user, whose name is Username. ResendInterval and Retries replace the
+	// user, whose name is Username. ResendInterval and Resends replace the
 	// collector's own: how long each request waits for its answer, and how
 	// many times an unanswered request is sent again.
 	CommunityFile    string    `yaml:"community_file"`

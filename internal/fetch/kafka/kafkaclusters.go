@@ -3,6 +3,8 @@ package kafka
 import (
 	"sync"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // kafkaClusters keeps what is kept of each cluster from one scrape to the
@@ -43,12 +45,7 @@ func (s *kafkaClusters[T]) of(cluster string, at time.Time, fresh func() T) T {
 // set, says what is kept is too much.
 func (s *kafkaClusters[T]) trim(keep string, over func() bool) {
 	for len(s.clusters) > kafkaMaxHistories || (over != nil && over()) {
-		oldest, found := "", false
-		for key := range s.clusters {
-			if key != keep && (!found || s.used[key].Before(s.used[oldest])) {
-				oldest, found = key, true
-			}
-		}
+		oldest, found := fetch.OldestEntry(s.used, func(at time.Time) time.Time { return at }, func(key string, _ time.Time) bool { return key != keep })
 		if !found {
 			return
 		}

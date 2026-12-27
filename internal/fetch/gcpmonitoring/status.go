@@ -119,26 +119,19 @@ func recordTarget(key targetKey, doc *document, charged string, static staticTar
 	status.targets[key] = t
 	status.types += len(t.types)
 	for len(status.targets) > maxTargetRows.Get() {
-		key, _ := oldestLocked(func(*targetStatus) bool { return true })
-		dropLocked(key)
+		oldest, _ := fetch.OldestEntry(status.targets, scrapedAt, nil)
+		dropLocked(oldest)
 	}
 	for status.types > maxTypeRows.Get() {
-		_, oldest := oldestLocked(func(t *targetStatus) bool { return len(t.types) > 0 })
+		key, _ := fetch.OldestEntry(status.targets, scrapedAt, func(_ targetKey, t *targetStatus) bool { return len(t.types) > 0 })
+		oldest := status.targets[key]
 		status.types -= len(oldest.types)
 		oldest.types, oldest.typesDropped = nil, true
 	}
 }
 
-// oldestLocked is the row scraped longest ago of those of picks, under
-// status.mu.
-func oldestLocked(of func(*targetStatus) bool) (key targetKey, oldest *targetStatus) {
-	for k, t := range status.targets {
-		if of(t) && (oldest == nil || t.at.Before(oldest.at)) {
-			key, oldest = k, t
-		}
-	}
-	return key, oldest
-}
+// scrapedAt is when the row's target was last scraped.
+func scrapedAt(t *targetStatus) time.Time { return t.at }
 
 // typeStatuses are reads by type, in the order each type first came. A type
 // read for several parts of the monitored projects has the series and the

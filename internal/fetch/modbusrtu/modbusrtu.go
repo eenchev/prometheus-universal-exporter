@@ -381,7 +381,7 @@ func exchange(ctx context.Context, line rtuLine, unit byte, read modbusregs.Read
 
 // readFailure is the failure of reading an answer of unit, when.
 func readFailure(ctx context.Context, unit byte, err error, when string) error {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+	if fetch.PeerClosed(err) {
 		err = fmt.Errorf("the line closed %s", when)
 	}
 	if ctx.Err() != nil || errors.Is(err, os.ErrDeadlineExceeded) {

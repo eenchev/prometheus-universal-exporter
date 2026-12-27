@@ -214,8 +214,8 @@ func validateCollector(c *model.Config, x *model.Collector) error {
 	return transform.CheckDerived(x)
 }
 
-// checkLimitValues refuses a limit that is no limit: negative, or under the least it may be. A defaults block's are
-// checked with it too (checkDefaults).
+// checkLimitValues refuses a limit that is no limit: negative, or under the
+// least it may be. A defaults block's are checked with it too (checkDefaults).
 func checkLimitValues(x *model.Collector) error {
 	if x.Limits.MaxResponseBytes < 0 {
 		return fmt.Errorf("collector %q limits.max_response_bytes must not be negative", x.Name)

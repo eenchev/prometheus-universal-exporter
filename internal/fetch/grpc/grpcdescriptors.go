@@ -741,14 +741,8 @@ func (r *reflected) keepLocked(key reflectedKey, entry *reflectedEntry) {
 		return
 	}
 	for len(r.entries) >= most || r.bytes+entry.size > mostBytes {
-		var oldestKey reflectedKey
-		var oldest *reflectedEntry
-		for k, kept := range r.entries {
-			if oldest == nil || kept.used.Before(oldest.used) {
-				oldestKey, oldest = k, kept
-			}
-		}
-		r.forgetLocked(oldestKey)
+		oldest, _ := fetch.OldestEntry(r.entries, func(kept *reflectedEntry) time.Time { return kept.used }, nil)
+		r.forgetLocked(oldest)
 	}
 	r.entries[key] = entry
 	r.bytes += entry.size

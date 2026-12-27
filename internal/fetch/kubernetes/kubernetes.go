@@ -540,7 +540,7 @@ func fetchKubernetes(ctx context.Context, target string, c *model.Collector, ove
 		return nil, err
 	}
 	if int64(len(body)) > limit {
-		return nil, model.MarkError(fmt.Errorf("the document of the listing of %s is %d bytes, more than the response limit, %d bytes; narrow the listing, or raise max_response_bytes", kubernetesRequest(c).Resource, len(body), limit), model.ErrLimitExceeded)
+		return nil, model.MarkError(fmt.Errorf("the document of the listing of %s is %d bytes, more than the response limit, %d bytes; narrow the listing, or raise limits.max_response_bytes", kubernetesRequest(c).Resource, len(body), limit), model.ErrLimitExceeded)
 	}
 	return fetch.JSONBody(body, target, c, start), nil
 }
@@ -668,7 +668,7 @@ func (l *kubernetesListing) list(ctx context.Context, i int, namespace string) e
 				return "", fmt.Errorf("listing %s: an object is not a JSON object: %w", own.Resource, err)
 			}
 			if l.total += int64(len(item)) + 1; l.total > l.limit {
-				return "", model.MarkError(fmt.Errorf("the objects of the listing of %s come to more than the response limit, %d bytes; narrow the listing, or raise max_response_bytes", own.Resource, l.limit), model.ErrLimitExceeded)
+				return "", model.MarkError(fmt.Errorf("the objects of the listing of %s come to more than the response limit, %d bytes; narrow the listing, or raise limits.max_response_bytes", own.Resource, l.limit), model.ErrLimitExceeded)
 			}
 			l.items[i] = append(l.items[i], item)
 		}
@@ -982,7 +982,7 @@ func (l *kubernetesListing) kubeletDocument(ctx context.Context) ([]byte, error)
 		mu.Lock()
 		defer mu.Unlock()
 		if total += int64(len(raw)) + 1; total > l.limit {
-			return model.MarkError(fmt.Errorf("the summaries of the nodes' kubelets come to more than the response limit, %d bytes; narrow the nodes with label_selector or field_selector, or raise max_response_bytes", l.limit), model.ErrLimitExceeded)
+			return model.MarkError(fmt.Errorf("the summaries of the nodes' kubelets come to more than the response limit, %d bytes; narrow the nodes with label_selector or field_selector, or raise limits.max_response_bytes", l.limit), model.ErrLimitExceeded)
 		}
 		summaries[i] = raw
 		return nil
@@ -1105,7 +1105,7 @@ func kubernetesFailure(ctx context.Context, c *model.Collector, namespace string
 	var status *kubeapi.StatusError
 	if !errors.As(err, &status) {
 		if errors.Is(err, kubeapi.ErrPageTooLarge) {
-			return model.MarkError(fmt.Errorf("%w, the response limit; narrow the listing, or raise max_response_bytes", err), model.ErrLimitExceeded)
+			return model.MarkError(fmt.Errorf("%w, the response limit; narrow the listing, or raise limits.max_response_bytes", err), model.ErrLimitExceeded)
 		}
 		// A failed request names the API server's URL, which is for the
 		// operator only (the cluster's own address, or api_server's), as is

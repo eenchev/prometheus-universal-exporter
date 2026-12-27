@@ -263,7 +263,7 @@ func TestAnSNMPWalkIsHeldToItsLimits(t *testing.T) {
 	}
 }
 
-// A request unanswered within resend_interval is sent again, retries times,
+// A request unanswered within resend_interval is sent again, resends times,
 // and one never answered fails the scrape saying how many were sent; a
 // static target's own resend_interval, retries and community are used in
 // place of the collector's.

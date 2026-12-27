@@ -26,6 +26,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/healthcheck"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/oneshot"
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
@@ -452,15 +453,8 @@ func commandLineError(stderr io.Writer, err error) int {
 // parseLogLevel reads --log.level as the exporter does: debug, info, warn or
 // error, in any case.
 func parseLogLevel(level string) (slog.Level, error) {
-	switch strings.ToLower(level) {
-	case "debug":
-		return slog.LevelDebug, nil
-	case "info":
-		return slog.LevelInfo, nil
-	case "warn":
-		return slog.LevelWarn, nil
-	case "error":
-		return slog.LevelError, nil
+	if l, ok := model.LogLevel(level); ok {
+		return l, nil
 	}
 	return slog.LevelInfo, fmt.Errorf("--log.level %q is not a level; use debug, info, warn or error", level)
 }

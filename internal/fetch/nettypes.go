@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -363,6 +364,12 @@ func keptEnded(ctx context.Context, set func(time.Time) error, t time.Time) erro
 		return set(time.Unix(1, 0))
 	}
 	return nil
+}
+
+// PeerClosed says whether a read or a write failed because the other end closed
+// the connection, before an answer or in the middle of one.
+func PeerClosed(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // NetFailure returns the failure of a connection, a handshake, a read or a

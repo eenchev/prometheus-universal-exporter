@@ -271,14 +271,8 @@ func (c *netTokenCache) evictLocked() {
 	if len(c.entries) < maxTokenEntries {
 		return
 	}
-	oldest := ""
-	var at time.Time
-	for key, e := range c.entries {
-		if e.users == 0 && (oldest == "" || e.used.Before(at)) {
-			oldest, at = key, e.used
-		}
-	}
-	if oldest != "" {
+	used := func(e *netTokenEntry) time.Time { return e.used }
+	if oldest, found := fetch.OldestEntry(c.entries, used, func(_ string, e *netTokenEntry) bool { return e.users == 0 }); found {
 		delete(c.entries, oldest)
 	}
 }

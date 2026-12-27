@@ -138,12 +138,7 @@ func (c *ipmiCache[S, T]) keep(key string, stamp S, value T, now time.Time) {
 	c.dropLocked(key)
 	records := c.count(value)
 	for len(c.targets) > 0 && (len(c.targets) >= ipmiCacheTargets || c.records+records > ipmiCacheRecords) {
-		oldest := ""
-		for k, kept := range c.targets {
-			if oldest == "" || kept.used.Before(c.targets[oldest].used) {
-				oldest = k
-			}
-		}
+		oldest, _ := fetch.OldestEntry(c.targets, func(kept *ipmiKept[S, T]) time.Time { return kept.used }, nil)
 		c.dropLocked(oldest)
 	}
 	c.records += records

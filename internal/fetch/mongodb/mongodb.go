@@ -125,13 +125,8 @@ func init() {
 		AnswerHint:        "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
 		UnusedParams:      fetch.UnusedParamsInLabels,
 		Stage:             "mongodb",
-		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
-			if t != nil {
-				return nil
-			}
-			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
-		},
-		Families: []string{"http_exporter_mongodb_connections", "http_exporter_mongodb_connects_total", "http_exporter_mongodb_limit_waits_total", "http_exporter_mongodb_limit_failures_total"},
+		CheckFiles:        fetch.BrokerFileWarnings,
+		Families:          []string{"http_exporter_mongodb_connections", "http_exporter_mongodb_connects_total", "http_exporter_mongodb_limit_waits_total", "http_exporter_mongodb_limit_failures_total"},
 	}))
 }
 

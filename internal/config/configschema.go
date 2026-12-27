@@ -326,9 +326,9 @@ func forwardHeaderEntry() map[string]any {
 // control character. Any other is sent escaped.
 func queryNames() map[string]any { return fetch.SchemaQueryNames() }
 
-// leastResponseRule is the rule of limits.max_response_bytes. Besides the rule for every size, the value is
-// 0 (the default) or at least config.MinResponseBytes, as in the exporter
-// (leastSizeRule).
+// leastResponseRule is the rule of limits.max_response_bytes. Besides the rule
+// for every size, the value is 0 (the default) or at least
+// config.MinResponseBytes, as in the exporter (leastSizeRule).
 func leastResponseRule(description string) map[string]any {
 	return leastSizeRule(MinResponseBytes, description+" A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1KiB, since a limit under it is one whose unit was left out; 0, like the key left out, is the default. The range is checked by the exporter when the configuration loads.")
 }

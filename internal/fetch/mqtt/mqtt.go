@@ -567,7 +567,7 @@ func mqttOpen(ctx context.Context, s mqttSettings, got func(mqttMessage)) (*mqtt
 	body = binary.BigEndian.AppendUint16(body, uint16(time.Duration(s.own.KeepAlive)/time.Second)) // #nosec G115 -- Validate holds it to 1..65535 seconds
 	closed := func(err error, what string) (*mqttLink, error) {
 		conn.End()
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		if fetch.PeerClosed(err) {
 			err = errors.New("the broker closed the connection")
 		}
 		return nil, fail(fetch.NetFailure(ctx, fmt.Errorf("%s of %s: %w", what, s.label, err)))
@@ -842,7 +842,7 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 				}
 				break
 			}
-			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			if fetch.PeerClosed(err) {
 				err = errors.New("the broker closed the connection; another client with the same client_id takes a connection over")
 			}
 			err = fetch.NetFailure(ctx, fmt.Errorf("reading from %s: %w", s.label, err))

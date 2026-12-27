@@ -720,7 +720,7 @@ func (p *peers) round(ctx context.Context) {
 			others = append(others, livePeer{addr, st.answer, st.fails == 0, places[addr]})
 		}
 	}
-	wasDecided, wasLeading, wasLeader, hadSnapshot := p.decided, p.leading, p.leader, p.took
+	wasDecided, wasLeading, wasLeader := p.decided, p.leading, p.leader
 	p.mu.Unlock()
 
 	leader, leading, decided := p.elect(ctx, self, places[self], others)
@@ -757,7 +757,7 @@ func (p *peers) round(ctx context.Context) {
 		p.a.setDiscovering(false)
 		return
 	}
-	p.act(ctx, leader, leading, !wasLeading && !hadSnapshot, others)
+	p.act(ctx, leader, leading, !wasLeading, others)
 }
 
 // markSame finds the addresses in known that are of one instance, as those of
@@ -827,19 +827,28 @@ func (p *peers) logLeader(self, leader netip.AddrPort, leading, decided bool, li
 }
 
 // act does what the round decided: leading, it asks its discovery sources,
-// after taking a live peer's snapshot first when it comes to lead without
-// ever having followed (fresh); following, it takes the leader's snapshot.
-func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, fresh bool, others []livePeer) {
+// after taking its live peers' snapshots first when it comes to lead (comes)
+// without targets of every source; following, it takes the leader's snapshot.
+func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, comes bool, others []livePeer) {
 	if leading {
-		if fresh && len(others) > 0 {
+		if comes && !p.a.holdsEverySource() {
 			// An instance that leads before it ever followed (as one that
-			// starts just when the leader goes may) starts from what another
-			// instance has. So its discovered targets do not leave the bundles
-			// until its sources first answer. It asks its sources once the
-			// fetch ends, whether it took the snapshot or not.
-			p.stopFetch()
-			p.startFetch(ctx, others[0].addr, true)
-			return
+			// starts just when the leader goes may) starts from what the
+			// other instances have. So its discovered targets do not leave
+			// the bundles until its sources first answer. It asks its
+			// sources once the fetches end, whether it took a snapshot or
+			// not. One that does not answer the checks is not asked.
+			var from []netip.AddrPort
+			for _, o := range others {
+				if o.fresh {
+					from = append(from, o.addr)
+				}
+			}
+			if len(from) > 0 {
+				p.stopFetch()
+				p.startSeed(ctx, from)
+				return
+			}
 		}
 		if f := p.fetch; f != nil && f.seed && f.running() {
 			return
@@ -860,13 +869,13 @@ func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, fresh b
 	}
 	p.stopFetch()
 	p.a.setDiscovering(false)
-	p.startFetch(ctx, leader, false)
+	p.startFetch(ctx, leader)
 }
 
 // snapshotFetch is a fetch of a peer's snapshot. It runs beside the rounds,
 // so a peer that is slow to write it, or hangs, delays no check. seed says
-// it is the fetch of an instance coming to lead (round), which asks its
-// sources once the fetch ends.
+// it is the fetches of an instance coming to lead (startSeed), which asks its
+// sources once they end; addr is not set then.
 type snapshotFetch struct {
 	addr   netip.AddrPort
 	seed   bool
@@ -898,17 +907,9 @@ func (p *peers) stopFetch() {
 // long as it does not. Once it brought a snapshot, the next round starts the
 // next one. So a change reaches a follower at once, and changes that follow
 // one another closely send it a snapshot at most every check interval.
-func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort, seed bool) {
-	ctx, cancel := context.WithCancel(ctx)
-	f := &snapshotFetch{addr: addr, seed: seed, cancel: cancel, done: make(chan struct{})}
-	p.fetch = f
-	go func() {
-		defer close(f.done)
-		defer cancel()
+func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort) {
+	p.runFetch(ctx, &snapshotFetch{addr: addr}, func(ctx context.Context) {
 		wait := max(p.o.SnapshotWait, 0)
-		if seed {
-			wait = 0
-		}
 		agreed, held, err := p.fetchSnapshot(ctx, addr, wait)
 		for err == nil && held && ctx.Err() == nil {
 			p.fetched(addr, agreed)
@@ -919,19 +920,50 @@ func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort, seed bool) 
 			// Cancelled: the instance no longer follows addr, or shuts down.
 		case errors.Is(err, errHoldsOther):
 			// The next round's fetch names what it holds now.
-		case seed:
-			// A failure leaves the new leader to its sources.
-			p.mu.Lock()
-			leading := p.leads(p.a.clock.Now())
-			p.mu.Unlock()
-			if leading {
-				p.a.setDiscovering(true)
-			}
 		case err == nil:
 			p.fetched(addr, agreed)
 		default:
 			p.fetchFailed(addr, err)
 		}
+	})
+}
+
+// startSeed fetches the snapshots of the instances at from beside the rounds,
+// one after another until this instance holds targets of every source: one
+// that has just started too has none. No fetch begins once the snapshot
+// timeout has passed. This instance, coming to lead, then asks its sources.
+func (p *peers) startSeed(ctx context.Context, from []netip.AddrPort) {
+	p.runFetch(ctx, &snapshotFetch{seed: true}, func(ctx context.Context) {
+		began := time.Now()
+		for _, addr := range from {
+			if ctx.Err() != nil || p.a.holdsEverySource() || time.Since(began) >= p.o.SnapshotTimeout {
+				break
+			}
+			// A failure leaves the new leader to the others, and to its
+			// sources.
+			_, _, _ = p.fetchSnapshot(ctx, addr, 0)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		p.mu.Lock()
+		leading := p.leads(p.a.clock.Now())
+		p.mu.Unlock()
+		if leading {
+			p.a.setDiscovering(true)
+		}
+	})
+}
+
+// runFetch runs fetch beside the rounds as f, the fetch running.
+func (p *peers) runFetch(ctx context.Context, f *snapshotFetch, fetch func(context.Context)) {
+	ctx, cancel := context.WithCancel(ctx)
+	f.cancel, f.done = cancel, make(chan struct{})
+	p.fetch = f
+	go func() {
+		defer close(f.done)
+		defer cancel()
+		fetch(ctx)
 	}()
 }
 

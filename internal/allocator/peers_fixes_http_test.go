@@ -460,3 +460,51 @@ func TestInstancesThatDoNotKnowTheirAddressSettleOnOneLeader(t *testing.T) {
 		}
 	}
 }
+
+// An instance that comes to lead without ever having followed starts from
+// what any other instance holds, not only the one of the lowest address,
+// which may have just started too, or no longer answer. Its sources may be
+// down, and it would serve without the targets until they answer.
+func TestANewLeaderTakesTheTargetsOfWhicheverInstanceHoldsThem(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// between makes the instance between the new leader and the one that
+		// holds the targets.
+		between func(c *peerInstance)
+	}{
+		{"one just started", func(*peerInstance) {}},
+		{"one whose snapshot fails", func(c *peerInstance) { c.failSnapshot.Store(true) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newSDServer(t)
+			p := peerInputs(t, srv)
+			var all []*peerInstance
+			for range 4 {
+				all = append(all, newPeerInstance(t, p, nil))
+			}
+			slices.SortFunc(all, func(x, y *peerInstance) int { return comparePeers(x.addr, y.addr) })
+			starts, between, leader, holds := all[0], all[1], all[2], all[3]
+			usePeers(leader, holds)
+			leader.round()
+			testutil.WaitFor(t, "the leader to discover", func() bool {
+				return serves(leader, t, "first") && len(allTargets(t, leader.a, "r1", "r2")) == 1
+			})
+			holds.round()
+			holds.round()
+			if !serves(holds, t, "first") {
+				t.Fatalf("the follower serves %v", holds.probeTargets(t))
+			}
+			leader.a.BeginShutdown()
+			tc.between(between)
+			usePeers(starts, between, holds)
+			starts.round()
+			if !starts.discovering() {
+				t.Fatal("the instance of the lowest address does not lead")
+			}
+			// The sources' answers are held.
+			if !serves(starts, t, "first") || len(allTargets(t, starts.a, "r1", "r2")) != 1 {
+				t.Errorf("the new leader serves %v, though another instance holds the target its sources found last", starts.probeTargets(t))
+			}
+		})
+	}
+}

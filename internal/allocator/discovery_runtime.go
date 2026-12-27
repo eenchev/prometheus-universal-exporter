@@ -212,6 +212,19 @@ func (a *Allocator) sourcesAnswered() (bool, time.Duration) {
 	return heard, longest
 }
 
+// holdsEverySource says whether every source has targets here: what it last
+// found, or what a snapshot held of it.
+func (a *Allocator) holdsEverySource() bool {
+	a.dmu.Lock()
+	defer a.dmu.Unlock()
+	for _, s := range a.sources {
+		if !s.ok {
+			return false
+		}
+	}
+	return true
+}
+
 // setDiscovering starts the refresh loops, or stops them, keeping what the
 // sources found. Stopping them also stops the loops a follower runs of
 // sources the leader lacks; its next snapshot starts them again. After

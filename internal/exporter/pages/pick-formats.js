@@ -68,9 +68,10 @@ function pickValue(text, reads) {
 // and of, which answers a label's value in it. A picked text is a label of a
 // series of 1, by own, the expression that reads the text as a label, or,
 // where there is none, a series that is 1 while the text is there. close is
-// whether two series are alike but for the text, which may change.
+// whether two series are alike but for the text, which may change. exact is
+// whether a label keeps the blanks around its text, as a table's does.
 function pickFlat(pick, reads, made) {
-  const samples = [], seen = new Set(), bare = new Set(), text = reads === "text";
+  const told = (text) => made.exact ? text : text.trim(), samples = [], seen = new Set(), bare = new Set(), text = reads === "text";
   let missing = 0, unread = 0, same = false, close = false;
   for (const entry of made.entries) {
     if (entry.text === undefined || entry.text.trim() === "") { missing++; continue; }
@@ -80,12 +81,12 @@ function pickFlat(pick, reads, made) {
     const labels = {};
     for (const label of pick.labels) {
       const at = entry.of(label);
-      if (at !== undefined && at.trim() !== "") labels[label.name] = at.trim();
+      if (at !== undefined && told(at) !== "") labels[label.name] = told(at);
     }
-    const told = JSON.stringify(Object.entries(labels).sort());
-    if (bare.has(told)) close = true;
-    bare.add(told);
-    if (text && made.own) labels[made.own.name] = entry.text.trim();
+    const others = JSON.stringify(Object.entries(labels).sort());
+    if (bare.has(others)) close = true;
+    bare.add(others);
+    if (text && made.own) labels[made.own.name] = told(entry.text);
     const identity = JSON.stringify(Object.entries(labels).sort());
     if (seen.has(identity)) same = true;
     seen.add(identity);
@@ -137,7 +138,7 @@ function pickTable(columns, rows) {
     name: ([, column], every, reads, counter) => pickNamed([titled(column)], reads, counter),
     counter: ([, column]) => /(^|_)total$/.test(pickWords(columns[column])),
     rule: (path, pick) => pickFlat(pick, pickReads(source.at(path)), {
-      expression: columns[path[1]], own: source.own(path),
+      expression: columns[path[1]], own: source.own(path), exact: true,
       entries: rows.map((row) => ({ text: row[path[1]], of: (one) => row[columns.indexOf(one.expression)] })),
     }),
     read: (items, expression) => items === "" && columns.includes(expression) ? [null, columns.indexOf(expression)] : null,
@@ -184,12 +185,17 @@ const pickOwnText = (element) => element.nodes.some((node) => typeof node === "s
 const pickChain = (element) => { const chain = []; for (let at = element; at.parent; at = at.parent) chain.unshift(at); return chain; };
 const pickSiblings = (element) => element.parent.kids.filter((kid) => kid.tag === element.tag);
 
+// pickXMLName is a name as an expression writes it, and pickSpaced a text as
+// XPath's normalize-space has it, which leaves a no-break space as it is.
+const pickXMLName = "[\\p{L}_][\\p{L}\\p{M}\\p{N}\u00b7_.-]*";
+const pickSpaced = (text) => text.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
+
 // pickXPath finds what an expression of the kind this file writes selects,
 // each an element and the name of its attribute, or "", from the document or,
 // with at, from one of them; null for an expression of more.
 function pickXPath(root, expression, at) {
   let found = [at || { element: root, attribute: "" }], rest = expression;
-  const name = "[\\p{L}_][\\p{L}\\p{N}_.-]*(?::[\\p{L}_][\\p{L}\\p{N}_.-]*)?", predicate = "\\[(?:[^\\[\\]'\"]|'[^']*'|\"[^\"]*\"|\\[\\d+\\])*\\]";
+  const name = pickXMLName + "(?::" + pickXMLName + ")?", predicate = "\\[(?:[^\\[\\]'\"]|'[^']*'|\"[^\"]*\"|\\[\\d+\\])*\\]";
   const step = new RegExp("^(//|/)?(?:(\\.\\.)|(\\.)(?![\\w.])|@(" + name + ")|(preceding-sibling::)?(\\*|" + name + ")((?:" + predicate + ")*))", "u");
   let first = true;
   while (rest !== "") {
@@ -215,7 +221,7 @@ function pickXPath(root, expression, at) {
             kept = kept.filter((kid) => {
               const inside = pickXPath(root, path, { element: kid, attribute: "" });
               if (inside === null) failed = true;
-              else if (spaced) return inside.length > 0 && pickXPathText(inside[0]).trim().replace(/\s+/g, " ") === wanted;
+              else if (spaced) return inside.length > 0 && pickSpaced(pickXPathText(inside[0])) === wanted;
               return !failed && inside.some((one) => pickXPathText(one) === wanted);
             });
             if (failed) return null;
@@ -234,7 +240,8 @@ const pickQuoted = (text) => !text.includes("'") ? "'" + text + "'" : !text.incl
 // pickCSS finds the elements a selector of the kind this file writes selects
 // below an element, or null for a selector of more.
 function pickCSS(root, selector, below = root) {
-  const parts = selector.split(/( > | )/), tests = [];
+  // A blank in an attribute's value parts nothing.
+  const parts = selector.split(/( > | )(?=(?:[^"]*"[^"]*")*[^"]*$)/), tests = [];
   for (let i = 0; i < parts.length; i += 2) {
     const own = /^([a-z][\w-]*|\*)?((?:#[\w-]+|\.[\w-]+|\[[\w-]+="[^"\\]*"\]|:nth-of-type\(\d+\))*)$/i.exec(parts[i]);
     if (!own || parts[i] === "") return null;
@@ -270,7 +277,11 @@ const pickGeneric = new Set(["html", "body", "div", "span", "p", "a", "b", "i", 
 // HTML's, whose structure says less of what an element is than XML's does.
 function pickMarkup(markup, html, type) {
   const root = pickDocument(markup), css = type === "css", cache = new Map();
-  const attributeTold = (name) => html ? /^(id|name|title|alt|label|data-.*)$/.test(name) : true;
+  const attributeTold = (name) => html ? /^(id|name|title|alt|label|data-[\w.-]*)$/.test(name) : true;
+  // Whether an expression can name an element: not HTML's o:p, whose colon
+  // is no prefix's, nor, for css, one with other letters than a to z.
+  const written = new RegExp("^" + (css ? "[a-z][\\w-]*" : html ? pickXMLName : pickXMLName + "(:" + pickXMLName + ")?|\\*\\[local-name\\(\\)='[^']*'\\]") + "$", css ? "i" : "u");
+  const nameable = (element) => written.test(element.tag);
   // The elements below an element that are there as the ones of a chain are
   // below its like: a cell in the same column.
   const reaches = (from, chain, attribute) => {
@@ -312,7 +323,7 @@ function pickMarkup(markup, html, type) {
         const value = pickAttribute(element, key);
         if (value === "" || !unlike((one) => pickAttribute(one, key))) continue;
         if (!css && pickQuoted(value)) return element.tag + "[@" + key + "=" + pickQuoted(value) + "]";
-        if (css && pickPlain.test(key) && /^[^"\\]*$/.test(value)) return element.tag + "[" + key + '="' + value + '"]';
+        if (css && pickPlain.test(key) && /^[^"\\\n\r\f]*$/.test(value)) return element.tag + "[" + key + '="' + value + '"]';
       }
       const own = pickClasses(element).find((name) => siblings.filter((one) => pickClasses(one).includes(name)).length === 1);
       if (html && own) return element.tag + (css ? "." + own : byClass(element, own));
@@ -324,11 +335,11 @@ function pickMarkup(markup, html, type) {
     return element.tag + (css ? ":nth-of-type(" + element.index + ")" : "[" + element.index + "]");
   };
   const byClass = (element, name) => pickAttribute(element, "class") === name ? "[@class='" + name + "']" : "[contains(concat(' ', @class, ' '), ' " + name + " ')]";
-  const textThere = (element, path) => { const found = pickXPath(root, path, { element, attribute: "" }); return found && found[0] ? pickXPathText(found[0]).trim().replace(/\s+/g, " ") : undefined; };
+  const textThere = (element, path) => { const found = pickXPath(root, path, { element, attribute: "" }); return found && found[0] ? pickSpaced(pickXPathText(found[0])) : undefined; };
   // The texts straight below an element that name it: not a number or a time.
   const names = (element) => {
     const kids = element.kids.filter((kid) => pickOwnText(kid) && (html ? pickCell(kid) || kid.tag === "dt" : pickSiblings(kid).length === 1 && pickRank(kid.tag) < pickIdentity.length));
-    return kids.map((kid) => ({ kid, path: pickSiblings(kid).length === 1 ? kid.tag : kid.tag + "[" + kid.index + "]", value: pickTextOf(kid).trim().replace(/\s+/g, " ") }))
+    return kids.map((kid) => ({ kid, path: pickSiblings(kid).length === 1 ? kid.tag : kid.tag + "[" + kid.index + "]", value: pickSpaced(pickTextOf(kid)) }))
       .filter((one) => one.value !== "" && one.value.length <= 64 && pickReads(one.value) === "text" && pickQuoted(one.value)).slice(0, 3);
   };
   // The header of a cell's column, and what names its row.
@@ -348,7 +359,10 @@ function pickMarkup(markup, html, type) {
     const element = chain[d], siblings = pickSiblings(element);
     if (!level || !level.every) {
       const term = html && !css ? termOf(element) : "";
-      if (term !== "" && pickQuoted(term) && siblings.filter((one) => termOf(one) === term).length === 1) return "dd[preceding-sibling::dt[1]=" + pickQuoted(pickTextOf(element.parent.kids[element.parent.kids.indexOf(element) - 1]).trim()) + "]";
+      if (term !== "" && pickQuoted(term) && siblings.filter((one) => termOf(one) === term).length === 1) {
+        const text = pickTextOf(element.parent.kids[element.parent.kids.indexOf(element) - 1]), spaced = pickSpaced(text);
+        return "dd[" + (text === spaced ? "preceding-sibling::dt[1]" : "normalize-space(preceding-sibling::dt[1])") + "=" + pickQuoted(spaced) + "]";
+      }
       return only(element);
     }
     const like = alike(chain, d, attribute), own = html ? pickClasses(element)[0] : undefined;
@@ -419,8 +433,8 @@ function pickMarkup(markup, html, type) {
     kind: "markup", root, html,
     at: ([id, attribute]) => textAt(root.all[id], attribute).trim(),
     // What is shown to pick: an attribute of HTML mostly says how a page looks.
-    offers: (element, attribute) => attribute === "" ? !(html && /^(h[1-6]|title|dt|th|label)$/.test(element.tag)) && pickOwnText(element) && pickReads(pickTextOf(element)) !== ""
-      : !css && pickReads(pickAttribute(element, attribute)) !== "" && (!html || /^(value|datetime|content|data-.*)$/.test(attribute)),
+    offers: (element, attribute) => pickChain(element).every(nameable) && (attribute === "" ? !(html && /^(h[1-6]|title|dt|th|label)$/.test(element.tag)) && pickOwnText(element) && pickReads(pickTextOf(element)) !== ""
+      : !css && pickReads(pickAttribute(element, attribute)) !== "" && (!html || /^(value|datetime|content|data-[\w.-]*)$/.test(attribute))),
     levels,
     labels: (path, every, text) => {
       const [id, attribute] = path, chain = pickChain(root.all[id]), target = chain[chain.length - 1], { last } = made(path, every), candidates = [];
@@ -430,7 +444,7 @@ function pickMarkup(markup, html, type) {
         const element = chain[level.at], up = css ? "" : "../".repeat(target.depth - element.depth + (attribute ? 1 : 0)), like = alike(chain, level.at, attribute);
         const add = (path, named, value) => {
           const read = (one) => css ? (pickCSS(root, path, one) || []).map(pickTextOf)[0] : textThere(one, path);
-          candidates.push({ level: i, expression: up + path, word: pickWords(named[named.length - 1]) === "name" ? "name" : named[0], names: named, value: value.trim().replace(/\s+/g, " "), values: like.map(read).map((text) => text && text.trim()) });
+          candidates.push({ level: i, expression: up + path, word: pickWords(named[named.length - 1]) === "name" ? "name" : named[0], names: named, value: pickSpaced(value), values: like.map(read).map((text) => text && text.trim()) });
         };
         const entry = wordsOf(element, false);
         const named = (word) => ["name", "key", "title", "text"].includes(pickWords(word)) && entry !== "" ? [entry, word] : [word, entry + "_" + word];
@@ -439,7 +453,7 @@ function pickMarkup(markup, html, type) {
         const deeper = source.levels(path).filter((one) => one.at > level.at).flatMap((one) => pickSiblings(chain[one.at]));
         const walk = (at, depth) => {
           for (const kid of at.kids) {
-            if (deeper.includes(kid) || kid.tag === "thead") continue;
+            if (deeper.includes(kid) || kid.tag === "thead" || !nameable(kid)) continue;
             if (kid !== target && pickOwnText(kid)) {
               const value = pickTextOf(kid).trim(), word = wordsOf(kid, true) || (pickCell(kid) && pickReads(pickTextOf(kid)) !== "text" ? "column_" + kid.index : "name"), path = below(element, kid);
               if (pickNaming(word, value) && !(css && pickCSS(root, path, element).length !== 1)) add(path, named(word), value);
@@ -515,6 +529,11 @@ function pickText(body) {
     return word.core !== "" && /[A-Za-z]/.test(word.core) && (/[=:]["']?$/.test(word.before) || (i > 0 && words[line].length <= 4 && /[:=]$/.test(words[line][i - 1].word)));
   };
   const escape = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, (c) => c === "/" ? c : "\\" + c);
+  // The page parts words at every blank there is, a no-break space too, which
+  // \S of the exporter's patterns takes for a letter: a pattern of a text with
+  // such blanks names them.
+  const wide = [...new Set(body.match(/[^\S \t\r\n]/g) || [])].map((c) => ({ "\f": "\\f", "\v": "\\v" })[c] || c).join("");
+  const blanks = (pattern) => wide === "" ? pattern : pattern.replace(/\[ \\t(\\r)?\]|\\[\s\S]/g, (part) => part[0] === "[" ? part.slice(0, -1) + wide + "]" : part === "\\S" ? "[^\\s" + wide + "]" : part === "\\s" ? "[\\s" + wide + "]" : part);
   // The names of the columns: a first line of words over lines as wide.
   const headerFor = (line) => {
     for (let i = line - 1; i >= 0 && words[i].length > 0; i--) if (words[i].length === words[line].length && words[i].every((word) => !word.number && word.before === "")) return i;
@@ -568,12 +587,12 @@ function pickText(body) {
   // The pattern of every line alike, with a group for each of the labels.
   const everyPattern = (path, groups) => {
     const labels = labelled(path), i = place(path), like = alike(path);
-    return "(?m)^[ \\t]*" + words[path[0]].map((word, j) => {
+    return blanks("(?m)^[ \\t]*" + words[path[0]].map((word, j) => {
       if (j === i) return valuePart(path, like);
       const own = labels[j];
       if (own.fixed && !groups.includes(own.name)) return escape(word.word);
       return groups.includes(own.name) ? escape(own.before) + "(?P<" + own.name + ">\\S" + (own.after === "" ? "+" : "+?") + ")" + escape(own.after) : own.before === "" ? "\\S+" : escape(own.before) + "\\S*";
-    }).join("[ \\t]+") + "[ \\t\\r]*$";
+    }).join("[ \\t]+") + "[ \\t\\r]*$");
   };
   const matches = (pattern) => {
     let re;
@@ -610,6 +629,7 @@ function pickText(body) {
     }
     if (line > 0 && words[line - 1].length > 0 && /[A-Za-z]/.test(lines[line - 1])) tries.push("(?m)^[ \\t]*" + words[line - 1].map(loose).join("[ \\t]+") + "[ \\t\\r]*\\n[ \\t]*" + joined(before) + value);
     tries.push("^(?:[^\\n]*\\n){" + line + "}[ \\t]*" + before.map(() => "\\S+[ \\t]+").join("") + value);
+    tries.forEach((pattern, at) => { tries[at] = blanks(pattern); });
     const found = tries.find((pattern) => { const all = matches(pattern); return all !== null && all.length === 1 && all[0].line === line && all[0].start === path[1] && all[0].text === words[line][i].core; }) || tries[tries.length - 1];
     if (onlyCache.size > 500) onlyCache.clear();
     onlyCache.set(key, found);
@@ -705,17 +725,22 @@ const pickExamples = {
 };
 pickExamples["html-css"] = pickExamples.html;
 
-// pickCells splits a line of CSV.
-function pickCells(line, delimiter) {
-  const cells = [];
-  let cell = "", quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    if (quoted && line[i] === '"' && line[i + 1] === '"') { cell += '"'; i++; }
-    else if (line[i] === '"' && (quoted || cell === "")) quoted = !quoted;
-    else if (line[i] === delimiter && !quoted) { cells.push(cell); cell = ""; }
-    else cell += line[i];
+// pickRecords splits CSV into its rows, each its cells and where it starts,
+// without the blank ones. A quoted cell may hold line breaks.
+function pickRecords(text, delimiter) {
+  const rows = [];
+  let cells = [], cell = "", quoted = false, start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i === text.length || (text[i] === "\n" && !quoted)) {
+      cells.push(cell.replace(/\r$/, ""));
+      if (text.slice(start, i).trim() !== "") rows.push({ cells, start });
+      cells = []; cell = ""; start = i + 1;
+    } else if (quoted && text[i] === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+    else if (text[i] === '"' && (quoted || cell === "")) quoted = !quoted;
+    else if (text[i] === delimiter && !quoted) { cells.push(cell); cell = ""; }
+    else cell += text[i];
   }
-  return [...cells, cell];
+  return rows;
 }
 
 // pickDetect is the format that body looks to be in, one of pickFormats or
@@ -730,9 +755,9 @@ function pickDetect(body, noYAML = false) {
   if (/^<(\?xml|[A-Za-z_!])/.test(text)) return { format: /^<\?xml/.test(text) || !/^(<!--[\s\S]*?-->\s*)*(<!doctype html|<(html|head|body|div|table|ul|ol|dl|p|span|main|section|h[1-6]|pre)\b)/i.test(text) ? "xml" : "html" };
   if (lines.some((line) => /^# (TYPE|HELP) \S/.test(line)) || (lines.length > 0 && lines.every((line) => /^(#.*|[A-Za-z_:][\w:]*\{[^}]*\} [-+\d.eInfNa]+( \d+)?)$/.test(line)))) return { format: "prometheus" };
   if (lines.every((line) => /^(data|event|id|retry)?:/.test(line)) && lines.some((line) => /^data:/.test(line))) return { format: "sse" };
-  if (lines.length > 1 && lines.every((line) => !/^\s*[-#]/.test(line))) for (const delimiter of ["\t", ";", ",", "|"]) {
-    const rows = lines.map((line) => pickCells(line, delimiter)), count = rows[0].length, numeric = (row) => row.some((cell) => pickNumber.test(cell));
-    if (count > 1 && rows.every((row) => row.length === count) && rows.slice(1).some(numeric) && (count > 2 || !rows[0].some((cell) => /[:=]/.test(cell)))) return { format: "csv", delimiter, header: !numeric(rows[0]) };
+  if (lines.length > 1) for (const delimiter of ["\t", ";", ",", "|"]) {
+    const records = pickRecords(text, delimiter), rows = records.map((record) => record.cells), count = rows[0].length, numeric = (row) => row.some((cell) => pickNumber.test(cell));
+    if (count > 1 && rows.length > 1 && !records.some((record) => /^\s*[-#]/.test(text.slice(record.start, record.start + 200))) && rows.every((row) => row.length === count) && rows.slice(1).some(numeric) && (count > 2 || !rows[0].some((cell) => /[:=]/.test(cell)))) return { format: "csv", delimiter, header: !numeric(rows[0]) };
   }
   const pairs = /^\s*([\w.@/-]+=("(?:[^"\\]|\\.)*"|\S*)\s*)+$/;
   if (lines.every((line) => pairs.test(line)) && lines.some((line) => (line.match(/[\w.@/-]+=/g) || []).length > 1)) return { format: "logfmt" };

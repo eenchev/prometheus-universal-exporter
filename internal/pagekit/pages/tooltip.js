@@ -30,20 +30,23 @@
   const hide = () => {
     clearTimeout(timer);
     if (!shown) return;
-    const { el, title, text } = shown;
+    const { el, title, text, described } = shown;
     // A title a script changed while the card showed is kept.
     if (title) { if (title.textContent === "") title.textContent = text; }
     else if (!el.hasAttribute("title")) el.setAttribute("title", text);
-    el.removeAttribute("aria-describedby");
+    if (described === null) el.removeAttribute("aria-describedby");
+    else el.setAttribute("aria-describedby", described);
     tip.hidden = true;
     shown = null;
   };
   const show = (found) => {
     hide();
-    shown = found;
+    // A description of the element's own stays, the card's after it.
+    const described = found.el.getAttribute("aria-describedby");
+    shown = { ...found, described };
     if (found.title) found.title.textContent = "";
     else found.el.removeAttribute("title");
-    found.el.setAttribute("aria-describedby", tip.id);
+    found.el.setAttribute("aria-describedby", described === null ? tip.id : described + " " + tip.id);
     tip.textContent = found.text;
     tip.hidden = false;
     const r = found.el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
@@ -94,5 +97,7 @@
     if (el && el !== tapped) show({ el, text: el.getAttribute("title"), tapped: true });
   });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && shown) hide(); });
+  // A press with the keyboard may change what the title says.
+  document.addEventListener("click", (event) => { if (event.detail === 0) hide(); });
   addEventListener("scroll", hide, true);
 })();

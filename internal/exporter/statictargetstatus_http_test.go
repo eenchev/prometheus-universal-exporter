@@ -630,7 +630,7 @@ func TestTheStatusPageWritesEachMomentAsATime(t *testing.T) {
 		`backing off until <time datetime="`+b.BackoffUntil+`">`+b.BackoffUntil+`</time>`,
 		`at <time datetime="`+b.LastErrorAt+`">`+b.LastErrorAt+`</time>`,
 		`data-at="`+row.Recent[0].At+`" title="`+row.Recent[0].At+` success"`,
-		"function localTimes(root) {", "localTimes(content);\n  function swap(fragment) {", "arrange(() => { content.innerHTML = fragment; });\n    arrangeTyped();\n    localTimes(content);")
+		"function localTimes(root) {", "localTimes(content);\n  function swap(fragment) {", "arrange(() => { content.innerHTML = fragment; });\n      arrangeTyped();\n      localTimes(content);")
 	if strings.Contains(page, `<td data-value="`+strconv.FormatInt(row.ScrapedAt, 10)+`">`+row.LastScrape) {
 		t.Error("a last scrape's moment is no <time>")
 	}

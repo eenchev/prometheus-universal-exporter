@@ -99,6 +99,7 @@ dialog.palette input { width: 100%; min-height: 2.5rem; padding: var(--sp-2) var
 dialog.palette input:focus { outline: none; }
 dialog.palette ul { margin: 0; padding: var(--sp-1); max-height: 360px; overflow-y: auto; list-style: none; }
 dialog.palette li { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 6px 10px; border-radius: var(--radius); cursor: pointer; }
+dialog.palette li.no-match { color: var(--text-muted); cursor: default; }
 dialog.palette li .group { color: var(--text-muted); font-size: var(--fs-sm); }
 dialog.palette li[aria-selected="true"] { background: var(--surface-2); }
 dialog.palette .palette-foot { padding: 6px var(--sp-3); border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-sm); }

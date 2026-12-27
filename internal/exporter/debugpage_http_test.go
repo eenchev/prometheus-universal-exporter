@@ -615,7 +615,7 @@ func TestTheDebugPageIsSelfContained(t *testing.T) {
 	page := strings.Replace(getPage(t, server, "/collectors?playground=1"), pageIcon, "", 1)
 	// So are the logo in the bar and the dropdowns' chevron, drawn inline.
 	page = regexp.MustCompile(`(?:src=|url\()"data:image/svg\+xml[^"]*"`).ReplaceAllString(page, "")
-	requireContains(t, page, "<title>Collectors · Prometheus Universal Exporter</title>", `new URL("debug/run", document.baseURI)`, `"X-Debug-Run": "run"`, "room_temperature_celsius", "never runs Python", `<code>rooms</code><span class="kind">http · jq</span>`, `$("configured").value = $("configured").dataset.chosen;`)
+	requireContains(t, page, "<title>Playground · Collectors · Prometheus Universal Exporter</title>", `new URL("debug/run", document.baseURI)`, `"X-Debug-Run": "run"`, "room_temperature_celsius", "never runs Python", `<code>rooms</code><span class="kind">http · jq</span>`, `$("configured").value = $("configured").dataset.chosen;`)
 	for _, pattern := range []string{`<link`, `src=`, `@import`, `url\(`, `(?:href|action)="/`, `fetch\("/`} {
 		if found := regexp.MustCompile(pattern).FindString(page); found != "" {
 			t.Errorf("the page has %q", found)
@@ -694,9 +694,9 @@ func TestTheDebugPageTimeoutIsHeldToTheProbeMaximum(t *testing.T) {
 		most        time.Duration
 		field, sent string
 	}{
-		{90 * time.Second, `min="1" max="90" step="any" value="10" title="At most 90 seconds, --probe.max-timeout"`, `Math.min(Number($("timeout").value) ||  10 ,  90 )`},
-		{2500 * time.Millisecond, `min="1" max="2.5" step="any" value="2.5" title="At most 2.5 seconds, --probe.max-timeout"`, `Math.min(Number($("timeout").value) ||  2.5 ,  2.5 )`},
-		{100 * time.Millisecond, `min="1" max="1" step="any" value="1"`, `Math.min(Number($("timeout").value) ||  1 ,  1 )`},
+		{90 * time.Second, `min="1" max="90" step="any" value="10" title="At most 90 seconds, --probe.max-timeout"`, `Math.min(given > 0 ? given :  10 ,  90 )`},
+		{2500 * time.Millisecond, `min="1" max="2.5" step="any" value="2.5" title="At most 2.5 seconds, --probe.max-timeout"`, `Math.min(given > 0 ? given :  2.5 ,  2.5 )`},
+		{100 * time.Millisecond, `min="1" max="1" step="any" value="1"`, `Math.min(given > 0 ? given :  1 ,  1 )`},
 	} {
 		server := debugPageServer(t, weatherConfig())
 		server.SetMaxProbeTimeout(tc.most)

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="text-scale" content="scale">
-<title>Collectors · Prometheus Universal Exporter</title>
+<title>{{if .Chosen}}{{.Chosen}} · {{else if .Detail}}Playground · {{end}}Collectors · Prometheus Universal Exporter</title>
 @@pageIcon@@
 @@themeHead@@
 <style>@@pageStyle@@{{if .Debug}}@@pagekit.SortableStyle@@{{end}}
@@ -801,8 +801,10 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 </div>
 {{- end}}
+<div id="stages-part">
 <h3>Stages</h3>
 <ul class="stages" id="stages"></ul>
+</div>
 <div id="lint-part" hidden>
 <h3>Lint</h3>
 <pre id="lint"></pre>
@@ -831,7 +833,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="copy-row response-head"><h3>Response</h3><button type="button" class="secondary" id="pick-answer">Pick values</button></div>
 <pre id="response"></pre>
 </div>
-<details>
+<details id="report-part">
 <summary>Debug report</summary>
 <pre id="report"></pre>
 </details>
@@ -2424,6 +2426,8 @@ function change(view, update) {
 // comes, where it moves nothing.
 function goTo(name, focus = false) {
   const mine = ++turn;
+  // The browser's history and its tabs name what is opened.
+  document.title = (name === null ? "" : (name || "Playground") + " · ") + "Collectors · Prometheus Universal Exporter";
   // The browser makes a view transition's update a moment later: one that
   // another goTo has overtaken by then is not made.
   const latest = (update) => () => { if (mine === turn) update(); };
@@ -2572,6 +2576,12 @@ const filled = (list, what, same) => {
 // timeout as a scrape's, so the probe answers with its own error, less
 // --probe.timeout-offset, before the page stops waiting a few seconds after
 // it. The exporter's own Basic Auth, when on, is the browser's to send.
+// timeoutOf is the timeout asked for, in seconds: the default where the
+// field holds none, and no longer than --probe.max-timeout.
+function timeoutOf() {
+  const given = Number($("timeout").value);
+  return Math.min(given > 0 ? given : {{.ProbeTimeoutSeconds}}, {{.MaxTimeoutSeconds}});
+}
 async function probe() {
   const statusLine = $("status-line"), name = $("configured").value, form = formOf(name);
   const fail = (message) => { statusLine.className = "status failed"; statusLine.textContent = message; };
@@ -2603,7 +2613,7 @@ async function probe() {
 {{- end}}
   if (probing) probing.abort();
   const mine = probing = new AbortController();
-  const timeout = Math.min(Number($("timeout").value) || {{.ProbeTimeoutSeconds}}, {{.MaxTimeoutSeconds}});
+  const timeout = timeoutOf();
   const headers = { "X-Prometheus-Scrape-Timeout-Seconds": String(timeout) }, credential = authorization();
   if (credential !== "") headers.Authorization = credential;
   // Relative, so the page works under a proxy's path prefix; shown as the
@@ -2661,6 +2671,7 @@ function requestOf(check) {
     // An empty request_from, with --web.debug=dangerous, is the
     // playground's own request.
     if (request.collector !== undefined) request.request_from = copiedFrom;
+    if (check && !through.no_target && through.target_required && $("target").value.trim() === "") { $("target").focus(); throw new Error("Give the target to probe."); }
     request.target = through.no_target ? "" : $("target").value;
     request.params = parameters();
     if (authorization() !== "") request.authorization = authorization();
@@ -2738,7 +2749,7 @@ async function run() {
   $("cancel").disabled = false;
   // No longer than --probe.max-timeout, which would cut the run short. The
   // field counts only where it shows: a pasted response's run gets its start.
-  const timeout = mode() !== "fetch" ? {{.ProbeTimeoutSeconds}} : Math.min(Number($("timeout").value) || {{.ProbeTimeoutSeconds}}, {{.MaxTimeoutSeconds}});
+  const timeout = mode() !== "fetch" ? {{.ProbeTimeoutSeconds}} : timeoutOf();
   statusLine.className = "status";
   statusLine.textContent = "Running…";
   // The last result stays until the run answers; without one, lines are drawn
@@ -3807,6 +3818,7 @@ function show(answer, response, took, sent, made) {
   $("output").classList.remove("stale-result");
   showResultActions();
   showTimeline(answer);
+  for (const part of ["stages-part", "report-part"]) $(part).hidden = !!answer.error;
   if (answer.error) {
     statusLine.className = "status failed";
     statusLine.textContent = response.status + ": refused in " + took + " ms";

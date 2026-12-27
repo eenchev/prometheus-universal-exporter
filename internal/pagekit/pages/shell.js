@@ -101,7 +101,7 @@
     const out = [];
     const add = (link, group) => {
       const text = link.textContent.trim();
-      if (text && link.href && !out.some((i) => i.href === link.href)) out.push({text, href: link.href, group});
+      if (text && link.href && !out.some((i) => i.href === link.href)) out.push({text, href: link.href, group, link});
     };
     for (const link of document.querySelectorAll("header.top .chips a")) add(link, "Page");
     for (const block of sidebar.querySelectorAll("[data-group]")) {
@@ -128,14 +128,24 @@
       li.addEventListener("click", () => go(item));
       return li;
     }));
+    if (shown.length === 0) {
+      const none = document.createElement("li");
+      none.className = "no-match";
+      none.setAttribute("role", "option");
+      none.setAttribute("aria-disabled", "true");
+      none.setAttribute("aria-selected", "false");
+      none.textContent = "No match";
+      list.append(none);
+    }
     if (shown.length) input.setAttribute("aria-activedescendant", "palette-" + at);
     else input.removeAttribute("aria-activedescendant");
     const active = list.children[at];
     if (active) active.scrollIntoView({block: "nearest"});
   }
+  // The link itself is followed, so it opens where a click on it would.
   function go(item) {
     palette.close();
-    location.href = item.href;
+    item.link.click();
   }
   function open() {
     items = gather();

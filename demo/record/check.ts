@@ -581,7 +581,8 @@ async function autoRefresh(base: string): Promise<number> {
  * Uses the demo's own page, on a phone: the address follows the collector
  * opened, a tab returns to it, and the tab of the instance shown leaves a
  * text page and then goes to the instance's first page. An address that is
- * no valid escape still opens a page.
+ * no valid escape still opens a page. The title names the collector opened,
+ * and the palette's Documentation opens a tab of its own.
  */
 async function navigation(base: string): Promise<number> {
   const browser = await chromium.launch({ executablePath: CHROME });
@@ -600,6 +601,14 @@ async function navigation(base: string): Promise<number> {
   await page.goto(base + "/#/exporter-1/collectors", { waitUntil: "networkidle" });
   await page.frameLocator("iframe").locator('#list a[data-collector="shop_json"]').tap();
   await at("a collector opened", opened);
+  if (!(await page.title()).startsWith("shop_json · ")) problems.push(`a collector opened: the title is ${await page.title()}`);
+  // A page's palette follows a link as a click on it would: one that leaves
+  // the demo opens a tab of its own, as the frame may show nothing else.
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("documentation");
+  const [left] = await Promise.all([context.waitForEvent("page", { timeout: 10_000 }).catch(() => null), page.keyboard.press("Enter")]);
+  if (!left) problems.push("the palette's Documentation opened no tab");
+  await left?.close();
   await tab("exporter-2");
   await at("the tab of another instance", "/exporter-2/");
   await tab("exporter-1");

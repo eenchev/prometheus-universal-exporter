@@ -392,9 +392,9 @@ export const FRAME_JS = `(() => {
   }
 
   // The demo's page keeps the address of the page in the frame: a page that
-  // changes it without a load tells it so.
+  // changes it without a load tells it so, once it has changed its title too.
   function moved() {
-    if (parent !== window) parent.dispatchEvent(new Event("pue-demo-moved"));
+    if (parent !== window) setTimeout(() => parent.dispatchEvent(new Event("pue-demo-moved")));
   }
   for (const name of ["pushState", "replaceState"]) {
     const change = history[name];

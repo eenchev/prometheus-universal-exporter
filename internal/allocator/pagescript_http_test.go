@@ -30,6 +30,13 @@ func TestTheLatestRefreshWins(t *testing.T) {
 	}
 }
 
+// A box dragged while a refresh swaps the diagram is dragged on in the new
+// one: the size of the old one, no longer drawn, would throw it to a corner.
+func TestARefreshKeepsTheBoxThatIsDragged(t *testing.T) {
+	page := ask(jobAllocator(t).Handler(""), "/", "").Body.String()
+	requireIn(t, page, `keepGrab(after.querySelector("svg"));`, "if (!after) return letGo();", "Object.assign(grab, {node, svg});")
+}
+
 // A sort mark is a drawn chevron, after a column's name and before a number
 // column's, and no arrow character, which some phones draw as an emoji.
 func TestTheSortMarksAreDrawnChevrons(t *testing.T) {

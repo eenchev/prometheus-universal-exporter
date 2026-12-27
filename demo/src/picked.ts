@@ -380,6 +380,8 @@ type Bound = { [name: string]: Value };
 
 function one(text: string, entry: Value, bound: Bound): Value {
   const values = path(text, entry, bound);
+  // A key with a "?" gives nothing where there is none, which reads as null.
+  if (values.length === 0 && text.includes("?")) return null;
   return values.length === 1 ? values[0]! : fail();
 }
 
@@ -416,7 +418,7 @@ function path(text: string, value: Value, bound: Bound): Value[] {
     if (rest === "") return values;
   }
   if (rest === ".") return values;
-  const step = /^(?:(to_entries)\[\]|\.([A-Za-z_]\w*)|\.?\[("(?:[^"\\]|\\.)*"|\d+)?\])(\?)?/;
+  const step = /^(?:(to_entries)(?=\??\[\])|\.([A-Za-z_]\w*)|\.?\[("(?:[^"\\]|\\.)*"|\d+)?\])(\?)?/;
   if (!/^[.t]/.test(rest)) throw new Unknown();
   while (rest !== "") {
     const own = step.exec(rest) ?? fail();
@@ -424,11 +426,13 @@ function path(text: string, value: Value, bound: Bound): Value[] {
     const key = own[2] ?? (own[3] === undefined ? undefined : (JSON.parse(own[3]) as string | number));
     values = values.flatMap((holder): Value[] => {
       const map = holder !== null && typeof holder === "object" && !Array.isArray(holder) ? holder : null;
-      if (own[1] !== undefined && map) return keysOf(map).map((k) => ({ key: k, value: map[k]! }));
+      if (own[1] !== undefined && map) return [keysOf(map).map((k) => ({ key: k, value: map[k]! }))];
       if (key === undefined && own[1] === undefined && Array.isArray(holder)) return holder;
       if (key === undefined && own[1] === undefined && map) return keysOf(map).map((k) => map[k]!);
       if (key !== undefined && holder === null) return [null];
       if (typeof key === "number" && Array.isArray(holder)) return [holder[key] ?? null];
+      // An index of a text is a character of it.
+      if (typeof key === "number" && typeof holder === "string") return [[...holder][key] ?? null];
       if (typeof key === "string" && map) return [Object.hasOwn(map, key) ? map[key]! : null];
       return own[4] === undefined ? fail() : [];
     });

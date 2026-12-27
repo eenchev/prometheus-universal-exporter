@@ -60,7 +60,7 @@ function pickValue(text, reads) {
   if (reads === "text") return "1";
   const own = pickReads(text);
   if (own !== reads) return undefined;
-  return reads === "number" ? String(Number(text)) : String(Date.parse(text.trim().replace(",", ".")) / 1000);
+  return reads === "number" ? pickNumeric(text) : String(Date.parse(text.trim().replace(",", ".")) / 1000);
 }
 
 // pickFlat is the rule of a source of texts, as pickRule answers one. made is

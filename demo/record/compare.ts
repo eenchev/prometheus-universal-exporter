@@ -45,6 +45,9 @@ const BODIES = [
   `{"rooms": [{"name": "kitchen", "celsius": 21.5}, {"name": "hall"}, {"name": "attic \\"up\\" \\\\", "celsius": -17}, {"name": "", "celsius": 1234567.5}]}\n`,
   `{"rooms": [{"name": "kitchen", "celsius": "n/a"}, {"name": "attic", "celsius": "17"}, {"name": "attic", "celsius": 0.00001}]}`,
   `{"rooms": [{"name": "kitchen", "celsius": 21.5}], "site": "sofia", "at": "2026-10-03T09:00:00.25Z", "day": "2026-10-03",\n "regions": [{"name": "eu", "hosts": [{"id": 1, "up": true}, {"id": 2, "up": false}]}, {"name": "us", "hosts": [{"id": 1, "up": true}]}], "by_code": {"404": 3, "200": 900000}, "zones": {"b 1": {"load": 0.5}, "a 2": {"load": 1000000}}}`,
+  // Entries that lack what others have, or are of another kind.
+  `[{"n": "a", "v": {"x1": 1, "x2": 3}}, {"n": "b"}, null, 5, {"n": "c", "v": {"x1": 2, "x2": 5}}, {"n": "d", "v": 7}]`,
+  `{"rooms": ["all", {"name": "kitchen", "at": {"celsius": 21.5}}, {"name": "attic", "at": "n/a"}, [{"celsius": 3}]]}`,
 ];
 
 /** The answer without what differs from one run to the next: how long it took, when, what jq held and the trace's ids. */

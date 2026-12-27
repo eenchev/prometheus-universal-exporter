@@ -396,11 +396,11 @@ func readStaticDocument(raw []byte, f *model.StaticTargetFile) (*staticDocument,
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil, errors.New("the file is not a mapping")
 	}
-	root := doc.Content[0]
+	content := config.MergedContent(doc.Content[0])
 	d := &staticDocument{}
 	var targets *yaml.Node
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		key, value := root.Content[i], root.Content[i+1]
+	for i := 0; i+1 < len(content); i += 2 {
+		key, value := content[i], content[i+1]
 		switch {
 		case key.Value == "targets":
 			targets = config.ResolvedNode(value)
@@ -426,7 +426,14 @@ func readStaticDocument(raw []byte, f *model.StaticTargetFile) (*staticDocument,
 		}
 		named := false
 		for j := 0; j+1 < len(target.Content); j += 2 {
-			named = named || target.Content[j].Value == "name"
+			if target.Content[j].Value != "name" {
+				continue
+			}
+			named = true
+			if target.Content[j+1].Value == "" {
+				// A name written empty is left to its default too.
+				target.Content[j+1] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: f.Targets[i].Name}
+			}
 		}
 		if !named {
 			target.Content = append([]*yaml.Node{

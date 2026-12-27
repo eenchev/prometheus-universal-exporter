@@ -68,6 +68,49 @@ func TestARefusedReloadWhoseRestoreFailsKeepsTheDirectoryInUse(t *testing.T) {
 	}
 }
 
+// An allocator that goes back to the bundle in force after one that could not
+// be written, or taken back, leaves nothing failed: the files in force are
+// put back, and the status no longer says that the latest bundle is not.
+func TestABundleInForceAgainAfterOneThatFailedIsNoFailure(t *testing.T) {
+	a := newFakeAllocator(t)
+	proceed := make(chan struct{})
+	release := sync.OnceFunc(func() { close(proceed) })
+	c := newTestClient(t, a, t.TempDir(), func(o *Options) {
+		tell := o.Event
+		o.Event = func(e Event) {
+			tell(e)
+			if e.Kind == EventError {
+				<-proceed
+			}
+		}
+	})
+	c.manager.refuse = func(config string) bool { return config == "refused\n" }
+	runClient(t, c)
+	t.Cleanup(release)
+	good := a.serveFiles(map[string]string{"config.yaml": "good\n"})
+	c.waitFor(t, EventInstalled)
+	c.manager.mu.Lock()
+	c.manager.failRestore = true
+	c.manager.mu.Unlock()
+	a.serveFiles(map[string]string{"config.yaml": "refused\n"})
+	c.waitFor(t, EventError)
+	if st := c.Status(); st.ReloadError == "" {
+		t.Error("the status says nothing of the bundle that failed")
+	}
+	a.mu.Lock()
+	a.noWait = true
+	a.mu.Unlock()
+	a.serveFiles(map[string]string{"config.yaml": "good\n"})
+	release()
+	c.waitFor(t, EventUnchanged)
+	if st := c.Status(); st.ReloadError != "" || st.Generation != good {
+		t.Errorf("status %+v", st)
+	}
+	if got := c.read("config.yaml"); got != "good\n" || linkedGeneration(c.dir) != good {
+		t.Errorf("config.yaml reads %q of generation %s", got, linkedGeneration(c.dir))
+	}
+}
+
 // A cached bundle that did not load at the start leaves ..data naming its
 // generation with none in force, so the client's first bundle request
 // names no generation and the allocator sends the same bundle again. Its

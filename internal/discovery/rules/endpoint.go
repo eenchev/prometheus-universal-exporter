@@ -192,12 +192,14 @@ func bracketed(host string) string {
 // shardKeyOf is the endpoint's key without its port: what shard_key:
 // endpoint allocates by, so every port of one pod, say, goes to one replica.
 func shardKeyOf(key string) string {
+	whole := key
+	key, _ = samePortOverTCP(key)
 	i := strings.LastIndexByte(key, ':')
 	if i < 0 || strings.LastIndexByte(key, ']') > i {
-		return key
+		return whole
 	}
 	if _, err := strconv.Atoi(key[i+1:]); err != nil {
-		return key
+		return whole
 	}
 	return key[:i]
 }

@@ -1140,6 +1140,7 @@ func (c *Client) syncOnce(ctx context.Context) (unchanged, ok bool, retryAfter t
 	}
 	c.lastSync = time.Now()
 	same := b == nil || b.Generation == c.seen || b.Generation == c.inForce
+	_, unwritten := c.lastLogged[logKey{StageWrite, ""}]
 	// The allocator is back at the bundle in force after one that was
 	// refused. There is nothing left to report, and the next request names
 	// the bundle in force, so the allocator holds it until it has another
@@ -1152,6 +1153,17 @@ func (c *Client) syncOnce(ctx context.Context) (unchanged, ok bool, retryAfter t
 	if back {
 		c.o.Logger.Info("the target allocator is back at the bundle in force; the refused bundle is no longer reported", "generation", b.Generation)
 		signal(c.beat)
+	}
+	if same && unwritten {
+		// The allocator no longer has the bundle that could not be written.
+		// The files in force are put back, should the write have been cut
+		// short past them, and there is no failure left to report.
+		if err := c.repair(); err != nil {
+			c.failed(StageWrite, "", fmt.Errorf("putting the bundle in force back in the cache directory: %w", err))
+			c.event(Event{Kind: EventError, Err: err})
+			return false, false, 0
+		}
+		c.recovered(StageWrite, "")
 	}
 	if same {
 		c.event(Event{Kind: EventUnchanged})

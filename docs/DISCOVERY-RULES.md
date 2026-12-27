@@ -107,6 +107,11 @@ and `labels` are maps: `pod.labels.app` is the pod's label `app`, and
 `port` and `dns.srv_port` are numbers, and `ready` and `pod.ready` booleans,
 to a `when` program; everything else is text.
 
+A port served over TCP and UDP under one number, as DNS's 53 is, is two
+endpoints, the UDP one's key ending in `/udp`, so a rule can match either by
+its `port_name` or its `protocol`. A rule that matches both, and makes the
+same target of them, makes one.
+
 A pod made again under its name, as a StatefulSet's pod is, has a new UID,
 so its endpoints and the targets made of them are new.
 

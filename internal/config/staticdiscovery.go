@@ -44,15 +44,16 @@ func SplitDiscoveredTargets(raw []byte) (rest []byte, entries, observers *yaml.N
 		return raw, nil, nil
 	}
 	root := doc.Content[0]
-	kept := root.Content[:0:0]
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		switch root.Content[i].Value {
+	content := MergedContent(root)
+	kept := content[:0:0]
+	for i := 0; i+1 < len(content); i += 2 {
+		switch content[i].Value {
 		case DiscoveredTargetsKey:
-			entries = ResolvedNode(root.Content[i+1])
+			entries = ResolvedNode(content[i+1])
 		case ObserversKey:
-			observers = ResolvedNode(root.Content[i+1])
+			observers = ResolvedNode(content[i+1])
 		default:
-			kept = append(kept, root.Content[i], root.Content[i+1])
+			kept = append(kept, content[i], content[i+1])
 		}
 	}
 	if entries == nil && observers == nil {
@@ -106,11 +107,11 @@ func fileHead(doc *yaml.Node) []*yaml.Node {
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil
 	}
-	root := doc.Content[0]
+	content := MergedContent(doc.Content[0])
 	var head []*yaml.Node
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if key := root.Content[i]; key.Value != "targets" && key.Value != DiscoveredTargetsKey && key.Value != ObserversKey && !strings.HasPrefix(key.Value, "x-") {
-			head = append(head, ResolvedNode(key), ResolvedNode(root.Content[i+1]))
+	for i := 0; i+1 < len(content); i += 2 {
+		if key := content[i]; key.Value != "targets" && key.Value != DiscoveredTargetsKey && key.Value != ObserversKey && !strings.HasPrefix(key.Value, "x-") {
+			head = append(head, ResolvedNode(key), ResolvedNode(content[i+1]))
 		}
 	}
 	return head
@@ -608,6 +609,18 @@ func ResolvedNode(n *yaml.Node) *yaml.Node {
 		}
 	}
 	return out
+}
+
+// MergedContent is the keys and values of the mapping n, with those a merge
+// key brings in written out among them, as the decoder reads them. Without a
+// merge key they are the nodes of n themselves.
+func MergedContent(n *yaml.Node) []*yaml.Node {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if isMergeKey(n.Content[i]) {
+			return ResolvedNode(n).Content
+		}
+	}
+	return n.Content
 }
 
 // isMergeKey reports whether key is a merge key, <<, written out.

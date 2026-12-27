@@ -41,7 +41,7 @@ import (
 // The probe's target is the agent, host or host:port, with port 161 when it
 // names none. The requests go over UDP, through the target policy, on one
 // socket for the scrape. A request unanswered within resend_interval is sent
-// again, retries times. v1 walks with GetNext, v2c and v3 with GetBulk of
+// again, resends times. v1 walks with GetNext, v2c and v3 with GetBulk of
 // max_repetitions. An object the agent does not have is left out of the
 // document. A v1 agent's noSuchName names such an object: it is taken out of
 // the request and the rest are asked again.
@@ -78,7 +78,7 @@ type SNMPConfig struct {
 	// written as hexadecimal bytes whatever they hold.
 	Hex []string `yaml:"hex,omitempty"`
 	// MaxRepetitions is how many values a GetBulk asks for; ResendInterval
-	// how long a request waits for its answer, and Retries how many times
+	// how long a request waits for its answer, and Resends how many times
 	// one unanswered is sent again; WalkLimit the most values of a column.
 	MaxRepetitions int            `yaml:"max_repetitions,omitempty"`
 	ResendInterval model.Duration `yaml:"resend_interval,omitempty"`
@@ -101,7 +101,7 @@ const (
 	snmpMaxMaxRepetitions     = 255
 	snmpDefaultResendInterval = time.Second
 	snmpMinResendInterval     = 10 * time.Millisecond
-	snmpDefaultRetries        = 1
+	snmpDefaultResends        = 1
 	snmpMaxResends            = 5
 	snmpDefaultWalkLimit      = 10000
 	snmpMaxWalkLimit          = 1000000
@@ -202,7 +202,7 @@ func (snmpRequester) Validate(c *model.Collector) error {
 		return fmt.Errorf("collector %q request.resend_interval is %s; it is how long a request waits for its answer before it is sent again, at least %s", c.Name, time.Duration(r.ResendInterval), snmpMinResendInterval)
 	}
 	if r.Resends == nil {
-		n := snmpDefaultRetries
+		n := snmpDefaultResends
 		r.Resends = &n
 	} else if *r.Resends < 0 || *r.Resends > snmpMaxResends {
 		return fmt.Errorf("collector %q request.resends is %d; it is how many times a request unanswered is sent again, from 0 to %d", c.Name, *r.Resends, snmpMaxResends)

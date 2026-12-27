@@ -791,24 +791,42 @@ function pickAsFormat(yaml, { format, delimiter, header }) {
     return null;
   };
   const column = top === Infinity ? 0 : top, pad = " ".repeat(column);
+  // A block written on one line, as in decoder: {type: json}, takes a line for each key.
+  const open = (block) => {
+    const own = blockOf(block, column), inline = own && /^\{(.*)\}\s*(#.*)?$/.exec((pickKeyLine.exec(lines[own[0]])[4] || "").trim());
+    if (!inline) return;
+    const keys = inline[1].match(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|\{[^}]*\}|\[[^\]]*\]|[^,])+/g) || [];
+    lines.splice(own[0], 1, pad + block + ":", ...keys.map((key) => key.trim()).filter(Boolean).map((key) => pad + "  " + key));
+  };
+  // The column of a block's keys, which a comment may come before.
+  const innerOf = (own) => {
+    for (let i = own[0] + 1; i < own[1]; i++) if (keyAt(i)) return keyAt(i).column;
+    return column + 2;
+  };
   const put = (block, key, value, before) => {
+    open(block);
     const own = blockOf(block, column);
     if (!own) { const next = before && blockOf(before, column); lines.splice(next ? next[0] : lines.length, 0, pad + block + ":", pad + "  " + key + ": " + value); return; }
-    const inner = keyAt(own[0] + 1), type = inner && blockOf(key, inner.column, own[0] + 1, own[1]);
-    lines.splice(type ? type[0] : own[0] + 1, type ? type[1] - type[0] : 0, " ".repeat(inner ? inner.column : column + 2) + key + ": " + value);
+    const inner = innerOf(own), type = blockOf(key, inner, own[0] + 1, own[1]);
+    lines.splice(type ? type[0] : own[0] + 1, type ? type[1] - type[0] : 0, " ".repeat(inner) + key + ": " + value);
+  };
+  const drop = (block, key) => {
+    const own = blockOf(block, column), at = blockOf(key, innerOf(own), own[0] + 1, own[1]);
+    if (at) lines.splice(at[0], at[1] - at[0]);
   };
   put("transform", "type", transform, "metrics");
   put("decoder", "type", decoder, "transform");
   // Prometheus text needs no rules, and a metrics block without any is refused.
   const metrics = format === "prometheus" && blockOf("metrics", column);
   if (metrics && metrics[1] === metrics[0] + 1) lines.splice(metrics[0], 1);
-  // What the last CSV pasted needed, the next may not.
-  const own = blockOf("decoder", column), inside = " ".repeat(keyAt(own[0] + 1).column), csv = blockOf("csv", inside.length, own[0] + 1, own[1]);
-  if (csv) lines.splice(csv[0], csv[1] - csv[0]);
+  // What the last CSV pasted needed, the next may not. A setting of another
+  // decoder or transform is refused beside this one.
+  for (const key of ["csv", "yaml", "graphite", "binary", "protobuf"]) if (key === "csv" || key !== decoder) drop("decoder", key);
+  if (transform !== "xpath") drop("transform", "namespaces");
   const written = [...(delimiter && delimiter !== "," ? ["delimiter: " + JSON.stringify(delimiter)] : []), ...(header === false ? ["header: false"] : [])];
   if (format === "csv" && written.length) {
-    const type = blockOf("type", inside.length, own[0] + 1, blockOf("decoder", column)[1]);
-    lines.splice(type[1], 0, inside + "csv:", ...written.map((line) => inside + "  " + line));
+    const own = blockOf("decoder", column), inner = innerOf(own), inside = " ".repeat(inner);
+    lines.splice(blockOf("type", inner, own[0] + 1, own[1])[1], 0, inside + "csv:", ...written.map((line) => inside + "  " + line));
   }
   return lines.join("\n") + "\n";
 }

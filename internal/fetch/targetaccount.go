@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -69,4 +70,16 @@ func AccountFileWarnings(c *model.Collector, t *model.StaticTarget) []string {
 		}
 	}
 	return warnings
+}
+
+// CheckTargetAccountWritten refuses a placeholder in a static target's own
+// account or credential files: they are used as they are written.
+func CheckTargetAccountWritten(t *model.StaticTarget) error {
+	r := &t.Request
+	for _, key := range []struct{ name, value string }{{"username", r.Username}, {"bind_dn", r.BindDN}, {"password_file", r.PasswordFile}, {"private_key_file", r.PrivateKeyFile}} {
+		if strings.Contains(key.value, "{{") {
+			return fmt.Errorf("request.%s %q has a placeholder; a static target's account and credential files are used as they are written, with no probe to fill one, so write the value out", key.name, key.value)
+		}
+	}
+	return nil
 }

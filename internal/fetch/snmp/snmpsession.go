@@ -126,7 +126,7 @@ func snmpRequestID() int64 {
 // integers after the request-id are 0 and b: error-status and error-index,
 // 0 in a request, or GetBulk's non-repeaters, none, and max-repetitions,
 // b. The PDU is sent again after
-// resend_interval, retries times. For v3 it is also sent once more after a
+// resend_interval, resends times. For v3 it is also sent once more after a
 // Report that the request was outside the engine's time window, with the
 // time the Report brings.
 func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmpOID) (snmpPDU, error) {

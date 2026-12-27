@@ -238,10 +238,8 @@ func checkSQLConnections(conns *model.Connections, target bool) error {
 // settings are checked too.
 func checkSQLTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 	r := &t.Request
-	for _, key := range []struct{ name, value string }{{"request.username", r.Username}, {"request.password_file", r.PasswordFile}, {"request.private_key_file", r.PrivateKeyFile}} {
-		if strings.Contains(key.value, "{{") {
-			return fmt.Errorf("%s %q has a placeholder; a static target's account and credential files are used as they are written, with no probe to fill one, so write the value out", key.name, key.value)
-		}
+	if err := fetch.CheckTargetAccountWritten(t); err != nil {
+		return err
 	}
 	d := sqlDriverOf(c)
 	if d == nil {

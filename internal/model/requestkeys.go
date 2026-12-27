@@ -209,7 +209,8 @@ func (r *RequestConfig) UnmarshalYAML(n *yaml.Node) error {
 	layout.store(decoded.Elem(), r)
 	// A key the block's type does not take is refused for that reason,
 	// whatever its value, in the validation's words. The decoder's complaint
-	// about its value is not reported before it. The key stays among those the block sets, so that it is refused.
+	// about its value is not reported before it. The key stays among those
+	// the block sets, so that it is refused.
 	refused := layout.refusedKeys(n, r.Type)
 	var problems []keyProblem
 	var failed []string

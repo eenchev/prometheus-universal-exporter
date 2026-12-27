@@ -367,10 +367,8 @@ func checkRedisUsername(name string) error {
 // itself, as with the collector's.
 func checkRedisTargetRequest(_ *model.Collector, t *model.StaticTarget) error {
 	r := &t.Request
-	for _, key := range []struct{ name, value string }{{"request.username", r.Username}, {"request.password_file", r.PasswordFile}} {
-		if strings.Contains(key.value, "{{") {
-			return fmt.Errorf("%s %q has a placeholder; a static target's account and credential files are used as they are written, with no probe to fill one, so write the value out", key.name, key.value)
-		}
+	if err := fetch.CheckTargetAccountWritten(t); err != nil {
+		return err
 	}
 	if r.Username != "" {
 		if err := checkRedisUsername(r.Username); err != nil {

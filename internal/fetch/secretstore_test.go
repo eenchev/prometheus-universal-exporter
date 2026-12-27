@@ -528,7 +528,20 @@ func TestReferencesToSecretStoresAreChecked(t *testing.T) {
 		"a version id of AWS Secrets Manager has 32 to 64 characters; pick a stage":                       collector(func(c *model.Collector) { c.Request.PasswordFile = "secret://aws/a?version=AWSPREVIOUS" }),
 		"ca_file is secret://vault/ca#pem, a reference to a secret store, and the key":                    collector(func(c *model.Collector) { c.Request.TLS.CAFile = "secret://vault/ca#pem" }),
 		"private_key_file is secret://vault/k#key":                                                        collector(func(c *model.Collector) { c.Request.PrivateKeyFile = "secret://vault/k#key" }),
-		"username is secret://vault/a#user, a reference to a secret store, which only ":                   collector(func(c *model.Collector) { c.Request.Username = "secret://vault/a#user" }),
+		// A key of the request type's own, one of an entry of a mapping whose
+		// other entries are right, and one of a list's entry, each with its path.
+		"request.secret_file: it names the secret store \"other\"": collector(func(c *model.Collector) {
+			c.Request.Own = &struct {
+				SecretFile string `yaml:"secret_file"`
+			}{"secret://other/a#b"}
+		}),
+		"request.login.secret_files.b: it names the secret store \"other\"": collector(func(c *model.Collector) {
+			c.Request.Login = &model.LoginConfig{SecretFiles: map[string]string{"a": "secret://vault/a#b", "b": "secret://other/a#b", "c": "secret://vault/a#c", "d": "secret://vault/a#d"}}
+		}),
+		"metrics[1].value_map_file is secret://vault/a#b": collector(func(c *model.Collector) {
+			c.Metrics = []model.MetricRule{{}, {ValueMapFile: "secret://vault/a#b"}}
+		}),
+		"username is secret://vault/a#user, a reference to a secret store, which only ": collector(func(c *model.Collector) { c.Request.Username = "secret://vault/a#user" }),
 	} {
 		if err := NewSecretReferences(stores).Check("collector", "c", c); err == nil || !strings.Contains(err.Error(), want) || !strings.HasPrefix(err.Error(), `collector "c": `) {
 			t.Errorf("err=%v, want %q", err, want)

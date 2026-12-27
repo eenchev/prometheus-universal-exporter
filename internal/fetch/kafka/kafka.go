@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net"
 	"net/http"
@@ -139,12 +138,7 @@ func init() {
 		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: fetch.UnusedParamsInLabels,
 		Stage:        "kafka",
-		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
-			if t != nil {
-				return nil
-			}
-			return fetch.BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
-		},
+		CheckFiles:   fetch.BrokerFileWarnings,
 		// How many it made is among broker_connects_total, which counts every
 		// connection to a broker, kept or not.
 		Families: []string{"http_exporter_kafka_connections", "http_exporter_kafka_limit_waits_total", "http_exporter_kafka_limit_failures_total"},
@@ -619,7 +613,7 @@ const kafkaMaxGreeting = 64 << 10
 
 // fail is the failure of a read or a write of api's request.
 func (c *kafkaConn) fail(api kafkaAPI, doing string, err error) error {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) {
+	if fetch.PeerClosed(err) || errors.Is(err, syscall.ECONNRESET) {
 		return fmt.Errorf("%s closed the connection while %s %s", c.broker, doing, api.name)
 	}
 	return fetch.NetFailure(c.ctx, fmt.Errorf("%s %s to %s: %w", doing, api.name, c.broker, err))

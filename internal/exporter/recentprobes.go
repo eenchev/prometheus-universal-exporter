@@ -447,8 +447,7 @@ func (s *Server) probeRowsAt(now time.Time) []probeStatusRow {
 			})
 			if p.failure != "" {
 				row.LastError = p.failure
-				row.LastErrorAt = p.at.UTC().Format(time.RFC3339)
-				row.LastErrorAge = shortDuration(max(now.Sub(p.at), 0))
+				row.LastErrorAt, row.LastErrorAge = whenAndAge(p.at, now)
 			}
 		}
 		row.LastErrorRecovered = errorRecovered(row.LastError, !row.Failing)

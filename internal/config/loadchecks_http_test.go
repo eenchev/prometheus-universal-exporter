@@ -232,11 +232,11 @@ func TestAStaticTargetsPortOutOfRangeIsRefusedAtLoad(t *testing.T) {
 	}
 }
 
-// limits.max_response_bytes under 1KiB, and a limits.script_timeout under 1ms, are refused when they
-// load, naming the collector, the key, the value and the least; 0, like the
-// key left out, is the default, and the least itself loads. A limit under a
-// kibibyte is a unit left out, max_response_bytes: 10 for 10MiB, and a
-// script given less than a millisecond times out by chance.
+// limits.max_response_bytes under 1KiB, and a limits.script_timeout under 1ms,
+// are refused when they load, naming the collector, the key, the value and the
+// least; 0, like the key left out, is the default, and the least itself loads.
+// A limit under a kibibyte is a unit left out, max_response_bytes: 10 for
+// 10MiB, and a script given less than a millisecond times out by chance.
 func TestAResponseLimitOrAScriptTimeoutUnderItsLeastIsRefusedAtLoad(t *testing.T) {
 	for name, test := range map[string]struct{ limits, want string }{
 		"a response limit of 1":      {"max_response_bytes: 1", `collector "c" limits.max_response_bytes is 1 bytes, under the least, 1KiB; a size without a unit is a number of bytes, so write the unit, such as 10MiB, or leave it out, or 0, for the default, 10MiB`},

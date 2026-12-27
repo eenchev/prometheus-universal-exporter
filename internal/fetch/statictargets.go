@@ -112,12 +112,12 @@ func TargetOverrides(t *model.StaticTarget) RequestOverrides {
 	out.Username, out.BindDN, out.PrivateKeyFile, out.PassphraseFile, out.PasswordFile = t.Request.Username, t.Request.BindDN, t.Request.PrivateKeyFile, t.Request.PassphraseFile, t.Request.PasswordFile
 	out.CommunityFile, out.AuthPasswordFile, out.PrivPasswordFile = t.Request.CommunityFile, t.Request.AuthPasswordFile, t.Request.PrivPasswordFile
 	if t.Request.ResendInterval != nil {
-		timeout := time.Duration(*t.Request.ResendInterval)
-		out.ResendInterval = &timeout
+		interval := time.Duration(*t.Request.ResendInterval)
+		out.ResendInterval = &interval
 	}
 	if t.Request.Resends != nil {
-		retries := *t.Request.Resends
-		out.Resends = &retries
+		resends := *t.Request.Resends
+		out.Resends = &resends
 	}
 	if t.Request.TLS != nil {
 		settings := *t.Request.TLS

@@ -622,7 +622,7 @@ func (w *webSocket) message() (byte, []byte, error) {
 	for {
 		final, opcode, payload, err := w.frame()
 		if err != nil {
-			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			if fetch.PeerClosed(err) {
 				return 0, nil, errWebSocketClosed
 			}
 			return 0, nil, err

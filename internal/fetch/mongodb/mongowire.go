@@ -245,7 +245,7 @@ func (c *mongoConn) decompress(command string, size int64, rest []byte) ([]byte,
 // server closes is, without TLS, most often one to a server that takes TLS
 // alone, which the error says.
 func (c *mongoConn) fail(command, doing string, err error) error {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) {
+	if fetch.PeerClosed(err) || errors.Is(err, syscall.ECONNRESET) {
 		hint := ""
 		if !c.tls {
 			hint = "; a server that takes TLS alone closes a plaintext connection so, and a target of one is written tls://host:port"

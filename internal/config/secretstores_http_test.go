@@ -57,7 +57,7 @@ func TestSecretStoresLoadAndAreChecked(t *testing.T) {
 	}
 	targets := &model.StaticTargetFile{Targets: []model.StaticTarget{{Name: "one", Collector: "api", Target: "https://api.example.com"}}}
 	targets.Targets[0].Request.PasswordFile = "secret://elsewhere/a#b"
-	if err := ValidateStaticTargetsAgainst(targets, c); err == nil || !strings.Contains(err.Error(), `target "one": password_file: it names the secret store "elsewhere"`) {
+	if err := ValidateStaticTargetsAgainst(targets, c); err == nil || !strings.Contains(err.Error(), `target "one": request.password_file: it names the secret store "elsewhere"`) {
 		t.Errorf("a target's reference: %v", err)
 	}
 	targets.Targets[0].Request.PasswordFile = "secret://vault-prod/a#b"

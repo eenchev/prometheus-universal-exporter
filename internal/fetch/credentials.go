@@ -10,8 +10,9 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The credential keys, basic_auth, bearer_token and bearer_token_file, mean the same for every type that sends them: an
-// Authorization header over HTTP, the authorization metadata over gRPC.
+// The credential keys, basic_auth, bearer_token and bearer_token_file, mean
+// the same for every type that sends them: an Authorization header over HTTP,
+// the authorization metadata over gRPC.
 
 // CollectorAuthorization is RequestAuthorization for a request that also
 // carries forwarded headers: a static target's own, or those a probe

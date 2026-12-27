@@ -185,14 +185,14 @@ func hasPrefixFold(b []byte, prefix string) bool {
 // StartTLS asks a server of protocol, which has greeted, to begin TLS. Once
 // the server has said yes, it returns the commands sent and the server's
 // answers. The caller makes the handshake next, on the connection reader
-// reads. conn is what the commands are written to. local is the
-// connection's own address, which names the client to an SMTP server. Each
-// answer is held to limit, limits.max_response_bytes. The connection's deadline ends a server
-// that does not answer, as ctx's cancellation does (NetFailure). A server
-// that wrote more than its yes before the handshake fails it. Those bytes
-// came in plaintext, where anyone on the path could have put them, and would
-// be read as if they had come over TLS (CVE-2011-0411 is the server's side
-// of the same).
+// reads. conn is what the commands are written to. local is the connection's
+// own address, which names the client to an SMTP server. Each answer is held
+// to limit, limits.max_response_bytes. The connection's deadline ends a server
+// that does not answer, as ctx's cancellation does (NetFailure). A server that
+// wrote more than its yes before the handshake fails it. Those bytes came in
+// plaintext, where anyone on the path could have put them, and would be read
+// as if they had come over TLS (CVE-2011-0411 is the server's side of the
+// same).
 func StartTLS(ctx context.Context, conn io.Writer, reader *bufio.Reader, protocol, hostPort string, local net.Addr, limit int64) ([]StartTLSStep, error) {
 	d := startTLSDialogue{ctx: ctx, conn: conn, reader: reader, protocol: protocol, hostPort: hostPort, limit: limit}
 	var err error
@@ -408,9 +408,9 @@ func ReadStartTLSGreeting(ctx context.Context, reader *bufio.Reader, protocol, h
 // reads it as readReply reads a reply: its first line, or, after a line
 // beginning with three digits and a '-', every line up to the one beginning
 // with the same digits and no '-'. The greeting is held to limit, less the
-// used bytes the server said before it. It ends at the connection's deadline, so a server that writes
-// no line end, or never ends its continuation, fails the scrape. Its
-// failures name key, the key that expects a greeting.
+// used bytes the server said before it. It ends at the connection's deadline,
+// so a server that writes no line end, or never ends its continuation, fails
+// the scrape. Its failures name key, the key that expects a greeting.
 func readGreeting(ctx context.Context, reader *bufio.Reader, hostPort string, limit, used int64, key string) ([]byte, error) {
 	greeting, err := readReply(reader, limit-used)
 	switch {

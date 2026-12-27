@@ -274,5 +274,10 @@ func TestAFormatIsWrittenIntoTheCollector(t *testing.T) {
 	const csv = "# mine\nname: a\nrequest:\n  type: http\ndecoder:\n  type: csv\n  csv:\n    delimiter: \";\"\n    header: false\ntransform:\n  pre_script: x\n  type: csv\nmetrics:\n"
 	want, _ := json.Marshal([]string{csv, strings.Replace(yaml, "transform:", "decoder:\n  type: json\ntransform:", 1)})
 	pickScript(t, `(() => { const csv = pickAsFormat(`+string(quoted)+`, { format: "csv", delimiter: ";", header: false }); return [csv, pickAsFormat(csv, { format: "json" })]; })()`, string(want))
+	// Blocks written on one line, or with a comment before their type, and
+	// settings that only the format before took.
+	flow, _ := json.Marshal("name: a\ndecoder: {type: csv, csv: {delimiter: \";\"}, charset: latin1} # one line\ntransform:\n  # mine\n  type: xpath\n  namespaces:\n    a: urn:a\nmetrics:\n")
+	asJSON, _ := json.Marshal("name: a\ndecoder:\n  type: json\n  charset: latin1\ntransform:\n  # mine\n  type: jq\nmetrics:\n")
+	pickScript(t, `pickAsFormat(`+string(flow)+`, { format: "json" })`, string(asJSON))
 	pickScript(t, `[["jq", ""], ["yq", "yaml"], ["xpath", "html"], ["css", ""], ["regex", ""], ["python", ""], ["jq", "protobuf"]].map(([transform, decoder]) => pickFormatOf(transform, decoder))`, `["json","yaml","html","html-css","text","",""]`)
 }

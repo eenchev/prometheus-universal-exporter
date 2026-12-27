@@ -409,15 +409,9 @@ func (s *Server) otlpStatusSectionFor(cfg model.OTLPConfig, exportedTargets int,
 		}
 		d.LastExport = e
 	}
-	if !h.lastSuccess.IsZero() {
-		d.LastSuccess = h.lastSuccess.UTC().Format(time.RFC3339)
-		d.LastSuccessAge = shortDuration(max(now.Sub(h.lastSuccess), 0))
-	}
+	d.LastSuccess, d.LastSuccessAge = whenAndAge(h.lastSuccess, now)
 	d.LastError = h.errorText
-	if !h.failedAt.IsZero() {
-		d.LastErrorAt = h.failedAt.UTC().Format(time.RFC3339)
-		d.LastErrorAge = shortDuration(max(now.Sub(h.failedAt), 0))
-	}
+	d.LastErrorAt, d.LastErrorAge = whenAndAge(h.failedAt, now)
 	// An export that got through resets the failures in a row, so none
 	// with an error kept means a later export succeeded.
 	d.LastErrorRecovered = errorRecovered(d.LastError, !d.Failing)

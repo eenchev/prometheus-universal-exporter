@@ -1089,7 +1089,7 @@ func tcpReadBytes(ctx context.Context, reader io.Reader, address tcpAddress, wan
 	switch {
 	case err == nil:
 		return body, fmt.Sprintf("the answer was the %d bytes of request.answer_bytes", want), nil
-	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+	case fetch.PeerClosed(err):
 		fetch.CountType(ctx, "closed_before_answer_total", "", 1)
 		return nil, "", fmt.Errorf("the server closed the connection after %d bytes, and request.answer_bytes is %d", n, want)
 	}

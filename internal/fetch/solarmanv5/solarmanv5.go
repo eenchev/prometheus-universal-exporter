@@ -294,7 +294,7 @@ func answer(ctx context.Context, r io.Reader, serial uint32, sequence byte) ([]b
 // a missing answer most often means.
 func readFailure(ctx context.Context, err error) error {
 	switch {
-	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+	case fetch.PeerClosed(err):
 		err = errors.New("the logger closed the connection before it answered; check the serial number in the target, the one on the logger's label")
 	case ctx.Err() != nil || errors.Is(err, os.ErrDeadlineExceeded):
 		err = fmt.Errorf("the logger did not answer; check the serial number in the target, the one on the logger's label: %w", err)

@@ -652,7 +652,7 @@ func sipReadFailure(ctx context.Context, address fetch.NetAddress, err error, se
 		if errors.Is(err, model.ErrLimitExceeded) || errors.Is(err, errSIPMalformed) {
 			return fmt.Errorf("the response of %s: %w", address.HostPort, err)
 		}
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		if fetch.PeerClosed(err) {
 			return fmt.Errorf("%s closed the connection before it answered", address.HostPort)
 		}
 		return fmt.Errorf("reading the response of %s: %w", address.HostPort, err)

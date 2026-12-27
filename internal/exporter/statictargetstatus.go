@@ -640,10 +640,7 @@ func (s *Server) showLastScrape(row *staticStatusRow, collector string, st *stat
 	row.Cached, row.Stale = last.cached, last.stale
 	row.Failures = st.failures
 	row.LastError = st.errorText
-	if !st.failedAt.IsZero() {
-		row.LastErrorAt = st.failedAt.UTC().Format(time.RFC3339)
-		row.LastErrorAge = shortDuration(max(now.Sub(st.failedAt), 0))
-	}
+	row.LastErrorAt, row.LastErrorAge = whenAndAge(st.failedAt, now)
 	// A scrape that succeeded began after every one that failed
 	// before it, so the error kept is older than it.
 	row.LastErrorRecovered = errorRecovered(st.errorText, last.ok)
@@ -702,13 +699,9 @@ func allocatorBundleFor(st AllocatorStatus, generation string, now time.Time) *a
 		b.MemberView = strings.TrimSuffix(st.URL, "/") + "/?member=" + url.QueryEscape(st.Member)
 	}
 	if generation != "" && st.Generation == generation && !st.InForceAt.IsZero() {
-		b.InForceSince = st.InForceAt.UTC().Format(time.RFC3339)
-		b.InForceAge = shortDuration(max(now.Sub(st.InForceAt), 0))
+		b.InForceSince, b.InForceAge = whenAndAge(st.InForceAt, now)
 	}
-	if !st.LastSync.IsZero() {
-		b.LastSync = st.LastSync.UTC().Format(time.RFC3339)
-		b.LastSyncAge = shortDuration(max(now.Sub(st.LastSync), 0))
-	}
+	b.LastSync, b.LastSyncAge = whenAndAge(st.LastSync, now)
 	return b
 }
 
@@ -762,6 +755,15 @@ func shortDuration(d time.Duration) string {
 		return "0s"
 	}
 	return pagekit.Duration(d.Truncate(time.Second))
+}
+
+// whenAndAge is t, RFC 3339 in UTC, and how long before now it was, as the
+// status pages write the two; both are "" for a t that never was.
+func whenAndAge(t, now time.Time) (when, age string) {
+	if t.IsZero() {
+		return "", ""
+	}
+	return t.UTC().Format(time.RFC3339), shortDuration(max(now.Sub(t), 0))
 }
 
 func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Request) {
@@ -888,7 +890,7 @@ func (s *Server) chainStatusRows(cfg *model.Config, now time.Time) []chainStatus
 		}
 		row := chainStatusRow{Collector: c.Name}
 		if trip, ok := s.chains.ofCollector(c.Name); ok {
-			row.At, row.Age = trip.at.UTC().Format(time.RFC3339), shortDuration(max(now.Sub(trip.at), 0))
+			row.At, row.Age = whenAndAge(trip.at, now)
 			row.StaticTarget, row.Target = trip.staticTarget, trip.target
 			row.Requests, row.Diagram = trip.requests(), chainDiagram(trip.report, chainDiagramOptions{})
 			row.Failed = trip.report != nil && trip.report.Failed != ""

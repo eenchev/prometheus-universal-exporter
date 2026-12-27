@@ -143,15 +143,9 @@ func (st *otlpSignalState) shownLocked(endpoint string, now time.Time) otlpShown
 			shown.LastResult = statusSuccess
 		}
 	}
-	if !h.lastSuccess.IsZero() {
-		shown.LastSuccess = h.lastSuccess.UTC().Format(time.RFC3339)
-		shown.LastSuccessAge = shortDuration(max(now.Sub(h.lastSuccess), 0))
-	}
+	shown.LastSuccess, shown.LastSuccessAge = whenAndAge(h.lastSuccess, now)
 	shown.Failures, shown.Failing, shown.LastError = h.failures, h.failures > 0, h.errorText
-	if !h.failedAt.IsZero() {
-		shown.LastErrorAt = h.failedAt.UTC().Format(time.RFC3339)
-		shown.LastErrorAge = shortDuration(max(now.Sub(h.failedAt), 0))
-	}
+	shown.LastErrorAt, shown.LastErrorAge = whenAndAge(h.failedAt, now)
 	shown.LastErrorRecovered = errorRecovered(shown.LastError, !shown.Failing)
 	return shown
 }

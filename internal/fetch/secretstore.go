@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -757,9 +758,13 @@ var (
 )
 
 // secretFieldKeysOf keeps, by struct type, the yaml key of each field, "-"
-// for one that holds nothing a reference could be in: reading a field's tag
+// for one that holds nothing a reference could be in, and "" for one whose
+// keys are written beside the struct's own, as those of a request type's
+// (model.RequestConfig.Own): reading a field's tag
 // allocates, and a file of a thousand targets is walked target by target.
 var secretFieldKeysOf sync.Map
+
+var requestConfigType = reflect.TypeFor[model.RequestConfig]()
 
 func secretFieldKeys(t reflect.Type) []string {
 	if kept, ok := secretFieldKeysOf.Load(t); ok {
@@ -777,14 +782,26 @@ func secretFieldKeys(t reflect.Type) []string {
 		if !field.IsExported() {
 			keys[i] = "-"
 		}
+		if t == requestConfigType && field.Name == "Own" {
+			keys[i] = ""
+		}
 	}
 	secretFieldKeysOf.Store(t, keys)
 	return keys
 }
 
-// walk is Check's: the key of the first reference in v that a read would
-// not take, the reference when the refusal is said after it, and the
-// refusal. key is the key v is the value of.
+// joinKeyPath is the path of the key at, which is within the one at key: at
+// may itself be a path, one that starts with an entry of a list, or "".
+func joinKeyPath(key, at string) string {
+	if key == "" || at == "" || at[0] == '[' {
+		return key + at
+	}
+	return key + "." + at
+}
+
+// walk is Check's: where in v the first reference is that a read would not
+// take, as the path of its key within v, the reference when the refusal is
+// said after it, and the refusal. key is the key v is the value of.
 func (names SecretReferences) walk(v reflect.Value, key string) (at, written string, err error) {
 	switch v.Kind() {
 	case reflect.Pointer, reflect.Interface:
@@ -794,20 +811,18 @@ func (names SecretReferences) walk(v reflect.Value, key string) (at, written str
 		return names.walk(v.Elem(), key)
 	case reflect.Struct:
 		for i, name := range secretFieldKeys(v.Type()) {
-			switch name {
-			case "-":
+			if name == "-" {
 				continue
-			case "":
-				name = key
 			}
-			if at, written, err := names.walk(v.Field(i), name); err != nil {
-				return at, written, err
+			// The keys of an inline struct are written beside this one's.
+			if at, written, err := names.walk(v.Field(i), cmp.Or(name, key)); err != nil {
+				return joinKeyPath(name, at), written, err
 			}
 		}
 	case reflect.Slice, reflect.Array:
 		for i := range v.Len() {
 			if at, written, err := names.walk(v.Index(i), key); err != nil {
-				return at, written, err
+				return joinKeyPath(fmt.Sprintf("[%d]", i), at), written, err
 			}
 		}
 	case reflect.Map:
@@ -817,16 +832,19 @@ func (names SecretReferences) walk(v reflect.Value, key string) (at, written str
 		// A mapping of text, as a target's params and labels are, is read
 		// as one: walking it by reflection allocates for each target.
 		if texts, ok := v.Interface().(map[string]string); ok {
-			for _, value := range texts {
+			for name, value := range texts {
 				if IsSecretReference(value) {
-					return names.walk(reflect.ValueOf(value), key)
+					_, written, err := names.walk(reflect.ValueOf(value), key)
+					if err != nil {
+						return name, written, err
+					}
 				}
 			}
 			return "", "", nil
 		}
 		for values := v.MapRange(); values.Next(); {
 			if at, written, err := names.walk(values.Value(), key); err != nil {
-				return at, written, err
+				return joinKeyPath(values.Key().String(), at), written, err
 			}
 		}
 	case reflect.String:
@@ -838,18 +856,18 @@ func (names SecretReferences) walk(v reflect.Value, key string) (at, written str
 		ref, err := parseSecretRef(value)
 		switch {
 		case slices.Contains(secretFileKeys, key):
-			return key, value, errSecretFileKey
+			return "", value, errSecretFileKey
 		case !strings.HasSuffix(key, "_file") && !strings.HasSuffix(key, "_files"):
-			return key, value, errSecretOtherKey
+			return "", value, errSecretOtherKey
 		case err != nil:
-			return key, "", err
+			return "", "", err
 		case names[ref.Store] == "":
-			return key, "", fmt.Errorf("it names the secret store %q, and secret_stores has none of that name", ref.Store)
+			return "", "", fmt.Errorf("it names the secret store %q, and secret_stores has none of that name", ref.Store)
 		case ref.Field == "" && secretStoreTypes[names[ref.Store]] != nil && secretStoreTypes[names[ref.Store]].FieldRequired:
-			return key, value, errSecretNoField
+			return "", value, errSecretNoField
 		}
 		if err := checkReferenceOfType(names[ref.Store], ref); err != nil {
-			return key, "", err
+			return "", "", err
 		}
 	}
 	return "", "", nil

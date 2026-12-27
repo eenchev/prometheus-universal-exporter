@@ -142,14 +142,8 @@ func evictRefreshGrantLocked() {
 	if len(refreshGrants.byKey) < maxRefreshGrants {
 		return
 	}
-	oldest := ""
-	var at time.Time
-	for key, g := range refreshGrants.byKey {
-		if g.users == 0 && (oldest == "" || g.used.Before(at)) {
-			oldest, at = key, g.used
-		}
-	}
-	if oldest != "" {
+	used := func(g *refreshGrant) time.Time { return g.used }
+	if oldest, found := OldestEntry(refreshGrants.byKey, used, func(_ string, g *refreshGrant) bool { return g.users == 0 }); found {
 		delete(refreshGrants.byKey, oldest)
 	}
 }

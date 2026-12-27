@@ -189,7 +189,7 @@ func modbusExchange(ctx context.Context, conn *fetch.NetConn, transaction uint16
 	}
 	header := make([]byte, 7)
 	if _, err := io.ReadFull(conn.Reader, header); err != nil {
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		if fetch.PeerClosed(err) {
 			err = errors.New("the device closed the connection before it answered")
 		}
 		return nil, fetch.NetFailure(ctx, err)
@@ -205,7 +205,7 @@ func modbusExchange(ctx context.Context, conn *fetch.NetConn, transaction uint16
 	}
 	answer := make([]byte, length-1)
 	if _, err := io.ReadFull(conn.Reader, answer); err != nil {
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		if fetch.PeerClosed(err) {
 			err = errors.New("the device closed the connection in the middle of its answer")
 		}
 		return nil, fetch.NetFailure(ctx, err)

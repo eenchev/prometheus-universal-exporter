@@ -276,17 +276,8 @@ func (c *loginCache) evictLocked() {
 	if len(c.entries) < maxLoginEntries {
 		return
 	}
-	oldest := ""
-	var at time.Time
-	for key, e := range c.entries {
-		if e.call != nil {
-			continue
-		}
-		if oldest == "" || e.used.Before(at) {
-			oldest, at = key, e.used
-		}
-	}
-	if oldest != "" {
+	used := func(e *loginEntry) time.Time { return e.used }
+	if oldest, found := OldestEntry(c.entries, used, func(_ string, e *loginEntry) bool { return e.call == nil }); found {
 		delete(c.entries, oldest)
 	}
 }

@@ -41,7 +41,11 @@ function keepPlace(content, swap) {
   }
   const active = document.activeElement;
   const focused = active && active !== content && content.contains(active) ? itself(active) : null;
-  const focus = focused && {place: placeOf(focused), visible: active.matches(":focus-visible")};
+  // A box that is a stop of the Tab order only because it scrolls has what made
+  // it one from the shell, which marks the new box after the focus is put back.
+  const stop = focused && focused.dataset.scrollStop
+    ? ["tabindex", "role", "aria-label", "data-scroll-stop"].filter((name) => focused.hasAttribute(name)).map((name) => [name, focused.getAttribute(name)]) : [];
+  const focus = focused && {place: placeOf(focused), visible: active.matches(":focus-visible"), stop};
   const opened = [...content.querySelectorAll("details[open]")].map(placeOf);
   const scrolled = [...content.querySelectorAll(".scroll, pre")].filter((box) => box.scrollLeft || box.scrollTop)
     .map((box) => ({place: placeOf(box), left: box.scrollLeft, top: box.scrollTop}));
@@ -58,6 +62,8 @@ function keepPlace(content, swap) {
     // swap may have given the focus itself, as a filter's box keeps its caret.
     if (!focus || content.contains(document.activeElement)) return;
     const control = find(focus.place);
-    if (control) control.focus({preventScroll: true, focusVisible: focus.visible});
+    if (!control) return;
+    for (const [name, value] of focus.stop) control.setAttribute(name, value);
+    control.focus({preventScroll: true, focusVisible: focus.visible});
   });
 }

@@ -117,10 +117,13 @@ func BrokerSaid(text string) string {
 	return model.CutTo(RedactText(text), 200, false)
 }
 
-// BrokerFileWarnings are what --dry-run says of the files a collector of
-// these types reads at a scrape: its password and token files, and its tls files when
-// secure says a scrape would read them.
-func BrokerFileWarnings(c *model.Collector, secure bool) []string {
+// BrokerFileWarnings is the CheckFiles of these types: what --dry-run says of
+// the files a collector reads at a scrape, its password and token files and
+// those of its tls block. A static target has none of its own.
+func BrokerFileWarnings(c *model.Collector, t *model.StaticTarget) []string {
+	if t != nil {
+		return nil
+	}
 	const later = "a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)"
 	var warnings []string
 	if _, err := NetPassword(c); err != nil {
@@ -129,7 +132,7 @@ func BrokerFileWarnings(c *model.Collector, secure bool) []string {
 	if _, err := NetToken(c); err != nil {
 		warnings = append(warnings, fmt.Sprintf("collector %q: %v; %s", c.Name, err, later))
 	}
-	if secure {
+	if c.Request.TLS != (model.TLSConfig{}) {
 		if _, err := BrokerTLSConfig(c); err != nil {
 			warnings = append(warnings, fmt.Sprintf("collector %q: %v; %s", c.Name, err, later))
 		}

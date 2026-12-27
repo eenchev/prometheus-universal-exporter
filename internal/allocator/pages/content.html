@@ -17,7 +17,7 @@
 {{- with .Peers}}{{with .OTLPShared}}
 <p class="notice warning" id="peers-otlp-shared"><strong>Allocator instances sending OTLP under one identity:</strong> {{range $i, $g := .}}{{if $i}}; {{end}}{{template "sharers" $g}}{{end}}. The backend cannot tell their series apart. Give each a <code>service.instance.id</code> of its own in the self-metrics file, or leave it out.</p>
 {{- end}}{{end}}
-{{- $failing := false}}{{range .Sources}}{{if eq .Result "failing"}}{{$failing = true}}{{end}}{{end}}
+{{- $failing := false}}{{$waiting := false}}{{range .Sources}}{{if eq .Result "failing"}}{{$failing = true}}{{else if ne .Result "ok"}}{{$waiting = true}}{{end}}{{end}}
 {{- if $failing}}
 <p class="notice" id="sources-failing"><span class="bad">Discovery is failing:</span> {{$i := 0}}{{range .Sources}}{{if eq .Result "failing"}}{{if $i}}, {{end}}{{$i = 1}}<strong>{{if .Name}}{{.Name}}{{else}}an unnamed {{.Type}}{{end}}</strong>{{end}}{{end}}. A failing source keeps what it last found. See the <a href="#sources">discovery sources</a>.</p>
 {{- end}}
@@ -37,7 +37,7 @@
 <a class="tile link" href="#instances"><span class="label">Leader</span><span class="value addr">{{if eq $.Peers.Role "follower"}}{{$.Peers.Leader}}{{else if and $.Peers.Quorum (not $.Peers.HasQuorum)}}<span class="bad">none</span>{{else}}<span class="muted">choosing</span>{{end}}</span><span class="sub">{{if $.Peers.HoldsLeaderState}}snapshot {{age $.Peers.SnapshotAgeSeconds}} ago{{else if $.Peers.SnapshotTaken}}<span class="bad">snapshot not held</span>{{else}}<span class="bad">no snapshot yet</span>{{end}}</span></a>
 <div class="tile"><span class="label">Members heard</span><span class="value">{{.Live}}</span><span class="sub">{{if .Formed}}{{.Members}} in its list{{else}}list not formed yet{{end}}</span></div>
 {{- else}}
-<a class="tile link" href="#sources"><span class="label">Discovery sources</span><span class="value">{{if $failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{len .Sources}}</span><span class="sub">{{if $failing}}some failing{{else if .Sources}}all answer{{else}}none configured{{end}}</span></a>
+<a class="tile link" href="#sources"><span class="label">Discovery sources</span><span class="value">{{if $failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{len .Sources}}</span><span class="sub">{{if $failing}}some failing{{else if $waiting}}not all answered yet{{else if .Sources}}all answer{{else}}none configured{{end}}</span></a>
 {{- end}}
 <a class="tile link" href="#instances"><span class="label">This instance</span><span class="value">{{if .Instance.Ready}}<span class="dot ok" aria-hidden="true"></span> Ready{{else}}<span class="dot error" aria-hidden="true"></span> Shutting down{{end}} {{with .Peers}}{{if eq .Role "leader"}}<span class="pill ok role">Leader</span>{{else if eq .Role "follower"}}<span class="pill role">Follower</span>{{else if and .Quorum (not .HasQuorum)}}<span class="pill error role">No leader</span>{{else}}<span class="pill warn role">Choosing</span>{{end}}{{else}}<span class="pill ok role">Leader</span>{{end}}</span><span class="sub">{{with .Peers}}{{.LiveInstances}} live instance{{if ne .LiveInstances 1}}s{{end}}{{else}}no peers{{end}}, up {{age .Instance.UptimeSeconds}}</span></a>
 </div>
@@ -84,7 +84,7 @@
 <p class="summary">{{if and .Quorum (not .HasQuorum)}}<span class="bad">{{.LiveInstances}} live of the {{.Quorum}} needed</span>{{else}}{{.LiveInstances}} live{{if .Quorum}}, {{.Quorum}} needed{{end}}{{end}} · {{.LeaderChanges}} leader change{{if ne .LeaderChanges 1}}s{{end}} · {{if .Failing}}<span class="bad">{{end}}{{.CheckFailures}} failed check{{if ne .CheckFailures 1}}s{{end}}{{if .Failing}}</span>{{end}} · checked every {{interval .CheckIntervalSeconds}}</p>{{if not .AddressKnown}}
 <p><span class="bad">This instance does not know its own address: list every instance in <code class="flag">--peers</code>, or give <code class="flag">--peers.self</code>.</span></p>{{end}}
 <div class="scroll">
-<table id="instances">
+<table id="instance-list">
 <thead><tr><th>Instance</th><th>Role</th><th>Live</th><th>Discovering</th><th>Address known</th><th class="num">Last check</th><th class="num">Failed in a row</th></tr></thead>
 <tbody>
 {{- $led := .Leader}}{{range .Instances}}

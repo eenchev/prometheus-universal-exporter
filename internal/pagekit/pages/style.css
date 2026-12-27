@@ -230,7 +230,11 @@ pre.json { max-height: 360px; }
 @media (prefers-reduced-motion: reduce) { .to-come span, .to-come-rows span, :is(button, a.button)[aria-busy="true"]::after { animation: none; } }
 /* The links that stand one above the other in a table's cell are each as
    high as a pointer needs (WCAG 2.5.8). */
-main td:is(.what, .exporter) a { display: inline-block; line-height: 1.5rem; }
+main td:is(.what, .exporter) a, main :is(h2, h3) > a { display: inline-block; line-height: 1.5rem; }
+/* Such a link's line is higher than the other cells' first: it starts as
+   much higher, so the row's texts stay level. */
+@media (min-width: 40.0625em) { main td:is(.what, .exporter):has(> a:first-child, > .v > a:first-child, > strong + a) { padding-top: 2px; } }
+main td a.muted { text-decoration: underline; }
 summary { min-height: 1.5rem; }
 /* Forced colours: the chosen tab, page or row, a pill, a dot, a notice and a
    chart's colours, each a background or a shadow elsewhere. */

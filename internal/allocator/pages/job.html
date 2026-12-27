@@ -29,7 +29,7 @@
 <section class="card" id="members">
 <h2>Members <span class="count">{{len $sp.Members}}</span></h2>
 {{- if $sp.Members}}
-<p>The job's probes are routed among {{len $sp.Members}} member{{if ne (len $sp.Members) 1}}s{{end}}: {{$sp.Min}} to {{$sp.Max}} targets each, {{average $sp.Average}} on average, the most {{if $sp.Uneven}}<span class="bad" title="the most is further above the average than hashing puts a member's targets by chance">{{imbalance $sp.Imbalance}}</span>{{else}}{{imbalance $sp.Imbalance}}{{end}} the average.</p>
+<p>The job's probes are routed among {{len $sp.Members}} member{{if ne (len $sp.Members) 1}}s{{end}}: {{if eq $sp.Min $sp.Max}}{{$sp.Min}} target{{if ne $sp.Min 1}}s{{end}} each, {{else}}{{$sp.Min}} to {{$sp.Max}} targets each, {{average $sp.Average}} on average, {{end}}the most {{if $sp.Uneven}}<span class="bad" title="the most is further above the average than hashing puts a member's targets by chance">{{imbalance $sp.Imbalance}}</span>{{else}}{{imbalance $sp.Imbalance}}{{end}} the average.</p>
 <div class="scroll">
 <table class="spread job-members" id="member-spread">
 <thead><tr><th>Member</th><th class="num">Targets</th><th class="num">Weight</th><th>Share</th></tr></thead>

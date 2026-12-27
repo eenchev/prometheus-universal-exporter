@@ -14,16 +14,23 @@
     button.title = text;
     button.setAttribute("aria-label", text);
   };
-  show(root.dataset.theme || "auto");
-  button.addEventListener("click", () => {
-    const theme = next[root.dataset.theme || "auto"];
+  const apply = (theme) => {
     if (theme === "auto") delete root.dataset.theme;
     else root.dataset.theme = theme;
+    show(theme);
+  };
+  show(root.dataset.theme || "auto");
+  // One chosen in another tab holds in this one, too.
+  addEventListener("storage", (event) => {
+    if (event.key === "@@pagekit.ThemeStorageKey@@" || event.key === null) apply(["light", "dark"].includes(event.newValue) ? event.newValue : "auto");
+  });
+  button.addEventListener("click", () => {
+    const theme = next[root.dataset.theme || "auto"];
+    apply(theme);
     try {
       if (theme === "auto") localStorage.removeItem("@@pagekit.ThemeStorageKey@@");
       else localStorage.setItem("@@pagekit.ThemeStorageKey@@", theme);
     } catch (error) { /* chosen for this page alone */ }
-    show(theme);
   });
 })();
 </script>

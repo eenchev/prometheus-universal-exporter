@@ -909,9 +909,10 @@ leader that is cut off from the majority stops leading within 10s.
   snapshot that it took last until each source first answers, as for a
   source whose settings a reload changed, so the targets never leave the
   bundles.
-- An instance that comes to lead without ever having taken a snapshot, as one
-  that starts just when the leader goes may, first takes that of the lowest
-  other live instance.
+- An instance that comes to lead without the targets of every source, as one
+  that starts just when the leader goes may, first takes the snapshots of the
+  other instances that answer, one after another, the lowest first, until it
+  holds every source's targets.
 - A follower that cannot fetch the leader's snapshot keeps serving the one
   that it took last, never nothing. After the failure threshold's failures
   in a row it logs so once, and `pue_allocator_snapshot_age_seconds` tells

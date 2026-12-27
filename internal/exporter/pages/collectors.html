@@ -1055,7 +1055,8 @@ function showParams(through) {
 // in a list written on the line of then:, then: [{name: x}, {name: y}].
 function stepNamesOf(text) {
   const names = [];
-  let thenAt = -1, dashAt = -1;
+  // stepAt is the column of the steps' dashes, keyAt that of a step's keys.
+  let thenAt = -1, stepAt = -1, keyAt = -1;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/(^|\s)#.*$/, "");
     if (line.trim() === "") continue;
@@ -1070,11 +1071,16 @@ function stepNamesOf(text) {
       if (/^\s*then\s*:\s*$/.test(line)) thenAt = indent;
       continue;
     }
-    const dash = /^\s*-\s/.test(line);
+    const dash = /^\s*-(\s+|$)/.exec(line);
     if (indent < thenAt || (indent === thenAt && !dash)) break;
+    if (dash && stepAt < 0) stepAt = indent;
+    // A list in a step is no list of steps.
+    if (dash && indent !== stepAt) continue;
     let named = /^\s*-\s+\{?\s*name\s*:\s*["']?([a-z_][a-z0-9_]*)/.exec(line);
-    if (dash) dashAt = indent;
-    if (!named && indent === dashAt + 2) named = /^\s*name\s*:\s*["']?([a-z_][a-z0-9_]*)["']?\s*$/.exec(line);
+    // A dash alone on its line has the step's keys below it, at a column of their own.
+    if (dash) keyAt = dash[1] === "" ? -1 : dash[0].length;
+    else if (keyAt < 0) keyAt = indent;
+    if (!named && indent === keyAt) named = /^\s*name\s*:\s*["']?([a-z_][a-z0-9_]*)["']?\s*$/.exec(line);
     if (named && !names.includes(named[1])) names.push(named[1]);
   }
   return names;

@@ -35,7 +35,7 @@ const pathsOf = (source) => {
 `
 
 // eachPick is what the page makes of each value of an answer: as it offers
-// it first (chosen 0), and with every level turned the other way.
+// it first (chosen 0), and with each choice of its levels.
 type eachPick struct {
 	pickedRule
 	Path   string `json:"path"`
@@ -61,10 +61,9 @@ func eachPickOf(t *testing.T, body, contentType string) (string, []eachPick) {
 	out := runDebugLib(t, pageParts["pickLib"]+pickSourceScript+`
 const [yaml, decoded] = `+string(data)+`, source = sourceOf(decoded, /transform:\n *type: (\w+)/.exec(yaml)[1]);
 const out = [];
-for (const path of pathsOf(source)) for (const chosen of [0, 1]) {
+for (const path of pathsOf(source)) for (let chosen = 0; chosen < 2 ** source.levels(path).length; chosen++) {
   const first = pickDefault(source, path, []);
-  if (chosen === 1 && first.levels.length === 0) continue;
-  if (chosen === 1) for (const level of first.levels) level.every = !level.every;
+  first.levels.forEach((level, i) => { if (chosen >> i & 1) level.every = !level.every; });
   const every = first.levels.filter((level) => level.every), labels = pickTellApart(source, path, every, source.labels(path, every, first.reads === "text"));
   const name = source.name(path, every, first.reads, false), rule = source.rule(path, { every, labels: chosen ? labels : labels.filter((label) => label.chosen), name, type: "gauge", description: "Read" });
   const all = pickInsert(yaml, rule.lines).yaml, [read] = pickRead(all, source);
@@ -185,6 +184,14 @@ var pickedAnswers = map[string]struct {
 	"a log":                           {body: "09:00:01 level=info path=/cart status=200 took=13ms\n09:00:02 level=warn path=/pay status=500 took=1200ms\n09:00:05 level=info path=/x status=200 took=9.5ms\n", format: `{ format: "text" }`},
 	"a table in text":                 {body: "Filesystem     1K-blocks      Used Use% Mounted\n/dev/sda1      102400  51200  50% /\n/dev/sdb1       20480   1024   5% /data\n", format: `{ format: "text" }`},
 	"ini":                             {body: "[main]\nworkers = 5\n[cache]\nsize = 12\n", format: `pickDetect(body)`},
+	"an object some entries lack":     {body: `[{"n":"a","v":{"x1":1,"x2":3}},{"n":"b"},{"n":"c","v":{"x1":2,"x2":5}},{"n":"d","v":7}]`, format: `{ format: "json" }`},
+	"a list of odd entries":           {body: `[{"v":1},null,{"v":"n/a"},5,{"v":""},{"v":true},{"v":[1]},{"v":{"w":{"x":3}}},"v",[9,{"v":4}],{"v":[[2,6],{"x":5}]},["up",["on"]],"éa",["🙂"],""]`, format: `{ format: "json" }`},
+	"a list after its page":           {body: `[{"page":1,"pages":1},[{"country":"BG","value":5},{"country":"DE","value":7}]]`, format: `{ format: "json" }`, want: []string{`value{"country":"BG"} 5 of 2`}},
+	"a label that is a list in one":   {body: `[{"n":"a","v":1},{"n":["x"],"v":2},{"n":{"y":3},"v":4}]`, format: `{ format: "json" }`, want: []string{`v{"n":"a"} 1 of 1`}},
+	"yaml with infinity":              {body: "limits:\n  - {name: a, max: .inf, used: 5}\n  - {name: b, max: 7, used: .nan}\n  - {name: c, max: -.inf, used: 6}\n", format: `{ format: "yaml" }`, want: []string{`limit_max{"limit":"a"} +Inf of 3`, `limit_used{"limit":"a"} 5 of 3`}},
+	"toml with infinity":              {body: "n = 5\nmost = inf\n[a]\nleast = -inf\nl = [nan]\n", format: `{ format: "toml" }`, want: []string{"n 5 of 1"}},
+	"csv with NaN":                    {body: "n,v\na,NaN\nb,2\nc,-inf\nd,infinity\n", format: `pickDetect(body)`, want: []string{`v{"n":"a"} NaN of 4`}},
+	"text with NaN":                   {body: "load: NaN\nused: +Inf\n", format: `{ format: "text" }`, want: []string{"load NaN of 1"}},
 	"logfmt":                          {body: "host=a load=0.5\nhost=b load=0.7\n", format: `pickDetect(body)`},
 }
 

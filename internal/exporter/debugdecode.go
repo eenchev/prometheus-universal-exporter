@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"mime"
 	"net/http"
 	"strconv"
@@ -154,7 +155,7 @@ func decodeToPick(req debugDecodeRequest) (*debugDecoded, error) {
 		if d.Kind == "csv" {
 			return nil, errors.New("the CSV has no rows")
 		}
-		if answer.Document, err = json.Marshal(data); err != nil {
+		if answer.Document, err = json.Marshal(nameNonFinite(data)); err != nil {
 			return nil, fmt.Errorf("the body has a value JSON cannot show: %w", err)
 		}
 	}
@@ -162,6 +163,31 @@ func decodeToPick(req debugDecodeRequest) (*debugDecoded, error) {
 		return nil, fmt.Errorf("the document has more than %d nodes, too many to pick from here", debugMaxMarkupNodes)
 	}
 	return answer, nil
+}
+
+// nameNonFinite is a document with the numbers of YAML and TOML that JSON has
+// none of, its infinities and NaN, as texts: one of them would keep the page
+// from showing any other value. The document given stays as it is.
+func nameNonFinite(data any) any {
+	switch v := data.(type) {
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return strconv.FormatFloat(v, 'g', -1, 64)
+		}
+	case []any:
+		out := make([]any, len(v))
+		for i, entry := range v {
+			out[i] = nameNonFinite(entry)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for key, entry := range v {
+			out[key] = nameNonFinite(entry)
+		}
+		return out
+	}
+	return data
 }
 
 func tableToPick(rows *decode.CSVRows) *debugTable {

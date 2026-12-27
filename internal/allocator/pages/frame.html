@@ -259,12 +259,13 @@
     const at = before && [before.scrollLeft, before.scrollTop];
     swap();
     const after = content.querySelector(".topology-window");
-    if (!after) return;
+    if (!after) return letGo();
     const kept = zoom;
     zoom = 1;
     if (windowHeight) holdWindow(after);
     zoomDiagram(kept, 0, 0);
     placeMoved(after.querySelector("svg"));
+    keepGrab(after.querySelector("svg"));
     if (!at) return onLeader(after);
     after.scrollLeft = at[0];
     after.scrollTop = at[1];
@@ -303,6 +304,14 @@
     if (grab) grab.node.classList.remove("dragging");
     grab = null;
   };
+  // A box dragged while a refresh swaps the diagram goes on being dragged in
+  // the new one, where it still is one.
+  function keepGrab(svg) {
+    const node = grab && [...svg.querySelectorAll("g[data-node]")].find((one) => one.dataset.node === grab.node.dataset.node);
+    if (!node) return letGo();
+    Object.assign(grab, {node, svg});
+    node.classList.add("dragging");
+  }
   content.addEventListener("pointerdown", (event) => {
     const node = event.button === 0 && event.target.closest("figure.topology g[data-node]");
     if (!node) return;

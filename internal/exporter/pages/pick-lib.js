@@ -14,13 +14,20 @@ const pickKind = (value) => value === null ? "null" : Array.isArray(value) ? "ar
 const pickScalar = (value) => ["string", "number", "boolean"].includes(typeof value);
 const pickDate = /^\d{4}-\d\d-\d\d$/;
 const pickTime = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d([.,]\d+)?(Z|[+-]\d\d:\d\d)$/;
-const pickNumber = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
+const pickNumber = /^\s*([+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?|[+-]?inf(inity)?|nan)\s*$/i;
+// pickNumeric is a number, or a text of one, as a sample's value is written.
+const pickNumeric = (value) => /^\s*nan/i.test(value) ? "NaN" : /^\s*[+-]?inf/i.test(value) ? (/^\s*-/.test(value) ? "-Inf" : "+Inf") : String(Number(value));
 
+// pickHas is whether value may have key: a list an index, an object a name,
+// and a text an index too, which is a character of it to the exporter's jq.
+const pickHas = (value, key) => typeof key === "number" ? Array.isArray(value) || typeof value === "string" : pickObject(value);
 // pickAt is the value at path, undefined where the answer has none.
 function pickAt(root, path) {
   let value = root;
   for (const key of path) {
-    if (value === null || typeof value !== "object" || !Object.hasOwn(value, key)) return undefined;
+    if (!pickHas(value, key)) return undefined;
+    if (typeof value === "string") value = [...value];
+    if (!Object.hasOwn(value, key)) return undefined;
     value = value[key];
   }
   return value;
@@ -34,7 +41,7 @@ function pickReads(value) {
   if (typeof value === "number") return Number.isFinite(value) ? "number" : "";
   if (typeof value === "boolean") return "number";
   if (typeof value !== "string" || value.trim() === "") return "";
-  if (pickNumber.test(value)) return Number.isFinite(Number(value)) ? "number" : "text";
+  if (pickNumber.test(value)) return /n/i.test(value) || Number.isFinite(Number(value)) ? "number" : "text";
   // One that only looks like a time, as 0000-00-00 does, is a text.
   if (pickRealDay(value) && !Number.isNaN(Date.parse(value.replace(",", ".")))) {
     if (pickTime.test(value)) return "time";
@@ -99,6 +106,16 @@ function pickJoin(base, key) {
   return pickPlainKey.test(key) ? base + "." + key : (base || ".") + "[" + JSON.stringify(key) + "]";
 }
 const pickPath = (base, path) => path.reduce(pickJoin, base) || ".";
+// pickPassing is pickPath as read from each of values: a key that some of them
+// is of the wrong kind for, as a number between objects is, has a "?", without
+// which jq fails there, and with it every entry after.
+function pickPassing(base, path, values) {
+  return path.reduce((text, key) => {
+    const odd = values.some((value) => value !== null && value !== undefined && !pickHas(value, key));
+    values = values.map((value) => pickAt(value, [key]));
+    return pickJoin(text, key) + (odd ? "?" : "");
+  }, base) || ".";
+}
 
 // pickWords is a key as the words of a metric's or a label's name.
 const pickWords = (key) => String(key).replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
@@ -279,19 +296,20 @@ function pickRule(root, path, pick) {
   // it, and handed on beside the innermost.
   const parents = every.map((level, i) => i < last && wanted.some((label) => label.level === i));
   const variable = (i) => "parent" + (parents.slice(0, i).filter(Boolean).length || "");
-  // absent are the levels whose list some entry above lacks, passed over.
-  const absent = every.map(() => false);
-  const look = (i, below) => {
-    if (i > last) return;
-    const holder = pickAt(below, between(i - 1));
-    if (holder === null || typeof holder !== "object") { absent[i] = true; return; }
-    for (const entry of Object.values(holder)) look(i + 1, entry);
-  };
-  look(0, root);
+  // entries are those of each level in the answer, and holds, whether what
+  // holds them is there for every entry above; where not, it is passed over.
+  const entries = [], holds = [];
+  const above = (i) => i < 0 ? [root] : entries[i];
+  every.forEach((level, i) => {
+    const holders = above(i - 1).map((entry) => pickAt(entry, between(i - 1)));
+    const held = holders.filter((holder) => holder !== null && typeof holder === "object");
+    holds.push(held.length === holders.length);
+    entries.push(held.flatMap((holder) => Object.values(holder)));
+  });
   let items = "", here = "";
   every.forEach((level, i) => {
-    const holder = between(i - 1).reduce(pickJoin, here);
-    here = (keyed[i] ? (holder === "" ? "" : holder + " | ") + "to_entries[]" : (holder || ".") + "[]") + (absent[i] ? "?" : "");
+    const holder = pickPassing(here, between(i - 1), above(i - 1)), passed = holds[i] ? "" : "?";
+    here = keyed[i] ? (holder === "." ? "" : holder + " | ") + "to_entries" + passed + "[]" : holder + "[]" + passed;
     if (parents[i]) {
       items += here + " as $" + variable(i) + " | ";
       here = "$" + variable(i) + (keyed[i] ? ".value" : "");
@@ -304,9 +322,9 @@ function pickRule(root, path, pick) {
     if (label.level < 0) return pickPath(every.length > 0 ? "$root" : "", label.path);
     const base = label.level === last ? (handed ? ".item" : "") : "." + variable(label.level);
     if (label.key) return base + ".key";
-    return pickPath(base + (keyed[label.level] ? ".value" : ""), label.path);
+    return pickPassing(base + (keyed[label.level] ? ".value" : ""), label.path, entries[label.level]);
   };
-  const value = pickPath(inner, between(last));
+  const value = pickPassing(inner, between(last), above(last));
   const textName = text ? pickTextName(path, every) : "";
   const labels = wanted.map((label) => ({ name: label.name, expression: expressionOf(label) }));
   if (text) labels.push({ name: textName, expression: value });
@@ -322,17 +340,20 @@ function pickRule(root, path, pick) {
       return;
     }
     const found = pickAt(below, between(last)), given = {};
+    let whole = true;
     for (const label of wanted) {
       const at = label.level < 0 ? pickAt(root, label.path) : label.key ? holders[label.level].key : pickAt(holders[label.level].entry, label.path);
       if (pickScalar(at) && at !== "") given[label.name] = String(at);
+      // An object or a list is no label's value: the exporter leaves the series out.
+      if (at !== null && typeof at === "object") whole = false;
     }
     if (found === undefined || found === null || found === "") { missing++; return; }
-    if (text ? !pickScalar(found) : pickReads(found) !== reads) { unread++; return; }
+    if (!whole || (text ? !pickScalar(found) : pickReads(found) !== reads)) { unread++; return; }
     if (text) given[textName] = String(found);
     const identity = JSON.stringify(Object.entries(given).sort());
     if (seen.has(identity)) same = true;
     seen.add(identity);
-    samples.push({ labels: given, value: text ? "1" : reads === "number" ? String(Number(found)) : String(Date.parse(String(found).replace(",", ".")) / 1000) });
+    samples.push({ labels: given, value: text ? "1" : reads === "number" ? pickNumeric(found) : String(Date.parse(String(found).replace(",", ".")) / 1000) });
   };
   walk(0, [], root);
 
@@ -487,7 +508,7 @@ function pickReadPath(items, expression, labels) {
   if (items !== "") {
     for (const part of items.split(/ \| (?=(?:[^"]*"[^"]*")*[^"]*$)/)) {
       const [, text, name] = /^(.*?)(?: as \$(\w+))?$/s.exec(part.trim());
-      if (/^to_entries\[\]\??$/.test(text)) here = below(here, [null]) && { path: [...here.path, null], keyed: true };
+      if (/^to_entries\??\[\]$/.test(text)) here = below(here, [null]) && { path: [...here.path, null], keyed: true };
       else if (/^\{item: \.,/.test(text)) handed = true;
       else {
         const { at, rest } = from(text);

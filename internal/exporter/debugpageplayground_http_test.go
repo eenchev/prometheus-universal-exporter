@@ -3,6 +3,7 @@
 package exporter
 
 import (
+	"encoding/json"
 	"html"
 	"regexp"
 	"strings"
@@ -151,4 +152,28 @@ func TestTheDebugPageOpensWithTheExamplePlayground(t *testing.T) {
   showCollector();`)
 	// The choice of table or text is the visitor's own, and still kept.
 	requireContains(t, script, `store.setItem("debug.view", view);`)
+}
+
+// The playground has a box for the answer of each step of a chain, by the
+// steps' names in the YAML as it is typed.
+func TestThePlaygroundReadsTheNamesOfAChainsSteps(t *testing.T) {
+	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/collectors?playground=1")
+	_, script, found := strings.Cut(page, "function stepNamesOf(text) {")
+	if !found {
+		t.Fatal("the page has no stepNamesOf")
+	}
+	script, _, _ = strings.Cut(script, "\n}\n")
+	for yaml, want := range map[string]string{
+		"request:\n  then:\n    - name: a\n      path: /a\n    - path: /b\n      name: b\nmetrics:\n  - name: m\n":   `["a","b"]`,
+		"request:\n  then:\n  -   path: /a\n      name: a\n  - {name: b, path: /b}\n  path: /\n":                     `["a","b"]`,
+		"request:\n  then:\n    -\n      path: /a\n      name: a\n":                                                  `["a"]`,
+		"request:\n  then:\n    - name: a\n      list:\n        - name: not_a_step\n          x: 1\n    - name: b\n": `["a","b"]`,
+		"request:\n  then: [{name: a}, {path: /b, name: b}]\nmetrics:\n  - name: m\n":                                `["a","b"]`,
+		"request:\n  path: /\nmetrics:\n  - name: m\n":                                                               `[]`,
+	} {
+		quoted, _ := json.Marshal(yaml)
+		if got := runDebugLib(t, "function stepNamesOf(text) {"+script+"\n}\nprocess.stdout.write(JSON.stringify(stepNamesOf("+string(quoted)+")));"); got != want {
+			t.Errorf("%s\ngives %s, want %s", yaml, got, want)
+		}
+	}
 }

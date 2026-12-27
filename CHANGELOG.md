@@ -13,6 +13,74 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.18.1
+
+### What changed for you
+
+- Deploys exporter 2.18.1: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.18.1
+
+### What changed for you
+
+- Nothing; you can upgrade without changes.
+
+### Fixed
+
+- Target Allocator: an instance that comes to lead just after its start takes
+  the discovered targets from whichever other instance holds them. It asked
+  only the one of the lowest address, which may have just started too or not
+  answer. With a discovery source down at that moment, it then served bundles
+  without the source's targets until the source answered.
+- Target Allocator:
+  - A static target whose `name` is written empty has the same name on every
+    replica as in the whole file. Each replica named it by its place in its own
+    share, so two replicas could have different targets of one name.
+  - `targets`, `discovered_targets` and `observers` that a top-level merge key
+    (`<<`) brings into the static target file are read as those written out.
+    The allocator refused such a file.
+- An exporter whose cache directory could not take a bundle no longer reports
+  that failure after the allocator goes back to the bundle in force, and puts
+  that bundle's files back if they were not.
+- Discovery rules see both endpoints of a Kubernetes port that is served over
+  TCP and UDP under one number, such as DNS's 53 or HTTP/3's 443. Only the one
+  declared first was seen, so a rule that matched the other by its `port_name`
+  or `protocol` found nothing.
+- Pick values on the Collectors page:
+  - CSV with a line break in a quoted cell is known as CSV, and its columns can
+    be picked. A label keeps the blanks around its text in *Gives*, as it does
+    in a run.
+  - In HTML read with CSS selectors, a value whose place is told by an
+    attribute with a space in it, such as `title="CPU load"`, can be picked;
+    pressing it did nothing.
+  - A value beside a no-break space, in text, HTML or XML, gives its series. The
+    rule written matched nothing.
+  - A value under a `<dt>` with line breaks around its text gives its series.
+  - A date that does not exist, such as `2026-02-30`, and a number past a
+    64-bit float's range are taken as text, as the exporter cannot read them.
+  - Of a list whose entries nothing tells apart, such as `[0.5, 0.6]`, the value
+    picked is offered alone, instead of series that clash.
+  - Down, Up, Home and End stay among the rows shown of a long table; past
+    them, the focus was lost.
+  - A collector written in braces is refused with the reason, instead of being
+    made into YAML that does not load.
+- Pick values on the Collectors page:
+  - In a list whose entries are not all alike, such as numbers or `null` between
+    objects, or objects that lack what the others have, the rule written reads
+    the entries that have the value. jq failed on the first that had not, and
+    the run gave no series at all.
+  - A YAML or TOML answer with an infinity or NaN in it can be picked from. One
+    such value kept the page from showing any. `NaN` and `Inf` are now offered
+    as the numbers they are to the exporter, in every format.
+  - An entry whose label would be a list or an object is counted as one that
+    gives no series, as in a run.
+- The playground finds the names of a chain's steps also where a dash has more
+  than one space after it, or a line of its own, and takes no other list's
+  names for them.
+- Target Allocator: a box dragged in the diagram while the page refreshes stays
+  under the pointer. It jumped to a corner.
+
 ## chart 2.18.0
 
 ### What changed for you

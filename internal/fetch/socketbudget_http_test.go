@@ -19,9 +19,10 @@ import (
 // says so, on a pool that keeps connections and on one that keeps none, and
 // its dial waits no longer.
 func TestAnHTTPRequestSaysThatItWaitedForASocket(t *testing.T) {
-	release := make(chan struct{})
+	arrived, release := make(chan struct{}), make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/hold" {
+			arrived <- struct{}{}
 			<-release
 		}
 		_, _ = io.WriteString(w, "{}")
@@ -35,9 +36,9 @@ func TestAnHTTPRequestSaysThatItWaitedForASocket(t *testing.T) {
 			_, err := FetchOverHTTP(t.Context(), server.URL+"/hold", c, RequestOverrides{})
 			held <- err
 		}()
-		for open := 0; open == 0; time.Sleep(time.Millisecond) {
-			open, _, _, _ = SocketCounts()
-		}
+		// Not until a socket is open: that can be the idle connection of the
+		// round before, which the next request may close and win its place.
+		<-arrived
 		_, err := FetchOverHTTP(t.Context(), server.URL+"/other", c, RequestOverrides{Timeout: 100 * time.Millisecond})
 		if !errors.Is(err, ErrSocketLimit) || !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("%s: a request that got no connection failed with %v", name, err)

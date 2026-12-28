@@ -97,13 +97,13 @@ func TestWhoReadsAMetricOfAnyCollector(t *testing.T) {
 	}
 }
 
-// Find the exporter swaps the answer in, as a refresh does, rather than load
-// the page again, and keeps the URL, the title and the links to the JSON of
+// Find the exporter, as Explain and Search all, swaps the answer in, as a
+// refresh does, rather than load the page again, and keeps the URL, the title and the links to the JSON of
 // the metric asked for.
 func TestFindTheExporterKeepsThePage(t *testing.T) {
 	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, namesConfig, namesTargets, "")), "r1")
 	page := ask(a.Handler(""), "/?reads=", "").Body.String()
-	requireIn(t, page, `if (!form.matches("form.reads")) return;`, `history.pushState(null, "", url);`, `addEventListener("popstate", () => {`,
+	requireIn(t, page, `form.matches(".reads") ? ["reads", "part"] : ["endpoint"]`, `askInPlace($("filter"), ["filter"]);`, `history.pushState(null, "", url);`, `addEventListener("popstate", () => {`,
 		`<a class="btn" href="v1/status" data-json>JSON</a>`)
 	fragment := ask(a.Handler(""), "/?reads=eu_orders_total&format=fragment", "").Body.String()
 	requireIn(t, fragment, `id="readers"`, `value="eu_orders_total"`)

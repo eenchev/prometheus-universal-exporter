@@ -3,7 +3,6 @@ package exporter
 import (
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 
@@ -115,11 +114,7 @@ func (s *Server) allocatorStatusMetrics() []model.Metric {
 		out = append(out, metric("http_exporter_allocator_generation_info", model.GaugeMetricType, 1, map[string]string{"generation": generation}))
 	}
 	out = append(out, metric("http_exporter_allocator_last_sync_timestamp_seconds", model.GaugeMetricType, model.ScrapeTimestamp(st.LastSync), nil))
-	stages := make([]string, 0, len(st.SyncErrors))
-	for stage := range st.SyncErrors {
-		stages = append(stages, stage)
-	}
-	sort.Strings(stages)
+	stages := model.SortedKeys(st.SyncErrors)
 	for _, stage := range stages {
 		out = append(out, metric("http_exporter_allocator_sync_errors_total", model.CounterMetricType, float64(st.SyncErrors[stage]), map[string]string{"stage": stage}))
 	}

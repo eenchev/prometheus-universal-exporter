@@ -122,7 +122,7 @@ func TestAReplicaOfAnotherVersionIsLoggedForEachVersion(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	a := New(nil, Options{Settle: time.Second, Clock: clock, Logger: slog.Default(), Version: "2.5.0", SameVersion: true})
 	a.mu.Lock()
-	a.inputs = &Inputs{Config: &model.Config{Collectors: []model.Collector{{Name: "router", Request: model.RequestConfig{Type: "gnmi"}}}}}
+	a.inputs = inputsOf(model.Collector{Name: "router", Request: model.RequestConfig{Type: "gnmi"}})
 	a.mu.Unlock()
 	for _, version := range []string{"2.4.0", "2.4.0", "2.4.1"} {
 		clock.Advance(allocapi.DefaultHeartbeatInterval)

@@ -183,7 +183,7 @@ func TestCreatedSamplesFollowTheSeriesOfFamiliesThatKeepTheirType(t *testing.T) 
 		t.Fatalf("a strict parser refuses the answer: %v", err)
 	}
 	// The text format has no such sample.
-	bare := model.CloneMetricSet(*set)
+	bare := cloneMetricSet(*set)
 	withoutCreated(&bare)
 	if with, without := string(appendMetricSet(nil, set)), string(appendMetricSet(nil, &bare)); with != without || strings.Contains(with, "_created") {
 		t.Fatalf("the text format changes with a creation time:\n%s\nwithout:\n%s", with, without)
@@ -201,7 +201,7 @@ var createdLine = regexp.MustCompile(`(?m)^[^ {]+_created(\{[^\n]*\})? 170000000
 func TestCreatedSamplesKeepEveryAnswerOfOddValuesValid(t *testing.T) {
 	written := 0
 	for _, c := range oddCases(300) {
-		with := model.CloneMetricSet(*c.set)
+		with := cloneMetricSet(*c.set)
 		for i := range with.Metrics {
 			with.Metrics[i].Created = 1_700_000_000_123
 		}
@@ -227,7 +227,7 @@ func TestCreatedSamplesKeepEveryAnswerOfOddValuesValid(t *testing.T) {
 func TestTheStrictOpenMetricsParserReadsCreatedSamplesBesideOddValues(t *testing.T) {
 	var answers []string
 	for _, c := range oddCases(300) {
-		with := model.CloneMetricSet(*c.set)
+		with := cloneMetricSet(*c.set)
 		for i := range with.Metrics {
 			with.Metrics[i].Created = 1_700_000_000_123
 		}

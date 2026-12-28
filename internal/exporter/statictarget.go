@@ -3,8 +3,10 @@ package exporter
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -386,17 +388,20 @@ func withTargetLabels(set model.MetricSet, labels map[string]string) model.Metri
 	if len(labels) == 0 {
 		return set
 	}
-	out := model.CloneMetricSet(set)
+	// The series' buckets, quantiles and times are shared with set, as all
+	// of set is without labels: neither is changed any more.
+	out := model.MetricSet{Metrics: slices.Clone(set.Metrics), Partial: set.Partial}
 	for i := range out.Metrics {
-		if out.Metrics[i].Labels == nil {
-			out.Metrics[i].Labels = map[string]string{}
-		}
-		own := model.SeriesOwnLabel(out.Metrics[i])
+		m := &out.Metrics[i]
+		own := model.SeriesOwnLabel(*m)
+		given := make(map[string]string, len(m.Labels)+len(labels))
+		maps.Copy(given, m.Labels)
 		for name, value := range labels {
-			if _, exists := out.Metrics[i].Labels[name]; !exists && name != own && value != "" {
-				out.Metrics[i].Labels[name] = value
+			if _, exists := given[name]; !exists && name != own && value != "" {
+				given[name] = value
 			}
 		}
+		m.Labels = given
 	}
 	return out
 }

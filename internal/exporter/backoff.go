@@ -62,7 +62,7 @@ import (
 // different param_ values back off separately, and a static target and the
 // identical probe share their state. Probe targets come from the query
 // string, so the remembered targets are bounded per collector
-// (maxBackoffTargets), and the one that failed longest ago is forgotten
+// (maxBackoffTargets, and as many more as there are static targets), and the one that failed longest ago is forgotten
 // first. A target is forgotten as soon as a trip to it succeeds. A reload
 // that removes or changes a collector forgets its targets along with its
 // other state (reconcile.go).
@@ -81,8 +81,10 @@ type failureBackoffs struct {
 	// now is the clock the waits are read by; tests replace it.
 	now func() time.Time
 	// limit bounds each collector's targets: maxBackoffTargets, but for
-	// tests.
-	limit int
+	// tests. statics is how many static targets are in force, which come on
+	// top: were there more that fail than are remembered, each would be
+	// forgotten for another before its next failure, and none would back off.
+	limit, statics int
 }
 
 // collectorBackoffs is one collector's targets that have failed, by key,
@@ -265,6 +267,7 @@ func (t *backoffTurn) settle(read configRead, outcome backoffOutcome) (started b
 		if limit <= 0 {
 			limit = maxBackoffTargets
 		}
+		limit += b.statics
 		for len(targets.targets) >= limit {
 			oldest := targets.order.Front()
 			targets.order.Remove(oldest)
@@ -387,4 +390,11 @@ func (b *failureBackoffs) forgetLocked(collectors map[string]bool) {
 	for name := range collectors {
 		delete(b.collectors, name)
 	}
+}
+
+// followStatics tells of how many static targets are in force.
+func (b *failureBackoffs) followStatics(statics int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.statics = statics
 }

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -677,11 +676,7 @@ func refuseParamPlaceholders(t *model.StaticTarget) error {
 			return refuse("request.metadata " + name)
 		}
 	}
-	names := make([]string, 0, len(t.Request.Headers))
-	for name := range t.Request.Headers {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := model.SortedKeys(t.Request.Headers)
 	for _, name := range names {
 		if paramPlaceholder.MatchString(t.Request.Headers[name]) {
 			return refuse("request.headers " + name)

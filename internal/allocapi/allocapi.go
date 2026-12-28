@@ -20,12 +20,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/netip"
 	"path"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -312,7 +312,13 @@ type OTLPShared struct {
 // MaxOTLPSharedNames bounds the names of an OTLPShared.
 const MaxOTLPSharedNames = 3
 
-// Refusal is a bundle a replica would not load.
+// MaxRefusalBytes bounds a Refusal's Error. A configuration's errors are told
+// together, one for each thing wrong with it, and a replica whose heartbeat
+// they made larger than the allocator reads would be no member any more.
+const MaxRefusalBytes = 4 << 10
+
+// Refusal is a bundle a replica would not load. Error is at most
+// MaxRefusalBytes.
 type Refusal struct {
 	Generation string `json:"generation"`
 	Error      string `json:"error"`
@@ -375,11 +381,7 @@ func (b *Bundle) Seal() { b.Generation = Generation(b.Files) }
 // Generation is the digest of a bundle's files: their paths and contents,
 // in path order, each length-prefixed.
 func Generation(files map[string]string) string {
-	names := make([]string, 0, len(files))
-	for name := range files {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(files))
 	h := sha256.New()
 	var n [8]byte
 	for _, name := range names {
@@ -426,11 +428,23 @@ func CheckFiles(files map[string]string) error {
 // ErrNoMembers is Owner's answer when there is no member to own a key.
 var ErrNoMembers = errors.New("no member to own the target")
 
-// Score is the rendezvous weight of member for key: the first 8 bytes of
-// SHA-256 of member, a NUL, and key.
-func Score(member, key string) uint64 {
-	sum := sha256.Sum256([]byte(member + "\x00" + key))
+// Hash is a member's or a key's part of a Score: the first 8 bytes of its
+// SHA-256.
+func Hash(name string) uint64 {
+	sum := sha256.Sum256([]byte(name))
 	return binary.BigEndian.Uint64(sum[:8])
+}
+
+// Score is the rendezvous weight of a member for a key, by the Hash of each:
+// their exclusive or, mixed by the finalizer of SplitMix64, in which every
+// bit of the result depends on every bit of both. A placement needs the score
+// of every member for every key. So each name goes through SHA-256 once, and
+// a pair takes a few multiplications.
+func Score(member, key uint64) uint64 {
+	x := member ^ key
+	x = (x ^ x>>30) * 0xbf58476d1ce4e5b9
+	x = (x ^ x>>27) * 0x94d049bb133111eb
+	return x ^ x>>31
 }
 
 // Owner is the member with the highest Score for key, the lower name winning
@@ -445,9 +459,9 @@ func Owner(members []string, key string) (string, error) {
 	if len(members) == 0 {
 		return "", ErrNoMembers
 	}
-	best, bestScore := "", uint64(0)
+	best, bestScore, hash := "", uint64(0), Hash(key)
 	for i, m := range members {
-		s := Score(m, key)
+		s := Score(Hash(m), hash)
 		if i == 0 || s > bestScore || (s == bestScore && m < best) {
 			best, bestScore = m, s
 		}

@@ -251,11 +251,7 @@ func RegisterSecretStoreType(t *SecretStoreType) {
 
 // SecretStoreTypeNames are the values of secret_stores[].type, in order.
 func SecretStoreTypeNames() []string {
-	names := make([]string, 0, len(secretStoreTypes))
-	for name := range secretStoreTypes {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := model.SortedKeys(secretStoreTypes)
 	return names
 }
 

@@ -177,7 +177,7 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 		for i := range in.Probes.Jobs {
 			j := &in.Probes.Jobs[i]
 			job := MemberProbeJob{Job: j.Name, Collector: j.shownCollector()}
-			owners := a.routeJob(j)
+			owners := a.routeJob(j, a.routing(j))
 			var targets []MemberProbeTarget
 			for _, target := range j.Targets {
 				if owners[target] == member {

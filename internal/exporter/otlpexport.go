@@ -273,12 +273,21 @@ func (s *Server) otlpRefused(refused *otlpRefusedError, points, k, requests, tri
 // otlp.max_pending_points drops the oldest points first, however many
 // exports in a row have failed.
 func (s *Server) requeueOTLP(resources []otlpResourceSet) {
+	// The keys are made before the lock is taken, as in queueOTLPResource.
+	keys := make([][]string, len(resources))
+	for r := range resources {
+		metrics := resources[r].Set.Metrics
+		keys[r] = make([]string, len(metrics))
+		for i := range metrics {
+			keys[r][i] = otlpPendingKey(&metrics[i])
+		}
+	}
 	s.otlpMu.Lock()
 	defer s.otlpMu.Unlock()
-	for _, resource := range resources {
+	for r, resource := range resources {
 		batch := s.pendingBatchLocked(resource.Identity)
 		for i, metric := range resource.Set.Metrics {
-			key := otlpPendingKey(&metric)
+			key := keys[r][i]
 			if _, newer := batch.metrics[key]; !newer {
 				s.putPendingLocked(batch, key, pendingMetric{metric: metric, seq: resource.seqs[i]})
 			}

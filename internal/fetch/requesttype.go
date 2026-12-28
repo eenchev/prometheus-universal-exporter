@@ -919,11 +919,7 @@ func RegisterRequestType(rt *RequestType) {
 
 // BuiltRequestTypes lists the types this binary was built with, sorted.
 func BuiltRequestTypes() []string {
-	names := make([]string, 0, len(RequestTypes))
-	for name := range RequestTypes {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := model.SortedKeys(RequestTypes)
 	return names
 }
 

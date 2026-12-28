@@ -1303,8 +1303,9 @@ stages continuing under `log`, a rule failing under `error_mode: fail` or
 `log`, probes
 rejected by `max_concurrent_probes`, failed static target scrapes, failed files of a
 directory, a directory over `max_files` or its listing bound, and repaired
-invalid UTF-8. At most 10,000 failures MUST be remembered; when full, those not
-reported for an hour MUST be forgotten, at most once a minute, and a new one
+invalid UTF-8. At most 10,000 failures MUST be remembered, beside those of
+static targets' scrapes, which MUST be remembered whatever their number; those
+not reported for an hour MUST be forgotten, at most once a minute, and a new one
 that finds no room MUST be logged every time. The failures of a collector a
 reload removed or changed MUST be forgotten when the reload is made, and a
 failure or success reported after the reload by a probe or scrape of a

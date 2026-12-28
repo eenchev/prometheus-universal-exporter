@@ -870,6 +870,9 @@ type stepsState struct {
 	kept      map[string]loginValue
 	fileToken *loginToken
 	last      string
+	// used is when a login last asked for the state, under the lock of
+	// stepsStates.
+	used time.Time
 }
 
 // stepsStates holds the state of each steps login, by its key in the
@@ -881,17 +884,22 @@ type stepsStateCache struct {
 	byKey map[string]*stepsState
 }
 
-// of is the state kept under key.
+// of is the state kept under key. Past mostLogins, the one used longest ago
+// makes room for another.
 func (c *stepsStateCache) of(key string) *stepsState {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	now := time.Now()
 	if s := c.byKey[key]; s != nil {
+		s.used = now
 		return s
 	}
-	if len(c.byKey) >= maxLoginEntries {
-		clear(c.byKey)
+	if len(c.byKey) >= mostLogins() {
+		if oldest, found := OldestEntry(c.byKey, func(s *stepsState) time.Time { return s.used }, nil); found {
+			delete(c.byKey, oldest)
+		}
 	}
-	s := &stepsState{key: key}
+	s := &stepsState{key: key, used: now}
 	c.byKey[key] = s
 	return s
 }
@@ -1100,7 +1108,7 @@ func (k *keepFileStore) write(path, key string, saved keptLogin) {
 		}
 	}
 	file.Logins[keepDigest(key)] = saved
-	if len(file.Logins) > maxLoginEntries {
+	if len(file.Logins) > mostLogins() {
 		file.Logins = map[string]keptLogin{keepDigest(key): saved}
 	}
 	raw, err := json.MarshalIndent(file, "", "  ")

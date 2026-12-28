@@ -58,6 +58,9 @@ type Inputs struct {
 	// collectors are the names of Config's collectors, which service
 	// discovery routes a probe job by.
 	collectors map[string]bool
+	// requestTypes are the request types of Config's collectors, sorted,
+	// each once (requestTypesOf).
+	requestTypes []string
 	// views are the pages of their own that Config's collectors have
 	// (exporterviews.go).
 	views []fetch.StatusView
@@ -122,7 +125,7 @@ func LoadInputs(p Paths) (*Inputs, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := &Inputs{Config: conf, configFiles: before.configFiles, digest: before.digest, collectors: map[string]bool{}, views: fetch.StatusViews(conf.Collectors)}
+	in := &Inputs{Config: conf, configFiles: before.configFiles, digest: before.digest, collectors: map[string]bool{}, requestTypes: requestTypesOf(conf.Collectors), views: fetch.StatusViews(conf.Collectors)}
 	for i := range conf.Collectors {
 		in.collectors[conf.Collectors[i].Name] = true
 	}

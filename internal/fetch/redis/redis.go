@@ -229,11 +229,7 @@ var redisSubcommands = []string{"CLUSTER", "MEMORY", "OBJECT", "SLOWLOG", "XINFO
 
 // redisAllowedNames lists redisAllowedCommands for a refusal, sorted.
 func redisAllowedNames() string {
-	names := make([]string, 0, len(redisAllowedCommands))
-	for name := range redisAllowedCommands {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := model.SortedKeys(redisAllowedCommands)
 	return strings.Join(names, ", ")
 }
 

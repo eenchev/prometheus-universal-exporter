@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -625,11 +624,7 @@ func writeHeaders(b *bytes.Buffer, h http.Header, indent string) {
 
 // headerLines are headers as a report lists them, a line each (writeHeaders).
 func headerLines(h http.Header) []string {
-	names := make([]string, 0, len(h))
-	for name := range h {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := model.SortedKeys(h)
 	var lines []string
 	headers := 0
 	for _, name := range names {

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1037,11 +1036,7 @@ func pythonPrometheusData(set model.MetricSet) map[string]any {
 // again in name order. read is what the value is read as before it is
 // made text.
 func firstUnreadableLabel(labels map[string]any, read func(any) any) (string, error) {
-	names := make([]string, 0, len(labels))
-	for name := range labels {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := model.SortedKeys(labels)
 	for _, name := range names {
 		if labels[name] == nil {
 			continue

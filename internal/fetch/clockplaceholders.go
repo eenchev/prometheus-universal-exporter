@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -81,11 +80,7 @@ var clockFormats = map[string]string{
 // clockFormatNames are the names of clockFormats, sorted, for the errors
 // that list them.
 func clockFormatNames() []string {
-	names := make([]string, 0, len(clockFormats))
-	for name := range clockFormats {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := model.SortedKeys(clockFormats)
 	return names
 }
 

@@ -18,6 +18,16 @@ func (c *responseCache) Put(key, collector string, set model.MetricSet, ttl, sta
 	c.PutFor(configRead{}, key, collector, set, nil, 0, ttl, staleIfError, maxEntries, now)
 }
 
+// cloneMetricSet returns a deep copy of in, which a test may change without
+// affecting in.
+func cloneMetricSet(in model.MetricSet) model.MetricSet {
+	out := model.MetricSet{Metrics: make([]model.Metric, 0, len(in.Metrics)), Partial: in.Partial}
+	for _, metric := range in.Metrics {
+		out.Metrics = append(out.Metrics, model.CloneMetric(metric))
+	}
+	return out
+}
+
 // probeCacheKey is probeCacheKeyWith of the collector's fingerprint, for the
 // tests.
 func probeCacheKey(c *model.Collector, target string, query url.Values, forwarded http.Header, own ...string) string {

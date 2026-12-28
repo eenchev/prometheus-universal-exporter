@@ -453,11 +453,7 @@ func appendPythonHeaders(dst []byte, headers map[string][]string, nul *bool) []b
 	if headers == nil {
 		return append(dst, "null"...)
 	}
-	names := make([]string, 0, len(headers))
-	for name := range headers {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := model.SortedKeys(headers)
 	dst = append(dst, '{')
 	for i, name := range names {
 		if i > 0 {

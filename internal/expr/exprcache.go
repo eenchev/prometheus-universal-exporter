@@ -2,9 +2,9 @@ package expr
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -420,11 +420,7 @@ func xpathKey(expression string, namespaces map[string]string) string {
 	if len(namespaces) == 0 {
 		return expression
 	}
-	prefixes := make([]string, 0, len(namespaces))
-	for prefix := range namespaces {
-		prefixes = append(prefixes, prefix)
-	}
-	sort.Strings(prefixes)
+	prefixes := slices.Sorted(maps.Keys(namespaces))
 	var b strings.Builder
 	b.WriteString(expression)
 	for _, prefix := range prefixes {

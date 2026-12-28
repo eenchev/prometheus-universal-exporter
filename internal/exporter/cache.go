@@ -550,11 +550,7 @@ func probeCacheKeyWith(fingerprint string, c *model.Collector, target string, qu
 	// and the next begins is part of the key: ?method=GET&path=/admin and
 	// ?method=GET&method=path&method=/admin are different requests.
 	write("query", strconv.Itoa(len(query)))
-	queryKeys := make([]string, 0, len(query))
-	for key := range query {
-		queryKeys = append(queryKeys, key)
-	}
-	sort.Strings(queryKeys)
+	queryKeys := model.SortedKeys(query)
 	for _, key := range queryKeys {
 		write(key, strconv.Itoa(len(query[key])))
 		write(query[key]...)
@@ -565,11 +561,7 @@ func probeCacheKeyWith(fingerprint string, c *model.Collector, target string, qu
 		headerValues[canonical] = append(headerValues[canonical], values...)
 	}
 	write("headers", strconv.Itoa(len(headerValues)))
-	headerNames := make([]string, 0, len(headerValues))
-	for name := range headerValues {
-		headerNames = append(headerNames, name)
-	}
-	sort.Strings(headerNames)
+	headerNames := model.SortedKeys(headerValues)
 	for _, name := range headerNames {
 		write(name, strconv.Itoa(len(headerValues[name])))
 		write(headerValues[name]...)

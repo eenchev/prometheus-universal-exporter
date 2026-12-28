@@ -2,14 +2,11 @@ package allocator
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/binary"
 	"fmt"
 	"math"
 	"math/big"
 	"math/bits"
 	"slices"
-	"sort"
 	"strconv"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
@@ -56,9 +53,16 @@ const (
 // unit is targets that share a shard key: placed together.
 type unit struct {
 	key string
-	// order is where the unit comes in the pass: a hash of its key.
-	order  uint64
-	weight int64
+	// hash is allocapi.Hash of the key, which the scores are made of, and
+	// order where the unit comes in the pass: another hash of the key.
+	hash, order uint64
+	weight      int64
+}
+
+// newUnit is the unit of key. Its order is of a prefix of its own and the
+// key, so it is not that of any member's score.
+func newUnit(key string, weight int64) unit {
+	return unit{key: key, hash: allocapi.Hash(key), order: allocapi.Hash("unit\x00" + key), weight: weight}
 }
 
 // placement is where every unit goes for one set of inputs and one member
@@ -119,17 +123,9 @@ func (in *Inputs) units() []unit {
 	}
 	out := make([]unit, len(keys))
 	for i, key := range keys {
-		out[i] = unit{key: key, order: unitOrder(key), weight: weights[key]}
+		out[i] = newUnit(key, weights[key])
 	}
 	return out
-}
-
-// unitOrder is where the unit of key comes in the pass: the first 8 bytes
-// of SHA-256 of a prefix of its own and the key, so the order is not that of
-// any member's score.
-func unitOrder(key string) uint64 {
-	sum := sha256.Sum256([]byte("unit\x00" + key))
-	return binary.BigEndian.Uint64(sum[:8])
 }
 
 // staticWeight is the weight of the static target at i, in thousandths.
@@ -210,13 +206,16 @@ func place(units []unit, members []string, caps []int64, factor int64) *placemen
 		most = max(most, c)
 	}
 	heavy := fairShare(p.total, most, p.capacity)
+	pl := newPlacer(members, p.capOf, p.load, bounds)
 	for _, u := range units {
-		owner := pick(u, members, p.capOf, p.load, bounds)
+		owner := pl.place(u)
 		p.owner[u.key] = owner
-		p.load[owner] += u.weight
 		if len(members) > 1 && u.weight > heavy {
 			p.heavy = append(p.heavy, heavyUnit{key: u.key, weight: u.weight, member: owner})
 		}
+	}
+	for i := range pl.members {
+		p.load[pl.members[i].name] = pl.members[i].load
 	}
 	return p
 }
@@ -244,38 +243,92 @@ func fairShare(total, c, capacity int64) int64 {
 	return n.Quo(n, big.NewInt(capacity)).Int64()
 }
 
-// pick is the member u goes to among members: the first in score order
-// with room for it, or else the least loaded for its capacity, the one of
-// the higher score of those alike.
-func pick(u unit, members []string, capOf, load, bounds map[string]int64) string {
-	scores := make([]memberScore, len(members))
+// placer places units one after another on members, each on what those before
+// it left.
+type placer struct {
+	members []placedMember
+	// best and hashes are, for each capacity the members have, the member of
+	// the highest score so far, by its place, -1 for none, and its hash.
+	best   []int
+	hashes []uint64
+}
+
+// placedMember is a member as a placer fills it. class is its capacity's
+// place among the capacities the members have.
+type placedMember struct {
+	name                  string
+	hash                  uint64
+	capacity, load, bound int64
+	class                 int
+}
+
+// newPlacer is a placer of members with their capacities, loads and bounds.
+func newPlacer(members []string, capOf, load, bounds map[string]int64) *placer {
+	p := &placer{members: make([]placedMember, len(members))}
+	classes := map[int64]int{}
 	for i, m := range members {
-		scores[i] = memberScore{name: m, hash: allocapi.Score(m, u.key), capacity: capOf[m]}
+		class, ok := classes[capOf[m]]
+		if !ok {
+			class = len(classes)
+			classes[capOf[m]] = class
+		}
+		p.members[i] = placedMember{name: m, hash: allocapi.Hash(m), capacity: capOf[m], load: load[m], bound: bounds[m], class: class}
 	}
-	// The member of the best score is taken most often: it is looked for
-	// first, and the others ordered only when it has no room.
-	best := 0
-	for i := 1; i < len(scores); i++ {
-		if scores[i].better(&scores[best]) {
-			best = i
+	p.best, p.hashes = make([]int, len(classes)), make([]uint64, len(classes))
+	return p
+}
+
+// place puts u on the member it goes to, and returns its name: of those with
+// room for it, the one of the highest score. When none has room, it is the
+// least loaded for its capacity, the one of the higher score of those alike.
+func (p *placer) place(u unit) string {
+	at := p.highest(u, func(m *placedMember) bool { return m.load+u.weight <= m.bound })
+	if at < 0 {
+		least := &p.members[0]
+		for i := range p.members {
+			if m := &p.members[i]; lessLoaded(m.load, m.capacity, least.load, least.capacity) {
+				least = m
+			}
+		}
+		at = p.highest(u, func(m *placedMember) bool {
+			return !lessLoaded(least.load, least.capacity, m.load, m.capacity)
+		})
+	}
+	m := &p.members[at]
+	m.load += u.weight
+	return m.name
+}
+
+// highest is the place of the member of the highest score for u of those that
+// may take it, -1 when none may. Among members of one capacity that is the
+// highest hash. So the logarithms are worked out only for the best of each
+// capacity.
+func (p *placer) highest(u unit, may func(*placedMember) bool) int {
+	for i := range p.best {
+		p.best[i] = -1
+	}
+	for i := range p.members {
+		m := &p.members[i]
+		if !may(m) {
+			continue
+		}
+		hash, best := allocapi.Score(m.hash, u.hash), p.best[m.class]
+		if best < 0 || hash > p.hashes[m.class] || hash == p.hashes[m.class] && m.name < p.members[best].name {
+			p.best[m.class], p.hashes[m.class] = i, hash
 		}
 	}
-	if b := scores[best]; load[b.name]+u.weight <= bounds[b.name] {
-		return b.name
-	}
-	sort.Slice(scores, func(i, j int) bool { return scores[i].better(&scores[j]) })
-	for _, s := range scores {
-		if load[s.name]+u.weight <= bounds[s.name] {
-			return s.name
+	at := -1
+	var top memberScore
+	for class, i := range p.best {
+		if i < 0 {
+			continue
+		}
+		s := memberScore{name: p.members[i].name, hash: p.hashes[class], capacity: p.members[i].capacity}
+		if at < 0 || s.better(&top) {
+			at, top = i, s
 		}
 	}
-	least := scores[0]
-	for _, s := range scores[1:] {
-		if lessLoaded(load[s.name], s.capacity, load[least.name], least.capacity) {
-			least = s
-		}
-	}
-	return least.name
+	return at
 }
 
 // lessLoaded reports whether a load of la for a capacity of ca is less, for
@@ -404,17 +457,20 @@ func (a *Allocator) noteHeavy(p *placement) {
 // placement places them. So a probe goes elsewhere only while the member
 // placed for it is not live or has no bundle with the job's collector yet.
 // Empty while j is routed among none. Called under a.mu.
-func (a *Allocator) routeJob(j *ProbeJob) map[string]string {
-	pool := a.routing(j)
+func (a *Allocator) routeJob(j *ProbeJob, pool []string) map[string]string {
 	out := make(map[string]string, len(j.Targets))
 	if len(pool) == 0 {
 		return out
 	}
 	plan := a.currentPlan()
+	routed := make(map[string]bool, len(pool))
+	for _, name := range pool {
+		routed[name] = true
+	}
 	weights := map[string]int64{}
 	for _, target := range j.Targets {
 		key := shardKeyOf(j, target)
-		if owner := plan.owner[key]; owner != "" && slices.Contains(pool, owner) {
+		if owner := plan.owner[key]; routed[owner] {
 			out[target] = owner
 			continue
 		}
@@ -425,7 +481,7 @@ func (a *Allocator) routeJob(j *ProbeJob) map[string]string {
 	}
 	displaced := make([]unit, 0, len(weights))
 	for key, w := range weights {
-		displaced = append(displaced, unit{key: key, order: unitOrder(key), weight: w})
+		displaced = append(displaced, newUnit(key, w))
 	}
 	sortUnits(displaced)
 	capOf := make(map[string]int64, len(pool))
@@ -439,12 +495,10 @@ func (a *Allocator) routeJob(j *ProbeJob) map[string]string {
 		capOf[name], load[name] = c, plan.load[name]
 		capacity += c
 	}
-	bounds := boundsOf(pool, capOf, capacity, plan.total, a.balanceFactor)
+	pl := newPlacer(pool, capOf, load, boundsOf(pool, capOf, capacity, plan.total, a.balanceFactor))
 	owners := make(map[string]string, len(displaced))
 	for _, u := range displaced {
-		owner := pick(u, pool, capOf, load, bounds)
-		owners[u.key] = owner
-		load[owner] += u.weight
+		owners[u.key] = pl.place(u)
 	}
 	for _, target := range j.Targets {
 		if _, done := out[target]; !done {

@@ -116,12 +116,15 @@ func (s *Server) queueOTLPResource(set model.MetricSet, identity otlpResourceIde
 	if !cfg.Enabled || cfg.Endpoint == "" || len(set.Metrics) == 0 {
 		return
 	}
-	s.otlpMu.Lock()
-	defer s.otlpMu.Unlock()
-	batch := s.pendingBatchLocked(identity)
+	// The points and their keys are made before the lock is taken, which
+	// every other probe and scrape queues its result under.
+	type keyedPoint struct {
+		key   string
+		point model.Metric
+	}
+	points := make([]keyedPoint, len(set.Metrics))
 	queued, fetched := time.Now().UnixMilli(), at.at.UnixMilli()
 	for i, metric := range set.Metrics {
-		s.otlpSeq++
 		point := model.CloneMetric(metric)
 		// A point is exported with the time it was scraped, not the time the
 		// export is sent. The queue keeps that time through the wait for the
@@ -134,7 +137,14 @@ func (s *Server) queueOTLPResource(set model.MetricSet, identity otlpResourceIde
 		default:
 			point.Timestamp = &queued
 		}
-		s.putPendingLocked(batch, otlpPendingKey(&point), pendingMetric{metric: point, seq: s.otlpSeq})
+		points[i] = keyedPoint{otlpPendingKey(&point), point}
+	}
+	s.otlpMu.Lock()
+	defer s.otlpMu.Unlock()
+	batch := s.pendingBatchLocked(identity)
+	for i := range points {
+		s.otlpSeq++
+		s.putPendingLocked(batch, points[i].key, pendingMetric{metric: points[i].point, seq: s.otlpSeq})
 	}
 	s.capPendingLocked(cfg.MaxPendingPoints)
 }
@@ -199,27 +209,27 @@ func (s *Server) capPendingLocked(limit int) {
 	s.logger.Warn("OTLP data points waiting for export reached otlp.max_pending_points; the oldest were dropped", "max_pending_points", limit, "dropped_points", drop)
 }
 
+// drainOTLP takes every waiting point from the queue. It puts them in order
+// once the lock is released: for a million points that takes seconds, which
+// every probe and scrape with a result to queue would wait.
 func (s *Server) drainOTLP() []otlpResourceSet {
 	s.otlpMu.Lock()
-	defer s.otlpMu.Unlock()
-	keys := make([]string, 0, len(s.otlpPending))
-	for key := range s.otlpPending {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	out := make([]otlpResourceSet, 0, len(keys))
-	for _, key := range keys {
-		batch := s.otlpPending[key]
+	pending := s.otlpPending
+	s.otlpPending = make(map[string]*otlpBatch)
+	s.otlpPoints = 0
+	s.otlpMu.Unlock()
+	out := make([]otlpResourceSet, 0, len(pending))
+	for _, key := range model.SortedKeys(pending) {
+		batch := pending[key]
 		set := model.MetricSet{Metrics: make([]model.Metric, 0, len(batch.metrics))}
 		seqs := make([]int64, 0, len(batch.metrics))
 		for _, metricKey := range otlpPendingOrder(batch.metrics) {
-			set.Metrics = append(set.Metrics, batch.metrics[metricKey].metric)
-			seqs = append(seqs, batch.metrics[metricKey].seq)
+			waiting := batch.metrics[metricKey]
+			set.Metrics = append(set.Metrics, waiting.metric)
+			seqs = append(seqs, waiting.seq)
 		}
 		out = append(out, otlpResourceSet{Identity: batch.identity, Set: set, seqs: seqs})
 	}
-	s.otlpPending = make(map[string]*otlpBatch)
-	s.otlpPoints = 0
 	return out
 }
 

@@ -34,6 +34,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // The stages a sync with the allocator can fail at, the stage label of
@@ -1242,7 +1243,7 @@ func (c *Client) syncOnce(ctx context.Context) (unchanged, ok bool, retryAfter t
 	c.mu.Lock()
 	c.seen = b.Generation
 	if refusal != nil {
-		c.refused = &allocapi.Refusal{Generation: b.Generation, Error: refusal.Error()}
+		c.refused = &allocapi.Refusal{Generation: b.Generation, Error: model.CutTo(refusal.Error(), allocapi.MaxRefusalBytes, false)}
 		c.refusedTotal++
 	} else {
 		c.inForce, c.refused = b.Generation, nil

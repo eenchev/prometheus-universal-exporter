@@ -12,7 +12,7 @@
 
 <h3 align="center">Turn almost any source into a Prometheus target, without writing an exporter for it.</h3>
 
-![Prometheus Universal Exporter showcase: an API that answers JSON, the collector that reads it, a debug run with its series, chained requests and timeline, the list of collectors, and the Target Allocator](docs/showcase.gif)
+![Prometheus Universal Exporter showcase: an API that answers JSON, the collector that reads it, a debug run with its series, chained requests and timeline, values picked from an answer, the list of collectors, and the Target Allocator](docs/showcase.gif)
 
 <p align="center"><b>Preview the optional UI in the <a href="https://pue.interesting.services">live demo</a>.</b></p>
 

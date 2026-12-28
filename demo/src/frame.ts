@@ -260,12 +260,19 @@ export const FRAME_JS = `(() => {
   // A form that opens a page: the page it would open is asked for first, and
   // one that was not recorded leaves the visitor where they are, with the
   // notice. The page's own handler of Search all opens its page at once, so
-  // this one takes its place.
+  // this one takes its place. Find the exporter's shows the answer without
+  // loading the page, so a metric that was recorded is left to it, by
+  // submitting the form once more.
+  let recorded = null;
   document.addEventListener(
     "submit",
     async (e) => {
       const form = e.target;
       if (!(form instanceof HTMLFormElement) || !form.matches("form.explain, form#filter")) return;
+      if (form === recorded) {
+        recorded = null;
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       const url = new URL(form.getAttribute("action") || "", location.href);
@@ -274,7 +281,11 @@ export const FRAME_JS = `(() => {
         if (value.trim() !== "") url.searchParams.append(name, value.trim());
       }
       const res = await fetch0(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
-      if (res && res.ok) {
+      if (res && res.ok && form.matches(".reads")) {
+        // A refresh meanwhile has made the form anew.
+        recorded = form.isConnected ? form : document.querySelector("form.reads");
+        if (recorded) recorded.requestSubmit();
+      } else if (res && res.ok) {
         location.assign(url);
       } else if (form.id === "filter") {
         show("The filter has already narrowed the rows below; Search all would ask the allocator.");

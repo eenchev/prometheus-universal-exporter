@@ -328,11 +328,13 @@ async function forms(base: string): Promise<number> {
     for (const metric of READ_METRICS) {
       await open(path);
       await choose(list, metric);
+      await page.evaluate(() => { (globalThis as { stayed?: boolean }).stayed = true; });
       await submit.click();
       count++;
       const shown = await page.locator("#readers").waitFor({ timeout: 5000 }).then(() => true, () => false);
       if (!shown) problems.push(`Identify the source of ${metric}: no answer`);
       else if (!(await page.title()).includes(metric)) problems.push(`Identify the source of ${metric}: the answer is of another`);
+      else if (!(await page.evaluate(() => (globalThis as { stayed?: boolean }).stayed))) problems.push(`Identify the source of ${metric}: the page was loaded again`);
       else if ((await page.locator("#reads-targets, #reads-may").count()) === 0) problems.push(`Identify the source of ${metric}: no target`);
     }
   }

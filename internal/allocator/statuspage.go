@@ -268,6 +268,11 @@ type pageFrame struct {
 	Endpoints bool
 }
 
+// Leads reports whether the instance answers for the members and their
+// targets: it leads, or has no peers. The pages of one that does not leave
+// out the link to Identify metric source, which only a leader answers.
+func (f pageFrame) Leads() bool { return f.Role == "" || f.Role == "leader" }
+
 // pageRole is this instance's role among its peers, leader, follower or
 // deciding, "" without --peers, and how often it may change: every round of
 // the checks. What a page shows depends on it (Status.Partial), so the

@@ -43,11 +43,13 @@ func TestTheMemberViewListsItsTargets(t *testing.T) {
     targets: [https://a.example/health, https://b.example/health, https://c.example/health, https://d.example/health]
   - name: apis
     collector: demo
-    targets: ["https://api1.example/v1?access_token=sekret1", "https://api2.example/v1?access_token=sekret2", "https://api3.example/v1?access_token=sekret3"]
+    targets: ["https://api1.example/v1?access_token=sekret1", "https://api2.example/v1?access_token=sekret2", "https://api3.example/v1?access_token=sekret3", "https://api4.example/v1?access_token=sekret4", "https://api5.example/v1?access_token=sekret5"]
 `
 	p := writeInputs(t, testConfig, static.String(), probes)
 	clock := newFakeClock()
-	a := New(mustLoad(t, p), Options{Settle: 15 * time.Second, Clock: clock, Logger: testutil.QuietLogger(t)})
+	// A balance factor that leaves every member room, so that a target's
+	// owner is allocapi.Owner's.
+	a := New(mustLoad(t, p), Options{Settle: 15 * time.Second, Clock: clock, Logger: testutil.QuietLogger(t), BalanceFactor: 3})
 	t.Cleanup(a.BeginShutdown)
 	beat(t, a, "r1", "r2")
 	keepBeating(t, a, clock, 20*time.Second, "r1", "r2")

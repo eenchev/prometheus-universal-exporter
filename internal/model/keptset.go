@@ -8,7 +8,7 @@ import (
 // KeepMetricSet returns a copy of in to be kept after its scrape, and about
 // how many bytes of memory the copy takes.
 //
-// It is CloneMetricSet, but its text is a copy too. A name or a label's value
+// The copy shares nothing with in, not even its text. A name or a label's value
 // that a decoder cut out of a response is a part of that response in memory,
 // so keeping ten bytes of it would keep all of it. A text that comes again,
 // as names and most labels do in every series, is copied once.

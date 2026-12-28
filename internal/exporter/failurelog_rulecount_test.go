@@ -268,14 +268,14 @@ func TestTheRuleFailuresCountedAreTheEntriesThereAre(t *testing.T) {
 		}
 		check("filling the log")
 		f.mu.Lock()
-		if len(f.entries) != failureLogMaxEntries {
-			t.Fatalf("seed %d: the filled log remembers %d entries, want %d", seed, len(f.entries), failureLogMaxEntries)
+		if len(f.entries)-f.statics != failureLogMaxEntries {
+			t.Fatalf("seed %d: the filled log remembers %d entries besides the static targets' own, want %d", seed, len(f.entries)-f.statics, failureLogMaxEntries)
 		}
 		f.mu.Unlock()
 		for range 3000 {
 			what := step()
 			f.mu.Lock()
-			if len(f.entries) == failureLogMaxEntries {
+			if len(f.entries)-f.statics == failureLogMaxEntries {
 				full++
 			}
 			f.mu.Unlock()
@@ -290,7 +290,7 @@ func TestTheRuleFailuresCountedAreTheEntriesThereAre(t *testing.T) {
 		f.failed(logger, slog.LevelWarn, failureKey("web", "http://a", ""), "failed", "http", failures[1])
 		check("the sweep of everything")
 		f.mu.Lock()
-		if len(f.entries) != 1 || len(f.ruleFailures) != 0 {
+		if len(f.entries) != 1 || len(f.ruleFailures) != 0 || f.statics != 0 {
 			t.Fatalf("seed %d: after the sweep %d entries are remembered and rule failures are counted for %d trips, want 1 and 0", seed, len(f.entries), len(f.ruleFailures))
 		}
 		f.mu.Unlock()

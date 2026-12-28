@@ -415,6 +415,14 @@ func TestTheTargetsBackedOffFromAreBounded(t *testing.T) {
 			t.Errorf("%s was sent %d requests, want %d", path, sent, want)
 		}
 	}
+	// Each static target in force has room beside them.
+	server.backoffs.followStatics(2)
+	for _, path := range []string{"/5", "/6", "/7"} {
+		probeOnce(t, server, probeOf("dead", target.URL+path), nil)
+	}
+	if n := server.backoffs.remembered("dead"); n != 5 {
+		t.Errorf("%d targets are remembered with 2 static targets in force, want 5", n)
+	}
 }
 
 // A debug probe contacts a target the collector is backing off from, says

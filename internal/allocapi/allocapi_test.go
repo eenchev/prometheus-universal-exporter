@@ -12,13 +12,48 @@ import (
 )
 
 // scoreOracle is the rendezvous weight as the contract words it, written
-// out again: the first 8 bytes of SHA-256 of member, NUL, key.
+// out again: the first 8 bytes of SHA-256 of each name, exclusive or, mixed
+// by SplitMix64's finalizer.
 func scoreOracle(member, key string) uint64 {
-	h := sha256.New()
-	h.Write([]byte(member))
-	h.Write([]byte{0})
-	h.Write([]byte(key))
-	return binary.BigEndian.Uint64(h.Sum(nil)[:8])
+	m, k := sha256.Sum256([]byte(member)), sha256.Sum256([]byte(key))
+	x := binary.BigEndian.Uint64(m[:8]) ^ binary.BigEndian.Uint64(k[:8])
+	x ^= x >> 30
+	x *= 0xbf58476d1ce4e5b9
+	x ^= x >> 27
+	x *= 0x94d049bb133111eb
+	x ^= x >> 31
+	return x
+}
+
+// The keys spread evenly over the members, and a member that joins takes keys
+// from each of the others alike: the mixing leaves no pattern of the names.
+func TestTheScoresSpreadKeysEvenly(t *testing.T) {
+	const keys = 20000
+	var members []string
+	for i := range 11 {
+		members = append(members, fmt.Sprintf("exporter-%d", i))
+	}
+	had, taken := map[string]int{}, map[string]int{}
+	for i := range keys {
+		key := fmt.Sprintf("http://10.0.%d.%d:9100/metrics", i/256, i%256)
+		before, _ := Owner(members[:10], key)
+		after, _ := Owner(members, key)
+		had[before]++
+		if after != before {
+			if after != members[10] {
+				t.Fatalf("%s moved from %s to %s, not to the member that joined", key, before, after)
+			}
+			taken[before]++
+		}
+	}
+	for _, m := range members[:10] {
+		if n := had[m]; n < keys/10*9/10 || n > keys/10*11/10 {
+			t.Errorf("%s has %d of %d keys over 10 members", m, n, keys)
+		}
+		if n := taken[m]; n < keys/110*7/10 || n > keys/110*13/10 {
+			t.Errorf("the member that joined took %d keys from %s, about %d expected", n, m, keys/110)
+		}
+	}
 }
 
 // Owner is the member of the highest score, whatever the order the members
@@ -36,8 +71,8 @@ func TestOwnerIsTheMemberOfTheHighestScore(t *testing.T) {
 			if s := scoreOracle(m, key); j == 0 || s > best {
 				want, best = m, s
 			}
-			if Score(m, key) != scoreOracle(m, key) {
-				t.Fatalf("Score(%s, %s) is not the first 8 bytes of SHA-256 of member, NUL, key", m, key)
+			if Score(Hash(m), Hash(key)) != scoreOracle(m, key) {
+				t.Fatalf("the score of %s for %s is not the mixed SHA-256 of both", m, key)
 			}
 		}
 		for _, list := range [][]string{members, reversed} {

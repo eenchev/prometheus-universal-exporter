@@ -5,16 +5,27 @@ package fetch
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// maxLoginEntries bounds the tokens kept, across collectors: a collector
-// whose login.url is relative logs in to each target it is asked about, and
-// a probe chooses the target.
+// maxLoginEntries bounds the tokens kept, across collectors, beside one for
+// each static target that logs in (mostLogins): a collector whose login.url is
+// relative logs in to each target it is asked about, and a probe chooses the
+// target.
 const maxLoginEntries = 1000
+
+// staticLogins is how many static targets in force log in. The operator
+// chose them, and scrapes them in turn: were there more of them than tokens
+// kept, each would find its own dropped for another's, and log in at every
+// scrape.
+var staticLogins atomic.Int64
+
+// mostLogins is how many logins' tokens, and values of steps, are kept.
+func mostLogins() int { return maxLoginEntries + int(staticLogins.Load()) }
 
 // maxLoginValueBytes bounds a token, and the values a steps login keeps, all
 // together. Both are kept for each login, and a target that is logged in to
@@ -273,7 +284,7 @@ func (c *loginCache) invalidate(key, used string) {
 // evictLocked makes room for one more entry when the cache is full, by
 // dropping the one used longest ago that no login is being made for.
 func (c *loginCache) evictLocked() {
-	if len(c.entries) < maxLoginEntries {
+	if len(c.entries) < mostLogins() {
 		return
 	}
 	used := func(e *loginEntry) time.Time { return e.used }
@@ -300,6 +311,7 @@ func (c *loginCache) follow(collectors []model.Collector, targets []model.Static
 	}
 	// A static target logs in with its own login or the collector's, and
 	// with its own tls block or the collector's.
+	loggingIn := 0
 	for i := range targets {
 		col := byName[targets[i].Collector]
 		if col == nil {
@@ -308,8 +320,10 @@ func (c *loginCache) follow(collectors []model.Collector, targets []model.Static
 		overrides := RequestOverrides{Login: targets[i].Request.Login, TLS: targets[i].Request.TLS}
 		if l := loginOf(col, overrides); l != nil {
 			wanted[col.Name][loginTokenFingerprint(withTargetTLS(col, overrides), l)] = true
+			loggingIn++
 		}
 	}
+	staticLogins.Store(int64(loggingIn))
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	kept := map[string]bool{}
@@ -339,6 +353,7 @@ func (c *loginCache) reset() {
 	c.entries = map[string]*loginEntry{}
 	c.made, c.failed, c.refreshed = map[string]uint64{}, map[string]uint64{}, map[string]uint64{}
 	stepsStates.reset()
+	staticLogins.Store(0)
 	ResetRefreshTokens()
 }
 

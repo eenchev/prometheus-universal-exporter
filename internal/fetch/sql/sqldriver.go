@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"slices"
 	"strings"
 	"time"
 
@@ -414,11 +413,7 @@ func sqlTLSModeOf(d *sqlDriver, options map[string]string, tlsSet bool) sqlTLSMo
 
 // sqlOptionNames lists the options of d, sorted, for messages.
 func sqlOptionNames(d *sqlDriver) string {
-	names := make([]string, 0, len(d.options))
-	for name := range d.options {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := model.SortedKeys(d.options)
 	if len(names) == 0 {
 		return "none"
 	}

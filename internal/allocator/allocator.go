@@ -339,17 +339,27 @@ func (a *Allocator) keptOut(m *member) bool {
 // that m's build lacks, sorted: such a member would refuse every bundle.
 // None when its heartbeats do not say its types.
 func (a *Allocator) missingTypes(m *member) []string {
-	if m.requestTypes == nil || a.inputs == nil || a.inputs.Config == nil {
+	if m.requestTypes == nil || a.inputs == nil {
 		return nil
 	}
 	var missing []string
-	for i := range a.inputs.Config.Collectors {
-		if t := a.inputs.Config.Collectors[i].Request.Type; !slices.Contains(m.requestTypes, t) && !slices.Contains(missing, t) {
+	for _, t := range a.inputs.requestTypes {
+		if !slices.Contains(m.requestTypes, t) {
 			missing = append(missing, t)
 		}
 	}
-	slices.Sort(missing)
 	return missing
+}
+
+// requestTypesOf are the request types of collectors, sorted, each once. A
+// configuration has a few at most, however many collectors it has, and every
+// heartbeat looks at them for every member (missingTypes).
+func requestTypesOf(collectors []model.Collector) []string {
+	types := map[string]bool{}
+	for i := range collectors {
+		types[collectors[i].Request.Type] = true
+	}
+	return slices.Sorted(maps.Keys(types))
 }
 
 // twice reports whether two processes heartbeat as m. That is so when a

@@ -240,6 +240,20 @@ func TestTheFailureLogIsBounded(t *testing.T) {
 	if _, ok := f.entries[extra.bytes]; ok || len(f.entries) != failureLogMaxEntries {
 		t.Fatalf("remembered %d entries past the bound", len(f.entries))
 	}
+	// A static target's own failure is remembered in a full log as well, and
+	// takes no other's place: an outage of more static targets than the
+	// bound would otherwise log each of them at every scrape, for as long as
+	// it lasts.
+	static := staticTargetKey("c", "web")
+	f.failed(logger, slog.LevelError, static, "m", "s", nil)
+	f.failed(logger, slog.LevelError, extra, "m", "s", nil)
+	if _, ok := f.entries[extra.bytes]; ok || f.entries[static.bytes] == nil || f.statics != 1 {
+		t.Fatalf("a full log remembers %d static targets' failures, want the one, and another past the bound: %v", f.statics, ok)
+	}
+	f.recovered(logger, static, "m")
+	if f.entries[static.bytes] != nil || f.statics != 0 {
+		t.Fatalf("a static target that recovered is remembered, or counted %d", f.statics)
+	}
 	*now = now.Add(failureLogForget + time.Minute)
 	f.failed(logger, slog.LevelError, extra, "m", "s", nil)
 	if _, ok := f.entries[extra.bytes]; !ok || len(f.entries) != 1 {

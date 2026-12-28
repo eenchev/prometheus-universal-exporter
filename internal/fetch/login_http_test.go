@@ -729,6 +729,39 @@ func TestTheTokensKeptAreBounded(t *testing.T) {
 	}
 }
 
+// Static targets that log in, however many, each keep their token, and what
+// the steps of their login keep: scraped in turn, more of them than are kept
+// would each find theirs dropped for another's, and log in at every scrape.
+func TestEveryStaticTargetKeepsItsToken(t *testing.T) {
+	advance := freshLogins(t)
+	c := &model.Collector{Name: "api", Request: model.RequestConfig{Type: "http", Login: &model.LoginConfig{Type: "json", URL: "/login"}}}
+	targets := make([]model.StaticTarget, maxLoginEntries+200)
+	for i := range targets {
+		targets[i] = model.StaticTarget{Name: strconv.Itoa(i), Collector: "api"}
+	}
+	logins.follow([]model.Collector{*c}, targets)
+	fingerprint, made := loginTokenFingerprint(c, c.Request.Login), 0
+	login := func(context.Context) (loginToken, error) { made++; return loginToken{value: "Bearer x"}, nil }
+	for range 3 {
+		for i := range targets {
+			advance(time.Millisecond)
+			if _, err := logins.get(context.Background(), strconv.Itoa(i), "api", fingerprint, login); err != nil {
+				t.Fatal(err)
+			}
+			state := stepsStates.of(strconv.Itoa(i))
+			state.last = "Bearer x"
+		}
+	}
+	if made != len(targets) {
+		t.Errorf("%d targets scraped 3 times logged in %d times, want once each", len(targets), made)
+	}
+	for i := range targets {
+		if stepsStates.of(strconv.Itoa(i)).last == "" {
+			t.Fatalf("what the steps of target %d's login keep is forgotten", i)
+		}
+	}
+}
+
 // A token, or what a steps login keeps, larger than any header fails the
 // login: a target that is logged in to writes them, and they are kept.
 func TestATokenLargerThanAHeaderIsRefused(t *testing.T) {

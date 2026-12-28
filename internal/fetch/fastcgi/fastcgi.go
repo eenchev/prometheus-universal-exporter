@@ -223,11 +223,7 @@ func paramsOf(req *http.Request, documentRoot string, params map[string]string, 
 		values["HTTP_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))] = strings.Join(vals, ", ")
 	}
 	maps.Copy(values, params)
-	names := make([]string, 0, len(values))
-	for name := range values {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := slices.Sorted(maps.Keys(values))
 	out := make([][2]string, 0, len(names))
 	for _, name := range names {
 		out = append(out, [2]string{name, values[name]})

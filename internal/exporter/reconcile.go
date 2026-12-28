@@ -367,7 +367,10 @@ func (s *Server) applyFollowed(followed *followedConfig) {
 		hostRateLimits = followed.config.RateLimits
 		secretStores = followed.config.SecretStores
 	}
-	fetch.FollowConfiguration(collectors, staticTargetsOf(followed.targets))
+	targets := staticTargetsOf(followed.targets)
+	s.backoffs.followStatics(len(targets))
+	s.lastSuccesses.followStatics(len(targets))
+	fetch.FollowConfiguration(collectors, targets)
 	fetch.FollowHostRateLimits(hostRateLimits)
 	fetch.FollowSecretStores(secretStores)
 	transform.FollowPythonStates(collectors)

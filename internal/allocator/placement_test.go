@@ -21,7 +21,7 @@ func testUnits(n int, weighted bool, seed int64) []unit {
 			w = int64(1+r.Intn(20)) * milli
 		}
 		key := fmt.Sprintf("t%d", i)
-		out[i] = unit{key: key, order: unitOrder(key), weight: w}
+		out[i] = newUnit(key, w)
 	}
 	return out
 }
@@ -110,7 +110,7 @@ func TestThePlacementKeepsEveryMemberWithinItsBound(t *testing.T) {
 // are still placed within their bounds where they fit.
 func TestAHeavyUnitGoesToTheLeastLoadedMemberAndIsKept(t *testing.T) {
 	units := testUnits(30, false, 0)
-	units = append(units, unit{key: "heavy", order: unitOrder("heavy"), weight: 100 * milli})
+	units = append(units, newUnit("heavy", 100*milli))
 	members, caps := testMembers(3, 1, 1, 2)
 	p := place(units, members, caps, defaultFactor)
 	owner := p.owner["heavy"]
@@ -125,7 +125,7 @@ func TestAHeavyUnitGoesToTheLeastLoadedMemberAndIsKept(t *testing.T) {
 	// hash, so compare with the loads of the units before it.
 	before := map[string]int64{}
 	for _, u := range units {
-		if u.key != "heavy" && u.order < unitOrder("heavy") {
+		if u.key != "heavy" && u.order < newUnit("heavy", 0).order {
 			before[p.owner[u.key]] += u.weight
 		}
 	}
@@ -219,9 +219,9 @@ func TestTheWeightedScore(t *testing.T) {
 	members := []string{"a", "b", "c", "d"}
 	for i := range 200 {
 		key := fmt.Sprintf("k%d", i)
-		best := memberScore{name: members[0], hash: allocapi.Score(members[0], key), capacity: milli}
+		best := memberScore{name: members[0], hash: allocapi.Score(allocapi.Hash(members[0]), allocapi.Hash(key)), capacity: milli}
 		for _, m := range members[1:] {
-			s := memberScore{name: m, hash: allocapi.Score(m, key), capacity: milli}
+			s := memberScore{name: m, hash: allocapi.Score(allocapi.Hash(m), allocapi.Hash(key)), capacity: milli}
 			if s.better(&best) {
 				best = s
 			}

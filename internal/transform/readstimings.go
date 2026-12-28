@@ -2,6 +2,7 @@ package transform
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -24,40 +25,34 @@ func ReadsTimings(c *model.Collector) bool {
 	if c.Transform.Type == "python" || strings.TrimSpace(c.Transform.PreScript) != "" {
 		return true
 	}
-	for _, text := range tracedVariables {
-		if (textSearch{text: text, seen: map[uintptr]bool{}}).in(reflect.ValueOf(c).Elem()) {
-			return true
-		}
-	}
-	return false
+	return tracedSearch{}.in(reflect.ValueOf(c).Elem())
 }
 
 // tracedVariables are the jq variables whose values only the trace of a
 // request sees.
 var tracedVariables = []string{"$timings", "$remote_ip"}
 
-// textSearch looks for text in every string of a value, however deep,
-// each pointer followed once.
-type textSearch struct {
-	text string
-	seen map[uintptr]bool
-}
+// tracedSearch looks for the tracedVariables in every string of a value,
+// however deep, each pointer, its key, followed once.
+type tracedSearch map[uintptr]bool
 
-func (s textSearch) in(v reflect.Value) bool {
+func (s tracedSearch) in(v reflect.Value) bool {
 	switch v.Kind() {
 	case reflect.String:
-		return strings.Contains(v.String(), s.text)
+		return slices.ContainsFunc(tracedVariables, func(name string) bool { return strings.Contains(v.String(), name) })
 	case reflect.Pointer:
-		if v.IsNil() || s.seen[v.Pointer()] {
+		if v.IsNil() || s[v.Pointer()] {
 			return false
 		}
-		s.seen[v.Pointer()] = true
+		s[v.Pointer()] = true
 		return s.in(v.Elem())
 	case reflect.Interface:
 		return !v.IsNil() && s.in(v.Elem())
 	case reflect.Struct:
-		for _, field := range v.Fields() {
-			if s.in(field) {
+		// By index: a reload does this for every collector, and Fields
+		// makes a description of each field as well.
+		for i := range v.NumField() {
+			if s.in(v.Field(i)) {
 				return true
 			}
 		}

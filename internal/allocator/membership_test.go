@@ -540,9 +540,9 @@ func TestTheRefusalOfAKeptOutReplicaDoesNotBlameTheConfiguration(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	a := New(nil, Options{Clock: clock, Logger: slog.Default()})
 	a.mu.Lock()
-	a.inputs = &Inputs{Config: &model.Config{Collectors: []model.Collector{
-		{Name: "router", Request: model.RequestConfig{Type: "gnmi"}},
-	}}}
+	a.inputs = inputsOf(
+		model.Collector{Name: "router", Request: model.RequestConfig{Type: "gnmi"}},
+	)
 	a.mu.Unlock()
 	for _, member := range []string{"plain", "full"} {
 		types := []string{"http"}
@@ -747,10 +747,10 @@ func TestAMembersPagesAreLinkedOnlyAtItsOwnHost(t *testing.T) {
 func TestAReplicaLackingARequestTypeIsKeptOut(t *testing.T) {
 	a, clock := membershipAllocator(t, time.Second)
 	a.mu.Lock()
-	a.inputs = &Inputs{Config: &model.Config{Collectors: []model.Collector{
-		{Name: "web", Request: model.RequestConfig{Type: "http"}},
-		{Name: "inverter", Request: model.RequestConfig{Type: "solarmanv5"}},
-	}}}
+	a.inputs = inputsOf(
+		model.Collector{Name: "web", Request: model.RequestConfig{Type: "http"}},
+		model.Collector{Name: "inverter", Request: model.RequestConfig{Type: "solarmanv5"}},
+	)
 	a.mu.Unlock()
 	send := func(member string, types ...string) allocapi.HeartbeatReply {
 		t.Helper()
@@ -799,4 +799,9 @@ func TestAReplicaLackingARequestTypeIsKeptOut(t *testing.T) {
 	if got := effective(a); !slices.Equal(got, []string{"full", "plain", "unsaid"}) {
 		t.Errorf("members %v once plain has the type", got)
 	}
+}
+
+// inputsOf are inputs of collectors alone.
+func inputsOf(collectors ...model.Collector) *Inputs {
+	return &Inputs{Config: &model.Config{Collectors: collectors}, requestTypes: requestTypesOf(collectors)}
 }

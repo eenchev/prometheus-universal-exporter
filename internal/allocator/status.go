@@ -684,14 +684,19 @@ func (a *Allocator) membersStatusLocked(now time.Time) *MembersStatus {
 	for key := range a.draining {
 		draining[key.member]++
 	}
+	capsInList := make(map[string]int64, len(a.effective))
+	for i, id := range a.effective {
+		capsInList[id] = a.effectiveCaps[i]
+	}
 	for id, m := range a.members {
+		capacityInList, inList := capsInList[id]
 		ms := MemberStatus{ID: id, Address: m.advertise, StaticTargetsPath: m.staticTargetsPath, LastHeartbeat: m.lastSeen.UTC().Format(time.RFC3339),
 			LastHeartbeatAgeSeconds: ageSeconds(now.Sub(m.lastSeen).Seconds()), Live: a.live(m, now),
-			InList: a.settled && contains(a.effective, id), ShuttingDown: m.shuttingDown, Generation: m.generation,
+			InList: a.settled && inList, ShuttingDown: m.shuttingDown, Generation: m.generation,
 			Refused: a.refusals[id], MissingRequestTypes: a.missingTypes(m), Version: m.version, OtherVersion: a.otherVersion(m),
 			Draining: draining[id], Capacity: float64(m.capacity) / milli}
-		if i := slices.Index(a.effective, id); a.settled && i >= 0 {
-			ms.CapacityInList = float64(a.effectiveCaps[i]) / milli
+		if ms.InList {
+			ms.CapacityInList = float64(capacityInList) / milli
 		}
 		if b := a.bundleLocked(id); b != nil {
 			ms.Current = b.Generation
@@ -707,10 +712,6 @@ func (a *Allocator) membersStatusLocked(now time.Time) *MembersStatus {
 	sort.Slice(out.List, func(i, j int) bool { return out.List[i].ID < out.List[j].ID })
 	out.OTLPShared = a.otlpGroupsLocked(now)
 	return out
-}
-
-func contains(list []string, s string) bool {
-	return slices.Contains(list, s)
 }
 
 // spreadLocked is how the targets are spread over the members, as /metrics
@@ -906,7 +907,7 @@ func (a *Allocator) loadsLocked() loads {
 func (a *Allocator) jobSpreadLocked(j *ProbeJob) (JobSpread, map[string]string, map[string]int64) {
 	out := JobSpread{Job: j.Name, Collector: j.shownCollector(), Targets: len(j.Targets), Members: []JobMember{}, Sources: []JobSource{}}
 	pool := a.routing(j)
-	owners := a.routeJob(j)
+	owners := a.routeJob(j, pool)
 	counts := make(map[string]int, len(pool))
 	weights := make(map[string]int64, len(pool))
 	var total int64

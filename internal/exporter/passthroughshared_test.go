@@ -23,7 +23,7 @@ func cachedSets(server *Server) map[string]model.MetricSet {
 	defer server.cache.mu.Unlock()
 	out := map[string]model.MetricSet{}
 	for key, entry := range server.cache.entries {
-		out[key] = model.CloneMetricSet(entry.set)
+		out[key] = cloneMetricSet(entry.set)
 	}
 	return out
 }

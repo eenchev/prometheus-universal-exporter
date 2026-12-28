@@ -159,4 +159,10 @@ func TestLastSuccessesAreBounded(t *testing.T) {
 	if !kept.get("0").IsZero() || kept.get("1").IsZero() || kept.get("new").IsZero() || len(kept.at) != maxLastSuccesses {
 		t.Fatalf("past the bound, %d are kept, the oldest %v", len(kept.at), kept.get("0"))
 	}
+	// Each static target has room beside them.
+	kept.followStatics(2)
+	kept.record("static", start.Add(2*time.Hour))
+	if kept.get("1").IsZero() || kept.get("static").IsZero() {
+		t.Fatal("with static targets in force, the bound is what it is without")
+	}
 }

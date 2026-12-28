@@ -46,18 +46,11 @@ var (
 // gives the target's shard key (placement.go) when it is among them, and
 // otherwise the one of them that routeJob places the key on.
 func (a *Allocator) SD(job string) ([]SDGroup, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	j := a.probeJob(job)
-	if j == nil {
-		return nil, ErrUnknownJob
-	}
-	pool := a.routing(j)
-	if len(pool) == 0 {
-		return nil, ErrNotSettled
+	j, owners, addresses, err := a.routesOf(job)
+	if err != nil {
+		return nil, err
 	}
 	groups := make([]SDGroup, 0, len(j.Targets))
-	owners := a.routeJob(j)
 	for _, target := range j.Targets {
 		owner := owners[target]
 		found := j.labelsOf[target]
@@ -84,9 +77,30 @@ func (a *Allocator) SD(job string) ([]SDGroup, error) {
 		labels["__param_target"] = target
 		labels["instance"] = target
 		labels[MemberMetaLabel] = owner
-		groups = append(groups, SDGroup{Targets: []string{a.members[owner].advertise}, Labels: labels})
+		groups = append(groups, SDGroup{Targets: []string{addresses[owner]}, Labels: labels})
 	}
 	return groups, nil
+}
+
+// routesOf is the probe job named job with the member each of its targets is
+// routed to and the members' addresses. SD writes its answer from them without
+// the lock, which the heartbeats wait for: the inputs in force are never
+// changed, only replaced.
+func (a *Allocator) routesOf(job string) (j *ProbeJob, owners, addresses map[string]string, err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if j = a.probeJob(job); j == nil {
+		return nil, nil, nil, ErrUnknownJob
+	}
+	pool := a.routing(j)
+	if len(pool) == 0 {
+		return nil, nil, nil, ErrNotSettled
+	}
+	addresses = make(map[string]string, len(pool))
+	for _, name := range pool {
+		addresses[name] = a.members[name].advertise
+	}
+	return j, a.routeJob(j, pool), addresses, nil
 }
 
 // probeJob is the probe job named name, nil when there is none.

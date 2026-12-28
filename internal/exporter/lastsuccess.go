@@ -1,7 +1,6 @@
 package exporter
 
 import (
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -19,8 +18,9 @@ import (
 // it started from, so the next trip asks for that time again. A debug run
 // reads the time and keeps nothing.
 
-// maxLastSuccesses bounds what is kept: past it, the success kept longest
-// ago is forgotten, its next trip starting from its fallback.
+// maxLastSuccesses bounds what is kept beside a success for each static
+// target: past it, the success kept longest ago is forgotten, its next trip
+// starting from its fallback.
 const maxLastSuccesses = 10000
 
 // lastSuccesses is the time of the last successful trip of each key
@@ -28,6 +28,15 @@ const maxLastSuccesses = 10000
 type lastSuccesses struct {
 	mu sync.Mutex
 	at map[string]time.Time
+	// statics is how many static targets are in force.
+	statics int
+}
+
+// followStatics tells of how many static targets are in force.
+func (l *lastSuccesses) followStatics(statics int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.statics = statics
 }
 
 // get is the last success of key, zero when none is kept.
@@ -52,7 +61,7 @@ func (l *lastSuccesses) record(key string, now time.Time) {
 	if l.at == nil {
 		l.at = map[string]time.Time{}
 	}
-	if len(l.at) >= maxLastSuccesses {
+	if len(l.at) >= maxLastSuccesses+l.statics {
 		oldest, _ := fetch.OldestEntry(l.at, func(at time.Time) time.Time { return at }, nil)
 		delete(l.at, oldest)
 	}
@@ -74,11 +83,7 @@ func lastSuccessKey(c *model.Collector, static *model.StaticTarget, target strin
 	if !since {
 		return ""
 	}
-	names := make([]string, 0, len(overrides.Params))
-	for param := range overrides.Params {
-		names = append(names, param)
-	}
-	sort.Strings(names)
+	names := model.SortedKeys(overrides.Params)
 	var b strings.Builder
 	for _, part := range []string{c.Name, name, target, overrides.Path} {
 		b.WriteString(part)

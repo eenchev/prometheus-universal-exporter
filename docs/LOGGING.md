@@ -405,7 +405,8 @@ The same repeat rules apply to:
   from the one for kinds: see
   [Two writers of one series or one name](OTLP.md#two-writers-of-one-series-or-one-name).
 
-Up to 10,000 failing things are remembered at a time, and one not reported
+Up to 10,000 failing things are remembered at a time, beside the static
+targets' own failures, which always are, and one not reported
 for an hour is forgotten: the same failure later is logged as new, and its
 recovery after the silence is not logged. Past that bound, a new failure is
 simply logged every time.

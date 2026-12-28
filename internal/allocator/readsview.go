@@ -328,7 +328,7 @@ func (a *Allocator) readsAsksLocked(in *Inputs, collectors map[string]*readsColl
 					continue
 				}
 				if owners == nil {
-					owners = a.routeJob(j)
+					owners = a.routeJob(j, a.routing(j))
 				}
 				params := j.Params
 				if own := j.paramsOf[target]; len(own) > 0 {

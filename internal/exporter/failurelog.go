@@ -38,7 +38,9 @@ const (
 	// logged again.
 	failureRepeatInterval = 5 * time.Minute
 	// failureLogMaxEntries bounds the failures remembered; past it, a new one
-	// is logged in full every time rather than remembered.
+	// is logged in full every time rather than remembered. The static
+	// targets' own (failureState.ownOfStatic) are remembered beside them,
+	// whatever their number.
 	failureLogMaxEntries = 10000
 	// failureLogForget is how long a failure that has stopped being reported,
 	// such as that of a target no longer probed, is remembered.
@@ -65,9 +67,18 @@ type failureState struct {
 	failures, suppressed int
 }
 
+// ownOfStatic says that the failure is a static target's own: its scrape's,
+// or that of a turn of its schedule. There are a few at most for each target
+// the operator configured, so they need no bound, and they are the ones that
+// come by the ten thousand when a network goes down.
+func (st *failureState) ownOfStatic() bool { return st.key.static && !st.rule }
+
 type failureLog struct {
 	mu      sync.Mutex
 	entries map[string]*failureState
+	// statics is how many of the entries are static targets' own
+	// (failureState.ownOfStatic), which failureLogMaxEntries does not count.
+	statics int
 	// ruleFailures counts, for each trip or file whose rules have failures
 	// among the entries, how many there are. A scrape checks it before
 	// looking for rules that recovered (remembersRules). It is updated only
@@ -384,6 +395,11 @@ func appendKeyPart(dst []byte, part string) []byte {
 // what the entry it replaces was counted for.
 func (f *failureLog) putLocked(key subjectKey, st *failureState) {
 	st.key = key
+	// What is under the key already, if anything is, is counted: a subject's
+	// failure is a static target's own whatever fails.
+	if _, known := f.entries[key.bytes]; !known && st.ownOfStatic() {
+		f.statics++
+	}
 	if was, known := f.entries[key.bytes]; !known || was.rule != st.rule || was.trip != st.trip {
 		if known {
 			f.uncountLocked(was)
@@ -404,6 +420,9 @@ func (f *failureLog) dropLocked(key string) {
 		return
 	}
 	delete(f.entries, key)
+	if st.ownOfStatic() {
+		f.statics--
+	}
 	f.uncountLocked(st)
 }
 
@@ -508,7 +527,7 @@ func (f *failureLog) failedOf(ctx context.Context, read configRead, logger *slog
 		st = nil
 	}
 	if st == nil || st.stage != stage || st.err != errText {
-		if st != nil || f.rememberLocked() {
+		if st != nil || f.rememberLocked(key.static && !rule) {
 			if rule && key.bytes == "" {
 				// The one place a rule's key is made: of the bytes it
 				// was looked for by, when its failure is first
@@ -539,9 +558,10 @@ func (f *failureLog) failedOf(ctx context.Context, read configRead, logger *slog
 	return key.bytes
 }
 
-// rememberLocked reports whether there is room for a new entry.
-func (f *failureLog) rememberLocked() bool {
-	return len(f.entries) < failureLogMaxEntries
+// rememberLocked reports whether there is room for a new entry, which there
+// always is for a static target's own (failureState.ownOfStatic).
+func (f *failureLog) rememberLocked(ownOfStatic bool) bool {
+	return ownOfStatic || len(f.entries)-f.statics < failureLogMaxEntries
 }
 
 // sweepLocked forgets the failures not reported for failureLogForget — a

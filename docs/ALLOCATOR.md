@@ -1168,12 +1168,15 @@ when its member TTL runs out, though it stays in the member list until
 `--members.settle` after that.
 
 Every target, static or probe, is placed on a member by its shard key, with
-rendezvous hashing: the first 8 bytes of the SHA-256 of the member's id, a
-NUL and the shard key. The hashing is weighted by the members' capacities,
-and bounded so that no member takes much more than its share of the
-targets' weight ([Weights and capacity](#weights-and-capacity)). Adding a
-replica moves about the targets that it takes, one in N+1 of the weight;
-removing one moves about its own.
+rendezvous hashing: the first 8 bytes of the SHA-256 of the member's id and
+those of the shard key's, exclusive or, mixed by the finalizer of SplitMix64.
+Each name is hashed once, however many pairs of them there are, so a thousand
+members take a hundred thousand targets in under a second. The hashing is
+weighted by the members' capacities, and bounded so that no member takes much
+more than its share of the targets' weight
+([Weights and capacity](#weights-and-capacity)). Adding a replica moves about
+the targets that it takes, one in N+1 of the weight; removing one moves
+about its own.
 
 **Handover.** A static target can move from a replica that is still in the
 member list. It then stays in that replica's share for one of the target's

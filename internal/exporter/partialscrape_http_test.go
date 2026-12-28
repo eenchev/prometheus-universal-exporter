@@ -74,7 +74,7 @@ func TestAPartialScrapeIsShownAsOne(t *testing.T) {
 // taken for a whole one.
 func TestACachedPartialResultStaysPartial(t *testing.T) {
 	set := model.MetricSet{Metrics: []model.Metric{{Name: "v", Value: 1}}, Partial: "1 of 2 read"}
-	cloned := model.CloneMetricSet(set)
+	cloned, _ := model.KeepMetricSet(set)
 	result := probeResult{metrics: &cloned, ok: true, outcome: probeCached}
 	if got := result.recentProbe(time.Now(), false); got.result != probePartial || got.partial != set.Partial {
 		t.Errorf("%+v", got)

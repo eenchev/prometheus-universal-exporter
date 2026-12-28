@@ -380,7 +380,8 @@ collector's definition, the target, the probe parameters and the forwarded
 headers. Probes with different `param_<name>` values back off separately,
 and a static target and the identical probe share one state.
 
-A collector remembers at most 10,000 targets that have failed, and forgets
+A collector remembers at most 10,000 targets that have failed, and as many
+more as there are static targets, and forgets
 the one that failed longest ago first, because probe targets come from the
 query string. A target is forgotten as soon as a scrape of it succeeds, and
 a reload that removes or changes the collector forgets all of them. The

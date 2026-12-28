@@ -570,6 +570,24 @@ func TestABundleTheCheckRefusesKeepsTheFilesInForceAndIsReported(t *testing.T) {
 	}
 }
 
+// A refusal with an error for each of thousands of collectors is reported cut
+// to allocapi.MaxRefusalBytes: whole, it made the heartbeat larger than the
+// allocator reads, which so heard the replica no more.
+func TestALongRefusalIsReportedCut(t *testing.T) {
+	a := newFakeAllocator(t)
+	c := startClient(t, a, nil)
+	long := "collector c0: no metrics\n" + strings.Repeat("collector c: no metrics\n", 10_000)
+	c.manager.check = func(string) error { return errors.New(long) }
+	a.serveFiles(map[string]string{"config.yaml": "broken\n"})
+	if e := c.waitFor(t, EventRefused); !strings.Contains(e.Err.Error(), long) {
+		t.Errorf("the refusal was told cut to %d bytes, want whole", len(e.Err.Error()))
+	}
+	hb := a.heartbeatWhere(t, "with the refusal", func(hb sentHeartbeat) bool { return hb.Refused != nil })
+	if got := hb.Refused.Error; len(got) > allocapi.MaxRefusalBytes || !strings.Contains(got, "collector c0: no metrics") || !strings.HasSuffix(got, " bytes)") {
+		t.Errorf("the heartbeat reports a refusal of %d bytes: %.100s", len(got), got)
+	}
+}
+
 // An allocator that goes back to the bundle in force after one the replica
 // refused has nothing refused left: the heartbeats stop reporting the
 // refusal, and the bundle request names the bundle in force, so the

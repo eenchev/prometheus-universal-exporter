@@ -634,11 +634,7 @@ func duplicateErrorf(m *Metric, why string) error {
 // either would be written as a second family of that name with another type,
 // which Prometheus refuses.
 func checkDerivedNames(types map[string]MetricType) error {
-	names := make([]string, 0, len(types))
-	for name := range types {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := SortedKeys(types)
 	for _, name := range names {
 		var suffixes []string
 		switch types[name] {
@@ -932,16 +928,6 @@ func Normalize(v any) any {
 	}
 }
 
-// CloneMetricSet returns a deep copy of in, which the copy's user may change
-// without affecting in.
-func CloneMetricSet(in MetricSet) MetricSet {
-	out := MetricSet{Metrics: make([]Metric, 0, len(in.Metrics)), Partial: in.Partial}
-	for _, metric := range in.Metrics {
-		out.Metrics = append(out.Metrics, CloneMetric(metric))
-	}
-	return out
-}
-
 // CloneMetric returns a deep copy of in.
 func CloneMetric(in Metric) Metric {
 	out := in
@@ -970,7 +956,7 @@ func CloneMetric(in Metric) Metric {
 
 // CloneLabels returns a copy of in, never nil.
 func CloneLabels(in map[string]string) map[string]string {
-	out := map[string]string{}
+	out := make(map[string]string, len(in))
 	maps.Copy(out, in)
 	return out
 }
@@ -1079,11 +1065,7 @@ func labelNameLengthError(m *Metric, k string, limit int) error {
 // (SameFailureText). So once a label fails, the labels are checked again in
 // order. A series that passes never reaches this step.
 func firstLabelFailure(m *Metric, l *Limits, utf8Names bool) error {
-	names := make([]string, 0, len(m.Labels))
-	for k := range m.Labels {
-		names = append(names, k)
-	}
-	sort.Strings(names)
+	names := SortedKeys(m.Labels)
 	for _, k := range names {
 		if err := labelFailure(m, k, m.Labels[k], l, utf8Names); err != nil {
 			return err

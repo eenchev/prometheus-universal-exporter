@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fastcgi"
@@ -111,11 +110,7 @@ func fastcgiKey(f *FastCGIConfig) string {
 	var key strings.Builder
 	key.WriteString("fcgi\x00")
 	key.WriteString(f.DocumentRoot)
-	names := make([]string, 0, len(f.Params))
-	for name := range f.Params {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := model.SortedKeys(f.Params)
 	for _, name := range names {
 		key.WriteString("\x00")
 		key.WriteString(name)

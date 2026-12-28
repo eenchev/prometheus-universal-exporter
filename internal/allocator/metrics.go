@@ -3,6 +3,8 @@ package allocator
 import (
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,12 +20,25 @@ import (
 // the reloads of its input files and the peers' families
 // (writePeerMetrics), is_leader 0, the leader, the peers and their
 // liveness, the snapshot's age and the failures, then its runtime and otlp
-// groups (finishMetrics). So it stays observable, and a cluster without a
+// groups. So it stays observable, and a cluster without a
 // leader shows. The allocation, the members and the discovery sources are
 // in the leader's metrics only, so a Prometheus scraping every instance
 // keeps one series of each and a sum counts each once. Which families an
 // instance writes follows its role at each scrape.
 func (a *Allocator) WriteMetrics(w io.Writer) error {
+	// Written once the lock is released: a client that reads slowly, or
+	// stops, would otherwise hold it, and with it every heartbeat.
+	out := []byte(a.metricsText())
+	if a.runtimeMetrics != nil && a.selfMetrics.Groups.On(SelfMetricsRuntime) {
+		out = a.runtimeMetrics(out)
+	}
+	_, err := w.Write(out)
+	return err
+}
+
+// metricsText is what WriteMetrics writes, but for the runtime group's go_
+// and process_ series.
+func (a *Allocator) metricsText() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var b strings.Builder
@@ -36,7 +51,8 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 		if groups.On(SelfMetricsPeers) {
 			writePeerFamilies(&b, family, st)
 		}
-		return a.finishMetrics(w, &b, family)
+		a.writeOTLPFamilies(&b, family)
+		return b.String()
 	}
 	family("pue_allocator_members", "gauge", "Members in the member list allocation uses: the replicas heard from within three heartbeat intervals (--members.heartbeat-interval), once the list has held for the settle time.")
 	fmt.Fprintf(&b, "pue_allocator_members %d\n", len(a.effective))
@@ -47,11 +63,7 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 		a.writeResultMetricsLocked(&b, family)
 	}
 	family("pue_allocator_generation_info", "gauge", "The generation of the bundle each member of the member list is to have; a replica reports the one it has in force in its heartbeats.")
-	members := make([]string, 0, len(a.bundles))
-	for name := range a.bundles {
-		members = append(members, name)
-	}
-	sort.Strings(members)
+	members := slices.Sorted(maps.Keys(a.bundles))
 	for _, name := range members {
 		fmt.Fprintf(&b, "pue_allocator_generation_info{generation=\"%s\",member=\"%s\"} 1\n", a.bundles[name].Generation, escape(name))
 	}
@@ -93,7 +105,8 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 	if groups.On(SelfMetricsPeers) {
 		a.writePeerMetrics(&b, family)
 	}
-	return a.finishMetrics(w, &b, family)
+	a.writeOTLPFamilies(&b, family)
+	return b.String()
 }
 
 // writeReloadsLocked writes the reloads of this instance's own input files,
@@ -101,19 +114,6 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 func (a *Allocator) writeReloadsLocked(b *strings.Builder, family func(name, kind, help string)) {
 	family("pue_allocator_reloads_total", "counter", "Reloads of the input files that changed them, by result: success when the changed files were put in force, failure when they were refused and the last good ones stayed; one refusal is counted once while it stays the same.")
 	fmt.Fprintf(b, "pue_allocator_reloads_total{result=\"failure\"} %d\npue_allocator_reloads_total{result=\"success\"} %d\n", a.reloadsFailed, a.reloadsOK)
-}
-
-// finishMetrics writes the otlp group's families and the runtime group's
-// go_ and process_ series after b, which every instance publishes, a
-// follower too: they are its own process's.
-func (a *Allocator) finishMetrics(w io.Writer, b *strings.Builder, family func(name, kind, help string)) error {
-	a.writeOTLPFamilies(b, family)
-	out := []byte(b.String())
-	if a.runtimeMetrics != nil && a.selfMetrics.Groups.On(SelfMetricsRuntime) {
-		out = a.runtimeMetrics(out)
-	}
-	_, err := w.Write(out)
-	return err
 }
 
 // writeLoadMetricsLocked writes the targets of the input files and what each

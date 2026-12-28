@@ -899,7 +899,7 @@ func (c *Client) postViews(ctx context.Context, addr string, hb allocapi.Heartbe
 	if err != nil {
 		return err
 	}
-	_, err = c.post(ctx, addr, allocapi.ViewsPath, "views", body, c.heartbeatBound())
+	_, err = c.post(ctx, addr, c.base.JoinPath(allocapi.ViewsPath), "views", body, c.heartbeatBound())
 	return err
 }
 
@@ -1029,7 +1029,7 @@ func (c *Client) lookup(ctx context.Context) []string {
 // URL's host as the Host header, within timeout, and returns its reply.
 func (c *Client) heartbeatTo(ctx context.Context, addr string, body []byte, timeout time.Duration) (allocapi.HeartbeatReply, error) {
 	var reply allocapi.HeartbeatReply
-	raw, err := c.post(ctx, addr, allocapi.HeartbeatPath, "heartbeat", body, timeout)
+	raw, err := c.post(ctx, addr, c.base.JoinPath(allocapi.HeartbeatPath), "heartbeat", body, timeout)
 	if err != nil {
 		return reply, err
 	}
@@ -1050,11 +1050,11 @@ func (c *Client) hostAt(addr string) string {
 	return net.JoinHostPort(addr, port)
 }
 
-// post posts body, a JSON object, to path of the allocator instance at addr
+// post posts body, a JSON object, to the URL at of the allocator instance at addr
 // within timeout, and returns what a 2xx answer says. what names it in an
 // error.
-func (c *Client) post(ctx context.Context, addr, path, what string, body []byte, timeout time.Duration) ([]byte, error) {
-	u := *c.base.JoinPath(path)
+func (c *Client) post(ctx context.Context, addr string, at *url.URL, what string, body []byte, timeout time.Duration) ([]byte, error) {
+	u := *at
 	u.Host = c.hostAt(addr)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

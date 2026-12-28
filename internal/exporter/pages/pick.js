@@ -167,7 +167,7 @@ function showPicker() {
     }
   }
   const away = refusal !== "" || waiting;
-  $("pick-note").textContent = refusal || (waiting ? "Reading the body…" : "Press a value to make a metric of it, or several to add them together.") + (away ? "" : pickCut);
+  $("pick-note").textContent = refusal || (waiting ? "Reading the body…" : "Press one value or several. Press one again to leave it out.") + (away ? "" : pickCut);
   $("pick-tree").hidden = away;
   drawPicks(away);
   markPicked();
@@ -306,9 +306,14 @@ function pressPick(button) {
     picks[picks.indexOf(alike)] = pick;
   } else picks.push(pick);
   openPick(pick);
-  // The list is by the tree, for the next pick; the form of one alone is seen whole.
-  const form = picks.length > 1 ? $("pick-list-form") : $("pick-form");
-  form.scrollIntoView({ block: form.offsetHeight > innerHeight * 0.6 ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  showBeside(button, picks.length > 1 ? $("pick-list-form") : $("pick-form"));
+}
+// showBeside scrolls to what is below the tree, as far as leaves the value
+// pressed in sight, and with it the values to press next.
+function showBeside(button, form) {
+  const bar = document.querySelector("header"), top = (bar && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0) + 48;
+  const by = Math.min(form.getBoundingClientRect().bottom + 12 - innerHeight, button.getBoundingClientRect().top - top);
+  if (by > 0) scrollBy({ top: by, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 // openPick shows the form of one of the metrics picked.
 function openPick(pick) {
@@ -408,7 +413,8 @@ function drawPicks(refused) {
   const several = picks.length > 1;
   $("pick-form").hidden = refused || picked === null;
   $("pick-list-form").hidden = refused || !several;
-  $("pick-add-part").hidden = several;
+  // Of several, the list has the buttons that add and leave out.
+  $("pick-add-part").hidden = $("pick-close").hidden = several;
   drawFinish(refused);
   if (picked) drawPick();
   drawList();
@@ -470,16 +476,22 @@ function drawList() {
   if (picks.length < 2) { $("pick-list").replaceChildren(); return; }
   let stopped = false;
   $("pick-list").replaceChildren(...picks.map((pick) => {
-    const row = document.createElement("li"), head = document.createElement("div"), open = document.createElement("button"), out = document.createElement("button"), about = document.createElement("div"), path = document.createElement("code"), said = document.createElement("span");
+    const row = document.createElement("li"), open = document.createElement("button"), out = document.createElement("button"), name = document.createElement("b"), about = document.createElement("span"), path = document.createElement("code"), said = document.createElement("span");
     const rule = ruleOf(pick), wrong = pickWrong(pick, rule);
     if (wrong !== "") stopped = true;
-    head.className = "pick-head";
     about.className = "note";
     open.type = out.type = "button";
     open.className = "pick-open";
-    open.textContent = pick.name || "(no name)";
+    name.textContent = pick.name || "(no name)";
     open.setAttribute("aria-current", String(pick === picked));
-    open.addEventListener("click", () => { openPick(pick); $("pick-name").focus(); });
+    open.addEventListener("click", () => {
+      openPick(pick);
+      // A phone's keyboard would cover the form: it comes with a press on a field.
+      const touch = matchMedia("(pointer: coarse)").matches;
+      (touch ? $("pick-list").querySelector('[aria-current="true"]') : $("pick-name")).focus({ preventScroll: true });
+      const form = $("pick-form"), room = innerHeight - form.offsetHeight;
+      form.scrollIntoView({ block: room < 80 ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
     out.className = "icon-btn";
     out.textContent = "×";
     out.setAttribute("aria-label", "Leave out " + shownOf(pick));
@@ -490,13 +502,16 @@ function drawList() {
       (left[Math.min(at, left.length - 1)] || $("pick-close")).focus({ preventScroll: true });
     });
     path.textContent = shownOf(pick);
-    said.textContent = " " + (wrong || rule.samples.length + " series");
+    said.textContent = " · " + (wrong || rule.samples.length + " series");
     said.classList.toggle("wrong", wrong !== "");
     about.append(path, said);
-    head.append(open, out);
-    row.append(head, about);
+    open.append(name, about);
+    row.append(open, out);
     return row;
   }));
+  // The metric whose form is open is in sight in a long list.
+  const list = $("pick-list"), row = list.children[picks.indexOf(picked)];
+  list.scrollTop = Math.max(row.offsetTop + row.offsetHeight - list.clientHeight, Math.min(list.scrollTop, row.offsetTop));
   $("pick-list-add").textContent = "Add " + picks.length + " metrics";
   $("pick-list-add").disabled = stopped;
 }
@@ -578,6 +593,12 @@ function addPicks(event) {
 }
 $("pick-form").addEventListener("submit", addPicks);
 $("pick-list-form").addEventListener("submit", addPicks);
+$("pick-clear").addEventListener("click", () => {
+  const { button } = picked;
+  clearPicks();
+  button.focus({ preventScroll: true });
+  button.scrollIntoView({ block: "nearest" });
+});
 $("pick-show").addEventListener("click", () => {
   editorBox.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   showAdded();

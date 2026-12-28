@@ -289,7 +289,7 @@ func TestTheStatusPageLinksTheAllocatorsViewAndSaysTheBundleInForce(t *testing.T
 	page := getPage(t, server, "/static-targets/status")
 	requireContains(t, page,
 		`as the member <a href="http://pue-allocator:9116/?member=pod&#43;0%261" title="the allocator's view of pod 0&amp;1">pod 0&amp;1</a>:`,
-		`<p class="meta" id="bundle">The bundle in force is generation <code>g7</code>, in force since <time datetime="`+st.InForceAt.UTC().Format(time.RFC3339)+`">`+st.InForceAt.UTC().Format(time.RFC3339)+`</time> (1m30s ago). The allocator was last heard from at <time datetime="`)
+		`<p class="meta" id="bundle">Configuration bundle is generation <code>g7</code>, in force since <time datetime="`+st.InForceAt.UTC().Format(time.RFC3339)+`">`+st.InForceAt.UTC().Format(time.RFC3339)+`</time> (1m30s ago). The allocator was last heard from at <time datetime="`)
 	b := statusJSON(t, server, "/static-targets/status").Bundle
 	if b == nil || b.Member != "pod 0&1" || b.MemberView != "http://pue-allocator:9116/?member=pod+0%261" || b.Generation != "g7" || b.InForceSince != st.InForceAt.UTC().Format(time.RFC3339) || b.LastSync == "" {
 		t.Errorf("the JSON's allocator is %+v", b)

@@ -104,7 +104,10 @@ func TestFindTheExporterKeepsThePage(t *testing.T) {
 	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, namesConfig, namesTargets, "")), "r1")
 	page := ask(a.Handler(""), "/?reads=", "").Body.String()
 	requireIn(t, page, `form.matches(".reads") ? ["reads", "part"] : ["endpoint"]`, `askInPlace($("filter"), ["filter"]);`, `history.pushState(null, "", url);`, `addEventListener("popstate", () => {`,
-		`<a class="btn" href="v1/status" data-json>JSON</a>`)
+		`<a class="btn" href="v1/status" data-json>JSON</a>`,
+		// The refresh controls are there before a metric is asked for, so
+		// nothing of the frame appears with the answer.
+		`<form class="refresh" id="refresh" method="get">`)
 	fragment := ask(a.Handler(""), "/?reads=eu_orders_total&format=fragment", "").Body.String()
 	requireIn(t, fragment, `id="readers"`, `value="eu_orders_total"`)
 	if strings.Contains(fragment, "<html") {

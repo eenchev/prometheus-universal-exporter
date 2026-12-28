@@ -137,16 +137,14 @@
       else url.searchParams.delete("meta");
       history.replaceState(null, "", url);
       refresh();
+      asked = askedOf(url);
     });
   }
   if (filter) {
     filter.addEventListener("input", filterRows);
     $("filter").addEventListener("submit", (event) => {
       event.preventDefault();
-      const url = new URL(location.href);
-      if (filter.value.trim() === "") url.searchParams.delete("filter");
-      else url.searchParams.set("filter", filter.value.trim());
-      location.assign(url);
+      askInPlace($("filter"), ["filter"]);
     });
     filterRows();
   }
@@ -435,17 +433,19 @@
     schedule();
   });
   $("refresh").addEventListener("submit", (event) => event.preventDefault());
-  // Find the exporter puts the metric in the URL, as the form without
-  // JavaScript does, and refreshes the content rather than load the page
-  // again. Each metric asked for is a step of the browser's history, and
-  // going back or forward shows its answer. What of the frame tells the
-  // metric follows it: the title, the links to the JSON, and the refresh
-  // controls, which the form alone goes without.
-  const lookupOf = (url) => JSON.stringify([url.searchParams.get("reads"), url.searchParams.get("part")]);
-  let lookup = lookupOf(new URL(location.href));
-  function showLookup(url) {
-    lookup = lookupOf(url);
-    const reads = (url.searchParams.get("reads") || "").trim(), part = (url.searchParams.get("part") || "").trim();
+  // Find the exporter, Explain and Search all put what is asked in the URL,
+  // as their forms do without JavaScript, and refresh the content rather than
+  // load the page again. Each question is a step of the browser's history,
+  // and going back or forward shows its answer.
+  const askedOf = (url) => JSON.stringify(["reads", "part", "endpoint", "filter", "meta"].map((name) => url.searchParams.get(name)));
+  let asked = askedOf(new URL(location.href));
+  // showAsked has the frame follow the URL. Of a metric asked for it tells
+  // the title, the links to the JSON, and the refresh controls, which the
+  // form alone goes without.
+  function showAsked(url) {
+    asked = askedOf(url);
+    if (!url.searchParams.has("reads")) return;
+    const reads = url.searchParams.get("reads").trim(), part = (url.searchParams.get("part") || "").trim();
     document.title = (reads ? "Source of " + reads : "Identify metric source") + " · PUE Target Allocator";
     $("refresh").hidden = !reads;
     const query = new URLSearchParams();
@@ -453,33 +453,41 @@
     if (reads) query.set("reads", reads);
     for (const link of document.querySelectorAll("a[data-json]")) link.search = reads ? query.toString() : "";
   }
-  content.addEventListener("submit", (event) => {
-    const form = event.target;
-    if (!form.matches("form.reads")) return;
-    event.preventDefault();
+  // askInPlace asks what the boxes of form, by their names, hold.
+  function askInPlace(form, names) {
     const url = new URL(location.href);
     url.hash = "";
-    for (const name of ["reads", "part"]) {
+    for (const name of names) {
       const value = form.elements[name] ? form.elements[name].value.trim() : "";
       if (value || name === "reads") url.searchParams.set(name, value);
       else url.searchParams.delete(name);
     }
-    if (lookupOf(url) !== lookup) {
+    if (askedOf(url) !== asked) {
       history.pushState(null, "", url);
-      showLookup(url);
+      showAsked(url);
     }
     const came = lateButton(form.querySelector('button[type="submit"]'));
-    refresh().finally(came);
+    return refresh().finally(came);
+  }
+  content.addEventListener("submit", async (event) => {
+    const form = event.target;
+    if (!form.matches("form.explain")) return;
+    event.preventDefault();
+    await askInPlace(form, form.matches(".reads") ? ["reads", "part"] : ["endpoint"]);
+    const explanation = $("explanation");
+    if (explanation) explanation.scrollIntoView({block: "nearest"});
   });
   addEventListener("popstate", () => {
     const url = new URL(location.href);
-    if (lookupOf(url) === lookup) return;
+    if (askedOf(url) === asked) return;
     // The auto-refresh stays as it was last chosen.
     if ((url.searchParams.get("refresh") || "off") !== every.value) {
       url.searchParams.set("refresh", every.value);
       history.replaceState(null, "", url);
     }
-    showLookup(url);
+    if (filter) filter.value = url.searchParams.get("filter") || "";
+    if (sourceLabels) sourceLabels.checked = url.searchParams.get("meta") === "1";
+    showAsked(url);
     refresh(true);
   });
   // What a page shows depends on the instance's role: a follower leaves

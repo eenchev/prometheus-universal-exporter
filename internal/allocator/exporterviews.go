@@ -406,14 +406,11 @@ func latestRows(rows []viewRow, table *fetch.StatusTable) []viewRow {
 		return ""
 	}
 	key := func(cells []allocapi.TableCell) string {
-		var b strings.Builder
+		var texts []string
 		for _, i := range table.Key {
-			b.WriteString(cells[i].Text + "\x00")
-			if !cells[i].At {
-				b.WriteString(cells[i].Note + "\x00")
-			}
+			texts = append(texts, cells[i].Text, cells[i].Note)
 		}
-		return b.String()
+		return strings.Join(texts, "\x00")
 	}
 	latest := map[string]viewRow{}
 	for _, row := range rows {

@@ -22,7 +22,7 @@ import { chromium, type Locator } from "playwright";
 import { handle } from "../src/handler";
 import { EXAMPLE_ENDPOINT, EXPLAIN_ENDPOINTS, PICKED_COLLECTORS, READ_METRICS, READ_NOTE, READ_TYPES } from "../src/frame";
 import { INSTANCES, type Manifest, requestKey } from "../src/snapshot";
-import { chooseFormat, formats, metricsOf, tickAll } from "./tick";
+import { addPicked, chooseFormat, formats, metricsOf, tickAll } from "./tick";
 
 const OUT = process.env.OUT ?? "dist";
 const PORT = Number(process.env.PORT ?? "8788");
@@ -396,12 +396,10 @@ async function picking(base: string): Promise<number> {
       await values.first().waitFor({ timeout: 5000 }).catch(() => undefined);
       const metrics = await metricsOf(frame, values);
       if (metrics.length === 0) problems.push(`${what} at ${width} pixels: no values to pick`);
-      await frame.locator("#pick-several").check();
       await tickAll(values);
-      await frame.locator("#pick-list-add").click();
+      await addPicked(frame);
       await runs(`${what} with every value`, true);
       await frame.locator("#pick-undo").click();
-      await frame.locator("#pick-several").uncheck();
       for (const [i, { value }] of metrics.entries()) {
         await value.click();
         const name = await frame.locator("#pick-name").inputValue();

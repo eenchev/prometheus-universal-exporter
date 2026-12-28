@@ -322,7 +322,7 @@ func TestTheNameAndPathAreWrittenIntoTheYAML(t *testing.T) {
 func TestPickValuesIsThePlaygroundsAlone(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	const views = `<div class="modes" id="body-views" role="radiogroup" aria-label="Show the body as"`
-	requireContains(t, getPage(t, server, "/collectors?playground=1"), views+">", `id="pick-form"`, `id="pick-several"`, `id="pick-finish"`, `id="pick-answer"`)
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), views+">", `id="pick-form"`, `id="pick-list-form"`, `id="pick-finish"`, `id="pick-answer"`)
 	requireContains(t, getPage(t, server, "/collectors?collector=rooms"), views+" hidden>")
 	server.SetDebug(DebugOff)
 	page := getPage(t, server, "/collectors?collector=rooms")

@@ -551,10 +551,11 @@ playground becomes a copy of that collector, and the answer its pasted body.
   itself, and *Run* gives them as the exporter makes them.
 - **Values already added.** A ✓ marks the values that the collector's rules
   read. A metric that is there already cannot be added again.
-- **Several at once.** With *Pick several* on, a press ticks a value and
-  another press unticks it. The list below the body has the metric of each,
-  with a name you can change, and one button adds them all. *Undo* takes them
-  all out.
+- **Several at once.** Press more values to pick them beside the first, and
+  press one again to leave it out. A list below the body then has the metric
+  of each: press a name there to change that metric's name, type, labels or
+  items in its form. One button adds them all, and *Undo* takes them all
+  out again. *Clear all* picks none.
 - **Finish the collector.** Once a metric is added, write the collector's name
   and, for `http`, its path on the target there. They go into the YAML. A URL
   pasted as the path leaves its path. *Copy as a collectors file* copies the

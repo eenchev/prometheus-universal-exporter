@@ -42,7 +42,7 @@
 <p class="meta">Version {{.Version}}, revision {{.Revision}}</p>
 {{- end}}
 </div>
-<form class="refresh" id="refresh" method="get"{{with .Reads}}{{if not .Reads}} hidden{{end}}{{end}}>
+<form class="refresh" id="refresh" method="get">
 <a class="button" id="refresh-now" href="">Refresh</a>
 <label>Auto-refresh <select name="refresh" id="refresh-every">
 {{- range .Refresh.Choices}}
@@ -447,15 +447,13 @@
   // and going back or forward shows its answer.
   const askedOf = (url) => JSON.stringify(["reads", "part", "endpoint", "filter", "meta"].map((name) => url.searchParams.get(name)));
   let asked = askedOf(new URL(location.href));
-  // showAsked has the frame follow the URL. Of a metric asked for it tells
-  // the title, the links to the JSON, and the refresh controls, which the
-  // form alone goes without.
+  // showAsked has the frame follow the URL: of a metric asked for it tells
+  // the title and the links to the JSON.
   function showAsked(url) {
     asked = askedOf(url);
     if (!url.searchParams.has("reads")) return;
     const reads = url.searchParams.get("reads").trim(), part = (url.searchParams.get("part") || "").trim();
     document.title = (reads ? "Source of " + reads : "Identify metric source") + " · PUE Target Allocator";
-    $("refresh").hidden = !reads;
     const query = new URLSearchParams();
     if (part) query.set("part", part);
     if (reads) query.set("reads", reads);

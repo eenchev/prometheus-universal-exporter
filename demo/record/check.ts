@@ -321,6 +321,7 @@ async function forms(base: string): Promise<number> {
     const submit = page.locator('form.reads button[type="submit"]');
     await open(path);
     await offers("Identify metric source", list, [...READ_METRICS, READ_NOTE]);
+    if (!(await page.locator("#refresh-now").isVisible())) problems.push("Identify metric source has no Refresh before a metric is asked for");
     // A refresh of an answer makes the form anew, and keeps what was chosen.
     await open(path + encodeURIComponent(READ_METRICS[0]!));
     await choose(list, READ_METRICS[2]!);

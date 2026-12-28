@@ -13,6 +13,64 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.20.0
+
+### What changed for you
+
+- Deploys exporter 2.20.0: read its `### What changed for you` before
+  upgrading.
+
+### Fixed
+
+- `off` without quotes in a values file works for `server.debug` and
+  `server.statusRefresh`. YAML reads it as `false`, which the chart refused.
+- `0` without quotes in a values file works for `server.configWatchInterval`,
+  `server.probeTimeoutOffset`, `server.probeDefaultTimeout`,
+  `allocator.settle`, `allocator.configWatchInterval` and
+  `allocator.showGone`, as documented. The chart refused it.
+- An invalid `server.configWatchInterval` fails rendering with the allocator
+  too, where it was ignored.
+
+## exporter 2.20.0
+
+### What changed for you
+
+- In allocator mode the exporter no longer has the *Chained collectors* and
+  *GCP Cloud Monitoring* pages: they are on the leading Target Allocator
+  instance, for every exporter at once. An exporter that reads its own files
+  keeps them.
+- *Pick values* in the playground has no *Pick several* slider: press one
+  value or several. Each of several has its whole form, with its type,
+  labels and items, and one button adds them all; *Clear all* picks none.
+  Pressing another value no longer replaces the one picked; press a value
+  again to leave it out ([Pick
+  values](docs/DEBUGGING.md#debugging-on-the-collectors-page)).
+
+### New
+
+- The Target Allocator's leader shows *Chained collectors* and *GCP Cloud
+  Monitoring* under Help while the configuration has such collectors: each
+  chain's last trip on each exporter, the Google Cloud tables with the
+  exporter of each row, and what is billed added up over the exporters.
+  Exporters send only what changed, compressed
+  ([Chained collectors and Google Cloud](docs/ALLOCATOR-RESULTS.md#chained-collectors-and-google-cloud)).
+
+### Fixed
+
+- *Find the exporter*, *Explain* and *Search all* on the Target Allocator's
+  pages update the answer in place instead of loading the whole page again,
+  and keep the auto-refresh chosen. The browser's Back and Forward step
+  through what was asked.
+- A Target Allocator follower no longer links *Identify metric source*, which
+  only the leader answers.
+- `starttls: true` on an `ldap`, `smtp`, `tcp` or `tlscert` collector is told
+  the values that request type takes, not those of every type. The same goes
+  for other keys whose values differ between request types.
+- An unknown key or a wrong kind of value inside a block such as `login`,
+  `xoauth2`, `rate_limit`, `decoder.binary` or an entry of `steps` is
+  reported by the block's name in the file. The message named an internal
+  type before, and for `discovered_targets` printed a whole one.
+
 ## chart 2.19.0
 
 ### What changed for you

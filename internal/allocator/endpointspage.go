@@ -30,6 +30,7 @@ func (a *Allocator) serveEndpointsPage(w http.ResponseWriter, r *http.Request) {
 		StatusPath: StatusPath, HeartbeatPath: allocapi.HeartbeatPath, ViewsPath: allocapi.ViewsPath, BundlePath: allocapi.BundlePath,
 		SDPathPrefix: allocapi.SDPathPrefix, OwnersPath: allocapi.OwnersPath, PeerPath: PeerPath, VotePath: VotePath, SnapshotPath: SnapshotPath,
 	}
+	data.Role, data.RoleEvery = a.pageRole()
 	var body bytes.Buffer
 	if err := endpointsTemplate.Execute(&body, data); err != nil {
 		a.logger.Error("rendering the endpoints page failed", "error", err)

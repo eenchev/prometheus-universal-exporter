@@ -286,6 +286,11 @@ type pageFrame struct {
 // IsView says the page is that of the view name.
 func (f pageFrame) IsView(name string) bool { return f.View != nil && f.View.View == name }
 
+// Leads reports whether the instance answers for the members and their
+// targets: it leads, or has no peers. The pages of one that does not leave
+// out the link to Identify metric source, which only a leader answers.
+func (f pageFrame) Leads() bool { return f.Role == "" || f.Role == "leader" }
+
 // pageRole is this instance's role among its peers, leader, follower or
 // deciding, "" without --peers, and how often it may change: every round of
 // the checks. What a page shows depends on it (Status.Partial), so the

@@ -67,7 +67,7 @@ and `http_exporter_target_partial`
 
 When a series is missing, the first question is which target it comes from,
 and on which exporter. *Identify metric source*, under Help in the sidebar of
-every page of the allocator, takes a metric's name as Prometheus has it, such as
+every page of the allocator (of several instances, the leader), takes a metric's name as Prometheus has it, such as
 `app_orders_total`, and names
 
 - each static or probe target that gives it, with its entry or its job;

@@ -1930,10 +1930,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   ([Scrape results](ALLOCATOR-RESULTS.md#scrape-results)). The *Failing
   static targets* tile at the top counts those that failed and links here.
 
-*Identify metric source*, under Help in the sidebar of every page, finds the
+*Identify metric source*, under Help in the sidebar of the leader, finds the
 target and the exporter a metric comes from
 ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)). *Chained
-collectors* and *GCP Cloud Monitoring* are linked there too, on the leader,
+collectors* and *GCP Cloud Monitoring* are linked there too,
 while the configuration has such collectors
 ([Chained collectors and Google Cloud](ALLOCATOR-RESULTS.md#chained-collectors-and-google-cloud)).
 

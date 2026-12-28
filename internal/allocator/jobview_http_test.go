@@ -243,7 +243,7 @@ func TestTheJobViewListsItsTargets(t *testing.T) {
 		t.Fatalf("the view answered %d %v", rec.Code, rec.Header())
 	}
 	requireIn(t, page, "<title>Probe job websites · PUE Target Allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
-		`<h1>Probe job <span class="member-id">websites</span></h1>`, `<a class="btn" href="v1/status?job=websites">JSON</a>`,
+		`<h1>Probe job <span class="member-id">websites</span></h1>`, `<a class="btn" href="v1/status?job=websites" data-json>JSON</a>`,
 		`<input type="hidden" name="job" value="websites">`, `<label for="target-filter">Filter: target, member or label</label>`,
 		"looks through every target of the job, beyond the 1000 a list shows. Both match a target, the member it is routed to and the labels shown.",
 		`<tr><th>Collector</th><td>demo</td></tr>`, `<span class="label">team=web</span>`, `<span class="label">api_key=&lt;redacted&gt;</span>`, `<span class="label">timeout=10s</span>`,

@@ -379,8 +379,10 @@
   // not asked again at every tick of the auto-refresh. One asked after the
   // URL changed, as the Show source labels box changes it, aborts the one
   // waiting, whose answer is to the URL before, and asks again, so the
-  // latest wins and an answer to a URL left is never swapped in.
-  async function refresh() {
+  // latest wins and an answer to a URL left is never swapped in. The forms
+  // of the new content are as the URL has them with fromURL, and otherwise
+  // keep what was typed.
+  async function refresh(fromURL = false) {
     const url = new URL(location.href);
     url.searchParams.set("format", "fragment");
     url.hash = "";
@@ -398,7 +400,7 @@
       // A form of the content keeps what was typed.
       const typed = (form) => [...form.querySelectorAll('input:not([type="hidden"])')];
       const form = content.querySelector("form.explain");
-      const kept = form && typed(form).map((input) => input.value);
+      const kept = form && !fromURL && typed(form).map((input) => input.value);
       keepPlace(content, () => arrange(() => keepDiagram(() => {
         content.innerHTML = text;
         const now = content.querySelector("form.explain");
@@ -428,7 +430,7 @@
     const s = seconds();
     if (!s || document.visibilityState === "hidden") return;
     if (Date.now() - refreshedAt >= s * 1000) refresh();
-    timer = setInterval(refresh, s * 1000);
+    timer = setInterval(() => refresh(), s * 1000);
   }
   $("refresh-now").addEventListener("click", (event) => {
     event.preventDefault();
@@ -441,6 +443,53 @@
     schedule();
   });
   $("refresh").addEventListener("submit", (event) => event.preventDefault());
+  // Find the exporter puts the metric in the URL, as the form without
+  // JavaScript does, and refreshes the content rather than load the page
+  // again. Each metric asked for is a step of the browser's history, and
+  // going back or forward shows its answer. What of the frame tells the
+  // metric follows it: the title, the links to the JSON, and the refresh
+  // controls, which the form alone goes without.
+  const lookupOf = (url) => JSON.stringify([url.searchParams.get("reads"), url.searchParams.get("part")]);
+  let lookup = lookupOf(new URL(location.href));
+  function showLookup(url) {
+    lookup = lookupOf(url);
+    const reads = (url.searchParams.get("reads") || "").trim(), part = (url.searchParams.get("part") || "").trim();
+    document.title = (reads ? "Source of " + reads : "Identify metric source") + " · PUE Target Allocator";
+    $("refresh").hidden = !reads;
+    const query = new URLSearchParams();
+    if (part) query.set("part", part);
+    if (reads) query.set("reads", reads);
+    for (const link of document.querySelectorAll("a[data-json]")) link.search = reads ? query.toString() : "";
+  }
+  content.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!form.matches("form.reads")) return;
+    event.preventDefault();
+    const url = new URL(location.href);
+    url.hash = "";
+    for (const name of ["reads", "part"]) {
+      const value = form.elements[name] ? form.elements[name].value.trim() : "";
+      if (value || name === "reads") url.searchParams.set(name, value);
+      else url.searchParams.delete(name);
+    }
+    if (lookupOf(url) !== lookup) {
+      history.pushState(null, "", url);
+      showLookup(url);
+    }
+    const came = lateButton(form.querySelector('button[type="submit"]'));
+    refresh().finally(came);
+  });
+  addEventListener("popstate", () => {
+    const url = new URL(location.href);
+    if (lookupOf(url) === lookup) return;
+    // The auto-refresh stays as it was last chosen.
+    if ((url.searchParams.get("refresh") || "off") !== every.value) {
+      url.searchParams.set("refresh", every.value);
+      history.replaceState(null, "", url);
+    }
+    showLookup(url);
+    refresh(true);
+  });
   // What a page shows depends on the instance's role: a follower leaves
   // the members, the targets and the discovery sources to the leader. So,
   // auto-refresh or not, a page of an instance with peers asks for the role

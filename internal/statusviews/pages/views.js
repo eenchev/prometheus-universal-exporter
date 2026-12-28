@@ -24,7 +24,20 @@
   // one under the other.
   function chainPicker(content) {
     let shown = "";
+    // A trip that was closed stays so after a refresh, which opens the first
+    // of new content, and one that was open is kept open.
+    const open = new Map();
+    function keepTrips() {
+      for (const trip of content.querySelectorAll("details.trip")) {
+        if (open.has(trip.id)) trip.open = open.get(trip.id);
+        else open.set(trip.id, trip.open);
+      }
+    }
+    content.addEventListener("toggle", (event) => {
+      if (event.target.matches("details.trip")) open.set(event.target.id, event.target.open);
+    }, true);
     function show() {
+      keepTrips();
       const select = document.getElementById("chained-collector");
       if (!select) return;
       const options = [...select.options];

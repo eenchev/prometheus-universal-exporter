@@ -99,7 +99,7 @@ func TestTheAllocatorShowsTheChainedCollectorsOfEveryExporter(t *testing.T) {
 	postParts(t, a, "r2", map[string]any{allocapi.ChainsPart: tripOf(now.Add(-time.Minute), "http://two", true)})
 	html := page("/?view=chains")
 	for _, want := range []string{"<title>Chained collectors · PUE Target Allocator</title>", `<a href="./?view=chains" aria-current="page">`, `id="chain-builds"`,
-		`id="trip-builds-r2" open>`, `id="trip-builds-r1">`, "GET /api/json &lt;b&gt;", `id="unreported">Not reported yet by <a href="?member=r3">r3</a>`, "http://r1:9115/static-targets/status", `href="v1/status?view=chains"`} {
+		`id="trip-builds/r2" open>`, `id="trip-builds/r1">`, "GET /api/json &lt;b&gt;", `id="unreported">Not reported yet by <a href="?member=r3">r3</a>`, "http://r1:9115/static-targets/status", `href="v1/status?view=chains"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the page lacks %s", want)
 		}
@@ -108,6 +108,17 @@ func TestTheAllocatorShowsTheChainedCollectorsOfEveryExporter(t *testing.T) {
 	if len(v.Chains) != 1 || !v.Chains[0].Failed || len(v.Chains[0].Trips) != 2 || v.Chains[0].Trips[0].Member != "r2" || v.Chains[0].Trips[1].Target != "http://one" || len(v.Unreported) != 1 {
 		t.Errorf("the JSON is %+v", v)
 	}
+	// A trip that ended by a clock that is ahead is not one to come, the
+	// trips keep their order, and what reads as a credential is masked.
+	postParts(t, a, "r1", map[string]any{allocapi.ChainsPart: tripOf(now.Add(time.Minute), "http://user:hunter2@one", true)})
+	html = page("/?view=chains")
+	if strings.Contains(html, "in 1m") || strings.Contains(html, "hunter2") {
+		t.Error("the page shows a trip to come, or a password")
+	}
+	if v := statusViewOf[ViewStatus](t, h, "view=chains", ""); v.Members != 3 || v.Chains[0].Trips[0].Member != "r1" {
+		t.Errorf("the trips are not by name: %+v", v)
+	}
+	postParts(t, a, "r1", map[string]any{allocapi.ChainsPart: tripOf(now, "http://one", false)})
 	// What did not change is not sent again, and stays.
 	postParts(t, a, "r1", map[string]any{allocapi.ChainsPart: tripOf(now, "http://one", false)})
 	if _, held := askedOf(t, a, "r1"); len(held) != 1 {
@@ -143,6 +154,14 @@ func TestTheAllocatorWithoutSuchCollectorsShowsNoView(t *testing.T) {
 	}
 	if rec := ask(h, StatusPath+"?view=chains", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("the JSON is answered %d", rec.Code)
+	}
+}
+
+// Before the member list has an exporter the page says so.
+func TestAViewWithoutMembersSaysSo(t *testing.T) {
+	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, chainConfig, "", "")))
+	if !strings.Contains(ask(a.Handler(""), "/?view=chains", "").Body.String(), `id="no-members"`) {
+		t.Error("the page does not say that there is no exporter")
 	}
 }
 

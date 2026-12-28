@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 )
 
 // In allocator mode each replica makes the chained requests and the reads of
@@ -106,6 +107,21 @@ type TableCell struct {
 	At   bool     `json:"a,omitempty"`
 	Wide bool     `json:"i,omitempty"`
 	Num  *float64 `json:"v,omitempty"`
+}
+
+// FailingFirst orders rows for a cut, those with a cell marked bad or as a
+// warning first.
+func FailingFirst(a, b []TableCell) int {
+	failing := func(row []TableCell) bool {
+		return slices.ContainsFunc(row, func(c TableCell) bool { return c.Bad || c.Warn })
+	}
+	switch failsA, failsB := failing(a), failing(b); {
+	case failsA == failsB:
+		return 0
+	case failsA:
+		return -1
+	}
+	return 1
 }
 
 // FitRows are the first of rows whose JSON fits in a part, and how many are

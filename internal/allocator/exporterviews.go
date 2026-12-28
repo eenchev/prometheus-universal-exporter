@@ -54,6 +54,8 @@ type ViewStatus struct {
 	Leader  string `json:"leader,omitempty"`
 	// Unreported are the members of the list that have not told theirs.
 	Unreported []string `json:"unreported,omitempty"`
+	// Members counts the members of the list.
+	Members int `json:"members"`
 	// Chains are the chained collectors, of the view "chains", and Section
 	// the tables of a request type's view, a row naming its exporter.
 	Chains  []ChainView          `json:"chains,omitempty"`
@@ -63,7 +65,8 @@ type ViewStatus struct {
 }
 
 // ChainView is a chained collector with its last trip on each exporter, those
-// that failed first and then the latest, of which More are left out.
+// that failed first, by the exporter's name. More counts those left out, the
+// oldest.
 type ChainView struct {
 	Collector string          `json:"collector"`
 	Failed    bool            `json:"failed"`
@@ -79,6 +82,9 @@ type ChainTripView struct {
 	allocapi.ChainTrip
 	Age     string        `json:"-"`
 	Diagram template.HTML `json:"-"`
+	// Open says the page shows it without a click: the first that failed,
+	// or else the latest.
+	Open bool `json:"-"`
 }
 
 // viewPage is what a view's page renders. Gone says the configuration in
@@ -230,6 +236,7 @@ func (a *Allocator) View(name string) (view ViewStatus, known bool) {
 		if !list[i].InList {
 			continue
 		}
+		view.Members++
 		if m == nil || m.views == nil {
 			view.Unreported = append(view.Unreported, list[i].ID)
 			continue
@@ -272,7 +279,7 @@ func chainViews(collectors []model.Collector, members []memberParts, now time.Ti
 			if err != nil {
 				continue
 			}
-			trips[trip.Collector] = append(trips[trip.Collector], ChainTripView{Member: members[i].member, StatusPage: members[i].statusPage, ChainTrip: trip, Age: statusviews.AgeNote(at, now)})
+			trips[trip.Collector] = append(trips[trip.Collector], ChainTripView{Member: members[i].member, StatusPage: members[i].statusPage, ChainTrip: trip, Age: statusviews.AgeNote(earlier(at, now), now)})
 		}
 	}
 	for i := range collectors {
@@ -293,7 +300,18 @@ func chainViews(collectors []model.Collector, members []memberParts, now time.Ti
 		if n := len(view.Trips); n > maxViewTrips {
 			view.Trips, view.More = view.Trips[:maxViewTrips], n-maxViewTrips
 		}
+		if len(view.Trips) > 0 {
+			view.Trips[0].Open = true
+		}
+		// By name, so that a refresh does not shuffle them.
+		slices.SortStableFunc(view.Trips, func(x, y ChainTripView) int {
+			if x.Failed != y.Failed {
+				return 0
+			}
+			return strings.Compare(x.Member, y.Member)
+		})
 		for i := range view.Trips {
+			view.Trips[i].Target = keptText(view.Trips[i].Target)
 			view.Trips[i].Blocks = keptBlocks(view.Trips[i].Blocks)
 			view.Trips[i].Diagram = statusviews.Diagram(view.Trips[i].Blocks)
 			view.Failed = view.Failed || view.Trips[i].Failed
@@ -304,6 +322,15 @@ func chainViews(collectors []model.Collector, members []memberParts, now time.Ti
 		views = append(views, view)
 	}
 	return views, unlisted
+}
+
+// earlier is the earlier of two moments: a trip has ended, whatever the
+// exporter's clock says.
+func earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
 }
 
 // The most blocks of a diagram and lines of a block that are drawn, more than
@@ -333,6 +360,14 @@ func keptBlocks(blocks []allocapi.ChainBlock) []allocapi.ChainBlock {
 	return blocks
 }
 
+// maxKeptBytes bounds a text of a member, as the member does.
+const maxKeptBytes = 1000
+
+// keptText is a text of a member as a page shows it.
+func keptText(text string) string {
+	return model.CutTo(fetch.RedactText(text), maxKeptBytes, true)
+}
+
 func keptLine(line string) string {
 	runes := []rune(fetch.RedactText(line))
 	return string(runes[:min(len(runes), statusviews.LineChars)])
@@ -357,7 +392,38 @@ func sectionOf(name string, collectors []model.Collector, members []memberParts,
 // viewRow is a table's row and the member that gave it.
 type viewRow struct {
 	member string
-	cells  []fetch.StatusCell
+	cells  []allocapi.TableCell
+}
+
+// latestRows are rows without those of which another member has a later one,
+// as when the target of a probe moved to another exporter: the one it left
+// keeps its row for a day.
+func latestRows(rows []viewRow, table *fetch.StatusTable) []viewRow {
+	at := func(cells []allocapi.TableCell) string {
+		if i := slices.IndexFunc(cells, func(c allocapi.TableCell) bool { return c.At }); i >= 0 {
+			return cells[i].Text
+		}
+		return ""
+	}
+	key := func(cells []allocapi.TableCell) string {
+		var b strings.Builder
+		for _, i := range table.Key {
+			b.WriteString(cells[i].Text + "\x00")
+			if !cells[i].At {
+				b.WriteString(cells[i].Note + "\x00")
+			}
+		}
+		return b.String()
+	}
+	latest := map[string]viewRow{}
+	for _, row := range rows {
+		k := key(row.cells)
+		// The times are RFC 3339 in UTC, which sort as text.
+		if last, seen := latest[k]; !seen || at(row.cells) > at(last.cells) {
+			latest[k] = row
+		}
+	}
+	return slices.DeleteFunc(rows, func(row viewRow) bool { return latest[key(row.cells)].member != row.member })
 }
 
 // fillTable gives table the rows of every member, in its order.
@@ -371,10 +437,10 @@ func fillTable(requestType string, table *fetch.StatusTable, members []memberPar
 		}
 		for _, cells := range part.Rows {
 			if len(cells) == len(table.Columns) {
-				rows = append(rows, viewRow{members[i].member, keptCells(cells, now)})
+				rows = append(rows, viewRow{members[i].member, cells})
 			}
 		}
-		note := part.More
+		note := keptText(part.More)
 		if part.Unlisted > 0 {
 			note = strings.TrimSpace(note + " " + fmt.Sprintf("%d rows are left out for room.", part.Unlisted))
 		}
@@ -386,26 +452,39 @@ func fillTable(requestType string, table *fetch.StatusTable, members []memberPar
 		rows = summed(rows)
 		table.Caption += " The reads of every exporter are added up."
 	}
-	if table.Compare != nil {
-		slices.SortStableFunc(rows, func(a, b viewRow) int { return table.Compare(a.cells, b.cells) })
+	if len(table.Key) > 0 {
+		rows = latestRows(rows, table)
 	}
 	if n := len(notes); n > maxViewNotes {
 		notes = append(notes[:maxViewNotes], fmt.Sprintf("%d more exporters leave rows out.", n-maxViewNotes))
 	}
 	if n := len(rows); n > maxViewRows {
+		slices.SortStableFunc(rows, func(a, b viewRow) int { return allocapi.FailingFirst(a.cells, b.cells) })
 		rows = rows[:maxViewRows]
-		notes = append([]string{fmt.Sprintf("The first %d of %d rows are shown.", maxViewRows, n)}, notes...)
+		notes = append([]string{fmt.Sprintf("%d of %d rows are shown, those that fail before others.", maxViewRows, n)}, notes...)
 	}
 	table.More = strings.Join(notes, " ")
-	table.Rows = make([][]fetch.StatusCell, len(rows))
+	type shownRow struct {
+		member string
+		cells  []fetch.StatusCell
+	}
+	shown := make([]shownRow, len(rows))
 	for i, row := range rows {
-		if !table.Sum {
-			row.cells = slices.Insert(row.cells, exporterAt, fetch.StatusCell{Text: row.member})
-		}
+		shown[i] = shownRow{row.member, keptCells(row.cells, now)}
+	}
+	if table.Compare != nil {
+		slices.SortStableFunc(shown, func(a, b shownRow) int { return table.Compare(a.cells, b.cells) })
+	}
+	table.Rows = make([][]fetch.StatusCell, len(shown))
+	for i, row := range shown {
 		table.Rows[i] = row.cells
+		if !table.Sum {
+			table.Rows[i] = slices.Insert(row.cells, exporterAt, fetch.StatusCell{Text: row.member})
+		}
 	}
 	if !table.Sum {
 		table.Columns = slices.Insert(slices.Clone(table.Columns), exporterAt, exporterColumn)
+		table.Filter = strings.Replace(table.Filter, "Filter: ", "Filter: exporter, ", 1)
 	}
 }
 
@@ -420,9 +499,11 @@ func keptCells(cells []allocapi.TableCell, now time.Time) []fetch.StatusCell {
 			} else {
 				cell.At = false
 			}
+		} else {
+			cell.Note = keptText(cell.Note)
 		}
-		if cell.Long {
-			cell.Text = fetch.RedactText(cell.Text)
+		if !cell.At {
+			cell.Text = keptText(cell.Text)
 		}
 		out[i] = fetch.StatusCell(cell)
 	}

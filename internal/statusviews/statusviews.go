@@ -47,9 +47,16 @@ var (
 	Script    = file("views.js")
 )
 
+// clockSkew is how far ahead of this one another process's clock may be
+// before a moment it just noted is said to be still to come.
+const clockSkew = 5 * time.Second
+
 // AgeNote says how far at is from now: "12s ago", or "in 5m".
 func AgeNote(at, now time.Time) string {
 	if at.After(now) {
+		if at.Sub(now) < clockSkew {
+			return "now"
+		}
 		return "in " + pagekit.Age(at.Sub(now))
 	}
 	return pagekit.Age(now.Sub(at)) + " ago"

@@ -147,13 +147,15 @@ exporter. The sidebar links each under Help while the configuration has such
 collectors, and a follower links neither.
 
 - *Chained collectors*, `/?view=chains`: each collector's last trip on each
-  exporter, up to 20 of them, those that failed first and then the latest;
-  the first is open, and a click opens another.
+  exporter, the 20 latest at most, those that failed first. The latest that
+  failed, or else the latest, is open, and a click opens another; a refresh
+  keeps what is open.
 - *GCP Cloud Monitoring*, `/?view=gcpmonitoring`: the tables of the
   exporter's page, with a column that names the exporter of each row. The
   filter finds an exporter by name too. *Billing* has one row a project, with
-  the calls and series of every exporter added up. A table shows at most
-  2,000 rows, and says how many there are.
+  the calls and series of every exporter added up. A target that moved to
+  another exporter is a row of the one that scraped it last. A table shows at
+  most 2,000 rows, those that fail before others, and says how many there are.
 
 A line at the top names the exporters that have not reported yet.
 `GET /v1/status?view=<name>` is the same as JSON; it is answered `404` when no
@@ -170,8 +172,8 @@ gzip-compressed, and nothing when none has. Followers ask for nothing, and
 neither does a leader whose configuration has no such collector.
 
 - A part (the chained collectors' trips, or one table) is at most 512 KiB
-  before it is compressed. Rows beyond that are left out, and the page says
-  how many.
+  before it is compressed. Rows beyond that are left out, those that fail
+  last, and the page says how many.
 - The leader keeps the parts compressed, in memory alone, until a page asks
   for them. After a change of leader the new one has them all within a
   heartbeat interval.

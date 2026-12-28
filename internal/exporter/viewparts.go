@@ -43,6 +43,11 @@ func (s *Server) ViewParts() map[string]any {
 			}
 			part := allocapi.TableRows{More: table.More}
 			part.Rows, part.Unlisted = allocapi.FitRows(rows)
+			if part.Unlisted > 0 {
+				// What fails is what a reader looks for.
+				slices.SortStableFunc(rows, allocapi.FailingFirst)
+				part.Rows, part.Unlisted = allocapi.FitRows(rows)
+			}
 			parts[allocapi.TablePart(section.Type, table.Name)] = part
 		}
 	}

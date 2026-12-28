@@ -3,6 +3,7 @@
 package allocator
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -72,7 +73,38 @@ func TestTheAllocatorShowsGoogleCloudOfEveryExporter(t *testing.T) {
 	if more := tables["types"].More; !strings.Contains(more, "r1: 7 rows are left out for room.") {
 		t.Errorf("what is left out is %q", more)
 	}
+	if !strings.Contains(page, "Filter: exporter, metric type") {
+		t.Error("the filter's label does not name the exporter")
+	}
 	if got := rows("targets"); len(got) != 0 {
 		t.Errorf("a row of other columns is taken: %v", got)
+	}
+}
+
+// The target of a probe that moved to another exporter is a row of the one
+// that scraped it last, and past the most rows those that fail are kept.
+func TestTheLatestAndTheFailingRowsAreShown(t *testing.T) {
+	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, readsConfig, readsTargets, "")), "r1", "r2")
+	row := func(name, at, failure string) []allocapi.TableCell {
+		n := 1.0
+		return []allocapi.TableCell{{Text: name}, {Text: "gcp"}, {Text: "projects/hub-one"}, {Text: "1", Num: &n}, {Text: "1s"}, {Text: at, At: true}, {Text: failure, Bad: failure != ""}}
+	}
+	part := allocapi.TablePart("gcpmonitoring", "types")
+	postParts(t, a, "r1", map[string]any{part: allocapi.TableRows{Rows: [][]allocapi.TableCell{row("moved", "2026-12-28T10:00:00Z", "403")}}})
+	postParts(t, a, "r2", map[string]any{part: allocapi.TableRows{Rows: [][]allocapi.TableCell{row("moved", "2026-12-28T11:00:00Z", "")}}})
+	types := func() fetch.StatusTable {
+		v := statusViewOf[ViewStatus](t, a.Handler(""), "view=gcpmonitoring", "")
+		return v.Section.Tables[slices.IndexFunc(v.Section.Tables, func(t fetch.StatusTable) bool { return t.Name == "types" })]
+	}
+	if got := types().Rows; len(got) != 1 || got[0][1].Text != "r2" {
+		t.Errorf("the rows of the target that moved are %v", got)
+	}
+	var many [][]allocapi.TableCell
+	for i := range maxViewRows {
+		many = append(many, row(fmt.Sprintf("t%04d", i), "2026-12-28T10:00:00Z", ""))
+	}
+	postParts(t, a, "r1", map[string]any{part: allocapi.TableRows{Rows: append(many, row("last", "2026-12-28T10:00:00Z", "403"))}})
+	if got := types(); len(got.Rows) != maxViewRows || got.Rows[0][0].Text != "last" || !strings.HasPrefix(got.More, "2000 of 2002 rows are shown") {
+		t.Errorf("%d rows, first %v: %s", len(got.Rows), got.Rows[0], got.More)
 	}
 }

@@ -688,6 +688,11 @@ type StatusTable struct {
 	// otherwise each row names its exporter.
 	Compare func(a, b []StatusCell) int `json:"-"`
 	Sum     bool                        `json:"-"`
+	// Key are the columns that say what a row is of. There, of the rows of
+	// one key that several exporters have, the exporter with the latest,
+	// by their first cell that is a time, shows its own. Without columns
+	// every exporter's show.
+	Key []int `json:"-"`
 }
 
 // StatusCell is a cell: its text, and a note under it in muted text. Bad

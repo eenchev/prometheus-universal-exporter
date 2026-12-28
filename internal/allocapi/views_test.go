@@ -54,3 +54,10 @@ func TestRowsAreCutToAPart(t *testing.T) {
 		t.Errorf("kept %d and left out %d of 3", len(kept), unlisted)
 	}
 }
+
+func TestRowsThatFailComeFirst(t *testing.T) {
+	ok, bad, partial := []TableCell{{Text: "ok"}}, []TableCell{{Text: "x"}, {Bad: true}}, []TableCell{{Warn: true}}
+	if FailingFirst(ok, bad) != 1 || FailingFirst(partial, ok) != -1 || FailingFirst(bad, partial) != 0 || FailingFirst(ok, ok) != 0 {
+		t.Error("the order is wrong")
+	}
+}

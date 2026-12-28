@@ -5,6 +5,9 @@
 {{- else if .Gone}}
 <p class="notice" id="no-view">The configuration in force has no collector that this page is about.</p>
 {{- else}}
+{{- if not .Members}}
+<p class="notice" id="no-members">No exporter is in the member list yet, so there is nothing to show.</p>
+{{- end}}
 {{- with .Unreported}}
 <p class="notice" id="unreported">Not reported yet by {{range $i, $m := .}}{{if $i}}, {{end}}<a href="?member={{$m}}">{{$m}}</a>{{end}}: an exporter does at its next heartbeat, once it has its configuration.</p>
 {{- end}}
@@ -28,8 +31,8 @@
 {{- range $chain := .Chains}}
 <section class="chain" id="chain-{{.Collector}}">
 <h2>{{.Collector}}</h2>
-{{- range $i, $trip := .Trips}}
-<details class="trip" id="trip-{{$chain.Collector}}-{{.Member}}"{{if not $i}} open{{end}}>
+{{- range .Trips}}
+<details class="trip" id="trip-{{$chain.Collector}}/{{.Member}}"{{if .Open}} open{{end}}>
 <summary><strong>{{.Member}}</strong> <span class="pill {{if .Failed}}error{{else}}ok{{end}}">{{if .Failed}}failed{{else}}ok{{end}}</span> <span class="muted">{{.Age}}</span></summary>
 <p class="muted">last trip {{template "at" .At}}, {{if .StaticTarget}}a scrape of the static target <strong>{{.StaticTarget}}</strong>{{else}}a probe{{end}}{{if .Target}} of {{.Target}}{{end}}; {{.Requests}} request{{if ne .Requests 1}}s{{end}} per trip; <a href="?member={{.Member}}">its targets</a>{{with .StatusPage}}, <a href="{{.}}">its status page</a>{{end}}</p>
 {{.Diagram}}

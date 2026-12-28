@@ -293,6 +293,7 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		Caption: "The last scrape of each target. Read counts the metric types read of those listed, or the PromQL queries answered of those asked. Weight is what the series suggest for the target in the Target Allocator's static target file: one for each 100 series. Calls are billed to the target's own project unless another is named.",
 		Columns: []string{"Collector", "Target", "Last scrape", "Read", "Errors", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest read"},
 		Empty:   "No target scraped yet.",
+		Key:     []int{0, 1},
 		Compare: func(a, b []fetch.StatusCell) int {
 			return cmp.Or(strings.Compare(a[0].Text, b[0].Text), compareTargets(a[1].Text, b[1].Text), strings.Compare(a[1].Note, b[1].Note))
 		},
@@ -363,6 +364,7 @@ func typesTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		Filter:  "Filter: metric type, collector, target or error",
 		Noun:    "metric types",
 		Compare: compareTypes,
+		Key:     []int{0, 1, 2},
 	}
 	type row struct {
 		key  targetKey

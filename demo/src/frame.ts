@@ -7,8 +7,8 @@
 // target of each probe form with the target the recording probed, so Probe
 // shows a recorded answer at once, and offers in a rule's Explain form the
 // endpoints the recording explained, as it offers metric types where a page
-// takes one. A form that opens a page, Explain, Identify metric source and
-// Search all, opens it only when it was recorded: otherwise the page stays,
+// takes one. A form that asks for an answer, Explain, Identify metric source and
+// Search all, gets it only when it was recorded: otherwise the page stays,
 // with the notice. The playground opens on Pick values, which works in the page
 // alone. Edit a copy only shows the notice, as an edited copy of a
 // collector could not run. And it opens the links that leave the
@@ -257,12 +257,10 @@ export const FRAME_JS = `(() => {
     true,
   );
 
-  // A form that opens a page: the page it would open is asked for first, and
-  // one that was not recorded leaves the visitor where they are, with the
-  // notice. The page's own handler of Search all opens its page at once, so
-  // this one takes its place. Find the exporter's shows the answer without
-  // loading the page, so a metric that was recorded is left to it, by
-  // submitting the form once more.
+  // A form that asks for an answer: its page is asked for first, and one that
+  // was not recorded leaves the visitor where they are, with the notice. One
+  // that was is left to the page's own handler, which shows the answer
+  // without loading the page, by submitting the form once more.
   let recorded = null;
   document.addEventListener(
     "submit",
@@ -281,12 +279,10 @@ export const FRAME_JS = `(() => {
         if (value.trim() !== "") url.searchParams.append(name, value.trim());
       }
       const res = await fetch0(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
-      if (res && res.ok && form.matches(".reads")) {
+      if (res && res.ok) {
         // A refresh meanwhile has made the form anew.
-        recorded = form.isConnected ? form : document.querySelector("form.reads");
+        recorded = form.isConnected ? form : document.querySelector("form.explain");
         if (recorded) recorded.requestSubmit();
-      } else if (res && res.ok) {
-        location.assign(url);
       } else if (form.id === "filter") {
         show("The filter has already narrowed the rows below; Search all would ask the allocator.");
       } else if (form.matches(".reads")) {

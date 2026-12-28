@@ -307,10 +307,12 @@ async function forms(base: string): Promise<number> {
     for (const endpoint of known) {
       await open(path);
       await choose(list, endpoint);
+      await page.evaluate(() => { (globalThis as { stayed?: boolean }).stayed = true; });
       await submit.click();
       count++;
       const shown = await page.locator("#explanation").waitFor({ timeout: 5000 }).then(() => true, () => false);
       if (!shown) problems.push(`Explain of ${endpoint} by ${rule}: no explanation`);
+      else if (!(await page.evaluate(() => (globalThis as { stayed?: boolean }).stayed))) problems.push(`Explain of ${endpoint} by ${rule}: the page was loaded again`);
     }
   }
   {

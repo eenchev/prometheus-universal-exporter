@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="text-scale" content="scale">
-<title>{{with .Member}}Member {{.Member}}{{else}}{{with .Job}}Probe job {{.Job}}{{else}}{{with .Entry}}{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}{{else}}{{with .Reads}}{{if .Reads}}Source of {{.Reads}}{{else}}Identify metric source{{end}}{{else}}Status{{end}}{{end}}{{end}}{{end}} · PUE Target Allocator</title>
+<title>{{with .Member}}Member {{.Member}}{{else}}{{with .Job}}Probe job {{.Job}}{{else}}{{with .Entry}}{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}{{else}}{{with .View}}{{.Title}}{{else}}{{with .Reads}}{{if .Reads}}Source of {{.Reads}}{{else}}Identify metric source{{end}}{{else}}Status{{end}}{{end}}{{end}}{{end}}{{end}} · PUE Target Allocator</title>
 @@pagekit.Icon@@
 @@pagekit.ThemeHead@@
 <style>@@pagekit.Style@@@@pagekit.RefreshStyle@@@@statusStyle@@@@memberStyle@@</style>
@@ -29,10 +29,16 @@
 <p class="back"><a href="./">← Allocator status</a></p>
 <h1>Identify metric source</h1>
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR-RESULTS.md#who-reads-a-metric">When a series is missing: which target it comes from, and which exporter scrapes that target. Give a metric's name as Prometheus has it, of any collector; some request types also find what they read by its own name, such as a Google Cloud metric type. It is worked out from the configuration in force, and nothing is asked of a target.</p>
+{{- else if .View}}
+<p class="back"><a href="./">← Allocator status</a></p>
+<h1>{{.View.Title}}</h1>
+{{- with .View.About}}
+<p data-help>{{.}}</p>
+{{- end}}
 {{- else}}
 <h1>Allocator status</h1>
 {{- end}}
-{{- if or .Member .Job .Entry .Reads}}
+{{- if or .Member .Job .Entry .Reads .View}}
 <p class="meta">Version {{.Version}}, revision {{.Revision}}</p>
 {{- end}}
 </div>
@@ -150,8 +156,9 @@
   }
   // The status page's probe jobs table sorts and filters as
   // pagekit.SortableScript says.
-@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@@@pagekit.KeepPlaceScript@@
-  const arrangeJobs = sortable(content, "probe-jobs", "jobs-filter", "probe jobs");
+@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@@@pagekit.KeepPlaceScript@@@@statusviews.Script@@
+  const arrange = typedTables(content, sortable(content, "probe-jobs", "jobs-filter", "probe jobs"));
+  const showChain = chainPicker(content);
   localTimes(content);
   // The status page's diagram is drawn in a window that scrolls. Its
   // buttons, which the page hides without JavaScript, zoom it a step in or
@@ -392,7 +399,7 @@
       const typed = (form) => [...form.querySelectorAll('input:not([type="hidden"])')];
       const form = content.querySelector("form.explain");
       const kept = form && !fromURL && typed(form).map((input) => input.value);
-      keepPlace(content, () => arrangeJobs(() => keepDiagram(() => {
+      keepPlace(content, () => arrange(() => keepDiagram(() => {
         content.innerHTML = text;
         const now = content.querySelector("form.explain");
         if (kept && now) {
@@ -402,6 +409,7 @@
         asOf();
         filterRows();
         localTimes(content);
+        showChain();
       })));
     } catch (error) {
       // A refresh aborted for a later one says nothing: the later one says

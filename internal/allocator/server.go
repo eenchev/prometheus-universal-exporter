@@ -46,6 +46,7 @@ func (a *Allocator) HandlerReading(f *TokenFile) http.Handler {
 func (a *Allocator) handler(token func() (string, error)) http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("POST "+allocapi.HeartbeatPath, a.serveHeartbeat)
+	api.HandleFunc("POST "+allocapi.ViewsPath, a.serveViews)
 	api.HandleFunc("GET "+allocapi.BundlePath, a.serveBundle)
 	api.HandleFunc("GET "+allocapi.SDPathPrefix+"{job}", a.serveSD)
 	api.HandleFunc("GET "+allocapi.OwnersPath, a.serveOwners)

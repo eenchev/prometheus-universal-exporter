@@ -31,6 +31,10 @@ import (
 // bundle it holds, holding a request that names that generation until it
 // holds another or the request ends.
 type fakeAllocator struct {
+	// views are the views posted, and held what a reply says the allocator
+	// has of them, nil for one that does not ask.
+	views  chan allocapi.Views
+	held   map[string]string
 	t      *testing.T
 	server *httptest.Server
 	mu     sync.Mutex
@@ -71,7 +75,7 @@ type sentHeartbeat struct {
 
 func newFakeAllocator(t *testing.T) *fakeAllocator {
 	t.Helper()
-	a := &fakeAllocator{t: t, changed: make(chan struct{}), heartbeats: make(chan sentHeartbeat, 256), bundleRequests: make(chan *http.Request, 256)}
+	a := &fakeAllocator{t: t, changed: make(chan struct{}), heartbeats: make(chan sentHeartbeat, 256), views: make(chan allocapi.Views, 256), bundleRequests: make(chan *http.Request, 256)}
 	a.server = httptest.NewServer(http.HandlerFunc(a.serve))
 	t.Cleanup(a.server.Close)
 	return a
@@ -91,9 +95,17 @@ func (a *fakeAllocator) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.mu.Lock()
-		generation, announce, sameName, missing, required, shared := a.bundle.Generation, a.announce, a.sameName, a.missing, a.required, a.otlpShared
+		generation, announce, sameName, missing, required, shared, held := a.bundle.Generation, a.announce, a.sameName, a.missing, a.required, a.otlpShared, a.held
 		a.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(allocapi.HeartbeatReply{Generation: generation, HeartbeatIntervalSeconds: announce, SameName: sameName, MissingRequestTypes: missing, RequiredVersion: required, OTLPShared: shared})
+		_ = json.NewEncoder(w).Encode(allocapi.HeartbeatReply{Generation: generation, HeartbeatIntervalSeconds: announce, SameName: sameName, MissingRequestTypes: missing, RequiredVersion: required, OTLPShared: shared, Views: held})
+	case allocapi.ViewsPath:
+		var v allocapi.Views
+		if json.NewDecoder(r.Body).Decode(&v) != nil {
+			http.Error(w, "not views", http.StatusBadRequest)
+			return
+		}
+		a.views <- v
+		w.WriteHeader(http.StatusNoContent)
 	case allocapi.BundlePath:
 		select {
 		case a.bundleRequests <- r.Clone(context.Background()):

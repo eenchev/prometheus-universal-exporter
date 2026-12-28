@@ -2,8 +2,11 @@ package exporter
 
 import (
 	"html/template"
+	"maps"
+	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // Every HTML page of the exporter (the landing page, the collectors page
@@ -88,7 +91,10 @@ func (s *Server) chromeFor(path string) pageChrome {
 		link("Static targets", s.staticTargetsEndpoint()), status,
 		link("Self-metrics", s.selfMetricsEndpoint()), link("Health", "/health"), link("Ready", "/ready"),
 	}
-	chrome.Help = append(statusViewLinks(s.manager.Get().Collectors, link("Status", s.staticTargetsStatusEndpoint()).Href), link("Endpoints", pageEndpoints))
+	if s.allocatorStatus == nil {
+		chrome.Help = statusViewLinks(s.manager.Get().Collectors, link("Status", s.staticTargetsStatusEndpoint()).Href)
+	}
+	chrome.Help = append(chrome.Help, link("Endpoints", pageEndpoints))
 	return chrome
 }
 
@@ -110,9 +116,17 @@ const themeHead = pagekit.ThemeHead
 // Basic Auth for.
 var pageIcon = pagekit.Icon
 
+// pageFuncs are the functions the pages' templates may call.
+var pageFuncs = func() template.FuncMap {
+	funcs := template.FuncMap{"lastError": statusLastError, "duration": pagekit.DurationText,
+		"underscored": func(s string) []string { return strings.SplitAfter(s, "_") }}
+	maps.Copy(funcs, statusviews.Funcs)
+	return funcs
+}()
+
 // pageTemplate parses a page's template, text, with the bar it places and
-// the template for a cell's long text (longtext.go).
+// the templates of statusviews.
 func pageTemplate(name, text string) *template.Template {
 	t := template.Must(template.New(name).Funcs(pageFuncs).Parse(chromeTemplate))
-	return template.Must(template.Must(t.Parse(longTemplate)).Parse(text))
+	return template.Must(template.Must(t.Parse(statusviews.Templates)).Parse(text))
 }

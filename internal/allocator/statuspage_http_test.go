@@ -178,7 +178,7 @@ func TestTheAllocatorsPagesWriteEachMomentAsATime(t *testing.T) {
 	page := ask(h, "/", "").Body.String()
 	requireIn(t, page, `<tr><th>Started</th><td><time datetime="`+s.Instance.StartedAt+`">`+s.Instance.StartedAt+`</time>`,
 		`<time class="ago" datetime="`+s.Members.List[0].LastHeartbeat+`" title="`+s.Members.List[0].LastHeartbeat+`">`,
-		"function localTimes(root) {", "        filterRows();\n        localTimes(content);\n", "probe jobs\");\n  localTimes(content);")
+		"function localTimes(root) {", "        filterRows();\n        localTimes(content);\n", "probe jobs\"));\n  const showChain = chainPicker(content);\n  localTimes(content);")
 	requireIn(t, ask(h, "/?member=r1", "").Body.String(), `<tr><th>Last heartbeat</th><td><time class="ago" datetime="`)
 }
 

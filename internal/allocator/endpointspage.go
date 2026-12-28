@@ -18,7 +18,7 @@ const EndpointsPath = "/endpoints"
 // paths as the allocator serves them.
 type endpointsPageData struct {
 	pageFrame
-	StatusPath, HeartbeatPath, BundlePath, SDPathPrefix, OwnersPath, PeerPath, VotePath, SnapshotPath string
+	StatusPath, HeartbeatPath, ViewsPath, BundlePath, SDPathPrefix, OwnersPath, PeerPath, VotePath, SnapshotPath string
 }
 
 var endpointsTemplate = template.Must(template.New("endpoints").Parse(statusPageFile("endpoints.html")))
@@ -26,8 +26,8 @@ var endpointsTemplate = template.Must(template.New("endpoints").Parse(statusPage
 func (a *Allocator) serveEndpointsPage(w http.ResponseWriter, r *http.Request) {
 	s := a.Status()
 	data := endpointsPageData{
-		pageFrame:  pageFrame{Version: s.Instance.Version, Revision: s.Instance.Revision, Docs: statusDocs, JSON: StatusPath[1:], Endpoints: true},
-		StatusPath: StatusPath, HeartbeatPath: allocapi.HeartbeatPath, BundlePath: allocapi.BundlePath,
+		pageFrame:  pageFrame{Version: s.Instance.Version, Revision: s.Instance.Revision, Docs: statusDocs, JSON: StatusPath[1:], Endpoints: true, Views: a.shownViews()},
+		StatusPath: StatusPath, HeartbeatPath: allocapi.HeartbeatPath, ViewsPath: allocapi.ViewsPath, BundlePath: allocapi.BundlePath,
 		SDPathPrefix: allocapi.SDPathPrefix, OwnersPath: allocapi.OwnersPath, PeerPath: PeerPath, VotePath: VotePath, SnapshotPath: SnapshotPath,
 	}
 	data.Role, data.RoleEvery = a.pageRole()

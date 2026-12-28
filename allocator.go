@@ -52,6 +52,9 @@ type allocatorMode struct {
 	// results is how the static targets' last scrapes went, which the
 	// heartbeats say.
 	results func() *allocapi.TargetResults
+	// views are the parts of the exporter's views, which the allocator's
+	// leader asks for.
+	views func() map[string]any
 }
 
 // configFile and staticTargetsFile are the files of the bundle in the cache
@@ -317,7 +320,7 @@ func (a *allocatorMode) startClient(manager allocclient.Reloader, generation str
 		Version:           exporter.BuildVersion().Version,
 		StaticTargetsPath: a.staticTargetsPath,
 		Manager:           manager, Logger: logger, Generation: generation,
-		RateShare: fetch.SetRateShare, OTLPIdentity: a.otlpIdentity, Results: a.results,
+		RateShare: fetch.SetRateShare, OTLPIdentity: a.otlpIdentity, Results: a.results, Views: a.views,
 	})
 	if err != nil {
 		return nil, nil, err

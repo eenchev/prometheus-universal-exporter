@@ -11,6 +11,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // The exporter's HTML pages are the landing page at / and the collectors
@@ -26,7 +27,7 @@ const landingDocs = "https://github.com/eenchev/prometheus-universal-exporter"
 
 // pageStyle is the pages' shared stylesheet (pagekit.Style), with the
 // style of a cell's long text (longtext.go).
-var pageStyle = pagekit.Style + longStyle
+var pageStyle = pagekit.Style + statusviews.LongStyle
 
 // landingChanges is a row of the landing page's table of what the last
 // reload changed: what of, how, how many, the names it gives and how many

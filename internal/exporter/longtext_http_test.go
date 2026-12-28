@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -41,8 +42,8 @@ func longErrorServer(t *testing.T) (*Server, string) {
 			longError = row.LastError
 		}
 	}
-	if len([]rune(longError)) <= longPreviewRunes || !strings.Contains(longError, "<script>") {
-		t.Fatalf("the long target's error is %q; the test needs one past %d characters quoting markup", longError, longPreviewRunes)
+	if len([]rune(longError)) <= statusviews.LongPreviewRunes || !strings.Contains(longError, "<script>") {
+		t.Fatalf("the long target's error is %q; the test needs one past %d characters quoting markup", longError, statusviews.LongPreviewRunes)
 	}
 	return server, longError
 }
@@ -57,7 +58,7 @@ func TestTheStatusPageShowsALongErrorsStartAndTheWholeOne(t *testing.T) {
 	if strings.Contains(page, "<script>alert") {
 		t.Fatalf("the page has the error as markup:\n%s", page)
 	}
-	preview := clipLong("error", longError).Preview
+	preview := statusviews.ClipLong("error", longError).Preview
 	requireContains(t, page,
 		`<td role="cell" class="err"><details class="long"><summary data-kind="error"><span class="preview">`+templateEscaped(preview)+`</span><span class="sr-only"> (show the whole error)</span></summary><pre class="whole">`+templateEscaped(longError)+`</pre></details><br>`,
 		`<td role="cell" class="err">received HTTP status 500<br>`)

@@ -460,19 +460,12 @@ async function picking(base: string): Promise<number> {
 }
 
 /**
- * Uses the controls of the exporters' pages at a desktop's and a
- * phone's size: the button under the status page's static targets shows 15 more of them at
- * each press until all show, and the dropdown of the chained collectors shows
- * the one chosen, whose last trip is recorded.
+ * Uses the pages' controls at a desktop's and a phone's size: the button under
+ * the static targets of the exporters' status pages shows 15 more of them at
+ * each press until all show, and the dropdown of the chained collectors on the
+ * allocator's page of them shows the one chosen, whose last trips are recorded.
  */
 async function controls(base: string): Promise<number> {
-  const list = await pages();
-  const chained = async (id: string): Promise<string | undefined> => {
-    for (const path of list.filter((p) => p.startsWith(`/${id}/`))) {
-      if ((await (await fetch(base + path)).text()).includes('<select id="chained-collector"')) return path;
-    }
-    return undefined;
-  };
   const browser = await chromium.launch({ executablePath: CHROME });
   const problems: string[] = [];
   let count = 0;
@@ -496,31 +489,29 @@ async function controls(base: string): Promise<number> {
         await more.click({ timeout: 5000 });
       }
       if (await more.isVisible()) problems.push(`${at}: the button stays with every row shown`);
-      // The dropdown is wherever the exporter has its chained collectors.
-      const found = await chained(id);
-      if (!found) {
-        problems.push(`${id}: no recorded page has the dropdown of the chained collectors`);
-        await page.close();
-        continue;
-      }
-      await page.goto("about:blank");
-      await page.goto(`${base}/#${found}`, { waitUntil: "networkidle" });
-      const chains = await frame.locator("#chained-collector option").evaluateAll((all) => all.map((o) => o.getAttribute("value")));
-      if (chains.length < 2) problems.push(`${at}: ${chains.length} chained collectors to choose from`);
-      for (const [i, chain] of chains.entries()) {
-        count++;
-        await frame.locator(".chain-pick button").click({ timeout: 5000 });
-        await frame.locator(".chain-pick [role=option]").nth(i).click({ timeout: 5000 });
-        const visible = await frame.locator("section.chain:visible").evaluateAll((all) => all.map((e) => e.id));
-        if (visible.join() !== `chain-${chain}`) problems.push(`${at}: ${chain} chosen shows ${visible.join(", ") || "nothing"}`);
-      }
       if (await frame.locator(".pue-demo-notice:not([hidden])").count()) problems.push(`${at}: the demo notice shows`);
-      if (SHOTS) {
-        await frame.locator("#chains").evaluate((e) => e.scrollIntoView({ block: "center" }));
-        await page.screenshot({ path: join(SHOTS, `chains-${id}-${width}.png`) });
-      }
       await page.close();
     }
+    const at = `the chained collectors' page at ${width} pixels`;
+    const page = await context.newPage();
+    page.on("pageerror", (e) => problems.push(`${at}: script error ${e.message}`));
+    await page.goto(`${base}/#/allocator/?view=chains`, { waitUntil: "networkidle" });
+    const frame = page.frameLocator("iframe");
+    const chains = await frame.locator("#chained-collector option").evaluateAll((all) => all.map((o) => o.getAttribute("value")));
+    if (chains.length < 2) problems.push(`${at}: ${chains.length} chained collectors to choose from`);
+    for (const [i, chain] of chains.entries()) {
+      count++;
+      await frame.locator(".chain-pick button").click({ timeout: 5000 });
+      await frame.locator(".chain-pick [role=option]").nth(i).click({ timeout: 5000 });
+      const visible = await frame.locator("section.chain:visible").evaluateAll((all) => all.map((e) => e.id));
+      if (visible.join() !== `chain-${chain}`) problems.push(`${at}: ${chain} chosen shows ${visible.join(", ") || "nothing"}`);
+    }
+    if (await frame.locator(".pue-demo-notice:not([hidden])").count()) problems.push(`${at}: the demo notice shows`);
+    if (SHOTS) {
+      await frame.locator("#chains").evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await page.screenshot({ path: join(SHOTS, `chains-${width}.png`) });
+    }
+    await page.close();
     await context.close();
   }
   await browser.close();

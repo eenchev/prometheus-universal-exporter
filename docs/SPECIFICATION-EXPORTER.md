@@ -1385,7 +1385,9 @@ debug run, and say whether a static target's scrape, naming it, or a probe
 made it, with its target as the log shows it. With several chained collectors
 a dropdown MUST choose the one shown, marking those whose last trip failed and
 starting at the first of them, and a refresh MUST keep the choice; without
-JavaScript all of them MUST show.
+JavaScript all of them MUST show. In allocator mode this page and those of
+the request types MUST NOT be linked, and MUST name the Target Allocator's,
+which shows every exporter's.
 
 A table with column headings on any page of the exporter or the Target
 Allocator MUST show at most its first 15 rows, of those a filter leaves, with

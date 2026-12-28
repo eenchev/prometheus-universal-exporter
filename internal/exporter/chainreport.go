@@ -273,12 +273,34 @@ func (c *chainTrips) forget(collectors map[string]bool) {
 }
 
 // ofCollector and ofTarget are the last trip of a collector and of a
-// static target, ok false for none.
+// static target, ok false for none. A static target that is gone, or that the
+// Target Allocator has since given another exporter, takes its trip with it:
+// the collector's last one is then that of the targets still here.
 func (c *chainTrips) ofCollector(name string) (chainTrip, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	trip, ok := c.byCollector[name]
-	return trip, ok && trip.read.stands(name)
+	if !ok || trip.read.logStands(name) {
+		return trip, ok
+	}
+	delete(c.byCollector, name)
+	last, found := chainTrip{}, false
+	for target, trip := range c.byTarget {
+		if trip.collector != name {
+			continue
+		}
+		if !trip.read.logStands(name) {
+			delete(c.byTarget, target)
+			continue
+		}
+		if !found || trip.at.After(last.at) {
+			last, found = trip, true
+		}
+	}
+	if found {
+		c.byCollector[name] = last
+	}
+	return last, found
 }
 
 func (c *chainTrips) ofTarget(name string) (chainTrip, bool) {

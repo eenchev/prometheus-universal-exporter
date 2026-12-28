@@ -14,7 +14,7 @@
 <p class="group-title" aria-hidden="true">Endpoints</p>
 <div role="group" aria-label="Endpoints" data-group="Endpoint"><a href="{{.JSON}}" data-json>Status as JSON</a><a href="metrics">Metrics</a><a href="health">Health</a><a href="ready">Ready</a></div>
 <p class="group-title" aria-hidden="true">Help</p>
-<div role="group" aria-label="Help" data-group="Help">{{if .Leads}}<a href="./?reads="{{if .Reads}} aria-current="page"{{end}}>Identify metric source</a>{{end}}<a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a><a href="{{.Docs}}">Documentation</a></div>
+<div role="group" aria-label="Help" data-group="Help">{{if .Leads}}<a href="./?reads="{{if .Reads}} aria-current="page"{{end}}>Identify metric source</a>{{end}}{{range .Views}}<a href="./?view={{.Name}}"{{if $.IsView .Name}} aria-current="page"{{end}}>{{.Title}}</a>{{end}}<a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a><a href="{{.Docs}}">Documentation</a></div>
 </nav></aside>
 <div class="content">
 

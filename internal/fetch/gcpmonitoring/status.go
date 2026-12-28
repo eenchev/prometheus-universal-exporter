@@ -15,6 +15,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // What the status page's Cloud Monitoring section shows: the calls and
@@ -209,7 +210,7 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 		Type:  fetch.RequestTypeGCPMonitoring,
 		ID:    "gcpmonitoring",
 		Title: statusTitle,
-		About: "What this instance's gcpmonitoring collectors read of GCP Cloud Monitoring, and what it is billed by.",
+		About: "What the gcpmonitoring collectors read of GCP Cloud Monitoring, and what it is billed by.",
 	}
 	section.Tables = append(section.Tables, targetsTable(names, now), typesTable(names, now), listingsTable(now), projectsTable(now), rateLimitsTable(apis))
 	return section
@@ -221,9 +222,11 @@ func projectsTable(now time.Time) fetch.StatusTable {
 		Name:    "projects",
 		Title:   "Billing",
 		Tab:     callsTab,
-		Caption: "What this instance reads of each project billed. Google bills reads by the million series, and a read that returns none as one. Multiply the series a month, estimated from the last hour, by your price a million; the free first million is not taken off. An estimate, not a bill.",
+		Caption: "The reads of each project billed. Google bills reads by the million series, and a read that returns none as one. Multiply the series a month, estimated from the last hour, by your price a million; the free first million is not taken off. An estimate, not a bill.",
 		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series billed a month"},
 		Empty:   "No call yet.",
+		Compare: compareTexts,
+		Sum:     true,
 	}
 	sums := chargedSums(now)
 	for _, project := range model.SortedKeys(sums) {
@@ -249,9 +252,10 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 		Name:    "rate_limits",
 		Title:   "Rate limits",
 		Tab:     callsTab,
-		Caption: "The rate_limits entries that hold these calls: the whole rate, the share of it this instance has (with share: cluster, the Target Allocator hands it out) and the rate that gives, how many calls may start at once now, and how many waited or were refused.",
-		Columns: []string{"Entry", "Rate a second", "This instance's share", "Its rate a second", "Calls at once now", "Waited, refused"},
+		Caption: "The rate_limits entries that hold these calls: the whole rate, the share of it an exporter has (with share: cluster, the Target Allocator hands it out) and the rate that gives, how many calls may start at once now, and how many waited or were refused.",
+		Columns: []string{"Entry", "Rate a second", "Exporter's share", "Its rate a second", "Calls at once now", "Waited, refused"},
 		Empty:   "No rate_limits entry holds these calls.",
+		Compare: compareTexts,
 	}
 	seen := map[string]bool{}
 	for _, api := range apis {
@@ -289,6 +293,10 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		Caption: "The last scrape of each target. Read counts the metric types read of those listed, or the PromQL queries answered of those asked. Weight is what the series suggest for the target in the Target Allocator's static target file: one for each 100 series. Calls are billed to the target's own project unless another is named.",
 		Columns: []string{"Collector", "Target", "Last scrape", "Read", "Errors", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest read"},
 		Empty:   "No target scraped yet.",
+		Key:     []int{0, 1},
+		Compare: func(a, b []fetch.StatusCell) int {
+			return cmp.Or(strings.Compare(a[0].Text, b[0].Text), compareTargets(a[1].Text, b[1].Text), strings.Compare(a[1].Note, b[1].Note))
+		},
 	}
 	status.mu.Lock()
 	defer status.mu.Unlock()
@@ -355,6 +363,8 @@ func typesTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		Empty:   "No metric type read yet.",
 		Filter:  "Filter: metric type, collector, target or error",
 		Noun:    "metric types",
+		Compare: compareTypes,
+		Key:     []int{0, 1, 2},
 	}
 	type row struct {
 		key  targetKey
@@ -374,17 +384,8 @@ func typesTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		}
 	}
 	status.mu.Unlock()
-	rank := func(r typeStatus) int {
-		switch {
-		case r.err != "":
-			return 0
-		case r.series == 0:
-			return 1
-		}
-		return 2
-	}
 	slices.SortStableFunc(rows, func(a, b row) int {
-		return cmp.Or(cmp.Compare(rank(a.read), rank(b.read)), cmp.Compare(b.read.series, a.read.series))
+		return compareReads(a.read.err != "", b.read.err != "", float64(a.read.series), float64(b.read.series))
 	})
 	var more []string
 	if n := len(rows); n > maxTypesShown.Get() {
@@ -409,6 +410,37 @@ func typesTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		})
 	}
 	return t
+}
+
+// compareReads orders the reads of two types: those that failed first, then
+// those that returned nothing, then those with the most series.
+func compareReads(failedA, failedB bool, seriesA, seriesB float64) int {
+	rank := func(failed bool, series float64) int {
+		switch {
+		case failed:
+			return 0
+		case series == 0:
+			return 1
+		}
+		return 2
+	}
+	return cmp.Or(cmp.Compare(rank(failedA, seriesA), rank(failedB, seriesB)), cmp.Compare(seriesB, seriesA))
+}
+
+// compareTypes orders rows of the types table as compareReads does.
+func compareTypes(a, b []fetch.StatusCell) int {
+	series := func(row []fetch.StatusCell) float64 {
+		if row[3].Num == nil {
+			return 0
+		}
+		return *row[3].Num
+	}
+	return compareReads(a[6].Text != "", b[6].Text != "", series(a), series(b))
+}
+
+// compareTexts orders rows by the texts of their first two cells.
+func compareTexts(a, b []fetch.StatusCell) int {
+	return cmp.Or(strings.Compare(a[0].Text, b[0].Text), strings.Compare(a[1].Text, b[1].Text))
 }
 
 // compareTargets orders targets by name, and the shards of one by number.
@@ -444,9 +476,10 @@ func listingsTable(now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "listings",
 		Title:   "Listings",
-		Caption: "The metric types found under each prefix, kept and shared by the collectors and targets that read it, the descriptors of types read alone, and the projects a scoping project monitors, where shard_by splits them. A listing that fails to refresh stays in force until one succeeds.",
+		Caption: "The metric types found under each prefix, kept and shared by the collectors and targets that read it, the descriptors of types read alone, and the projects a scoping project monitors, where shard_by splits them. One past its expiry is listed again at the next scrape that needs it. A listing that fails to refresh stays in force until one succeeds.",
 		Columns: []string{"Project", "Prefix or type", "Found", "Listed", "Expires", "Last failure"},
 		Empty:   "No listing kept.",
+		Compare: compareTexts,
 	}
 	listings.mu.Lock()
 	defer listings.mu.Unlock()
@@ -467,10 +500,7 @@ func listingsTable(now time.Time) fetch.StatusTable {
 		if key.projects {
 			what, found = fetch.StatusCell{Text: "monitored projects"}, len(l.projects)
 		}
-		expires := fetch.StatusCell{Text: "in " + pagekit.Age(l.expires.Sub(now))}
-		if !now.Before(l.expires) {
-			expires = fetch.StatusCell{Text: "expired", Note: "listed again at the next scrape"}
-		}
+		expires := fetch.StatusCell{Text: l.expires.UTC().Format(time.RFC3339), Note: statusviews.AgeNote(l.expires, now), At: true}
 		failure := fetch.StatusCell{Text: "–"}
 		if l.err != "" {
 			failure = fetch.StatusCell{Text: l.err, Note: l.failed.UTC().Format(time.RFC3339), Bad: true, Long: true}

@@ -173,7 +173,7 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		"box.scrollLeft = at[0] * zoom - x;",
 		`const box = !event.shiftKey && event.target.closest(".topology-window");`,
 		"}, {passive: false});",
-		"arrangeJobs(() => keepDiagram(() => {",
+		"arrange(() => keepDiagram(() => {",
 		"const wheelPixels = (event, box) => event.deltaY * [1, 16, box.clientHeight][event.deltaMode];",
 		"zoomDiagram(zoom * Math.exp(-wheelPixels(event, box) * 0.002)",
 		`content.addEventListener("gesturechange", (event) => {`, "zoomDiagram(pinchFrom * event.scale,",

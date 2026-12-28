@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // Every collector declares how it reaches its data with request.type. http
@@ -681,6 +682,17 @@ type StatusTable struct {
 	// what its rows are, in the plural. "" for a table without them.
 	Filter string `json:"-"`
 	Noun   string `json:"-"`
+	// Compare orders the rows, for the Target Allocator's page to put those
+	// of several exporters together. Sum says that there the rows with the
+	// same first cell are one, their other cells, whole numbers, added up;
+	// otherwise each row names its exporter.
+	Compare func(a, b []StatusCell) int `json:"-"`
+	Sum     bool                        `json:"-"`
+	// Key are the columns that say what a row is of. There, of the rows of
+	// one key that several exporters have, the exporter with the latest,
+	// by their first cell that is a time, shows its own. Without columns
+	// every exporter's show.
+	Key []int `json:"-"`
 }
 
 // StatusCell is a cell: its text, and a note under it in muted text. Bad
@@ -745,6 +757,30 @@ func StatusSections(collectors []model.Collector, now time.Time) []StatusSection
 		}
 	}
 	return out
+}
+
+// StatusView is a page of its own that a kind of collector has: its name, as
+// ?view= takes it, and its title.
+type StatusView struct{ Name, Title string }
+
+// StatusViews are the views collectors have: that of the chained ones, and
+// that of each built type with a section.
+func StatusViews(collectors []model.Collector) []StatusView {
+	chained, types := false, map[string]bool{}
+	for i := range collectors {
+		types[collectors[i].Request.Type] = true
+		chained = chained || CollectorPolicy(&collectors[i]).Chain != nil
+	}
+	var views []StatusView
+	if chained {
+		views = append(views, StatusView{statusviews.ChainsView, statusviews.ChainsTitle})
+	}
+	for _, name := range BuiltRequestTypes() {
+		if title := RequestTypes[name].StatusTitle; title != "" && types[name] {
+			views = append(views, StatusView{name, title})
+		}
+	}
+	return views
 }
 
 // CollectorCount reports a count of a family of a collector of requestType

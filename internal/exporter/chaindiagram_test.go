@@ -9,6 +9,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // everyChainState is a report of a chain with a step in each state: one
@@ -175,29 +176,25 @@ func longChain() *fetch.ChainReport {
 	}}
 }
 
-// Every line of a block stays inside it: a line is cut to lineChars
+// Every line of a block stays inside it: a line is cut to statusviews.LineChars
 // characters, its last …, the path of a step's title at its end, so the
 // name and the method stay; an error wraps over at most three lines of
-// that many. lineChars characters of 12px monospace, 7.2 units each, fit
-// the block's width less its padding.
+// that many.
 func TestTheWorkflowDiagramKeepsItsTextInsideTheBlocks(t *testing.T) {
-	if width := float64(lineChars) * 12 * 0.6; width > blockWidth-2*blockPadding {
-		t.Fatalf("%d characters are %.0f units, wider than a block's %d", lineChars, width, blockWidth-2*blockPadding)
-	}
 	for _, values := range []bool{false, true} {
 		for _, block := range chainBlocks(longChain(), chainDiagramOptions{values: values}) {
-			for _, line := range block.lines {
-				if n := len([]rune(line)); n > lineChars {
+			for _, line := range block.Lines {
+				if n := len([]rune(line)); n > statusviews.LineChars {
 					t.Errorf("a line of %d characters runs past the block: %q", n, line)
 				}
 			}
 		}
 	}
 	blocks := chainBlocks(longChain(), chainDiagramOptions{values: true})
-	if title := blocks[1].lines[0]; !strings.HasPrefix(title, "product  GET /auth/products/6?select=") || !strings.HasSuffix(title, "…") {
+	if title := blocks[1].Lines[0]; !strings.HasPrefix(title, "product  GET /auth/products/6?select=") || !strings.HasSuffix(title, "…") {
 		t.Errorf("the fan-out's title is %q", title)
 	}
-	if lines := blocks[2].lines; !strings.HasSuffix(lines[len(lines)-1], "…") || len(lines) != 5 {
+	if lines := blocks[2].Lines; !strings.HasSuffix(lines[len(lines)-1], "…") || len(lines) != 5 {
 		t.Errorf("the timed-out step's error is not cut over three lines: %q", lines)
 	}
 }
@@ -241,7 +238,7 @@ func TestAStepsDetailsLayItsAnswerOutAsTheResponseIs(t *testing.T) {
 // that, a phone's, it shrinks to its box rather than making the page scroll
 // sideways.
 func TestTheWorkflowDiagramFitsANarrowPage(t *testing.T) {
-	if !strings.Contains(chainDiagramStyle, "svg.chain-diagram{max-width:100%;height:auto}") {
+	if !strings.Contains(statusviews.DiagramStyle, "svg.chain-diagram{max-width:100%;height:auto}") {
 		t.Error("the diagram's style does not fit it to its box")
 	}
 }

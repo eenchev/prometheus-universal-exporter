@@ -19,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
@@ -311,8 +312,8 @@ type debugAnswer struct {
 // debugChain is a chain as the Collectors page shows it: its diagram's
 // elements, and each step's details.
 type debugChain struct {
-	Diagram []diagramNode    `json:"diagram"`
-	Steps   []debugChainStep `json:"steps"`
+	Diagram []statusviews.Node `json:"diagram"`
+	Steps   []debugChainStep   `json:"steps"`
 }
 
 type debugStage struct {

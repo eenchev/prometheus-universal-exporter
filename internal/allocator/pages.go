@@ -4,6 +4,7 @@ import (
 	"embed"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // pageFiles are the HTML and the stylesheet of the status pages, each a
@@ -20,7 +21,8 @@ var statusPageParts = map[string]string{
 	"pagekit.SortableStyle": pagekit.SortableStyle, "pagekit.SortableScript": pagekit.SortableScript,
 	"pagekit.RefreshStyle": pagekit.RefreshStyle, "pagekit.LocalTimesScript": pagekit.LocalTimesScript,
 	"pagekit.LateScript": pagekit.LateScript, "pagekit.KeepPlaceScript": pagekit.KeepPlaceScript,
-	"statusStyle": statusStyle, "memberStyle": memberStyle, "statusChrome": statusChrome, "statusChromeEnd": statusChromeEnd,
+	"statusviews.Script": statusviews.Script,
+	"statusStyle":        statusStyle, "memberStyle": memberStyle, "statusChrome": statusChrome, "statusChromeEnd": statusChromeEnd,
 }
 
 // statusFile is the file name of pages/ as it is written.

@@ -146,6 +146,10 @@ figure.topology figcaption { margin-top: 6px; font-size: var(--fs-sm); color: va
 .topology text.edge-label { fill: var(--text-secondary); font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .topology text.edge-label.late, .topology text.edge-label.down { fill: var(--bad); }
 .topology text.more { fill: var(--text-secondary); font-size: 12px; }
+/* A chained collector's trip on each exporter, the first one open. */
+details.trip { margin: 0 0 var(--sp-3); }
+details.trip > summary { cursor: pointer; overflow-wrap: anywhere; }
+details.trip > p { margin: var(--sp-2) 0; }
 form.filter.jobs { margin: 0 0 8px; }
 form.filter.jobs input[type="search"] { flex: none; width: 100%; box-sizing: border-box; }
 /* On a phone the label is "Instance" over "ID", so the column is no wider

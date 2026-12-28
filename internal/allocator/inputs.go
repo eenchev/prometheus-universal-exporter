@@ -13,6 +13,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
@@ -57,6 +58,9 @@ type Inputs struct {
 	// collectors are the names of Config's collectors, which service
 	// discovery routes a probe job by.
 	collectors map[string]bool
+	// views are the pages of their own that Config's collectors have
+	// (exporterviews.go).
+	views []fetch.StatusView
 	// static is the static target file as written, each target a document
 	// of its own to put in a member's share.
 	static *staticDocument
@@ -118,7 +122,7 @@ func LoadInputs(p Paths) (*Inputs, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := &Inputs{Config: conf, configFiles: before.configFiles, digest: before.digest, collectors: map[string]bool{}}
+	in := &Inputs{Config: conf, configFiles: before.configFiles, digest: before.digest, collectors: map[string]bool{}, views: fetch.StatusViews(conf.Collectors)}
 	for i := range conf.Collectors {
 		in.collectors[conf.Collectors[i].Name] = true
 	}

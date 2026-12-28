@@ -338,7 +338,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- if .View}}{{template "view" .}}{{else}}
 {{- with .Bundle}}
-<p class="meta" id="bundle">{{if .Generation}}The bundle in force is generation <code>{{.Generation}}</code>{{if .InForceSince}}, in force since {{template "at" .InForceSince}} ({{.InForceAge}} ago){{end}}.{{else}}No bundle from the allocator is in force yet.{{end}}{{if .LastSync}} The allocator was last heard from at {{template "at" .LastSync}} ({{.LastSyncAge}} ago).{{end}}</p>
+<p class="meta" id="bundle">{{if .Generation}}Configuration bundle is generation <code>{{.Generation}}</code>{{if .InForceSince}}, in force since {{template "at" .InForceSince}} ({{.InForceAge}} ago){{end}}.{{else}}No bundle from the allocator is in force yet.{{end}}{{if .LastSync}} The allocator was last heard from at {{template "at" .LastSync}} ({{.LastSyncAge}} ago).{{end}}</p>
 {{- if .MissingRequestTypes}}
 <p class="banner error" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of {{range $i, $t := .MissingRequestTypes}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}, which this build lacks, so it would refuse every bundle and is given no targets. Run a build with {{if eq (len .MissingRequestTypes) 1}}that request type{{else}}those request types{{end}} (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type).</p>
 {{- end}}

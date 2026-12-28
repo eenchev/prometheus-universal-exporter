@@ -376,7 +376,13 @@ are skipped and the text checks of the templates still run:
    `4s`, `0s`, `0m0s`, `24h1s`, `25h`, `1.5s`, `500ms`, `30`, `never` and
    `OFF` MUST fail rendering naming `server.statusRefresh`, with the schema
    checked and with it skipped, and `--web.status-refresh` in `extraArgs`
-   MUST fail rendering naming `server.statusRefresh`.
+   MUST fail rendering naming `server.statusRefresh`. In a values file, an
+   unquoted `off`, which is `false` to YAML, MUST be `off` for
+   `server.debug` and `server.statusRefresh`, and an unquoted `0` MUST be
+   `0` for `server.configWatchInterval`, `server.probeTimeoutOffset`,
+   `server.probeDefaultTimeout`, `allocator.settle`,
+   `allocator.configWatchInterval` and `allocator.showGone`, while `true` and
+   any other number MUST fail rendering naming the value.
 20. Names, network policy, monitors and scheduling: releases `blue` and
    `green` MUST get objects of their own names, a release named after the
    chart the chart's name, and `fullnameOverride` its own; releases `123` and
@@ -388,8 +394,8 @@ are skipped and the text checks of the templates still run:
    MUST fail rendering without the Service, without a collector, or with a
    collector `config.data` does not define; the self monitor MUST render once,
    of `selfMetrics.type`, with another monitor or with the cluster serving the
-   kind, and for a static-targets-only release; `watchConfigInterval: 1m30s`
-   MUST render and `0s` and `0m0s` fail; `maxUnavailable: 0` MUST render as
+   kind, and for a static-targets-only release; `server.configWatchInterval`
+   of `1m30s` MUST render; `maxUnavailable: 0` MUST render as
    `0` with a warning in the notes; the pod MUST not mount a token on the
    default account.
 21. Monitor structure: the rendered ServiceMonitors and PodMonitors MUST be

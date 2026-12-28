@@ -125,10 +125,10 @@ func TestChartHoldsANewAllocatorUnavailableUntilItAllocates(t *testing.T) {
 			t.Errorf("with settle %q the allocator's arguments are %v, want --members.settle=%s", c.settle, args, c.settle)
 		}
 	}
-	// With the values schema skipped an integer 0 of allocator.settle is
+	// A 0 of allocator.settle written as a number is
 	// the text 0, not taken for empty: the allocator settles at once rather
 	// than after its default 15s, and minReadySeconds counts it as 0.
-	deployment := manifest(t, manifests(t, helm, "--skip-schema-validation", "--set", "allocator.enabled=true", "--set", "allocator.settle=0"), allocatorDeployment)
+	deployment := manifest(t, manifests(t, helm, "--set", "allocator.enabled=true", "--set", "allocator.settle=0"), allocatorDeployment)
 	if args := scalars(path(deployment, "spec", "template", "spec", "containers", "0", "args")); !slices.Contains(args, "--members.settle=0") {
 		t.Errorf("an integer 0 of allocator.settle renders %v, want --members.settle=0", args)
 	}

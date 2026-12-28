@@ -118,3 +118,13 @@ func TestAnEmptyTLSBlockMakesAnLDAPScrapeSpeakTLS(t *testing.T) {
 		t.Errorf("ldap:// with tls: {}: %v", err)
 	}
 }
+
+// A starttls written true, as a switch would be, is told the values an ldap
+// collector takes, and not those the key has for other request types.
+func TestAnLDAPStartTLSWrittenAsASwitchIsToldItsOwnValues(t *testing.T) {
+	_, err := Load(testutil.WriteFile(t, "config.yaml", "collectors:\n  - name: directory\n    request: {type: ldap, starttls: true, searches: [{name: people, base: dc=example}]}\n    transform: {type: jq}\n    metrics: [{name: x, expression: .x}]\n"))
+	want := "line 3: starttls is written true, which YAML reads as a boolean, not as text; write one of required, never"
+	if err == nil || err.Error() != want {
+		t.Fatalf("error %v, want %q", err, want)
+	}
+}

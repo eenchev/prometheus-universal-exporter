@@ -132,11 +132,10 @@ spec:
             - {{ printf "--web.self-metrics-path=%s" .Values.selfMetrics.path | quote }}
             - {{ printf "--python.path=%s" (include "prometheus-universal-exporter.pythonPath" .) | quote }}
             {{- /* In allocator mode a new bundle reloads the configuration
-                   itself. */}}
-            {{- if not $allocator }}
-            {{- with (include "prometheus-universal-exporter.configWatchInterval" .) }}
-            - {{ printf "--config.watch-interval=%s" . | quote }}
-            {{- end }}
+                   itself. The value is held to its bounds all the same. */}}
+            {{- $watchInterval := include "prometheus-universal-exporter.configWatchInterval" . }}
+            {{- if and $watchInterval (not $allocator) }}
+            - {{ printf "--config.watch-interval=%s" $watchInterval | quote }}
             {{- end }}
             - {{ printf "--web.static-targets-path=%s" (include "prometheus-universal-exporter.staticTargetsPath" .) | quote }}
             {{- if .Values.staticTargets.enabled }}

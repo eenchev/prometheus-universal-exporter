@@ -529,7 +529,8 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- $level -}}
 {{- end }}
 {{- define "prometheus-universal-exporter.debug" -}}
-{{- /* Empty and off leave the flag out: debugging is off by default. */ -}}
+{{- /* Empty and off leave the flag out: debugging is off by default. Off
+       that is not quoted is false to YAML, which is left out as empty is. */ -}}
 {{- $level := .Values.server.debug | default "" | toString -}}
 {{- if not (has $level (list "" "off" "edit" "full" "dangerous")) -}}
 {{- fail (printf "server.debug %q must be off, edit, full or dangerous" $level) -}}
@@ -607,6 +608,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
        exporter's bounds, 30s to 24h: anything else would stop the exporter
        at startup, so it fails rendering here instead. */ -}}
 {{- $refresh := .Values.server.statusRefresh | default "" | toString -}}
+{{- /* Off that is not quoted is false to YAML. */ -}}
+{{- if and (kindIs "bool" .Values.server.statusRefresh) (not .Values.server.statusRefresh) -}}
+{{- $refresh = "off" -}}
+{{- end -}}
 {{- if and $refresh (ne $refresh "off") -}}
 {{- $seconds := 0 -}}
 {{- if regexMatch "^([0-9]+h)?([0-9]+m)?([0-9]+s)?$" $refresh -}}
@@ -621,7 +626,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- define "prometheus-universal-exporter.probeTimeoutOffset" -}}
 {{- /* Empty leaves the flag out: the exporter's default applies, and an image
        from before the flag existed still starts. */ -}}
-{{- $offset := .Values.server.probeTimeoutOffset | default "" | toString -}}
+{{- $offset := include "prometheus-universal-exporter.optionalDuration" .Values.server.probeTimeoutOffset -}}
 {{- if $offset -}}
 {{- if not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $offset) -}}
 {{- fail (printf "server.probeTimeoutOffset %q must be a Go duration of zero or more, for example \"500ms\" or \"1s\"" $offset) -}}
@@ -631,7 +636,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- end }}
 {{- define "prometheus-universal-exporter.probeDefaultTimeout" -}}
 {{- /* Empty leaves the flag out, as for probeTimeoutOffset. */ -}}
-{{- $timeout := .Values.server.probeDefaultTimeout | default "" | toString -}}
+{{- $timeout := include "prometheus-universal-exporter.optionalDuration" .Values.server.probeDefaultTimeout -}}
 {{- if $timeout -}}
 {{- if not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $timeout) -}}
 {{- fail (printf "server.probeDefaultTimeout %q must be a Go duration of zero or more, for example \"30s\" or \"1m\"; 0 leaves a probe without a deadline unbounded" $timeout) -}}
@@ -1787,8 +1792,9 @@ true
 true
 {{- end -}}
 {{- end }}
-{{- /* A duration setting of the allocator as text: "" when unset (null),
-       and any other value as written, so an integer 0 is "0", not unset. */ -}}
+{{- /* A duration setting as text: "" when unset (null), and any other value
+       as written, so a 0 that is not quoted, which YAML reads as a whole
+       number, is "0" and not unset. */ -}}
 {{- define "prometheus-universal-exporter.optionalDuration" -}}
 {{- if not (kindIs "invalid" .) -}}
 {{- toString . -}}
@@ -1826,9 +1832,9 @@ true
 {{- fail (printf "allocator.heartbeatInterval %q must be a Go duration from 1s to 2m, for example \"10s\"" $interval) -}}
 {{- end -}}
 {{- end -}}
-{{- /* An unset value is empty; any other is taken as written, an integer 0
-       that --skip-schema-validation lets through included, which `default`
-       would take for unset. At most 24h, the flags' bound: a duration no
+{{- /* An unset value is empty; any other is taken as written, a whole
+       number 0 included, which `default` would take for unset. At most
+       24h, the flags' bound: a duration no
        Go duration holds passes the pattern and would stop the allocator's
        start. */ -}}
 {{- $watch := include "prometheus-universal-exporter.optionalDuration" $allocator.configWatchInterval -}}

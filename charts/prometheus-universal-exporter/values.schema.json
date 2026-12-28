@@ -189,11 +189,11 @@
           "pattern": "^([^:]*|\\[[0-9A-Fa-f:.]+\\]):[0-9]+$"
         },
         "pythonPath": {"type": "string", "minLength": 1},
-        "configWatchInterval": {"type": "string", "description": "Rendered as --config.watch-interval: a Go duration from 0 to 24h, which the chart checks, such as 60s or 1m30s; empty, like 0, does not watch the files.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$"},
+        "configWatchInterval": {"type": ["string", "integer"], "description": "Rendered as --config.watch-interval: a Go duration from 0 to 24h, which the chart checks, such as 60s or 1m30s; empty, like 0, does not watch the files.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$", "minimum": 0, "maximum": 0},
         "expandEnv": {"type": "boolean"},
         "logLevel": {"type": "string", "enum": ["debug", "info", "warn", "error"], "description": "Rendered as --log.level."},
         "enableLifecycle": {"type": "boolean", "description": "Rendered as --web.enable-lifecycle when true: enables POST /-/reload."},
-        "debug": {"type": "string", "enum": ["", "off", "edit", "full", "dangerous"], "description": "Rendered as --web.debug when edit, full or dangerous: edit adds the debug tools of the Collectors page on pasted responses, full also on fetched targets, /probe?debug=true and /static-targets?debug=<name>, and dangerous lets the Collectors page's playground run Python, read the pod's files and probe a target with its own request, never for a shared deployment. Empty and off render no flag."},
+        "debug": {"type": ["string", "boolean"], "enum": ["", "off", false, "edit", "full", "dangerous"], "description": "Rendered as --web.debug when edit, full or dangerous: edit adds the debug tools of the Collectors page on pasted responses, full also on fetched targets, /probe?debug=true and /static-targets?debug=<name>, and dangerous lets the Collectors page's playground run Python, read the pod's files and probe a target with its own request, never for a shared deployment. Empty and off, which YAML reads as false when it is not quoted, render no flag."},
         "gzipLevel": {
           "type": ["string", "integer", "null"],
           "description": "Rendered as --web.gzip-level when set: the gzip level of the answers of /probe, the self-metrics, the static targets, the pages and the Collectors page's debug runs, 1, the fastest, to 9, the smallest, or 0 to answer them uncompressed. Empty keeps the exporter's default, 1.",
@@ -209,8 +209,9 @@
           "maximum": 100
         },
         "statusRefresh": {
-          "type": "string",
-          "description": "Rendered as --web.status-refresh when set: the status page's auto-refresh when its URL gives none, off or whole hours, minutes and seconds from 30s to 24h, such as 30s or 5m. Empty keeps the exporter's default, off.",
+          "type": ["string", "boolean"],
+          "not": {"const": true},
+          "description": "Rendered as --web.status-refresh when set: the status page's auto-refresh when its URL gives none, off or whole hours, minutes and seconds from 30s to 24h, such as 30s or 5m. Empty keeps the exporter's default, off; false is off, as YAML reads the word when it is not quoted.",
           "pattern": "^$|^off$|^([0-9]+h)?([0-9]+m)?([0-9]+s)?$"
         },
         "allowedHosts": {
@@ -222,14 +223,18 @@
           }
         },
         "probeTimeoutOffset": {
-          "type": "string",
+          "type": ["string", "integer"],
           "description": "Rendered as --probe.timeout-offset when set: how much of Prometheus's scrape timeout a probe leaves unused. Empty keeps the exporter's default, 500ms.",
-          "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$"
+          "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$",
+          "minimum": 0,
+          "maximum": 0
         },
         "probeDefaultTimeout": {
-          "type": "string",
+          "type": ["string", "integer"],
           "description": "Rendered as --probe.default-timeout when set: how long a probe without a scrape timeout header may take, whatever timeout parameter it gives. Empty keeps the exporter's default, 30s; 0 leaves such a probe unbounded.",
-          "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$"
+          "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$",
+          "minimum": 0,
+          "maximum": 0
         },
         "probeMaxTimeout": {
           "type": "string",
@@ -775,11 +780,11 @@
             "limits": {"$ref": "#/$defs/quantityMap"}
           }
         },
-        "settle": {"type": "string", "description": "Rendered as --members.settle: a Go duration from 0 to 1h, which the chart checks; empty leaves the flag out and the allocator's default, 15s, in force.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$"},
+        "settle": {"type": ["string", "integer"], "description": "Rendered as --members.settle: a Go duration from 0 to 1h, which the chart checks; empty leaves the flag out and the allocator's default, 15s, in force.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$", "minimum": 0, "maximum": 0},
         "heartbeatInterval": {"type": "string", "description": "Rendered as --members.heartbeat-interval: a Go duration from 1s to 2m, which the chart checks; empty leaves the flag out and the allocator's default, 10s, in force.", "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"},
-        "configWatchInterval": {"type": "string", "description": "Rendered as the allocator's --config.watch-interval: a Go duration from 0 to 24h, which the chart checks, 0 reading the input files once; empty leaves the flag out and the allocator's default, 60s, in force.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$"},
+        "configWatchInterval": {"type": ["string", "integer"], "description": "Rendered as the allocator's --config.watch-interval: a Go duration from 0 to 24h, which the chart checks, 0 reading the input files once; empty leaves the flag out and the allocator's default, 60s, in force.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$", "minimum": 0, "maximum": 0},
         "discoveryRefreshInterval": {"type": "string", "description": "Rendered as the allocator's --discovery.refresh-interval: a Go duration from 1s to 24h, which the chart checks; empty leaves the flag out and each discovery source kind its own default.", "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"},
-        "showGone": {"type": "string", "description": "Rendered as the allocator's --web.show-gone: how long the status page's diagram draws a pod that has gone, a Go duration from 0 to 24h, which the chart checks; empty leaves the flag out and the allocator's default, 1h, in force.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$"},
+        "showGone": {"type": ["string", "integer"], "description": "Rendered as the allocator's --web.show-gone: how long the status page's diagram draws a pod that has gone, a Go duration from 0 to 24h, which the chart checks; empty leaves the flag out and the allocator's default, 1h, in force.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$", "minimum": 0, "maximum": 0},
         "maxMembers": {"type": "integer", "minimum": 1, "maximum": 2147483647, "description": "Rendered as --members.max: how many live members the allocator takes."},
         "sameVersion": {"type": "boolean", "description": "Rendered as the allocator's --members.same-version when true: exporter pods whose version is not the allocator's are kept out of the member list, listed but given no targets and no probes, until they run its version. Off by default."},
         "balanceFactor": {"type": ["string", "number", "null"], "description": "Rendered as the allocator's --allocation.balance-factor when set: how far above its fair share of the targets' weight a member's load may go, from 1 to 10 with at most three decimals. Empty keeps the allocator's default, 1.25.", "pattern": "^$|^[1-9][0-9]?(\\.[0-9]{1,3})?$", "minimum": 1, "maximum": 10},

@@ -1,9 +1,12 @@
 package config
 
 import (
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -39,6 +42,80 @@ func TestDecodingErrorsUseTheFilesTerms(t *testing.T) {
 				t.Fatalf("the error names Go or YAML internals: %v", err)
 			}
 		})
+	}
+}
+
+// Every type a file decodes into has a name in the file's terms, so that no
+// block, of whichever request type, is called by its Go type.
+func TestEveryDecodedTypeIsNamedInTheFilesTerms(t *testing.T) {
+	var inside []reflect.Type
+	var visit func(typ reflect.Type, path string)
+	visit = func(typ reflect.Type, path string) {
+		for typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
+		if slices.Contains(inside, typ) {
+			return
+		}
+		inside = append(inside, typ)
+		defer func() { inside = inside[:len(inside)-1] }()
+		message := yamlMessage("line 1: cannot unmarshal !!str `x` into " + typ.String())
+		if strings.Contains(message, "another kind of value") || strings.Contains(message, "this mapping") || strings.Contains(message, "model.") {
+			// A duration and a size read themselves, and say what they take.
+			if typ != durationType && typ != byteSizeType {
+				t.Errorf("%s: %s", path, message)
+			}
+		}
+		switch typ.Kind() {
+		case reflect.Slice, reflect.Map:
+			visit(typ.Elem(), path+"[]")
+		case reflect.Struct:
+			if typ == requestConfigType {
+				typ = model.RequestViewType()
+			}
+			unknown := yamlMessage("line 1: field x not found in type " + inside[len(inside)-1].String())
+			if typ.Name() != "" && (strings.Contains(unknown, typ.Name()+" ") || strings.HasSuffix(unknown, typ.Name()) || strings.Contains(unknown, "this mapping")) {
+				t.Errorf("%s: %s", path, unknown)
+			}
+			for name, field := range yamlFieldsOf(typ) {
+				visit(typ.Field(field).Type, path+"."+name)
+			}
+		}
+	}
+	for _, file := range []reflect.Type{reflect.TypeFor[model.Config](), reflect.TypeFor[model.StaticTargetFile]()} {
+		visit(file, file.Name())
+	}
+	visit(discoveredTargetsDocument.Field(0).Type, "discovered_targets")
+}
+
+// A block that has no short name is named by the keys that lead to it.
+func TestDecodingErrorsNameABlockByItsKeys(t *testing.T) {
+	for name, test := range map[string]struct{ request, decoder, want string }{
+		"a request block":           {"{type: http, login: {typ: x}}", "", `line 3: unknown key "typ" in login`},
+		"a request block of text":   {"{type: http, login: x}", "", "line 3: login must be a mapping, not a string"},
+		"a decoder block":           {"{type: http}", "{type: binary, binary: {order: big}}", `line 4: unknown key "order" in decoder.binary`},
+		"an entry of a list":        {"{type: http}", "{type: binary, binary: {fields: [{nme: x}]}}", `line 4: unknown key "nme" in an entry of decoder.binary.fields`},
+		"a mapping for such a list": {"{type: http}", "{type: binary, binary: {fields: {nme: x}}}", "line 4: expected a list of mappings, not a mapping"},
+		"a block of a block":        {"{type: http, retry: {budget: {x: 1}}}", "", `line 3: unknown key "x" in retry.budget`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			document := "collectors:\n  - name: a\n    request: " + test.request + "\n"
+			if test.decoder != "" {
+				document += "    decoder: " + test.decoder + "\n"
+			}
+			_, err := Load(testutil.WriteFile(t, "config.yaml", document+"    transform: {type: jq}\n    metrics: [{name: x, expression: .x}]\n"))
+			if err == nil || err.Error() != test.want {
+				t.Fatalf("error %v, want %q", err, test.want)
+			}
+		})
+	}
+	for document, want := range map[string]string{
+		"discovered_targets: 5":   "line 2: expected a list of mappings, not the number 5",
+		"discovered_targets: [5]": "line 2: an entry of discovered_targets must be a mapping, not the number 5",
+	} {
+		if _, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", "interval: 1m\n"+document+"\n")); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "struct {") {
+			t.Errorf("%s: error %v, want %q", document, err, want)
+		}
 	}
 }
 

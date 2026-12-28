@@ -1,15 +1,20 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // The YAML decoder describes a problem in Go's terms — "field requst not
@@ -22,7 +27,8 @@ import (
 //	line 4: request must be a mapping, not a list
 //	line 7: expected a whole number, not a string
 
-// yamlPlaces names each type the files decode into by where it appears.
+// yamlPlaces names types the files decode into by where they appear. A type
+// that is not here is named by the keys that lead to it (yamlTypes).
 var yamlPlaces = map[string]string{
 	"Config":                     "the configuration",
 	"collectorFile":              "a collector file",
@@ -83,7 +89,7 @@ var yamlValues = map[string]string{
 
 var (
 	unknownFieldError = regexp.MustCompile(`^(line \d+): field (\S+) not found in type (\S+)$`)
-	wrongKindError    = regexp.MustCompile("^(line \\d+): cannot unmarshal !!(\\w+)(?: `(.*)`)? into (\\S+)$")
+	wrongKindError    = regexp.MustCompile("^(line \\d+): cannot unmarshal !!(\\w+)(?: `(.*)`)? into (.+)$")
 )
 
 // Extension keys: a top-level key that begins with x- in the configuration,
@@ -152,9 +158,12 @@ func yamlMessage(message string) string {
 		if place, ok := yamlPlaces[shortTypeName(goType)]; ok && !strings.HasPrefix(goType, "[]") && !strings.HasPrefix(goType, "map[") {
 			return fmt.Sprintf("%s: %s must be a mapping, not %s", m[1], place, found)
 		}
+		if known := yamlTypes()[goType]; known.place != "" {
+			return fmt.Sprintf("%s: %s must be a mapping, not %s", m[1], known.place, found)
+		}
 		want, ok := yamlValues[goType]
 		if !ok {
-			want = "a " + shortTypeName(goType)
+			want = cmp.Or(yamlTypes()[goType].value, "another kind of value")
 		}
 		return fmt.Sprintf("%s: expected %s, not %s", m[1], want, found)
 	}
@@ -166,7 +175,102 @@ func yamlPlace(goType string) string {
 	if place, ok := yamlPlaces[shortTypeName(goType)]; ok {
 		return place
 	}
-	return shortTypeName(goType)
+	return cmp.Or(yamlTypes()[goType].place, "this mapping")
+}
+
+// yamlType is what a message calls a type that the files decode into: a
+// block by its place, and any other value by what it must be.
+type yamlType struct {
+	place, value string
+}
+
+// yamlTypes are the types the files decode into that yamlPlaces and
+// yamlValues leave out, by the name Go gives them. They are read from the
+// types themselves, so a block added to a file or to a request type is named
+// without anyone remembering to:
+//
+//	login                      a block of the request
+//	decoder.binary             a block of another block
+//	an entry of login.steps    a mapping in a list or a mapping
+//
+// A block of the request is named without request, as yamlPlaces does.
+var yamlTypes = sync.OnceValue(func() map[string]yamlType {
+	places := map[string][]string{}
+	types := map[string]yamlType{}
+	var inside []reflect.Type
+	var visit func(t reflect.Type, path string, entry bool)
+	visit = func(t reflect.Type, path string, entry bool) {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		if slices.Contains(inside, t) {
+			return
+		}
+		inside = append(inside, t)
+		defer func() { inside = inside[:len(inside)-1] }()
+		switch t.Kind() {
+		case reflect.Slice, reflect.Map:
+			types[t.String()] = yamlType{value: yamlWords(t)}
+			visit(t.Elem(), path, true)
+			return
+		case reflect.Struct:
+		default:
+			return
+		}
+		place, named := yamlPlaces[t.Name()]
+		if !named && path != "" {
+			place = path
+			if entry {
+				place = "an entry of " + path
+			}
+			if !slices.Contains(places[t.String()], place) {
+				places[t.String()] = append(places[t.String()], place)
+			}
+		}
+		// The keys of a list's entries, of the request and of a whole file
+		// are named alone.
+		prefix := place + "."
+		if place == "" || strings.Contains(place, " ") || t == requestConfigType {
+			prefix = ""
+		}
+		if t == requestConfigType {
+			t = model.RequestViewType()
+		}
+		for name, field := range yamlFieldsOf(t) {
+			visit(t.Field(field).Type, prefix+name, false)
+		}
+	}
+	for _, file := range []reflect.Type{reflect.TypeFor[model.Config](), reflect.TypeFor[model.StaticTargetFile](), discoveredTargetsDocument} {
+		visit(file, "", false)
+	}
+	for goType, found := range places {
+		slices.Sort(found)
+		types[goType] = yamlType{place: strings.Join(found, " or ")}
+	}
+	return types
+})
+
+// yamlWords says what a value of type t must be, as yamlValues does.
+func yamlWords(t reflect.Type) string {
+	if t.Kind() == reflect.Map {
+		return "a mapping of names to " + yamlWordsOfMany(t.Elem())
+	}
+	return "a list of " + yamlWordsOfMany(t.Elem())
+}
+
+// yamlWordsOfMany is yamlWords of the entries of a list or a mapping.
+func yamlWordsOfMany(t reflect.Type) string {
+	switch t.Kind() {
+	case reflect.Struct, reflect.Map:
+		return "mappings"
+	case reflect.Slice:
+		return "lists"
+	case reflect.Bool:
+		return "true or false"
+	case reflect.Int, reflect.Float64:
+		return "numbers"
+	}
+	return "values"
 }
 
 // shortTypeName drops a Go type's package: model.Collector is Collector.

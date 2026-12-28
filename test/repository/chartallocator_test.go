@@ -350,9 +350,9 @@ func TestChartRendersAScrapeConfigPerProbeJob(t *testing.T) {
 // rendered as the allocator's --config.watch-interval and
 // --discovery.refresh-interval when set, 0s reading the input files once, up
 // to 24h, the flags' bound, and left out when empty
-// (TestChartRendersTheAllocatorAndTheExporterInAllocatorMode). With the
-// values schema skipped, an integer 0 is a value of its own, not taken for
-// unset: it reads the input files once. allocator.showGone is
+// (TestChartRendersTheAllocatorAndTheExporterInAllocatorMode). A 0
+// written as a number is a value of its own, not taken for unset: it reads
+// the input files once. allocator.showGone is
 // --web.show-gone in the same way, from 0 to 24h.
 func TestChartSetsHowOftenTheAllocatorLooksForChanges(t *testing.T) {
 	helm := requireHelm(t)
@@ -365,7 +365,7 @@ func TestChartSetsHowOftenTheAllocatorLooksForChanges(t *testing.T) {
 		{[]string{"--set-string", "allocator.configWatchInterval=0s", "--set-string", "allocator.discoveryRefreshInterval="}, []string{"--config.watch-interval=0s"}},
 		{[]string{"--set-string", "allocator.configWatchInterval=", "--set-string", "allocator.discoveryRefreshInterval=2m"}, []string{"--discovery.refresh-interval=2m"}},
 		{[]string{"--set-string", "allocator.configWatchInterval=24h", "--set-string", "allocator.discoveryRefreshInterval=1440m"}, []string{"--config.watch-interval=24h", "--discovery.refresh-interval=1440m"}},
-		{[]string{"--skip-schema-validation", "--set", "allocator.configWatchInterval=0"}, []string{"--config.watch-interval=0"}},
+		{[]string{"--set", "allocator.configWatchInterval=0"}, []string{"--config.watch-interval=0"}},
 		{[]string{"--set-string", "allocator.showGone=0s"}, []string{"--web.show-gone=0s"}},
 		{[]string{"--set-string", "allocator.showGone=24h"}, []string{"--web.show-gone=24h"}},
 		{[]string{"--set-string", "allocator.showGone="}, nil},

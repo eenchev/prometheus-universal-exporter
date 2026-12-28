@@ -58,8 +58,8 @@ values schema:
 | `selfMetrics.path` | `--web.self-metrics-path`, a path of plain segments no other endpoint uses; the values schema refuses one the exporter would |
 | `server.pythonPath` | `--python.path` |
 | `server.logLevel` | `--log.level`, one of `debug`, `info`, `warn`, `error`; default `info` |
-| `server.probeTimeoutOffset` | `--probe.timeout-offset`, a Go duration of zero or more |
-| `server.probeDefaultTimeout` | `--probe.default-timeout`, a Go duration of zero or more |
+| `server.probeTimeoutOffset` | `--probe.timeout-offset`, a Go duration of zero or more, `0` also as a number |
+| `server.probeDefaultTimeout` | `--probe.default-timeout`, a Go duration of zero or more, `0` also as a number |
 | `server.probeMaxTimeout` | `--probe.max-timeout`, a positive Go duration |
 | `server.probeMaxConcurrent` | `--probe.max-concurrent`, a whole number from 0 to 2147483647, as a number or as a string of digits with no zero before another digit; 64 by default; empty renders no flag |
 | `server.pythonMaxWorkers` | `--python.max-workers`, a whole number from 0 to 2147483647, as a number or as a string of digits with no zero before another digit; 24 by default; empty renders no flag |
@@ -68,12 +68,12 @@ values schema:
 | `server.shutdownTimeout` | `--web.shutdown-timeout`, whole hours, minutes and seconds such as `30s` or `1m30s`, positive |
 | `server.shutdownDelay` | `--web.shutdown-delay`, whole hours, minutes and seconds such as `5s`, `0s` allowed; empty, the default, renders `5s`, or with the allocator the longest of `5s`, `allocator.scrapeConfig.refreshInterval` plus 10 seconds while a probe job's ScrapeConfig is rendered, and `staticTargets.monitor.interval` plus 15 seconds while the static targets monitor of the allocator's static targets is a PodMonitor, at most `60s`; either interval empty counts as `1m`, and a part of a second as one |
 | `server.enableLifecycle` | `--web.enable-lifecycle`, rendered only when `true`; default `false` |
-| `server.debug` | `--web.debug=<level>`, rendered only for `edit`, `full` or `dangerous`; empty, the default, and `off` render no flag, and any other value MUST fail rendering, by the schema's enum and in the template. At `dangerous` the install notes MUST warn that the playground runs Python, reads the pod's files and makes its own requests, and that it is never for a shared deployment |
+| `server.debug` | `--web.debug=<level>`, rendered only for `edit`, `full` or `dangerous`; empty, the default, `off` and `false`, which an unquoted `off` is to YAML, render no flag, and any other value MUST fail rendering, by the schema's enum and in the template. At `dangerous` the install notes MUST warn that the playground runs Python, reads the pod's files and makes its own requests, and that it is never for a shared deployment |
 | `server.gzipLevel` | `--web.gzip-level=<level>`, a whole number from 0 to 9, as a number or as a string; empty, the default, renders no flag, `0` MUST render, and any other value MUST fail rendering, by the schema and in the template |
 | `server.allocatorCapacity` | `--allocator.capacity=<capacity>`, rendered only with `allocator.enabled`: a number from `0.1` to `100` with at most three decimals, as a number or as a string; empty, the default, renders no flag, set without `allocator.enabled` MUST fail rendering naming both, and any other value MUST fail rendering, in the template whether or not the schema is checked |
-| `server.statusRefresh` | `--web.status-refresh=<interval>`, `off` or whole hours, minutes and seconds from `30s` to `24h`; empty, the default, renders no flag, and any other value MUST fail rendering, in the template whether or not the schema is checked |
+| `server.statusRefresh` | `--web.status-refresh=<interval>`, `off` or whole hours, minutes and seconds from `30s` to `24h`, `false`, which an unquoted `off` is to YAML, being `off`; empty, the default, renders no flag, and any other value MUST fail rendering, in the template whether or not the schema is checked |
 | `server.allowedHosts` | `--web.allowed-hosts=<names>`, the list's entries and, with `ingress.enabled`, each `ingress.hosts` entry's `host`, each once, comma-separated; with neither, no flag MUST be rendered, and an entry that is no host name or `*.` glob of one MUST fail the schema |
-| `server.configWatchInterval` | `--config.watch-interval=<interval>`: a Go duration from `0` to `24h`; empty, the default, renders no flag, and any other value MUST fail rendering, in the template whether or not the schema is checked |
+| `server.configWatchInterval` | `--config.watch-interval=<interval>`: a Go duration from `0` to `24h`, `0` also as a number; empty, the default, renders no flag, and any other value MUST fail rendering, in the template whether or not the schema is checked |
 | `server.expandEnv` | `--config.expand-env` |
 | `staticTargets.expandEnv` | `--static-targets.expand-env`, rendered only when `true` and `staticTargets.enabled` |
 | `staticTargets.enabled`, `staticTargets.fileName` | `--static-targets.file=/etc/prometheus-universal-exporter-static-targets/<fileName>`, rendered only when enabled (§ 33.2) |
@@ -368,8 +368,8 @@ unless it is empty (a Go duration from zero to `24h`, the allocator's bound,
 `--discovery.refresh-interval` from `allocator.discoveryRefreshInterval`
 unless it is empty (a Go duration from `1s` to `24h`, the allocator's
 bounds, or rendering MUST fail), each taken as written when it is not
-`null`, so that an integer `0`, which only a skipped values schema lets
-through, is the text `0` and not taken for empty, and a duration longer than
+`null`, so that a `0` written as a number, the one number a duration
+takes, is the text `0` and not taken for empty, and a duration longer than
 any Go duration holds fails rendering rather than the allocator's start,
 `--web.show-gone` from `allocator.showGone` unless it is empty (a Go duration
 from zero to `24h`, the allocator's bound, or rendering MUST fail), and

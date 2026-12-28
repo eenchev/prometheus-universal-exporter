@@ -96,3 +96,30 @@ func TestWhoReadsAMetricOfAnyCollector(t *testing.T) {
 		t.Error("the results are not below the targets and their discovery")
 	}
 }
+
+// Find the exporter swaps the answer in, as a refresh does, rather than load
+// the page again, and keeps the URL, the title and the links to the JSON of
+// the metric asked for.
+func TestFindTheExporterKeepsThePage(t *testing.T) {
+	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, namesConfig, namesTargets, "")), "r1")
+	page := ask(a.Handler(""), "/?reads=", "").Body.String()
+	requireIn(t, page, `if (!form.matches("form.reads")) return;`, `history.pushState(null, "", url);`, `addEventListener("popstate", () => {`,
+		`<a class="btn" href="v1/status" data-json>JSON</a>`)
+	fragment := ask(a.Handler(""), "/?reads=eu_orders_total&format=fragment", "").Body.String()
+	requireIn(t, fragment, `id="readers"`, `value="eu_orders_total"`)
+	if strings.Contains(fragment, "<html") {
+		t.Error("the fragment is a whole page")
+	}
+}
+
+// Only the leader answers which target a metric comes from, so a follower's
+// pages do not link the lookup.
+func TestAFollowerDoesNotLinkIdentifyMetricSource(t *testing.T) {
+	leader, follower, _ := leaderAndFollower(t)
+	for _, path := range []string{"/", "/endpoints"} {
+		requireIn(t, ask(leader.a.Handler(""), path, "").Body.String(), `<a href="./?reads=">Identify metric source</a>`)
+		if page := ask(follower.a.Handler(""), path, "").Body.String(); strings.Contains(page, "?reads=") {
+			t.Errorf("the follower's %s links the lookup", path)
+		}
+	}
+}

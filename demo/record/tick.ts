@@ -1,8 +1,8 @@
 import type { FrameLocator, Locator, Page } from "playwright";
 
 /**
- * Ticks, with Pick several on, each of the values that no metric ticked
- * before reads: a press on one that is read would untick it.
+ * Picks each of the values that no metric picked before reads: a press on one
+ * that is picked would leave it out.
  */
 export async function tickAll(values: Locator): Promise<void> {
   const count = await values.count();
@@ -10,6 +10,11 @@ export async function tickAll(values: Locator): Promise<void> {
     const read = await values.nth(i).evaluate((e) => e.getAttribute("aria-pressed") === "true" || e.classList.contains("jv-alike"));
     if (!read) await values.nth(i).click();
   }
+}
+
+/** Adds the metrics picked, by the button of one or of several. */
+export async function addPicked(on: Page | FrameLocator): Promise<void> {
+  await on.locator("#pick-add:visible, #pick-list-add:visible").click();
 }
 
 /**
@@ -23,8 +28,8 @@ export async function metricsOf(on: Page | FrameLocator, values: Locator): Promi
     await values.nth(i).click();
     const path = (await on.locator("#pick-path").textContent()) ?? "";
     if (!seen.has(path)) seen.set(path, values.nth(i));
+    await on.locator("#pick-close").click();
   }
-  if (count > 0) await on.locator("#pick-close").click();
   return [...seen].map(([path, value]) => ({ path, value }));
 }
 

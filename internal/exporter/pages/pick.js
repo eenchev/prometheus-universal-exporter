@@ -7,19 +7,20 @@
 // others in the editor. A run's answer comes here by its own button, as the
 // pasted body, so what is fetched and what is pasted are picked from alike.
 // What the body holds is put in with textContent alone.
-// Pick several, on, has a press tick a value instead, and one button adds the
-// metrics of those ticked, each as the form would first offer it. A value
-// that the collector's rules read already is marked in the tree. The last
-// step names the collector and its path, and copies the YAML.
-let picked = null, pickSource = null;
+// More values pressed are picked beside it: a list has the metric of each, the
+// form is of one of them, and one button adds them all. A value pressed again
+// is left out. A value that the collector's rules read already is marked in
+// the tree. The last step names the collector and its path, and copies the
+// YAML.
+// The metrics of the values picked, in the order they were, and the one of
+// them whose form is open: there is one while any value is picked.
+let picks = [], picked = null, pickSource = null;
 // What pickSource is made of, as pickPlan has it, and what the exporter
 // answered of what it was asked last.
 let pickedKey = "", pickAsked = { key: "" };
 // The path of each button of what is not a tree of jsonView's.
 const pickPlaced = new WeakMap();
 const pickPathOf = (button) => pickPlaced.get(button) || jsonPathOf(button.closest(".jv-line"));
-// The values ticked, by the path their metrics read.
-const ticked = new Map();
 // The rules of the YAML written, read again when it changes.
 let pickRulesRead = [], pickRulesOf = null, pickRulesFrom = null;
 function pickWritten() {
@@ -32,7 +33,6 @@ function pickWritten() {
 const pickOverExample = (yaml = written) => yaml === $("collector").dataset.example && $("body").value !== $("body").dataset.example;
 const pickBase = (yaml = written) => yaml.trim() === "" ? pickStart : pickOverExample(yaml) ? pickWithoutRules(yaml) : yaml;
 const pickStart = "name: my_collector\nrequest:\n  type: http\ntransform:\n  type: jq\n";
-const pickSeveral = () => $("pick-several").checked;
 const pickView = () => document.querySelector('input[name="body-view"]:checked').value;
 // pickPlan is how the body is shown to pick from: refusal, why it is not;
 // or key, what the source is of, and source, which makes it, or ask, what the
@@ -151,8 +151,8 @@ function showPicker() {
   const plan = pickPlan(pickBase(), $("body").value);
   let refusal = plan.refusal || "", waiting = false;
   if (refusal === "" && plan.key !== pickedKey) {
-    closePick();
-    ticked.clear();
+    picks = [];
+    picked = null;
     $("pick-done").hidden = true;
     pickedKey = "";
     if (plan.ask && pickAsked.key !== plan.key) pickAsk(plan);
@@ -167,12 +167,9 @@ function showPicker() {
     }
   }
   const away = refusal !== "" || waiting;
-  $("pick-note").textContent = refusal || (waiting ? "Reading the body…" : pickSeveral() ? "Press each value to add." : "Press a value to make a metric of it.") + (away ? "" : pickCut);
-  $("pick-several-part").hidden = away;
+  $("pick-note").textContent = refusal || (waiting ? "Reading the body…" : "Press a value to make a metric of it, or several to add them together.") + (away ? "" : pickCut);
   $("pick-tree").hidden = away;
-  $("pick-form").hidden = away || picked === null;
-  if (picked) drawPick();
-  drawTicked(away);
+  drawPicks(away);
   markPicked();
 }
 // drawSource shows the source: a tree of JSON, a table, the elements of a
@@ -283,33 +280,66 @@ function pickLeaf(value) {
   button.append(shown);
   return button;
 }
-function openPick(button) {
-  const path = pickPathOf(button), reads = pickReads(pickSource.at(path));
-  if (reads === "") return;
-  const first = pickDefault(pickSource, path, pickWritten());
-  picked = { path, button, reads, levels: first.levels, labels: [], named: false, described: false };
-  $("pick-type").value = first.type;
-  $("pick-type").dispatchEvent(new Event("change"));
-  $("pick-type-part").hidden = reads !== "number";
+// newPick is the metric first offered for the value at path, named unlike the
+// others picked.
+function newPick(path, button, others) {
+  const pick = { ...pickDefault(pickSource, path, pickWritten(), others.map((other) => other.name)), button, named: false, described: false, typed: false };
+  pick.pattern = pickSource.pattern(path, everyOf(pick));
+  return pick;
+}
+// pressPick picks the value pressed, beside those picked before. One picked
+// already is left out, and one that a metric picked reads too becomes the one
+// its form is about, with what was written there kept.
+function pressPick(button) {
+  const path = pickPathOf(button);
+  if (pickReads(pickSource.at(path)) === "") return;
   $("pick-done").hidden = true;
   reachPick(button);
-  drawLevels();
-  relevel();
-  const form = $("pick-form");
-  form.hidden = false;
-  drawFinish(false);
+  const own = picks.find((pick) => pickFits(pick.path, path));
+  if (own) { leavePick(own); return; }
+  const alike = picks.find((pick) => pickSource.fits(pick.pattern, path));
+  const pick = newPick(path, button, picks.filter((other) => other !== alike));
+  if (alike) {
+    if (alike.named) Object.assign(pick, { named: true, name: alike.name });
+    if (alike.described) Object.assign(pick, { described: true, description: alike.description });
+    if (alike.typed && pick.reads === "number") Object.assign(pick, { typed: true, type: alike.type });
+    picks[picks.indexOf(alike)] = pick;
+  } else picks.push(pick);
+  openPick(pick);
+  // The list is by the tree, for the next pick; the form of one alone is seen whole.
+  const form = picks.length > 1 ? $("pick-list-form") : $("pick-form");
   form.scrollIntoView({ block: form.offsetHeight > innerHeight * 0.6 ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+// openPick shows the form of one of the metrics picked.
+function openPick(pick) {
+  picked = pick;
+  $("pick-type").value = pick.type;
+  $("pick-type").dispatchEvent(new Event("change"));
+  $("pick-type-part").hidden = pick.reads !== "number";
+  drawLevels();
+  drawLabels();
+  drawPicks(false);
+  markPicked();
+}
+// leavePick takes a metric out of those picked, and opens another's form if
+// it was the one open.
+function leavePick(pick) {
+  const at = picks.indexOf(pick);
+  picks.splice(at, 1);
+  if (picked !== pick) { drawPicks(false); markPicked(); }
+  else if (picks.length > 0) openPick(picks[Math.min(at, picks.length - 1)]);
+  else clearPicks();
+}
+function clearPicks() {
+  picks = [];
+  picked = null;
+  drawPicks(pickedKey === "");
+  markPicked();
 }
 // reachPick makes button the tree's Tab stop.
 function reachPick(button) {
   for (const other of $("pick-tree").querySelectorAll('.jv-pick[tabindex="0"]')) other.tabIndex = -1;
   button.tabIndex = 0;
-}
-function closePick() {
-  picked = null;
-  $("pick-form").hidden = true;
-  drawFinish(pickedKey === "");
-  markPicked();
 }
 // A choice a level: a series for every entry, or the one picked alone.
 function drawLevels() {
@@ -334,15 +364,22 @@ function drawLevels() {
     return part;
   }));
 }
-const pickEvery = () => picked.levels.filter((level) => level.every);
+const everyOf = (pick) => pick.levels.filter((level) => level.every);
+const pickEvery = () => everyOf(picked);
 // relevel offers the labels of the levels chosen, and draws the rest.
 function relevel() {
+  picked.pattern = pickSource.pattern(picked.path, pickEvery());
   picked.labels = pickTellApart(pickSource, picked.path, pickEvery(), pickSource.labels(picked.path, pickEvery(), picked.reads === "text"));
+  drawLabels();
+  drawPicks(false);
+  markPicked();
+}
+function drawLabels() {
   $("pick-labels").replaceChildren(...picked.labels.map((label) => {
     const chip = document.createElement("label"), box = document.createElement("input"), text = document.createElement("span"), name = document.createElement("b");
     box.type = "checkbox";
     box.checked = label.chosen;
-    box.addEventListener("change", () => { label.chosen = box.checked; drawPick(); });
+    box.addEventListener("change", () => { label.chosen = box.checked; drawPicks(false); });
     name.textContent = label.name;
     const value = pickSource.valueOf(picked.path, pickEvery(), label);
     text.append(name, " " + value);
@@ -351,35 +388,53 @@ function relevel() {
     return chip;
   }));
   $("pick-labels-part").hidden = picked.labels.length === 0;
-  drawPick();
-  markPicked();
 }
-function pickRuleNow() {
-  return pickSource.rule(picked.path, {
-    every: pickEvery(), labels: picked.labels.filter((label) => label.chosen), name: $("pick-name").value.trim(),
-    type: picked.reads === "number" ? $("pick-type").value : "gauge", description: $("pick-description").value.trim(),
-  });
+const shownOf = (pick) => pickSource.shown(pick.path, everyOf(pick));
+const ruleOf = (pick) => pickSource.rule(pick.path, {
+  every: everyOf(pick), labels: pick.labels.filter((label) => label.chosen), name: pick.name,
+  type: pick.type, description: pick.described ? pick.description : "Read from " + shownOf(pick),
+});
+// pickWrong is what stops the metric of pick, whose rule is rule, or "".
+function pickWrong(pick, rule) {
+  const others = picks.filter((other) => other !== pick);
+  return pickNameWrong(pick.name)
+    || (pickSame(pickWritten(), rule.lines) ? "Already added: " + pick.name + " reads this value." : "")
+    || (others.some((other) => other.name === pick.name) ? "Two of these metrics have this name." : "")
+    || (others.some((other) => pickFitsAlike(other.pattern, pick.pattern)) ? "Two of these metrics read the same values." : "")
+    || (rule.same ? "Two series would have the same labels: " + (pick.labels.some((label) => label.level >= 0) ? "choose a label that tells them apart." : "nothing tells them apart, so choose the one picked alone.") : "");
+}
+// drawPicks draws the form of the metric open and, of more than one, the list.
+function drawPicks(refused) {
+  const several = picks.length > 1;
+  $("pick-form").hidden = refused || picked === null;
+  $("pick-list-form").hidden = refused || !several;
+  $("pick-add-part").hidden = several;
+  drawFinish(refused);
+  if (picked) drawPick();
+  drawList();
 }
 const pickShown = 5;
 function drawPick() {
-  const read = pickWritten(), pattern = pickSource.pattern(picked.path, pickEvery()), path = pickSource.shown(picked.path, pickEvery());
+  const read = pickWritten(), pattern = picked.pattern, path = shownOf(picked);
   $("pick-path").textContent = path;
-  if (!picked.named) $("pick-name").value = pickFreeName(pickSource, pickTaken(read, pattern), picked.path, pickEvery(), picked.reads, $("pick-type").value === "counter");
-  if (!picked.described) $("pick-description").value = "Read from " + path;
-  const rule = pickRuleNow(), name = $("pick-name").value.trim();
+  if (!picked.named) picked.name = pickFreeName(pickSource, pickTaken(read, pattern, picks.filter((other) => other !== picked).map((other) => other.name)), picked.path, pickEvery(), picked.reads, picked.type === "counter");
+  // What is being typed stays as it is.
+  if ($("pick-name").value.trim() !== picked.name) $("pick-name").value = picked.name;
+  const about = picked.described ? picked.description : "Read from " + path;
+  if ($("pick-description").value.trim() !== about) $("pick-description").value = about;
+  const rule = ruleOf(picked), name = picked.name;
   const textOf = (sample) => {
     const labels = Object.entries(sample.labels).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => key + "=" + JSON.stringify(value)).join(",");
     return name + "{" + labels + "} " + sample.value;
   };
   const more = rule.samples.length - pickShown;
   // As a probe serves it, but for the braces of a series without labels.
-  const said = [], help = $("pick-description").value.trim(), type = picked.reads === "number" ? $("pick-type").value : "gauge";
-  const head = (help === "" ? "" : "# HELP " + name + " " + help.replaceAll("\\", "\\\\") + "\n") + "# TYPE " + name + " " + type + "\n";
+  const said = [];
+  const head = (about === "" ? "" : "# HELP " + name + " " + about.replaceAll("\\", "\\\\") + "\n") + "# TYPE " + name + " " + picked.type + "\n";
   $("pick-preview").textContent = (rule.samples.length === 0 ? "" : head) + rule.samples.slice(0, pickShown).map(textOf).join("\n") + (more > 0 ? "\n… and " + more + " more" : "");
   // What stops the metric, and what is only to be known of it.
   const there = pickSame(read, rule.lines), by = read.filter((other) => pickFitsAlike(other.path, pattern)).map((other) => other.name);
-  const wrong = pickNameWrong(name)
-    || (there ? "Already added: " + name + " reads this value." : "") || (rule.same ? "Two series would have the same labels: " + (picked.labels.some((label) => label.level >= 0) ? "choose a label that tells them apart." : "nothing tells them apart, so choose the one picked alone.") : "");
+  const wrong = pickWrong(picked, rule);
   if (rule.unread > 0) said.push(rule.unread + " of the values " + (rule.unread === 1 ? "is" : "are") + " not read like the one picked, so " + (rule.unread === 1 ? "it gives" : "they give") + " no series.");
   if (rule.missing > 0) said.push(rule.missing + (rule.missing === 1 ? " entry has" : " entries have") + " no value, so the rule is not required to give one.");
   if (wrong === "" && read.some((other) => other.name === name)) said.push("The collector has a metric of this name already; the two rules make one metric.");
@@ -392,17 +447,16 @@ function drawPick() {
 }
 const pickNameWrong = (name) => /^[a-zA-Z_:][a-zA-Z0-9_:]*$/.test(name) ? "" : "A metric's name has letters, digits, _ and : alone, and starts with no digit.";
 const pickFitsAlike = (one, other) => one !== null && JSON.stringify(one) === JSON.stringify(other);
-// markPicked marks the value picked, or those ticked, and, of those the tree
-// has drawn, the others their metrics read; and the values that the
+// markPicked marks the values picked and, of those the tree has drawn, the
+// others their metrics read; and the values that the
 // collector's rules read already.
 function markPicked() {
   const added = pickWritten().filter((rule) => rule.path !== null);
-  const chosen = pickSeveral() ? [...ticked.values()].map((tick) => ({ own: tick.path, pattern: tick.pattern })) : picked ? [{ own: picked.path, pattern: pickSource.pattern(picked.path, pickEvery()) }] : [];
   for (const button of $("pick-tree").querySelectorAll(".jv-pick")) {
-    const path = pickPathOf(button), by = chosen.find((one) => pickSource.fits(one.pattern, path));
-    const own = by !== undefined && pickFits(by.own, path), names = added.filter((rule) => pickSource.fits(rule.path, path)).map((rule) => rule.name);
+    const path = pickPathOf(button), own = picks.some((pick) => pickFits(pick.path, path)), alike = !own && picks.some((pick) => pickSource.fits(pick.pattern, path));
+    const names = added.filter((rule) => pickSource.fits(rule.path, path)).map((rule) => rule.name);
     button.setAttribute("aria-pressed", String(own));
-    button.classList.toggle("jv-alike", by !== undefined && !own);
+    button.classList.toggle("jv-alike", alike);
     button.classList.toggle("jv-added", names.length > 0);
     button.title = names.length > 0 ? "In " + names.join(", ") : "";
   }
@@ -410,90 +464,47 @@ function markPicked() {
 // The entries of a node are made when it opens.
 let markSoon = 0;
 new MutationObserver(() => { if (!markSoon) markSoon = requestAnimationFrame(() => { markSoon = 0; markPicked(); }); }).observe($("pick-tree"), { childList: true, subtree: true });
-// tickPick ticks a value to add, or unticks the one whose metric reads it.
-function tickPick(button) {
-  const path = pickPathOf(button);
-  $("pick-done").hidden = true;
-  reachPick(button);
-  const at = [...ticked].find(([, tick]) => pickSource.fits(tick.pattern, path));
-  if (at) ticked.delete(at[0]);
-  else {
-    const tick = pickDefault(pickSource, path, pickWritten(), [...ticked.values()].map((other) => other.name));
-    tick.pattern = pickSource.pattern(path, tick.levels.filter((level) => level.every));
-    ticked.set(JSON.stringify(tick.pattern), tick);
-  }
-  drawTicked(false);
-  markPicked();
-}
-const tickRule = (tick) => pickSource.rule(tick.path, { every: tick.levels.filter((level) => level.every), labels: tick.labels.filter((label) => label.chosen), name: tick.name, type: tick.type, description: "Read from " + tickShown(tick) });
-const tickShown = (tick) => pickSource.shown(tick.path, tick.levels.filter((level) => level.every));
-// drawTicked lists the metrics of the values ticked, whose names can be
-// written there, each with what stops it.
-function drawTicked(refused) {
-  const form = $("pick-list-form");
-  form.hidden = refused || !pickSeveral() || ticked.size === 0;
-  drawFinish(refused);
-  if (form.hidden) { $("pick-list").replaceChildren(); return; }
-  const rows = new Map([...$("pick-list").children].map((row) => [row.dataset.of, row]));
-  $("pick-list").replaceChildren(...[...ticked].map(([key, tick]) => {
-    if (rows.has(key)) return rows.get(key);
-    const row = document.createElement("li"), head = document.createElement("div"), name = document.createElement("input"), out = document.createElement("button"), about = document.createElement("div"), path = document.createElement("code");
-    row.dataset.of = key;
+// drawList lists the metrics picked, when there are several, each with what
+// stops it. A name pressed opens its form.
+function drawList() {
+  if (picks.length < 2) { $("pick-list").replaceChildren(); return; }
+  let stopped = false;
+  $("pick-list").replaceChildren(...picks.map((pick) => {
+    const row = document.createElement("li"), head = document.createElement("div"), open = document.createElement("button"), out = document.createElement("button"), about = document.createElement("div"), path = document.createElement("code"), said = document.createElement("span");
+    const rule = ruleOf(pick), wrong = pickWrong(pick, rule);
+    if (wrong !== "") stopped = true;
     head.className = "pick-head";
     about.className = "note";
-    name.type = "text";
-    name.spellcheck = false;
-    name.autocapitalize = "off";
-    name.value = tick.name;
-    name.setAttribute("aria-label", "Name of the metric of " + tickShown(tick));
-    name.addEventListener("input", () => { tick.name = name.value.trim(); checkTicked(); });
-    out.type = "button";
+    open.type = out.type = "button";
+    open.className = "pick-open";
+    open.textContent = pick.name || "(no name)";
+    open.setAttribute("aria-current", String(pick === picked));
+    open.addEventListener("click", () => { openPick(pick); $("pick-name").focus(); });
     out.className = "icon-btn";
     out.textContent = "×";
-    out.setAttribute("aria-label", "Leave out " + tickShown(tick));
+    out.setAttribute("aria-label", "Leave out " + shownOf(pick));
     out.addEventListener("click", () => {
-      const next = row.nextElementSibling || row.previousElementSibling;
-      ticked.delete(key);
-      drawTicked(false);
-      markPicked();
-      (next ? next.querySelector("button") : $("pick-tree").querySelector('.jv-pick[tabindex="0"]')).focus({ preventScroll: true });
+      const at = picks.indexOf(pick);
+      leavePick(pick);
+      const left = $("pick-list").querySelectorAll(".icon-btn");
+      (left[Math.min(at, left.length - 1)] || $("pick-close")).focus({ preventScroll: true });
     });
-    path.textContent = tickShown(tick);
-    about.append(path, document.createElement("span"));
-    head.append(name, out);
+    path.textContent = shownOf(pick);
+    said.textContent = " " + (wrong || rule.samples.length + " series");
+    said.classList.toggle("wrong", wrong !== "");
+    about.append(path, said);
+    head.append(open, out);
     row.append(head, about);
     return row;
   }));
-  checkTicked();
-}
-function checkTicked() {
-  const read = pickWritten(), names = [...ticked.values()].map((tick) => tick.name);
-  let stopped = false;
-  for (const row of $("pick-list").children) {
-    const tick = ticked.get(row.dataset.of), rule = tickRule(tick), said = row.querySelector(".note > span"), count = rule.samples.length;
-    const unnamed = pickNameWrong(tick.name) || (names.filter((name) => name === tick.name).length > 1 ? "Two of these metrics have this name." : "");
-    const wrong = unnamed || (pickSame(read, rule.lines) ? "Already added." : rule.same ? "Two of its series would have the same labels: add it by itself, to choose its labels." : "");
-    if (wrong !== "") stopped = true;
-    said.textContent = " " + (wrong || count + " series");
-    said.classList.toggle("wrong", wrong !== "");
-    row.querySelector("input").setAttribute("aria-invalid", String(unnamed !== ""));
-  }
-  $("pick-list-add").textContent = "Add " + ticked.size + (ticked.size === 1 ? " metric" : " metrics");
+  $("pick-list-add").textContent = "Add " + picks.length + " metrics";
   $("pick-list-add").disabled = stopped;
 }
-$("pick-several").addEventListener("change", () => {
-  // The value the form was open for is the first ticked.
-  const button = picked && picked.button;
-  closePick();
-  ticked.clear();
-  showPicker();
-  if (button && pickSeveral()) tickPick(button);
-});
 $("pick-tree").addEventListener("click", (event) => {
   // A line, or a cell, of one value is pressed anywhere.
   const line = event.target.closest(".jv-line, td"), all = line ? line.querySelectorAll(":scope > .jv-pick") : [], button = event.target.closest(".jv-pick") || (all.length === 1 && !event.target.closest(".jv-toggle, .jv-fold") ? all[0] : null);
   // Text being selected is not a press.
-  if (button && (event.target.closest(".jv-pick") || String(getSelection()) === "")) (pickSeveral() ? tickPick : openPick)(button);
+  if (button && (event.target.closest(".jv-pick") || String(getSelection()) === "")) pressPick(button);
 });
 // One value is reached by Tab; the arrows, Home and End go on to the others
 // in sight.
@@ -508,10 +519,12 @@ $("pick-tree").addEventListener("keydown", (event) => {
   next.focus();
 });
 for (const radio of document.querySelectorAll('input[name="body-view"]')) radio.addEventListener("change", showPicker);
-$("pick-close").addEventListener("click", () => { const button = picked.button; closePick(); button.focus({ preventScroll: true }); });
-$("pick-name").addEventListener("input", () => { picked.named = $("pick-name").value !== ""; if (picked.named) drawPick(); else $("pick-add").disabled = true; });
-$("pick-description").addEventListener("input", () => { picked.described = true; drawPick(); });
-$("pick-type").addEventListener("change", () => { if (picked && !$("pick-form").hidden) drawPick(); });
+$("pick-close").addEventListener("click", () => { const { button } = picked; leavePick(picked); button.focus({ preventScroll: true }); });
+$("pick-name").addEventListener("input", () => { picked.name = $("pick-name").value.trim(); picked.named = true; drawPicks(false); });
+// A name taken out is offered again.
+$("pick-name").addEventListener("change", () => { if (picked && picked.name === "") { picked.named = false; drawPicks(false); } });
+$("pick-description").addEventListener("input", () => { picked.description = $("pick-description").value.trim(); picked.described = true; drawPicks(false); });
+$("pick-type").addEventListener("change", () => { if (picked && picked.type !== $("pick-type").value) { picked.type = $("pick-type").value; picked.typed = true; drawPicks(false); } });
 // writePlayground puts text in the editor as the playground, as an edit of
 // it does, and marks the lines from to to as added.
 function writePlayground(text, from, to) {
@@ -548,31 +561,23 @@ function addPicked(rules, names) {
   $("pick-done").hidden = false;
   return "";
 }
-$("pick-form").addEventListener("submit", (event) => {
+// addPicks adds the metrics picked, and goes back to the tree.
+function addPicks(event) {
   event.preventDefault();
-  if (!picked || $("pick-add").disabled) return;
-  const button = picked.button, error = addPicked([pickRuleNow().lines], [$("pick-name").value.trim()]);
+  if (picks.length === 0 || $(picks.length > 1 ? "pick-list-add" : "pick-add").disabled) return;
+  const { button } = picked, error = addPicked(picks.map((pick) => ruleOf(pick).lines), picks.map((pick) => pick.name));
   if (error !== "") {
     $("pick-problem").textContent = error;
     $("pick-problem").classList.add("wrong");
     $("pick-problem").hidden = false;
     return;
   }
-  closePick();
+  clearPicks();
   $("pick-done").scrollIntoView({ block: "nearest" });
   button.focus({ preventScroll: true });
-});
-$("pick-list-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (ticked.size === 0 || $("pick-list-add").disabled) return;
-  const ticks = [...ticked.values()], error = addPicked(ticks.map((tick) => tickRule(tick).lines), ticks.map((tick) => tick.name));
-  if (error !== "") { $("pick-note").textContent = error; return; }
-  ticked.clear();
-  drawTicked(false);
-  markPicked();
-  $("pick-done").scrollIntoView({ block: "nearest" });
-  $("pick-tree").querySelector('.jv-pick[tabindex="0"]').focus({ preventScroll: true });
-});
+}
+$("pick-form").addEventListener("submit", addPicks);
+$("pick-list-form").addEventListener("submit", addPicks);
 $("pick-show").addEventListener("click", () => {
   editorBox.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   showAdded();
@@ -590,7 +595,7 @@ const finishFields = [["pick-collector", "", "name"], ["pick-request-path", "req
 function drawFinish(refused) {
   const copy = configuredYAML.get(copiedFrom), start = copiedFrom === "" ? $("collector").dataset.example : copy && (copy.copy || copy.yaml);
   // Not beside a metric being made, whose form comes first.
-  $("pick-finish").hidden = refused || picked !== null || ticked.size > 0 || written === start || pickRead(written).length === 0;
+  $("pick-finish").hidden = refused || picked !== null || written === start || pickRead(written).length === 0;
   if ($("pick-finish").hidden) return;
   for (const [id, above, key] of finishFields) {
     const field = $(id), value = pickGet(written, above, key);

@@ -534,16 +534,20 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <label><input type="radio" name="body-view" value="pick" autocomplete="off"> Pick values</label>
 </div>
 </div>
-<p data-help="body-heading"><strong>Pick values</strong> shows the body as a tree, a table or its lines: press a value, and the page writes the metric that reads it, with the labels that tell its series apart, into the playground's YAML. It reads JSON, YAML, NDJSON, CSV, XML, HTML and text, and the rows of a query.</p>
+<p data-help="body-heading"><strong>Pick values</strong> shows the body as a tree, a table or its lines: press one value or several, and the page writes the metric that reads each, with the labels that tell its series apart, into the playground's YAML. It reads JSON, YAML, NDJSON, CSV, XML, HTML and text, and the rows of a query.</p>
 <div id="pick-part" hidden>
 <div class="pick-top">
 <p class="note" id="pick-note" role="status"></p>
 <span class="pick-format" id="pick-format-part" hidden><label for="pick-format">Format</label><select id="pick-format"></select></span>
-<label class="slider" id="pick-several-part"><input type="checkbox" id="pick-several" autocomplete="off"><span>Pick several</span></label>
 </div>
 <div class="json-view pick-tree" id="pick-tree" role="region" aria-label="The body's values, to pick from"></div>
+<form id="pick-list-form" class="pick-form" aria-labelledby="pick-list-title" autocomplete="off" hidden>
+<div class="kv-title" id="pick-list-title">Metrics to add</div>
+<ul class="pick-list" id="pick-list"></ul>
+<div class="actions"><button type="submit" class="primary" id="pick-list-add">Add metrics</button></div>
+</form>
 <form id="pick-form" class="pick-form" aria-labelledby="pick-path" autocomplete="off" hidden>
-<div class="pick-head"><code id="pick-path"></code><button type="button" class="icon-btn" id="pick-close" aria-label="Pick no value">×</button></div>
+<div class="pick-head"><code id="pick-path"></code><button type="button" class="icon-btn" id="pick-close" aria-label="Leave this value out">×</button></div>
 <div class="row">
 <div class="pick-wide"><label for="pick-name">Metric name</label><input id="pick-name" type="text" spellcheck="false" autocapitalize="off" aria-describedby="pick-problem"></div>
 <div class="narrow" id="pick-type-part"><label for="pick-type">Type</label><select id="pick-type"><option value="gauge">gauge</option><option value="counter">counter</option></select></div>
@@ -558,12 +562,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <div class="kv-title" id="pick-preview-title">Gives</div>
 <pre id="pick-preview" role="region" tabindex="0" aria-labelledby="pick-preview-title"></pre>
 <p class="note pick-problem" id="pick-problem" role="status" hidden></p>
-<div class="actions"><button type="submit" class="primary" id="pick-add">Add metric</button></div>
-</form>
-<form id="pick-list-form" class="pick-form" aria-labelledby="pick-list-title" autocomplete="off" hidden>
-<div class="kv-title" id="pick-list-title">Metrics to add</div>
-<ul class="pick-list" id="pick-list"></ul>
-<div class="actions"><button type="submit" class="primary" id="pick-list-add">Add metrics</button></div>
+<div class="actions" id="pick-add-part"><button type="submit" class="primary" id="pick-add">Add metric</button></div>
 </form>
 <div class="pick-done" id="pick-done" hidden><span id="pick-done-text" role="status"></span><button type="button" class="secondary" id="pick-show">Show it</button><button type="button" class="secondary" id="pick-undo">Undo</button></div>
 <div class="pick-form" id="pick-finish" role="group" aria-labelledby="pick-finish-title" hidden>

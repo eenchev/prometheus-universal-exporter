@@ -40,6 +40,8 @@ export async function formats(on: Page | FrameLocator): Promise<string[]> {
 
 /** Chooses a format, whose select the page shows as a list of its own, and waits for its values. */
 export async function chooseFormat(on: Page | FrameLocator, format: string): Promise<void> {
+  // Undo shows the select again a frame later, and it takes no choice before.
+  await on.locator("#pick-format-part").waitFor();
   await on.locator("#pick-format").evaluate((e, value) => {
     Object.assign(e, { value }).dispatchEvent(new Event("change", { bubbles: true }));
   }, format);

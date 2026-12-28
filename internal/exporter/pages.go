@@ -4,6 +4,7 @@ import (
 	"embed"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // pageFiles are the HTML of the exporter's pages, each a file of its own
@@ -21,6 +22,7 @@ var pageParts = map[string]string{
 	"pagekit.SortOrderScript": pagekit.SortOrderScript, "pagekit.SortableStyle": pagekit.SortableStyle,
 	"pagekit.SortableScript": pagekit.SortableScript, "pagekit.RefreshStyle": pagekit.RefreshStyle,
 	"pagekit.LocalTimesScript": pagekit.LocalTimesScript, "pagekit.LateScript": pagekit.LateScript,
+	"statusviews.Style": statusviews.Style, "statusviews.Script": statusviews.Script,
 	"pagekit.KeepPlaceScript": pagekit.KeepPlaceScript, "debugLib": pageFile("debug-lib.js"), "pickLib": pageFile("pick-lib.js") + pageFile("pick-formats.js"),
 	"pickStyle": pageFile("pick.css"), "pickScript": pageFile("pick.js"),
 	"paramRowsStyle": pageFile("param-rows.css"), "paramRowsScript": pageFile("param-rows.js"),

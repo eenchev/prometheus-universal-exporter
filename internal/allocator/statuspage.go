@@ -12,8 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // The status page, at /, renders Status for a person. It is framed and styled
@@ -23,7 +25,9 @@ import (
 // every value, and the script writes text with textContent alone. With
 // ?member=<id> it is that member's view instead (memberview.go), and with
 // ?job=<name> that probe job's view (jobview.go), in the same frame; with
-// ?reads=<item> it says which target reads a metric (readsview.go).
+// ?reads=<item> it says which target reads a metric (readsview.go), and with
+// ?view=<name> it shows what every exporter has of a kind of collector
+// (exporterviews.go).
 
 // StatusPath is where the status is served as JSON.
 const StatusPath = "/v1/status"
@@ -57,6 +61,9 @@ func (a *Allocator) serveStatus(w http.ResponseWriter, r *http.Request) {
 			return view, known && (view.Rule || view.Partial)
 		}
 		serveView(w, r, "rule", "a discovery rule of the static target file", ruleView, "the static target file has no discovery rule ")
+	case query.Has("view"):
+		view := func(name, _ string) (ViewStatus, bool) { return a.View(name) }
+		serveView(w, r, "view", "a kind of collector, such as chains", view, "the configuration has no collector with the view ")
 	case query.Has("reads"):
 		if strings.TrimSpace(query.Get("reads")) == "" {
 			http.Error(w, "the reads parameter names a metric; "+StatusPath+" without it serves the whole status", http.StatusBadRequest)
@@ -119,6 +126,7 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 	s := a.Status()
 	frame := pageFrame{Version: s.Instance.Version, Revision: s.Instance.Revision, Docs: statusDocs, JSON: StatusPath[1:]}
 	frame.Role, frame.RoleEvery = a.pageRole()
+	frame.Views = a.shownViews()
 	page, content := statusPageTemplate, statusContentTemplate
 	switch {
 	case query.Has("member"):
@@ -194,6 +202,9 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 			frame.Filter = &filterForm{Param: param, Value: entry, Text: view.Filter, Hidden: !known, Limit: view.Limit}
 		}
 		page, content = entryPageTemplate, entryContentTemplate
+	case query.Has("view"):
+		a.showView(&frame, query.Get("view"))
+		page, content = viewPageTemplate, viewContentTemplate
 	case query.Has("reads"):
 		view := a.ReadsView(query.Get("reads"), query.Get("part"))
 		frame.Reads = &readsPage{ReadsView: view, Form: a.readsFormOf(view.Reads, view.Part)}
@@ -253,6 +264,10 @@ type pageFrame struct {
 	Job    *jobPage
 	Entry  *entryPage
 	Reads  *readsPage
+	// View is the page of a kind of collector, nil elsewhere, and Views those
+	// the sidebar links.
+	View  *viewPage
+	Views []fetch.StatusView
 	// Filter is a view's filter, nil on the status page and on a view a
 	// follower leaves to its leader.
 	Filter *filterForm
@@ -267,6 +282,9 @@ type pageFrame struct {
 	// Endpoints is set on the endpoints page, which the sidebar marks.
 	Endpoints bool
 }
+
+// IsView says the page is that of the view name.
+func (f pageFrame) IsView(name string) bool { return f.View != nil && f.View.View == name }
 
 // pageRole is this instance's role among its peers, leader, follower or
 // deciding, "" without --peers, and how often it may change: every round of
@@ -482,7 +500,7 @@ func plus(a, b int) int { return a + b }
 // statusStyle is the page's own style, after pagekit.Style: its tables, as
 // the exporter's status page draws them, numbers right-aligned in figures
 // of one width so a column's digits line up, and the bars.
-var statusStyle = pagekit.Fill(statusFile("style.css"), map[string]string{"pagekit.SortableStyle": pagekit.SortableStyle})
+var statusStyle = pagekit.Fill(statusFile("style.css"), map[string]string{"pagekit.SortableStyle": pagekit.SortableStyle}) + statusviews.LongStyle + statusviews.Style
 
 // statusChrome is the page's app shell, the exporter's in its shape
 // (pagekit): the sidebar, with the page's cards and the allocator's
@@ -497,8 +515,8 @@ var statusChromeEnd = "</div>\n</div>\n<script>" + pagekit.ShellScript + "</scri
 // statusTemplate is a page of the frame and the content content
 // defines, and contentTemplate its content alone, which a refresh fetches.
 func statusTemplate(content string) (page, contentTemplate *template.Template) {
-	contentTemplate = template.Must(template.New("content").Funcs(statusFuncs).Parse(statusParts + content))
-	page = template.Must(template.Must(template.New("page").Funcs(statusFuncs).Parse(statusParts + content)).Parse(statusFrame))
+	contentTemplate = template.Must(template.New("content").Funcs(statusFuncs).Funcs(statusviews.Funcs).Parse(statusParts + content))
+	page = template.Must(template.Must(template.New("page").Funcs(statusFuncs).Funcs(statusviews.Funcs).Parse(statusParts + content)).Parse(statusFrame))
 	return page, contentTemplate
 }
 
@@ -508,6 +526,7 @@ var (
 	jobPageTemplate, jobContentTemplate       = statusTemplate(jobContent)
 	entryPageTemplate, entryContentTemplate   = statusTemplate(entryContent)
 	readsPageTemplate, readsContentTemplate   = statusTemplate(readsContent)
+	viewPageTemplate, viewContentTemplate     = statusTemplate(viewContent)
 )
 
 // statusFrame frames a page's content (pageFrame).
@@ -519,7 +538,7 @@ var statusFrame = statusPageFile("frame.html")
 // its state; a discovery source's result; a view's targets, labels and the
 // note over a list; and the status page's diagram's lines, their texts and
 // its boxes (topology.go).
-var statusParts = statusPageFile("parts.html")
+var statusParts = statusPageFile("parts.html") + statusviews.Templates
 
 // statusContent is the page's content, which a refresh swaps in.
 var statusContent = statusPageFile("content.html")

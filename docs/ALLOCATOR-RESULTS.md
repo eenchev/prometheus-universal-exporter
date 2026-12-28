@@ -4,12 +4,14 @@ The [Target Allocator](ALLOCATOR.md) spreads the static targets over the
 exporters, so what went wrong with a target is on the page of whichever
 exporter has it now. The allocator's own [status
 page](ALLOCATOR.md#status-page) brings that together: how every target's last
-scrape went, and which target and exporter a metric comes from.
+scrape went, which target and exporter a metric comes from, and what the
+chained and the Google Cloud collectors of every exporter did.
 
 ## Contents
 
 - [Scrape results](#scrape-results)
 - [Who reads a metric](#who-reads-a-metric)
+- [Chained collectors and Google Cloud](#chained-collectors-and-google-cloud)
 
 ## Scrape results
 
@@ -133,3 +135,48 @@ The page is `GET /?reads=<metric>`, with `&part=<project number>`, and
 `GET /?reads=` is the form alone, and the JSON of an empty `reads` is answered
 `400`; a follower names the leader, and its JSON
 is `partial`.
+
+## Chained collectors and Google Cloud
+
+An exporter that reads its own files has a page for its [chained
+collectors](REQUESTS-PAGINATION.md#chained-requests) and one for [Google
+Cloud Monitoring](GCPMONITORING.md#the-page-of-its-own). With the Target
+Allocator an exporter makes only its share of the trips and reads, so the two
+pages are the leading allocator instance's instead, with those of every
+exporter. The sidebar links each under Help while the configuration has such
+collectors, and a follower links neither.
+
+- *Chained collectors*, `/?view=chains`: each collector's last trip on each
+  exporter, up to 20 of them, those that failed first and then the latest;
+  the first is open, and a click opens another.
+- *GCP Cloud Monitoring*, `/?view=gcpmonitoring`: the tables of the
+  exporter's page, with a column that names the exporter of each row. The
+  filter finds an exporter by name too. *Billing* has one row a project, with
+  the calls and series of every exporter added up. A table shows at most
+  2,000 rows, and says how many there are.
+
+A line at the top names the exporters that have not reported yet.
+`GET /v1/status?view=<name>` is the same as JSON; it is answered `404` when no
+collector is one the view is about, and a follower's is `partial` and names
+the leader.
+
+### What the exporters send
+
+What the pages show is as old as an exporter's last heartbeat
+(`--members.heartbeat-interval`). The leader's answer to a heartbeat says
+which parts of these pages it has of that exporter, by digest. The exporter
+then posts, to `/v1/views`, only the parts that have changed since,
+gzip-compressed, and nothing when none has. Followers ask for nothing, and
+neither does a leader whose configuration has no such collector.
+
+- A part (the chained collectors' trips, or one table) is at most 512 KiB
+  before it is compressed. Rows beyond that are left out, and the page says
+  how many.
+- The leader keeps the parts compressed, in memory alone, until a page asks
+  for them. After a change of leader the new one has them all within a
+  heartbeat interval.
+- An exporter's rows go when it leaves the member list, and when it restarts,
+  until it reports again.
+- A post that fails is counted by the exporter as the stage `views` of
+  [`http_exporter_allocator_sync_errors_total`](SELF-METRICS.md#target-allocator);
+  its heartbeats and scrapes go on.

@@ -37,13 +37,6 @@ form.explain label { display: inline-flex; align-items: center; gap: 6px; color:
 form.explain input { min-width: 16em; }
 div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
 ul.left-out { margin: var(--sp-1) 0 var(--sp-3); padding-left: 20px; }
-section.chain + section.chain { margin-top: var(--sp-4); }
-/* These are right under the page's heading, so they are of the second level. */
-section.chain h2, section.typed .tab-panel h2 { margin: 0 0 var(--sp-2); font-size: var(--fs); }
-section.typed .tab-panel > * + h2 { margin-top: var(--sp-4); }
-.chain-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-3); }
-.chain-pick:not([hidden]) ~ section.chain { margin-top: 0; }
-.chain-pick label { color: var(--text-secondary); font-size: var(--fs-sm); }
 /* The OTLP export: a row for each signal, which on a narrow card is a block
    instead, the signal and its result on one line, the last export under
    them, the three counts side by side and the last error if there is one. The card's own width decides, as
@@ -95,39 +88,8 @@ table.signals td.err { min-width: 11em; }
   table.results tr:hover > td { background: none; }
   table.results td[data-label]::before { content: attr(data-label); display: block; color: var(--text-secondary); font: var(--fs-sm)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 }
-/* A request type's tables: only a cell of long names may break anywhere. On
-   a narrow card a row is a block, its first cell and the long ones on lines
-   of their own and the others in two columns, each under its heading. */
-section.typed { container-type: inline-size; }
-table.typed th { white-space: normal; vertical-align: bottom; overflow-wrap: normal; }
-table.typed td { white-space: nowrap; }
-table.typed td.wide { min-width: 16em; white-space: normal; overflow-wrap: anywhere; }
-table.typed td.err { white-space: pre-wrap; }
-table.typed td.err.none { min-width: 0; }
-/* With the room for it, a type and its target keep their lines. */
-@container (min-width: 68.75rem) { table.typed[data-sortable] td.wide { min-width: 18em; } table.typed[data-sortable] td.wide:first-child { min-width: 25em; } }
-@container (max-width: 45rem) {
-  table.typed, table.typed tbody { display: block; }
-  table.typed thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  table.typed tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
-  table.typed tr:last-child { border-bottom: 0; }
-  table.typed :is(td, td.wide, td.err) { min-width: 0; max-width: none; padding: 0; border: 0; }
-  table.typed td { white-space: normal; overflow-wrap: anywhere; }
-  table.typed :is(td:first-child, td.wide, td.err) { grid-column: 1 / -1; }
-  table.typed td:first-child { font-weight: 600; }
-  table.typed td:first-child .muted { font-weight: 400; }
-  table.typed td.err.none { display: none; }
-  table.typed tr:hover > td { background: none; }
-  /* A long name, and the short cell before the first, which would have a line
-     half empty, have their heading beside them. The rows of a table that may
-     be long have their numbers three to a line. */
-  table.typed td.wide:not(:first-child), table.typed td:nth-child(2):has(+ td.wide) { grid-column: 1 / -1; display: grid; grid-template-columns: 6.5em minmax(0, 1fr); align-items: baseline; }
-  table.typed[data-sortable] tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-2); }
-  table.typed td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--text-secondary); font: var(--fs-sm)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-}
 .card > .scroll, .card > form.filter.table { margin-top: var(--sp-2); }
-section.typed > .views { margin-bottom: var(--sp-3); }
-@@pagekit.RefreshStyle@@@@pagekit.SortableStyle@@p.note:empty { display: none; }
+@@statusviews.Style@@@@pagekit.RefreshStyle@@@@pagekit.SortableStyle@@p.note:empty { display: none; }
 dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 25%); }
 dialog#whole::backdrop { background: rgb(0 0 0 / 0.5); }
 dialog#whole .box { display: flex; flex-direction: column; gap: 8px; max-height: calc(100dvh - 34px); padding: 16px; }
@@ -206,17 +168,8 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 @@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@@@pagekit.LateScript@@@@pagekit.KeepPlaceScript@@
   // So does a request type's table that says it does, such as that of
   // the metric types.
-  let arrange = sortable(content, "static-targets-table", "static-filter", "static targets");
-  const arranged = new Set();
-  function arrangeTyped() {
-    for (const table of content.querySelectorAll("table[data-sortable]")) {
-      if (arranged.has(table.id)) continue;
-      arranged.add(table.id);
-      const inner = arrange, own = sortable(content, table.id, table.id + "-filter", table.dataset.sortable);
-      arrange = (swapIn) => own(() => inner(swapIn));
-    }
-  }
-  arrangeTyped();
+@@statusviews.Script@@
+  const arrange = typedTables(content, sortable(content, "static-targets-table", "static-filter", "static targets"));
   // The OTLP export is a table on a wide card and a block for each signal
   // on a narrow one (@container). As the card's width crosses from one to
   // the other, the cells move from where they were to where they are, and
@@ -248,37 +201,7 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
     if (card) signalsWidth.observe(card);
   }
   watchSignals();
-  // With several chained collectors a dropdown chooses the one shown: at
-  // first the one a link's #chain-<name> names, else the first whose last
-  // trip failed, else the first that made one. A refresh keeps it. Without JavaScript
-  // they all show, one under the other.
-  let chainShown = "";
-  function showChain() {
-    const select = $("chained-collector");
-    if (!select) return;
-    const options = [...select.options];
-    if (!options.some((option) => option.value === chainShown)) chainShown = (options.find((option) => option.dataset.trip === "failed") || options.find((option) => "trip" in option.dataset) || options[0]).value;
-    select.value = chainShown;
-    select.closest(".chain-pick").hidden = false;
-    for (const chain of content.querySelectorAll("section.chain")) chain.hidden = chain.id !== "chain-" + chainShown;
-  }
-  function showLinkedChain() {
-    let id = location.hash.slice(1);
-    try { id = decodeURIComponent(id); } catch { return; }
-    const linked = $(id);
-    if (!linked || !linked.matches("section.chain")) return;
-    chainShown = id.slice("chain-".length);
-    showChain();
-    linked.scrollIntoView();
-  }
-  content.addEventListener("change", (event) => {
-    if (event.target.id !== "chained-collector") return;
-    chainShown = event.target.value;
-    showChain();
-  });
-  showChain();
-  showLinkedChain();
-  addEventListener("hashchange", showLinkedChain);
+  const showChain = chainPicker(content);
   localTimes(content);
   function swap(fragment) {
     // The rule explanation form keeps what was chosen and typed.
@@ -287,7 +210,6 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
     const kept = form && {rule: form.elements.rule.value, endpoint: form.elements.endpoint.value};
     keepPlace(content, () => {
       arrange(() => { content.innerHTML = fragment; });
-      arrangeTyped();
       localTimes(content);
       showChain();
       watchSignals();
@@ -408,10 +330,8 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{template "chromeEnd"}}
 </body>
 </html>
-{{define "at"}}<time datetime="{{.}}">{{.}}</time>{{end}}
 {{/* A long name breaks after a slash before it breaks anywhere. */}}
 {{define "name"}}{{range $i, $part := underscored .}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}{{end}}
-{{define "path"}}{{range $i, $part := slashed .}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}{{end}}
 {{define "lasterror"}}{{if .Recovered}}<span class="recovered-label">Earlier failure, recovered since</span><div class="recovered">{{template "long" (long "error" .Text)}}</div><span class="muted">at {{template "at" .At}} ({{.Age}} ago)</span>{{else}}{{template "long" (long "error" .Text)}}<br><span class="muted">at {{template "at" .At}}</span>{{end}}{{end}}
 {{define "partial"}}<span class="warn">partial</span><br>{{template "long" (long "error" .)}}{{end}}
 {{define "content"}}
@@ -655,50 +575,10 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{define "view"}}
 {{- if .View.Gone}}
 <p class="notice" id="no-view">The configuration in force has no collector that this page is about.</p>
+{{- else if .Bundle}}
+<p class="notice" id="view-at-allocator">This exporter takes its configuration from the Target Allocator, whose leader shows this page for every exporter{{with .View.AtAllocator}}: <a href="{{.}}">{{$.View.Title}} on the allocator</a>{{end}}.</p>
 {{- else if .View.Section}}
-{{- $section := .View.Section}}
-<section class="card typed" id="{{$section.ID}}" aria-label="{{$section.Title}}">
-{{- $tabs := $section.Tabs}}
-{{- if gt (len $tabs) 1}}
-<div class="views" id="{{$section.ID}}-tabs" data-tabs role="tablist" aria-label="{{$section.Title}}" hidden>
-{{- range $i, $tab := $tabs}}
-<button type="button" role="tab" id="{{$section.ID}}-tab-{{$i}}" aria-controls="{{$section.ID}}-panel-{{$i}}" aria-selected="{{if $i}}false{{else}}true{{end}}">{{$tab.Title}}</button>
-{{- end}}
-</div>
-{{- end}}
-{{- range $i, $tab := $tabs}}
-<div class="tab-panel" id="{{$section.ID}}-panel-{{$i}}"{{if gt (len $tabs) 1}} role="tabpanel" aria-labelledby="{{$section.ID}}-tab-{{$i}}"{{end}}>
-{{- range $table := $tab.Tables}}
-<h2 id="{{$section.ID}}-{{.Name}}-title">{{.Title}}</h2>
-<p data-help="{{$section.ID}}-{{.Name}}-title">{{.Caption}}</p>
-{{- if .Rows}}
-{{- if .Filter}}
-<form class="filter table" id="{{$section.ID}}-{{.Name}}-filter-form" role="search" aria-label="Filter: {{.Name}}" hidden>
-<label for="{{$section.ID}}-{{.Name}}-filter">{{.Filter}}</label>
-<input id="{{$section.ID}}-{{.Name}}-filter" type="search" autocomplete="off" spellcheck="false">
-</form>
-<p class="note muted" data-rows-of="{{$section.ID}}-{{.Name}}" role="status" aria-live="polite"></p>
-{{- end}}
-{{- if .More}}
-<p class="note muted">{{.More}}</p>
-{{- end}}
-<div class="scroll">
-<table class="typed" id="{{$section.ID}}-{{.Name}}"{{if .Filter}} data-sortable="{{.Noun}}"{{end}} role="table" aria-labelledby="{{$section.ID}}-{{.Name}}-title">
-<thead role="rowgroup"><tr role="row">{{range $i, $name := .Columns}}<th role="columnheader"{{if $table.Filter}} data-sort="{{if (index $table.Rows 0 $i).Num}}num{{else}}text{{end}}"{{end}}>{{$name}}</th>{{end}}</tr></thead>
-<tbody role="rowgroup">
-{{- range $order, $row := .Rows}}
-<tr role="row"{{if $table.Filter}} data-order="{{$order}}" data-match="{{$table.Match $row}}"{{end}}>{{range $i, $cell := $row}}<td role="cell" data-label="{{index $table.Columns $i}}"{{with .Num}} data-value="{{.}}"{{end}}{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}><span class="v">{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{else if .Warn}}<span class="warn">partial</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Wide}}{{template "path" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">–</span>{{end}}{{if .Note}}<br><span class="muted">{{if .Wide}}{{template "names" (longNames .Note)}}{{else}}{{.Note}}{{end}}</span>{{end}}</span></td>{{end}}</tr>
-{{- end}}
-</tbody>
-</table>
-</div>
-{{- else}}
-<p class="empty">{{.Empty}}</p>
-{{- end}}
-{{- end}}
-</div>
-{{- end}}
-</section>
+{{template "section" .View.Section}}
 {{- else}}
 <section class="card" id="chains" aria-label="{{.View.Title}}">
 {{- if gt (len .Chains) 1}}

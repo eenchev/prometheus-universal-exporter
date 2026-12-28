@@ -1,0 +1,39 @@
+section.chain + section.chain { margin-top: var(--sp-4); }
+/* These are right under the page's heading, so they are of the second level. */
+section.chain h2, section.typed .tab-panel h2 { margin: 0 0 var(--sp-2); font-size: var(--fs); }
+section.typed .tab-panel > * + h2 { margin-top: var(--sp-4); }
+.chain-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-3); }
+.chain-pick:not([hidden]) ~ section.chain { margin-top: 0; }
+.chain-pick label { color: var(--text-secondary); font-size: var(--fs-sm); }
+/* A request type's tables: only a cell of long names may break anywhere. On
+   a narrow card a row is a block, its first cell and the long ones on lines
+   of their own and the others in two columns, each under its heading. */
+section.typed { container-type: inline-size; }
+table.typed th { white-space: normal; vertical-align: bottom; overflow-wrap: normal; }
+table.typed td { white-space: nowrap; }
+table.typed td.wide { min-width: 16em; white-space: normal; overflow-wrap: anywhere; }
+table.typed td { overflow-wrap: normal; }
+table.typed td.err { min-width: 18em; max-width: 420px; font-family: var(--mono); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+table.typed td.err.none { min-width: 0; }
+/* With the room for it, a type and its target keep their lines. */
+@container (min-width: 68.75rem) { table.typed[data-sortable] td.wide { min-width: 18em; } table.typed[data-sortable] td.wide:first-child { min-width: 25em; } }
+@container (max-width: 45rem) {
+  table.typed, table.typed tbody { display: block; }
+  table.typed thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.typed tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+  table.typed tr:last-child { border-bottom: 0; }
+  table.typed :is(td, td.wide, td.err) { min-width: 0; max-width: none; padding: 0; border: 0; }
+  table.typed td { white-space: normal; overflow-wrap: anywhere; }
+  table.typed :is(td:first-child, td.wide, td.err) { grid-column: 1 / -1; }
+  table.typed td:first-child { font-weight: 600; }
+  table.typed td:first-child .muted { font-weight: 400; }
+  table.typed td.err.none { display: none; }
+  table.typed tr:hover > td { background: none; }
+  /* A long name, and the short cell before the first, which would have a line
+     half empty, have their heading beside them. The rows of a table that may
+     be long have their numbers three to a line. */
+  table.typed td.wide:not(:first-child), table.typed td:nth-child(2):has(+ td.wide) { grid-column: 1 / -1; display: grid; grid-template-columns: 6.5em minmax(0, 1fr); align-items: baseline; }
+  table.typed[data-sortable] tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-2); }
+  table.typed td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--text-secondary); font: var(--fs-sm)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+}
+section.typed > .views { margin-bottom: var(--sp-3); }

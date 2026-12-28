@@ -42,6 +42,9 @@ const (
 	// asks it for the targets its own share leaves out, to link the
 	// exporter that has them.
 	OwnersPath = "/v1/owners"
+	// ViewsPath takes a replica's Views, which it posts when the reply to
+	// its heartbeat asks for them (HeartbeatReply.Views).
+	ViewsPath = "/v1/views"
 )
 
 // Owners is what OwnersPath answers: the static targets of one collector
@@ -351,6 +354,12 @@ type HeartbeatReply struct {
 	// (--members.same-version): the replica has no share of the static
 	// targets and no probes are routed to it until it runs this version.
 	RequiredVersion string `json:"required_version,omitempty"`
+	// Views asks for the replica's Views: the instance that leads says it,
+	// while its configuration has a collector with a view. It holds the
+	// digest of each part of them the instance has, by the part's name, so
+	// that the replica posts only what changed, and nothing when nothing
+	// did. A new leader has none, and so is sent all of them.
+	Views map[string]string `json:"views,omitzero"`
 }
 
 // Bundle is what BundlePath answers for one member.

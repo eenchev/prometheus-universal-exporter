@@ -19,7 +19,7 @@
 <section class="card" id="pages">
 <h2>For people</h2>
 <ul class="links">
-<li><a href="./">/</a> — the status page; <code>?member=&lt;id&gt;</code>, <code>?job=&lt;name&gt;</code>, <code>?entry=&lt;name&gt;</code> and <code>?rule=&lt;name&gt;</code> show one member, probe job, discovered_targets entry or rule; <a href="./?reads="><code>?reads=&lt;metric&gt;</code></a> says which target a metric comes from, and which exporter scrapes it</li>
+<li><a href="./">/</a> — the status page; <code>?member=&lt;id&gt;</code>, <code>?job=&lt;name&gt;</code>, <code>?entry=&lt;name&gt;</code> and <code>?rule=&lt;name&gt;</code> show one member, probe job, discovered_targets entry or rule; <a href="./?reads="><code>?reads=&lt;metric&gt;</code></a> says which target a metric comes from, and which exporter scrapes it; on the leader, <code>?view=chains</code> and <code>?view=gcpmonitoring</code> show the chained collectors and Google Cloud Monitoring of every exporter, while there are such collectors</li>
 <li><a href="{{slice .StatusPath 1}}">{{.StatusPath}}</a> — the status as JSON, with the same parameters as the status page</li>
 <li><a href="metrics">/metrics</a> — the allocator's own metrics</li>
 <li><a href="health">/health</a> and <a href="ready">/ready</a> — liveness and readiness, which need no token</li>
@@ -30,6 +30,7 @@
 <ul class="links">
 <li><code>GET {{.SDPathPrefix}}&lt;job&gt;</code> — HTTP service discovery of a probe job: each target with the exporter that probes it</li>
 <li><code>POST {{.HeartbeatPath}}</code> — an exporter's heartbeat, which keeps it a member</li>
+<li><code>POST {{.ViewsPath}}</code> — an exporter's chained trips and Google Cloud Monitoring tables, which the leader asks for and shows</li>
 <li><code>GET {{.BundlePath}}?member=&lt;id&gt;</code> — a member's bundle: the configuration and its share of the static targets</li>
 <li><code>GET {{.OwnersPath}}?collector=&lt;name&gt;</code> — the member that scrapes each static target of a collector, which an exporter's Collectors page links</li>
 </ul>

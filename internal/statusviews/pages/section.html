@@ -1,0 +1,47 @@
+{{define "at"}}<time datetime="{{.}}">{{.}}</time>{{end}}
+{{define "path"}}{{range $i, $part := slashed .}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}{{end}}
+{{define "section"}}
+{{- $section := .}}
+<section class="card typed" id="{{$section.ID}}" aria-label="{{$section.Title}}">
+{{- $tabs := $section.Tabs}}
+{{- if gt (len $tabs) 1}}
+<div class="views" id="{{$section.ID}}-tabs" data-tabs role="tablist" aria-label="{{$section.Title}}" hidden>
+{{- range $i, $tab := $tabs}}
+<button type="button" role="tab" id="{{$section.ID}}-tab-{{$i}}" aria-controls="{{$section.ID}}-panel-{{$i}}" aria-selected="{{if $i}}false{{else}}true{{end}}">{{$tab.Title}}</button>
+{{- end}}
+</div>
+{{- end}}
+{{- range $i, $tab := $tabs}}
+<div class="tab-panel" id="{{$section.ID}}-panel-{{$i}}"{{if gt (len $tabs) 1}} role="tabpanel" aria-labelledby="{{$section.ID}}-tab-{{$i}}"{{end}}>
+{{- range $table := $tab.Tables}}
+<h2 id="{{$section.ID}}-{{.Name}}-title">{{.Title}}</h2>
+<p data-help="{{$section.ID}}-{{.Name}}-title">{{.Caption}}</p>
+{{- if .Rows}}
+{{- if .Filter}}
+<form class="filter table" id="{{$section.ID}}-{{.Name}}-filter-form" role="search" aria-label="Filter: {{.Name}}" hidden>
+<label for="{{$section.ID}}-{{.Name}}-filter">{{.Filter}}</label>
+<input id="{{$section.ID}}-{{.Name}}-filter" type="search" autocomplete="off" spellcheck="false">
+</form>
+<p class="note muted" data-rows-of="{{$section.ID}}-{{.Name}}" role="status" aria-live="polite"></p>
+{{- end}}
+{{- if .More}}
+<p class="note muted">{{.More}}</p>
+{{- end}}
+<div class="scroll">
+<table class="typed" id="{{$section.ID}}-{{.Name}}"{{if .Filter}} data-sortable="{{.Noun}}"{{end}} role="table" aria-labelledby="{{$section.ID}}-{{.Name}}-title">
+<thead role="rowgroup"><tr role="row">{{range $i, $name := .Columns}}<th role="columnheader"{{if $table.Filter}} data-sort="{{if (index $table.Rows 0 $i).Num}}num{{else}}text{{end}}"{{end}}>{{$name}}</th>{{end}}</tr></thead>
+<tbody role="rowgroup">
+{{- range $order, $row := .Rows}}
+<tr role="row"{{if $table.Filter}} data-order="{{$order}}" data-match="{{$table.Match $row}}"{{end}}>{{range $i, $cell := $row}}<td role="cell" data-label="{{index $table.Columns $i}}"{{with .Num}} data-value="{{.}}"{{end}}{{if .Long}} class="err{{if not .Text}} none{{end}}"{{else if .Wide}} class="wide"{{end}}><span class="v">{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{else if .Warn}}<span class="warn">partial</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .At}}{{template "at" .Text}}{{else if .Wide}}{{template "path" .Text}}{{else if .Text}}{{.Text}}{{else}}<span class="muted">–</span>{{end}}{{if .Note}}<br><span class="muted">{{if .Wide}}{{template "names" (longNames .Note)}}{{else}}{{.Note}}{{end}}</span>{{end}}</span></td>{{end}}</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- else}}
+<p class="empty">{{.Empty}}</p>
+{{- end}}
+{{- end}}
+</div>
+{{- end}}
+</section>
+{{- end}}

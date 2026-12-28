@@ -688,6 +688,17 @@ type allocatorBundleStatus struct {
 	// InForceAge and LastSyncAge are how long ago, as the page writes it.
 	InForceAge  string `json:"-"`
 	LastSyncAge string `json:"-"`
+	// allocator is the allocator's URL, "" when it is not known.
+	allocator string
+}
+
+// viewLink is the allocator's page of name, a param such as member, "" when
+// its URL is not known.
+func (b *allocatorBundleStatus) viewLink(param, name string) string {
+	if b.allocator == "" {
+		return ""
+	}
+	return b.allocator + "/?" + param + "=" + url.QueryEscape(name)
 }
 
 // allocatorBundleFor is the page's allocatorBundleStatus of st, the
@@ -696,7 +707,8 @@ func allocatorBundleFor(st AllocatorStatus, generation string, now time.Time) *a
 	b := &allocatorBundleStatus{Member: st.Member, Generation: generation, MissingRequestTypes: st.MissingRequestTypes,
 		Version: BuildVersion().Version, RequiredVersion: st.RequiredVersion}
 	if st.URL != "" {
-		b.MemberView = strings.TrimSuffix(st.URL, "/") + "/?member=" + url.QueryEscape(st.Member)
+		b.allocator = strings.TrimSuffix(st.URL, "/")
+		b.MemberView = b.viewLink("member", st.Member)
 	}
 	if generation != "" && st.Generation == generation && !st.InForceAt.IsZero() {
 		b.InForceSince, b.InForceAge = whenAndAge(st.InForceAt, now)

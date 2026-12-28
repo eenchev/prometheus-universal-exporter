@@ -686,7 +686,9 @@ Monitoring* under Help: `?view=gcpmonitoring` of the
 [status page](ENDPOINTS.md#status-page), whose JSON has the same as
 `type_sections`. Its tables are in tabs, Billing and Rate limits together under
 *Calls and limits*. It shows what this instance's reads are billed by, which the
-self-metrics alone make hard to read. The ⓘ beside each title explains it:
+self-metrics alone make hard to read. With the Target Allocator the page is
+the allocator's, with the rows of every exporter and what is billed added up
+([Chained collectors and Google Cloud](ALLOCATOR-RESULTS.md#chained-collectors-and-google-cloud)). The ⓘ beside each title explains it:
 
 | Table | A row for each | Columns |
 | --- | --- | --- |

@@ -449,7 +449,9 @@ not begun, how many were not asked; a step not reached is grey and dashed. Each 
 collectors*, under Help in the sidebar, draws each chained collector's last trip, and says what made it: a
 scrape of a static target, which it names, or a probe, with the target. With
 several chained collectors a dropdown chooses the one drawn, at first one
-whose last trip failed, if any. A
+whose last trip failed, if any. In allocator mode the page is the Target
+Allocator's, with each collector's last trip on every exporter
+([Chained collectors and Google Cloud](ALLOCATOR-RESULTS.md#chained-collectors-and-google-cloud)). A
 debug run's trip is in its own report alone. On the Collectors
 page, each block links to its step's details: its request, status and
 time, the values it read, then its answer as the *Response* panel shows

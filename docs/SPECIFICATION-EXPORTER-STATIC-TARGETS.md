@@ -1589,7 +1589,23 @@ cannot be answered. Targets whose metrics' names only a scrape settles MUST be
 told apart from those that surely read it, and a name the configuration rules
 out for them MUST leave them out. The allocator MUST ask no target anything
 for it. The JSON of an empty `reads` MUST be answered `400`; a follower MUST name the
-leader and answer `partial`. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
+leader and answer `partial`.
+**Views.** While the configuration has a chained collector, or one of a
+request type with a status page of its own, and this instance leads, every
+page MUST link, under Help, *Chained collectors* (`GET /?view=chains`) and the
+request type's page (`GET /?view=<type>`), which show those of every member,
+and `GET /v1/status?view=<name>` MUST answer the same as JSON
+(`allocator.ViewStatus`), `404` for a view no collector has. A row MUST name
+its exporter, rows of counts by project MUST be added up, and the members that
+have told nothing yet MUST be named. Only then MUST a heartbeat's reply have
+`views`, the digest of each part held of the member's; an exporter MUST answer
+one with `POST /v1/views` (`allocapi.Views`): every part it has by name and
+digest, and the content, gzip-compressed JSON, only of those whose digest
+differs, and MUST post nothing when none does. A part MUST be at most 512 KiB
+before it is compressed, rows beyond that being left out and counted. The
+allocator MUST keep the parts compressed, in memory alone, drop those of a
+member that goes or restarts, answer a malformed post `400` and one over 4 MiB
+`413`, and mask in what it shows what reads as a credential. All take the token as the status page does. `docs/ALLOCATOR.md` MUST describe
 the page, the member's view, the probe job's view, the JSON and how a browser gives the token, and
 the chart README how to reach a pod's page and find the leader's.
 

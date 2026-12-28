@@ -301,6 +301,10 @@ type member struct {
 	// results are how the last scrapes of its static targets went, as its
 	// last heartbeat said, nil when it said none (results.go).
 	results *memberResults
+	// views are the parts of its views, as it last posted them with the
+	// heartbeat of viewsSequence, nil before it did (exporterviews.go).
+	views         map[string]allocapi.ViewPart
+	viewsSequence uint64
 }
 
 // otherVersion reports whether m is kept out of the member list for its
@@ -566,6 +570,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 	if m.instance != hb.Instance {
 		m.retired, m.instance = m.instance, hb.Instance
 		m.retiredAt, m.twiceAt, m.twiceLogged = a.clock.Now(), time.Time{}, false
+		m.views, m.viewsSequence = nil, 0
 	}
 	// The first heartbeat that says so: the later ones of the same process
 	// change nothing any more.
@@ -596,6 +601,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 	a.updateFor(leaves)
 	reply := a.replyLocked(hb.Member)
 	reply.SameName = a.twice(m, m.lastSeen)
+	reply.Views = a.askViewsLocked(m)
 	reply.OTLPShared = a.otlpSharedLocked(hb.Member, m, m.lastSeen)
 	return reply, nil
 }

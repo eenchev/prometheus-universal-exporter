@@ -38,11 +38,13 @@ import (
 
 // The stages a sync with the allocator can fail at, the stage label of
 // http_exporter_allocator_sync_errors_total: a heartbeat to one instance of the
-// allocator, the fetch of the bundle, or writing it into the cache directory.
+// allocator, the fetch of the bundle, writing it into the cache directory, or
+// the post of the views to the instance that leads.
 const (
 	StageHeartbeat = "heartbeat"
 	StageFetch     = "fetch"
 	StageWrite     = "write"
+	StageViews     = "views"
 )
 
 // ReloadTrigger is the trigger the reload of a new bundle is logged with.
@@ -136,6 +138,9 @@ type Options struct {
 	// Results, when set, is how the static targets' last scrapes went, which
 	// each heartbeat says once a bundle is in force.
 	Results func() *allocapi.TargetResults
+	// Views, when set, are the parts of the exporter's views, by name, which
+	// are posted to the instance that asks for them (allocapi.Views).
+	Views func() map[string]any
 
 	// The rest are for tests; left zero they are the defaults.
 
@@ -395,7 +400,7 @@ func New(o Options) (*Client, error) {
 		jitter:  halfToAll,
 		inForce: o.Generation, seen: o.Generation, interval: o.HeartbeatInterval, intervalChanged: make(chan struct{}),
 		says: map[string]*said{}, sending: map[string]chan struct{}{},
-		syncErrors: map[string]uint64{StageHeartbeat: 0, StageFetch: 0, StageWrite: 0},
+		syncErrors: map[string]uint64{StageHeartbeat: 0, StageFetch: 0, StageWrite: 0, StageViews: 0},
 		lastLogged: map[logKey]*fetch.FailureOnce{},
 	}
 	if o.Generation != "" {
@@ -853,7 +858,49 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 		signal(c.wake)
 	}
 	c.event(Event{Kind: EventHeartbeat, Err: err})
+	if err == nil {
+		c.answerViews(ctx, addr, hb, reply.Views)
+	}
 	return true
+}
+
+// answerViews posts the exporter's views to the instance at addr when its
+// reply to hb asks for them, held not being nil. An exporter without a
+// configuration has none yet, and one that shuts down is about to go.
+func (c *Client) answerViews(ctx context.Context, addr string, hb allocapi.Heartbeat, held map[string]string) {
+	if held == nil || c.o.Views == nil || hb.Generation == "" || hb.ShuttingDown {
+		return
+	}
+	if err := c.postViews(ctx, addr, hb, held); err != nil {
+		c.failed(StageViews, addr, err)
+		return
+	}
+	c.recovered(StageViews, addr)
+}
+
+// postViews posts the exporter's views to the instance at addr, which answered
+// hb and has the parts of the digests held: the parts that differ, compressed,
+// or nothing when none does.
+func (c *Client) postViews(ctx context.Context, addr string, hb allocapi.Heartbeat, held map[string]string) error {
+	views := allocapi.Views{Member: hb.Member, Instance: hb.Instance, Sequence: hb.Sequence, Parts: map[string]allocapi.ViewPart{}}
+	news := false
+	for name, v := range c.o.Views() {
+		part, err := allocapi.PackPart(v, held[name])
+		if err != nil {
+			return fmt.Errorf("the part %s of the views: %w", name, err)
+		}
+		news = news || part.Data != nil
+		views.Parts[name] = part
+	}
+	if !news && len(views.Parts) == len(held) {
+		return nil
+	}
+	body, err := json.Marshal(views)
+	if err != nil {
+		return err
+	}
+	_, err = c.post(ctx, addr, allocapi.ViewsPath, "views", body, c.heartbeatBound())
+	return err
 }
 
 // requiredSaid is the version an instance's last answer requires of this
@@ -982,41 +1029,57 @@ func (c *Client) lookup(ctx context.Context) []string {
 // URL's host as the Host header, within timeout, and returns its reply.
 func (c *Client) heartbeatTo(ctx context.Context, addr string, body []byte, timeout time.Duration) (allocapi.HeartbeatReply, error) {
 	var reply allocapi.HeartbeatReply
+	raw, err := c.post(ctx, addr, allocapi.HeartbeatPath, "heartbeat", body, timeout)
+	if err != nil {
+		return reply, err
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &reply); err != nil {
+			return reply, fmt.Errorf("heartbeat to %s: the allocator's reply is not a heartbeat reply: %w", c.hostAt(addr), err)
+		}
+	}
+	return reply, nil
+}
+
+// hostAt is the host and port of the allocator instance at addr.
+func (c *Client) hostAt(addr string) string {
 	port := c.base.Port()
 	if port == "" {
 		port = "80"
 	}
-	u := *c.base.JoinPath(allocapi.HeartbeatPath)
-	u.Host = net.JoinHostPort(addr, port)
+	return net.JoinHostPort(addr, port)
+}
+
+// post posts body, a JSON object, to path of the allocator instance at addr
+// within timeout, and returns what a 2xx answer says. what names it in an
+// error.
+func (c *Client) post(ctx context.Context, addr, path, what string, body []byte, timeout time.Duration) ([]byte, error) {
+	u := *c.base.JoinPath(path)
+	u.Host = c.hostAt(addr)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
 	if err != nil {
-		return reply, err
+		return nil, err
 	}
 	req.Host = c.base.Host
 	req.Header.Set("Content-Type", "application/json")
 	if err := c.authorize(req); err != nil {
-		return reply, err
+		return nil, err
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return reply, fmt.Errorf("heartbeat to %s: %w", u.Host, err)
+		return nil, fmt.Errorf("%s to %s: %w", what, u.Host, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes))
 	if err != nil {
-		return reply, fmt.Errorf("heartbeat to %s: %w", u.Host, err)
+		return nil, fmt.Errorf("%s to %s: %w", what, u.Host, err)
 	}
 	if resp.StatusCode/100 != 2 {
-		return reply, fmt.Errorf("heartbeat to %s: the allocator answered %s: %s", u.Host, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(raw))))
+		return nil, fmt.Errorf("%s to %s: the allocator answered %s: %s", what, u.Host, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(raw))))
 	}
-	if len(bytes.TrimSpace(raw)) > 0 {
-		if err := json.Unmarshal(raw, &reply); err != nil {
-			return reply, fmt.Errorf("heartbeat to %s: the allocator's reply is not a heartbeat reply: %w", u.Host, err)
-		}
-	}
-	return reply, nil
+	return raw, nil
 }
 
 // retryAfter is a Retry-After header of seconds as a duration, 0 when it is

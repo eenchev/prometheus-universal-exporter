@@ -2941,7 +2941,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Failed exchanges with the allocator, by stage: heartbeat, fetch or write (http_exporter_allocator_sync_errors_total).",
+          "description": "Failed exchanges with the allocator, by stage: heartbeat, fetch, write or views (http_exporter_allocator_sync_errors_total).",
           "fieldConfig": {
             "defaults": {
               "min": 0,

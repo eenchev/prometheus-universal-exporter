@@ -1510,6 +1510,7 @@ an address, are not affected.
 | Endpoint | Caller | Answer |
 | --- | --- | --- |
 | `POST /v1/heartbeat` | replica | The generation of the bundle the replica is to have, and the heartbeat interval. |
+| `POST /v1/views` | replica | `204`: takes what the leader's [chained collectors' and Google Cloud's pages](ALLOCATOR-RESULTS.md#chained-collectors-and-google-cloud) show of the replica. |
 | `GET /v1/bundle?member=<id>` | replica | The replica's bundle, with long polling. |
 | `GET /v1/sd/<job>` | Prometheus | The job's probe targets in the HTTP service discovery format. |
 | `GET /v1/owners?collector=<name>` | replica | `{"collector": "…", "targets": [{"name": "…", "member": "…", "address": "…"}]}`: each static target of the collector, by name, with the member that owns it and the address it advertises; no target's address or settings. A replica's [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page) asks it to link the exporter that scrapes each static target its own share leaves out. `400` without `collector`, `503` until the member list has formed. |
@@ -1931,7 +1932,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
 
 *Identify metric source*, under Help in the sidebar of every page, finds the
 target and the exporter a metric comes from
-([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)).
+([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)). *Chained
+collectors* and *GCP Cloud Monitoring* are linked there too, on the leader,
+while the configuration has such collectors
+([Chained collectors and Google Cloud](ALLOCATOR-RESULTS.md#chained-collectors-and-google-cloud)).
 
 The page writes a duration, an interval or an age, as the exporter's pages
 do: Go's form with every unit that is zero left out, `1m`, `1m30s`, `2h`

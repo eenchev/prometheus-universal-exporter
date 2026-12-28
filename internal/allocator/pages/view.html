@@ -1,0 +1,48 @@
+{{define "content"}}
+<p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
+{{- if .Partial}}
+<p class="notice">{{if .Leader}}This instance follows the leader, <strong>{{.Leader}}</strong>: the exporters report to the leader, whose page at <code>/?view={{.View}}</code> has this.{{else}}<span class="bad">No instance leads:</span> this is shown once one does, on its page.{{end}}</p>
+{{- else if .Gone}}
+<p class="notice" id="no-view">The configuration in force has no collector that this page is about.</p>
+{{- else}}
+{{- with .Unreported}}
+<p class="notice" id="unreported">Not reported yet by {{range $i, $m := .}}{{if $i}}, {{end}}<a href="?member={{$m}}">{{$m}}</a>{{end}}: an exporter does at its next heartbeat, once it has its configuration.</p>
+{{- end}}
+{{- if .Section}}
+{{- template "section" .Section}}
+{{- else}}
+<section class="card" id="chains" aria-label="{{.Title}}">
+{{- with .ChainsUnlisted}}
+<p class="note muted">{{.}} trip{{if ne . 1}}s are{{else}} is{{end}} left out for room.</p>
+{{- end}}
+{{- if gt (len .Chains) 1}}
+<div class="chain-pick" hidden>
+<label for="chained-collector">Collector</label>
+<select id="chained-collector">
+{{- range .Chains}}
+<option value="{{.Collector}}"{{if .Trips}} data-trip="{{if .Failed}}failed{{else}}ok{{end}}"{{end}}>{{.Collector}}{{if .Failed}} (failed){{else if not .Trips}} (no trip yet){{end}}</option>
+{{- end}}
+</select>
+</div>
+{{- end}}
+{{- range $chain := .Chains}}
+<section class="chain" id="chain-{{.Collector}}">
+<h2>{{.Collector}}</h2>
+{{- range $i, $trip := .Trips}}
+<details class="trip" id="trip-{{$chain.Collector}}-{{.Member}}"{{if not $i}} open{{end}}>
+<summary><strong>{{.Member}}</strong> <span class="pill {{if .Failed}}error{{else}}ok{{end}}">{{if .Failed}}failed{{else}}ok{{end}}</span> <span class="muted">{{.Age}}</span></summary>
+<p class="muted">last trip {{template "at" .At}}, {{if .StaticTarget}}a scrape of the static target <strong>{{.StaticTarget}}</strong>{{else}}a probe{{end}}{{if .Target}} of {{.Target}}{{end}}; {{.Requests}} request{{if ne .Requests 1}}s{{end}} per trip; <a href="?member={{.Member}}">its targets</a>{{with .StatusPage}}, <a href="{{.}}">its status page</a>{{end}}</p>
+{{.Diagram}}
+</details>
+{{- else}}
+<p class="muted">no trip yet</p>
+{{- end}}
+{{- with .More}}
+<p class="note muted">{{.}} more exporter{{if ne . 1}}s{{end}} made a trip of it.</p>
+{{- end}}
+</section>
+{{- end}}
+</section>
+{{- end}}
+{{- end}}
+{{end}}

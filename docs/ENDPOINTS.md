@@ -150,7 +150,11 @@ refused. Its sections are:
   saying OTLP export is off.
 
 Two kinds of collector have a page of their own, which the sidebar of every
-page links under Help while the configuration in force has such collectors:
+page links under Help while the configuration in force has such collectors.
+In allocator mode the pages are the Target Allocator's instead, which shows
+those of every exporter
+([Chained collectors and Google Cloud](ALLOCATOR-RESULTS.md#chained-collectors-and-google-cloud)):
+no link leads to the exporter's own, which only links the allocator's.
 
 - *Chained collectors*, `?view=chains` of the status page: the last trip of
   each collector with `request.then`, step by step, a dropdown choosing the

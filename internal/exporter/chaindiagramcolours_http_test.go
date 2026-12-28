@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
 // The workflow diagram draws its states in the pages' status colours: its
@@ -25,7 +26,7 @@ func TestTheWorkflowDiagramsAmberReadsInBothThemes(t *testing.T) {
 		".chain-base{fill:var(--bg,Canvas);",
 		".chain-text{fill:var(--text-primary,CanvasText);",
 	} {
-		if !strings.Contains(chainDiagramStyle, rule) {
+		if !strings.Contains(statusviews.DiagramStyle, rule) {
 			t.Errorf("the diagram's style lacks %q", rule)
 		}
 	}

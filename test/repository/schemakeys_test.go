@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -288,6 +289,31 @@ func schemaNode(t *testing.T, schema map[string]any, path string) map[string]any
 	return node
 }
 
+// writtenRequestType finds the request type of a row's collector.
+var writtenRequestType = regexp.MustCompile(`request:\s+(?:\S.*\s+)*?type: (\w+)`)
+
+// heldByRequestType is node, the schema's of a key of a collector's request,
+// or what the schema holds the key to under the request type of the row's
+// collector, where that names fewer values: starttls has its own for each.
+func heldByRequestType(t *testing.T, schema map[string]any, key schemaKey, node map[string]any) map[string]any {
+	t.Helper()
+	name, ofRequest := strings.CutPrefix(key.key, "collectors[].request.")
+	written := writtenRequestType.FindStringSubmatch(key.document)
+	if !ofRequest || strings.Contains(name, ".") || written == nil {
+		return node
+	}
+	conditions, _ := schemaNode(t, schema, "collectors[].request")["allOf"].([]any)
+	for _, condition := range conditions {
+		condition := condition.(map[string]any)
+		of, _ := condition["if"].(map[string]any)["properties"].(map[string]any)["type"].(map[string]any)
+		properties, _ := condition["then"].(map[string]any)["properties"].(map[string]any)
+		if held, ok := properties[name].(map[string]any); ok && of["const"] == written[1] && held["enum"] != nil {
+			return held
+		}
+	}
+	return node
+}
+
 // checkedFile is one of the files a row's document is: check gives what the
 // schema finds wrong with a document, what the exporter loaded and the error
 // of loading it.
@@ -481,7 +507,7 @@ func checkSchemaKeys(t *testing.T, keys []schemaKey) {
 			// text. A key of a mapping is text however it is written.
 			node := schemaNode(t, map[keyFile]map[string]any{inConfiguration: schemas.configuration, inTargetFile: schemas.targetFile}[key.file], key.key)
 			textOnly := node["type"] == "string" && !strings.HasSuffix(key.key, "{}")
-			built := schemaNode(t, builtSchemas[key.file], key.key)
+			built := heldByRequestType(t, builtSchemas[key.file], key, schemaNode(t, builtSchemas[key.file], key.key))
 			for _, form := range []struct{ written, kind, alone string }{{"true", "a boolean", key.booleanAlone}, {"1", "a number", key.numberAlone}} {
 				document := key.written(t, form.written)
 				now, _, err := file.check(t, document)

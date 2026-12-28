@@ -14,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
@@ -372,45 +373,46 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		args []string
 		want string
 	}{
-		"a watch interval that is no duration":         {[]string{"--skip-schema-validation", "--set-string", "server.configWatchInterval=60"}, "server.configWatchInterval \"60\" must be a Go duration from 0 to 24h"},
-		"a watch interval over a day":                  {[]string{"--set", "server.configWatchInterval=25h"}, "server.configWatchInterval \"25h\" must be a Go duration from 0 to 24h"},
-		"negative probe limit":                         {[]string{"--set", "server.probeMaxConcurrent=-1"}, "probeMaxConcurrent"},
-		"fractional worker limit":                      {[]string{"--set", "server.pythonMaxWorkers=1.5"}, "pythonMaxWorkers"},
-		"memory ratio above 1":                         {[]string{"--set", "goMemLimit.ratio=1.5"}, "ratio"},
-		"memory ratio of 0":                            {[]string{"--set", "goMemLimit.ratio=0"}, "ratio"},
-		"a probe's own check":                          {[]string{"--set", "livenessProbe.httpGet.path=/x"}, "livenessProbe"},
-		"an allocator probe's own check":               {[]string{"--set", "allocator.enabled=true", "--set", "allocator.readinessProbe.exec.command[0]=true"}, "allocator.readinessProbe"},
-		"both disruption budgets":                      {[]string{"--set", "podDisruptionBudget.enabled=true", "--set", "podDisruptionBudget.minAvailable=1", "--set", "podDisruptionBudget.maxUnavailable=1"}, "sets both minAvailable and maxUnavailable"},
-		"fewer maximum than minimum":                   {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.minReplicas=5"}, "is below autoscaling.minReplicas"},
-		"autoscaling on nothing":                       {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetCPUUtilizationPercentage=null"}, "needs something to scale on"},
-		"static targets per pod without the allocator": {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetStaticTargetsPerPod=40"}, "targetStaticTargetsPerPod is set without allocator.enabled"},
-		"a busy target of zero":                        {[]string{"--set", "autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=0m"}, "autoscaling.targetBusy 0m must be a number above 0"},
-		"a busy target that is no quantity":            {[]string{"--set", "autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=lots"}, "targetBusy"},
-		"a busy target with no metric name":            {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetBusy=1", "--set", "autoscaling.busyMetric="}, "busyMetric"},
-		"a flag the chart manages":                     {[]string{"--set", "extraArgs[0]=--probe.max-concurrent=3"}, "server.probeMaxConcurrent"},
-		"the memory ratio as an extra":                 {[]string{"--set", "extraArgs[0]=--runtime.memory-limit-ratio=0.5"}, "goMemLimit.ratio"},
-		"a probe monitor without the Service":          {[]string{"--set", "service.enabled=false", "--set-json", `monitors=[{"name":"apps","enabled":true,"type":"pod","collector":"example"}]`}, "service.enabled=false leaves out"},
-		"a monitor without a collector":                {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service"}]`}, "names no collector"},
-		"a monitor of an unknown collector":            {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service","collector":"nope"}]`}, `names collector "nope", which config.data does not define`},
-		"the self monitor without the Service":         {[]string{"--set", "service.enabled=false", "--api-versions", "monitoring.coreos.com/v1/ServiceMonitor"}, "selfMetrics.type service"},
-		"debugging as an extra":                        {[]string{"--set", "extraArgs[0]=--web.debug=full"}, "server.debug"},
-		"a debug level that is none":                   {[]string{"--set", "server.debug=on"}, "server.debug"},
-		"a gzip level above 9":                         {[]string{"--set", "server.gzipLevel=10"}, "server.gzipLevel"},
-		"a negative gzip level":                        {[]string{"--set", "server.gzipLevel=-1"}, "server.gzipLevel"},
-		"a fractional gzip level":                      {[]string{"--set", "server.gzipLevel=1.5"}, "server.gzipLevel"},
-		"a gzip level that is a word":                  {[]string{"--set", "server.gzipLevel=fast"}, "server.gzipLevel"},
-		"the gzip level as an extra":                   {[]string{"--set", "extraArgs[0]=--web.gzip-level=9"}, "server.gzipLevel"},
-		"a status refresh below 30s":                   {[]string{"--set", "server.statusRefresh=5s"}, "server.statusRefresh"},
-		"a status refresh of nothing":                  {[]string{"--set", "server.statusRefresh=0s"}, "server.statusRefresh"},
-		"a status refresh above a day":                 {[]string{"--set", "server.statusRefresh=25h"}, "server.statusRefresh"},
-		"a fractional status refresh":                  {[]string{"--set", "server.statusRefresh=7.5s"}, "server.statusRefresh"},
-		"a status refresh that is a word":              {[]string{"--set", "server.statusRefresh=never"}, "server.statusRefresh"},
-		"a status refresh without a unit":              {[]string{"--set-string", "server.statusRefresh=30"}, "server.statusRefresh"},
-		"the status refresh as an extra":               {[]string{"--set", "extraArgs[0]=--web.status-refresh=30s"}, "server.statusRefresh"},
-		"an allowed host that is a URL":                {[]string{"--set", "server.allowedHosts={http://pue.example}"}, "allowedHosts"},
-		"allowed hosts as an extra":                    {[]string{"--set", "extraArgs[0]=--web.allowed-hosts=pue.example"}, "server.allowedHosts"},
-		"a pod label the chart sets":                   {[]string{"--set", "podLabels.app\\.kubernetes\\.io/name=x"}, "podLabels sets app.kubernetes.io/name"},
-		"a spread without a topology key":              {[]string{"--set", "topologySpreadConstraints[0].maxSkew=1"}, "topologyKey"},
+		"a watch interval that is no duration":             {[]string{"--skip-schema-validation", "--set-string", "server.configWatchInterval=60"}, "server.configWatchInterval \"60\" must be a Go duration from 0 to 24h"},
+		"a watch interval over a day":                      {[]string{"--set", "server.configWatchInterval=25h"}, "server.configWatchInterval \"25h\" must be a Go duration from 0 to 24h"},
+		"a watch interval over a day beside the allocator": {[]string{"--set", "allocator.enabled=true", "--set", "server.configWatchInterval=25h"}, "server.configWatchInterval \"25h\" must be a Go duration from 0 to 24h"},
+		"negative probe limit":                             {[]string{"--set", "server.probeMaxConcurrent=-1"}, "probeMaxConcurrent"},
+		"fractional worker limit":                          {[]string{"--set", "server.pythonMaxWorkers=1.5"}, "pythonMaxWorkers"},
+		"memory ratio above 1":                             {[]string{"--set", "goMemLimit.ratio=1.5"}, "ratio"},
+		"memory ratio of 0":                                {[]string{"--set", "goMemLimit.ratio=0"}, "ratio"},
+		"a probe's own check":                              {[]string{"--set", "livenessProbe.httpGet.path=/x"}, "livenessProbe"},
+		"an allocator probe's own check":                   {[]string{"--set", "allocator.enabled=true", "--set", "allocator.readinessProbe.exec.command[0]=true"}, "allocator.readinessProbe"},
+		"both disruption budgets":                          {[]string{"--set", "podDisruptionBudget.enabled=true", "--set", "podDisruptionBudget.minAvailable=1", "--set", "podDisruptionBudget.maxUnavailable=1"}, "sets both minAvailable and maxUnavailable"},
+		"fewer maximum than minimum":                       {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.minReplicas=5"}, "is below autoscaling.minReplicas"},
+		"autoscaling on nothing":                           {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetCPUUtilizationPercentage=null"}, "needs something to scale on"},
+		"static targets per pod without the allocator":     {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetStaticTargetsPerPod=40"}, "targetStaticTargetsPerPod is set without allocator.enabled"},
+		"a busy target of zero":                            {[]string{"--set", "autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=0m"}, "autoscaling.targetBusy 0m must be a number above 0"},
+		"a busy target that is no quantity":                {[]string{"--set", "autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=lots"}, "targetBusy"},
+		"a busy target with no metric name":                {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetBusy=1", "--set", "autoscaling.busyMetric="}, "busyMetric"},
+		"a flag the chart manages":                         {[]string{"--set", "extraArgs[0]=--probe.max-concurrent=3"}, "server.probeMaxConcurrent"},
+		"the memory ratio as an extra":                     {[]string{"--set", "extraArgs[0]=--runtime.memory-limit-ratio=0.5"}, "goMemLimit.ratio"},
+		"a probe monitor without the Service":              {[]string{"--set", "service.enabled=false", "--set-json", `monitors=[{"name":"apps","enabled":true,"type":"pod","collector":"example"}]`}, "service.enabled=false leaves out"},
+		"a monitor without a collector":                    {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service"}]`}, "names no collector"},
+		"a monitor of an unknown collector":                {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service","collector":"nope"}]`}, `names collector "nope", which config.data does not define`},
+		"the self monitor without the Service":             {[]string{"--set", "service.enabled=false", "--api-versions", "monitoring.coreos.com/v1/ServiceMonitor"}, "selfMetrics.type service"},
+		"debugging as an extra":                            {[]string{"--set", "extraArgs[0]=--web.debug=full"}, "server.debug"},
+		"a debug level that is none":                       {[]string{"--set", "server.debug=on"}, "server.debug"},
+		"a gzip level above 9":                             {[]string{"--set", "server.gzipLevel=10"}, "server.gzipLevel"},
+		"a negative gzip level":                            {[]string{"--set", "server.gzipLevel=-1"}, "server.gzipLevel"},
+		"a fractional gzip level":                          {[]string{"--set", "server.gzipLevel=1.5"}, "server.gzipLevel"},
+		"a gzip level that is a word":                      {[]string{"--set", "server.gzipLevel=fast"}, "server.gzipLevel"},
+		"the gzip level as an extra":                       {[]string{"--set", "extraArgs[0]=--web.gzip-level=9"}, "server.gzipLevel"},
+		"a status refresh below 30s":                       {[]string{"--set", "server.statusRefresh=5s"}, "server.statusRefresh"},
+		"a status refresh of nothing":                      {[]string{"--set", "server.statusRefresh=0s"}, "server.statusRefresh"},
+		"a status refresh above a day":                     {[]string{"--set", "server.statusRefresh=25h"}, "server.statusRefresh"},
+		"a fractional status refresh":                      {[]string{"--set", "server.statusRefresh=7.5s"}, "server.statusRefresh"},
+		"a status refresh that is a word":                  {[]string{"--set", "server.statusRefresh=never"}, "server.statusRefresh"},
+		"a status refresh without a unit":                  {[]string{"--set-string", "server.statusRefresh=30"}, "server.statusRefresh"},
+		"the status refresh as an extra":                   {[]string{"--set", "extraArgs[0]=--web.status-refresh=30s"}, "server.statusRefresh"},
+		"an allowed host that is a URL":                    {[]string{"--set", "server.allowedHosts={http://pue.example}"}, "allowedHosts"},
+		"allowed hosts as an extra":                        {[]string{"--set", "extraArgs[0]=--web.allowed-hosts=pue.example"}, "server.allowedHosts"},
+		"a pod label the chart sets":                       {[]string{"--set", "podLabels.app\\.kubernetes\\.io/name=x"}, "podLabels sets app.kubernetes.io/name"},
+		"a spread without a topology key":                  {[]string{"--set", "topologySpreadConstraints[0].maxSkew=1"}, "topologyKey"},
 		// The chart renders the collector and target parameters itself; a
 		// params entry of either would be a second key of the same name.
 		"a monitor's params.collector": {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service","collector":"example","params":{"collector":["other"]}}]`}, "sets params.collector; the chart renders the collector parameter itself, so set the entry's .collector instead"},
@@ -533,6 +535,49 @@ func TestChartHoldsTheStatusRefreshToTheExportersBounds(t *testing.T) {
 		out, ok := helmTemplate(t, helm, chartDir, "--skip-schema-validation", "--set-string", "server.statusRefresh="+value)
 		if want := "- \"--web.status-refresh=" + value + "\"\n"; !ok || !strings.Contains(out, want) {
 			t.Errorf("%s: ok=%v, want %q rendered:\n%s", value, ok, want, out)
+		}
+	}
+}
+
+// What the README and the values' comments write bare works as a values file
+// writes it: off, which YAML reads as false, and 0, which it reads as a
+// number. The other boolean and any other number are refused, naming the
+// value, with the schema checked and with it skipped.
+func TestChartTakesOffAndZeroUnquoted(t *testing.T) {
+	helm := requireHelm(t)
+	requireSchemaSkipping(t, helm)
+	for _, tc := range []struct {
+		values string
+		want   []string
+		avoid  string
+	}{
+		{"server: {debug: off, statusRefresh: off, configWatchInterval: 0, probeTimeoutOffset: 0, probeDefaultTimeout: 0}",
+			[]string{"--web.status-refresh=off", "--config.watch-interval=0", "--probe.timeout-offset=0", "--probe.default-timeout=0"}, "--web.debug"},
+		{"allocator: {enabled: true, settle: 0, configWatchInterval: 0, showGone: 0}",
+			[]string{"--members.settle=0", "--config.watch-interval=0", "--web.show-gone=0"}, ""},
+	} {
+		out, ok := helmTemplate(t, helm, chartDir, "-f", testutil.WriteFile(t, "values.yaml", tc.values+"\n"))
+		if !ok {
+			t.Fatalf("%s does not render:\n%s", tc.values, out)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(out, "- \""+want+"\"\n") {
+				t.Errorf("%s: %s is not rendered:\n%s", tc.values, want, out)
+			}
+		}
+		if tc.avoid != "" && strings.Contains(out, tc.avoid) {
+			t.Errorf("%s: %s is rendered", tc.values, tc.avoid)
+		}
+	}
+	for value, setting := range map[string]string{
+		"server.debug": "true", "server.statusRefresh": "true", "server.configWatchInterval": "30", "server.probeTimeoutOffset": "5",
+		"server.probeDefaultTimeout": "30", "allocator.settle": "30", "allocator.configWatchInterval": "30", "allocator.showGone": "30",
+	} {
+		for _, skip := range [][]string{nil, {"--skip-schema-validation"}} {
+			out, ok := helmTemplate(t, helm, chartDir, append(skip, "--set", "allocator.enabled=true", "--set", value+"="+setting)...)
+			if ok || !namesInHelmError(out, value) {
+				t.Errorf("%s of %s (%v): ok=%v, want an error naming it:\n%s", value, setting, skip, ok, out)
+			}
 		}
 	}
 }

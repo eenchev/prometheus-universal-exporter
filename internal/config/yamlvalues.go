@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -109,6 +110,34 @@ func (k *valueKinds) value() *valueKinds {
 	return k.values
 }
 
+// ofRequestType is what a key of a request block of type rt takes there: what
+// k says, held to the values rt has for it.
+func (k *valueKinds) ofRequestType(rt *fetch.RequestType, key string) *valueKinds {
+	if k == nil || rt == nil {
+		return k
+	}
+	allowed := allowedByRequestType()[rt.Name][key]
+	if len(allowed) == 0 {
+		return k
+	}
+	held := *k
+	held.allowed = allowed
+	return &held
+}
+
+// writtenValues are the values a schema's enum allows, without "", which is
+// the key left out (optionalEnum) and not a value to write.
+func writtenValues(schema map[string]any) []string {
+	var values []string
+	allowed, _ := schema["enum"].([]string)
+	for _, value := range allowed {
+		if value != "" {
+			values = append(values, value)
+		}
+	}
+	return values
+}
+
 // kindsOf reads out of a schema which of its places take text alone: the
 // ones whose type is string and nothing else, which schemaFor gives a key
 // with allowed values or a pattern and a rule gives a key by saying so.
@@ -120,13 +149,8 @@ func kindsOf(schema map[string]any) *valueKinds {
 		kinds.number, kinds.least, kinds.most = hasLeast && hasMost, int64(least), int64(most)
 		_, kinds.nameOrNumber = schema["anyOf"]
 	}
-	// "" is the key left out (optionalEnum), not a value to write.
-	if allowed, _ := schema["enum"].([]string); kinds.textOnly {
-		for _, value := range allowed {
-			if value != "" {
-				kinds.allowed = append(kinds.allowed, value)
-			}
-		}
+	if kinds.textOnly {
+		kinds.allowed = writtenValues(schema)
 	}
 	if properties, _ := schema["properties"].(map[string]any); len(properties) > 0 {
 		kinds.keys = make(map[string]*valueKinds, len(properties))
@@ -246,10 +270,9 @@ func yamlFieldsOf(t reflect.Type) map[string]int {
 	return known.(map[string]int)
 }
 
-// keysOfAnotherType says, of a request block written as n, whether a key
-// is one its request type does not take: nil when the block names no type
-// this build has, which the validation refuses on its own.
-func keysOfAnotherType(n *yaml.Node) func(key string) bool {
+// writtenRequestType is the request type a request block written as n names, nil
+// when it names none this build has, which the validation refuses on its own.
+func writtenRequestType(n *yaml.Node) *fetch.RequestType {
 	if n.Kind != yaml.MappingNode {
 		return nil
 	}
@@ -259,11 +282,30 @@ func keysOfAnotherType(n *yaml.Node) func(key string) bool {
 			continue
 		}
 		if rt := fetch.RequestTypes[value.Value]; rt != nil {
-			return func(key string) bool { return key != "type" && !rt.Takes(key) }
+			return rt
 		}
 	}
 	return nil
 }
+
+// allowedByRequestType are the values of the request keys that a request type
+// holds to fewer than the key has over all types, such as starttls, by type
+// and then by key.
+var allowedByRequestType = sync.OnceValue(func() map[string]map[string][]string {
+	shared := sharedKeyRules("collectors[].request", nil)
+	allowed := map[string]map[string][]string{}
+	for _, name := range fetch.BuiltRequestTypes() {
+		keys := commonKeyRules(fetch.RequestTypes[name])
+		maps.Copy(keys, shared[name])
+		allowed[name] = map[string][]string{}
+		for key, rule := range keys {
+			if values := writtenValues(rule.(map[string]any)); len(values) > 0 {
+				allowed[name][key] = values
+			}
+		}
+	}
+	return allowed
+})
 
 // checkValues walks the document beside decoded, the value it is decoded
 // into, as the decoder does: an alias is what it names, a key that is an
@@ -331,9 +373,9 @@ func (w *valueWalk) walk(n *yaml.Node, t reflect.Type, out reflect.Value, at wri
 	// (fetch.ValidateRequest). It is not told the values of another type's
 	// key, which would point the wrong way. A value that is none is refused
 	// there as anywhere.
-	var foreign func(key string) bool
+	var rt *fetch.RequestType
 	if t == requestConfigType {
-		foreign = keysOfAnotherType(n)
+		rt = writtenRequestType(n)
 		t = model.RequestViewType()
 		if out.IsValid() && out.CanAddr() {
 			request := out.Addr().Interface().(*model.RequestConfig)
@@ -350,7 +392,7 @@ func (w *valueWalk) walk(n *yaml.Node, t reflect.Type, out reflect.Value, at wri
 	}
 	switch t.Kind() {
 	case reflect.Struct:
-		w.structFields(n, t, out, kinds, foreign)
+		w.structFields(n, t, out, kinds, rt)
 	case reflect.Slice:
 		w.sliceEntries(n, t, out, at.key, kinds)
 	case reflect.Map:
@@ -370,9 +412,10 @@ func (w *valueWalk) walk(n *yaml.Node, t reflect.Type, out reflect.Value, at wri
 }
 
 // structFields walks the keys of a mapping read into a struct of type t.
-// The value of a key foreign says the request type does not take is held
-// to no kind.
-func (w *valueWalk) structFields(n *yaml.Node, t reflect.Type, out reflect.Value, kinds *valueKinds, foreign func(key string) bool) {
+// rt is the request type of a request block, nil anywhere else and for a type
+// this build does not have. The value of a key rt does not take is held to no
+// kind.
+func (w *valueWalk) structFields(n *yaml.Node, t reflect.Type, out reflect.Value, kinds *valueKinds, rt *fetch.RequestType) {
 	if n.Kind != yaml.MappingNode {
 		return
 	}
@@ -384,7 +427,7 @@ func (w *valueWalk) structFields(n *yaml.Node, t reflect.Type, out reflect.Value
 		case !ok:
 		case noValue(entry.Value):
 			w.problem("line %d: %s %s, which YAML reads as no value at all; write its value, or take the key out", entry.Key.Line, name, noValueAfterColon(entry.Value))
-		case foreign != nil && foreign(name):
+		case rt != nil && name != "type" && !rt.Takes(name):
 			w.foreignDepth++
 			w.walk(entry.Value, t.Field(field).Type, reflect.Value{}, writtenAt{key: name}, nil)
 			w.foreignDepth--
@@ -393,7 +436,7 @@ func (w *valueWalk) structFields(n *yaml.Node, t reflect.Type, out reflect.Value
 			if out.IsValid() {
 				value = out.Field(field)
 			}
-			w.walk(entry.Value, t.Field(field).Type, value, writtenAt{key: name}, kinds.key(name))
+			w.walk(entry.Value, t.Field(field).Type, value, writtenAt{key: name}, kinds.key(name).ofRequestType(rt, name))
 		}
 	}
 }

@@ -234,3 +234,16 @@ func builtOf(types ...string) []string {
 // openMetricsContentType is what a target answering OpenMetrics 1.0 says it
 // answers.
 const openMetricsContentType = "application/openmetrics-text; version=1.0.0; charset=utf-8"
+
+// metricSet is the series of the result, family by family, its data's age as
+// of now, or as stored with a zero now.
+func (r *storedResult) metricSet(now time.Time) model.MetricSet {
+	var set model.MetricSet
+	if r == nil {
+		return set
+	}
+	for f := range r.families {
+		set.Metrics = r.appendMetrics(set.Metrics, f, now)
+	}
+	return set
+}

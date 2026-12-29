@@ -202,7 +202,7 @@ func rotatingEndpoint(t *testing.T, arrived, hold chan struct{}) *model.XOAuth2C
 		}
 		asked++
 		valid = fmt.Sprintf("rotated-%d", asked)
-		_, _ = fmt.Fprintf(w, `{"access_token":"access-%d","expires_in":3600,"refresh_token":%q}`, asked, valid)
+		_, _ = fmt.Fprintf(w, "\ufeff"+`{"access_token":"access-%d","expires_in":3600,"refresh_token":%q}`, asked, valid)
 	}))
 	t.Cleanup(endpoint.Close)
 	saved := OAuthClient.Get()

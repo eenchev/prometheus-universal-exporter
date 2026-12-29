@@ -1261,8 +1261,10 @@ func TestALoginsAnswerMayBeginWithAByteOrderMark(t *testing.T) {
 	freshLogins(t)
 	var refuse atomic.Bool
 	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		if refuse.Load() {
-			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
 			return
 		}
 		_, _ = io.WriteString(w, "\ufeff"+`{"access_token": "at", "token_type": "Bearer", "expires_in": 300}`)

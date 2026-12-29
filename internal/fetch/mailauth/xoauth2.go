@@ -1,6 +1,7 @@
 package mailauth
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/md5" //nolint:gosec // G501: CRAM-MD5 (RFC 2195) is HMAC-MD5, which a server may speak alone
@@ -473,7 +474,7 @@ func requestToken(ctx context.Context, o *model.XOAuth2Config) (netToken, error)
 		Error       string `json:"error"`
 		Description string `json:"error_description"`
 	}
-	_ = json.Unmarshal(raw, &answer)
+	_ = json.Unmarshal(bytes.TrimPrefix(raw, []byte("\ufeff")), &answer)
 	if resp.StatusCode != http.StatusOK || answer.AccessToken == "" {
 		why := answer.Error
 		if answer.Description != "" {

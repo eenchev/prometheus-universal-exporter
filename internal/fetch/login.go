@@ -3,10 +3,13 @@
 package fetch
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -471,7 +474,25 @@ func (t loginTracer) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	traceHTTPOutcome(req.Context(), resp)
+	resp.Body = &bodyWithoutBOM{ReadCloser: resp.Body}
 	return resp, nil
+}
+
+// bodyWithoutBOM is the body of a login's answer without a byte order mark
+// before it, which the oauth2 library would take for no JSON.
+type bodyWithoutBOM struct {
+	io.ReadCloser
+	rest *bufio.Reader
+}
+
+func (b *bodyWithoutBOM) Read(p []byte) (int, error) {
+	if b.rest == nil {
+		b.rest = bufio.NewReader(b.ReadCloser)
+		if start, _ := b.rest.Peek(len(utf8BOM)); bytes.Equal(start, utf8BOM) {
+			_, _ = b.rest.Discard(len(utf8BOM))
+		}
+	}
+	return b.rest.Read(p)
 }
 
 // traceLogin records a login request about to be sent in a debug probe's

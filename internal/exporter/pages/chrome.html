@@ -15,6 +15,10 @@
 <p class="group-title" aria-hidden="true">OTLP</p>
 <div role="group" aria-label="OTLP" data-group="OTLP">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
 {{- end}}
+{{- with .Insights}}
+<p class="group-title" aria-hidden="true">Insights</p>
+<div role="group" aria-label="Insights" data-group="Insights">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
+{{- end}}
 <p class="group-title" aria-hidden="true">Help</p>
 <div role="group" aria-label="Help" data-group="Help">{{range .Help}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}<a href="{{.Docs}}">Documentation</a></div>
 </nav></aside>

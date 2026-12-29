@@ -1379,7 +1379,7 @@ in `http_exporter_chain_requests_total`,
 page and the chained collectors' page MUST show the chain step by step, the pages as a
 workflow diagram in which each state has its word as well as its colour, and
 a fan-out's cancelled items are counted apart from those that went through.
-A page of its own (`?view=chains` of the status page), linked under Help while
+A page of its own (`?view=chains` of the status page), linked under *Insights* while
 a collector is chained, MUST show each chained collector's last trip that was not a
 debug run, and say whether a static target's scrape, naming it, or a probe
 made it, with its target as the log shows it. With several chained collectors

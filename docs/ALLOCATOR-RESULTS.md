@@ -66,7 +66,7 @@ and `http_exporter_target_partial`
 ## Who reads a metric
 
 When a series is missing, the first question is which target it comes from,
-and on which exporter. *Identify metric source*, under Help in the sidebar of
+and on which exporter. *Identify metric source*, under *Insights* in the sidebar of
 every page of the allocator (of several instances, the leader), takes a metric's name as Prometheus has it, such as
 `app_orders_total`, and names
 
@@ -143,7 +143,7 @@ collectors](REQUESTS-PAGINATION.md#chained-requests) and one for [Google
 Cloud Monitoring](GCPMONITORING.md#the-page-of-its-own). With the Target
 Allocator an exporter makes only its share of the trips and reads, so the two
 pages are the leading allocator instance's instead, with those of every
-exporter. The sidebar links each under Help while the configuration has such
+exporter. The sidebar links each under *Insights* while the configuration has such
 collectors, and a follower links neither.
 
 - *Chained collectors*, `/?view=chains`: each collector's last trip on each

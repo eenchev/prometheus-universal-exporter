@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -193,7 +194,7 @@ func TestChartMonitorParametersKeepTheirNames(t *testing.T) {
 	for _, kind := range []string{"service", "pod"} {
 		var params strings.Builder
 		for _, name := range names {
-			params.WriteString("      \"" + name + "\": [v]\n")
+			fmt.Fprintf(&params, "      %q: [v]\n", name)
 		}
 		values := valuesFile(t, "monitors:\n  - name: a\n    enabled: true\n    type: "+kind+"\n    collector: example\n    params:\n"+params.String())
 		_, endpoints := probeMonitors(t, helm, "-f", values)

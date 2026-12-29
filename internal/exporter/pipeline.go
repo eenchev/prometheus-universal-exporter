@@ -295,7 +295,7 @@ func (s *Server) collect(ctx context.Context, j collectJob) collected {
 		}
 		t.mark = time.Now()
 		set = s.collectDirectory(t.ctx, response.Directory, t.c, t.rec, s.pythonStats(&t.j), j.display, j.target)
-		t.stages.step("files", "ok", t.mark, fmt.Sprintf("%d files, %d series", len(response.Directory.Files), len(set.Metrics)))
+		t.stages.step("files", "ok", t.mark, fmt.Sprintf("%d file%s, %d series", len(response.Directory.Files), model.Plural(len(response.Directory.Files)), len(set.Metrics)))
 		t.trace.record(func(pt *probeTrace) { pt.transform = set })
 	} else if set, failure = t.decodeAndTransform(response); failure != nil {
 		return *failure
@@ -918,7 +918,7 @@ func fetchedNote(r *fetch.HTTPResponse, pasted bool) string {
 	case pasted:
 		return fmt.Sprintf("pasted, status %d, %d bytes; nothing was sent", r.StatusCode, len(r.Body))
 	case r.Directory != nil:
-		return fmt.Sprintf("directory %s, %d files", r.Directory.Path, len(r.Directory.Files))
+		return fmt.Sprintf("directory %s, %d file%s", r.Directory.Path, len(r.Directory.Files), model.Plural(len(r.Directory.Files)))
 	case r.GRPCCode != nil:
 		return fmt.Sprintf("gRPC status %d, %d bytes", *r.GRPCCode, len(r.Body))
 	case r.NoStatus:

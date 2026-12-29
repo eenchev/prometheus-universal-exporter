@@ -179,11 +179,15 @@ td.from .origin { white-space: nowrap; }
 /* A shard's name keeps its line on a wide screen, and the last scrape, whose
    error is the longest text of the row, has the room that is left. */
 @media (min-width: 75em) {
-  :is(#problems, #entry-targets, #owned, #draining) td.id { min-width: 15.5em; }
+  #problems td.id { min-width: 15.5em; }
   table.reads td.id { min-width: 18em; }
+  table.reads td.moved { min-width: 20em; }
+}
+/* The tables of seven columns have it only where their last one still fits. */
+@media (min-width: 93em) {
+  :is(#entry-targets, #owned, #draining) td.id { min-width: 15.5em; }
   :is(#entry-targets, #owned, #draining) td.scrape { min-width: 22em; }
   :is(#entry-targets, #owned) td.target { min-width: 18em; }
-  table.reads td.moved { min-width: 20em; }
 }
 /* In a phone's row the exporter and the link to its page share a line. */
 @media (max-width: 40em) {

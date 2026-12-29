@@ -6,7 +6,7 @@
 .chain-cached{stroke:var(--text-muted,#686868);fill:var(--pending-bg,rgba(104,104,104,.12))}
 .chain-stack{opacity:.55}
 .chain-base{fill:var(--bg,Canvas);stroke:none}
-.chain-text{fill:var(--text-primary,CanvasText);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.chain-text{fill:var(--text-primary,CanvasText);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
 .chain-title{font-weight:600}
 .chain-note{fill:var(--warn,#a15c00)}
 .chain-arrow{stroke:var(--text-primary,currentColor);stroke-width:1.5}

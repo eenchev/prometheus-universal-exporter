@@ -142,6 +142,10 @@ func (f *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		resp.StatusCode, resp.Status = n, strings.TrimSpace(status)
 		resp.Header.Del("Status")
+	} else if header.Get("Location") != "" {
+		// An answer of a Location without a Status is a redirect
+		// (RFC 3875, 6.2.3), which a web server sends on as a 302.
+		resp.StatusCode, resp.Status = http.StatusFound, "302 Found"
 	}
 	// The rest of the headers' reader, then whatever else comes, as one
 	// body that the headers' bound no longer holds.

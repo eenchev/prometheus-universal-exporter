@@ -229,7 +229,7 @@ func (p *sqlPool) statement(ctx context.Context, conn *sql.Conn, col *model.Coll
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, finish, err
 	}
-	fetch.TraceOutcome(ctx, fmt.Sprintf("returned %d rows of the columns %s", len(result.rows), strings.Join(result.columns, ", ")))
+	fetch.TraceOutcome(ctx, fmt.Sprintf("returned %d row%s of the columns %s", len(result.rows), model.Plural(len(result.rows)), strings.Join(result.columns, ", ")))
 	// The counts alone: the columns' names are the statement's, and the
 	// rows the database's.
 	fetch.TraceFacts(ctx, fetch.IntFact("db.response.returned_rows", len(result.rows)), fetch.IntFact("sql.columns", len(result.columns)))
@@ -376,13 +376,17 @@ func (c *sqlPoolCache) giveBack(p *sqlPool, conn *sql.Conn) {
 }
 
 // sqlDeadline says of a failure that the scrape's deadline came first, when
-// it did: a driver reports a cancelled statement in words of its own.
+// it did: a driver reports a cancelled statement in words of its own. An
+// error that begins with doing, as the connector's, says it once.
 func sqlDeadline(ctx context.Context, doing string, err error) error {
 	if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
 		return fmt.Errorf("%s: the scrape's deadline came first (%w): %w", doing, ctx.Err(), err)
 	}
 	if ctx.Err() != nil {
 		return fmt.Errorf("%s: the scrape's deadline came first: %w", doing, err)
+	}
+	if strings.HasPrefix(err.Error(), doing+" ") {
+		return err
 	}
 	return fmt.Errorf("%s: %w", doing, err)
 }

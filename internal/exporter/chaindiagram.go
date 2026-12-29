@@ -129,14 +129,14 @@ func stepBlock(step *fetch.ChainStepReport, failedStep string, options chainDiag
 	if step.Status != 0 && !step.ForEach {
 		state += fmt.Sprintf("  status %d", step.Status)
 	}
-	state += "  " + step.Duration.Round(time.Millisecond).String()
+	state += "  " + shownScrapeDuration(step.Duration)
 	block.Lines = append(block.Lines, fitted(state))
 	if len(step.Values) > 0 {
 		block.Lines = append(block.Lines, fitted("read: "+shownValues(step.Values, options.values)))
 	}
 	if step.ForEach {
 		block.Stacked = true
-		counts := fmt.Sprintf("%d items: %d went through, %d failed", listItems(*step), len(step.Items)-step.ItemsFailed-step.ItemsCancelled(), step.ItemsFailed)
+		counts := fmt.Sprintf("%d item%s: %d went through, %d failed", listItems(*step), model.Plural(listItems(*step)), len(step.Items)-step.ItemsFailed-step.ItemsCancelled(), step.ItemsFailed)
 		if cancelled := step.ItemsCancelled(); cancelled > 0 {
 			counts += fmt.Sprintf(", %d cancelled", cancelled)
 		}
@@ -255,7 +255,7 @@ func chainLines(report *fetch.ChainReport) []string {
 		switch {
 		case !step.Reached():
 		case step.ForEach && step.State != fetch.ChainStepTimedOut:
-			line += fmt.Sprintf(" %d items, %d failed", listItems(step), step.ItemsFailed)
+			line += fmt.Sprintf(" %d item%s, %d failed", listItems(step), model.Plural(listItems(step)), step.ItemsFailed)
 			if step.OnItemError == model.ChainItemSkip && step.ItemsFailed > 0 && step.Name != report.FailedStep {
 				line += " and skipped"
 			}
@@ -265,11 +265,11 @@ func chainLines(report *fetch.ChainReport) []string {
 			if notAsked := listItems(step) - len(step.Items); notAsked > 0 {
 				line += fmt.Sprintf(", %d not asked", notAsked)
 			}
-			line += ", in " + step.Duration.Round(time.Millisecond).String()
+			line += ", in " + shownScrapeDuration(step.Duration)
 		case step.Error != "":
 			line += " " + step.Error
 		default:
-			line += fmt.Sprintf(" %s %s -> %d in %s, %d bytes", step.Method, step.URL, step.Status, step.Duration.Round(time.Millisecond), step.Bytes)
+			line += fmt.Sprintf(" %s %s -> %d in %s, %d bytes", step.Method, step.URL, step.Status, shownScrapeDuration(step.Duration), step.Bytes)
 		}
 		out = append(out, strings.TrimRight(line, " "))
 		if !step.Reached() {
@@ -284,10 +284,10 @@ func chainLines(report *fetch.ChainReport) []string {
 		}
 		for i, item := range step.Items {
 			if i == maxShownItems {
-				out = append(out, fmt.Sprintf("%sand %d more items, %d of them failed", indent, len(step.Items)-i, failedAfter(step.Items, i)))
+				out = append(out, fmt.Sprintf("%sand %d more item%s, %d of them failed", indent, len(step.Items)-i, model.Plural(len(step.Items)-i), failedAfter(step.Items, i)))
 				break
 			}
-			outcome := fmt.Sprintf("%d in %s", item.Status, item.Duration.Round(time.Millisecond))
+			outcome := fmt.Sprintf("%d in %s", item.Status, shownScrapeDuration(item.Duration))
 			if item.Error != "" {
 				outcome = item.Error
 			}
@@ -347,7 +347,7 @@ func chainDetails(report *fetch.ChainReport, configured func(name, value string)
 			lines = append(lines, fmt.Sprintf("%s %s -> no answer", step.Method, fetch.RedactRequestURL(step.URL, configured)))
 		} else if answered {
 			status := strings.TrimSpace(fmt.Sprintf("%d %s", step.Status, http.StatusText(step.Status)))
-			lines = append(lines, fmt.Sprintf("%s %s -> %s in %s, %d bytes", step.Method, fetch.RedactRequestURL(step.URL, configured), status, step.Duration.Round(time.Millisecond), step.Bytes))
+			lines = append(lines, fmt.Sprintf("%s %s -> %s in %s, %d bytes", step.Method, fetch.RedactRequestURL(step.URL, configured), status, shownScrapeDuration(step.Duration), step.Bytes))
 		}
 		if step.Error != "" {
 			lines = append(lines, "error: "+step.Error)
@@ -371,7 +371,7 @@ func chainDetails(report *fetch.ChainReport, configured func(name, value string)
 		// The items that failed first, each group in order.
 		sortItemsFailedFirst(items)
 		for _, item := range items {
-			outcome := fmt.Sprintf("%d in %s", item.Status, item.Duration.Round(time.Millisecond))
+			outcome := fmt.Sprintf("%d in %s", item.Status, shownScrapeDuration(item.Duration))
 			if item.Error != "" {
 				outcome = item.Error
 			}

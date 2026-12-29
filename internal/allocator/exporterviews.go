@@ -292,11 +292,8 @@ func chainViews(collectors []model.Collector, members []memberParts, now time.Ti
 			view.Trips[0].Open = true
 		}
 		// By name, so that a refresh does not shuffle them.
-		slices.SortStableFunc(view.Trips, func(x, y ChainTripView) int {
-			if x.Failed != y.Failed {
-				return 0
-			}
-			return strings.Compare(x.Member, y.Member)
+		slices.SortFunc(view.Trips, func(x, y ChainTripView) int {
+			return cmp.Or(allocapi.TrueFirst(x.Failed, y.Failed), strings.Compare(x.Member, y.Member))
 		})
 		for i := range view.Trips {
 			view.Trips[i].Target = keptText(view.Trips[i].Target)
@@ -411,6 +408,22 @@ func latestRows(rows []viewRow, table *fetch.StatusTable) []viewRow {
 	return slices.DeleteFunc(rows, func(row viewRow) bool { return latest[key(row.cells)].member != row.member })
 }
 
+// leftOut says that n rows of an exporter are not listed.
+func leftOut(n int) string {
+	if n == 1 {
+		return "1 row is left out for room."
+	}
+	return fmt.Sprintf("%d rows are left out for room.", n)
+}
+
+// moreLeaveOut says that n exporters beside those named leave rows out.
+func moreLeaveOut(n int) string {
+	if n == 1 {
+		return "1 more exporter leaves rows out."
+	}
+	return fmt.Sprintf("%d more exporters leave rows out.", n)
+}
+
 // fillTable gives table the rows of every member, in its order.
 func fillTable(requestType string, table *fetch.StatusTable, members []memberParts, now time.Time) {
 	var rows []viewRow
@@ -427,7 +440,7 @@ func fillTable(requestType string, table *fetch.StatusTable, members []memberPar
 		}
 		note := keptText(part.More)
 		if part.Unlisted > 0 {
-			note = strings.TrimSpace(note + " " + fmt.Sprintf("%d rows are left out for room.", part.Unlisted))
+			note = strings.TrimSpace(note + " " + leftOut(part.Unlisted))
 		}
 		if note != "" {
 			notes = append(notes, members[i].member+": "+note)
@@ -441,7 +454,7 @@ func fillTable(requestType string, table *fetch.StatusTable, members []memberPar
 		rows = latestRows(rows, table)
 	}
 	if n := len(notes); n > maxViewNotes {
-		notes = append(notes[:maxViewNotes], fmt.Sprintf("%d more exporters leave rows out.", n-maxViewNotes))
+		notes = append(notes[:maxViewNotes], moreLeaveOut(n-maxViewNotes))
 	}
 	if n := len(rows); n > maxViewRows {
 		slices.SortStableFunc(rows, func(a, b viewRow) int { return allocapi.FailingFirst(a.cells, b.cells) })

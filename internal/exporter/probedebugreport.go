@@ -81,7 +81,7 @@ func (t *probeTrace) reportHead(b *bytes.Buffer, p debugProbe, verdict string, a
 
 	b.WriteString("\nStages\n")
 	for _, s := range t.steps {
-		line := fmt.Sprintf("  %-12s %-10s %8s", s.stage, s.outcome, s.took.Round(time.Millisecond))
+		line := fmt.Sprintf("  %-12s %-10s %8s", s.stage, s.outcome, shownScrapeDuration(s.took))
 		if s.note != "" {
 			line += "  " + s.note
 		}
@@ -132,16 +132,16 @@ func writeReportHead(b *bytes.Buffer, p debugProbe, verdict string, took time.Du
 	b.WriteString("\n")
 	switch {
 	case p.kind == debugKindPage && p.static != nil:
-		fmt.Fprintf(b, "Took %s. The scrape would have published %s.\n", took.Round(time.Millisecond), verdict)
+		fmt.Fprintf(b, "Took %s. The scrape would have published %s.\n", shownScrapeDuration(took), verdict)
 		b.WriteString(debugPageRunLine)
 	case p.kind == debugKindPage:
-		fmt.Fprintf(b, "Took %s. A probe would have answered %s.\n", took.Round(time.Millisecond), verdict)
+		fmt.Fprintf(b, "Took %s. A probe would have answered %s.\n", shownScrapeDuration(took), verdict)
 		b.WriteString(debugPageRunLine)
 	case p.static != nil:
-		fmt.Fprintf(b, "Took %s. The scrape would have published %s.\n", took.Round(time.Millisecond), verdict)
+		fmt.Fprintf(b, "Took %s. The scrape would have published %s.\n", shownScrapeDuration(took), verdict)
 		b.WriteString("A debug scrape skips the response cache, publishes nothing on the endpoint, records no self-metric but http_exporter_debug_runs_total and exports nothing over OTLP.\n")
 	default:
-		fmt.Fprintf(b, "Took %s. A probe would have answered %s.\n", took.Round(time.Millisecond), verdict)
+		fmt.Fprintf(b, "Took %s. A probe would have answered %s.\n", shownScrapeDuration(took), verdict)
 		b.WriteString("A debug probe skips the response cache, shares no trip, records no self-metric but http_exporter_debug_runs_total and exports nothing over OTLP.\n")
 	}
 	if p.backingOff != "" {
@@ -182,7 +182,7 @@ func writeRequests(b *bytes.Buffer, p debugProbe, requests []fetch.TracedRequest
 		if outcome == "" {
 			outcome = "no answer"
 		} else {
-			outcome += " in " + req.Duration.Round(time.Millisecond).String()
+			outcome += " in " + shownScrapeDuration(req.Duration)
 		}
 		fmt.Fprintf(b, "  %d. %s %s%s -> %s\n", i+1, req.Method, shownStart(fetch.RedactRequestURL(req.URL, configured), debugURLLimit), via, outcome)
 		writeHeaders(b, req.Header, "     ")
@@ -406,7 +406,7 @@ func tripLines(r *fetch.HTTPResponse, configured func(name, value string) bool) 
 
 // writeDirectory renders a directory read as its files.
 func writeDirectory(b io.Writer, d *fetch.DirectoryRead) {
-	fmt.Fprintf(b, "  Directory %s, %d files read\n", d.Path, len(d.Files))
+	fmt.Fprintf(b, "  Directory %s, %d file%s read\n", d.Path, len(d.Files), model.Plural(len(d.Files)))
 	for _, f := range d.Files {
 		if f.Err != nil {
 			fmt.Fprintf(b, "    %s: %v\n", f.Name, f.Err)

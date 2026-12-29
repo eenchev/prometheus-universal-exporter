@@ -818,8 +818,8 @@ func rootLink(path string) string {
 }
 
 // shownScrapeDuration is d to the millisecond, or to the microsecond under
-// one, which a scrape answered from the cache takes, as the pages write a
-// duration (pagekit.Duration).
+// one, as a scrape answered from the cache or a request to a neighbour takes,
+// as the pages write a duration (pagekit.Duration).
 func shownScrapeDuration(d time.Duration) string {
 	if d < time.Millisecond {
 		return pagekit.Duration(d.Round(time.Microsecond))

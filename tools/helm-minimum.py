@@ -30,7 +30,7 @@ CASES = [
     # The allocator's token Secret is named, so the chart generates no
     # random token, which would differ between any two renders.
     ["--set", "allocator.enabled=true", "--set", "allocator.tokenSecret.name=allocator-token", "--set-json", 'allocator.selfMetrics={"otlp":{"enabled":true,"endpoint":"http://otel-collector:4318/v1/metrics"}}'],
-    ["--set", "autoscaling.enabled=true", "--set", "podDisruptionBudget.enabled=true"],
+    ["--set", "allocator.enabled=true", "--set", "allocator.tokenSecret.name=allocator-token", "--set", "autoscaling.enabled=true", "--set", "podDisruptionBudget.enabled=true"],
     ["--set", "allocator.enabled=true", "--set", "allocator.tokenSecret.name=allocator-token", "--set", "autoscaling.enabled=true", "--set", "autoscaling.type=keda", "--set", "autoscaling.targetBusy=1.5", "--set", "autoscaling.targetStaticTargetsPerPod=40", "--set", "autoscaling.keda.prometheusAddress=http://prometheus:9090", "--set-json", 'autoscaling.keda.prometheusMetadata={"unsafeSsl":true}'],
     ["--set", "webAuth.enabled=true", "--set", "webAuth.secretName=exporter-auth", "--set-json", 'monitors=[{"name":"t","enabled":true,"type":"service","collector":"example"}]'],
     ["--set", "healthProbes.mode=exec", "--set", "strategy.type=Recreate", "--set", "goGC.percent=400"],

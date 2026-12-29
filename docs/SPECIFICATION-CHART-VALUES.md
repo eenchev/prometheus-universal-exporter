@@ -551,7 +551,7 @@ rendering. The credential Secrets (`targetAuth`, `webAuth`, `sshAuth`,
 cache directory MUST be an `emptyDir`: it survives a container restart but not
 the pod's replacement, and a new pod waits for the allocator. The exporter
 MUST stay a `Deployment` behind its Service, scaled by the
-HorizontalPodAutoscaler as without the allocator, and the chart MUST NOT
+HorizontalPodAutoscaler or ScaledObject of `autoscaling`, and the chart MUST NOT
 render a second Service over its pods. The exporter pods' checksum annotation
 MUST leave the configuration out in allocator mode, since a change reaches
 them from the allocator without a restart. With `networkPolicy.egress` rules,

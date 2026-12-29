@@ -633,13 +633,14 @@ the OTLP export decide when a target is scraped: the endpoint serves, and the
 export delivers, what the last scrape of each target left.
 
 Every running exporter scrapes every target in its file. Run one replica for
-a static target file, without a HorizontalPodAutoscaler. Each additional
+a static target file, without an autoscaler. Each additional
 replica contacts every target again on the same interval, serves its own
 results on the endpoint, and exports every target with `export_via_otlp`
 again, so the OTLP backend receives duplicate series. To spread many
-targets, split them into files served by separate exporters. The Helm chart
-warns when it renders static targets with more than one replica or with
-autoscaling (see
+targets, split them into files served by separate exporters, or run the
+[target allocator](ALLOCATOR.md), which splits them over the replicas. The
+Helm chart warns when it renders static targets with more than one replica,
+and autoscales only with the allocator (see
 [Autoscaling](../charts/prometheus-universal-exporter/README.md#autoscaling)).
 
 **The schedule.** A target is first scraped within ten seconds of the

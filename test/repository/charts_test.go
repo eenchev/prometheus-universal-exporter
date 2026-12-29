@@ -386,13 +386,12 @@ func TestThePodDisruptionBudget(t *testing.T) {
 }
 
 // Every replica scrapes every static target, which the chart says in its
-// notes when it renders more than one or autoscales, naming the targets
+// notes when it renders more than one, naming the targets
 // exported over OTLP.
 func TestTheChartWarnsAboutReplicatedStaticTargets(t *testing.T) {
 	notes := readChartFile(t, "templates/NOTES.txt")
 	for _, want := range []string{
-		"{{- if or (gt $replicas 1) .Values.autoscaling.enabled }}",
-		"{{- $replicas = int .Values.autoscaling.maxReplicas }}",
+		"{{- if gt $replicas 1 }}",
 		`(get . "export_via_otlp")`,
 		"OTLP once per replica, as duplicate series",
 	} {

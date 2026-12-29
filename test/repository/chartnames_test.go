@@ -18,7 +18,6 @@ ingress: {enabled: true, className: "7", tls: [{secretName: x, hosts: [exporter.
 exposure: {allowWithoutWebAuth: true}
 networkPolicy: {enabled: true}
 podDisruptionBudget: {enabled: true}
-autoscaling: {enabled: true}
 kubernetesAccess: {enabled: true, namespaces: ["1", "2"], rules: [{apiGroups: [""], resources: [pods]}]}
 topologySpreadConstraints: [{maxSkew: 1, topologyKey: zone, whenUnsatisfiable: ScheduleAnyway}]
 `
@@ -50,6 +49,7 @@ autoscaling: {enabled: true, type: keda}
 func TestChartNamesAreStringsWhateverTheyAreCalled(t *testing.T) {
 	helm := requireHelm(t)
 	values := map[string]string{"exporter": chartNameValues + chartNameMonitors, "allocator": chartNameValues + chartNameAllocator}
+	values["hpa"] = strings.Replace(values["allocator"], "type: keda", "type: hpa", 1)
 	for which, text := range values {
 		file := filepath.Join(t.TempDir(), which+".yaml")
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {

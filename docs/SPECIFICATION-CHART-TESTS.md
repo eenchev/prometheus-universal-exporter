@@ -344,16 +344,16 @@ are skipped and the text checks of the templates still run:
    `httpGet` MUST fail rendering; `podDisruptionBudget.enabled` MUST render a
    `policy/v1` PodDisruptionBudget selecting the pods, `maxUnavailable: 1`
    with neither of `minAvailable` and `maxUnavailable`, and both MUST fail
-   rendering; `autoscaling.enabled` MUST render a HorizontalPodAutoscaler for
+   rendering; `autoscaling.enabled` with `allocator.enabled` MUST render a HorizontalPodAutoscaler for
    the Deployment and leave `replicas` out of it, and `maxReplicas` below
-   `minReplicas` MUST fail rendering; `autoscaling.targetBusy` of `0.5` and
+   `minReplicas` MUST fail rendering, as MUST `autoscaling.enabled` without
+   the allocator with either type; `autoscaling.targetBusy` of `0.5` and
    `"1500m"` MUST render a `Pods` metric of `http_exporter_busy`, or of the
    `busyMetric` set, with `averageValue` `"0.5"` and `"1500m"`;
-   `autoscaling.targetStaticTargetsPerPod: 40` with `allocator.enabled` MUST
-   render one of `http_exporter_static_targets` with `averageValue: "40"`, and
-   without the allocator MUST fail rendering, as MUST a `targetBusy` of `0m`
-   or `lots` and an empty `busyMetric`; `autoscaling.type: keda` with the
-   allocator MUST render a ScaledObject with the bounds, triggers and
+   `autoscaling.targetStaticTargetsPerPod: 40` MUST
+   render one of `http_exporter_static_targets` with `averageValue: "40"`; a
+   `targetBusy` of `0m` or `lots` and an empty `busyMetric` MUST fail
+   rendering; `autoscaling.type: keda` MUST render a ScaledObject with the bounds, triggers and
    queries of SPECIFICATION-CHART.md § 33.1, no HorizontalPodAutoscaler and
    no `replicas`, with a long Deployment name's pods matched too, and what
    that section says fails rendering MUST; `minReplicas: null` MUST render a

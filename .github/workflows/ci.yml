@@ -553,7 +553,7 @@ jobs:
       # (.github/actions/go-job), and moves with it when a Go release
       # changes the format. The Makefile pins the
       # same version and a test keeps the two in step.
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.16.0
         if: steps.filter.outputs.go == 'true'
@@ -562,7 +562,7 @@ jobs:
       # more to see: lint the build with all of them too, as make
       # lint-sql-drivers does. The tags are what tools/request-type-tags.sh
       # prints for them; a test keeps the two in step.
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.16.0
           args: --build-tags sql_driver_oracle,sql_driver_clickhouse,sql_driver_snowflake,minicore_disabled,sql_driver_vertica
@@ -959,7 +959,7 @@ jobs:
           tags="$(sh tools/request-type-tags.sh "$type")"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
         if: steps.filter.outputs.go == 'true'
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.16.0
           args: --enable-only unused --build-tags ${{ steps.tags.outputs.tags }}

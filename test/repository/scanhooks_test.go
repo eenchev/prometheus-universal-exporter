@@ -19,11 +19,10 @@ import (
 // target file finds a collector's placeholders once for the check and reads
 // the yaml keys of a request block once for its type, not once for each
 // target, by placeholdersParsedHook and yamlKeysReadHook in internal/fetch.
-// Only a test sets one. The package declares it, as a pointer nothing is
-// stored in, and reads it in one place, where a test's function is called
-// when there is one; so the exporter itself calls nothing there, and pays
-// one load of the pointer for each time it goes through them, never one for
-// each collector, target or request.
+// Only a test sets one. The package declares it as a function that does
+// nothing (hook.New) and calls it in one place; so the exporter itself pays
+// one call of an empty function for each time it goes through them, never
+// one for each collector, target or request.
 func TestOnlyTestsCountTheTimesTheCollectorsAndTheTargetsAreGoneThrough(t *testing.T) {
 	for _, hook := range []struct{ name, dir string }{
 		{"collectorsScannedHook", "internal/exporter"},
@@ -49,12 +48,12 @@ func TestOnlyTestsCountTheTimesTheCollectorsAndTheTargetsAreGoneThrough(t *testi
 				switch {
 				case !strings.Contains(line, hook.name), strings.HasPrefix(line, "//"):
 				case strings.HasSuffix(file, "_test.go"):
-					if strings.Contains(line, hook.name+".Store(&") {
+					if strings.Contains(line, hook.name+".Set(") {
 						set++
 					}
-				case line == "var "+hook.name+" atomic.Pointer[func()]":
+				case line == "var "+hook.name+" = hook.New(func() {})":
 					declared++
-				case line == "if hook := "+hook.name+".Load(); hook != nil {":
+				case line == hook.name+".Get()()":
 					read++
 				default:
 					t.Errorf("%s: %q: only a test may set %s or use it otherwise than to call the function a test stored in it", file, line, hook.name)

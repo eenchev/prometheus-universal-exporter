@@ -584,7 +584,8 @@ what was typed in it, and MUST NOT be sent:
   send no status, headers or `Content-Type` it does not ask for;
 - the page MUST NOT say that a target of another type than `http` is
   fetched: it is probed as `/probe?debug=true` would probe it, through the
-  collector named (`Probed through <name>, …`).
+  collector chosen or, in a playground, the one it was copied from, which the
+  page MUST name (`Probed through <name>, …`).
 
 A pasted response's other headers and the probe parameters MUST be asked for
 as rows, each a name and a value input with a button removing the row, and a

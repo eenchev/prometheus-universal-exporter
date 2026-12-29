@@ -13,6 +13,87 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.23.0
+
+### What changed for you
+
+- Deploys exporter 2.23.0: read its `### What changed for you` before
+  upgrading.
+- `autoscaling.enabled: true` without `allocator.enabled: true` now fails
+  rendering, with `type: hpa` and with `type: keda`. Without the target
+  allocator every pod scrapes every static target, so each pod the autoscaler
+  added repeated the work instead of sharing it. Enable the allocator, or turn
+  autoscaling off and set `replicaCount`
+  ([Autoscaling needs the allocator](charts/prometheus-universal-exporter/README.md#autoscaling-needs-the-allocator)).
+
+### New
+
+- `extraArgs` refuses the exporter's `--login.authorize` and the flags that go
+  with it, as it does every flag that does one thing and exits
+  ([Extra volumes and arguments](charts/prometheus-universal-exporter/README.md#extra-volumes-and-arguments)).
+
+## exporter 2.23.0
+
+### What changed for you
+
+- *Identify metric source*, *Chained collectors* and *GCP Cloud Monitoring* are
+  under *Insights*, a group of their own above Help in the sidebar, instead of
+  under Help.
+
+### New
+
+- A value of `extract` read with `json` may be `true` or `false`, which a step's
+  `when` takes as it is and a placeholder sends as text
+  ([Chained requests](docs/REQUESTS-PAGINATION.md#chained-requests)).
+- `keep_file` on an `oauth2` login with `grant_type: refresh_token`, and on the
+  mail types' `request.xoauth2`, keeps the refresh token that the service
+  answers in place of the one sent, so a restart sends the new one. It is for
+  services that take each refresh token once
+  ([Rotated refresh tokens](docs/AUTHENTICATION.md#rotated-refresh-tokens)).
+- `when` on a step of `request.then` makes the step only when a jq expression
+  over the values read so far gives `true`, such as
+  `$chain.state == "asleep"`
+  ([A step made on a condition](docs/REQUESTS-PAGINATION.md#a-step-made-on-a-condition)).
+- `--login.authorize=<collector>` gets a login's first refresh token by a
+  sign-in in a browser and writes it to the login's `refresh_token_file`
+  ([Signing in in a browser](docs/AUTHENTICATION.md#signing-in-in-a-browser)).
+- On a phone, the steps of a chain are cards with text of full size, in place of
+  the workflow diagram shrunk to the page. The debug report gives each step's
+  `when`.
+
+### Fixed
+
+- A reload that changes only settings, such as `otlp` or `web`, no longer says
+  `no changes` in the log and on the start page: both name the settings that
+  changed ([What a reload changed](docs/RUNNING.md#what-a-reload-changed)).
+- A reload that adds, removes or renames an entry of `secret_stores` no longer
+  fails the scrapes that read a secret at that moment.
+- A reload that changes or removes an entry of `secret_stores` closes its
+  connections to the store. Each such reload left some open for a minute and a
+  half.
+- An exporter started with more static targets than one of its caches holds
+  otherwise keeps room for all of them from its start. It did so only after the
+  first reload, and until then could log in, connect or read a schema again at
+  each scrape.
+- A mail collector's scrape that ended before the token endpoint answered lost
+  the answer, and with it the refresh token that had replaced the one sent. The
+  endpoint is now asked apart from the scrape, as an `oauth2` login's is, and the
+  next scrape has the token.
+- An answer of a login that began with a byte order mark was refused as no JSON.
+- A step of `request.then` that set `Cookie` beside a login with `token_cookie`
+  loaded, and its cookie was never sent. It is refused when the configuration
+  loads, as every header that carries the login's token is.
+- The answer to a probe left out the whole reason when a chain's error held a
+  `secret` value and a part for the operator alone. It now gives the caller's
+  part, with the secret masked.
+- A debug run of a mail collector that asked for a token could wait on
+  `--limits.max-active-connections` for the connection it held itself.
+- A refresh token that the endpoint takes no more (`invalid_grant`) is reported
+  with what to do about it.
+- A trip that fans out over many items reads each answer as JSON once, however
+  many values are read from it, and builds the document of `answer: all` in one
+  pass: 200 items of 4 KiB take about half the time and memory.
+
 ## chart 2.22.0
 
 ### What changed for you

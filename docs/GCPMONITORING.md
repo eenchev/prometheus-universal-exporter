@@ -376,7 +376,7 @@ targets:
 - **The metric limit.** `limits.max_metrics`, 10,000 a scrape unless set, is
   soon passed by a scoping project's series, and a scrape over it fails with
   its reads made: raise it to what a target returns, which the
-  [status page](#the-page-of-its-own) shows, or split the target further.
+  [*GCP Cloud Monitoring* page](#the-page-of-its-own) shows, or split the target further.
 - **A longer window.** A target that is read seldom sets its own
   `lookback` with `param_lookback`, as `eu_storage` does.
 - **A project apart.** A project that needs its own interval or weight is
@@ -455,7 +455,7 @@ collectors:
 - **A type that nothing has** is among the `errors` of the shard that reads
   it, which succeeds all the same. With `shard_by: project` no shard says so,
   since another shard's projects may have it: look for `0` series in every
-  shard on the status page when a new entry seems to read nothing.
+  shard on the *GCP Cloud Monitoring* page when a new entry seems to read nothing.
 - **A reducer** in an entry with `shard_by: project` needs
   `resource.labels.project_id` in its `group_by`: a sum over every project
   would otherwise be a part of it in each shard.
@@ -464,7 +464,7 @@ collectors:
   many series is split by its own selectors.
 - **How many.** A few for each exporter, such as 16 for 4 exporters, so that
   they spread evenly and an exporter more takes some over; at most 1,000. The
-  status page's Targets table shows what each shard returns. Another number
+  Targets table of the *GCP Cloud Monitoring* page shows what each shard returns. Another number
   of shards is other targets, whose series have another `static_target`
   label.
 - **A folder or an organization** is split by type alone, as it has no
@@ -605,7 +605,7 @@ own:
 - **Over instances.** Each target, a [shard](#shards), a region and a prefix
   or a project, is placed on an instance by the
   [Target Allocator](ALLOCATOR.md), by its weight: set a target's `weight`, in the allocator's static target file,
-  to the weight the [status page](#the-page-of-its-own)'s targets table
+  to the weight the Targets table of the [*GCP Cloud Monitoring* page](#the-page-of-its-own)
   suggests for it, one for each 100 series a scrape returns, so heavy
   prefixes spread.
 - **Over time.** Each [static target](STATIC-TARGETS.md) keeps its own point
@@ -698,7 +698,7 @@ than one counting as one, and the first million of a billing account free
 
 `http_exporter_gcpmonitoring_series_returned_total` counts the series a
 collector's reads returned, so the bill can be watched where it is made, and
-the [status page](#the-page-of-its-own) gives the series billed in a month at
+the [*GCP Cloud Monitoring* page](#the-page-of-its-own) gives the series billed in a month at
 the last hour's rate. Neither names a price: multiply by what the billing
 account pays for a million, which may be a negotiated price or another
 currency, and is Google's to change.
@@ -766,7 +766,7 @@ A scrape is bounded by these:
 - **Kept listings,** of types and of monitored projects: at most 10,000;
   past it, those that expire first go. One that no scrape has asked for
   since a day after it expired goes too.
-- **Kept state of a target:** its row of the status page, for a day after
+- **Kept state of a target:** its rows of the *GCP Cloud Monitoring* page, for a day after
   its last scrape. Nothing else is kept between scrapes but the listings.
 
 ## Errors and self-metrics
@@ -851,11 +851,11 @@ The type's self-metrics, by collector:
 
 ## Troubleshooting
 
-- **A series is missing, over many exporters.** Give its metric type to *Who
-  reads this metric?* on the Target Allocator's status page: it names the
-  shard, the exporter and the result of the shard's last scrape. That
-  exporter's status page has the type's row in *Metric types*, with its
-  series and its error, and its Collectors page
+- **A series is missing, over many exporters.** Give its metric type to *Identify
+  metric source*, in the sidebar of the leading Target Allocator: it names the
+  shard, the exporter and the result of the shard's last scrape. The type's
+  row in *Metric types*, on that allocator's *GCP Cloud Monitoring* page, has
+  its series and its error, and the exporter's Collectors page
   [debugs that type alone](#debugging-one-metric-type).
 - **`403` among `errors`.** The account lacks `roles/monitoring.viewer` on
   the project the call names: the target.
@@ -866,7 +866,7 @@ The type's self-metrics, by collector:
   `limits.max_metrics`: raise it, or split the target into more
   [shards](#shards).
 - **Series missing from some scrapes.** Look at the Targets table of the
-  status page, whose Errors column says what a scrape did not read. `not
+  [*GCP Cloud Monitoring* page](#the-page-of-its-own), whose Errors column says what a scrape did not read. `not
   read, as the scrape was cut short` after a deadline asks for a longer
   `timeout`, a higher `concurrency` or more [shards](#shards).
 - **`429`.** Google refuses calls for now: spread the targets over a longer

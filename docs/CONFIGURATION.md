@@ -1376,7 +1376,7 @@ The checks are:
     were booleans in YAML 1.1 and are text now, to an editor and wherever
     the exporter takes text: a label value of `NO`, for Norway, is `NO` and
     not `false`. A key that takes a boolean therefore refuses them, quoted
-    or not, where it used to read them as booleans: `line 3: enabled is
+    or not: `line 3: enabled is
     written yes, which YAML reads as text, not as a boolean; write true`.
   - A date written without quotes, `2026-10-06`, is also text wherever text
     is taken. A number or a boolean in quotes is text, which no key of

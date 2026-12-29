@@ -72,8 +72,8 @@ The demo is a recording. It has no backend.
    among them, and gets each page 12 times, one time each 5 seconds (a frame). A page that
    refreshes itself also gets its fragment (`?format=fragment`), which its
    script asks for. It also gets what a discovery rule's **Explain** answers
-   for each endpoint in `EXPLAIN_ENDPOINTS` (`demo/src/frame.ts`), what *Who
-   reads this metric?* answers for each of `READ_METRICS`, and a
+   for each endpoint in `EXPLAIN_ENDPOINTS` (`demo/src/frame.ts`), what *Identify
+   metric source* answers for each of `READ_METRICS`, and a
    probe job's rows with their source labels. It replaces the times in the answers with tokens
    relative to the moment of each answer, and the instances' addresses with
    the demo's paths (`demo/src/snapshot.ts`). A time is replaced in every
@@ -231,8 +231,8 @@ counter's or a gauge's `_total`, capital letters, a colon, the type in a name an
 help text, not the units in a name a visitor writes. In a copy of
 `shop_json`, `inventory_csv`, `payments_xml`, `status_html` or `pg_jobs`, and
 with the example in another **Format**, the runs are recorded: each metric that
-is offered, one at a time, and all of them added at once with **Pick
-several**; with the example also each with one of its labels or its **Every**
+is offered, one at a time, and all of them picked and added at once with **Add
+metrics**; with the example also each with one of its labels or its **Every**
 or **Only** turned the other way. It refuses forms that would post, and it opens the links that leave the demo, such as
 the documentation, in a new tab.
 

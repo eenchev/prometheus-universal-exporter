@@ -44,7 +44,9 @@ the landing page, a chip for each page, *Overview*, *Status* and
 *Collectors*, with the current one marked, and the theme button. A side menu, below the bar,
 has the endpoints (the static targets, the status as JSON, the self-metrics,
 `/health` and `/ready`), with `--web.debug` and OTLP export enabled an *OTLP*
-group with the endpoint test's page, and *Help*: the documentation and the
+group with the endpoint test's page, *Insights* with the
+[pages of chained collectors and Google Cloud](#status-page) while the
+configuration has such collectors, and *Help*: the documentation and the
 endpoints page (`/endpoints`). A dropdown of more than 8 options, such as
 the Collectors page's *Static target*, opens with a filter box: typing keeps
 the options whose name holds the text. A table of more than 15 rows shows

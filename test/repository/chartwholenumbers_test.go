@@ -269,7 +269,10 @@ monitors:
 // HorizontalPodAutoscaler, with which the Deployment renders no replicas,
 // and the budget's other count, to written.
 func scalingNumberValues(written string) string {
-	return strings.ReplaceAll(`autoscaling:
+	return strings.ReplaceAll(`allocator:
+  enabled: true
+  maxMembers: N
+autoscaling:
   enabled: true
   minReplicas: N
   maxReplicas: N
@@ -306,8 +309,9 @@ func wholeNumberLines(whole string) (deployment, scaling map[string]int) {
 		"\n  maxReplicas: N\n":                1,
 		"\n          averageUtilization: N\n": 2,
 		"\n  maxUnavailable: N\n":             1,
-		// The autoscaler sets the replica count itself.
-		"\n  replicas:": 0,
+		// The allocator's, and none of the exporter's, whose count the
+		// autoscaler sets.
+		"\n  replicas:": 1,
 	} {
 		scaling[strings.ReplaceAll(line, "N", whole)] = count
 	}
@@ -482,8 +486,8 @@ func TestChartTemplatesRefuseWhatIsNoWholeNumberByItsValue(t *testing.T) {
 		{"terminationGracePeriodSeconds: 1e30", "terminationGracePeriodSeconds 1e+30" + count},
 		{"service: {port: 2000000}", "service.port 2000000 must be a whole number from 1 to 65535"},
 		{"ingress: {enabled: true, hosts: [{host: h, paths: [{path: /, pathType: Prefix}]}]}\nservice: {port: 65536}", "service.port 65536 must be a whole number from 1 to 65535"},
-		{"autoscaling: {enabled: true, minReplicas: 0}", "autoscaling.minReplicas 0 must be a whole number from 1 to 2147483647"},
-		{"autoscaling: {enabled: true, targetCPUUtilizationPercentage: 3000000000}", "autoscaling.targetCPUUtilizationPercentage 3000000000 must be a whole number from 1 to 2147483647"},
+		{"allocator: {enabled: true}\nautoscaling: {enabled: true, minReplicas: 0}", "autoscaling.minReplicas 0 must be a whole number from 1 to 2147483647"},
+		{"allocator: {enabled: true}\nautoscaling: {enabled: true, targetCPUUtilizationPercentage: 3000000000}", "autoscaling.targetCPUUtilizationPercentage 3000000000 must be a whole number from 1 to 2147483647"},
 		{"podDisruptionBudget: {enabled: true, minAvailable: 1.5}", "podDisruptionBudget.minAvailable 1.5" + count},
 		{"server: {probeMaxConcurrent: 3000000000}", `server.probeMaxConcurrent "3000000000"` + flag},
 		{"server: {probeMaxConcurrent: 1e30}", `server.probeMaxConcurrent "1e+30"` + flag},

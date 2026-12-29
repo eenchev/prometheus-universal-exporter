@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -81,6 +82,8 @@ func TestAnApplicationsTokenComesFromTheClientCredentialsGrant(t *testing.T) {
 		"grant_type: client_credentials without client_secret_file":        {GrantType: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app"},
 		"refresh_token_file beside grant_type: client_credentials":         {GrantType: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s", RefreshTokenFile: "/r"},
 		`grant_type "password" is not refresh_token or client_credentials`: {GrantType: "password", TokenURL: "https://login.example.com/token", ClientID: "app"},
+		"keep_file beside grant_type: client_credentials":                  {GrantType: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s", KeepFile: "/k"},
+		`keep_file "k" is not an absolute path`:                            {TokenURL: "https://login.example.com/token", ClientID: "app", RefreshTokenFile: "/r", KeepFile: "k"},
 		"token_file beside the keys of a grant":                            {GrantType: "client_credentials", TokenFile: "/t"},
 		"an application's own token is grant_type: client_credentials":     {TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s"},
 	} {
@@ -210,6 +213,23 @@ func rotatingEndpoint(t *testing.T, arrived, hold chan struct{}) *model.XOAuth2C
 	return &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", RefreshTokenFile: testutil.WriteFile(t, "refresh", "file-1\n")}
 }
 
+// With keep_file, the refresh token the endpoint answered in place of the
+// file's is sent after a restart.
+func TestAKeepFilesRefreshTokenIsSentAfterARestart(t *testing.T) {
+	grant := rotatingEndpoint(t, nil, nil)
+	grant.KeepFile = filepath.Join(t.TempDir(), "login.json")
+	for _, want := range []string{"access-1", "access-2", "access-3"} {
+		if got, err := AccessToken(context.Background(), "rotating", grant); err != nil || got != want {
+			t.Fatalf("token %q, %v; want %q", got, err, want)
+		}
+		Tokens.Reset()
+	}
+	grant.KeepFile = "/nonexistent/login.json"
+	if warnings := XOAuth2FileWarnings(&model.Collector{Name: "mail", Request: model.RequestConfig{XOAuth2: &model.XOAuth2Config{KeepFile: grant.KeepFile}}}, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.xoauth2.keep_file /nonexistent/login.json") {
+		t.Errorf("the dry run's warnings: %q", warnings)
+	}
+}
+
 // An http collector's oauth2 login and a mail collector's xoauth2 that send
 // one refresh token to one endpoint share it: the mail collector sends the
 // token the http one was answered, and the other way round. The endpoint's host
@@ -224,7 +244,7 @@ func TestAMailCollectorSendsTheRefreshTokenAnotherLoginWasAnswered(t *testing.T)
 		t.Fatal(err)
 	}
 	for _, host := range []string{"", u.Host} {
-		turn, err := fetch.TakeRefreshTurn(context.Background(), u.String(), host, "file-1")
+		turn, err := fetch.TakeRefreshTurn(context.Background(), u.String(), host, "file-1", "")
 		if err != nil {
 			t.Fatal(err)
 		}

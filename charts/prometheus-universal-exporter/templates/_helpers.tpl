@@ -67,6 +67,10 @@
   "--dry-run" "would make the exporter validate its configuration and exit, so the pod would never serve; run --dry-run as a separate command, a Job or an init container instead"
   "--print-schema" "would make the exporter print a JSON Schema and exit, so the pod would never serve; run it as a separate command instead"
   "--version" "would make the exporter print its version and exit, so the pod would never serve; the version is in the http_exporter_build_info self-metric"
+  "--login.authorize" "would make the exporter wait for a sign-in in a browser and exit, so the pod would never serve; run it as a separate command and put the token in a Secret"
+  "--login.authorize-url" "goes with --login.authorize, which is run as a separate command"
+  "--login.redirect-url" "goes with --login.authorize, which is run as a separate command"
+  "--login.token-file" "goes with --login.authorize, which is run as a separate command"
   "--healthcheck" "would make the exporter run its health check and exit, so the pod would never serve; set healthProbes.mode to exec for probes that run it"
   "--help" "would make the exporter print its usage and exit, so the pod would never serve"
   "--h" "would make the exporter print its usage and exit, so the pod would never serve" -}}
@@ -378,6 +382,12 @@
 {{- $scaling := .Values.autoscaling -}}
 {{- $type := include "prometheus-universal-exporter.autoscaler" . -}}
 {{- if $type -}}
+{{- /* Without the allocator every pod scrapes every static target and each
+       added pod is another full set of requests, so only an exporter of the
+       allocator is scaled. */ -}}
+{{- if not (and .Values.allocator .Values.allocator.enabled) -}}
+{{- fail "autoscaling.enabled is true without allocator.enabled, but the exporter is only autoscaled with the target allocator, which splits the targets over the pods; set allocator.enabled to true, or set autoscaling.enabled to false and use replicaCount" -}}
+{{- end -}}
 {{- if not (has $type (list "hpa" "keda")) -}}
 {{- fail (printf "autoscaling.type %q must be hpa, a HorizontalPodAutoscaler, or keda, a KEDA ScaledObject" $type) -}}
 {{- end -}}
@@ -391,12 +401,6 @@
 {{- end -}}
 {{- $busy := include "prometheus-universal-exporter.averageValue" (list "autoscaling.targetBusy" $scaling.targetBusy) -}}
 {{- $perPod := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.targetStaticTargetsPerPod" $scaling.targetStaticTargetsPerPod 1 2147483647) -}}
-{{- /* Without the allocator every pod scrapes every static target, so the
-       average per pod stays the whole count however many pods there are,
-       and the autoscaler would only ever scale up. */ -}}
-{{- if and $perPod (not (and .Values.allocator .Values.allocator.enabled)) -}}
-{{- fail "autoscaling.targetStaticTargetsPerPod is set without allocator.enabled, but without the allocator every pod scrapes every static target, so the static targets per pod do not fall as pods are added; scale on targetBusy, or enable the allocator, which splits the static targets over the pods" -}}
-{{- end -}}
 {{- $own := or $scaling.targetCPUUtilizationPercentage $scaling.targetMemoryUtilizationPercentage $busy $perPod -}}
 {{- if eq $type "hpa" -}}
 {{- if and $busy (not $scaling.busyMetric) -}}

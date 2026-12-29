@@ -260,6 +260,7 @@ keyed by step name:
 | Key | Default | What it does |
 | --- | --- | --- |
 | `name` | required | Unique in the collector: lower-case letters, digits and `_`, not `first`. It names the step in errors, self-metrics and the document. |
+| `when` | none | A jq expression over the values read so far: the step is made when it gives `true` and skipped when it gives `false` ([A step made on a condition](#a-step-made-on-a-condition)). |
 | `method` | `GET`, or `POST` with a body | `GET`, `HEAD`, `POST`, `PUT` or `PATCH`. |
 | `path` | the first request's path | A path on the target, joined to it as `request.path` is. It names no scheme and no host. |
 | `url` | none | One placeholder of a link a step read, alone, such as `"{{chain.next}}"`, in place of `path`. |
@@ -323,8 +324,54 @@ A fan-out over an empty list makes no request, and is a step that went
 through. A `for_each` value that is not a list fails the step.
 
 The load refuses a value that a step sends before a step reads it, a value
-that no step sends or fans out over, and `{{each}}` outside a fan-out step.
-A value lives for one trip.
+that no step sends, fans out over or reads in its `when`, and `{{each}}`
+outside a fan-out step. A value lives for one trip.
+
+### A step made on a condition
+
+A step with `when` is made only when its condition holds. This collector
+wakes a device that sleeps, then reads it either way:
+
+```yaml
+collectors:
+  - name: device
+    request:
+      type: http
+      path: /api/devices/{{param_id}}
+      extract:
+        state: {json: .state}
+      then:
+        - name: wake
+          when: $chain.state == "asleep"
+          method: POST
+          path: /api/devices/{{param_id}}/wake
+        - name: data
+          path: /api/devices/{{param_id}}/data
+    transform:
+      type: jq
+    metrics:
+      - name: device_battery_ratio
+        expression: .battery / 100
+```
+
+- `when` is a jq expression. It reads a value of the steps before it as
+  `$chain.<name>`, text, a number or a list as `extract` read it, and a
+  probe's parameter as `$params.<name>`; no other variable of a rule. It must
+  give `true` or `false`: anything else, such as the text of a value, fails
+  the step before any request.
+- A step that is skipped makes no request, fails nothing and is counted in no
+  self-metric. The debug report and the workflow diagram show it as
+  `skipped`, with its condition, and `$steps` leaves it out.
+- With `answer: all`, a skipped step is `null` in the document, and a skipped
+  fan-out `[]`. With `answer: last`, the last step cannot have a `when`: its
+  answer is the response.
+- On a fan-out, `when` is asked once, for the whole step. To leave entries
+  out, leave them out of the list: `{json: '[.jobs[] | select(.enabled)]'}`.
+- The values a skipped step would have read are not found: `null` in a later
+  `when`, no entries for a later `for_each`, and the empty text where they are
+  `optional`. A later step that sends any other fails, `step "detail": path
+  sends {{chain.job}}, which step "wake" reads and was skipped`; give it a
+  `when` of its own, such as `$chain.job != null`.
 
 ### One target only
 
@@ -354,13 +401,15 @@ port of the first request's URL.
 
 `answer: last`, the default, makes the last step's answer the response:
 its status, headers and body, read by any decoder. The earlier steps only
-give values. A fan-out step cannot be the last step under `answer: last`.
+give values. A fan-out step, or one with a `when`, cannot be the last step
+under `answer: last`.
 
 `answer: all` makes one JSON document of every answer. The decoder is
 `json`; another is refused. Each answer must be JSON, or the step fails. A
 step is `{"status": …, "body": …}`, a `HEAD` step's body is `null`, and a
 fan-out step is a list in item order of `{"each": …, "status": …, "body":
-…}` or `{"each": …, "error": "…"}`. `$status` and `$headers` are the first
+…}` or `{"each": …, "error": "…"}`. A step its `when` skipped is `null`,
+a skipped fan-out `[]`. `$status` and `$headers` are the first
 request's.
 
 ### Time, retries and the response limit
@@ -445,15 +494,17 @@ stacked block, amber when its failed items were skipped, that counts the
 items of its list (those `max_items` kept), how many went through and
 failed, how many in flight were cancelled when another failed, and, when an
 item failing under `on_item_error: fail` stopped those
-not begun, how many were not asked; a step not reached is grey and dashed. Each block also says its state in words. *Chained
-collectors*, under *Insights* in the sidebar, draws each chained collector's last trip, and says what made it: a
+not begun, how many were not asked; a step its `when` skipped is grey, with the
+condition; a step not reached is grey and dashed.
+Each block also says its state in words. On a phone the steps are cards, one
+below the other, with text of full size. *Chained collectors*, under *Insights* in the sidebar, draws each chained collector's last trip, and says what made it: a
 scrape of a static target, which it names, or a probe, with the target. With
 several chained collectors a dropdown chooses the one drawn, at first one
 whose last trip failed, if any. In allocator mode the page is the Target
 Allocator's, with each collector's last trip on every exporter
 ([Chained collectors and Google Cloud](ALLOCATOR-RESULTS.md#chained-collectors-and-google-cloud)). A
 debug run's trip is in its own report alone. On the Collectors
-page, each block links to its step's details: its request, status and
+page, each block links to its step's details: its `when`, its request, status and
 time, the values it read, then its answer as the *Response* panel shows
 one, its headers, a blank line and the start of its body; a fan-out lists
 its items instead. A pasted response takes one text area per step for the

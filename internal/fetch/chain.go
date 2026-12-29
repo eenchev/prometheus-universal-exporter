@@ -57,6 +57,9 @@ type chainRun struct {
 	origin *url.URL
 	// values are the values read so far, by name.
 	values map[string]chainValueRead
+	// unread are the values, not optional, that a skipped step would have
+	// read, each with that step's name (skips).
+	unread map[string]string
 	report *ChainReport
 	// answers are each step's answer, for answer: all, and kept the bytes of
 	// the bodies they hold.
@@ -96,12 +99,14 @@ func (r *chainRun) ask(ctx context.Context, c *model.Collector, overrides Reques
 // chainValueRead is a value read from an answer: its value, text or a
 // number or, for a json value, a list; its text, as a placeholder writes it,
 // rendered once for all the requests that send it; the URL of the answer it came from,
-// against which a relative link is resolved; and whether it is secret.
+// against which a relative link is resolved; whether it is secret; and
+// whether it was found, which an optional one may not be.
 type chainValueRead struct {
 	value  any
 	text   string
 	from   *url.URL
 	secret bool
+	found  bool
 }
 
 // fetchChain makes the requests of a chain and returns the trip's
@@ -126,7 +131,7 @@ func runChain(ctx context.Context, target string, c *model.Collector, overrides 
 	if err != nil {
 		return nil, err
 	}
-	r := &chainRun{ctx: withChainTrip(ctx, origin), target: target, c: c, overrides: overrides, forwarded: forwarded, own: own, origin: origin, values: map[string]chainValueRead{}, pasted: pasted}
+	r := &chainRun{ctx: withChainTrip(ctx, origin), target: target, c: c, overrides: overrides, forwarded: forwarded, own: own, origin: origin, values: map[string]chainValueRead{}, unread: map[string]string{}, pasted: pasted}
 	r.report = &ChainReport{Answer: c.Answer}
 	first := ChainStepReport{Name: model.ChainFirst, Method: ConfiguredMethod(c), State: ChainStepNotReached}
 	if overrides.Method != "" {
@@ -134,7 +139,7 @@ func runChain(ctx context.Context, target string, c *model.Collector, overrides 
 	}
 	r.report.Steps = append(r.report.Steps, first)
 	for _, step := range own.Then {
-		r.report.Steps = append(r.report.Steps, ChainStepReport{Name: step.Name, Method: step.Method, State: ChainStepNotReached, ForEach: step.ForEach != "", OnItemError: step.OnItemError})
+		r.report.Steps = append(r.report.Steps, ChainStepReport{Name: step.Name, Method: step.Method, State: ChainStepNotReached, When: step.When, ForEach: step.ForEach != "", OnItemError: step.OnItemError})
 	}
 	start := time.Now()
 	response, err := r.run()
@@ -154,6 +159,13 @@ func (r *chainRun) run() (*HTTPResponse, error) {
 	last := first
 	for i, step := range r.own.Then {
 		report := &r.report.Steps[i+1]
+		skipped, err := r.skips(step, report)
+		if err != nil {
+			return nil, err
+		}
+		if skipped {
+			continue
+		}
 		var response *HTTPResponse
 		if step.ForEach != "" {
 			response, done, err = r.fanOut(step, report)
@@ -205,7 +217,7 @@ func (r *chainRun) first() (response *HTTPResponse, done bool, err error) {
 // single makes a step that is no fan-out.
 func (r *chainRun) single(step model.ChainStep, report *ChainStepReport) (response *HTTPResponse, done bool, err error) {
 	report.Started = time.Now()
-	if err := r.checkPathValues(step); err != nil {
+	if err := cmp.Or(r.checkSkippedValues(step), r.checkPathValues(step)); err != nil {
 		return nil, true, r.failed(report, err)
 	}
 	params := r.params()
@@ -695,7 +707,7 @@ func (r *chainRun) read(report *ChainStepReport, extract map[string]model.ChainE
 		if response.Trip != nil {
 			from = response.Trip.URL
 		}
-		r.values[name] = chainValueRead{value: value, text: text, from: from, secret: e.Secret}
+		r.values[name] = chainValueRead{value: value, text: text, from: from, secret: e.Secret, found: found}
 		if e.Secret && found {
 			chainTripOf(r.ctx).keepSecret(value)
 		}
@@ -834,7 +846,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 		return nil, true, r.failed(report, fmt.Errorf("the value %q is not a list; for_each goes over a list", step.ForEach))
 	}
 	report.ItemsTotal = len(list)
-	if err := r.checkPathValues(step); err != nil && len(list) > 0 {
+	if err := cmp.Or(r.checkSkippedValues(step), r.checkPathValues(step)); err != nil && len(list) > 0 {
 		return nil, true, r.failed(report, err)
 	}
 	if len(list) > step.MaxItems {
@@ -1086,7 +1098,7 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 	}
 	for name, list := range values {
 		text := chainText(list)
-		r.values[name] = chainValueRead{value: list, text: text, secret: step.Extract[name].Secret}
+		r.values[name] = chainValueRead{value: list, text: text, secret: step.Extract[name].Secret, found: true}
 		if step.Extract[name].Secret {
 			chainTripOf(r.ctx).keepSecret(list)
 		}

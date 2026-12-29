@@ -243,7 +243,10 @@ The chart MUST offer an optional `autoscaling/v2` HorizontalPodAutoscaler,
 (80% by default), memory utilization, the exporter's own load, its static
 targets per pod, further metrics or none of these but not all absent, with
 `behavior` passed through; with it the Deployment MUST NOT render `replicas`.
-`maxReplicas` below `minReplicas` or null, or nothing to scale on, MUST fail
+`autoscaling.enabled` without `allocator.enabled` MUST fail rendering with
+either `autoscaling.type`, naming both values: only the allocator splits the
+targets over the pods, and without it each added pod scrapes every static
+target again. `maxReplicas` below `minReplicas` or null, or nothing to scale on, MUST fail
 rendering; `minReplicas` null is 1. `autoscaling.targetBusy`, null by default, MUST render a `Pods`
 metric named `autoscaling.busyMetric` (`http_exporter_busy` by default) with
 an `AverageValue` target of it, quoted: a number above 0, rendered as JSON
@@ -251,9 +254,7 @@ writes it, or a decimal quantity with an optional `m`; zero, a negative
 number or any other text MUST fail rendering. `autoscaling.targetStaticTargetsPerPod`,
 null by default, a whole number from 1 to 2147483647, MUST render a `Pods`
 metric named `autoscaling.staticTargetsMetric` (`http_exporter_static_targets`
-by default) the same way, and MUST fail rendering without `allocator.enabled`,
-since without the allocator every pod scrapes every static target and their
-number per pod does not fall as pods are added. Either target with its metric
+by default) the same way. Either target with its metric
 name empty MUST fail rendering with `autoscaling.type: hpa`.
 
 `autoscaling.type` MUST be `hpa`, the default, which renders that
@@ -287,11 +288,11 @@ change of leader, which moves them to another pod, still gives KEDA one
 series.
 
 Without the allocator every replica scrapes every static target, so the chart MUST document running
-static targets with one replica and without autoscaling: each added replica
+static targets with one replica: each added replica
 contacts every target again, and exports every target with `export_via_otlp`
 again, as duplicate series. Its notes MUST warn when `staticTargets.enabled`
-is rendered with `replicaCount` above 1 or with autoscaling, naming the
-targets exported over OTLP.
+is rendered with `replicaCount` above 1, naming the targets exported over
+OTLP.
 
 ### 33.2 Exporter configuration
 

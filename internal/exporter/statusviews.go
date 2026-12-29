@@ -40,7 +40,7 @@ func statusViewFor(name string, page *staticStatusPage) *statusView {
 func statusViewOf(name string, page *staticStatusPage) *statusView {
 	if name == statusviews.ChainsView {
 		return &statusView{Title: statusviews.ChainsTitle, Gone: len(page.Chains) == 0,
-			About: "The last trip of each collector with request.then, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached. A debug run's trip is shown in its own report alone."}
+			About: "The last trip of each collector with request.then, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey was skipped by its condition, grey dashed was not reached. A debug run's trip is shown in its own report alone."}
 	}
 	for i := range page.TypeSections {
 		if section := &page.TypeSections[i]; section.Type == name {

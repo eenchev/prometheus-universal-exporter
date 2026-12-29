@@ -96,8 +96,11 @@ func validateChain(c *model.Collector) error {
 	}
 	for _, name := range model.SortedKeys(values) {
 		if v := values[name]; !v.used {
-			return fmt.Errorf("collector %q reads the value %q in step %q, which no later step sends or fans out over; leave it out", c.Name, name, v.step)
+			return fmt.Errorf("collector %q reads the value %q in step %q, which no later step sends, fans out over or reads in its when; leave it out", c.Name, name, v.step)
 		}
+	}
+	if last := own.Then[len(own.Then)-1]; last.When != "" && c.Answer == model.ChainAnswerLast {
+		return fmt.Errorf("collector %q ends with the step %q, which has a when, under answer: last; skipped, it would leave another step's answer to be read as its own, so set answer: all, where a skipped step is null, or add a step after it", c.Name, last.Name)
 	}
 	if last := own.Then[len(own.Then)-1]; last.ForEach != "" && c.Answer == model.ChainAnswerLast {
 		return fmt.Errorf("collector %q ends with the fan-out step %q under answer: last; a fan-out's answers are not one response, so set answer: all, or add a step after it", c.Name, last.Name)
@@ -202,6 +205,9 @@ func refText(r chainRef) string {
 
 // validateChainStep checks one step and fills in its defaults.
 func validateChainStep(c *model.Collector, step *model.ChainStep, at string, values map[string]*chainValue) error {
+	if err := checkWhen(c, step, at, values); err != nil {
+		return err
+	}
 	if err := checkStepRequest(c, step, at); err != nil {
 		return err
 	}
@@ -495,6 +501,7 @@ func chainKeyRules() map[string]map[string]any {
 		"then":           {"minItems": 1, "maxItems": model.MaxChainSteps, "description": "http: 1 to 12 more requests to the same target, made in order after the collector's own, each able to send values read from the answers before it. Every request goes to the target's origin, redirects included. Not with request.pagination, cache.revalidate or request.redirect_trusted_hosts. See docs/REQUESTS-PAGINATION.md#chained-requests."},
 		"then[]":         {"required": []string{"name"}, "allOf": []any{map[string]any{"not": map[string]any{"required": []string{"path", "url"}}}, map[string]any{"not": map[string]any{"anyOf": []any{map[string]any{"required": []string{"body", "form"}}, map[string]any{"required": []string{"body", "json"}}, map[string]any{"required": []string{"form", "json"}}}}}, map[string]any{"if": map[string]any{"not": map[string]any{"required": []string{"for_each"}}}, "then": map[string]any{"not": map[string]any{"anyOf": oneOf("concurrency", "max_items", "on_item_error")}}}}},
 		"then[].name":    {"pattern": model.ChainStepNamePattern, "not": map[string]any{"const": model.ChainFirst}, "description": "The step's name: lower-case letters, digits and _, unique in the collector, and not first, the collector's own request. It names the step in errors, metrics and the answer document."},
+		"then[].when":    {"not": SchemaOnlyBlanks(), "description": "A jq expression that says whether the step is made: true makes it, false skips it, and anything else fails the trip. It reads the values of the steps before it as $chain.<name>, null for one not found, and the probe's parameters as $params.<name>, such as '$chain.state == \"asleep\"'. A skipped step makes no request and is null in the document of answer: all. Not on the last step under answer: last."},
 		"then[].method":  {"enum": SchemaOptionalEnum(chainMethodSpellings()), "description": "GET, HEAD, POST, PUT or PATCH. GET when left out, or POST when the step has a body."},
 		"then[].path":    {"description": "A path on the target, joined to it as request.path is, with placeholders. It names no scheme and no host: a chain asks one target only. The collector's request.path when left out."},
 		"then[].url":     {"pattern": SchemaOptionalPattern(chainURLPattern.String()), "description": "A link a step read, as one placeholder alone, such as \"{{chain.next}}\", sent in place of path. A relative link is resolved against the answer it came from; it must lead to the target's origin."},

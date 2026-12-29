@@ -241,11 +241,33 @@ kinds MUST be supported, `steps` as § 42.6b says:
   to the same endpoint, at the same virtual host, in place of the file's
   while the file's content is unchanged, by every login that sends the same
   content there, whatever its collector and its other keys, and across a
-  reload; it MUST be kept in memory only and never written to the file. Such
+  reload, and never written to `refresh_token_file`. With `keep_file`, an
+  absolute path other than `refresh_token_file` that MUST be refused with the
+  client credentials grant, it MUST be written there at once, as a `steps`
+  login's keep file is written (below), under a digest of the endpoint, the
+  virtual host and the file's token, and read before each login: a token
+  there that this exporter neither read nor wrote last MUST be sent, and one
+  that could not be written MUST be written at the next login. Without
+  `keep_file` it MUST be kept in memory only. Such
   logins MUST be made one at a time, so that no refresh token is sent twice; the login of a relative `url` at another target MUST
   send the file's until its own endpoint answers one. `refresh_token_file` MUST be
   refused without `grant_type: refresh_token`, and a `grant_type` other than
   `client_credentials`, the default, and `refresh_token` MUST be refused.
+- `--login.authorize=<collector>` MUST get the refresh token of the
+  collector's `oauth2` login of that grant, or of its `request.xoauth2`, with
+  the authorization code grant (RFC 6749 § 4.1), and exit 0 once it is
+  written to `refresh_token_file`, or `--login.token-file`, readable by its
+  user alone, and 1 when it is not. It MUST print the URL of
+  `--login.authorize-url`, its own query kept, with a random `state` and an
+  `S256` PKCE challenge (RFC 7636), and take the answer at
+  `--login.redirect-url`: over HTTP when that is a `http://` URL of a loopback
+  address, port 0 being a free one, and in any case as the URL pasted into
+  its standard input. An answer with another `state` MUST be passed over. The
+  code MUST be exchanged at the login's `url` with the login's client,
+  `auth_style`, `endpoint_params`, TLS settings, proxy and target policy. A
+  file that cannot be written, a login without that grant and a relative
+  `url` MUST be refused before the URL is printed, and no token, code or
+  secret MUST be printed.
 - `type: jwt` MUST sign a JSON Web Token with the private key of
   `signing_key_file`, which is required and read at every login as a
   credential file is: PEM, an RSA key signing RS256, an elliptic curve key

@@ -149,21 +149,39 @@ func DiagramNodes(blocks []Block) []Node {
 			y += arrowHeight
 		}
 	}
-	list := node("ol", "class", "chain-steps", "style", "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)")
-	for _, block := range blocks {
-		item := node("li")
-		item.Text = strings.Join(block.Lines, "; ") + noteText(block.Note)
-		list.Children = append(list.Children, item)
-	}
-	return []Node{svg, list}
+	return []Node{svg, blockList(blocks)}
 }
 
-// noteText is a block's note as its text equivalent ends with it.
-func noteText(note string) string {
-	if note == "" {
-		return ""
+// blockList is the diagram's text equivalent, an ordered list of the blocks:
+// for a screen reader alone beside the diagram, and on a narrow page, where
+// the diagram's text would be too small to read, the blocks as cards in place
+// of it (chain-diagram.css). Its blocks link nowhere: beside the diagram each
+// link would be a second one, out of sight.
+func blockList(blocks []Block) Node {
+	list := node("ol", "class", "chain-steps")
+	for _, block := range blocks {
+		class := "chain-card chain-card-" + block.Class
+		if block.Stacked {
+			class += " chain-card-stacked"
+		}
+		item := node("li", "class", class)
+		lines := block.Lines
+		if block.Note != "" {
+			lines = append(lines[:len(lines):len(lines)], block.Note)
+		}
+		for i, line := range lines {
+			if i > 0 {
+				separator := node("span", "class", "chain-separator")
+				separator.Text = "; "
+				item.Children = append(item.Children, separator)
+			}
+			text := node("span", "class", "chain-line")
+			text.Text = line
+			item.Children = append(item.Children, text)
+		}
+		list.Children = append(list.Children, item)
 	}
-	return "; " + note
+	return list
 }
 
 // blockHeight is the height of a block.
@@ -173,11 +191,11 @@ func blockHeight(block Block) int {
 
 // DiagramStyle draws the states in the colours of the page's theme:
 // --good, --bad and --warn and their tinted backgrounds, --text-muted for a
-// step not reached or a cached answer, and the text colour. Where a page sets
+// step skipped or not reached, or a cached answer, and the text colour. Where a page sets
 // no theme, the text and the block a stack's cards hide behind are the
 // browser's own text and background, Canvas and CanvasText, which always
 // read against each other, and the states fall back to the light theme's
 // colours. The diagram is at most as wide as its box, its height and text
-// scaled with it, so a phone's narrow page shows it whole instead of
-// scrolling sideways to its blocks' right edge.
+// scaled with it; a phone's narrow page shows the list's cards instead,
+// whose text keeps its size and wraps.
 var DiagramStyle = file("chain-diagram.css")

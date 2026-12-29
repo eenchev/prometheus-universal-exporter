@@ -19,6 +19,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Read server-sent events or a watch API, whose answer never ends | [Answers that never end](REQUESTS.md#answers-that-never-end) |
 | Read a paged API | [Pagination](REQUESTS-PAGINATION.md#pagination) |
 | Send a value from one answer in a second request, or ask for each entry of a list | [Chained requests](REQUESTS-PAGINATION.md#chained-requests) |
+| Send a second request only when the first answer asks for it | [A step made on a condition](REQUESTS-PAGINATION.md#a-step-made-on-a-condition) |
 | Read a file on this host | [Local files](LOCALFILE.md) |
 | Read a file on another host | [Files over SSH](SSHFILE.md) |
 | Run a command on another host and read its output | [Commands over SSH](SSHEXEC.md) |
@@ -80,6 +81,8 @@ that covers it, usually with an example to copy. New here? Start with
 | Read a password or a token from Vault, Google Secret Manager or AWS Secrets Manager, not from a file | [Secret stores](AUTHENTICATION.md#secret-stores) |
 | Log in with a JSON request for a token | [A JSON login](AUTHENTICATION.md#a-json-login) |
 | Log in with OAuth 2.0 | [OAuth 2.0 client credentials](AUTHENTICATION.md#oauth-20-client-credentials) and [A user's refresh token](AUTHENTICATION.md#a-users-refresh-token) |
+| Get a refresh token by signing in in a browser | [Signing in in a browser](AUTHENTICATION.md#signing-in-in-a-browser) |
+| Keep a refresh token that the service replaces at each login | [Rotated refresh tokens](AUTHENTICATION.md#rotated-refresh-tokens) |
 | Log in to a site that needs several requests | [A login of several steps](AUTHENTICATION.md#a-login-of-several-steps) |
 | Use a client certificate or my own CA | [TLS](REQUESTS-PAGINATION.md#tls) |
 | Go through a proxy | [Proxies](REQUESTS-CONNECTIONS.md#proxies) |

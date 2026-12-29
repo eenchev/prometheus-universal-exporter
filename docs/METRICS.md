@@ -454,7 +454,7 @@ of every answer, keyed by step name. `$timings`, `$tls`, `$url`,
 | `error` | For a fan-out item that failed, its error. |
 
 A fan-out step is a list of these, one per item, in order. A step that was
-not reached is left out. A Python script reads the same as `steps`, a dict,
+not reached, or that its `when` skipped, is left out. A Python script reads the same as `steps`, a dict,
 `None` without a chain:
 
 ```python

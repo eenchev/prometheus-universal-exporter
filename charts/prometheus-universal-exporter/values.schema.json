@@ -569,7 +569,7 @@
     "autoscaling": {
       "type": "object",
       "additionalProperties": false,
-      "description": "An optional autoscaler for the Deployment, a HorizontalPodAutoscaler or, with type keda, a KEDA ScaledObject, which then leaves replicaCount out, on CPU, memory, the exporter's own load (targetBusy) or, with the allocator, its static targets per pod. Without the allocator every replica scrapes every static target, and exports those with export_via_otlp once per replica: keep static targets in a release without it.",
+      "description": "An optional autoscaler for the Deployment, a HorizontalPodAutoscaler or, with type keda, a KEDA ScaledObject, which then leaves replicaCount out, on CPU, memory, the exporter's own load (targetBusy) or its static targets per pod. It needs allocator.enabled, which splits the static targets over the pods; without it rendering fails.",
       "properties": {
         "enabled": {"type": "boolean"},
         "type": {"type": "string", "enum": ["hpa", "keda"], "description": "hpa renders a HorizontalPodAutoscaler, keda a KEDA ScaledObject, which needs KEDA in the cluster."},
@@ -598,7 +598,7 @@
           ],
           "minimum": 1,
           "maximum": 2147483647,
-          "description": "The static targets per pod to keep, with allocator.enabled only, served by a metrics adapter as staticTargetsMetric or, with type keda, queried from keda.prometheusAddress."
+          "description": "The static targets per pod to keep, served by a metrics adapter as staticTargetsMetric or, with type keda, queried from keda.prometheusAddress."
         },
         "staticTargetsMetric": {
           "type": "string",

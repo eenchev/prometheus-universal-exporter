@@ -22,6 +22,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/itchyny/gojq"
 )
 
 // loginAnswerLimit bounds what is read of a login's answer: a token is a few
@@ -315,23 +316,40 @@ func jqOne(ctx context.Context, expression string, page any, resp *http.Response
 	if err != nil {
 		return nil, "", err
 	}
+	value, err = runJQOne(ctx, code, page, expr.JQBindings{Status: resp.StatusCode, Headers: jqHeaders(resp.Header)})
+	if err != nil {
+		return nil, "", err
+	}
+	return jqNumber(value), jsonKind(value), nil
+}
+
+// jqFailure is a program that failed on what it ran on. Its text leaves
+// gojq's own message out, which would quote the value.
+type jqFailure struct{ err error }
+
+func (e *jqFailure) Error() string { return "failed on the login's answer" }
+
+func (e *jqFailure) Unwrap() error { return e.err }
+
+// runJQOne runs a compiled expression that must give one value on page.
+func runJQOne(ctx context.Context, code *gojq.Code, page any, bindings expr.JQBindings) (value any, err error) {
 	// Within the login's deadline, and no further than a second value,
 	// which is enough to refuse it: an expression that never ends, or gives
 	// values without end, holds no scrape for ever.
 	ctx, ended := expr.WatchMemoryOf(ctx)
 	defer func() { _ = ended() }()
-	iterator := code.RunWithContext(ctx, page, expr.JQBindings{Status: resp.StatusCode, Headers: jqHeaders(resp.Header)}.Values(page)...)
+	iterator := code.RunWithContext(ctx, page, bindings.Values(page)...)
 	count := 0
 	for count < 2 {
 		v, ok := iterator.Next()
 		if !ok {
 			break
 		}
-		if _, failed := v.(error); failed {
+		if failure, failed := v.(error); failed {
 			if exceeded := ended(); exceeded != nil {
-				return nil, "", model.MarkError(fmt.Errorf("was stopped: %w", exceeded), model.ErrLimitExceeded)
+				return nil, model.MarkError(fmt.Errorf("was stopped: %w", exceeded), model.ErrLimitExceeded)
 			}
-			return nil, "", errors.New("failed on the login's answer")
+			return nil, &jqFailure{failure}
 		}
 		if count == 0 {
 			value = v
@@ -340,11 +358,11 @@ func jqOne(ctx context.Context, expression string, page any, resp *http.Response
 	}
 	if count != 1 {
 		if count == 0 {
-			return nil, "", errors.New("gave no value; it must give one")
+			return nil, errors.New("gave no value; it must give one")
 		}
-		return nil, "", errors.New("gave more than one value; it must give one")
+		return nil, errors.New("gave more than one value; it must give one")
 	}
-	return jqNumber(value), jsonKind(value), nil
+	return value, nil
 }
 
 // jqNumber is value with a number that jq computed, such as .id + 1 or a

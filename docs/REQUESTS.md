@@ -59,6 +59,7 @@ of them, in order.
 - [Chained requests](REQUESTS-PAGINATION.md#chained-requests)
   - [The keys of a step](REQUESTS-PAGINATION.md#the-keys-of-a-step)
   - [Values and placeholders](REQUESTS-PAGINATION.md#values-and-placeholders)
+  - [A step made on a condition](REQUESTS-PAGINATION.md#a-step-made-on-a-condition)
   - [One target only](REQUESTS-PAGINATION.md#one-target-only)
   - [The answer](REQUESTS-PAGINATION.md#the-answer)
   - [Time, retries and the response limit](REQUESTS-PAGINATION.md#time-retries-and-the-response-limit)

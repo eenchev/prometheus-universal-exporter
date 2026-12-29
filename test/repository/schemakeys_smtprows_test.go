@@ -49,5 +49,6 @@ func smtpSchemaKeys() []schemaKey {
 		{key: "collectors[].request.starttls", document: smtpCollector, at: request, setting: "      starttls: %s\n", valid: "required", invalid: "always", absent: true, empty: true, built: true},
 		{key: "collectors[].request.auth", document: smtpCollector, at: request, setting: "      auth: %s\n", valid: "cram-md5", invalid: "apop", absent: true, empty: true, built: true},
 		{key: "collectors[].request.xoauth2.grant_type", document: smtpTokenCollector, at: "        # xoauth2\n", setting: "        grant_type: %s\n", valid: "refresh_token", invalid: "password", absent: true, empty: true, built: true},
+		{key: "collectors[].request.xoauth2.keep_file", document: smtpTokenCollector, at: "        # xoauth2\n", setting: "        keep_file: %s\n", valid: "/var/lib/pue/login.json", invalid: "login.json", absent: true, empty: true, built: true},
 	}
 }

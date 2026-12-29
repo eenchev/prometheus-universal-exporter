@@ -105,6 +105,10 @@ func (k *caller) get(ctx context.Context, path string, query url.Values, into an
 		return err
 	}
 	u.RawQuery = query.Encode()
+	// Calls are made at once, and nothing of an answer is used once it is read
+	// into into.
+	ctx, hold := fetch.HoldAnswerPart(ctx, 0)
+	defer hold.Release()
 	for attempt := 0; ; attempt++ {
 		token, kept, err := k.tokens.Token(ctx)
 		if err != nil {
@@ -130,6 +134,9 @@ func (k *caller) get(ctx context.Context, path string, query url.Values, into an
 		}
 		if resp.StatusCode != http.StatusOK {
 			return &apiError{status: resp.StatusCode, said: said(resp.Body)}
+		}
+		if err := hold.Work(ctx, len(resp.Body)); err != nil {
+			return err
 		}
 		if err := json.Unmarshal(resp.Body, into); err != nil {
 			return fmt.Errorf("the answer to %s is not Cloud Monitoring's JSON: %w", path, err)

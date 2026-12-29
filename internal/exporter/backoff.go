@@ -204,7 +204,7 @@ const (
 // its timeout counts.
 func outcomeOf(r collected, floor time.Duration) backoffOutcome {
 	switch {
-	case r.aborted, r.refused, r.skipped, r.noConnection:
+	case r.aborted, r.refused, r.skipped, r.noRoom:
 		return backoffUnknown
 	case r.fetchFailed && r.outOfBudget && r.budget > 0 && r.budget < floor:
 		return backoffUnknown

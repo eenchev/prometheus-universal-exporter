@@ -592,7 +592,7 @@ the limits a collector sets: `connections`, `max_open_connections` and
 `http_exporter_connections_open`, `http_exporter_connections_max` and
 `http_exporter_connection_wait_failures_total` show how near the limit is
 ([Queues](SELF-METRICS.md#queues)). The limit is for file descriptors, not for
-memory: bound what the scrapes at once hold with
+memory, which [has its own](RUNNING.md#memory): bound the scrapes at once with
 [`--probe.max-concurrent`](RUNNING.md#limiting-concurrent-probes). A trip and a
 connection are not the same number, since a chain that fans out has up to 16
 connections in one trip, and a trip answered on a kept connection opens none.

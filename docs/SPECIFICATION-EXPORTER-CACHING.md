@@ -387,6 +387,17 @@ many targets of one backend would reach it with no bound.
   `/probe` is bounded only per collector and naming both.
   `http_exporter_trips_in_flight` MUST report the trips of every collector
   together, and `http_exporter_trips_max_concurrent` the limit.
+- The memory the answers of all trips in progress take MUST be counted
+  together, by estimate: the bytes of each answer read, of each page and
+  fan-out item too, what is decoded of it, and each HTTP request under way. It
+  MUST be bounded by half of the container's memory limit or the Go
+  runtime's, whichever is smaller, or 1 GiB without either, with no setting.
+  A trip that needs more MUST wait within its deadline, the oldest trip
+  first, and MUST NOT wait for trips that themselves wait: one that needs
+  more than the bound alone MUST still be answered. A trip that finds no room
+  in time MUST fail in its fetch stage, saying so, and MUST NOT count as a
+  failure of its target to `failure_backoff` (§ 42.13c). All that a trip took
+  MUST be given back when it ends, however it ends.
 - Static target scrapes waiting for a slot MUST wait in line, and a slot
   that frees MUST be handed to the first waiter it can serve under both its
   collector's limit and the exporter's, not broadcast to every waiter.

@@ -1129,6 +1129,9 @@ slot, without a `collector` label:
 | `http_exporter_python_pool_runs_waiting` | Script runs waiting for a Python worker under `--python.max-workers`; `0` without the limit. |
 | `http_exporter_connections_waiting` | Connections to targets waiting to be made, because `http_exporter_connections_max` are open. |
 | `http_exporter_connection_wait_failures_total` | A counter: the connections not made, because none of those open was free in time. |
+| `http_exporter_response_memory_bytes` | About how much memory the answers of the trips in progress take, of at most `http_exporter_response_memory_max_bytes` ([Memory](RUNNING.md#memory)). |
+| `http_exporter_response_memory_waiting` | Requests, answers and decodings that wait for room in that memory. |
+| `http_exporter_response_memory_wait_failures_total` | A counter: the waits that ended without, because no other trip gave enough back in time. |
 
 Every collector has a `max_concurrent_probes`, 32 unless it sets another
 ([more for many static targets](STATIC-TARGETS.md#scraping)), so
@@ -1142,7 +1145,9 @@ min_over_time(http_exporter_trips_waiting[10m]) > 0
 
 A rising `http_exporter_connection_wait_failures_total` says the exporter may
 open too few files for its load ([the most connections at
-once](REQUESTS-CONNECTIONS.md#the-most-connections-at-once)).
+once](REQUESTS-CONNECTIONS.md#the-most-connections-at-once)). A rising
+`http_exporter_response_memory_wait_failures_total` says it has too little
+memory for the answers it reads at once ([Memory](RUNNING.md#memory)).
 
 ## Answer compression
 

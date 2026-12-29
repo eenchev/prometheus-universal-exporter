@@ -68,6 +68,11 @@ type chainRun struct {
 	// valueBytes counts the bytes of the values read so far, as text, which are held
 	// to the response limit together (keepValue).
 	valueBytes atomic.Int64
+	// hold counts the memory the trip's answers take (answermemory.go): what is
+	// kept of them, the values read and, for answer: last, the last answer, of
+	// lastBytes bytes.
+	hold      *AnswerHold
+	lastBytes int64
 	// pasted are the answers pasted on the Collectors page, by step name, for a
 	// chain run on them (pastedChain); nil for one that asks the target.
 	pasted map[string]*HTTPResponse
@@ -88,6 +93,7 @@ func (r *chainRun) ask(ctx context.Context, c *model.Collector, overrides Reques
 	if limit := ResponseLimit(c); int64(len(pasted.Body)) > limit {
 		return nil, model.MarkError(fmt.Errorf("response size %d exceeds limit %d", len(pasted.Body), limit), model.ErrLimitExceeded)
 	}
+	answerHoldOf(ctx).Add(int64(len(pasted.Body)))
 	answer := *pasted
 	answer.Headers = pasted.Headers.Clone()
 	if u, err := requestURL(r.target, c, overrides); err == nil {
@@ -131,7 +137,7 @@ func runChain(ctx context.Context, target string, c *model.Collector, overrides 
 	if err != nil {
 		return nil, err
 	}
-	r := &chainRun{ctx: withChainTrip(ctx, origin), target: target, c: c, overrides: overrides, forwarded: forwarded, own: own, origin: origin, values: map[string]chainValueRead{}, unread: map[string]string{}, pasted: pasted}
+	r := &chainRun{ctx: withChainTrip(ctx, origin), target: target, c: c, overrides: overrides, forwarded: forwarded, own: own, origin: origin, values: map[string]chainValueRead{}, unread: map[string]string{}, pasted: pasted, hold: answerHoldOf(ctx)}
 	r.report = &ChainReport{Answer: c.Answer}
 	first := ChainStepReport{Name: model.ChainFirst, Method: ConfiguredMethod(c), State: ChainStepNotReached}
 	if overrides.Method != "" {
@@ -693,7 +699,14 @@ func shownLink(value chainValueRead, link *url.URL) string {
 // after one that fails are read too, so a secret one among them is masked in
 // what the report shows of the answer.
 func (r *chainRun) read(report *ChainStepReport, extract map[string]model.ChainExtract, response *HTTPResponse) error {
-	var failed error
+	decoded, failed := roomToRead(r.ctx, r.hold, extract, response)
+	if failed != nil {
+		// No value is read, so a secret one in the answer is not known: the
+		// report shows nothing of it.
+		report.Excerpt, report.Headers = "", nil
+		return failed
+	}
+	defer decoded()
 	answer := answerOf(response)
 	for _, name := range model.SortedKeys(extract) {
 		e := extract[name]
@@ -718,6 +731,23 @@ func (r *chainRun) read(report *ChainStepReport, extract map[string]model.ChainE
 		report.Values = append(report.Values, ChainValueReport{Name: name, Text: reportedText(text, e.Secret), Secret: e.Secret, Found: found})
 	}
 	return failed
+}
+
+// roomToRead takes the room in hold to decode an answer that a json value of
+// extract is read from, which done gives back once the values are read.
+func roomToRead(ctx context.Context, hold *AnswerHold, extract map[string]model.ChainExtract, response *HTTPResponse) (done func(), err error) {
+	for _, e := range extract {
+		if e.JSON != "" {
+			size := len(response.Body)
+			return func() { hold.Add(-int64(size) * decodedBytes) }, hold.Work(ctx, size)
+		}
+	}
+	return func() {}, nil
+}
+
+// holdKept has the trip's hold count what the chain keeps after a step.
+func (r *chainRun) holdKept() {
+	r.hold.Settle(r.kept + r.valueBytes.Load() + r.lastBytes)
 }
 
 // answerOf is a step's answer as values are read from it.
@@ -758,7 +788,9 @@ func extractChainValue(ctx context.Context, name string, e model.ChainExtract, a
 
 // keep keeps a step's answer for the document of answer: all.
 func (r *chainRun) keep(report *ChainStepReport, response *HTTPResponse) error {
+	defer r.holdKept()
 	if r.c.Answer != model.ChainAnswerAll {
+		r.lastBytes = int64(len(response.Body))
 		return nil
 	}
 	body, err := documentBody(report.Method, response.Body)
@@ -771,6 +803,8 @@ func (r *chainRun) keep(report *ChainStepReport, response *HTTPResponse) error {
 	r.addAnswer(report.Name, func(b *bytes.Buffer) {
 		_, _ = fmt.Fprintf(b, `{"status":%d,"body":%s}`, response.StatusCode, body)
 	})
+	// The document has the answer now, and stands for it.
+	response.Body = nil
 	return nil
 }
 
@@ -895,6 +929,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 	}
 	report.Duration, report.Requests = time.Since(report.Started), int(requests.Load())
 	r.kept = kept.Load()
+	r.holdKept()
 	return r.fannedOut(step, report, items, list, failedAt)
 }
 
@@ -963,6 +998,8 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 	chainEachParams(params, entry, i)
 	state := &chainStepState{name: step.Name, item: i + 1, requests: requests}
 	ctx, item.merge = WithItemTrace(ctx)
+	ctx, hold := HoldAnswerPart(ctx, i)
+	defer hold.Release()
 	start := time.Now()
 	response, shown, err := r.send(withChainStep(ctx, state), step, params)
 	item.report.Duration, item.report.URL = time.Since(start), shown
@@ -990,6 +1027,16 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 		return item
 	}
 	item.values = make(map[string]any, len(step.Extract))
+	decoded, err := roomToRead(ctx, hold, step.Extract, response)
+	if err != nil && ctx.Err() != nil && r.ctx.Err() == nil {
+		item.cancelled, item.report.Error = true, ChainItemCancelled
+		return item
+	}
+	if err != nil {
+		item.fails, item.err, item.report.Error, item.report.Headers = true, err, err.Error(), nil
+		return item
+	}
+	defer decoded()
 	answer := answerOf(response)
 	for _, name := range model.SortedKeys(step.Extract) {
 		value, _, err := extractChainValue(ctx, name, step.Extract[name], answer)
@@ -1017,6 +1064,7 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 			return item.passes(r.documentTooLarge())
 		}
 		item.body = body
+		r.hold.Add(int64(len(body)))
 	}
 	return item
 }
@@ -1053,7 +1101,12 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 		report.URL = report.Items[0].URL
 	}
 	done, cut := 0, false
+	ended := r.ctx.Err()
 	for i := range items {
+		if errors.Is(items[i].err, ErrAnswerMemory) {
+			// What the time went on, which the deadline alone does not say.
+			ended = items[i].err
+		}
 		if items[i].started && !items[i].fails && !items[i].cancelled {
 			done++
 		} else if !items[i].started || RanOut(r.ctx, items[i].err) || errors.Is(items[i].err, context.Canceled) {
@@ -1068,7 +1121,7 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 		// The deadline came before every item was answered; one that
 		// comes after does not fail the fan-out.
 		report.State, report.Deadline = ChainStepTimedOut, "the trip's deadline"
-		err := fmt.Errorf("the trip's deadline came after %d of %d items: %w", done, len(list), r.ctx.Err())
+		err := fmt.Errorf("the trip's deadline came after %d of %d items: %w", done, len(list), ended)
 		report.Error = err.Error()
 		r.where(step.Name, -1, 0, "")
 		return nil, true, &ChainError{Report: r.report, err: err}

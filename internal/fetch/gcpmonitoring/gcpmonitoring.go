@@ -120,7 +120,7 @@ const (
 	formatPrometheus     = "prometheus"
 	ingestDelayAuto      = "auto"
 	defaultLookback      = "5m"
-	defaultDescriptorTTL = time.Hour
+	defaultDescriptorTTL = 5 * time.Minute
 	defaultConcurrency   = 4
 	maxConcurrency       = 32
 	defaultPageSize      = 10_000
@@ -593,7 +593,7 @@ func gcpKeyRules() map[string]map[string]any {
 		"metadata_labels":                        {"maxItems": maxMetadataLabels, "uniqueItems": true, "items": map[string]any{"type": "string", "pattern": metadataLabelPattern.String()}, "description": "gcpmonitoring: labels from each series' metadata, system.<name> or user.<name>, such as system.machine_type, written metadata_system_<name> and metadata_user_<name>. Cloud Monitoring returns only those a reducer groups by, so each must be in an entry's aggregation.group_by, as metadata.system_labels.machine_type."},
 		"lookback":                               {"pattern": lookbackPattern, "description": "gcpmonitoring: how far back a read looks, 5m unless set; the newest point of each series in it is kept. May be a {{param_<name>}} placeholder, so a static target sets its own, such as {{param_lookback:5m}}."},
 		"ingest_delay":                           {"description": "gcpmonitoring: auto, the default, ends each type's window its descriptor's ingest delay ago; a duration ends every type's that long ago."},
-		"descriptor_ttl":                         {"description": "gcpmonitoring: how long a listing of a prefix's types is kept, 1h unless set, shared by every collector and target that lists the same prefix of the same project."},
+		"descriptor_ttl":                         {"description": "gcpmonitoring: how long a listing of a prefix's types is kept, and so the longest a new metric type waits to be read, 5m unless set. Collectors and targets that list the same prefix of the same project share a listing, kept for the shortest they set."},
 		"concurrency":                            {"minimum": 0, "maximum": maxConcurrency, "description": "gcpmonitoring: how many types a scrape reads at once, 4 unless set."},
 		"page_size":                              {"minimum": 0, "maximum": maxPageSize, "description": "gcpmonitoring: the points a page of a read holds at most, 10000 unless set."},
 		"timestamps":                             {"description": "gcpmonitoring, with format stackdriver_exporter: each sample carries its point's end time, so Prometheus stores when Google measured it."},

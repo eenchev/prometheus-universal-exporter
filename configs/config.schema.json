@@ -3985,7 +3985,7 @@
                 "type": "array"
               },
               "descriptor_ttl": {
-                "description": "gcpmonitoring: how long a listing of a prefix's types is kept, 1h unless set, shared by every collector and target that lists the same prefix of the same project.",
+                "description": "gcpmonitoring: how long a listing of a prefix's types is kept, and so the longest a new metric type waits to be read, 5m unless set. Collectors and targets that list the same prefix of the same project share a listing, kept for the shortest they set.",
                 "maximum": 0,
                 "minimum": 0,
                 "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",

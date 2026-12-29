@@ -162,3 +162,62 @@ func TestAReloadsChangesAreBounded(t *testing.T) {
 		t.Fatalf("last reload %q, want %q", last.Changes, want)
 	}
 }
+
+// A reload that changes no collector and no static target names the settings
+// it changed, on the line of their file and in the last reload's lists, and
+// one written as it was in other words changes none.
+func TestAReloadNamesTheSettingsItChanged(t *testing.T) {
+	document := targetsDocument("t1=http://one.example")
+	m, config, targets, logs := changesManager(t, []string{"a"}, document)
+	collectors := testutil.CollectorsDocument("a")
+	reload := func(settings, targetsDocument, wantConfig, wantTargets string) {
+		t.Helper()
+		rewriteFile(t, config, collectors+settings)
+		rewriteFile(t, targets, targetsDocument)
+		logs.Reset()
+		if err := m.Reload("test"); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := reloadChangesLogged(t, logs), []string{"configuration reloaded: " + wantConfig, "static targets reloaded: " + wantTargets}; !slices.Equal(got, want) {
+			t.Errorf("with %q logged %q, want %q", settings, got, want)
+		}
+		if last, _ := m.LastReload(); last.Changes != joinReloadChanges(wantConfig, wantTargets) {
+			t.Errorf("with %q the last reload changed %q", settings, last.Changes)
+		}
+	}
+	otlp := "otlp:\n  enabled: true\n  endpoint: http://collector.example:4318/v1/metrics\n"
+	reload(otlp, document, "settings changed: otlp", "no changes")
+	if last, _ := m.LastReload(); len(last.Lists) != 1 || last.Lists[0].What != "settings" || last.Lists[0].How != "changed" || !slices.Equal(last.Lists[0].Names, []string{"otlp"}) {
+		t.Errorf("the lists are %+v", last.Lists)
+	}
+	reload(otlp+"denied_targets: []\nrate_limits: []\nsecret_stores: []\n", document, "no changes", "no changes")
+	all := otlp + "  interval: 7s\ndenied_targets: [10.0.0.1]\n" +
+		"rate_limits:\n  - {name: api, hosts: [api.example], rate_limit: {requests_per_second: 5}}\n" +
+		"secret_stores:\n  - {name: v, type: vault, address: \"https://vault.example\", auth: {method: token}}\n" +
+		"web:\n  self_metrics:\n    created_timestamps: true\n"
+	// denied_targets are every collector's too, and the interval every
+	// target's that sets none.
+	moved := "static targets changed: t1; static target settings changed: concurrency, interval"
+	reload(all, "concurrency: 3\n"+strings.Replace(document, "interval: 1m", "interval: 2m", 1),
+		"collectors changed: a; settings changed: denied_targets, otlp, rate_limits, secret_stores, web",
+		moved)
+	reload(all, document, "no changes", moved)
+}
+
+// What an exporter in allocator mode has before its first bundle is no
+// configuration: the bundle changes only the settings it has.
+func TestAFirstBundleNamesOnlyTheSettingsItHas(t *testing.T) {
+	for settings, want := range map[string]string{
+		"": "collectors added: a",
+		"otlp:\n  enabled: true\n  endpoint: http://collector.example:4318/v1/metrics\n": "collectors added: a; settings changed: otlp",
+	} {
+		path := testutil.WriteFile(t, "config.yaml", testutil.CollectorsDocument("a")+settings)
+		m := NewAwaitingManager(path, testutil.QuietLogger(t))
+		if err := m.Reload("allocator"); err != nil {
+			t.Fatal(err)
+		}
+		if last, _ := m.LastReload(); last.Changes != want {
+			t.Errorf("with %q the first bundle changed %q, want %q", settings, last.Changes, want)
+		}
+	}
+}

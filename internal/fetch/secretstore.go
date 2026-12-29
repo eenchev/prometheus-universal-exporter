@@ -227,6 +227,11 @@ type SecretBackend interface {
 	Read(ctx context.Context, ref SecretReference) (SecretDocument, error)
 }
 
+// secretBackendRetired is a SecretBackend that keeps connections. It is told
+// when a reload took its store away or replaced it, to close the idle ones
+// and those still in use once they are idle; a read may still follow.
+type secretBackendRetired interface{ retired() }
+
 // SecretStoreType is a kind of secret store: a value of secret_stores[].type.
 // Each type registers itself from its own secretstore_<name>.go file
 // (RegisterSecretStoreType). Everything else is the same for every type: the
@@ -389,6 +394,39 @@ type secretCall struct {
 // name.
 var secretStoresInForce atomic.Pointer[map[string]*secretStore]
 
+// secretStoresBeside are stores that no store in force has the name of: those
+// of a configuration about to be put in force (PrepareSecretStores), and those
+// the last one took away. A trip reads its credentials with the configuration
+// it began with, which for a moment around a reload is not the one whose
+// stores are in force: a scrape of a new collector would find its store
+// missing, and one that began before the reload its store gone. They are
+// neither counted nor shown.
+type secretStoresBeside struct{ coming, gone map[string]*secretStore }
+
+var (
+	secretStoresNear atomic.Pointer[secretStoresBeside]
+	// secretStoresMu is held to change either; reads take neither.
+	secretStoresMu sync.Mutex
+)
+
+// secretStoreNamed is the store of the configuration in force named name, or
+// the one beside them, nil for none.
+func secretStoreNamed(name string) *secretStore {
+	// What moves from one to the other is in both for a moment
+	// (FollowSecretStores), so it is found in the one read last.
+	for range 2 {
+		if stores := secretStoresInForce.Load(); stores != nil && (*stores)[name] != nil {
+			return (*stores)[name]
+		}
+		if near := secretStoresNear.Load(); near != nil {
+			if s := cmp.Or(near.coming[name], near.gone[name]); s != nil {
+				return s
+			}
+		}
+	}
+	return nil
+}
+
 // secretNow is the clock of the stores' caches; a test sets it.
 var secretNow = hook.New(time.Now)
 
@@ -404,10 +442,7 @@ func readSecret(value string) (string, error) {
 		return "", err
 	}
 	written := strings.TrimSpace(value)
-	var store *secretStore
-	if stores := secretStoresInForce.Load(); stores != nil {
-		store = (*stores)[ref.Store]
-	}
+	store := secretStoreNamed(ref.Store)
 	if store == nil {
 		return "", fmt.Errorf("%s names the secret store %q, and secret_stores has none of that name", written, ref.Store)
 	}
@@ -698,16 +733,60 @@ func newSecretStore(e model.SecretStore) (*secretStore, error) {
 	return s, err
 }
 
+// madeSecretStore is newSecretStore of a checked entry, which has no error to
+// give: a read from a store that could not be made says what is wrong with it.
+func madeSecretStore(e model.SecretStore) *secretStore {
+	s, err := newSecretStore(e)
+	if err != nil {
+		s.backend = failedBackend{err: err}
+	}
+	return s
+}
+
+// PrepareSecretStores makes the stores that entries, of a configuration a
+// reload is about to put in force, add to those in force, so that its first
+// scrape finds them. FollowSecretStores then puts the same ones in force.
+func PrepareSecretStores(entries []model.SecretStore) {
+	secretStoresMu.Lock()
+	defer secretStoresMu.Unlock()
+	var inForce map[string]*secretStore
+	if p := secretStoresInForce.Load(); p != nil {
+		inForce = *p
+	}
+	next := secretStoresBeside{coming: map[string]*secretStore{}}
+	if near := secretStoresNear.Load(); near != nil {
+		next.gone = near.gone
+	}
+	for i := range entries {
+		if inForce[entries[i].Name] == nil {
+			next.coming[entries[i].Name] = madeSecretStore(entries[i])
+		}
+	}
+	secretStoresNear.Store(&next)
+}
+
 // FollowSecretStores puts the configuration's secret_stores entries in
 // force. A store that a reload left unchanged is kept, with the secrets it
 // has read and its login. A store it changed starts anew and reads each
 // secret again. A store's counts are kept while a store of its name is in
 // force.
+//
+// A store it takes away is kept until the next reload for the scrapes that
+// began before this one.
 func FollowSecretStores(entries []model.SecretStore) {
+	secretStoresMu.Lock()
+	defer secretStoresMu.Unlock()
+	// What a reload prepared and never put in force is dropped here.
+	next := secretStoresBeside{gone: map[string]*secretStore{}}
+	coming := map[string]*secretStore{}
+	if near := secretStoresNear.Load(); near != nil {
+		coming = near.coming
+	}
 	var before map[string]*secretStore
 	if p := secretStoresInForce.Load(); p != nil {
 		before = *p
 	}
+	var replaced []*secretStore
 	stores := make(map[string]*secretStore, len(entries))
 	for i := range entries {
 		e := entries[i]
@@ -716,11 +795,9 @@ func FollowSecretStores(entries []model.SecretStore) {
 			stores[e.Name] = was
 			continue
 		}
-		s, err := newSecretStore(e)
-		if err != nil {
-			// A checked configuration has no such entry; a read from it
-			// says what is wrong with it.
-			s.backend = failedBackend{err: err}
+		s := coming[e.Name]
+		if s == nil || !reflect.DeepEqual(s.entry, e) {
+			s = madeSecretStore(e)
 		}
 		switch {
 		case was != nil:
@@ -728,12 +805,27 @@ func FollowSecretStores(entries []model.SecretStore) {
 			s.failures.Store(was.failures.Load())
 			s.stale.Store(was.stale.Load())
 			s.since = was.since
+			replaced = append(replaced, was)
 		case before != nil:
 			s.since = time.Now()
 		}
 		stores[e.Name] = s
 	}
+	for name, was := range before {
+		if stores[name] == nil {
+			next.gone[name] = was
+			replaced = append(replaced, was)
+		}
+	}
+	// Before the stores in force change, so that no name is in neither.
+	secretStoresNear.Store(&secretStoresBeside{coming: coming, gone: next.gone})
 	secretStoresInForce.Store(&stores)
+	secretStoresNear.Store(&next)
+	for _, was := range replaced {
+		if b, ok := was.backend.(secretBackendRetired); ok {
+			b.retired()
+		}
+	}
 	// The gcp stores' tokens are shared (SharedGCPTokens) while a store
 	// names their key file.
 	files := map[string]bool{}

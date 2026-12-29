@@ -53,6 +53,8 @@ func init() {
 	})
 }
 
+func (b *awsBackend) retired() { b.client.CloseIdleConnections() }
+
 func newAWSBackend(e model.SecretStore, timeout time.Duration) (SecretBackend, error) {
 	client, err := secretClient(model.TLSConfig{}, timeout)
 	if err != nil {

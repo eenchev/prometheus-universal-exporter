@@ -124,9 +124,8 @@ type vaultBackend struct {
 	tls       model.TLSConfig
 	timeout   time.Duration
 
-	mu      sync.Mutex
-	token   string
-	expires time.Time
+	// held is the token a login gave, kept while its lease lasts.
+	held *heldToken
 
 	clientMu sync.Mutex
 	client   *http.Client
@@ -167,7 +166,7 @@ func (b *vaultBackend) retired() {
 }
 
 func newVaultBackend(e model.SecretStore, timeout time.Duration) (SecretBackend, error) {
-	b := &vaultBackend{base: strings.TrimRight(e.Address, "/"), namespace: e.Namespace, tls: e.TLS, timeout: timeout}
+	b := &vaultBackend{base: strings.TrimRight(e.Address, "/"), namespace: e.Namespace, tls: e.TLS, timeout: timeout, held: newHeldToken()}
 	if e.Auth != nil {
 		b.auth = *e.Auth
 	}
@@ -198,7 +197,7 @@ func (b *vaultBackend) Read(ctx context.Context, ref SecretReference) (SecretDoc
 			return vaultDocument(body, ref)
 		case status == http.StatusForbidden && kept && attempt == 0:
 			// The token kept may have been revoked: log in again, once.
-			b.forget(token)
+			b.held.forget(token)
 			continue
 		case status == http.StatusForbidden:
 			return SecretDocument{}, fmt.Errorf("vault refused the read (403): %s; the token's policy must allow read on the path", vaultSaid(body))
@@ -313,15 +312,6 @@ func vaultDocument(body []byte, ref SecretReference) (SecretDocument, error) {
 	return SecretDocument{Fields: fields}, nil
 }
 
-// forget drops the token kept, when it is still the one refused.
-func (b *vaultBackend) forget(token string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.token == token {
-		b.token = ""
-	}
-}
-
 // login is the token requests are sent with: the configured one, or the one
 // a login gave, which kept says, while its lease lasts.
 func (b *vaultBackend) login(ctx context.Context) (token string, kept bool, err error) {
@@ -329,48 +319,49 @@ func (b *vaultBackend) login(ctx context.Context) (token string, kept bool, err 
 		token, err = vaultCredential("auth.token_file", b.auth.TokenFile, "VAULT_TOKEN")
 		return token, false, err
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.token != "" && (b.expires.IsZero() || secretNow.Get()().Before(b.expires)) {
-		return b.token, true, nil
-	}
+	return b.held.get(ctx, func() (string, time.Time, error) { return b.logIn(ctx) })
+}
+
+// logIn exchanges what the exporter logs in with for a token, and says until
+// when it is used, zero for one whose lease does not end.
+func (b *vaultBackend) logIn(ctx context.Context) (token string, expires time.Time, err error) {
 	var login map[string]string
 	switch b.auth.Method {
 	case vaultAuthKubernetes:
 		jwt, err := vaultCredential("auth.jwt_file", b.auth.JWTFile, "")
 		if err != nil {
-			return "", false, err
+			return "", time.Time{}, err
 		}
 		login = map[string]string{"role": b.auth.Role, "jwt": jwt}
 	case vaultAuthAppRole:
 		secretID, err := vaultCredential("auth.secret_id_file", b.auth.SecretIDFile, "VAULT_SECRET_ID")
 		if err != nil {
-			return "", false, err
+			return "", time.Time{}, err
 		}
 		login = map[string]string{"role_id": b.auth.RoleID, "secret_id": secretID}
 	default:
-		return "", false, fmt.Errorf("auth.method %q", b.auth.Method)
+		return "", time.Time{}, fmt.Errorf("auth.method %q", b.auth.Method)
 	}
 	payload, err := json.Marshal(login)
 	if err != nil {
-		return "", false, err
+		return "", time.Time{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.base+"/v1/auth/"+b.auth.Mount+"/login", bytes.NewReader(payload))
 	if err != nil {
-		return "", false, err
+		return "", time.Time{}, err
 	}
 	b.headers(req)
 	req.Header.Set("Content-Type", "application/json")
 	client, err := b.httpClient()
 	if err != nil {
-		return "", false, err
+		return "", time.Time{}, err
 	}
 	status, body, err := secretHTTP(client, req)
 	if err != nil {
-		return "", false, fmt.Errorf("logging in to vault: %w", err)
+		return "", time.Time{}, fmt.Errorf("logging in to vault: %w", err)
 	}
 	if status != http.StatusOK {
-		return "", false, fmt.Errorf("vault refused the %s login at auth/%s (%d): %s", b.auth.Method, b.auth.Mount, status, vaultSaid(body))
+		return "", time.Time{}, fmt.Errorf("vault refused the %s login at auth/%s (%d): %s", b.auth.Method, b.auth.Mount, status, vaultSaid(body))
 	}
 	var answer struct {
 		Auth struct {
@@ -379,13 +370,12 @@ func (b *vaultBackend) login(ctx context.Context) (token string, kept bool, err 
 		} `json:"auth"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil || answer.Auth.ClientToken == "" {
-		return "", false, fmt.Errorf("vault's answer to the %s login has no token", b.auth.Method)
+		return "", time.Time{}, fmt.Errorf("vault's answer to the %s login has no token", b.auth.Method)
 	}
-	b.token, b.expires = answer.Auth.ClientToken, time.Time{}
 	if answer.Auth.LeaseDuration > 0 {
-		b.expires = secretNow.Get()().Add(time.Duration(min(answer.Auth.LeaseDuration, int64(math.MaxInt64/time.Second))) * time.Second / 10 * 9)
+		expires = secretNow.Get()().Add(time.Duration(min(answer.Auth.LeaseDuration, int64(math.MaxInt64/time.Second))) * time.Second / 10 * 9)
 	}
-	return b.token, false, nil
+	return answer.Auth.ClientToken, expires, nil
 }
 
 // vaultCredential is what the exporter logs in with: the content of the

@@ -380,7 +380,7 @@ func TestACredentialIsReadFromGoogleSecretManager(t *testing.T) {
 		case r.URL.Path == "/token":
 			_ = r.ParseForm()
 			parts := strings.Split(r.PostForm.Get("assertion"), ".")
-			if len(parts) != 3 || r.PostForm.Get("grant_type") != gcpJWTGrant {
+			if len(parts) != 3 || r.PostForm.Get("grant_type") != jwtGrant {
 				http.Error(w, "no assertion", http.StatusBadRequest)
 				return
 			}

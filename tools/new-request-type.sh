@@ -248,8 +248,9 @@ func init() {
 		// say the type has none of them (fetch.RequestType): Stage, the stage
 		// named in logs, "http" unset; JSONAnswer, Decoder, Rows and
 		// FileExtensions, how its answer is decoded; Families, its own
-		// self-metric families; SchemaRule, its required keys in the
-		// configuration schema; Templates, the keys that take a
+		// self-metric families beside those of its connections;
+		// SchemaRule, its required keys in the configuration schema;
+		// Templates, the keys that take a
 		// placeholder; CheckFiles, NamedFiles and ReadFiles, the files it
 		// reads; Follow, CloseConnections, Connections, ConnectionLimit and
 		// ConnectionPools, the connections it keeps. TODO(@name@): set those
@@ -266,7 +267,8 @@ type @name@Requester struct{}
 
 // Validate checks @a@ @name@ collector's request and fills in its defaults.
 // TODO(@name@): the type's required keys, defaults and rules between keys,
-// each refusal naming the collector and the key; until then every request
+// each refusal naming the key, and not the collector, which
+// fetch.ValidateRequest puts before it; until then every request
 // is accepted, and its scrape fails.
 func (@name@Requester) Validate(*model.Collector) error { return nil }
 

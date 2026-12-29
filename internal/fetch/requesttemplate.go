@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"net/url"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )

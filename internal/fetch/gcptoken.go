@@ -2,14 +2,8 @@ package fetch
 
 import (
 	"context"
-	"crypto"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -32,7 +26,6 @@ import (
 
 const (
 	gcpMetadataHost = "metadata.google.internal"
-	gcpJWTGrant     = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 	// GCPCloudPlatformScope is the scope a token is asked for when the
 	// caller needs every API, as Secret Manager's reads do.
 	GCPCloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"
@@ -50,18 +43,11 @@ const (
 type GCPTokens struct {
 	credentialsFile, scope string
 	client                 *http.Client
-
-	// asking is held by the request that asks for a token, so the others
-	// wait for the one token, each no longer than its own deadline.
-	asking chan struct{}
-
-	mu      sync.Mutex
-	token   string
-	expires time.Time
+	held                   *heldToken
 }
 
 func newGCPTokens(credentialsFile, scope string, client *http.Client) *GCPTokens {
-	return &GCPTokens{credentialsFile: credentialsFile, scope: scope, client: client, asking: make(chan struct{}, 1)}
+	return &GCPTokens{credentialsFile: credentialsFile, scope: scope, client: client, held: newHeldToken()}
 }
 
 // sharedGCPTokens are the token sources of SharedGCPTokens, by key file and
@@ -107,41 +93,21 @@ func ForgetSharedGCPTokens(scope string, keep func(credentialsFile string) bool)
 // Forget drops token, after Google refused it with 401, so the next
 // request asks for another. A newer one that another request refused at the
 // same time has asked for meanwhile is kept.
-func (g *GCPTokens) Forget(token string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.token == token {
-		g.token = ""
-	}
-}
-
-// current is the token kept, false when there is none that lasts.
-func (g *GCPTokens) current() (string, bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.token, g.token != "" && secretNow.Get()().Before(g.expires)
-}
+func (g *GCPTokens) Forget(token string) { g.held.forget(token) }
 
 // Token is the token requests carry, the one kept while it lasts, which
 // kept says.
 func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err error) {
-	if token, ok := g.current(); ok {
-		return token, true, nil
-	}
 	if _, bounded := ctx.Deadline(); !bounded {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, gcpTokenTimeout)
 		defer cancel()
 	}
-	select {
-	case g.asking <- struct{}{}:
-		defer func() { <-g.asking }()
-	case <-ctx.Done():
-		return "", false, fmt.Errorf("waiting for the access token another request asks for: %w", ctx.Err())
-	}
-	if token, ok := g.current(); ok {
-		return token, true, nil
-	}
+	return g.held.get(ctx, func() (string, time.Time, error) { return g.ask(ctx) })
+}
+
+// ask gets a token from the metadata server, or for the key file.
+func (g *GCPTokens) ask(ctx context.Context) (token string, expires time.Time, err error) {
 	file := g.credentialsFile
 	if file == "" {
 		file = os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
@@ -151,7 +117,7 @@ func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err err
 	if file != "" {
 		from = "the token endpoint of " + file
 		if req, err = gcpKeyRequest(ctx, file, g.scope); err != nil {
-			return "", false, err
+			return "", time.Time{}, err
 		}
 	} else {
 		host := os.Getenv("GCE_METADATA_HOST")
@@ -164,26 +130,22 @@ func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err err
 		}
 		//nolint:gosec // G704: the metadata server, or the one GCE_METADATA_HOST names, as Google's libraries read it
 		if req, err = http.NewRequestWithContext(ctx, http.MethodGet, address, http.NoBody); err != nil {
-			return "", false, err
+			return "", time.Time{}, err
 		}
 		req.Header.Set("Metadata-Flavor", "Google")
 	}
 	status, body, err := secretHTTP(g.client, req)
 	if err != nil {
-		return "", false, fmt.Errorf("asking %s for an access token: %w; outside Google Cloud, name a service account's key with credentials_file", from, err)
+		return "", time.Time{}, fmt.Errorf("asking %s for an access token: %w; outside Google Cloud, name a service account's key with credentials_file", from, err)
 	}
 	var answer struct {
 		AccessToken string  `json:"access_token"`
 		ExpiresIn   float64 `json:"expires_in"`
 	}
 	if status != http.StatusOK || json.Unmarshal(body, &answer) != nil || answer.AccessToken == "" {
-		return "", false, fmt.Errorf("%s gave no access token (%d): %s", from, status, secretStoreSaid(body))
+		return "", time.Time{}, fmt.Errorf("%s gave no access token (%d): %s", from, status, secretStoreSaid(body))
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.token = answer.AccessToken
-	g.expires = secretNow.Get()().Add(tokenKept(time.Duration(answer.ExpiresIn * float64(time.Second))))
-	return g.token, false, nil
+	return answer.AccessToken, secretNow.Get()().Add(tokenKept(time.Duration(answer.ExpiresIn * float64(time.Second)))), nil
 }
 
 // tokenKept is how long a token Google gives for lifetime is used: until a
@@ -213,33 +175,19 @@ func gcpKeyRequest(ctx context.Context, file, scope string) (*http.Request, erro
 	if key.TokenURI == "" {
 		key.TokenURI = "https://oauth2.googleapis.com/token"
 	}
-	block, _ := pem.Decode([]byte(key.PrivateKey))
-	if block == nil {
+	signer, err := parseJWTSigner(key.PrivateKey)
+	if errors.Is(err, errNoPEMKey) {
 		return nil, fmt.Errorf("credentials_file %s has a private_key that is not PEM", file)
 	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		if parsed, err = x509.ParsePKCS1PrivateKey(block.Bytes); err != nil {
-			return nil, fmt.Errorf("credentials_file %s has a private_key that is not an RSA key", file)
-		}
-	}
-	signer, isRSA := parsed.(*rsa.PrivateKey)
-	if !isRSA {
+	if err != nil || signer.algorithm != "RS256" {
 		return nil, fmt.Errorf("credentials_file %s has a private_key that is not an RSA key", file)
 	}
 	now := secretNow.Get()()
-	encode := func(v any) string {
-		b, _ := json.Marshal(v)
-		return base64.RawURLEncoding.EncodeToString(b)
-	}
-	unsigned := encode(map[string]string{"alg": "RS256", "typ": "JWT", "kid": key.PrivateKeyID}) + "." +
-		encode(map[string]any{"iss": key.ClientEmail, "scope": scope, "aud": key.TokenURI, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
-	digest := sha256.Sum256([]byte(unsigned))
-	signature, err := rsa.SignPKCS1v15(rand.Reader, signer, crypto.SHA256, digest[:])
+	assertion, err := signer.jwt(key.PrivateKeyID, map[string]any{"iss": key.ClientEmail, "scope": scope, "aud": key.TokenURI, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
 	if err != nil {
 		return nil, fmt.Errorf("signing with the key of credentials_file: %w", err)
 	}
-	form := url.Values{"grant_type": {gcpJWTGrant}, "assertion": {unsigned + "." + base64.RawURLEncoding.EncodeToString(signature)}}
+	form := url.Values{"grant_type": {jwtGrant}, "assertion": {assertion}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, key.TokenURI, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("credentials_file %s has the token_uri %q, which is no URL", file, key.TokenURI)

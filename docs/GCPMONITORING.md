@@ -471,7 +471,7 @@ collectors:
   metrics scope to list.
 - **Finding a shard.** The Target Allocator's status page has the last
   [result of every shard](ALLOCATOR-RESULTS.md#scrape-results), those that need
-  attention first. *Identify metric source*, under Help in its sidebar, names
+  attention first. *Identify metric source*, under *Insights* in its sidebar, names
   the shard that reads a metric type and the exporter that scrapes it
   ([Who reads a metric](ALLOCATOR-RESULTS.md#who-reads-a-metric)).
 
@@ -706,7 +706,7 @@ currency, and is Google's to change.
 ## The page of its own
 
 With a `gcpmonitoring` collector, the sidebar of every page links *GCP Cloud
-Monitoring* under Help: `?view=gcpmonitoring` of the
+Monitoring* under *Insights*: `?view=gcpmonitoring` of the
 [status page](ENDPOINTS.md#status-page), whose JSON has the same as
 `type_sections`. Its tables are in tabs, Billing and Rate limits together under
 *Calls and limits*. It shows what this instance's reads are billed by, which the
@@ -1017,7 +1017,7 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   out, by collector. The status page's counts MUST be the same counts, kept
   once, so the two agree.
 - With a `gcpmonitoring` collector in force, there MUST be a GCP Cloud
-  Monitoring page, linked under Help, and its section in the status page's
+  Monitoring page, linked under *Insights*, and its section in the status page's
   JSON, and with none there MUST NOT. Its projects table MUST count each project billed's
   calls, calls answered `429` and series returned, over the last minute and
   hour, from the calls themselves, and MUST give the series billed in a

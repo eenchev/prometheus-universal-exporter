@@ -10,7 +10,7 @@ import (
 )
 
 // The status page's views, ?view=<name>: what a kind of collector has to show
-// of its own, each a page that the sidebar links under Help while the
+// of its own, each a page that the sidebar links under Insights while the
 // configuration in force has such a collector. They are the status page with
 // other content, so they refresh and answer as it does. In allocator mode an
 // exporter has a share of them alone: the allocator's leader has the pages,
@@ -69,7 +69,7 @@ func (c *pageChrome) markView(view string) {
 	for i := range c.Links {
 		c.Links[i].Current = false
 	}
-	for i := range c.Help {
-		c.Help[i].Current = strings.HasSuffix(c.Help[i].Href, "?"+url.Values{"view": {view}}.Encode())
+	for i := range c.Insights {
+		c.Insights[i].Current = strings.HasSuffix(c.Insights[i].Href, "?"+url.Values{"view": {view}}.Encode())
 	}
 }

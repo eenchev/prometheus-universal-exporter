@@ -1578,7 +1578,7 @@ view each target's result, those that need attention first. A target that its
 member does not list MUST be shown as a success only when the member has its
 current bundle in force and left nothing out, and else as `not reported`.
 **Who reads a metric.** The sidebar of every allocator page MUST link,
-under Help, a page of its own, *Identify metric source*, `GET /?reads=`, with a form
+under *Insights*, a page of its own, *Identify metric source*, `GET /?reads=`, with a form
 that asks which targets a metric comes from, `GET /?reads=<metric>`, and
 `GET /v1/status?reads=<metric>` as JSON (`allocator.ReadsView`), for the
 collectors of every request type. The metric is found by the name it is
@@ -1591,10 +1591,11 @@ cannot be answered. Targets whose metrics' names only a scrape settles MUST be
 told apart from those that surely read it, and a name the configuration rules
 out for them MUST leave them out. The allocator MUST ask no target anything
 for it. The JSON of an empty `reads` MUST be answered `400`; a follower MUST name the
-leader and answer `partial`.
+leader and answer `partial`, and its sidebar MUST NOT have the *Insights*
+group.
 **Views.** While the configuration has a chained collector, or one of a
 request type with a status page of its own, and this instance leads, every
-page MUST link, under Help, *Chained collectors* (`GET /?view=chains`) and the
+page MUST link, under *Insights*, *Chained collectors* (`GET /?view=chains`) and the
 request type's page (`GET /?view=<type>`), which show those of every member,
 and `GET /v1/status?view=<name>` MUST answer the same as JSON
 (`allocator.ViewStatus`), `404` for a view no collector has. A row MUST name

@@ -3,6 +3,7 @@ package exporter
 import (
 	"container/list"
 	"crypto/sha256"
+	"strconv"
 	"sync"
 	"time"
 
@@ -16,7 +17,12 @@ import (
 // OpenTelemetry Collector's Prometheus receiver does:
 //   - a series starts when the exporter first exports it;
 //   - it starts again at a point whose count went down, since only a reset
-//     does that;
+//     does that. A summary without a _count is told by its _sum;
+//   - a point older than the last one exported says nothing of a reset,
+//     however much less it counted: a cached answer's queued after a newer
+//     trip's, or one of a target whose own timestamps went back. It is
+//     exported from where the series started, or from its own time when it is
+//     older than that, since no point may start after its time;
 //   - a series not exported for otlpStartForget is forgotten, and starts
 //     again when it comes back.
 //
@@ -64,8 +70,11 @@ type otlpStartTimes struct {
 type otlpStart struct {
 	key   string
 	start string
-	last  float64
-	seen  time.Time
+	// last is the count of the newest point exported, and at its time, in
+	// nanoseconds.
+	last float64
+	at   int64
+	seen time.Time
 }
 
 func newOTLPStartTimes() *otlpStartTimes {
@@ -114,6 +123,7 @@ func (t *otlpStartTimes) start(key []byte, count float64, at string) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.now()
+	taken := otlpNanos(at)
 	// The series unseen for longest are at the back: forget those unseen
 	// for otlpStartForget.
 	for back := t.recent.Back(); back != nil && now.Sub(back.Value.(*otlpStart).seen) > otlpStartForget; back = t.recent.Back() {
@@ -123,6 +133,13 @@ func (t *otlpStartTimes) start(key []byte, count float64, at string) string {
 	if element := t.series[string(key)]; element != nil {
 		s = element.Value.(*otlpStart)
 		t.recent.MoveToFront(element)
+		if taken < s.at {
+			s.seen = now
+			if taken < otlpNanos(s.start) {
+				return at
+			}
+			return s.start
+		}
 		if count < s.last {
 			s.start = at
 		}
@@ -137,8 +154,14 @@ func (t *otlpStartTimes) start(key []byte, count float64, at string) string {
 			t.forgetLocked(t.recent.Back())
 		}
 	}
-	s.last, s.seen = count, now
+	s.last, s.at, s.seen = count, taken, now
 	return s.start
+}
+
+// otlpNanos is a point's time as an export writes it, as a number.
+func otlpNanos(at string) int64 {
+	n, _ := strconv.ParseInt(at, 10, 64)
+	return n
 }
 
 func (t *otlpStartTimes) forgetLocked(element *list.Element) {
@@ -147,11 +170,14 @@ func (t *otlpStartTimes) forgetLocked(element *list.Element) {
 }
 
 // cumulativeCount is what a cumulative series counts: a histogram's or a
-// summary's observations, a counter's value.
+// summary's observations, a counter's value. A summary without a _count is
+// told by its _sum, the one total it has.
 func cumulativeCount(m model.Metric) float64 {
 	switch {
 	case m.Histogram != nil:
 		return float64(m.Histogram.Count)
+	case m.Summary != nil && m.Summary.NoCount && !m.Summary.NoSum:
+		return m.Summary.Sum
 	case m.Summary != nil:
 		return float64(m.Summary.Count)
 	}

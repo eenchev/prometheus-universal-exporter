@@ -139,6 +139,11 @@ next export, or through an outage, is therefore not taken for a newer one.
   again after a reset, when its count went down, as the OpenTelemetry
   Collector's Prometheus receiver does. The exporter cannot know when a
   target began counting, so this is the earliest time that it can vouch for.
+  A summary without a `_count` is told by its `_sum`. A reset after which a
+  series counted past its old count before the next scrape cannot be seen, as
+  it cannot in Prometheus. A point older than the last one exported, a cached
+  answer's or that of a target whose own timestamps went back, is no reset,
+  and no point starts after its own time.
   A series not exported for an hour starts again. An `info`'s and a
   `stateset`'s non-monotonic sum has none, as a gauge has none.
 - The exporter's own counters, histograms and summaries are the exception:
@@ -283,7 +288,10 @@ two.
 The export keeps running through `--web.shutdown-delay`, while the endpoints
 are still served and the static targets still scraped, and stops when the
 graceful shutdown begins; what was queued since goes out in one last export,
-bounded by `otlp.timeout`. If that last export fails, there is no next one to
+bounded by `otlp.timeout`. With `otlp.traces` and `otlp.logs`, the spans and
+the log records waiting have what that export leaves of it, and at least a
+second each: an endpoint that never answers holds the exit for `otlp.timeout`
+and two seconds in all. If that last export fails, there is no next one to
 keep its data points for: they are dropped, counted in
 `http_exporter_otlp_points_dropped_total`, and the warning says how many, as
 `dropped_points`.
@@ -1288,8 +1296,8 @@ the [status page](ENDPOINTS.md#otlp-export).
   trace, which would leave spans whose parent is gone.
 
 At shutdown, the spans waiting are sent after the metrics'
-[last export](#shutting-down), within the same `otlp.timeout`, and before
-the log records.
+[last export](#shutting-down), within the same `otlp.timeout` or in a second
+where less of it is left, and before the log records.
 
 ### Seeing a run's spans
 

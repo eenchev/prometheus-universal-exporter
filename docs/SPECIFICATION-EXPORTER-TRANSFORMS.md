@@ -44,8 +44,8 @@ Scripts can operate directly on the raw response or decoded structures.
 A script, a transform's and a pre-script, MUST also have `scrape_time`, the
 time its scrape began in seconds since the epoch, as a float, the moment
 the request's clock placeholders are filled from, and `last_success`, that
-of the last scrape of the same collector, target and parameters that
-succeeded, `None` while there is none; every jq program MUST have the two as
+of the last scrape of the same collector, target, parameters and forwarded
+headers that succeeded, `None` while there is none; every jq program MUST have the two as
 `$scrape_time` and `$last_success`, `null` for `None`. The exporter MUST keep
 the last success for the targets of a collector whose scripts or rule
 expressions name it, as for a clock placeholder that reads it, and MUST NOT
@@ -56,7 +56,8 @@ scrape, both MUST be `None` and `null`.
 With `transform.state: true` a script, a transform's and a pre-script,
 MUST also have `state`, a dict that holds what the last run of the same
 script that ended without failing left in it, for the same collector,
-target and parameters, and is empty when there was none; a pre-script and
+static target (none for a probe), target, method, path, body, message,
+parameters and forwarded headers, and is empty when there was none; a pre-script and
 a transform MUST each have their own. It MUST be kept as JSON, in memory
 alone. A script MUST fail when it ends with `state` bound to anything but
 a dict, holding what JSON cannot carry, or of more than 65,536 bytes

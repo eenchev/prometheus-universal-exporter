@@ -51,7 +51,10 @@ type collectJob struct {
 	scrape bool
 	// staticName is the static target a scrape is of, "" for a probe.
 	staticName string
-	log        collectLog
+	// static is the static target whose trip this is, a debug run's of one
+	// too, nil for a probe's (tripIdentity).
+	static *model.StaticTarget
+	log    collectLog
 	// python is the worker statistics the trip's scripts count in when the
 	// trip counts in no statistics itself, rec's, as a debug probe does not
 	// (pythonstats.go).
@@ -225,12 +228,14 @@ func (s *Server) collect(ctx context.Context, j collectJob) collected {
 	t.stages = tripStagesFrom(ctx)
 	// The trip's parameters fill the placeholders of the collector's label
 	// values where the transform reads them, for a response and for each
-	// file of a directory alike (transform.WithLabelParams). A script's
-	// state is kept for each set of parameters, so a collector with
-	// transform.state needs them too, whether its scripts read them or not.
+	// file of a directory alike (transform.WithLabelParams), and a script's
+	// state is kept for each identity a trip has (transform.WithStateOwner).
 	// Nearly every other collector has none, and its trips carry nothing
 	// for it.
-	if t.c.LabelParams != nil || t.c.ExpressionParams != nil || t.c.Transform.State {
+	if t.c.Transform.State {
+		ctx = transform.WithStateOwner(ctx, tripIdentity(t.c.Name, j.static, j.target, j.overrides, j.headers))
+	}
+	if t.c.LabelParams != nil || t.c.ExpressionParams != nil {
 		ctx = transform.WithLabelParams(ctx, j.overrides.Params)
 	}
 	// What its answers take in memory is counted with those of every other

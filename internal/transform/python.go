@@ -724,7 +724,7 @@ func runPython(ctx context.Context, pythonPath, mode, what, script string, d *de
 	spec.stats = pool.statsOf(timer.carried(), c.Name)
 	// The state the script is given, which is no part of the request as
 	// the encoder writes it: it is put before the brace that ends it.
-	stateKey := pythonStateKey{collector: c.Name, what: what, target: r.Target, params: pythonStateParams(pythonParams(ctx))}
+	stateKey := pythonStateKey{collector: c.Name, what: what, owner: stateOwner(ctx)}
 	var stateStay uint64
 	if c.Transform.State {
 		stateStay = pythonStates.stayOf(c.Name)

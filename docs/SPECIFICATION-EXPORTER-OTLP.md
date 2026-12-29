@@ -175,7 +175,10 @@ resource attributes MUST be preserved:
   MUST be as of the answer.
 - A cumulative point — a counter's sum, a histogram, a summary — MUST carry a
   start time: the time of its series' first exported point, per resource, and
-  of the first point after a reset, when its count or value went down. A
+  of the first point after a reset, when its count or value, or the sum of a
+  summary without a count, went down. A point older than the newest exported
+  of its series MUST NOT be taken for a reset, and a point MUST NOT start after
+  its own time. A
   series not exported for an hour MUST be forgotten and start again. The
   series remembered MUST be at most twice `otlp.max_pending_points` (its
   default when unset); past that, the series exported least recently MUST be

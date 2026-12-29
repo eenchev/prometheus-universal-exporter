@@ -79,7 +79,9 @@ type TargetPolicy struct {
 // metadataAddrs are the cloud metadata services, and the agents beside them,
 // which hand out the credentials of the machine, the task or the pod the
 // exporter runs as: AWS, GCP, Azure, OpenStack and most others answer at
-// 169.254.169.254, and AWS also at fd00:ec2::254 over IPv6; AWS's ECS
+// 169.254.169.254, and over IPv6 AWS also at fd00:ec2::254, GCP at
+// fd20:ce::254, Oracle Cloud at fd00:c1::a9fe:a9fe, and OpenStack and Hetzner
+// at fe80::a9fe:a9fe; Scaleway answers at 169.254.42.42 and fd00:42::42; AWS's ECS
 // gives a task's role at 169.254.170.2, and EKS Pod Identity a pod's at
 // 169.254.170.23 and fd00:ec2::23; Alibaba Cloud answers at
 // 100.100.100.200. Every collector refuses them unless its allowed_targets
@@ -88,6 +90,11 @@ type TargetPolicy struct {
 var metadataAddrs = []netip.Prefix{
 	netip.MustParsePrefix("169.254.169.254/32"),
 	netip.MustParsePrefix("fd00:ec2::254/128"),
+	netip.MustParsePrefix("fd20:ce::254/128"),
+	netip.MustParsePrefix("fd00:c1::a9fe:a9fe/128"),
+	netip.MustParsePrefix("fe80::a9fe:a9fe/128"),
+	netip.MustParsePrefix("169.254.42.42/32"),
+	netip.MustParsePrefix("fd00:42::42/128"),
 	netip.MustParsePrefix("169.254.170.2/32"),
 	netip.MustParsePrefix("169.254.170.23/32"),
 	netip.MustParsePrefix("fd00:ec2::23/128"),

@@ -1455,8 +1455,9 @@ than four parts, or with parts in hexadecimal (`0x`) or octal (a leading
 whether or not a proxy is in between.
 
 - Every such collector MUST refuse the cloud metadata addresses,
-  `169.254.169.254`, `fd00:ec2::254`, `169.254.170.2`, `169.254.170.23`,
-  `fd00:ec2::23` and `100.100.100.200`, even with neither list set, unless
+  `169.254.169.254`, `fd00:ec2::254`, `fd20:ce::254`, `fd00:c1::a9fe:a9fe`,
+  `fe80::a9fe:a9fe`, `169.254.42.42`, `fd00:42::42`, `169.254.170.2`,
+  `169.254.170.23`, `fd00:ec2::23` and `100.100.100.200`, even with neither list set, unless
   `allowed_targets` lists the address or a network holding it; a name
   allowed by name that resolves to one MUST still be refused, and the
   refusal MUST say it is a cloud metadata service. Their names,

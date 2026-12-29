@@ -610,7 +610,10 @@ the next scrape asks for its time again.
   or the windows overlap or leave gaps: a `from` of
   `{{datetime~last_success(-1h)/m}}` meets a `to` of `{{datetime/m}}`.
 - **Each target has its own.** A probe's last success is that of its
-  collector, target, `path` and `param_<name>` parameters. A static target
+  collector, target, `method`, `path`, `body`, `message` and `param_<name>`
+  parameters, and of the headers forwarded with it, so each of two tenants or
+  credentials has its own; a probe whose forwarded token is changed starts
+  from the fallback. A static target
   has its own, and a parameter value of the target may hold `~last_success`
   too. A [debug](AUTHENTICATION.md#debugging-collectors) run starts from the
   last success and stores none. An answer from the

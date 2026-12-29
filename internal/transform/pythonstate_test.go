@@ -27,9 +27,13 @@ func freshStates(t *testing.T) {
 }
 
 // runWithState runs c's transform script for target, with ctx, and returns
-// the value of its one series.
+// the value of its one series. The state's owner is the target, unless ctx
+// has one.
 func runWithState(ctx context.Context, t *testing.T, c *model.Collector, target string) (float64, error) {
 	t.Helper()
+	if stateOwner(ctx) == "" {
+		ctx = WithStateOwner(ctx, target)
+	}
 	r := &fetch.HTTPResponse{StatusCode: 200, Body: []byte(`{}`), Headers: http.Header{}, Target: target}
 	set, err := executePython(ctx, "python3", c.Transform.Script, &decode.Decoded{Kind: "text", Data: "{}", Raw: r.Body}, r, c)
 	if err != nil {
@@ -61,11 +65,11 @@ metric(name="runs", value=state["runs"] * 100 + len(state["seen"]))`)
 			t.Fatalf("run %d, for %s: %v, %v; want %v", i+1, want.target, got, err, want.value)
 		}
 	}
-	// A probe with parameters has a state of its own for them.
-	withParams := WithLabelParams(context.Background(), map[string]string{"param_tenant": "one"})
+	// Another owner of the same target has a state of its own.
+	another := WithStateOwner(context.Background(), "another caller of a")
 	for _, want := range []float64{101, 202} {
-		if got, err := runWithState(withParams, t, counting, "a"); err != nil || got != want {
-			t.Fatalf("with a parameter: %v, %v; want %v", got, err, want)
+		if got, err := runWithState(another, t, counting, "a"); err != nil || got != want {
+			t.Fatalf("for another owner: %v, %v; want %v", got, err, want)
 		}
 	}
 	// A pre-script's state is its own, beside the transform's.
@@ -74,7 +78,7 @@ metric(name="runs", value=state["runs"] * 100 + len(state["seen"]))`)
 data = state["pre"]`
 	for run := 1; run <= 2; run++ {
 		r := &fetch.HTTPResponse{StatusCode: 200, Body: []byte(`{}`), Headers: http.Header{}, Target: "a"}
-		data, err := executePythonPreScript(context.Background(), "python3", pre.Transform.PreScript, &decode.Decoded{Kind: "text", Data: "{}", Raw: r.Body}, r, pre)
+		data, err := executePythonPreScript(WithStateOwner(context.Background(), "a"), "python3", pre.Transform.PreScript, &decode.Decoded{Kind: "text", Data: "{}", Raw: r.Body}, r, pre)
 		if err != nil || fmt.Sprint(data) != strconv.Itoa(run) {
 			t.Fatalf("the pre-script's run %d left %v, %v", run, data, err)
 		}
@@ -147,7 +151,7 @@ metric(name="runs", value=state["runs"])
 func TestTheStatesKeptAreBounded(t *testing.T) {
 	freshStates(t)
 	key := func(i int) pythonStateKey {
-		return pythonStateKey{collector: "c", what: "transform", target: fmt.Sprint("target", i)}
+		return pythonStateKey{collector: "c", what: "transform", owner: fmt.Sprint("target", i)}
 	}
 	for i := range pythonStatesKept {
 		pythonStates.put(key(i), `{"n":1}`, 0)
@@ -244,7 +248,7 @@ func TestARunOfARemovedCollectorLeavesNoStateForOneBackUnderItsName(t *testing.T
 	freshStates(t)
 	c := model.Collector{Name: "c"}
 	c.Transform.State = true
-	key := pythonStateKey{collector: "c", what: "transform", target: "a"}
+	key := pythonStateKey{collector: "c", what: "transform", owner: "a"}
 	first := pythonStates.stayOf("c")
 	FollowPythonStates([]model.Collector{c})
 	pythonStates.put(key, `{"n":1}`, first)
@@ -286,7 +290,7 @@ func TestEveryStaticTargetKeepsItsStates(t *testing.T) {
 	each := func(do func(key pythonStateKey)) {
 		for i := range targets {
 			for _, what := range []string{"pre-script", "transform"} {
-				do(pythonStateKey{collector: "c", what: what, target: fmt.Sprint("target", i)})
+				do(pythonStateKey{collector: "c", what: what, owner: fmt.Sprint("target", i)})
 			}
 		}
 	}

@@ -165,14 +165,13 @@ func TestAnAnswerStopsWhenItsClientIsGone(t *testing.T) {
 func TestTheSameSeriesOfManyTargetsTakeLittleMemory(t *testing.T) {
 	const targets, series = 300, 100
 	labels := map[string]string{"env": "production", "datacenter": "dc1", "rack": "r1", "team": "infra", "hostname": "h"}
-	heap := func() uint64 {
+	heap := func() int64 {
 		runtime.GC()
 		runtime.GC()
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
-		return m.HeapAlloc
+		return int64(m.HeapAlloc)
 	}
-	before := heap()
 	held := make([]*storedResult, targets)
 	for i := range held {
 		var set model.MetricSet
@@ -182,8 +181,11 @@ func TestTheSameSeriesOfManyTargetsTakeLittleMemory(t *testing.T) {
 		set = withTargetLabels(set, labels)
 		held[i] = storeStaticResult(strconv.Itoa(i), labels, &set, time.Time{})
 	}
-	if each := (heap() - before) / (targets * series); each > 60 {
-		t.Errorf("a series takes %d bytes, want at most 60", each)
-	}
+	// What the heap loses when they are let go, not what it gained since they
+	// were made: what earlier tests left may go in between.
+	remembered := heap()
 	runtime.KeepAlive(held)
+	if each := (remembered - heap()) / (targets * series); each < 1 || each > 60 {
+		t.Errorf("a series takes %d bytes, want 1 to 60", each)
+	}
 }

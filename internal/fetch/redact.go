@@ -557,9 +557,10 @@ var textCredentials = []struct {
 // textField matches a key or field name in text and what follows it up to
 // its value: token=, "api_key": ", password: , 'token' => ', token%3D of a
 // query that was escaped once more, and \"password\":\" in JSON written as a
-// string inside JSON, with escaped quotes. Its second group is the quote that
-// opens the value, if any.
-var textField = regexp.MustCompile(`([A-Za-z0-9_.-]+)\\?["']?\s*(?:=>|[:=]|%3[ADad])\s*(\\?["']?)`)
+// string inside JSON, with escaped quotes, and &quot;password&quot;:&quot; in
+// JSON an HTML error page shows. Its second group is the quote that opens the
+// value, if any.
+var textField = regexp.MustCompile(`([A-Za-z0-9_.-]+)(?:\\?["']|&(?:quot|apos|#34|#39|#x22|#x27);)?\s*(?:=>|[:=]|%3[ADad])\s*(\\?["']|&(?:quot|apos|#34|#39|#x22|#x27);|)`)
 
 // textValue is the value that follows a textField without a quote.
 var textValue = regexp.MustCompile(`^[^\s"'&,;{}<>\[\]][^\s"'&,;}<>]*`)
@@ -604,8 +605,22 @@ func textValueEnd(name, quote, text string) int {
 // is a plain one, or the \" of JSON written inside JSON. One with backslashes
 // before it is a part of the value where they escape it: any odd number of
 // them before a plain quote, and three, seven and so on before an escaped one,
-// whose value has every backslash doubled.
+// whose value has every backslash doubled. A quote written as an HTML entity
+// is closed by the same entity, unless a backslash escapes it.
 func closingQuote(quote, text string) int {
+	if quote[0] == '&' {
+		line, _, _ := strings.Cut(text, "\n")
+		for at := 0; ; at += len(quote) {
+			next := strings.Index(line[at:], quote)
+			if next < 0 {
+				return len(line)
+			}
+			at += next
+			if before := line[:at]; (len(before)-len(strings.TrimRight(before, `\`)))%2 == 0 {
+				return at
+			}
+		}
+	}
 	escaped, mark := len(quote) == 2, quote[len(quote)-1]
 	slashes := 0
 	for i := 0; i < len(text); i++ {

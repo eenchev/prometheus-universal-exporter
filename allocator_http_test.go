@@ -267,6 +267,27 @@ func TestAllocatorModeResumesFromTheCacheDirectoryWithoutTheAllocator(t *testing
 	}
 }
 
+// The static targets of a cached bundle are scraped from the start, by a
+// server that already knows its allocator client: a scrape reads it while the
+// exporter is still starting. Under the race detector the child says so when
+// the two are not ordered.
+func TestAllocatorModeScrapesTheCachedStaticTargetsFromTheStart(t *testing.T) {
+	dir := t.TempDir()
+	target := testutil.Serving(t, "", "value=7\n")
+	installBundle(t, dir, map[string]string{
+		"config.yaml":              allocatorTestConfig,
+		allocapi.StaticTargetsFile: "interval: 1s\ntargets:\n  - {name: one, collector: a, target: '" + target.URL + "'}\n",
+	})
+	p := startAllocatorExporter(t, "--allocator.url=http://"+testutil.RefusingAddress(t), "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080")
+	testutil.WaitFor(t, "the static target to be scraped", func() bool {
+		_, body := p.get(t, "/static-targets")
+		return strings.Contains(body, "a_value{") && strings.Contains(body, "} 7")
+	})
+	if logs := p.logs.String(); strings.Contains(logs, "DATA RACE") {
+		t.Fatalf("the exporter raced while it started:\n%s", logs)
+	}
+}
+
 // A bundle in the cache directory that does not load is not started with:
 // the exporter awaits the allocator, and says why.
 func TestAllocatorModeAwaitsTheAllocatorWhenTheCachedBundleDoesNotLoad(t *testing.T) {
@@ -353,12 +374,13 @@ func TestAllocatorModeNamesTheGenerationOfTheConfigurationInForce(t *testing.T) 
 	releaseOnce := sync.OnceFunc(func() { close(release) })
 	t.Cleanup(releaseOnce)
 	server := exporter.NewServer(manager, "python3", logger)
-	client, stop, err := mode.startClient(manager, cached, logger)
+	client, err := mode.newClient(manager, cached, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(stop)
 	server.SetAllocatorStatus(allocatorStatus(client, mode.url, mode.member))
+	stop := runClient(client)
+	t.Cleanup(stop)
 	get := func(path string) (int, string) {
 		w := httptest.NewRecorder()
 		server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -431,10 +453,11 @@ func TestStoppingTheAllocatorClientWaitsForItsRun(t *testing.T) {
 	r := &blockingReloader{entered: make(chan struct{}), release: make(chan struct{})}
 	release := sync.OnceFunc(func() { close(r.release) })
 	t.Cleanup(release)
-	_, stop, err := mode.startClient(r, "", newLogger("error", io.Discard))
+	client, err := mode.newClient(r, "", newLogger("error", io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
+	stop := runClient(client)
 	select {
 	case <-r.entered:
 	case <-time.After(30 * time.Second):
@@ -468,10 +491,11 @@ func TestAllocatorModeResumingFromItsCacheAsksForTheCredentialAtOnce(t *testing.
 	mode := &allocatorMode{url: a.server.URL, cacheDir: t.TempDir(), member: "pod-0", advertise: "10.0.0.7:8080"}
 	logger := newLogger("error", io.Discard)
 	manager, cached := mode.startManager(logger, "python3", nil, nil, false)
-	_, stop, err := mode.startClient(manager, cached, logger)
+	client, err := mode.newClient(manager, cached, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
+	stop := runClient(client)
 	testutil.WaitFor(t, "the first bundle to be in force", func() bool { return !manager.Awaiting() })
 	stop()
 	a.server.Close()

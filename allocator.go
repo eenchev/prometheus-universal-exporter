@@ -311,30 +311,31 @@ func (c unboundedProbesCheck) ReloadReplacing(trigger, generation string, replac
 	return err
 }
 
-// startClient makes the allocator client and runs it until stop, which
-// returns once the client's Run has: a bundle being written then is put in
-// force or refused, not cut short. stop may be called more than once.
-func (a *allocatorMode) startClient(manager allocclient.Reloader, generation string, logger *slog.Logger) (client *allocclient.Client, stop func(), err error) {
-	client, err = allocclient.New(allocclient.Options{
+// newClient makes the allocator client, which runClient runs.
+func (a *allocatorMode) newClient(manager allocclient.Reloader, generation string, logger *slog.Logger) (*allocclient.Client, error) {
+	return allocclient.New(allocclient.Options{
 		URL: a.url, CacheDir: a.cacheDir, Member: a.member, Advertise: a.advertise, TokenFile: a.tokenFile, Capacity: a.capacity,
 		Version:           exporter.BuildVersion().Version,
 		StaticTargetsPath: a.staticTargetsPath,
 		Manager:           manager, Logger: logger, Generation: generation,
 		RateShare: fetch.SetRateShare, OTLPIdentity: a.otlpIdentity, Results: a.results, Views: a.views,
 	})
-	if err != nil {
-		return nil, nil, err
-	}
+}
+
+// runClient runs the allocator client until stop, which returns once the
+// client's Run has: a bundle being written then is put in force or refused,
+// not cut short. stop may be called more than once.
+func runClient(client *allocclient.Client) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		client.Run(ctx)
 	}()
-	return client, func() {
+	return func() {
 		cancel()
 		<-done
-	}, nil
+	}
 }
 
 // allocatorStatus is the source of the allocator self-metrics: how client

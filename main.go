@@ -150,6 +150,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 		manager.SetWatchInterval(o.watchInterval)
 	}
 	server := newServer(o, manager, logger, otlpLogs)
+	// The server is told of the allocator client before anything that reads
+	// it runs: a reload, a static target's scrape or the client itself.
+	var allocClient *allocclient.Client
+	if o.alloc != nil {
+		o.alloc.staticTargetsPath = o.staticTargetsEndpoint
+		o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
+		o.alloc.results = server.StaticResults
+		o.alloc.views = server.ViewParts
+		var err error
+		allocClient, err = o.alloc.newClient(unboundedProbesCheck{Manager: manager, limit: o.maxConcurrent, logger: logger}, generation, logger)
+		if err != nil {
+			logger.Error("invalid command line; exiting", "error", err.Error())
+			return 2
+		}
+		server.SetAllocatorStatus(allocatorStatus(allocClient, o.alloc.url, o.alloc.member))
+		server.SetStaticTargetOwners(allocClient.Member(), allocClient.Owners)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -177,22 +194,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// The allocator client heartbeats and takes new bundles until run
 	// returns: through --web.shutdown-delay too, its heartbeats saying the
 	// exporter is shutting down.
-	var allocClient *allocclient.Client
 	stopAllocClient := func() {}
-	if o.alloc != nil {
-		o.alloc.staticTargetsPath = o.staticTargetsEndpoint
-		o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
-		o.alloc.results = server.StaticResults
-		o.alloc.views = server.ViewParts
-		var err error
-		allocClient, stopAllocClient, err = o.alloc.startClient(unboundedProbesCheck{Manager: manager, limit: o.maxConcurrent, logger: logger}, generation, logger)
-		if err != nil {
-			logger.Error("invalid command line; exiting", "error", err.Error())
-			return 2
-		}
+	if allocClient != nil {
+		stopAllocClient = runClient(allocClient)
 		defer stopAllocClient()
-		server.SetAllocatorStatus(allocatorStatus(allocClient, o.alloc.url, o.alloc.member))
-		server.SetStaticTargetOwners(allocClient.Member(), allocClient.Owners)
 	}
 
 	logger.Info("starting exporter", startupFields(o, manager)...)

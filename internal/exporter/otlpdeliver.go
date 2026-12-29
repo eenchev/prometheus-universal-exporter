@@ -232,7 +232,11 @@ func (s *Server) deliverOTLPOf(ctx context.Context, signal otlpSignal, cfg model
 	}
 	tlsSettings := cfg.TLS
 	for retries := 0; ; retries++ {
-		attempt := min(timeout, time.Until(deadline))
+		// The first attempt is made even where building the request took
+		// all of the budget. It has a limit then too: a client whose timeout
+		// is not positive has none, and an endpoint that never answers would
+		// hold the export, and at shutdown the exit, forever.
+		attempt := min(timeout, max(time.Until(deadline), otlpMinAttempt))
 		answer, err := s.sendOTLPOf(ctx, signal, cfg, tlsSettings, body, attempt)
 		if err == nil || !answer.retryable {
 			return retries, answer.partial, err
@@ -242,7 +246,9 @@ func (s *Server) deliverOTLPOf(ctx context.Context, signal otlpSignal, cfg model
 			wait = otlpJittered(otlpBackoff(retries), cfg.RetryJitter)
 		}
 		// Another attempt is only worth starting if it has time to finish.
-		if time.Until(deadline) < wait+otlpMinAttempt {
+		// The endpoint may ask for a wait as long as a duration can be, which
+		// nothing can be added to.
+		if time.Until(deadline)-otlpMinAttempt < wait {
 			return retries, otlpPartialSuccess{}, err
 		}
 		signal.logger.Debug("retrying the OTLP export", "error", err, "retry", retries+1, "after", wait.String())
@@ -482,17 +488,11 @@ func partialSuccessOf(body []byte, contentType string, kind otlpSignalKind) otlp
 // retryAfter reads a Retry-After header, in seconds or as an HTTP date; zero
 // when there is none or it cannot be read.
 func retryAfter(value string, now time.Time) time.Duration {
-	value = strings.TrimSpace(value)
-	if value == "" {
+	if value = strings.TrimSpace(value); value == "" {
 		return 0
 	}
-	if seconds, err := strconv.Atoi(value); err == nil {
-		return max(time.Duration(seconds)*time.Second, 0)
-	}
-	if at, err := http.ParseTime(value); err == nil {
-		return max(at.Sub(now), 0)
-	}
-	return 0
+	wait, _ := fetch.ParseRetryAfter(value, now)
+	return wait
 }
 
 // compressOTLP gzips a request's JSON unless compression is none.

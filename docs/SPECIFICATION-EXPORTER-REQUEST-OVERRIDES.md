@@ -383,8 +383,9 @@ with one (§ 42.10b).
   first MUST send the values the first request sent.
 - **Since the last success.** `~last_success(fallback)` MUST start the
   placeholder from the time (as above) of the last successful trip of the
-  same collector, static target (none for a probe), target, `path` and
-  `param_<name>` parameters, and, while none is known, from the trip's time
+  same collector, static target (none for a probe), target, `method`, `path`,
+  `body`, `message` and `param_<name>` parameters, and headers forwarded with
+  the probe, which MUST NOT be kept readable, and, while none is known, from the trip's time
   moved by the fallback, which is required and is `-` and amounts as an
   offset's; the offset, truncation and zone MUST apply after either. A
   trip that fails, or carries on past a failed stage, a debug run and an

@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,9 @@ func TestOTLPRetryAfter(t *testing.T) {
 		"soon":                          0,
 		"Tue, 01 Sep 2026 12:00:07 GMT": 7 * time.Second,
 		"Tue, 01 Sep 2026 11:00:00 GMT": 0,
+		// More seconds than a duration holds are the most it holds, not none.
+		"10000000000":          math.MaxInt64 / time.Second * time.Second,
+		"99999999999999999999": math.MaxInt64 / time.Second * time.Second,
 	} {
 		if got := retryAfter(value, now); got != want {
 			t.Errorf("Retry-After %q = %s, want %s", value, got, want)

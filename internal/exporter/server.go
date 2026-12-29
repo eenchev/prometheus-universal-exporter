@@ -956,7 +956,7 @@ func (s *Server) probeTrip(ctx context.Context, p upstreamProbe) (answered *prob
 	job := collectJob{
 		collector: c, target: p.target, overrides: p.overrides, headers: p.forwarded,
 		rec: rec, display: logTarget, cacheKey: p.cacheKey, revalidateKey: p.cacheKey, budget: p.budget, budgetSource: p.budgetSource,
-		lastSuccess: lastSuccessKey(c, nil, p.target, p.overrides),
+		lastSuccess: lastSuccessKey(c, nil, p.target, p.overrides, p.forwarded),
 		log: collectLog{
 			key:    p.failureKey(),
 			failed: "probe failed", continuing: "probe stage failed; continuing", recovery: "probe recovered",

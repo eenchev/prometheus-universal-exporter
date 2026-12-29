@@ -1,7 +1,11 @@
 package exporter
 
 import (
-	"strings"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -10,7 +14,7 @@ import (
 )
 
 // A clock placeholder with ~last_success starts from the time of the last
-// successful trip of the same collector, target and parameters
+// successful trip of the same collector, target, parameters and caller
 // (fetch/clockplaceholders.go). The exporter keeps that time (the clock the
 // trip's placeholders were filled from) for each of them in memory. A start
 // forgets them all, and each placeholder then starts from its fallback. A
@@ -65,32 +69,66 @@ func (l *lastSuccesses) record(key string, now time.Time) {
 	l.at[key] = now
 }
 
-// lastSuccessKey is the key a last success is kept under: the collector,
-// the static target ("" for a probe), the target, the path a probe or
-// target sets, and the parameters. So two targets, or two tenants of one,
-// each start from their own. It is "" for a trip whose placeholders and
-// transform read no last success.
-func lastSuccessKey(c *model.Collector, static *model.StaticTarget, target string, overrides fetch.RequestOverrides) string {
+// lastSuccessKey is the key a last success is kept under: the collector and
+// what tells its trips' answers apart (tripIdentity). It is "" for a trip
+// whose placeholders and transform read no last success.
+func lastSuccessKey(c *model.Collector, static *model.StaticTarget, target string, overrides fetch.RequestOverrides, forwarded http.Header) string {
 	since := c.Clock.Since || c.TransformClock.Since
-	name := ""
 	if static != nil {
-		name = static.Name
 		since = since || fetch.TargetClockUse(static).Since
 	}
 	if !since {
 		return ""
 	}
-	names := model.SortedKeys(overrides.Params)
-	var b strings.Builder
-	for _, part := range []string{c.Name, name, target, overrides.Path} {
-		b.WriteString(part)
-		b.WriteByte(0)
+	return tripIdentity(c.Name, static, target, overrides, forwarded)
+}
+
+// tripIdentity is a digest of whose answers a trip reads, for what is kept
+// from one trip to the next beside the cache: the last success, and a
+// script's state. It covers the collector's name, the static target's ("" for
+// a probe), the target, the parameters, and what a probe changes of the
+// request: its method, path, body and message, and the headers forwarded with
+// it, a credential or a tenant among them. So two targets, or two tenants of
+// one, each start from their own.
+//
+// A collector's definition is not in it, as its cache key's is, nor a static
+// target's: what is kept outlives an edit of either, and a credential of
+// theirs that is changed. How a probe asks, its timeout for one, is not in it
+// either. Each part is written with its length, and none can be read back.
+func tripIdentity(collector string, static *model.StaticTarget, target string, overrides fetch.RequestOverrides, forwarded http.Header) string {
+	parts := make([]string, 0, 16)
+	list := func(values ...string) { parts = append(append(parts, strconv.Itoa(len(values))), values...) }
+	optional := func(value *string) {
+		if value == nil {
+			list()
+			return
+		}
+		list(*value)
 	}
-	for _, param := range names {
-		b.WriteString(param)
-		b.WriteByte('=')
-		b.WriteString(overrides.Params[param])
-		b.WriteByte(0)
+	name := ""
+	if static != nil {
+		name = static.Name
 	}
-	return b.String()
+	list(collector, name, target, overrides.Method, strconv.FormatBool(overrides.PathSet), overrides.Path)
+	optional(overrides.Body)
+	optional(overrides.Message)
+	list(model.SortedKeys(overrides.Params)...)
+	for _, param := range model.SortedKeys(overrides.Params) {
+		list(overrides.Params[param])
+	}
+	// A static target's name says whose its headers are.
+	if static == nil {
+		headers := model.SortedKeys(forwarded)
+		list(headers...)
+		for _, header := range headers {
+			list(forwarded[header]...)
+		}
+	}
+	digest := sha256.New()
+	for _, part := range parts {
+		_, _ = io.WriteString(digest, strconv.Itoa(len(part)))
+		_, _ = digest.Write([]byte{':'})
+		_, _ = io.WriteString(digest, part)
+	}
+	return hex.EncodeToString(digest.Sum(nil))
 }

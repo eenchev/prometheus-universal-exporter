@@ -602,11 +602,11 @@ func (s *Server) debugTrip(ctx context.Context, trace *probeTrace, p debugProbe)
 	job := collectJob{
 		collector: p.collector, target: p.target, overrides: p.overrides, headers: p.forwarded,
 		display: p.logTarget, budget: p.budget, budgetSource: p.budgetSource,
-		scrape: p.static != nil, log: debugLog(p),
+		scrape: p.static != nil, static: p.static, log: debugLog(p),
 		pasted: p.pasted, pastedSteps: p.pastedSteps, requester: p.requester,
 		// It starts from the last success the same trip would, and keeps
 		// none of its own (collect).
-		lastSuccess: lastSuccessKey(p.collector, p.static, p.target, p.overrides),
+		lastSuccess: lastSuccessKey(p.collector, p.static, p.target, p.overrides, p.forwarded),
 		// A debug probe revalidates the response the same probe would,
 		// and shows the conditional request; it keeps nothing.
 		revalidateKey: p.staleKey,

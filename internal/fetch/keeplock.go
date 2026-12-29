@@ -47,13 +47,13 @@ func lockBeside(ctx context.Context, path, name string) (unlock func(), err erro
 	for wait := minLockWait; ; wait = min(max(2*wait, minLockWait), maxLockWait) {
 		f, err := os.OpenFile(lock, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- beside the configuration's keep_file
 		if err != nil {
-			return func() {}, nil
+			return func() {}, nil //nolint:nilerr // without a lock there is nothing to wait for
 		}
 		locked, err := tryLockFile.Get()(f)
 		if err != nil {
 			_ = os.Remove(lock)
 			_ = f.Close()
-			return func() {}, nil
+			return func() {}, nil //nolint:nilerr // without a lock there is nothing to wait for
 		}
 		if locked {
 			// The one who held it took the file away: a lock on what is no

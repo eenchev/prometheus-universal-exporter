@@ -247,9 +247,11 @@ kinds MUST be supported, `steps` as § 42.6b says:
   login's keep file is written (below), under a digest of the endpoint, the
   virtual host and the file's token, and read before each login: a token
   there that this exporter neither read nor wrote last MUST be sent, and one
-  that could not be written MUST be written at the next login. A
-  keep file that is there and cannot be read MUST NOT be replaced. A
-  keep file that is there and cannot be read MUST NOT be replaced. Without
+  that could not be written MUST be written at the next login. Of
+  the tokens of several keep files, and of one kept in memory, the one
+  answered last MUST be sent. A
+  keep file that is there and cannot be read MUST NOT be replaced, and MUST
+  NOT bring an earlier token back once it can be. Without
   `keep_file` it MUST be kept in memory only. Such
   logins MUST be made one at a time, so that no refresh token is sent twice; the login of a relative `url` at another target MUST
   send the file's until its own endpoint answers one. `refresh_token_file` MUST be
@@ -467,7 +469,15 @@ values from its answer, and send the value `token` names as the token.
   this one's last, or when this one keeps none, and this one's kept
   otherwise, so that a write that failed leaves no older values used. A file that cannot be written
   MUST leave the login made, logged as a warning, and `--dry-run` MUST warn
-  of a directory that is not there.
+  of a directory that is not there. A value `refresh_steps` read anew MUST be
+  kept and written even when a later one of them fails. Where the file system
+  has locks, exporters that share the file MUST make a login of one digest,
+  and write the file, one at a time, by a lock beside it that is gone once
+  released and that a killed exporter leaves free; without locks they MUST
+  log in as though alone. A shutdown MUST wait for the logins that write a
+  keep file within `--web.shutdown-timeout`, MUST start none after them, and
+  MUST log a warning when some are left. All of it holds for an `oauth2`
+  login's and `request.xoauth2`'s keep file too.
 - **Counted, traced and shown.** A login of `refresh_steps` MUST be
   counted in `http_exporter_login_refreshes_total` besides
   `http_exporter_logins_total`, but for a debug run's. Each step MUST be

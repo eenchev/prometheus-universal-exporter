@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -111,7 +112,7 @@ func TestProbesUnderReloads(t *testing.T) {
 				}
 				request := httptest.NewRequest(http.MethodGet, probePath(collector, target.URL, fmt.Sprintf("&param_id=%d", id)), nil).WithContext(ctx)
 				request.Header.Set("Authorization", fmt.Sprintf("Bearer %d", credential))
-				request.Header.Set("X-Tenant", fmt.Sprint(tenant))
+				request.Header.Set("X-Tenant", strconv.Itoa(tenant))
 				recorder := httptest.NewRecorder()
 				before := inForce.Load()
 				handler.ServeHTTP(recorder, request)

@@ -322,6 +322,25 @@ func (a *allocatorMode) newClient(manager allocclient.Reloader, generation strin
 	})
 }
 
+// newAllocatorClient makes the allocator client of an exporter in allocator
+// mode, nil outside it, and tells server of it.
+func newAllocatorClient(o *options, manager *config.Manager, server *exporter.Server, generation string, logger *slog.Logger) (*allocclient.Client, error) {
+	if o.alloc == nil {
+		return nil, nil
+	}
+	o.alloc.staticTargetsPath = o.staticTargetsEndpoint
+	o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
+	o.alloc.results = server.StaticResults
+	o.alloc.views = server.ViewParts
+	client, err := o.alloc.newClient(unboundedProbesCheck{Manager: manager, limit: o.maxConcurrent, logger: logger}, generation, logger)
+	if err != nil {
+		return nil, err
+	}
+	server.SetAllocatorStatus(allocatorStatus(client, o.alloc.url, o.alloc.member))
+	server.SetStaticTargetOwners(client.Member(), client.Owners)
+	return client, nil
+}
+
 // runClient runs the allocator client until stop, which returns once the
 // client's Run has: a bundle being written then is put in force or refused,
 // not cut short. stop may be called more than once.

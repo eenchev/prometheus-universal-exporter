@@ -152,20 +152,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	server := newServer(o, manager, logger, otlpLogs)
 	// The server is told of the allocator client before anything that reads
 	// it runs: a reload, a static target's scrape or the client itself.
-	var allocClient *allocclient.Client
-	if o.alloc != nil {
-		o.alloc.staticTargetsPath = o.staticTargetsEndpoint
-		o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
-		o.alloc.results = server.StaticResults
-		o.alloc.views = server.ViewParts
-		var err error
-		allocClient, err = o.alloc.newClient(unboundedProbesCheck{Manager: manager, limit: o.maxConcurrent, logger: logger}, generation, logger)
-		if err != nil {
-			logger.Error("invalid command line; exiting", "error", err.Error())
-			return 2
-		}
-		server.SetAllocatorStatus(allocatorStatus(allocClient, o.alloc.url, o.alloc.member))
-		server.SetStaticTargetOwners(allocClient.Member(), allocClient.Owners)
+	allocClient, err := newAllocatorClient(o, manager, server, generation, logger)
+	if err != nil {
+		logger.Error("invalid command line; exiting", "error", err.Error())
+		return 2
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)

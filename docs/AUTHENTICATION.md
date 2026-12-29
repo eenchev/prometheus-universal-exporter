@@ -528,10 +528,13 @@ may then refuse the old token.
 - A file that cannot be written, or is there and cannot be read, leaves the
   login done, logs a warning and is written at the next login. [`--dry-run`](DEBUGGING.md#dry-run) warns about
   a directory that does not exist.
+- Of two files, or of a file and what the exporter remembers, the token
+  answered last is sent.
 - Replicas that share the file on a shared volume take each other's tokens,
-  but do not wait for each other: two that log in at the same moment may both
-  send the old one. For an endpoint that revokes a token sent twice, run one
-  replica of the collector.
+  and [wait for each other](#keeping-the-token-across-restarts), so that no
+  refresh token is sent twice. On a volume without file locks they do not
+  wait: for an endpoint that revokes a token sent twice, run one replica of
+  the collector there.
 
 #### Signing in in a browser
 
@@ -844,7 +847,16 @@ one with `refresh_steps`, so a restart causes no sign-in.
   it.
 - Exporters that share the file on a shared volume take each other's
   tokens. A login reads the file again whenever its token is due or refused,
-  and takes a token there that differs from the one it last had.
+  and takes a token that another exporter wrote there since.
+- They also log in one at a time: a login holds a lock on a hidden file
+  beside `keep_file`, `.wellness-login.json.<digest>.lock`, which is there
+  only while it runs. The lock is the operating system's (`flock`, on Linux
+  and macOS), so an exporter that is killed leaves none held. On a file
+  system without such locks, the logins do not wait for each other.
+- A shutdown waits for a login that writes the file, within
+  `--web.shutdown-timeout`, so that a value the server gave once is not lost.
+- What `refresh_steps` read before one of them failed is kept, since the
+  server may take the value it replaced no more.
 
 ### Where a login goes
 
@@ -1088,9 +1100,10 @@ first needs one.
   starts there with its full `steps`. On a volume that the replicas share
   (`ReadWriteMany`), the new replica takes the token and the kept values
   that the other replica wrote, and makes no sign-in.
-- Two replicas that write the file at the same time, as while a target
-  moves, may each replace the other's line for another login, which then
-  logs in again. The file itself is never left half written.
+- Two replicas that log in at the same time, as while a target moves, wait
+  for each other where the volume has file locks. Where it has none, each may
+  replace the other's line for another login, which then logs in again. The
+  file itself is never left half written.
 
 ### Secrets from a Kubernetes Secret
 

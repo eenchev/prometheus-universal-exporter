@@ -63,7 +63,8 @@ func TestALoginWaitsForAnotherExportersTurn(t *testing.T) {
 			sent <- err.Error()
 			return
 		}
-		defer turn.Release()
+		// Before the test goes on: the next one counts the logins in progress.
+		turn.Release()
 		sent <- turn.Token
 	}()
 	other := &keepFileStore{}

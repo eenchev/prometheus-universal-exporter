@@ -13,6 +13,106 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.24.0
+
+### What changed for you
+
+- Deploys exporter 2.24.0: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.24.0
+
+### What changed for you
+
+- The image has no shell, no package manager and no other command. It holds
+  Python, the exporter and the few Debian packages they need, so a scan finds
+  far less in it, and it is about a third smaller. `kubectl exec` into a shell
+  no longer works, nor does an exec probe or `preStop` hook that runs a shell
+  command: use `kubectl debug`
+  ([What the image contains](docs/DEPENDENCIES.md#what-the-image-contains)).
+  Python scripts cannot import `sqlite3`, `readline`, `curses` or `dbm` any
+  more. An image built `FROM` this one cannot `RUN` a shell command: build it
+  `FROM` a base of your own and copy the exporter into it.
+- A login with [`keep_file`](docs/AUTHENTICATION.md#keeping-the-token-across-restarts)
+  holds a lock on a hidden file beside it while it runs, and a shutdown waits
+  for it within `--web.shutdown-timeout`.
+- A few configuration errors read a little differently: one about a `grpc`
+  method starts with `request.method:`, and one about a username of `nats` or
+  `sip` with `request.username`, as those of the other types do.
+- `~last_success`, `$last_success` and a Python script's
+  [`state`](docs/PYTHON.md#state-between-runs) are kept for each forwarded
+  `Authorization` and other forwarded header apart. A probe whose forwarded
+  token is changed starts from the fallback and an empty state; a static
+  target keeps both.
+- The cloud metadata services' other addresses are refused too, unless
+  `allowed_targets` lists them
+  ([Restricting targets](docs/REQUESTS-CONNECTIONS.md#restricting-targets)):
+  `fd20:ce::254` (GCP), `fd00:c1::a9fe:a9fe` (Oracle Cloud),
+  `fe80::a9fe:a9fe` (OpenStack, Hetzner), `169.254.42.42` and `fd00:42::42`
+  (Scaleway).
+
+### New
+
+- The self-metrics `http_exporter_response_memory_bytes`,
+  `http_exporter_response_memory_max_bytes`,
+  `http_exporter_response_memory_waiting` and
+  `http_exporter_response_memory_wait_failures_total`, in the `capacity` group,
+  show how much memory the answers of the scrapes in progress take
+  ([Queues](docs/SELF-METRICS.md#queues)).
+- Every key of the configuration and static target schemas has a description,
+  which an editor shows beside it: `limits`, `tls`, `transform`, `retry` and
+  others had none.
+
+### Fixed
+
+- Many scrapes with large answers at once, or a few that read many pages or fan
+  out, no longer take more memory than the exporter has and have it killed.
+  What the answers of all scrapes in progress take is held to half of the
+  memory limit, and a scrape, or a request of a fan-out, that needs more waits
+  for room within its deadline ([Memory](docs/RUNNING.md#memory)).
+- The start page says when the last reload of the configuration or of the
+  static target file was refused, and that an earlier one is still in force. It
+  kept showing the reload before that, or none.
+- An `ipmi` scrape reads the other sensors when the BMC refuses to give one
+  sensor's record, and names that record among `errors`. It read no sensor.
+- A `kafka` collector with `AWS_MSK_IAM` finds the region in the broker names of
+  the AWS European Sovereign Cloud, under `amazonaws.eu`.
+- Exporters that share a login's `keep_file` on one volume no longer send the
+  same refresh token twice, nor drop each other's logins from the file.
+  Before, an identity provider that takes each refresh token once locked them
+  out.
+- Of two `keep_file`s that hold a refresh token of the same login, the newer
+  token is sent after a restart; before, the older one could be, and replaced
+  the newer.
+- A `keep_file` that could not be read for a while no longer brings a used
+  refresh token back.
+- A value that `refresh_steps` replaced is kept when a later one of the steps
+  fails, and when the write of `keep_file` failed.
+- A refresh token answered while the exporter shuts down is written before it
+  exits.
+- What reads as a credential is now masked whole in response excerpts in the
+  log, the probe's answer, the pages and the traces: a quoted value with
+  blanks or punctuation in it, a list, an `Authorization` header of any
+  scheme, every pair of a `Cookie` header, an HTML form's inputs, and JSON
+  escaped in an HTML page.
+- An exporter in [allocator mode](docs/ALLOCATOR.md) that starts from its
+  cached configuration no longer scrapes static targets before it knows it is
+  in that mode.
+- A request that waits for another's login to a `vault` secret store gives up
+  at its own deadline, instead of when that login ends.
+- Tenants that probe one collector and target with credentials or tenant
+  headers of their own no longer share a script's `state`, nor the start of a
+  `~last_success` window, which made one tenant's scrape skip what another's
+  had just asked for.
+- An OTLP endpoint that answers `Retry-After` with a date centuries ahead no
+  longer stops the export, and the exporter's exit, for good; seconds past what
+  can be counted are no longer read as none.
+- An OTLP export that took its whole time to build has a limit on its request
+  again; an endpoint that never answered could hold it, and the exit, forever.
+- An older data point exported after a newer one, such as a cached answer's, is
+  no longer taken for a counter's reset, nor sent with a start after its own
+  time; and a summary without a `_count` starts again when its `_sum` falls.
+
 ## chart 2.23.0
 
 ### What changed for you

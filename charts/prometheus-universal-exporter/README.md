@@ -110,7 +110,7 @@ The chart is published to GitHub Container Registry as an OCI artifact:
 ```bash
 helm install prometheus-universal-exporter \
   oci://ghcr.io/eenchev/charts/prometheus-universal-exporter \
-  --version 2.23.0 \
+  --version 2.24.0 \
   --namespace monitoring \
   --create-namespace \
   -f values.yaml
@@ -145,7 +145,7 @@ helm install prometheus-universal-exporter \
 ```bash
 helm upgrade prometheus-universal-exporter \
   oci://ghcr.io/eenchev/charts/prometheus-universal-exporter \
-  --version 2.23.0 \
+  --version 2.24.0 \
   --namespace monitoring \
   -f values.yaml
 ```
@@ -161,7 +161,7 @@ one after another, so three take about seven minutes:
 ```bash
 helm upgrade prometheus-universal-exporter \
   oci://ghcr.io/eenchev/charts/prometheus-universal-exporter \
-  --version 2.23.0 \
+  --version 2.24.0 \
   --namespace monitoring \
   -f values.yaml \
   --wait --timeout 15m
@@ -2402,7 +2402,7 @@ The chart can be a dependency of your own chart. Its values then go under its na
 # Chart.yaml of the parent chart
 dependencies:
   - name: prometheus-universal-exporter
-    version: 2.23.0
+    version: 2.24.0
     repository: oci://ghcr.io/eenchev/charts
     condition: prometheus-universal-exporter.enabled
 ```

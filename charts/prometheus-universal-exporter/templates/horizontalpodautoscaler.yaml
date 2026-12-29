@@ -1,28 +1,11 @@
 {{- include "prometheus-universal-exporter.requireBlocks" . -}}
-{{- if .Values.autoscaling.enabled }}
+{{- include "prometheus-universal-exporter.validateAutoscaling" . }}
+{{- if eq (include "prometheus-universal-exporter.autoscaler" .) "hpa" }}
 {{- $scaling := .Values.autoscaling }}
 {{- $minReplicas := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.minReplicas" $scaling.minReplicas 1 2147483647) }}
 {{- $maxReplicas := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.maxReplicas" $scaling.maxReplicas 1 2147483647) }}
-{{- if lt (int64 $maxReplicas) (int64 $minReplicas) }}
-{{- fail (printf "autoscaling.maxReplicas %s is below autoscaling.minReplicas %s" ($maxReplicas | default "<nil>") ($minReplicas | default "<nil>")) }}
-{{- end }}
 {{- $busy := include "prometheus-universal-exporter.averageValue" (list "autoscaling.targetBusy" $scaling.targetBusy) }}
 {{- $perPod := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.targetStaticTargetsPerPod" $scaling.targetStaticTargetsPerPod 1 2147483647) }}
-{{- /* Without the allocator every pod scrapes every static target, so the
-       average per pod stays the whole count however many pods there are,
-       and the autoscaler would only ever scale up. */}}
-{{- if and $perPod (not (and .Values.allocator .Values.allocator.enabled)) }}
-{{- fail "autoscaling.targetStaticTargetsPerPod is set without allocator.enabled, but without the allocator every pod scrapes every static target, so the static targets per pod do not fall as pods are added; scale on targetBusy, or enable the allocator, which splits the static targets over the pods" }}
-{{- end }}
-{{- if and $busy (not $scaling.busyMetric) }}
-{{- fail "autoscaling.targetBusy is set, but autoscaling.busyMetric, the name the metrics adapter serves the metric under, is empty" }}
-{{- end }}
-{{- if and $perPod (not $scaling.staticTargetsMetric) }}
-{{- fail "autoscaling.targetStaticTargetsPerPod is set, but autoscaling.staticTargetsMetric, the name the metrics adapter serves the metric under, is empty" }}
-{{- end }}
-{{- if and (not $scaling.targetCPUUtilizationPercentage) (not $scaling.targetMemoryUtilizationPercentage) (not $busy) (not $perPod) (not $scaling.metrics) }}
-{{- fail "autoscaling.enabled needs something to scale on: targetCPUUtilizationPercentage, targetMemoryUtilizationPercentage, targetBusy, targetStaticTargetsPerPod or metrics" }}
-{{- end }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

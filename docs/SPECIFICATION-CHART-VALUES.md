@@ -102,8 +102,8 @@ The whole numbers the templates print themselves each have a range:
 `server.pythonMaxWorkers`, `server.pythonMaxIdleWorkers`, and a `podDisruptionBudget.minAvailable` or
 `maxUnavailable` given as a number, from 0 to 2147483647;
 `autoscaling.minReplicas`, `maxReplicas`,
-`targetCPUUtilizationPercentage` and `targetMemoryUtilizationPercentage`
-from 1 to 2147483647; and `service.port` from 1 to 65535. 2147483647 is what
+`targetCPUUtilizationPercentage`, `targetMemoryUtilizationPercentage` and
+`keda.pollingInterval` from 1 to 2147483647; and `service.port` from 1 to 65535. 2147483647 is what
 a Kubernetes count holds, and the most the exporter's count flags take on
 every platform; the exporter takes a larger count on a 64-bit platform
 (SPECIFICATION-EXPORTER.md § 30), and Kubernetes a longer grace period, and

@@ -569,9 +569,10 @@
     "autoscaling": {
       "type": "object",
       "additionalProperties": false,
-      "description": "An optional HorizontalPodAutoscaler for the Deployment, which then leaves replicaCount out, on CPU, memory, the exporter's own load (targetBusy) or, with the allocator, its static targets per pod. Without the allocator every replica scrapes every static target, and exports those with export_via_otlp once per replica: keep static targets in a release without it.",
+      "description": "An optional autoscaler for the Deployment, a HorizontalPodAutoscaler or, with type keda, a KEDA ScaledObject, which then leaves replicaCount out, on CPU, memory, the exporter's own load (targetBusy) or, with the allocator, its static targets per pod. Without the allocator every replica scrapes every static target, and exports those with export_via_otlp once per replica: keep static targets in a release without it.",
       "properties": {
         "enabled": {"type": "boolean"},
+        "type": {"type": "string", "enum": ["hpa", "keda"], "description": "hpa renders a HorizontalPodAutoscaler, keda a KEDA ScaledObject, which needs KEDA in the cluster."},
         "minReplicas": {"type": "integer", "minimum": 1, "maximum": 2147483647},
         "maxReplicas": {"type": "integer", "minimum": 1, "maximum": 2147483647},
         "targetCPUUtilizationPercentage": {"type": ["integer", "null"], "minimum": 1, "maximum": 2147483647},
@@ -584,7 +585,7 @@
           ],
           "exclusiveMinimum": 0,
           "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,9})?m?$",
-          "description": "The average number of probes and static target scrapes in progress per pod to keep, a number above 0 or a Kubernetes quantity such as 1500m, served by a metrics adapter as busyMetric."
+          "description": "The average number of probes and static target scrapes in progress per pod to keep, a number above 0 or a Kubernetes quantity such as 1500m, served by a metrics adapter as busyMetric or, with type keda, queried from keda.prometheusAddress."
         },
         "busyMetric": {
           "type": "string",
@@ -597,14 +598,35 @@
           ],
           "minimum": 1,
           "maximum": 2147483647,
-          "description": "The static targets per pod to keep, with allocator.enabled only, served by a metrics adapter as staticTargetsMetric."
+          "description": "The static targets per pod to keep, with allocator.enabled only, served by a metrics adapter as staticTargetsMetric or, with type keda, queried from keda.prometheusAddress."
         },
         "staticTargetsMetric": {
           "type": "string",
           "minLength": 1
         },
         "metrics": {"type": "array", "items": {"type": "object"}},
-        "behavior": {"type": "object"}
+        "behavior": {"type": "object"},
+        "keda": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Settings of the ScaledObject, read with type keda only.",
+          "properties": {
+            "prometheusAddress": {"type": "string", "pattern": "^$|^https?://", "description": "The URL of the Prometheus that targetBusy and targetStaticTargetsPerPod are queried from, required with either."},
+            "rateWindow": {"type": "string", "pattern": "^([0-9]+(ms|[smhdwy]))+$", "description": "The window of targetBusy's rate, a Prometheus duration of at least four selfMetrics.interval."},
+            "prometheusMetadata": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]}, "description": "Further metadata of the triggers on Prometheus, such as authModes; not serverAddress, query or threshold, which the chart sets."},
+            "prometheusAuthenticationRef": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "kind": {"type": "string", "enum": ["TriggerAuthentication", "ClusterTriggerAuthentication"]}
+              }
+            },
+            "pollingInterval": {"type": ["integer", "null"], "minimum": 1, "maximum": 2147483647, "description": "How often KEDA queries, in seconds; empty is KEDA's 30."},
+            "fallback": {"type": "object", "description": "The ScaledObject's fallback: the replicas to run while a trigger keeps failing."},
+            "triggers": {"type": "array", "items": {"type": "object"}, "description": "Further KEDA triggers."}
+          }
+        }
       }
     },
     "podDisruptionBudget": {

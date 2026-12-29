@@ -41,6 +41,22 @@ exporter's permissions, and makes its own requests to any target it names.
 Anyone who can open the page can do the same. Set it back once the collector
 is fixed; never leave it so in a shared deployment.
 {{- end }}
+{{- $scaling := .Values.autoscaling }}
+{{- if $scaling.enabled }}
+{{- $keda := eq (include "prometheus-universal-exporter.autoscaler" .) "keda" }}
+{{- if and (or $scaling.targetBusy (and $scaling.targetStaticTargetsPerPod (not $keda))) (not (include "prometheus-universal-exporter.selfMonitor" .)) }}
+
+WARNING: autoscaling reads the exporters' self-metrics from Prometheus, but this
+release renders no monitor for them (selfMetrics). Unless Prometheus scrapes
+every pod's {{ .Values.selfMetrics.path }} otherwise, the autoscaler has nothing to scale on.
+{{- end }}
+{{- if and $keda $scaling.targetStaticTargetsPerPod (not (include "prometheus-universal-exporter.allocatorServiceMonitor" .)) }}
+
+WARNING: autoscaling.targetStaticTargetsPerPod reads the allocator's metrics from
+Prometheus, but allocator.serviceMonitor.enabled is false. Set it to true, or
+have Prometheus scrape the allocator's /metrics otherwise.
+{{- end }}
+{{- end }}
 {{- $pdb := .Values.podDisruptionBudget }}
 {{- if and $pdb.enabled (not (kindIs "invalid" $pdb.maxUnavailable)) (has (toString $pdb.maxUnavailable) (list "0" "0%")) }}
 

@@ -1,0 +1,70 @@
+{{- include "prometheus-universal-exporter.requireBlocks" . -}}
+{{- /* autoscaling.type keda: a KEDA ScaledObject for the Deployment, from
+       which KEDA makes and owns the HorizontalPodAutoscaler. KEDA queries
+       Prometheus itself, so targetBusy and targetStaticTargetsPerPod need no
+       metrics adapter. */ -}}
+{{- include "prometheus-universal-exporter.validateAutoscaling" . }}
+{{- if eq (include "prometheus-universal-exporter.autoscaler" .) "keda" }}
+{{- $scaling := .Values.autoscaling }}
+{{- $keda := $scaling.keda }}
+{{- $namespace := .Values.namespaceOverride | default .Release.Namespace }}
+{{- $busy := include "prometheus-universal-exporter.averageValue" (list "autoscaling.targetBusy" $scaling.targetBusy) }}
+{{- $perPod := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.targetStaticTargetsPerPod" $scaling.targetStaticTargetsPerPod 1 2147483647) }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "prometheus-universal-exporter.fullname" . | quote }}
+  {{ with .Values.namespaceOverride }}namespace: {{ . | quote }}{{ end }}
+  labels:
+    {{- include "prometheus-universal-exporter.metadataLabels" (list .) | nindent 4 }}
+  annotations:
+    {{- include "prometheus-universal-exporter.metadataAnnotations" (list .) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "prometheus-universal-exporter.fullname" . | quote }}
+  minReplicaCount: {{ include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.minReplicas" $scaling.minReplicas 1 2147483647) }}
+  maxReplicaCount: {{ include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.maxReplicas" $scaling.maxReplicas 1 2147483647) }}
+  {{- with (include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.keda.pollingInterval" $keda.pollingInterval 1 2147483647)) }}
+  pollingInterval: {{ . }}
+  {{- end }}
+  {{- with $keda.fallback }}
+  fallback: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $scaling.behavior }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior: {{- toYaml . | nindent 8 }}
+  {{- end }}
+  triggers:
+    {{- with $scaling.targetCPUUtilizationPercentage }}
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.targetCPUUtilizationPercentage" . 1 2147483647) | quote }}
+    {{- end }}
+    {{- with $scaling.targetMemoryUtilizationPercentage }}
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: {{ include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.targetMemoryUtilizationPercentage" . 1 2147483647) | quote }}
+    {{- end }}
+    {{- if $busy }}
+    {{- /* The load of every exporter pod together, which the autoscaler
+           divides by the target. */}}
+    {{- $selector := printf "{namespace=%q,pod=~%q}[%s]" $namespace (include "prometheus-universal-exporter.podNamePattern" .) (toString $keda.rateWindow) }}
+    {{- $query := printf "sum(rate(http_exporter_static_targets_scrape_seconds_total%s)) + sum(rate(http_exporter_probes_seconds_total%s))" $selector $selector }}
+    {{- include "prometheus-universal-exporter.kedaPrometheusTrigger" (list $keda "busy" $query $busy) | nindent 4 }}
+    {{- end }}
+    {{- if $perPod }}
+    {{- /* The allocator's own count, which does not depend on the pods having
+           caught up with it. Its leader alone reports it; the max reads on
+           as one series when another allocator pod takes the lead. */}}
+    {{- $query := printf "max(pue_allocator_targets{kind=\"static\",namespace=%q,service=%q})" $namespace (include "prometheus-universal-exporter.allocatorFullname" .) }}
+    {{- include "prometheus-universal-exporter.kedaPrometheusTrigger" (list $keda "static-targets" $query $perPod) | nindent 4 }}
+    {{- end }}
+    {{- with $keda.triggers }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

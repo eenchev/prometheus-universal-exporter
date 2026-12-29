@@ -55,7 +55,7 @@ It reads answers in JSON, NDJSON, server-sent events, YAML, TOML, INI, XML, CSV,
 * Configuration watching and in-place reload, and `${NAME}` expansion from the environment
 * Self-metrics, including the standard `go_` and `process_` series and optionally per-request series
 * A target allocator that splits static targets over the exporter's pods
-* A HorizontalPodAutoscaler that can scale on how busy the pods are, or on static targets per pod
+* A HorizontalPodAutoscaler or a KEDA ScaledObject that can scale on how busy the pods are, or on static targets per pod
 * Debug tools on the Collectors page that run a collector on a pasted or fetched answer and show every stage (`server.debug`)
 
 ## Prerequisites
@@ -63,6 +63,7 @@ It reads answers in JSON, NDJSON, server-sent events, YAML, TOML, INI, XML, CSV,
 * Kubernetes cluster
 * Helm 3.22 or later, Helm 4 included. CI checks the chart with the Helm 4 release the repository pins and with Helm 3.22, the oldest supported, which must render the same manifests.
 * Prometheus Operator if you want to use `ServiceMonitor`, `PodMonitor` or `Probe`
+* [KEDA](https://keda.sh) if you want `autoscaling.type: keda`
 
 ## Quick start
 
@@ -1328,7 +1329,7 @@ priorityClassName: monitoring
 
 ### Autoscaling
 
-`autoscaling` renders an `autoscaling/v2` HorizontalPodAutoscaler, which then sets the Deployment's replica count. The chart leaves `replicaCount` out of the Deployment so that an upgrade does not reset it. By default it scales on CPU utilization, measured against `resources.requests`. You can add `targetMemoryUtilizationPercentage`, the exporter's own load (see below) and further `metrics`, and set scale-up and scale-down policies in `behavior`. A `maxReplicas` below `minReplicas`, or nothing to scale on, fails rendering.
+`autoscaling` renders an autoscaler, which then sets the Deployment's replica count. `autoscaling.type` is `hpa`, the default, an `autoscaling/v2` HorizontalPodAutoscaler, or `keda`, a [KEDA ScaledObject](#scaling-with-keda). Both take the same targets, with and without the [target allocator](#target-allocator). The chart leaves `replicaCount` out of the Deployment so that an upgrade does not reset it. By default it scales on CPU utilization, measured against `resources.requests`. You can add `targetMemoryUtilizationPercentage`, the exporter's own load (see below) and further `metrics`, and set scale-up and scale-down policies in `behavior`. A `maxReplicas` below `minReplicas`, or nothing to scale on, fails rendering.
 
 ```yaml
 autoscaling:
@@ -1345,7 +1346,7 @@ CPU is a poor measure for an exporter that mostly waits on its targets. Two valu
 - `targetBusy` scales on how busy the pods are: the average number of probes and static target scrapes in progress per pod, from the exporter's `http_exporter_probes_seconds_total` and `http_exporter_static_targets_scrape_seconds_total`. It is a number above 0 or a quantity such as `"1500m"`.
 - `targetStaticTargetsPerPod` scales on the static targets per pod, from `http_exporter_static_targets`, with the [target allocator](#target-allocator). It is a whole number. Without the allocator every pod scrapes every static target, so the number per pod does not fall as pods are added, and setting the value fails rendering.
 
-Each renders a `Pods` metric with an `AverageValue` target, named by `busyMetric` (`http_exporter_busy`) and `staticTargetsMetric` (`http_exporter_static_targets`). A metrics adapter must serve these metrics from Prometheus, and Prometheus must scrape the self-metrics of every pod, as the [self-metrics monitor](#4-configure-prometheus) does. [Autoscaling](../../docs/SELF-METRICS.md#autoscaling) in the self-metrics documentation has the prometheus-adapter rules for the two names, and a KEDA ScaledObject that does the same without an adapter.
+With `type: hpa`, each renders a `Pods` metric with an `AverageValue` target, named by `busyMetric` (`http_exporter_busy`) and `staticTargetsMetric` (`http_exporter_static_targets`). A metrics adapter must serve these metrics from Prometheus, and Prometheus must scrape the self-metrics of every pod, as the [self-metrics monitor](#4-configure-prometheus) does. [Autoscaling](../../docs/SELF-METRICS.md#autoscaling) in the self-metrics documentation has the prometheus-adapter rules for the two names. With `type: keda` no adapter is needed.
 
 ```yaml
 allocator:
@@ -1358,6 +1359,42 @@ autoscaling:
   targetBusy: 3
   targetStaticTargetsPerPod: 200
 ```
+
+#### Scaling with KEDA
+
+`autoscaling.type: keda` renders a `ScaledObject` for the Deployment instead, and KEDA makes the HorizontalPodAutoscaler from it. KEDA must be installed in the cluster. It queries Prometheus itself, at `keda.prometheusAddress`:
+
+```yaml
+allocator:
+  enabled: true
+  serviceMonitor:
+    enabled: true          # Prometheus must have the allocator's metrics
+autoscaling:
+  enabled: true
+  type: keda
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: null
+  targetBusy: 3
+  targetStaticTargetsPerPod: 200
+  keda:
+    prometheusAddress: http://prometheus-operated.monitoring.svc:9090
+```
+
+- `targetBusy` queries the exporters' self-metrics, so Prometheus must scrape every pod's, with `namespace` and `pod` labels, as the [self-metrics monitor](#4-configure-prometheus) does. Its rate is taken over `keda.rateWindow`, `2m`, which should hold at least four of `selfMetrics.interval`.
+- `targetStaticTargetsPerPod` queries the allocator's own count of static targets, so set `allocator.serviceMonitor.enabled: true`, or scrape the allocator's `/metrics` with the same `namespace` and `service` labels.
+- When Prometheus does not answer, or answers with nothing, the replica count stays. The chart sets `ignoreNullValues: "false"` on its triggers, since KEDA otherwise reads no answer as zero load and scales down to `minReplicas`. `keda.fallback` can name a replica count to run meanwhile, such as `{failureThreshold: 3, replicas: 4}`.
+- `keda.prometheusAuthenticationRef` names a TriggerAuthentication, or with `kind` a ClusterTriggerAuthentication, for a Prometheus that asks for credentials. `keda.prometheusMetadata` adds further metadata to the two triggers, such as `authModes: bearer` or `customHeaders`.
+- `keda.triggers` adds triggers of your own, `keda.pollingInterval` sets how often KEDA queries, and `behavior` is passed to the HorizontalPodAutoscaler KEDA makes. `metrics`, `busyMetric` and `staticTargetsMetric` belong to `type: hpa`; `metrics` with `type: keda` fails rendering.
+- `minReplicas` is at least 1: without a pod, no static target is scraped.
+
+To change a running release from `hpa` to `keda`, first delete the old autoscaler, `kubectl delete hpa RELEASE-prometheus-universal-exporter`. Helm removes it only after creating the ScaledObject, which KEDA refuses while another HorizontalPodAutoscaler scales the Deployment.
+
+#### Turning autoscaling on
+
+When an upgrade turns `autoscaling` on, `replicas` leaves the Deployment, and Kubernetes sets it to 1. The autoscaler raises it to `minReplicas` within about half a minute, and until then one pod does the work of all. Do it at a quiet time, and set `minReplicas` to at least the replicas the load needs, since the first scaling beyond it waits for metrics. Later upgrades leave the count alone.
+
+#### When not to autoscale
 
 Autoscaling suits a release that serves probes, or one whose static targets the [target allocator](#target-allocator) distributes across the pods. It does not suit [static targets](#static-targets) without the allocator. Every replica scrapes every static target, so each replica the autoscaler adds sends another full set of requests to every target, which increases the load it was meant to spread, and each replica serves its own results. A target with `export_via_otlp` is exported over OTLP by every replica, so the OTLP backend receives duplicate series under the same resource. The chart's notes warn when static targets are rendered with autoscaling and name the targets exported over OTLP. Put static targets in their own release, with `replicaCount: 1` and autoscaling off.
 
@@ -2386,7 +2423,7 @@ Every value has a default, and `values.yaml` documents each one in place. Helm c
 **Whole numbers.** A whole number is rendered as a whole number however it is written: `replicaCount: 2000000`, `2e6` and `2000000.0` in a values file all render `replicas: 2000000`, never `2e+06`. The whole numbers the chart renders itself have a range. A fraction or a number outside the range fails rendering; the schema refuses it and, when the schema is skipped, so do the templates. The ranges are:
 
 - 0 to 2147483647 for `replicaCount`, `terminationGracePeriodSeconds`, `allocator.terminationGracePeriodSeconds`, a `preStop` hook's `sleep.seconds`, `server.probeMaxConcurrent`, `server.pythonMaxWorkers`, `server.pythonMaxIdleWorkers` and a `podDisruptionBudget` count;
-- 1 to 2147483647 for the replicas and utilization targets of `autoscaling`;
+- 1 to 2147483647 for the replicas and utilization targets of `autoscaling`, and its `keda.pollingInterval`;
 - 1 to 65535 for `service.port`.
 
 A `podDisruptionBudget` count given as a string is rendered without quotes, so it must be what Kubernetes accepts on a budget, and otherwise fails rendering with a message that names the key. It is a whole number from 0 to 2147483647 or a percentage from `0%` to `100%`, written with no leading zero, because `"010"` would render as YAML's octal number, eight.
@@ -2428,7 +2465,7 @@ Whole numbers inside the other Kubernetes structures the chart passes through, s
 | `goGC` | object | unset | `percent`, the Go garbage collector's target, rendered as the container's `GOGC` environment variable: a whole number from 1 to 10000, or `"off"` with a Go memory limit in force; empty keeps Go's default, 100. See [Garbage collector](#garbage-collector). |
 | `healthProbes` | object | `mode: http` | `mode`: `http` GETs `/health` and `/ready` on the `http` port, `exec` runs the exporter's `--healthcheck` in the container; see [Probes](#probes). |
 | `livenessProbe` / `readinessProbe` | object | see [Probes](#probes) | The probes' timings; `terminationGracePeriodSeconds` on the liveness probe only. |
-| `autoscaling` | object | disabled | `enabled`, `minReplicas`, `maxReplicas`, `targetCPUUtilizationPercentage`, `targetMemoryUtilizationPercentage`, `targetBusy`, `busyMetric`, `targetStaticTargetsPerPod`, `staticTargetsMetric`, `metrics`, `behavior`; see [Autoscaling](#autoscaling). |
+| `autoscaling` | object | disabled | `enabled`, `type` (`hpa` or `keda`), `minReplicas`, `maxReplicas`, `targetCPUUtilizationPercentage`, `targetMemoryUtilizationPercentage`, `targetBusy`, `busyMetric`, `targetStaticTargetsPerPod`, `staticTargetsMetric`, `metrics`, `behavior`, `keda`; see [Autoscaling](#autoscaling). |
 | `podDisruptionBudget` | object | disabled | `enabled`, `minAvailable` or `maxUnavailable`, `unhealthyPodEvictionPolicy`; see [Replicas](#replicas). |
 | `strategy` | object | RollingUpdate | Deployment strategy and its `rollingUpdate` settings, which are rendered with `RollingUpdate` only; see [Replicas](#replicas). |
 | `podSecurityContext` / `securityContext` | object | hardened | Pod and container security context; the pod runs as user, group and `fsGroup` 65532. |

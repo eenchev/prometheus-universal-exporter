@@ -40,6 +40,7 @@ probes:
 
 const chartNameAllocator = `
 allocator: {enabled: true, replicas: 3, serviceMonitor: {enabled: true}, networkPolicy: {enabled: true}}
+autoscaling: {enabled: true, type: keda}
 `
 
 // Whatever a release, a namespace or an override of a name is called, the

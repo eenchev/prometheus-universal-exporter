@@ -1210,8 +1210,10 @@ different triggers never interleave: one runs at a time.
 Each file that a reload puts in force is logged with what it changed, under
 `changes`. The `configuration reloaded` line names the collectors added,
 removed and changed. The `static targets reloaded` line does the same for
-the static targets. Each list is sorted, and a reload without changes says
-`no changes`:
+the static targets. Both then name the other keys of their file that changed,
+as `settings changed: otlp, web` or
+`static target settings changed: interval`. Each list is sorted, and a reload
+without changes says `no changes`:
 
 ```json
 {"level":"INFO","msg":"configuration reloaded","trigger":"sighup","collectors":12,"collector_files":3,"changes":"collectors added: queue_depth; collectors removed: legacy_status; collectors changed: weather"}
@@ -1225,6 +1227,9 @@ the static targets. Each list is sorted, and a reload without changes says
   [Response caching](#response-caching)).
 - A static target is changed when anything in its entry differs, including
   the file's defaults that it takes.
+- The settings of the configuration file are `denied_targets`, `otlp`,
+  `rate_limits`, `secret_stores` and `web`; those of the static target file
+  are `concurrency` and `interval`.
 - Each list names ten entries and counts the rest (`collectors added: a01,
   …, a10 and 30 more`), so a reload that replaces a whole file writes a line
   of bounded length.
@@ -1234,8 +1239,8 @@ the static targets. Each list is sorted, and a reload without changes says
 
 The landing page at `/` shows when the last reload put something in force,
 and what it changed as a table that combines the changes of both files. It
-has a row for each list, with what changed (collectors or static targets),
-how (added, removed or changed), how many, and the names: the first 10 and a
+has a row for each list, with what changed (collectors, static targets or the
+settings of either file), how (added, removed or changed), how many, and the names: the first 10 and a
 count of the rest. A reload that changed nothing says so in a sentence.
 Before the first reload, the page says that the exporter has not been
 reloaded since it started. The time of the last successful reload is

@@ -71,7 +71,8 @@ is no interval to report.
 A reload that puts a file in force logs it at `info`, as
 `configuration reloaded` or `static targets reloaded`, with what triggered
 it. Under `changes` it lists the collectors or the static targets that it
-added, removed and changed, or says `no changes`. Each list names ten and
+added, removed and changed, and the file's other keys that it changed, or says
+`no changes`. Each list names ten and
 counts the rest, so the line stays short however much the reload replaced;
 see [What a reload changed](RUNNING.md#what-a-reload-changed).
 

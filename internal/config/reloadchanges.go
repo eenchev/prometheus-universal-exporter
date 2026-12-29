@@ -1,7 +1,9 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -14,7 +16,8 @@ import (
 
 // A reload that succeeds says what it changed. The info line it logs for the
 // configuration names the collectors it added, removed and changed, and the
-// one for the static target file names the static targets. The landing page
+// one for the static target file names the static targets. Each also names the
+// file's other settings that changed. The landing page
 // shows the last reload's changes with its time. The self-metrics say that a
 // reload went through (reloadstatus.go), not what it did. After an edit to a
 // ConfigMap, a bundle from the allocator or a reload asked for by hand, the
@@ -31,17 +34,18 @@ const reloadChangesNamed = 10
 type ReloadSummary struct {
 	At time.Time
 	// Changes names the collectors and static targets added, removed and
-	// changed, a list at a time, or says "no changes".
+	// changed, and the settings changed, a list at a time, or says "no
+	// changes".
 	Changes string
 	// Lists are the same changes a list at a time, for a page to lay out:
-	// the lists that are not empty, the collectors' before the static
-	// targets', and none when the reload changed nothing.
+	// the lists that are not empty, the configuration's before the static
+	// target file's, and none when the reload changed nothing.
 	Lists []ReloadChangeList
 }
 
-// ReloadChangeList is one list of a reload's changes: what of, "collectors"
-// or "static targets", how they changed, "added", "removed" or "changed",
-// how many did, and the names of the first reloadChangesNamed of them.
+// ReloadChangeList is one list of a reload's changes: what of, "collectors",
+// "settings", "static targets" or "static target settings", how they changed,
+// "added", "removed" or "changed", how many did, and the names of the first reloadChangesNamed of them.
 type ReloadChangeList struct {
 	What, How string
 	Count     int
@@ -151,6 +155,52 @@ func collectorChanges(before, after *model.Config, fingerprint func(*model.Confi
 	return changeLists{added, removed, changed}
 }
 
+// settingChanges are the keys of the configuration beside its collectors
+// whose values differ between before and after, each as the file names it.
+// Without them a reload that switched the OTLP export on said "no changes".
+// What a key of defaults or collector_files changes, the collectors tell, and
+// an export that is off before and after changes nothing.
+func settingChanges(before, after *model.Config) changeLists {
+	before, after = cmp.Or(before, &model.Config{}), cmp.Or(after, &model.Config{})
+	var changed []string
+	for _, setting := range []struct {
+		key  string
+		same bool
+	}{
+		{"denied_targets", slices.Equal(before.DeniedTargets, after.DeniedTargets)},
+		{"otlp", !before.OTLP.Enabled && !after.OTLP.Enabled || reflect.DeepEqual(before.OTLP, after.OTLP)},
+		{"rate_limits", sameEntries(before.RateLimits, after.RateLimits)},
+		{"secret_stores", sameEntries(before.SecretStores, after.SecretStores)},
+		{"web", reflect.DeepEqual(before.Web, after.Web)},
+	} {
+		if !setting.same {
+			changed = append(changed, setting.key)
+		}
+	}
+	return changeLists{changed: changed}
+}
+
+// targetSettingChanges are the keys of the static target file beside its
+// targets whose values differ between before and after. What its discovery
+// finds is told by the targets.
+func targetSettingChanges(before, after *model.StaticTargetFile) changeLists {
+	before, after = cmp.Or(before, &model.StaticTargetFile{}), cmp.Or(after, &model.StaticTargetFile{})
+	var changed []string
+	if before.Concurrency != after.Concurrency {
+		changed = append(changed, "concurrency")
+	}
+	if before.Interval != after.Interval {
+		changed = append(changed, "interval")
+	}
+	return changeLists{changed: changed}
+}
+
+// sameEntries says whether two lists hold the same, an absent one being the
+// same as an empty one.
+func sameEntries[T any](a, b []T) bool {
+	return slices.EqualFunc(a, b, func(x, y T) bool { return reflect.DeepEqual(x, y) })
+}
+
 // targetChanges are the names of the static targets added, removed and
 // changed from before to after, each sorted. Targets are compared as they
 // are, as the schedule of the static targets compares them (reconcile.go in
@@ -189,8 +239,7 @@ func targetChanges(before, after *model.StaticTargetFile) changeLists {
 	return changeLists{added, removed, changed}
 }
 
-// reloadChanges says what a reload changed in what ("collectors" or "static
-// targets"), given the names it added, removed and changed (lists). The
+// reloadChanges says what a reload changed in what (ReloadChangeList.What), given the names it added, removed and changed (lists). The
 // result is like "collectors added: a, b; collectors changed: c": the lists
 // that are not empty, in that order, each naming reloadChangesNamed names
 // and counting the rest. With no changes it is "no changes".

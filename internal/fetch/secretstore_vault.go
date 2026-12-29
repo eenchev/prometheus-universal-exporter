@@ -158,6 +158,14 @@ func (b *vaultBackend) httpClient() (*http.Client, error) {
 	return client, nil
 }
 
+func (b *vaultBackend) retired() {
+	b.clientMu.Lock()
+	defer b.clientMu.Unlock()
+	if b.client != nil {
+		b.client.CloseIdleConnections()
+	}
+}
+
 func newVaultBackend(e model.SecretStore, timeout time.Duration) (SecretBackend, error) {
 	b := &vaultBackend{base: strings.TrimRight(e.Address, "/"), namespace: e.Namespace, tls: e.TLS, timeout: timeout}
 	if e.Auth != nil {

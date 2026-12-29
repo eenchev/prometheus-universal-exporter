@@ -1457,7 +1457,9 @@ After the delay, the exporter:
 1. stops accepting connections;
 2. cuts short the [static target](STATIC-TARGETS.md) scrapes in flight;
 3. lets the probes in progress finish for up to `--web.shutdown-timeout`
-   (15 seconds by default, long enough for a typical 10s scrape timeout);
+   (15 seconds by default, long enough for a typical 10s scrape timeout),
+   and any login that writes its
+   [`keep_file`](AUTHENTICATION.md#keeping-the-token-across-restarts);
 4. makes the [last OTLP export](OTLP.md#delivery) when OTLP is enabled. With
    [`otlp.traces`](OTLP.md#traces-of-slow-requests) it is followed by the
    last export of the waiting spans, and with

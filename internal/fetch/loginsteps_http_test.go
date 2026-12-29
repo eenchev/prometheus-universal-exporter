@@ -659,7 +659,7 @@ func TestTheValuesKeptAreThisExportersAfterAFailedWrite(t *testing.T) {
 	stepsStates.mu.Unlock()
 	// The file as an earlier write left it: this exporter's token, values
 	// kept that the target no longer takes.
-	writeKept(l.KeepFile, key, keptLogin{Token: "bearer-1", Expires: loginNow.Get()().Add(time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "stale"}, "oauth_token_secret": {Text: "stale"}}})
+	writeKept(l.KeepFile, key, keptLogin{Token: "bearer-1", Expires: loginNow.Get()().Add(time.Hour), Written: loginNow.Get()().Add(-time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "stale"}, "oauth_token_secret": {Text: "stale"}}})
 	advance(55 * time.Minute)
 	fetch()
 	if server.hit("/refresh") != 1 || server.hit("/exchange") != 1 {
@@ -728,6 +728,81 @@ func TestRefreshStepsMayReadAValueKeptAnew(t *testing.T) {
 		Steps: []model.LoginStep{{URL: "/login", Extract: map[string]model.LoginExtract{"session": {Cookie: "SESSION"}, "user": {JSON: ".user"}}}}, Token: "session"}
 	if err := validateLogin(&given, nil, nil); err == nil || !strings.Contains(err.Error(), "extract reads user, which values gives") {
 		t.Fatalf("a values name read by a step: %v", err)
+	}
+}
+
+// A value kept that refresh_steps read anew replaces the one they sent also
+// when a later step fails: the endpoint takes the one sent no more, and the
+// next refresh, or that of an exporter started since, sends the new one.
+func TestARotatedValueOutlivesAFailedRefresh(t *testing.T) {
+	advance := freshLogins(t)
+	var mu sync.Mutex
+	refresh, traded, down, signIns := "r0", 0, false, 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/login":
+			if signIns++; signIns > 1 {
+				http.Error(w, "one sign-in a day", http.StatusTooManyRequests)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"refresh": %q, "token": "t0"}`, refresh)
+		case "/refresh":
+			if r.URL.Query().Get("refresh") != refresh {
+				http.Error(w, "an old refresh token", http.StatusUnauthorized)
+				return
+			}
+			traded++
+			refresh = fmt.Sprintf("r%d", traded)
+			_, _ = fmt.Fprintf(w, `{"refresh": %q, "code": "c"}`, refresh)
+		case "/token":
+			if down {
+				http.Error(w, "down", http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"token": "t%d"}`, traded)
+		default:
+			_, _ = io.WriteString(w, "value=1")
+		}
+	}))
+	defer server.Close()
+	c := loginCollector(t, model.LoginConfig{
+		Type:  "steps",
+		Steps: []model.LoginStep{{URL: "/login", Extract: map[string]model.LoginExtract{"token": {JSON: ".token"}, "refresh": {JSON: ".refresh"}}}},
+		Keep:  map[string]model.Duration{"refresh": 0},
+		RefreshSteps: []model.LoginStep{
+			{URL: "/refresh", Query: map[string]string{"refresh": "{{login.refresh}}"}, Extract: map[string]model.LoginExtract{"code": {JSON: ".code"}, "refresh": {JSON: ".refresh"}}},
+			{URL: "/token", Query: map[string]string{"code": "{{login.code}}"}, Extract: map[string]model.LoginExtract{"token": {JSON: ".token"}}},
+		},
+		Token:    "token",
+		TTL:      model.Duration(time.Hour),
+		KeepFile: filepath.Join(t.TempDir(), "keep.json"),
+	})
+	fetch := func() error {
+		_, err := FetchCollector(context.Background(), server.URL+"/data", c, RequestOverrides{}, nil)
+		return err
+	}
+	if err := fetch(); err != nil {
+		t.Fatal(err)
+	}
+	for _, restart := range []bool{false, true} {
+		mu.Lock()
+		down = true
+		mu.Unlock()
+		advance(2 * time.Hour)
+		if err := fetch(); err == nil {
+			t.Fatal("a login with neither its refresh nor its sign-in was made")
+		}
+		if restart {
+			logins.reset()
+		}
+		mu.Lock()
+		down = false
+		mu.Unlock()
+		if err := fetch(); err != nil {
+			t.Errorf("restarted %v: the refresh after the failed one: %v", restart, err)
+		}
 	}
 }
 

@@ -52,8 +52,10 @@ var refreshGrants = struct {
 // are locked by refreshGrants, asking excepted.
 type refreshGrant struct {
 	// current is the token the endpoint answered in place of the file's, ""
-	// while it has answered none.
+	// while it has answered none; at is when it was answered, as a keep file
+	// says of one read from it.
 	current string
+	at      time.Time
 	// asking is a channel of one place that the login asking the endpoint
 	// takes.
 	asking chan struct{}
@@ -61,9 +63,16 @@ type refreshGrant struct {
 	// are any.
 	users int
 	used  time.Time
-	// kept are the keep files of the logins that sent the token, each with
-	// the token this exporter last read from it or wrote to it, "" for none.
-	kept map[string]string
+	// kept are the keep files of the logins that sent the token, by path.
+	kept map[string]keptRefresh
+}
+
+// keptRefresh is what this exporter knows of a grant's token in one keep file:
+// the token it last read from it or wrote to it, "" for none, and whether it
+// has done either yet.
+type keptRefresh struct {
+	token string
+	known bool
 }
 
 // keptRefreshToken is the name of the value a keep file holds a refresh
@@ -82,6 +91,8 @@ type RefreshTurn struct {
 	grant *refreshGrant
 	// Token is the refresh token to send.
 	Token string
+	// done lets go of what a login with a keep file holds (beginKept).
+	done func()
 }
 
 // TakeRefreshTurn waits, within ctx, for the logins sending the refresh token
@@ -90,7 +101,8 @@ type RefreshTurn struct {
 // URL the token is sent to, and host the virtual host it is asked for, "" for
 // the URL's own. keep is the login's keep_file, "" for none: the token the
 // endpoint answered before a restart, or another exporter that writes the
-// file, is read from it.
+// file, is read from it, and an exporter that shares the file waits for its own
+// turn as another login here does.
 func TakeRefreshTurn(ctx context.Context, endpoint, host, file, keep string) (*RefreshTurn, error) {
 	key := refreshGrantKey(endpoint, host, file)
 	refreshGrants.Lock()
@@ -103,7 +115,7 @@ func TakeRefreshTurn(ctx context.Context, endpoint, host, file, keep string) (*R
 	g.users++
 	g.used = time.Now()
 	refreshGrants.Unlock()
-	t := &RefreshTurn{key: key, grant: g, Token: file}
+	t := &RefreshTurn{key: key, grant: g, Token: file, done: func() {}}
 	select {
 	case g.asking <- struct{}{}:
 	case <-ctx.Done():
@@ -111,6 +123,12 @@ func TakeRefreshTurn(ctx context.Context, endpoint, host, file, keep string) (*R
 		return nil, fmt.Errorf("waiting for another login that sends the same refresh token: %w", context.Cause(ctx))
 	}
 	if keep != "" {
+		done, err := beginKept(ctx, keep, key)
+		if err != nil {
+			t.Release()
+			return nil, err
+		}
+		t.done = done
 		t.readKept(keep)
 	}
 	refreshGrants.Lock()
@@ -123,23 +141,31 @@ func TakeRefreshTurn(ctx context.Context, endpoint, host, file, keep string) (*R
 
 // readKept takes over the token the keep file path holds, when it is one
 // this exporter has neither read there nor written: another exporter's, or
-// this one's before a restart. A token of the endpoint's that the file does
-// not hold, since a login without keep_file was answered it or the file could
-// not be written, is written instead.
+// this one's before a restart. Of a file not read before, it is taken over
+// only when it was answered after the one this exporter has, which may come of
+// another keep file: two that were written one after the other differ when
+// the exporter was stopped in between, and the older one's token was used
+// already. A token of the endpoint's that the file does not hold, since a
+// login without keep_file was answered it or the file could not be written, is
+// written instead. A file that is there and cannot be read says nothing, and
+// what was known of it stays.
 func (t *RefreshTurn) readKept(path string) {
-	saved, _ := keepFiles.read(path, t.key)
+	saved, _, err := keepFiles.look(path, t.key)
 	held := saved.Kept[keptRefreshToken].Text
 	refreshGrants.Lock()
 	g := t.grant
-	last, seen := g.kept[path]
 	if g.kept == nil {
-		g.kept = map[string]string{}
+		g.kept = map[string]keptRefresh{}
 	}
-	g.kept[path] = held
-	if held != "" && held != last && (seen || g.current == "") {
-		g.current = held
+	last := g.kept[path]
+	if err == nil {
+		if held != "" && held != last.token && (last.known || g.current == "" || saved.Written.After(g.at)) {
+			g.current, g.at = held, saved.Written
+		}
+		last = keptRefresh{token: held, known: true}
 	}
-	behind := g.current != "" && g.current != held
+	g.kept[path] = last
+	behind := g.current != "" && (err != nil || g.current != held)
 	refreshGrants.Unlock()
 	if behind {
 		t.writeKept(path)
@@ -149,15 +175,15 @@ func (t *RefreshTurn) readKept(path string) {
 // writeKept writes the endpoint's token to the keep file path.
 func (t *RefreshTurn) writeKept(path string) {
 	refreshGrants.Lock()
-	token := t.grant.current
+	token, at := t.grant.current, t.grant.at
 	refreshGrants.Unlock()
-	if err := keepFiles.write(path, t.key, keptLogin{Kept: map[string]loginValue{keptRefreshToken: {Text: token}}}); err != nil {
+	if err := keepFiles.write(path, t.key, keptLogin{Kept: map[string]loginValue{keptRefreshToken: {Text: token}}, Written: at}); err != nil {
 		refreshKeepWarning.Get()(path, err)
 		return
 	}
 	refreshGrants.Lock()
 	defer refreshGrants.Unlock()
-	t.grant.kept[path] = token
+	t.grant.kept[path] = keptRefresh{token: token, known: true}
 }
 
 // Answered keeps the refresh token the endpoint answered, when it is another
@@ -168,7 +194,7 @@ func (t *RefreshTurn) Answered(token string) {
 		return
 	}
 	refreshGrants.Lock()
-	t.grant.current = token
+	t.grant.current, t.grant.at = token, loginNow.Get()()
 	files := slices.Sorted(maps.Keys(t.grant.kept))
 	refreshGrants.Unlock()
 	for _, path := range files {
@@ -188,6 +214,7 @@ func (t *RefreshTurn) Refused(code string, said error) error {
 
 // Release ends the turn, and lets the next login have its own.
 func (t *RefreshTurn) Release() {
+	t.done()
 	<-t.grant.asking
 	t.leave()
 }
@@ -233,6 +260,7 @@ func ResetRefreshTokens() {
 	refreshGrants.Lock()
 	defer refreshGrants.Unlock()
 	clear(refreshGrants.byKey)
+	keptLogins.reopen()
 }
 
 // TokenSeconds reads a lifetime in seconds: a number above 0, or text of

@@ -151,6 +151,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		manager.SetWatchInterval(o.watchInterval)
 	}
 	server := newServer(o, manager, logger, otlpLogs)
+	// The server is told of the allocator client before anything that reads
+	// it runs: a reload, a static target's scrape or the client itself.
+	allocClient, err := newAllocatorClient(o, manager, server, generation, logger)
+	if err != nil {
+		logger.Error("invalid command line; exiting", "error", err.Error())
+		return 2
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -178,22 +185,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// The allocator client heartbeats and takes new bundles until run
 	// returns: through --web.shutdown-delay too, its heartbeats saying the
 	// exporter is shutting down.
-	var allocClient *allocclient.Client
 	stopAllocClient := func() {}
-	if o.alloc != nil {
-		o.alloc.staticTargetsPath = o.staticTargetsEndpoint
-		o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
-		o.alloc.results = server.StaticResults
-		o.alloc.views = server.ViewParts
-		var err error
-		allocClient, stopAllocClient, err = o.alloc.startClient(unboundedProbesCheck{Manager: manager, limit: o.maxConcurrent, logger: logger}, generation, logger)
-		if err != nil {
-			logger.Error("invalid command line; exiting", "error", err.Error())
-			return 2
-		}
+	if allocClient != nil {
+		stopAllocClient = runClient(allocClient)
 		defer stopAllocClient()
-		server.SetAllocatorStatus(allocatorStatus(allocClient, o.alloc.url, o.alloc.member))
-		server.SetStaticTargetOwners(allocClient.Member(), allocClient.Owners)
 	}
 
 	logger.Info("starting exporter", startupFields(o, manager)...)
@@ -625,6 +620,12 @@ func shutDown(s shutdown) {
 		probes, others := s.server.InProgress()
 		logger.Error("shutting down: gave up waiting for "+inProgressText(probes, others)+"; --web.shutdown-timeout ran out and their connections are closed", "probes", probes, "other_requests", others, "shutdown_timeout", s.shutdownTimeout.String(), "error", err)
 		_ = s.httpServer.Close()
+	}
+	// A login runs apart from the scrape that began it. One whose endpoint has
+	// replaced a refresh token is waited for until the new one is in its
+	// keep_file: the next start could not log in with the old one.
+	if left := fetch.FinishKeptLogins(shutdownCtx); left > 0 {
+		logger.Warn("shutting down: gave up waiting for logins in progress; a refresh token their endpoint answers is not written to keep_file", "logins", left, "shutdown_timeout", s.shutdownTimeout.String())
 	}
 	// The probes have finished, and the export and static target scrape
 	// loops have stopped, so what they queued goes out in one last export,

@@ -311,30 +311,50 @@ func (c unboundedProbesCheck) ReloadReplacing(trigger, generation string, replac
 	return err
 }
 
-// startClient makes the allocator client and runs it until stop, which
-// returns once the client's Run has: a bundle being written then is put in
-// force or refused, not cut short. stop may be called more than once.
-func (a *allocatorMode) startClient(manager allocclient.Reloader, generation string, logger *slog.Logger) (client *allocclient.Client, stop func(), err error) {
-	client, err = allocclient.New(allocclient.Options{
+// newClient makes the allocator client, which runClient runs.
+func (a *allocatorMode) newClient(manager allocclient.Reloader, generation string, logger *slog.Logger) (*allocclient.Client, error) {
+	return allocclient.New(allocclient.Options{
 		URL: a.url, CacheDir: a.cacheDir, Member: a.member, Advertise: a.advertise, TokenFile: a.tokenFile, Capacity: a.capacity,
 		Version:           exporter.BuildVersion().Version,
 		StaticTargetsPath: a.staticTargetsPath,
 		Manager:           manager, Logger: logger, Generation: generation,
 		RateShare: fetch.SetRateShare, OTLPIdentity: a.otlpIdentity, Results: a.results, Views: a.views,
 	})
-	if err != nil {
-		return nil, nil, err
+}
+
+// newAllocatorClient makes the allocator client of an exporter in allocator
+// mode, nil outside it, and tells server of it.
+func newAllocatorClient(o *options, manager *config.Manager, server *exporter.Server, generation string, logger *slog.Logger) (*allocclient.Client, error) {
+	if o.alloc == nil {
+		return nil, nil
 	}
+	o.alloc.staticTargetsPath = o.staticTargetsEndpoint
+	o.alloc.otlpIdentity = func() string { return manager.Get().OTLP.Identity() }
+	o.alloc.results = server.StaticResults
+	o.alloc.views = server.ViewParts
+	client, err := o.alloc.newClient(unboundedProbesCheck{Manager: manager, limit: o.maxConcurrent, logger: logger}, generation, logger)
+	if err != nil {
+		return nil, err
+	}
+	server.SetAllocatorStatus(allocatorStatus(client, o.alloc.url, o.alloc.member))
+	server.SetStaticTargetOwners(client.Member(), client.Owners)
+	return client, nil
+}
+
+// runClient runs the allocator client until stop, which returns once the
+// client's Run has: a bundle being written then is put in force or refused,
+// not cut short. stop may be called more than once.
+func runClient(client *allocclient.Client) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		client.Run(ctx)
 	}()
-	return client, func() {
+	return func() {
 		cancel()
 		<-done
-	}, nil
+	}
 }
 
 // allocatorStatus is the source of the allocator self-metrics: how client

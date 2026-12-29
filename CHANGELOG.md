@@ -13,6 +13,97 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.22.0
+
+### What changed for you
+
+- Deploys exporter 2.22.0: read its `### What changed for you` before
+  upgrading.
+- With the target allocator, a `replicaCount` or `autoscaling.maxReplicas`
+  above `allocator.maxMembers` fails rendering. The allocator refused the pods
+  beyond it, which ran without any targets.
+
+### New
+
+- `autoscaling.type: keda` renders a KEDA ScaledObject instead of the
+  HorizontalPodAutoscaler. It scales the exporters on the same targets, the
+  static targets per pod under the target allocator among them, and queries
+  Prometheus itself, so no metrics adapter is needed
+  ([Scaling with KEDA](charts/prometheus-universal-exporter/README.md#scaling-with-keda)).
+- The notes after an install warn when autoscaling reads metrics for which the
+  release renders no monitor.
+
+### Fixed
+
+- A `params` entry of a monitor whose name YAML reads as something else, such
+  as `"010"` or `"no"`, keeps its name.
+- `autoscaling.maxReplicas: null` fails rendering with a message, instead of
+  being refused when it is applied.
+- The notes warn about a `podDisruptionBudget.minAvailable` of
+  `autoscaling.maxReplicas` or more, which blocks every node drain.
+- An empty `targetAuth.secretKey`, or another key or file name of the
+  credential, fails rendering with a message naming it.
+
+## exporter 2.22.0
+
+### What changed for you
+
+- `gcpmonitoring` collectors list their metric types every 5 minutes instead
+  of every hour, so a new Google Cloud metric is read within 5 minutes. Set
+  `request.descriptor_ttl: 1h` to list as rarely as before
+  ([New metric types](docs/GCPMONITORING.md#new-metric-types)).
+- A static target file that sets no `concurrency` now has as many targets
+  scraped at once as they need, twice the scrapes due in a second and at
+  least 8, instead of 8 always. A collector that sets no
+  `max_concurrent_probes` no longer holds its static targets to 32 at once.
+  With thousands of targets, scrapes were skipped for want of a slot. Set
+  `concurrency` to keep to a fixed number
+  ([Scraping](docs/STATIC-TARGETS.md#scraping)).
+- The static targets' status page lists up to 1,000 targets, the failing ones
+  first. Search all, or `?filter=`, looks through every target, and
+  `?format=json` has them all ([Status page](docs/STATIC-TARGETS.md#status-page)).
+
+### New
+
+- `http_exporter_secret_store_bytes`, about how many bytes of memory the
+  secrets of each secret store take ([Self-metrics](docs/SELF-METRICS.md)),
+  with a panel on the exporter's dashboard. A store now also looks for secrets
+  it no longer needs once they take 16 MiB, not only once there are 1,024.
+- What 100,000 targets on a few exporters take, and what to set for them
+  ([Many targets](docs/STATIC-TARGETS.md#many-targets)).
+
+### Fixed
+
+- After more than 1,000 logins at once, the tokens, refresh tokens and
+  `xoauth2` tokens kept stayed as many as that burst had made. They are back
+  within their bound as soon as the logins end, and after a reload that
+  removes many static targets.
+- Publishing a static target's result makes fewer copies of its series: for a
+  target of 1,000 series with few different label sets, about a third less CPU
+  time and memory allocated down by almost two thirds. A small result of a
+  large response is no longer copied a second time for the cache.
+- `gcpmonitoring` collectors that share a listing of metric types but set
+  different `descriptor_ttl`s keep it for the shortest of them. The one that
+  listed first decided for all.
+- A FastCGI application's answer with a `Location` header and no `Status` is a
+  redirect, `302`, as CGI has it. It was read as an empty `200`.
+- The debug report, the debug page and the chain diagram show how long a fast
+  request took in microseconds, no longer as `0s`.
+- The chain diagram keeps the blanks of an answer it shows.
+- The tables of the status, GCP Cloud Monitoring and Target Allocator pages
+  need no sideways scrolling in a window 1,440 pixels wide, and a metric type
+  breaks at its slashes.
+- Messages no longer say `1 rows`, `1 datagrams` or `connecting: connecting to`.
+- A Modbus `count` or `address` near the largest whole number is refused
+  instead of overflowing.
+- An exporter with tens of thousands of static targets takes about a quarter
+  of the memory: with 33,000 targets of 33 series, about 0.8 GB at its
+  highest instead of 3.3 GB. `/static-targets` is answered in 1 second
+  instead of 5, and is no longer put together in memory first.
+- An exporter reads a large share of targets with a third of the memory and
+  in less than half the time. Under a memory limit, the 50,000 targets left
+  after an exporter shut down were taken over in 4 seconds instead of 15.
+
 ## chart 2.21.0
 
 ### What changed for you

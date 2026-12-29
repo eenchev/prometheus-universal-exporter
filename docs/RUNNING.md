@@ -567,16 +567,18 @@ to finish:
 | 100 KB, 1,000 series | 640 | 234 MB | all answered, the last after 7 seconds |
 | 300 KB, 3,000 series | 640 | 359 MB | nearly half ran out of time |
 | 0.9 MB, 9,000 series | 64 | 390 MB | all answered, the last after 7 seconds |
-| 0.9 MB, 9,000 series | 128 | 512 MB | killed for its memory |
-| 9 MB, one series | 8 | 415 MB | all answered in 3 seconds |
-| 9 MB, one series | 16 | 512 MB | killed for its memory |
+| 0.9 MB, 9,000 series | 128 | 373 MB | all answered, the last after 7 seconds |
+| 9 MB, one series | 8 | 255 MB | all answered in 2 seconds |
+| 9 MB, one series | 16 | 375 MB | all answered in 3 seconds |
+| 10 pages of 100 KB each | 64 | 349 MB | all answered, the last after 9 seconds |
 | 5 KB, a Python transform | 64 | 512 MB | killed for its memory, by its Python workers |
 | The same, `--python.max-workers=24` | 64 | 279 MB | 60 of 64 answered |
 
 - **Memory.** One trip for each 8 MiB of the memory limit fits answers of up
   to about 1 MB: 32 at 256 MiB, 64 at 512 MiB and 128 at 1 GiB all stayed
-  below their limit. For answers near `max_response_bytes`' default of
-  10 MiB, take one for each 64 MiB.
+  below their limit. Trips with larger answers, or many of them, wait for
+  each other's [memory](#memory), so more trips at once take longer rather
+  than more memory.
 - **Python workers** are processes beside the Go heap, 11 MB each or more, so
   `--probe.max-concurrent` does not stand in for `--python.max-workers`. Give
   them about half of the memory, and at least one worker for each Python
@@ -600,11 +602,42 @@ to finish:
 The exporter's memory consists of the Go heap and the Python workers. The Go
 heap holds responses, decoded documents and series while trips are in
 progress, and the response cache. Each Python worker is a separate process.
-`--probe.max-concurrent` bounds the first.
+`--probe.max-concurrent` bounds the trips, and the exporter itself what
+their answers take together.
 `--python.max-workers` and
 [`limits.max_script_memory`](PYTHON.md#how-scripts-run) bound the second,
 and `--python.max-idle-workers` and `--python.idle-timeout` set how many
 workers are kept between scrapes, and for how long.
+
+**The answers of all trips together.** One trip may hold many answers: the
+pages of a [pagination](REQUESTS-PAGINATION.md#pagination), or those of the
+16 requests a fan-out makes at once. The exporter therefore counts about how
+much memory the answers of the trips in progress take, with what is decoded
+of them and the requests under way, and keeps it to half of its memory
+limit: the smaller of the container's limit and the Go memory limit
+(`GOMEMLIMIT` or `--runtime.memory-limit-ratio`), or 1 GiB when there is
+neither. There is nothing to set.
+
+- A trip that needs more waits, within its deadline, for others to end.
+  A fan-out then makes fewer requests at once, a pagination asks for its next
+  page later, and an answer is read from its connection more slowly. The trip
+  that began first goes first.
+- A trip that needs more than that by itself is let through once the others
+  are out of the way. `limits.max_response_bytes` bounds how much that is.
+- A trip that gets no room in time fails in its fetch: `the answers of the
+  scrapes in progress take about as much memory as the exporter gives them,
+  268435456 bytes, and there was no room for this one in time: context
+  deadline exceeded; give the exporter more memory, or scrape fewer targets
+  with large answers at once`. That says nothing about the target, so it does
+  not count for [`failure_backoff`](FAILURES.md#backing-off-from-failing-targets).
+- The counts are estimates, seven bytes for each byte of an answer once it is
+  decoded. An answer that is nothing but structure takes more, as "Decoded documents"
+  below says.
+
+`http_exporter_response_memory_bytes`,
+`http_exporter_response_memory_waiting` and
+`http_exporter_response_memory_wait_failures_total` show how near the limit
+is ([Queues](SELF-METRICS.md#queues)).
 
 **Expression memory.** A jq or yq expression can build far more than the
 response it reads: `[range(40000000)]` holds gigabytes, and a definition

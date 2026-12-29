@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"net/url"
 	"runtime/debug"
@@ -84,17 +83,10 @@ const (
 // container's memory limit or of the Go runtime's (GOMEMLIMIT,
 // --runtime.memory-limit-ratio), whichever is smaller.
 func cacheMemory(root string, goLimit int64) int64 {
-	limit := int64(math.MaxInt64)
-	if container, _, ok := containerMemoryLimit(root); ok {
-		limit = container
+	if limit, ok := memoryLimit(root, goLimit); ok {
+		return limit / cacheMemoryShare
 	}
-	if goLimit > 0 {
-		limit = min(limit, goLimit)
-	}
-	if limit == math.MaxInt64 {
-		return cacheMemoryDefault
-	}
-	return limit / cacheMemoryShare
+	return cacheMemoryDefault
 }
 
 // gone reports whether the entry is of no more use at now: past its stale

@@ -125,6 +125,14 @@ func exporterDashboard() dashboard {
 					{sumBy("instance", sel("http_exporter_connections_waiting")), "{{instance}} waiting"},
 				}},
 				counterPanel("Connections not made", h("http_exporter_connection_wait_failures_total"), "", "instance", sel("http_exporter_connection_wait_failures_total")),
+				{title: "Memory of answers", description: h("http_exporter_response_memory_bytes") + " " + h("http_exporter_response_memory_max_bytes"), unit: "bytes", targets: []dashTarget{
+					{sumBy("instance", sel("http_exporter_response_memory_bytes")), "{{instance}} taken"},
+					{maxBy("instance", sel("http_exporter_response_memory_max_bytes")), "{{instance}} most"},
+				}},
+				{title: "Waiting for memory", description: h("http_exporter_response_memory_waiting") + " " + h("http_exporter_response_memory_wait_failures_total"), targets: []dashTarget{
+					{sumBy("instance", sel("http_exporter_response_memory_waiting")), "{{instance}} waiting"},
+					{sumBy("instance", rate(sel("http_exporter_response_memory_wait_failures_total"))), "{{instance}} failed a second"},
+				}},
 				{title: "Busy", description: "The average number of probes and of static target scrapes in progress: the rates of http_exporter_probes_seconds_total and http_exporter_static_targets_scrape_seconds_total, the autoscaling counters.", targets: []dashTarget{
 					{sumBy("instance", rate(sel("http_exporter_probes_seconds_total"))), "{{instance}} probes"},
 					{sumBy("instance", rate(sel("http_exporter_static_targets_scrape_seconds_total"))), "{{instance}} static target scrapes"},

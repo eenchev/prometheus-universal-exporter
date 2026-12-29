@@ -134,6 +134,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// memory for, and before the server is made, whose response cache takes a
 	// share of the limit.
 	exporter.ApplyMemoryLimitRatio(o.memoryLimitRatio, logger)
+	exporter.BoundAnswerMemory()
 	var manager *config.Manager
 	var generation string
 	if o.alloc != nil {

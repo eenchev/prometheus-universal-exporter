@@ -1552,6 +1552,10 @@ http_exporter_python_pool_runs_waiting                gauge
 http_exporter_trips_waiting                           gauge
 http_exporter_connections_waiting                     gauge
 http_exporter_connection_wait_failures_total          counter
+http_exporter_response_memory_bytes                   gauge
+http_exporter_response_memory_max_bytes               gauge
+http_exporter_response_memory_waiting                 gauge
+http_exporter_response_memory_wait_failures_total     counter
 http_exporter_answer_gzip_level                       gauge
 ```
 
@@ -1571,6 +1575,13 @@ that limit, `0` for none, `http_exporter_connections_waiting` the dials
 waiting for room under it and `http_exporter_connection_wait_failures_total`
 those that found none in time; all four are in the `capacity` group and carry
 no `collector` label.
+
+`http_exporter_response_memory_bytes` MUST be the memory counted for the
+answers of the trips in progress (§ 42.13b),
+`http_exporter_response_memory_max_bytes` its bound,
+`http_exporter_response_memory_waiting` the waits for room under it and
+`http_exporter_response_memory_wait_failures_total` those that found none in
+time; all four are in the `capacity` group and carry no `collector` label.
 
 `http_exporter_collector_scrape_duration_seconds` MUST observe the duration of
 every trip to the target, from sending the request to having validated metrics,

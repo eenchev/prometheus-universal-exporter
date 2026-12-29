@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // The Go runtime collects garbage harder as its heap nears GOMEMLIMIT, instead
@@ -133,4 +135,40 @@ func applyMemoryLimitRatio(ratio float64, root, fromEnv string, set func(int64) 
 	set(goLimit)
 	logger.Info("Go memory limit set from the container's", "go_memory_limit_bytes", goLimit, "container_memory_limit_bytes", limit, "ratio", ratio, "source", source)
 	return goLimit, nil
+}
+
+// memoryLimit is the memory the exporter may use: the container's limit or
+// the Go runtime's, whichever is smaller. ok is false when there is neither.
+func memoryLimit(root string, goLimit int64) (limit int64, ok bool) {
+	limit = math.MaxInt64
+	if container, _, found := containerMemoryLimit(root); found {
+		limit = container
+	}
+	if goLimit > 0 {
+		limit = min(limit, goLimit)
+	}
+	return limit, limit != math.MaxInt64
+}
+
+const (
+	// answerMemoryShare is the part of the memory limit the answers of the
+	// trips in progress may take, one over it: the cache may have a quarter,
+	// and the last is for garbage not collected yet and all else.
+	answerMemoryShare = 2
+	// answerMemoryDefault is their bound where there is no memory limit.
+	answerMemoryDefault = 1 << 30
+)
+
+// BoundAnswerMemory bounds what the answers of the trips in progress take
+// together by the memory the exporter may use, once its Go memory limit is
+// set (ApplyMemoryLimitRatio).
+func BoundAnswerMemory() {
+	fetch.SetAnswerMemory(answerMemory("/", debug.SetMemoryLimit(-1)))
+}
+
+func answerMemory(root string, goLimit int64) int64 {
+	if limit, ok := memoryLimit(root, goLimit); ok {
+		return limit / answerMemoryShare
+	}
+	return answerMemoryDefault
 }

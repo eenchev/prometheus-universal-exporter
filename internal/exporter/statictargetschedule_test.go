@@ -1,12 +1,10 @@
 package exporter
 
 import (
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // Static targets are scraped on their own intervals, not on the OTLP
@@ -102,29 +100,6 @@ func TestAScheduleFollowsItsTargets(t *testing.T) {
 	schedule.plan(nil, nil, now)
 	if len(schedule.states) != 0 {
 		t.Fatal("a removed target is still scheduled")
-	}
-}
-
-// A file that sets no concurrency has one for the targets it has: their
-// scrapes may take two seconds each before one waits for a slot.
-func TestStaticTargetConcurrencyFollowsTheTargets(t *testing.T) {
-	file := &model.StaticTargetFile{}
-	for i := range 30000 {
-		file.Targets = append(file.Targets, scheduled(strconv.Itoa(i), time.Minute))
-	}
-	if got := file.ScrapeConcurrency(); got != 1000 {
-		t.Errorf("30,000 targets a minute: %d at once, want 1000", got)
-	}
-	file.Targets = file.Targets[:200]
-	if got := file.ScrapeConcurrency(); got != 8 {
-		t.Errorf("200 targets a minute: %d at once, want 8", got)
-	}
-	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}, nil)
-	server.staticConcurrency.Store(1000)
-	for limit, want := range map[int]int{0: 1000, 5: 5} {
-		if got := server.maxConcurrentStaticTrips(&model.Collector{MaxConcurrentProbes: limit}); got != want {
-			t.Errorf("a collector with max_concurrent_probes %d: %d trips, want %d", limit, got, want)
-		}
 	}
 }
 

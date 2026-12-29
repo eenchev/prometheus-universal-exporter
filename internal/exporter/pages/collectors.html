@@ -578,7 +578,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <textarea id="body" rows="14" spellcheck="false" autocomplete="off" placeholder="{{.Form.Answer}}" data-example="{{.ExampleBody}}">{{if not .Chosen}}{{.ExampleBody}}{{end}}</textarea>
 <div id="steps-part" role="group" aria-labelledby="steps-title" hidden>
 <div class="kv-title" id="steps-heading"><span id="steps-title">The answers of the chain's steps</span></div>
-<p data-help="steps-heading">The body above is the first request's answer. Paste each step's answer, JSON with status 200; a fan-out step's is used for every item. The report shows the URLs the chain would ask.</p>
+<p data-help="steps-heading">The body above is the first request's answer. Paste each step's answer, JSON with status 200; a fan-out step's is used for every item, and a step its <code>when</code> skips needs none. The report shows the URLs the chain would ask.</p>
 <div id="steps-rows"></div>
 </div>
 <div class="row">

@@ -158,7 +158,7 @@ A goroutine that only closes a connection or copies bytes needs neither.
 
 The `main` package at the root holds only the command line (`main.go`), its
 allocator mode (`allocator.go`), the `--dry-run` report (`check.go`) and
-`--healthcheck` (`healthcheck.go`), with the tests of the command line
+the sign-in of `--login.authorize` (`signin.go`), with the tests of the command line
 itself (`cli_test.go`, `shutdown_test.go`).
 
 - The target allocator's command line is `cmd/pue-allocator`, with its own

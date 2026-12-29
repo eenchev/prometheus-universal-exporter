@@ -22,6 +22,9 @@ type HTTPParts struct {
 	// CheckFiles reads the files of a login and of a static target's tls
 	// block (RequestType.CheckFiles).
 	CheckFiles func(c *model.Collector, t *model.StaticTarget) []string
+	// CodeGrant is how a user's sign-in gets a login's refresh token
+	// (RequestType.CodeGrant).
+	CodeGrant func(c *model.Collector) (*CodeGrant, error)
 	// CheckIPFamilyOverride checks the ip_family probe parameter
 	// (RequestType.CheckOverride).
 	CheckIPFamilyOverride func(c *model.Collector, key string) error

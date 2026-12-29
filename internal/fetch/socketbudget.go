@@ -464,6 +464,12 @@ type socketWaiter struct{ next http.RoundTripper }
 
 func (t socketWaiter) wrapped() http.RoundTripper { return t.next }
 
+// CloseIdleConnections closes the transport's idle connections, as the
+// client's method of that name, which closes nothing without it, asks for.
+func (t socketWaiter) CloseIdleConnections() {
+	(&http.Client{Transport: t.next}).CloseIdleConnections()
+}
+
 func (t socketWaiter) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(req.Context())
 	defer cancel()

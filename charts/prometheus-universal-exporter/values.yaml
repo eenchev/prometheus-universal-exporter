@@ -346,7 +346,7 @@ extraVolumeMounts: []
 # otlp.enabled in the configuration; when the chart manages the configuration,
 # rendering fails early rather than the pod.
 #
-# Run static targets with replicaCount: 1 and autoscaling off. Every replica
+# Run static targets with replicaCount: 1. Every replica
 # scrapes every static target on its own schedule, so with more replicas each
 # target is contacted once per replica per interval, each replica serves
 # results of its own at the static targets endpoint, which the monitor below
@@ -673,16 +673,11 @@ readinessProbe:
 # An autoscaler for the Deployment, which then sets the replica count itself:
 # replicaCount is not rendered. type is hpa, a HorizontalPodAutoscaler, or
 # keda, a KEDA ScaledObject, which needs KEDA in the cluster and from which
-# KEDA makes the HorizontalPodAutoscaler. Probes scale out with it, since
-# Prometheus sends each to one pod through the Service. Static targets do
-# not: every replica scrapes every static target, so with static targets
-# configured each extra replica is another full set of requests to every
-# target, and each replica serves its own results at the static targets
-# endpoint. A target with export_via_otlp is then exported over OTLP once per
-# replica, as duplicate series under the same resource. Keep static targets
-# in a release without autoscaling, or give them to the allocator, which
-# splits them over the replicas. Utilization is measured against
-# resources.requests, so keep those set.
+# KEDA makes the HorizontalPodAutoscaler. It needs allocator.enabled, and
+# fails rendering without it: the allocator splits the static targets over
+# the pods there are, where without it every pod scrapes every static target
+# and each added pod is another full set of requests. Utilization is measured
+# against resources.requests, so keep those set.
 autoscaling:
   enabled: false
   type: hpa
@@ -702,10 +697,8 @@ autoscaling:
   # adapter serves the metric under. null leaves the metric out.
   targetBusy: null
   busyMetric: http_exporter_busy
-  # The static targets per pod to keep, a whole number, with allocator.enabled,
-  # where each pod scrapes its own share of them: the autoscaler then runs
-  # about allocator.staticTargets' count divided by it. Without the allocator
-  # every pod scrapes every static target, and setting it fails rendering.
+  # The static targets per pod to keep, a whole number: the autoscaler then
+  # runs about allocator.staticTargets' count divided by it.
   # staticTargetsMetric is the name the adapter serves the metric under. With
   # type keda the count is the allocator's own, which Prometheus must scrape
   # (allocator.serviceMonitor.enabled).

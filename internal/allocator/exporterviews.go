@@ -332,7 +332,7 @@ func keptBlocks(blocks []allocapi.ChainBlock) []allocapi.ChainBlock {
 	for i := range blocks {
 		b := &blocks[i]
 		switch b.Class {
-		case "ok", "failed", "warned", "unreached":
+		case "ok", "failed", "warned", "skipped", "unreached":
 		default:
 			b.Class = "unreached"
 		}
@@ -541,7 +541,7 @@ func (a *Allocator) viewPageOf(name string) *viewPage {
 	case view.Section != nil:
 		page.About = view.Section.About + " Of every exporter, as old as its last heartbeat."
 	case view.Chains != nil:
-		page.About = "The last trip of each collector with request.then on each exporter, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached. As old as the exporter's last heartbeat."
+		page.About = "The last trip of each collector with request.then on each exporter, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey was skipped by its condition, grey dashed was not reached. As old as the exporter's last heartbeat."
 	}
 	return page
 }

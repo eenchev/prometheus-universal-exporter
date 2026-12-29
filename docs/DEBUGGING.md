@@ -1575,7 +1575,7 @@ The `config` entry's `details` also list:
   - a `pagination` with its defaults, including `max_pages: 10`;
   - a [chain](REQUESTS-PAGINATION.md#chained-requests) as `chain`: its `answer`, and
     each request in order, the first included, with its `name`, `method`,
-    `path` or `url`, a fan-out's `for_each`, `concurrency`, `max_items`
+    `path` or `url`, its `when`, a fan-out's `for_each`, `concurrency`, `max_items`
     and `on_item_error`, a step's `forwarded_headers` when it sets it, and
     the values it `reads` and `sends`;
   - a `login` with the `header` and `prefix` that its token is sent with;

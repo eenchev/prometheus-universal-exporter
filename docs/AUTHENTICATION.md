@@ -471,8 +471,13 @@ refused without it; the default grant is `client_credentials`.
   app registered without a secret, and sends its id as a form parameter.
   `auth_style: header`, a Basic credential with no secret, is therefore
   refused beside it.
+- The first refresh token comes from [a sign-in in a
+  browser](#signing-in-in-a-browser), which the exporter's command line can
+  run.
 
-**Rotated refresh tokens.** An endpoint may return a new refresh token with
+#### Rotated refresh tokens
+
+An endpoint may return a new refresh token with
 the access token, to replace the one sent. Microsoft's identity platform
 does so at every login, and Okta and Auth0 do with rotation turned on, and
 may then refuse the old token.
@@ -490,24 +495,92 @@ may then refuse the old token.
   token twice may take it for stolen, and revoke every token that came of
   it. The mail types' `request.xoauth2` shares them too.
 - A reload keeps the new token, also one that changes the `login` block.
-- The file is never written, because a Secret is mounted read-only. A
-  restart or a second replica therefore sends the file's token again. With an
-  endpoint that refuses a refresh token once it has been used, put a new
-  token in the file when the exporter restarts, or run one replica of the
-  collector.
+- `refresh_token_file` is never written, because a Secret is mounted
+  read-only. Without `keep_file`, a restart therefore sends the file's token
+  again, which an endpoint that takes each refresh token once refuses.
 - Google does not rotate refresh tokens.
+- An endpoint that answers `invalid_grant` takes the refresh token no more: it
+  has expired, was revoked, or was used before. Put a new one in
+  `refresh_token_file`, such as with [a sign-in](#signing-in-in-a-browser).
 
-**Getting a refresh token for Gmail.** Create an OAuth client in a Google
-Cloud project with the Gmail API enabled, and consent once, requesting
-offline access to the scope.
+`keep_file` keeps the new token across restarts:
 
-- With Google's OAuth 2.0 Playground, set to use the client's own id and
-  secret, the client is a *Web application* with
-  `https://developers.google.com/oauthplayground` among its redirect URIs.
-- With your own tool that runs the consent in a browser and listens on
-  localhost for the answer, the client is a *Desktop app*.
-- The Playground, or the tool, shows the refresh token that the consent
-  produced.
+```yaml
+      login:
+        type: oauth2
+        url: https://login.microsoftonline.com/consumers/oauth2/v2.0/token
+        grant_type: refresh_token
+        client_id: 00000000-0000-0000-0000-000000000000
+        refresh_token_file: /var/run/secrets/outlook/refresh-token
+        keep_file: /var/lib/prometheus-universal-exporter/outlook-login.json
+        scopes: [offline_access, https://graph.microsoft.com/Mail.ReadBasic]
+```
+
+- It is an absolute path on a volume that can be written, another file than
+  `refresh_token_file`, and holds a secret. It is written as a `steps`
+  login's [`keep_file`](#keeping-the-token-across-restarts) is, readable by
+  the exporter's user alone, and several logins may share one.
+- The token is written as soon as the endpoint answers it, and read before
+  each login. It is kept for the token that `refresh_token_file` holds: put
+  another one there, and that one is sent.
+- Set it on every login that sends the same refresh token, `request.xoauth2`
+  among them, so that whichever runs first after a restart sends the new one.
+- A file that cannot be written, or is there and cannot be read, leaves the
+  login done, logs a warning and is written at the next login. [`--dry-run`](DEBUGGING.md#dry-run) warns about
+  a directory that does not exist.
+- Replicas that share the file on a shared volume take each other's tokens,
+  but do not wait for each other: two that log in at the same moment may both
+  send the old one. For an endpoint that revokes a token sent twice, run one
+  replica of the collector.
+
+#### Signing in in a browser
+
+`--login.authorize` gets the refresh token of a collector's login once, and
+exits: it runs the authorization code grant with PKCE (RFC 6749 § 4.1, RFC
+7636), which a user completes in a browser, and writes the token to the
+login's `refresh_token_file`.
+
+```sh
+prometheus-universal-exporter --config.file=config.yaml \
+  --login.authorize=gmail \
+  --login.authorize-url='https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent'
+```
+
+It prints a URL to open. After the sign-in, the service sends the browser
+back to the *redirect URL*, and the exporter takes the code from it, asks the
+login's `url` for the token, and writes it.
+
+- The client's id and secret, `scopes`, `endpoint_params`, `auth_style`,
+  TLS settings, proxy and target lists are the login's. `--login.authorize-url`
+  is the service's authorization endpoint, with the parameters the service
+  documents in its query. A service gives a refresh token only when it is
+  asked for one: Google by `access_type=offline&prompt=consent`, many others
+  by the scope `offline_access`.
+- `--login.redirect-url` must be the one registered for the client. The
+  default, `http://127.0.0.1:0/`, listens on any free port, which services
+  take for a desktop app's client (RFC 8252). Write the whole URL for a
+  service that wants it as registered, such as
+  `http://localhost:8765/callback`, which is listened on too.
+- When the browser runs on another machine, or the redirect URL is a site of
+  your own, the browser ends at a page that may not load. Copy its URL from
+  the address bar and paste it into the terminal.
+- `--login.token-file` writes the token to another file, for a
+  `refresh_token_file` that is a mounted Secret or in a secret store. Run the
+  command where the client's secret can be read, then put the file in the
+  Secret. Whether the file can be written is checked before the sign-in.
+- The file is readable by the user who ran the command alone. Run it as the
+  exporter's user, or change the file's owner.
+- The token is never printed. The command waits 15 minutes for the sign-in,
+  and exits with status `1` when it fails.
+- It takes a collector's `oauth2` login with `grant_type: refresh_token`
+  whose `url` is absolute, and a mail collector's
+  [`request.xoauth2`](SMTP.md#xoauth2). For a static target's own login, sign
+  in with a collector that has the same login.
+
+**A client for Gmail.** Create an OAuth client of the type *Desktop app* in a
+Google Cloud project with the Gmail API enabled, and sign in with the command
+above.
+
 - A project whose consent screen is in *Testing* gets refresh tokens that
   expire after seven days. Publish it, or keep it internal to a Workspace,
   for a token that lasts.
@@ -764,6 +837,8 @@ one with `refresh_steps`, so a restart causes no sign-in.
 - Several logins may share one file, each under a digest of the collector,
   the login and its destination, which change with the login: a login that
   is changed in any way starts anew.
+- An `oauth2` login takes `keep_file` too, for the refresh token that
+  replaced its file's ([Rotated refresh tokens](#rotated-refresh-tokens)).
 - A login of which nothing would be used (its token and every kept value
   have expired) is removed from the file when another login is written to
   it.
@@ -1025,7 +1100,8 @@ such as an OAuth client's secret, is mounted with `extraVolumes` and
 `extraVolumeMounts` (see the
 [chart README](../charts/prometheus-universal-exporter/README.md)), and its
 files are named in `field_files`, `client_id_file`, `client_secret_file`,
-`refresh_token_file` or `secret_files`. A `keep_file` goes on its own
+`refresh_token_file` or `secret_files`. A `keep_file`, of a `steps` or an
+`oauth2` login, goes on its own
 writable volume, also with `extraVolumes` and `extraVolumeMounts`: an
 `emptyDir` to survive restarts of the pod's container, or a
 PersistentVolumeClaim to survive restarts of the pod.

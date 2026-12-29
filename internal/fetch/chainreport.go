@@ -41,12 +41,16 @@ const (
 	ChainStepFailed     = "failed"
 	ChainStepTimedOut   = "timed out"
 	ChainStepNotReached = "not reached"
+	// ChainStepSkipped is a step whose when gave false.
+	ChainStepSkipped = "skipped"
 )
 
 // ChainStepReport is how one step went.
 type ChainStepReport struct {
 	Name   string
 	Method string
+	// When is the step's condition, "" for none.
+	When string
 	// URL is the URL the step's request was sent to, its credentials and
 	// query values masked; for a fan-out, its first item's. "" for a step
 	// not reached.
@@ -100,10 +104,8 @@ type ChainValueReport struct {
 // ChainItemReport is how one item of a fan-out went.
 type ChainItemReport struct {
 	// Index is the item's place, from 0, and Each its entry as text.
-	Index int
-	Each  string
-	// Entry is the entry as the list held it, for the answer document.
-	Entry    any
+	Index    int
+	Each     string
 	URL      string
 	Status   int
 	Headers  http.Header
@@ -111,8 +113,6 @@ type ChainItemReport struct {
 	Duration time.Duration
 	// Error is why the item failed, "" when it did not.
 	Error string
-	// Body is the item's answer, kept for the answer document.
-	Body []byte
 	// Trip is how the item's request went.
 	Trip *HTTPTrip
 }
@@ -135,8 +135,11 @@ func (s ChainStepReport) ItemsCancelled() int {
 	return n
 }
 
-// Reached says the step was made.
-func (s ChainStepReport) Reached() bool { return s.State != ChainStepNotReached }
+// Reached says the step was made: the trip came to it, and its when did not
+// skip it.
+func (s ChainStepReport) Reached() bool {
+	return s.State != ChainStepNotReached && s.State != ChainStepSkipped
+}
 
 // ChainError is a chain that failed at a step: the error, which starts
 // with where, and how the chain went until then.

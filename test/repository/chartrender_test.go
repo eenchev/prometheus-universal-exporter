@@ -144,7 +144,7 @@ func TestChartRendersItsOptions(t *testing.T) {
 			avoid: []string{"maxUnavailable: 1\n"},
 		},
 		"autoscaling": {
-			args:  []string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.maxReplicas=6", "--set", "autoscaling.targetMemoryUtilizationPercentage=70"},
+			args:  []string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set", "autoscaling.maxReplicas=6", "--set", "autoscaling.targetMemoryUtilizationPercentage=70"},
 			want:  []string{"kind: HorizontalPodAutoscaler", "maxReplicas: 6", "averageUtilization: 80", "averageUtilization: 70", "kind: Deployment\n    name: \"test-prometheus-universal-exporter\"\n"},
 			avoid: []string{"replicas: 1\n"},
 		},
@@ -152,16 +152,16 @@ func TestChartRendersItsOptions(t *testing.T) {
 		// metrics adapter serves it by, beside CPU, and a quantity as
 		// written.
 		"autoscaling on the exporter's load": {
-			args: []string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetBusy=0.5"},
+			args: []string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set", "autoscaling.targetBusy=0.5"},
 			want: []string{"averageUtilization: 80", "- type: Pods\n      pods:\n        metric:\n          name: \"http_exporter_busy\"\n        target:\n          type: AverageValue\n          averageValue: \"0.5\"\n"},
 		},
 		"autoscaling on a renamed load metric": {
-			args:  []string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetCPUUtilizationPercentage=null", "--set-string", "autoscaling.targetBusy=1500m", "--set", "autoscaling.busyMetric=pue_busy"},
+			args:  []string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set", "autoscaling.targetCPUUtilizationPercentage=null", "--set-string", "autoscaling.targetBusy=1500m", "--set", "autoscaling.busyMetric=pue_busy"},
 			want:  []string{"name: \"pue_busy\"\n        target:\n          type: AverageValue\n          averageValue: \"1500m\"\n"},
 			avoid: []string{"averageUtilization", "http_exporter_static_targets"},
 		},
 		"autoscaling on static targets per pod with the allocator": {
-			args:  []string{"--set", "autoscaling.enabled=true", "--set", "allocator.enabled=true", "--set", "autoscaling.targetStaticTargetsPerPod=40"},
+			args:  []string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set", "autoscaling.targetStaticTargetsPerPod=40"},
 			want:  []string{"- type: Pods\n      pods:\n        metric:\n          name: \"http_exporter_static_targets\"\n        target:\n          type: AverageValue\n          averageValue: \"40\"\n"},
 			avoid: []string{"http_exporter_busy"},
 		},
@@ -383,13 +383,14 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		"a probe's own check":                              {[]string{"--set", "livenessProbe.httpGet.path=/x"}, "livenessProbe"},
 		"an allocator probe's own check":                   {[]string{"--set", "allocator.enabled=true", "--set", "allocator.readinessProbe.exec.command[0]=true"}, "allocator.readinessProbe"},
 		"both disruption budgets":                          {[]string{"--set", "podDisruptionBudget.enabled=true", "--set", "podDisruptionBudget.minAvailable=1", "--set", "podDisruptionBudget.maxUnavailable=1"}, "sets both minAvailable and maxUnavailable"},
-		"fewer maximum than minimum":                       {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.minReplicas=5"}, "is below autoscaling.minReplicas"},
-		"autoscaling on nothing":                           {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetCPUUtilizationPercentage=null"}, "needs something to scale on"},
+		"fewer maximum than minimum":                       {[]string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set", "autoscaling.minReplicas=5"}, "is below autoscaling.minReplicas"},
+		"autoscaling on nothing":                           {[]string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set", "autoscaling.targetCPUUtilizationPercentage=null"}, "needs something to scale on"},
 		"a target credential with no key":                  {[]string{"--set", "targetAuth.enabled=true", "--set", "targetAuth.secretName=s", "--set", "targetAuth.secretKey="}, "targetAuth.secretKey is required"},
-		"static targets per pod without the allocator":     {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetStaticTargetsPerPod=40"}, "targetStaticTargetsPerPod is set without allocator.enabled"},
-		"a busy target of zero":                            {[]string{"--set", "autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=0m"}, "autoscaling.targetBusy 0m must be a number above 0"},
-		"a busy target that is no quantity":                {[]string{"--set", "autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=lots"}, "targetBusy"},
-		"a busy target with no metric name":                {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetBusy=1", "--set", "autoscaling.busyMetric="}, "busyMetric"},
+		"autoscaling without the allocator":                {[]string{"--set", "autoscaling.enabled=true"}, "autoscaling.enabled is true without allocator.enabled"},
+		"KEDA without the allocator":                       {[]string{"--set", "autoscaling.enabled=true,autoscaling.type=keda"}, "autoscaling.enabled is true without allocator.enabled"},
+		"a busy target of zero":                            {[]string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=0m"}, "autoscaling.targetBusy 0m must be a number above 0"},
+		"a busy target that is no quantity":                {[]string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=lots"}, "targetBusy"},
+		"a busy target with no metric name":                {[]string{"--set", "allocator.enabled=true,autoscaling.enabled=true", "--set", "autoscaling.targetBusy=1", "--set", "autoscaling.busyMetric="}, "busyMetric"},
 		"a flag the chart manages":                         {[]string{"--set", "extraArgs[0]=--probe.max-concurrent=3"}, "server.probeMaxConcurrent"},
 		"the memory ratio as an extra":                     {[]string{"--set", "extraArgs[0]=--runtime.memory-limit-ratio=0.5"}, "goMemLimit.ratio"},
 		"a probe monitor without the Service":              {[]string{"--set", "service.enabled=false", "--set-json", `monitors=[{"name":"apps","enabled":true,"type":"pod","collector":"example"}]`}, "service.enabled=false leaves out"},
@@ -615,7 +616,7 @@ func TestNamesInHelmError(t *testing.T) {
 }
 
 // The notes warn when static targets are rendered with more than one replica
-// or with autoscaling, naming the targets exported over OTLP. helm template
+// naming the targets exported over OTLP. helm template
 // does not render NOTES.txt, so a copy of the chart renders it as a manifest.
 func TestChartNotesWarnAboutReplicatedStaticTargets(t *testing.T) {
 	helm := requireHelm(t)
@@ -648,19 +649,14 @@ func TestChartNotesWarnAboutReplicatedStaticTargets(t *testing.T) {
 	if out := render(""); strings.Contains(out, "WARNING") {
 		t.Fatalf("one replica is warned about:\n%s", out)
 	}
-	for extra, want := range map[string]string{
-		"replicaCount: 2\n": "replicaCount 2",
-		"autoscaling:\n  enabled: true\n  maxReplicas: 4\n": "autoscaling up to 4 replicas",
-	} {
-		out := render(extra)
-		for _, fragment := range []string{"WARNING", want, "export_via_otlp (exported)", "duplicate series"} {
-			if !strings.Contains(out, fragment) {
-				t.Errorf("%q: no %q in:\n%s", extra, fragment, out)
-			}
+	out := render("replicaCount: 2\n")
+	for _, fragment := range []string{"WARNING", "replicaCount 2", "export_via_otlp (exported)", "duplicate series"} {
+		if !strings.Contains(out, fragment) {
+			t.Errorf("no %q in:\n%s", fragment, out)
 		}
-		if strings.Contains(out, "kept") {
-			t.Errorf("a target not exported over OTLP is named:\n%s", out)
-		}
+	}
+	if strings.Contains(out, "kept") {
+		t.Errorf("a target not exported over OTLP is named:\n%s", out)
 	}
 }
 
@@ -1010,10 +1006,10 @@ func TestChartNotesWarnAboutABudgetOfEveryReplica(t *testing.T) {
 		"67% of three replicas":        {[]string{"--set-string", "podDisruptionBudget.minAvailable=67%", "--set", "replicaCount=3"}, true},
 		"66% of three replicas":        {[]string{"--set-string", "podDisruptionBudget.minAvailable=66%", "--set", "replicaCount=3"}, false},
 		"all of three replicas":        {[]string{"--set-string", "podDisruptionBudget.minAvailable=100%", "--set", "replicaCount=3"}, true},
-		"one with autoscaling":         {[]string{"--set", "podDisruptionBudget.minAvailable=1", "--set", "autoscaling.enabled=true"}, false},
-		"all with autoscaling":         {[]string{"--set-string", "podDisruptionBudget.minAvailable=100%", "--set", "autoscaling.enabled=true"}, true},
-		"three with up to three":       {[]string{"--set", "podDisruptionBudget.minAvailable=3", "--set", "autoscaling.enabled=true"}, true},
-		"two with up to three":         {[]string{"--set", "podDisruptionBudget.minAvailable=2", "--set", "autoscaling.enabled=true"}, false},
+		"one with autoscaling":         {[]string{"--set", "podDisruptionBudget.minAvailable=1", "--set", "allocator.enabled=true,autoscaling.enabled=true"}, false},
+		"all with autoscaling":         {[]string{"--set-string", "podDisruptionBudget.minAvailable=100%", "--set", "allocator.enabled=true,autoscaling.enabled=true"}, true},
+		"three with up to three":       {[]string{"--set", "podDisruptionBudget.minAvailable=3", "--set", "allocator.enabled=true,autoscaling.enabled=true"}, true},
+		"two with up to three":         {[]string{"--set", "podDisruptionBudget.minAvailable=2", "--set", "allocator.enabled=true,autoscaling.enabled=true"}, false},
 		"one of no replicas":           {[]string{"--set", "podDisruptionBudget.minAvailable=1", "--set", "replicaCount=0"}, false},
 		"the default budget":           {nil, false},
 		"one unavailable of one":       {[]string{"--set", "podDisruptionBudget.maxUnavailable=1"}, false},

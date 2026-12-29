@@ -3,10 +3,13 @@
 package fetch
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -355,23 +358,31 @@ type loginToken struct {
 	kept bool
 }
 
+// loginClient is what the requests of c's login l are sent with, and the proxy
+// they go through. No redirect is followed: the login's secrets go where the
+// configuration says and nowhere a redirect would take them. The login goes
+// through the collector's proxy, as its requests do.
+func loginClient(c *model.Collector, l *model.LoginConfig) (*http.Client, func(*http.Request) (*url.URL, error), error) {
+	client, err := HTTPClient(withProxy(TransportSettings{TLS: loginTLS(c, l), EnableHTTP2: c.Request.EnableHTTP2, policy: PolicyOf(c)}, c), false, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	var proxy func(*http.Request) (*url.URL, error)
+	if transport := baseTransport(client.Transport); transport != nil {
+		proxy = transport.Proxy
+	}
+	return client, proxy, nil
+}
+
 // logIn makes one login of l at u for a request of c, sent with the Host
 // host when it is not "".
 func logIn(ctx context.Context, c *model.Collector, l *model.LoginConfig, u *url.URL, target, host, key string) (loginToken, error) {
 	// What a login's expressions may take on its answers is what a
 	// transform's may.
 	ctx = expr.WithMemoryLimit(ctx, c.Limits.MaxExpressionMemory)
-	tlsSettings := loginTLS(c, l)
-	// No redirect is followed: the login's secrets go where the
-	// configuration says and nowhere a redirect would take them. The
-	// login goes through the collector's proxy, as its requests do.
-	client, err := HTTPClient(withProxy(TransportSettings{TLS: tlsSettings, EnableHTTP2: c.Request.EnableHTTP2, policy: PolicyOf(c)}, c), false, 0)
+	client, proxy, err := loginClient(c, l)
 	if err != nil {
 		return loginToken{}, err
-	}
-	var proxy func(*http.Request) (*url.URL, error)
-	if transport := baseTransport(client.Transport); transport != nil {
-		proxy = transport.Proxy
 	}
 	start := loginNow.Get()()
 	if l.Type == "steps" {
@@ -463,7 +474,25 @@ func (t loginTracer) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	traceHTTPOutcome(req.Context(), resp)
+	resp.Body = &bodyWithoutBOM{ReadCloser: resp.Body}
 	return resp, nil
+}
+
+// bodyWithoutBOM is the body of a login's answer without a byte order mark
+// before it, which the oauth2 library would take for no JSON.
+type bodyWithoutBOM struct {
+	io.ReadCloser
+	rest *bufio.Reader
+}
+
+func (b *bodyWithoutBOM) Read(p []byte) (int, error) {
+	if b.rest == nil {
+		b.rest = bufio.NewReader(b.ReadCloser)
+		if start, _ := b.rest.Peek(len(utf8BOM)); bytes.Equal(start, utf8BOM) {
+			_, _ = b.rest.Discard(len(utf8BOM))
+		}
+	}
+	return b.rest.Read(p)
 }
 
 // traceLogin records a login request about to be sent in a debug probe's

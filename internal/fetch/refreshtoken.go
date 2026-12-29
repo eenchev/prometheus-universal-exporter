@@ -4,13 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"maps"
 	"math"
 	"math/big"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // What the logins that trade a refresh token for an access token share: an
@@ -36,7 +41,8 @@ func mostRefreshGrants() int { return maxRefreshGrants + StaticTargets() }
 //
 // The new token is sent until the file changes, which means the operator put
 // another one in place. The file itself is never written, since it lives in
-// a Secret mounted read-only.
+// a Secret mounted read-only: a login's keep_file is what a restart reads the
+// new token from.
 var refreshGrants = struct {
 	sync.Mutex
 	byKey map[string]*refreshGrant
@@ -55,7 +61,20 @@ type refreshGrant struct {
 	// are any.
 	users int
 	used  time.Time
+	// kept are the keep files of the logins that sent the token, each with
+	// the token this exporter last read from it or wrote to it, "" for none.
+	kept map[string]string
 }
+
+// keptRefreshToken is the name of the value a keep file holds a refresh
+// token as.
+const keptRefreshToken = "refresh_token"
+
+// refreshKeepWarning is told of a keep file that a new refresh token could
+// not be written to.
+var refreshKeepWarning = hook.New(func(path string, err error) {
+	slog.Default().Warn("the refresh token a token endpoint answered could not be written to keep_file; it is used until the exporter stops, and the next login tries to write it again. An exporter started before that sends the old one, which the endpoint may refuse", "keep_file", path, "error", err)
+})
 
 // RefreshTurn is a login's turn to send a refresh token, until Release.
 type RefreshTurn struct {
@@ -69,8 +88,10 @@ type RefreshTurn struct {
 // file, a file's content, to the endpoint, and returns the token to send: the
 // file's, or the one the endpoint answered last in its place. endpoint is the
 // URL the token is sent to, and host the virtual host it is asked for, "" for
-// the URL's own.
-func TakeRefreshTurn(ctx context.Context, endpoint, host, file string) (*RefreshTurn, error) {
+// the URL's own. keep is the login's keep_file, "" for none: the token the
+// endpoint answered before a restart, or another exporter that writes the
+// file, is read from it.
+func TakeRefreshTurn(ctx context.Context, endpoint, host, file, keep string) (*RefreshTurn, error) {
 	key := refreshGrantKey(endpoint, host, file)
 	refreshGrants.Lock()
 	g := refreshGrants.byKey[key]
@@ -89,6 +110,9 @@ func TakeRefreshTurn(ctx context.Context, endpoint, host, file string) (*Refresh
 		t.leave()
 		return nil, fmt.Errorf("waiting for another login that sends the same refresh token: %w", context.Cause(ctx))
 	}
+	if keep != "" {
+		t.readKept(keep)
+	}
 	refreshGrants.Lock()
 	defer refreshGrants.Unlock()
 	if g.current != "" {
@@ -97,15 +121,69 @@ func TakeRefreshTurn(ctx context.Context, endpoint, host, file string) (*Refresh
 	return t, nil
 }
 
+// readKept takes over the token the keep file path holds, when it is one
+// this exporter has neither read there nor written: another exporter's, or
+// this one's before a restart. A token of the endpoint's that the file does
+// not hold, since a login without keep_file was answered it or the file could
+// not be written, is written instead.
+func (t *RefreshTurn) readKept(path string) {
+	saved, _ := keepFiles.read(path, t.key)
+	held := saved.Kept[keptRefreshToken].Text
+	refreshGrants.Lock()
+	g := t.grant
+	last, seen := g.kept[path]
+	if g.kept == nil {
+		g.kept = map[string]string{}
+	}
+	g.kept[path] = held
+	if held != "" && held != last && (seen || g.current == "") {
+		g.current = held
+	}
+	behind := g.current != "" && g.current != held
+	refreshGrants.Unlock()
+	if behind {
+		t.writeKept(path)
+	}
+}
+
+// writeKept writes the endpoint's token to the keep file path.
+func (t *RefreshTurn) writeKept(path string) {
+	refreshGrants.Lock()
+	token := t.grant.current
+	refreshGrants.Unlock()
+	if err := keepFiles.write(path, t.key, keptLogin{Kept: map[string]loginValue{keptRefreshToken: {Text: token}}}); err != nil {
+		refreshKeepWarning.Get()(path, err)
+		return
+	}
+	refreshGrants.Lock()
+	defer refreshGrants.Unlock()
+	t.grant.kept[path] = token
+}
+
 // Answered keeps the refresh token the endpoint answered, when it is another
-// than the one sent, for the next login.
+// than the one sent, for the next login. It is written at once to the keep
+// files of every login that sends the same file's token.
 func (t *RefreshTurn) Answered(token string) {
 	if token == "" || token == t.Token {
 		return
 	}
 	refreshGrants.Lock()
-	defer refreshGrants.Unlock()
 	t.grant.current = token
+	files := slices.Sorted(maps.Keys(t.grant.kept))
+	refreshGrants.Unlock()
+	for _, path := range files {
+		t.writeKept(path)
+	}
+}
+
+// Refused is the error said of an endpoint that refused the token sent with
+// the RFC 6749 error code: a refresh token it takes no more, which no later
+// login changes, needs a user.
+func (t *RefreshTurn) Refused(code string, said error) error {
+	if t == nil || code != "invalid_grant" {
+		return said
+	}
+	return fmt.Errorf("%w; the endpoint takes the refresh token no more: put a new one in refresh_token_file, such as with --login.authorize", said)
 }
 
 // Release ends the turn, and lets the next login have its own.

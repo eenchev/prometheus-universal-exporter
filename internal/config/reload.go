@@ -368,22 +368,26 @@ func (m *Manager) install(trigger string, c *model.Config, f *model.StaticTarget
 	// What each file changed is worked out against what was in force before
 	// it, and before it is in force, with the fingerprints just prepared
 	// (reloadchanges.go).
-	var collectorsChanged, targetsChanged string
+	var configChanged, targetsChanged string
 	var changed []ReloadChangeList
 	if c != nil {
 		lists := collectorChanges(before.config, c, m.fingerprint)
-		collectorsChanged = reloadChanges("collectors", lists)
+		settings := settingChanges(before.config, c)
+		configChanged = joinReloadChanges(reloadChanges("collectors", lists), reloadChanges("settings", settings))
 		changed = append(changed, reloadChangeLists("collectors", lists)...)
+		changed = append(changed, reloadChangeLists("settings", settings)...)
 	}
 	if f != nil {
 		lists := targetChanges(before.targets, f)
-		targetsChanged = reloadChanges("static targets", lists)
+		settings := targetSettingChanges(before.targets, f)
+		targetsChanged = joinReloadChanges(reloadChanges("static targets", lists), reloadChanges("static target settings", settings))
 		changed = append(changed, reloadChangeLists("static targets", lists)...)
+		changed = append(changed, reloadChangeLists("static target settings", settings)...)
 	}
 	m.current.Store(&pair)
 	if c != nil {
 		m.awaiting.Store(false)
-		m.installedConfig(trigger, c, collectorsChanged)
+		m.installedConfig(trigger, c, configChanged)
 	}
 	if f != nil {
 		m.installedTargets(trigger, f, targetsChanged)
@@ -391,7 +395,7 @@ func (m *Manager) install(trigger string, c *model.Config, f *model.StaticTarget
 		m.noteRules(m.takePending(f))
 	}
 	if trigger != discoveryTrigger {
-		m.lastReload.Store(&ReloadSummary{At: time.Now(), Changes: joinReloadChanges(collectorsChanged, targetsChanged), Lists: changed})
+		m.lastReload.Store(&ReloadSummary{At: time.Now(), Changes: joinReloadChanges(configChanged, targetsChanged), Lists: changed})
 	}
 	for _, told := range m.installed {
 		told()

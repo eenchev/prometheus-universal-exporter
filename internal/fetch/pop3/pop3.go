@@ -107,6 +107,7 @@ func init() {
 		CheckTargetRequest: mailauth.CheckTargetLogin,
 		Follow:             mailauth.Tokens.Follow,
 		CloseConnections:   mailauth.Tokens.Reset,
+		CodeGrant:          mailauth.CodeGrant,
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
 			return append(fetch.AccountFileWarnings(c, t), mailauth.XOAuth2FileWarnings(c, t)...)
 		},

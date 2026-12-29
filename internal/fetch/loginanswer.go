@@ -22,6 +22,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/itchyny/gojq"
 )
 
 // loginAnswerLimit bounds what is read of a login's answer: a token is a few
@@ -76,22 +77,41 @@ func jsonLogin(ctx context.Context, client *http.Client, l *model.LoginConfig, u
 	return loginAnswerToken(ctx, l, resp, answer, start)
 }
 
+// loginAnswer is an answer that values are read from: a login's, or that of a
+// step of a chain. It is decoded as JSON once, however many values are read
+// from it.
+type loginAnswer struct {
+	resp     *http.Response
+	body     []byte
+	decoded  bool
+	document any
+	err      error
+}
+
+// errNotJSON is the error of an answer that is not JSON, which each reader
+// words for itself.
+var errNotJSON = errors.New("the answer is not JSON")
+
+// json is the answer's JSON document, a byte order mark before it passed over.
+func (a *loginAnswer) json() (any, error) {
+	if !a.decoded {
+		a.decoded = true
+		decoder := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(a.body, utf8BOM)))
+		decoder.UseNumber()
+		if decoder.Decode(&a.document) != nil {
+			a.err = errNotJSON
+		}
+	}
+	return a.document, a.err
+}
+
+// utf8BOM is the byte order mark some servers begin a UTF-8 answer with.
+var utf8BOM = []byte("\ufeff")
+
 // loginAnswerToken reads the token, and its lifetime, from a login's answer
 // as the login's token, token_header, token_cookie and expires_in say.
 func loginAnswerToken(ctx context.Context, l *model.LoginConfig, resp *http.Response, answer []byte, start time.Time) (loginToken, error) {
-	var document any
-	decoded := false
-	decode := func() (any, error) {
-		if !decoded {
-			decoder := json.NewDecoder(bytes.NewReader(answer))
-			decoder.UseNumber()
-			if err := decoder.Decode(&document); err != nil {
-				return nil, errors.New("the login's answer is not JSON")
-			}
-			decoded = true
-		}
-		return document, nil
-	}
+	answered := &loginAnswer{resp: resp, body: answer}
 	var token loginToken
 	switch {
 	case l.TokenHeader != "":
@@ -132,15 +152,11 @@ func loginAnswerToken(ctx context.Context, l *model.LoginConfig, resp *http.Resp
 			return loginToken{}, fmt.Errorf("the login's answer sets no cookie %s, which login.token_cookie names", l.TokenCookie)
 		}
 	default:
-		page, err := decode()
-		if err != nil {
-			return loginToken{}, err
-		}
 		// What the expression gave is the token, or text near it: an
 		// error says what kind of value it was, never the value.
-		value, kind, err := jqOne(ctx, l.Token, page, resp)
+		value, kind, err := answered.jq(ctx, l.Token)
 		if err != nil {
-			return loginToken{}, fmt.Errorf("login.token %q %w", l.Token, err)
+			return loginToken{}, notJSONOr(err, fmt.Errorf("login.token %q %w", l.Token, err))
 		}
 		text, ok := value.(string)
 		if !ok || text == "" {
@@ -149,13 +165,9 @@ func loginAnswerToken(ctx context.Context, l *model.LoginConfig, resp *http.Resp
 		token.value = text
 	}
 	if l.ExpiresIn != "" {
-		page, err := decode()
+		value, kind, err := answered.jq(ctx, l.ExpiresIn)
 		if err != nil {
-			return loginToken{}, err
-		}
-		value, kind, err := jqOne(ctx, l.ExpiresIn, page, resp)
-		if err != nil {
-			return loginToken{}, fmt.Errorf("login.expires_in %q %w", l.ExpiresIn, err)
+			return loginToken{}, notJSONOr(err, fmt.Errorf("login.expires_in %q %w", l.ExpiresIn, err))
 		}
 		if value != nil {
 			seconds, ok := TokenSeconds(value)
@@ -166,6 +178,15 @@ func loginAnswerToken(ctx context.Context, l *model.LoginConfig, resp *http.Resp
 		}
 	}
 	return token, nil
+}
+
+// notJSONOr is the error of a login whose expression failed with err: that its
+// answer is not JSON, which no expression can help, or else said.
+func notJSONOr(err, said error) error {
+	if errors.Is(err, errNotJSON) {
+		return errors.New("the login's answer is not JSON")
+	}
+	return said
 }
 
 // answeredError is the error of a login answered with a non-2xx status. It
@@ -306,32 +327,53 @@ func loginExcerpt(body []byte) string {
 	return text
 }
 
-// jqOne runs a login's jq expression on its response, with $status and
-// $headers as a rule has them. It returns the single value and its kind.
+// jq runs a jq expression on the answer, with $status and $headers as a rule
+// has them. It returns the single value and its kind.
 // Errors describe what went wrong without quoting the value, as gojq's own
 // messages would, since the value may be the token.
-func jqOne(ctx context.Context, expression string, page any, resp *http.Response) (value any, kind string, err error) {
+func (a *loginAnswer) jq(ctx context.Context, expression string) (value any, kind string, err error) {
+	page, err := a.json()
+	if err != nil {
+		return nil, "", err
+	}
 	code, err := expr.CompileJQ(expression)
 	if err != nil {
 		return nil, "", err
 	}
+	value, err = runJQOne(ctx, code, page, expr.JQBindings{Status: a.resp.StatusCode, Headers: jqHeaders(a.resp.Header)})
+	if err != nil {
+		return nil, "", err
+	}
+	return jqNumber(value), jsonKind(value), nil
+}
+
+// jqFailure is a program that failed on what it ran on. Its text leaves
+// gojq's own message out, which would quote the value.
+type jqFailure struct{ err error }
+
+func (e *jqFailure) Error() string { return "failed on the answer" }
+
+func (e *jqFailure) Unwrap() error { return e.err }
+
+// runJQOne runs a compiled expression that must give one value on page.
+func runJQOne(ctx context.Context, code *gojq.Code, page any, bindings expr.JQBindings) (value any, err error) {
 	// Within the login's deadline, and no further than a second value,
 	// which is enough to refuse it: an expression that never ends, or gives
 	// values without end, holds no scrape for ever.
 	ctx, ended := expr.WatchMemoryOf(ctx)
 	defer func() { _ = ended() }()
-	iterator := code.RunWithContext(ctx, page, expr.JQBindings{Status: resp.StatusCode, Headers: jqHeaders(resp.Header)}.Values(page)...)
+	iterator := code.RunWithContext(ctx, page, bindings.Values(page)...)
 	count := 0
 	for count < 2 {
 		v, ok := iterator.Next()
 		if !ok {
 			break
 		}
-		if _, failed := v.(error); failed {
+		if failure, failed := v.(error); failed {
 			if exceeded := ended(); exceeded != nil {
-				return nil, "", model.MarkError(fmt.Errorf("was stopped: %w", exceeded), model.ErrLimitExceeded)
+				return nil, model.MarkError(fmt.Errorf("was stopped: %w", exceeded), model.ErrLimitExceeded)
 			}
-			return nil, "", errors.New("failed on the login's answer")
+			return nil, &jqFailure{failure}
 		}
 		if count == 0 {
 			value = v
@@ -340,11 +382,11 @@ func jqOne(ctx context.Context, expression string, page any, resp *http.Response
 	}
 	if count != 1 {
 		if count == 0 {
-			return nil, "", errors.New("gave no value; it must give one")
+			return nil, errors.New("gave no value; it must give one")
 		}
-		return nil, "", errors.New("gave more than one value; it must give one")
+		return nil, errors.New("gave more than one value; it must give one")
 	}
-	return jqNumber(value), jsonKind(value), nil
+	return value, nil
 }
 
 // jqNumber is value with a number that jq computed, such as .id + 1 or a

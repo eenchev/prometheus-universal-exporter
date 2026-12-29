@@ -234,7 +234,12 @@ it added, removed and changed, and one that puts the static target file in
 force on its `static targets reloaded` line the static targets: as
 `collectors added: a, b; collectors removed: c; collectors changed: d`, the
 lists that are not empty in that order, each sorted, or `no changes` when
-none is. A collector MUST be changed when its fingerprint (§ 42.13)
+none is. Each line MUST also name, as the list after those, the other keys of
+its file whose values differ: `settings changed` with those of
+`denied_targets`, `otlp` (unless its export is off before and after),
+`rate_limits`, `secret_stores` and `web`, and
+`static target settings changed` with those of `concurrency` and
+`interval`. A collector MUST be changed when its fingerprint (§ 42.13)
 differs, which the reload MUST read from those it works out to follow the
 configuration, encoding no definition for it, a key it takes from its
 file's `defaults` (§ 5.0b) as much as one it writes, and a static target when
@@ -242,8 +247,8 @@ anything in its entry differs. Each list MUST name at most 10 and count the
 rest (`and 3 more`). A refused reload MUST NOT change what the last said.
 The landing page (§ 23) MUST show the time of the last reload that put
 something in force, and what it changed, both files' changes together, as
-a table: a row for each list that is not empty, the collectors' before the
-static targets', each with what changed, how (added, removed or changed),
+a table: a row for each list that is not empty, the configuration's before the
+static target file's, each with what changed, how (added, removed or changed),
 how many did, and the names, at most 10 with a count of the rest. A reload
 that changed nothing MUST be shown as `no changes`, without a table.
 

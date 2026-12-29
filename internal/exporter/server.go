@@ -198,23 +198,10 @@ func NewServer(m *config.Manager, p string, l *slog.Logger) *Server {
 		}
 	}
 	s.statsMu.Unlock()
-	// The entries of rate_limits are in force from the start, counting
-	// since it; a reload's are followed with its collectors (reconcile).
-	var hostRateLimits []model.HostRateLimit
-	var secretStores []model.SecretStore
-	if cfg != nil {
-		hostRateLimits = cfg.RateLimits
-		secretStores = cfg.SecretStores
-	}
-	fetch.FollowHostRateLimits(hostRateLimits)
-	// So are the secret stores, which the first scrape may read from.
-	fetch.FollowSecretStores(secretStores)
-	// And the states of the scripts are those of its collectors.
-	var collectors []model.Collector
-	if cfg != nil {
-		collectors = cfg.Collectors
-	}
-	transform.FollowPythonStates(collectors)
+	// What a reload's configuration is followed with is in force from the
+	// start: the entries of rate_limits and secret_stores, the scripts'
+	// states, and the room kept for as many static targets as there are.
+	s.applyFollowed(first)
 	// The per-collector state follows a reload when the reload is made
 	// (reconcile.go). The slow parts of following it are worked out before
 	// the reload puts its configuration in force (prepareReload).

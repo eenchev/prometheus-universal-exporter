@@ -367,12 +367,13 @@ func (s *Server) applyFollowed(followed *followedConfig) {
 		hostRateLimits = followed.config.RateLimits
 		secretStores = followed.config.SecretStores
 	}
+	// First, since a scrape of the new configuration may read from them now.
+	fetch.FollowSecretStores(secretStores)
 	targets := staticTargetsOf(followed.targets)
 	s.backoffs.followStatics(len(targets))
 	s.lastSuccesses.followStatics(len(targets))
 	fetch.FollowConfiguration(collectors, targets)
 	fetch.FollowHostRateLimits(hostRateLimits)
-	fetch.FollowSecretStores(secretStores)
 	transform.FollowPythonStates(collectors)
 }
 
@@ -415,6 +416,7 @@ func (s *Server) prepareReload(cfg *model.Config, _ *model.StaticTargetFile) {
 		return
 	}
 	s.fingerprints.prepare(cfg)
+	fetch.PrepareSecretStores(cfg.SecretStores)
 	// A configuration followed that a reload prepared has them all: only the
 	// one the exporter started with, or one put in force without a reload,
 	// may have some left to make.

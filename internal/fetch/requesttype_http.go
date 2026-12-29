@@ -115,6 +115,7 @@ func init() {
 		// The files of a login and of a target's own tls block; the
 		// tokens request.login keeps, and its counts (login.go).
 		CheckFiles:       checkHTTPFiles,
+		CodeGrant:        loginCodeGrant,
 		Follow:           logins.follow,
 		CloseConnections: logins.reset,
 		Logins:           logins.counts,

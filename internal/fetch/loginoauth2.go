@@ -5,6 +5,7 @@ package fetch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"time"
@@ -20,19 +21,9 @@ import (
 // added, which clientcredentials sends like its own (it allows another
 // grant_type). A public client, with no secret, sends its id as a parameter.
 func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig, u *url.URL, host string, start time.Time) (loginToken, error) {
-	id := l.ClientID
-	if l.ClientIDFile != "" {
-		var err error
-		if id, err = RequiredCredential("login.client_id_file", l.ClientIDFile); err != nil {
-			return loginToken{}, err
-		}
-	}
-	var secret string
-	if l.ClientSecretFile != "" {
-		var err error
-		if secret, err = RequiredCredential("login.client_secret_file", l.ClientSecretFile); err != nil {
-			return loginToken{}, err
-		}
+	id, secret, err := oauth2Client(l)
+	if err != nil {
+		return loginToken{}, err
 	}
 	style := oauth2.AuthStyleInHeader
 	if l.AuthStyle == "params" || secret == "" {
@@ -51,7 +42,7 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		}
 		// A relative login.url is a different endpoint at each target, and
 		// at each virtual host of one, with its own refresh tokens.
-		if turn, err = TakeRefreshTurn(ctx, u.String(), host, file); err != nil {
+		if turn, err = TakeRefreshTurn(ctx, u.String(), host, file, l.KeepFile); err != nil {
 			return loginToken{}, err
 		}
 		defer turn.Release()
@@ -66,7 +57,7 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		if errors.As(err, &refused) && refused.Response != nil {
 			status := refused.Response.StatusCode
 			if refused.ErrorCode != "" {
-				return loginToken{}, oauth2RefusedError(status, refused.ErrorCode, refused.ErrorDescription, secret, sent)
+				return loginToken{}, turn.Refused(refused.ErrorCode, oauth2RefusedError(status, refused.ErrorCode, refused.ErrorDescription, secret, sent))
 			}
 			return loginToken{}, answeredError(status, refused.Response.Header.Get("Location") != "", refused.Body, secret, sent)
 		}
@@ -105,3 +96,53 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 // oauth2EmptyAnswer is the library's error for an answer without a token,
 // which quotes nothing of it.
 const oauth2EmptyAnswer = "oauth2: server response missing access_token"
+
+// loginCodeGrant is how a user's sign-in gets the refresh token of the login
+// of c (RequestType.CodeGrant).
+func loginCodeGrant(c *model.Collector) (*CodeGrant, error) {
+	l := c.Request.Login
+	switch {
+	case l == nil:
+		return nil, fmt.Errorf("collector %q has no request.login; a sign-in gets the refresh token of a login of type oauth2 with grant_type: refresh_token", c.Name)
+	case l.Type != "oauth2" || l.GrantType != "refresh_token":
+		return nil, fmt.Errorf("the request.login of collector %q sends no refresh token; a sign-in gets the one of a login of type oauth2 with grant_type: refresh_token", c.Name)
+	case relativeLogin(l):
+		return nil, fmt.Errorf("the request.login.url of collector %q is a path, which is another endpoint at each target; write the token endpoint's whole URL for the sign-in", c.Name)
+	}
+	id, secret, err := oauth2Client(l)
+	if err != nil {
+		return nil, err
+	}
+	client, proxy, err := loginClient(c, l)
+	if err != nil {
+		return nil, err
+	}
+	return &CodeGrant{
+		TokenURL: l.URL, ClientID: id, ClientSecret: secret, SecretInHeader: l.AuthStyle != "params",
+		Scopes: l.Scopes, Params: l.EndpointParams, RefreshTokenFile: l.RefreshTokenFile,
+		Do: func(req *http.Request) (*http.Response, error) {
+			ctx, err := withTargetPolicy(req.Context(), c, req.URL, proxy, false, "")
+			if err != nil {
+				return nil, err
+			}
+			return client.Do(req.WithContext(ctx)) // #nosec G704 -- the configuration's token endpoint
+		},
+	}, nil
+}
+
+// oauth2Client is the client's id and secret of an oauth2 login, the secret
+// "" for a public client.
+func oauth2Client(l *model.LoginConfig) (id, secret string, err error) {
+	id = l.ClientID
+	if l.ClientIDFile != "" {
+		if id, err = RequiredCredential("login.client_id_file", l.ClientIDFile); err != nil {
+			return "", "", err
+		}
+	}
+	if l.ClientSecretFile != "" {
+		if secret, err = RequiredCredential("login.client_secret_file", l.ClientSecretFile); err != nil {
+			return "", "", err
+		}
+	}
+	return id, secret, nil
+}

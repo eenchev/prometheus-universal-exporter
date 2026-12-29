@@ -605,8 +605,8 @@ spread over the replicas through the Service, and with the
 [target allocator](ALLOCATOR.md) so do static targets, each replica scraping
 its share, so adding replicas brings each one's load down. Without the
 allocator, every replica scrapes every static target, and its static target
-load does not fall as replicas are added: scale such a release on its
-probes, or not at all (see the
+load does not fall as replicas are added, so the chart refuses to autoscale
+one (see the
 [chart README](../charts/prometheus-universal-exporter/README.md#autoscaling)).
 
 In allocator mode `http_exporter_static_targets` is the replica's share of
@@ -660,6 +660,8 @@ that a missed scrape does not leave a rate without two samples. Then the
 exporter chart scales on them:
 
 ```yaml
+allocator:
+  enabled: true            # the chart autoscales only with the allocator
 autoscaling:
   enabled: true
   minReplicas: 2
@@ -667,7 +669,7 @@ autoscaling:
   targetCPUUtilizationPercentage: null
   # Three probes and static target scrapes in progress per pod on average.
   targetBusy: 3
-  # With allocator.enabled only: 200 static targets per pod.
+  # 200 static targets per pod.
   targetStaticTargetsPerPod: 200
 ```
 
@@ -728,6 +730,8 @@ chart renders its ScaledObject with `autoscaling.type: keda`, from the same
 ([Scaling with KEDA](../charts/prometheus-universal-exporter/README.md#scaling-with-keda)):
 
 ```yaml
+allocator:
+  enabled: true
 autoscaling:
   enabled: true
   type: keda
@@ -735,7 +739,6 @@ autoscaling:
   maxReplicas: 10
   targetCPUUtilizationPercentage: null
   targetBusy: 3
-  # With allocator.enabled only.
   targetStaticTargetsPerPod: 200
   keda:
     prometheusAddress: http://prometheus-operated.monitoring.svc:9090

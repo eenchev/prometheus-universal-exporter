@@ -206,6 +206,7 @@ request:
 | `client_id`, `client_id_file` | The OAuth client's id, written or in a file. One of them. |
 | `client_secret_file` | The client's secret; left out for a public client, required with `client_credentials`. |
 | `refresh_token_file` | The refresh token, read when a token is asked for. Not with `client_credentials`. |
+| `keep_file` | Where a refresh token the endpoint answers in place of the file's is kept across restarts, an absolute path that can be written. Not with `client_credentials`. |
 | `scopes` | Sent as `scope`. For Gmail, `https://mail.google.com/`. |
 
 The token that the endpoint answers with is kept until a minute before it
@@ -216,13 +217,19 @@ system's certificates and the proxy that the environment names;
 
 An endpoint may answer with a new refresh token in place of the one sent, as
 Microsoft's does. The new one is sent from then on, until the file holds
-another. It is kept in memory alone, so a restart sends the file's again; a
-reload keeps it. Collectors that send the same refresh token to the same
+another. A reload keeps it, and `keep_file` keeps it across restarts, as it
+does for an `oauth2` login ([Rotated refresh
+tokens](AUTHENTICATION.md#rotated-refresh-tokens)); without it, a restart
+sends the file's again. Collectors that send the same refresh token to the same
 endpoint, such as an `imap` and an `smtp` one of a mailbox, share the new one
-and ask one at a time, so that no refresh token is sent twice.
+and ask one at a time, so that no refresh token is sent twice. A scrape that
+ends before the endpoint answers leaves the answer to the next one. A scrape that
+ends before the endpoint answers leaves the answer to the next one.
 
-The refresh token is made once, outside the exporter, by a consent for the
-scope with a client of your Google Cloud project. A client left in
+The refresh token is made once, by a consent for the scope with a client of
+your Google Cloud project: `--login.authorize` runs it in a browser and
+writes the token to `refresh_token_file` ([Signing in in a
+browser](AUTHENTICATION.md#signing-in-in-a-browser)). A client left in
 "Testing" has its refresh tokens expire after seven days.
 
 `auth: oauthbearer` sends the same token as `OAUTHBEARER` (RFC 7628), the
@@ -366,7 +373,8 @@ offers it, else `login`. It MUST need `username`; `plain`, `login` and
 `client_id_file` and, by its `grant_type`: for `refresh_token`, which it is
 left out, `refresh_token_file` and optionally `client_secret_file`; for
 `client_credentials`, `client_secret_file` and no `refresh_token_file`;
-optionally `scopes`. Both sources together, and another `grant_type`, MUST be
+optionally `scopes`, and with `refresh_token` `keep_file`, an absolute path
+other than `refresh_token_file`. Both sources together, and another `grant_type`, MUST be
 refused. The block implies `auth: xoauth2`. A static target's request
 block takes `timeout`, `retry`, `username`, `password_file` and `tls`; under a
 collector that logs in with a token its `password_file` MUST be refused at
@@ -411,7 +419,9 @@ to with the collector's token.
   endpoint answers in place of the one sent MUST be sent from then on, until
   `refresh_token_file` holds another than it did, by every collector that
   sends the same file's token to the same endpoint, an `oauth2` login's
-  among them; those requests MUST be made one at a time. Scrapes that need a
+  among them; those requests MUST be made one at a time, and an answer that
+  comes after the scrape that asked has ended MUST be kept. With `keep_file` it
+MUST be written there and read again as an `oauth2` login's is. Scrapes that need a
   token at once MUST wait for one request for it. `expires_in` MUST be read
   as a number or the text of one. A reload MUST drop the
   access tokens of a collector it removed or whose `xoauth2` it changed, those a

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -81,6 +82,8 @@ func TestAnApplicationsTokenComesFromTheClientCredentialsGrant(t *testing.T) {
 		"grant_type: client_credentials without client_secret_file":        {GrantType: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app"},
 		"refresh_token_file beside grant_type: client_credentials":         {GrantType: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s", RefreshTokenFile: "/r"},
 		`grant_type "password" is not refresh_token or client_credentials`: {GrantType: "password", TokenURL: "https://login.example.com/token", ClientID: "app"},
+		"keep_file beside grant_type: client_credentials":                  {GrantType: "client_credentials", TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s", KeepFile: "/k"},
+		`keep_file "k" is not an absolute path`:                            {TokenURL: "https://login.example.com/token", ClientID: "app", RefreshTokenFile: "/r", KeepFile: "k"},
 		"token_file beside the keys of a grant":                            {GrantType: "client_credentials", TokenFile: "/t"},
 		"an application's own token is grant_type: client_credentials":     {TokenURL: "https://login.example.com/token", ClientID: "app", ClientSecretFile: "/s"},
 	} {
@@ -199,7 +202,7 @@ func rotatingEndpoint(t *testing.T, arrived, hold chan struct{}) *model.XOAuth2C
 		}
 		asked++
 		valid = fmt.Sprintf("rotated-%d", asked)
-		_, _ = fmt.Fprintf(w, `{"access_token":"access-%d","expires_in":3600,"refresh_token":%q}`, asked, valid)
+		_, _ = fmt.Fprintf(w, "\ufeff"+`{"access_token":"access-%d","expires_in":3600,"refresh_token":%q}`, asked, valid)
 	}))
 	t.Cleanup(endpoint.Close)
 	saved := OAuthClient.Get()
@@ -208,6 +211,23 @@ func rotatingEndpoint(t *testing.T, arrived, hold chan struct{}) *model.XOAuth2C
 	Tokens.Reset()
 	t.Cleanup(Tokens.Reset)
 	return &model.XOAuth2Config{TokenURL: endpoint.URL, ClientID: "app", RefreshTokenFile: testutil.WriteFile(t, "refresh", "file-1\n")}
+}
+
+// With keep_file, the refresh token the endpoint answered in place of the
+// file's is sent after a restart.
+func TestAKeepFilesRefreshTokenIsSentAfterARestart(t *testing.T) {
+	grant := rotatingEndpoint(t, nil, nil)
+	grant.KeepFile = filepath.Join(t.TempDir(), "login.json")
+	for _, want := range []string{"access-1", "access-2", "access-3"} {
+		if got, err := AccessToken(context.Background(), "rotating", grant); err != nil || got != want {
+			t.Fatalf("token %q, %v; want %q", got, err, want)
+		}
+		Tokens.Reset()
+	}
+	grant.KeepFile = "/nonexistent/login.json"
+	if warnings := XOAuth2FileWarnings(&model.Collector{Name: "mail", Request: model.RequestConfig{XOAuth2: &model.XOAuth2Config{KeepFile: grant.KeepFile}}}, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.xoauth2.keep_file /nonexistent/login.json") {
+		t.Errorf("the dry run's warnings: %q", warnings)
+	}
 }
 
 // An http collector's oauth2 login and a mail collector's xoauth2 that send
@@ -224,7 +244,7 @@ func TestAMailCollectorSendsTheRefreshTokenAnotherLoginWasAnswered(t *testing.T)
 		t.Fatal(err)
 	}
 	for _, host := range []string{"", u.Host} {
-		turn, err := fetch.TakeRefreshTurn(context.Background(), u.String(), host, "file-1")
+		turn, err := fetch.TakeRefreshTurn(context.Background(), u.String(), host, "file-1", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -456,5 +476,33 @@ func TestTheTokensKeptAreBoundedAfterABurst(t *testing.T) {
 	done.Wait()
 	if n := len(c.entries); n != maxTokenEntries {
 		t.Errorf("%d tokens kept after a burst of %d, want %d", n, burst, maxTokenEntries)
+	}
+}
+
+// A scrape whose deadline comes before the endpoint's answer loses neither the
+// access token nor the refresh token that replaced the one sent: the next
+// scrape has the first, and a login after it sends the second.
+func TestAnAnswerAfterTheScrapesDeadlineIsKept(t *testing.T) {
+	arrived, hold := make(chan struct{}, 4), make(chan struct{})
+	grant := rotatingEndpoint(t, arrived, hold)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-arrived
+		cancel()
+	}()
+	if _, err := AccessToken(ctx, "late", grant); !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "for an access token") {
+		t.Fatalf("a scrape given up: %v", err)
+	}
+	close(hold)
+	for i, want := range []string{"access-1", "access-2"} {
+		if token, err := AccessToken(context.Background(), "late", grant); err != nil || token != want {
+			t.Fatalf("scrape %d after it: %q, %v, want %q", i+1, token, err, want)
+		}
+		Tokens.Forget("late", grant)
+	}
+	// A refresh token the endpoint takes no more needs a user.
+	fetch.ResetRefreshTokens()
+	if _, err := AccessToken(context.Background(), "late", grant); err == nil || !strings.Contains(err.Error(), "invalid_grant; the endpoint takes the refresh token no more: put a new one in refresh_token_file, such as with --login.authorize") {
+		t.Errorf("a refresh token spent: %v", err)
 	}
 }

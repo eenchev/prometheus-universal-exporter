@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -648,6 +649,13 @@ func TestALoginBlockIsCheckedWhenItLoads(t *testing.T) {
 		{oauth(func(l *model.LoginConfig) {
 			l.GrantType, l.RefreshTokenFile, l.EndpointParams = "refresh_token", "/run/refresh", map[string]string{"refresh_token": "x"}
 		}), nil, "endpoint_params sets refresh_token, which the grant sets itself"},
+		{oauth(func(l *model.LoginConfig) { l.KeepFile = "/var/lib/login.json" }), nil, "sets keep_file with the client credentials grant"},
+		{oauth(func(l *model.LoginConfig) {
+			l.GrantType, l.RefreshTokenFile, l.KeepFile = "refresh_token", "/run/refresh", "login.json"
+		}), nil, `keep_file "login.json" is not an absolute path`},
+		{oauth(func(l *model.LoginConfig) {
+			l.GrantType, l.RefreshTokenFile, l.KeepFile = "refresh_token", "/run/refresh", "/run/./refresh"
+		}), nil, "keep_file is the refresh_token_file"},
 		{json(func(l *model.LoginConfig) { l.GrantType = "refresh_token" }), nil, "sets grant_type, which a login of type json does not take"},
 		{json(func(l *model.LoginConfig) { l.RefreshTokenFile = "/run/refresh" }), nil, "sets refresh_token_file, which a login of type json does not take"},
 	} {
@@ -1103,7 +1111,7 @@ func TestALoginExpressionThatNeverEndsEndsWithTheLogin(t *testing.T) {
 	saved := loginTimeout.Get()
 	t.Cleanup(func() { loginTimeout.Set(saved) })
 	for token, want := range map[string]string{
-		`def f: f; f`:              "failed on the login's answer",
+		`def f: f; f`:              "failed on the answer",
 		`.access_token, repeat(1)`: "gave more than one value",
 	} {
 		server := newLoginServer(t, tokenAnswer(0), bearer("tok1"))
@@ -1165,6 +1173,43 @@ func TestARotatedRefreshTokenIsSentToTheEndpointThatAnsweredIt(t *testing.T) {
 	}
 }
 
+// An oauth2 login with keep_file sends the refresh token that replaced the
+// file's after a restart.
+func TestAnOAuth2LoginSendsItsKeepFilesRefreshTokenAfterARestart(t *testing.T) {
+	freshLogins(t)
+	var mu sync.Mutex
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/token" {
+			_, _ = io.WriteString(w, "value=1")
+			return
+		}
+		_ = r.ParseForm()
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, r.PostForm.Get("refresh_token"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"access_token": "at", "token_type": "Bearer", "expires_in": 300, "refresh_token": "rt-%d"}`, len(sent))
+	}))
+	defer server.Close()
+	files := secretFiles(t, map[string]string{"refresh": "rt-file"})
+	c := loginCollector(t, model.LoginConfig{Type: "oauth2", URL: "/token", ClientID: "app", GrantType: "refresh_token", RefreshTokenFile: files["refresh"], KeepFile: filepath.Join(t.TempDir(), "login.json")})
+	for range 3 {
+		if _, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil); err != nil {
+			t.Fatal(err)
+		}
+		logins.reset()
+		ResetRefreshTokens()
+	}
+	if want := []string{"rt-file", "rt-1", "rt-2"}; !slices.Equal(sent, want) {
+		t.Errorf("sent %v, want %v", sent, want)
+	}
+	c.Request.Login.KeepFile = "/nonexistent/login.json"
+	if warnings := FileWarnings(c, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.login.keep_file /nonexistent/login.json") || !strings.Contains(warnings[0], "refresh token") {
+		t.Errorf("the dry run's warnings: %q", warnings)
+	}
+}
+
 // Logins that send one refresh token, of two collectors and with other
 // scopes, are made one at a time, each with the token the endpoint answered
 // last: an endpoint that sees one twice takes it for stolen.
@@ -1210,6 +1255,35 @@ func TestLoginsOfOneRefreshTokenTakeTurns(t *testing.T) {
 	}
 }
 
+// An answer of a login that begins with a byte order mark is JSON as well,
+// and a refresh token the endpoint takes no more says what to do about it.
+func TestALoginsAnswerMayBeginWithAByteOrderMark(t *testing.T) {
+	freshLogins(t)
+	var refuse atomic.Bool
+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if refuse.Load() {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+			return
+		}
+		_, _ = io.WriteString(w, "\ufeff"+`{"access_token": "at", "token_type": "Bearer", "expires_in": 300}`)
+	}))
+	defer idp.Close()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "value=1") }))
+	defer target.Close()
+	files := secretFiles(t, map[string]string{"refresh": "rt-file"})
+	c := loginCollector(t, model.LoginConfig{Type: "oauth2", URL: idp.URL + "/token", ClientID: "app", GrantType: "refresh_token", RefreshTokenFile: files["refresh"]})
+	if _, err := FetchCollector(context.Background(), target.URL, c, RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	freshLogins(t)
+	refuse.Store(true)
+	if _, err := FetchCollector(context.Background(), target.URL, c, RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "put a new one in refresh_token_file") {
+		t.Fatalf("a refresh token taken no more: %v", err)
+	}
+}
+
 // The refresh tokens kept are bounded: past the bound the one used longest
 // ago goes, never one in use. A login that gives up its wait leaves nothing.
 func TestTheRefreshTokensKeptAreBounded(t *testing.T) {
@@ -1217,7 +1291,7 @@ func TestTheRefreshTokensKeptAreBounded(t *testing.T) {
 	t.Cleanup(ResetRefreshTokens)
 	take := func(file string) *RefreshTurn {
 		t.Helper()
-		turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", file)
+		turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", file, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1226,7 +1300,7 @@ func TestTheRefreshTokensKeptAreBounded(t *testing.T) {
 	held := take("held")
 	gaveUp, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := TakeRefreshTurn(gaveUp, "https://idp.example", "", "held"); err == nil {
+	if _, err := TakeRefreshTurn(gaveUp, "https://idp.example", "", "held", ""); err == nil {
 		t.Error("a turn was given while another login had it")
 	}
 	take("unrotated").Release()
@@ -1434,7 +1508,7 @@ func TestEveryStaticTargetKeepsItsRefreshToken(t *testing.T) {
 	t.Cleanup(func() { FollowConfiguration(nil, nil); ResetRefreshTokens() })
 	for round, want := range []string{"file ", "new "} {
 		for i := range targets {
-			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", "file "+strconv.Itoa(i))
+			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", "file "+strconv.Itoa(i), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1531,7 +1605,7 @@ func TestTheRefreshTokensKeptAreBoundedAfterABurst(t *testing.T) {
 	asking.Add(burst)
 	for i := range burst {
 		done.Go(func() {
-			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", strconv.Itoa(i))
+			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", strconv.Itoa(i), "")
 			asking.Done()
 			if err != nil {
 				t.Error(err)

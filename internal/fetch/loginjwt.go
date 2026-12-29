@@ -24,7 +24,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -75,7 +74,7 @@ const (
 var jwtOwnClaims = []string{"iss", "sub", "aud", "iat", "exp", "scope"}
 
 // checkJWTLogin checks a jwt login's keys when the configuration loads.
-func checkJWTLogin(l *model.LoginConfig, where string) error {
+func checkJWTLogin(l *model.LoginConfig, where string, order []string) error {
 	switch {
 	case strings.TrimSpace(l.SigningKeyFile) == "":
 		return fmt.Errorf("%s needs signing_key_file, the file of the private key the JWT is signed with: a PEM key, or the JSON key file of a Google service account", where)
@@ -96,23 +95,10 @@ func checkJWTLogin(l *model.LoginConfig, where string) error {
 			return fmt.Errorf("%s.claims sets %q, which the login sets itself (iss from issuer, sub from subject, aud from audience, scope from scopes, iat and exp from lifetime)", where, name)
 		}
 	}
-	for i, scope := range l.Scopes {
-		if scope == "" || strings.ContainsAny(scope, " \t\r\n\"\\") {
-			return fmt.Errorf("%s.scopes[%d] %q is no scope; a scope is not empty and holds no blank, quote or backslash (RFC 6749 § 3.3)", where, i, scope)
-		}
+	if err := checkScopes(l.Scopes, where); err != nil {
+		return err
 	}
-	for _, expression := range []struct{ key, value string }{{"token", l.Token}, {"expires_in", l.ExpiresIn}} {
-		if expression.value == "" {
-			continue
-		}
-		if strings.TrimSpace(expression.value) == "" {
-			return fmt.Errorf("%s.%s is blank; write a jq expression such as .access_token, or leave the key out", where, expression.key)
-		}
-		if _, err := expr.CompileJQ(expression.value); err != nil {
-			return fmt.Errorf("%s.%s %q does not compile: %w", where, expression.key, expression.value, err)
-		}
-	}
-	return nil
+	return checkLoginExpressions(l, where, order)
 }
 
 // jwtSigner is a private key as a JWT is signed with it: the algorithm its

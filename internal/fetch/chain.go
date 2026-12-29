@@ -57,11 +57,14 @@ type chainRun struct {
 	origin *url.URL
 	// values are the values read so far, by name.
 	values map[string]chainValueRead
+	// unread are the values, not optional, that a skipped step would have
+	// read, each with that step's name (skips).
+	unread map[string]string
 	report *ChainReport
-	// answers are each step's answer, for answer: all, and kept the bytes of
-	// the bodies they hold.
-	answers []json.RawMessage
-	kept    int64
+	// document is the document of answer: all as it is built, without the
+	// brace that ends it (addAnswer), and kept the bytes of the bodies it holds.
+	document bytes.Buffer
+	kept     int64
 	// valueBytes counts the bytes of the values read so far, as text, which are held
 	// to the response limit together (keepValue).
 	valueBytes atomic.Int64
@@ -96,12 +99,14 @@ func (r *chainRun) ask(ctx context.Context, c *model.Collector, overrides Reques
 // chainValueRead is a value read from an answer: its value, text or a
 // number or, for a json value, a list; its text, as a placeholder writes it,
 // rendered once for all the requests that send it; the URL of the answer it came from,
-// against which a relative link is resolved; and whether it is secret.
+// against which a relative link is resolved; whether it is secret; and
+// whether it was found, which an optional one may not be.
 type chainValueRead struct {
 	value  any
 	text   string
 	from   *url.URL
 	secret bool
+	found  bool
 }
 
 // fetchChain makes the requests of a chain and returns the trip's
@@ -126,7 +131,7 @@ func runChain(ctx context.Context, target string, c *model.Collector, overrides 
 	if err != nil {
 		return nil, err
 	}
-	r := &chainRun{ctx: withChainTrip(ctx, origin), target: target, c: c, overrides: overrides, forwarded: forwarded, own: own, origin: origin, values: map[string]chainValueRead{}, pasted: pasted}
+	r := &chainRun{ctx: withChainTrip(ctx, origin), target: target, c: c, overrides: overrides, forwarded: forwarded, own: own, origin: origin, values: map[string]chainValueRead{}, unread: map[string]string{}, pasted: pasted}
 	r.report = &ChainReport{Answer: c.Answer}
 	first := ChainStepReport{Name: model.ChainFirst, Method: ConfiguredMethod(c), State: ChainStepNotReached}
 	if overrides.Method != "" {
@@ -134,7 +139,7 @@ func runChain(ctx context.Context, target string, c *model.Collector, overrides 
 	}
 	r.report.Steps = append(r.report.Steps, first)
 	for _, step := range own.Then {
-		r.report.Steps = append(r.report.Steps, ChainStepReport{Name: step.Name, Method: step.Method, State: ChainStepNotReached, ForEach: step.ForEach != "", OnItemError: step.OnItemError})
+		r.report.Steps = append(r.report.Steps, ChainStepReport{Name: step.Name, Method: step.Method, State: ChainStepNotReached, When: step.When, ForEach: step.ForEach != "", OnItemError: step.OnItemError})
 	}
 	start := time.Now()
 	response, err := r.run()
@@ -154,6 +159,13 @@ func (r *chainRun) run() (*HTTPResponse, error) {
 	last := first
 	for i, step := range r.own.Then {
 		report := &r.report.Steps[i+1]
+		skipped, err := r.skips(step, report)
+		if err != nil {
+			return nil, err
+		}
+		if skipped {
+			continue
+		}
 		var response *HTTPResponse
 		if step.ForEach != "" {
 			response, done, err = r.fanOut(step, report)
@@ -168,7 +180,7 @@ func (r *chainRun) run() (*HTTPResponse, error) {
 		}
 	}
 	if r.c.Answer == model.ChainAnswerAll {
-		return r.document(first)
+		return r.documentOf(first)
 	}
 	return last, nil
 }
@@ -205,7 +217,7 @@ func (r *chainRun) first() (response *HTTPResponse, done bool, err error) {
 // single makes a step that is no fan-out.
 func (r *chainRun) single(step model.ChainStep, report *ChainStepReport) (response *HTTPResponse, done bool, err error) {
 	report.Started = time.Now()
-	if err := r.checkPathValues(step); err != nil {
+	if err := cmp.Or(r.checkSkippedValues(step), r.checkPathValues(step)); err != nil {
 		return nil, true, r.failed(report, err)
 	}
 	params := r.params()
@@ -317,23 +329,29 @@ func (r *chainRun) shownError(err error) error {
 	if err == nil {
 		return nil
 	}
-	text := maskSecrets(r.ctx, chainNames.Replace(err.Error()))
+	shown := func(text string) string { return maskSecrets(r.ctx, chainNames.Replace(text)) }
+	text := shown(err.Error())
 	if text == err.Error() {
 		return err
 	}
-	return &chainShownError{text: text, err: err}
+	return &chainShownError{text: text, shown: shown, err: err}
 }
 
 // chainShownError is an error with the text the chain shows of it, which
 // is still the error it wraps (errors.Is).
 type chainShownError struct {
-	text string
-	err  error
+	text  string
+	shown func(string) string
+	err   error
 }
 
 func (e *chainShownError) Error() string { return e.text }
 
 func (e *chainShownError) Unwrap() error { return e.err }
+
+// RewriteText is what the chain shows of a text of the error, so that a
+// probe's caller is told what of it is for them (model.CallerText).
+func (e *chainShownError) RewriteText(text string) string { return e.shown(text) }
 
 // chainNames writes the parameters a chain fills its placeholders through
 // (chaintemplate.go) as the placeholders the configuration writes.
@@ -676,12 +694,10 @@ func shownLink(value chainValueRead, link *url.URL) string {
 // what the report shows of the answer.
 func (r *chainRun) read(report *ChainStepReport, extract map[string]model.ChainExtract, response *HTTPResponse) error {
 	var failed error
+	answer := answerOf(response)
 	for _, name := range model.SortedKeys(extract) {
 		e := extract[name]
-		value, found, err := extractChainValue(r.ctx, e, response)
-		if err == nil && !found && !e.Optional {
-			err = fmt.Errorf("value %q was not found in the answer", name)
-		}
+		value, found, err := extractChainValue(r.ctx, name, e, answer)
 		if err != nil {
 			failed = cmp.Or(failed, err)
 			continue
@@ -695,7 +711,7 @@ func (r *chainRun) read(report *ChainStepReport, extract map[string]model.ChainE
 		if response.Trip != nil {
 			from = response.Trip.URL
 		}
-		r.values[name] = chainValueRead{value: value, text: text, from: from, secret: e.Secret}
+		r.values[name] = chainValueRead{value: value, text: text, from: from, secret: e.Secret, found: found}
 		if e.Secret && found {
 			chainTripOf(r.ctx).keepSecret(value)
 		}
@@ -704,48 +720,40 @@ func (r *chainRun) read(report *ChainStepReport, extract map[string]model.ChainE
 	return failed
 }
 
-// extractChainValue reads one value of an answer, as a steps login reads
-// one (extractLoginValue), but a json value may be a list too. found is
-// false for a value that is missing or empty. An error says what was not
-// found, never what was.
-func extractChainValue(ctx context.Context, e model.ChainExtract, response *HTTPResponse) (value any, found bool, err error) {
-	if e.JSON == "" {
-		resp := &http.Response{StatusCode: response.StatusCode, Header: response.Headers}
-		// The only error is a value not found, which the caller words
-		// with the value's name.
-		read, notFound := extractLoginValue(ctx, e.Place(), resp, response.Body, time.Now())
-		return read.Text, notFound == nil, nil
-	}
-	decoder := json.NewDecoder(bytes.NewReader(withoutBOM(response.Body)))
-	decoder.UseNumber()
-	var document any
-	if err := decoder.Decode(&document); err != nil {
-		return nil, false, errors.New("the answer is not JSON, which a json value is read from")
-	}
-	resp := &http.Response{StatusCode: response.StatusCode, Header: response.Headers}
-	found2, kind, err := jqOne(ctx, e.JSON, document, resp)
-	if err != nil {
-		return nil, false, fmt.Errorf("the json value %q %w", e.JSON, chainJQError(err))
-	}
-	switch v := found2.(type) {
-	case nil:
-		return nil, false, nil
-	case string:
-		return v, v != "", nil
-	case json.Number:
-		return v, true, nil
-	case []any:
-		return v, true, nil
-	}
-	return nil, false, fmt.Errorf("the json value %q gave %s; it must give text, a number or a list", e.JSON, kind)
+// answerOf is a step's answer as values are read from it.
+func answerOf(response *HTTPResponse) *loginAnswer {
+	return &loginAnswer{resp: &http.Response{StatusCode: response.StatusCode, Header: response.Headers}, body: response.Body}
 }
 
-// chainJQError is a jq error of a value, in the chain's words.
-func chainJQError(err error) error {
-	if err != nil && err.Error() == "failed on the login's answer" {
-		return errors.New("failed on the answer")
+// extractChainValue reads the value name of an answer, as a steps login reads
+// one (extractLoginValue), but a json value may be a list, true or false too.
+// found is false for an optional value that is missing or empty; any other is
+// an error, which says what was not found, never what was.
+func extractChainValue(ctx context.Context, name string, e model.ChainExtract, answer *loginAnswer) (value any, found bool, err error) {
+	if e.JSON == "" {
+		// The only error is a value not found.
+		read, notFound := extractLoginValue(ctx, e.Place(), answer, time.Now())
+		value, found = read.Text, notFound == nil
+	} else {
+		var kind string
+		value, kind, err = answer.jq(ctx, e.JSON)
+		if errors.Is(err, errNotJSON) {
+			return nil, false, errors.New("the answer is not JSON, which a json value is read from")
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("the json value %q %w", e.JSON, err)
+		}
+		switch value.(type) {
+		case nil, string, json.Number, bool, []any:
+			found = value != nil && value != ""
+		default:
+			return nil, false, fmt.Errorf("the json value %q gave %s; it must give text, a number, true or false, or a list", e.JSON, kind)
+		}
 	}
-	return err
+	if !found && !e.Optional {
+		return nil, false, fmt.Errorf("value %q was not found in the answer", name)
+	}
+	return value, found, nil
 }
 
 // keep keeps a step's answer for the document of answer: all.
@@ -760,15 +768,23 @@ func (r *chainRun) keep(report *ChainStepReport, response *HTTPResponse) error {
 	if r.kept += int64(len(body)); r.kept > ResponseLimit(r.c) {
 		return r.documentTooLarge()
 	}
-	encoded, err := json.Marshal(struct {
-		Status int             `json:"status"`
-		Body   json.RawMessage `json:"body"`
-	}{response.StatusCode, body})
-	if err != nil {
-		return err
-	}
-	r.answers = append(r.answers, encoded)
+	r.addAnswer(report.Name, func(b *bytes.Buffer) {
+		_, _ = fmt.Fprintf(b, `{"status":%d,"body":%s}`, response.StatusCode, body)
+	})
 	return nil
+}
+
+// addAnswer adds a step's answer to the document of answer: all, under the
+// step's name, which is letters, digits and _: write writes its JSON.
+func (r *chainRun) addAnswer(step string, write func(*bytes.Buffer)) {
+	separator := byte('{')
+	if r.document.Len() > 0 {
+		separator = ','
+	}
+	r.document.WriteByte(separator)
+	r.document.WriteString(strconv.Quote(step))
+	r.document.WriteByte(':')
+	write(&r.document)
 }
 
 // documentTooLarge is the error of a chain whose answers together pass the
@@ -777,47 +793,35 @@ func (r *chainRun) documentTooLarge() error {
 	return model.MarkError(fmt.Errorf("the document of answer: all, with this answer, exceeds the response limit %d", ResponseLimit(r.c)), model.ErrLimitExceeded)
 }
 
-// utf8BOM is the byte order mark some servers begin a UTF-8 answer with.
-var utf8BOM = []byte("\ufeff")
-
-// withoutBOM is a JSON answer without the byte order mark before it, which
-// the json decoder passes over too.
-func withoutBOM(body []byte) []byte { return bytes.TrimPrefix(body, utf8BOM) }
-
 // documentBody is an answer's body as the document of answer: all holds
-// it: null for a HEAD request's, the JSON as it came otherwise.
-func documentBody(method string, body []byte) (json.RawMessage, error) {
+// it: null for a HEAD request's, otherwise the JSON without the white space
+// between its parts. It shares no memory with the answer.
+func documentBody(method string, body []byte) ([]byte, error) {
 	if method == http.MethodHead {
-		return json.RawMessage("null"), nil
+		return []byte("null"), nil
 	}
-	body = withoutBOM(body)
-	if !json.Valid(body) {
+	body = bytes.TrimPrefix(body, utf8BOM)
+	var compact bytes.Buffer
+	compact.Grow(len(body))
+	if json.Compact(&compact, body) != nil {
 		return nil, errors.New("the answer is not JSON, which answer: all makes one JSON document of")
 	}
-	return json.RawMessage(bytes.TrimSpace(body)), nil
+	if compact.Len() < len(body)*3/4 {
+		// Much white space went: what is held is about what is counted.
+		return bytes.Clone(compact.Bytes()), nil
+	}
+	return compact.Bytes(), nil
 }
 
-// document is the trip's response under answer: all: the first answer,
+// documentOf is the trip's response under answer: all: the first answer,
 // with a JSON document of every answer, keyed by step name, as its body.
-func (r *chainRun) document(first *HTTPResponse) (*HTTPResponse, error) {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	names := model.ChainNames(r.own.Then)
-	for i, answer := range r.answers {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		key, _ := json.Marshal(names[i])
-		b.Write(key)
-		b.WriteByte(':')
-		b.Write(answer)
-	}
-	b.WriteByte('}')
-	if limit := ResponseLimit(r.c); int64(b.Len()) > limit {
-		return nil, model.MarkError(model.Errorf("the document of answer: all comes to %d bytes, which exceeds the response limit %d", model.Size(b.Len()), limit), model.ErrLimitExceeded)
+func (r *chainRun) documentOf(first *HTTPResponse) (*HTTPResponse, error) {
+	r.document.WriteByte('}')
+	if limit := ResponseLimit(r.c); int64(r.document.Len()) > limit {
+		return nil, model.MarkError(model.Errorf("the document of answer: all comes to %d bytes, which exceeds the response limit %d", model.Size(r.document.Len()), limit), model.ErrLimitExceeded)
 	}
 	response := *first
-	response.Body = b.Bytes()
+	response.Body = r.document.Bytes()
 	response.Headers = first.Headers.Clone()
 	response.Headers.Del("Content-Length")
 	response.Headers.Del("Content-Encoding")
@@ -834,7 +838,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 		return nil, true, r.failed(report, fmt.Errorf("the value %q is not a list; for_each goes over a list", step.ForEach))
 	}
 	report.ItemsTotal = len(list)
-	if err := r.checkPathValues(step); err != nil && len(list) > 0 {
+	if err := cmp.Or(r.checkSkippedValues(step), r.checkPathValues(step)); err != nil && len(list) > 0 {
 		return nil, true, r.failed(report, err)
 	}
 	if len(list) > step.MaxItems {
@@ -898,6 +902,10 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 type chainItem struct {
 	started bool
 	report  ChainItemReport
+	// entry is the entry as the list held it, and body the answer, for the
+	// document of answer: all.
+	entry any
+	body  []byte
 	// response is the answer of an item that fails the trip with its
 	// status; no other is held, since a fan-out may have 1000 of them.
 	response *HTTPResponse
@@ -946,7 +954,7 @@ func describedBytes(shown string, headers http.Header) int64 {
 func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry any, params map[string]string, requests, kept, described *atomic.Int64) chainItem {
 	// The entries of a secret list are shown as *** too.
 	each := reportedText(chainText(entry), r.values[step.ForEach].secret)
-	item := chainItem{report: ChainItemReport{Index: i, Each: each, Entry: entry}, merge: func() {}}
+	item := chainItem{report: ChainItemReport{Index: i, Each: each}, entry: entry, merge: func() {}}
 	if err := checkEntry(step, entry); err != nil {
 		item.fails, item.err, item.report.Error = true, err, err.Error()
 		return item
@@ -981,13 +989,10 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 		}
 		return item
 	}
-	item.values = map[string]any{}
+	item.values = make(map[string]any, len(step.Extract))
+	answer := answerOf(response)
 	for _, name := range model.SortedKeys(step.Extract) {
-		e := step.Extract[name]
-		value, found, err := extractChainValue(ctx, e, response)
-		if err == nil && !found && !e.Optional {
-			err = fmt.Errorf("value %q was not found in the answer", name)
-		}
+		value, _, err := extractChainValue(ctx, name, step.Extract[name], answer)
 		if err != nil && ctx.Err() != nil && r.ctx.Err() == nil {
 			// The jq expression was stopped by the cancellation.
 			item.cancelled, item.report.Error = true, ChainItemCancelled
@@ -1011,9 +1016,7 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 		if kept.Add(int64(len(body))) > ResponseLimit(r.c) {
 			return item.passes(r.documentTooLarge())
 		}
-		// A copy: the answer's memory may be larger than what is counted,
-		// by the white space around the JSON.
-		item.report.Body = bytes.Clone(body)
+		item.body = body
 	}
 	return item
 }
@@ -1022,7 +1025,6 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 // lists, keeps the answers for answer: all, and fails the trip when an
 // item failed under on_item_error: fail.
 func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, items []chainItem, list []any, failedAt int) (*HTTPResponse, bool, error) {
-	var entries []json.RawMessage
 	// A value of a fan-out is a list, an empty one over an empty list.
 	values := make(map[string][]any, len(step.Extract))
 	for name := range step.Extract {
@@ -1046,7 +1048,6 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 		for _, name := range model.SortedKeys(step.Extract) {
 			values[name] = append(values[name], item.values[name])
 		}
-		entries = append(entries, itemEntry(item))
 	}
 	if len(report.Items) > 0 {
 		report.URL = report.Items[0].URL
@@ -1084,28 +1085,21 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 		}
 		return nil, true, &ChainError{Report: r.report, err: item.err}
 	}
-	for name, list := range values {
+	for _, name := range model.SortedKeys(step.Extract) {
+		list, secret := values[name], step.Extract[name].Secret
 		text := chainText(list)
-		r.values[name] = chainValueRead{value: list, text: text, secret: step.Extract[name].Secret}
-		if step.Extract[name].Secret {
+		r.values[name] = chainValueRead{value: list, text: text, secret: secret, found: true}
+		if secret {
 			chainTripOf(r.ctx).keepSecret(list)
 		}
-		report.Values = append(report.Values, ChainValueReport{Name: name, Text: reportedText(text, step.Extract[name].Secret), Secret: step.Extract[name].Secret, Found: true})
+		report.Values = append(report.Values, ChainValueReport{Name: name, Text: reportedText(text, secret), Secret: secret, Found: true})
 	}
-	sortValueReports(report.Values)
 	for i := range report.Items {
 		report.Items[i].Headers = maskHeaderSecrets(r.ctx, report.Items[i].Headers)
 	}
 	report.Headers = maskHeaderSecrets(r.ctx, report.Headers)
 	if r.c.Answer == model.ChainAnswerAll {
-		encoded, err := json.Marshal(entries)
-		if err != nil {
-			return nil, true, r.failed(report, err)
-		}
-		if entries == nil {
-			encoded = []byte("[]")
-		}
-		r.answers = append(r.answers, encoded)
+		r.addAnswer(step.Name, func(b *bytes.Buffer) { writeItems(b, items) })
 	}
 	report.State = ChainStepOK
 	if report.ItemsFailed > 0 {
@@ -1114,31 +1108,25 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 	return nil, false, nil
 }
 
-// sortValueReports sorts values by name.
-func sortValueReports(values []ChainValueReport) {
-	for i := 1; i < len(values); i++ {
-		for j := i; j > 0 && values[j].Name < values[j-1].Name; j-- {
-			values[j], values[j-1] = values[j-1], values[j]
+// writeItems writes a fan-out's items, all of them asked, as the document of
+// answer: all holds them: a list of each one's entry with its answer or its
+// error.
+func writeItems(b *bytes.Buffer, items []chainItem) {
+	b.WriteByte('[')
+	for i := range items {
+		item := &items[i]
+		if i > 0 {
+			b.WriteByte(',')
 		}
+		each, _ := json.Marshal(item.entry)
+		if item.fails {
+			said, _ := json.Marshal(item.report.Error)
+			_, _ = fmt.Fprintf(b, `{"each":%s,"error":%s}`, each, said)
+			continue
+		}
+		_, _ = fmt.Fprintf(b, `{"each":%s,"status":%d,"body":%s}`, each, item.report.Status, item.body)
 	}
-}
-
-// itemEntry is an item's entry in the document of answer: all.
-func itemEntry(item *chainItem) json.RawMessage {
-	var encoded []byte
-	if item.fails {
-		encoded, _ = json.Marshal(struct {
-			Each  any    `json:"each"`
-			Error string `json:"error"`
-		}{item.report.Entry, item.report.Error})
-	} else {
-		encoded, _ = json.Marshal(struct {
-			Each   any             `json:"each"`
-			Status int             `json:"status"`
-			Body   json.RawMessage `json:"body"`
-		}{item.report.Entry, item.report.Status, item.report.Body})
-	}
-	return encoded
+	b.WriteByte(']')
 }
 
 func init() { pastedChain = runPastedChain }

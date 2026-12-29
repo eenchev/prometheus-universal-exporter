@@ -26,8 +26,8 @@ var expressionParam = regexp.MustCompile(`\$params\b(?:\s*(?:\.([A-Za-z_][A-Za-z
 // params.get("name"), in either quote.
 var scriptParam = regexp.MustCompile(`\bparams\b(?:\s*\[\s*(?:"([^"\\]*)"|'([^'\\]*)')\s*\]|\s*\.get\(\s*(?:"([^"\\]*)"|'([^'\\]*)'))?`)
 
-// ParseExpressionParams returns what c's rules read of $params in their
-// expressions, and of params in their Python code (the script of a python
+// ParseExpressionParams returns what c's rules, and the conditions of its
+// chain's steps, read of $params in their expressions, and of params in their Python code (the script of a python
 // transform and a pre_script). It returns nil for a collector that reads
 // neither, which is nearly every one.
 //
@@ -61,6 +61,10 @@ func ParseExpressionParams(c *model.Collector) *model.ExpressionParams {
 		find(c.Transform.Script, "params", scriptParam)
 	}
 	eachJQExpression(c, func(expression string) { find(expression, "$params", expressionParam) })
+	// A chain's step reads them in its when (chainwhen.go).
+	for _, step := range CollectorPolicy(c).Chain {
+		find(step.When, "$params", expressionParam)
+	}
 	if out != nil {
 		slices.Sort(out.Names)
 	}

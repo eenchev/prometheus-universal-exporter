@@ -1164,7 +1164,7 @@ Empty and `off` render no flag. Anything else fails rendering, as does `--web.de
 
 **The `dangerous` level lives up to its name.** The Collectors page's playground then runs Python in a sandbox that does not stop a script written to escape it. It reads any file in the pod with the exporter's permissions, including mounted Secrets and the service account token, and makes its own requests to any host the pod can reach. Anyone who can open the page can do the same. Turn it on only for a debugging session that no one else can reach, such as a port-forward to your own release, and never in a shared deployment. The install notes show a warning while it is on.
 
-The one-shot flags (`--dry-run`, `--print-schema`, `--version`, `--healthcheck`) print or check something and exit, so they have no values. Run them as a separate command or, for `--healthcheck`, with [`healthProbes.mode: exec`](#probes). A flag that an exporter image has but this chart version does not know yet goes in `extraArgs`, described under [Extra volumes and arguments](#extra-volumes-and-arguments).
+The one-shot flags (`--dry-run`, `--print-schema`, `--version`, `--healthcheck`, and `--login.authorize` with `--login.authorize-url`, `--login.redirect-url` and `--login.token-file`) print or check something and exit, so they have no values. Run them as a separate command or, for `--healthcheck`, with [`healthProbes.mode: exec`](#probes). A flag that an exporter image has but this chart version does not know yet goes in `extraArgs`, described under [Extra volumes and arguments](#extra-volumes-and-arguments).
 
 ### Configuration mount and rollout
 
@@ -1723,7 +1723,7 @@ Three mistakes are rejected while rendering, because each would otherwise fail i
 
 A [`localfile`](../../docs/LOCALFILE.md) collector reads files the same way: mount the directory it names as `request.root` with these values, read-only, as shown in [Local files in Kubernetes](../../docs/LOCALFILE.md#in-kubernetes).
 
-`--dry-run`, `--print-schema`, `--version`, `--healthcheck` and `--help` are rejected in `extraArgs` as well. Each prints or checks something and exits, so a pod started with one would restart indefinitely instead of serving. Run them as a separate command, a Job or an init container instead. See [Dry run](../../docs/DEBUGGING.md#dry-run).
+`--dry-run`, `--print-schema`, `--version`, `--healthcheck`, `--login.authorize` and `--help` are rejected in `extraArgs` as well. Each prints or checks something and exits, so a pod started with one would restart indefinitely instead of serving. Run them as a separate command, a Job or an init container instead. See [Dry run](../../docs/DEBUGGING.md#dry-run).
 
 An entry that does not begin with `--` is rejected too, because an argument such as `some.new-flag=value` is read as a positional value and ignored.
 

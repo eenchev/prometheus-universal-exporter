@@ -233,6 +233,7 @@ func init() {
 		CheckTargetTLS:        checkHTTPTargetTLS,
 		CheckTargetLogin:      checkTargetLogin,
 		CheckFiles:            checkHTTPFiles,
+		CodeGrant:             loginCodeGrant,
 		CheckIPFamilyOverride: checkIPFamilyOverride,
 		FollowLogins:          logins.follow,
 		ResetLogins:           logins.reset,

@@ -4629,18 +4629,6 @@
                                 "required": [
                                   "keep"
                                 ]
-                              },
-                              {
-                                "properties": {
-                                  "keep_file": {
-                                    "not": {
-                                      "const": ""
-                                    }
-                                  }
-                                },
-                                "required": [
-                                  "keep_file"
-                                ]
                               }
                             ]
                           }
@@ -5084,6 +5072,18 @@
                             "anyOf": [
                               {
                                 "properties": {
+                                  "keep_file": {
+                                    "not": {
+                                      "const": ""
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "keep_file"
+                                ]
+                              },
+                              {
+                                "properties": {
                                   "client_id": {
                                     "not": {
                                       "const": ""
@@ -5439,6 +5439,18 @@
                                 "required": [
                                   "auth_style"
                                 ]
+                              },
+                              {
+                                "properties": {
+                                  "keep_file": {
+                                    "not": {
+                                      "const": ""
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "keep_file"
+                                ]
                               }
                             ]
                           }
@@ -5689,6 +5701,18 @@
                                       },
                                       "required": [
                                         "refresh_token_file"
+                                      ]
+                                    },
+                                    {
+                                      "properties": {
+                                        "keep_file": {
+                                          "not": {
+                                            "const": ""
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "keep_file"
                                       ]
                                     }
                                   ]
@@ -5976,7 +6000,7 @@
                     "type": "object"
                   },
                   "keep_file": {
-                    "description": "steps: an absolute path the token and the values kept are written to after each login, readable by the exporter's user alone, and read at each login, so that a restart, or another exporter sharing the file, makes no login while they last. Its directory must exist and be writable, such as a volume of its own. It holds secrets.",
+                    "description": "oauth2 with grant_type: refresh_token: an absolute path the refresh token the endpoint answers in place of the one sent is written to, so a restart sends it, not the spent one of refresh_token_file. steps: an absolute path the token and the values kept are written to after each login, readable by the exporter's user alone, and read at each login, so that a restart, or another exporter sharing the file, makes no login while they last. Its directory must exist and be writable, such as a volume of its own. It holds secrets.",
                     "pattern": "^$|^/",
                     "type": "string"
                   },
@@ -8733,6 +8757,18 @@
                       "description": "A link a step read, as one placeholder alone, such as \"{{chain.next}}\", sent in place of path. A relative link is resolved against the answer it came from; it must lead to the target's origin.",
                       "pattern": "^$|^\\{\\{chain\\.([A-Za-z_][A-Za-z0-9_]*)\\}\\}$",
                       "type": "string"
+                    },
+                    "when": {
+                      "description": "A jq expression that says whether the step is made: true makes it, false skips it, and anything else fails the trip. It reads the values of the steps before it as $chain.\u003cname\u003e, null for one not found, and the probe's parameters as $params.\u003cname\u003e, such as '$chain.state == \"asleep\"'. A skipped step makes no request and is null in the document of answer: all. Not on the last step under answer: last.",
+                      "not": {
+                        "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                        "type": "string"
+                      },
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
                     }
                   },
                   "required": [
@@ -8971,6 +9007,11 @@
                       "client_credentials",
                       ""
                     ],
+                    "type": "string"
+                  },
+                  "keep_file": {
+                    "description": "The absolute path of a file, on a volume that is written, where the refresh token the endpoint answers in place of the one sent is kept, readable by the exporter's user alone, so a restart sends it; with the refresh token grant. It holds a secret. See docs/AUTHENTICATION.md#rotated-refresh-tokens.",
+                    "pattern": "^$|^/",
                     "type": "string"
                   },
                   "refresh_token_file": {

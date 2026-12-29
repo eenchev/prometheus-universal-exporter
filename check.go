@@ -501,6 +501,7 @@ type chainPlan struct {
 type chainStepPlan struct {
 	Name        string `json:"name"`
 	Method      string `json:"method"`
+	When        string `json:"when,omitempty"`
 	Path        string `json:"path,omitempty"`
 	URL         string `json:"url,omitempty"`
 	ForEach     string `json:"for_each,omitempty"`
@@ -544,7 +545,7 @@ func chainPlanOf(c *model.Collector, steps []model.ChainStep) *chainPlan {
 			sends = append(sends, step.ForEach)
 		}
 		plan.Steps = append(plan.Steps, chainStepPlan{
-			Name: step.Name, Method: step.Method, Path: step.Path, URL: step.URL,
+			Name: step.Name, Method: step.Method, When: step.When, Path: step.Path, URL: step.URL,
 			ForEach: step.ForEach, Concurrency: step.Concurrency, MaxItems: step.MaxItems, OnItemError: step.OnItemError, ForwardedHeaders: step.ForwardedHeaders,
 			Reads: model.SortedKeys(step.Extract), Sends: sends,
 		})

@@ -233,6 +233,10 @@ type RequestType struct {
 	// read at a request, which loading the configuration does not read. Unset,
 	// nothing is read.
 	CheckFiles func(c *model.Collector, t *model.StaticTarget) []string
+	// CodeGrant is how a user's sign-in in a browser gets the refresh token
+	// of c's login (authorize.go), or an error when the login takes none.
+	// Unset, no login of the type does.
+	CodeGrant func(c *model.Collector) (*CodeGrant, error)
 	// DefaultApplies says whether a request key of a defaults block that the
 	// type takes, by its top name, applies to c given c's own keys. For
 	// example, dns takes tls only for transport tls. Unset, every key it takes

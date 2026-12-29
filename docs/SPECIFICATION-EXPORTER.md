@@ -1297,7 +1297,7 @@ target nor a probe parameter MAY set or change `then`, `extract` or
 `answer`.
 
 A step's keys are `name` (required, `^[a-z_][a-z0-9_]*$`, unique, not
-`first`), `method` (`GET`, `HEAD`, `POST`, `PUT` or `PATCH`; `GET`, or
+`first`), `when`, `method` (`GET`, `HEAD`, `POST`, `PUT` or `PATCH`; `GET`, or
 `POST` with a body, when left out), `path` or `url`, `query`, `headers`,
 at most one of `body`, `form` and `json`, `accept_status`, `extract`,
 `forwarded_headers` (`true`), and for a fan-out `for_each`, `concurrency` (1 to 16, 4), `max_items` (1 to
@@ -1310,8 +1310,11 @@ two bodies; `concurrency`, `max_items` or `on_item_error` without
 not a `json` value of an earlier step; a header named `Authorization` or
 the one the login sends its token in; more than 16 values in a step's
 `extract`, a value read twice, and a value read from more than one place;
-a `{{chain.<name>}}` sent before a step reads the value, and a value no
-step sends or fans out over; `{{each}}`, `{{each.<field>}}` and
+a `{{chain.<name>}}` sent, or a `$chain.<name>` read by a `when`, before a
+step reads the value, and a value no step sends, fans out over or reads in
+its `when`; a `when` that does not compile, that reads a variable other than
+`$chain.<name>` and `$params`, or that is on the last step under
+`answer: last`; `{{each}}`, `{{each.<field>}}` and
 `{{each_index}}` outside a fan-out step; `then` beside `pagination`,
 `redirect_trusted_hosts` or `cache.revalidate: true`; and `answer` without
 `then`. The schemas MUST refuse the same where JSON Schema can say it. The
@@ -1328,6 +1331,17 @@ filter in `body`. No value MAY be written to the log but in the URL of a
 request logged at debug level, and a `secret` one MUST be shown as `***`
 wherever a URL, a header, an answer's start, an error, a span or a debug
 report would show it.
+
+A step's `when`, a jq expression over the values read so far, `null` for one
+not found, and the probe's parameters, MUST be evaluated once, before the
+step. `true` MUST make the step and `false` skip it; anything else, and an
+expression that fails, MUST fail the step without a request, its error
+quoting no `secret` value. A skipped step MUST make no request, MUST NOT be
+counted, and MUST be `null` in the document of `answer: all`, a fan-out `[]`,
+and left out of `$steps`; the debug report and the diagram MUST show it as
+skipped. A later step that sends a value it would have read MUST fail without
+a request, naming both, unless the value is `optional`; a `for_each` over one
+MUST make no request.
 
 Every request of a chain, redirects included, MUST go to the target's
 origin. A link a step sends as its `url` MUST be resolved against the URL of
@@ -1357,7 +1371,8 @@ The trip's response MUST be the last step's answer under `answer: last`,
 the default, and under `answer: all` one JSON document keyed by step name,
 each `{"status": …, "body": …}` or for a fan-out a list in item order; the
 decoder MUST then be `json`, and `$status` and `$headers` the first
-request's. A fan-out MUST NOT be the last step under `answer: last`.
+request's. Neither a fan-out nor a step with `when` MAY be the last step
+under `answer: last`.
 
 The chain MUST share one budget, the trip's deadline; a probe's `timeout`
 MUST bound the chain. A step that fails MUST fail the trip in the stage its

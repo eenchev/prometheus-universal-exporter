@@ -303,7 +303,7 @@ func TestAKeepFileOutlivesARestart(t *testing.T) {
 		key = k
 	}
 	stepsStates.mu.Unlock()
-	keepFiles.write(l.KeepFile, key, keptLogin{Token: "bearer-other", Expires: loginNow.Get()().Add(2 * time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "t1"}, "oauth_token_secret": {Text: "ts1"}}})
+	writeKept(l.KeepFile, key, keptLogin{Token: "bearer-other", Expires: loginNow.Get()().Add(2 * time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "t1"}, "oauth_token_secret": {Text: "ts1"}}})
 	server.mu.Lock()
 	server.bearer = "bearer-other"
 	server.mu.Unlock()
@@ -620,10 +620,10 @@ func TestAKeepFileForgetsWhatExpired(t *testing.T) {
 	freshLogins(t)
 	path := filepath.Join(t.TempDir(), "keep.json")
 	now := loginNow.Get()()
-	keepFiles.write(path, "spent", keptLogin{Token: "a", Expires: now.Add(-time.Minute), Kept: map[string]loginValue{"r": {Text: "r", Expires: now.Add(-time.Second)}}})
-	keepFiles.write(path, "refreshable", keptLogin{Token: "b", Expires: now.Add(-time.Minute), Kept: map[string]loginValue{"r": {Text: "r", Expires: now.Add(time.Hour)}}})
-	keepFiles.write(path, "unbounded", keptLogin{Token: "c"})
-	keepFiles.write(path, "new", keptLogin{Token: "d", Expires: now.Add(time.Hour)})
+	writeKept(path, "spent", keptLogin{Token: "a", Expires: now.Add(-time.Minute), Kept: map[string]loginValue{"r": {Text: "r", Expires: now.Add(-time.Second)}}})
+	writeKept(path, "refreshable", keptLogin{Token: "b", Expires: now.Add(-time.Minute), Kept: map[string]loginValue{"r": {Text: "r", Expires: now.Add(time.Hour)}}})
+	writeKept(path, "unbounded", keptLogin{Token: "c"})
+	writeKept(path, "new", keptLogin{Token: "d", Expires: now.Add(time.Hour)})
 	file, err := readKeepFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -659,7 +659,7 @@ func TestTheValuesKeptAreThisExportersAfterAFailedWrite(t *testing.T) {
 	stepsStates.mu.Unlock()
 	// The file as an earlier write left it: this exporter's token, values
 	// kept that the target no longer takes.
-	keepFiles.write(l.KeepFile, key, keptLogin{Token: "bearer-1", Expires: loginNow.Get()().Add(time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "stale"}, "oauth_token_secret": {Text: "stale"}}})
+	writeKept(l.KeepFile, key, keptLogin{Token: "bearer-1", Expires: loginNow.Get()().Add(time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "stale"}, "oauth_token_secret": {Text: "stale"}}})
 	advance(55 * time.Minute)
 	fetch()
 	if server.hit("/refresh") != 1 || server.hit("/exchange") != 1 {

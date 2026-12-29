@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -648,6 +649,13 @@ func TestALoginBlockIsCheckedWhenItLoads(t *testing.T) {
 		{oauth(func(l *model.LoginConfig) {
 			l.GrantType, l.RefreshTokenFile, l.EndpointParams = "refresh_token", "/run/refresh", map[string]string{"refresh_token": "x"}
 		}), nil, "endpoint_params sets refresh_token, which the grant sets itself"},
+		{oauth(func(l *model.LoginConfig) { l.KeepFile = "/var/lib/login.json" }), nil, "sets keep_file with the client credentials grant"},
+		{oauth(func(l *model.LoginConfig) {
+			l.GrantType, l.RefreshTokenFile, l.KeepFile = "refresh_token", "/run/refresh", "login.json"
+		}), nil, `keep_file "login.json" is not an absolute path`},
+		{oauth(func(l *model.LoginConfig) {
+			l.GrantType, l.RefreshTokenFile, l.KeepFile = "refresh_token", "/run/refresh", "/run/./refresh"
+		}), nil, "keep_file is the refresh_token_file"},
 		{json(func(l *model.LoginConfig) { l.GrantType = "refresh_token" }), nil, "sets grant_type, which a login of type json does not take"},
 		{json(func(l *model.LoginConfig) { l.RefreshTokenFile = "/run/refresh" }), nil, "sets refresh_token_file, which a login of type json does not take"},
 	} {
@@ -1165,6 +1173,43 @@ func TestARotatedRefreshTokenIsSentToTheEndpointThatAnsweredIt(t *testing.T) {
 	}
 }
 
+// An oauth2 login with keep_file sends the refresh token that replaced the
+// file's after a restart.
+func TestAnOAuth2LoginSendsItsKeepFilesRefreshTokenAfterARestart(t *testing.T) {
+	freshLogins(t)
+	var mu sync.Mutex
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/token" {
+			_, _ = io.WriteString(w, "value=1")
+			return
+		}
+		_ = r.ParseForm()
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, r.PostForm.Get("refresh_token"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"access_token": "at", "token_type": "Bearer", "expires_in": 300, "refresh_token": "rt-%d"}`, len(sent))
+	}))
+	defer server.Close()
+	files := secretFiles(t, map[string]string{"refresh": "rt-file"})
+	c := loginCollector(t, model.LoginConfig{Type: "oauth2", URL: "/token", ClientID: "app", GrantType: "refresh_token", RefreshTokenFile: files["refresh"], KeepFile: filepath.Join(t.TempDir(), "login.json")})
+	for range 3 {
+		if _, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil); err != nil {
+			t.Fatal(err)
+		}
+		logins.reset()
+		ResetRefreshTokens()
+	}
+	if want := []string{"rt-file", "rt-1", "rt-2"}; !slices.Equal(sent, want) {
+		t.Errorf("sent %v, want %v", sent, want)
+	}
+	c.Request.Login.KeepFile = "/nonexistent/login.json"
+	if warnings := FileWarnings(c, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.login.keep_file /nonexistent/login.json") || !strings.Contains(warnings[0], "refresh token") {
+		t.Errorf("the dry run's warnings: %q", warnings)
+	}
+}
+
 // Logins that send one refresh token, of two collectors and with other
 // scopes, are made one at a time, each with the token the endpoint answered
 // last: an endpoint that sees one twice takes it for stolen.
@@ -1217,7 +1262,7 @@ func TestTheRefreshTokensKeptAreBounded(t *testing.T) {
 	t.Cleanup(ResetRefreshTokens)
 	take := func(file string) *RefreshTurn {
 		t.Helper()
-		turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", file)
+		turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", file, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1226,7 +1271,7 @@ func TestTheRefreshTokensKeptAreBounded(t *testing.T) {
 	held := take("held")
 	gaveUp, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := TakeRefreshTurn(gaveUp, "https://idp.example", "", "held"); err == nil {
+	if _, err := TakeRefreshTurn(gaveUp, "https://idp.example", "", "held", ""); err == nil {
 		t.Error("a turn was given while another login had it")
 	}
 	take("unrotated").Release()
@@ -1434,7 +1479,7 @@ func TestEveryStaticTargetKeepsItsRefreshToken(t *testing.T) {
 	t.Cleanup(func() { FollowConfiguration(nil, nil); ResetRefreshTokens() })
 	for round, want := range []string{"file ", "new "} {
 		for i := range targets {
-			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", "file "+strconv.Itoa(i))
+			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", "file "+strconv.Itoa(i), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1531,7 +1576,7 @@ func TestTheRefreshTokensKeptAreBoundedAfterABurst(t *testing.T) {
 	asking.Add(burst)
 	for i := range burst {
 		done.Go(func() {
-			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", strconv.Itoa(i))
+			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", strconv.Itoa(i), "")
 			asking.Done()
 			if err != nil {
 				t.Error(err)

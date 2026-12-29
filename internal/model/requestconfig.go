@@ -182,6 +182,9 @@ type XOAuth2Config struct {
 	ClientSecretFile string   `yaml:"client_secret_file,omitempty"`
 	RefreshTokenFile string   `yaml:"refresh_token_file,omitempty"`
 	Scopes           []string `yaml:"scopes,omitempty"`
+	// KeepFile is where the refresh token the endpoint answers in place of
+	// the file's is written, to be read after a restart.
+	KeepFile string `yaml:"keep_file,omitempty"`
 }
 
 // RateLimitConfig is request.rate_limit: the requests a second a collector
@@ -288,7 +291,8 @@ type LoginConfig struct {
 	//     its lifetime);
 	//   - Keep: the values kept for RefreshSteps, each with a duration;
 	//   - KeepFile: where the token and kept values are written, to be read
-	//     after a restart.
+	//     after a restart. An oauth2 login of the refresh token grant takes
+	//     it too, for the refresh token that replaced the file's.
 	// Token and ExpiresIn, a json login's jq expressions, name values in a
 	// steps login.
 	Steps        []LoginStep         `yaml:"steps" json:"steps,omitempty"`

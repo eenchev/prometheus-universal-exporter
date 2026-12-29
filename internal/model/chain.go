@@ -9,6 +9,10 @@ package model
 type ChainStep struct {
 	// Name names the step in errors, metrics and the answer document.
 	Name string `yaml:"name" json:"name"`
+	// When is a jq expression over the values read so far, $chain.<name>,
+	// and the probe's parameters, $params.<name>: the step is made when it
+	// gives true, and skipped when it gives false. "" makes it always.
+	When string `yaml:"when" json:"when,omitempty"`
 	// Method is GET when left out, or POST when the step has a body.
 	Method string `yaml:"method" json:"method,omitempty"`
 	// Path is a path on the target, joined to it as request.path is; the

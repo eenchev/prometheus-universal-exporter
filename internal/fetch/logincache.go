@@ -11,15 +11,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// maxLoginEntries bounds the tokens kept, across collectors, beside one for
-// each static target (mostLogins): a collector whose login.url is
-// relative logs in to each target it is asked about, and a probe chooses the
-// target.
-const maxLoginEntries = 1000
-
-// mostLogins is how many logins' tokens, and values of steps, are kept.
-func mostLogins() int { return maxLoginEntries + StaticTargets() }
-
 // maxLoginValueBytes bounds a token, and the values a steps login keeps, all
 // together. Both are kept for each login, and a target that is logged in to
 // writes them. Few servers take a header as long as this.
@@ -36,9 +27,6 @@ var loginTimeout = hook.New(30 * time.Second)
 // the login that is to replace it, or half the time it has left when that is
 // less, before it is sent with the token it has.
 var loginPatience = hook.New(2 * time.Second)
-
-// loginNow is the clock a token's lifetime is read by; a test sets it.
-var loginNow = hook.New(time.Now)
 
 // loginRefreshMargin is the least of a token's life kept back for its
 // refresh, unless that is more than half of it (loginRefreshAt).

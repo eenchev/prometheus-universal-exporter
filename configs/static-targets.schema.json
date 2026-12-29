@@ -1386,18 +1386,6 @@
                                 "required": [
                                   "keep"
                                 ]
-                              },
-                              {
-                                "properties": {
-                                  "keep_file": {
-                                    "not": {
-                                      "const": ""
-                                    }
-                                  }
-                                },
-                                "required": [
-                                  "keep_file"
-                                ]
                               }
                             ]
                           }
@@ -1841,6 +1829,18 @@
                             "anyOf": [
                               {
                                 "properties": {
+                                  "keep_file": {
+                                    "not": {
+                                      "const": ""
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "keep_file"
+                                ]
+                              },
+                              {
+                                "properties": {
                                   "client_id": {
                                     "not": {
                                       "const": ""
@@ -2196,6 +2196,18 @@
                                 "required": [
                                   "auth_style"
                                 ]
+                              },
+                              {
+                                "properties": {
+                                  "keep_file": {
+                                    "not": {
+                                      "const": ""
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "keep_file"
+                                ]
                               }
                             ]
                           }
@@ -2446,6 +2458,18 @@
                                       },
                                       "required": [
                                         "refresh_token_file"
+                                      ]
+                                    },
+                                    {
+                                      "properties": {
+                                        "keep_file": {
+                                          "not": {
+                                            "const": ""
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "keep_file"
                                       ]
                                     }
                                   ]
@@ -2733,7 +2757,7 @@
                     "type": "object"
                   },
                   "keep_file": {
-                    "description": "steps: an absolute path the token and the values kept are written to after each login, readable by the exporter's user alone, and read at each login, so that a restart, or another exporter sharing the file, makes no login while they last. Its directory must exist and be writable, such as a volume of its own. It holds secrets.",
+                    "description": "oauth2 with grant_type: refresh_token: an absolute path the refresh token the endpoint answers in place of the one sent is written to, so a restart sends it, not the spent one of refresh_token_file. steps: an absolute path the token and the values kept are written to after each login, readable by the exporter's user alone, and read at each login, so that a restart, or another exporter sharing the file, makes no login while they last. Its directory must exist and be writable, such as a volume of its own. It holds secrets.",
                     "pattern": "^$|^/",
                     "type": "string"
                   },
@@ -4443,18 +4467,6 @@
                                 "required": [
                                   "keep"
                                 ]
-                              },
-                              {
-                                "properties": {
-                                  "keep_file": {
-                                    "not": {
-                                      "const": ""
-                                    }
-                                  }
-                                },
-                                "required": [
-                                  "keep_file"
-                                ]
                               }
                             ]
                           }
@@ -4898,6 +4910,18 @@
                             "anyOf": [
                               {
                                 "properties": {
+                                  "keep_file": {
+                                    "not": {
+                                      "const": ""
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "keep_file"
+                                ]
+                              },
+                              {
+                                "properties": {
                                   "client_id": {
                                     "not": {
                                       "const": ""
@@ -5253,6 +5277,18 @@
                                 "required": [
                                   "auth_style"
                                 ]
+                              },
+                              {
+                                "properties": {
+                                  "keep_file": {
+                                    "not": {
+                                      "const": ""
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "keep_file"
+                                ]
                               }
                             ]
                           }
@@ -5503,6 +5539,18 @@
                                       },
                                       "required": [
                                         "refresh_token_file"
+                                      ]
+                                    },
+                                    {
+                                      "properties": {
+                                        "keep_file": {
+                                          "not": {
+                                            "const": ""
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "keep_file"
                                       ]
                                     }
                                   ]
@@ -5790,7 +5838,7 @@
                     "type": "object"
                   },
                   "keep_file": {
-                    "description": "steps: an absolute path the token and the values kept are written to after each login, readable by the exporter's user alone, and read at each login, so that a restart, or another exporter sharing the file, makes no login while they last. Its directory must exist and be writable, such as a volume of its own. It holds secrets.",
+                    "description": "oauth2 with grant_type: refresh_token: an absolute path the refresh token the endpoint answers in place of the one sent is written to, so a restart sends it, not the spent one of refresh_token_file. steps: an absolute path the token and the values kept are written to after each login, readable by the exporter's user alone, and read at each login, so that a restart, or another exporter sharing the file, makes no login while they last. Its directory must exist and be writable, such as a volume of its own. It holds secrets.",
                     "pattern": "^$|^/",
                     "type": "string"
                   },

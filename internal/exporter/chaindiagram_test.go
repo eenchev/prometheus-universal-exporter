@@ -50,7 +50,7 @@ func TestTheWorkflowDiagramDrawsEveryState(t *testing.T) {
 		`<text class="chain-text chain-note"`, "cut at 3 of 4 (max_items)",
 		"not reached",
 		"read: jobs=[&#34;api&#34;,&#34;web&#34;], token=***",
-		`<ol class="chain-steps"`, "<li>after  GET; not reached</li>",
+		`<ol class="chain-steps"`, `<span class="chain-line">after  GET</span><span class="chain-separator">; </span><span class="chain-line">not reached</span></li>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("no %q in\n%s", want, html)
@@ -234,11 +234,35 @@ func TestAStepsDetailsLayItsAnswerOutAsTheResponseIs(t *testing.T) {
 	}
 }
 
-// The workflow diagram is drawn 560 units wide; on a page narrower than
-// that, a phone's, it shrinks to its box rather than making the page scroll
-// sideways.
+// The workflow diagram is drawn 560 units wide; in a box narrower than that it
+// shrinks rather than making the page scroll sideways, and on a phone's page,
+// where its text would be too small to read, the steps are cards instead.
 func TestTheWorkflowDiagramFitsANarrowPage(t *testing.T) {
 	if !strings.Contains(statusviews.DiagramStyle, "svg.chain-diagram{max-width:100%;height:auto}") {
 		t.Error("the diagram's style does not fit it to its box")
+	}
+	if _, narrow, ok := strings.Cut(statusviews.DiagramStyle, "@media screen and (max-width:40em){"); !ok || !strings.Contains(narrow, "svg.chain-diagram{display:none}") || !strings.Contains(narrow, "ol.chain-steps{position:static") {
+		t.Error("a narrow page does not show the steps as cards in place of the diagram")
+	}
+}
+
+// A step its when skipped is drawn grey, with the condition, and links to its
+// details, which give the whole condition; the text report says the same.
+func TestAStepItsConditionSkippedIsDrawnAsSkipped(t *testing.T) {
+	report := &fetch.ChainReport{Answer: model.ChainAnswerLast, Steps: []fetch.ChainStepReport{
+		{Name: "first", Method: "GET", URL: "https://api.example/car", State: fetch.ChainStepOK, Status: 200, Requests: 1},
+		{Name: "wake", Method: "POST", When: "$chain.state\n  == \"asleep\"", State: fetch.ChainStepSkipped},
+	}}
+	html := string(chainDiagram(report, chainDiagramOptions{values: true, links: true}))
+	for _, want := range []string{`<rect class="chain-block chain-skipped"`, "when: $chain.state == &#34;asleep&#34;", `<li class="chain-card chain-card-skipped"><span class="chain-line">wake  POST</span>`, `href="#chain-step-wake"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("no %q in\n%s", want, html)
+		}
+	}
+	if details := chainDetails(report, nil); len(details) != 2 || details[1].Title != "wake: skipped" || !slices.Equal(details[1].Lines, []string{`when: $chain.state == "asleep" gave false, so no request was made`}) {
+		t.Errorf("the details of a skipped step: %+v", details)
+	}
+	if lines := chainLines(report); len(lines) != 2 || lines[1] != `  wake   SKIPPED     when: $chain.state == "asleep"` {
+		t.Errorf("the text report's lines: %q", lines)
 	}
 }

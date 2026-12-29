@@ -33,13 +33,15 @@ import (
 //   - a fan-out with failures: red under on_item_error: fail, amber under
 //     skip;
 //   - cut by max_items: an amber note under the block;
+//   - skipped by its when: a grey border, with the condition;
 //   - not reached: a grey dashed border.
 //
 // A trip answered from the cache is one grey block. Each state also has its
 // word in the block, so the diagram reads in print and for a reader who
 // cannot tell the colours apart. The diagram is an SVG the exporter writes,
 // with no script, followed by its text equivalent, an ordered list of the
-// steps and their states, for screen readers. In the debug report each
+// steps and their states, for screen readers, which a phone shows as cards in
+// place of the diagram. In the debug report each
 // block links to its step's details below it.
 
 // chainDiagramOptions say what a diagram shows beyond each step's state.
@@ -54,7 +56,7 @@ type chainDiagramOptions struct {
 	cached time.Time
 }
 
-// The most lines of a step's error and the most failed items a block shows.
+// The most lines of a step's error, or of its condition, and the most failed items a block shows.
 const (
 	maxErrorLines = 3
 	maxShownItems = 5
@@ -97,7 +99,7 @@ func chainBlocks(report *fetch.ChainReport, options chainDiagramOptions) []statu
 // at, whose failed items were not skipped.
 func stepBlock(step *fetch.ChainStepReport, failedStep string, options chainDiagramOptions) statusviews.Block {
 	block := statusviews.Block{Class: "ok", Word: "ok"}
-	if options.links && step.Reached() {
+	if options.links && step.State != fetch.ChainStepNotReached {
 		block.Link = chainStepID(step.Name)
 	}
 	title := step.Name + "  " + step.Method
@@ -109,6 +111,11 @@ func stepBlock(step *fetch.ChainStepReport, failedStep string, options chainDiag
 	case fetch.ChainStepNotReached:
 		block.Class, block.Word = "unreached", "not reached"
 		block.Lines = append(block.Lines, "not reached")
+		block.Stacked = step.ForEach
+		return block
+	case fetch.ChainStepSkipped:
+		block.Class, block.Word = "skipped", "skipped"
+		block.Lines = append(append(block.Lines, "skipped"), wrapped("when: "+oneLine(step.When), statusviews.LineChars, maxErrorLines)...)
 		block.Stacked = step.ForEach
 		return block
 	case fetch.ChainStepTimedOut:
@@ -204,6 +211,9 @@ func shownChainValue(v fetch.ChainValueReport) string {
 	return shownStart(v.Text, 64)
 }
 
+// oneLine is a condition on one line, however the configuration writes it.
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+
 // fitted is a line of a block cut to statusviews.LineChars characters, the last of them
 // … when it goes on, so it stays inside the block.
 func fitted(line string) string {
@@ -253,6 +263,8 @@ func chainLines(report *fetch.ChainReport) []string {
 		}
 		line := fmt.Sprintf("  %-*s  %-11s", width, step.Name, state)
 		switch {
+		case step.State == fetch.ChainStepSkipped:
+			line += " when: " + shownStart(oneLine(step.When), 128)
 		case !step.Reached():
 		case step.ForEach && step.State != fetch.ChainStepTimedOut:
 			line += fmt.Sprintf(" %d item%s, %d failed", listItems(step), model.Plural(listItems(step)), step.ItemsFailed)
@@ -330,7 +342,7 @@ type debugChainStep struct {
 }
 
 // chainDetails are the details of each step of report below its diagram in
-// the Collectors page's report: what it sent and its status, an error, the values
+// the Collectors page's report: its condition, what it sent and its status, an error, the values
 // it read, then its answer laid out as the page's Response is, its headers,
 // a blank line and the start of its body; for a fan-out, each item, those
 // that failed first. configured says which query values the configuration
@@ -338,10 +350,18 @@ type debugChainStep struct {
 func chainDetails(report *fetch.ChainReport, configured func(name, value string) bool) []debugChainStep {
 	var out []debugChainStep
 	for _, step := range report.Steps {
-		if !step.Reached() {
+		if step.State == fetch.ChainStepNotReached {
 			continue
 		}
+		// The whole condition, which the diagram may show the start of alone.
 		var lines []string
+		if step.When != "" && step.State != fetch.ChainStepSkipped {
+			lines = append(lines, "when: "+oneLine(step.When))
+		}
+		if step.State == fetch.ChainStepSkipped {
+			out = append(out, debugChainStep{ID: chainStepID(step.Name), Title: step.Name + ": " + step.State, Lines: []string{"when: " + oneLine(step.When) + " gave false, so no request was made"}})
+			continue
+		}
 		answered := !step.ForEach && step.Status != 0
 		if !step.ForEach && !answered {
 			lines = append(lines, fmt.Sprintf("%s %s -> no answer", step.Method, fetch.RedactRequestURL(step.URL, configured)))

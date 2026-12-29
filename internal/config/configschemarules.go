@@ -341,6 +341,7 @@ func collectorRequestKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.xoauth2.client_id_file":          {"description": "A file holding the OAuth client's id."},
 		"collectors[].request.xoauth2.client_secret_file":      {"description": "A file holding the OAuth client's secret; left out for a public client."},
 		"collectors[].request.xoauth2.refresh_token_file":      {"description": "A file holding the refresh token the endpoint trades for an access token."},
+		"collectors[].request.xoauth2.keep_file":               {"pattern": optionalPattern("^/"), "description": "The absolute path of a file, on a volume that is written, where the refresh token the endpoint answers in place of the one sent is kept, readable by the exporter's user alone, so a restart sends it; with the refresh token grant. It holds a secret. See docs/AUTHENTICATION.md#rotated-refresh-tokens."},
 		"collectors[].request.xoauth2.scopes":                  {"description": "The scopes asked for, sent as scope; for Gmail, https://mail.google.com/."},
 		"collectors[].request.passphrase_file":                 {"not": onlyBlanks(), "description": "sshfile and sshexec, with private_key_file: the file of the passphrase an encrypted private key is decrypted with."},
 		"collectors[].request.known_hosts_file":                {"not": onlyBlanks(), "description": "sshfile and sshexec, required: the known_hosts file the host's key is verified against, as ssh-keyscan writes its lines; hashed lines and [host]:port are read. The key is always verified. See docs/SSHFILE.md#host-keys."},
@@ -1061,11 +1062,11 @@ func withLoginRules(request, description string, rules map[string]map[string]any
 				map[string]any{"not": map[string]any{"allOf": []any{writtenKey("expires_in"), writtenKey("expires_at")}}},
 				// keep and refresh_steps go together.
 				map[string]any{"if": writtenKey("refresh_steps"), "then": writtenKey("keep"), "else": none("keep")},
-			}}, "else": map[string]any{"allOf": []any{writtenKey("url"), none("steps", "refresh_steps", "values", "secret_files", "expires_at", "keep", "keep_file")}}},
-			map[string]any{"if": kind("json"), "then": map[string]any{"allOf": []any{oneOf("token", "token_header", "token_cookie"), map[string]any{"required": []string{"field_files"}, "properties": map[string]any{"field_files": map[string]any{"minProperties": 1}}}, none("client_id", "client_id_file", "client_secret_file", "grant_type", "refresh_token_file", "scopes", "endpoint_params", "auth_style", "signing_key_file", "issuer", "subject", "audience", "key_id", "claims", "lifetime", "exchange")}}},
+			}}, "else": map[string]any{"allOf": []any{writtenKey("url"), none("steps", "refresh_steps", "values", "secret_files", "expires_at", "keep")}}},
+			map[string]any{"if": kind("json"), "then": map[string]any{"allOf": []any{oneOf("token", "token_header", "token_cookie"), map[string]any{"required": []string{"field_files"}, "properties": map[string]any{"field_files": map[string]any{"minProperties": 1}}}, none("keep_file", "client_id", "client_id_file", "client_secret_file", "grant_type", "refresh_token_file", "scopes", "endpoint_params", "auth_style", "signing_key_file", "issuer", "subject", "audience", "key_id", "claims", "lifetime", "exchange")}}},
 			// A jwt login signs with its key, and reads the token as a
 			// json login's answer is read, from the body alone.
-			map[string]any{"if": kind("jwt"), "then": map[string]any{"allOf": []any{writtenKey("signing_key_file"), none("fields", "field_files", "token_header", "token_cookie", "client_id", "client_id_file", "client_secret_file", "grant_type", "refresh_token_file", "endpoint_params", "auth_style")}}},
+			map[string]any{"if": kind("jwt"), "then": map[string]any{"allOf": []any{writtenKey("signing_key_file"), none("fields", "field_files", "token_header", "token_cookie", "client_id", "client_id_file", "client_secret_file", "grant_type", "refresh_token_file", "endpoint_params", "auth_style", "keep_file")}}},
 			map[string]any{"if": kind("oauth2"), "then": map[string]any{"allOf": []any{oneOf("client_id", "client_id_file"), none("fields", "field_files", "token", "token_header", "token_cookie", "expires_in", "signing_key_file", "issuer", "subject", "audience", "key_id", "claims", "lifetime", "exchange"),
 				// The refresh token grant sends the refresh token from its
 				// file. A public client of that grant has no secret and sends
@@ -1075,7 +1076,7 @@ func withLoginRules(request, description string, rules map[string]map[string]any
 				map[string]any{
 					"if":   map[string]any{"properties": map[string]any{"grant_type": map[string]any{"const": "refresh_token"}}, "required": []string{"grant_type"}},
 					"then": map[string]any{"allOf": []any{writtenKey("refresh_token_file"), map[string]any{"if": none("client_secret_file"), "then": map[string]any{"not": map[string]any{"properties": map[string]any{"auth_style": map[string]any{"const": "header"}}, "required": []string{"auth_style"}}}}}},
-					"else": map[string]any{"allOf": []any{writtenKey("client_secret_file"), none("refresh_token_file")}},
+					"else": map[string]any{"allOf": []any{writtenKey("client_secret_file"), none("refresh_token_file", "keep_file")}},
 				}}}},
 			// prefix written "" is a prefix of nothing, not one left out.
 			map[string]any{"if": writtenKey("token_cookie"), "then": map[string]any{"allOf": []any{none("header"), map[string]any{"not": map[string]any{"required": []string{"prefix"}}}}}},
@@ -1126,7 +1127,7 @@ func withLoginRules(request, description string, rules map[string]map[string]any
 		"steps":              {"description": "steps: required, the requests of a whole login, made in order, at most 16. Each step's query, headers, form, json and oauth1 values may hold {{login.<name>}}, a value given or read by a step before it."},
 		"refresh_steps":      {"description": "steps: the requests that make a new token of the values kept (keep), as a long-lived token traded for a short-lived one: made in place of steps while the values kept last, and steps made when they fail. With keep."},
 		"keep":               {"description": "steps: the values of steps that refresh_steps send, each with how long it is used, such as {refresh_token: 720h}; 0 for as long as refresh_steps succeed with it. A value's cookie or JWT expiry shortens it. With refresh_steps."},
-		"keep_file":          {"pattern": optionalPattern("^/"), "description": "steps: an absolute path the token and the values kept are written to after each login, readable by the exporter's user alone, and read at each login, so that a restart, or another exporter sharing the file, makes no login while they last. Its directory must exist and be writable, such as a volume of its own. It holds secrets."},
+		"keep_file":          {"pattern": optionalPattern("^/"), "description": "oauth2 with grant_type: refresh_token: an absolute path the refresh token the endpoint answers in place of the one sent is written to, so a restart sends it, not the spent one of refresh_token_file. steps: an absolute path the token and the values kept are written to after each login, readable by the exporter's user alone, and read at each login, so that a restart, or another exporter sharing the file, makes no login while they last. Its directory must exist and be writable, such as a volume of its own. It holds secrets."},
 		"client_id":          {"description": "oauth2: the client's id. Exactly one of client_id and client_id_file."},
 		"client_id_file":     {"description": "oauth2: the file holding the client's id, read at every login."},
 		"client_secret_file": {"description": "oauth2: the file holding the client's secret, read at every login. Required with the client credentials grant; with refresh_token, left out for a public client, which sends its id as a form parameter."},

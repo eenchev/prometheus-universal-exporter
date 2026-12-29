@@ -724,6 +724,7 @@
           },
           "decoder": {
             "additionalProperties": false,
+            "description": "How the answer is read into a document before the transform. Its type may be left out where the transform implies it. See docs/DECODERS.md.",
             "properties": {
               "binary": {
                 "additionalProperties": false,
@@ -817,6 +818,7 @@
               },
               "csv": {
                 "additionalProperties": false,
+                "description": "csv decoder: how its rows are read.",
                 "properties": {
                   "comment": {
                     "description": "csv decoder: the character that starts a comment line, which is left out, such as # for the annotation lines of InfluxDB's annotated CSV. Only a line that begins with it is a comment. One character, not the delimiter, a double quote, white space or a control character. Unset, no line is a comment.",
@@ -928,9 +930,11 @@
                     "type": "string"
                   },
                   "header": {
+                    "description": "csv decoder: the first row names the columns, true when left out; false reads every row as data, its fields by number.",
                     "type": "boolean"
                   },
                   "trim_space": {
+                    "description": "csv decoder: trim the blanks on both sides of every field; false when left out. With a space as the delimiter, a run of spaces is then one.",
                     "type": "boolean"
                   }
                 },
@@ -938,6 +942,7 @@
               },
               "graphite": {
                 "additionalProperties": false,
+                "description": "graphite decoder: which value of a series is read, and what is done with one too old or a line that cannot be read.",
                 "properties": {
                   "invalid_lines": {
                     "description": "graphite decoder: what a carbon line that cannot be read does: fail the decode, the default, or skip, leaving it out, counted in http_exporter_decoder_lines_skipped_total and logged.",
@@ -1045,6 +1050,7 @@
               },
               "yaml": {
                 "additionalProperties": false,
+                "description": "yaml decoder: how a stream of several documents is read.",
                 "properties": {
                   "documents": {
                     "description": "yaml decoder: one, the default, refuses a body of more than one document; list makes the body a list of its documents, in their order, whether it holds one, several or none, as a stream of Kubernetes manifests is read.",
@@ -1213,8 +1219,10 @@
           },
           "error_handling": {
             "additionalProperties": false,
+            "description": "What a scrape does when a stage before its metrics fails: fail it, or log or ignore the failure. See docs/FAILURES.md.",
             "properties": {
               "allow_missing_keys": {
+                "description": "Leave out a metric whose value the answer lacks, as if its rule had required: false; false when left out.",
                 "type": "boolean"
               },
               "on_decode_error": {
@@ -1343,12 +1351,15 @@
           },
           "limits": {
             "additionalProperties": false,
+            "description": "Bounds on what a scrape of the collector may read, make and take.",
             "properties": {
               "max_cache_entries": {
+                "description": "The most answers kept for the collector while cache is on, 1000 by default; the ones that expire soonest make room.",
                 "minimum": 0,
                 "type": "integer"
               },
               "max_document_nodes": {
+                "description": "The most values a decoded answer may hold, counting objects, lists and scalars, XML nodes and attributes, or CSV cells; a larger one fails the scrape. 0, the default, is no limit.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -1377,26 +1388,32 @@
                 ]
               },
               "max_help_length": {
+                "description": "The most bytes of a metric's help text, 2000 by default.",
                 "minimum": 0,
                 "type": "integer"
               },
               "max_label_name_length": {
+                "description": "The most bytes of a label's name, 200 by default.",
                 "minimum": 0,
                 "type": "integer"
               },
               "max_label_value_length": {
+                "description": "The most bytes of a label's value, 500 by default.",
                 "minimum": 0,
                 "type": "integer"
               },
               "max_labels_per_metric": {
+                "description": "The most labels a metric may have, 20 by default.",
                 "minimum": 0,
                 "type": "integer"
               },
               "max_metric_name_length": {
+                "description": "The most bytes of a metric's name, metrics_prefix included, 200 by default.",
                 "minimum": 0,
                 "type": "integer"
               },
               "max_metrics": {
+                "description": "The most series a scrape may make, 10000 by default; one past it fails the scrape.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -1473,6 +1490,7 @@
                 ]
               },
               "max_series_per_metric": {
+                "description": "The most series of one metric name a scrape may make; one past it fails the scrape. 0, the default, leaves max_metrics alone.",
                 "minimum": 0,
                 "type": "integer"
               },
@@ -1585,6 +1603,7 @@
               },
               "properties": {
                 "description": {
+                  "description": "The metric's help text, at most limits.max_help_length bytes.",
                   "type": [
                     "string",
                     "number",
@@ -1637,6 +1656,7 @@
                   ]
                 },
                 "labels": {
+                  "description": "The labels of the rule's series, each read from the item or written out.",
                   "items": {
                     "additionalProperties": false,
                     "description": "Set value for a static label, or expression to read it from the response.",
@@ -1730,6 +1750,7 @@
                         "type": "object"
                       },
                       "value_map_file": {
+                        "description": "A YAML file of further entries of value_map, read when the configuration loads; value_map's own win. An absolute path.",
                         "type": [
                           "string",
                           "number",
@@ -1795,6 +1816,7 @@
                   "type": "string"
                 },
                 "type": {
+                  "description": "The metric's type: gauge, the default, counter, or another of the list.",
                   "enum": [
                     "gauge",
                     "counter",
@@ -1817,6 +1839,7 @@
                   "type": "object"
                 },
                 "value_map_file": {
+                  "description": "A YAML file of further entries of value_map, read when the configuration loads; value_map's own win. An absolute path.",
                   "type": [
                     "string",
                     "number",
@@ -3321,6 +3344,7 @@
                 "type": "boolean"
               },
               "allowed_schemes": {
+                "description": "http and graphite: the schemes a target may have, http, https or both; both when left out.",
                 "items": {
                   "pattern": "^[hH][tT][tT][pP][sS]?$",
                   "type": "string"
@@ -3597,6 +3621,7 @@
                 "type": "object"
               },
               "bearer_token": {
+                "description": "A token sent as Authorization: Bearer. Not with bearer_token_file, which keeps it out of this file, nor with basic_auth.",
                 "type": [
                   "string",
                   "number",
@@ -3604,6 +3629,7 @@
                 ]
               },
               "bearer_token_file": {
+                "description": "A file holding a token to authenticate with, read again at every request, such as a mounted Secret. Not with bearer_token or basic_auth.",
                 "type": [
                   "string",
                   "number",
@@ -3855,6 +3881,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "mailbox": {
+                      "description": "The mailbox searched, by its name; INBOX when left out. May contain {{param_name}} placeholders.",
                       "type": [
                         "string",
                         "number",
@@ -3862,6 +3889,7 @@
                       ]
                     },
                     "name": {
+                      "description": "What the count is read by in the document, .counts[] | select(.name == \"...\"): letters, digits and underscores.",
                       "type": [
                         "string",
                         "number",
@@ -3869,9 +3897,11 @@
                       ]
                     },
                     "oldest": {
+                      "description": "Also ask when the first of the matching messages arrived in the mailbox, for how long the oldest of them has waited: oldest_timestamp in the document, seconds since the epoch. One more command, which reads the message's arrival date and nothing else of it.",
                       "type": "boolean"
                     },
                     "search": {
+                      "description": "The criteria of the search, as IMAP writes them, in printable ASCII: UNSEEN, UNANSWERED, FLAGGED, FROM \"billing@example.com\", BEFORE {{date_imap:-1d}}, LARGER 1000000, or several, which all must match. May contain {{param_name}} and clock placeholders.",
                       "type": [
                         "string",
                         "number",
@@ -3984,6 +4014,7 @@
                 "type": "string"
               },
               "enable_http2": {
+                "description": "http and graphite: offer HTTP/2 to an https target; false when left out, which speaks HTTP/1.1.",
                 "type": "boolean"
               },
               "encoding": {
@@ -4194,6 +4225,7 @@
                 "type": "string"
               },
               "forward_authorization": {
+                "description": "http, graphite and grpc: send the probe's own Authorization header to the target; false when left out. Not on an exporter that asks for Basic Auth itself. See docs/AUTHENTICATION.md.",
                 "type": "boolean"
               },
               "forward_headers": {
@@ -6522,6 +6554,7 @@
                     "description": "The login's own tls settings, for a login server whose certificate the collector's request.tls does not verify; left out, request.tls. Never what a probe or a static target changes of request.tls.",
                     "properties": {
                       "ca_file": {
+                        "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                         "type": [
                           "string",
                           "number",
@@ -6529,6 +6562,7 @@
                         ]
                       },
                       "cert_file": {
+                        "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                         "type": [
                           "string",
                           "number",
@@ -6536,9 +6570,11 @@
                         ]
                       },
                       "insecure_skip_verify": {
+                        "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                         "type": "boolean"
                       },
                       "key_file": {
+                        "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                         "type": [
                           "string",
                           "number",
@@ -6546,6 +6582,7 @@
                         ]
                       },
                       "server_name": {
+                        "description": "The name the server's certificate is checked against and that is sent as SNI, where the address is another, such as an IP address.",
                         "type": [
                           "string",
                           "number",
@@ -7409,6 +7446,7 @@
                 "description": "http and graphite, with proxy_url: the files the username and the password sent to the proxy are read from, at every request, such as a mounted Secret.",
                 "properties": {
                   "password_file": {
+                    "description": "A file holding the password sent to the proxy, read again at every request.",
                     "type": [
                       "string",
                       "number",
@@ -7416,6 +7454,7 @@
                     ]
                   },
                   "username_file": {
+                    "description": "A file holding the username sent to the proxy, read again at every request.",
                     "type": [
                       "string",
                       "number",
@@ -7693,6 +7732,7 @@
               },
               "retry": {
                 "additionalProperties": false,
+                "description": "Asking a target again after a failure that may pass: how often, how long after and for how long. Off when left out. See docs/REQUESTS-RETRIES.md.",
                 "properties": {
                   "attempt_timeout": {
                     "description": "The most time one attempt may take, so a retry is left time when one hangs; an attempt that runs out of it is retried. For the types that retry their connections, each attempt to connect. Unset, an attempt may take what the probe has left.",
@@ -8756,8 +8796,10 @@
               },
               "tls": {
                 "additionalProperties": false,
+                "description": "TLS of the connection: the CA the server is verified with, a client certificate and the name expected.",
                 "properties": {
                   "ca_file": {
+                    "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                     "type": [
                       "string",
                       "number",
@@ -8765,6 +8807,7 @@
                     ]
                   },
                   "cert_file": {
+                    "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                     "type": [
                       "string",
                       "number",
@@ -8772,9 +8815,11 @@
                     ]
                   },
                   "insecure_skip_verify": {
+                    "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                     "type": "boolean"
                   },
                   "key_file": {
+                    "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                     "type": [
                       "string",
                       "number",
@@ -9030,6 +9075,7 @@
           },
           "transform": {
             "additionalProperties": false,
+            "description": "How metrics are made from the answer. See docs/METRICS.md.",
             "properties": {
               "exclude": {
                 "description": "prometheus without metrics rules: drop the metrics whose name one of these regular expressions matches, anywhere in the name as the target gives it, also when include matches it. An entry is not empty and not blanks alone: '.*' matches every name.",
@@ -9075,6 +9121,7 @@
                 "type": "object"
               },
               "libraries": {
+                "description": "python: the libraries the script imports, of lxml, PyYAML and python-dateutil, loaded before it runs.",
                 "items": {
                   "description": "A bundled Python library the script uses. Declared libraries are imported when the interpreter starts.",
                   "enum": [
@@ -9111,6 +9158,7 @@
                 ]
               },
               "remove_labels": {
+                "description": "Labels dropped from every metric, by name.",
                 "items": {
                   "type": [
                     "string",
@@ -9128,6 +9176,7 @@
                     "boolean"
                   ]
                 },
+                "description": "prometheus: metrics given another name, each by its name in the answer.",
                 "type": "object"
               },
               "rename_labels": {
@@ -9138,6 +9187,7 @@
                     "boolean"
                   ]
                 },
+                "description": "Labels of every metric given another name, each by the name it has.",
                 "type": "object"
               },
               "script": {
@@ -9238,8 +9288,10 @@
         },
         "error_handling": {
           "additionalProperties": false,
+          "description": "What a scrape does when a stage before its metrics fails: fail it, or log or ignore the failure. See docs/FAILURES.md.",
           "properties": {
             "allow_missing_keys": {
+              "description": "Leave out a metric whose value the answer lacks, as if its rule had required: false; false when left out.",
               "type": "boolean"
             },
             "on_decode_error": {
@@ -9368,12 +9420,15 @@
         },
         "limits": {
           "additionalProperties": false,
+          "description": "Bounds on what a scrape of the collector may read, make and take.",
           "properties": {
             "max_cache_entries": {
+              "description": "The most answers kept for the collector while cache is on, 1000 by default; the ones that expire soonest make room.",
               "minimum": 0,
               "type": "integer"
             },
             "max_document_nodes": {
+              "description": "The most values a decoded answer may hold, counting objects, lists and scalars, XML nodes and attributes, or CSV cells; a larger one fails the scrape. 0, the default, is no limit.",
               "minimum": 0,
               "type": "integer"
             },
@@ -9402,26 +9457,32 @@
               ]
             },
             "max_help_length": {
+              "description": "The most bytes of a metric's help text, 2000 by default.",
               "minimum": 0,
               "type": "integer"
             },
             "max_label_name_length": {
+              "description": "The most bytes of a label's name, 200 by default.",
               "minimum": 0,
               "type": "integer"
             },
             "max_label_value_length": {
+              "description": "The most bytes of a label's value, 500 by default.",
               "minimum": 0,
               "type": "integer"
             },
             "max_labels_per_metric": {
+              "description": "The most labels a metric may have, 20 by default.",
               "minimum": 0,
               "type": "integer"
             },
             "max_metric_name_length": {
+              "description": "The most bytes of a metric's name, metrics_prefix included, 200 by default.",
               "minimum": 0,
               "type": "integer"
             },
             "max_metrics": {
+              "description": "The most series a scrape may make, 10000 by default; one past it fails the scrape.",
               "minimum": 0,
               "type": "integer"
             },
@@ -9498,6 +9559,7 @@
               ]
             },
             "max_series_per_metric": {
+              "description": "The most series of one metric name a scrape may make; one past it fails the scrape. 0, the default, leaves max_metrics alone.",
               "minimum": 0,
               "type": "integer"
             },
@@ -9578,6 +9640,7 @@
               "description": "http and graphite, with proxy_url: the files the username and the password sent to the proxy are read from, at every request, such as a mounted Secret.",
               "properties": {
                 "password_file": {
+                  "description": "A file holding the password sent to the proxy, read again at every request.",
                   "type": [
                     "string",
                     "number",
@@ -9585,6 +9648,7 @@
                   ]
                 },
                 "username_file": {
+                  "description": "A file holding the username sent to the proxy, read again at every request.",
                   "type": [
                     "string",
                     "number",
@@ -9614,6 +9678,7 @@
             },
             "retry": {
               "additionalProperties": false,
+              "description": "Asking a target again after a failure that may pass: how often, how long after and for how long. Off when left out. See docs/REQUESTS-RETRIES.md.",
               "properties": {
                 "attempt_timeout": {
                   "description": "The most time one attempt may take, so a retry is left time when one hangs; an attempt that runs out of it is retried. For the types that retry their connections, each attempt to connect. Unset, an attempt may take what the probe has left.",
@@ -9704,8 +9769,10 @@
             },
             "tls": {
               "additionalProperties": false,
+              "description": "TLS of the connection: the CA the server is verified with, a client certificate and the name expected.",
               "properties": {
                 "ca_file": {
+                  "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                   "type": [
                     "string",
                     "number",
@@ -9713,6 +9780,7 @@
                   ]
                 },
                 "cert_file": {
+                  "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                   "type": [
                     "string",
                     "number",
@@ -9720,9 +9788,11 @@
                   ]
                 },
                 "insecure_skip_verify": {
+                  "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                   "type": "boolean"
                 },
                 "key_file": {
+                  "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                   "type": [
                     "string",
                     "number",

@@ -217,7 +217,7 @@ func TestTheCIGateOfTheReleasesPassesOnlyWhenCIPassedOnTheCommit(t *testing.T) {
 		{
 			name:    "a run was cancelled",
 			answers: [][]ciRun{{pushRun(1, "completed", "cancelled", "2026-10-14T10:00:00Z")}},
-			timeout: "60", want: "concluded cancelled", requests: 1,
+			timeout: "60", want: "concluded cancelled; a newer push to main ends the run of the one before", requests: 1,
 		},
 		{
 			name: "running, then success",

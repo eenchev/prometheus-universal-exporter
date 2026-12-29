@@ -303,6 +303,54 @@ func TestTheSDRRepositoryIsReadInPartsAndAfterACancelledReservation(t *testing.T
 	}
 }
 
+// A record whose body the BMC refuses is an error of the document, and the
+// sensors of the others are read; a scrape that reads none says it again.
+func TestARefusedSensorRecordLeavesTheOthers(t *testing.T) {
+	bmc := serverBMC(t)
+	bmc.Edit(func(b *ipmitest.BMC) {
+		b.SDRAdded = 1_700_000_000
+		b.RefuseSDR = map[uint16]byte{2: 0xcb}
+	})
+	c := ipmiCollector(t, "secret", nil)
+	for _, cached := range []bool{false, true} {
+		doc, err := ipmiDoc(t, c, bmc.Addr, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := []string{}
+		for _, s := range doc.Sensors {
+			names = append(names, s.Name)
+		}
+		if want := []string{"CPU Temp", "12V", "PSU Status", "DIMM1", "DIMM2", "Remote", "Inlet Temp", "Ambient"}; doc.SDRFromCache != cached || !slices.Equal(names, want) {
+			t.Errorf("from cache %v, sensors %q", doc.SDRFromCache, names)
+		}
+		if len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "answered Get SDR of record 2 with completion code 0xcb") {
+			t.Errorf("errors %q", doc.Errors)
+		}
+	}
+	// A busy BMC may give the record the next time, though its repository is
+	// the same: nothing is kept of a read it cut short.
+	bmc.Edit(func(b *ipmitest.BMC) { b.SDRAdded++; b.RefuseSDR = map[uint16]byte{2: 0xc0} })
+	if doc, err := ipmiDoc(t, c, bmc.Addr, 0); err != nil || len(doc.Sensors) != 8 || len(doc.Errors) != 1 {
+		t.Errorf("a busy BMC: %+v, %v", doc, err)
+	}
+	bmc.Edit(func(b *ipmitest.BMC) { b.RefuseSDR = nil })
+	if doc, err := ipmiDoc(t, c, bmc.Addr, 0); err != nil || doc.SDRFromCache || len(doc.Sensors) != 9 || len(doc.Errors) != 0 {
+		t.Errorf("no longer busy: %+v, %v", doc, err)
+	}
+}
+
+// Only the first refused records are named, and the rest counted.
+func TestRefusedSensorRecordsAreNamedUpToABound(t *testing.T) {
+	var records ipmiSDRs
+	for range sdrRefusalsNamed + 3 {
+		records.refuse(0xcb, errors.New("refused"))
+	}
+	if said := records.errors(); len(said) != sdrRefusalsNamed+1 || said[sdrRefusalsNamed] != "and 3 more sensor data records were refused" || records.passing {
+		t.Errorf("errors %q, passing %v", said, records.passing)
+	}
+}
+
 // A read the BMC answers with a completion code other than success is an
 // error of the document, its part null, and the other reads are made; a
 // BMC without DCMI leaves power null and is no error, and one without

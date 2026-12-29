@@ -114,7 +114,8 @@ so the records read are kept, by collector and BMC, and a scrape asks for
 the readings alone while the repository's record count and the times of
 its last addition and erase stay the same. `sdr_from_cache` says which a
 scrape did. A BMC that does not date its repository's changes has it read
-at every scrape. What is kept of a BMC not scraped for an hour is dropped,
+at every scrape. A record the BMC lists and then refuses to give is one of
+`errors`, and the other records' sensors are read. What is kept of a BMC not scraped for an hour is dropped,
 as is the least recently scraped past 1,000 of them, and one
 more for each static target, or past 400,000 records
 of all of them.
@@ -429,7 +430,12 @@ the BMC.
   then at once, or in parts of 16 bytes once the BMC answered that it cannot
   return as many. A cancelled reservation MUST be taken again and the record
   read anew, five reservations at most; a record ID met twice, or more than
-  4,096 records, MUST fail the read. Full and compact sensor records MUST
+  4,096 records, MUST fail the read. A record whose header was read and
+  whose body the BMC refuses with a completion code MUST be passed over and
+  be among `errors`, at the scrapes that use the records kept too; a refused
+  header MUST fail the read. What was read MUST NOT be kept when the code of a
+  refusal is of a passing state: 0xc0, 0xc3, 0xce, 0xd0, 0xd1 or 0xd2. At most
+  10 refusals MUST be named, and the rest counted. Full and compact sensor records MUST
   give their sensors, a compact record shared by several each of them,
   numbered on and named with the record's numeric or alphabetic suffix;
   other records MUST be passed over.

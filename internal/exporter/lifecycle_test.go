@@ -233,6 +233,43 @@ func TestBeginShutdownMakesTheExporterUnready(t *testing.T) {
 	}
 }
 
+// The landing page says that the last reload of a file was refused, until one
+// is not, and leaves why to the log: the error may quote the file.
+func TestTheLandingPageShowsARefusedReload(t *testing.T) {
+	good, targets := testutil.CollectorsDocument("first"), "interval: 1m\ntargets:\n  - name: one\n    collector: first\n    target: http://a.example\n"
+	r := newReloadable(t, good, targets)
+	if strings.Contains(getPage(t, r.server, "/"), "efused") {
+		t.Error("the page says a reload was refused before any")
+	}
+	r.write(r.path, good+"hunter2: 1\n")
+	if err := r.manager.Reload(config.ReloadTriggerHTTP); err == nil {
+		t.Fatal("an unknown key was accepted")
+	}
+	page := getPage(t, r.server, "/")
+	requireContains(t, page, "Reload refused")
+	requireContains(t, page, `<p class="banner error reload-refused">The configuration was refused when it was last reloaded, at <time datetime="`)
+	if strings.Contains(page, "hunter2") {
+		t.Error("the page quotes the refused file")
+	}
+	r.write(r.path, good)
+	r.write(r.targets, "targets: 1\n")
+	if err := r.manager.Reload(config.ReloadTriggerHTTP); err == nil {
+		t.Fatal("a wrong static target file was accepted")
+	}
+	page = getPage(t, r.server, "/")
+	requireContains(t, page, "The static target file was refused")
+	if strings.Contains(page, "The configuration was refused") {
+		t.Error("the page says the configuration is refused after it was reloaded")
+	}
+	r.write(r.targets, targets)
+	if err := r.manager.Reload(config.ReloadTriggerHTTP); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(getPage(t, r.server, "/"), "efused") {
+		t.Error("the page says a reload was refused after one that was not")
+	}
+}
+
 // The landing page shows when the last reload put something in force and
 // what it changed, and says when there has been none.
 func TestTheLandingPageShowsTheLastReload(t *testing.T) {

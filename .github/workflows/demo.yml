@@ -3,7 +3,8 @@ name: demo
 # (docs/DEMO.md): the Target Allocator and two exporters of the checked-out
 # commit, scraping the fake backends of demo/feed, a Postgres, a MySQL and
 # a MongoDB, all on 127.0.0.1 of the runner. A tag demo-* (for example demo-2026-12-20) or a
-# manual run deploys. A pull request that changes the demo records a short
+# manual run deploys. A pull request that changes the demo, or the web pages it
+# records, records a short
 # demo and builds the Worker, and does not deploy.
 #
 # A deploy is a new version of the Worker. Cloudflare moves the traffic to
@@ -16,6 +17,9 @@ on:
   pull_request:
     paths:
       - demo/**
+      # The pages the demo records. A change to them can break the recorder or
+      # its check, which would show only at the next deploy.
+      - internal/*/pages/**
       - .github/workflows/demo.yml
 
 env:

@@ -1060,7 +1060,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 
 `server.listenAddress` also sets the container port, so the listener and the probes cannot drift apart. Its host may be empty, as in `:8080`, a wildcard such as `0.0.0.0:8080` or `[::]:8080`, or a pod address. A loopback host (`127.x.x.x`, `localhost` or `[::1]`) fails rendering, because neither the kubelet's probes nor the Service can reach it.
 
-`server.pythonPath` is the interpreter the `python` transform uses. Its default is where the exporter image's `python:3.12-slim` base installs Python, so override it only for a custom image. `server.logLevel` is one of `debug`, `info`, `warn` and `error`; anything else fails rendering.
+`server.pythonPath` is the interpreter the `python` transform uses. Its default is where the exporter image, whose Python is `python:3.12-slim`'s, has it, so override it only for a custom image. `server.logLevel` is one of `debug`, `info`, `warn` and `error`; anything else fails rendering.
 
 `server.probeTimeoutOffset` is how much of Prometheus's scrape timeout (a monitor's `scrapeTimeout`) a probe leaves unused. A slow target or a hung file read is then answered with the exporter's own error before Prometheus gives up (see [Probe deadlines](../../docs/RUNNING.md#probe-deadlines)). It takes a Go duration of zero or more. When it is empty, the flag is not rendered, so the exporter's default applies and an image older than the flag still starts. Set it only with an image that has the flag.
 

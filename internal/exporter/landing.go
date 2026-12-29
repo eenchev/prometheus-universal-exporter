@@ -140,6 +140,10 @@ type landingPage struct {
 	// ReloadLists are those changes a list a row, and none when the reload
 	// changed nothing.
 	ReloadLists []landingChanges
+	// Refused are the files whose last reload was refused, so that what is
+	// in force is older than what they hold. Empty in allocator mode, whose
+	// tile says so itself (configSource.ReloadError).
+	Refused []landingRefused
 	// InForce is what the configuration in force holds, a row for the
 	// collectors and one for the static targets, shown beside what the last
 	// reload changed.
@@ -152,6 +156,23 @@ type landingPage struct {
 	Discovery *landingDiscovery
 	// SelfMetrics is the card of the self-metric groups in force.
 	SelfMetrics *landingSelfMetrics
+}
+
+// landingRefused is a file whose last reload was refused, as a sentence names
+// it, and when. Why is left to the log: an error may quote what the file holds.
+type landingRefused struct{ What, At string }
+
+// refusedReloads are the files whose last reload was refused.
+func (s *Server) refusedReloads() []landingRefused {
+	var refused []landingRefused
+	for _, r := range s.manager.Reloads.Rejections() {
+		what := "configuration"
+		if r.File == config.ReloadFileStaticTargets {
+			what = "static target file"
+		}
+		refused = append(refused, landingRefused{What: what, At: r.At.UTC().Format(time.RFC3339)})
+	}
+	return refused
 }
 
 // landingDiscovery is the landing page's summary of discovery: how many
@@ -233,7 +254,9 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 		targets = append(targets, target.Name)
 	}
 	page.InForce = []landingInForce{inForceRow("Collectors", "collectors", collectors), inForceRow("Static targets", page.StatusHref, targets)}
-	page.FromAllocator = s.configSourceOf()
+	if page.FromAllocator = s.configSourceOf(); page.FromAllocator == nil {
+		page.Refused = s.refusedReloads()
+	}
 	page.Discovery = s.discoverySummary(file)
 	page.SelfMetrics = s.selfMetricsSummary(cfg, page.FromAllocator != nil)
 	page.StaticTargets = len(staticTargetsOf(file))

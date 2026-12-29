@@ -285,8 +285,8 @@ The workflow records the tagged commit, or the branch of a manual run, and
 deploys it. A deploy makes a new version of the Worker. Cloudflare moves all
 traffic to it at one time, so there is no downtime.
 
-A pull request that changes `demo/` records a short demo, checks it and
-builds the Worker. It does not deploy.
+A pull request that changes `demo/`, or the web pages the demo records
+(`internal/*/pages/`), records a short demo, checks it and builds the Worker. It does not deploy.
 
 ## Run the demo on your computer
 

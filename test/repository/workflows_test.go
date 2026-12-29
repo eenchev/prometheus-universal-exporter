@@ -983,11 +983,10 @@ func workflowEnv(t *testing.T, path string) map[string]string {
 
 // A push to a pull request's branch ends the run of the push before it: the
 // runs of one pull request are one group, and a new one cancels the one in
-// progress. A run a push to main or of a tag started is a group of its own,
-// by its run id, and is not cancelled: the release workflows wait for those
-// (tools/ci-passed.py), and a group shared by a branch's pushes would cancel
-// the one waiting whenever a third came.
-func TestCIEndsAPullRequestsSupersededRunAndNoPushs(t *testing.T) {
+// progress. So are the runs of the pushes to main, which would otherwise hold
+// up every run queued behind them; a release is made of a commit whose run
+// finished (tools/ci-passed.py). A release's own run is never ended.
+func TestCIEndsASupersededRunAndNoReleases(t *testing.T) {
 	var document struct {
 		Concurrency struct {
 			Group  string `yaml:"group"`
@@ -997,10 +996,10 @@ func TestCIEndsAPullRequestsSupersededRunAndNoPushs(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(read(t, ".github/workflows/ci.yml")), &document); err != nil {
 		t.Fatal(err)
 	}
-	if want := "ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}"; document.Concurrency.Group != want {
+	if want := "ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}"; document.Concurrency.Group != want {
 		t.Errorf("ci.yml's concurrency group is %q, not %q", document.Concurrency.Group, want)
 	}
-	if want := "${{ github.event_name == 'pull_request' }}"; document.Concurrency.Cancel != want {
+	if want := "true"; document.Concurrency.Cancel != want {
 		t.Errorf("ci.yml cancels a run in progress when %q, not when %q", document.Concurrency.Cancel, want)
 	}
 	for _, workflow := range []string{".github/workflows/release.yml", ".github/workflows/release-chart.yml"} {

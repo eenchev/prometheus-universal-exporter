@@ -572,9 +572,10 @@ func (s *ipmiSession) sensors(ctx context.Context, doc *ipmiDocument, key string
 		return err
 	}
 	doc.SDRFromCache = cached
-	doc.Sensors = make([]ipmiSensorDoc, 0, len(records))
+	doc.Errors = append(doc.Errors, records.errors()...)
+	doc.Sensors = make([]ipmiSensorDoc, 0, len(records.sensors))
 	s.sensorNames = map[[2]byte]string{}
-	for _, sdr := range records {
+	for _, sdr := range records.sensors {
 		if sdr.owner == ipmiBMCAddress {
 			s.sensorNames[[2]byte{sdr.number, sdr.lun}] = sdr.name
 		}

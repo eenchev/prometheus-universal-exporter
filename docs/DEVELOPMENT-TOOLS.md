@@ -571,7 +571,7 @@ do. A test in `test/repository` fails when the threshold is raised beyond a
 collector's size or the check is dropped.
 
 **govulncheck.** Known vulnerabilities are reported by
-`.github/workflows/govulncheck.yml`, on every push and pull request and
+`.github/workflows/govulncheck.yml`, on a push to `main`, on every pull request and
 weekly on Mondays, because an advisory can be published against code that
 has not changed.
 

@@ -28,9 +28,12 @@
 {{- with .FromAllocator}}
 <a class="tile link"{{with .MemberView}} href="{{.}}"{{end}} title="This exporter's targets on the Target Allocator"><span class="label">Configuration</span><span class="value">{{if .ReloadError}}<span class="dot error" role="img" aria-label="Not reloading" title="Not reloading: {{.ReloadError}}"></span>{{else}}<span class="dot ok" role="img" aria-label="Reloading" title="The latest bundle is in force"></span>{{end}} From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></a>
 {{- else}}
-<div class="tile"><span class="label">Configuration</span><span class="value">{{if .Reloaded}}Reloaded{{else}}As started{{end}}</span><span class="sub">{{if .Reloaded}}at {{.ReloadedAt}}{{else}}not reloaded since the start{{end}}</span></div>
+<div class="tile"><span class="label">Configuration</span><span class="value">{{if .Refused}}<span class="dot error" aria-hidden="true"></span> Reload refused{{else if .Reloaded}}Reloaded{{else}}As started{{end}}</span><span class="sub">{{if .Refused}}<span class="bad">an earlier one is in force</span>{{else if .Reloaded}}at {{.ReloadedAt}}{{else}}not reloaded since the start{{end}}</span></div>
 {{- end}}
 </div>
+{{- range .Refused}}
+<p class="banner error reload-refused">The {{.What}} was refused when it was last reloaded, at <time datetime="{{.At}}">{{.At}}</time>, and the one before it is still in force. The exporter's log says why.</p>
+{{- end}}
 {{- with .Discovery}}{{if .Failing}}
 <p class="banner error" id="discovery-failing">Discovery failing: {{range $i, $n := .Failing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}{{if .More}} and {{.More}} more{{end}}. <a href="{{$.StatusHref}}#discovery">See the sources</a>.</p>
 {{- end}}{{end}}

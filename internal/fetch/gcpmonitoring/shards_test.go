@@ -337,3 +337,52 @@ func TestARefusedTokenFailsAScrapePartWay(t *testing.T) {
 		t.Errorf("a 429 after a read: %v", err)
 	}
 }
+
+// A type that appears after the first listing is read by one shard once
+// descriptor_ttl has passed, 5 minutes unless set, and of two collectors
+// that share a listing the shorter descriptor_ttl holds.
+func TestANewTypeIsReadOnceTheListingExpires(t *testing.T) {
+	const name, target = "compute.googleapis.com/instance/brand_new", "projects/eu-monitoring/shards/%dof4"
+	for _, test := range []struct {
+		title      string
+		first, ttl time.Duration // of the collector that lists first, and of the one that reads
+		want       time.Duration
+	}{
+		{"by default", 0, 0, 5 * time.Minute},
+		{"as set", 2 * time.Minute, 2 * time.Minute, 2 * time.Minute},
+		{"sooner than the collector that listed", time.Hour, time.Minute, time.Minute},
+	} {
+		t.Run(test.title, func(t *testing.T) {
+			freshState(t)
+			api := regionAPI(t, 2, 3)
+			with := func(ttl time.Duration) *model.Collector {
+				return gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+					r.Scope, r.DescriptorTTL = scopeScope, model.Duration(ttl)
+				})
+			}
+			first, c := with(test.first), with(test.ttl)
+			for i := range 4 {
+				scrapeDoc(t, first, fmt.Sprintf(target, i+1), nil)
+			}
+			api.Edit(func(a *gcpmonitoringtest.API) {
+				a.Descriptors["eu-monitoring"] = append(a.Descriptors["eu-monitoring"], gcpmonitoringtest.Descriptor{Type: name, Kind: "GAUGE", ValueType: "DOUBLE", Active: true})
+				a.Series = append(a.Series, gcpmonitoringtest.Gauge("shop-0000", name, "gce_instance", nil, 1, at(time.Minute)))
+			})
+			read := func(after time.Duration) (shards int) {
+				listingsNow.Set(func() time.Time { return now.Add(after) })
+				for i := range 4 {
+					if slices.ContainsFunc(scrapeDoc(t, c, fmt.Sprintf(target, i+1), nil).Series, func(s series) bool { return s.Type == name }) {
+						shards++
+					}
+				}
+				return shards
+			}
+			if n := read(test.want - time.Second); n != 0 {
+				t.Errorf("%d shards read the type before the listing expired", n)
+			}
+			if n := read(test.want); n != 1 {
+				t.Errorf("%d shards read the type once the listing expired, want one", n)
+			}
+		})
+	}
+}

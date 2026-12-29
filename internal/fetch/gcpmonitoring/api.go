@@ -259,7 +259,8 @@ func (k *caller) listPrefix(ctx context.Context, name, prefix string, activeOnly
 // page is dropped whole, and the one before kept in force, with its
 // failure, so a partial listing is never kept. The callers of one key
 // wait for one listing rather than each make it, each no longer than its
-// own deadline.
+// own deadline. Of callers with different ttls the shortest holds, so one
+// that asks for new types sooner is not kept waiting by another's listing.
 func keptListing(ctx context.Context, key listingKey, ttl time.Duration, list func() (*listing, error)) (*listing, error) {
 	listings.mu.Lock()
 	lock := listings.locks[key]
@@ -274,10 +275,17 @@ func keptListing(ctx context.Context, key listingKey, ttl time.Duration, list fu
 	case <-ctx.Done():
 		return nil, fmt.Errorf("waiting for the listing of %s another scrape makes: %w", key.what(), ctx.Err())
 	}
+	now := listingsNow.Get()()
 	listings.mu.Lock()
 	kept := listings.kept[key]
+	// One whose refresh failed expires when it is to be tried again.
+	if kept != nil && kept.err == "" && kept.listed.Add(ttl).Before(kept.expires) {
+		sooner := *kept
+		sooner.expires = kept.listed.Add(ttl)
+		kept = &sooner
+		listings.kept[key] = kept
+	}
 	listings.mu.Unlock()
-	now := listingsNow.Get()()
 	if kept != nil && now.Before(kept.expires) {
 		return kept, nil
 	}

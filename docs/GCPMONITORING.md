@@ -38,6 +38,7 @@ The type is opt-in: the default build and the published image leave it out
 - [Static targets](#static-targets)
 - [Spreading the load](#spreading-the-load)
 - [Discovering the projects](#discovering-the-projects)
+- [New metric types](#new-metric-types)
 - [What it costs](#what-it-costs)
 - [The page of its own](#the-page-of-its-own)
 - [Limits](#limits)
@@ -121,7 +122,7 @@ collectors:
 | `active_only` | `true` | Lists only the types with data in about the last 25 hours, so a prefix's unused types cost no call. |
 | `lookback` | `5m` | How far back a read looks. The newest point of each series in it is kept. May be a placeholder, such as `{{param_lookback:5m}}`, so a static target sets its own with `params`. |
 | `ingest_delay` | `auto` | `auto` ends each type's window its descriptor's ingest delay ago, so a slow type's last points are not missed; a duration ends every type's that long ago. |
-| `descriptor_ttl` | `1h` | How long a listing of a prefix's types is kept. |
+| `descriptor_ttl` | `5m` | How long a listing of a prefix's types is kept, and so the longest a [new metric type](#new-metric-types) waits to be read. Collectors that share a listing keep it for the shortest they set. |
 | `metadata_labels` | — | Labels from each series' metadata, `system.<name>` or `user.<name>`, such as `system.machine_type`; written `metadata_system_<name>` and `metadata_user_<name>`. The API returns only those a reducer groups by, so each must be in the `group_by` of an entry, as `metadata.system_labels.machine_type`. A user label's name may hold `-`, `.` and `/`, as `user.app.kubernetes.io/name`; write it without quotes in both. |
 | `format` | `document` | `document`, a JSON document of the series, or `stackdriver_exporter`, Prometheus text in [stackdriver_exporter's names](#stackdriver_exporters-names) for the `prometheus` decoder and transform. With `promql`, `document` or `prometheus`. A transform that cannot read Prometheus text, such as `jq` without a `pre_script`, is refused beside either text format when the configuration loads. |
 | `timestamps` | `false` | With `stackdriver_exporter`, each sample carries its point's end time, so Prometheus stores when Google measured it. |
@@ -653,6 +654,29 @@ Reading the regional scoping projects instead needs no listing of projects:
 their scopes already hold them, and a [`gcp_shards`](#shards) source splits
 them over the exporters.
 
+## New metric types
+
+A metric type that starts to have data is read without a restart or a change
+of the configuration, by the one [shard](#shards) its name hashes to where
+the target is split, within `descriptor_ttl`, 5 minutes unless the collector
+sets it:
+
+```yaml
+request:
+  type: gcpmonitoring
+  descriptor_ttl: 1m
+  metrics:
+    - prefix: compute.googleapis.com/
+```
+
+- Only a `prefix` finds new types: a `type` entry reads the one it names.
+- A listing is not billed, but is a call for each exporter, project and
+  prefix, and each 1,000 types, every `descriptor_ttl`. Set it longer where
+  those calls meet a quota.
+- A type the listed project lacks is not found: a folder's or an
+  organization's types are listed in `user_project` alone. Name a custom type
+  that only another project defines with `type`.
+
 ## What it costs
 
 Since October 2, 2025, Cloud Monitoring bills a read by the time series it
@@ -883,7 +907,7 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
 | `active_only` | `true` | |
 | `lookback` | `5m` | A duration above zero, or text with a placeholder, which MUST fill it with one before any call. |
 | `ingest_delay` | `auto` | `auto` or a duration of 0 or more. |
-| `descriptor_ttl` | `1h` | Not negative; 0 is the default. |
+| `descriptor_ttl` | `5m` | Not negative; 0 is the default. |
 | `metadata_labels` | — | At most 20, each `system.<name>` or `user.<name>`, none twice, and each in the `group_by` of an entry, as `metadata.system_labels.<name>` or `metadata.user_labels.<name>`. A user label's name MAY hold `/`, and one of any character but a letter, a digit and `_` MUST be sent in quotes. |
 | `format` | `document` | `document` or `stackdriver_exporter`; with `promql`, `document` or `prometheus`. With `stackdriver_exporter` or `prometheus`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load, and so MUST, with `auto`, a transform that does not read `prometheus` (SPECIFICATION-EXPORTER-DECODERS.md's table, a `jq` or `yq` transform with a `pre_script` exempt). |
 | `promql` | — | 1 to 100 entries, each a `query` that is not blank and holds no control character but a tab or a newline, and MAY hold placeholders, and an optional `name`, a metric name. Beside it `scope`, `active_only`, `metadata_labels`, `lookback`, `ingest_delay`, `descriptor_ttl`, `page_size` and `timestamps` MUST be refused at load. |
@@ -939,7 +963,8 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   `active_only`, `credentials_file` and `api_url`, and MUST be shared by
   every collector and target with the same; one listing MUST be made at a
   time for each, a scrape waiting for it no longer than its own deadline. At
-  most 10,000 MUST be kept, and none longer than a day after it expired.
+  most 10,000 MUST be kept, for the shortest `descriptor_ttl` of those that
+  share it, and none longer than a day after it expired.
   A `type` MUST be listed as a prefix of its own name,
   without `activeOnly`, and taken alone; one the listing lacks MUST be read
   without a descriptor, and be among `errors` when the read returns nothing,

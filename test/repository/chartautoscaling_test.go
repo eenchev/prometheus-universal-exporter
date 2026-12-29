@@ -133,7 +133,7 @@ func TestChartRefusesAutoscalingOfTheOtherType(t *testing.T) {
 		{[]string{"--set", "autoscaling.type=hpa"}, "autoscaling.keda.triggers is set, but autoscaling.type is hpa"},
 		{[]string{"--set", "autoscaling.keda.prometheusMetadata.query=up"}, "prometheusMetadata sets query"},
 		{[]string{"--set", "autoscaling.keda.rateWindow=soon", "--skip-schema-validation"}, `autoscaling.keda.rateWindow "soon" must be a Prometheus duration`},
-		{[]string{"--set", "allocator.enabled=false"}, "targetStaticTargetsPerPod is set without allocator.enabled"},
+		{[]string{"--set", "allocator.enabled=false"}, "autoscaling.enabled is true without allocator.enabled"},
 		{[]string{"--set", "autoscaling.maxReplicas=null"}, "autoscaling.maxReplicas is null"},
 		{[]string{"--set", "allocator.maxMembers=7"}, "autoscaling.maxReplicas 8 is above allocator.maxMembers 7"},
 		{[]string{"--set", "allocator.maxMembers=7", "--set", "autoscaling.enabled=false", "--set", "replicaCount=9"}, "replicaCount 9 is above allocator.maxMembers 7"},
@@ -144,7 +144,7 @@ func TestChartRefusesAutoscalingOfTheOtherType(t *testing.T) {
 			t.Errorf("%v: rendered %v, want a refusal with %q:\n%s", c.args, ok, c.want, out)
 		}
 	}
-	if out, ok := helmTemplate(t, helm, chartDir, "--set", "autoscaling.enabled=true", "--set", "autoscaling.type=keda", "--set", "autoscaling.targetCPUUtilizationPercentage=null"); ok || !strings.Contains(out, "targetStaticTargetsPerPod or keda.triggers") {
+	if out, ok := helmTemplate(t, helm, chartDir, "--set", "allocator.enabled=true", "--set", "autoscaling.enabled=true", "--set", "autoscaling.type=keda", "--set", "autoscaling.targetCPUUtilizationPercentage=null"); ok || !strings.Contains(out, "targetStaticTargetsPerPod or keda.triggers") {
 		t.Errorf("a ScaledObject with nothing to scale on rendered %v:\n%s", ok, out)
 	}
 }

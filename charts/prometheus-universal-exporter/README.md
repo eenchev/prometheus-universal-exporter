@@ -55,7 +55,7 @@ It reads answers in JSON, NDJSON, server-sent events, YAML, TOML, INI, XML, CSV,
 * Configuration watching and in-place reload, and `${NAME}` expansion from the environment
 * Self-metrics, including the standard `go_` and `process_` series and optionally per-request series
 * A target allocator that splits static targets over the exporter's pods
-* A HorizontalPodAutoscaler or a KEDA ScaledObject that can scale on how busy the pods are, or on static targets per pod
+* A HorizontalPodAutoscaler or a KEDA ScaledObject that can scale on how busy the pods are, or on static targets per pod, with the target allocator
 * Debug tools on the Collectors page that run a collector on a pasted or fetched answer and show every stage (`server.debug`)
 
 ## Prerequisites
@@ -1329,9 +1329,11 @@ priorityClassName: monitoring
 
 ### Autoscaling
 
-`autoscaling` renders an autoscaler, which then sets the Deployment's replica count. `autoscaling.type` is `hpa`, the default, an `autoscaling/v2` HorizontalPodAutoscaler, or `keda`, a [KEDA ScaledObject](#scaling-with-keda). Both take the same targets, with and without the [target allocator](#target-allocator). The chart leaves `replicaCount` out of the Deployment so that an upgrade does not reset it. By default it scales on CPU utilization, measured against `resources.requests`. You can add `targetMemoryUtilizationPercentage`, the exporter's own load (see below) and further `metrics`, and set scale-up and scale-down policies in `behavior`. A `maxReplicas` below `minReplicas`, or nothing to scale on, fails rendering.
+`autoscaling` renders an autoscaler, which then sets the Deployment's replica count. `autoscaling.type` is `hpa`, the default, an `autoscaling/v2` HorizontalPodAutoscaler, or `keda`, a [KEDA ScaledObject](#scaling-with-keda). Both take the same targets, and both need the [target allocator](#target-allocator): with `allocator.enabled: false`, `autoscaling.enabled: true` fails rendering ([why](#autoscaling-needs-the-allocator)). The chart leaves `replicaCount` out of the Deployment so that an upgrade does not reset it. By default it scales on CPU utilization, measured against `resources.requests`. You can add `targetMemoryUtilizationPercentage`, the exporter's own load (see below) and further `metrics`, and set scale-up and scale-down policies in `behavior`. A `maxReplicas` below `minReplicas`, or nothing to scale on, fails rendering.
 
 ```yaml
+allocator:
+  enabled: true
 autoscaling:
   enabled: true
   minReplicas: 2
@@ -1344,7 +1346,7 @@ Each replica keeps its own [response cache](../../docs/RUNNING.md#response-cachi
 CPU is a poor measure for an exporter that mostly waits on its targets. Two values scale on the exporter's own load instead:
 
 - `targetBusy` scales on how busy the pods are: the average number of probes and static target scrapes in progress per pod, from the exporter's `http_exporter_probes_seconds_total` and `http_exporter_static_targets_scrape_seconds_total`. It is a number above 0 or a quantity such as `"1500m"`.
-- `targetStaticTargetsPerPod` scales on the static targets per pod, from `http_exporter_static_targets`, with the [target allocator](#target-allocator). It is a whole number. Without the allocator every pod scrapes every static target, so the number per pod does not fall as pods are added, and setting the value fails rendering.
+- `targetStaticTargetsPerPod` scales on the static targets per pod, from `http_exporter_static_targets`. It is a whole number.
 
 With `type: hpa`, each renders a `Pods` metric with an `AverageValue` target, named by `busyMetric` (`http_exporter_busy`) and `staticTargetsMetric` (`http_exporter_static_targets`). A metrics adapter must serve these metrics from Prometheus, and Prometheus must scrape the self-metrics of every pod, as the [self-metrics monitor](#4-configure-prometheus) does. [Autoscaling](../../docs/SELF-METRICS.md#autoscaling) in the self-metrics documentation has the prometheus-adapter rules for the two names. With `type: keda` no adapter is needed.
 
@@ -1394,9 +1396,11 @@ To change a running release from `hpa` to `keda`, first delete the old autoscale
 
 When an upgrade turns `autoscaling` on, `replicas` leaves the Deployment, and Kubernetes sets it to 1. The autoscaler raises it to `minReplicas` within about half a minute, and until then one pod does the work of all. Do it at a quiet time, and set `minReplicas` to at least the replicas the load needs, since the first scaling beyond it waits for metrics. Later upgrades leave the count alone.
 
-#### When not to autoscale
+#### Autoscaling needs the allocator
 
-Autoscaling suits a release that serves probes, or one whose static targets the [target allocator](#target-allocator) distributes across the pods. It does not suit [static targets](#static-targets) without the allocator. Every replica scrapes every static target, so each replica the autoscaler adds sends another full set of requests to every target, which increases the load it was meant to spread, and each replica serves its own results. A target with `export_via_otlp` is exported over OTLP by every replica, so the OTLP backend receives duplicate series under the same resource. The chart's notes warn when static targets are rendered with autoscaling and name the targets exported over OTLP. Put static targets in their own release, with `replicaCount: 1` and autoscaling off.
+The [target allocator](#target-allocator) splits the static targets over the pods there are, so a pod the autoscaler adds takes work off the others. Without it every replica scrapes every static target: each added replica sends another full set of requests to every target, which increases the load it was meant to spread, and exports each target with `export_via_otlp` again, as duplicate series. The chart therefore refuses autoscaling without `allocator.enabled`. A release without the allocator runs a fixed `replicaCount`.
+
+#### Disruption budget
 
 `podDisruptionBudget` renders a PodDisruptionBudget, so a node drain does not take down every replica at once. Set one of `minAvailable` or `maxUnavailable`, as a count or a percentage. Setting both fails rendering, and setting neither gives `maxUnavailable: 1`.
 
@@ -1734,7 +1738,7 @@ interval, and serve their latest results on one endpoint for Prometheus to
 scrape. A target with `export_via_otlp: true` is also exported over OTLP.
 See [Static targets](../../docs/STATIC-TARGETS.md) for the document format.
 
-Run static targets with `replicaCount: 1` and [autoscaling](#autoscaling) off.
+Run static targets with `replicaCount: 1`.
 Every replica scrapes every static target. With three replicas, each target
 is therefore contacted three times per interval, each replica serves its own
 results through the one Service, and a target with `export_via_otlp` is

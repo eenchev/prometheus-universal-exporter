@@ -22,6 +22,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The icmp request type pings a host. Like ping, it sends ICMP echo
@@ -641,8 +642,8 @@ var icmpLostErrnos = []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, 
 func icmpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"count":         {"minimum": 0, "maximum": icmpMaxCount, "description": "icmp: how many echo requests a scrape sends, from 1 to 100; 3 when left out. See docs/ICMP.md."},
-		"interval":      {"not": fetch.SchemaLeastDuration(icmpMinInterval, true), "description": "icmp: how long apart the echoes are sent, at least 10ms; 1s when left out."},
-		"reply_timeout": {"not": fetch.SchemaLeastDuration(icmpMinReplyTimeout, true), "description": "icmp: how long the last echo's reply is waited for once it is sent, at least 10ms; 1s when left out. A scrape takes about (count - 1) × interval + reply_timeout, within its deadline."},
+		"interval":      {"not": schemarule.LeastDuration(icmpMinInterval, true), "description": "icmp: how long apart the echoes are sent, at least 10ms; 1s when left out."},
+		"reply_timeout": {"not": schemarule.LeastDuration(icmpMinReplyTimeout, true), "description": "icmp: how long the last echo's reply is waited for once it is sent, at least 10ms; 1s when left out. A scrape takes about (count - 1) × interval + reply_timeout, within its deadline."},
 		"all_addresses": {"description": "icmp: ping every address of the target's name, of the families ip_family takes, at most 16, at once, each in the document's addresses and the top of the document of all of them; the first alone when false, the default. See docs/ICMP.md#every-address."},
 		"payload_bytes": {"minimum": icmpToken, "maximum": icmpMaxPayload, "description": "icmp: how many bytes of data each echo carries, from 8 to 1232; 56 when left out, as ping's."},
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -384,7 +385,7 @@ func TestAPOP3RefusalThatSaysThePasswordBackIsMasked(t *testing.T) {
 	ctx, trace := fetch.WithRequestTrace(context.Background())
 	_, err := fetch.FetchCollector(ctx, s.Addr, pop3Collector(t, s, testutil.WithLogin("user", nil, testutil.WithAccount("me@example.com", wrong))), fetch.RequestOverrides{}, nil)
 	shown := fmt.Sprint(err, trace.Requests())
-	if err == nil || strings.Contains(shown, "hunter2") || !strings.Contains(err.Error(), "refused PASS for me@example.com with -ERR [AUTH] no login with password="+fetch.Redacted) {
+	if err == nil || strings.Contains(shown, "hunter2") || !strings.Contains(err.Error(), "refused PASS for me@example.com with -ERR [AUTH] no login with password="+redact.Mask) {
 		t.Fatalf("err=%v\ntrace %v", err, trace.Requests())
 	}
 }

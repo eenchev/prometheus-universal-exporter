@@ -16,6 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // pythonInput is one request to a worker. The body is sent once. A script's
@@ -777,7 +778,7 @@ func runPython(ctx context.Context, pythonPath, mode, what, script string, d *de
 			// prints a token, and this reaches the log of an exporter that
 			// never asked for script output. So anything that looks like a
 			// credential is masked, as in any text a failure carries.
-			err = &failedAfterPrinting{error: err, printed: fetch.RedactText(printed)}
+			err = &failedAfterPrinting{error: err, printed: redact.Text(printed)}
 		case printed != "":
 			logger.Debug("python "+what+" printed", "collector", c.Name, "output", printed)
 		}

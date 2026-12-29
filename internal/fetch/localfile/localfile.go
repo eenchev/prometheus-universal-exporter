@@ -17,6 +17,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The localfile request type reads a file from the exporter's own filesystem:
@@ -68,7 +69,7 @@ func init() {
 			return fetch.UnusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
 		},
 		// root, written with something other than "" (SchemaWrittenKey).
-		SchemaRule:     func() map[string]any { return fetch.SchemaWrittenKey("root") },
+		SchemaRule:     func() map[string]any { return schemarule.WrittenKey("root") },
 		OptionalTarget: true,
 		FileExtensions: true,
 		TargetHint:     localFileTargetHint,

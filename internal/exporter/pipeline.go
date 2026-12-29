@@ -16,6 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -533,7 +534,7 @@ func (t *collectTrip) statusFailed(response *fetch.HTTPResponse) collected {
 	}
 	if pages := response.Pages; pages != nil && len(pages.Pages) > 1 {
 		// A page after the first: the pages before it were accepted.
-		statusErr = fmt.Errorf("%w on page %d of request.pagination, %s", statusErr, len(pages.Pages), fetch.RedactURLString(pages.Pages[len(pages.Pages)-1].URL, fetch.MaskCredentialQueryValues))
+		statusErr = fmt.Errorf("%w on page %d of request.pagination, %s", statusErr, len(pages.Pages), redact.URLString(pages.Pages[len(pages.Pages)-1].URL, redact.MaskCredentialQueryValues))
 	}
 	failure := t.stageFailed("http_status", statusErr, t.c.ErrorHandling.OnFetchError, append(excerpt, chainFailureAttrs(response.Chain)...)...)
 	failure.unauthorized = response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden
@@ -947,7 +948,7 @@ const bodyRedactBytes = 4 * bodyExcerptBytes
 // bodyExcerpt is the start of a response body for a log line: at most
 // bodyExcerptBytes, with invalid UTF-8 and control characters replaced, runs
 // of whitespace collapsed, and what reads as a credential masked
-// (fetch.RedactText). So an HTML error page or a binary body reads as one
+// (redact.Text). So an HTML error page or a binary body reads as one
 // tidy line, and an error page that echoes a token does not put it in the
 // log. It ends in … when cut.
 func bodyExcerpt(body []byte) string {
@@ -962,7 +963,7 @@ func bodyExcerpt(body []byte) string {
 		}
 		return r
 	}, strings.ToValidUTF8(string(body), " "))
-	text = fetch.RedactText(strings.Join(strings.Fields(text), " "))
+	text = redact.Text(strings.Join(strings.Fields(text), " "))
 	if len(text) > bodyExcerptBytes {
 		// A character cut in two at the limit is dropped.
 		text = strings.ToValidUTF8(text[:bodyExcerptBytes], "") + "…"

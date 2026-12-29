@@ -19,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/ber"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The ldap request type searches an LDAP directory and hands the transforms
@@ -1149,8 +1150,8 @@ func ldapSchemaRule() map[string]any {
 	return map[string]any{
 		"required": []string{"searches"},
 		"allOf": []any{
-			map[string]any{"if": fetch.SchemaWrittenKey("bind_dn"), "then": fetch.SchemaWrittenKey("password_file")},
-			map[string]any{"if": fetch.SchemaWrittenKey("password_file"), "then": fetch.SchemaWrittenKey("bind_dn")},
+			map[string]any{"if": schemarule.WrittenKey("bind_dn"), "then": schemarule.WrittenKey("password_file")},
+			map[string]any{"if": schemarule.WrittenKey("password_file"), "then": schemarule.WrittenKey("bind_dn")},
 		},
 	}
 }
@@ -1174,14 +1175,14 @@ func ldapTemplates(c *model.Collector, _ fetch.RequestOverrides) []fetch.Templat
 // collector's own keys.
 func ldapKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"bind_dn":                 {"not": fetch.SchemaOnlyBlanks(), "description": "ldap: the DN a simple bind is made as, such as cn=exporter,ou=services,dc=example,dc=org, with password_file, which it requires; left out, the bind is anonymous. See docs/LDAP.md#binding."},
+		"bind_dn":                 {"not": schemarule.OnlyBlanks(), "description": "ldap: the DN a simple bind is made as, such as cn=exporter,ou=services,dc=example,dc=org, with password_file, which it requires; left out, the bind is anonymous. See docs/LDAP.md#binding."},
 		"sasl_external":           {"description": "ldap: bind with SASL EXTERNAL, as the identity of the TLS client certificate request.tls.cert_file and key_file present, in place of a simple bind; not with bind_dn or password_file. A client certificate makes the connection TLS. See docs/LDAP.md#a-client-certificate."},
-		"starttls":                {"enum": fetch.SchemaOptionalEnum([]string{ldapStartTLSRequired, ldapStartTLSNever}), "description": "ldap: required begins TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says. Not with an ldaps:// target. See docs/LDAP.md#tls."},
+		"starttls":                {"enum": schemarule.OptionalEnum([]string{ldapStartTLSRequired, ldapStartTLSNever}), "description": "ldap: required begins TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says. Not with an ldaps:// target. See docs/LDAP.md#tls."},
 		"searches":                {"minItems": 1, "description": "ldap, required: the searches whose results the document holds under .searches.<name>, each {name, base, scope, filter, attributes, count_only, max_entries}. See docs/LDAP.md#searches."},
 		"searches[]":              {"required": []string{"name"}},
 		"searches[].name":         {"pattern": ldapSearchNamePattern, "description": "The name the result is put under in the document's searches: letters, digits and _, not starting with a digit, unique among the collector's searches."},
 		"searches[].base":         {"description": "The DN the search starts at, such as ou=people,dc=example,dc=org; left out or \"\", the root DSE. May contain {{param_name}} placeholders in its attribute values, filled escaped as RFC 4514 escapes a value."},
-		"searches[].scope":        {"enum": fetch.SchemaOptionalEnum(ldapScopeNames), "description": "base, the base entry alone; one, the entries right under it; sub, the base and everything under it. Defaults to sub."},
+		"searches[].scope":        {"enum": schemarule.OptionalEnum(ldapScopeNames), "description": "base, the base entry alone; one, the entries right under it; sub, the base and everything under it. Defaults to sub."},
 		"searches[].filter":       {"description": "An RFC 4515 filter in parentheses, such as (&(objectClass=user)(cn=a*)); defaults to (objectClass=*). May contain {{param_name}} placeholders in its values, filled escaped as RFC 4515 escapes a value, so a probe cannot change the filter's structure."},
 		"searches[].attributes":   {"description": "The attributes each entry is read with, such as [cn, mail], * for every user attribute or + for every operational one; left out, the entries' DNs alone. Leave binary attributes, such as objectGUID or jpegPhoto, out: a value that is not UTF-8 fails the scrape."},
 		"searches[].attributes[]": {"pattern": ldapAttributePattern, "description": "An attribute's name or OID, with options after ;, or * or +."},

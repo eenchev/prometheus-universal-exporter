@@ -314,7 +314,7 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].limits.max_expression_memory", document: jqCollector, at: collector, setting: "    limits:\n      max_expression_memory: %s\n", valid: "64MiB", invalid: "lots", absent: true, size: true},
 		// A size under the key's least is refused by both, written as text
 		// too, which the schemas took before they read its digits
-		// (fetch.SchemaLeastSize).
+		// (schemarule.LeastSize).
 		{key: "collectors[].limits.max_script_memory", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_script_memory: %s\n", valid: "32MiB", invalid: "16MiB", absent: true},
 		{key: "collectors[].limits.max_expression_memory", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_expression_memory: %s\n", valid: "1MiB", invalid: "512KiB", absent: true},
 		{key: "collectors[].limits.max_output_bytes", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_output_bytes: %s\n", valid: "38B", invalid: "37B", absent: true},
@@ -334,7 +334,7 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].limits.script_timeout", document: jqCollector, at: collector, setting: "    limits:\n      script_timeout: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		// A duration of one part under the key's least is refused by both,
 		// which the schemas took before they read its digits
-		// (fetch.SchemaLeastDuration).
+		// (schemarule.LeastDuration).
 		{key: "collectors[].limits.script_timeout", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      script_timeout: %s\n", valid: "1ms", invalid: "500us", absent: true},
 		{key: "collectors[].request.retry.backoff", document: jqCollector, at: request, setting: "      retry:\n        backoff: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "collectors[].request.retry.max_backoff", document: jqCollector, at: request, setting: "      retry:\n        max_backoff: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},

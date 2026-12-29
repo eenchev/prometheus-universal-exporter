@@ -17,6 +17,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
@@ -522,7 +523,7 @@ func TestRecordingAProbeLikeOneBeforeItCostsALookup(t *testing.T) {
 		target := fmt.Sprintf("http://t%d.example/?password=hunter2", i)
 		query := probeKeyQuery(c.Name, target, fetch.RequestOverrides{Params: map[string]string{"password": "hunter2"}})
 		key := server.recent.keyOf(probeCacheKey(&c, target, query, nil), &c, target, query)
-		if want := recentProbeKeyFor(&c, target, query); key != want || key.params != "password="+fetch.Redacted {
+		if want := recentProbeKeyFor(&c, target, query); key != want || key.params != "password="+redact.Mask {
 			t.Fatalf("the probe is recorded under %+v, want %+v", key, want)
 		}
 	}

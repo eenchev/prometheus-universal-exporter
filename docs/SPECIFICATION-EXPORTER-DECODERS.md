@@ -675,46 +675,52 @@ this order, without cycles:
 2. `allocapi`: what the target allocator and an exporter in allocator mode
    say to each other (§ 42.14d).
 3. `model`: the shared data types.
-4. `pagekit`: what the HTML pages of the exporter and of the target
+4. `redact`: what withholds the credentials of a URL, a header, an error or
+   a text wherever one is shown. It imports no other package of the
+   exporter.
+5. `schemarule`: the building blocks of the configuration schema's rules,
+   which the request types and `config` share. It imports no other package
+   of the exporter.
+6. `pagekit`: what the HTML pages of the exporter and of the target
    allocator share: the stylesheet, the theme, the icon, the refresh
    controls and how a duration, a rate and a share are written. It imports
    no other package of the exporter, so the request types' own pages may use
    it.
-5. `statusviews`: what the pages of the chained collectors and of the
+7. `statusviews`: what the pages of the chained collectors and of the
    request types share, which the exporter shows for itself and the target
    allocator for every exporter: the chain's diagram, the tables, and how a
    long text is folded.
-6. `webguard`: where a browser's request comes from, which the exporter
+8. `webguard`: where a browser's request comes from, which the exporter
    and the target allocator both check: a page of another site
    (`Sec-Fetch-Site`, or `Origin` over plain HTTP), and a `Host` that DNS
    rebinding could have pointed at them (§ 42.5). It imports no other
    package of the exporter.
-7. `kubeapi`: listing objects from a Kubernetes API server, which the
+9. `kubeapi`: listing objects from a Kubernetes API server, which the
    `kubernetes` request type and the target allocator share.
-8. `expr`: expression compilation and its caches.
-9. `fetch`: the registry of the request types, the `http` type, probe
-   parameters and transports, and, in packages within it, the other request
-   types (`internal/fetch/<name>`, which import `fetch`) and what only some
-   of them share (`mailauth`, `ber`, `filesource`, `sshclient`), and the
-   FastCGI client `fetch` itself imports (`fastcgi`).
-10. `requesttypes`: the request types of a build, one file a type under its
+10. `expr`: expression compilation and its caches.
+11. `fetch`: the registry of the request types, the `http` type, probe
+    parameters and transports, and, in packages within it, the other request
+    types (`internal/fetch/<name>`, which import `fetch`) and what only some
+    of them share (`mailauth`, `ber`, `filesource`, `sshclient`), and the
+    FastCGI client `fetch` itself imports (`fastcgi`).
+12. `requesttypes`: the request types of a build, one file a type under its
     build constraint, each importing the type's package (§ 5.1).
-11. `discovery`: what the target allocator and the exporter's static target
+13. `discovery`: what the target allocator and the exporter's static target
     file share of discovering targets: every kind of source, and the names,
     targets and labels a `discovered_targets` entry makes of what a source
     found; and, in `discovery/rules`, the opt-in discovery rules, which
     `config` imports under the `discovery_rules` build tag alone (§ 42.14f).
-12. `decode`: response decoding and charset conversion.
-13. `transform`: transforms, metric rules and the Python worker pool.
-14. `config`: loading, validating and reloading the configuration and target
+14. `decode`: response decoding and charset conversion.
+15. `transform`: transforms, metric rules and the Python worker pool.
+16. `config`: loading, validating and reloading the configuration and target
     files, and their schemas.
-15. `allocclient`: the exporter's client of the target allocator (§ 42.14e).
-16. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
+17. `allocclient`: the exporter's client of the target allocator (§ 42.14e).
+18. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
     targets and OTLP export.
-17. `allocator`: the target allocator (§ 42.14d).
-18. `healthcheck`: `--healthcheck`, which the exporter's command line and
+19. `allocator`: the target allocator (§ 42.14d).
+20. `healthcheck`: `--healthcheck`, which the exporter's command line and
     the target allocator's share (§ 30). It imports `hook` alone.
-19. `oneshot`: what the same two command lines share for the flags that do
+21. `oneshot`: what the same two command lines share for the flags that do
     one thing and exit, such as `--print-schema` (§ 30). It imports no other
     package of the exporter.
 

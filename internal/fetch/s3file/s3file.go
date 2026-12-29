@@ -23,6 +23,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The s3file request type is localfile for an object store. It reads an
@@ -584,11 +586,11 @@ func checkS3Files(c *model.Collector, t *model.StaticTarget) []string {
 // exporter treats "" as a key left out, so each key counts as "written"
 // when it is something else (SchemaWrittenKey).
 func s3FileSchemaRule() map[string]any {
-	rule := fetch.SchemaWrittenKey("root")
+	rule := schemarule.WrittenKey("root")
 	rule["allOf"] = []any{
-		map[string]any{"if": fetch.SchemaWrittenKey("access_key_id_file"), "then": fetch.SchemaWrittenKey("secret_access_key_file")},
-		map[string]any{"if": fetch.SchemaWrittenKey("secret_access_key_file"), "then": fetch.SchemaWrittenKey("access_key_id_file")},
-		map[string]any{"if": fetch.SchemaWrittenKey("session_token_file"), "then": fetch.SchemaWrittenKey("access_key_id_file")},
+		map[string]any{"if": schemarule.WrittenKey("access_key_id_file"), "then": schemarule.WrittenKey("secret_access_key_file")},
+		map[string]any{"if": schemarule.WrittenKey("secret_access_key_file"), "then": schemarule.WrittenKey("access_key_id_file")},
+		map[string]any{"if": schemarule.WrittenKey("session_token_file"), "then": schemarule.WrittenKey("access_key_id_file")},
 	}
 	return rule
 }
@@ -597,13 +599,13 @@ func s3FileSchemaRule() map[string]any {
 // collector's own keys.
 func s3FileKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"region":                 {"pattern": fetch.SchemaOptionalPattern(`^[A-Za-z0-9_-]+$`), "description": "s3file: the region requests are signed for, as the store names it, such as eu-west-1, auto for R2. Defaults to the AWS SDK's (AWS_REGION, the shared config), else us-east-1. See docs/S3FILE.md."},
-		"endpoint":               {"pattern": fetch.SchemaOptionalPattern(`^https?://[^/?#@]+/?$`), "description": "s3file: the scheme, host and port of a store that speaks the S3 API, such as https://minio.example.com:9000, in place of AWS's. See docs/S3FILE.md#other-stores."},
+		"region":                 {"pattern": schemarule.OptionalPattern(`^[A-Za-z0-9_-]+$`), "description": "s3file: the region requests are signed for, as the store names it, such as eu-west-1, auto for R2. Defaults to the AWS SDK's (AWS_REGION, the shared config), else us-east-1. See docs/S3FILE.md."},
+		"endpoint":               {"pattern": schemarule.OptionalPattern(`^https?://[^/?#@]+/?$`), "description": "s3file: the scheme, host and port of a store that speaks the S3 API, such as https://minio.example.com:9000, in place of AWS's. See docs/S3FILE.md#other-stores."},
 		"path_style":             {"description": "s3file: name the bucket in the URL's path, endpoint/bucket/key, rather than its host, bucket.endpoint/key, as MinIO and most stores reached by address need. Defaults to false."},
-		"access_key_id_file":     {"not": fetch.SchemaOnlyBlanks(), "description": "s3file, with secret_access_key_file: the file of a static access key's ID, read at every request. Without the two the AWS SDK's default chain finds the credentials: the environment, a web identity token (IRSA), the shared files, the container's or the instance's role. See docs/S3FILE.md#credentials."},
-		"secret_access_key_file": {"not": fetch.SchemaOnlyBlanks(), "description": "s3file, with access_key_id_file: the file of the static access key's secret."},
-		"session_token_file":     {"not": fetch.SchemaOnlyBlanks(), "description": "s3file, with access_key_id_file and secret_access_key_file: the file of a temporary access key's session token."},
-		"checksums":              {"enum": fetch.SchemaOptionalEnum([]string{s3ChecksumsWhenPresent, s3ChecksumsRequired, s3ChecksumsOff}), "description": "s3file: when_present, the default, checks the checksum the store keeps of an object (CRC32, CRC32C, CRC64NVME, SHA-1 or SHA-256) as it is read, when it has one of the whole object; required fails a read of an object without one; off checks none. See docs/S3FILE.md#checksums."},
+		"access_key_id_file":     {"not": schemarule.OnlyBlanks(), "description": "s3file, with secret_access_key_file: the file of a static access key's ID, read at every request. Without the two the AWS SDK's default chain finds the credentials: the environment, a web identity token (IRSA), the shared files, the container's or the instance's role. See docs/S3FILE.md#credentials."},
+		"secret_access_key_file": {"not": schemarule.OnlyBlanks(), "description": "s3file, with access_key_id_file: the file of the static access key's secret."},
+		"session_token_file":     {"not": schemarule.OnlyBlanks(), "description": "s3file, with access_key_id_file and secret_access_key_file: the file of a temporary access key's session token."},
+		"checksums":              {"enum": schemarule.OptionalEnum([]string{s3ChecksumsWhenPresent, s3ChecksumsRequired, s3ChecksumsOff}), "description": "s3file: when_present, the default, checks the checksum the store keeps of an object (CRC32, CRC32C, CRC64NVME, SHA-1 or SHA-256) as it is read, when it has one of the whole object; required fails a read of an object without one; off checks none. See docs/S3FILE.md#checksums."},
 	}
 }
 
@@ -615,7 +617,7 @@ type s3TracedHTTP struct{ next s3.HTTPClient }
 
 func (h s3TracedHTTP) Do(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
-	at := fetch.TraceRequestAt(ctx, req.Method, fetch.RedactURL(req.URL, fetch.MaskQueryValues), nil, "", false)
+	at := fetch.TraceRequestAt(ctx, req.Method, redact.URL(req.URL, redact.MaskQueryValues), nil, "", false)
 	if !at.Traced() {
 		return h.next.Do(req)
 	}

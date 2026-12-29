@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"gopkg.in/yaml.v3"
 )
 
@@ -343,7 +343,7 @@ func (m *Manager) noteRules(ev *ruleEvaluation) {
 		for _, made := range r.Made {
 			now[made.Name] = true
 			if _, had := old[made.Name]; !had {
-				m.logger.Info("discovery rule made a target", "rule", r.Name, "target", made.Name, "endpoint", made.Endpoint, "address", fetch.RedactText(made.Target))
+				m.logger.Info("discovery rule made a target", "rule", r.Name, "target", made.Name, "endpoint", made.Endpoint, "address", redact.Text(made.Target))
 			}
 		}
 	}

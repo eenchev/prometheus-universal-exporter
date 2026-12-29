@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // A gRPC status message is the target's as often as the client's, and a
@@ -323,7 +324,7 @@ func TestAnErrorOfAnotherShapeThanTheHTTP2ClientsIsLeftAloneWithoutAPanic(t *tes
 				}
 			}()
 			want := fmt.Sprint(err)
-			got := SameFetchFailure(RedactURLErrors(err))
+			got := SameFetchFailure(redact.URLErrors(err))
 			if got != err { //nolint:errorlint // the error itself: it is handed on, not wrapped
 				t.Errorf("%s: %s is handed on as %T", name, want, got)
 			}
@@ -346,7 +347,7 @@ func TestAnErrorOfAnotherShapeThanTheHTTP2ClientsIsLeftAloneWithoutAPanic(t *tes
 	}
 	// And an error that is a nil pointer is still found by errors.As where it was.
 	var op *net.OpError
-	if err := RedactURLErrors(fmt.Errorf("reading response: %w", error(nilOp))); !errors.As(err, &op) || op != nil {
+	if err := redact.URLErrors(fmt.Errorf("reading response: %w", error(nilOp))); !errors.As(err, &op) || op != nil {
 		t.Errorf("%v no longer unwraps to what it did", err)
 	}
 }

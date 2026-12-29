@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -18,7 +18,7 @@ import (
 // The schemas of the configuration and of a collector file say the least of
 // limits.max_output_bytes as the loader has it: beside what a size is held
 // to, a number is 0 or at least transform.MinPythonOutputBytes, text under
-// it is refused (fetch.SchemaLeastSize), and its description says the
+// it is refused (schemarule.LeastSize), and its description says the
 // number. The two response limits say theirs, MinResponseBytes, and
 // limits.max_script_memory its 32MiB, the same way. request.max_total_bytes
 // is described as every size was: a whole number from 0 or text of the
@@ -31,7 +31,7 @@ func TestTheSchemasHoldAnOutputLimitToTheLeastOfTheLoader(t *testing.T) {
 		request := collector["request"].(map[string]any)["properties"].(map[string]any)
 		output := limits["max_output_bytes"].(map[string]any)
 		want := map[string]any{"type": size["type"], "minimum": 0, "pattern": model.ByteSizePattern, "description": output["description"],
-			"anyOf": []any{map[string]any{"const": 0}, map[string]any{"minimum": int64(transform.MinPythonOutputBytes)}}, "not": fetch.SchemaLeastSize(int64(transform.MinPythonOutputBytes))}
+			"anyOf": []any{map[string]any{"const": 0}, map[string]any{"minimum": int64(transform.MinPythonOutputBytes)}}, "not": schemarule.LeastSize(int64(transform.MinPythonOutputBytes))}
 		if description, _ := output["description"].(string); !reflect.DeepEqual(output, want) || !containsAll(description, "At least 38 bytes", "0, like the key left out, is the default, 1MiB") {
 			t.Errorf("%s: limits.max_output_bytes is described as %v", name, output)
 		}
@@ -45,7 +45,7 @@ func TestTheSchemasHoldAnOutputLimitToTheLeastOfTheLoader(t *testing.T) {
 		} {
 			described, _ := least.node.(map[string]any)
 			want := map[string]any{"type": size["type"], "minimum": 0, "pattern": model.ByteSizePattern, "description": described["description"],
-				"anyOf": []any{map[string]any{"const": 0}, map[string]any{"minimum": least.bytes}}, "not": fetch.SchemaLeastSize(least.bytes)}
+				"anyOf": []any{map[string]any{"const": 0}, map[string]any{"minimum": least.bytes}}, "not": schemarule.LeastSize(least.bytes)}
 			if description, _ := described["description"].(string); !reflect.DeepEqual(described, want) || !containsAll(description, least.says, "0, ") {
 				t.Errorf("%s: %s is described as %v", name, key, described)
 			}

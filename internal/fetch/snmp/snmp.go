@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The snmp request type reads an SNMP agent, as snmp_exporter does: a
@@ -596,7 +597,7 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 // password file, and authPriv also a priv_protocol and its password file.
 func snmpSchemaRule() map[string]any {
 	both := func(a, b string) map[string]any {
-		return map[string]any{"allOf": []any{fetch.SchemaWrittenKey(a), fetch.SchemaWrittenKey(b)}}
+		return map[string]any{"allOf": []any{schemarule.WrittenKey(a), schemarule.WrittenKey(b)}}
 	}
 	level := func(levels ...string) map[string]any {
 		return map[string]any{"required": []string{"security_level"}, "properties": map[string]any{"security_level": map[string]any{"enum": levels}}}
@@ -606,7 +607,7 @@ func snmpSchemaRule() map[string]any {
 			map[string]any{
 				"if":   map[string]any{"required": []string{"snmp_version"}, "properties": map[string]any{"snmp_version": map[string]any{"const": 3}}},
 				"then": both("username", "security_level"),
-				"else": fetch.SchemaWrittenKey("community_file"),
+				"else": schemarule.WrittenKey("community_file"),
 			},
 			map[string]any{"if": level(snmpAuthNoPriv, snmpAuthPriv), "then": both("auth_protocol", "auth_password_file")},
 			map[string]any{"if": level(snmpAuthPriv), "then": both("priv_protocol", "priv_password_file")},
@@ -620,10 +621,10 @@ func snmpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"snmp_version":       {"minimum": 0, "maximum": 3, "description": "snmp: the SNMP version, 1, 2 for v2c, or 3; 2 when left out. 1 and 2 read with community_file, 3 as username with security_level. See docs/SNMP.md."},
 		"community_file":     {"description": "snmp: with snmp_version 1 or 2, the file of the community the agent answers to, read at each scrape, blanks around it taken off; required with them, refused with 3. See docs/SNMP.md#versions-and-accounts."},
-		"security_level":     {"enum": fetch.SchemaOptionalEnum([]string{snmpNoAuthNoPriv, snmpAuthNoPriv, snmpAuthPriv}), "description": "snmp: with snmp_version 3, required: noAuthNoPriv, authNoPriv, which signs each request with auth_protocol, or authPriv, which encrypts it with priv_protocol too. See docs/SNMP.md#snmpv3."},
-		"auth_protocol":      {"enum": fetch.SchemaOptionalEnum([]string{"MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512"}), "description": "snmp: with security_level authNoPriv or authPriv, how requests are signed: HMAC of MD5, SHA (SHA-1), SHA224, SHA256, SHA384 or SHA512 (RFC 3414, RFC 7860), as the user is configured on the agent."},
+		"security_level":     {"enum": schemarule.OptionalEnum([]string{snmpNoAuthNoPriv, snmpAuthNoPriv, snmpAuthPriv}), "description": "snmp: with snmp_version 3, required: noAuthNoPriv, authNoPriv, which signs each request with auth_protocol, or authPriv, which encrypts it with priv_protocol too. See docs/SNMP.md#snmpv3."},
+		"auth_protocol":      {"enum": schemarule.OptionalEnum([]string{"MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512"}), "description": "snmp: with security_level authNoPriv or authPriv, how requests are signed: HMAC of MD5, SHA (SHA-1), SHA224, SHA256, SHA384 or SHA512 (RFC 3414, RFC 7860), as the user is configured on the agent."},
 		"auth_password_file": {"description": "snmp: with security_level authNoPriv or authPriv, the file of the user's authentication password, at least 8 characters, read at each scrape."},
-		"priv_protocol":      {"enum": fetch.SchemaOptionalEnum([]string{"DES", "AES", "AES192", "AES256", "AES192C", "AES256C"}), "description": "snmp: with security_level authPriv, how requests are encrypted: DES, AES (AES-128, RFC 3826), AES192 and AES256, their keys extended as draft-blumenthal-aes-usm-04 does, or AES192C and AES256C, as Cisco's agents and draft-reeder-snmpv3-usm-3desede do. See docs/SNMP.md#snmpv3."},
+		"priv_protocol":      {"enum": schemarule.OptionalEnum([]string{"DES", "AES", "AES192", "AES256", "AES192C", "AES256C"}), "description": "snmp: with security_level authPriv, how requests are encrypted: DES, AES (AES-128, RFC 3826), AES192 and AES256, their keys extended as draft-blumenthal-aes-usm-04 does, or AES192C and AES256C, as Cisco's agents and draft-reeder-snmpv3-usm-3desede do. See docs/SNMP.md#snmpv3."},
 		"priv_password_file": {"description": "snmp: with security_level authPriv, the file of the user's privacy password, at least 8 characters, read at each scrape."},
 		"context_name":       {"description": "snmp: with snmp_version 3, the context the objects are read in; the default context when left out."},
 		"get":                {"maxProperties": snmpMaxGets, "additionalProperties": map[string]any{"type": "string"}, "description": "snmp: the objects read one by one, each by a name of the collector's, letters, digits and _, and its numeric identifier, such as sysUpTime: 1.3.6.1.2.1.1.3.0. The document has each the agent has under get, its type and value. At most 256. See docs/SNMP.md#a-collector."},
@@ -631,7 +632,7 @@ func snmpKeyRules() map[string]map[string]any {
 		"walk.*":             {"minProperties": 1, "maxProperties": snmpMaxColumns, "additionalProperties": map[string]any{"type": "string"}},
 		"hex":                {"description": "snmp: names of get, and table.column of walk, whose values are written as hexadecimal bytes by colons even when they read as text, such as a MAC address of printable bytes."},
 		"max_repetitions":    {"minimum": 0, "maximum": snmpMaxMaxRepetitions, "description": "snmp: with snmp_version 2 or 3, how many values a GetBulk of a walk asks for, from 1 to 255; 25 when left out. An agent that answers tooBig is asked for half as many."},
-		"resend_interval":    {"not": fetch.SchemaLeastDuration(snmpMinResendInterval, true), "description": "snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too."},
+		"resend_interval":    {"not": schemarule.LeastDuration(snmpMinResendInterval, true), "description": "snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too."},
 		"resends":            {"minimum": 0, "maximum": snmpMaxResends, "description": "snmp: how many times a request unanswered within resend_interval is sent again, from 0 to 5; 1 when left out. A static target may set its own."},
 		"walk_limit":         {"minimum": 0, "maximum": snmpMaxWalkLimit, "description": "snmp: the most values a column of a walk may have, past which the scrape fails as a limit exceeded; 10000 when left out."},
 	}

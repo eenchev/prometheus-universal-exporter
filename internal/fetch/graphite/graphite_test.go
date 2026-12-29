@@ -13,6 +13,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
@@ -388,12 +389,12 @@ func TestADebugReportShowsAGraphiteCollectorsOwnQuery(t *testing.T) {
 	overrides := fetch.RequestOverrides{Params: map[string]string{"param_host": "web1"}}
 	u := graphiteURL(t, &c, overrides)
 	u.RawQuery = "own=1&" + u.RawQuery
-	got := fetch.RedactRequestURL(u.String(), fetch.ConfiguredQuery(&c))
+	got := redact.RequestURL(u.String(), fetch.ConfiguredQuery(&c))
 	if want := "http://graphite.example:8080/render?own=<redacted>&format=json&from=-15min&target=app.%2A.requests.count&target=<redacted>&until=now"; got != want {
 		t.Errorf("shown\n%s\nwant\n%s", got, want)
 	}
 	overrides.From = "-2h"
-	if got := fetch.RedactRequestURL(graphiteURL(t, &c, overrides).String(), fetch.ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "until=now") {
+	if got := redact.RequestURL(graphiteURL(t, &c, overrides).String(), fetch.ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "until=now") {
 		t.Errorf("a window of the probe's is shown: %s", got)
 	}
 	// Written from: ${GRAPHITE_FROM}, which expanded to -5min.
@@ -403,7 +404,7 @@ func TestADebugReportShowsAGraphiteCollectorsOwnQuery(t *testing.T) {
 			{Kind: yaml.ScalarNode, Value: "from"}, {Kind: yaml.ScalarNode, Value: "${GRAPHITE_FROM}"},
 		}},
 	}}
-	if got := fetch.RedactRequestURL(graphiteURL(t, &c, fetch.RequestOverrides{Params: overrides.Params}).String(), fetch.ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "target=app.%2A.requests.count") {
+	if got := redact.RequestURL(graphiteURL(t, &c, fetch.RequestOverrides{Params: overrides.Params}).String(), fetch.ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "target=app.%2A.requests.count") {
 		t.Errorf("a window the environment gave is shown: %s", got)
 	}
 }

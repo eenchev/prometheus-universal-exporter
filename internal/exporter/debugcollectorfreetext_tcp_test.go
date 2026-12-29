@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -77,7 +77,7 @@ func TestTheDebugPageWithholdsATCPSendHoldingACredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(shown, fetch.Redacted) || !strings.Contains(shown, "author Bob") {
+	if strings.Contains(shown, redact.Mask) || !strings.Contains(shown, "author Bob") {
 		t.Errorf("a send without a credential is withheld:\n%s", shown)
 	}
 }

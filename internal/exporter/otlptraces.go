@@ -15,6 +15,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -788,7 +789,7 @@ func stageFailed(outcome string) bool {
 // apply, they follow OpenTelemetry's conventions for an HTTP client:
 //   - its method;
 //   - its URL as an error in the log quotes it: userinfo withheld, every
-//     query value masked, no fragment (fetch.MaskQueryValues);
+//     query value masked, no fragment (redact.MaskQueryValues);
 //   - the server's address and port, and the answer's status;
 //   - how many times the request was sent again before, for a retry or a
 //     redirect.
@@ -806,7 +807,7 @@ func requestAttributes(r fetch.TracedRequest, resends int) []otlpAnyAttribute {
 	if err == nil && (u.Scheme == "http" || u.Scheme == "https") {
 		attrs = append(attrs, stringAttribute("http.request.method", r.Method))
 	}
-	attrs = append(attrs, stringAttribute("url.full", fetch.RedactURLString(r.URL, fetch.MaskQueryValues)))
+	attrs = append(attrs, stringAttribute("url.full", redact.URLString(r.URL, redact.MaskQueryValues)))
 	// An s3:// URL's host is a bucket, and a file:// one has none: neither
 	// names the server, which the requests of an s3file read name.
 	if err == nil && u.Hostname() != "" && u.Scheme != "s3" && u.Scheme != "file" {

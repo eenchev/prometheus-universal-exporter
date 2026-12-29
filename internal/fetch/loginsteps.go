@@ -30,6 +30,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"golang.org/x/net/http/httpguts"
 )
 
@@ -655,12 +656,12 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 	}
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
-		return fmt.Errorf("%s: %w", at, WithAnswerWithheld(RedactURLErrors(err)))
+		return fmt.Errorf("%s: %w", at, WithAnswerWithheld(redact.URLErrors(err)))
 	}
 	answer, readErr := io.ReadAll(io.LimitReader(resp.Body, loginAnswerLimit+1))
 	_ = resp.Body.Close()
 	if readErr != nil {
-		return fmt.Errorf("%s: reading the answer: %w", at, RedactURLErrors(readErr))
+		return fmt.Errorf("%s: reading the answer: %w", at, redact.URLErrors(readErr))
 	}
 	accepted := resp.StatusCode >= 200 && resp.StatusCode <= 299
 	if len(s.Status) > 0 {

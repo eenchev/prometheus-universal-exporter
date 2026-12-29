@@ -18,6 +18,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // An API that pages its answer gives one request only the first page. With
@@ -317,12 +318,12 @@ func checkedNextPage(c *model.Collector, overrides RequestOverrides, forwarded h
 			return nil, err
 		}
 		if onHost == nil {
-			return nil, fmt.Errorf("page %d of request.pagination names the next page %s, which is not on the target's origin %s; a next page is sent the target's credentials, so it must keep the target's scheme, host and port, or name the virtual host the request's Host header asks for", n, RedactURL(next, MaskCredentialQueryValues), originOf(first))
+			return nil, fmt.Errorf("page %d of request.pagination names the next page %s, which is not on the target's origin %s; a next page is sent the target's credentials, so it must keep the target's scheme, host and port, or name the virtual host the request's Host header asks for", n, redact.URL(next, redact.MaskCredentialQueryValues), originOf(first))
 		}
 		next = onHost
 	}
 	if earlier, ok := seen[next.String()]; ok {
-		return nil, fmt.Errorf("page %d of request.pagination names the next page %s, which page %d was; the pages would go round in a circle", n, RedactURL(next, MaskCredentialQueryValues), earlier)
+		return nil, fmt.Errorf("page %d of request.pagination names the next page %s, which page %d was; the pages would go round in a circle", n, redact.URL(next, redact.MaskCredentialQueryValues), earlier)
 	}
 	return next, nil
 }
@@ -373,7 +374,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 			if n == 1 {
 				return nil, err
 			}
-			return nil, fmt.Errorf("page %d of request.pagination, %s: %w", n, RedactURL(pageURL, MaskCredentialQueryValues), err)
+			return nil, fmt.Errorf("page %d of request.pagination, %s: %w", n, redact.URL(pageURL, redact.MaskCredentialQueryValues), err)
 		}
 		read.Pages = append(read.Pages, PageRead{URL: pageURL.String(), Status: response.StatusCode, Bytes: len(response.Body)})
 		response.Pages = read
@@ -399,7 +400,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 				firstResponse.Duration = time.Since(start)
 				return firstResponse, nil
 			}
-			return nil, fmt.Errorf("page %d of request.pagination, %s, is not JSON: %w", n, RedactURL(pageURL, MaskCredentialQueryValues), err)
+			return nil, fmt.Errorf("page %d of request.pagination, %s, is not JSON: %w", n, redact.URL(pageURL, redact.MaskCredentialQueryValues), err)
 		}
 		pagePath, pageItems, err := pageItemsOf(ctx, p.Items, page)
 		if err != nil {
@@ -573,7 +574,7 @@ func nextValue(ctx context.Context, next string, response *HTTPResponse, page an
 func resolvePageURL(pageURL *url.URL, raw, from string) (*url.URL, error) {
 	ref, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
-		return nil, fmt.Errorf("%s is not a URL: %w", from, RedactURLErrors(err))
+		return nil, fmt.Errorf("%s is not a URL: %w", from, redact.URLErrors(err))
 	}
 	next := pageURL.ResolveReference(ref)
 	next.Fragment, next.RawFragment = "", ""

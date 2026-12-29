@@ -25,6 +25,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // Instances of the allocator that discover run as peers (--peers). They find
@@ -318,7 +319,7 @@ func (p *peers) checkFailed(err error) string {
 		}
 		return dial.Err.Error()
 	}
-	return fetch.RedactText(err.Error())
+	return redact.Text(err.Error())
 }
 
 // peers runs an instance's part among its peers.

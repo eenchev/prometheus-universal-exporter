@@ -23,6 +23,7 @@ import (
 	"golang.org/x/net/http/httpguts"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // Some APIs take no token. Instead each request is signed with a secret
@@ -86,11 +87,11 @@ var (
 func signatureKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"signature":                 {"required": []string{"payload"}, "description": "http: sign each request with an HMAC of a shared secret, sent in a header or a query parameter, as APIs that take no token ask. See docs/AUTHENTICATION.md#signing-requests."},
-		"signature.algorithm":       {"enum": SchemaOptionalEnum(signatureAlgorithms), "description": "The HMAC's hash: hmac-sha256, the default, hmac-sha1, hmac-sha384 or hmac-sha512."},
+		"signature.algorithm":       {"enum": schemarule.OptionalEnum(signatureAlgorithms), "description": "The HMAC's hash: hmac-sha256, the default, hmac-sha1, hmac-sha384 or hmac-sha512."},
 		"signature.secret_file":     {"description": "Required. The file of the secret the requests are signed with, read at each request."},
-		"signature.secret_encoding": {"enum": SchemaOptionalEnum(signatureSecretForm), "description": "How the file writes the secret: text, the default, base64 or hex."},
+		"signature.secret_encoding": {"enum": schemarule.OptionalEnum(signatureSecretForm), "description": "How the file writes the secret: text, the default, base64 or hex."},
 		"signature.payload":         {"description": "Required. What is signed, of the request as it is sent: text with {{method}}, {{path}}, {{query}}, {{body}}, {{host}}, {{url}} and {{header:Name}} in it, such as \"{{query}}\" or \"{{header:X-Timestamp}}{{method}}{{path}}{{body}}\"."},
-		"signature.encoding":        {"enum": SchemaOptionalEnum(signatureEncodings), "description": "How the signature is written: hex, the default, base64 or base64url."},
+		"signature.encoding":        {"enum": schemarule.OptionalEnum(signatureEncodings), "description": "How the signature is written: hex, the default, base64 or base64url."},
 		"signature.header":          {"description": "The header the signature is sent in. Exactly one of header and query_param."},
 		"signature.prefix":          {"description": "What the signature is sent after in its header, such as \"sha256=\"."},
 		"signature.query_param":     {"description": "The query parameter the signature is sent in, added after every other, so the payload's {{query}} is the query before it."},

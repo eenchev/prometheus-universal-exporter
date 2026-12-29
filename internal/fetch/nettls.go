@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // What the smtp, mqtt, websocket, ftp, imap and pop3 request types share beyond
@@ -100,5 +101,5 @@ func WithoutControls(text string) string {
 // no longer than any failure is shown.
 func NetShown(text string) string {
 	text = WithoutControls(strings.TrimRight(text, "\r\n"))
-	return model.CutTo(RedactText(text), model.MaxFailureBytes, false)
+	return model.CutTo(redact.Text(text), model.MaxFailureBytes, false)
 }

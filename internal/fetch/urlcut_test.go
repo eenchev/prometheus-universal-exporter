@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
@@ -20,7 +21,7 @@ import (
 // short says after it.
 func urlFailures(address string) []error {
 	refused := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 7), Port: 80}, Err: errors.New("connect: connection refused")}
-	redirect := &url.Error{Op: "Get", URL: address, Err: fmt.Errorf("redirect to %s refused: %w", RedactURLString(address, MaskQueryValues), fmt.Errorf("target %w: its address is in request.denied_targets", ErrTargetRefused))}
+	redirect := &url.Error{Op: "Get", URL: address, Err: fmt.Errorf("redirect to %s refused: %w", redact.URLString(address, redact.MaskQueryValues), fmt.Errorf("target %w: its address is in request.denied_targets", ErrTargetRefused))}
 	return []error{
 		&url.Error{Op: "Get", URL: address, Err: refused},
 		fmt.Errorf("HTTP request failed: %w", &url.Error{Op: "Get", URL: address, Err: refused}),
@@ -33,7 +34,7 @@ func urlFailures(address string) []error {
 // A failed fetch whose URL is 512 bytes or fewer ends with the error it
 // did, the very one: for generated URLs of every length up to that, with and
 // without a query, in every shape a failed HTTP fetch's error has, what
-// leaves the fetch is what RedactURLErrors made of the error, untouched.
+// leaves the fetch is what redact.URLErrors made of the error, untouched.
 func TestAFetchErrorOfAURLOfOrdinaryLengthIsTheErrorItWas(t *testing.T) {
 	random := rand.New(rand.NewPCG(36, 5))
 	for range alloctest.UnlessRaced(2000, 400) {
@@ -45,7 +46,7 @@ func TestAFetchErrorOfAURLOfOrdinaryLengthIsTheErrorItWas(t *testing.T) {
 			address = address[:shownURLBytes]
 		}
 		for _, made := range urlFailures(address) {
-			was := RedactURLErrors(made)
+			was := redact.URLErrors(made)
 			if got := shortURLErrors(was); got != was { //nolint:errorlint // the very error
 				t.Fatalf("the error of a URL of %d bytes is not the error it was:\n%s\nwas\n%s", len(address), got, was)
 			}
@@ -77,7 +78,7 @@ func TestAFetchErrorOfALongURLShowsItsStartAndSaysWhy(t *testing.T) {
 		address := "http://db.internal:9100/" + path[:length]
 		head := address[:shownURLBytes]
 		for i, made := range urlFailures(address) {
-			err := shortURLErrors(RedactURLErrors(made))
+			err := shortURLErrors(redact.URLErrors(made))
 			shown := fmt.Sprintf("%q... (%d bytes)", head, len(address))
 			want := strings.NewReplacer(fmt.Sprintf("%q", address), shown, address, fmt.Sprintf("%s... (%d bytes)", head, len(address))).Replace(made.Error())
 			if text := err.Error(); text != want || len(text) > 1400 {
@@ -90,7 +91,7 @@ func TestAFetchErrorOfALongURLShowsItsStartAndSaysWhy(t *testing.T) {
 			if !errors.As(err, &quoting) || quoting.URL != address || errors.Is(made, ErrTargetRefused) != errors.Is(err, ErrTargetRefused) {
 				t.Errorf("failure %d of a URL of %d bytes no longer unwraps to what it did", i, len(address))
 			}
-			if again := shortURLErrors(RedactURLErrors(err)); again.Error() != err.Error() || model.SameFailureText(again) != model.SameFailureText(err) {
+			if again := shortURLErrors(redact.URLErrors(err)); again.Error() != err.Error() || model.SameFailureText(again) != model.SameFailureText(err) {
 				t.Errorf("failure %d of a URL of %d bytes, shown again, reads\n%.300s", i, len(address), again)
 			}
 		}
@@ -99,7 +100,7 @@ func TestAFetchErrorOfALongURLShowsItsStartAndSaysWhy(t *testing.T) {
 	// from.
 	secret := "http://user:pw@db.internal:9100/" + path[:600] + "?token=s3cret&tenant=" + path[:300]
 	reset := &net.OpError{Op: "read", Net: "tcp", Source: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 1), Port: 53412}, Addr: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 2), Port: 80}, Err: errors.New("read: connection reset by peer")}
-	err := SameFetchFailure(shortURLErrors(RedactURLErrors(fmt.Errorf("HTTP request failed: %w", &url.Error{Op: "Get", URL: secret, Err: reset}))))
+	err := SameFetchFailure(shortURLErrors(redact.URLErrors(fmt.Errorf("HTTP request failed: %w", &url.Error{Op: "Get", URL: secret, Err: reset}))))
 	redacted := "http://redacted:redacted@db.internal:9100/" + path[:600] + "?token=<redacted>&tenant=<redacted>"
 	if text, want := err.Error(), fmt.Sprintf("HTTP request failed: Get %q... (%d bytes): read tcp 10.0.0.1:53412->10.0.0.2:80: read: connection reset by peer", redacted[:shownURLBytes], len(redacted)); text != want || strings.Contains(text, "s3cret") || strings.Contains(text, ":pw@") {
 		t.Errorf("the error of a long URL with credentials reads\n%s\nwant\n%s", text, want)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // A jwt login is the login of a service account: an identity with no
@@ -203,12 +204,12 @@ func jwtLogin(ctx context.Context, client *http.Client, l *model.LoginConfig, u 
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
-		return loginToken{}, WithAnswerWithheld(RedactURLErrors(err))
+		return loginToken{}, WithAnswerWithheld(redact.URLErrors(err))
 	}
 	answer, readErr := io.ReadAll(io.LimitReader(resp.Body, loginAnswerLimit+1))
 	_ = resp.Body.Close()
 	if readErr != nil {
-		return loginToken{}, fmt.Errorf("reading the login's answer: %w", RedactURLErrors(readErr))
+		return loginToken{}, fmt.Errorf("reading the login's answer: %w", redact.URLErrors(readErr))
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return loginToken{}, answeredError(resp.StatusCode, resp.Header.Get("Location") != "", answer, assertion)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 )
@@ -64,13 +65,13 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		// The library's own words: a connection that failed quotes the
 		// URL, whose query values are masked; a token missing from the
 		// answer says so.
-		said := errors.New(RedactText(RedactURLErrors(err).Error()))
+		said := errors.New(redact.Text(redact.URLErrors(err).Error()))
 		var failed *url.Error
 		if errors.As(err, &failed) || err.Error() == oauth2EmptyAnswer {
 			// A failed connection's words quote the first line of an
 			// answer that is no HTTP, as the target's do (answerquoted.go):
-			// read before RedactText, which may mask Go's words.
-			if told, quoted := toldOfGoQuoting(RedactURLErrors(err).Error()); quoted {
+			// read before redact.Text, which may mask Go's words.
+			if told, quoted := toldOfGoQuoting(redact.URLErrors(err).Error()); quoted {
 				return loginToken{}, model.WithOperatorDetail(said, told)
 			}
 			return loginToken{}, said

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The endpoint types.
@@ -117,14 +117,14 @@ func lookup(e *discovery.Endpoint, path string) (string, bool) {
 // shows it: withheld when the path is a key of one of its maps whose name
 // reads as a credential, such as pod.annotations.example.com/db-password,
 // and with what reads as a credential in it masked otherwise
-// (fetch.RedactText).
+// (redact.Text).
 func shownValue(e *discovery.Endpoint, path, value string) string {
 	for name := range e.Maps {
-		if key, ok := strings.CutPrefix(path, name+"."); ok && fetch.CredentialName(key) {
-			return fetch.Redacted
+		if key, ok := strings.CutPrefix(path, name+"."); ok && redact.CredentialName(key) {
+			return redact.Mask
 		}
 	}
-	return fetch.RedactText(value)
+	return redact.Text(value)
 }
 
 // document is the endpoint as a when program reads it: type, key and

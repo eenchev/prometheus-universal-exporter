@@ -13,6 +13,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The sshfile request type is localfile for another machine. It reads a
@@ -274,6 +275,6 @@ func sshDirectory(root string) string {
 // other than "".
 func sshFileSchemaRule() map[string]any {
 	rule := sshclient.SchemaRule("root")
-	rule["properties"].(map[string]any)["root"] = fetch.SchemaWrittenKey("root")["properties"].(map[string]any)["root"]
+	rule["properties"].(map[string]any)["root"] = schemarule.WrittenKey("root")["properties"].(map[string]any)["root"]
 	return rule
 }

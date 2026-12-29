@@ -21,6 +21,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The sshexec request type runs one fixed command on a host over SSH. It
@@ -472,7 +473,7 @@ func (r *sshExecRun) outcome() string {
 	}
 	outcome := fmt.Sprintf("%s, read %d bytes", how, len(r.stdout))
 	if r.stderr != "" {
-		outcome += "; stderr: " + fetch.RedactText(r.stderr)
+		outcome += "; stderr: " + redact.Text(r.stderr)
 	}
 	return outcome
 }
@@ -507,7 +508,7 @@ func sshExecFailure(c *model.Collector, hostPort string, r *sshExecRun) error {
 	// that reads one and quotes its first line in a complaint does, and a
 	// probe's caller is not told what the host's files hold.
 	return model.WithOperatorDetail(
-		model.Errorf("the command on %s %s; its stderr began: %s", hostPort, how, model.Shown(fetch.RedactText(r.stderr), sshExecStderrShown)),
+		model.Errorf("the command on %s %s; its stderr began: %s", hostPort, how, model.Shown(redact.Text(r.stderr), sshExecStderrShown)),
 		fmt.Sprintf("the command on %s %s; what it wrote to stderr is in the exporter's log", hostPort, how))
 }
 

@@ -162,7 +162,7 @@ ends; a panic in it MUST be recovered, logged at `error` with its stack, and
 reported as the `500` with the fixed text a probe that panicked is answered
 (a debug scrape: `target up 0` with that text), and the report's log MUST
 show the panic's text with what reads as a credential, a URL's userinfo
-among it, withheld (`fetch.RedactText`), redacted before it is cut.
+among it, withheld (`redact.Text`), redacted before it is cut.
 
 The report MUST NOT show query values, a URL's userinfo, request bodies, or
 the values of request or response headers whose names read as a credential's
@@ -251,7 +251,7 @@ read as a credential's when `code` (OAuth's authorization code) or `ticket`
 (a CAS service ticket) is a whole word of it (`code`, `auth_code`,
 `country_code`, but not `barcode` or `codec`); a header's, a field's or an
 element's name with them MUST NOT, so an error body's `<code>401</code>` is
-shown, but in text (`fetch.RedactText`) a name right after a `?`, a `&` or a
+shown, but in text (`redact.Text`) a name right after a `?`, a `&` or a
 `;` and right before a `=`, a parameter of a URL's query or path, MUST be
 read as a query parameter's, so a URL in a logged body has its `code` and
 `ticket` masked as it would anywhere else. Wherever a URL is shown — a log line, a label, `$url`, a debug

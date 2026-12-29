@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // HTTPTrip is what an http or graphite collector's answer says about the
@@ -109,7 +111,7 @@ func (t *HTTPTrip) JQURL() any {
 }
 
 // ShownURL returns the request's URL as a target is shown in a log line
-// (MaskCredentialQueryValues): userinfo and fragment left out, and the
+// (redact.MaskCredentialQueryValues): userinfo and fragment left out, and the
 // values of query parameters whose names look like credentials masked.
 // It returns "" for none.
 func (t *HTTPTrip) ShownURL() string {
@@ -134,7 +136,7 @@ func (t *HTTPTrip) JQRedirects() any {
 func shownURL(u *url.URL) string {
 	shown := *u
 	shown.User = nil
-	return RedactURL(&shown, MaskCredentialQueryValues)
+	return redact.URL(&shown, redact.MaskCredentialQueryValues)
 }
 
 // redirectsTo counts the redirects that led to req: each request a redirect

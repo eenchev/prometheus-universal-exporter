@@ -13,7 +13,7 @@ import (
 // parameter, a placeholder or the target can put anything in a value,
 // including a token under any name. The values a collector's configuration
 // sets itself are the operator's, and the Collectors page already shows them in
-// the collector's YAML. A request line shows these (RedactRequestURL), so
+// the collector's YAML. A request line shows these (redact.RequestURL), so
 // graphite's target, from and until, http's request.query, and kubernetes'
 // limit and selectors can be read off the report. A value is the
 // configuration's only when it is sent as the collector's file writes it. A
@@ -25,7 +25,7 @@ import (
 // a server reads them. Set pairs are values of request.query without
 // placeholders, and what the type sets itself (RequestType.ShownQuery). It
 // says nothing about whether the name reads as a credential's;
-// RedactRequestURL masks those whatever this says. A static target's own
+// redact.RequestURL masks those whatever this says. A static target's own
 // request keys are not the collector's, and are not shown.
 func ConfiguredQuery(c *model.Collector) func(name, value string) bool {
 	if c == nil {

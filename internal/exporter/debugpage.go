@@ -19,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
@@ -399,7 +400,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 	configured := fetch.ConfiguredQuery(p.slotOf())
 	for _, req := range t.requests.Requests() {
 		shown := debugShownRequest{
-			Method: req.Method, URL: shownStart(fetch.RedactRequestURL(req.URL, configured), debugURLLimit),
+			Method: req.Method, URL: shownStart(redact.RequestURL(req.URL, configured), debugURLLimit),
 			Page: req.Page, Step: req.Step, Item: req.Item, Redirect: req.Redirect, Login: req.Login, Outcome: req.Outcome, Headers: headerLines(req.Header),
 			Withheld: req.Withheld, WithheldWhy: req.WithheldWhy, Wait: req.Wait, Attempt: req.Attempt, Failed: req.Failed || req.Status >= 400 || req.TripFailed, Cancelled: req.Cancelled,
 		}

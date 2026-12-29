@@ -56,7 +56,7 @@ func appendTransportParts(parts []string, e error) []string {
 	withheld := func(text string) string {
 		return strings.ReplaceAll(withoutSourceAddresses(text), model.MovingMark, model.WithheldMark)
 	}
-	switch e := e.(type) { //nolint:errorlint // walkErrors hands over each error of the chain itself
+	switch e := e.(type) { //nolint:errorlint // redact.WalkErrors hands over each error of the chain itself
 	case *net.OpError:
 		if e == nil {
 			break

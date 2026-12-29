@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // STARTTLS: some servers start in plaintext and turn to TLS when the client
@@ -63,7 +64,7 @@ func ValidateStartTLS(requestType, protocol string) error {
 // StartTLSProtocolRule is what the configuration schema holds
 // request.starttls to for a type whose STARTTLS is a protocol's.
 func StartTLSProtocolRule() map[string]any {
-	return map[string]any{"enum": SchemaOptionalEnum(startTLSProtocols)}
+	return map[string]any{"enum": schemarule.OptionalEnum(startTLSProtocols)}
 }
 
 // startTLSIMAPTag is the tag of the IMAP STARTTLS command: the only command

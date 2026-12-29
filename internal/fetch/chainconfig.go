@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The load checks of an http collector's chain: request.extract,
@@ -502,12 +503,12 @@ func chainKeyRules() map[string]map[string]any {
 		"then":           {"minItems": 1, "maxItems": model.MaxChainSteps, "description": "http: 1 to 12 more requests to the same target, made in order after the collector's own, each able to send values read from the answers before it. Every request goes to the target's origin, redirects included. Not with request.pagination, cache.revalidate or request.redirect_trusted_hosts. See docs/REQUESTS-PAGINATION.md#chained-requests."},
 		"then[]":         {"required": []string{"name"}, "allOf": []any{map[string]any{"not": map[string]any{"required": []string{"path", "url"}}}, map[string]any{"not": map[string]any{"anyOf": []any{map[string]any{"required": []string{"body", "form"}}, map[string]any{"required": []string{"body", "json"}}, map[string]any{"required": []string{"form", "json"}}}}}, map[string]any{"if": map[string]any{"not": map[string]any{"required": []string{"for_each"}}}, "then": map[string]any{"not": map[string]any{"anyOf": oneOf("concurrency", "max_items", "on_item_error")}}}}},
 		"then[].name":    {"pattern": model.ChainStepNamePattern, "not": map[string]any{"const": model.ChainFirst}, "description": "The step's name: lower-case letters, digits and _, unique in the collector, and not first, the collector's own request. It names the step in errors, metrics and the answer document."},
-		"then[].when":    {"not": SchemaOnlyBlanks(), "description": "A jq expression that says whether the step is made: true makes it, false skips it, and anything else fails the trip. It reads the values of the steps before it as $chain.<name>, null for one not found, and the probe's parameters as $params.<name>, such as '$chain.state == \"asleep\"'. A skipped step makes no request and is null in the document of answer: all. Not on the last step under answer: last."},
-		"then[].method":  {"enum": SchemaOptionalEnum(chainMethodSpellings()), "description": "GET, HEAD, POST, PUT or PATCH. GET when left out, or POST when the step has a body."},
+		"then[].when":    {"not": schemarule.OnlyBlanks(), "description": "A jq expression that says whether the step is made: true makes it, false skips it, and anything else fails the trip. It reads the values of the steps before it as $chain.<name>, null for one not found, and the probe's parameters as $params.<name>, such as '$chain.state == \"asleep\"'. A skipped step makes no request and is null in the document of answer: all. Not on the last step under answer: last."},
+		"then[].method":  {"enum": schemarule.OptionalEnum(chainMethodSpellings()), "description": "GET, HEAD, POST, PUT or PATCH. GET when left out, or POST when the step has a body."},
 		"then[].path":    {"description": "A path on the target, joined to it as request.path is, with placeholders. It names no scheme and no host: a chain asks one target only. The collector's request.path when left out."},
-		"then[].url":     {"pattern": SchemaOptionalPattern(chainURLPattern.String()), "description": "A link a step read, as one placeholder alone, such as \"{{chain.next}}\", sent in place of path. A relative link is resolved against the answer it came from; it must lead to the target's origin."},
-		"then[].query":   {"propertyNames": SchemaQueryNames(), "description": "Query parameters of the step, with placeholders. A name is not empty and holds no control character."},
-		"then[].headers": {"propertyNames": map[string]any{"allOf": []any{SchemaHeaderNames(), map[string]any{"not": map[string]any{"pattern": "^" + SchemaCaseless("Authorization") + "$"}}}}, "description": "Headers added to the collector's, each replacing one of the same name, with placeholders. A name is an HTTP token, not Accept-Encoding, and not Authorization nor the header a login sends its token in, which carry the collector's credentials."},
+		"then[].url":     {"pattern": schemarule.OptionalPattern(chainURLPattern.String()), "description": "A link a step read, as one placeholder alone, such as \"{{chain.next}}\", sent in place of path. A relative link is resolved against the answer it came from; it must lead to the target's origin."},
+		"then[].query":   {"propertyNames": schemarule.QueryNames(), "description": "Query parameters of the step, with placeholders. A name is not empty and holds no control character."},
+		"then[].headers": {"propertyNames": map[string]any{"allOf": []any{schemarule.HeaderNames(), map[string]any{"not": map[string]any{"pattern": "^" + schemarule.Caseless("Authorization") + "$"}}}}, "description": "Headers added to the collector's, each replacing one of the same name, with placeholders. A name is an HTTP token, not Accept-Encoding, and not Authorization nor the header a login sends its token in, which carry the collector's credentials."},
 		"then[].body":    {"description": "The step's body, with placeholders, written as request.body is."},
 		"then[].form":    {"description": "The step's body as a form, each field's value with placeholders."},
 		"then[].json":    {"description": "The step's body as a JSON object of text, each value with placeholders."},
@@ -520,7 +521,7 @@ func chainKeyRules() map[string]map[string]any {
 		"then[].for_each":          {"description": "The name of a list value an earlier step read with json: one request per entry, with {{each}}, {{each.<field>}} and {{each_index}}. At most one step of a chain fans out."},
 		"then[].concurrency":       {"minimum": 0, "maximum": model.MaxChainConcurrency, "description": "With for_each: how many of the step's requests run at once, 1 to 16, 4 when left out or 0."},
 		"then[].max_items":         {"minimum": 0, "maximum": model.MaxChainMaxItems, "description": "With for_each: how many entries are asked for, 1 to 1000, 100 when left out or 0. The rest are left out, counted in http_exporter_chain_items_cut_total; the trip still succeeds."},
-		"then[].on_item_error":     {"enum": SchemaOptionalEnum(model.ChainItemErrors), "description": "With for_each: fail, the default, fails the trip at an item's failure; skip keeps the item in the answer document as an error and goes on."},
+		"then[].on_item_error":     {"enum": schemarule.OptionalEnum(model.ChainItemErrors), "description": "With for_each: fail, the default, fails the trip at an item's failure; skip keeps the item in the answer document as an error and goes on."},
 	}
 	maps.Copy(rules, steps)
 	return rules

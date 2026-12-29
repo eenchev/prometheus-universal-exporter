@@ -164,7 +164,7 @@ func TestOnlyTestsHoldTheShutdownDelay(t *testing.T) {
 
 // internalLayers is the order of the internal packages: each may import only
 // the ones before it (docs/SPECIFICATION-EXPORTER-DECODERS.md, section 7.1).
-var internalLayers = []string{"hook", "allocapi", "model", "pagekit", "statusviews", "webguard", "kubeapi", "expr", "fetch", "requesttypes", "discovery", "decode", "transform", "config", "allocclient", "exporter", "allocator", "healthcheck", "oneshot"}
+var internalLayers = []string{"hook", "allocapi", "model", "redact", "schemarule", "pagekit", "statusviews", "webguard", "kubeapi", "expr", "fetch", "requesttypes", "discovery", "decode", "transform", "config", "allocclient", "exporter", "allocator", "healthcheck", "oneshot"}
 
 // testOnly are the internal packages only tests import: testutil, with the
 // package within it, alloctest, that measures allocations, grpctest, the

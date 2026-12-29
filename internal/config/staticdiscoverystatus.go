@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // What the pages show of the static target file's discovery: each source of
@@ -72,7 +72,7 @@ func (m *Manager) DiscoveryStatus() ([]DiscoverySourceStatus, []string) {
 		refresh, _ := discoveryRefresh(&s.source)
 		st := DiscoverySourceStatus{
 			Name: s.source.Name, Kind: discovery.FileStatic, Owner: s.entry, Type: discovery.Kind(&s.source),
-			Result: discovery.SourceResult(s.answered, s.lastErr), Error: fetch.RedactText(s.lastErr), Found: len(s.found),
+			Result: discovery.SourceResult(s.answered, s.lastErr), Error: redact.Text(s.lastErr), Found: len(s.found),
 			RefreshSeconds: refresh.Seconds(), Refresh: refresh.String(), What: discovery.Describe(&s.source),
 			Successes: s.successes, Failures: s.failures,
 		}
@@ -105,7 +105,7 @@ func (m *Manager) DiscoveryStatus() ([]DiscoverySourceStatus, []string) {
 	})
 	leftOut := make([]string, len(m.discovery.leftOut))
 	for i, text := range m.discovery.leftOut {
-		leftOut[i] = fetch.RedactText(text)
+		leftOut[i] = redact.Text(text)
 	}
 	return out, leftOut
 }

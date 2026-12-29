@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The grpc request type calls one unary gRPC method on the target and hands
@@ -616,19 +617,19 @@ func checkGRPCFiles(c *model.Collector, t *model.StaticTarget) []string {
 // descriptors: proto, which requires proto_files. The schema used to
 // accept either beside any source, and a source without its files.
 func grpcSchemaRule() map[string]any {
-	rule := fetch.SchemaWrittenKey("rpc")
-	rule["if"] = map[string]any{"properties": map[string]any{"rpc": map[string]any{"not": map[string]any{"pattern": "^[" + fetch.SchemaSurroundingBlank + `]*/?grpc\.health\.v1\.Health/`}}}}
-	rule["then"] = fetch.SchemaWrittenKey("descriptors")
+	rule := schemarule.WrittenKey("rpc")
+	rule["if"] = map[string]any{"properties": map[string]any{"rpc": map[string]any{"not": map[string]any{"pattern": "^[" + schemarule.SurroundingBlank + `]*/?grpc\.health\.v1\.Health/`}}}}
+	rule["then"] = schemarule.WrittenKey("descriptors")
 	source := func(name string) map[string]any {
 		return map[string]any{"properties": map[string]any{"descriptors": map[string]any{"const": name}}, "required": []string{"descriptors"}}
 	}
 	listed := func(key string) map[string]any {
 		return map[string]any{"properties": map[string]any{key: map[string]any{"minItems": 1}}, "required": []string{key}}
 	}
-	protosetFile := fetch.SchemaWrittenKey("protoset_file")
-	protosetFile["properties"].(map[string]any)["protoset_file"].(map[string]any)["not"] = map[string]any{"anyOf": []any{map[string]any{"const": ""}, fetch.SchemaOnlyBlanks()}}
+	protosetFile := schemarule.WrittenKey("protoset_file")
+	protosetFile["properties"].(map[string]any)["protoset_file"].(map[string]any)["not"] = map[string]any{"anyOf": []any{map[string]any{"const": ""}, schemarule.OnlyBlanks()}}
 	rule["allOf"] = []any{
-		map[string]any{"if": fetch.SchemaWrittenKey("protoset_file"), "then": source(descriptorsProtoset)},
+		map[string]any{"if": schemarule.WrittenKey("protoset_file"), "then": source(descriptorsProtoset)},
 		map[string]any{"if": map[string]any{"anyOf": []any{listed("proto_files"), listed("proto_import_paths")}}, "then": source(descriptorsProto)},
 		map[string]any{"if": source(descriptorsProtoset), "then": protosetFile},
 		map[string]any{"if": source(descriptorsProto), "then": listed("proto_files")},
@@ -656,14 +657,14 @@ func grpcTemplates(c *model.Collector, overrides fetch.RequestOverrides) []fetch
 // collector's own keys.
 func grpcKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"rpc":                {"pattern": fetch.SchemaOptionalPattern("^[" + fetch.SchemaSurroundingBlank + `]*/?([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*[` + fetch.SchemaSurroundingBlank + "]*$"), "description": "grpc, required: the method called, package.Service/Method, such as grpc.health.v1.Health/Check. See docs/GRPC.md."},
+		"rpc":                {"pattern": schemarule.OptionalPattern("^[" + schemarule.SurroundingBlank + `]*/?([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*[` + schemarule.SurroundingBlank + "]*$"), "description": "grpc, required: the method called, package.Service/Method, such as grpc.health.v1.Health/Check. See docs/GRPC.md."},
 		"message":            {"description": "grpc: the request message in the protobuf JSON mapping. Defaults to {}. May contain {{param_name}} placeholders, written as |json for a string, |number for a number, or |raw. The message probe parameter replaces it."},
 		"metadata":           {"propertyNames": map[string]any{"pattern": "^[0-9a-z_.-]+$"}, "description": "grpc: request metadata. Keys are lower-case; -bin keys and the ones gRPC reserves are refused. Values may contain {{param_name}} placeholders."},
-		"descriptors":        {"enum": fetch.SchemaOptionalEnum([]string{"reflection", "protoset", "proto"}), "description": "grpc, required but for grpc.health.v1.Health: where the message types come from. reflection asks the server's reflection service; protoset reads protoset_file; proto compiles proto_files."},
+		"descriptors":        {"enum": schemarule.OptionalEnum([]string{"reflection", "protoset", "proto"}), "description": "grpc, required but for grpc.health.v1.Health: where the message types come from. reflection asks the server's reflection service; protoset reads protoset_file; proto compiles proto_files."},
 		"protoset_file":      {"description": "grpc with descriptors: protoset: a FileDescriptorSet with its imports, as protoc --descriptor_set_out --include_imports or buf build -o writes it. Read again when it changes."},
 		"proto_files":        {"description": "grpc with descriptors: proto: the .proto files that define the service, compiled when the configuration loads and again when one changes."},
 		"proto_import_paths": {"description": "grpc with descriptors: proto: the directories imports are resolved in, as protoc -I. Defaults to the directory of each file. The well-known types are built in."},
 		"stream_messages":    {"minimum": 0, "maximum": grpcMaxStreamMessages, "description": "grpc: a server streaming method is called, and its stream read until the server ends it or this many messages have come, at most 1000; the answer is {\"messages\": [...], \"ended\": true or false}. Left out, or 0, only unary methods are called. See docs/GRPC.md#server-streaming."},
-		"accept_codes":       {"items": map[string]any{"type": "string", "pattern": fetch.SchemaCaselessOneOf(model.GRPCCodeNames[1:]...)}, "description": "grpc: the gRPC status codes other than OK whose calls are answers rather than failures, by name, such as [NOT_FOUND]. Such a call is not retried; its rules see an empty object, the code as $status and the status message as $headers[\"grpc-message\"]."},
+		"accept_codes":       {"items": map[string]any{"type": "string", "pattern": schemarule.CaselessOneOf(model.GRPCCodeNames[1:]...)}, "description": "grpc: the gRPC status codes other than OK whose calls are answers rather than failures, by name, such as [NOT_FOUND]. Such a call is not retried; its rules see an empty object, the code as $status and the status message as $headers[\"grpc-message\"]."},
 	}
 }

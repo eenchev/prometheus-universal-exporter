@@ -21,6 +21,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // A credential is read from a file at each scrape, by the key that names the
@@ -1094,7 +1095,7 @@ func secretStoreSaid(body []byte) string {
 		}
 		return r
 	}, strings.ToValidUTF8(text, "?"))
-	return model.CutTo(RedactText(text), 300, false)
+	return model.CutTo(redact.Text(text), 300, false)
 }
 
 // secretClient is the HTTP client a store is asked with. It uses the default

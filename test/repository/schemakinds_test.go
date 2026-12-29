@@ -208,7 +208,7 @@ func TestSchemaAndExporterAgreeOnTheKindOfValueEveryPlaceTakes(t *testing.T) {
 			// A duration that must be more than zero takes no number at
 			// all, the one number of a duration, 0, being a value it
 			// refuses, as the exporter does, for what it is, not for its
-			// kind (fetch.SchemaLeastDuration): the tables of the keys
+			// kind (schemarule.LeastDuration): the tables of the keys
 			// hold it to that.
 			if not, ok := node["not"].(map[string]any); ok && number && len(validateAgainstSchema(not, among)) == 0 {
 				ways = ways[:2]

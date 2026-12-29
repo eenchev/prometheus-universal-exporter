@@ -23,6 +23,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // How the types that log in to a mail server (smtp, imap and pop3) choose
@@ -133,7 +134,7 @@ func checkNetXOAuth2(o *model.XOAuth2Config) error {
 	}
 	u, err := url.Parse(o.TokenURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
-		return fmt.Errorf("request.xoauth2.token_url %q is not an https:// URL of a token endpoint, without credentials or a fragment", fetch.RedactText(o.TokenURL))
+		return fmt.Errorf("request.xoauth2.token_url %q is not an https:// URL of a token endpoint, without credentials or a fragment", redact.Text(o.TokenURL))
 	}
 	if o.KeepFile != "" {
 		return fetch.CheckKeepFile("request.xoauth2.keep_file", o.KeepFile, o.RefreshTokenFile)
@@ -396,7 +397,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	case r := <-asked:
 		return r.token, r.err
 	case <-ctx.Done():
-		err := fmt.Errorf("asking %s for an access token: %w", fetch.RedactText(o.TokenURL), ctx.Err())
+		err := fmt.Errorf("asking %s for an access token: %w", redact.Text(o.TokenURL), ctx.Err())
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return "", err
 	}
@@ -436,11 +437,11 @@ func requestToken(ctx context.Context, o *model.XOAuth2Config) (netToken, error)
 	if len(o.Scopes) > 0 {
 		form.Set("scope", strings.Join(o.Scopes, " "))
 	}
-	shown := fetch.RedactText(o.TokenURL)
+	shown := redact.Text(o.TokenURL)
 	// The login that needs the token waits on the mail server's connection.
 	req, err := http.NewRequestWithContext(fetch.HoldingSocket(ctx), http.MethodPost, o.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return netToken{}, fmt.Errorf("request.xoauth2.token_url %s: %w", shown, fetch.RedactURLErrors(err))
+		return netToken{}, fmt.Errorf("request.xoauth2.token_url %s: %w", shown, redact.URLErrors(err))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -455,7 +456,7 @@ func requestToken(ctx context.Context, o *model.XOAuth2Config) (netToken, error)
 	resp, err := OAuthClient.Get().Do(req) // #nosec G704 -- the configuration's token endpoint
 	if err != nil {
 		trip.RecordPhases()
-		err = fmt.Errorf("asking %s for an access token: %w", shown, fetch.NetFailure(ctx, fetch.RedactURLErrors(err)))
+		err = fmt.Errorf("asking %s for an access token: %w", shown, fetch.NetFailure(ctx, redact.URLErrors(err)))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return netToken{}, err
 	}

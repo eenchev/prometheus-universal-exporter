@@ -1,4 +1,4 @@
-package fetch
+package redact
 
 import (
 	"strings"
@@ -25,10 +25,10 @@ func splitOnlyMaskQuery(raw string, all bool) string {
 		switch {
 		case hasValue && (all || masked || CredentialName(queryName(name))):
 			b.WriteString(name)
-			b.WriteString("=" + Redacted)
+			b.WriteString("=" + Mask)
 			masked = true
 		case !hasValue && masked && piece != "":
-			b.WriteString(Redacted)
+			b.WriteString(Mask)
 		default:
 			b.WriteString(piece)
 		}
@@ -158,10 +158,10 @@ func TestNoQueryValueThatWasMaskedIsShown(t *testing.T) {
 		}
 	}
 	// A displayed target, a report and an error, as they are shown.
-	if got := safeTarget("https://host/p?tenant=a&token;id=SECRET&v=1"); got != "https://host/p?tenant=a&token;id=<redacted>&v=1" {
-		t.Errorf("safeTarget = %q", got)
+	if got := URLString("https://host/p?tenant=a&token;id=SECRET&v=1", MaskCredentialQueryValues); got != "https://host/p?tenant=a&token;id=<redacted>&v=1" {
+		t.Errorf("a displayed target shows %q", got)
 	}
-	if got := RedactURLString("https://host/p?tenant=a&pass;word=SECRET", MaskQueryValues); got != "https://host/p?tenant=<redacted>&pass;word=<redacted>" {
+	if got := URLString("https://host/p?tenant=a&pass;word=SECRET", MaskQueryValues); got != "https://host/p?tenant=<redacted>&pass;word=<redacted>" {
 		t.Errorf("a report shows %q", got)
 	}
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The ipmi request type asks a server's BMC, over IPMI 2.0 on the LAN
@@ -230,7 +231,7 @@ func (ipmiRequester) Validate(c *model.Collector) error {
 func ipmiKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"cipher_suite": {"minimum": 0, "maximum": 17, "not": map[string]any{"enum": []int{1, 2}}, "description": "ipmi: the cipher suite the session is opened with: 17, the default, also when left out or 0, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or 3, the same over SHA-1, for a BMC without 17. See docs/IPMI.md#the-session."},
-		"privilege":    {"enum": fetch.SchemaOptionalEnum([]string{"user", "operator", "administrator"}), "description": "ipmi: the session's privilege level: user, the default, which every read needs at most, operator or administrator, for a BMC that asks more of its user."},
+		"privilege":    {"enum": schemarule.OptionalEnum([]string{"user", "operator", "administrator"}), "description": "ipmi: the session's privilege level: user, the default, which every read needs at most, operator or administrator, for a BMC that asks more of its user."},
 		"kg_file":      {"description": "ipmi: the file that holds the BMC key of a BMC set up with one (two-key login), read at each scrape, at most 20 bytes, written as they are or as 0x and hexadecimal digits. Left out, the password stands for it, as on a BMC without one."},
 		"reports":      {"items": map[string]any{"enum": ipmiReports}, "minItems": 1, "uniqueItems": true, "description": "ipmi: what a scrape asks for: sensors, chassis, sel and power, all of them when left out, and sel_entries, the event log's entries, read since the last scrape (Get SEL Entry). Get Device ID is always asked."},
 	}

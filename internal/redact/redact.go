@@ -1,4 +1,41 @@
-package fetch
+// Package redact withholds credentials from what the exporter and the
+// target allocator show: a URL, a header's value, an error, text they did
+// not write.
+//
+// Every place where the exporter shows data from a request withholds
+// credentials through this package. This covers a target in a
+// log line or a label, a request URL in a self-metric, a debug probe's
+// request and headers, and the start of an error response's body in a log
+// line. Sharing the helpers keeps the rules from drifting apart:
+//
+//   - A URL's userinfo is never shown. It becomes redacted:redacted, or is
+//     dropped with the rest where the URL is cut down (URL).
+//   - How a URL's query is shown depends on the place. In a metric label's
+//     URL, which Prometheus keeps, it is dropped. In an error, every value
+//     is masked. In a debug report's request lines, every value is masked
+//     except those the collector's configuration set (RequestURL).
+//     Where a target is shown (a log line, the static targets endpoint's
+//     target label, an OTLP target attribute), only the values of
+//     parameters whose names read as credentials are masked, so targets
+//     that differ in anything else stay distinct (Query). A shown
+//     query is the query as it was sent, masked in place (maskQuery). A
+//     query is sent as written, so it is not parsed and written again,
+//     which would leave out the parts that do not parse.
+//   - A URL's fragment is never shown. It is never sent to the target, so it
+//     says nothing about the request, and a URL copied from a browser can
+//     carry a token in it (#access_token=…).
+//   - A header's value is withheld when its name reads as a credential
+//     (CredentialName). For a header that carries a URL (Location,
+//     Content-Location, Refresh, Link), the URL is masked the same way as in
+//     a debug report's request line (HeaderValue).
+//   - Text the exporter did not write, such as an error page, has anything
+//     that reads as a credential masked (Text), including a URL's
+//     userinfo. The same name rule applies: a key or field whose name
+//     CredentialName treats as a credential has its value masked.
+//   - An error that quotes a URL, as Go's HTTP client quotes the URL it
+//     requested, quotes it with its userinfo withheld and its query values
+//     masked (URLErrors).
+package redact
 
 import (
 	"net/url"
@@ -10,50 +47,16 @@ import (
 	"unicode"
 )
 
-// Every place where the exporter shows data from a request withholds
-// credentials through the helpers in this file. This covers a target in a
-// log line or a label, a request URL in a self-metric, a debug probe's
-// request and headers, and the start of an error response's body in a log
-// line. Sharing the helpers keeps the rules from drifting apart:
-//
-//   - A URL's userinfo is never shown. It becomes redacted:redacted, or is
-//     dropped with the rest where the URL is cut down (RedactURL).
-//   - How a URL's query is shown depends on the place. In a metric label's
-//     URL, which Prometheus keeps, it is dropped. In an error, every value
-//     is masked. In a debug report's request lines, every value is masked
-//     except those the collector's configuration set (RedactRequestURL).
-//     Where a target is shown (a log line, the static targets endpoint's
-//     target label, an OTLP target attribute), only the values of
-//     parameters whose names read as credentials are masked, so targets
-//     that differ in anything else stay distinct (URLRedaction). A shown
-//     query is the query as it was sent, masked in place (maskQuery). A
-//     query is sent as written, so it is not parsed and written again,
-//     which would leave out the parts that do not parse.
-//   - A URL's fragment is never shown. It is never sent to the target, so it
-//     says nothing about the request, and a URL copied from a browser can
-//     carry a token in it (#access_token=…).
-//   - A header's value is withheld when its name reads as a credential
-//     (CredentialName). For a header that carries a URL (Location,
-//     Content-Location, Refresh, Link), the URL is masked the same way as in
-//     a debug report's request line (RedactHeaderValue).
-//   - Text the exporter did not write, such as an error page, has anything
-//     that reads as a credential masked (RedactText), including a URL's
-//     userinfo. The same name rule applies: a key or field whose name
-//     CredentialName treats as a credential has its value masked.
-//   - An error that quotes a URL, as Go's HTTP client quotes the URL it
-//     requested, quotes it with its userinfo withheld and its query values
-//     masked (RedactURLErrors).
+// Mask stands in for what is withheld.
+const Mask = "<redacted>"
 
-// Redacted stands in for what is withheld.
-const Redacted = "<redacted>"
-
-// URLRedaction says what RedactURL does with a URL's query.
-type URLRedaction int
+// Query says what URL does with a URL's query.
+type Query int
 
 const (
 	// DropQuery drops the query, the fragment and the userinfo, for a metric
 	// label.
-	DropQuery URLRedaction = iota
+	DropQuery Query = iota
 	// MaskQueryValues keeps each query parameter's name, as written and in
 	// place, and masks its value. It is for a debug report, where
 	// request.query may carry a token under any name. The fragment is
@@ -69,10 +72,10 @@ const (
 // redactedUser replaces a URL's userinfo where it is kept at all.
 var redactedUser = url.UserPassword("redacted", "redacted")
 
-// RedactURL renders u with its credentials withheld as how says. u itself is
+// URL renders u with its credentials withheld as how says. u itself is
 // left alone. Whatever how says, the value of a path parameter whose name
 // reads as a credential's is masked (maskPathParams).
-func RedactURL(u *url.URL, how URLRedaction) string {
+func URL(u *url.URL, how Query) string {
 	shown := *u
 	switch how {
 	case DropQuery:
@@ -147,7 +150,7 @@ func maskPathParams(path string) string {
 			name, _, hasValue := strings.Cut(piece, "=")
 			if j > 0 && hasValue && credentialPathName(name) {
 				b.WriteString(name)
-				b.WriteString("=" + Redacted)
+				b.WriteString("=" + Mask)
 			} else {
 				b.WriteString(piece)
 			}
@@ -182,14 +185,14 @@ func credentialPathName(raw string) bool {
 	return credentialQueryName(raw)
 }
 
-// RedactURLString is RedactURL for a URL not yet parsed: one that does not
+// URLString is URL for a URL not yet parsed: one that does not
 // parse is withheld whole, since its credentials cannot be found to redact.
-func RedactURLString(raw string, how URLRedaction) string {
+func URLString(raw string, how Query) string {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return Redacted
+		return Mask
 	}
-	return RedactURL(u, how)
+	return URL(u, how)
 }
 
 // maskQuery returns a raw query as it was sent, with values masked in place.
@@ -222,7 +225,7 @@ func maskQuery(raw string, all bool) string {
 
 // maskQueryShowing is maskQuery, except that with all set it shows the value
 // of a pair that shown reports as set by the request's configuration
-// (RedactRequestURL). This applies only when the pair stands alone between
+// (RequestURL). This applies only when the pair stands alone between
 // two & with no ; a server could split it at, its name does not read as a
 // credential, and its escapes decode. shown is called with the name and value
 // as a server reads them.
@@ -251,10 +254,10 @@ func maskQueryShowing(raw string, all bool, shown func(name, value string) bool)
 		// whole name, so wholeName is asked of that piece's value.
 		case hasValue && (allMasked || masked || wholeName || credentialQueryName(name)):
 			b.WriteString(name)
-			b.WriteString("=" + Redacted)
+			b.WriteString("=" + Mask)
 			masked = true
 		case !hasValue && masked && piece != "":
-			b.WriteString(Redacted)
+			b.WriteString(Mask)
 		default:
 			b.WriteString(piece)
 		}
@@ -291,17 +294,17 @@ func configuredPair(name, value string, shown func(name, value string) bool) boo
 	return err == nil && shown(n, v)
 }
 
-// RedactRequestURL returns a request's URL as a debug report's request line
-// shows it. This is RedactURLString with MaskQueryValues, except that the
+// RequestURL returns a request's URL as a debug report's request line
+// shows it. This is URLString with MaskQueryValues, except that the
 // values of query pairs that configured reports as set by the request's
 // configuration (ConfiguredQuery) are shown as sent. A pair that came from a
 // probe parameter, a placeholder or the target keeps its value masked, and
 // so does a pair whose name reads as a credential. The userinfo is withheld
 // and the fragment dropped, as always.
-func RedactRequestURL(raw string, configured func(name, value string) bool) string {
+func RequestURL(raw string, configured func(name, value string) bool) string {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return Redacted
+		return Mask
 	}
 	shown := *u
 	shown.RawQuery = maskQueryShowing(u.RawQuery, true, configured)
@@ -312,16 +315,16 @@ func RedactRequestURL(raw string, configured func(name, value string) bool) stri
 	return withMaskedPath(&shown)
 }
 
-// RedactShownURLQuery takes a URL as $url has it (HTTPTrip.ShownURL), with
+// ShownURLQuery takes a URL as $url has it (HTTPTrip.ShownURL), with
 // its path parameters and query credentials already masked. It masks the
-// query values as a debug report's request line does (RedactRequestURL);
+// query values as a debug report's request line does (RequestURL);
 // configured says which pairs are shown. The URL is not parsed again. A path
 // containing <redacted>, which a path would escape, would lose its own
 // escapes, and Go would rewrite it in its own escaping (/a;%6Asessionid as
 // /a;jsessionid). The report's $url would then differ from the one the rules
 // read. Only the text after the first ? is masked, since the path holds no
 // unescaped ? of its own.
-func RedactShownURLQuery(shown string, configured func(name, value string) bool) string {
+func ShownURLQuery(shown string, configured func(name, value string) bool) string {
 	start, query, ok := strings.Cut(shown, "?")
 	if !ok {
 		return shown
@@ -500,27 +503,27 @@ func nameParts(name string) []string {
 	return parts
 }
 
-// RedactHeaderValue returns a header's value as it may be shown. It is
-// Redacted when the name reads as a credential. Otherwise, for a header that
+// HeaderValue returns a header's value as it may be shown. It is
+// Mask when the name reads as a credential. Otherwise, for a header that
 // carries a URL, the URL is masked as a debug report's request line masks
-// one (RedactRequestURL): all of Location and Content-Location, the url= of
+// one (RequestURL): all of Location and Content-Location, the url= of
 // Refresh, and each <…> of Link. A redirect's Location is where the request
 // goes next, and it carries such things as a session in its path, or an
 // OAuth code or a token in its query.
-func RedactHeaderValue(name, value string) string {
+func HeaderValue(name, value string) string {
 	if CredentialName(name) {
-		return Redacted
+		return Mask
 	}
 	switch strings.ToLower(name) {
 	case "location", "content-location":
-		return RedactRequestURL(strings.TrimSpace(value), nil)
+		return RequestURL(strings.TrimSpace(value), nil)
 	case "refresh":
 		if m := refreshURL.FindStringSubmatchIndex(value); m != nil {
-			return value[:m[2]] + RedactRequestURL(value[m[2]:m[3]], nil) + value[m[3]:]
+			return value[:m[2]] + RequestURL(value[m[2]:m[3]], nil) + value[m[3]:]
 		}
 	case "link":
 		return linkURL.ReplaceAllStringFunc(value, func(target string) string {
-			return "<" + RedactRequestURL(target[1:len(target)-1], nil) + ">"
+			return "<" + RequestURL(target[1:len(target)-1], nil) + ">"
 		})
 	}
 	return value
@@ -543,9 +546,9 @@ var textCredentials = []struct {
 	keep    string
 }{
 	// Authorization: Bearer abc…, Basic dXNl…
-	{regexp.MustCompile(`(?i)\b(bearer|basic|digest)\s+[A-Za-z0-9._~+/=-]{8,}`), "${1} " + Redacted},
+	{regexp.MustCompile(`(?i)\b(bearer|basic|digest)\s+[A-Za-z0-9._~+/=-]{8,}`), "${1} " + Mask},
 	// A JSON Web Token, wherever it stands.
-	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`), Redacted},
+	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`), Mask},
 	// A URL's userinfo, as in https://user:password@host: the userinfo is
 	// all of the authority up to its last @, as url.Parse reads it, so a
 	// password with an @ of its own is withheld whole.
@@ -584,7 +587,7 @@ func redactElements(text string) string {
 			continue
 		}
 		b.WriteString(text[done:m[6]])
-		b.WriteString(Redacted)
+		b.WriteString(Mask)
 		done = m[7]
 	}
 	if done == 0 {
@@ -594,7 +597,7 @@ func redactElements(text string) string {
 	return b.String()
 }
 
-// RedactText masks what reads as a credential in text the exporter did not
+// Text masks what reads as a credential in text the exporter did not
 // write, such as the start of an error page's body that it logs. It masks a
 // bearer or basic credential, a JSON Web Token and a URL's userinfo. It also
 // masks the value of a key, field or XML element whose name reads as a
@@ -603,7 +606,7 @@ func redactElements(text string) string {
 // a credential under the query parameter rule (textCredential). It errs
 // towards masking: a word that only looks like a credential's value may be
 // masked too.
-func RedactText(text string) string {
+func Text(text string) string {
 	for _, c := range textCredentials {
 		text = c.pattern.ReplaceAllString(text, c.keep)
 	}
@@ -624,7 +627,7 @@ func RedactText(text string) string {
 			continue
 		}
 		b.WriteString(text[done:m[1]])
-		b.WriteString(Redacted)
+		b.WriteString(Mask)
 		done = m[1] + value[1]
 	}
 	if done == 0 {
@@ -649,7 +652,7 @@ func textCredential(text string, start, end int) bool {
 	return start > 0 && strings.IndexByte("?&;", text[start-1]) >= 0 && end < len(text) && text[end] == '=' && credentialQueryName(name)
 }
 
-// RedactURLErrors withholds the credentials of every URL quoted by a
+// URLErrors withholds the credentials of every URL quoted by a
 // *url.Error in err's chain, as a debug report shows a URL (MaskQueryValues).
 // Go's HTTP client quotes the whole URL it requested, query included, in
 // the error of a failed request, and url.Parse quotes the text it could not
@@ -657,17 +660,17 @@ func textCredential(text string, start, end int) bool {
 // text, so the whole text is rewritten. The result reads with each URL
 // redacted and unwraps to err, so errors.Is and errors.As still see what
 // they did before. A nil err, or one that quotes no URL, is returned as is.
-func RedactURLErrors(err error) error {
+func URLErrors(err error) error {
 	if err == nil {
 		return nil
 	}
 	var pairs []string
-	walkErrors(err, func(e error) {
-		urlErr, ok := e.(*url.Error) //nolint:errorlint // walkErrors visits each error of the chain itself
+	WalkErrors(err, func(e error) {
+		urlErr, ok := e.(*url.Error) //nolint:errorlint // WalkErrors visits each error of the chain itself
 		if !ok {
 			return
 		}
-		shown := RedactURLString(urlErr.URL, MaskQueryValues)
+		shown := URLString(urlErr.URL, MaskQueryValues)
 		if shown != urlErr.URL {
 			pairs = append(pairs, strconv.Quote(urlErr.URL), strconv.Quote(shown), urlErr.URL, shown)
 		}
@@ -675,14 +678,19 @@ func RedactURLErrors(err error) error {
 	if len(pairs) == 0 {
 		return err
 	}
-	rewrite := strings.NewReplacer(pairs...)
-	return &redactedError{text: rewrite.Replace(err.Error()), err: err, rewrite: rewrite}
+	return Rewrite(err, strings.NewReplacer(pairs...))
 }
 
-// walkErrors calls visit with err and every error it wraps. An error that is
+// Rewrite is err with its text rewritten, which unwraps to err and is a
+// model.TextRewriter.
+func Rewrite(err error, rewrite *strings.Replacer) error {
+	return &rewrittenError{text: rewrite.Replace(err.Error()), err: err, rewrite: rewrite}
+}
+
+// WalkErrors calls visit with err and every error it wraps. An error that is
 // a nil pointer of its type is not visited, nor asked what it wraps: there is
 // nothing in it to read, and reading it panics.
-func walkErrors(err error, visit func(error)) {
+func WalkErrors(err error, visit func(error)) {
 	if err == nil {
 		return
 	}
@@ -692,25 +700,25 @@ func walkErrors(err error, visit func(error)) {
 	visit(err)
 	switch wrapped := err.(type) { //nolint:errorlint // this is the walk down the chain
 	case interface{ Unwrap() error }:
-		walkErrors(wrapped.Unwrap(), visit)
+		WalkErrors(wrapped.Unwrap(), visit)
 	case interface{ Unwrap() []error }:
 		for _, e := range wrapped.Unwrap() {
-			walkErrors(e, visit)
+			WalkErrors(e, visit)
 		}
 	}
 }
 
-// redactedError is an error whose text has its URLs' credentials withheld.
-type redactedError struct {
+// rewrittenError is what Rewrite makes of an error.
+type rewrittenError struct {
 	text string
 	err  error
 	// rewrite makes of a text of err's what text was made of err's.
 	rewrite *strings.Replacer
 }
 
-func (e *redactedError) Error() string { return e.text }
-func (e *redactedError) Unwrap() error { return e.err }
+func (e *rewrittenError) Error() string { return e.text }
+func (e *rewrittenError) Unwrap() error { return e.err }
 
 // RewriteText is text, what a probe's caller is told of the wrapped error,
 // rewritten as the error's own text was (model.TextRewriter).
-func (e *redactedError) RewriteText(text string) string { return e.rewrite.Replace(text) }
+func (e *rewrittenError) RewriteText(text string) string { return e.rewrite.Replace(text) }

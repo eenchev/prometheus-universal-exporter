@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The shapes http2errors.go recognises the HTTP/2 client's errors by are those of
@@ -44,7 +45,7 @@ func TestTheHTTP2ErrorsOfThisGoAreRecognised(t *testing.T) {
 	}
 	found := func(err error, number func(error) (string, bool)) string {
 		stream := ""
-		walkErrors(err, func(e error) {
+		redact.WalkErrors(err, func(e error) {
 			if id, ok := number(e); ok {
 				stream = id
 			}

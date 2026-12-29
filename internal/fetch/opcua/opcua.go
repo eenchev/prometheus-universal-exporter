@@ -15,6 +15,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/opcuawire"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The opcua request type reads the values of nodes of an OPC UA server, a
@@ -458,8 +459,8 @@ func explain(err error) error {
 // collector's own keys.
 func opcuaKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"security_policy": {"enum": fetch.SchemaOptionalEnum(opcuaPolicies), "description": "opcua: None, the default, or Basic256Sha256, which signs the channel with the exporter's application certificate, request.tls.cert_file and key_file. See docs/OPCUA.md#security."},
-		"security_mode":   {"enum": fetch.SchemaOptionalEnum(opcuaModes), "description": "opcua: None with security_policy None; Sign or SignAndEncrypt, the default, with Basic256Sha256."},
+		"security_policy": {"enum": schemarule.OptionalEnum(opcuaPolicies), "description": "opcua: None, the default, or Basic256Sha256, which signs the channel with the exporter's application certificate, request.tls.cert_file and key_file. See docs/OPCUA.md#security."},
+		"security_mode":   {"enum": schemarule.OptionalEnum(opcuaModes), "description": "opcua: None with security_policy None; Sign or SignAndEncrypt, the default, with Basic256Sha256."},
 		"nodes":           {"minItems": 1, "maxItems": opcuaMaxNodes, "description": "opcua, required: the nodes a scrape reads the Value of, in one Read, each under its name in the document. See docs/OPCUA.md#nodes."},
 		"nodes[]":         {"required": []string{"name", "node_id"}},
 		"nodes[].name":    {"pattern": model.DocumentName.String(), "not": map[string]any{"const": model.DocumentErrors}, "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, not errors, unique among the collector's nodes."},

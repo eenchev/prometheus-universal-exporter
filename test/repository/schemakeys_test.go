@@ -563,7 +563,7 @@ func checkSchemaKeys(t *testing.T, keys []schemaKey) {
 				switch {
 				case form.zero && key.zero != "":
 					// A zero where more is needed is refused by both, the
-					// schemas by the key's not (fetch.SchemaLeastDuration),
+					// schemas by the key's not (schemarule.LeastDuration),
 					// where a zero once passed them.
 					if len(now) == 0 || err == nil || !strings.Contains(err.Error(), key.zero) {
 						t.Errorf("%s: %s: want it refused by the schema and by the exporter with %q; the schema says %v, the exporter %v", name, form.written, key.zero, now, err)

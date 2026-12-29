@@ -19,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/mailauth"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The smtp request type talks to a mail server the way a client about to
@@ -674,7 +675,7 @@ func checkSMTPFiles(c *model.Collector, t *model.StaticTarget) []string {
 // own keys.
 func smtpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"starttls":  {"enum": fetch.SchemaOptionalEnum([]string{smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever}), "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md."},
+		"starttls":  {"enum": schemarule.OptionalEnum([]string{smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever}), "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md."},
 		"hello":     {"description": "smtp: the name given in EHLO. Left out, the exporter's address as an address literal, such as [192.0.2.7]."},
 		"mail_from": {"description": "smtp: the sender MAIL FROM names, an address or <> for the null sender; may contain {{param_name}} placeholders. Left out, the session ends after EHLO, or AUTH. Nothing is sent: no DATA follows."},
 		"rcpt_to":   {"maxItems": smtpMaxRecipients, "description": "smtp: the recipients RCPT TO asks the server about, one command each, after request.mail_from; each may contain {{param_name}} placeholders. The server's answer to each is in the document, and a refusal fails nothing."},

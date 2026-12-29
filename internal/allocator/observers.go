@@ -18,6 +18,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The discovery rules of the allocator's input files, in a build that has
@@ -527,7 +528,7 @@ func (a *Allocator) logRuleChanges(before, now *Inputs) {
 	for _, id := range model.SortedKeys(current) {
 		if _, had := old[id]; !had {
 			rule, name, _ := strings.Cut(id, "\x00")
-			a.logger.Info("discovery rule made a target", "rule", rule, "target", name, "address", fetch.RedactText(current[id]))
+			a.logger.Info("discovery rule made a target", "rule", rule, "target", name, "address", redact.Text(current[id]))
 		}
 	}
 	for _, id := range model.SortedKeys(old) {

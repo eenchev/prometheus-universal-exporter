@@ -8,8 +8,8 @@ import (
 	"unicode"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The static targets are scraped by the members that own them, so each
@@ -94,7 +94,7 @@ func keptResults(in *allocapi.TargetResults) *memberResults {
 		if !slices.Contains(allocapi.Results, t.Result) {
 			continue
 		}
-		t.Error = model.CutTo(fetch.RedactText(strings.Map(func(r rune) rune {
+		t.Error = model.CutTo(redact.Text(strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) {
 				return ' '
 			}

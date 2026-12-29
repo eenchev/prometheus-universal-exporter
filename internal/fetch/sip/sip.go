@@ -24,6 +24,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The sip request type checks whether a SIP server (RFC 3261), such as a
@@ -216,7 +218,7 @@ func sipTLSConfig(c *model.Collector) (*tls.Config, error) {
 // its control characters written as ?, and no longer than a failure is.
 func sipShown(text string) string {
 	text = fetch.WithoutControls(text)
-	return model.CutTo(fetch.RedactText(text), 200, false)
+	return model.CutTo(redact.Text(text), 200, false)
 }
 
 // checkSIPURI holds a key to a SIP URI as a request writes one between
@@ -246,7 +248,7 @@ func checkSIPURI(value string) error {
 func sipKeyRules() map[string]map[string]any {
 	const uri = `^([sS][iI][pP][sS]?:[^\x00-\x20\x7f<>"]+)?$`
 	return map[string]map[string]any{
-		"transport":   {"enum": fetch.SchemaOptionalEnum(sipTransports), "description": "sip: what the request is sent over: udp, the default, where it is sent again while no response comes; tcp; or tls, verified as request.tls says. See docs/SIP.md#the-transport."},
+		"transport":   {"enum": schemarule.OptionalEnum(sipTransports), "description": "sip: what the request is sent over: udp, the default, where it is sent again while no response comes; tcp; or tls, verified as request.tls says. See docs/SIP.md#the-transport."},
 		"request_uri": {"maxLength": sipMaxURI, "pattern": uri, "description": "sip: the URI the request asks, and its To, such as sip:1000@pbx.example.com to ask for a user; the server's own, sip:host:port, when left out."},
 		"from_uri":    {"maxLength": sipMaxURI, "pattern": uri, "description": "sip: who the request says is asking, its From; sip:prometheus-universal-exporter@ and the target's host when left out, or request.username in its place when the collector has an account."},
 		"user_agent":  {"maxLength": sipMaxUserAgent, "pattern": `^[^\x00-\x1f\x7f]*$`, "description": "sip: the request's User-Agent; prometheus-universal-exporter when left out."},

@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The status of an allocator instance is for people who have no Prometheus
@@ -601,7 +602,7 @@ func (a *Allocator) Status() Status {
 		s.SharedRates = a.sharedRatesLocked()
 		if a.inputs != nil {
 			for _, text := range a.inputs.leftOut {
-				s.LeftOut = append(s.LeftOut, fetch.RedactText(text))
+				s.LeftOut = append(s.LeftOut, redact.Text(text))
 			}
 		}
 		if a.inputs != nil {
@@ -1069,7 +1070,7 @@ func (a *Allocator) sourcesStatus(now time.Time) []SourceStatus {
 	for _, s := range a.sources {
 		st := SourceStatus{Name: s.spec.cfg.Name, Kind: s.spec.kind, Owner: s.spec.owner, Type: s.spec.cfg.kind(),
 			What: discovery.Describe(&s.spec.cfg.DiscoverySource), RefreshIntervalSeconds: s.interval().Seconds()}
-		st.Result, st.Error = discovery.SourceResult(s.ok, s.lastErr), fetch.RedactText(s.lastErr)
+		st.Result, st.Error = discovery.SourceResult(s.ok, s.lastErr), redact.Text(s.lastErr)
 		if s.ok {
 			st.Found = len(s.found)
 			st.From = "own"

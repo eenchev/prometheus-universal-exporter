@@ -18,6 +18,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The redis request type reads a Redis or Valkey server (both speak the
@@ -1006,7 +1007,7 @@ func checkRedisFiles(c *model.Collector, t *model.StaticTarget) []string {
 // left out to the exporter, so each is "written" when it is something else
 // (SchemaWrittenKey).
 func redisSchemaRule() map[string]any {
-	return map[string]any{"if": fetch.SchemaWrittenKey("username"), "then": fetch.SchemaWrittenKey("password_file")}
+	return map[string]any{"if": schemarule.WrittenKey("username"), "then": schemarule.WrittenKey("password_file")}
 }
 
 // redisTemplates are the arguments of a redis collector's commands, sent as
@@ -1034,10 +1035,10 @@ func redisKeyRules() map[string]map[string]any {
 		"commands":               {"description": "redis: read-only commands whose replies the document holds under .commands.<name>, such as {name: queue_len, command: [LLEN, jobs]}. Only the commands docs/REDIS.md#commands lists are taken. See docs/REDIS.md#commands."},
 		"commands[]":             {"required": []string{"name", "command"}},
 		"commands[].name":        {"pattern": redisCommandNamePattern, "description": "The name the reply is put under in the document's commands: letters, digits and _, not starting with a digit, unique among the collector's commands."},
-		"sentinel":               {"required": []string{"master"}, "if": fetch.SchemaWrittenKey("username"), "then": fetch.SchemaWrittenKey("password_file"), "description": "redis: the target is a Sentinel, asked which server is the primary of master now (SENTINEL GET-MASTER-ADDR-BY-NAME); the scrape reads that server, held to the target lists as the target is, and the document's sentinel holds what the Sentinel knows of it (SENTINEL MASTER). See docs/REDIS.md#sentinel."},
-		"sentinel.master":        {"minLength": 1, "not": fetch.SchemaOnlyBlanks(), "description": "The name the Sentinels know the primary by, as sentinel.conf's sentinel monitor names it, such as mymaster. No placeholder."},
+		"sentinel":               {"required": []string{"master"}, "if": schemarule.WrittenKey("username"), "then": schemarule.WrittenKey("password_file"), "description": "redis: the target is a Sentinel, asked which server is the primary of master now (SENTINEL GET-MASTER-ADDR-BY-NAME); the scrape reads that server, held to the target lists as the target is, and the document's sentinel holds what the Sentinel knows of it (SENTINEL MASTER). See docs/REDIS.md#sentinel."},
+		"sentinel.master":        {"minLength": 1, "not": schemarule.OnlyBlanks(), "description": "The name the Sentinels know the primary by, as sentinel.conf's sentinel monitor names it, such as mymaster. No placeholder."},
 		"sentinel.username":      {"description": "The Sentinel's ACL user, which logs in with sentinel.password_file. The servers' account is request.username's."},
-		"sentinel.password_file": {"not": fetch.SchemaOnlyBlanks(), "description": "The file of the Sentinel's password (sentinel.conf's requirepass), read at every scrape, sent with AUTH before the Sentinel is asked. The servers' password is request.password_file's."},
+		"sentinel.password_file": {"not": schemarule.OnlyBlanks(), "description": "The file of the Sentinel's password (sentinel.conf's requirepass), read at every scrape, sent with AUTH before the Sentinel is asked. The servers' password is request.password_file's."},
 		"commands[].command":     {"minItems": 1, "description": "The command and its arguments, such as [LLEN, jobs] or [XINFO, GROUPS, events]. An argument after the command's name, and its subcommand, may contain {{param_name}} placeholders, sent as written, whatever they hold."},
 	}
 }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The exporter sends every question of a dns collector itself, with the
@@ -322,7 +323,7 @@ func exchangeDNS(ctx context.Context, server string, via dnsVia, name string, qt
 		// The server could not be reached, or broke off: temporary, and
 		// asked again under request.retry, unlike an answer that does not
 		// parse (dnsRetry).
-		return dnsReply{}, &net.DNSError{Err: fetch.RedactURLErrors(err).Error(), Name: name, Server: server, IsTemporary: true}
+		return dnsReply{}, &net.DNSError{Err: redact.URLErrors(err).Error(), Name: name, Server: server, IsTemporary: true}
 	}
 	return readDNSAnswer(answer, id, name, qtype, server)
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The status page, at the static targets path followed by /status, shows
@@ -36,9 +37,9 @@ import (
 // the same Basic Auth protects it. A target is shown as its health series
 // and the log show it (fetch.DisplayTarget), with any credential in it
 // withheld. An error is shown as the log has it: the URLs it quotes are
-// redacted (fetch.RedactURLErrors, which the fetch has mostly done already),
+// redacted (redact.URLErrors, which the fetch has mostly done already),
 // it is masked again for anything that reads as a credential, a URL's
-// userinfo included (fetch.RedactText), and it is cut to
+// userinfo included (redact.Text), and it is cut to
 // model.MaxFailureBytes. A probe's error is shown by the same rule
 // (shownStatusError), and so is a panic's, as a fixed text; the panic itself
 // is only in the log. What an error holds for the operator alone is shown
@@ -181,7 +182,7 @@ func (s *Server) shownStatusError(err error) string {
 	if err == nil || s.debug < DebugFull {
 		return callerStatusError(err)
 	}
-	return shownFailureText(boundedTripFailure(fetch.RedactURLErrors(err)).Error())
+	return shownFailureText(boundedTripFailure(redact.URLErrors(err)).Error())
 }
 
 // callerStatusError is err as shownStatusError shows it below --web.debug
@@ -191,7 +192,7 @@ func callerStatusError(err error) string {
 		return "the scrape failed"
 	}
 	err = &callerShownError{text: model.CallerText(err), err: err}
-	return shownFailureText(boundedTripFailure(fetch.RedactURLErrors(err)).Error())
+	return shownFailureText(boundedTripFailure(redact.URLErrors(err)).Error())
 }
 
 // callerShownError is err with the text a probe's caller is answered: what

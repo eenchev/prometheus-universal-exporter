@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // What the amqp, nats and kafka request types share beyond nettypes.go:
@@ -101,7 +102,7 @@ func CheckBrokerAccount(x *model.Collector) error {
 // than a failure's line.
 func BrokerSaid(text string) string {
 	text = WithoutControls(strings.ToValidUTF8(text, "?"))
-	return model.CutTo(RedactText(text), 200, false)
+	return model.CutTo(redact.Text(text), 200, false)
 }
 
 // BrokerFileWarnings is the CheckFiles of these types: what --dry-run says of

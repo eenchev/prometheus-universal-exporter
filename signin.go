@@ -20,6 +20,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // --login.authorize gets the refresh token that a collector's login needs once
@@ -71,7 +72,7 @@ func (f *signInFlags) check(flags *flag.FlagSet) error {
 		return err
 	}
 	if f.endpoint.Scheme != "https" && !loopback(f.endpoint) {
-		return fmt.Errorf("--login.authorize-url %q is not an https:// URL", fetch.RedactText(f.authorizeURL))
+		return fmt.Errorf("--login.authorize-url %q is not an https:// URL", redact.Text(f.authorizeURL))
 	}
 	if f.redirect, err = signInURL("--login.redirect-url", f.redirectURL); err != nil {
 		return err
@@ -86,7 +87,7 @@ func (f *signInFlags) check(flags *flag.FlagSet) error {
 func signInURL(name, raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
-		return nil, fmt.Errorf("%s %q is not a http:// or https:// URL without credentials or a fragment", name, fetch.RedactText(raw))
+		return nil, fmt.Errorf("%s %q is not a http:// or https:// URL without credentials or a fragment", name, redact.Text(raw))
 	}
 	return u, nil
 }

@@ -3,8 +3,8 @@ package exporter
 import (
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The status page's OTLP section says whether exports get through. It shows
@@ -331,7 +331,7 @@ type otlpLastExport struct {
 // withheld, what reads as a credential masked, and cut, as a static
 // target's error is (shownStatusError).
 func shownOTLPError(err error) string {
-	return shownFailureText(boundedTripFailure(fetch.RedactURLErrors(err)).Error())
+	return shownFailureText(boundedTripFailure(redact.URLErrors(err)).Error())
 }
 
 // otlpStatusSectionFor is the OTLP section with cfg in force, as of now.
@@ -350,7 +350,7 @@ func (s *Server) otlpStatusSectionFor(cfg model.OTLPConfig, exportedTargets int,
 		maxPending = model.DefaultOTLPMaxPendingPoints
 	}
 	d := &OTLPStatusDetails{
-		Endpoint:     fetch.RedactURLString(cfg.Endpoint, fetch.MaskCredentialQueryValues),
+		Endpoint:     redact.URLString(cfg.Endpoint, redact.MaskCredentialQueryValues),
 		Protocol:     otlpProtocol,
 		Interval:     interval.String(),
 		Exported:     otlpExportedKind{Probes: true, StaticTargets: exportedTargets, SelfMetrics: true},

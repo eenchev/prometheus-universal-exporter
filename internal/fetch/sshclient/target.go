@@ -8,6 +8,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // This file holds the configuration and target handling shared by the
@@ -211,14 +212,14 @@ func Display(requestType, target string) string {
 func SchemaRule(key string) map[string]any {
 	properties := map[string]any{}
 	for _, written := range []string{"username", "known_hosts_file"} {
-		properties[written] = fetch.SchemaWrittenKey(written)["properties"].(map[string]any)[written]
+		properties[written] = schemarule.WrittenKey(written)["properties"].(map[string]any)[written]
 	}
 	return map[string]any{
 		"required":   []string{key, "username", "known_hosts_file"},
 		"properties": properties,
-		"anyOf":      []any{fetch.SchemaWrittenKey("private_key_file"), fetch.SchemaWrittenKey("password_file")},
-		"if":         fetch.SchemaWrittenKey("passphrase_file"),
-		"then":       fetch.SchemaWrittenKey("private_key_file"),
+		"anyOf":      []any{schemarule.WrittenKey("private_key_file"), schemarule.WrittenKey("password_file")},
+		"if":         schemarule.WrittenKey("passphrase_file"),
+		"then":       schemarule.WrittenKey("private_key_file"),
 	}
 }
 

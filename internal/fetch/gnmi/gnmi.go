@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
@@ -159,10 +160,10 @@ func gnmiKeyRules() map[string]map[string]any {
 	encodingNames := []string{"json_ietf", "json", "proto", "ascii", "bytes"}
 	return map[string]map[string]any{
 		"paths":       {"minItems": 1, "maxItems": maxPaths, "items": map[string]any{"type": "string", "pattern": "^([A-Za-z0-9_.-]+:)?/"}, "description": "gnmi, required: the paths asked for, after the gNMI path conventions, such as /interfaces/interface[name=eth0]/state/counters; an origin before the first /, as openconfig:/interfaces. See docs/GNMI.md#paths."},
-		"prefix":      {"pattern": fetch.SchemaOptionalPattern("^([A-Za-z0-9_.-]+:)?/"), "description": "gnmi: a path every path of paths is under, sent as the GetRequest's prefix."},
+		"prefix":      {"pattern": schemarule.OptionalPattern("^([A-Za-z0-9_.-]+:)?/"), "description": "gnmi: a path every path of paths is under, sent as the GetRequest's prefix."},
 		"gnmi_target": {"description": "gnmi: the target field of the prefix: the name of a device behind the one asked, as a gNMI gateway reads it."},
-		"encoding":    {"enum": fetch.SchemaOptionalEnum(encodingNames), "description": "gnmi: the encoding the values are asked in: json_ietf, the default, json, proto, ascii or bytes. json and json_ietf values are flattened into leaves; proto and bytes values are passed on in base64. See docs/GNMI.md#encodings."},
-		"data_type":   {"enum": fetch.SchemaOptionalEnum([]string{"all", "config", "state", "operational"}), "description": "gnmi: the data asked for: all, the default, config, state or operational."},
+		"encoding":    {"enum": schemarule.OptionalEnum(encodingNames), "description": "gnmi: the encoding the values are asked in: json_ietf, the default, json, proto, ascii or bytes. json and json_ietf values are flattened into leaves; proto and bytes values are passed on in base64. See docs/GNMI.md#encodings."},
+		"data_type":   {"enum": schemarule.OptionalEnum([]string{"all", "config", "state", "operational"}), "description": "gnmi: the data asked for: all, the default, config, state or operational."},
 	}
 }
 

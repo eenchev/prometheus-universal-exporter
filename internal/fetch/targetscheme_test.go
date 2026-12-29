@@ -52,6 +52,11 @@ func TestCredentialsInASchemeLessTarget(t *testing.T) {
 	if password, _ := u.User.Password(); u.User.Username() != "operator" || password != "s3cret" {
 		t.Fatalf("credentials were lost: %v", u.User)
 	}
+	// Its credentials in the query are withheld and the rest is kept, so
+	// targets that differ in anything else stay apart.
+	if shown := safeTarget("u:pw@host:9100/metrics;jsessionid=S1?token=s3cret&tenant=a#t=x"); shown != "http://redacted:redacted@host:9100/metrics;jsessionid=<redacted>?token=<redacted>&tenant=a" {
+		t.Errorf("safeTarget = %q", shown)
+	}
 	if shown := safeTarget("operator:s3cret@10.0.0.5:8080"); strings.Contains(shown, "s3cret") || !strings.HasPrefix(shown, "http://") {
 		t.Fatalf("safeTarget=%q", shown)
 	}

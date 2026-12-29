@@ -7,14 +7,14 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // requireFreeTextWithheld loads collectors, the collectors list of a
 // configuration whose request values hold the credential s3cret, and checks
 // that neither the configured view of each nor its Edit a copy, with and
-// without --web.debug=dangerous, shows it, each holding fetch.Redacted in
+// without --web.debug=dangerous, shows it, each holding redact.Mask in
 // its place.
 func requireFreeTextWithheld(t *testing.T, collectors string) {
 	t.Helper()
@@ -37,8 +37,8 @@ func requireFreeTextWithheld(t *testing.T, collectors string) {
 			texts = append(texts, copied)
 		}
 		for _, text := range texts {
-			if strings.Contains(text, "s3cret") || !strings.Contains(text, fetch.Redacted) {
-				t.Errorf("%s is shown with its credential, or without %s in its place:\n%s", x.Name, fetch.Redacted, text)
+			if strings.Contains(text, "s3cret") || !strings.Contains(text, redact.Mask) {
+				t.Errorf("%s is shown with its credential, or without %s in its place:\n%s", x.Name, redact.Mask, text)
 			}
 		}
 	}

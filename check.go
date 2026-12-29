@@ -12,6 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -278,8 +279,8 @@ func shownLogin(l *model.LoginConfig) *model.LoginConfig {
 		}
 		out := make(map[string]string, len(values))
 		for name, value := range values {
-			if fetch.CredentialName(name) {
-				value = fetch.Redacted
+			if redact.CredentialName(name) {
+				value = redact.Mask
 			}
 			out[name] = value
 		}
@@ -299,7 +300,7 @@ func shownLogin(l *model.LoginConfig) *model.LoginConfig {
 				signed := *step.OAuth1
 				for _, secret := range []*string{&signed.ConsumerSecret, &signed.TokenSecret} {
 					if *secret != "" && !onlyLoginValues(*secret) {
-						*secret = fetch.Redacted
+						*secret = redact.Mask
 					}
 				}
 				step.OAuth1 = &signed

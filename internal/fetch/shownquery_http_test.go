@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // What is shown of a request is what was sent. The target's query reaches it
@@ -53,7 +54,7 @@ func TestTheQueryShownIsTheQuerySent(t *testing.T) {
 			t.Fatalf("%q: %d requests were traced", tc.query, len(requests))
 		}
 		// A debug report's request line (exporter/probedebug.go).
-		if got, want := RedactURLString(requests[0].URL, MaskQueryValues), target.URL+"/m?"+tc.report; got != want {
+		if got, want := redact.URLString(requests[0].URL, redact.MaskQueryValues), target.URL+"/m?"+tc.report; got != want {
 			t.Errorf("%q: a debug report shows %q, want %q", tc.query, got, want)
 		}
 		// The target of a log line, a label and an OTLP attribute.

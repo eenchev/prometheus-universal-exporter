@@ -18,6 +18,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // request.login reaches a target that issues its own token, instead of one
@@ -253,7 +254,7 @@ func startLogin(ctx context.Context, target string, c *model.Collector, override
 	login := func(ctx context.Context) (loginToken, error) {
 		return logIn(ctx, c, l, u, target, host, key)
 	}
-	shown := RedactURL(u, MaskQueryValues)
+	shown := redact.URL(u, redact.MaskQueryValues)
 	get := func(ctx context.Context) (string, error) {
 		value, err := logins.get(ctx, key, c.Name, fingerprint, login)
 		err = notTargetRefused(err)
@@ -470,7 +471,7 @@ func (t loginTracer) RoundTrip(req *http.Request) (*http.Response, error) {
 	traceRateLimitWait(req.Context(), waited, false)
 	resp, err := t.next.RoundTrip(req)
 	if err != nil {
-		TraceFailedOutcome(req.Context(), "error: "+RedactURLErrors(err).Error())
+		TraceFailedOutcome(req.Context(), "error: "+redact.URLErrors(err).Error())
 		return nil, err
 	}
 	traceHTTPOutcome(req.Context(), resp)

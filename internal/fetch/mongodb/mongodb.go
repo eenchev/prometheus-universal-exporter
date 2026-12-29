@@ -16,6 +16,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The mongodb request type asks a MongoDB server (3.6 on), over its own
@@ -188,12 +189,12 @@ func (mongoRequester) Validate(c *model.Collector) error {
 func mongoKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"auth_source":      {"pattern": "^(?:" + mongoDatabaseName + ")?$", "description": "mongodb, with username: the database the user is of, which the login is made on; admin when left out."},
-		"auth_mechanism":   {"enum": fetch.SchemaOptionalEnum(mongoMechanisms), "description": "mongodb, with username: SCRAM-SHA-256, the default, or SCRAM-SHA-1, for a user made without SHA-256 credentials or a server before 4.0."},
+		"auth_mechanism":   {"enum": schemarule.OptionalEnum(mongoMechanisms), "description": "mongodb, with username: SCRAM-SHA-256, the default, or SCRAM-SHA-1, for a user made without SHA-256 credentials or a server before 4.0."},
 		"databases":        {"maxItems": mongoMaxPatterns, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 1000}, "description": "mongodb: regular expressions (RE2) a database's whole name matches to be read, dbStats and, with collection_stats, its collections; every database when left out."},
 		"collection_stats": {"description": "mongodb: also list each chosen database's collections and read their stats ($collStats): count, size, storage and indexes. false when left out. See docs/MONGODB.md#collections."},
 		"index_stats":      {"description": "mongodb: also list each chosen database's collections and read how often each of their indexes was used since the server started ($indexStats). false when left out. See docs/MONGODB.md#index-use."},
 		"top":              {"description": "mongodb: also read the time the server spent, and the operations it ran, on each collection of the chosen databases since it started (top), which mongos does not answer. false when left out. See docs/MONGODB.md#time-by-collection."},
-		"compression":      {"enum": fetch.SchemaOptionalEnum(mongoCompressors), "description": "mongodb: zlib asks the server to send its answers compressed with zlib (OP_COMPRESSED), fewer bytes for more work of both sides; none, the default, uncompressed."},
+		"compression":      {"enum": schemarule.OptionalEnum(mongoCompressors), "description": "mongodb: zlib asks the server to send its answers compressed with zlib (OP_COMPRESSED), fewer bytes for more work of both sides; none, the default, uncompressed."},
 	}
 }
 

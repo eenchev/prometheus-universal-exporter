@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // When a request fails, Go's HTTP client names the URL before the reason:
@@ -31,9 +32,9 @@ const shownURLBytes = 512
 // chain shown by its first shownURLBytes bytes and its length, if it is
 // longer. This applies where the error quotes it and where a wrapping error
 // wrote the same URL again, as a redirect refusal does. The URL is looked
-// for both as it is and as RedactURLErrors left it. Wrapping errors have
+// for both as it is and as redact.URLErrors left it. Wrapping errors have
 // already written the URL into their text, so the text is rewritten as a
-// whole, as RedactURLErrors does. The result unwraps to err. It is
+// whole, as redact.URLErrors does. The result unwraps to err. It is
 // recognised by the same text with the mark in place of each length
 // (model.SameFailureAs), so the same failure with a longer URL that starts
 // the same way is one failure in the log. A nil err, or one that quotes no
@@ -51,13 +52,13 @@ func shortURLErrors(err error) error {
 		said = append(said, strconv.Quote(written), strconv.Quote(head)+model.CutMark(len(written), false), written, head+model.CutMark(len(written), false))
 		recognised = append(recognised, strconv.Quote(written), strconv.Quote(head)+model.CutMark(len(written), true), written, head+model.CutMark(len(written), true))
 	}
-	walkErrors(err, func(e error) {
-		urlErr, ok := e.(*url.Error) //nolint:errorlint // walkErrors visits each error of the chain itself
+	redact.WalkErrors(err, func(e error) {
+		urlErr, ok := e.(*url.Error) //nolint:errorlint // redact.WalkErrors visits each error of the chain itself
 		if !ok || len(urlErr.URL) <= shownURLBytes {
 			return
 		}
 		cut(urlErr.URL)
-		if shown := RedactURLString(urlErr.URL, MaskQueryValues); shown != urlErr.URL {
+		if shown := redact.URLString(urlErr.URL, redact.MaskQueryValues); shown != urlErr.URL {
 			cut(shown)
 		}
 	})
@@ -70,5 +71,5 @@ func shortURLErrors(err error) error {
 	if short == text {
 		return err
 	}
-	return model.SameFailureAs(&redactedError{text: short, err: err, rewrite: rewrite}, strings.NewReplacer(recognised...).Replace(model.SameFailureText(err)))
+	return model.SameFailureAs(redact.Rewrite(err, rewrite), strings.NewReplacer(recognised...).Replace(model.SameFailureText(err)))
 }

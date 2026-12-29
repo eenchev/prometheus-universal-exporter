@@ -19,6 +19,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The radius request type asks a RADIUS server (RFC 2865) to authenticate
@@ -222,11 +223,11 @@ func (radiusRequester) Validate(c *model.Collector) error {
 // collector's own keys.
 func radiusKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"mode":                          {"enum": fetch.SchemaOptionalEnum(radiusModes), "description": "radius: how the request authenticates: pap, the default, which sends the password hidden with the shared secret; chap, which sends a digest of it; or status-server, which asks whether the server is alive and sends no account. See docs/RADIUS.md#the-mode."},
+		"mode":                          {"enum": schemarule.OptionalEnum(radiusModes), "description": "radius: how the request authenticates: pap, the default, which sends the password hidden with the shared secret; chap, which sends a digest of it; or status-server, which asks whether the server is alive and sends no account. See docs/RADIUS.md#the-mode."},
 		"secret_file":                   {"description": "radius: the file that holds the secret the server shares with this client, read at each scrape. Required."},
 		"nas_identifier":                {"maxLength": radiusMaxAttribute, "pattern": `^[^\x00-\x1f\x7f]*$`, "description": "radius: the NAS-Identifier the request names its sender by, which a server may choose its policy by; prometheus-universal-exporter when left out."},
 		"resends":                       {"minimum": 0, "maximum": radiusMaxResends, "description": "radius: how many more times the request is sent while no reply comes, from 0 to 5; 2 when left out."},
-		"resend_interval":               {"not": fetch.SchemaLeastDuration(radiusMinResendInterval, true), "description": "radius: how long a reply is waited for before the request is sent again, at least 100ms; 2s when left out."},
+		"resend_interval":               {"not": schemarule.LeastDuration(radiusMinResendInterval, true), "description": "radius: how long a reply is waited for before the request is sent again, at least 100ms; 2s when left out."},
 		"require_message_authenticator": {"description": "radius: fail the scrape when the reply carries no Message-Authenticator, as a server patched against CVE-2024-3596 always sends one; false when left out. One that is there is verified either way."},
 	}
 }

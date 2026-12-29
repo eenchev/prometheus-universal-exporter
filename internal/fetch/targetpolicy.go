@@ -22,6 +22,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // A collector's request.allowed_targets and request.denied_targets say which
@@ -803,7 +804,7 @@ func checkRedirect(ctx context.Context, u *url.URL) error {
 		return nil
 	}
 	if err := checkSchemeAllowed(guard.schemes, u.Scheme); err != nil {
-		return fmt.Errorf("redirect to %s refused: %w", RedactURL(u, MaskQueryValues), err)
+		return fmt.Errorf("redirect to %s refused: %w", redact.URL(u, redact.MaskQueryValues), err)
 	}
 	return guard.Check(ctx, u)
 }

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 	"gopkg.in/yaml.v3"
 )
 
@@ -54,7 +54,7 @@ func TestTheLeastDurationRuleTakesWhatTheExporterReadsAsUnderTheLeast(t *testing
 	durationRE := regexp.MustCompile(durationPattern)
 	for _, least := range []time.Duration{time.Nanosecond, time.Millisecond, time.Second} {
 		for _, zero := range []bool{true, false} {
-			rule := fetch.SchemaLeastDuration(least, zero)
+			rule := schemarule.LeastDuration(least, zero)
 			for _, unit := range []string{"ns", "us", "µs", "μs", "ms", "s", "m", "h"} {
 				scale := map[string]int64{"ns": 1, "us": 1e3, "µs": 1e3, "μs": 1e3, "ms": 1e6, "s": 1e9, "m": 6e10, "h": 36e11}[unit]
 				for _, number := range numbersAround(big.NewRat(int64(least), scale)) {
@@ -77,7 +77,7 @@ func TestTheLeastDurationRuleTakesWhatTheExporterReadsAsUnderTheLeast(t *testing
 	// Of several parts, each under the least, the sum is the exporter's to
 	// tell; zero in any way is refused where it is not taken.
 	for text, refused := range map[string]bool{"500us500us": false, "0s0m": true, "-0s": true, "0": true} {
-		if got := refusedBy(fetch.SchemaLeastDuration(time.Millisecond, false), text); got != refused {
+		if got := refusedBy(schemarule.LeastDuration(time.Millisecond, false), text); got != refused {
 			t.Errorf("%q: the rule refuses it: %v", text, got)
 		}
 	}
@@ -93,7 +93,7 @@ func TestTheLeastDurationRuleTakesWhatTheExporterReadsAsUnderTheLeast(t *testing
 func TestTheLeastSizeRuleTakesWhatTheExporterReadsAsUnderTheLeast(t *testing.T) {
 	tried := 0
 	for _, least := range []int64{38, 1 << 10, 64 << 10, 32 << 20} {
-		rule := fetch.SchemaLeastSize(least)
+		rule := schemarule.LeastSize(least)
 		for _, unit := range []struct {
 			pattern string
 			scale   int64

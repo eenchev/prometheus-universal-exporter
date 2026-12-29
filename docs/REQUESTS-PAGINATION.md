@@ -497,7 +497,7 @@ item failing under `on_item_error: fail` stopped those
 not begun, how many were not asked; a step its `when` skipped is grey, with the
 condition; a step not reached is grey and dashed.
 Each block also says its state in words. On a phone the steps are cards, one
-below the other, with text of full size. *Chained collectors*, under Help in the sidebar, draws each chained collector's last trip, and says what made it: a
+below the other, with text of full size. *Chained collectors*, under *Insights* in the sidebar, draws each chained collector's last trip, and says what made it: a
 scrape of a static target, which it names, or a probe, with the target. With
 several chained collectors a dropdown chooses the one drawn, at first one
 whose last trip failed, if any. In allocator mode the page is the Target

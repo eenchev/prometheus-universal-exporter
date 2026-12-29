@@ -86,9 +86,9 @@ func TestWhoReadsAMetricOfAnyCollector(t *testing.T) {
 	if strings.Contains(page, `id="readers"`) {
 		t.Error("the page answers though no metric was asked for")
 	}
-	// The status page links it under Help and has no card of it.
+	// The status page links it under Insights and has no card of it.
 	page = ask(h, "/", "").Body.String()
-	requireIn(t, page, `<a href="./?reads=">Identify metric source</a>`)
+	requireIn(t, page, `data-group="Insights"><a href="./?reads=">Identify metric source</a>`)
 	if strings.Contains(page, `name="reads"`) {
 		t.Error("the status page still has the lookup")
 	}
@@ -121,8 +121,8 @@ func TestAFollowerDoesNotLinkIdentifyMetricSource(t *testing.T) {
 	leader, follower, _ := leaderAndFollower(t)
 	for _, path := range []string{"/", "/endpoints"} {
 		requireIn(t, ask(leader.a.Handler(""), path, "").Body.String(), `<a href="./?reads=">Identify metric source</a>`)
-		if page := ask(follower.a.Handler(""), path, "").Body.String(); strings.Contains(page, "?reads=") {
-			t.Errorf("the follower's %s links the lookup", path)
+		if page := ask(follower.a.Handler(""), path, "").Body.String(); strings.Contains(page, "?reads=") || strings.Contains(page, `data-group="Insights"`) {
+			t.Errorf("the follower's %s links the lookup, or has an empty Insights group", path)
 		}
 	}
 }

@@ -13,8 +13,12 @@
 <aside class="sidebar" id="sidebar"><nav aria-label="Views">
 <p class="group-title" aria-hidden="true">Endpoints</p>
 <div role="group" aria-label="Endpoints" data-group="Endpoint"><a href="{{.JSON}}" data-json>Status as JSON</a><a href="metrics">Metrics</a><a href="health">Health</a><a href="ready">Ready</a></div>
+{{- if or .Leads .Views}}
+<p class="group-title" aria-hidden="true">Insights</p>
+<div role="group" aria-label="Insights" data-group="Insights">{{if .Leads}}<a href="./?reads="{{if .Reads}} aria-current="page"{{end}}>Identify metric source</a>{{end}}{{range .Views}}<a href="./?view={{.Name}}"{{if $.IsView .Name}} aria-current="page"{{end}}>{{.Title}}</a>{{end}}</div>
+{{- end}}
 <p class="group-title" aria-hidden="true">Help</p>
-<div role="group" aria-label="Help" data-group="Help">{{if .Leads}}<a href="./?reads="{{if .Reads}} aria-current="page"{{end}}>Identify metric source</a>{{end}}{{range .Views}}<a href="./?view={{.Name}}"{{if $.IsView .Name}} aria-current="page"{{end}}>{{.Title}}</a>{{end}}<a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a><a href="{{.Docs}}">Documentation</a></div>
+<div role="group" aria-label="Help" data-group="Help"><a href="endpoints"{{if .Endpoints}} aria-current="page"{{end}}>Endpoints</a><a href="{{.Docs}}">Documentation</a></div>
 </nav></aside>
 <div class="content">
 

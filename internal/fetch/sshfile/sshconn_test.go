@@ -589,8 +589,7 @@ func TestSSHFileMaxOpenConnectionsWaitsForAConnectionToBeFree(t *testing.T) {
 	reading, finish := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	hook := func() { once.Do(func() { close(reading); <-finish }) }
-	sshclient.BeforeRead.Store(&hook)
-	t.Cleanup(func() { sshclient.BeforeRead.Store(nil) })
+	t.Cleanup(sshclient.BeforeRead.Set(hook))
 	held := make(chan error, 1)
 	go func() {
 		_, err := fetch.FetchCollector(context.Background(), f.server.Addr, c, fetch.RequestOverrides{}, nil)

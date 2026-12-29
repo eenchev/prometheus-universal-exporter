@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"sync/atomic"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -174,14 +175,12 @@ func (f *followedConfig) collectorOf(cfg *model.Config, name string) *model.Coll
 // staticTargetNamesByScan) or to record the names (targetsDefinedFrom): once
 // per scan, not per target, so a test can check that it happens once per
 // file, not once per scrape or read.
-var targetsScannedHook atomic.Pointer[func()]
+var targetsScannedHook = hook.New(func() {})
 
 // targetsScanned tells a test that the targets of a static target file are
 // about to be gone through.
 func targetsScanned() {
-	if hook := targetsScannedHook.Load(); hook != nil {
-		(*hook)()
-	}
+	targetsScannedHook.Get()()
 }
 
 // targetNames returns the names of file's static targets as f recorded them
@@ -315,9 +314,7 @@ func (s *Server) reconcile() *followedConfig {
 			return previous
 		}
 		plan := planFollowing(previous, cfg, targets, s.fingerprints)
-		if hook := followPlannedHook.Load(); hook != nil {
-			(*hook)()
-		}
+		followPlannedHook.Get()()
 		var report func()
 		s.statsMu.Lock()
 		// Read again under the lock: another reload may have come, and whoever
@@ -350,9 +347,7 @@ func (s *Server) reconcile() *followedConfig {
 // reload. So only a generation later than the last applied one is applied,
 // under a dedicated lock.
 func (s *Server) applyFollowed(followed *followedConfig) {
-	if hook := followAppliesHook.Load(); hook != nil {
-		(*hook)(followed.generation)
-	}
+	followAppliesHook.Get()(followed.generation)
 	s.appliedMu.Lock()
 	defer s.appliedMu.Unlock()
 	if followed.generation <= s.appliedGeneration {
@@ -380,13 +375,13 @@ func (s *Server) applyFollowed(followed *followedConfig) {
 // followPlannedHook, set by tests, is called when a following has been
 // worked out and the statistics lock is not yet taken to make it, so a test
 // can put a probe, or another reload, between the two.
-var followPlannedHook atomic.Pointer[func()]
+var followPlannedHook = hook.New(func() {})
 
 // followAppliesHook, set by tests, is called with the generation of a
 // following made, once statsMu is released and before the request types
 // are told of it (applyFollowed), so a test can make a later following
 // meanwhile.
-var followAppliesHook atomic.Pointer[func(generation uint64)]
+var followAppliesHook = hook.New(func(uint64) {})
 
 // prepareReload computes the slow part of following a configuration that a
 // reload is about to put in force, the part that takes as long as the

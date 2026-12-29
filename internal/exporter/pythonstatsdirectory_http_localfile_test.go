@@ -37,7 +37,7 @@ func TestTheScriptsOfADirectoryCountInTheStatisticsOfTheirTrip(t *testing.T) {
 	if outcome := <-old; outcome.code != http.StatusOK || strings.Count(outcome.body, "localfile_scrape_error{file=") != 3 {
 		t.Fatalf("the probe of the directory was answered %d: %s", outcome.code, outcome.body)
 	}
-	probeConfigReadHook.Store(nil)
+	probeConfigReadHook.Set(func(string) {})
 	answer := workerMetrics(t, r)
 	pythonSeriesFromZero(t, "after the probe that read the removed collector", answer, "gone", 0, nil)
 	if got := seriesValue(t, answer, "http_exporter_python_pool_worker_start_failures_total"); got != 3 {

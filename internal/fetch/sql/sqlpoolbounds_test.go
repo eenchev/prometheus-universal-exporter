@@ -140,7 +140,7 @@ func slowCloses(t *testing.T, f *sqlFixture) (armed *atomic.Bool, closing chan s
 		inner, err := f.db.Connect(ctx)
 		return sqlSlowClose{inner, armed, closing, hang}, err
 	}
-	sqlConnectHook.Store(&hook)
+	sqlConnectHook.Set(hook)
 	return armed, closing, release
 }
 
@@ -257,7 +257,7 @@ func statementsEndHangs(t *testing.T, timeout time.Duration) error {
 		}
 		return f.db.ConnectOver(ctx, nc)
 	}
-	sqlConnectHook.Store(&hook)
+	sqlConnectHook.Set(hook)
 	one := 1
 	c := f.collector(t, "db", fetch.SQLDriverMySQL, "q", func(r *model.RequestConfig) {
 		r.Connections = &model.Connections{MaxPerTarget: &one}
@@ -320,8 +320,7 @@ func sqlNotClosedBehind(t *testing.T, timeout time.Duration) error {
 		case <-time.After(300 * time.Millisecond):
 		}
 	}
-	sqlPoolEvent.Store(&hook)
-	t.Cleanup(func() { sqlPoolEvent.Store(nil) })
+	t.Cleanup(sqlPoolEvent.Set(hook))
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q")
 	resp, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{Timeout: timeout}, nil)
 	if err != nil || resp == nil || len(resp.Rows) != 1 {
@@ -334,7 +333,7 @@ func sqlNotClosedBehind(t *testing.T, timeout time.Duration) error {
 	if f.db.RolledBack() != 1 {
 		t.Errorf("rolled back %d transactions, want 1", f.db.RolledBack())
 	}
-	sqlPoolEvent.Store(nil)
+	sqlPoolEvent.Set(func(string, string) {})
 	if _, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{Timeout: 30 * time.Second}, nil); err != nil {
 		t.Fatal(err)
 	}

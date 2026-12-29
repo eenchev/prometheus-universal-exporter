@@ -107,8 +107,7 @@ func sshEvents(t *testing.T, address string) <-chan string {
 			}
 		}
 	}
-	sshclient.ConnEvent.Store(&hook)
-	t.Cleanup(func() { sshclient.ConnEvent.Store(nil) })
+	t.Cleanup(sshclient.ConnEvent.Set(hook))
 	return events
 }
 
@@ -441,8 +440,7 @@ func TestSSHFileReadsAgainOnANewConnection(t *testing.T) {
 	}
 	var once sync.Once
 	hook := func() { once.Do(f.server.DropConnections) }
-	sshclient.BeforeRead.Store(&hook)
-	t.Cleanup(func() { sshclient.BeforeRead.Store(nil) })
+	t.Cleanup(sshclient.BeforeRead.Set(hook))
 	if resp, err := f.fetch(c, fetch.RequestOverrides{}); err != nil || string(resp.Body) != sshPromFile {
 		t.Fatalf("resp=%v err=%v", resp, err)
 	}
@@ -561,8 +559,7 @@ func TestSSHFileReturnsAtTheDeadlineWhenTheHostStalls(t *testing.T) {
 	t.Cleanup(f.server.Thaw)
 	started := make(chan struct{}, 1)
 	hook := func() { started <- struct{}{} }
-	sshclient.BeforeRead.Store(&hook)
-	t.Cleanup(func() { sshclient.BeforeRead.Store(nil) })
+	t.Cleanup(sshclient.BeforeRead.Set(hook))
 	ctx, end := testutil.DeadlineEndedByHand()
 	done := make(chan error, 1)
 	go func() {

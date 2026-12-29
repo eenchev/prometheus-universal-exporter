@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"sync"
 	"sync/atomic"
 
@@ -25,7 +26,7 @@ import (
 // definition is encoded and hashed (collectorFingerprint). That is what
 // following a reload costs (reconcile.go), so a test can count the times and
 // see where they happen.
-var fingerprintedHook atomic.Pointer[func()]
+var fingerprintedHook = hook.New(func() {})
 
 // fingerprintMemo remembers the fingerprints of one configuration's
 // collectors, and those of the configuration a reload last prepared, which is
@@ -74,14 +75,12 @@ func newFingerprintGeneration(cfg *model.Config) *fingerprintGeneration {
 // called once per pass, not per collector, so a test can count the passes and
 // see that there is one per configuration, not one per probe, scrape or
 // static target.
-var collectorsScannedHook atomic.Pointer[func()]
+var collectorsScannedHook = hook.New(func() {})
 
 // collectorsScanned tells a test that the collectors of a configuration are
 // about to be gone through.
 func collectorsScanned() {
-	if hook := collectorsScannedHook.Load(); hook != nil {
-		(*hook)()
-	}
+	collectorsScannedHook.Get()()
 }
 
 // placeByScan is the index of the first collector of cfg named name, found

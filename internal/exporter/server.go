@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -271,7 +272,7 @@ func (s *Server) selfMetricsEndpoint() string {
 // probeConfigReadHook, set by tests, is called with a probe's collector when
 // the probe has read the configuration and is about to take the collector's
 // statistics, so a test can put a reload between the two.
-var probeConfigReadHook atomic.Pointer[func(string)]
+var probeConfigReadHook = hook.New(func(string) {})
 
 // statsFor returns the statistics of the collector name in the configuration
 // in force. It is for readers of the statistics, and for callers that name a
@@ -443,9 +444,7 @@ func (s *Server) probeHandler(w http.ResponseWriter, r *http.Request) {
 		s.serveProbeDebug(w, r, p)
 		return
 	}
-	if hook := probeConfigReadHook.Load(); hook != nil {
-		(*hook)(p.name)
-	}
+	probeConfigReadHook.Get()(p.name)
 	run := s.startProbe(r, p, start)
 	run.budget, run.budgetSource = s.probeDeadline(r.Header, p.overrides)
 	if run.answeredFromCache(w) {

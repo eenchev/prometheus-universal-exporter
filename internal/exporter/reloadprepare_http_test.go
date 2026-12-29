@@ -228,8 +228,7 @@ func TestAProbeIsAnsweredByTheFormerConfigurationWhileAReloadPrepares(t *testing
 		}
 		whilePreparing.Store(encoded.Load() - 1)
 	}
-	fingerprintedHook.Store(&hook)
-	t.Cleanup(func() { fingerprintedHook.Store(nil) })
+	t.Cleanup(fingerprintedHook.Set(hook))
 	r.reloadTo(strings.Replace(cachedDocument("kept", "changed"), "changed_value", "renamed_value", 1))
 	if !probed {
 		t.Fatal("the reload encoded no collector's definition")
@@ -295,8 +294,7 @@ func TestTheFingerprintsKeptDoNotGrowWithTheReloads(t *testing.T) {
 func TestFingerprintsPreparedAreFoundMade(t *testing.T) {
 	var encoded atomic.Int64
 	hook := func() { encoded.Add(1) }
-	fingerprintedHook.Store(&hook)
-	t.Cleanup(func() { fingerprintedHook.Store(nil) })
+	t.Cleanup(fingerprintedHook.Set(hook))
 	encodes := func(what string, want int64, do func()) {
 		t.Helper()
 		encoded.Store(0)
@@ -400,10 +398,8 @@ func TestWhatAReloadChangedIsToldByTheFingerprintsMade(t *testing.T) {
 	r := newReloadable(t, cachedDocument("kept", "changed"), "")
 	var encoded, encodedByTheManager atomic.Int64
 	hook := func() { encoded.Add(1) }
-	fingerprintedHook.Store(&hook)
-	t.Cleanup(func() { fingerprintedHook.Store(nil) })
-	config.SetDefinitionEncoded(func() { encodedByTheManager.Add(1) })
-	t.Cleanup(func() { config.SetDefinitionEncoded(nil) })
+	t.Cleanup(fingerprintedHook.Set(hook))
+	t.Cleanup(config.SetDefinitionEncoded(func() { encodedByTheManager.Add(1) }))
 	r.reloadTo(strings.Replace(cachedDocument("kept", "changed", "added"), "changed_value", "renamed_value", 1))
 	if last, _ := r.manager.LastReload(); last.Changes != "collectors added: added; collectors changed: changed" {
 		t.Errorf("the reload says it changed %q", last.Changes)

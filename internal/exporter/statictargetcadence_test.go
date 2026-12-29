@@ -643,8 +643,7 @@ func TestAScrapeUsesTheConfigurationItsTargetWasReadWith(t *testing.T) {
 	tier.Slow(t)
 	waiting := make(chan string, 16)
 	hook := func(name string) { waiting <- name }
-	slotWaitHook.Store(&hook)
-	t.Cleanup(func() { slotWaitHook.Store(nil) })
+	t.Cleanup(slotWaitHook.Set(hook))
 	held := testutil.HeldTarget(t, "text/plain", "value=1\n", testutil.HoldAfter(0))
 	names := soonScraped(t, time.Minute, 2)
 	dir := t.TempDir()

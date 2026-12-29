@@ -259,8 +259,7 @@ func TestTheFingerprintOfANamedCollectorIsTheOneOfTheConfigurationPlannedWith(t 
 	if want[other]["x"] == want[followed.config]["x"] || want[other]["x"] == want[other]["y"] || want[other]["y"] != want[followed.config]["y"] {
 		t.Fatal("the two configurations do not differ in the one collector, at another place: the test shows nothing")
 	}
-	fingerprintedHook.Store(&hook)
-	t.Cleanup(func() { fingerprintedHook.Store(nil) })
+	t.Cleanup(fingerprintedHook.Set(hook))
 	for _, c := range []struct {
 		what    string
 		given   *followedConfig
@@ -320,8 +319,7 @@ func countCollectorScans(t *testing.T) *atomic.Int64 {
 	t.Helper()
 	scans := &atomic.Int64{}
 	hook := func() { scans.Add(1) }
-	collectorsScannedHook.Store(&hook)
-	t.Cleanup(func() { collectorsScannedHook.Store(nil) })
+	t.Cleanup(collectorsScannedHook.Set(hook))
 	return scans
 }
 

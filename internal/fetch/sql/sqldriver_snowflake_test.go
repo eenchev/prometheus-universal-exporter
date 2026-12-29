@@ -181,9 +181,9 @@ func newSnowflakeStandIn(t *testing.T) *snowflakeStandIn {
 		}
 		return connectSnowflake(ctx, &standIn)
 	}
-	sqlConnectHook.Store(&hook)
+	sqlConnectHook.Set(hook)
 	t.Cleanup(func() {
-		sqlConnectHook.Store(nil)
+		sqlConnectHook.Set(nil)
 		closeSnowflakePools(t)
 	})
 	return s

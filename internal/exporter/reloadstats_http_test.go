@@ -34,11 +34,11 @@ func holdFirstProbeOf(t *testing.T, collector string) (reached <-chan struct{}, 
 			<-held
 		}
 	}
-	probeConfigReadHook.Store(&hook)
+	probeConfigReadHook.Set(hook)
 	resume = func() { once.Do(func() { close(held) }) }
 	t.Cleanup(func() {
 		resume()
-		probeConfigReadHook.Store(nil)
+		probeConfigReadHook.Set(func(string) {})
 	})
 	return there, resume
 }
@@ -189,7 +189,7 @@ func TestAProbeThatReadTheConfigurationBeforeItsCollectorWasRemovedIsCountedNowh
 				}
 			}
 			strictlyRead(t, append(answers, body)...)
-			probeConfigReadHook.Store(nil)
+			probeConfigReadHook.Set(func(string) {})
 		}
 	}
 }
@@ -256,7 +256,7 @@ func TestACollectorBroughtBackStartsFromZeroWhereverAProbeOfItWas(t *testing.T) 
 					t.Errorf("%s: %v requests are tracked, want none", where, got)
 				}
 			}
-			probeConfigReadHook.Store(nil)
+			probeConfigReadHook.Set(func(string) {})
 		}
 	}
 }
@@ -296,11 +296,11 @@ func TestAStaticScrapeBegunAfterItsCollectorWasRemovedIsCountedNowhereShown(t *t
 			<-resume
 		}
 	}
-	slotWaitHook.Store(&hook)
+	slotWaitHook.Set(hook)
 	letGo := func() { once.Do(func() { close(resume) }) }
 	t.Cleanup(func() {
 		letGo()
-		slotWaitHook.Store(nil)
+		slotWaitHook.Set(func(string) {})
 	})
 	r := newReloadable(t, createdDocument(true, "kept", "gone"), staticDocument(name, "gone", target.URL))
 	read := func() string {
@@ -563,7 +563,7 @@ func TestACollectorThatStaysCountsAsItDidThroughReloads(t *testing.T) {
 				if outcome := <-held; outcome.code != http.StatusOK {
 					t.Fatalf("%v: the held probe was answered %d: %s", taken, outcome.code, outcome.body)
 				}
-				probeConfigReadHook.Store(nil)
+				probeConfigReadHook.Set(func(string) {})
 				probeOnce(t, never, probePath("kept", target.URL, ""), nil)
 			}
 			if got, want := keptCounters(t, reloaded), keptCounters(t, never); got != want {

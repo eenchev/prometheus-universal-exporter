@@ -535,9 +535,7 @@ func runExec(c *sshclient.ConnCache, ctx context.Context, key sshclient.ConnKey,
 		es := &sshExecSession{}
 		done := make(chan sshExecDone, 1)
 		go func() {
-			if hook := sshclient.BeforeRead.Load(); hook != nil {
-				(*hook)()
-			}
+			sshclient.BeforeRead.Get()()
 			var result sshExecDone
 			result.err = fetch.PanicToError(func() (err error) {
 				result.run, result.started, err = es.run(entry.Client, line, limit)

@@ -36,8 +36,7 @@ func TestStaticTargetsAreScrapedOnTheirOwnIntervals(t *testing.T) {
 			slow.Add(1)
 		}
 	}
-	slotWaitHook.Store(&hook)
-	t.Cleanup(func() { slotWaitHook.Store(nil) })
+	t.Cleanup(slotWaitHook.Set(hook))
 	target := testutil.Serving(t, "", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	if err := config.Validate(cfg); err != nil {
@@ -125,8 +124,7 @@ func TestTheScrapeLoopKeepsToTheFilesConcurrency(t *testing.T) {
 	const targets = 5
 	var came, inFlight, most, scraped atomic.Int64
 	hook := func(string) { came.Add(1) }
-	slotWaitHook.Store(&hook)
-	t.Cleanup(func() { slotWaitHook.Store(nil) })
+	t.Cleanup(slotWaitHook.Set(hook))
 	release := make(chan struct{})
 	letGo := sync.OnceFunc(func() { close(release) })
 	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

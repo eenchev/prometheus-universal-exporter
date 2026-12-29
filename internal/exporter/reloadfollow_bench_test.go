@@ -142,8 +142,7 @@ func BenchmarkFollowReload(b *testing.B) {
 					var planned time.Time
 					var following, locked time.Duration
 					hook := func() { planned = time.Now() }
-					followPlannedHook.Store(&hook)
-					defer followPlannedHook.Store(nil)
+					defer followPlannedHook.Set(hook)()
 					b.ReportAllocs()
 					b.ResetTimer()
 					for i := range b.N {
@@ -253,11 +252,9 @@ func BenchmarkFollowReloadSchedule(b *testing.B) {
 				now := time.Unix(1_000_000, 0)
 				var encoded, bySchedule, scanned, scannedBySchedule int64
 				hook := func() { encoded++ }
-				fingerprintedHook.Store(&hook)
-				defer fingerprintedHook.Store(nil)
+				defer fingerprintedHook.Set(hook)()
 				scans := func() { scanned++ }
-				collectorsScannedHook.Store(&scans)
-				defer collectorsScannedHook.Store(nil)
+				defer collectorsScannedHook.Set(scans)()
 				// reload puts the other configuration in force as a reload
 				// does, and look is the loop's look at what is then followed.
 				reload := func(i int) *followedConfig {

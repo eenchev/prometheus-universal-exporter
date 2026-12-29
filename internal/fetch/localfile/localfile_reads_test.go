@@ -27,8 +27,7 @@ const promFile = "# HELP app_jobs_total Jobs run.\n# TYPE app_jobs_total counter
 // onFileRead runs hook after every file read until the test ends.
 func onFileRead(t *testing.T, hook func(full string)) {
 	t.Helper()
-	filesource.AfterFileRead.Store(&hook)
-	t.Cleanup(func() { filesource.AfterFileRead.Store(nil) })
+	t.Cleanup(filesource.AfterFileRead.Set(hook))
 }
 
 // validated fills in c's request defaults, as loading the configuration does.
@@ -136,7 +135,7 @@ func TestLocalFileAbandonedReadsAreCapped(t *testing.T) {
 
 	close(release)
 	waitForNoAbandonedReads(t, "stuck")
-	filesource.AfterFileRead.Store(nil)
+	filesource.AfterFileRead.Set(func(string) {})
 	resp, err := read("f0.prom", time.Minute)
 	if err != nil || !strings.Contains(string(resp.Body), "} 7") {
 		t.Fatalf("resp=%v err=%v", resp, err)
@@ -424,7 +423,7 @@ func TestLocalDirectoryAnswersWhatWasReadByTheDeadline(t *testing.T) {
 		t.Fatal("a read the deadline ended is not marked cut short")
 	}
 	release()
-	filesource.AfterFileRead.Store(nil)
+	filesource.AfterFileRead.Set(func(string) {})
 	whole, err := fetchLocalFile(context.Background(), "", validated(t, dirCollector("dir", root, "*.prom")), fetch.RequestOverrides{}, nil)
 	if err != nil || whole.Directory.CutShort {
 		t.Fatalf("a whole read: err=%v, cut short=%v", err, whole != nil && whole.Directory.CutShort)

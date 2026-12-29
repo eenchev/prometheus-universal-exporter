@@ -224,8 +224,7 @@ func countFingerprints(t *testing.T, server *Server) (encoded, locked *atomic.In
 		}
 		server.statsMu.Unlock()
 	}
-	fingerprintedHook.Store(&hook)
-	t.Cleanup(func() { fingerprintedHook.Store(nil) })
+	t.Cleanup(fingerprintedHook.Set(hook))
 	return encoded, locked
 }
 
@@ -316,11 +315,11 @@ func holdFirstFollowing(t *testing.T) (reached <-chan struct{}, resume func(), w
 			<-held
 		}
 	}
-	followPlannedHook.Store(&hook)
+	followPlannedHook.Set(hook)
 	resume = func() { once.Do(func() { close(held) }) }
 	t.Cleanup(func() {
 		resume()
-		followPlannedHook.Store(nil)
+		followPlannedHook.Set(func() {})
 	})
 	return there, resume, worked
 }

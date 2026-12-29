@@ -115,7 +115,6 @@ func countTargetScans(t *testing.T) *atomic.Int64 {
 	t.Helper()
 	scans := &atomic.Int64{}
 	hook := func() { scans.Add(1) }
-	targetsScannedHook.Store(&hook)
-	t.Cleanup(func() { targetsScannedHook.Store(nil) })
+	t.Cleanup(targetsScannedHook.Set(hook))
 	return scans
 }

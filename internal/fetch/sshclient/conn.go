@@ -221,17 +221,15 @@ var AbandonGrace = hook.New(2 * time.Second)
 // answered), "keepalive failed", "closed: " followed by why, "given up: "
 // followed by why for a connection whose making is cancelled, and
 // "waiting: max_open_connections" for a scrape that waits for room.
-var ConnEvent atomic.Pointer[func(event, address string)]
+var ConnEvent = hook.New(func(string, string) {})
 
 // BeforeRead is set by tests to run when a read of one file, or a command,
 // is about to start on its connection.
-var BeforeRead atomic.Pointer[func()]
+var BeforeRead = hook.New(func() {})
 
 // Event tells ConnEvent, when it is set, of event at address.
 func Event(event, address string) {
-	if hook := ConnEvent.Load(); hook != nil {
-		(*hook)(event, address)
-	}
+	ConnEvent.Get()(event, address)
 }
 
 // Get returns the connection for key and holds it for the caller, who calls

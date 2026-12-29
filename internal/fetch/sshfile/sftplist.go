@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"io"
 	"io/fs"
 	"strings"
@@ -313,9 +314,7 @@ func (l *sftpLister) awaitHostClose(c *sftpConversation) {
 	if l.hostKeepsSessions.Load() {
 		return
 	}
-	if hook := sftpHostCloseWait.Load(); hook != nil {
-		(*hook)()
-	}
+	sftpHostCloseWait.Get()()
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -386,7 +385,7 @@ var errListingSessionEnded = errors.New("the host's SFTP server ended the sessio
 
 // sftpHostCloseWait, set by tests, runs when a listing starts waiting for
 // the host to close its session.
-var sftpHostCloseWait atomic.Pointer[func()]
+var sftpHostCloseWait = hook.New(func() {})
 
 // await waits for ReadDir to want a batch, false when Close came first.
 func (l *sftpLister) await() bool {

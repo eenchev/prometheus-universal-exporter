@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"errors"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"maps"
 	"net/http"
 	"slices"
@@ -452,18 +453,14 @@ func (s *Server) collectorStats() (names []string, values map[string]statsValues
 	}
 	found := make([]*serverStats, len(names))
 	stats = make(map[string]*serverStats, len(names))
-	hook := statsReadHook.Load()
+	read := statsReadHook.Get()
 	lock := func() {
-		if hook != nil {
-			(*hook)(true)
-		}
+		read(true)
 		s.statsMu.Lock()
 	}
 	unlock := func() {
 		s.statsMu.Unlock()
-		if hook != nil {
-			(*hook)(false)
-		}
+		read(false)
 	}
 	missing := 0
 	lock()
@@ -510,7 +507,7 @@ func (s *Server) collectorStats() (names []string, values map[string]statsValues
 // every collector's statistics is about to take the statistics lock, and with
 // false each time it has released it, so a benchmark can tell how long the
 // lock is held.
-var statsReadHook atomic.Pointer[func(held bool)]
+var statsReadHook = hook.New(func(bool) {})
 
 // selfMetricSet is every self-metric, grouped by family: each per-collector
 // family with the collectors' series and then, with the per-request group,

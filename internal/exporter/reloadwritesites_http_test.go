@@ -218,11 +218,11 @@ func holdFirstScrapeOf(t *testing.T, name string) (reached <-chan struct{}, resu
 			<-held
 		}
 	}
-	slotWaitHook.Store(&hook)
+	slotWaitHook.Set(hook)
 	resume = sync.OnceFunc(func() { close(held) })
 	t.Cleanup(func() {
 		resume()
-		slotWaitHook.Store(nil)
+		slotWaitHook.Set(func(string) {})
 	})
 	return there, resume
 }
@@ -354,11 +354,11 @@ func TestAScrapeThatFindsNoSlotAfterItsCollectorWasRemovedIsNotRemembered(t *tes
 					<-reloaded
 				}
 			}
-			slotWaitHook.Store(&hook)
+			slotWaitHook.Set(hook)
 			letGo := sync.OnceFunc(func() { close(reloaded) })
 			t.Cleanup(func() {
 				letGo()
-				slotWaitHook.Store(nil)
+				slotWaitHook.Set(func(string) {})
 			})
 			targets := func(withWaiter bool) string {
 				document := "interval: 1m\nconcurrency: 1\ntargets:\n  - name: " + holder + "\n    collector: kept\n    target: " + held.URL + "\n"

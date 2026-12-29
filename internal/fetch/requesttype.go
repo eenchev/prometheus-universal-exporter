@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -12,7 +13,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -1446,7 +1446,7 @@ var yamlKeysByType sync.Map
 // yamlKeysReadHook, set by tests, is called whenever the yaml keys of a
 // struct type are read from its tags (yamlKeysOf), so a test can see that
 // it is once for a type, not once for each value.
-var yamlKeysReadHook atomic.Pointer[func()]
+var yamlKeysReadHook = hook.New(func() {})
 
 // yamlKeysOf is the fields of the struct type t that are read from YAML,
 // with their keys.
@@ -1454,9 +1454,7 @@ func yamlKeysOf(t reflect.Type) []yamlField {
 	if known, ok := yamlKeysByType.Load(t); ok {
 		return known.([]yamlField)
 	}
-	if hook := yamlKeysReadHook.Load(); hook != nil {
-		(*hook)()
-	}
+	yamlKeysReadHook.Get()()
 	var fields []yamlField
 	for i := 0; i < t.NumField(); i++ {
 		key, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ",")

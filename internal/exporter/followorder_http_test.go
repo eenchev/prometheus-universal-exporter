@@ -49,8 +49,7 @@ func TestAnEarlierFollowingToldLastLeavesTheLaterInForce(t *testing.T) {
 			<-resume
 		}
 	}
-	followAppliesHook.Store(&hook)
-	t.Cleanup(func() { followAppliesHook.Store(nil) })
+	t.Cleanup(followAppliesHook.Set(hook))
 
 	server.manager = earlier
 	done := make(chan *followedConfig)

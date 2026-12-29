@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -312,30 +311,6 @@ func responseHeadersTooLarge(err error) bool {
 	text := err.Error()
 	return strings.Contains(text, "server response headers exceeded") || strings.Contains(text, "response header list larger than advertised limit")
 }
-
-// http2ProtocolError reports whether err is the HTTP/2 client closing its
-// connection because of what the target sent: a connection error with code
-// PROTOCOL_ERROR. Go ends a response this way when its headers exceed
-// MaxResponseHeaderBytes while more are still to come: it stops reading
-// them, closes the connection and reports this, without mentioning headers.
-// It also ends any other protocol violation this way, and nothing here can
-// tell the two apart. The error's type is internal to net/http, so it is
-// recognized by its shape: an error code, 1 being PROTOCOL_ERROR, of a type
-// named for a connection error.
-func http2ProtocolError(err error) bool {
-	found := false
-	walkErrors(err, func(e error) {
-		v := reflect.ValueOf(e)
-		if v.Kind() == reflect.Uint32 && v.Uint() == http2ErrCodeProtocol && strings.HasSuffix(v.Type().Name(), "ConnectionError") {
-			found = true
-		}
-	})
-	return found
-}
-
-// http2ErrCodeProtocol is PROTOCOL_ERROR among HTTP/2's error codes
-// (RFC 9113, section 7).
-const http2ErrCodeProtocol = 1
 
 // tlsProxies are the addresses of the proxies of a transport that are
 // reached over TLS (tlsDialer): the collector's

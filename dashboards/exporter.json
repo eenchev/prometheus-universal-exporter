@@ -3627,7 +3627,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 24,
+            "w": 12,
             "x": 0,
             "y": 280
           },
@@ -3658,6 +3658,53 @@
           ],
           "title": "Secrets kept",
           "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "About how many bytes of memory the secrets this entry of secret_stores holds take, those no longer of use and not yet dropped included. The sum over the stores is what all of them take.",
+          "fieldConfig": {
+            "defaults": {
+              "min": 0,
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 280
+          },
+          "id": 75,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (instance, store) (http_exporter_secret_store_bytes{job=~\"$job\",instance=~\"$instance\"})",
+              "legendFormat": "{{instance}} {{store}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Memory of the secrets",
+          "type": "timeseries"
         }
       ],
       "title": "Secret stores · groups.integrations.secret_stores",
@@ -3671,7 +3718,7 @@
         "x": 0,
         "y": 288
       },
-      "id": 75,
+      "id": 76,
       "panels": [
         {
           "datasource": {
@@ -3692,7 +3739,7 @@
             "x": 0,
             "y": 289
           },
-          "id": 76,
+          "id": 77,
           "options": {
             "legend": {
               "calcs": [],
@@ -3732,7 +3779,7 @@
         "x": 0,
         "y": 297
       },
-      "id": 77,
+      "id": 78,
       "panels": [],
       "title": "Resources · groups.runtime",
       "type": "row"
@@ -3756,7 +3803,7 @@
         "x": 0,
         "y": 298
       },
-      "id": 78,
+      "id": 79,
       "options": {
         "legend": {
           "calcs": [],
@@ -3803,7 +3850,7 @@
         "x": 12,
         "y": 298
       },
-      "id": 79,
+      "id": 80,
       "options": {
         "legend": {
           "calcs": [],
@@ -3860,7 +3907,7 @@
         "x": 0,
         "y": 306
       },
-      "id": 80,
+      "id": 81,
       "options": {
         "legend": {
           "calcs": [],
@@ -3917,7 +3964,7 @@
         "x": 12,
         "y": 306
       },
-      "id": 81,
+      "id": 82,
       "options": {
         "legend": {
           "calcs": [],
@@ -3953,7 +4000,7 @@
         "x": 0,
         "y": 314
       },
-      "id": 82,
+      "id": 83,
       "panels": [
         {
           "datasource": {
@@ -3974,7 +4021,7 @@
             "x": 0,
             "y": 315
           },
-          "id": 83,
+          "id": 84,
           "options": {
             "legend": {
               "calcs": [],
@@ -4020,7 +4067,7 @@
             "x": 12,
             "y": 315
           },
-          "id": 84,
+          "id": 85,
           "options": {
             "legend": {
               "calcs": [],
@@ -4077,7 +4124,7 @@
             "x": 0,
             "y": 323
           },
-          "id": 85,
+          "id": 86,
           "options": {
             "legend": {
               "calcs": [],
@@ -4124,7 +4171,7 @@
             "x": 12,
             "y": 323
           },
-          "id": 86,
+          "id": 87,
           "options": {
             "legend": {
               "calcs": [],
@@ -4171,7 +4218,7 @@
             "x": 0,
             "y": 331
           },
-          "id": 87,
+          "id": 88,
           "options": {
             "legend": {
               "calcs": [],
@@ -4218,7 +4265,7 @@
             "x": 12,
             "y": 331
           },
-          "id": 88,
+          "id": 89,
           "options": {
             "legend": {
               "calcs": [],
@@ -4265,7 +4312,7 @@
             "x": 0,
             "y": 339
           },
-          "id": 89,
+          "id": 90,
           "options": {
             "legend": {
               "calcs": [],
@@ -4305,7 +4352,7 @@
         "x": 0,
         "y": 347
       },
-      "id": 90,
+      "id": 91,
       "panels": [
         {
           "datasource": {
@@ -4326,7 +4373,7 @@
             "x": 0,
             "y": 348
           },
-          "id": 91,
+          "id": 92,
           "options": {
             "legend": {
               "calcs": [],
@@ -4373,7 +4420,7 @@
             "x": 12,
             "y": 348
           },
-          "id": 92,
+          "id": 93,
           "options": {
             "legend": {
               "calcs": [],
@@ -4420,7 +4467,7 @@
             "x": 0,
             "y": 356
           },
-          "id": 93,
+          "id": 94,
           "options": {
             "legend": {
               "calcs": [],
@@ -4487,7 +4534,7 @@
             "x": 12,
             "y": 356
           },
-          "id": 94,
+          "id": 95,
           "options": {
             "legend": {
               "calcs": [],
@@ -4534,7 +4581,7 @@
             "x": 0,
             "y": 364
           },
-          "id": 95,
+          "id": 96,
           "options": {
             "legend": {
               "calcs": [],
@@ -4581,7 +4628,7 @@
             "x": 12,
             "y": 364
           },
-          "id": 96,
+          "id": 97,
           "options": {
             "legend": {
               "calcs": [],
@@ -4641,7 +4688,7 @@
         "x": 0,
         "y": 372
       },
-      "id": 97,
+      "id": 98,
       "panels": [
         {
           "datasource": {
@@ -4662,7 +4709,7 @@
             "x": 0,
             "y": 373
           },
-          "id": 98,
+          "id": 99,
           "options": {
             "legend": {
               "calcs": [],
@@ -4719,7 +4766,7 @@
             "x": 12,
             "y": 373
           },
-          "id": 99,
+          "id": 100,
           "options": {
             "legend": {
               "calcs": [],
@@ -4769,7 +4816,7 @@
         "x": 0,
         "y": 381
       },
-      "id": 100,
+      "id": 101,
       "panels": [
         {
           "datasource": {
@@ -4790,7 +4837,7 @@
             "x": 0,
             "y": 382
           },
-          "id": 101,
+          "id": 102,
           "options": {
             "legend": {
               "calcs": [],
@@ -4863,7 +4910,7 @@
             "x": 12,
             "y": 382
           },
-          "id": 102,
+          "id": 103,
           "options": {
             "legend": {
               "calcs": [],
@@ -4913,7 +4960,7 @@
         "x": 0,
         "y": 390
       },
-      "id": 103,
+      "id": 104,
       "panels": [
         {
           "datasource": {
@@ -4934,7 +4981,7 @@
             "x": 0,
             "y": 391
           },
-          "id": 104,
+          "id": 105,
           "options": {
             "legend": {
               "calcs": [],
@@ -4981,7 +5028,7 @@
             "x": 0,
             "y": 399
           },
-          "id": 105,
+          "id": 106,
           "options": {
             "legend": {
               "calcs": [],
@@ -5028,7 +5075,7 @@
             "x": 12,
             "y": 399
           },
-          "id": 106,
+          "id": 107,
           "options": {
             "legend": {
               "calcs": [],

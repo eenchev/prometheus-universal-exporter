@@ -3,7 +3,6 @@ package exporter
 import (
 	"context"
 	"fmt"
-	"maps"
 	"net/url"
 	"runtime/debug"
 	"slices"
@@ -361,17 +360,18 @@ func staticTargetHealthMetrics(target model.StaticTarget, c *model.Collector, up
 	if labels["target"] == "" {
 		delete(labels, "target")
 	}
+	// The series share the one map: no one changes a result's labels.
 	set := model.MetricSet{Metrics: []model.Metric{
-		{Name: "http_exporter_target_up", Help: "Whether the last scrape of this static target succeeded.", Type: model.GaugeMetricType, Value: up, Labels: model.CloneLabels(labels)},
-		{Name: "http_exporter_target_scrape_duration_seconds", Help: "Duration of the last scrape of this static target in seconds.", Type: model.GaugeMetricType, Value: duration, Labels: model.CloneLabels(labels)},
-		{Name: "http_exporter_target_last_success_timestamp_seconds", Help: "Unix time of the last successful scrape of this static target; 0 if none has succeeded.", Type: model.GaugeMetricType, Value: unixSeconds(lastSuccess), Labels: model.CloneLabels(labels)},
+		{Name: "http_exporter_target_up", Help: "Whether the last scrape of this static target succeeded.", Type: model.GaugeMetricType, Value: up, Labels: labels},
+		{Name: "http_exporter_target_scrape_duration_seconds", Help: "Duration of the last scrape of this static target in seconds.", Type: model.GaugeMetricType, Value: duration, Labels: labels},
+		{Name: "http_exporter_target_last_success_timestamp_seconds", Help: "Unix time of the last successful scrape of this static target; 0 if none has succeeded.", Type: model.GaugeMetricType, Value: unixSeconds(lastSuccess), Labels: labels},
 	}}
 	if fetch.ReadsInParts(c) {
 		value := 0.0
 		if partial {
 			value = 1
 		}
-		set.Metrics = append(set.Metrics, model.Metric{Name: "http_exporter_target_partial", Help: "Whether the last scrape of this static target succeeded without everything it was to read.", Type: model.GaugeMetricType, Value: value, Labels: model.CloneLabels(labels)})
+		set.Metrics = append(set.Metrics, model.Metric{Name: "http_exporter_target_partial", Help: "Whether the last scrape of this static target succeeded without everything it was to read.", Type: model.GaugeMetricType, Value: value, Labels: labels})
 	}
 	return set
 }
@@ -391,17 +391,24 @@ func withTargetLabels(set model.MetricSet, labels map[string]string) model.Metri
 	// The series' buckets, quantiles and times are shared with set, as all
 	// of set is without labels: neither is changed any more.
 	out := model.MetricSet{Metrics: slices.Clone(set.Metrics), Partial: set.Partial}
+	// Series with the same labels are given one map between them, for each
+	// label of their own they must keep.
+	shared := map[string]*model.SharedLabels{}
 	for i := range out.Metrics {
 		m := &out.Metrics[i]
 		own := model.SeriesOwnLabel(*m)
-		given := make(map[string]string, len(m.Labels)+len(labels))
-		maps.Copy(given, m.Labels)
-		for name, value := range labels {
-			if _, exists := given[name]; !exists && name != own && value != "" {
-				given[name] = value
-			}
+		of := shared[own]
+		if of == nil {
+			of = &model.SharedLabels{Room: len(labels)}
+			shared[own] = of
 		}
-		m.Labels = given
+		m.Labels = of.Made(m.Labels, func(given map[string]string) {
+			for name, value := range labels {
+				if _, exists := given[name]; !exists && name != own && value != "" {
+					given[name] = value
+				}
+			}
+		})
 	}
 	return out
 }

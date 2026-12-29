@@ -883,6 +883,7 @@ http_exporter_secret_store_requests_total
 http_exporter_secret_store_failures_total
 http_exporter_secret_store_stale_reads_total
 http_exporter_secret_store_secrets
+http_exporter_secret_store_bytes
 
 http_exporter_cache_hits_total
 http_exporter_cache_misses_total
@@ -1101,7 +1102,8 @@ are: the requests made to the store for a secret, those that failed, and
 the credentials read from a secret past its `cache_ttl` because the store
 could not be asked (§ 42.6c). `http_exporter_secret_store_secrets`, a gauge
 labelled likewise, MUST be the secrets the store keeps that a credential
-may still be read from.
+may still be read from, and `http_exporter_secret_store_bytes`, a gauge
+labelled likewise, about how many bytes of memory all it holds take.
 `http_exporter_python_states` and `http_exporter_python_state_bytes`,
 gauges, and `http_exporter_python_states_dropped_total`, a counter, MUST
 exist for every collector that sets `transform.state` and for no other,

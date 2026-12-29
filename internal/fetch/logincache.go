@@ -145,7 +145,7 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 	now := loginNow.Get()()
 	e := c.entries[key]
 	if e == nil {
-		c.evictLocked()
+		c.trimLocked(mostLogins() - 1)
 		e = &loginEntry{collector: collector, fingerprint: fingerprint}
 		c.entries[key] = e
 	}
@@ -260,6 +260,8 @@ func (c *loginCache) finish(e *loginEntry, call *loginCall, start, end time.Time
 		call.value = token.value
 	}
 	e.call = nil
+	// More logins than are kept may have been in progress at once.
+	c.trimLocked(mostLogins())
 	c.mu.Unlock()
 	close(call.done)
 }
@@ -274,16 +276,13 @@ func (c *loginCache) invalidate(key, used string) {
 	}
 }
 
-// evictLocked makes room for one more entry when the cache is full, by
-// dropping the one used longest ago that no login is being made for.
-func (c *loginCache) evictLocked() {
-	if len(c.entries) < mostLogins() {
-		return
-	}
+// trimLocked drops entries until at most most are left, the ones used longest
+// ago first, but none that a login is being made for: while more logins than
+// that are in progress, the cache is past its bound, and each that ends
+// trims it.
+func (c *loginCache) trimLocked(most int) {
 	used := func(e *loginEntry) time.Time { return e.used }
-	if oldest, found := OldestEntry(c.entries, used, func(_ string, e *loginEntry) bool { return e.call == nil }); found {
-		delete(c.entries, oldest)
-	}
+	DropOldest(c.entries, most, used, func(_ string, e *loginEntry) bool { return e.call == nil })
 }
 
 // follow drops the tokens of logins the configuration in force no longer

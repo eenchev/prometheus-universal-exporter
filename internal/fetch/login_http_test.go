@@ -1446,3 +1446,109 @@ func TestEveryStaticTargetKeepsItsRefreshToken(t *testing.T) {
 		}
 	}
 }
+
+// More logins at once than tokens are kept hold the cache past its bound, as
+// none in progress is dropped, and it is back within the bound once they
+// have ended, without another login to make room for. It stayed as large as
+// the largest burst, since each entry added took one other's place.
+func TestTheLoginsKeptAreBoundedAfterABurst(t *testing.T) {
+	advance := freshLogins(t)
+	const burst = maxLoginEntries + 300
+	release := make(chan struct{})
+	var asking, done sync.WaitGroup
+	asking.Add(burst)
+	for i := range burst {
+		done.Go(func() {
+			value, err := logins.get(context.Background(), strconv.Itoa(i), "api", "f", func(context.Context) (loginToken, error) {
+				asking.Done()
+				<-release
+				return loginToken{value: "Bearer " + strconv.Itoa(i)}, nil
+			})
+			if err != nil || value != "Bearer "+strconv.Itoa(i) {
+				t.Errorf("login %d gave %q, %v", i, value, err)
+			}
+		})
+	}
+	asking.Wait()
+	if n := logins.size(); n != burst {
+		t.Errorf("%d entries while %d logins are made, want each", n, burst)
+	}
+	close(release)
+	done.Wait()
+	if n := logins.size(); n != maxLoginEntries {
+		t.Errorf("%d tokens kept after a burst of %d logins, want %d", n, burst, maxLoginEntries)
+	}
+	advance(time.Second)
+	if _, err := logins.get(context.Background(), "one more", "api", "f", func(context.Context) (loginToken, error) { return loginToken{value: "Bearer x"}, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if n := logins.size(); n != maxLoginEntries {
+		t.Errorf("%d tokens kept after one more, want %d", n, maxLoginEntries)
+	}
+}
+
+// Once a reload takes the static targets away, the tokens kept for each of
+// them go at the next login, all that are too many and not one.
+func TestTheLoginsKeptFollowTheStaticTargets(t *testing.T) {
+	freshLogins(t)
+	c := model.Collector{Name: "api", Request: model.RequestConfig{Type: "http", Login: &model.LoginConfig{Type: "json", URL: "/login"}}}
+	FollowConfiguration([]model.Collector{c}, make([]model.StaticTarget, 500))
+	t.Cleanup(func() { FollowConfiguration(nil, nil) })
+	fingerprint := loginTokenFingerprint(&c, c.Request.Login)
+	take := func(key string) {
+		t.Helper()
+		if _, err := logins.get(context.Background(), key, "api", fingerprint, func(context.Context) (loginToken, error) { return loginToken{value: "Bearer x"}, nil }); err != nil {
+			t.Fatal(err)
+		}
+		stepsStates.of(key)
+	}
+	for i := range maxLoginEntries + 500 {
+		take(strconv.Itoa(i))
+	}
+	if n := logins.size(); n != maxLoginEntries+500 {
+		t.Fatalf("%d tokens kept, want %d", n, maxLoginEntries+500)
+	}
+	FollowConfiguration([]model.Collector{c}, nil)
+	take("one more")
+	if tokens, states := logins.size(), len(stepsStates.byKey); tokens != maxLoginEntries || states != maxLoginEntries {
+		t.Errorf("%d tokens and %d logins' values kept, want %d of each", tokens, states, maxLoginEntries)
+	}
+}
+
+// More logins at once than refresh tokens are kept leave no more than are
+// kept once they have ended.
+func TestTheRefreshTokensKeptAreBoundedAfterABurst(t *testing.T) {
+	ResetRefreshTokens()
+	t.Cleanup(ResetRefreshTokens)
+	const burst = maxRefreshGrants + 300
+	kept := func() int {
+		refreshGrants.Lock()
+		defer refreshGrants.Unlock()
+		return len(refreshGrants.byKey)
+	}
+	release := make(chan struct{})
+	var asking, done sync.WaitGroup
+	asking.Add(burst)
+	for i := range burst {
+		done.Go(func() {
+			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", strconv.Itoa(i))
+			asking.Done()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			<-release
+			turn.Answered("new")
+			turn.Release()
+		})
+	}
+	asking.Wait()
+	if n := kept(); n != burst {
+		t.Errorf("%d grants while %d logins use one each, want all", n, burst)
+	}
+	close(release)
+	done.Wait()
+	if n := kept(); n != maxRefreshGrants {
+		t.Errorf("%d refresh tokens kept after a burst of %d logins, want %d", n, burst, maxRefreshGrants)
+	}
+}

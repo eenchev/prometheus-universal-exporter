@@ -6,7 +6,8 @@
 # With no request types, or an empty list, every request type but the
 # opt-in ones is built; with no drivers, the sql type has its three default ones (mysql,
 # postgres, sqlserver); an opt-in type, one made with make new-request-type
-# OPT_IN=1, is built only when the third list, or the first, names it. A
+# OPT_IN=1, is built only when the third list, or the first, names it, and the
+# third being "all" names every opt-in type of the tree. A
 # fourth comma-separated list names opt-in features, each built under a tag
 # of its name: discovery_rules, the observers and the rules that make targets
 # of their endpoints (docs/DISCOVERY-RULES.md).
@@ -14,6 +15,13 @@
 #   go build -tags "$(tools/request-type-tags.sh http)" .
 #   go build -tags "$(tools/request-type-tags.sh '' oracle,snowflake)" .
 #   go build -tags "$(tools/request-type-tags.sh '' '' '' discovery_rules)" .
+#   go build -tags "$(tools/request-type-tags.sh '' '' all)" .
+#
+# --list prints the name of every request type of the tree instead, opt-in
+# ones included, a line each, sorted: the types a loop over them builds one by
+# one.
+#
+#   tools/request-type-tags.sh --list
 #
 # Each name must be a request type in this tree: an
 # internal/requesttypes/<name>.go, whose build constraint includes it under
@@ -27,6 +35,24 @@
 # its native library to a temporary directory or ~/.cache/snowflake at start
 # and loading it. Run it from the repository root.
 set -eu
+
+# every type of the tree: each internal/requesttypes/<name>.go.
+every_type() {
+	for file in internal/requesttypes/*.go; do
+		case "$file" in *_test.go | */doc.go) continue ;; esac
+		file=${file##*/}
+		printf '%s\n' "${file%.go}"
+	done | LC_ALL=C sort
+}
+
+if [ "${1:-}" = --list ]; then
+	if [ ! -d internal/requesttypes ]; then
+		echo "request-type-tags: no internal/requesttypes here; run it from the repository root" >&2
+		exit 1
+	fi
+	every_type
+	exit 0
+fi
 
 list="${1:-}"
 drivers="${2:-}"
@@ -80,6 +106,14 @@ if [ -n "$drivers" ]; then
 			*",minicore_disabled,"*) ;;
 			*) tags="${tags},minicore_disabled" ;;
 			esac
+		fi
+	done
+fi
+if [ "$optin" = all ]; then
+	optin=""
+	for type in $(every_type); do
+		if grep -qx "//go:build request_type_${type}" "$(typefile "$type")"; then
+			optin="${optin:+${optin},}${type}"
 		fi
 	done
 fi

@@ -1154,8 +1154,8 @@ under the `go` output: the linters' job lints builds that carry every type,
 in which a helper only another type's code or tests call is used, so a helper
 a single-type build leaves unused is reported nowhere else, while every other
 linter sees the same code there. `make lint-request-types`, which
-`make ci` includes, MUST lint the same builds, and a test MUST keep its loop
-naming every request type of the tree. The scaffold test, which builds a
+`make ci` includes, MUST lint the same builds, in a loop that reads the
+types from the tree. The scaffold test, which builds a
 copy of the tree with new request types (§ 5.1), MUST run in a job of its own
 under the `go` output, and the step that runs the repository's checks MUST
 skip it; `make ci` MUST skip it and run it the same way. A test that a go

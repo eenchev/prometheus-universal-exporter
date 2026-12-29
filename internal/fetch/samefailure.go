@@ -5,7 +5,6 @@ import (
 	"crypto/x509"
 	"net"
 	"net/netip"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -77,7 +76,7 @@ func SameFetchFailure(err error) error {
 	}
 	// Reading an error for what moves must never take a probe down. Some of
 	// it is read from types internal to net/http, by their shape
-	// (uint32Field), and an error may be a nil pointer of its type, or one a
+	// (http2errors.go), and an error may be a nil pointer of its type, or one a
 	// later Go lays out otherwise. So whatever panics here, the error is
 	// handed on as it came, and the failure is recognised by the whole of
 	// its text. The parts the errors of the exporter's own name, a size or
@@ -157,38 +156,14 @@ func appendMovingParts(parts []string, e error) []string {
 			add(e.Message, withoutReceivedSize(withoutExpiryTime(withoutSourceAddresses(e.Message))))
 		}
 	default:
-		// The HTTP/2 client's errors are of types internal to net/http, as
-		// its connection error is (http2ProtocolError), so they are
-		// recognised by their shape: a struct named for a stream error with
-		// the stream's number, and one named for a GOAWAY with the last
-		// stream's.
-		v := reflect.ValueOf(e)
-		if id, ok := uint32Field(v, "StreamError", "StreamID"); ok {
+		if id, ok := http2StreamID(e); ok {
 			add("stream ID "+id+";", "stream ID "+model.MovingMark+";")
 		}
-		if id, ok := uint32Field(v, "GoAwayError", "LastStreamID"); ok {
+		if id, ok := http2LastStreamID(e); ok {
 			add("LastStreamID="+id+",", "LastStreamID="+model.MovingMark+",")
 		}
 	}
 	return parts
-}
-
-// uint32Field is the field of v by that name as text, when v is a struct
-// whose type is named, or ends with, typeName and that has such a field of
-// its own, of 32 unsigned bits.
-//
-// The field is looked up in the type, not in the value. A field of that
-// name brought by an embedded struct is not one of the HTTP/2 client's, and
-// asking the value for one brought through a nil embedded pointer panics.
-func uint32Field(v reflect.Value, typeName, field string) (string, bool) {
-	if !v.IsValid() || v.Kind() != reflect.Struct || !strings.HasSuffix(v.Type().Name(), typeName) {
-		return "", false
-	}
-	f, ok := v.Type().FieldByName(field)
-	if !ok || len(f.Index) != 1 || f.Type.Kind() != reflect.Uint32 {
-		return "", false
-	}
-	return strconv.FormatUint(v.Field(f.Index[0]).Uint(), 10), true
 }
 
 // withoutSourceAddresses is text with the mark in place of each address a

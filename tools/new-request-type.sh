@@ -31,8 +31,8 @@
 # the type's build constraint; its tests in internal/fetch/<name> and
 # internal/exporter, its table of schema rows in test/repository and
 # docs/<NAME>.md, its specification the page's last section; adds the type
-# to the lists of internal/fetch/requesttype.go, the guard of requesttype_none.go, the loops
-# and the opt-in lists of the Makefile and .github/workflows/ci.yml, the
+# to the lists of internal/fetch/requesttype.go, the guard of requesttype_none.go, the
+# request-types matrix of .github/workflows/ci.yml, the
 # lists the documentation marks <!-- request-types -->, the indexes of the
 # README and docs/CONFIGURATION-FILES.md, spec § 35's list of pages and § 5.1's of
 # the types' specifications, the copies in
@@ -131,8 +131,6 @@ need internal/fetch/requesttype.go '^var KnownRequestTypes = \[\]string{.*}$'
 need internal/fetch/requesttype.go '^var optInRequestTypes = \[\]string{.*}$'
 need internal/fetch/requesttype.go '^// The request types in the source tree\.$'
 need internal/fetch/requesttype_none.go '^//go:build select_request_types'
-need Makefile 'for type in [a-z0-9 ]*; do'
-need Makefile "^	tags=\"\$\$(sh tools/request-type-tags.sh '' '' [a-z0-9,]*)\""
 need .github/workflows/ci.yml '^  request-types:$'
 need README.md '^- \[.*\](docs/[A-Z0-9]*\.md) — the `[a-z0-9]*` request type'
 need docs/CONFIGURATION-FILES.md '^- \[[A-Z0-9]*\.md\]([A-Z0-9]*\.md) — the .*`[a-z0-9]*` request type'
@@ -147,9 +145,6 @@ need internal/fetch/optinkeys_check_test.go '^//go:build '
 need internal/fetch/unusedparams_test.go '^var unusedRefusals = '
 need test/repository/schemakeys_fullbuild_test.go 'slices.Concat(httpSchemaKeys(),.*)) {$'
 need test/repository/docfacts_test.go '^func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet('
-
-# The opt-in types as the Makefile builds them, before this one joins.
-oldOptIn=$(sed -n "s/^	tags=\"\$\$(sh tools\/request-type-tags.sh '' '' \([a-z0-9,]*\)).*/\1/p" Makefile | sed -n 1p)
 
 # rewrite FILE COMMAND... replaces FILE by what COMMAND writes reading it,
 # keeping the file's mode.
@@ -588,10 +583,7 @@ done)
 defaultTypes=$(for t in $types; do
 	case " $(printf '%s' "$optInTypes" | tr '\n' ' ') " in *" $t "*) ;; *) printf '%s\n' "$t" ;; esac
 done)
-typeWords=$(printf '%s' "$types" | tr '\n' ' ')
 defaultCommas=$(printf '%s' "$defaultTypes" | paste -s -d , -)
-newOptIn="$oldOptIn"
-[ -z "$optin" ] || newOptIn="${oldOptIn:+${oldOptIn},}${name}"
 
 # internal/fetch/requesttype.go: the constant, KnownRequestTypes and, of an
 # opt-in type, optInRequestTypes; gofmt aligns the constants.
@@ -630,25 +622,9 @@ if [ -n "$optin" ]; then
 	'
 fi
 
-# The Makefile: the loops over every type, and the builds of every opt-in
-# type.
-rewrite Makefile awk -v words="${typeWords% }" -v old="'' '' ${oldOptIn})" -v new="'' '' ${newOptIn})" '
-	function replace(s, from, to,    i, out) {
-		out = ""
-		while ((i = index(s, from)) > 0) { out = out substr(s, 1, i - 1) to; s = substr(s, i + length(from)) }
-		return out s
-	}
-	{ sub(/for type in [a-z0-9 ]+; do/, "for type in " words "; do"); print replace($0, old, new) }
-'
-
-# ci.yml: the request-types matrix, and the builds and the lint of every
-# opt-in type.
-rewrite .github/workflows/ci.yml awk -v name="$name" -v old="'' '' ${oldOptIn})" -v new="'' '' ${newOptIn})" '
-	function replace(s, from, to,    i, out) {
-		out = ""
-		while ((i = index(s, from)) > 0) { out = out substr(s, 1, i - 1) to; s = substr(s, i + length(from)) }
-		return out s
-	}
+# ci.yml: the request-types matrix. The Makefile's loops and the builds of
+# every opt-in type read the types from the tree.
+rewrite .github/workflows/ci.yml awk -v name="$name" '
 	$0 == "  request-types:" { inJob = 1 }
 	inJob && $0 == "        type:" { inList = 1; print; next }
 	inList && /^          - [a-z0-9]+$/ {
@@ -658,7 +634,7 @@ rewrite .github/workflows/ci.yml awk -v name="$name" -v old="'' '' ${oldOptIn})"
 		next
 	}
 	inList { if (!done) print "          - " name; done = 1; inList = 0; inJob = 0 }
-	{ print replace($0, old, new) }
+	{ print }
 '
 
 # The documentation's marked lists: a list of every type gets a TODO naming

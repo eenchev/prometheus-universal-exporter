@@ -894,11 +894,7 @@ func (c *stepsStateCache) of(key string) *stepsState {
 		s.used = now
 		return s
 	}
-	if len(c.byKey) >= mostLogins() {
-		if oldest, found := OldestEntry(c.byKey, func(s *stepsState) time.Time { return s.used }, nil); found {
-			delete(c.byKey, oldest)
-		}
-	}
+	DropOldest(c.byKey, mostLogins()-1, func(s *stepsState) time.Time { return s.used }, nil)
 	s := &stepsState{key: key, used: now}
 	c.byKey[key] = s
 	return s

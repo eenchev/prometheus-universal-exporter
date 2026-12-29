@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,6 +96,9 @@ func (s *Server) staticTargetsEndpoint() string {
 // which is also the lock the followed configuration is replaced under
 // (storeFollowed). So a scrape that read what a reload retired stores before
 // any scrape that read what the reload put in force has begun, or not at all.
+//
+// The slice of set's series is publishStaticResult's from the call on, which
+// labels them in it: no one else may hold it.
 func (s *Server) publishStaticResult(read configRead, target model.StaticTarget, identity otlpResourceIdentity, set model.MetricSet, fetched time.Time, at scrapeTime) {
 	// The target is in force by name too: a reload not yet followed has
 	// removed it.
@@ -105,7 +109,8 @@ func (s *Server) publishStaticResult(read configRead, target model.StaticTarget,
 	// endpoint and OTLP serve them. A read of the endpoint then only merges
 	// and writes, and labelling happens once per scrape, not once per read.
 	// The stored series never change after this: readers share them.
-	labelled := withStaticTargetLabel(set, target.Name)
+	labelled := set
+	labelStaticTarget(labelled.Metrics, target.Name)
 	s.staticMu.Lock()
 	if !read.targetStands(target.Collector, target.Name) {
 		s.staticMu.Unlock()
@@ -178,13 +183,18 @@ func staticTargetNamesByScan(file *model.StaticTargetFile) map[string]bool {
 // labels it (mergeStaticTargets). set itself is left alone. Series with the
 // same labels share one map (model.SharedLabels), so none may be changed.
 func withStaticTargetLabel(set model.MetricSet, name string) model.MetricSet {
-	out := model.MetricSet{Metrics: make([]model.Metric, len(set.Metrics)), Partial: set.Partial}
+	set.Metrics = slices.Clone(set.Metrics)
+	labelStaticTarget(set.Metrics, name)
+	return set
+}
+
+// labelStaticTarget is withStaticTargetLabel for series whose slice is the
+// caller's own: they are labelled in place, each given another label map.
+func labelStaticTarget(metrics []model.Metric, name string) {
 	var labels model.SharedLabels
-	for i, m := range set.Metrics {
-		m.Labels = labels.With(m.Labels, config.StaticTargetLabel, name)
-		out.Metrics[i] = m
+	for i := range metrics {
+		metrics[i].Labels = labels.With(metrics[i].Labels, config.StaticTargetLabel, name)
 	}
-	return out
 }
 
 // storedStaticResults returns the latest result of each target of file, by

@@ -15,7 +15,7 @@ import (
 // stale for StaleIfError more. When both are zero the collector does not
 // cache and nothing is stored.
 func (c *responseCache) Put(key, collector string, set model.MetricSet, ttl, staleIfError time.Duration, maxEntries int, now time.Time) {
-	c.PutFor(configRead{}, key, collector, set, nil, 0, ttl, staleIfError, maxEntries, now)
+	c.PutFor(configRead{}, key, collector, set, 0, nil, 0, ttl, staleIfError, maxEntries, now)
 }
 
 // cloneMetricSet returns a deep copy of in, which a test may change without

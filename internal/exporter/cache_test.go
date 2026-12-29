@@ -349,8 +349,8 @@ func TestAnEntryKeptForRevalidationOutlivesItsExpiry(t *testing.T) {
 	now := time.Now()
 	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1}}}
 	kept := &fetch.CachedResponse{StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: []byte("value=1")}
-	cache.PutFor(configRead{}, "kept", "c", set, kept, 0, time.Minute, 0, 2, now)
-	cache.PutFor(configRead{}, "plain", "c", set, nil, 0, time.Minute, 0, 2, now)
+	cache.PutFor(configRead{}, "kept", "c", set, 0, kept, 0, time.Minute, 0, 2, now)
+	cache.PutFor(configRead{}, "plain", "c", set, 0, nil, 0, time.Minute, 0, 2, now)
 	if got := cache.Revalidation("kept", now); got != nil {
 		t.Fatal("a fresh entry was handed to a revalidation")
 	}
@@ -364,8 +364,8 @@ func TestAnEntryKeptForRevalidationOutlivesItsExpiry(t *testing.T) {
 	if got := cache.Stats(later)["c"]; got != 1 {
 		t.Fatalf("%d entries after expiry, want the one kept", got)
 	}
-	cache.PutFor(configRead{}, "second", "c", set, nil, 0, time.Minute, 0, 2, later)
-	cache.PutFor(configRead{}, "third", "c", set, nil, 0, time.Minute, 0, 2, later)
+	cache.PutFor(configRead{}, "second", "c", set, 0, nil, 0, time.Minute, 0, 2, later)
+	cache.PutFor(configRead{}, "third", "c", set, 0, nil, 0, time.Minute, 0, 2, later)
 	if got := cache.Revalidation("kept", later); got != nil {
 		t.Fatal("the expired entry was kept over max_cache_entries")
 	}
@@ -382,7 +382,7 @@ func TestAnEntryIsNotKeptForRevalidationForEver(t *testing.T) {
 	now := time.Now()
 	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1}}}
 	kept := &fetch.CachedResponse{StatusCode: http.StatusOK, Headers: http.Header{"Etag": {`"v1"`}}, Body: []byte("value=1")}
-	cache.PutFor(configRead{}, "kept", "c", set, kept, 0, time.Minute, 0, 10, now)
+	cache.PutFor(configRead{}, "kept", "c", set, 0, kept, 0, time.Minute, 0, 10, now)
 	expired := now.Add(time.Minute)
 	if got := cache.Stats(expired.Add(59 * time.Minute))["c"]; got != 1 || cache.entries["kept"].set.Metrics != nil {
 		t.Fatalf("%d entries within the hour, want one without its series", got)
@@ -410,7 +410,7 @@ func TestTheCacheIsBoundedInBytes(t *testing.T) {
 	now := time.Now()
 	set := model.MetricSet{Metrics: []model.Metric{{Name: "demo_value", Type: model.GaugeMetricType, Value: 1, Labels: map[string]string{"text": strings.Repeat("x", 9000)}}}}
 	put := func(collector string, i int, response *fetch.CachedResponse) {
-		cache.PutFor(configRead{}, fmt.Sprint(collector, i), collector, set, response, 0, 24*time.Hour, 0, 100000, now.Add(time.Duration(i)*time.Millisecond))
+		cache.PutFor(configRead{}, fmt.Sprint(collector, i), collector, set, 0, response, 0, 24*time.Hour, 0, 100000, now.Add(time.Duration(i)*time.Millisecond))
 	}
 	held := func(key string) bool {
 		_, _, ok := cache.Get(key, 0, now.Add(time.Minute))

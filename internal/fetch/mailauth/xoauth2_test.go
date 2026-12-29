@@ -426,3 +426,35 @@ func TestATokenRequestHoldsAConnection(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// More scrapes asking at once than tokens are kept leave no more than are
+// kept once they have ended.
+func TestTheTokensKeptAreBoundedAfterABurst(t *testing.T) {
+	c := &netTokenCache{entries: map[string]*netTokenEntry{}}
+	const burst = maxTokenEntries + 300
+	release := make(chan struct{})
+	var asking, done sync.WaitGroup
+	asking.Add(burst)
+	for i := range burst {
+		done.Go(func() {
+			e, leave, err := c.ask(context.Background(), strconv.Itoa(i))
+			asking.Done()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			<-release
+			c.answered(e, netToken{value: "t", expires: time.Now().Add(time.Hour)})
+			leave()
+		})
+	}
+	asking.Wait()
+	if n := len(c.entries); n != burst {
+		t.Errorf("%d entries while %d scrapes ask, want each", n, burst)
+	}
+	close(release)
+	done.Wait()
+	if n := len(c.entries); n != maxTokenEntries {
+		t.Errorf("%d tokens kept after a burst of %d, want %d", n, burst, maxTokenEntries)
+	}
+}

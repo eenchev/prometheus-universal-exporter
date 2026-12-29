@@ -27,7 +27,7 @@
   },
   "properties": {
     "concurrency": {
-      "description": "How many targets are scraped at once. A target due while all are busy waits for a slot within its interval, and is skipped if none frees. Omit or 0 for the default, 8.",
+      "description": "How many targets are scraped at once. A target due while all are busy waits for a slot within its interval, and is skipped if none frees. Omit or 0 for the default: twice the scrapes due in a second, and at least 8.",
       "minimum": 0,
       "type": "integer"
     },

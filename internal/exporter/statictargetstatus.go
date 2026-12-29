@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -8,7 +9,6 @@ import (
 	"net/url"
 	"path"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -349,6 +349,14 @@ type staticStatusPage struct {
 	// to read.
 	Partial int               `json:"partial"`
 	Rows    []staticStatusRow `json:"static_targets"`
+	// Filter is ?filter=, the text the rows are cut to, Matching how many
+	// targets hold it, and More says that the page lists fewer: with tens of
+	// thousands, a page of them all took seconds to make and to draw.
+	// FilterKeeps are the page's other parameters, which its form sends again.
+	Filter      string          `json:"-"`
+	Matching    int             `json:"-"`
+	More        bool            `json:"-"`
+	FilterKeeps []pagekit.Param `json:"-"`
 	// ProbeKeys is how many keys the recent probes have, FailingProbes how
 	// many of them failed their latest probe.
 	ProbeKeys     int              `json:"probe_keys"`
@@ -496,9 +504,80 @@ func (s *Server) failingStaticTargets(targets []model.StaticTarget) int {
 	return failing
 }
 
+// staticStatusLimit is the most static targets the page lists, as many as a
+// list of the allocator's (allocator.MemberViewLimit). The JSON has them all.
+const staticStatusLimit = 1000
+
+// staticStatuses is the record of the last scrapes of each of targets, nil for
+// one not yet scraped. They are copied under the lock and read after it: the
+// backoff state is under a lock of its own, which is never taken under this
+// one.
+func (s *Server) staticStatuses(targets []model.StaticTarget) []*staticTargetStatus {
+	statuses := make([]*staticTargetStatus, len(targets))
+	s.staticMu.Lock()
+	defer s.staticMu.Unlock()
+	for i := range targets {
+		if st := s.lastScrapesLocked(&targets[i]); st != nil {
+			kept := *st
+			kept.recent = slices.Clone(st.recent)
+			statuses[i] = &kept
+		}
+	}
+	return statuses
+}
+
+// listTargets counts the targets by the result of their last scrape and is
+// those the page lists, by index and in the page's order: those that hold its
+// Filter, limit of them at most when limit is not 0. shown is a target's
+// address as the page has it.
+func (page *staticStatusPage) listTargets(targets []model.StaticTarget, statuses []*staticTargetStatus, shown func(*model.StaticTarget) string, limit int) []int {
+	listed := make([]int, 0, len(targets))
+	results := make([]string, len(targets))
+	needle := strings.ToLower(page.Filter)
+	for i := range targets {
+		target := &targets[i]
+		results[i] = statusNotScraped
+		if st := statuses[i]; st != nil {
+			results[i] = staticResult(st.last)
+			if !st.last.ok {
+				page.Failing++
+			}
+		}
+		switch results[i] {
+		case statusNotScraped:
+			page.NotScraped++
+		case statusPartial:
+			page.Partial++
+		}
+		if needle == "" || strings.Contains(strings.ToLower(staticMatchText(target, shown(target), results[i])), needle) {
+			listed = append(listed, i)
+		}
+	}
+	page.Matching = len(listed)
+	// Failing targets first, then the partial ones, then the rest, each by
+	// name.
+	rank := func(i int) int {
+		switch {
+		case statuses[i] != nil && !statuses[i].last.ok:
+			return 0
+		case results[i] == statusPartial:
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(listed, func(a, b int) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), strings.Compare(targets[a].Name, targets[b].Name))
+	})
+	if limit > 0 && len(listed) > limit {
+		listed, page.More = listed[:limit], true
+	}
+	return listed
+}
+
 // staticStatusPageFor builds the page of targets, those in force with cfg,
-// as of now.
-func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTarget, now time.Time) staticStatusPage {
+// as of now, with a row for those that hold filter, limit of them at most
+// when limit is not 0.
+func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTarget, filter string, limit int, now time.Time) staticStatusPage {
 	collectors := make(map[string]*model.Collector, len(cfg.Collectors))
 	for i := range cfg.Collectors {
 		collectors[cfg.Collectors[i].Name] = &cfg.Collectors[i]
@@ -513,6 +592,7 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		CollectorsLink:    rootLink(s.staticTargetsStatusEndpoint()) + relativeLink(pageCollectors),
 		PerKey:            recentProbesPerKey,
 		MaxKeys:           recentProbeKeys,
+		Filter:            strings.TrimSpace(filter),
 	}
 	if s.allocatorStatus != nil {
 		page.Bundle = allocatorBundleFor(s.allocatorStatus(), s.manager.Generation(), now)
@@ -528,18 +608,7 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 			page.FailingProbes++
 		}
 	}
-	// The records are copied under the lock and read after it: the backoff
-	// state is under a lock of its own, which is never taken under this one.
-	statuses := make([]*staticTargetStatus, len(targets))
-	s.staticMu.Lock()
-	for i := range targets {
-		if st := s.lastScrapesLocked(&targets[i]); st != nil {
-			kept := *st
-			kept.recent = slices.Clone(st.recent)
-			statuses[i] = &kept
-		}
-	}
-	s.staticMu.Unlock()
+	statuses := s.staticStatuses(targets)
 	exported := 0
 	for i := range targets {
 		if targets[i].ExportViaOTLP {
@@ -549,11 +618,18 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 	page.OTLP = s.otlpStatusSectionFor(cfg.OTLP, exported, now)
 	page.AllViaOTLP = len(targets) > 0 && exported == len(targets)
 	page.ProbesFirst = len(targets) == 0 && page.ProbeKeys > 0
-	page.Rows = make([]staticStatusRow, 0, len(targets))
-	for i := range targets {
+	shown := func(target *model.StaticTarget) string {
+		if c := collectors[target.Collector]; c != nil {
+			return fetch.DisplayTarget(c, target.Target)
+		}
+		return fetch.DisplayTarget(&model.Collector{}, target.Target)
+	}
+	listed := page.listTargets(targets, statuses, shown, limit)
+	page.Rows = make([]staticStatusRow, 0, len(listed))
+	for _, i := range listed {
 		target := &targets[i]
 		row := staticStatusRow{
-			Name: target.Name, Collector: target.Collector, Target: target.Target,
+			Name: target.Name, Collector: target.Collector, Target: shown(target),
 			Labels:        map[string]string{},
 			Interval:      time.Duration(target.Interval).String(),
 			ExportViaOTLP: target.ExportViaOTLP,
@@ -563,20 +639,13 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		if o, ok := origins[target.Name]; ok {
 			row.DiscoveredBy = &o
 		}
-		if c := collectors[target.Collector]; c != nil {
-			row.Target = fetch.DisplayTarget(c, target.Target)
-		} else {
-			row.Target = fetch.DisplayTarget(&model.Collector{}, target.Target)
-		}
-		var labels []string
-		for _, name := range model.SortedKeys(target.Labels) {
+		for name, value := range target.Labels {
 			// A label written "" is the label left out (withTargetLabels).
-			if value := target.Labels[name]; value != "" {
+			if value != "" {
 				row.Labels[name] = value
-				labels = append(labels, name+"="+value)
 			}
 		}
-		row.LabelText = strings.Join(labels, ", ")
+		row.LabelText = staticLabelText(target)
 		if trip, ok := s.chains.ofTarget(target.Name); ok {
 			// The workflow of the target's last scrape that made its
 			// chain; one answered from the cache since is one grey block.
@@ -600,30 +669,28 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 				row.RecentBad++
 			}
 		}
-		row.Match = strings.Join([]string{row.Name, row.Collector, row.Target, row.LabelText, row.Result}, "\n")
-		if row.Failing {
-			page.Failing++
-		}
-		if row.Result == statusNotScraped {
-			page.NotScraped++
-		}
-		if row.Result == statusPartial {
-			page.Partial++
-		}
+		row.Match = staticMatchText(target, row.Target, row.Result)
 		page.Rows = append(page.Rows, row)
 	}
-	// Failing targets first, then the partial ones, then the rest, each by
-	// name.
-	sort.SliceStable(page.Rows, func(i, j int) bool {
-		if page.Rows[i].Failing != page.Rows[j].Failing {
-			return page.Rows[i].Failing
-		}
-		if a, b := page.Rows[i].Result == statusPartial, page.Rows[j].Result == statusPartial; a != b {
-			return a
-		}
-		return page.Rows[i].Name < page.Rows[j].Name
-	})
 	return page
+}
+
+// staticLabelText is a target's labels as the page writes them.
+func staticLabelText(target *model.StaticTarget) string {
+	var labels []string
+	for _, name := range model.SortedKeys(target.Labels) {
+		if value := target.Labels[name]; value != "" {
+			labels = append(labels, name+"="+value)
+		}
+	}
+	return strings.Join(labels, ", ")
+}
+
+// staticMatchText is what a filter of the static targets matches of one,
+// shown and with a result as its row has them: ?filter=, and as it is typed
+// the page's box.
+func staticMatchText(target *model.StaticTarget, shown, result string) string {
+	return strings.Join([]string{target.Name, target.Collector, shown, staticLabelText(target), result}, "\n")
 }
 
 // showLastScrape fills row with what st says of the target's last scrape, as
@@ -794,7 +861,12 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 	}
 	cfg, file := s.manager.InForce()
 	targets := staticTargetsOf(file)
-	page := s.staticStatusPageFor(cfg, targets, time.Now())
+	limit := staticStatusLimit
+	if format == "json" {
+		limit = 0
+	}
+	page := s.staticStatusPageFor(cfg, targets, query.Get("filter"), limit, time.Now())
+	page.FilterKeeps = pagekit.OtherParams(query, "filter", "format")
 	page.ExplainKeeps = pagekit.OtherParams(query, "rule", "endpoint", "format")
 	if rule, endpoint := query.Get("rule"), query.Get("endpoint"); rule != "" {
 		// The page explains the match under its form, which keeps them.

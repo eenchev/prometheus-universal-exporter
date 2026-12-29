@@ -3,15 +3,12 @@ package exporter
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
@@ -35,9 +32,9 @@ import (
 // one endpoint, and the same metric from two targets must stay two series. A
 // target not scraped yet is absent. A target removed from the file is dropped
 // with the reload. ?targets= narrows a read to the targets it names
-// (requestedStaticTargets). The merge of the results is kept until a scrape
-// publishes a result or a reload changes the targets (currentStaticView), so
-// reads between two scrapes only write it.
+// (requestedStaticTargets). The results are held in a compact form
+// (staticstore.go), from which each read is merged and written, piece by
+// piece (staticview.go).
 
 // DefaultStaticTargetsPath is where the static targets are served unless
 // --web.static-targets-path says otherwise.
@@ -105,31 +102,22 @@ func (s *Server) publishStaticResult(read configRead, target model.StaticTarget,
 	if !s.staticTargetInForce(target.Name) {
 		return
 	}
-	// The series are stored already labelled with the target, as the
-	// endpoint and OTLP serve them. A read of the endpoint then only merges
-	// and writes, and labelling happens once per scrape, not once per read.
-	// The stored series never change after this: readers share them.
-	labelled := set
-	labelStaticTarget(labelled.Metrics, target.Name)
+	// The result is stored in a form of its own, already labelled with the
+	// target (staticstore.go). It never changes after this: readers share it.
+	stored := storeStaticResult(target.Name, target.Labels, &set, fetched)
 	s.staticMu.Lock()
 	if !read.targetStands(target.Collector, target.Name) {
 		s.staticMu.Unlock()
 		return
 	}
 	if s.staticResults == nil {
-		s.staticResults = map[string]model.MetricSet{}
-		s.staticFetched = map[string]time.Time{}
+		s.staticResults = map[string]*storedResult{}
 	}
-	s.staticResults[target.Name] = labelled
-	s.staticGeneration++
-	if fetched.IsZero() {
-		delete(s.staticFetched, target.Name)
-	} else {
-		s.staticFetched[target.Name] = fetched
-	}
+	s.staticResults[target.Name] = stored
 	s.staticMu.Unlock()
 	if target.ExportViaOTLP {
-		s.queueOTLPResource(withoutResourceLabels(labelled, target), identity, at)
+		labelStaticTarget(set.Metrics, target.Name)
+		s.queueOTLPResource(withoutResourceLabels(set, target), identity, at)
 	}
 }
 
@@ -198,26 +186,17 @@ func labelStaticTarget(metrics []model.Metric, name string) {
 }
 
 // storedStaticResults returns the latest result of each target of file, by
-// name, with the generation of those results. It forgets the results of
-// targets no longer in force. Each result's data is aged as of now. With a
-// zero now it is left as stored, for the endpoint's view, which ages it at
-// every read.
-func (s *Server) storedStaticResults(file *model.StaticTargetFile, now time.Time) ([]namedSet, uint64) {
-	var targets []model.StaticTarget
-	if file != nil {
-		targets = file.Targets
-	}
+// name. It forgets the results of targets no longer in force.
+func (s *Server) storedStaticResults(file *model.StaticTargetFile) []*storedResult {
+	targets := staticTargetsOf(file)
 	current := make(map[string]bool, len(targets))
-	var out []namedSet
+	out := make([]*storedResult, 0, len(targets))
 	s.staticMu.Lock()
-	generation := s.staticGeneration
-	for _, target := range targets {
-		current[target.Name] = true
-		if set, ok := s.staticResults[target.Name]; ok {
-			if fetched, aged := s.staticFetched[target.Name]; aged && !now.IsZero() {
-				set = withResultAge(set, now.Sub(fetched))
-			}
-			out = append(out, namedSet{name: target.Name, set: set, labelled: true})
+	for i := range targets {
+		name := targets[i].Name
+		current[name] = true
+		if result, ok := s.staticResults[name]; ok {
+			out = append(out, result)
 		}
 	}
 	// Only the file in force says which targets are gone: one a reload has
@@ -227,7 +206,6 @@ func (s *Server) storedStaticResults(file *model.StaticTargetFile, now time.Time
 		for name := range s.staticResults {
 			if !current[name] {
 				delete(s.staticResults, name)
-				delete(s.staticFetched, name)
 			}
 		}
 		for name := range s.staticLastSuccess {
@@ -242,143 +220,17 @@ func (s *Server) storedStaticResults(file *model.StaticTargetFile, now time.Time
 		}
 	}
 	s.staticMu.Unlock()
-	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
-	return out, generation
+	slices.SortFunc(out, func(a, b *storedResult) int { return strings.Compare(a.name, b.name) })
+	return out
 }
 
-// staticTargetsView is the endpoint's merge of the targets' results. It is
-// kept until a scrape publishes a result or a reload changes the targets, so
-// a read between two scrapes does not merge again and mostly does not render
-// again. merged holds the series as stored. aged holds the series whose value
-// is the data's age, set at each read. rendered and renderedOM are the
-// exposition of merged, in the text format and in OpenMetrics, when merged
-// has no such series. They are served as they are to unfiltered reads. Each
-// is written at the first read that asks for its format (rendering): one
-// Prometheus reads one format, and with many targets each is tens of
-// megabytes and seconds of work.
-type staticTargetsView struct {
-	generation uint64
-	file       *model.StaticTargetFile
-	merged     model.MetricSet
-	aged       []agedSeries
-	textOnce   sync.Once
-	rendered   []byte
-	omOnce     sync.Once
-	renderedOM []byte
-	// utf8Names says merged holds a name that is not classic, of a
-	// collector that keeps or kept UTF-8 names: it is then written for each
-	// read as the reader asks (nameescaping.go), not rendered ahead.
-	utf8Names bool
-}
-
-// agedSeries is a series of the view whose value is its target's data's age.
-type agedSeries struct {
-	index  int
-	target string
-}
-
-// currentStaticView returns the view of the results in force, merging them
-// again only when they changed since the last one. Reads wait for a merge in
-// progress rather than merging too, so a clash is logged once per change.
-func (s *Server) currentStaticView() *staticTargetsView {
-	// The file is read once the view is this read's to build, so a read
-	// that waited for another's does not build from a file replaced since.
+// currentStaticView returns the view of the results in force. Reads make
+// theirs one after the other, so what one logs of the clashes, and settles,
+// is of results no older than the read's before it.
+func (s *Server) currentStaticView() *staticView {
 	s.staticViewMu.Lock()
 	defer s.staticViewMu.Unlock()
-	file := s.manager.StaticTargetFile()
-	s.staticMu.Lock()
-	generation := s.staticGeneration
-	s.staticMu.Unlock()
-	if v := s.staticView; v != nil && v.generation == generation && v.file == file {
-		return v
-	}
-	results, generation := s.storedStaticResults(file, time.Time{})
-	v := &staticTargetsView{generation: generation, file: file, merged: s.mergeStaticTargets(results)}
-	for i, m := range v.merged.Metrics {
-		if m.Name == resultAgeMetric {
-			v.aged = append(v.aged, agedSeries{index: i, target: m.Labels[config.StaticTargetLabel]})
-		}
-	}
-	// An answer with a non-classic name is written as each reader's Accept
-	// asks (nameescaping.go), so it is not rendered ahead. The stored
-	// results decide this, not the configuration in force: a reload that
-	// takes a collector off utf8 keeps its targets' results, UTF-8 names
-	// and all, until they are scraped again.
-	v.utf8Names = hasUTF8Names(&v.merged)
-	s.staticView = v
-	return v
-}
-
-// keepsRendering reports whether the view's exposition is the same for every
-// unfiltered read of a format, so that it is written once and kept.
-func (v *staticTargetsView) keepsRendering() bool { return len(v.aged) == 0 && !v.utf8Names }
-
-// rendering is the view's exposition in OpenMetrics or in the text format,
-// written at the first read that asks for it; a read that comes meanwhile
-// waits for it. It is for a view that keepsRendering. The buffer is made as
-// large as the last view's exposition was, and a little more: growing it to
-// tens of megabytes would copy it, and leave garbage, several times over.
-func (v *staticTargetsView) rendering(s *Server, openMetrics bool) []byte {
-	if openMetrics {
-		v.omOnce.Do(func() {
-			var e expositionWriter
-			v.renderedOM = e.appendOpenMetrics(sizedAsBefore(&s.staticSizeOM), &v.merged)
-			s.staticSizeOM.Store(int64(len(v.renderedOM)))
-		})
-		return v.renderedOM
-	}
-	v.textOnce.Do(func() {
-		v.rendered = appendMetricSet(sizedAsBefore(&s.staticSizeText), &v.merged)
-		s.staticSizeText.Store(int64(len(v.rendered)))
-	})
-	return v.rendered
-}
-
-// sizedAsBefore is an empty buffer with room for an exposition of the size
-// noted, and a sixteenth more for values that got longer since.
-func sizedAsBefore(noted *atomic.Int64) []byte {
-	size := noted.Load()
-	return make([]byte, 0, size+size/16)
-}
-
-// read is the view's series for one read: the view's own when none is
-// aged, else a copy with each age as of now. The view's series are shared
-// between reads and never changed.
-func (v *staticTargetsView) read(s *Server, now time.Time) model.MetricSet {
-	if len(v.aged) == 0 {
-		return v.merged
-	}
-	out := model.MetricSet{Metrics: make([]model.Metric, len(v.merged.Metrics))}
-	copy(out.Metrics, v.merged.Metrics)
-	s.staticMu.Lock()
-	for _, a := range v.aged {
-		if fetched, ok := s.staticFetched[a.target]; ok {
-			out.Metrics[a.index].Value = max(now.Sub(fetched).Seconds(), 0)
-		}
-	}
-	s.staticMu.Unlock()
-	return out
-}
-
-// withResultAge is set with its http_exporter_result_age_seconds set to age,
-// in a copy of its series, so the stored result is left as it was.
-func withResultAge(set model.MetricSet, age time.Duration) model.MetricSet {
-	out := model.MetricSet{Metrics: make([]model.Metric, len(set.Metrics))}
-	copy(out.Metrics, set.Metrics)
-	for i := range out.Metrics {
-		if out.Metrics[i].Name == resultAgeMetric {
-			out.Metrics[i].Value = max(age.Seconds(), 0)
-		}
-	}
-	return out
-}
-
-// namedSet is a target's result; labelled when its series already carry
-// static_target, as the stored results do.
-type namedSet struct {
-	name     string
-	set      model.MetricSet
-	labelled bool
+	return s.mergeStaticTargets(s.storedStaticResults(s.manager.StaticTargetFile()))
 }
 
 // errFamilyTypeClash is a target's family whose type another target's family
@@ -433,30 +285,12 @@ func (s *Server) staticTargetsHandler(w http.ResponseWriter, r *http.Request) {
 	// Every target is merged, whether the read is filtered or not. So which
 	// family keeps its type in a clash, and what is logged about it, does
 	// not depend on which targets a read asked for. A filtered read serves
-	// exactly the named targets' part of an unfiltered read. The merge is
-	// kept between scrapes (currentStaticView), so most reads only write it.
+	// exactly the named targets' part of an unfiltered read.
 	view := s.currentStaticView()
-	if names == nil && view.keepsRendering() {
-		format := negotiateFormat(r.Header.Get("Accept"))
-		format.escaping = ""
-		rendered := view.rendering(s, format.openMetrics)
-		w.Header().Set("Content-Type", format.contentType())
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Add("Vary", "Accept")
-		_, _ = w.Write(rendered) //nolint:gosec // G705: text/plain with nosniff, never rendered as HTML
-		return
-	}
-	merged := view.read(s, time.Now())
 	if names != nil {
-		kept := make([]model.Metric, 0, len(merged.Metrics))
-		for _, m := range merged.Metrics {
-			if names[m.Labels[config.StaticTargetLabel]] {
-				kept = append(kept, m)
-			}
-		}
-		merged.Metrics = kept
+		view = view.only(names)
 	}
-	writeMetricSet(w, r, &merged, view.utf8Names)
+	view.write(w, r, time.Now())
 }
 
 // staticTargetsParam is the query parameter that narrows the endpoint to some
@@ -513,89 +347,6 @@ func (s *Server) requestedStaticTargets(query url.Values) (map[string]bool, erro
 	return names, nil
 }
 
-// mergeStaticTargets puts the targets' results into one exposition. Every
-// series is labelled with its target, and each family's series are together,
-// as the text format requires, in the order the families first appear. If a
-// target exports a family with another type than an earlier target, the
-// family is left out for that target and logged, since one family cannot have
-// two types. The same holds for a family named like a series of an earlier
-// target's histogram or summary, and for a histogram or summary with a series
-// named like an earlier target's family (errFamilyNameClash). The rest of
-// both targets is served.
-func (s *Server) mergeStaticTargets(results []namedSet) model.MetricSet {
-	clashes := map[subjectKey]staticClash{}
-	type family struct {
-		typ     model.MetricType
-		metrics []model.Metric
-	}
-	families := map[string]*family{}
-	// derived is, for the name of every series of a histogram or summary
-	// on the endpoint, the family it is a series of.
-	derived := map[string]string{}
-	// A name can be as long as its collector's
-	// limits.max_metric_name_length allows, and the operator may raise that.
-	// So the lines show it the way an error shows a name (model.ShownName).
-	// The clash is remembered under the whole name, so two names that start
-	// alike are two clashes.
-	leftOut := func(target string, m model.Metric, clash error, attrs ...any) {
-		key := staticClashKey(target, m.Name)
-		clashes[key] = staticClash{target: target, metric: m.Name}
-		s.failures.failed(s.logger, slog.LevelWarn, key,
-			"static target metric left out of the static targets endpoint", "exposition", clash,
-			append([]any{"target", target, "metric", model.ShownName(m.Name), "type", string(m.Type)}, attrs...)...)
-	}
-	var order []string
-	for _, result := range results {
-		set := result.set
-		if !result.labelled {
-			set = withStaticTargetLabel(set, result.name)
-		}
-		for _, m := range set.Metrics {
-			f := families[m.Name]
-			if f == nil {
-				// A family new to the endpoint: its name, and the names
-				// of its series, must be nobody else's.
-				if owner, taken := derived[m.Name]; taken {
-					leftOut(result.name, m, errFamilyNameClash, "clashes_with", model.ShownName(owner), "type_in_use", string(families[owner].typ))
-					continue
-				}
-				clash := ""
-				for _, name := range derivedSeriesNames(m.Name, m.Type) {
-					if _, taken := families[name]; taken {
-						clash = name
-						break
-					}
-				}
-				if clash != "" {
-					leftOut(result.name, m, errFamilyNameClash, "clashes_with", model.ShownName(clash), "type_in_use", string(families[clash].typ))
-					continue
-				}
-				f = &family{typ: m.Type}
-				families[m.Name] = f
-				order = append(order, m.Name)
-				for _, name := range derivedSeriesNames(m.Name, m.Type) {
-					derived[name] = m.Name
-				}
-			}
-			if f.typ != m.Type {
-				leftOut(result.name, m, errFamilyTypeClash, "type_in_use", string(f.typ))
-				continue
-			}
-			f.metrics = append(f.metrics, m)
-		}
-	}
-	s.settleStaticClashes(clashes, results)
-	series := 0
-	for _, f := range families {
-		series += len(f.metrics)
-	}
-	out := model.MetricSet{Metrics: make([]model.Metric, 0, series)}
-	for _, name := range order {
-		out.Metrics = append(out.Metrics, families[name].metrics...)
-	}
-	return out
-}
-
 // staticClash is a target's metric left out of the endpoint for its type.
 type staticClash struct{ target, metric string }
 
@@ -606,7 +357,7 @@ type staticClash struct{ target, metric string }
 // was fixed. Without this, a clash that went away was never reported as gone,
 // and one that came back within the failure log's memory looked like the old
 // one continuing.
-func (s *Server) settleStaticClashes(clashes map[subjectKey]staticClash, results []namedSet) {
+func (s *Server) settleStaticClashes(clashes map[subjectKey]staticClash, results []*storedResult) {
 	served := make(map[string]bool, len(results))
 	for _, result := range results {
 		served[result.name] = true

@@ -482,7 +482,7 @@ func TestAStaticTargetBacksOffAndSharesTheProbesState(t *testing.T) {
 		t.Fatalf("the static target was sent %d requests, want 1", sent)
 	}
 	up := -1.0
-	for _, m := range server.staticResults["s"].Metrics {
+	for _, m := range server.staticResults["s"].metricSet(time.Time{}).Metrics {
 		if m.Name == "http_exporter_target_up" {
 			up = m.Value
 		}

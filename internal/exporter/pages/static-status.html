@@ -89,6 +89,8 @@ table.signals td.err { min-width: 11em; }
   table.results td[data-label]::before { content: attr(data-label); display: block; color: var(--text-secondary); font: var(--fs-sm)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 }
 .card > .scroll, .card > form.filter.table { margin-top: var(--sp-2); }
+form.filter.table .filter-row { display: flex; gap: var(--sp-2); }
+form.filter.table .filter-row button { flex: none; }
 @@statusviews.Style@@@@pagekit.RefreshStyle@@@@pagekit.SortableStyle@@p.note:empty { display: none; }
 dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 25%); }
 dialog#whole::backdrop { background: rgb(0 0 0 / 0.5); }
@@ -377,11 +379,25 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 {{- end}}
 {{- if .Total}}
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ENDPOINTS.md#status-page">Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ! partial, as some of it was not read, ✗ failed, ~ stale result served, … skipped by backoff).</p>
-<form class="filter table" id="static-filter-form" role="search" aria-label="Filter the static targets" hidden>
+{{- $all := or .More .Filter}}
+<form class="filter table" id="static-filter-form" role="search" aria-label="Filter the static targets"{{if $all}} method="get" data-all{{else}} hidden{{end}}>
+{{- if $all}}{{range .FilterKeeps}}
+<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{- end}}{{end}}
 <label for="static-filter">Filter: name, collector, target, labels or result</label>
+{{- if $all}}
+<span class="filter-row"><input id="static-filter" name="filter" type="search" value="{{.Filter}}" autocomplete="off" spellcheck="false"><button type="submit" class="primary">Search all</button></span>
+{{- else}}
 <input id="static-filter" type="search" autocomplete="off" spellcheck="false">
+{{- end}}
 </form>
-<p class="note muted" data-rows-of="static-targets-table" role="status" aria-live="polite"></p>
+{{- if .Filter}}
+<p class="note">{{if .Matching}}{{.Matching}}{{else}}None{{end}} of the {{.Total}} static targets hold{{if eq .Matching 1}}s{{end}} “{{.Filter}}”.</p>
+{{- end}}
+{{- if .More}}
+<p class="note" id="static-more">{{len .Rows}} of {{.Matching}} are listed, failing first. Typing filters these; Search all looks through every one.</p>
+{{- end}}
+<p class="note muted" data-rows-of="static-targets-table"{{if .More}} data-noun="static targets listed"{{end}} role="status" aria-live="polite"></p>
 <div class="scroll">
 <table class="results" id="static-targets-table" role="table">
 <thead role="rowgroup"><tr role="row"><th role="columnheader" data-sort="text">Target</th><th role="columnheader" data-sort="text">Result</th><th role="columnheader" data-sort="num">Recent</th><th role="columnheader" data-sort="num">Failures</th><th role="columnheader" data-sort="num">Interval</th><th role="columnheader" data-sort="num">Last scrape</th><th role="columnheader" data-sort="text">Last error</th></tr></thead>

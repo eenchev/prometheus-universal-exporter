@@ -512,7 +512,9 @@ as a timeout.
 - A [static target](STATIC-TARGETS.md) shares its collector's limit, but
   waits for a free slot within its scrape budget instead of failing
   immediately, because nothing is waiting on its answer. If no slot frees up
-  in time, the scrape fails in the `concurrency` stage.
+  in time, the scrape fails in the `concurrency` stage. When the collector
+  sets no limit, its static targets are not held to 32 but to the target
+  file's [`concurrency`](STATIC-TARGETS.md#scraping), if that is more.
 - The default, 32, is well above what one Prometheus usually sends a single
   backend at once. Lower it for a backend that cannot take many requests at
   a time, and raise it for a collector with many slow targets. A negative
@@ -751,7 +753,7 @@ cost is their product:
 | A series' labels | `max_labels_per_metric` × (`max_label_name_length` + `max_label_value_length`) | 20 × 700 bytes |
 | The answer to Prometheus | the series × their labels | about 140 MB at most |
 | The cached results, all together | [a quarter of the memory limit](#the-caches-memory) | 512 MiB without a memory limit |
-| The scrapes at once | `max_concurrent_probes` a collector, `--probe.max-concurrent` in all | 32, unbounded (64 with the Helm chart) |
+| The scrapes at once | `max_concurrent_probes` a collector, `--probe.max-concurrent` in all | 32 ([more for many static targets](STATIC-TARGETS.md#scraping)), unbounded (64 with the Helm chart) |
 
 The defaults are generous, for targets you run. For a `/probe` whose
 targets others choose, lower `max_response_bytes` and `max_metrics` to what

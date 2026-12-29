@@ -690,9 +690,6 @@ func (s *Server) forgetStaticTargetsGoneLocked(defined map[string]uint64) {
 	for name := range s.staticResults {
 		if _, kept := defined[name]; !kept {
 			delete(s.staticResults, name)
-			delete(s.staticFetched, name)
-			// The endpoint's merge holds the result: it is made again.
-			s.staticGeneration++
 		}
 	}
 	for name := range s.staticLastSuccess {

@@ -2,7 +2,9 @@ package model
 
 import (
 	"cmp"
+	"math"
 	"reflect"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -15,8 +17,8 @@ import (
 type StaticTargetFile struct {
 	// Interval is how often a target that sets none is scraped. Required.
 	Interval Duration `yaml:"interval"`
-	// Concurrency is how many targets are scraped at once;
-	// DefaultStaticTargetConcurrency when unset or 0.
+	// Concurrency is how many targets are scraped at once; when unset or 0,
+	// ScrapeConcurrency works it out from the targets.
 	Concurrency int            `yaml:"concurrency"`
 	Targets     []StaticTarget `yaml:"targets"`
 	// Discovered are the file's discovered_targets entries, and Written how
@@ -32,17 +34,35 @@ type StaticTargetFile struct {
 	Rules     any               `yaml:"-"`
 }
 
-// DefaultStaticTargetConcurrency is how many static targets are scraped at
-// once when the file does not say, so a large file cannot open an unbounded
-// number of connections.
+// DefaultStaticTargetConcurrency is the least number of static targets that
+// are scraped at once when the file does not say.
 const DefaultStaticTargetConcurrency = 8
 
+// defaultScrapeTime is how long the file's scrapes may take on average with
+// the concurrency a file is given that sets none, in seconds. Most take
+// milliseconds, and a few that wait for a dead target take their whole
+// timeout.
+const defaultScrapeTime = 2
+
 // ScrapeConcurrency is how many of the file's targets are scraped at once.
+// For a file that does not say, it is what its targets need: as many as come
+// due in defaultScrapeTime, and at least DefaultStaticTargetConcurrency. With
+// a fixed number, a file of many targets lost turns for want of a slot. It
+// goes through the targets.
 func (f *StaticTargetFile) ScrapeConcurrency() int {
-	if f == nil || f.Concurrency <= 0 {
+	switch {
+	case f == nil:
 		return DefaultStaticTargetConcurrency
+	case f.Concurrency > 0:
+		return f.Concurrency
 	}
-	return f.Concurrency
+	perSecond := 0.0
+	for i := range f.Targets {
+		if interval := time.Duration(f.Targets[i].Interval); interval > 0 {
+			perSecond += 1 / interval.Seconds()
+		}
+	}
+	return max(DefaultStaticTargetConcurrency, int(math.Ceil(perSecond*defaultScrapeTime-1e-9)))
 }
 
 // StaticTarget describes one fully specified request. Every per-scrape

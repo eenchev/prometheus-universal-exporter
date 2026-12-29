@@ -96,7 +96,7 @@ func TestAFamilyTypeClashLeavesOutTheLaterTarget(t *testing.T) {
 	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}, nil)
 	logs := testutil.CaptureLogs(t)
 	server.logger = slog.Default()
-	merged := server.mergeStaticTargets([]namedSet{
+	merged := server.mergedStaticTargets([]namedSet{
 		{name: "a", set: model.MetricSet{Metrics: []model.Metric{{Name: "shared", Type: model.GaugeMetricType, Value: 1}}}},
 		{name: "b", set: model.MetricSet{Metrics: []model.Metric{{Name: "shared", Type: model.CounterMetricType, Value: 2}, {Name: "own", Type: model.GaugeMetricType, Value: 3}}}},
 	})
@@ -212,23 +212,23 @@ func TestAFamilyTypeClashThatEndsIsLoggedAsEnded(t *testing.T) {
 	count := func(msg string) int { return strings.Count(logs.String(), `"msg":"`+msg+`"`) }
 	const left, back = "static target metric left out of the static targets endpoint", "static target metric back on the static targets endpoint"
 
-	server.mergeStaticTargets([]namedSet{gauge, counter})
-	server.mergeStaticTargets([]namedSet{gauge, counter})
+	server.mergedStaticTargets([]namedSet{gauge, counter})
+	server.mergedStaticTargets([]namedSet{gauge, counter})
 	if count(left) != 1 || count(back) != 0 {
 		t.Fatalf("a clash on two reads logged %d warnings and %d recoveries, want 1 and 0:\n%s", count(left), count(back), logs)
 	}
-	if merged := server.mergeStaticTargets([]namedSet{gauge, fixed}); len(merged.Metrics) != 2 {
+	if merged := server.mergedStaticTargets([]namedSet{gauge, fixed}); len(merged.Metrics) != 2 {
 		t.Fatalf("once b agrees, both are served: %+v", merged.Metrics)
 	}
 	if count(back) != 1 || !strings.Contains(logs.String(), `"failures":2`) {
 		t.Fatalf("the end of the clash was not logged with its count:\n%s", logs)
 	}
-	server.mergeStaticTargets([]namedSet{gauge, counter})
+	server.mergedStaticTargets([]namedSet{gauge, counter})
 	if count(left) != 2 {
 		t.Fatalf("a clash that came back was not logged afresh:\n%s", logs)
 	}
-	server.mergeStaticTargets([]namedSet{gauge})
-	server.mergeStaticTargets([]namedSet{gauge, counter})
+	server.mergedStaticTargets([]namedSet{gauge})
+	server.mergedStaticTargets([]namedSet{gauge, counter})
 	if count(back) != 1 || count(left) != 3 {
 		t.Fatalf("a clash whose target left was logged as recovered, or not forgotten: %d recoveries, %d warnings:\n%s", count(back), count(left), logs)
 	}
@@ -401,9 +401,6 @@ func TestStaticTargetsSharingAResourceStayApartOverOTLP(t *testing.T) {
 		}
 	}
 	for _, result := range server.staticTargetResults() {
-		if !result.labelled {
-			t.Fatalf("the result of %s is not stored labelled", result.name)
-		}
 		for _, m := range result.set.Metrics {
 			if m.Labels["static_target"] != result.name {
 				t.Fatalf("the published result of %s is labelled %v", result.name, m.Labels)
@@ -418,11 +415,11 @@ func TestStaticTargetsSharingAResourceStayApartOverOTLP(t *testing.T) {
 	}
 }
 
-// The endpoint keeps its merge of the results between scrapes: a second read
-// neither merges nor renders again, a published result or a change of the
-// targets makes the next read merge again, and a filtered read of the kept
-// merge serves only the targets it names, leaving the merge whole.
-func TestTheStaticTargetsEndpointKeepsItsMergeBetweenScrapes(t *testing.T) {
+// Every read of the endpoint is of the results as they are: a second read with
+// nothing published is the same answer, a published result or a change of the
+// targets shows in the next read, and a filtered read serves only the targets
+// it names, leaving the results whole.
+func TestTheStaticTargetsEndpointServesTheLatestResults(t *testing.T) {
 	target := testutil.Serving(t, "text/plain", "value=42\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
@@ -433,36 +430,23 @@ func TestTheStaticTargetsEndpointKeepsItsMergeBetweenScrapes(t *testing.T) {
 	server.scrapeStaticTargets(context.Background(), 0)
 
 	first := getStaticTargets(t, server, "/static-targets")
-	view := server.staticView
-	if view == nil || view.rendered == nil {
-		t.Fatal("the read kept no rendered merge")
-	}
-	// Only the format a read asked for is written: with many targets each
-	// is tens of megabytes.
-	if view.renderedOM != nil {
-		t.Error("a read of the text format wrote OpenMetrics too")
-	}
-	if again := getStaticTargets(t, server, "/static-targets"); again != first || server.staticView != view {
-		t.Fatal("a second read with nothing published merged again")
-	}
 	filtered := getStaticTargets(t, server, "/static-targets?targets=eu")
 	if strings.Contains(filtered, `static_target="us"`) || !strings.Contains(filtered, `static_target="eu"`) {
 		t.Fatalf("the filtered read served:\n%s", filtered)
 	}
-	if server.staticView != view || getStaticTargets(t, server, "/static-targets") != first {
-		t.Fatal("the filtered read changed the kept merge")
+	if again := getStaticTargets(t, server, "/static-targets"); again != first {
+		t.Fatalf("a second read with nothing published served:\n%s\nwant\n%s", again, first)
 	}
 
 	server.publishStaticTarget(file.Targets[0], otlpResourceIdentity{}, model.MetricSet{Metrics: []model.Metric{
 		{Name: "demo_value", Type: model.GaugeMetricType, Value: 7},
 	}})
-	if body := getStaticTargets(t, server, "/static-targets"); !strings.Contains(body, `demo_value{static_target="eu"} 7`) || server.staticView == view {
+	if body := getStaticTargets(t, server, "/static-targets"); !strings.Contains(body, `demo_value{static_target="eu"} 7`) {
 		t.Fatalf("a published result is not served:\n%s", body)
 	}
-	view = server.staticView
 
 	server.manager.SetTargets("", &model.StaticTargetFile{Interval: file.Interval, Targets: file.Targets[1:]})
-	if body := getStaticTargets(t, server, "/static-targets"); strings.Contains(body, `static_target="eu"`) || server.staticView == view {
+	if body := getStaticTargets(t, server, "/static-targets"); strings.Contains(body, `static_target="eu"`) {
 		t.Fatalf("a removed target is still served:\n%s", body)
 	}
 }
@@ -478,13 +462,13 @@ func TestAReadAgainstAReplacedFileForgetsNothing(t *testing.T) {
 	server.manager.SetTargets("", added)
 	server.scrapeStaticTargets(context.Background(), 0)
 	// A read that started before the reload.
-	server.storedStaticResults(old, time.Time{})
+	server.storedStaticResults(old)
 	if body := getStaticTargets(t, server, "/static-targets"); !strings.Contains(body, `static_target="us"`) {
 		t.Fatalf("the added target's result was forgotten:\n%s", body)
 	}
 	// Against the file in force, a removed target is forgotten.
 	server.manager.SetTargets("", old)
-	server.storedStaticResults(old, time.Time{})
+	server.storedStaticResults(old)
 	server.staticMu.Lock()
 	_, kept := server.staticResults["us"]
 	server.staticMu.Unlock()
@@ -520,7 +504,7 @@ func TestAFamilyNamedLikeAnotherTargetsHistogramSeriesIsLeftOut(t *testing.T) {
 			server := newStaticServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}, nil)
 			logs := testutil.CaptureLogs(t)
 			server.logger = slog.Default()
-			merged := server.mergeStaticTargets([]namedSet{{name: "a", set: model.MetricSet{Metrics: tc.first}}, {name: "b", set: model.MetricSet{Metrics: tc.second}}})
+			merged := server.mergedStaticTargets([]namedSet{{name: "a", set: model.MetricSet{Metrics: tc.first}}, {name: "b", set: model.MetricSet{Metrics: tc.second}}})
 			var got []string
 			for _, m := range merged.Metrics {
 				got = append(got, m.Name+"/"+m.Labels["static_target"])

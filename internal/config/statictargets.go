@@ -59,6 +59,13 @@ const DiscoveredTargetsKey = "discovered_targets"
 // read into the file's Discovered, and every entry is checked as a target at
 // a sample address.
 func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) {
+	if f := parseTargetsInPieces(path, b); f != nil {
+		return f, nil
+	}
+	return parseStaticTargets(path, b)
+}
+
+func parseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) {
 	var err error
 	document := parsedDocument(b)
 	if err = refuseAllocatorKeys(document); err != nil {

@@ -366,7 +366,10 @@ many targets of one backend would reach it with no bound.
   trip and MUST NOT take a slot.
 - A static target MUST share its collector's limit, and MUST wait for a slot
   within its scrape budget instead of failing at once; if none frees in time it
-  MUST fail in the `concurrency` stage and be counted as rejected.
+  MUST fail in the `concurrency` stage and be counted as rejected. Of a
+  collector that sets no limit, static targets MUST be let take a slot while
+  fewer than the larger of 32 and the document's concurrency (§ 42.14) are
+  taken; its probes MUST keep to 32.
 - A slot MUST be freed when the trip ends, and `http_exporter_probes_in_flight`
   MUST report the trips in progress per collector.
 - `--probe.max-concurrent` MUST bound the trips of every collector together,

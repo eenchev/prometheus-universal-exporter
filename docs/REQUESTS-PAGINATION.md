@@ -438,7 +438,7 @@ it grey, not as a failure, and the request the trip failed on red, whatever
 its answer. An [exported trace](OTLP.md#traces-of-slow-requests) has a
 `chain.step` span for each step, holding its requests' spans; the step and
 the request the trip failed on carry its failure, and a cancelled item's
-request has no error, only the note. The Collectors page and the status page draw it as a workflow: a block
+request has no error, only the note. The Collectors page and the *Chained collectors* page draw it as a workflow: a block
 per step, with arrows between them. A step that went through is green; one
 that failed or timed out is red, with its error inside; a fan-out is a
 stacked block, amber when its failed items were skipped, that counts the

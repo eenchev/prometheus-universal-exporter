@@ -732,8 +732,9 @@ bearer token or a username and password, sent with *Probe* and *Debug* alike
 ([Probing from the browser](AUTHENTICATION.md#probing-from-the-browser)).
 The report shows it as `<redacted>`.
 
-*Debug* probes the target as `/probe?debug=true` would, and the page says
-through which collector: *Probed through status_json, the collector chosen.*
+*Debug* probes the target as `/probe?debug=true` would, through the collector
+chosen. In a playground copied from one, the page says so: *Probed through
+status_json, the collector this playground was copied from.*
 
 *Copy as*, below the parameters, gives the probe in the form used to request
 it from the exporter outside the page. It is built from the current form and

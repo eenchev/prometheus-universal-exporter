@@ -1127,7 +1127,8 @@ slot, without a `collector` label:
 | `http_exporter_connections_waiting` | Connections to targets waiting to be made, because `http_exporter_connections_max` are open. |
 | `http_exporter_connection_wait_failures_total` | A counter: the connections not made, because none of those open was free in time. |
 
-Every collector has a `max_concurrent_probes`, 32 unless it sets another, so
+Every collector has a `max_concurrent_probes`, 32 unless it sets another
+([more for many static targets](STATIC-TARGETS.md#scraping)), so
 static target scrapes can wait even without `--probe.max-concurrent`. A queue
 that stays above zero says a limit is lower than the load, before scrapes
 start being skipped for it:

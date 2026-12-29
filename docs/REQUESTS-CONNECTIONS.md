@@ -276,7 +276,9 @@ Every `http`, `graphite`, `grpc`, `sshfile`, `sql`, `tlscert`, `ntp`, `icmp`, `r
 refuses the cloud metadata services even with neither list set:
 
 - `169.254.169.254`, where AWS, GCP, Azure, OpenStack and most others
-  answer, and AWS's `fd00:ec2::254`;
+  answer, and over IPv6 AWS's `fd00:ec2::254`, GCP's `fd20:ce::254`, Oracle
+  Cloud's `fd00:c1::a9fe:a9fe`, and `fe80::a9fe:a9fe` of OpenStack and Hetzner;
+- `169.254.42.42` and `fd00:42::42`, Scaleway's;
 - `169.254.170.2`, where AWS's ECS gives a task its role's credentials;
 - `169.254.170.23` and `fd00:ec2::23`, EKS Pod Identity's agent;
 - `100.100.100.200`, Alibaba Cloud's.
@@ -477,9 +479,14 @@ name, as curl asks it:
   the targets.
 - The exporter checks the name, the address when the target is written as
   one, and the addresses that its own lookup returns. It does not see the
-  address that the proxy resolves the name to, which may differ. Where that
-  matters, restrict the collector by name with `allowed_targets`, and deny
-  the metadata addresses at the proxy.
+  address that the proxy resolves the name to, which may differ, and may
+  change from one request to the next. So with `proxy_resolve: proxy` the
+  proxy and its DNS are trusted: whoever can choose a target, and controls a
+  name's DNS, reaches whatever the proxy can reach, its own metadata service
+  among it, unless the proxy refuses it. No setting of the exporter can check
+  that. Where it matters, restrict the collector by name with
+  `allowed_targets`, and deny the metadata addresses and the internal networks
+  at the proxy.
 
 Whether a request goes through a proxy is decided in the same way as the
 connection pool that sends it decides: from the collector's

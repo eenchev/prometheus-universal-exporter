@@ -129,7 +129,7 @@ func TestALastSuccessIsKeptPerStaticTarget(t *testing.T) {
 	two := model.StaticTarget{Name: "two", Target: "http://x", Params: map[string]string{"param_from": "{{date~last_success(-1d)}}"}}
 	fixed := model.StaticTarget{Name: "fixed", Target: "http://x", Params: map[string]string{"param_from": "2026-11-09"}}
 	keyOf := func(c *model.Collector, target *model.StaticTarget) string {
-		return lastSuccessKey(c, target, target.Target, fetch.TargetOverrides(target))
+		return lastSuccessKey(c, target, target.Target, fetch.TargetOverrides(target), nil)
 	}
 	if keyOf(plainC, &one) == "" || keyOf(plainC, &one) == keyOf(plainC, &two) {
 		t.Fatal("two targets whose parameters read the last success share a key, or have none")
@@ -137,7 +137,7 @@ func TestALastSuccessIsKeptPerStaticTarget(t *testing.T) {
 	if keyOf(plainC, &fixed) != "" {
 		t.Fatal("a target that reads no last success has a key")
 	}
-	if keyOf(readingC, &fixed) == "" || keyOf(readingC, &fixed) == lastSuccessKey(readingC, nil, "http://x", fetch.TargetOverrides(&fixed)) {
+	if keyOf(readingC, &fixed) == "" || keyOf(readingC, &fixed) == lastSuccessKey(readingC, nil, "http://x", fetch.TargetOverrides(&fixed), nil) {
 		t.Fatal("a static target shares its last success with a probe of the same target")
 	}
 }

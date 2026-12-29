@@ -25,7 +25,7 @@ names, and whatever it imports:
 | `target`, `collector` | The target as the probe gave it, credentials included, and the collector's name. |
 | `params` | The [probe's parameters](REQUESTS-PATH-PARAMETERS.md#in-expressions), a dict of each `param_<name>` that was given, by its name, as text; empty when there is none. jq's `$params`. |
 | `scrape_time` | When the scrape began, in seconds since the epoch, a float as `time.time()` gives one; the same moment the request's [clock placeholders](REQUESTS-PATH-PARAMETERS.md#dates-and-times) were filled from. jq's `$scrape_time`. |
-| `last_success` | When the last scrape of the same collector, target and parameters that succeeded began, in the same seconds; `None` at the first scrape after a start, and for a new target. jq's `$last_success`. |
+| `last_success` | When the last scrape of the same collector, target, parameters and forwarded headers that succeeded began, in the same seconds; `None` at the first scrape after a start, and for a new target. jq's `$last_success`. |
 | `steps` | Of an `http` collector with [`request.then`](REQUESTS-PAGINATION.md#chained-requests), each request of the chain by step name, a dict of its `status`, `headers`, `duration_seconds` and `url`, a fan-out step a list of them; `None` without a chain. jq's `$steps` ([Steps of a chain](METRICS.md#steps-of-a-chain)). |
 | `state` | With `transform.state: true`, a dict kept between the script's runs ([State between runs](#state-between-runs)). |
 | `metric(...)`, `fail(message)` | Make a series; fail the scrape with a message. |
@@ -520,7 +520,11 @@ transform:
 
 - The first run finds `state` empty, so read it with `state.get(...)`.
 - Each target has its own state, each set of probe parameters of a target
-  its own, and a `pre_script` and a `python` transform each their own.
+  its own, and a `pre_script` and a `python` transform each their own. A
+  static target has its own. So has each caller whose `Authorization` or
+  other header the collector [forwards](AUTHENTICATION.md#reaching-the-target): one tenant's
+  script never reads what another's left, and a probe whose forwarded token
+  is changed starts from an empty state.
 - It is kept as JSON: text, numbers, booleans, `None`, lists and dicts with
   text keys, of at most 64 KiB written out. What JSON has no form of comes
   back as what it has: a tuple as a list, and a dict's key that is a

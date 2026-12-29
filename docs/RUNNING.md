@@ -215,8 +215,9 @@ Further rules:
 - The collector's definition is part of the key, so a configuration reload
   retires the entries cached under the previous definition.
 - Credentials loaded from files are covered through their configured paths.
-  A rotated credential file therefore applies to a cached request once the
-  entry expires. Keep `cache` shorter than the rotation interval where that
+  A rotated credential file, or a secret changed in a
+  [secret store](AUTHENTICATION.md#secret-stores), therefore applies to a
+  cached request once the entry expires. Keep `cache` shorter than the rotation interval where that
   matters.
 
 Only fully successful probes are cached; HTTP, decode, transform and
@@ -1464,7 +1465,8 @@ After the delay, the exporter:
    [`otlp.traces`](OTLP.md#traces-of-slow-requests) it is followed by the
    last export of the waiting spans, and with
    [`otlp.logs`](OTLP.md#the-exporters-own-log) by the last export of its
-   own log, within the same `otlp.timeout`;
+   own log, within the same `otlp.timeout`, or for a second each where less
+   of it is left: at most `otlp.timeout` and two seconds in all;
 5. exits `0`.
 
 The static target scrapes are not waited for. Their results are served only

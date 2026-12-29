@@ -1,11 +1,9 @@
 package transform
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
-	"slices"
-	"strings"
 	"sync"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -21,10 +19,10 @@ import (
 // to the next. What the script leaves in it is what its next run for the
 // same target finds there.
 //
-// The state lives in the exporter's memory, keyed by collector, script,
-// target and the probe's parameters. A pre-script and a transform each have
-// their own, as does each target and each set of parameters it is probed
-// with. It is JSON of at most MaxPythonStateBytes when written out. A script
+// The state lives in the exporter's memory, keyed by collector, script
+// and the trip's owner (WithStateOwner). A pre-script and a transform each have
+// their own, as does each target, each set of parameters it is probed with
+// and each caller whose credential or tenant is forwarded to it. It is JSON of at most MaxPythonStateBytes when written out. A script
 // that leaves more, or leaves what JSON cannot carry, fails. What a failed
 // script left is not kept. Neither is what the script of a debug probe
 // left, which reads the state and changes nothing. A scrape answered from
@@ -53,24 +51,22 @@ const (
 )
 
 // pythonStateKey says whose a state is: the collector's script, a
-// pre-script or a transform, for a target and the parameters of its probe,
-// as the last success a script reads is that of the three.
-type pythonStateKey struct{ collector, what, target, params string }
+// pre-script or a transform, for the owner of the trip (WithStateOwner), as
+// the last success a script reads is.
+type pythonStateKey struct{ collector, what, owner string }
 
-// pythonStateParams is a probe's parameters as a key holds them: each name
-// and value, in the names' order.
-func pythonStateParams(params map[string]string) string {
-	if len(params) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	for _, name := range slices.Sorted(maps.Keys(params)) {
-		b.WriteString(name)
-		b.WriteByte(0)
-		b.WriteString(params[name])
-		b.WriteByte(0)
-	}
-	return b.String()
+type stateOwnerKey struct{}
+
+// WithStateOwner returns a context whose scripts keep their state for owner,
+// which is one for each target, set of parameters and caller of a collector:
+// what a script kept of one caller's answer is not another's to read.
+func WithStateOwner(ctx context.Context, owner string) context.Context {
+	return context.WithValue(ctx, stateOwnerKey{}, owner)
+}
+
+func stateOwner(ctx context.Context) string {
+	owner, _ := ctx.Value(stateOwnerKey{}).(string)
+	return owner
 }
 
 // pythonStateStore keeps the states of the scripts that have one, each as
@@ -210,7 +206,7 @@ func FollowPythonStates(collectors []model.Collector) {
 
 // PythonStateCount is what the exporter keeps of the states of a
 // collector's scripts (transform.state): how many there are (one per
-// script, target and parameters), their total bytes as JSON, and how many
+// script and owner), their total bytes as JSON, and how many
 // it has dropped to stay within the bounds for all states. Each dropped
 // state left a script to start from an empty one.
 type PythonStateCount struct {

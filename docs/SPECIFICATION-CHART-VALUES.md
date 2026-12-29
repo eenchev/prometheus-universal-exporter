@@ -244,7 +244,7 @@ bare word is read as a positional argument and ignored, so it would fail by
 doing nothing. So MUST every one-shot flag, which prints something and exits so
 that a pod started with it would restart for ever instead of serving:
 `--dry-run` (SPECIFICATION-EXPORTER.md § 30), `--print-schema`,
-`--version`,
+`--version`, `--login.authorize` and the flags that go with it,
 `--healthcheck` and `--help`.
 
 ### 33.10b Values schema

@@ -2,7 +2,11 @@
 
 package fetch
 
-import "github.com/eenchev/prometheus-universal-exporter/internal/model"
+import (
+	"fmt"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+)
 
 // jmx's and gcpmonitoring's requests are HTTP requests (httprequest.go)
 // that take no request.login, so a build of either without http and
@@ -12,6 +16,10 @@ import "github.com/eenchev/prometheus-universal-exporter/internal/model"
 func validateCollectorLogin(*model.Collector) error { return nil }
 
 func checkTargetLogin(*model.Collector, *model.StaticTarget) error { return nil }
+
+func loginCodeGrant(c *model.Collector) (*CodeGrant, error) {
+	return nil, fmt.Errorf("collector %q has a request type without request.login", c.Name)
+}
 
 func checkLoginFiles(*model.Collector, *model.StaticTarget) []string { return nil }
 

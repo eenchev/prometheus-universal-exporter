@@ -45,6 +45,8 @@ var coreTypeNameAllowed = []struct {
 	{"internal/exporter/lifecycle.go", "tcp", 1, "the network a port is looked up for"},
 	{"internal/exporter/otlptraces.go", "http", 2, "a URL's scheme, which makes a request's span an HTTP client's, and its default port"},
 	{"internal/transform/inputs.go", "graphite", 2, "the graphite decoder, whose document jq and yq read"},
+	{"signin.go", "http", 2, "the scheme of a sign-in's redirect URL"},
+	{"signin.go", "tcp", 1, "the network the sign-in's answer is listened for on"},
 }
 
 // requestTypeConstant is a RequestType<Name> constant of internal/fetch.

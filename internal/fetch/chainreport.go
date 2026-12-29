@@ -41,12 +41,16 @@ const (
 	ChainStepFailed     = "failed"
 	ChainStepTimedOut   = "timed out"
 	ChainStepNotReached = "not reached"
+	// ChainStepSkipped is a step whose when gave false.
+	ChainStepSkipped = "skipped"
 )
 
 // ChainStepReport is how one step went.
 type ChainStepReport struct {
 	Name   string
 	Method string
+	// When is the step's condition, "" for none.
+	When string
 	// URL is the URL the step's request was sent to, its credentials and
 	// query values masked; for a fan-out, its first item's. "" for a step
 	// not reached.
@@ -135,8 +139,11 @@ func (s ChainStepReport) ItemsCancelled() int {
 	return n
 }
 
-// Reached says the step was made.
-func (s ChainStepReport) Reached() bool { return s.State != ChainStepNotReached }
+// Reached says the step was made: the trip came to it, and its when did not
+// skip it.
+func (s ChainStepReport) Reached() bool {
+	return s.State != ChainStepNotReached && s.State != ChainStepSkipped
+}
 
 // ChainError is a chain that failed at a step: the error, which starts
 // with where, and how the chain went until then.

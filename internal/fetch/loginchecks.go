@@ -19,7 +19,7 @@ import (
 // The keys of each kind of login, for the message refusing another kind's.
 var (
 	jsonLoginKeys   = []string{"fields", "field_files", "token", "token_header", "token_cookie", "expires_in"}
-	oauth2LoginKeys = []string{"client_id", "client_id_file", "client_secret_file", "grant_type", "refresh_token_file", "scopes", "endpoint_params", "auth_style"}
+	oauth2LoginKeys = []string{"client_id", "client_id_file", "client_secret_file", "grant_type", "refresh_token_file", "scopes", "endpoint_params", "auth_style", "keep_file"}
 )
 
 // loginKindKeys are the keys each kind of login takes of those only some
@@ -224,7 +224,8 @@ func checkJSONLogin(l *model.LoginConfig, where string, order []string) error {
 //   - the client secret, in a file (a public client of the refresh token
 //     grant has none);
 //   - the grant, client_credentials or refresh_token; refresh_token needs a
-//     refresh token in a file, client_credentials takes none;
+//     refresh token in a file, client_credentials takes none and no
+//     keep_file, where the token that replaces the file's is written;
 //   - scopes without blanks, since blanks separate them in the request;
 //   - no endpoint parameter that the grant sets itself;
 //   - an auth_style the library has.
@@ -236,6 +237,9 @@ func checkOAuth2Login(l *model.LoginConfig, where string) error {
 	case "", "client_credentials":
 		if l.RefreshTokenFile != "" {
 			return fmt.Errorf("%s sets refresh_token_file with the client credentials grant, which sends none; set grant_type: refresh_token beside it", where)
+		}
+		if l.KeepFile != "" {
+			return fmt.Errorf("%s sets keep_file with the client credentials grant, which has no refresh token to keep", where)
 		}
 		if strings.TrimSpace(l.ClientSecretFile) == "" {
 			return fmt.Errorf("%s needs client_secret_file, the file holding the client's secret", where)
@@ -249,6 +253,11 @@ func checkOAuth2Login(l *model.LoginConfig, where string) error {
 		}
 		if l.ClientSecretFile == "" && l.AuthStyle == "header" {
 			return fmt.Errorf("%s sets auth_style: header without client_secret_file; a public client, which has no secret, sends its id as a parameter of the form, so leave auth_style out", where)
+		}
+		if l.KeepFile != "" {
+			if err := CheckKeepFile(where+".keep_file", l.KeepFile, l.RefreshTokenFile); err != nil {
+				return err
+			}
 		}
 	default:
 		return fmt.Errorf("%s.grant_type is %q; it is client_credentials, the default, or refresh_token", where, l.GrantType)
@@ -360,7 +369,11 @@ func loginFiles(l *model.LoginConfig, who string) []string {
 			warnings = append(warnings, fmt.Sprintf("%s request.login.%s %s is empty; a login would fail on it now", who, key, path))
 		}
 	}
-	return append(warnings, keepFileFiles(l, who)...)
+	lost := "the token and the values kept would not be written, and each restart would log in again"
+	if l.Type == "oauth2" {
+		lost = RefreshTokenLost
+	}
+	return append(warnings, KeepFileWarnings(who+" request.login.keep_file", l.KeepFile, lost)...)
 }
 
 // checkLoginFiles is RequestType.CheckFiles of the types that log in: the

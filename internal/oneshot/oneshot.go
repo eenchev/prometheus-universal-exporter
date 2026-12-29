@@ -1,6 +1,7 @@
 // Package oneshot holds what the exporter's and the allocator's command lines
 // share for the flags that do one thing and exit instead of starting:
-// --version, --healthcheck, --print-schema and the exporter's --dry-run.
+// --version, --healthcheck, --print-schema, and the exporter's --dry-run and
+// --login.authorize.
 package oneshot
 
 import (
@@ -11,7 +12,7 @@ import (
 )
 
 // names are the one-shot flags of either command line.
-var names = []string{"version", "healthcheck", "print-schema", "dry-run"}
+var names = []string{"version", "healthcheck", "print-schema", "dry-run", "login.authorize"}
 
 // Check refuses a command line that gives more than one of the one-shot
 // flags: only one of them could be done, and the others would silently not

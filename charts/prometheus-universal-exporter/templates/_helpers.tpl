@@ -67,6 +67,10 @@
   "--dry-run" "would make the exporter validate its configuration and exit, so the pod would never serve; run --dry-run as a separate command, a Job or an init container instead"
   "--print-schema" "would make the exporter print a JSON Schema and exit, so the pod would never serve; run it as a separate command instead"
   "--version" "would make the exporter print its version and exit, so the pod would never serve; the version is in the http_exporter_build_info self-metric"
+  "--login.authorize" "would make the exporter wait for a sign-in in a browser and exit, so the pod would never serve; run it as a separate command and put the token in a Secret"
+  "--login.authorize-url" "goes with --login.authorize, which is run as a separate command"
+  "--login.redirect-url" "goes with --login.authorize, which is run as a separate command"
+  "--login.token-file" "goes with --login.authorize, which is run as a separate command"
   "--healthcheck" "would make the exporter run its health check and exit, so the pod would never serve; set healthProbes.mode to exec for probes that run it"
   "--help" "would make the exporter print its usage and exit, so the pod would never serve"
   "--h" "would make the exporter print its usage and exit, so the pod would never serve" -}}

@@ -9,7 +9,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1" // #nosec G505 -- OAuth 1.0a's HMAC-SHA1 is what the server checks
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -21,8 +20,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -170,8 +167,8 @@ func checkStepsLogin(l *model.LoginConfig, allowedSchemes []string, where string
 		}
 	}
 	if l.KeepFile != "" {
-		if strings.TrimSpace(l.KeepFile) == "" || !filepath.IsAbs(l.KeepFile) {
-			return fmt.Errorf("%s.keep_file %q is not an absolute path; name the file the token and the values kept are written to", where, l.KeepFile)
+		if err := CheckKeepFile(where+".keep_file", l.KeepFile, ""); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -352,17 +349,6 @@ func checkLoginExtract(e model.LoginExtract, where string) error {
 	return nil
 }
 
-// loginValue is a value of a steps login: the text, and when it expires,
-// zero when nothing says.
-type loginValue struct {
-	Text    string    `json:"value"`
-	Expires time.Time `json:"expires,omitzero"`
-	// written says the value is one of login.values, which the
-	// configuration writes and is no secret; every other is one a file
-	// holds or a step read, and is masked in an answer shown.
-	written bool
-}
-
 // stepsLogin makes the login l for a request of c to target, and keeps its
 // token under key. It uses the keep file's token when that token lasts and
 // is not the last one this exporter's logins gave. Else it runs
@@ -421,7 +407,7 @@ func copyLoginValues(m map[string]loginValue) map[string]loginValue {
 func stepsGiven(l *model.LoginConfig) (map[string]loginValue, error) {
 	out := make(map[string]loginValue, len(l.Values)+len(l.SecretFiles))
 	for name, text := range l.Values {
-		out[name] = loginValue{Text: text, written: true}
+		out[name] = loginValue{Text: text, Public: true}
 	}
 	for _, name := range model.SortedKeys(l.SecretFiles) {
 		text, err := ReadCredentialFile(l.SecretFiles[name])
@@ -686,7 +672,7 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 		}
 		var secrets []string
 		for _, name := range model.SortedKeys(values) {
-			if !values[name].written {
+			if !values[name].Public {
 				secrets = append(secrets, values[name].Text)
 			}
 		}
@@ -994,7 +980,7 @@ func (s *stepsState) update(l *model.LoginConfig, token loginToken, read map[str
 	saved := keptLogin{Token: token.value, Expires: token.expires, Kept: copyLoginValues(s.kept)}
 	s.mu.Unlock()
 	if l.KeepFile != "" {
-		keepFiles.write(l.KeepFile, s.key, saved)
+		writeKept(l.KeepFile, s.key, saved)
 	}
 }
 
@@ -1026,145 +1012,15 @@ func (c *stepsStateCache) reset() {
 	clear(c.byKey)
 }
 
-// keptLogin is what a keep file holds of one login: its token, when it
-// expires, and the values kept.
-type keptLogin struct {
-	Token   string                `json:"token,omitempty"`
-	Expires time.Time             `json:"expires,omitzero"`
-	Kept    map[string]loginValue `json:"kept,omitempty"`
-}
-
-// keepFile is a keep file's content: the logins written to it, by a
-// digest of their key, which names the collector, the login and its URL.
-type keepFile struct {
-	Logins map[string]keptLogin `json:"logins"`
-}
-
-// keepFiles reads and writes keep files, one at a time.
-var keepFiles = &keepFileStore{}
-
-type keepFileStore struct {
-	mu sync.Mutex
-}
-
-// keepDigest is what a login's key is written as in a keep file.
-func keepDigest(key string) string {
-	sum := sha256.Sum256([]byte(key))
-	return hex.EncodeToString(sum[:])
-}
-
-// read is what path holds of the login key; a file that is not there or
-// cannot be read holds nothing, and the login is made.
-func (k *keepFileStore) read(path, key string) (keptLogin, bool) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	file, err := readKeepFile(path)
-	if err != nil {
-		return keptLogin{}, false
-	}
-	saved, ok := file.Logins[keepDigest(key)]
-	return saved, ok
-}
-
-// readKeepFile reads the keep file path.
-func readKeepFile(path string) (keepFile, error) {
-	var file keepFile
-	raw, err := os.ReadFile(path) // #nosec G304 -- the configuration's keep_file
-	if err != nil {
-		return file, err
-	}
-	if err := json.Unmarshal(raw, &file); err != nil {
-		return file, err
-	}
-	return file, nil
-}
-
 // keepFileWarning is told of a keep file that could not be written: the
 // login succeeded, and the next restart makes it again.
 var keepFileWarning = hook.New(func(path string, err error) {
 	slog.Default().Warn("a login's keep_file could not be written; the login succeeded, and the exporter's next start makes it again", "keep_file", path, "error", err)
 })
 
-// write stores the login key's state in path and replaces the whole file:
-// it writes a separate file beside it, readable only by the exporter's
-// user, and renames it over path. Logins written to the file before are
-// kept, except those whose token and kept values have all expired, which
-// no login would use.
-func (k *keepFileStore) write(path, key string, saved keptLogin) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	file, err := readKeepFile(path)
-	if err != nil || file.Logins == nil {
-		file = keepFile{Logins: map[string]keptLogin{}}
-	}
-	now := loginNow.Get()()
-	for digest, other := range file.Logins {
-		if keptExpired(other, now) {
-			delete(file.Logins, digest)
-		}
-	}
-	file.Logins[keepDigest(key)] = saved
-	if len(file.Logins) > mostLogins() {
-		file.Logins = map[string]keptLogin{keepDigest(key): saved}
-	}
-	raw, err := json.MarshalIndent(file, "", "  ")
-	if err == nil {
-		err = writeFileAtomically(path, raw)
-	}
-	if err != nil {
+// writeKept writes a steps login's state to its keep file.
+func writeKept(path, key string, saved keptLogin) {
+	if err := keepFiles.write(path, key, saved); err != nil {
 		keepFileWarning.Get()(path, err)
 	}
-}
-
-// keptExpired reports whether nothing of a login a keep file holds would
-// be used at now: its token has expired, or it has none, and so has every
-// value kept. A token or a value that says no expiry is used.
-func keptExpired(saved keptLogin, now time.Time) bool {
-	if saved.Token != "" && (saved.Expires.IsZero() || now.Before(saved.Expires)) {
-		return false
-	}
-	for _, value := range saved.Kept {
-		if value.Expires.IsZero() || now.Before(value.Expires) {
-			return false
-		}
-	}
-	return true
-}
-
-// writeFileAtomically replaces path with raw, written beside it first.
-func writeFileAtomically(path string, raw []byte) error {
-	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(temp.Name()) }()
-	if err := temp.Chmod(0o600); err != nil {
-		_ = temp.Close()
-		return err
-	}
-	if _, err := temp.Write(raw); err != nil {
-		_ = temp.Close()
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), path)
-}
-
-// keepFileFiles says, for --dry-run, what of a keep file a login would fail
-// to write now: a directory that is not there, or is no directory.
-func keepFileFiles(l *model.LoginConfig, who string) []string {
-	if l == nil || l.KeepFile == "" {
-		return nil
-	}
-	dir := filepath.Dir(l.KeepFile)
-	info, err := os.Stat(dir)
-	switch {
-	case err != nil:
-		return []string{fmt.Sprintf("%s request.login.keep_file %s: its directory %s: %v; the token and the values kept would not be written, and each restart would log in again", who, l.KeepFile, dir, err)}
-	case !info.IsDir():
-		return []string{fmt.Sprintf("%s request.login.keep_file %s: %s is no directory", who, l.KeepFile, dir)}
-	}
-	return nil
 }

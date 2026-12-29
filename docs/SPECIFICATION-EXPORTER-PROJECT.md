@@ -503,8 +503,8 @@ The steps MUST be:
 - `static_targets` — only when `--static-targets.file` is set, that the file is
   valid on its own and against the configuration (§ 42.14).
 
-`--version`, `--healthcheck`, `--print-schema` and `--dry-run`, of the
-exporter and of the allocator, each do one thing and exit: more than one of
+`--version`, `--healthcheck`, `--print-schema`, `--dry-run` and
+`--login.authorize` (§ 42.6a), of the exporter and, the first three, of the allocator, each do one thing and exit: more than one of
 them on a command line MUST be a command-line error (exit 2) naming them, and
 so MUST a `--print-schema` value that names no schema, listing those there
 are.

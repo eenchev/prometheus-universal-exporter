@@ -232,7 +232,8 @@ A target that logs in ([`request.login`](AUTHENTICATION.md#logging-in-to-a-targe
 is logged in to by the exporter it is given to, at its first scrape there;
 an exporter given none of a collector's targets makes no login for it. A
 `steps` login's `keep_file` on a volume the exporters share hands its token
-and the values kept to the exporter a target moves to (see
+and the values kept to the exporter a target moves to, and an `oauth2`
+login's the refresh token that replaced its file's (see
 [Logins and the target allocator](AUTHENTICATION.md#logins-and-the-target-allocator)).
 
 ### Probe targets

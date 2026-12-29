@@ -67,9 +67,10 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 //
 // Exit statuses:
 //   - 0 on a clean shutdown (including one whose --web.shutdown-timeout ran
-//     out), a passing --dry-run, or a passing --healthcheck;
-//   - 1 when the configuration is invalid, a --dry-run or a --healthcheck
-//     fails, or the server stops with an error;
+//     out), a passing --dry-run, a passing --healthcheck, or a
+//     --login.authorize that wrote its token;
+//   - 1 when the configuration is invalid, a --dry-run, a --healthcheck or a
+//     --login.authorize fails, or the server stops with an error;
 //   - 2 when the command line itself cannot be parsed.
 //
 // A second SIGTERM or SIGINT during the shutdown ends the process by that
@@ -123,6 +124,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	logger, otlpLogs := newExporterLogger(o.logLevel, stderr)
+	if o.signIn.collector != "" {
+		return runSignIn(o, os.Stdin, stdout, logger, loadOptions)
+	}
 	if o.check {
 		return runDryRun(o, instanceName, stdout, logger)
 	}
@@ -255,6 +259,7 @@ type options struct {
 	allocator              allocatorFlags
 	healthcheck            healthcheck.Flag
 	check                  bool
+	signIn                 signInFlags
 
 	// What the flags above are read into.
 	selfMetricsEndpoint   string
@@ -312,6 +317,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.Float64Var(&o.allocator.capacity, "allocator.capacity", 1, "This replica's share of the targets' weight against the other members', from 0.1 to 100 with at most three decimals: a replica of capacity 2 is given about twice the weight of one of capacity 1")
 	flags.Var(&o.healthcheck, "healthcheck", "Ask the exporter at --web.listen-address whether it is ready, GET /ready, or with --healthcheck=health whether it is alive, GET /health, and exit 0 on 200 or 1 otherwise, within 5s, without starting the exporter or reading its configuration; for a container health check")
 	flags.BoolVar(&o.check, "dry-run", false, "Validate the configuration and static target files as startup would, print a JSON report to stdout, and exit 0 if they are valid or 1 if not, without starting the exporter")
+	o.signIn.register(flags)
 	return flags
 }
 
@@ -404,8 +410,16 @@ func (o *options) checkFlags(flags *flag.FlagSet) error {
 	if err := config.ValidateWatchInterval(o.watchInterval); err != nil {
 		return err
 	}
-	o.alloc, err = o.allocator.setUp(flags, o.listenAddress)
-	return err
+	if err := o.signIn.check(flags); err != nil {
+		return err
+	}
+	if o.alloc, err = o.allocator.setUp(flags, o.listenAddress); err != nil {
+		return err
+	}
+	if o.signIn.collector != "" && o.alloc != nil {
+		return errors.New("--login.authorize reads the collector from --config.file, and cannot be given with --allocator.url")
+	}
+	return nil
 }
 
 // runDryRun checks the configuration and static target files for

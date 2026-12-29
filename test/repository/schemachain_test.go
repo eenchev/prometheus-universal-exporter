@@ -56,6 +56,7 @@ func TestSchemaAndExporterAgreeOnChains(t *testing.T) {
 		"a fan-out under all":        {fanOut("concurrency: 16\nmax_items: 1000\non_item_error: skip"), "answer: all"},
 		"a step and a link":          {"extract:\n  next: {json: .next}\nthen:\n  - name: detail\n    url: '{{chain.next}}'", "answer: last"},
 		"a json body and a post":     {step("method: put\njson: {id: '{{chain.id}}'}"), ""},
+		"a condition under all":      {step("when: $chain.id > 5\npath: /x"), "answer: all"},
 		"forwarded headers left out": {step("path: '/x/{{chain.id}}'\nforwarded_headers: false"), ""},
 		"a secret header value":      {"extract:\n  token: {header: X-Token, secret: true}\nthen:\n  - name: detail\n    headers: {X-Session: '{{chain.token}}'}", ""},
 	}
@@ -70,6 +71,7 @@ func TestSchemaAndExporterAgreeOnChains(t *testing.T) {
 		"two bodies":                   {step("path: /x\nbody: '{{chain.id}}'\nform: {a: b}"), "", "sets 2 of body, form and json"},
 		"a path and a url":             {step("path: /x\nurl: '{{chain.id}}'"), "", "sets both path and url"},
 		"a url that is more":           {step("url: 'https://x.com/{{chain.id}}'"), "", "a url is one placeholder"},
+		"a blank condition":            {step("when: ' '\npath: '/x/{{chain.id}}'"), "answer: all", "when is blank"},
 		"a method outside the list":    {step("method: DELETE\npath: '/x/{{chain.id}}'"), "", `has the method "DELETE"`},
 		"concurrency without for_each": {step("path: '/x/{{chain.id}}'\nconcurrency: 2"), "", "without for_each"},
 		"concurrency past 16":          {fanOut("concurrency: 17"), "answer: all", "concurrency is 17"},
@@ -89,16 +91,18 @@ func TestSchemaAndExporterAgreeOnChains(t *testing.T) {
 		refusedByBoth(t, schema, name, chainDocument(d.request, d.extra), d.message)
 	}
 	alone := map[string]struct{ request, extra, message string }{
-		"a value never read":                {"extract:\n  id: {json: .id}\n  other: {json: .other}\nthen:\n  - {name: d, path: '/x/{{chain.id}}'}", "", `reads the value "other" in step "first", which no later step sends`},
-		"a value read later":                {"then:\n  - {name: a, path: '/x/{{chain.id}}', extract: {id: {json: .id}}}", "", "sends {{chain.id}}, which no step before it reads"},
-		"each outside a fan-out":            {step("path: '/x/{{each}}/{{chain.id}}'"), "", "sends {{each}}, which only a fan-out step has"},
-		"for_each over a header":            {"extract:\n  jobs: {header: X-Jobs}\nthen:\n  - {name: d, for_each: jobs, path: '/x/{{each}}'}", "answer: all", "is not a json value"},
-		"two fan-outs":                      {extract + "then:\n  - {name: a, for_each: jobs, path: '/a/{{each}}', extract: {more: {json: '[.x]'}}}\n  - {name: b, for_each: more, path: '/b/{{each}}'}", "answer: all", "a chain has at most one fan-out"},
-		"a fan-out last under last":         {fanOut(""), "", `ends with the fan-out step "last_build" under answer: last`},
-		"a path with a host":                {step("path: '//x.com/{{chain.id}}'"), "", "names a scheme or a host"},
-		"a chain value in the first":        {"query: {x: '{{chain.id}}'}\n" + step("path: '/x/{{chain.id}}'"), "", "it is the chain's first request"},
-		"a header value that breaks a line": {step("path: '/x/{{chain.id}}'\nheaders: {X-A: \"a\\nb\"}"), "", "has the control character"},
-		"two steps of one name":             {idExtract + "then:\n  - {name: a, path: '/x/{{chain.id}}'}\n  - {name: a, path: /y}", "", `two steps named "a"`},
+		"a value never read":                 {"extract:\n  id: {json: .id}\n  other: {json: .other}\nthen:\n  - {name: d, path: '/x/{{chain.id}}'}", "", `reads the value "other" in step "first", which no later step sends`},
+		"a condition on the last under last": {step("when: $chain.id > 5"), "", "which has a when, under answer: last"},
+		"a condition that does not compile":  {step("when: '$chain.id >'"), "answer: all", "does not compile"},
+		"a value read later":                 {"then:\n  - {name: a, path: '/x/{{chain.id}}', extract: {id: {json: .id}}}", "", "sends {{chain.id}}, which no step before it reads"},
+		"each outside a fan-out":             {step("path: '/x/{{each}}/{{chain.id}}'"), "", "sends {{each}}, which only a fan-out step has"},
+		"for_each over a header":             {"extract:\n  jobs: {header: X-Jobs}\nthen:\n  - {name: d, for_each: jobs, path: '/x/{{each}}'}", "answer: all", "is not a json value"},
+		"two fan-outs":                       {extract + "then:\n  - {name: a, for_each: jobs, path: '/a/{{each}}', extract: {more: {json: '[.x]'}}}\n  - {name: b, for_each: more, path: '/b/{{each}}'}", "answer: all", "a chain has at most one fan-out"},
+		"a fan-out last under last":          {fanOut(""), "", `ends with the fan-out step "last_build" under answer: last`},
+		"a path with a host":                 {step("path: '//x.com/{{chain.id}}'"), "", "names a scheme or a host"},
+		"a chain value in the first":         {"query: {x: '{{chain.id}}'}\n" + step("path: '/x/{{chain.id}}'"), "", "it is the chain's first request"},
+		"a header value that breaks a line":  {step("path: '/x/{{chain.id}}'\nheaders: {X-A: \"a\\nb\"}"), "", "has the control character"},
+		"two steps of one name":              {idExtract + "then:\n  - {name: a, path: '/x/{{chain.id}}'}\n  - {name: a, path: /y}", "", `two steps named "a"`},
 	}
 	for name, d := range alone {
 		loadersAlone(t, schema, name, chainDocument(d.request, d.extra), d.message)

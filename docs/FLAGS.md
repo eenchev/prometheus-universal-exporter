@@ -40,8 +40,12 @@ in [Running it](ALLOCATOR.md#running-it) on its page.
 | `--allocator.token-file` | none | File holding the bearer token sent to the allocator, read again for every request. |
 | `--allocator.capacity` | `1` | This exporter's share of the targets' weight against the other members', from 0.1 to 100 with at most three decimals, sent in every heartbeat: a member of capacity 2 is given about twice the weight of one of capacity 1. See [Weights and capacity](ALLOCATOR.md#weights-and-capacity). |
 | `--dry-run` | off | Validate the files and flags above, print a JSON report and exit `0` or `1`, without starting. See [Dry run](DEBUGGING.md#dry-run). |
+| `--login.authorize` | none | Get the refresh token of this collector's login by a sign-in in a browser, write it to the login's `refresh_token_file` and exit `0` or `1`, without starting. Cannot be given with `--allocator.url`. See [Signing in in a browser](AUTHENTICATION.md#signing-in-in-a-browser). |
+| `--login.authorize-url` | none | With `--login.authorize`, required: the service's authorization endpoint, `https://`, with the parameters it asks for in its query. |
+| `--login.redirect-url` | `http://127.0.0.1:0/` | With `--login.authorize`: where the service sends the browser back, as registered for the client. A `http://` URL of this machine is listened on, port `0` being any free port; for any other, paste the URL the browser ends at into the terminal. |
+| `--login.token-file` | the login's `refresh_token_file` | With `--login.authorize`: the file the refresh token is written to. |
 | `--healthcheck` | off | Ask the exporter at `--web.listen-address` whether it is ready (`GET /ready`), or with `--healthcheck=health` whether it is alive (`GET /health`), and exit `0` on `200` or `1` otherwise, within 5 seconds, without starting or reading the configuration; for a container health check. See [Health checks](RUNNING.md#health-checks). |
 
 A flag takes its value as `--name=value`. An argument that is not a flag is refused with exit status `2`, at a start and with `--dry-run` alike, naming the argument: after `--web.enable-lifecycle true`, every flag that follows `true` would otherwise be left unread without a word.
 
-`--version`, `--healthcheck`, `--print-schema` and `--dry-run` each do one thing and exit. Two of them together are refused with exit status `2`.
+`--version`, `--healthcheck`, `--print-schema`, `--dry-run` and `--login.authorize` each do one thing and exit. Two of them together are refused with exit status `2`.

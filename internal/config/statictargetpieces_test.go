@@ -11,7 +11,8 @@ import (
 // pieces, each with what each makes of its number.
 func manyTargets(head string, each func(i int) string) string {
 	var b strings.Builder
-	b.WriteString(head + "targets:\n")
+	b.WriteString(head)
+	b.WriteString("targets:\n")
 	for i := 0; b.Len() < 3*targetsPiece; i++ {
 		fmt.Fprintf(&b, "  - name: t%d\n    collector: c\n    target: http://t%d.example:9100/metrics\n    request: {timeout: 5s}\n    labels:\n      rack: r%d\n%s", i, i, i%7, each(i))
 	}

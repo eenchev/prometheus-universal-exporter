@@ -72,16 +72,19 @@ func TestAKeptSetsSizeIsNearWhatItTakes(t *testing.T) {
 			}
 			in.Metrics = append(in.Metrics, m)
 		}
-		heap := func() uint64 {
+		heap := func() int64 {
+			runtime.GC()
 			runtime.GC()
 			var m runtime.MemStats
 			runtime.ReadMemStats(&m)
-			return m.HeapAlloc
+			return int64(m.HeapAlloc)
 		}
-		before := heap()
 		out, size := KeepMetricSet(in)
-		taken := float64(heap() - before)
+		// What the heap loses when the set is let go, not what it gained since
+		// it was made: what earlier tests left may go in between.
+		remembered := heap()
 		runtime.KeepAlive(out)
+		taken := float64(remembered - heap())
 		runtime.KeepAlive(in)
 		if ratio := float64(size) / taken; ratio < 0.85 || ratio > 1.6 {
 			t.Errorf("%d labels: said %d bytes, took %.0f", labels, size, taken)

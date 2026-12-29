@@ -104,10 +104,8 @@ type ChainValueReport struct {
 // ChainItemReport is how one item of a fan-out went.
 type ChainItemReport struct {
 	// Index is the item's place, from 0, and Each its entry as text.
-	Index int
-	Each  string
-	// Entry is the entry as the list held it, for the answer document.
-	Entry    any
+	Index    int
+	Each     string
 	URL      string
 	Status   int
 	Headers  http.Header
@@ -115,8 +113,6 @@ type ChainItemReport struct {
 	Duration time.Duration
 	// Error is why the item failed, "" when it did not.
 	Error string
-	// Body is the item's answer, kept for the answer document.
-	Body []byte
 	// Trip is how the item's request went.
 	Trip *HTTPTrip
 }

@@ -1111,7 +1111,7 @@ func TestALoginExpressionThatNeverEndsEndsWithTheLogin(t *testing.T) {
 	saved := loginTimeout.Get()
 	t.Cleanup(func() { loginTimeout.Set(saved) })
 	for token, want := range map[string]string{
-		`def f: f; f`:              "failed on the login's answer",
+		`def f: f; f`:              "failed on the answer",
 		`.access_token, repeat(1)`: "gave more than one value",
 	} {
 		server := newLoginServer(t, tokenAnswer(0), bearer("tok1"))
@@ -1252,6 +1252,35 @@ func TestLoginsOfOneRefreshTokenTakeTurns(t *testing.T) {
 	defer mu.Unlock()
 	if asked != 6 || len(refused) > 0 {
 		t.Errorf("%d logins taken, want 6; sent again %v", asked, refused)
+	}
+}
+
+// An answer of a login that begins with a byte order mark is JSON as well,
+// and a refresh token the endpoint takes no more says what to do about it.
+func TestALoginsAnswerMayBeginWithAByteOrderMark(t *testing.T) {
+	freshLogins(t)
+	var refuse atomic.Bool
+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if refuse.Load() {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+			return
+		}
+		_, _ = io.WriteString(w, "\ufeff"+`{"access_token": "at", "token_type": "Bearer", "expires_in": 300}`)
+	}))
+	defer idp.Close()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "value=1") }))
+	defer target.Close()
+	files := secretFiles(t, map[string]string{"refresh": "rt-file"})
+	c := loginCollector(t, model.LoginConfig{Type: "oauth2", URL: idp.URL + "/token", ClientID: "app", GrantType: "refresh_token", RefreshTokenFile: files["refresh"]})
+	if _, err := FetchCollector(context.Background(), target.URL, c, RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	freshLogins(t)
+	refuse.Store(true)
+	if _, err := FetchCollector(context.Background(), target.URL, c, RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "put a new one in refresh_token_file") {
+		t.Fatalf("a refresh token taken no more: %v", err)
 	}
 }
 

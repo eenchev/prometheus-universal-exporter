@@ -681,8 +681,9 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 	if len(answer) > loginAnswerLimit {
 		return fmt.Errorf("%s: the answer is larger than %d bytes", at, loginAnswerLimit)
 	}
+	read := &loginAnswer{resp: resp, body: answer}
 	for _, name := range model.SortedKeys(s.Extract) {
-		value, err := extractLoginValue(ctx, s.Extract[name], resp, answer, start)
+		value, err := extractLoginValue(ctx, s.Extract[name], read, start)
 		if err != nil {
 			return fmt.Errorf("%s.extract.%s %w", at, name, err)
 		}
@@ -693,11 +694,11 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 
 // extractLoginValue reads one value of an answer. An error says what was
 // not found, never what was: the answer may hold secrets.
-func extractLoginValue(ctx context.Context, e model.LoginExtract, resp *http.Response, answer []byte, start time.Time) (loginValue, error) {
+func extractLoginValue(ctx context.Context, e model.LoginExtract, answer *loginAnswer, start time.Time) (loginValue, error) {
 	var value loginValue
 	switch {
 	case e.Regex != "":
-		m := regexp.MustCompile(e.Regex).FindSubmatch(answer)
+		m := regexp.MustCompile(e.Regex).FindSubmatch(answer.body)
 		if m == nil {
 			return value, errors.New("matched nothing in the answer")
 		}
@@ -706,13 +707,10 @@ func extractLoginValue(ctx context.Context, e model.LoginExtract, resp *http.Res
 			value.Text = string(m[1])
 		}
 	case e.JSON != "":
-		decoder := json.NewDecoder(bytes.NewReader(answer))
-		decoder.UseNumber()
-		var document any
-		if err := decoder.Decode(&document); err != nil {
+		found, kind, err := answer.jq(ctx, e.JSON)
+		if errors.Is(err, errNotJSON) {
 			return value, errors.New("found an answer that is not JSON")
 		}
-		found, kind, err := jqOne(ctx, e.JSON, document, resp)
 		if err != nil {
 			return value, err
 		}
@@ -727,12 +725,12 @@ func extractLoginValue(ctx context.Context, e model.LoginExtract, resp *http.Res
 	case e.Form != "":
 		// A pair ParseQuery cannot read, such as one with a semicolon,
 		// leaves the others read: the field is looked for among them.
-		form, _ := url.ParseQuery(strings.TrimSpace(string(answer)))
+		form, _ := url.ParseQuery(strings.TrimSpace(string(answer.body)))
 		value.Text = form.Get(e.Form)
 	case e.Header != "":
-		value.Text = resp.Header.Get(e.Header)
+		value.Text = answer.resp.Header.Get(e.Header)
 	case e.Cookie != "":
-		for _, cookie := range resp.Cookies() {
+		for _, cookie := range answer.resp.Cookies() {
 			if cookie.Name != e.Cookie {
 				continue
 			}

@@ -499,6 +499,9 @@ may then refuse the old token.
   read-only. Without `keep_file`, a restart therefore sends the file's token
   again, which an endpoint that takes each refresh token once refuses.
 - Google does not rotate refresh tokens.
+- An endpoint that answers `invalid_grant` takes the refresh token no more: it
+  has expired, was revoked, or was used before. Put a new one in
+  `refresh_token_file`, such as with [a sign-in](#signing-in-in-a-browser).
 
 `keep_file` keeps the new token across restarts:
 
@@ -522,8 +525,8 @@ may then refuse the old token.
   another one there, and that one is sent.
 - Set it on every login that sends the same refresh token, `request.xoauth2`
   among them, so that whichever runs first after a restart sends the new one.
-- A file that cannot be written leaves the login done, logs a warning and is
-  written at the next login. [`--dry-run`](DEBUGGING.md#dry-run) warns about
+- A file that cannot be written, or is there and cannot be read, leaves the
+  login done, logs a warning and is written at the next login. [`--dry-run`](DEBUGGING.md#dry-run) warns about
   a directory that does not exist.
 - Replicas that share the file on a shared volume take each other's tokens,
   but do not wait for each other: two that log in at the same moment may both

@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,6 +110,11 @@ func (k *keepFileStore) write(path, key string, saved keptLogin) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	file, err := readKeepFile(path)
+	if _, unread := errors.AsType[*fs.PathError](err); unread && !errors.Is(err, fs.ErrNotExist) {
+		// The other logins it holds would be lost, a refresh token among
+		// them that no login gives again.
+		return err
+	}
 	if err != nil || file.Logins == nil {
 		file = keepFile{Logins: map[string]keptLogin{}}
 	}
@@ -158,7 +165,9 @@ func writeFileAtomically(path string, raw []byte) error {
 		_ = temp.Close()
 		return err
 	}
-	if err := temp.Close(); err != nil {
+	// On the disk before it replaces the file: a machine that loses its power
+	// would otherwise be left with an empty one.
+	if err := errors.Join(temp.Sync(), temp.Close()); err != nil {
 		return err
 	}
 	return os.Rename(temp.Name(), path)

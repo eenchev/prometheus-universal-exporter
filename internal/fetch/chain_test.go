@@ -471,13 +471,13 @@ func TestAStepMayLeaveTheForwardedHeadersOut(t *testing.T) {
 // a fan-out's items keep their entry and error, not their bodies.
 func TestAChainReportsSummaryHoldsNoAnswer(t *testing.T) {
 	report := &ChainReport{Steps: []ChainStepReport{{Name: "first", Headers: http.Header{"X": {"y"}}, Excerpt: "{}", Trip: &HTTPTrip{}, Status: 200},
-		{Name: "each", ForEach: true, Items: []ChainItemReport{{Index: 0, Each: "a", Body: []byte(`{"big":1}`), Entry: "a", Headers: http.Header{"X": {"y"}}, Trip: &HTTPTrip{}, Status: 200}}}}}
+		{Name: "each", ForEach: true, Items: []ChainItemReport{{Index: 0, Each: "a", Headers: http.Header{"X": {"y"}}, Trip: &HTTPTrip{}, Status: 200}}}}}
 	summary := report.Summary()
 	first, item := summary.Steps[0], summary.Steps[1].Items[0]
-	if first.Headers != nil || first.Trip != nil || first.Excerpt != "" || first.Status != 200 || item.Body != nil || item.Entry != nil || item.Headers != nil || item.Trip != nil || item.Each != "a" {
+	if first.Headers != nil || first.Trip != nil || first.Excerpt != "" || first.Status != 200 || item.Headers != nil || item.Trip != nil || item.Each != "a" {
 		t.Fatalf("the summary holds %+v and %+v", first, item)
 	}
-	if report.Steps[1].Items[0].Body == nil {
+	if report.Steps[1].Items[0].Headers == nil {
 		t.Fatal("the summary changed the report")
 	}
 }

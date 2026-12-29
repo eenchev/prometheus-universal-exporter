@@ -604,11 +604,11 @@ func TestAStepsLoginIsCheckedWhenItLoads(t *testing.T) {
 // a pair Go's parser refuses among them.
 func TestAFormFieldIsReadBesideAPairThatIsNoForms(t *testing.T) {
 	resp := &http.Response{Header: http.Header{}}
-	value, err := extractLoginValue(context.Background(), model.LoginExtract{Form: "oauth_token"}, resp, []byte("a=b;c&oauth_token=t1&oauth_token_secret=ts1\n"), time.Now())
+	value, err := extractLoginValue(context.Background(), model.LoginExtract{Form: "oauth_token"}, &loginAnswer{resp: resp, body: []byte("a=b;c&oauth_token=t1&oauth_token_secret=ts1\n")}, time.Now())
 	if err != nil || value.Text != "t1" {
 		t.Fatalf("read %+v, %v", value, err)
 	}
-	if _, err := extractLoginValue(context.Background(), model.LoginExtract{Form: "missing"}, resp, []byte("a=b"), time.Now()); err == nil || !strings.Contains(err.Error(), "found nothing") {
+	if _, err := extractLoginValue(context.Background(), model.LoginExtract{Form: "missing"}, &loginAnswer{resp: resp, body: []byte("a=b")}, time.Now()); err == nil || !strings.Contains(err.Error(), "found nothing") {
 		t.Fatalf("a field not there: %v", err)
 	}
 }
@@ -741,18 +741,18 @@ func TestADeletedCookieIsNotRead(t *testing.T) {
 		"SESSION=older; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
 		"SESSION=new; Max-Age=600",
 	}}}
-	value, err := extractLoginValue(context.Background(), model.LoginExtract{Cookie: "SESSION"}, resp, nil, start)
+	value, err := extractLoginValue(context.Background(), model.LoginExtract{Cookie: "SESSION"}, &loginAnswer{resp: resp, body: nil}, start)
 	if err != nil || value.Text != "new" || !value.Expires.Equal(start.Add(10*time.Minute)) {
 		t.Fatalf("read %+v, %v", value, err)
 	}
 	gone := &http.Response{Header: http.Header{"Set-Cookie": {"SESSION=old; Max-Age=-1"}}}
-	if _, err := extractLoginValue(context.Background(), model.LoginExtract{Cookie: "SESSION"}, gone, nil, start); err == nil {
+	if _, err := extractLoginValue(context.Background(), model.LoginExtract{Cookie: "SESSION"}, &loginAnswer{resp: gone, body: nil}, start); err == nil {
 		t.Fatal("a deleted cookie was read")
 	}
 	// Nor is one the same answer deletes after it set it.
 	for _, deletion := range []string{"SESSION=; Max-Age=0", "SESSION=deleted; Max-Age=0"} {
 		resp.Header["Set-Cookie"] = []string{"SESSION=old; Max-Age=600", deletion}
-		if value, err := extractLoginValue(context.Background(), model.LoginExtract{Cookie: "SESSION"}, resp, nil, start); err == nil {
+		if value, err := extractLoginValue(context.Background(), model.LoginExtract{Cookie: "SESSION"}, &loginAnswer{resp: resp, body: nil}, start); err == nil {
 			t.Errorf("after %q: read %+v, want nothing", deletion, value)
 		}
 	}

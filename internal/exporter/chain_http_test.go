@@ -323,7 +323,7 @@ func TestTheStatusPagesDrawAChainsLastTrip(t *testing.T) {
 	collectors := getPath(server, http.MethodGet, "/collectors").Body.String()
 	assertContains(t, collectors, "a chain of 2 requests; the last trip sent 4 requests")
 	// What is kept of the trip is what the diagram shows, not the answers.
-	if trip, ok := server.chains.ofCollector("chained"); !ok || trip.report.Steps[1].Items[0].Body != nil || trip.report.Steps[0].Excerpt != "" {
+	if trip, ok := server.chains.ofCollector("chained"); !ok || trip.report.Steps[1].Items[0].Headers != nil || trip.report.Steps[0].Excerpt != "" {
 		t.Fatal("the status page keeps the answers of the last trip")
 	}
 }

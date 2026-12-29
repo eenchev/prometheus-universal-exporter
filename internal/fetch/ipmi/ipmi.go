@@ -408,7 +408,7 @@ func fetchIPMI(ctx context.Context, target string, c *model.Collector, overrides
 		at.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	at.Outcome(fmt.Sprintf("%d sensors, %d errors", len(doc.Sensors), len(doc.Errors)), false)
+	at.Outcome(fmt.Sprintf("%d sensor%s, %d error%s", len(doc.Sensors), model.Plural(len(doc.Sensors)), len(doc.Errors), model.Plural(len(doc.Errors))), false)
 	for i := range doc.Sensors {
 		if doc.Sensors[i].Error != "" {
 			fetch.CountType(ctx, "sensor_read_errors_total", "", 1)

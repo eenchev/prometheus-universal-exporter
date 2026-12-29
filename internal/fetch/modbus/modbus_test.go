@@ -314,6 +314,9 @@ func TestModbusConfigurationRules(t *testing.T) {
 		"too many":     {ModbusConfig{Read: []ModbusRead{{Name: "a", Type: "f64", Count: 32}}}, "reads 128 registers, more than the 125"},
 		"too many bit": {ModbusConfig{Read: []ModbusRead{{Name: "a", Table: "coil", Count: 2001}}}, "reads 2001 bits, more than the 2000"},
 		"address":      {ModbusConfig{Read: []ModbusRead{{Name: "a", Address: 40001}, {Name: "b", Address: 65535, Type: "u32"}}}, "request.read[1].address 65535, with 2 registers read from it, is outside 0 to 65535"},
+		// Four times it, in registers, is 4 when it overflows.
+		"overflow":      {ModbusConfig{Read: []ModbusRead{{Name: "a", Type: "f64", Count: math.MaxInt/2 + 2}}}, "is more than a table has addresses"},
+		"address, more": {ModbusConfig{Read: []ModbusRead{{Name: "a", Address: math.MaxInt}}}, "is outside 0 to 65535"},
 	} {
 		c := &model.Collector{Name: "meter", Request: model.RequestConfig{Type: fetch.RequestTypeModbus, Unit: tc.own.Unit, Read: tc.own.Read}}
 		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {

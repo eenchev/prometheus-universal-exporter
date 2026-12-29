@@ -94,7 +94,7 @@ func TestSQLStatementsAreBoundedAndTracedTogether(t *testing.T) {
 	}
 	requests := trace.Requests()
 	if len(requests) != 2 || requests[0].Header.Get("Sql-Statement") != "a" || requests[1].Header.Get("Sql-Statement") != "b" ||
-		requests[1].Header.Get("Sql-Connection") != "reused" || !strings.HasPrefix(requests[1].Outcome, "returned 1 rows") {
+		requests[1].Header.Get("Sql-Connection") != "reused" || !strings.HasPrefix(requests[1].Outcome, "returned 1 row") {
 		t.Errorf("traced %+v", requests)
 	}
 

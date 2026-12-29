@@ -741,7 +741,7 @@ For example:
 
 ```text
 collector jobs sql failed: running the statement: the database answered SQLSTATE 42P01; its message is in the exporter's log (on db1.example.com:5432)
-collector jobs sql failed: connecting: connecting to mysql at db1.example.com:3306: the database answered error 1045 (SQLSTATE 28000); its message is in the exporter's log
+collector jobs sql failed: connecting to mysql at db1.example.com:3306: the database answered error 1045 (SQLSTATE 28000); its message is in the exporter's log
 ```
 
 A failure that is not the database's answer, such as a refused connection,

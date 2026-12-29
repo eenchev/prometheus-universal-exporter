@@ -389,7 +389,7 @@ func (call *grpcCall) send() (*fetch.HTTPResponse, error) {
 	}
 	outcome := "grpc " + grpcCodeName(status.Code(err))
 	if m.desc.IsStreamingServer() && err == nil {
-		outcome += fmt.Sprintf(", %d messages", messages)
+		outcome += fmt.Sprintf(", %d message%s", messages, model.Plural(messages))
 	}
 	fetch.TraceOutcome(ctx, outcome)
 	// The code as OpenTelemetry's conventions have it, a number; its name is

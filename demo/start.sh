@@ -56,6 +56,16 @@ wait_for() {
   echo "ready: $1"
 }
 
+# Servers left from an earlier start hold the ports, and the new ones would
+# end at once: the old feed would then serve a certificate that is no longer
+# the one beside it.
+for url in http://127.0.0.1:8190/ http://127.0.0.1:8090/health http://127.0.0.2:8090/health http://127.0.0.1:8181/health http://127.0.0.1:8182/health; do
+  if curl -sS -o /dev/null --max-time 2 "$url" 2>/dev/null; then
+    echo "error: $url answers already: stop the servers of an earlier start first" >&2
+    exit 1
+  fi
+done
+
 rm -rf /tmp/pue-demo-files
 go run ./feed -kube-dir "$SA" -files-dir /tmp/pue-demo-files >"$OUT/feed.log" 2>&1 &
 wait_for http://127.0.0.1:8190/sd/nodes 120 "$OUT/feed.log"
@@ -82,7 +92,7 @@ for i in 1 2; do
   "$BIN/prometheus-universal-exporter" --allocator.url=http://pue-allocator:8090 \
     --allocator.member="exporter-$i" --allocator.cache-dir="$OUT/cache$i" \
     --allocator.advertise="127.0.0.1:818$i" --web.listen-address="127.0.0.1:818$i" \
-    --web.debug=full --web.status-refresh=30s >"$OUT/exporter-$i.log" 2>&1 &
+    --web.debug=full --web.status-refresh=30s --probe.max-concurrent=64 >"$OUT/exporter-$i.log" 2>&1 &
 done
 wait_for http://127.0.0.1:8090/ready 60 "$OUT/allocator-leader.log"
 wait_for http://127.0.0.2:8090/ready 60 "$OUT/allocator-follower.log"

@@ -110,7 +110,7 @@ func TestADebugProbeOfAnSNMPCollector(t *testing.T) {
 	server, agent := snmpExporter(t), snmpSwitch(t, testutil.SNMPAgentConfig{Community: "public"})
 	server.SetDebug(DebugFull)
 	body := probeOnce(t, server, "/probe?debug=true&collector=switch&target="+agent.Addr, nil).Body.String()
-	for _, want := range []string{"1. GET snmp://" + agent.Addr + " -> 1 of 1 objects, in 1 requests", "Snmp-Objects: sysUpTime=1.3.6.1.2.1.1.3.0", "2. WALK snmp://" + agent.Addr + " -> 2 rows of 3 columns", `"ifDescr":"Gi0/1"`} {
+	for _, want := range []string{"1. GET snmp://" + agent.Addr + " -> 1 of 1 objects, in 1 request", "Snmp-Objects: sysUpTime=1.3.6.1.2.1.1.3.0", "2. WALK snmp://" + agent.Addr + " -> 2 rows of 3 columns", `"ifDescr":"Gi0/1"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q in the report:\n%s", want, body)
 		}

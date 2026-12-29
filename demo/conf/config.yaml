@@ -670,6 +670,7 @@ collectors:
       then:
         - name: handover
           path: "/handovers/{{param_region:eu}}/{{chain.run}}"
+    decoder: {type: json}
     transform: {type: jq}
     metrics:
       - name: carrier_handover_warehouses

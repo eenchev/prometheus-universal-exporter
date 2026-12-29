@@ -534,8 +534,8 @@ transform:
 - **It is memory, not storage.** A restart empties it, and each replica has
   its own, so a target that the [target allocator](ALLOCATOR.md) moves to
   another exporter starts there from an empty state. The exporter keeps the
-  states of the 4,096 scripts and targets used most recently, 64 MiB of them
-  at most. Write the script so that an empty state costs one scrape's answer
+  states of the 4,096 scripts and targets used most recently, two more for
+  each static target, and 64 MiB of them at most. Write the script so that an empty state costs one scrape's answer
   and no more.
 - Two scrapes of one target at the same moment each read the state as it
   was, and the one that ends last is the one kept.

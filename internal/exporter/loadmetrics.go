@@ -40,7 +40,7 @@ func (l *loadCounters) addProbe(elapsed time.Duration) {
 // adds the two up never finds one missing.
 func (s *Server) loadMetrics() []model.Metric {
 	return []model.Metric{
-		{Name: "http_exporter_static_targets_scrape_seconds_total", Help: exporterMetricHelp["http_exporter_static_targets_scrape_seconds_total"], Type: model.CounterMetricType, Value: time.Duration(s.load.staticNanos.Load()).Seconds()},
-		{Name: "http_exporter_probes_seconds_total", Help: exporterMetricHelp["http_exporter_probes_seconds_total"], Type: model.CounterMetricType, Value: time.Duration(s.load.probeNanos.Load()).Seconds()},
+		ownMetric("http_exporter_static_targets_scrape_seconds_total", model.CounterMetricType, time.Duration(s.load.staticNanos.Load()).Seconds(), nil),
+		ownMetric("http_exporter_probes_seconds_total", model.CounterMetricType, time.Duration(s.load.probeNanos.Load()).Seconds(), nil),
 	}
 }

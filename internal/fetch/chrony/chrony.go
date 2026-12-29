@@ -618,7 +618,7 @@ func (c *chronyClient) sources(ctx context.Context, withData, withStats bool) ([
 		return nil, nil, err
 	}
 	n := binary.BigEndian.Uint32(b)
-	at.Outcome(fmt.Sprintf("%d sources", n), false)
+	at.Outcome(fmt.Sprintf("%d source%s", n, model.Plural(int(n))), false)
 	at.Facts(fetch.IntFact("chrony.sources", int(min(n, 1<<20)))) // #nosec G115 -- bounded
 	data, stats := []map[string]any{}, []map[string]any{}
 	names := map[string]string{}

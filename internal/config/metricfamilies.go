@@ -102,14 +102,7 @@ func checkMetricFamilies(x *model.Collector) error {
 		types[rule.Name] = rule.Type
 	}
 	for _, name := range model.SortedKeys(types) {
-		var suffixes []string
-		switch types[name] {
-		case model.HistogramMetricType:
-			suffixes = []string{"_bucket", "_sum", "_count"}
-		case model.SummaryMetricType:
-			suffixes = []string{"_sum", "_count"}
-		}
-		for _, suffix := range suffixes {
+		for _, suffix := range model.SeriesSuffixes(types[name]) {
 			if other, clash := types[name+suffix]; clash {
 				return fmt.Errorf("collector %q metric %q (%s) clashes with the %s %q, which is written as series of that name, so every scrape that has both would fail validation; rename one", x.Name, name+suffix, other, types[name], name)
 			}

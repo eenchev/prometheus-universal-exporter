@@ -106,25 +106,22 @@ func (s *Server) allocatorStatusMetrics() []model.Metric {
 	}
 	st := s.allocatorStatus()
 	generation := s.manager.Generation()
-	metric := func(name string, typ model.MetricType, value float64, labels map[string]string) model.Metric {
-		return model.Metric{Name: name, Help: exporterMetricHelp[name], Type: typ, Value: value, Labels: labels}
-	}
 	var out []model.Metric
 	if generation != "" {
-		out = append(out, metric("http_exporter_allocator_generation_info", model.GaugeMetricType, 1, map[string]string{"generation": generation}))
+		out = append(out, ownMetric("http_exporter_allocator_generation_info", model.GaugeMetricType, 1, map[string]string{"generation": generation}))
 	}
-	out = append(out, metric("http_exporter_allocator_last_sync_timestamp_seconds", model.GaugeMetricType, model.ScrapeTimestamp(st.LastSync), nil))
+	out = append(out, ownMetric("http_exporter_allocator_last_sync_timestamp_seconds", model.GaugeMetricType, model.ScrapeTimestamp(st.LastSync), nil))
 	stages := model.SortedKeys(st.SyncErrors)
 	for _, stage := range stages {
-		out = append(out, metric("http_exporter_allocator_sync_errors_total", model.CounterMetricType, float64(st.SyncErrors[stage]), map[string]string{"stage": stage}))
+		out = append(out, ownMetric("http_exporter_allocator_sync_errors_total", model.CounterMetricType, float64(st.SyncErrors[stage]), map[string]string{"stage": stage}))
 	}
 	for _, t := range st.MissingRequestTypes {
-		out = append(out, metric("http_exporter_allocator_missing_request_type", model.GaugeMetricType, 1, map[string]string{"request_type": t}))
+		out = append(out, ownMetric("http_exporter_allocator_missing_request_type", model.GaugeMetricType, 1, map[string]string{"request_type": t}))
 	}
 	if st.RequiredVersion != "" {
-		out = append(out, metric("http_exporter_allocator_required_version", model.GaugeMetricType, 1, map[string]string{"version": st.RequiredVersion}))
+		out = append(out, ownMetric("http_exporter_allocator_required_version", model.GaugeMetricType, 1, map[string]string{"version": st.RequiredVersion}))
 	}
-	return append(out, metric("http_exporter_allocator_bundle_refused_total", model.CounterMetricType, float64(st.Refused), nil))
+	return append(out, ownMetric("http_exporter_allocator_bundle_refused_total", model.CounterMetricType, float64(st.Refused), nil))
 }
 
 // configSource says, for the landing and collectors pages, where the

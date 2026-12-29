@@ -58,6 +58,6 @@ func TestADebugRunOfAnMQTTCollectorShowsItsConnectSubscribeAndRead(t *testing.T)
       - name: sensor_messages
         expression: .messages | length
 `, "PASSWORD", password), "sensors", addr, unreachableAddr(t), "hunter2", []timelineEntry{
-		{"CONNECT", url, "connected"}, {"SUBSCRIBE", url, "subscribed"}, {"READ", url, "1 messages"},
+		{"CONNECT", url, "connected"}, {"SUBSCRIBE", url, "subscribed"}, {"READ", url, "1 message"},
 	})
 }

@@ -335,10 +335,7 @@ var errAMQPProtocol = errors.New("not AMQP 0-9-1")
 
 // fail is the failure of a read or a write.
 func (c *amqpConn) fail(doing string, err error) error {
-	if fetch.PeerClosed(err) {
-		return fmt.Errorf("%s closed the connection while %s", c.address.HostPort, doing)
-	}
-	return fetch.NetFailure(c.ctx, fmt.Errorf("%s %s: %w", doing, c.address.HostPort, err))
+	return fetch.ConnFailure(c.ctx, c.address, doing, err)
 }
 
 // send writes one method frame on channel.

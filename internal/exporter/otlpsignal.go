@@ -115,7 +115,7 @@ func (st *otlpSignalState) counterMetrics(exports, sent, dropped string) []model
 
 // otlpCounter is the exporter's counter name with value and labels.
 func otlpCounter(name string, value int, labels map[string]string) model.Metric {
-	return model.Metric{Name: name, Help: exporterMetricHelp[name], Type: model.CounterMetricType, Value: float64(value), Labels: labels}
+	return ownMetric(name, model.CounterMetricType, float64(value), labels)
 }
 
 // otlpShownHistory is a signal's record of its exports to endpoint as the

@@ -38,6 +38,28 @@ func TestAKeptSetIsTheSameAndHoldsNoResponse(t *testing.T) {
 	}
 }
 
+// A result that is little of its response no longer holds the response, and
+// one that is most of it, or is of a small response, is not copied.
+func TestASmallResultLetsGoOfALargeResponse(t *testing.T) {
+	response := strings.Repeat("x", 100_000) + "eu-west"
+	set := MetricSet{Metrics: []Metric{{Name: "demo_value", Type: GaugeMetricType, Value: 1, Labels: map[string]string{"region": response[100_000:]}}}, Partial: "a page is missing"}
+	held := func(out MetricSet) bool {
+		return unsafe.StringData(out.Metrics[0].Labels["region"]) == unsafe.StringData(set.Metrics[0].Labels["region"])
+	}
+	if out := Unpin(set, len(response)); held(out) || !reflect.DeepEqual(out, set) {
+		t.Errorf("of a large response: %+v, a part of it still: %t", out, held(out))
+	}
+	for _, size := range []int{0, 50, smallResponseBytes - 1} {
+		if !held(Unpin(set, size)) {
+			t.Errorf("of a response of %d bytes: copied", size)
+		}
+	}
+	set.Metrics[0].Help = strings.Repeat("h", 50_000)
+	if !held(Unpin(set, len(response))) {
+		t.Error("half a response: copied")
+	}
+}
+
 // The size a kept set is said to have is near what it takes, and not far
 // below it, whatever its number of labels.
 func TestAKeptSetsSizeIsNearWhatItTakes(t *testing.T) {

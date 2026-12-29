@@ -112,6 +112,21 @@ func rewrittenError(err error, collect func(parts []string, e error) []string, t
 	return wrap(err, now)
 }
 
+// sourceParts is the address a connection was made from as
+// (*net.OpError).Error writes it, after the network and before the address the
+// connection went to when there is one, and mark written so in its place. Both
+// are "" for an error without the address.
+func sourceParts(e *net.OpError, mark string) (written, instead string) {
+	if e.Source == nil {
+		return "", ""
+	}
+	end := ": "
+	if e.Addr != nil {
+		end = "->"
+	}
+	return " " + e.Source.String() + end, " " + mark + end
+}
+
 // appendMovingParts adds to parts what e, one error of a chain, wrote into
 // the chain's text that belongs to one connection or attempt, and what
 // stands for it in the recognised text: the two as a pair.
@@ -123,15 +138,8 @@ func appendMovingParts(parts []string, e error) []string {
 	}
 	switch e := e.(type) { //nolint:errorlint // walkErrors hands over each error of the chain itself
 	case *net.OpError:
-		// As (*net.OpError).Error writes it: after the network, and before
-		// the address the connection went to when there is one.
-		if e == nil || e.Source == nil {
-			break
-		}
-		if source := e.Source.String(); e.Addr != nil {
-			add(" "+source+"->", " "+model.MovingMark+"->")
-		} else {
-			add(" "+source+": ", " "+model.MovingMark+": ")
+		if e != nil {
+			add(sourceParts(e, model.MovingMark))
 		}
 	case *net.DNSError:
 		if e != nil {

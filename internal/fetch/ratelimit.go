@@ -41,8 +41,8 @@ import (
 // from a full bucket.
 //
 // A bucket that has filled up again is as good as a new one, so it is then
-// dropped. At most rateLimitMaxBuckets are kept, dropping the least
-// recently used beyond that, so a collector probed for many targets keeps
+// dropped. At most rateLimitMaxBuckets are kept, and one for each static
+// target, dropping the least recently used beyond that, so a collector probed for many targets keeps
 // no more than that.
 
 // rateLimitMaxBuckets is the most buckets kept at once. Beyond it the least
@@ -420,7 +420,7 @@ func (s *rateLimiterSet) reserve(key rateLimitKey, now, deadline time.Time, hasD
 	} else {
 		b = &rateBucket{key: key, tokens: float64(key.size()), last: now}
 		s.buckets[key] = s.order.PushFront(b)
-		for len(s.buckets) > rateLimitMaxBuckets.Get() {
+		for len(s.buckets) > rateLimitMaxBuckets.Get()+StaticTargets() {
 			s.remove(s.order.Back())
 		}
 	}

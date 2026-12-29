@@ -78,8 +78,8 @@ var ipmiSDRCache = newIPMICache[ipmiSDRStamp](func(records []ipmiSDR) int { retu
 
 // ipmiCache keeps what was read of each target, by collector and target,
 // and the stamp that says it is still the BMC's; one not read for
-// ipmiCacheIdle is dropped, and past ipmiCacheTargets, or ipmiCacheRecords of
-// them all, the least recently read is.
+// ipmiCacheIdle is dropped, and past ipmiCacheTargets and one for each static
+// target, or ipmiCacheRecords of them all, the least recently read is.
 type ipmiCache[S comparable, T any] struct {
 	sync.Mutex
 	targets map[string]*ipmiKept[S, T]
@@ -137,7 +137,7 @@ func (c *ipmiCache[S, T]) keep(key string, stamp S, value T, now time.Time) {
 	}
 	c.dropLocked(key)
 	records := c.count(value)
-	for len(c.targets) > 0 && (len(c.targets) >= ipmiCacheTargets || c.records+records > ipmiCacheRecords) {
+	for len(c.targets) > 0 && (len(c.targets) >= ipmiCacheTargets+fetch.StaticTargets() || c.records+records > ipmiCacheRecords) {
 		oldest, _ := fetch.OldestEntry(c.targets, func(kept *ipmiKept[S, T]) time.Time { return kept.used }, nil)
 		c.dropLocked(oldest)
 	}

@@ -70,14 +70,7 @@ func appendTransportParts(parts []string, e error) []string {
 		if strings.HasPrefix(e.Op, "socks ") {
 			add(e.Error(), e.Op+" "+e.Net+": "+model.WithheldMark)
 		}
-		if e.Source != nil {
-			// As (*net.OpError).Error writes it, as SameFetchFailure reads it.
-			if source := e.Source.String(); e.Addr != nil {
-				add(" "+source+"->", " "+model.WithheldMark+"->")
-			} else {
-				add(" "+source+": ", " "+model.WithheldMark+": ")
-			}
-		}
+		add(sourceParts(e, model.WithheldMark))
 		// A Unix socket's path is a file of the exporter's side, the
 		// collector's request.unix_socket (unixsocket.go), which the
 		// caller never named: the URL's host was all it gave.

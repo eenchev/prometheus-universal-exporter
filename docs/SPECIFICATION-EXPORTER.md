@@ -1433,7 +1433,8 @@ not apply to its type. Its keys:
 - A debug run's requests (§ 42.17) MUST take their turns as any other's, and
   MUST NOT be counted in the collector's self-metrics (§ 22).
 - The buckets MUST be bounded: one that has filled again MAY be forgotten,
-  holding nothing a new one would not, and no more than 10,000 MUST be kept,
+  holding nothing a new one would not, and no more than 10,000, and one for
+  each static target, MUST be kept,
   the least recently used forgotten first beyond that. A reload MUST forget
   the buckets of the collectors it removed, and the exporter's shutdown
   every bucket.

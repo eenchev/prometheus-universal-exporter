@@ -22,6 +22,34 @@ func KeepMetricSet(in MetricSet) (MetricSet, int) {
 	return out, k.size
 }
 
+// smallResponseBytes is a response not worth copying anything out of.
+const smallResponseBytes = 4 << 10
+
+// Unpin copies in when its text is a small part of the response it was made
+// from, of responseBytes, and otherwise returns it as it is. A result waits
+// far longer than its scrape (a static target's until the next one, a point of
+// an OTLP export until it is sent), and a label's value cut out of a page of
+// a megabyte would hold the page meanwhile (KeepMetricSet). A result that is
+// most of its response is left, as a copy would only take more.
+func Unpin(in MetricSet, responseBytes int) MetricSet {
+	if responseBytes < smallResponseBytes {
+		return in
+	}
+	room := responseBytes / 4
+	for i := range in.Metrics {
+		m := &in.Metrics[i]
+		room -= len(m.Name) + len(m.Help)
+		for name, value := range m.Labels {
+			room -= len(name) + len(value)
+		}
+		if room < 0 {
+			return in
+		}
+	}
+	out, _ := KeepMetricSet(in)
+	return out
+}
+
 // setKeeper copies the series of one set and adds up what they take.
 type setKeeper struct {
 	texts map[string]string

@@ -18,7 +18,8 @@ import (
 // xoauth2 of the mail types (internal/fetch/mailauth). It is outside the
 // build tags of the types that log in.
 
-// maxRefreshGrants bounds the refresh tokens kept in place of a file's.
+// maxRefreshGrants bounds the refresh tokens kept in place of a file's, beside
+// one for each static target (StaticTargets).
 const maxRefreshGrants = 1000
 
 // refreshGrants holds the refresh tokens that token endpoints returned in
@@ -137,9 +138,9 @@ func refreshGrantKey(endpoint, host, file string) string {
 }
 
 // evictRefreshGrantLocked makes room for one more grant when there are
-// maxRefreshGrants, by dropping the one used longest ago that no login uses.
+// as many as are kept, by dropping the one used longest ago that no login uses.
 func evictRefreshGrantLocked() {
-	if len(refreshGrants.byKey) < maxRefreshGrants {
+	if len(refreshGrants.byKey) < maxRefreshGrants+StaticTargets() {
 		return
 	}
 	used := func(g *refreshGrant) time.Time { return g.used }

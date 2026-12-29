@@ -75,8 +75,9 @@ const (
 	secretRetryAfter = 5 * time.Second
 	// secretDefaultPatience is secretPatience's value.
 	secretDefaultPatience = time.Second
-	// secretsKept is how many secrets a store keeps; past it they are all
-	// forgotten, and read again as they are asked for.
+	// secretsKept is how many secrets a store keeps before those no longer
+	// of use are looked for (sweepLocked). The configuration alone names
+	// secrets, so those it reads are all kept, however many.
 	secretsKept = 1024
 	// secretMaxAnswer is the most bytes of a store's answer that are read.
 	secretMaxAnswer = 1 << 20
@@ -305,6 +306,9 @@ type secretStore struct {
 
 	mu   sync.Mutex
 	kept map[string]*secretKept
+	// sweepAt is how many are kept at the next sweep, never fewer than
+	// secretsKept.
+	sweepAt int
 
 	// slow says the store let the last request that told outlast
 	// secretPatience: a read with a secret it may use does not wait for it.
@@ -394,8 +398,8 @@ func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
 	s.mu.Lock()
 	kept := s.kept[key]
 	if kept == nil {
-		if len(s.kept) >= secretsKept {
-			clear(s.kept)
+		if len(s.kept) >= max(s.sweepAt, secretsKept) {
+			s.sweepLocked()
 		}
 		kept = &secretKept{}
 		s.kept[key] = kept
@@ -441,6 +445,25 @@ func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
 	default:
 	}
 	return s.staleOr(document, true, nil)
+}
+
+// sweepLocked drops the secrets that no read would use, of references that a
+// reload took away: past cache_ttl and max_stale, not being asked for, and
+// not failed lately. The next sweep is at twice what is left, so the cost of
+// one is spread over as many new secrets. s.mu is held.
+func (s *secretStore) sweepLocked() {
+	now := secretNow.Get()()
+	for key, kept := range s.kept {
+		// One whose lock is taken is in use.
+		if !kept.mu.TryLock() {
+			continue
+		}
+		if kept.call == nil && !s.usable(kept, now) && now.Sub(kept.failed) >= secretRetryAfter {
+			delete(s.kept, key)
+		}
+		kept.mu.Unlock()
+	}
+	s.sweepAt = 2 * len(s.kept)
 }
 
 // usable reports whether the secret kept may stand in at now for one the

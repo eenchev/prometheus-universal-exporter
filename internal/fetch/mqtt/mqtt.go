@@ -633,7 +633,8 @@ func mqttOpen(ctx context.Context, s mqttSettings, got func(mqttMessage)) (*mqtt
 	}
 }
 
-// mqttSessionsMost bounds the sessions whose topics are remembered.
+// mqttSessionsMost bounds the sessions whose topics are remembered, beside one
+// for each static target; a session past it has them all forgotten.
 const mqttSessionsMost = 4096
 
 // mqttSessionKey is the session a broker keeps: its broker, account and
@@ -665,10 +666,14 @@ func (m *mqttSessionTopics) of(s mqttSettings) []string {
 func (m *mqttSessionTopics) has(s mqttSettings) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.topics == nil || len(m.topics) >= mqttSessionsMost {
+	key := s.session()
+	if _, known := m.topics[key]; !known && len(m.topics) >= mqttSessionsMost+fetch.StaticTargets() {
+		clear(m.topics)
+	}
+	if m.topics == nil {
 		m.topics = map[mqttSessionKey][]string{}
 	}
-	m.topics[s.session()] = s.topics
+	m.topics[key] = s.topics
 }
 
 // mqttResume brings the session the broker kept to the topics of s: it
@@ -870,7 +875,7 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 		fetch.TraceFailedOutcome(ctx, "error: "+tooLarge.Error())
 		return doc, nil, tooLarge
 	}
-	fetch.TraceOutcome(ctx, fmt.Sprintf("%d messages", len(doc.Messages)))
+	fetch.TraceOutcome(ctx, fmt.Sprintf("%d message%s", len(doc.Messages), model.Plural(len(doc.Messages))))
 	_ = link.conn.SetWriteDeadline(time.Now().Add(time.Second))
 	_ = link.write(mqttPacket(mqttDisconnect<<4, nil))
 	now := time.Now()

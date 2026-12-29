@@ -524,7 +524,7 @@ them. No probe parameter sets or changes the limit.
 
 The buckets of origins that have not been used for a while are forgotten
 once they have refilled, when they hold nothing that a new bucket would not.
-At most 10,000 are kept, and beyond that the least recently used is
+At most 10,000 are kept, and one more for each static target, and beyond that the least recently used is
 forgotten first. A change of the limit starts it from a full bucket.
 
 ### Rate limits per host

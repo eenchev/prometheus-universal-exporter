@@ -115,7 +115,8 @@ the readings alone while the repository's record count and the times of
 its last addition and erase stay the same. `sdr_from_cache` says which a
 scrape did. A BMC that does not date its repository's changes has it read
 at every scrape. What is kept of a BMC not scraped for an hour is dropped,
-as is the least recently scraped past 1,000 of them, or past 400,000 records
+as is the least recently scraped past 1,000 of them, and one
+more for each static target, or past 400,000 records
 of all of them.
 
 A **threshold** sensor (`reading_type` `threshold`) has a `value` in its
@@ -437,7 +438,8 @@ the BMC.
   erase, and a scrape MUST NOT read them again while those three are the
   same; a repository whose timestamps are both 0 or 0xffffffff MUST be read
   at every scrape. What is kept of a target not read for an hour MUST be
-  dropped, and past 1,000 targets, or 400,000 records of all of them, the
+  dropped, and past 1,000 targets, and one more for each static target,
+  or 400,000 records of all of them, the
   least recently read.
 - The log's entries MUST be read with Get SEL Entry, reservation 0, offset
   0 and 0xff bytes, from record 0 until a next record ID of 0xffff; a

@@ -170,14 +170,25 @@ func sameToken(given, token string) bool {
 	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }
 
+// readPosted reads the JSON an exporter posts into v, and answers the request
+// itself, returning false, when it is larger than most bytes or not the JSON of
+// kind. what opens the refusal, such as "the heartbeat is".
+func readPosted(w http.ResponseWriter, r *http.Request, most int64, v any, what, kind string) bool {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, most)).Decode(v)
+	if err == nil {
+		return true
+	}
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+		http.Error(w, fmt.Sprintf("%s larger than %d bytes, more than any exporter posts", what, most), http.StatusRequestEntityTooLarge)
+		return false
+	}
+	http.Error(w, what+" not a JSON object as "+kind+" describes: "+err.Error(), http.StatusBadRequest)
+	return false
+}
+
 func (a *Allocator) serveHeartbeat(w http.ResponseWriter, r *http.Request) {
 	var hb allocapi.Heartbeat
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxHeartbeatBytes)).Decode(&hb); err != nil {
-		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
-			http.Error(w, fmt.Sprintf("the heartbeat is larger than %d bytes, more than any heartbeat needs", tooLarge.Limit), http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "the heartbeat is not a JSON object as allocapi.Heartbeat describes: "+err.Error(), http.StatusBadRequest)
+	if !readPosted(w, r, maxHeartbeatBytes, &hb, "the heartbeat is", "allocapi.Heartbeat") {
 		return
 	}
 	reply, err := a.Heartbeat(hb)

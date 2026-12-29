@@ -57,10 +57,10 @@ type answerCounters [answerEndpoints]answerCounter
 func (s *Server) answerMetrics() []model.Metric {
 	out := make([]model.Metric, 0, 2*answerEndpoints)
 	for i := range s.answers {
-		out = append(out, model.Metric{Name: "http_exporter_answer_bytes_total", Help: exporterMetricHelp["http_exporter_answer_bytes_total"], Type: model.CounterMetricType, Value: float64(s.answers[i].written.Load()), Labels: map[string]string{"endpoint": answerEndpointLabels[i]}})
+		out = append(out, ownMetric("http_exporter_answer_bytes_total", model.CounterMetricType, float64(s.answers[i].written.Load()), map[string]string{"endpoint": answerEndpointLabels[i]}))
 	}
 	for i := range s.answers {
-		out = append(out, model.Metric{Name: "http_exporter_answer_sent_bytes_total", Help: exporterMetricHelp["http_exporter_answer_sent_bytes_total"], Type: model.CounterMetricType, Value: float64(s.answers[i].sent.Load()), Labels: map[string]string{"endpoint": answerEndpointLabels[i]}})
+		out = append(out, ownMetric("http_exporter_answer_sent_bytes_total", model.CounterMetricType, float64(s.answers[i].sent.Load()), map[string]string{"endpoint": answerEndpointLabels[i]}))
 	}
 	return out
 }

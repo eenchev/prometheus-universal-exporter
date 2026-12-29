@@ -274,3 +274,26 @@ func TestARunOfARemovedCollectorLeavesNoStateForOneBackUnderItsName(t *testing.T
 		t.Fatalf("given transform.state again, the collector has %s, which a run from before it was taken left", got)
 	}
 }
+
+// The states of the static targets are all kept, however many, a pre-script's
+// and a transform's of each: scraped in turn, each would otherwise find its
+// own dropped for another's.
+func TestEveryStaticTargetKeepsItsStates(t *testing.T) {
+	freshStates(t)
+	targets := make([]model.StaticTarget, pythonStatesKept)
+	fetch.FollowConfiguration(nil, targets)
+	t.Cleanup(func() { fetch.FollowConfiguration(nil, nil) })
+	each := func(do func(key pythonStateKey)) {
+		for i := range targets {
+			for _, what := range []string{"pre-script", "transform"} {
+				do(pythonStateKey{collector: "c", what: what, target: fmt.Sprint("target", i)})
+			}
+		}
+	}
+	each(func(key pythonStateKey) { pythonStates.put(key, `{"n":1}`, 0) })
+	each(func(key pythonStateKey) {
+		if got := pythonStates.get(key); got != `{"n":1}` {
+			t.Fatalf("the state of %+v is %s", key, got)
+		}
+	})
+}

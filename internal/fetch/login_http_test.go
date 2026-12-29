@@ -739,7 +739,8 @@ func TestEveryStaticTargetKeepsItsToken(t *testing.T) {
 	for i := range targets {
 		targets[i] = model.StaticTarget{Name: strconv.Itoa(i), Collector: "api"}
 	}
-	logins.follow([]model.Collector{*c}, targets)
+	FollowConfiguration([]model.Collector{*c}, targets)
+	t.Cleanup(func() { FollowConfiguration(nil, nil) })
 	fingerprint, made := loginTokenFingerprint(c, c.Request.Login), 0
 	login := func(context.Context) (loginToken, error) { made++; return loginToken{value: "Bearer x"}, nil }
 	for range 3 {
@@ -1420,5 +1421,28 @@ func TestA401WhoseNewLoginFailsFailsAsTheLogin(t *testing.T) {
 	}
 	if server.logins.Load() != 2 || server.requests.Load() != 1 {
 		t.Errorf("made %d logins and %d requests, want 2 logins and 1 request", server.logins.Load(), server.requests.Load())
+	}
+}
+
+// Each static target that logs in with a refresh token of its own keeps the
+// one its endpoint answered in the file's place, however many there are: the
+// file's, sent again, may be refused, or revoke what came of it.
+func TestEveryStaticTargetKeepsItsRefreshToken(t *testing.T) {
+	ResetRefreshTokens()
+	targets := make([]model.StaticTarget, maxRefreshGrants+200)
+	FollowConfiguration(nil, targets)
+	t.Cleanup(func() { FollowConfiguration(nil, nil); ResetRefreshTokens() })
+	for round, want := range []string{"file ", "new "} {
+		for i := range targets {
+			turn, err := TakeRefreshTurn(context.Background(), "https://idp.example", "", "file "+strconv.Itoa(i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if turn.Token != want+strconv.Itoa(i) {
+				t.Fatalf("round %d: target %d sends %q", round+1, i, turn.Token)
+			}
+			turn.Answered("new " + strconv.Itoa(i))
+			turn.Release()
+		}
 	}
 }

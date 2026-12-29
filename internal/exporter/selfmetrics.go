@@ -559,7 +559,7 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	out = append(out, buildInfoMetric())
 	collectors = s.manager.Get().Collectors
 	for i := range collectors {
-		out = append(out, model.Metric{Name: "http_exporter_collector_config_valid", Help: exporterMetricHelp["http_exporter_collector_config_valid"], Type: model.GaugeMetricType, Value: 1, Labels: map[string]string{"collector": collectors[i].Name}})
+		out = append(out, ownMetric("http_exporter_collector_config_valid", model.GaugeMetricType, 1, map[string]string{"collector": collectors[i].Name}))
 	}
 	out = append(out, s.ruleFailureMetrics()...)
 	out = append(out, s.chainMetrics()...)
@@ -748,6 +748,11 @@ func retryMetrics(names []string, values map[string]statsValues, requestTypes ma
 	return out
 }
 
+// ownMetric is a series of the exporter's own family name.
+func ownMetric(name string, kind model.MetricType, value float64, labels map[string]string) model.Metric {
+	return model.Metric{Name: name, Help: exporterMetricHelp[name], Type: kind, Value: value, Labels: labels}
+}
+
 // secretStoreMetrics are the families of secret_stores: one series of each
 // for every store in force, labelled by its name, from zero. A store belongs
 // to the exporter and is read by any collector, so the families have no
@@ -757,7 +762,7 @@ func secretStoreMetrics() []model.Metric {
 	counts := fetch.SecretStoreCounts()
 	for _, count := range counts {
 		const name = "http_exporter_secret_store_secrets"
-		out = append(out, model.Metric{Name: name, Help: exporterMetricHelp[name], Type: model.GaugeMetricType, Value: float64(count.Secrets), Labels: map[string]string{"store": count.Name}})
+		out = append(out, ownMetric(name, model.GaugeMetricType, float64(count.Secrets), map[string]string{"store": count.Name}))
 	}
 	storeOf := func(c fetch.SecretStoreCount) (string, time.Time) { return c.Name, c.Since }
 	return append(out, entryCounters(counts, "store", storeOf,
@@ -823,7 +828,7 @@ func (s *Server) pythonStateMetrics(values map[string]statsValues) []model.Metri
 			{"http_exporter_python_state_bytes", model.GaugeMetricType, float64(count.Bytes)},
 			{"http_exporter_python_states_dropped_total", model.CounterMetricType, float64(count.Dropped)},
 		} {
-			m := model.Metric{Name: family.name, Help: exporterMetricHelp[family.name], Type: family.kind, Value: family.value, Labels: labels}
+			m := ownMetric(family.name, family.kind, family.value, labels)
 			if family.kind == model.CounterMetricType {
 				created := exporterStart()
 				if v, counted := values[c.Name]; counted && !v.created.IsZero() {

@@ -62,7 +62,7 @@ alone. A script MUST fail when it ends with `state` bound to anything but
 a dict, holding what JSON cannot carry, or of more than 65,536 bytes
 written out, and what it left MUST NOT be kept. A debug probe MUST read
 the state and MUST NOT change it. The exporter MUST keep at most 4,096
-states and 64 MiB of them, those used last. A reload MUST keep the states of
+states, two more for each static target, and 64 MiB of them, those used last. A reload MUST keep the states of
 a collector it keeps, whatever of its definition changed, and MUST drop
 those of a collector it removes or that no longer sets the key, with their
 count of dropped states, so a collector added again under the name starts

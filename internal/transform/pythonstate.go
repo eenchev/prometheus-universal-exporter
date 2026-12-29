@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -31,15 +32,21 @@ import (
 //
 // It is not kept across a restart, and in allocator mode each replica has
 // its own. A script has to cope with an empty one, as on its first run. The
-// exporter keeps the states of at most pythonStatesKept targets (the ones
-// used last) and at most pythonStateBytesKept bytes of them. So targets that
+// exporter keeps at most pythonStatesKept states (the ones used last), beside
+// two for each static target, its pre-script's and its transform's, and at
+// most pythonStateBytesKept bytes of them. So targets that
 // are gone do not stay, and the states of many targets do not add up.
+
+// mostPythonStates is how many states are kept: static targets are scraped in
+// turn, and were there more of them than states, each script would find its own
+// dropped for another's.
+func mostPythonStates() int { return pythonStatesKept + 2*fetch.StaticTargets() }
 
 // MaxPythonStateBytes is the most a script's state may be, as JSON.
 const MaxPythonStateBytes = 64 << 10
 
-// pythonStatesKept is how many states the exporter keeps, and
-// pythonStateBytesKept how many bytes of them, as JSON, all together.
+// pythonStatesKept is how many states the exporter keeps beside those of the
+// static targets (mostPythonStates), and pythonStateBytesKept how many bytes of them, as JSON, all together.
 const (
 	pythonStatesKept     = 4096
 	pythonStateBytesKept = 64 << 20
@@ -119,7 +126,7 @@ func (s *pythonStateStore) stayOf(collector string) uint64 {
 
 // put keeps state, JSON, under key, the state of a run begun in stay
 // (stayOf); an empty object is kept as none. When more than
-// pythonStatesKept are kept, or more than pythonStateBytesKept bytes of
+// mostPythonStates are kept, or more than pythonStateBytesKept bytes of
 // them, those used longest ago go until neither is.
 func (s *pythonStateStore) put(key pythonStateKey, state string, stay uint64) {
 	s.mu.Lock()
@@ -140,7 +147,7 @@ func (s *pythonStateStore) put(key pythonStateKey, state string, stay uint64) {
 	s.clock++
 	s.kept[key] = &pythonStateEntry{json: state, used: s.clock}
 	s.bytes += len(state)
-	for len(s.kept) > pythonStatesKept || s.bytes > pythonStateBytesKept {
+	for len(s.kept) > mostPythonStates() || s.bytes > pythonStateBytesKept {
 		var oldest pythonStateKey
 		least := s.clock
 		for k, entry := range s.kept {

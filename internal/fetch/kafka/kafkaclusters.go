@@ -41,10 +41,11 @@ func (s *kafkaClusters[T]) of(cluster string, at time.Time, fresh func() T) T {
 }
 
 // trim drops the least recently read clusters, never keep, the one being
-// read, while more than kafkaMaxHistories are kept, or while over, when
+// read, while more than kafkaMaxHistories, and one for each static target,
+// are kept, or while over, when
 // set, says what is kept is too much.
 func (s *kafkaClusters[T]) trim(keep string, over func() bool) {
-	for len(s.clusters) > kafkaMaxHistories || (over != nil && over()) {
+	for len(s.clusters) > kafkaMaxHistories+fetch.StaticTargets() || (over != nil && over()) {
 		oldest, found := fetch.OldestEntry(s.used, func(at time.Time) time.Time { return at }, func(key string, _ time.Time) bool { return key != keep })
 		if !found {
 			return

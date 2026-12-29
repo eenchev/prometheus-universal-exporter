@@ -605,7 +605,7 @@ own:
 - **Over instances.** Each target, a [shard](#shards), a region and a prefix
   or a project, is placed on an instance by the
   [Target Allocator](ALLOCATOR.md), by its weight: set a target's `weight`, in the allocator's static target file,
-  to the weight the Targets table of its [page](#the-page-of-its-own)
+  to the weight the Targets table of the [*GCP Cloud Monitoring* page](#the-page-of-its-own)
   suggests for it, one for each 100 series a scrape returns, so heavy
   prefixes spread.
 - **Over time.** Each [static target](STATIC-TARGETS.md) keeps its own point

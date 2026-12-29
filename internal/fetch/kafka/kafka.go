@@ -282,7 +282,7 @@ func kafkaKeyRules() map[string]map[string]any {
 
 // kafkaMSKHost is a broker's name in Amazon MSK, provisioned or
 // serverless, which says its region.
-var kafkaMSKHost = regexp.MustCompile(`\.kafka(?:-serverless)?\.([a-z0-9-]+)\.amazonaws\.com(?:\.cn)?\.?$`)
+var kafkaMSKHost = regexp.MustCompile(`\.kafka(?:-serverless)?\.([a-z0-9-]+)\.amazonaws\.(?:com|com\.cn|eu)\.?$`)
 
 // kafkaRegionName is an AWS region's name.
 var kafkaRegionName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)

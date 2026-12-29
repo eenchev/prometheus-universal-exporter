@@ -58,6 +58,19 @@ func TestDockerfileImageContents(t *testing.T) {
 	if match == nil {
 		t.Fatal("the Dockerfile no longer pins LXML_VERSION")
 	}
+	// The final image starts empty and takes what the python stage chose, so
+	// that no shell or tool of the base is in it, with dpkg's entries of the
+	// packages, without which a scanner reports none of them.
+	_, final, found := strings.Cut(dockerfile, "\nFROM scratch\n")
+	if !found || !strings.Contains(final, "COPY --from=python /rootfs/ /") || strings.Contains(final, "\nFROM ") {
+		t.Error("the final image is no longer FROM scratch with the python stage's /rootfs")
+	}
+	if regexp.MustCompile(`(?m)^(RUN|CMD|ENTRYPOINT|HEALTHCHECK CMD) [^\[]`).MatchString(final) {
+		t.Error("the final image runs a command through a shell, which it does not have")
+	}
+	if !strings.Contains(dockerfile, "dpkg-query --status $packages > /rootfs/var/lib/dpkg/status") {
+		t.Error("the image no longer lists its Debian packages for a scanner")
+	}
 	major, _ := strconv.Atoi(match[1])
 	minor, _ := strconv.Atoi(match[2])
 	if major < 6 || major == 6 && minor < 1 {
@@ -277,7 +290,7 @@ func TestChartReadmeNamesTheImagesPython(t *testing.T) {
 	if match == nil {
 		t.Fatal("the Dockerfile no longer pins PYTHON_VERSION as 3.MINOR")
 	}
-	if !bytes.Contains(dockerfile, []byte("\nFROM python:${PYTHON_VERSION}-slim\n")) {
+	if !bytes.Contains(dockerfile, []byte("\nFROM python:${PYTHON_VERSION}-slim AS python\n")) {
 		t.Fatal("the image is no longer built on python:${PYTHON_VERSION}-slim, which the chart README names")
 	}
 	readme := readChartFile(t, "README.md")

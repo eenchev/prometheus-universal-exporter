@@ -129,7 +129,7 @@ server:
   # "[::]:8080".
   listenAddress: ":8080"
   # Python interpreter used by the `python` transform. The default is the
-  # interpreter path in the exporter image, which is based on python:3.X-slim.
+  # interpreter path in the exporter image, whose Python is python:3.X-slim's.
   # Override this when running a custom image with Python installed elsewhere.
   pythonPath: /usr/local/bin/python3
   # How often to read the configuration files again and reload them in place
@@ -758,7 +758,8 @@ terminationGracePeriodSeconds: null
 # httpGet hook takes what time it takes, which the chart cannot know: raise
 # terminationGracePeriodSeconds to cover it. server.shutdownDelay already
 # keeps a stopping pod serving while it leaves the Service, so a sleep is
-# not needed for that. Null renders none.
+# not needed for that. The exporter image has no shell or sleep command for an
+# exec hook. Null renders none.
 preStop: null
 # The Deployment's strategy. rollingUpdate is rendered with RollingUpdate
 # only: with type Recreate it is left out, as Kubernetes refuses it there, so

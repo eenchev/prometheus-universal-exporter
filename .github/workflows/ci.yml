@@ -15,12 +15,14 @@ permissions:
   contents: read
   pull-requests: read
 # A push to a pull request's branch ends the run of the push before it, whose
-# answer nobody waits for any more. A run a push to main started is a group
-# of its own and is never ended: the release workflows read those runs
-# (tools/ci-passed.py), and one pushed over is still that commit's.
+# answer nobody waits for any more, and a push to main the run of the push to
+# main before it, whose jobs would hold up everything queued behind them. A
+# release needs a run that finished (tools/ci-passed.py), so it is made of
+# main's newest commit, or of one whose run is started again
+# (docs/RELEASING.md).
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+  cancel-in-progress: true
 env:
   # How many times the race jobs run each test: once on a pull request, where
   # they were the longest jobs, and twice on a push to main, which is what

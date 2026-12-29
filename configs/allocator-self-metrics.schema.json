@@ -220,6 +220,7 @@
               "boolean"
             ]
           },
+          "description": "Resource attributes of what is exported over OTLP, by name, such as deployment.environment.name. Not service.name, which service_name sets.",
           "type": "object"
         },
         "retry_jitter": {
@@ -250,6 +251,7 @@
           "type": "object"
         },
         "service_name": {
+          "description": "The service.name of what is exported over OTLP.",
           "type": [
             "string",
             "number",
@@ -268,8 +270,10 @@
         },
         "tls": {
           "additionalProperties": false,
+          "description": "TLS of the connection: the CA the server is verified with, a client certificate and the name expected.",
           "properties": {
             "ca_file": {
+              "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
               "type": [
                 "string",
                 "number",
@@ -277,6 +281,7 @@
               ]
             },
             "cert_file": {
+              "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
               "type": [
                 "string",
                 "number",
@@ -284,9 +289,11 @@
               ]
             },
             "insecure_skip_verify": {
+              "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
               "type": "boolean"
             },
             "key_file": {
+              "description": "A PEM file of the client certificate's private key. Needs cert_file.",
               "type": [
                 "string",
                 "number",
@@ -294,6 +301,7 @@
               ]
             },
             "server_name": {
+              "description": "The name the server's certificate is checked against and that is sent as SNI, where the address is another, such as an IP address.",
               "type": [
                 "string",
                 "number",

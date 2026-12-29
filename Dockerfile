@@ -67,11 +67,10 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X main.revision=${REVISION}" -tags "${tags}" \
     -o /out/pue-allocator ./cmd/pue-allocator
 
-FROM python:${PYTHON_VERSION}-slim
-
-LABEL org.opencontainers.image.source="https://github.com/eenchev/prometheus-universal-exporter"
-LABEL org.opencontainers.image.description="Prometheus Universal Exporter"
-LABEL org.opencontainers.image.licenses="Apache-2.0"
+# The Python image, made ready here and copied from into the final image, which
+# takes the interpreter and the few Debian packages it needs, and leaves out
+# the shell, apt, util-linux and the rest of the base.
+FROM python:${PYTHON_VERSION}-slim AS python
 
 # Debian security fixes are applied at build time rather than waiting for the
 # next python image, so a rebuild picks them up as soon as Debian ships them.
@@ -101,7 +100,42 @@ RUN pip install --no-cache-dir \
     PyYAML==${PYYAML_VERSION} \
     python-dateutil==${PYTHON_DATEUTIL_VERSION} \
     && python -m pip uninstall -y pip \
-    && rm -rf /usr/local/lib/python3*/ensurepip/_bundled
+    && rm -rf /usr/local/lib/python3*/ensurepip
+
+# The final image's files, in /rootfs:
+#
+#   - the packages the interpreter's modules and the exporter need, their files
+#     and their entries of dpkg's database, by which a scanner finds them;
+#   - what their installation made: the CA bundle, the users and the C.UTF-8
+#     locale;
+#   - Python, without the modules for a terminal, SQLite, dbm files and libuuid,
+#     whose libraries are left out. uuid works without its own.
+RUN set -eu; \
+    packages="base-files ca-certificates libbz2-1.0 libc6 libcrypt1 libffi8 libgcc-s1 liblzma5 libssl3t64 libzstd1 netbase tzdata zlib1g"; \
+    rm -f /usr/local/lib/python3*/lib-dynload/_curses*.so /usr/local/lib/python3*/lib-dynload/_dbm.*.so \
+        /usr/local/lib/python3*/lib-dynload/_gdbm.*.so /usr/local/lib/python3*/lib-dynload/_sqlite3.*.so \
+        /usr/local/lib/python3*/lib-dynload/_tkinter.*.so /usr/local/lib/python3*/lib-dynload/_uuid.*.so /usr/local/lib/python3*/lib-dynload/readline.*.so; \
+    mkdir -p /rootfs/var/lib/dpkg; \
+    { dpkg-query --listfiles $packages | grep -v -e '^/\.$' -e '^/usr/share/man' -e '^/usr/share/locale'; \
+      find /etc/ssl/certs /usr/lib/locale/C.utf8 /usr/local; \
+      ls -d /etc/passwd /etc/group /etc/nsswitch.conf /etc/localtime; } \
+    | sort -u | tar --create --no-recursion --files-from=- | tar --extract --preserve-permissions --directory=/rootfs; \
+    dpkg-query --status $packages > /rootfs/var/lib/dpkg/status
+
+FROM scratch
+
+LABEL org.opencontainers.image.source="https://github.com/eenchev/prometheus-universal-exporter"
+LABEL org.opencontainers.image.description="Prometheus Universal Exporter"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+
+ENV PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8
+
+COPY --from=python /rootfs/ /
+
+# Every library a script may name loads, and so does each module of Python's
+# own that is written in C: one whose Debian library is left out above fails the
+# build here. There is no shell to run it with.
+RUN ["/usr/local/bin/python3", "-B", "-c", "import glob, importlib, sysconfig, uuid, zoneinfo, lxml.etree, lxml.html, yaml, dateutil.tz; [importlib.import_module(f.rsplit('/', 1)[1].split('.')[0]) for f in glob.glob(sysconfig.get_config_var('DESTSHARED') + '/*.so') if '_test' not in f and 'xx' not in f]; assert zoneinfo.ZoneInfo('Europe/Sofia') and dateutil.tz.gettz('Europe/Berlin')"]
 
 COPY --from=build /out/prometheus-universal-exporter /bin/prometheus-universal-exporter
 # The target allocator, run from the same image with its own entrypoint,

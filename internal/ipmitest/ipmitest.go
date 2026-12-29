@@ -88,7 +88,10 @@ type BMC struct {
 	// bytes, as a BMC that cannot answer a record at once does, and
 	// CancelReservation cancels the reservation after that many Get SDR
 	// answers, once.
-	PartialSDR        bool
+	PartialSDR bool
+	// RefuseSDR is the completion code Get SDR answers for a record, by its
+	// ID, when more than its header is asked for.
+	RefuseSDR         map[uint16]byte
 	CancelReservation int
 	// Codes answer a command with a completion code, by netFn and cmd, and
 	// Ignore leaves it unanswered, as a BMC that hangs on it does.
@@ -552,6 +555,9 @@ func (b *BMC) getSDR(data []byte) (byte, []byte) {
 		}
 		if b.PartialSDR && count > 16 {
 			return 0xca, nil
+		}
+		if code := b.RefuseSDR[binary.LittleEndian.Uint16(r)]; code != 0 && offset > 0 {
+			return code, nil
 		}
 		if offset+count > len(r) {
 			return 0xc9, nil

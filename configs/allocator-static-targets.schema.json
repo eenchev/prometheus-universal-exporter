@@ -501,6 +501,7 @@
                       "description": "TLS for an https URL, as the exporter's tls block: ca_file, cert_file with key_file, server_name and insecure_skip_verify.",
                       "properties": {
                         "ca_file": {
+                          "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                           "type": [
                             "string",
                             "number",
@@ -508,6 +509,7 @@
                           ]
                         },
                         "cert_file": {
+                          "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                           "type": [
                             "string",
                             "number",
@@ -515,9 +517,11 @@
                           ]
                         },
                         "insecure_skip_verify": {
+                          "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                           "type": "boolean"
                         },
                         "key_file": {
+                          "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                           "type": [
                             "string",
                             "number",
@@ -525,6 +529,7 @@
                           ]
                         },
                         "server_name": {
+                          "description": "The name the server's certificate is checked against and that is sent as SNI, where the address is another, such as an IP address.",
                           "type": [
                             "string",
                             "number",
@@ -864,9 +869,11 @@
                     "boolean"
                   ]
                 },
+                "description": "Resource attributes of what is exported over OTLP, by name, such as deployment.environment.name. Not service.name, which service_name sets.",
                 "type": "object"
               },
               "service_name": {
+                "description": "The service.name of what is exported over OTLP.",
                 "type": [
                   "string",
                   "number",
@@ -1116,6 +1123,7 @@
                 "type": "object"
               },
               "bearer_token": {
+                "description": "A token sent as Authorization: Bearer. Not with bearer_token_file, which keeps it out of this file, nor with basic_auth.",
                 "type": [
                   "string",
                   "number",
@@ -1123,6 +1131,7 @@
                 ]
               },
               "bearer_token_file": {
+                "description": "A file holding a token to authenticate with, read again at every request, such as a mounted Secret. Not with bearer_token or basic_auth.",
                 "type": [
                   "string",
                   "number",
@@ -1150,6 +1159,7 @@
                 ]
               },
               "body": {
+                "description": "http: replaces the collector's request.body for this target, as written. It cannot hold {{param_...}} placeholders.",
                 "type": [
                   "string",
                   "number",
@@ -1245,9 +1255,11 @@
                 "type": "object"
               },
               "enable_http2": {
+                "description": "http and graphite: offer HTTP/2 to an https target; false when left out, which speaks HTTP/1.1.",
                 "type": "boolean"
               },
               "follow_redirects": {
+                "description": "http and graphite: follow a target's redirects; false when left out, which takes a redirect as the answer.",
                 "type": "boolean"
               },
               "from": {
@@ -1276,6 +1288,7 @@
                 "type": "object"
               },
               "insecure_skip_verify": {
+                "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                 "type": "boolean"
               },
               "ip_family": {
@@ -3315,6 +3328,7 @@
                     "description": "The login's own tls settings, for a login server whose certificate the collector's request.tls does not verify; left out, request.tls. Never what a probe or a static target changes of request.tls.",
                     "properties": {
                       "ca_file": {
+                        "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                         "type": [
                           "string",
                           "number",
@@ -3322,6 +3336,7 @@
                         ]
                       },
                       "cert_file": {
+                        "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                         "type": [
                           "string",
                           "number",
@@ -3329,9 +3344,11 @@
                         ]
                       },
                       "insecure_skip_verify": {
+                        "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                         "type": "boolean"
                       },
                       "key_file": {
+                        "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                         "type": [
                           "string",
                           "number",
@@ -3339,6 +3356,7 @@
                         ]
                       },
                       "server_name": {
+                        "description": "The name the server's certificate is checked against and that is sent as SNI, where the address is another, such as an IP address.",
                         "type": [
                           "string",
                           "number",
@@ -3450,6 +3468,7 @@
                 "type": "string"
               },
               "new_connection": {
+                "description": "http and graphite: send every request on a new connection, closed after its answer, so that each looks the name up and verifies the certificate served now; false when left out.",
                 "type": "boolean"
               },
               "passphrase_file": {
@@ -3722,6 +3741,7 @@
                 "description": "redis, ldap, tcp, sql, grpc, http and graphite: replaces the collector's whole request.tls block for this target, keys it leaves out not being taken from the collector's. Written, even as tls: {}, it asks for TLS, so a target cannot leave out TLS its collector asks for; for http and graphite, whose URL's scheme decides, it is the block every https request of the target's trips is made with, its redirects' and its login's, and is not written beside the target's insecure_skip_verify. A client certificate is cert_file and key_file together. Its values hold no {{param_...}} placeholders. See docs/STATIC-TARGETS.md#credentials-and-tls-of-a-target.",
                 "properties": {
                   "ca_file": {
+                    "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                     "not": {
                       "pattern": "\\{\\{",
                       "type": "string"
@@ -3733,6 +3753,7 @@
                     ]
                   },
                   "cert_file": {
+                    "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                     "not": {
                       "pattern": "\\{\\{",
                       "type": "string"
@@ -3744,9 +3765,11 @@
                     ]
                   },
                   "insecure_skip_verify": {
+                    "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                     "type": "boolean"
                   },
                   "key_file": {
+                    "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                     "not": {
                       "pattern": "\\{\\{",
                       "type": "string"
@@ -3758,6 +3781,7 @@
                     ]
                   },
                   "server_name": {
+                    "description": "The name the server's certificate is checked against and that is sent as SNI, where the address is another, such as an IP address.",
                     "not": {
                       "pattern": "\\{\\{",
                       "type": "string"
@@ -3956,9 +3980,11 @@
                     "boolean"
                   ]
                 },
+                "description": "Resource attributes of what is exported over OTLP, by name, such as deployment.environment.name. Not service.name, which service_name sets.",
                 "type": "object"
               },
               "service_name": {
+                "description": "The service.name of what is exported over OTLP.",
                 "type": [
                   "string",
                   "number",
@@ -4208,6 +4234,7 @@
                 "type": "object"
               },
               "bearer_token": {
+                "description": "A token sent as Authorization: Bearer. Not with bearer_token_file, which keeps it out of this file, nor with basic_auth.",
                 "type": [
                   "string",
                   "number",
@@ -4215,6 +4242,7 @@
                 ]
               },
               "bearer_token_file": {
+                "description": "A file holding a token to authenticate with, read again at every request, such as a mounted Secret. Not with bearer_token or basic_auth.",
                 "type": [
                   "string",
                   "number",
@@ -4242,6 +4270,7 @@
                 ]
               },
               "body": {
+                "description": "http: replaces the collector's request.body for this target, as written. It cannot hold {{param_...}} placeholders.",
                 "type": [
                   "string",
                   "number",
@@ -4337,9 +4366,11 @@
                 "type": "object"
               },
               "enable_http2": {
+                "description": "http and graphite: offer HTTP/2 to an https target; false when left out, which speaks HTTP/1.1.",
                 "type": "boolean"
               },
               "follow_redirects": {
+                "description": "http and graphite: follow a target's redirects; false when left out, which takes a redirect as the answer.",
                 "type": "boolean"
               },
               "from": {
@@ -4368,6 +4399,7 @@
                 "type": "object"
               },
               "insecure_skip_verify": {
+                "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                 "type": "boolean"
               },
               "ip_family": {
@@ -6407,6 +6439,7 @@
                     "description": "The login's own tls settings, for a login server whose certificate the collector's request.tls does not verify; left out, request.tls. Never what a probe or a static target changes of request.tls.",
                     "properties": {
                       "ca_file": {
+                        "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                         "type": [
                           "string",
                           "number",
@@ -6414,6 +6447,7 @@
                         ]
                       },
                       "cert_file": {
+                        "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                         "type": [
                           "string",
                           "number",
@@ -6421,9 +6455,11 @@
                         ]
                       },
                       "insecure_skip_verify": {
+                        "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                         "type": "boolean"
                       },
                       "key_file": {
+                        "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                         "type": [
                           "string",
                           "number",
@@ -6431,6 +6467,7 @@
                         ]
                       },
                       "server_name": {
+                        "description": "The name the server's certificate is checked against and that is sent as SNI, where the address is another, such as an IP address.",
                         "type": [
                           "string",
                           "number",
@@ -6542,6 +6579,7 @@
                 "type": "string"
               },
               "new_connection": {
+                "description": "http and graphite: send every request on a new connection, closed after its answer, so that each looks the name up and verifies the certificate served now; false when left out.",
                 "type": "boolean"
               },
               "passphrase_file": {
@@ -6814,6 +6852,7 @@
                 "description": "redis, ldap, tcp, sql, grpc, http and graphite: replaces the collector's whole request.tls block for this target, keys it leaves out not being taken from the collector's. Written, even as tls: {}, it asks for TLS, so a target cannot leave out TLS its collector asks for; for http and graphite, whose URL's scheme decides, it is the block every https request of the target's trips is made with, its redirects' and its login's, and is not written beside the target's insecure_skip_verify. A client certificate is cert_file and key_file together. Its values hold no {{param_...}} placeholders. See docs/STATIC-TARGETS.md#credentials-and-tls-of-a-target.",
                 "properties": {
                   "ca_file": {
+                    "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                     "not": {
                       "pattern": "\\{\\{",
                       "type": "string"
@@ -6825,6 +6864,7 @@
                     ]
                   },
                   "cert_file": {
+                    "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                     "not": {
                       "pattern": "\\{\\{",
                       "type": "string"
@@ -6836,9 +6876,11 @@
                     ]
                   },
                   "insecure_skip_verify": {
+                    "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                     "type": "boolean"
                   },
                   "key_file": {
+                    "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                     "not": {
                       "pattern": "\\{\\{",
                       "type": "string"
@@ -6850,6 +6892,7 @@
                     ]
                   },
                   "server_name": {
+                    "description": "The name the server's certificate is checked against and that is sent as SNI, where the address is another, such as an IP address.",
                     "not": {
                       "pattern": "\\{\\{",
                       "type": "string"

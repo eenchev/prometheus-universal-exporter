@@ -11,10 +11,14 @@
 # It is a workflow of its own rather than a job in ci.yml so that it can also
 # run on a schedule: an advisory is published against code that has not
 # changed, and a run on every push alone would see it only at the next push.
+# As ci.yml, it runs on a push to main and on a pull request: a push to a pull
+# request's branch would otherwise run it twice.
 # The schedule is in UTC: Mondays at 07:00.
 name: govulncheck
 on:
   push:
+    branches:
+      - main
   pull_request:
   schedule:
     - cron: '0 7 * * 1'

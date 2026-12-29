@@ -1,8 +1,6 @@
 package repository
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,7 +20,6 @@ autoscaling:
     prometheusAddress: http://prometheus:9090
     prometheusMetadata: {unsafeSsl: true}
     prometheusAuthenticationRef: {name: prometheus-login}
-    pollingInterval: 15
     fallback: {failureThreshold: 3, replicas: 4}
     triggers: [{type: cron, metadata: {timezone: UTC, start: 0 8 * * *, end: 0 18 * * *, desiredReplicas: "4"}}]
 `
@@ -48,7 +45,6 @@ func TestChartScalesTheExportersWithKEDA(t *testing.T) {
 		"Deployment": {"spec", "scaleTargetRef", "kind"},
 		"2":          {"spec", "minReplicaCount"},
 		"8":          {"spec", "maxReplicaCount"},
-		"15":         {"spec", "pollingInterval"},
 		"4":          {"spec", "fallback", "replicas"},
 		"600":        {"spec", "advanced", "horizontalPodAutoscalerConfig", "behavior", "scaleDown", "stabilizationWindowSeconds"},
 	} {
@@ -137,6 +133,9 @@ func TestChartRefusesAutoscalingOfTheOtherType(t *testing.T) {
 		{[]string{"--set", "autoscaling.keda.prometheusMetadata.query=up"}, "prometheusMetadata sets query"},
 		{[]string{"--set", "autoscaling.keda.rateWindow=soon", "--skip-schema-validation"}, `autoscaling.keda.rateWindow "soon" must be a Prometheus duration`},
 		{[]string{"--set", "allocator.enabled=false"}, "targetStaticTargetsPerPod is set without allocator.enabled"},
+		{[]string{"--set", "autoscaling.maxReplicas=null"}, "autoscaling.maxReplicas is null"},
+		{[]string{"--set", "allocator.maxMembers=7"}, "autoscaling.maxReplicas 8 is above allocator.maxMembers 7"},
+		{[]string{"--set", "allocator.maxMembers=7", "--set", "autoscaling.enabled=false", "--set", "replicaCount=9"}, "replicaCount 9 is above allocator.maxMembers 7"},
 		{[]string{"--set", "autoscaling.maxReplicas=1"}, "is below autoscaling.minReplicas"},
 	} {
 		args := append([]string{"-f", valuesFile(t, kedaValues)}, c.args...)
@@ -153,19 +152,7 @@ func TestChartRefusesAutoscalingOfTheOtherType(t *testing.T) {
 // release has Prometheus scrape.
 func TestChartNotesWarnAboutAutoscalingWithoutItsMetrics(t *testing.T) {
 	helm := requireHelm(t)
-	dir := filepath.Join(t.TempDir(), "chart")
-	if err := os.CopyFS(dir, os.DirFS(chartDir)); err != nil {
-		t.Fatal(err)
-	}
-	notes := filepath.Join(dir, "templates", "NOTES.txt")
-	body := read(t, notes)
-	if err := os.Remove(notes); err != nil {
-		t.Fatal(err)
-	}
-	wrapped := "{{- define \"test.notes\" -}}\n" + body + "\n{{- end }}\nkind: Notes\nnotes: {{ include \"test.notes\" . | toJson }}\n"
-	if err := os.WriteFile(filepath.Join(dir, "templates", "notes.yaml"), []byte(wrapped), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dir := chartWithNotesAsAManifest(t)
 	const self, allocator = "renders no monitor for them", "allocator.serviceMonitor.enabled is false"
 	for _, c := range []struct {
 		args            []string
@@ -184,6 +171,43 @@ func TestChartNotesWarnAboutAutoscalingWithoutItsMetrics(t *testing.T) {
 		}
 		if strings.Contains(out, self) != c.self || strings.Contains(out, allocator) != c.allocator {
 			t.Errorf("%v: want the self-metrics warning %v and the allocator's %v:\n%s", c.args, c.self, c.allocator, out)
+		}
+	}
+}
+
+// Without minReplicas a ScaledObject keeps one pod, as a
+// HorizontalPodAutoscaler does: KEDA's own default is none, and no target
+// would be scraped.
+func TestChartKEDAKeepsAPodWithoutMinReplicas(t *testing.T) {
+	helm := requireHelm(t)
+	docs := manifests(t, helm, "--set", "allocator.enabled=true", "--set", "autoscaling.enabled=true", "--set", "autoscaling.type=keda", "--set", "autoscaling.minReplicas=null")
+	if got := text(path(manifest(t, docs, "ScaledObject/test-prometheus-universal-exporter"), "spec", "minReplicaCount")); got != "1" {
+		t.Errorf("minReplicaCount is %q, want 1", got)
+	}
+}
+
+// A monitor's parameter keeps its name whatever YAML would read it as.
+func TestChartMonitorParametersKeepTheirNames(t *testing.T) {
+	helm := requireHelm(t)
+	names := []string{"010", "no", "null", "1e3", "a: b", "#x"}
+	for _, kind := range []string{"service", "pod"} {
+		var params strings.Builder
+		for _, name := range names {
+			params.WriteString("      \"" + name + "\": [v]\n")
+		}
+		values := valuesFile(t, "monitors:\n  - name: a\n    enabled: true\n    type: "+kind+"\n    collector: example\n    params:\n"+params.String())
+		_, endpoints := probeMonitors(t, helm, "-f", values)
+		rendered := path(endpoints["a"], "params")
+		for _, name := range names {
+			value := child(rendered, name)
+			if value == nil {
+				t.Errorf("%s: the parameter %q is lost", kind, name)
+			}
+		}
+		for i := 0; rendered != nil && i < len(rendered.Content); i += 2 {
+			if key := rendered.Content[i]; key.Tag != "!!str" {
+				t.Errorf("%s: the parameter %q is a %s", kind, key.Value, key.Tag)
+			}
 		}
 	}
 }

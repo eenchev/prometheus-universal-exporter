@@ -732,8 +732,6 @@ autoscaling:
     # The TriggerAuthentication of the triggers on Prometheus: name and, for a
     # ClusterTriggerAuthentication, kind.
     prometheusAuthenticationRef: {}
-    # How often KEDA queries, in seconds; empty is KEDA's 30.
-    pollingInterval: null
     # KEDA's fallback, such as {failureThreshold: 3, replicas: 4}: the
     # replicas to run while a trigger keeps failing.
     fallback: {}
@@ -1026,7 +1024,7 @@ allocator:
   showGone: ""
   # How many live members the allocator takes (--members.max): the heartbeat
   # of a new pod beyond them is refused until one stops heartbeating. A whole
-  # number from 1; keep it above the most exporter pods the autoscaler runs.
+  # number from 1, no fewer than replicaCount or autoscaling.maxReplicas.
   maxMembers: 1000
   # Keep exporter pods whose version is not the allocator's out of the
   # member list (--members.same-version): they stay listed on the

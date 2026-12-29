@@ -24,11 +24,10 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: {{ include "prometheus-universal-exporter.fullname" . | quote }}
-  minReplicaCount: {{ include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.minReplicas" $scaling.minReplicas 1 2147483647) }}
+  {{- /* KEDA's own default is 0, which would leave nothing to scrape the
+         targets; Kubernetes' is 1. */}}
+  minReplicaCount: {{ include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.minReplicas" $scaling.minReplicas 1 2147483647) | default "1" }}
   maxReplicaCount: {{ include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.maxReplicas" $scaling.maxReplicas 1 2147483647) }}
-  {{- with (include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.keda.pollingInterval" $keda.pollingInterval 1 2147483647)) }}
-  pollingInterval: {{ . }}
-  {{- end }}
   {{- with $keda.fallback }}
   fallback: {{- toYaml . | nindent 4 }}
   {{- end }}

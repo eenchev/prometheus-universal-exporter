@@ -385,6 +385,7 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		"both disruption budgets":                          {[]string{"--set", "podDisruptionBudget.enabled=true", "--set", "podDisruptionBudget.minAvailable=1", "--set", "podDisruptionBudget.maxUnavailable=1"}, "sets both minAvailable and maxUnavailable"},
 		"fewer maximum than minimum":                       {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.minReplicas=5"}, "is below autoscaling.minReplicas"},
 		"autoscaling on nothing":                           {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetCPUUtilizationPercentage=null"}, "needs something to scale on"},
+		"a target credential with no key":                  {[]string{"--set", "targetAuth.enabled=true", "--set", "targetAuth.secretName=s", "--set", "targetAuth.secretKey="}, "targetAuth.secretKey is required"},
 		"static targets per pod without the allocator":     {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetStaticTargetsPerPod=40"}, "targetStaticTargetsPerPod is set without allocator.enabled"},
 		"a busy target of zero":                            {[]string{"--set", "autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=0m"}, "autoscaling.targetBusy 0m must be a number above 0"},
 		"a busy target that is no quantity":                {[]string{"--set", "autoscaling.enabled=true", "--set-string", "autoscaling.targetBusy=lots"}, "targetBusy"},
@@ -989,9 +990,8 @@ func chartWithNotesAsAManifest(t *testing.T) string {
 // A budget whose minAvailable is every replica allows no voluntary eviction
 // either, as maxUnavailable: 0 does: a node drain waits for ever. The notes
 // warn when minAvailable, a count or a percentage rounded up as Kubernetes
-// rounds it, reaches replicaCount. With autoscaling the replica count is not
-// the chart's to know, so only 100%, which blocks at any count, is warned
-// about.
+// rounds it, reaches replicaCount or, with autoscaling, maxReplicas, the most
+// there may be, so it blocks at every count.
 func TestChartNotesWarnAboutABudgetOfEveryReplica(t *testing.T) {
 	tier.Slow(t)
 	helm := requireHelm(t)
@@ -1012,6 +1012,8 @@ func TestChartNotesWarnAboutABudgetOfEveryReplica(t *testing.T) {
 		"all of three replicas":        {[]string{"--set-string", "podDisruptionBudget.minAvailable=100%", "--set", "replicaCount=3"}, true},
 		"one with autoscaling":         {[]string{"--set", "podDisruptionBudget.minAvailable=1", "--set", "autoscaling.enabled=true"}, false},
 		"all with autoscaling":         {[]string{"--set-string", "podDisruptionBudget.minAvailable=100%", "--set", "autoscaling.enabled=true"}, true},
+		"three with up to three":       {[]string{"--set", "podDisruptionBudget.minAvailable=3", "--set", "autoscaling.enabled=true"}, true},
+		"two with up to three":         {[]string{"--set", "podDisruptionBudget.minAvailable=2", "--set", "autoscaling.enabled=true"}, false},
 		"one of no replicas":           {[]string{"--set", "podDisruptionBudget.minAvailable=1", "--set", "replicaCount=0"}, false},
 		"the default budget":           {nil, false},
 		"one unavailable of one":       {[]string{"--set", "podDisruptionBudget.maxUnavailable=1"}, false},

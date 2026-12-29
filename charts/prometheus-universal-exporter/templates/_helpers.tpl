@@ -383,8 +383,11 @@
 {{- end -}}
 {{- $minReplicas := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.minReplicas" $scaling.minReplicas 1 2147483647) -}}
 {{- $maxReplicas := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.maxReplicas" $scaling.maxReplicas 1 2147483647) -}}
+{{- if not $maxReplicas -}}
+{{- fail "autoscaling.maxReplicas is null; an autoscaler needs the most replicas it may run" -}}
+{{- end -}}
 {{- if lt (int64 $maxReplicas) (int64 $minReplicas) -}}
-{{- fail (printf "autoscaling.maxReplicas %s is below autoscaling.minReplicas %s" ($maxReplicas | default "<nil>") ($minReplicas | default "<nil>")) -}}
+{{- fail (printf "autoscaling.maxReplicas %s is below autoscaling.minReplicas %s" $maxReplicas $minReplicas) -}}
 {{- end -}}
 {{- $busy := include "prometheus-universal-exporter.averageValue" (list "autoscaling.targetBusy" $scaling.targetBusy) -}}
 {{- $perPod := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.targetStaticTargetsPerPod" $scaling.targetStaticTargetsPerPod 1 2147483647) -}}
@@ -1968,6 +1971,19 @@ true
 {{- if or (not (regexMatch $durationPattern $peerSnapshot)) (lt $milliseconds $timeoutMilliseconds) (gt $milliseconds 300000.0) -}}
 {{- fail (printf "allocator.peerSnapshotTimeout %q must be a Go duration from allocator.peerCheckTimeout (%s) to 5m, for example \"30s\"" $peerSnapshot ($peerTimeout | default "1s")) -}}
 {{- end -}}
+{{- end -}}
+{{- /* The allocator refuses the heartbeat of a pod beyond its most members,
+       which then never gets a target, so the release may not run more. */ -}}
+{{- $most := .Values.replicaCount -}}
+{{- $setting := "replicaCount" -}}
+{{- if .Values.autoscaling.enabled -}}
+{{- $most = .Values.autoscaling.maxReplicas -}}
+{{- $setting = "autoscaling.maxReplicas" -}}
+{{- end -}}
+{{- $most = include "prometheus-universal-exporter.wholeNumber" (list $setting $most 0 2147483647) | int64 -}}
+{{- $members := include "prometheus-universal-exporter.wholeNumber" (list "allocator.maxMembers" (ternary 1000 $allocator.maxMembers (kindIs "invalid" $allocator.maxMembers)) 1 2147483647) | int64 -}}
+{{- if gt $most $members -}}
+{{- fail (printf "%s %d is above allocator.maxMembers %d; the allocator refuses the pods beyond it, which would then get no targets, so raise allocator.maxMembers" $setting $most $members) -}}
 {{- end -}}
 {{- $_ := include "prometheus-universal-exporter.wholeNumber" (list "allocator.peerFailureThreshold" $allocator.peerFailureThreshold 1 20) -}}
 {{- if not (has ($allocator.logLevel | default "info") (list "debug" "info" "warn" "error")) -}}

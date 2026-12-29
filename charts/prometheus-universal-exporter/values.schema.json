@@ -622,7 +622,6 @@
                 "kind": {"type": "string", "enum": ["TriggerAuthentication", "ClusterTriggerAuthentication"]}
               }
             },
-            "pollingInterval": {"type": ["integer", "null"], "minimum": 1, "maximum": 2147483647, "description": "How often KEDA queries, in seconds; empty is KEDA's 30."},
             "fallback": {"type": "object", "description": "The ScaledObject's fallback: the replicas to run while a trigger keeps failing."},
             "triggers": {"type": "array", "items": {"type": "object"}, "description": "Further KEDA triggers."}
           }

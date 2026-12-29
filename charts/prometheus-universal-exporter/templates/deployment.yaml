@@ -330,13 +330,13 @@ spec:
             secretName: {{ required "targetAuth.secretName is required when targetAuth.enabled is true" .Values.targetAuth.secretName | quote }}
             items:
               {{- if eq .Values.targetAuth.type "basic" }}
-              - key: {{ .Values.targetAuth.usernameKey | quote }}
-                path: {{ .Values.targetAuth.usernameFileName | quote }}
-              - key: {{ .Values.targetAuth.passwordKey | quote }}
-                path: {{ .Values.targetAuth.passwordFileName | quote }}
+              - key: {{ required "targetAuth.usernameKey is required with targetAuth.type basic" .Values.targetAuth.usernameKey | quote }}
+                path: {{ required "targetAuth.usernameFileName is required with targetAuth.type basic" .Values.targetAuth.usernameFileName | quote }}
+              - key: {{ required "targetAuth.passwordKey is required with targetAuth.type basic" .Values.targetAuth.passwordKey | quote }}
+                path: {{ required "targetAuth.passwordFileName is required with targetAuth.type basic" .Values.targetAuth.passwordFileName | quote }}
               {{- else }}
-              - key: {{ .Values.targetAuth.secretKey | quote }}
-                path: {{ .Values.targetAuth.fileName | quote }}
+              - key: {{ required "targetAuth.secretKey is required with targetAuth.type bearer" .Values.targetAuth.secretKey | quote }}
+                path: {{ required "targetAuth.fileName is required with targetAuth.type bearer" .Values.targetAuth.fileName | quote }}
               {{- end }}
         {{- end }}
         {{- if and .Values.webAuth .Values.webAuth.enabled }}

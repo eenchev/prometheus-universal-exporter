@@ -362,14 +362,21 @@ func (c *responseCache) Revalidation(key string, now time.Time) *fetch.CachedRes
 // the name with the same definition would be answered with it, and it would
 // count in the max_cache_entries of the collector now under the name.
 //
+// copied, when not 0, says that set is a copy that holds nothing of the
+// response, of about so many bytes (model.Unpin): no one changes it any more,
+// so it is kept as it is. Any other set is copied.
+//
 // response, when not nil, is kept with the result for revalidation. cut, when
 // not 0, is the budget that the trip ran short of (cacheEntry.cut).
-func (c *responseCache) PutFor(read configRead, key, collector string, set model.MetricSet, response *fetch.CachedResponse, cut, ttl, staleIfError time.Duration, maxEntries int, now time.Time) {
+func (c *responseCache) PutFor(read configRead, key, collector string, set model.MetricSet, copied int, response *fetch.CachedResponse, cut, ttl, staleIfError time.Duration, maxEntries int, now time.Time) {
 	if key == "" || ttl < 0 || staleIfError < 0 || ttl+staleIfError <= 0 {
 		return
 	}
 	// Copied before the lock is taken, which every lookup waits for.
-	kept, setBytes := model.KeepMetricSet(set)
+	kept, setBytes := set, copied
+	if copied == 0 {
+		kept, setBytes = model.KeepMetricSet(set)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !read.stands(collector) {

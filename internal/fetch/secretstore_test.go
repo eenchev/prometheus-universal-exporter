@@ -803,3 +803,46 @@ func TestEverySecretReadIsKept(t *testing.T) {
 		t.Errorf("%d secrets are kept, want the %d read since the others went stale", n, 2*many)
 	}
 }
+
+// largeSecrets is a store of secrets of a mebibyte each.
+type largeSecrets struct{}
+
+func (largeSecrets) Read(_ context.Context, ref SecretReference) (SecretDocument, error) {
+	return SecretDocument{Fields: map[string]any{"password": ref.Path, "bundle": strings.Repeat("x", 1<<20)}}, nil
+}
+
+// What a store's secrets take in memory is counted, and those of no more use
+// are dropped once they take secretBytesKept together, though they are few.
+func TestTheMemoryOfAStoresSecretsIsCounted(t *testing.T) {
+	now := storesInForce(t, kubernetesVault(t, startVault(t), nil))
+	store := (*secretStoresInForce.Load())["vault-prod"]
+	store.backend = largeSecrets{}
+	read := func(path string) {
+		t.Helper()
+		if _, err := ReadCredentialFile("secret://vault-prod/" + path + "#password"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held := func(secrets int) {
+		t.Helper()
+		least := int64(secrets) << 20
+		if bytes := SecretStoreCounts()[0].Bytes; bytes < least || bytes > least+int64(secrets)<<10 {
+			t.Errorf("%d secrets of a mebibyte take %d bytes", secrets, bytes)
+		}
+	}
+	const many = secretBytesKept >> 20
+	for i := range many {
+		read(fmt.Sprint("old/", i))
+	}
+	held(many)
+	// Read again, a secret takes the place of what was read before.
+	*now = now.Add(secretDefaultCacheTTL + time.Second)
+	read("old/0")
+	held(many)
+	*now = now.Add(secretDefaultCacheTTL + secretDefaultMaxStale)
+	read("new")
+	held(1)
+	if n := len(store.kept); n != 1 {
+		t.Errorf("%d secrets are kept, want the one in use", n)
+	}
+}

@@ -9,14 +9,15 @@ section.typed .tab-panel > * + h2 { margin-top: var(--sp-4); }
    a narrow card a row is a block, its first cell and the long ones on lines
    of their own and the others in two columns, each under its heading. */
 section.typed { container-type: inline-size; }
+table.typed :is(th, td) { padding-inline: 7px; }
 table.typed th { white-space: normal; vertical-align: bottom; overflow-wrap: normal; }
 table.typed td { white-space: nowrap; }
-table.typed td.wide { min-width: 16em; white-space: normal; overflow-wrap: anywhere; }
+table.typed td.wide { min-width: 15.8em; white-space: normal; overflow-wrap: anywhere; }
 table.typed td { overflow-wrap: normal; }
-table.typed td.err { min-width: 18em; max-width: 420px; font-family: var(--mono); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+table.typed td.err { min-width: 15em; max-width: 420px; font-family: var(--mono); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 table.typed td.err.none { min-width: 0; }
 /* With the room for it, a type and its target keep their lines. */
-@container (min-width: 68.75rem) { table.typed[data-sortable] td.wide { min-width: 18em; } table.typed[data-sortable] td.wide:first-child { min-width: 25em; } }
+@container (min-width: 68.75rem) { table.typed[data-sortable] td.wide { min-width: 18em; } table.typed[data-sortable] td.wide:first-child { min-width: 19em; } }
 @container (max-width: 45rem) {
   table.typed, table.typed tbody { display: block; }
   table.typed thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

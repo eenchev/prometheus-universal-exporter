@@ -557,7 +557,7 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, err
 		}
-		fetch.TraceOutcome(ctx, fmt.Sprintf("%d of %d objects, in %d requests", len(got), len(names), s.requests-before))
+		fetch.TraceOutcome(ctx, fmt.Sprintf("%d of %d objects, in %d request%s", len(got), len(names), s.requests-before, model.Plural(s.requests-before)))
 		doc.Get = got
 	}
 	if len(r.Walk) > 0 {
@@ -575,7 +575,7 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 				fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 				return nil, err
 			}
-			fetch.TraceOutcome(ctx, fmt.Sprintf("%d rows of %d columns, in %d requests", len(rows), len(columns), s.requests-before))
+			fetch.TraceOutcome(ctx, fmt.Sprintf("%d row%s of %d column%s, in %d request%s", len(rows), model.Plural(len(rows)), len(columns), model.Plural(len(columns)), s.requests-before, model.Plural(s.requests-before)))
 			doc.Walk[table] = rows
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -349,20 +350,42 @@ func requestTypesInTheTree(t *testing.T) []string {
 	return slices.Sorted(maps.Keys(requestTypeFiles(t)))
 }
 
-// requestTypeLoop matches a shell loop over the request types, as ci.yml and
-// the Makefile write it.
-var requestTypeLoop = regexp.MustCompile(`(?m)\bfor type in ([a-z0-9 ]+); do\b`)
+// requestTypeLoop is a loop over every request type of the tree, as the
+// Makefile writes it: the types are what tools/request-type-tags.sh --list prints
+// (TestTheRequestTypesOfTheTreeAreListed), read before the loop, so that a
+// listing that fails ends the recipe.
+const requestTypeLoop = `set -e; types="$(sh tools/request-type-tags.sh --list)"; for type in $types; do`
+
+// The names tools/request-type-tags.sh --list prints are those of every
+// internal/requesttypes/<name>.go, and "all" as its opt-in types builds what
+// naming each of them does.
+func TestTheRequestTypesOfTheTreeAreListed(t *testing.T) {
+	output := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("sh", append([]string{"tools/request-type-tags.sh"}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("tools/request-type-tags.sh %q: %v", args, err)
+		}
+		return string(out)
+	}
+	if listed, types := strings.Fields(output("--list")), requestTypesInTheTree(t); !slices.Equal(listed, types) {
+		t.Errorf("--list prints %v, but the tree has %v", listed, types)
+	}
+	if all, named := output("", "", "all"), output("", "", strings.Join(optInRequestTypes(t), ",")); all != named {
+		t.Errorf("all opt-in types are built with the tags %s, want %s", all, named)
+	}
+}
 
 // CI vets and builds each request type on its own, in the job of the matrix
 // over every type that tests each (TestCIAndMakeTestEveryRequestTypeOnItsOwn
 // keeps the matrix whole), under the go filter, so no build of one type is
 // left to a loop in one job, which took most of test's time; and
-// `make build-request-types` runs the same commands in a loop that names
-// every internal/requesttypes/<name>.go.
+// `make build-request-types` runs the same commands in a loop over every
+// internal/requesttypes/<name>.go.
 func TestCIBuildsEveryRequestTypeOnItsOwn(t *testing.T) {
 	const tags, vet, build = `tags="$(sh tools/request-type-tags.sh "$type")"`, `go vet -tags "$tags" ./...`, `go build -tags "$tags" ./...`
 	ci := read(t, ".github/workflows/ci.yml")
-	if requestTypeLoop.MatchString(ci) {
+	if strings.Contains(ci, "for type in ") {
 		t.Error("ci.yml builds the request types one after another in a loop, not each in its job of the request types' matrix")
 	}
 	var buildJob string
@@ -387,14 +410,8 @@ func TestCIBuildsEveryRequestTypeOnItsOwn(t *testing.T) {
 		t.Fatalf("no job of ci.yml runs %s and %s after %s", vet, build, tags)
 	}
 	_, recipes := makefileRules(t)
-	loop := requestTypeLoop.FindStringSubmatch(recipes["build-request-types"])
-	if loop == nil {
+	if !strings.Contains(strings.ReplaceAll(recipes["build-request-types"], "$$", "$"), requestTypeLoop) {
 		t.Fatal("make build-request-types has no loop over the request types")
-	}
-	listed := strings.Fields(loop[1])
-	sort.Strings(listed)
-	if types := requestTypesInTheTree(t); !slices.Equal(listed, types) {
-		t.Errorf("make build-request-types builds the request types %v on their own, but the tree has %v", listed, types)
 	}
 	for _, want := range []string{tags, vet, build} {
 		if !strings.Contains(recipes["build-request-types"], want) {
@@ -467,14 +484,8 @@ func TestCIAndMakeTestEveryRequestTypeOnItsOwn(t *testing.T) {
 			t.Errorf("make test-request-types does not run %s, as ci.yml does:\n%s", want, recipe)
 		}
 	}
-	loop := requestTypeLoop.FindStringSubmatch(recipe)
-	if loop == nil {
+	if !strings.Contains(recipe, requestTypeLoop) {
 		t.Fatalf("make test-request-types has no loop over the request types:\n%s", recipe)
-	}
-	listed := strings.Fields(loop[1])
-	sort.Strings(listed)
-	if types := requestTypesInTheTree(t); !slices.Equal(listed, types) {
-		t.Errorf("make test-request-types tests the request types %v, but the tree has %v", listed, types)
 	}
 	if !regexp.MustCompile(`(?m)^ci:.*\btest-request-types\b`).MatchString(makefile) {
 		t.Error("make ci does not include test-request-types")
@@ -566,14 +577,8 @@ func TestCIAndMakeLintEveryRequestTypeOnItsOwn(t *testing.T) {
 	if !slices.Contains(prerequisites["lint-request-types"], "lint-version") {
 		t.Error("make lint-request-types does not check the golangci-lint version first (lint-version)")
 	}
-	loop := requestTypeLoop.FindStringSubmatch(recipe)
-	if loop == nil {
+	if !strings.Contains(recipe, requestTypeLoop) {
 		t.Fatalf("make lint-request-types has no loop over the request types:\n%s", recipe)
-	}
-	listed := strings.Fields(loop[1])
-	sort.Strings(listed)
-	if types := requestTypesInTheTree(t); !slices.Equal(listed, types) {
-		t.Errorf("make lint-request-types lints the request types %v, but the tree has %v", listed, types)
 	}
 	if !slices.Contains(prerequisites["ci"], "lint-request-types") {
 		t.Error("make ci does not include lint-request-types")

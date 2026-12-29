@@ -94,7 +94,7 @@ func TestASQLProbesCallerIsToldTheServersCodeAndNotItsMessage(t *testing.T) {
 		caller string
 	}{
 		{"connecting", func(db *sqltest.DB) { db.ConnectErr = pgErr },
-			"connecting: connecting to postgres at db.example:5432: the database answered SQLSTATE 22P02; its message is in the exporter's log"},
+			"connecting to postgres at db.example:5432: the database answered SQLSTATE 22P02; its message is in the exporter's log"},
 		{"beginning", func(db *sqltest.DB) { db.BeginErr = pgErr },
 			"running the statement: beginning the read-only transaction: the database answered SQLSTATE 22P02; its message is in the exporter's log (on db.example:5432)"},
 		{"statement", func(db *sqltest.DB) { db.Results["q"] = sqltest.Result{Err: pgErr} },

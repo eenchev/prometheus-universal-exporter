@@ -22,6 +22,9 @@ import (
 // one for each static target (StaticTargets).
 const maxRefreshGrants = 1000
 
+// mostRefreshGrants is how many refresh tokens are kept in place of a file's.
+func mostRefreshGrants() int { return maxRefreshGrants + StaticTargets() }
+
 // refreshGrants holds the refresh tokens that token endpoints returned in
 // place of the ones sent, by the endpoint and the token the file holds
 // (refreshGrantKey). An endpoint that rotates refresh tokens (Microsoft's
@@ -72,7 +75,7 @@ func TakeRefreshTurn(ctx context.Context, endpoint, host, file string) (*Refresh
 	refreshGrants.Lock()
 	g := refreshGrants.byKey[key]
 	if g == nil {
-		evictRefreshGrantLocked()
+		trimRefreshGrantsLocked(mostRefreshGrants() - 1)
 		g = &refreshGrant{asking: make(chan struct{}, 1)}
 		refreshGrants.byKey[key] = g
 	}
@@ -112,7 +115,8 @@ func (t *RefreshTurn) Release() {
 }
 
 // leave takes the login off its grant, and drops the grant after the last
-// one when the file's token is still the one to send.
+// one when the file's token is still the one to send. More grants than are
+// kept may have been in use at once, so those that are too many go then.
 func (t *RefreshTurn) leave() {
 	refreshGrants.Lock()
 	defer refreshGrants.Unlock()
@@ -121,6 +125,7 @@ func (t *RefreshTurn) leave() {
 	if t.grant.users == 0 && t.grant.current == "" && refreshGrants.byKey[t.key] == t.grant {
 		delete(refreshGrants.byKey, t.key)
 	}
+	trimRefreshGrantsLocked(mostRefreshGrants())
 }
 
 // refreshGrantKey is what a grant is kept by. Every type of login makes it
@@ -137,16 +142,11 @@ func refreshGrantKey(endpoint, host, file string) string {
 	return endpoint + "\x00" + strings.ToLower(host) + "\x00" + file
 }
 
-// evictRefreshGrantLocked makes room for one more grant when there are
-// as many as are kept, by dropping the one used longest ago that no login uses.
-func evictRefreshGrantLocked() {
-	if len(refreshGrants.byKey) < maxRefreshGrants+StaticTargets() {
-		return
-	}
+// trimRefreshGrantsLocked drops grants until at most most are left, the ones
+// used longest ago first, but none that a login uses.
+func trimRefreshGrantsLocked(most int) {
 	used := func(g *refreshGrant) time.Time { return g.used }
-	if oldest, found := OldestEntry(refreshGrants.byKey, used, func(_ string, g *refreshGrant) bool { return g.users == 0 }); found {
-		delete(refreshGrants.byKey, oldest)
-	}
+	DropOldest(refreshGrants.byKey, most, used, func(_ string, g *refreshGrant) bool { return g.users == 0 })
 }
 
 // ResetRefreshTokens forgets every refresh token kept, for the exporter's

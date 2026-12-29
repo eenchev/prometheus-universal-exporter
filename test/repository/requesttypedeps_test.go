@@ -158,8 +158,9 @@ func TestOnlyTheTypesThatNeedThemLinkTheirModules(t *testing.T) {
 }
 
 // optInTypeBuild is the build of every opt-in request type as ci.yml and
-// the Makefile write it, its list empty while the tree has none.
-var optInTypeBuild = regexp.MustCompile(`tools/request-type-tags\.sh '' '' ([a-z0-9,]*)\)`)
+// the Makefile write it: tools/request-type-tags.sh finds the types
+// (TestTheRequestTypesOfTheTreeAreListed).
+const optInTypeBuild = `tools/request-type-tags.sh '' '' all)`
 
 // optInTypesNone is what a build, test or lint of every opt-in request type
 // does first, so that while the tree has none it says so and stops rather
@@ -168,34 +169,21 @@ const optInTypesNone = `{ [ -n "$tags" ] || { echo "no opt-in request types"; ex
 
 // CI and `make ci` vet, build, test and lint a build with every opt-in
 // request type beside the default build's types, which no other build
-// compiles together: each of their lists names every opt-in type of the
-// tree, and each stops at once when the list is empty.
+// compiles together, and each stops at once when the tree has none.
 func TestCIBuildsEveryOptInRequestType(t *testing.T) {
-	want := optInRequestTypes(t)
 	for _, c := range []struct {
 		file   string
 		at     int
 		dollar string
 	}{{".github/workflows/ci.yml", 3, "$"}, {"Makefile", 4, "$$"}} {
 		text := read(t, c.file)
-		matches := optInTypeBuild.FindAllStringSubmatch(text, -1)
-		if len(matches) < c.at {
-			t.Errorf("%s builds, lints and tests the opt-in request types %d times, want %d", c.file, len(matches), c.at)
-		}
-		for _, match := range matches {
-			var listed []string
-			if match[1] != "" {
-				listed = strings.Split(match[1], ",")
-			}
-			slices.Sort(listed)
-			if !slices.Equal(listed, want) {
-				t.Errorf("%s builds the opt-in request types %v, but the tree's are %v", c.file, listed, want)
-			}
+		if n := strings.Count(text, optInTypeBuild); n < c.at {
+			t.Errorf("%s builds, lints and tests the opt-in request types %d times, want %d", c.file, n, c.at)
 		}
 		for _, run := range []string{`go vet -tags "` + c.dollar + `tags"`, `go test -count=1 -tags "` + c.dollar + `tags" ./test/repository/ ./internal/fetch/...`, `golangci-lint run --build-tags "` + c.dollar + `tags"`} {
 			guarded := false
 			for line := range strings.SplitSeq(text, "\n") {
-				if optInTypeBuild.MatchString(line) && strings.Contains(line, run) && strings.Contains(line, strings.ReplaceAll(optInTypesNone, "$", c.dollar)) {
+				if strings.Contains(line, optInTypeBuild) && strings.Contains(line, run) && strings.Contains(line, strings.ReplaceAll(optInTypesNone, "$", c.dollar)) {
 					guarded = true
 				}
 			}
@@ -205,7 +193,7 @@ func TestCIBuildsEveryOptInRequestType(t *testing.T) {
 		}
 	}
 	makefile := read(t, "Makefile")
-	if !regexp.MustCompile(`(?m)^lint-opt-in-types:.*\n\ttags="\$\$\(sh tools/request-type-tags\.sh '' '' [a-z0-9,]*\)" && .*golangci-lint run --build-tags "\$\$tags"$`).MatchString(makefile) {
+	if !regexp.MustCompile(`(?m)^lint-opt-in-types:.*\n\ttags="\$\$\(sh tools/request-type-tags\.sh '' '' all\)" && .*golangci-lint run --build-tags "\$\$tags"$`).MatchString(makefile) {
 		t.Error("the Makefile has no lint-opt-in-types target linting the build with every opt-in request type")
 	}
 	for _, target := range []string{"build-opt-in-types", "test-opt-in-types", "lint-opt-in-types"} {

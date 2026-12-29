@@ -180,6 +180,9 @@ func CRAMMD5Response(user, password, challenge string) (string, error) {
 // come on top until the next reload.
 const maxTokenEntries = 1000
 
+// mostTokens is how many grants' tokens are kept.
+func mostTokens() int { return maxTokenEntries + fetch.StaticTargets() }
+
 // netTokenCache keeps, for each collector and grant (netTokenKey), the
 // access token the token endpoint answered. An entry is there while it holds
 // one, or while a scrape uses it. A reload drops those the configuration no
@@ -231,7 +234,7 @@ func (c *netTokenCache) ask(ctx context.Context, key string) (e *netTokenEntry, 
 	c.mu.Lock()
 	e = c.entries[key]
 	if e == nil {
-		c.evictLocked()
+		c.trimLocked(mostTokens() - 1)
 		e = &netTokenEntry{asking: make(chan struct{}, 1)}
 		c.entries[key] = e
 	}
@@ -251,12 +254,14 @@ func (c *netTokenCache) ask(ctx context.Context, key string) (e *netTokenEntry, 
 }
 
 // leave takes a user off e, and drops e after its last one when nothing is
-// kept in it or the configuration no longer has it.
+// kept in it or the configuration no longer has it. More entries than are kept
+// may have been in use at once, so those that are too many go then.
 func (c *netTokenCache) leave(key string, e *netTokenEntry) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e.users--
 	c.dropLocked(key, e)
+	c.trimLocked(mostTokens())
 }
 
 // dropLocked drops e when no scrape uses it and it is stale or empty.
@@ -266,16 +271,11 @@ func (c *netTokenCache) dropLocked(key string, e *netTokenEntry) {
 	}
 }
 
-// evictLocked makes room for one more entry when the cache is full, by
-// dropping the one used longest ago that no scrape uses.
-func (c *netTokenCache) evictLocked() {
-	if len(c.entries) < maxTokenEntries+fetch.StaticTargets() {
-		return
-	}
+// trimLocked drops entries until at most most are left, the ones used longest
+// ago first, but none that a scrape uses.
+func (c *netTokenCache) trimLocked(most int) {
 	used := func(e *netTokenEntry) time.Time { return e.used }
-	if oldest, found := fetch.OldestEntry(c.entries, used, func(_ string, e *netTokenEntry) bool { return e.users == 0 }); found {
-		delete(c.entries, oldest)
-	}
+	fetch.DropOldest(c.entries, most, used, func(_ string, e *netTokenEntry) bool { return e.users == 0 })
 }
 
 // answered keeps the access token the endpoint answered for e, when it says

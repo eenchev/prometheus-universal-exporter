@@ -363,7 +363,7 @@ func (s *Server) chainSummary(c *model.Collector) string {
 	}
 	summary := fmt.Sprintf("a chain of %d requests", len(steps)+1)
 	if trip, ok := s.chains.ofCollector(c.Name); ok {
-		summary += fmt.Sprintf("; the last trip sent %d requests", trip.requests())
+		summary += fmt.Sprintf("; the last trip sent %d request%s", trip.requests(), model.Plural(trip.requests()))
 	}
 	return summary
 }

@@ -161,14 +161,14 @@ func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmp
 			n, err := s.conn.Read(s.buf)
 			if err != nil {
 				if ctx.Err() != nil {
-					return snmpPDU{}, snmpFailure(ctx, fmt.Errorf("waiting for the answer of %s, %d requests sent: %w", s.address.hostPort, attempt+1, err))
+					return snmpPDU{}, snmpFailure(ctx, fmt.Errorf("waiting for the answer of %s, %d request%s sent: %w", s.address.hostPort, attempt+1, model.Plural(attempt+1), err))
 				}
 				if errors.Is(err, os.ErrDeadlineExceeded) {
 					// The scrape's deadline, which the socket's can reach
 					// before the context's timer says so, ends the
 					// requests as the deadline's.
 					if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
-						return snmpPDU{}, fmt.Errorf("waiting for the answer of %s, %d requests sent: %w", s.address.hostPort, attempt+1, context.DeadlineExceeded)
+						return snmpPDU{}, fmt.Errorf("waiting for the answer of %s, %d request%s sent: %w", s.address.hostPort, attempt+1, model.Plural(attempt+1), context.DeadlineExceeded)
 					}
 					break
 				}

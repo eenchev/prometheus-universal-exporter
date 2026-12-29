@@ -4,6 +4,8 @@ import (
 	"context"
 	"math/rand/v2"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -205,5 +207,54 @@ func TestAFreedStaticSlotGoesToTheScrapeAWalkOfAllFinds(t *testing.T) {
 			}
 			s.mu.Unlock()
 		}
+	}
+}
+
+// What a slot costs with every slot taken and a scrape of each collector
+// waiting, the most a release looks at: b.N slots handed on, one after the
+// other, with as many collectors.
+func BenchmarkStaticSlotsHandedOn(b *testing.B) {
+	for _, collectors := range []int{10, 100, 1000, 5000} {
+		b.Run(strconv.Itoa(collectors), func(b *testing.B) {
+			const limit = 8
+			s := newStaticSlots()
+			s.shape(limit, collectors)
+			names := make([]string, collectors)
+			for i := range names {
+				names[i] = "collector-" + strconv.Itoa(i)
+			}
+			slots := make(chan string, limit)
+			for i := range limit {
+				if err := s.acquire(b.Context(), names[i%len(names)]); err != nil {
+					b.Fatal(err)
+				}
+				slots <- names[i%len(names)]
+			}
+			ctx, cancel := context.WithCancel(b.Context())
+			var scrapes sync.WaitGroup
+			for _, name := range names {
+				scrapes.Go(func() {
+					for s.acquire(ctx, name) == nil {
+						select {
+						case slots <- name:
+						case <-ctx.Done():
+							return
+						}
+					}
+				})
+			}
+			for waiting := 0; waiting < collectors; time.Sleep(time.Millisecond) {
+				s.mu.Lock()
+				waiting = len(s.waiting)
+				s.mu.Unlock()
+			}
+			b.ResetTimer()
+			for range b.N {
+				s.release(<-slots)
+			}
+			b.StopTimer()
+			cancel()
+			scrapes.Wait()
+		})
 	}
 }

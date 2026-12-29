@@ -663,9 +663,7 @@ It also adds the type to every list that names each type:
 - its `RequestType<Name>` constant, `KnownRequestTypes` and, for an opt-in
   type, `optInRequestTypes` in `internal/fetch/requesttype.go`;
 - the guard of `requesttype_none.go`;
-- the Makefile's loops over the types and its builds of every opt-in type,
-  and ci.yml's `request-types` matrix, its build and test of every opt-in
-  type, and their lint's tags;
+- ci.yml's `request-types` matrix;
 - for an opt-in type, the constraints that name every opt-in type
   (`optinkeys_test.go`, `optinkeys_check_test.go`,
   `schema_fullbuild_test.go`);
@@ -687,8 +685,8 @@ It also adds the type to every list that names each type:
 
 **Order.** Where it adds the type follows how each list is ordered.
 
-- A list that the exporter or a script writes is sorted, and so are the
-  Makefile's loops, ci.yml's matrix and the lists of the types'
+- A list that the exporter or a script writes is sorted, and so are
+  ci.yml's matrix and the lists of the types'
   specifications.
 - The documentation's lists of the types name those of the default build
   first and the opt-in ones after them, each group in the order the types
@@ -701,14 +699,16 @@ It also adds the type to every list that names each type:
   to move it beside the types it is like.
 - The sentences in a marked list get the type last, with a `TODO(<name>)` to
   write it in its place.
-- `KnownRequestTypes` and the opt-in lists of the Makefile and ci.yml are in
-  the order the types were added, with the new one last.
+- `KnownRequestTypes` is in the order the types were added, with the new one
+  last.
 
 Then it runs `make schemas`, because the committed schemas list the types of
 a default build. The lists that the tests read from the tree, the types of
 `internal/requesttypes/*.go`, need no edit: `tools/request-type-tags.sh`
-finds a type by its file and its constraint, and so do the tests of the
-opt-in builds and of the modules that each type links.
+finds a type by its file and its constraint, for the Makefile's loops over
+the types (`--list`) and the Makefile's and ci.yml's builds of every opt-in
+type (`all`), and so do the tests of the opt-in builds and of the modules
+that each type links.
 
 **Checks.** The tree then builds, vets, lints and passes its tests, in the
 default build, with every opt-in type and with the new type alone, except

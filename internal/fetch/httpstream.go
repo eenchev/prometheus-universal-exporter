@@ -93,11 +93,11 @@ func readStreamAnswer(ctx context.Context, stop context.CancelCauseFunc, c *mode
 	case readErr != nil:
 		return nil, readErr, closeErr, nil
 	case ended:
-		traceOutcomeNote(ctx, fmt.Sprintf(", %d messages read, stream ended by the server", messages))
+		traceOutcomeNote(ctx, fmt.Sprintf(", %d message%s read, stream ended by the server", messages, model.Plural(messages)))
 		return body, nil, closeErr, nil
 	}
 	// Closing a body whose request was ended says only that it was.
-	traceOutcomeNote(ctx, fmt.Sprintf(", %d messages read, stream still open", messages))
+	traceOutcomeNote(ctx, fmt.Sprintf(", %d message%s read, stream still open", messages, model.Plural(messages)))
 	return body, nil, nil, nil
 }
 

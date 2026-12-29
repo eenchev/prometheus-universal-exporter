@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // An RMCP+ session (IPMI 2.0 § 13): every datagram is an RMCP header and
@@ -354,10 +355,14 @@ func (s *ipmiSession) readFailure(ctx context.Context, what string, err error, s
 		cause = context.DeadlineExceeded
 	}
 	ignored := ""
-	if s.ignored > 0 {
+	switch s.ignored {
+	case 0:
+	case 1:
+		ignored = "; 1 datagram was ignored, as " + s.lastIgnored
+	default:
 		ignored = fmt.Sprintf("; %d datagrams were ignored, the last as %s", s.ignored, s.lastIgnored)
 	}
-	return fmt.Errorf("%w to %s from %s before %s, sent %d times%s: %w", errIPMINoAnswer, what, s.address, until, sent, ignored, cause)
+	return fmt.Errorf("%w to %s from %s before %s, sent %d time%s%s: %w", errIPMINoAnswer, what, s.address, until, sent, model.Plural(sent), ignored, cause)
 }
 
 // datagram writes a datagram of payload kind in session sessionID at

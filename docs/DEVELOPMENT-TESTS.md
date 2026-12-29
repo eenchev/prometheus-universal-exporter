@@ -622,9 +622,9 @@ includes it only when its tag is given.
   vetted, built, tested (`internal/fetch`, `internal/exporter` and
   `test/repository`) and linted
   by `make build-opt-in-types`, `make test-opt-in-types` and
-  `make lint-opt-in-types`, as CI does, and a test keeps their lists naming
-  every opt-in type in the tree. With none, the lists are empty, and the
-  targets and CI's steps say so and stop.
+  `make lint-opt-in-types`, as CI does.
+  `tools/request-type-tags.sh '' '' all` finds the types in the tree. With
+  none, the targets and CI's steps say so and stop.
 - The default build's tests know an opt-in type's request keys without the
   type (`optInRequestKeys`, `internal/fetch`). Its schema rows are compiled
   in the default build, which checks that every constrained key of the

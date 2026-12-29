@@ -227,6 +227,7 @@ func exporterDashboard() dashboard {
 				}},
 				counterPanel("Stale reads", h("http_exporter_secret_store_stale_reads_total"), "", "store", sel("http_exporter_secret_store_stale_reads_total")),
 				gaugePanel("Secrets kept", h("http_exporter_secret_store_secrets"), "", "instance, store", sel("http_exporter_secret_store_secrets")),
+				gaugePanel("Memory of the secrets", h("http_exporter_secret_store_bytes"), "bytes", "instance, store", sel("http_exporter_secret_store_bytes")),
 			}},
 			{title: "Debug runs · groups.integrations.debug", collapsed: true, panels: []dashPanel{
 				counterPanel("Debug runs", h("http_exporter_debug_runs_total"), "", "instance, kind, result", sel("http_exporter_debug_runs_total")),

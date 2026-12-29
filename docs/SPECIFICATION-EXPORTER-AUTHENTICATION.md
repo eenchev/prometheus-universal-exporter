@@ -536,8 +536,9 @@ types registered.
   store that failed for a secret MUST NOT be asked for it again within 5
   seconds. A request to a store MUST be bounded by `timeout`, 5s unless
   set and at most 1m. Every secret the
-  configuration in force reads MUST be kept; past 1,024 of a store, those past
-  `max_stale` that nothing reads any more MUST be dropped.
+  configuration in force reads MUST be kept; past 1,024 of a store,
+  or 16 MiB of them, those past `max_stale` that nothing reads any more MUST
+  be dropped.
 - A reload MUST keep a store whose entry it left as it was, with what it
   has read, and start one it changed anew.
 - `vault` MUST read `GET <address>/v1/<path>`, with `?version=` when the

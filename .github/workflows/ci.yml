@@ -571,10 +571,10 @@ jobs:
       # the build with all of them, as make lint-opt-in-types does, with the
       # golangci-lint the steps above installed. With none in the tree, as
       # now, there is nothing to add to the default build, and the step says
-      # so. A test keeps the list naming every opt-in type.
+      # so.
       - name: Lint with every opt-in request type
         run: |
-          tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && golangci-lint run --build-tags "$tags"
+          tags="$(sh tools/request-type-tags.sh '' '' all)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && golangci-lint run --build-tags "$tags"
         if: steps.filter.outputs.go == 'true'
       # Nor is the wiring of the discovery rules, built under its tag alone:
       # lint the build with them, as make lint-discovery-rules does.
@@ -683,8 +683,8 @@ jobs:
       # tree, the step would say so and stop.
       - name: Build and test with every opt-in request type
         run: |
-          tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
-          tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$tags" ./test/repository/ ./internal/fetch/... ./internal/exporter/ ./internal/config/ ./internal/allocator/
+          tags="$(sh tools/request-type-tags.sh '' '' all)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
+          tags="$(sh tools/request-type-tags.sh '' '' all)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$tags" ./test/repository/ ./internal/fetch/... ./internal/exporter/ ./internal/config/ ./internal/allocator/
         if: steps.filter.outputs.go == 'true'
   # The build with the discovery rules, beside build rather than in it, where
   # it was the longest step: vet and build every package with the tag, which

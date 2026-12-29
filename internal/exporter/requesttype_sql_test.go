@@ -324,7 +324,7 @@ func TestASQLProbeIsAnsweredTheDatabasesErrorCodeAndNotItsMessage(t *testing.T) 
 		},
 		{
 			name: "login", collector: "jobs_jq", message: "Access denied for user 'metrics'@'10.1.2.3' (using password: YES)",
-			answer: "collector jobs_jq sql failed: connecting: connecting to mysql at db.example:3306: the database answered error 1045 (SQLSTATE 28000); its message is in the exporter's log",
+			answer: "collector jobs_jq sql failed: connecting to mysql at db.example:3306: the database answered error 1045 (SQLSTATE 28000); its message is in the exporter's log",
 			fail: func(db *sqltest.DB) {
 				db.ConnectErr = &mysql.MySQLError{Number: 1045, SQLState: [5]byte{'2', '8', '0', '0', '0'}, Message: "Access denied for user 'metrics'@'10.1.2.3' (using password: YES)"}
 			},

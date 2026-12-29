@@ -404,7 +404,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 			Withheld: req.Withheld, WithheldWhy: req.WithheldWhy, Wait: req.Wait, Attempt: req.Attempt, Failed: req.Failed || req.Status >= 400 || req.TripFailed, Cancelled: req.Cancelled,
 		}
 		if req.Outcome != "" {
-			shown.Took = req.Duration.Round(time.Millisecond).String()
+			shown.Took = shownScrapeDuration(req.Duration)
 			start, took := milliseconds(req.Started().Sub(report.started)), milliseconds(req.Duration)
 			shown.StartMS, shown.DurationMS = &start, &took
 		}
@@ -444,7 +444,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 		out.Chain = &debugChain{Diagram: chainDiagramNodes(t.chain, chainDiagramOptions{values: true, links: true}), Steps: chainDetails(t.chain, configured)}
 	}
 	for _, step := range t.steps {
-		out.Stages = append(out.Stages, debugStage{Stage: step.stage, Outcome: step.outcome, Took: step.took.Round(time.Millisecond).String(), Note: step.note})
+		out.Stages = append(out.Stages, debugStage{Stage: step.stage, Outcome: step.outcome, Took: shownScrapeDuration(step.took), Note: step.note})
 	}
 	for line := range strings.SplitSeq(strings.TrimRight(t.logs.String(), "\n"), "\n") {
 		if line != "" {

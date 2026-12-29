@@ -79,6 +79,10 @@ const (
 	// of use are looked for (sweepLocked). The configuration alone names
 	// secrets, so those it reads are all kept, however many.
 	secretsKept = 1024
+	// secretBytesKept is how many bytes the secrets of a store take before
+	// those no longer of use are looked for, however few there are: one may
+	// be as large as secretMaxAnswer.
+	secretBytesKept = 16 << 20
 	// secretMaxAnswer is the most bytes of a store's answer that are read.
 	secretMaxAnswer = 1 << 20
 )
@@ -147,6 +151,39 @@ func parseSecretRef(value string) (SecretReference, error) {
 type SecretDocument struct {
 	Text   string
 	Fields map[string]any
+}
+
+// size is about how many bytes of memory the document takes.
+func (d SecretDocument) size() int64 {
+	size := int64(len(d.Text))
+	if d.Fields != nil {
+		size += secretValueSize(d.Fields)
+	}
+	return size
+}
+
+// secretValueBytes is about what each value of a document takes beside its
+// text: its place in its map or list, with the key's string.
+const secretValueBytes = 32
+
+// secretValueSize is about how many bytes a value read from JSON takes.
+func secretValueSize(value any) int64 {
+	size := int64(secretValueBytes)
+	switch v := value.(type) {
+	case string:
+		size += int64(len(v))
+	case json.Number:
+		size += int64(len(v))
+	case []any:
+		for _, item := range v {
+			size += secretValueSize(item)
+		}
+	case map[string]any:
+		for name, field := range v {
+			size += int64(len(name)) + secretValueSize(field)
+		}
+	}
+	return size
 }
 
 // value is the field asked for, or the secret whole.
@@ -307,8 +344,12 @@ type secretStore struct {
 	mu   sync.Mutex
 	kept map[string]*secretKept
 	// sweepAt is how many are kept at the next sweep, never fewer than
-	// secretsKept.
-	sweepAt int
+	// secretsKept, and sweepAtBytes how many bytes they take then, never
+	// fewer than secretBytesKept.
+	sweepAt      int
+	sweepAtBytes int64
+	// bytes is about how much memory the secrets kept take.
+	bytes atomic.Int64
 
 	// slow says the store let the last request that told outlast
 	// secretPatience: a read with a secret it may use does not wait for it.
@@ -329,6 +370,11 @@ type secretKept struct {
 	err      error
 	failed   time.Time
 	call     *secretCall
+	// size is what the document counts in its store's bytes, and dropped
+	// says a sweep took the secret out of the store: a read that found it
+	// before may still ask for it, and what that gives is not the store's.
+	size    int64
+	dropped bool
 }
 
 // secretCall is a request for a secret, shared by the reads that wait for
@@ -398,7 +444,7 @@ func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
 	s.mu.Lock()
 	kept := s.kept[key]
 	if kept == nil {
-		if len(s.kept) >= max(s.sweepAt, secretsKept) {
+		if len(s.kept) >= max(s.sweepAt, secretsKept) || s.bytes.Load() >= max(s.sweepAtBytes, secretBytesKept) {
 			s.sweepLocked()
 		}
 		kept = &secretKept{}
@@ -460,10 +506,12 @@ func (s *secretStore) sweepLocked() {
 		}
 		if kept.call == nil && !s.usable(kept, now) && now.Sub(kept.failed) >= secretRetryAfter {
 			delete(s.kept, key)
+			kept.dropped = true
+			s.bytes.Add(-kept.size)
 		}
 		kept.mu.Unlock()
 	}
-	s.sweepAt = 2 * len(s.kept)
+	s.sweepAt, s.sweepAtBytes = 2*len(s.kept), 2*s.bytes.Load()
 }
 
 // usable reports whether the secret kept may stand in at now for one the
@@ -520,6 +568,11 @@ func (s *secretStore) finish(kept *secretKept, call *secretCall, ref SecretRefer
 			slog.Default().Info("a secret store answers again", "store", s.entry.Name, "secret", secretShown(ref))
 		}
 		kept.document, kept.read, kept.err = document, now, nil
+		if !kept.dropped {
+			size := document.size()
+			s.bytes.Add(size - kept.size)
+			kept.size = size
+		}
 	} else {
 		s.failures.Add(1)
 		kept.err, kept.failed = err, now
@@ -709,7 +762,10 @@ type SecretStoreCount struct {
 	// Secrets is how many secrets the store keeps now, read and not yet
 	// past the time one may be used.
 	Secrets int
-	Since   time.Time
+	// Bytes is about how much memory the secrets it holds take, those no
+	// longer usable and not yet dropped included.
+	Bytes int64
+	Since time.Time
 }
 
 // SecretStoreCounts are the counts of the stores in force, by name.
@@ -720,7 +776,7 @@ func SecretStoreCounts() []SecretStoreCount {
 	}
 	counts := make([]SecretStoreCount, 0, len(*p))
 	for name, s := range *p {
-		counts = append(counts, SecretStoreCount{Name: name, Requests: s.requests.Load(), Failed: s.failures.Load(), Stale: s.stale.Load(), Secrets: s.secrets(), Since: s.since})
+		counts = append(counts, SecretStoreCount{Name: name, Requests: s.requests.Load(), Failed: s.failures.Load(), Stale: s.stale.Load(), Secrets: s.secrets(), Bytes: s.bytes.Load(), Since: s.since})
 	}
 	slices.SortFunc(counts, func(a, b SecretStoreCount) int { return strings.Compare(a.Name, b.Name) })
 	return counts

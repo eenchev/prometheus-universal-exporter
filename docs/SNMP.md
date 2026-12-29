@@ -391,7 +391,7 @@ number, and each table's walk, with what came of each:
 Requests
   1. DISCOVER snmp://192.0.2.10:161 -> engine 80001f8804707565, boots 3, time 81234 in 2ms
      Snmp-User: exporter
-  2. GET snmp://192.0.2.10:161 -> 2 of 2 objects, in 1 requests in 3ms
+  2. GET snmp://192.0.2.10:161 -> 2 of 2 objects, in 1 request in 3ms
      Snmp-Objects: sysName=1.3.6.1.2.1.1.5.0, sysUpTime=1.3.6.1.2.1.1.3.0
   3. WALK snmp://192.0.2.10:161 -> 48 rows of 5 columns, in 10 requests in 31ms
      Snmp-Columns: ifDescr=1.3.6.1.2.1.2.2.1.2, ...

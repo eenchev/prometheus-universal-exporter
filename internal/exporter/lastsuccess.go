@@ -61,10 +61,7 @@ func (l *lastSuccesses) record(key string, now time.Time) {
 	if l.at == nil {
 		l.at = map[string]time.Time{}
 	}
-	if len(l.at) >= maxLastSuccesses+l.statics {
-		oldest, _ := fetch.OldestEntry(l.at, func(at time.Time) time.Time { return at }, nil)
-		delete(l.at, oldest)
-	}
+	fetch.DropOldest(l.at, maxLastSuccesses+l.statics-1, func(at time.Time) time.Time { return at }, nil)
 	l.at[key] = now
 }
 

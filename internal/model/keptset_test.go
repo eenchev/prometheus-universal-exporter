@@ -46,16 +46,16 @@ func TestASmallResultLetsGoOfALargeResponse(t *testing.T) {
 	held := func(out MetricSet) bool {
 		return unsafe.StringData(out.Metrics[0].Labels["region"]) == unsafe.StringData(set.Metrics[0].Labels["region"])
 	}
-	if out := Unpin(set, len(response)); held(out) || !reflect.DeepEqual(out, set) {
+	if out, size := Unpin(set, len(response)); size <= 0 || held(out) || !reflect.DeepEqual(out, set) {
 		t.Errorf("of a large response: %+v, a part of it still: %t", out, held(out))
 	}
 	for _, size := range []int{0, 50, smallResponseBytes - 1} {
-		if !held(Unpin(set, size)) {
+		if out, copied := Unpin(set, size); copied != 0 || !held(out) {
 			t.Errorf("of a response of %d bytes: copied", size)
 		}
 	}
 	set.Metrics[0].Help = strings.Repeat("h", 50_000)
-	if !held(Unpin(set, len(response))) {
+	if out, copied := Unpin(set, len(response)); copied != 0 || !held(out) {
 		t.Error("half a response: copied")
 	}
 }

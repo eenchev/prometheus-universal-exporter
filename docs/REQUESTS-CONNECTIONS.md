@@ -1103,8 +1103,10 @@ request goes to the socket and the URL's host only names it.
   and `_`, and does not start with a digit. A value holds no placeholder and
   no control character.
 - **The answer is read as an HTTP answer.** The application's `Status`
-  header is the status, or `200` without one. `accept_status`, retries,
-  decoders and rules therefore read it as they read an HTTP server's answer.
+  header is the status. Without one it is `302` when there is a `Location`
+  header, as CGI has it, and `200` otherwise. `accept_status`, retries,
+  redirects, decoders and rules therefore read it as they read an HTTP
+  server's answer.
   What the application wrote to its stderr before its headers (for example
   PHP-FPM's `Primary script unknown` for a path that it has no script for)
   is the `X-Fastcgi-Stderr` header, limited to its first 4 KiB. A jq rule

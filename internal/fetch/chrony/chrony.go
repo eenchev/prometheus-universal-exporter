@@ -447,7 +447,7 @@ type tracedCommand struct {
 // it was more than once.
 func (t tracedCommand) Outcome(outcome string, failed bool) {
 	if t.sent > 1 {
-		outcome = fmt.Sprintf("%s (sent %d times)", outcome, t.sent)
+		outcome = fmt.Sprintf("%s (sent %d time%s)", outcome, t.sent, model.Plural(t.sent))
 	}
 	t.TracedAt.Outcome(outcome, failed)
 }
@@ -549,7 +549,7 @@ func (c *chronyClient) readFailure(ctx context.Context, cmd command, err error, 
 	} else {
 		cause = context.DeadlineExceeded
 	}
-	why := fmt.Sprintf("no reply to %s from %s, sent %d times, before %s", cmd.name, c.where, sent, until)
+	why := fmt.Sprintf("no reply to %s from %s, sent %d time%s, before %s", cmd.name, c.where, sent, model.Plural(sent), until)
 	switch ignored {
 	case 0:
 	case 1:

@@ -262,7 +262,7 @@ func (bacnetRequester) Fetch(ctx context.Context, raw string, c *model.Collector
 			doc.List(err)
 			continue
 		}
-		fetch.TraceOutcome(ctx, fmt.Sprintf("%d values after %d sent", last-first, sent))
+		fetch.TraceOutcome(ctx, fmt.Sprintf("%d value%s after %d sent", last-first, model.Plural(last-first), sent))
 	}
 	body, err := doc.JSON()
 	if err != nil {
@@ -292,7 +292,7 @@ func readBatch(ctx context.Context, conn net.Conn, to bacnetwire.Address, invoke
 			}
 			if err != nil {
 				if ctx.Err() != nil || errors.Is(err, os.ErrDeadlineExceeded) {
-					err = fmt.Errorf("no answer to %d requests sent: %w", sent, err)
+					err = fmt.Errorf("no answer to %d request%s sent: %w", sent, model.Plural(sent), err)
 				}
 				return nil, sent, fetch.NetFailure(ctx, err)
 			}

@@ -342,6 +342,7 @@ var exporterMetricHelp = map[string]string{
 	"http_exporter_host_rate_limit_waits_total":                "Requests of every http and graphite collector together, each attempt, page, redirect and login request counted, that waited for their turn under this entry of rate_limits before they were sent.",
 	"http_exporter_host_rate_limit_refused_total":              "Requests of every http and graphite collector together that this entry of rate_limits refused before they were sent, because their turn would have come at or past their deadline; the scrape failed with them.",
 	"http_exporter_secret_store_secrets":                       "Secrets this entry of secret_stores keeps in memory now: those it has read and a credential may still be read from, within cache_ttl and max_stale of the reading.",
+	"http_exporter_secret_store_bytes":                         "About how many bytes of memory the secrets this entry of secret_stores holds take, those no longer of use and not yet dropped included. The sum over the stores is what all of them take.",
 	"http_exporter_python_states":                              "States the exporter keeps of the Python scripts of this collector, which sets transform.state: one for each script, target and set of probe parameters that left one.",
 	"http_exporter_python_state_bytes":                         "Bytes of those states, as the JSON they are kept as, together.",
 	"http_exporter_python_states_dropped_total":                "States of this collector's scripts that the exporter dropped to keep the states of every collector within their number and size, those used longest ago first; the script of each started from an empty state at its next run.",
@@ -763,6 +764,10 @@ func secretStoreMetrics() []model.Metric {
 	for _, count := range counts {
 		const name = "http_exporter_secret_store_secrets"
 		out = append(out, ownMetric(name, model.GaugeMetricType, float64(count.Secrets), map[string]string{"store": count.Name}))
+	}
+	for _, count := range counts {
+		const name = "http_exporter_secret_store_bytes"
+		out = append(out, ownMetric(name, model.GaugeMetricType, float64(count.Bytes), map[string]string{"store": count.Name}))
 	}
 	storeOf := func(c fetch.SecretStoreCount) (string, time.Time) { return c.Name, c.Since }
 	return append(out, entryCounters(counts, "store", storeOf,

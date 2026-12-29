@@ -436,7 +436,7 @@ func TestAChronyScrapeFailsSayingWhy(t *testing.T) {
 			return reply{replyType: 5, data: make([]byte, 8)}
 		},
 		"with a reply of type 9, which the exporter does not read": func(uint16, []byte) reply { return reply{replyType: 9, data: make([]byte, 80)} },
-		"sent 1 times, before the deadline; 1 datagram was ignored, as its sequence number is not the command's: context deadline exceeded": func(uint16, []byte) reply {
+		"sent 1 time, before the deadline; 1 datagram was ignored, as its sequence number is not the command's: context deadline exceeded": func(uint16, []byte) reply {
 			return reply{drop: true, before: func(request []byte) [][]byte {
 				other := append([]byte(nil), request...)
 				other[11]++

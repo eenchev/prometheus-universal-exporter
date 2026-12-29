@@ -156,8 +156,8 @@ func TestAnSNMPCollectorReadsObjectsAndWalksTables(t *testing.T) {
 		traced = append(traced, r.Method+" "+r.URL+" -> "+r.Outcome)
 	}
 	want := []string{
-		"GET snmp://" + agent.Addr + " -> 4 of 5 objects, in 1 requests",
-		"WALK snmp://" + agent.Addr + " -> 1 rows of 1 columns, in 1 requests",
+		"GET snmp://" + agent.Addr + " -> 4 of 5 objects, in 1 request",
+		"WALK snmp://" + agent.Addr + " -> 1 row of 1 column, in 1 request",
 		"WALK snmp://" + agent.Addr + " -> 2 rows of 5 columns, in 5 requests",
 	}
 	if strings.Join(traced, "\n") != strings.Join(want, "\n") {

@@ -153,6 +153,35 @@ func writeTestRecord(w io.Writer, kind byte, content string) {
 	_, _ = w.Write(append(header, content...))
 }
 
+// An answer of a Location without a Status is a redirect, as CGI has it
+// (RFC 3875, 6.2.3): a 302, followed like any other.
+func TestFastCGILocationWithoutStatusIsARedirect(t *testing.T) {
+	app := testutil.NewTCPStub(t, func(conn net.Conn) {
+		pairs, ok := readTestRequest(conn)
+		if !ok {
+			return
+		}
+		answer := "Location: /status\r\n\r\n"
+		if readTestPairs(pairs)["SCRIPT_NAME"] == "/status" {
+			answer = "Content-Type: text/plain\r\n\r\nup 1\n"
+		}
+		writeTestRecord(conn, fastcgi.TypeStdout, answer)
+		writeTestRecord(conn, fastcgi.TypeEndRequest, "\x00\x00\x00\x00\x00\x00\x00\x00")
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for follow, want := range map[bool]int{true: http.StatusOK, false: http.StatusFound} {
+		c := fastcgiCollector(t, &FastCGIConfig{}, func(c *model.Collector) {
+			c.Request.FollowRedirects = follow
+			c.Request.AcceptStatus = []string{"200", "302"}
+		})
+		resp, err := FetchCollector(ctx, "http://"+app.Addr+"/", c, RequestOverrides{}, nil)
+		if err != nil || resp.StatusCode != want || follow && string(resp.Body) != "up 1\n" {
+			t.Errorf("follow_redirects %t answered %+v, %v; want status %d", follow, resp, err, want)
+		}
+	}
+}
+
 // What an application writes to its stderr before its headers reaches the
 // rules as the X-Fastcgi-Stderr header, as PHP-FPM's "Primary script
 // unknown" does before its 404; a target that answers no FastCGI record, as

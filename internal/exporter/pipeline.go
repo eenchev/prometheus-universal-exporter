@@ -295,7 +295,7 @@ func (s *Server) collect(ctx context.Context, j collectJob) collected {
 		}
 		t.mark = time.Now()
 		set = s.collectDirectory(t.ctx, response.Directory, t.c, t.rec, s.pythonStats(&t.j), j.display, j.target)
-		t.stages.step("files", "ok", t.mark, fmt.Sprintf("%d files, %d series", len(response.Directory.Files), len(set.Metrics)))
+		t.stages.step("files", "ok", t.mark, fmt.Sprintf("%d file%s, %d series", len(response.Directory.Files), model.Plural(len(response.Directory.Files)), len(set.Metrics)))
 		t.trace.record(func(pt *probeTrace) { pt.transform = set })
 	} else if set, failure = t.decodeAndTransform(response); failure != nil {
 		return *failure
@@ -322,6 +322,10 @@ type collectTrip struct {
 	// revalidates says the trip revalidates a cached response
 	// (revalidatesFor).
 	revalidates bool
+	// copied is about how many bytes the trip's series take when they are a
+	// copy that holds nothing of the response, which the cache then keeps
+	// as it is, and 0 when they are not (transformRecorded).
+	copied int
 	// cutShort is set by a fetch that the trip's deadline ended early.
 	cutShort atomic.Bool
 	// chain is how the requests of an http collector's chain went, nil
@@ -569,7 +573,8 @@ func (t *collectTrip) decodeAndTransform(response *fetch.HTTPResponse) (*model.M
 	s.notePrometheus(t.ctx, decoded, c, rec, j.display, j.target, "")
 	t.mark = time.Now()
 	scriptCtx, timer := transform.WithScriptTimer(t.ctx, s.pythonStats(j))
-	set, repaired, err := s.transformRecorded(scriptCtx, decoded, response, c, rec, j.log)
+	set, copied, repaired, err := s.transformRecorded(scriptCtx, decoded, response, c, rec, j.log)
+	t.copied = copied
 	recordScriptDuration(rec, timer)
 	t.stages.scripts(timer, t.mark)
 	if errors.Is(err, model.ErrLimitExceeded) {
@@ -663,7 +668,7 @@ func (t *collectTrip) validated(set *model.MetricSet, response *fetch.HTTPRespon
 		if cut {
 			budget = j.budget
 		}
-		s.cache.PutFor(rec.read, j.cacheKey, c.Name, *set, kept, budget, model.CacheTTL(c), model.StaleIfError(c), c.Limits.MaxCacheEntries, now)
+		s.cache.PutFor(rec.read, j.cacheKey, c.Name, *set, t.copied, kept, budget, model.CacheTTL(c), model.StaleIfError(c), c.Limits.MaxCacheEntries, now)
 	}
 	if j.lastSuccess != "" && t.trace == nil && j.pasted == nil {
 		s.lastSuccesses.record(j.lastSuccess, t.clock.Now)
@@ -707,18 +712,18 @@ func revalidatesFor(j collectJob) bool {
 // not contain in http_exporter_missing_keys_total too.
 //
 // It also returns what the transform repaired for invalid UTF-8, for
-// noteUTF8Repairs.
+// noteUTF8Repairs, and in copied about how many bytes the series take when they
+// are a copy that holds nothing of the response, else 0 (model.Unpin).
 //
 // The failures of rules under error_mode log are logged here rather than by
 // the transform, through the failure log under l's key and with its
 // attributes (logRuleFailures).
-func (s *Server) transformRecorded(ctx context.Context, d *decode.Decoded, r *fetch.HTTPResponse, c *model.Collector, rec statsRecorder, l collectLog) (*model.MetricSet, utf8Repairs, error) {
+func (s *Server) transformRecorded(ctx context.Context, d *decode.Decoded, r *fetch.HTTPResponse, c *model.Collector, rec statsRecorder, l collectLog) (set *model.MetricSet, copied int, repaired utf8Repairs, err error) {
 	ctx, report := transform.WithRuleReport(ctx)
-	set, err := transform.Transform(transform.LeaveRuleLoggingToCaller(ctx), d, r, c, s.pythonPath)
+	set, err = transform.Transform(transform.LeaveRuleLoggingToCaller(ctx), d, r, c, s.pythonPath)
 	if set != nil {
-		*set = model.Unpin(*set, len(r.Body))
+		*set, copied = model.Unpin(*set, len(r.Body))
 	}
-	var repaired utf8Repairs
 	repaired.count, repaired.first = report.UTF8Repairs()
 	failures := report.Failures()
 	probeTraceFrom(ctx).record(func(t *probeTrace) {
@@ -736,7 +741,7 @@ func (s *Server) transformRecorded(ctx context.Context, d *decode.Decoded, r *fe
 	})
 	s.logRuleFailures(ctx, rec.read, c, failures, l, err == nil)
 	if len(failures) == 0 {
-		return set, repaired, err
+		return set, copied, repaired, err
 	}
 	rec.update(func(x *serverStats) {
 		for _, f := range failures {
@@ -753,7 +758,7 @@ func (s *Server) transformRecorded(ctx context.Context, d *decode.Decoded, r *fe
 		}
 		rec.collector.mu.Unlock()
 	}
-	return set, repaired, err
+	return set, copied, repaired, err
 }
 
 // logRuleFailures logs the rules under error_mode log that carried on without
@@ -913,7 +918,7 @@ func fetchedNote(r *fetch.HTTPResponse, pasted bool) string {
 	case pasted:
 		return fmt.Sprintf("pasted, status %d, %d bytes; nothing was sent", r.StatusCode, len(r.Body))
 	case r.Directory != nil:
-		return fmt.Sprintf("directory %s, %d files", r.Directory.Path, len(r.Directory.Files))
+		return fmt.Sprintf("directory %s, %d file%s", r.Directory.Path, len(r.Directory.Files), model.Plural(len(r.Directory.Files)))
 	case r.GRPCCode != nil:
 		return fmt.Sprintf("gRPC status %d, %d bytes", *r.GRPCCode, len(r.Body))
 	case r.NoStatus:

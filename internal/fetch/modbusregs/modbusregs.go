@@ -95,6 +95,11 @@ func Check(collector, typeName string, reads []Read, required bool) ([]Read, err
 		if r.Count < 0 {
 			return nil, fmt.Errorf("%s.count %d is negative", where, r.Count)
 		}
+		// Held before it is multiplied or added to below, which a number near
+		// the largest there is would overflow.
+		if r.Count > 65536 {
+			return nil, fmt.Errorf("%s.count %d is more than a table has addresses, 65536", where, r.Count)
+		}
 		quantity, most, unit := r.Count, maxBits, "bits"
 		if table.bits {
 			if r.Type != "" && r.Type != "bool" {
@@ -124,7 +129,7 @@ func Check(collector, typeName string, reads []Read, required bool) ([]Read, err
 		if quantity > most {
 			return nil, fmt.Errorf("%s reads %d %s, more than the %d one Modbus request may ask for; split it into several reads", where, quantity, unit, most)
 		}
-		if r.Address < 0 || r.Address+quantity > 65536 {
+		if r.Address < 0 || r.Address > 65536-quantity {
 			return nil, fmt.Errorf("%s.address %d, with %d %s read from it, is outside 0 to 65535; an address is as the protocol numbers it, from 0, so a register a manual calls 40001 is address 0 of the holding table", where, r.Address, quantity, unit)
 		}
 		out[i] = r

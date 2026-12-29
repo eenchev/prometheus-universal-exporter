@@ -638,7 +638,7 @@ func TestADebugProbeShowsTheSQLStatementWithoutSecrets(t *testing.T) {
 		if strings.Contains(shown, "secret-arg") || strings.Contains(shown, "s3cret") {
 			t.Errorf("request %d shows a secret: %s", i, shown)
 		}
-		if r.Outcome != "returned 1 rows of the columns state, n" {
+		if r.Outcome != "returned 1 row of the columns state, n" {
 			t.Errorf("request %d: outcome %q", i, r.Outcome)
 		}
 	}

@@ -377,7 +377,6 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	}
 	asked := make(chan result, 1)
 	go func() {
-		defer release()
 		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), tokenRequestTimeout)
 		defer cancel()
 		var token netToken
@@ -388,6 +387,9 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		if err == nil {
 			Tokens.answered(entry, token)
 		}
+		// The entry is let go before the scrape has its answer, so that
+		// nothing after the scrape finds it still in use.
+		release()
 		asked <- result{token.value, err}
 	}()
 	select {

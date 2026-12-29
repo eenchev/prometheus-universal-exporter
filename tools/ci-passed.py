@@ -119,7 +119,13 @@ def verdict(runs: list, ran) -> tuple:
         if run.get("conclusion") != "success":
             if pending:
                 break
-            return "failed", f"{described} concluded {run.get('conclusion')}"
+            said = f"{described} concluded {run.get('conclusion')}"
+            if run.get("conclusion") == "cancelled":
+                said += (
+                    f"; a newer push to {BRANCH} ends the run of the one before: tag that commit, "
+                    f"or re-run this one's CI while no other runs"
+                )
+            return "failed", said
         if ran(run):
             return "passed", f"{described} concluded success"
     if pending:

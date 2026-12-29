@@ -97,6 +97,11 @@ func schemaFor(t reflect.Type, path string, rules map[string]map[string]any) map
 			schema["type"] = "string"
 		}
 	}
+	if schema["description"] == nil {
+		if description := schemaKeyDescription(path); description != "" {
+			schema["description"] = description
+		}
+	}
 	return schema
 }
 

@@ -191,6 +191,13 @@ func FetchOverHTTP(ctx context.Context, target string, c *model.Collector, overr
 		return nil, err
 	}
 
+	// Its time for the room is the request's, as its time for a connection is.
+	answered, err := answerHoldOf(requestContext).Request(requestContext)
+	if err != nil {
+		return nil, err
+	}
+	defer answered()
+
 	// The login is made, or its token taken from those kept, once the
 	// target has passed the collector's policy, so a target the policy
 	// refuses never has a login made for it.
@@ -400,6 +407,10 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 	if err != nil {
 		return nil, tryDone, err
 	}
+	// The body is counted (answermemory.go) for as long as the trip has it:
+	// by whoever is given it, or no longer than this attempt.
+	hold, counted := answerHoldOf(t.ctx), int64(len(body))
+	defer func() { hold.Add(-counted) }()
 	trip := timing.trip(resp, attemptStart, time.Now())
 	// A connection through a proxy is to the proxy, whose address is
 	// not the target's: $remote_ip is then the address the proxy was asked
@@ -451,6 +462,7 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 		}
 	}
 	if response, retried := t.answer(resp, body, trip, attempt, time.Since(attemptStart)); !retried {
+		counted -= int64(len(response.Body))
 		return response, tryDone, nil
 	}
 	return nil, tryRetry, nil
@@ -611,18 +623,24 @@ func (t *httpTrip) read(ctx context.Context, stop context.CancelCauseFunc, resp 
 		body = []byte{}
 	case stop != nil && AcceptedStatus(t.c, t.overrides, resp.StatusCode):
 		// An answer of another status is an error's, which ends.
-		return readHTTPStream(ctx, stop, t.c, resp, t.limit)
+		body, readErr, closeErr, err = readHTTPStream(ctx, stop, t.c, resp, t.limit)
+		if err == nil {
+			answerHoldOf(ctx).Add(int64(len(body)))
+		}
+		return body, readErr, closeErr, err
 	case declared > 0:
-		body, readErr = ReadBody(resp.Body, t.limit, declared)
+		body, readErr = readCounted(ctx, resp.Body, t.limit, declared, func(r io.Reader) ([]byte, error) { return ReadBody(r, t.limit, declared) })
 	case t.method == http.MethodHead || resp.ContentLength == 0:
 		// An answer that has no body, or says it has none, is read without
 		// the hint of the last answer's size: a buffer of that size would be
 		// made for nothing.
-		body, readErr = readUnsizedBody(resp.Body, t.limit)
+		body, readErr = readCounted(ctx, resp.Body, t.limit, 0, func(r io.Reader) ([]byte, error) { return readUnsizedBody(r, t.limit) })
 	default:
 		// Nothing says how long the body is, so the last answer of the same
 		// collector and target does.
-		body, readErr = readHintedBody(resp.Body, t.limit, bodySizeHintOf(t.c.Name, t.target))
+		body, readErr = readCounted(ctx, resp.Body, t.limit, 0, func(r io.Reader) ([]byte, error) {
+			return readHintedBody(r, t.limit, bodySizeHintOf(t.c.Name, t.target))
+		})
 	}
 	return body, readErr, resp.Body.Close(), nil
 }

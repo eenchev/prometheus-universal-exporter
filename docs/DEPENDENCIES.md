@@ -128,11 +128,24 @@ out: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `wh
 
 ## What the image contains
 
-The runtime image is `python:<PYTHON_VERSION>-slim` with the exporter
-binary, the binary of the [target allocator](ALLOCATOR.md),
+The runtime image holds Python and its libraries from
+`python:<PYTHON_VERSION>-slim`, the Debian packages these and the exporter
+need (the C library, OpenSSL, the CA certificates, the time zones and a few
+compression libraries), the exporter binary, the binary of the [target allocator](ALLOCATOR.md),
 `/bin/pue-allocator`, and three Python libraries: lxml, PyYAML and
 python-dateutil. BeautifulSoup is not bundled; `lxml.html` parses HTML (see
 [PYTHON.md](PYTHON.md)).
+
+It has no shell, no package manager and no other command. To look around in a
+pod, attach a container that has them:
+
+```sh
+kubectl debug -it <pod> --image=busybox --target=<container>
+```
+
+Python lacks the modules `sqlite3`, `readline`, `curses`, `dbm` and `tkinter`,
+whose libraries are left out. An image that needs more is built `FROM` one of
+its own, with `/bin/prometheus-universal-exporter` copied into it.
 
 The build limits the image's known vulnerabilities to the ones that nobody
 has fixed yet:
@@ -140,6 +153,8 @@ has fixed yet:
 - `apt-get upgrade` applies every Debian security update published by build
   time, so a rebuild picks up a fix without waiting for a new `python`
   image.
+- Only the Debian packages in use are copied into the image, with their
+  entries of dpkg's database, so that scanners still see them.
 - pip is uninstalled after the libraries are installed, together with the
   wheels that `ensurepip` keeps. The exporter never installs a package at
   runtime, so pip is only attack surface, and its advisories would otherwise

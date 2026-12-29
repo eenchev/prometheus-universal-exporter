@@ -295,12 +295,16 @@ body, at most 256 bytes, on one line. It is only logged, never put in the
 probe's answer. An error page can echo what it was sent, so anything in it
 that reads as a credential is first masked as `<redacted>`:
 
-- a `Bearer` or `Basic` credential;
+- a `Bearer`, `Basic` or `Digest` credential;
 - a JSON Web Token;
 - the value of a field or parameter whose name reads as a credential's, by
-  the rule below for a target's query, including a JSON field written as a
-  string in JSON (`\"password\":\"…\"`) and an XML element's text or CDATA
-  (`<password>…</password>`).
+  the rule below for a target's query: a quoted value to its closing quote, a
+  list as a whole, and what follows an `Authorization` or `Cookie` header's
+  name. That includes a JSON field written as a string in JSON
+  (`\"password\":\"…\"`) or escaped in HTML
+  (`&quot;password&quot;:&quot;…&quot;`), an XML element's text or CDATA
+  (`<password>…</password>`), and the value of an HTML form's password input
+  or of an input so named.
 
 The masking errs towards hiding: an ordinary word after such a name may be
 masked too.

@@ -278,9 +278,11 @@ func (s *Server) tripTotalMetrics() []model.Metric {
 }
 
 // connectionMetrics are the series of the connections to targets of every
-// request type together (fetch/socketbudget.go).
+// request type together (fetch/socketbudget.go), and of the memory their
+// answers take (fetch/answermemory.go).
 func connectionMetrics() []model.Metric {
 	open, most, waiting, failed := fetch.SocketCounts()
+	held, room, queued, unmet := fetch.AnswerMemoryCounts()
 	var out []model.Metric
 	for _, one := range []struct {
 		name  string
@@ -291,6 +293,10 @@ func connectionMetrics() []model.Metric {
 		{"http_exporter_connections_max", model.GaugeMetricType, float64(most)},
 		{"http_exporter_connections_waiting", model.GaugeMetricType, float64(waiting)},
 		{"http_exporter_connection_wait_failures_total", model.CounterMetricType, float64(failed)},
+		{"http_exporter_response_memory_bytes", model.GaugeMetricType, float64(held)},
+		{"http_exporter_response_memory_max_bytes", model.GaugeMetricType, float64(room)},
+		{"http_exporter_response_memory_waiting", model.GaugeMetricType, float64(queued)},
+		{"http_exporter_response_memory_wait_failures_total", model.CounterMetricType, float64(unmet)},
 	} {
 		out = append(out, ownMetric(one.name, one.kind, one.value, nil))
 	}

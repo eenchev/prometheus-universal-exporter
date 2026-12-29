@@ -497,6 +497,7 @@
                       "description": "TLS for an https URL, as the exporter's tls block: ca_file, cert_file with key_file, server_name and insecure_skip_verify.",
                       "properties": {
                         "ca_file": {
+                          "description": "A PEM file of the CAs the server's certificate is verified with, besides the system's.",
                           "type": [
                             "string",
                             "number",
@@ -504,6 +505,7 @@
                           ]
                         },
                         "cert_file": {
+                          "description": "A PEM file of the client certificate sent to the server. Needs key_file.",
                           "type": [
                             "string",
                             "number",
@@ -511,9 +513,11 @@
                           ]
                         },
                         "insecure_skip_verify": {
+                          "description": "Do not verify the server's certificate, so that anyone in between can pose as it; false when left out.",
                           "type": "boolean"
                         },
                         "key_file": {
+                          "description": "A PEM file of the client certificate's private key. Needs cert_file.",
                           "type": [
                             "string",
                             "number",
@@ -521,6 +525,7 @@
                           ]
                         },
                         "server_name": {
+                          "description": "The name the server's certificate is checked against and that is sent as SNI, where the address is another, such as an IP address.",
                           "type": [
                             "string",
                             "number",

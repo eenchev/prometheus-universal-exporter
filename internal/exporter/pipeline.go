@@ -182,10 +182,10 @@ type collected struct {
 	// failure_backoff counts it as the target's failure (backoff.go). A trip
 	// the target policy refused is not one.
 	fetchFailed bool
-	// noConnection is set when the fetch failed because the exporter had as
-	// many connections open as it may (fetch.SocketLimitError), which says
-	// nothing of the target.
-	noConnection bool
+	// noRoom is set when the fetch failed because the exporter had as many
+	// connections open as it may (fetch.SocketLimitError), or no memory for
+	// the answer (fetch.AnswerMemoryError), which says nothing of the target.
+	noRoom bool
 	// outOfBudget is set when the fetch failed because the trip ran out of
 	// its budget, which budget was: failure_backoff counts such a failure
 	// only when the budget was at least its min_budget (backoff.go).
@@ -233,6 +233,10 @@ func (s *Server) collect(ctx context.Context, j collectJob) collected {
 	if t.c.LabelParams != nil || t.c.ExpressionParams != nil || t.c.Transform.State {
 		ctx = transform.WithLabelParams(ctx, j.overrides.Params)
 	}
+	// What its answers take in memory is counted with those of every other
+	// trip, until it ends (fetch/answermemory.go).
+	ctx, t.hold = fetch.HoldAnswers(ctx)
+	defer t.hold.Release()
 	t.ctx = fetch.WithCutShort(ctx, &t.cutShort)
 	start := time.Now()
 	t.mark = start
@@ -329,6 +333,8 @@ type collectTrip struct {
 	copied int
 	// cutShort is set by a fetch that the trip's deadline ended early.
 	cutShort atomic.Bool
+	// hold counts what the trip's answers take in memory.
+	hold *fetch.AnswerHold
 	// chain is how the requests of an http collector's chain went, nil
 	// for a trip that made none (chainreport.go).
 	chain *fetch.ChainReport
@@ -437,6 +443,11 @@ func (t *collectTrip) fetch() (*fetch.HTTPResponse, *collected) {
 	if response != nil {
 		t.stages.spans.fetched(len(response.Body))
 	}
+	if err == nil {
+		if err = t.hold.HoldForDecoding(t.ctx, response); err != nil {
+			response = nil
+		}
+	}
 	if err == nil && j.pasted == nil && errors.Is(t.ctx.Err(), context.DeadlineExceeded) {
 		// What was read when the deadline came may not be all there is:
 		// a type that keeps the good values answers without the rest.
@@ -495,7 +506,8 @@ func (t *collectTrip) fetchFailed(err error, grpcCode int, grpc bool) collected 
 	}
 	failure := t.stageFailed(fetch.FetchErrorStage(t.requester, err), err, t.c.ErrorHandling.OnFetchError, extra...)
 	failure.unauthorized = errors.Is(err, fetch.ErrCredentialRefused) || status != nil && (status.CodeName == "UNAUTHENTICATED" || status.CodeName == "PERMISSION_DENIED")
-	failure.fetchFailed, failure.noConnection = true, errors.Is(err, fetch.ErrSocketLimit)
+	failure.fetchFailed = true
+	failure.noRoom = errors.Is(err, fetch.ErrSocketLimit) || errors.Is(err, fetch.ErrAnswerMemory)
 	failure.outOfBudget, failure.budget = fetch.RanOut(t.ctx, err), t.j.budget
 	failure.step = chainFailedStep(t.chain)
 	return failure

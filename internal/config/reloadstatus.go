@@ -38,9 +38,9 @@ const (
 )
 
 type reloadFileStatus struct {
-	successful          bool
-	lastSuccess         time.Time
-	successes, failures uint64
+	successful               bool
+	lastSuccess, lastFailure time.Time
+	successes, failures      uint64
 }
 
 type reloadStatus struct {
@@ -74,6 +74,7 @@ func (r *reloadStatus) record(file string, ok bool) {
 		st.successes++
 		return
 	}
+	st.lastFailure = time.Now()
 	st.failures++
 }
 
@@ -112,15 +113,30 @@ func (m *Manager) ReloadMetrics() []model.Metric {
 // Rejected lists the files whose last reload was rejected, none for a
 // manager that keeps no reload status.
 func (r *reloadStatus) Rejected() []string {
+	var out []string
+	for _, rejection := range r.Rejections() {
+		out = append(out, rejection.File)
+	}
+	return out
+}
+
+// ReloadRejection is a file whose last reload was rejected, and when it was.
+type ReloadRejection struct {
+	File string
+	At   time.Time
+}
+
+// Rejections is Rejected with the time of each.
+func (r *reloadStatus) Rejections() []ReloadRejection {
 	if r == nil {
 		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out []string
+	var out []ReloadRejection
 	for _, file := range []string{reloadFileConfig, ReloadFileStaticTargets} {
 		if st := r.files[file]; st != nil && !st.successful {
-			out = append(out, file)
+			out = append(out, ReloadRejection{File: file, At: st.lastFailure})
 		}
 	}
 	return out

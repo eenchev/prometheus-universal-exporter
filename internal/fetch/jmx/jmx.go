@@ -330,6 +330,9 @@ func (jmxRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return resp, nil // failed by its status, as an http request's is
 	}
 	r := jmxRequest(c)
+	if err := fetch.RoomToDecode(ctx, len(resp.Body)); err != nil {
+		return nil, err
+	}
 	doc, err := readJolokia(resp.Body, r)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", jmxRequester{}.Display(target), err)

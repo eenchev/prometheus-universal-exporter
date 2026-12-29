@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,8 @@ const (
 	sdrMaxRecords      = 4096
 	sdrMaxReservations = 5
 	sdrLastRecord      = 0xffff
+	// sdrRefusalsNamed is how many refused records are named among errors.
+	sdrRefusalsNamed = 10
 	// sdrUnknownTime is the timestamp of an addition or erase the BMC does
 	// not know.
 	sdrUnknownTime = 0xffffffff
@@ -74,7 +77,39 @@ func (s ipmiSDRStamp) known() bool {
 
 // ipmiSDRCache keeps the records read of each target, by collector and
 // target, with the stamp they were read at.
-var ipmiSDRCache = newIPMICache[ipmiSDRStamp](func(records []ipmiSDR) int { return len(records) })
+var ipmiSDRCache = newIPMICache[ipmiSDRStamp](func(read ipmiSDRs) int { return len(read.sensors) + len(read.refused) })
+
+// ccPassing are the completion codes of a state of the BMC that passes: busy,
+// timed out, no answer to give, an update and its start.
+var ccPassing = []byte{0xc0, 0xc3, 0xce, 0xd0, 0xd1, 0xd2}
+
+// ipmiSDRs is what a walk of the repository read: the sensors its records
+// describe, and why the BMC refused the body of each record it did, the first
+// sdrRefusalsNamed of them.
+type ipmiSDRs struct {
+	sensors  []ipmiSDR
+	refused  []string
+	refusals int
+	// passing says that a refusal was one the BMC may take back with its
+	// repository unchanged (ccPassing), so that what was read is not kept.
+	passing bool
+}
+
+// refuse notes that a record's body was refused with code.
+func (r *ipmiSDRs) refuse(code byte, said error) {
+	if r.refusals++; r.refusals <= sdrRefusalsNamed {
+		r.refused = append(r.refused, said.Error())
+	}
+	r.passing = r.passing || slices.Contains(ccPassing, code)
+}
+
+// errors are the refusals as the document's errors say them.
+func (r *ipmiSDRs) errors() []string {
+	if more := r.refusals - len(r.refused); more > 0 {
+		return append(slices.Clone(r.refused), fmt.Sprintf("and %d more sensor data records were refused", more))
+	}
+	return r.refused
+}
 
 // ipmiCache keeps what was read of each target, by collector and target,
 // and the stamp that says it is still the BMC's; one not read for
@@ -147,17 +182,17 @@ func (c *ipmiCache[S, T]) keep(key string, stamp S, value T, now time.Time) {
 
 // sensorRecords returns the sensors' records: those kept of key when the
 // repository has not changed, else read now. cached says they were kept.
-func (s *ipmiSession) sensorRecords(ctx context.Context, key string) (records []ipmiSDR, cached bool, err error) {
+func (s *ipmiSession) sensorRecords(ctx context.Context, key string) (records ipmiSDRs, cached bool, err error) {
 	info, err := s.command(ctx, netFnStorage, cmdGetSDRRepositoryInfo, 0, nil, "Get SDR Repository Info")
 	if err != nil {
-		return nil, false, err
+		return records, false, err
 	}
 	if info.code != 0 || len(info.data) < 13 {
-		return nil, false, s.failed("Get SDR Repository Info", info, 13)
+		return records, false, s.failed("Get SDR Repository Info", info, 13)
 	}
 	stamp := ipmiSDRStamp{count: binary.LittleEndian.Uint16(info.data[1:]), added: binary.LittleEndian.Uint32(info.data[5:]), erased: binary.LittleEndian.Uint32(info.data[9:])}
 	if stamp.count == 0 {
-		return nil, false, nil // an empty repository, whose record 0 is not present
+		return records, false, nil // an empty repository, whose record 0 is not present
 	}
 	now := time.Now()
 	if stamp.known() {
@@ -167,9 +202,9 @@ func (s *ipmiSession) sensorRecords(ctx context.Context, key string) (records []
 	}
 	records, err = s.walkSDRs(ctx)
 	if err != nil {
-		return nil, false, err
+		return ipmiSDRs{}, false, err
 	}
-	if stamp.known() {
+	if stamp.known() && !records.passing {
 		ipmiSDRCache.keep(key, stamp, records, now)
 	}
 	return records, false, nil
@@ -177,8 +212,10 @@ func (s *ipmiSession) sensorRecords(ctx context.Context, key string) (records []
 
 // walkSDRs reads every record of the repository, from the first to the
 // one whose next is 0xffff, under a reservation, which is taken again when
-// a change of the repository cancels it.
-func (s *ipmiSession) walkSDRs(ctx context.Context) ([]ipmiSDR, error) {
+// a change of the repository cancels it. A record whose body the BMC refuses
+// is passed over, since its header names the next; one whose header it refuses
+// ends the walk.
+func (s *ipmiSession) walkSDRs(ctx context.Context) (ipmiSDRs, error) {
 	var reservation []byte
 	reservations := 0
 	reserve := func() error {
@@ -196,14 +233,14 @@ func (s *ipmiSession) walkSDRs(ctx context.Context) ([]ipmiSDR, error) {
 		return nil
 	}
 	if err := reserve(); err != nil {
-		return nil, err
+		return ipmiSDRs{}, err
 	}
 	whole := true // the BMC answers a record's body at once
-	var records []ipmiSDR
+	var records ipmiSDRs
 	seen := map[uint16]bool{}
 	for id := uint16(0); id != sdrLastRecord; {
 		if seen[id] || len(seen) >= sdrMaxRecords {
-			return nil, fmt.Errorf("the SDR repository of %s lists record %d twice, or more than %d records", s.address, id, sdrMaxRecords)
+			return ipmiSDRs{}, fmt.Errorf("the SDR repository of %s lists record %d twice, or more than %d records", s.address, id, sdrMaxRecords)
 		}
 		seen[id] = true
 		read := func(offset, count byte) (next uint16, data []byte, code byte, err error) {
@@ -225,19 +262,20 @@ func (s *ipmiSession) walkSDRs(ctx context.Context) ([]ipmiSDR, error) {
 		for record == nil {
 			n, header, code, err := read(0, sdrHeader)
 			if err != nil {
-				return nil, err
+				return ipmiSDRs{}, err
 			}
 			if code == ccReservationCanceled {
 				if err := reserve(); err != nil {
-					return nil, err
+					return ipmiSDRs{}, err
 				}
 				continue
 			}
 			if code != 0 {
-				return nil, s.failed(fmt.Sprintf("Get SDR of record %d", id), ipmiAnswer{code: code}, 0)
+				return ipmiSDRs{}, s.failed(fmt.Sprintf("Get SDR of record %d", id), ipmiAnswer{code: code}, 0)
 			}
 			next, record = n, header
-			for left := int(header[4]); left > 0 && record != nil; {
+			refused := false
+			for left := int(header[4]); left > 0 && record != nil && !refused; {
 				count := left
 				if !whole {
 					count = min(left, sdrChunk)
@@ -245,23 +283,24 @@ func (s *ipmiSession) walkSDRs(ctx context.Context) ([]ipmiSDR, error) {
 				_, part, code, err := read(byte(len(record)), byte(count)) //nolint:gosec // G115: a record is at most 5+255 bytes
 				switch {
 				case err != nil:
-					return nil, err
+					return ipmiSDRs{}, err
 				case code == ccReservationCanceled:
 					if err := reserve(); err != nil {
-						return nil, err
+						return ipmiSDRs{}, err
 					}
 					record = nil
 				case code == ccCannotReturnBytes && whole:
 					whole = false
 				case code != 0:
-					return nil, s.failed(fmt.Sprintf("Get SDR of record %d", id), ipmiAnswer{code: code}, 0)
+					records.refuse(code, s.failed(fmt.Sprintf("Get SDR of record %d", id), ipmiAnswer{code: code}, 0))
+					refused, record = true, record[:0]
 				default:
 					record = append(record, part...)
 					left -= count
 				}
 			}
 		}
-		records = append(records, parseSDR(record)...)
+		records.sensors = append(records.sensors, parseSDR(record)...)
 		id = next
 	}
 	return records, nil

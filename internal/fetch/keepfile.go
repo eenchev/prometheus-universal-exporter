@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -77,14 +78,31 @@ func keepDigest(key string) string {
 // read is what path holds of the login key; a file that is not there or
 // cannot be read holds nothing, and the login is made.
 func (k *keepFileStore) read(path, key string) (keptLogin, bool) {
+	saved, ok, _ := k.look(path, key)
+	return saved, ok
+}
+
+// look is read, which also says whether what the file holds is known: err is
+// set for one that is there and cannot be read.
+func (k *keepFileStore) look(path, key string) (saved keptLogin, ok bool, err error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	file, err := readKeepFile(path)
 	if err != nil {
-		return keptLogin{}, false
+		if unreadable(err) {
+			return keptLogin{}, false, err
+		}
+		return keptLogin{}, false, nil
 	}
-	saved, ok := file.Logins[keepDigest(key)]
-	return saved, ok
+	saved, ok = file.Logins[keepDigest(key)]
+	return saved, ok, nil
+}
+
+// unreadable reports whether err, of readKeepFile, is that of a file that is
+// there and cannot be read, rather than of none, or of one that holds no JSON.
+func unreadable(err error) bool {
+	_, path := errors.AsType[*fs.PathError](err)
+	return path && !errors.Is(err, fs.ErrNotExist)
 }
 
 // readKeepFile reads the keep file path.
@@ -105,12 +123,21 @@ func readKeepFile(path string) (keepFile, error) {
 // user, and renames it over path. Logins written to the file before are
 // kept, except those whose token and kept values have all expired, which
 // no login would use, and those written longest ago of more than a file may
-// hold.
+// hold. Another exporter that shares the file writes it before or after, not
+// between the reading and the renaming, so neither loses the other's login.
+// saved is written as of its Written, now when that is zero.
 func (k *keepFileStore) write(path, key string, saved keptLogin) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), keepWriteWait)
+	defer cancel()
+	// Where the lock is not to be had, the file is written all the same: a
+	// token that is written nowhere is lost for certain.
+	if unlock, err := lockBeside(ctx, path, "write"); err == nil {
+		defer unlock()
+	}
 	file, err := readKeepFile(path)
-	if _, unread := errors.AsType[*fs.PathError](err); unread && !errors.Is(err, fs.ErrNotExist) {
+	if unreadable(err) {
 		// The other logins it holds would be lost, a refresh token among
 		// them that no login gives again.
 		return err
@@ -125,7 +152,9 @@ func (k *keepFileStore) write(path, key string, saved keptLogin) error {
 		}
 	}
 	digest := keepDigest(key)
-	saved.Written = now
+	if saved.Written.IsZero() {
+		saved.Written = now
+	}
 	file.Logins[digest] = saved
 	DropOldest(file.Logins, mostLogins(), func(l keptLogin) time.Time { return l.Written }, func(other string, _ keptLogin) bool { return other != digest })
 	raw, err := json.MarshalIndent(file, "", "  ")
@@ -170,7 +199,16 @@ func writeFileAtomically(path string, raw []byte) error {
 	if err := errors.Join(temp.Sync(), temp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(temp.Name(), path)
+	if err := os.Rename(temp.Name(), path); err != nil {
+		return err
+	}
+	// The new name is on the disk too once its directory is. The file is in
+	// place whatever comes of that, and some file systems sync no directory.
+	if dir, err := os.Open(filepath.Dir(path)); err == nil { // #nosec G304 -- the directory of the configuration's keep_file
+		_ = dir.Sync()
+		_ = dir.Close()
+	}
+	return nil
 }
 
 // CheckKeepFile checks a login's keep_file, the key where, when the

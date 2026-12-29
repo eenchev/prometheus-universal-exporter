@@ -3,6 +3,7 @@ package fetch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -96,6 +97,65 @@ func TestAKeepFileIsSharedAndCaughtUp(t *testing.T) {
 	key = refreshGrantKey("https://idp.example/token", "", "rt-late")
 	if sent := refreshLogin(t, "rt-late", keep, ""); sent != "rt-5" || held() != "rt-5" || warned != 1 {
 		t.Errorf("sent %q, the file holds %q, warned %d times; want rt-5 written at the next login", sent, held(), warned)
+	}
+}
+
+// Of two keep files that were written one after the other, with a stop in
+// between, the newer one's token is sent whichever login runs first, and the
+// older is not written over it.
+func TestTheNewerOfTwoKeepFilesIsSent(t *testing.T) {
+	ResetRefreshTokens()
+	t.Cleanup(ResetRefreshTokens)
+	previous := loginNow.Get()
+	t.Cleanup(func() { loginNow.Set(previous) })
+	now := time.Now()
+	loginNow.Set(func() time.Time { now = now.Add(time.Second); return now })
+	older, newer := filepath.Join(t.TempDir(), "a.json"), filepath.Join(t.TempDir(), "b.json")
+	refreshLogin(t, "rt-file", older, "rt-1")
+	refreshLogin(t, "rt-file", newer, "")
+	// The exporter starts again, and stops before the login of the older file.
+	ResetRefreshTokens()
+	refreshLogin(t, "rt-file", newer, "rt-2")
+	ResetRefreshTokens()
+	refreshLogin(t, "rt-file", older, "")
+	if sent := refreshLogin(t, "rt-file", newer, ""); sent != "rt-2" {
+		t.Errorf("sent %q, want the token answered last, rt-2", sent)
+	}
+	if sent := refreshLogin(t, "rt-file", older, ""); sent != "rt-2" {
+		t.Errorf("sent %q for the login of the older file, want rt-2", sent)
+	}
+	key := refreshGrantKey("https://idp.example/token", "", "rt-file")
+	for _, path := range []string{older, newer} {
+		if saved, _ := keepFiles.read(path, key); saved.Kept[keptRefreshToken].Text != "rt-2" {
+			t.Errorf("%s holds %q, want rt-2", filepath.Base(path), saved.Kept[keptRefreshToken].Text)
+		}
+	}
+}
+
+// A keep file that could not be read or written while the endpoint replaced a
+// token does not bring the one before it back once it can be.
+func TestAKeepFileReadAgainBringsNoOldTokenBack(t *testing.T) {
+	ResetRefreshTokens()
+	t.Cleanup(ResetRefreshTokens)
+	previous := refreshKeepWarning.Get()
+	refreshKeepWarning.Set(func(string, error) {})
+	t.Cleanup(func() { refreshKeepWarning.Set(previous) })
+	keep := filepath.Join(t.TempDir(), "login.json")
+	refreshLogin(t, "rt-file", keep, "rt-1")
+	raw, err := os.ReadFile(keep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A directory in its place is there and cannot be read, whoever reads it.
+	if err := errors.Join(os.Remove(keep), os.Mkdir(keep, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	refreshLogin(t, "rt-file", keep, "rt-2")
+	if err := errors.Join(os.Remove(keep), os.WriteFile(keep, raw, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if sent := refreshLogin(t, "rt-file", keep, ""); sent != "rt-2" {
+		t.Errorf("sent %q, want rt-2, which replaced it", sent)
 	}
 }
 

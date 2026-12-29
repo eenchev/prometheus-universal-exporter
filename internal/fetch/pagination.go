@@ -352,6 +352,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 		pageURL = withQueryParam(first, p.Param, strconv.Itoa(*p.Start))
 	}
 	limit := ResponseLimit(c)
+	hold := answerHoldOf(ctx)
 	read := &PagesRead{}
 	seen := map[string]int{}
 	offset := 0
@@ -392,6 +393,11 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 		if total > limit {
 			return nil, model.MarkError(fmt.Errorf("the pages of request.pagination come to more than the response limit %d by page %d", limit, n), model.ErrLimitExceeded)
 		}
+		// Every page is kept decoded until they are merged, while the next
+		// are asked for.
+		if err := hold.Keep(ctx, len(response.Body)); err != nil {
+			return nil, fmt.Errorf("page %d of request.pagination: %w", n, err)
+		}
 		page, err := decodePage(response.Body)
 		if err != nil {
 			if n == 1 {
@@ -408,6 +414,8 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 		}
 		if n == 1 {
 			document, path = page, pagePath
+		} else {
+			hold.Add(-int64(len(response.Body)))
 		}
 		items = append(items, pageItems...)
 		next, err := nextPage(ctx, c, response, page, pageURL, len(pageItems), &offset)

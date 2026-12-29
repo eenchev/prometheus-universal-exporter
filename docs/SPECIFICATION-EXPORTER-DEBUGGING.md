@@ -254,7 +254,12 @@ element's name with them MUST NOT, so an error body's `<code>401</code>` is
 shown, but in text (`redact.Text`) a name right after a `?`, a `&` or a
 `;` and right before a `=`, a parameter of a URL's query or path, MUST be
 read as a query parameter's, so a URL in a logged body has its `code` and
-`ticket` masked as it would anywhere else. Wherever a URL is shown — a log line, a label, `$url`, a debug
+`ticket` masked as it would anywhere else. In text, the value after a
+credential's name MUST be masked whole: a quoted one to its closing quote,
+the quote being a plain one, one escaped in a JSON string or an HTML entity;
+a list to its bracket; an `Authorization` header's scheme with its credential
+and parameters; every pair of a `Cookie` header; and the `value` of an HTML
+input that is a password's or has such a name or id. Wherever a URL is shown — a log line, a label, `$url`, a debug
 report, an error — the value of each path parameter, what follows a `;`,
 written as it is or escaped as `%3B` in either case, in a segment of its
 path up to the next such `;` or `/`, whose name reads as a

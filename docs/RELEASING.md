@@ -26,9 +26,15 @@ the suite, nor a flaky test's second chance to stop it. A release tag must
 name a commit on `main`; one that does not fails at once, saying so.
 
 A push to a pull request's branch ends the run of the push before it, and
-a pull request's race jobs run each test once. Neither touches what a
-release waits for: the run a push to `main` starts is never ended by
-another, and runs the race suite twice.
+a pull request's race jobs run each test once. A push to `main` runs the race
+suite twice, and ends the run of the push to `main` before it too, so that
+runs nobody waits for do not hold up the others.
+
+So a release is made of `main`'s newest commit, and nothing is merged until
+its CI has passed. The release of a commit whose run was ended stops, saying
+that the run was cancelled. Tag the newer commit, or re-run the ended run from
+its page under Actions while no other run of `main` goes on, which it would
+end.
 
 A tag is often pushed right after its commit is merged, so while the
 commit's runs are queued or running, or none has started yet, the job waits, for up to an hour, looking every 30 seconds.
@@ -219,7 +225,7 @@ docker buildx imagetools inspect ghcr.io/eenchev/prometheus-universal-exporter:1
 ### Vulnerability scanning of the image
 
 `govulncheck` covers the Go code and only what it reaches. The image holds
-more: the Debian packages of the `python:<PYTHON_VERSION>-slim` base, the
+more: the Debian packages taken from the `python:<PYTHON_VERSION>-slim` base, the
 Python runtime, lxml, PyYAML and python-dateutil. Grype scans the whole image,
 through `.github/actions/image-scan`, with one policy:
 

@@ -110,10 +110,10 @@ Calls to one target with one set of TLS settings share one connection.
   gone keeps trying to reconnect, so one left open would go on dialing a
   target that nobody asks about. It is made again with a new certificate
   when a TLS file changes on disk.
-- **At most 1000 connections**, across collectors, because a probe chooses
-  its target. A new connection past that closes the one used longest ago
+- **At most 1000 connections**, and one more for each static target, across
+  collectors, because a probe chooses its target. A new connection past that closes the one used longest ago
   that no call is using. A connection in use is never closed for the bound:
-  when more than 1000 are in use at once, all are kept, and the cache
+  when more than that are in use at once, all are kept, and the cache
   shrinks back to the bound as their calls end. The connections no call is
   using also count among the idle ones that a quarter of the open files limit
   bounds ([Connections](REQUESTS-CONNECTIONS.md#connections)).
@@ -181,7 +181,7 @@ the same time share one question to the server.
 
 - The answer is forgotten when the 10 minutes end, whether or not another
   probe comes.
-- At most 1000 answers are kept, across collectors, holding at most 128 MiB
+- At most 1000 answers are kept, and one more for each static target, holding at most 128 MiB
   of files in all, as the servers sent them. A new answer past either bound
   forgets the answers used longest ago. An answer larger than 128 MiB on its
   own serves the probes that asked for it and is not kept, so each probe
@@ -860,7 +860,7 @@ keys:
   the service and every file it imports, asking by name for any the answer
   left out. An answer MUST be kept per connection and service for 10 minutes,
   and MUST then be forgotten by a timer, whether or not another call comes.
-  At most 1000 answers, of at most 128 MiB of files as the server sent them
+  At most 1000 answers, and one more for each static target, of at most 128 MiB of files as the server sent them
   all together, MUST be kept, the one a probe used longest ago forgotten
   first to make room; an answer larger than 128 MiB alone MUST serve the
   probes that asked for it and MUST NOT be kept.
@@ -918,10 +918,10 @@ keys:
   block, and warn of one a connection would fail on. A connection MUST be
   closed by a timer once no call or reflection question has held it for 5
   minutes, whether or not another call comes, since grpc-go goes on
-  reconnecting a connection whose server is gone. At most 1000 connections
-  MUST be kept: a new one past them MUST close the one no call holds that
+  reconnecting a connection whose server is gone. At most 1000 connections,
+  and one more for each static target, MUST be kept: a new one past them MUST close the one no call holds that
   was used longest ago. A connection a call holds MUST NOT be closed for the
-  bound; while calls hold more than 1000, as many MUST be kept, and the
+  bound; while calls hold more than that, as many MUST be kept, and the
   excess MUST be closed as their calls end. An attempt to connect —
   the TCP connection, the TLS handshake and the server's answer to the
   HTTP/2 preface — MUST be given up after 20 seconds, a call still waiting

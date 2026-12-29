@@ -45,8 +45,9 @@ import (
 //     instead of two. It is asked again sooner when the method is not found
 //     or the answer does not decode, as after a server upgrade. A separate
 //     timer then drops it, whether or not another call comes. At most
-//     maxReflectionAnswers answers, with maxReflectionBytes of files in
-//     total, are kept, and the least recently used is dropped first. This
+//     maxReflectionAnswers answers, and one for each static target, with
+//     maxReflectionBytes of files in total, are kept, and the least
+//     recently used is dropped first. This
 //     bound is needed because a probe chooses its target, and each target's
 //     answer can be as large as the collector's reflection limit.
 //   - protoset reads a FileDescriptorSet from protoset_file.
@@ -731,7 +732,7 @@ func (r *reflected) keepLocked(key reflectedKey, entry *reflectedEntry) {
 		ttl = reflectionTTL
 	}
 	if most <= 0 {
-		most = maxReflectionAnswers
+		most = maxReflectionAnswers + fetch.StaticTargets()
 	}
 	if mostBytes <= 0 {
 		mostBytes = maxReflectionBytes

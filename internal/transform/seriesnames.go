@@ -62,14 +62,10 @@ func MetricSource(c *model.Collector, name string) (source NameSource, ok bool) 
 // exports series named name. A prometheus rule may leave its type to the
 // target, so its series may be a histogram's.
 func exportedAs(c *model.Collector, declared string, typ model.MetricType, name string) bool {
-	suffixes := []string{""}
-	switch {
-	case typ == model.HistogramMetricType, typ == "" && c.Transform.Type == "prometheus":
-		suffixes = append(suffixes, "_bucket", "_sum", "_count")
-	case typ == model.SummaryMetricType:
-		suffixes = append(suffixes, "_sum", "_count")
+	if typ == "" && c.Transform.Type == "prometheus" {
+		typ = model.HistogramMetricType
 	}
-	for _, suffix := range suffixes {
+	for _, suffix := range append([]string{""}, model.SeriesSuffixes(typ)...) {
 		exported := ExportedMetricName(c, declared+suffix)
 		if exported == name {
 			return true

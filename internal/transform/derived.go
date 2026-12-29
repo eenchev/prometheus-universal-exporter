@@ -170,14 +170,7 @@ func checkDerivedEntry(x *model.Collector, index int, ruleTypes map[string]model
 		return fmt.Errorf("%s has the name of a rule of the collector; a derived family is a family of its own, so give it a name no rule has", where)
 	}
 	for name, t := range ruleTypes {
-		var suffixes []string
-		switch t {
-		case model.HistogramMetricType:
-			suffixes = []string{"_bucket", "_sum", "_count"}
-		case model.SummaryMetricType:
-			suffixes = []string{"_sum", "_count"}
-		}
-		for _, suffix := range suffixes {
+		for _, suffix := range model.SeriesSuffixes(t) {
 			if d.Name == name+suffix {
 				return fmt.Errorf("%s clashes with the %s %q, which is written as series of that name; give it another name", where, t, name)
 			}
@@ -314,6 +307,13 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 		if seen, exported := taken[m.Name]; exported && !seen {
 			taken[m.Name] = true
 		}
+		// A histogram or summary is written as series named after it, which
+		// an entry's name may be too.
+		for _, suffix := range model.SeriesSuffixes(m.Type) {
+			if seen, exported := taken[m.Name+suffix]; exported && !seen {
+				taken[m.Name+suffix] = true
+			}
+		}
 	}
 	report, _ := ctx.Value(ruleReportKey{}).(*RuleReport)
 	// absent are the operands of each entry computed so far that are
@@ -365,7 +365,8 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 }
 
 // derivedTaken is the failure of an entry exported under a name the
-// scrape's series already have. Only a prometheus pass-through's target or
+// scrape's series already have, or that a histogram or summary of the scrape
+// is written under, as foo_count. Only a prometheus pass-through's target or
 // a python script can produce that, since CheckDerived refuses a rule's
 // name. Its series would join a family the target made, with another type
 // and help, and those with the same labels would be duplicates, which fail

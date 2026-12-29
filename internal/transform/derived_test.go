@@ -421,3 +421,39 @@ func TestADerivedEntryOfAPassThroughNamedOrReadingWhatTheTargetHasNot(t *testing
 		t.Fatalf("absent operands %v", got)
 	}
 }
+
+// A derived entry named as a series that a target's histogram or summary is
+// written as fails as an entry, not the scrape.
+func TestADerivedEntryNamedAsASeriesOfATargetsHistogram(t *testing.T) {
+	c := model.Collector{
+		Name: "node", Decoder: model.DecoderConfig{Type: "prometheus"}, Transform: model.TransformConfig{Type: "prometheus"},
+		Derived: []model.DerivedRule{
+			{Name: "latency_seconds_count", Type: model.GaugeMetricType, Sum: []string{"up", "up"}},
+			{Name: "size_bytes_sum", Type: model.GaugeMetricType, Sum: []string{"up", "up"}},
+			{Name: "size_bytes_bucket", Type: model.GaugeMetricType, Sum: []string{"up", "up"}},
+		},
+	}
+	c.Request.Type = fetch.RequestTypeHTTP
+	r := &fetch.HTTPResponse{Headers: http.Header{}, Body: []byte("up 1\n" +
+		"# TYPE latency_seconds histogram\nlatency_seconds_bucket{le=\"+Inf\"} 1\nlatency_seconds_sum 1\nlatency_seconds_count 1\n" +
+		"# TYPE size_bytes summary\nsize_bytes_sum 1\nsize_bytes_count 1\n")}
+	d, err := decode.Decode(r, &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, report := WithRuleReport(context.Background())
+	ctx = WithRuleLogger(ctx, slog.New(slog.DiscardHandler))
+	set, err := Transform(ctx, d, r, &c, "python3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := set.Validate(model.Limits{}); err != nil {
+		t.Errorf("the scrape is refused: %v", err)
+	}
+	if len(set.Metrics) != 4 || set.Metrics[3].Name != "size_bytes_bucket" {
+		t.Errorf("series %v, want the target's three and size_bytes_bucket", seriesLines(set))
+	}
+	if failures := report.Failures(); len(failures) != 2 {
+		t.Errorf("failures %+v, want of the two entries named as the target's series", failures)
+	}
+}

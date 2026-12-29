@@ -406,7 +406,7 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 		}
 		resp.Headers.Set("Content-Type", "application/json")
 	}
-	fetch.TraceOutcome(ctx, fmt.Sprintf("%d messages", len(messages)))
+	fetch.TraceOutcome(ctx, fmt.Sprintf("%d message%s", len(messages), model.Plural(len(messages))))
 	fetch.TraceFacts(ctx, fetch.IntFact("websocket.messages", len(messages)))
 	fetch.CountType(ctx, "messages_total", "", uint64(len(messages)))
 	resp.Duration = time.Since(start)

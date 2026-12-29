@@ -886,3 +886,23 @@ func TestAnMQTTConnectionTheBrokerEndedIsMadeAgain(t *testing.T) {
 		Collector: c, Settles: 3 * time.Second, Target: func(addr string) string { return addr },
 	})
 }
+
+// As many sessions as are remembered are all remembered: one of them read
+// again does not have the others forgotten.
+func TestTheSessionsRememberedAreKept(t *testing.T) {
+	var sessions mqttSessionTopics
+	settings := func(i int) mqttSettings {
+		return mqttSettings{collector: &model.Collector{}, label: fmt.Sprint("broker ", i), topics: []string{"a"}}
+	}
+	for i := range mqttSessionsMost {
+		sessions.has(settings(i))
+	}
+	sessions.has(settings(0))
+	if n := len(sessions.topics); n != mqttSessionsMost {
+		t.Errorf("%d sessions are remembered, want %d", n, mqttSessionsMost)
+	}
+	sessions.has(settings(mqttSessionsMost))
+	if n := len(sessions.topics); n != 1 {
+		t.Errorf("%d sessions are remembered past the bound, want the new one", n)
+	}
+}

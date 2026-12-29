@@ -336,7 +336,7 @@ meanwhile, and the request MUST be sent once more with the token of a new
 login, whatever its method; that request MUST NOT be one of
 `retry.attempts`, and MUST be made within the trip's deadline. A token over 64 KiB, and kept values over 64 KiB
 together, MUST fail the login. At most 1000
-tokens MUST be kept, and one more for each static target that logs in, the one used longest ago dropped first, and a reload
+tokens MUST be kept, and one more for each static target, the one used longest ago dropped first, and a reload
 MUST drop the tokens of a login it changes or removes, or whose `tls` block
 it changes.
 
@@ -535,7 +535,9 @@ types registered.
   the same time MUST share one request. A
   store that failed for a secret MUST NOT be asked for it again within 5
   seconds. A request to a store MUST be bounded by `timeout`, 5s unless
-  set and at most 1m. At most 1,024 secrets MUST be kept for a store.
+  set and at most 1m. Every secret the
+  configuration in force reads MUST be kept; past 1,024 of a store, those past
+  `max_stale` that nothing reads any more MUST be dropped.
 - A reload MUST keep a store whose entry it left as it was, with what it
   has read, and start one it changed anew.
 - `vault` MUST read `GET <address>/v1/<path>`, with `?version=` when the

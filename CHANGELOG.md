@@ -38,6 +38,10 @@ they have lines.
 - A configuration of thousands of collectors loads in a third less time.
 - Probes no longer wait while an OTLP export puts the waiting points in order,
   which they noticed with very many of them.
+- A static target's result no longer keeps the whole page it was read from in
+  memory, as a regex rule's did. With 50 targets of 1 MB pages, the exporter's
+  heap went from 56 MB to 4 MB.
+- Points that wait for an OTLP export take about a third less memory.
 
 ### Fixed
 
@@ -60,6 +64,19 @@ they have lines.
 - The Status page's line on the Target Allocator's bundle reads
   *Configuration bundle is generation …* instead of *The bundle in force is
   generation …*.
+- With thousands of static targets, the exporter forgot what it keeps of some
+  for others', and asked again at every scrape. It now has room for every
+  static target's Python `state` (more than 4,096 states), rotated refresh
+  token and mail access token (1,000), gRPC connection and reflection answer
+  (1,000), IPMI sensor records (1,000), Kafka history (100 clusters), and rate
+  limit (10,000).
+- A secret store of more than 1,024 secrets had them all forgotten and read
+  again, and none left to use while the store was down. Every secret the
+  configuration reads is now kept.
+- A `derived` metric named like a series of a histogram or summary the target
+  exports, such as `latency_seconds_count`, failed the whole scrape. Now only
+  that metric is left out, and reported.
+- The debug report says *1 record* or *1 message*, not *1 records*.
 
 ## chart 2.20.0
 

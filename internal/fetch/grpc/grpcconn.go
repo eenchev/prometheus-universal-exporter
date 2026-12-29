@@ -33,9 +33,9 @@ import (
 // the next call to its target, such a connection would redial a target
 // nobody asks about any more for as long as no call came.
 //
-// At most maxGRPCConnections are kept. A probe chooses its target, so
-// without a bound every target ever probed would be redialled until its
-// timer ends. A new connection past the bound closes the one no call has
+// At most maxGRPCConnections are kept, and one more for each static target
+// (fetch.StaticTargets). A probe chooses its target, so without a bound every
+// target ever probed would be redialled until its timer ends. A new connection past the bound closes the one no call has
 // held for longest. Those no call holds also count, with the idle connections
 // of every other pool, against the files the process may open
 // (internal/fetch/idlebudget.go). A connection a call holds is never closed under it, so
@@ -347,7 +347,7 @@ func (e *grpcConnEntry) unidle() {
 func (c *grpcConnCache) trimLocked() {
 	most := c.most
 	if most <= 0 {
-		most = maxGRPCConnections
+		most = maxGRPCConnections + fetch.StaticTargets()
 	}
 	for len(c.entries) > most {
 		var oldest *grpcConnEntry

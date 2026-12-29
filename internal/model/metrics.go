@@ -628,6 +628,23 @@ func duplicateErrorf(m *Metric, why string) error {
 	return Errorf("duplicate metric series %q with labels %s%s", shownName(m.Name), ShownAs(shown.String()+more, list).ForCaller(list+" (values in the exporter's log)"), why)
 }
 
+var (
+	histogramSuffixes = []string{"_bucket", "_sum", "_count"}
+	summarySuffixes   = []string{"_sum", "_count"}
+)
+
+// SeriesSuffixes are what the names of the series that a family of type t is
+// written as end with after its own: none but a histogram's and a summary's.
+func SeriesSuffixes(t MetricType) []string {
+	switch t {
+	case HistogramMetricType:
+		return histogramSuffixes
+	case SummaryMetricType:
+		return summarySuffixes
+	}
+	return nil
+}
+
 // checkDerivedNames refuses a family named like a series of a histogram or a
 // summary. A histogram foo is written as foo_bucket, foo_sum and foo_count,
 // and a summary foo as foo, foo_sum and foo_count. A gauge foo_count next to
@@ -636,14 +653,7 @@ func duplicateErrorf(m *Metric, why string) error {
 func checkDerivedNames(types map[string]MetricType) error {
 	names := SortedKeys(types)
 	for _, name := range names {
-		var suffixes []string
-		switch types[name] {
-		case HistogramMetricType:
-			suffixes = []string{"_bucket", "_sum", "_count"}
-		case SummaryMetricType:
-			suffixes = []string{"_sum", "_count"}
-		}
-		for _, suffix := range suffixes {
+		for _, suffix := range SeriesSuffixes(types[name]) {
 			if other, clash := types[name+suffix]; clash {
 				return fmt.Errorf("metric %q (%s) clashes with the %s %q, which is written as series of that name; rename one", name+suffix, other, types[name], name)
 			}

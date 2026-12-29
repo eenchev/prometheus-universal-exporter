@@ -48,7 +48,8 @@ const (
 	// further back the longer it is kept, with fewer points.
 	kafkaHistoryPoints = 64
 	// kafkaHistoryIdle is how long a partition or a cluster not read again is
-	// kept. kafkaMaxHistories bounds the clusters kept, and
+	// kept. kafkaMaxHistories bounds the clusters kept, beside
+	// one for each static target, and
 	// kafkaMaxHistoryPartitions their partitions together, about 50 MiB of
 	// points: past either, the least recently read clusters are dropped, the
 	// one being read kept, as it alone has at most kafkaMaxPartitions.

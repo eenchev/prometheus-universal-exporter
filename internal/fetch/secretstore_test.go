@@ -773,3 +773,33 @@ func TestWhatAStoreSaysIsShownWithoutItsControlCharacters(t *testing.T) {
 		t.Errorf("vault's errors are shown as %q", got)
 	}
 }
+
+// Every secret the configuration reads is kept, however many: read in turn,
+// more of them than secretsKept are each asked for once within cache_ttl.
+// Those that nothing reads any more are dropped past max_stale.
+func TestEverySecretReadIsKept(t *testing.T) {
+	vault := startVault(t)
+	now := storesInForce(t, kubernetesVault(t, vault, nil))
+	many := secretsKept + 200
+	read := func(from, to int) {
+		t.Helper()
+		for i := from; i < to; i++ {
+			if _, err := ReadCredentialFile(fmt.Sprintf("secret://vault-prod/secret/data/db?version=%d#version", i+100)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	read(0, many)
+	read(0, many)
+	if _, reads := vault.counts(); reads != many {
+		t.Errorf("%d secrets read twice asked the store %d times, want once each", many, reads)
+	}
+	*now = now.Add(secretDefaultCacheTTL + secretDefaultMaxStale + time.Second)
+	read(many, 3*many)
+	store := (*secretStoresInForce.Load())["vault-prod"]
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if n := len(store.kept); n != 2*many {
+		t.Errorf("%d secrets are kept, want the %d read since the others went stale", n, 2*many)
+	}
+}

@@ -569,6 +569,7 @@ func FileWarnings(c *model.Collector, t *model.StaticTarget) []string {
 // scrapes which collectors and static targets are in force now
 // (RequestType.Follow).
 func FollowConfiguration(collectors []model.Collector, targets []model.StaticTarget) {
+	staticTargetCount.Store(int64(len(targets)))
 	rateLimits.follow(collectors)
 	followPolicies(collectors)
 	for _, name := range BuiltRequestTypes() {
@@ -582,6 +583,7 @@ func FollowConfiguration(collectors []model.Collector, targets []model.StaticTar
 // scrapes, for the exporter's shutdown, and forgets the rate limits' buckets
 // and counts with them.
 func CloseConnections() {
+	staticTargetCount.Store(0)
 	rateLimits.reset()
 	resetHostRateLimits()
 	for _, name := range BuiltRequestTypes() {

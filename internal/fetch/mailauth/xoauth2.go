@@ -175,8 +175,9 @@ func CRAMMD5Response(user, password, challenge string) (string, error) {
 }
 
 // maxTokenEntries bounds the grants whose tokens are kept. The configuration
-// in force has far fewer; those of a debug run's edited collectors come on top
-// until the next reload.
+// in force has far fewer, or its static targets each have one, which are kept
+// beside them (fetch.StaticTargets); those of a debug run's edited collectors
+// come on top until the next reload.
 const maxTokenEntries = 1000
 
 // netTokenCache keeps, for each collector and grant (netTokenKey), the
@@ -268,7 +269,7 @@ func (c *netTokenCache) dropLocked(key string, e *netTokenEntry) {
 // evictLocked makes room for one more entry when the cache is full, by
 // dropping the one used longest ago that no scrape uses.
 func (c *netTokenCache) evictLocked() {
-	if len(c.entries) < maxTokenEntries {
+	if len(c.entries) < maxTokenEntries+fetch.StaticTargets() {
 		return
 	}
 	used := func(e *netTokenEntry) time.Time { return e.used }

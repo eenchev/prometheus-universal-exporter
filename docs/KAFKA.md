@@ -414,8 +414,8 @@ minute, a message's time is known to within about a minute. What is kept
 is by collector, target and cluster ID, at most 64 points a partition, the
 older ones thinned as more come, so that they reach further back: about
 1 KiB a partition. A partition or a cluster not read for an hour is
-dropped, and so is the least recently read cluster past 100 clusters or
-50,000 partitions over them all. A scrape that read its offsets before the
+dropped, and so is the least recently read cluster past 100 clusters,
+and one more for each static target, or 50,000 partitions over them all. A scrape that read its offsets before the
 last one kept, as one running beside it can, adds nothing. A restart, or another replica of the
 exporter, starts with nothing kept. A partition whose newest offset goes
 back, as when its topic is deleted and made again, starts again.
@@ -866,7 +866,8 @@ committed offsets, and MUST send no request that changes the cluster.
   newest offset lower than the last kept MUST start the partition's
   history again. At most 64 points a partition MUST be kept, the older
   half thinned past it; a partition or a cluster not read for an hour MUST
-  be dropped, and past 100 clusters or 50,000 partitions over them the
+  be dropped, and past 100 clusters, and one more for
+  each static target, or 50,000 partitions over them the
   least recently read but the one being read. Offsets read before the
   last point kept MUST be ignored.
 - With `lag_timestamps`, after the newest offsets, a scrape MUST ask each

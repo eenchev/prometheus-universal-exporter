@@ -42,6 +42,6 @@ func TestADebugRunOfAWebSocketCollectorShowsItsUpgradeSendAndRead(t *testing.T) 
       - name: feed_queue_length
         expression: .queue
 `, "feed", url, "ws://"+unreachableAddr(t)+"/feed", "", []timelineEntry{
-		{"GET", url, "101 Switching Protocols"}, {"SEND", url, "9 bytes"}, {"READ", url, "1 messages"},
+		{"GET", url, "101 Switching Protocols"}, {"SEND", url, "9 bytes"}, {"READ", url, "1 message"},
 	})
 }

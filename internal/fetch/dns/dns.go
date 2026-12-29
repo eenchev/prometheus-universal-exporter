@@ -416,7 +416,7 @@ func fetchDNS(ctx context.Context, target string, c *model.Collector, overrides 
 	case doc.Count == 1:
 		fetch.TraceOutcome(ctx, "1 record")
 	default:
-		fetch.TraceOutcome(ctx, fmt.Sprintf("%d records", doc.Count))
+		fetch.TraceOutcome(ctx, fmt.Sprintf("%d record%s", doc.Count, model.Plural(doc.Count)))
 	}
 	return fetch.JSONBody(body, target, c, start), nil
 }

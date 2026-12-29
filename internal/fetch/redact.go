@@ -542,6 +542,8 @@ var textCredentials = []struct {
 	pattern *regexp.Regexp
 	keep    string
 }{
+	// Digest username="bob", response="…", every parameter of it.
+	{regexp.MustCompile(`(?i)\b(digest)\s+[a-z-]+=(?:"[^"]*(?:"|$)|[^\s"',;<>]+)(?:\s*,\s*[a-z-]+=(?:"[^"]*(?:"|$)|[^\s"',;<>]+))*`), "${1} " + Redacted},
 	// Authorization: Bearer abc…, Basic dXNl…
 	{regexp.MustCompile(`(?i)\b(bearer|basic|digest)\s+[A-Za-z0-9._~+/=-]{8,}`), "${1} " + Redacted},
 	// A JSON Web Token, wherever it stands.
@@ -553,18 +555,137 @@ var textCredentials = []struct {
 }
 
 // textField matches a key or field name in text and what follows it up to
-// its value: token=, "api_key": ", password: , and \"password\":\" in JSON
-// written as a string inside JSON, with escaped quotes. Its second group is
-// the quote that opens the value, if any.
-var textField = regexp.MustCompile(`([A-Za-z0-9_.-]+)\\?["']?\s*[:=]\s*(\\?["']?)`)
+// its value: token=, "api_key": ", password: , 'token' => ', token%3D of a
+// query that was escaped once more, and \"password\":\" in JSON written as a
+// string inside JSON, with escaped quotes. Its second group is the quote that
+// opens the value, if any.
+var textField = regexp.MustCompile(`([A-Za-z0-9_.-]+)\\?["']?\s*(?:=>|[:=]|%3[ADad])\s*(\\?["']?)`)
 
-// textValue is the value that follows a textField.
-var textValue = regexp.MustCompile(`^[^\s"'&,;}<>]+`)
+// textValue is the value that follows a textField without a quote.
+var textValue = regexp.MustCompile(`^[^\s"'&,;{}<>\[\]][^\s"'&,;}<>]*`)
 
-// escapedTextValue is the value that follows a textField whose quote is
-// escaped, \": it ends at the escaped quote that closes it, and keeps an
-// escaped character of its own, \\ or \n, as part of it.
-var escapedTextValue = regexp.MustCompile(`^(?:\\[^"']|[^\s"'&,;}<>\\])+`)
+// authorizationValue is the value of an Authorization header in text: the
+// scheme, the credential after it, and the further parameters of one that has
+// several, such as Digest username="bob", response="…".
+var authorizationValue = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9_-]*[ \t]+)?[^\s"'&,;{}<>]+(?:"[^"]*")?(?:\s*,\s*[A-Za-z0-9_-]+=(?:"[^"]*"|[^\s"',;<>]+))*`)
+
+// cookieValue is the value of a Cookie or Set-Cookie header in text, every
+// pair of it.
+var cookieValue = regexp.MustCompile(`^[^\s"'&,;{}<>]+(?:;\s*[^\s"'=,;<>]+=[^\s"',;<>]*)*`)
+
+// textValueEnd is where the value of the credential field name ends in text,
+// which starts with that value, and 0 when there is none to mask. quote is the
+// quote that opens the value, "" for none. A quoted value runs to the quote
+// that closes it, blanks and punctuation included, and, in a text cut before
+// it, to the end of the line. A list is masked whole, but for one of objects:
+// their fields are read each by its own name, as those of an object are.
+func textValueEnd(name, quote, text string) int {
+	if quote != "" {
+		return closingQuote(quote, text)
+	}
+	if strings.HasPrefix(text, "[") {
+		return listEnd(text)
+	}
+	value := textValue
+	switch lower := strings.ToLower(name); {
+	case strings.Contains(lower, "authorization"):
+		value = authorizationValue
+	case strings.HasSuffix(lower, "cookie"):
+		value = cookieValue
+	}
+	if m := value.FindStringIndex(text); m != nil {
+		return m[1]
+	}
+	return 0
+}
+
+// closingQuote is where the quote that closes a value opened by quote stands
+// in text, and the end of the line, or of the text, when none does. The quote
+// is a plain one, or the \" of JSON written inside JSON. One with backslashes
+// before it is a part of the value where they escape it: any odd number of
+// them before a plain quote, and three, seven and so on before an escaped one,
+// whose value has every backslash doubled.
+func closingQuote(quote, text string) int {
+	escaped, mark := len(quote) == 2, quote[len(quote)-1]
+	slashes := 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '\\':
+			slashes++
+			continue
+		case '\n':
+			return i
+		case mark:
+			if escaped && slashes%4 == 1 {
+				return i - 1
+			}
+			// A plain quote ends the text an escaped one is in.
+			if slashes%2 == 0 {
+				return i
+			}
+		}
+		slashes = 0
+	}
+	return len(text)
+}
+
+// listEnd is where the list that text starts with ends, after its bracket, or
+// the end of a text cut before it; 0 for an empty list and one of objects.
+func listEnd(text string) int {
+	first := strings.TrimLeft(text[1:], " \t\r\n")
+	if first == "" || first[0] == '{' || first[0] == ']' {
+		return 0
+	}
+	for i := 1; i < len(text); i++ {
+		switch text[i] {
+		case ']':
+			return i + 1
+		case '"', '\'':
+			quote := text[i : i+1]
+			if text[i-1] == '\\' {
+				quote = text[i-1 : i+1]
+			}
+			i += closingQuote(quote, text[i+1:]) + len(quote)
+		}
+	}
+	return len(text)
+}
+
+// textInput is an input element of an HTML form, and inputAttribute one of its
+// attributes.
+var (
+	textInput      = regexp.MustCompile(`(?is)<input\s(?:"[^"]*"|'[^']*'|[^"'>])*(?:>|$)`)
+	inputAttribute = regexp.MustCompile(`(?is)([a-z-]+)\s*=\s*("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s"'>]+)`)
+)
+
+// redactInputs masks the value of each input element in text that is a
+// password's, or whose name or id reads as a credential's: a login page
+// answers a refused login with its form, which may be filled in with what was
+// sent.
+func redactInputs(text string) string {
+	return textInput.ReplaceAllStringFunc(text, func(input string) string {
+		secret := false
+		attributes := inputAttribute.FindAllStringSubmatchIndex(input, -1)
+		for _, m := range attributes {
+			value := strings.Trim(input[m[4]:m[5]], `"'`)
+			switch strings.ToLower(input[m[2]:m[3]]) {
+			case "type":
+				secret = secret || strings.EqualFold(value, "password")
+			case "name", "id":
+				secret = secret || CredentialName(value)
+			}
+		}
+		if !secret {
+			return input
+		}
+		for _, m := range slices.Backward(attributes) {
+			if strings.EqualFold(input[m[2]:m[3]], "value") {
+				input = input[:m[4]] + `"` + Redacted + `"` + input[m[5]:]
+			}
+		}
+		return input
+	})
+}
 
 // textElement matches an XML element whose content is only text or one
 // CDATA section, such as <password>…</password> or
@@ -597,9 +718,9 @@ func redactElements(text string) string {
 // RedactText masks what reads as a credential in text the exporter did not
 // write, such as the start of an error page's body that it logs. It masks a
 // bearer or basic credential, a JSON Web Token and a URL's userinfo. It also
-// masks the value of a key, field or XML element whose name reads as a
-// credential (CredentialName, the same rule as for header and query
-// parameter names), and of a URL query or path parameter whose name reads as
+// masks the value of a key, field, XML element or form input whose name reads
+// as a credential (CredentialName, the same rule as for header and query
+// parameter names), a quoted value up to its closing quote, and of a URL query or path parameter whose name reads as
 // a credential under the query parameter rule (textCredential). It errs
 // towards masking: a word that only looks like a credential's value may be
 // masked too.
@@ -607,7 +728,7 @@ func RedactText(text string) string {
 	for _, c := range textCredentials {
 		text = c.pattern.ReplaceAllString(text, c.keep)
 	}
-	text = redactElements(text)
+	text = redactInputs(redactElements(text))
 	var b strings.Builder
 	done := 0
 	for _, m := range textField.FindAllStringSubmatchIndex(text, -1) {
@@ -615,17 +736,13 @@ func RedactText(text string) string {
 		if m[0] < done || !textCredential(text, m[2], m[3]) {
 			continue
 		}
-		values := textValue
-		if strings.HasPrefix(text[m[4]:m[5]], `\`) {
-			values = escapedTextValue
-		}
-		value := values.FindStringIndex(text[m[1]:])
-		if value == nil {
+		end := textValueEnd(text[m[2]:m[3]], text[m[4]:m[5]], text[m[1]:])
+		if end == 0 {
 			continue
 		}
 		b.WriteString(text[done:m[1]])
 		b.WriteString(Redacted)
-		done = m[1] + value[1]
+		done = m[1] + end
 	}
 	if done == 0 {
 		return text

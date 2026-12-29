@@ -625,6 +625,12 @@ func shutDown(s shutdown) {
 		logger.Error("shutting down: gave up waiting for "+inProgressText(probes, others)+"; --web.shutdown-timeout ran out and their connections are closed", "probes", probes, "other_requests", others, "shutdown_timeout", s.shutdownTimeout.String(), "error", err)
 		_ = s.httpServer.Close()
 	}
+	// A login runs apart from the scrape that began it. One whose endpoint has
+	// replaced a refresh token is waited for until the new one is in its
+	// keep_file: the next start could not log in with the old one.
+	if left := fetch.FinishKeptLogins(shutdownCtx); left > 0 {
+		logger.Warn("shutting down: gave up waiting for logins in progress; a refresh token their endpoint answers is not written to keep_file", "logins", left, "shutdown_timeout", s.shutdownTimeout.String())
+	}
 	// The probes have finished, and the export and static target scrape
 	// loops have stopped, so what they queued goes out in one last export,
 	// bounded by otlp.timeout.

@@ -356,6 +356,13 @@ func checkLoginExtract(e model.LoginExtract, where string) error {
 // fail, it runs the steps.
 func stepsLogin(ctx context.Context, client *http.Client, c *model.Collector, l *model.LoginConfig, target, host, key string, start time.Time) (loginToken, error) {
 	state := stepsStates.of(key)
+	if l.KeepFile != "" {
+		done, err := beginKept(ctx, l.KeepFile, key)
+		if err != nil {
+			return loginToken{}, err
+		}
+		defer done()
+	}
 	state.load(l)
 	if token, ok := state.takeKeptToken(start); ok {
 		return token, nil
@@ -378,6 +385,10 @@ func stepsLogin(ctx context.Context, client *http.Client, c *model.Collector, l 
 			}
 		}
 		refreshErr = err
+		// A step before the one that failed may have read a new value in
+		// place of a kept one, such as a refresh token, which the endpoint
+		// then takes no more.
+		state.keepRead(l, values, start)
 		slog.Default().WarnContext(ctx, "a login's refresh_steps failed; the whole steps are made", "collector", c.Name, "error", err)
 	}
 	read, err := runLoginSteps(ctx, client, c, l.Steps, "steps", target, host, copyLoginValues(given), start)
@@ -682,14 +693,18 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 		return fmt.Errorf("%s: the answer is larger than %d bytes", at, loginAnswerLimit)
 	}
 	read := &loginAnswer{resp: resp, body: answer}
+	// Every value that is there is read, also when another is not: one may
+	// replace a value kept (stepsState.keepRead).
+	var failed error
 	for _, name := range model.SortedKeys(s.Extract) {
 		value, err := extractLoginValue(ctx, s.Extract[name], read, start)
 		if err != nil {
-			return fmt.Errorf("%s.extract.%s %w", at, name, err)
+			failed = cmp.Or(failed, fmt.Errorf("%s.extract.%s %w", at, name, err))
+			continue
 		}
 		values[name] = value
 	}
-	return nil
+	return failed
 }
 
 // extractLoginValue reads one value of an answer. An error says what was
@@ -846,14 +861,18 @@ func (o oauth1Signer) authorization(method string, u *url.URL, form url.Values, 
 
 // stepsState is what a steps login keeps under one key: the values kept
 // for refresh_steps; with keep_file, the token the file holds, when it
-// differs from the last one this exporter's logins gave; and that last
-// token.
+// differs from the last one this exporter's logins gave; that last token,
+// with when it expires; and when what this exporter last read from the file
+// or wrote to it was written, once it has (known).
 type stepsState struct {
-	mu        sync.Mutex
-	key       string
-	kept      map[string]loginValue
-	fileToken *loginToken
-	last      string
+	mu          sync.Mutex
+	key         string
+	kept        map[string]loginValue
+	fileToken   *loginToken
+	last        string
+	lastExpires time.Time
+	written     time.Time
+	known       bool
 	// used is when a login last asked for the state, under the lock of
 	// stepsStates.
 	used time.Time
@@ -888,9 +907,9 @@ func (c *stepsStateCache) of(key string) *stepsState {
 // login: after the exporter starts, and whenever another exporter sharing
 // the file has logged in since (as the target allocator's replicas do on a
 // shared volume). The kept values are the file's; this exporter's logins
-// write them too. The file's token is used when it differs from the last
-// token a login of this exporter gave. A login is made because that token
-// is due or was refused.
+// write them too. The file's token is used when it is news and differs from
+// the last token a login of this exporter gave. A login is made because that
+// token is due or was refused.
 func (s *stepsState) load(l *model.LoginConfig) {
 	if l.KeepFile == "" {
 		return
@@ -902,13 +921,15 @@ func (s *stepsState) load(l *model.LoginConfig) {
 	if !ok {
 		return
 	}
-	// The values kept are the file's when another exporter wrote them,
-	// its token not this one's last, or when this one keeps none yet; else
-	// this one's are as new, and newer when its last write failed.
-	if saved.Kept != nil && (s.kept == nil || saved.Token != s.last) {
+	// What this exporter read there before, or wrote, is no news: its own
+	// values are as new, and newer when its last write failed. Nor are the
+	// values written with its own last token before that.
+	news := !s.known || !saved.Written.Equal(s.written)
+	if saved.Kept != nil && (s.kept == nil || news && (saved.Token != s.last || saved.Written.After(s.written))) {
 		s.kept = saved.Kept
 	}
-	if saved.Token != "" && saved.Token != s.last {
+	s.written, s.known = saved.Written, true
+	if news && saved.Token != "" && saved.Token != s.last {
 		s.fileToken = &loginToken{value: saved.Token, expires: saved.Expires}
 	}
 }
@@ -923,7 +944,7 @@ func (s *stepsState) takeKeptToken(now time.Time) (loginToken, bool) {
 	if token == nil || (!token.expires.IsZero() && !now.Before(token.expires.Add(-loginRefreshMargin))) {
 		return loginToken{}, false
 	}
-	s.last = token.value
+	s.last, s.lastExpires = token.value, token.expires
 	token.kept = true
 	return *token, true
 }
@@ -956,6 +977,25 @@ func (s *stepsState) update(l *model.LoginConfig, token loginToken, read map[str
 	if whole || s.kept == nil {
 		s.kept = map[string]loginValue{}
 	}
+	s.takeRead(l, read, start, whole)
+	s.last, s.lastExpires = token.value, token.expires
+	s.writeAndUnlock(l)
+}
+
+// keepRead keeps the values that refresh_steps read anew before one of them
+// failed, and writes them to the keep file with the token there is.
+func (s *stepsState) keepRead(l *model.LoginConfig, read map[string]loginValue, start time.Time) {
+	s.mu.Lock()
+	if !s.takeRead(l, read, start, false) {
+		s.mu.Unlock()
+		return
+	}
+	s.writeAndUnlock(l)
+}
+
+// takeRead keeps the values l keeps that are in read, and reports whether
+// there was one to keep. Called under mu.
+func (s *stepsState) takeRead(l *model.LoginConfig, read map[string]loginValue, start time.Time, whole bool) (news bool) {
 	for name, lifetime := range l.Keep {
 		value, ok := read[name]
 		if !ok {
@@ -973,13 +1013,22 @@ func (s *stepsState) update(l *model.LoginConfig, token loginToken, read map[str
 			}
 		}
 		s.kept[name] = loginValue{Text: strings.Clone(value.Text), Expires: expires}
+		news = true
 	}
-	s.last = token.value
-	saved := keptLogin{Token: token.value, Expires: token.expires, Kept: copyLoginValues(s.kept)}
+	return news
+}
+
+// writeAndUnlock writes the state to l's keep file, when it has one. Called
+// under mu, which it unlocks before it writes.
+func (s *stepsState) writeAndUnlock(l *model.LoginConfig) {
+	saved := keptLogin{Token: s.last, Expires: s.lastExpires, Kept: copyLoginValues(s.kept), Written: loginNow.Get()()}
 	s.mu.Unlock()
-	if l.KeepFile != "" {
-		writeKept(l.KeepFile, s.key, saved)
+	if l.KeepFile == "" || !writeKept(l.KeepFile, s.key, saved) {
+		return
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.written, s.known = saved.Written, true
 }
 
 // keepUntil is when a value kept for lifetime from start expires, zero for
@@ -1016,9 +1065,12 @@ var keepFileWarning = hook.New(func(path string, err error) {
 	slog.Default().Warn("a login's keep_file could not be written; the login succeeded, and the exporter's next start makes it again", "keep_file", path, "error", err)
 })
 
-// writeKept writes a steps login's state to its keep file.
-func writeKept(path, key string, saved keptLogin) {
-	if err := keepFiles.write(path, key, saved); err != nil {
+// writeKept writes a steps login's state to its keep file, and reports whether
+// it is there.
+func writeKept(path, key string, saved keptLogin) bool {
+	err := keepFiles.write(path, key, saved)
+	if err != nil {
 		keepFileWarning.Get()(path, err)
 	}
+	return err == nil
 }

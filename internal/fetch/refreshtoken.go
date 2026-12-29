@@ -176,6 +176,16 @@ func (t *RefreshTurn) Answered(token string) {
 	}
 }
 
+// Refused is the error said of an endpoint that refused the token sent with
+// the RFC 6749 error code: a refresh token it takes no more, which no later
+// login changes, needs a user.
+func (t *RefreshTurn) Refused(code string, said error) error {
+	if t == nil || code != "invalid_grant" {
+		return said
+	}
+	return fmt.Errorf("%w; the endpoint takes the refresh token no more: put a new one in refresh_token_file, such as with --login.authorize", said)
+}
+
 // Release ends the turn, and lets the next login have its own.
 func (t *RefreshTurn) Release() {
 	<-t.grant.asking

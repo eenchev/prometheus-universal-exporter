@@ -3,7 +3,7 @@
 package fetch
 
 import (
-	"encoding/json"
+	"bytes"
 	"errors"
 	"fmt"
 	"regexp"
@@ -86,11 +86,11 @@ func (r *chainRun) skips(step model.ChainStep, report *ChainStepReport) (bool, e
 		}
 	}
 	if r.c.Answer == model.ChainAnswerAll {
-		answer := json.RawMessage("null")
+		answer := "null"
 		if step.ForEach != "" {
-			answer = json.RawMessage("[]")
+			answer = "[]"
 		}
-		r.answers = append(r.answers, answer)
+		r.addAnswer(step.Name, func(b *bytes.Buffer) { b.WriteString(answer) })
 	}
 	return true, nil
 }

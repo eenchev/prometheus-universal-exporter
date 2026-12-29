@@ -247,7 +247,9 @@ kinds MUST be supported, `steps` as § 42.6b says:
   login's keep file is written (below), under a digest of the endpoint, the
   virtual host and the file's token, and read before each login: a token
   there that this exporter neither read nor wrote last MUST be sent, and one
-  that could not be written MUST be written at the next login. Without
+  that could not be written MUST be written at the next login. A
+  keep file that is there and cannot be read MUST NOT be replaced. A
+  keep file that is there and cannot be read MUST NOT be replaced. Without
   `keep_file` it MUST be kept in memory only. Such
   logins MUST be made one at a time, so that no refresh token is sent twice; the login of a relative `url` at another target MUST
   send the file's until its own endpoint answers one. `refresh_token_file` MUST be

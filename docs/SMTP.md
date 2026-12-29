@@ -222,7 +222,9 @@ does for an `oauth2` login ([Rotated refresh
 tokens](AUTHENTICATION.md#rotated-refresh-tokens)); without it, a restart
 sends the file's again. Collectors that send the same refresh token to the same
 endpoint, such as an `imap` and an `smtp` one of a mailbox, share the new one
-and ask one at a time, so that no refresh token is sent twice.
+and ask one at a time, so that no refresh token is sent twice. A scrape that
+ends before the endpoint answers leaves the answer to the next one. A scrape that
+ends before the endpoint answers leaves the answer to the next one.
 
 The refresh token is made once, by a consent for the scope with a client of
 your Google Cloud project: `--login.authorize` runs it in a browser and
@@ -417,7 +419,8 @@ to with the collector's token.
   endpoint answers in place of the one sent MUST be sent from then on, until
   `refresh_token_file` holds another than it did, by every collector that
   sends the same file's token to the same endpoint, an `oauth2` login's
-  among them; those requests MUST be made one at a time. With `keep_file` it
+  among them; those requests MUST be made one at a time, and an answer that
+  comes after the scrape that asked has ended MUST be kept. With `keep_file` it
 MUST be written there and read again as an `oauth2` login's is. Scrapes that need a
   token at once MUST wait for one request for it. `expires_in` MUST be read
   as a number or the text of one. A reload MUST drop the

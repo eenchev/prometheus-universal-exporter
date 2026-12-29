@@ -85,7 +85,7 @@ func validateLogin(l *model.LoginConfig, allowedSchemes []string, order []string
 			return err
 		}
 	case "jwt":
-		if err := checkJWTLogin(l, where); err != nil {
+		if err := checkJWTLogin(l, where, order); err != nil {
 			return err
 		}
 	}
@@ -178,18 +178,8 @@ func checkJSONLogin(l *model.LoginConfig, where string, order []string) error {
 	if sources != 1 {
 		return fmt.Errorf("%s sets %d of token, token_header and token_cookie; a json login reads its token from exactly one: the body, with a jq expression such as .access_token, a header of the answer, or a cookie it sets", where, sources)
 	}
-	expressions := map[string]string{"token": l.Token, "expires_in": l.ExpiresIn}
-	for _, key := range model.InFileOrder([]string{"token", "expires_in"}, order) {
-		expression := expressions[key]
-		if expression == "" {
-			continue
-		}
-		if strings.TrimSpace(expression) == "" {
-			return fmt.Errorf("%s.%s is blank; write a jq expression such as .access_token, or leave the key out", where, key)
-		}
-		if _, err := expr.CompileJQ(expression); err != nil {
-			return fmt.Errorf("%s.%s %q does not compile: %w", where, key, expression, err)
-		}
+	if err := checkLoginExpressions(l, where, order); err != nil {
+		return err
 	}
 	if l.TokenHeader != "" && !httpguts.ValidHeaderFieldName(l.TokenHeader) {
 		return fmt.Errorf("%s.token_header %q is not a header name", where, l.TokenHeader)
@@ -214,6 +204,36 @@ func checkJSONLogin(l *model.LoginConfig, where string, order []string) error {
 	for name := range l.Fields {
 		if name == "" {
 			return fmt.Errorf("%s.fields has a field without a name", where)
+		}
+	}
+	return nil
+}
+
+// checkLoginExpressions compiles the jq expressions a json or a jwt login reads
+// its answer with, the first in the file first.
+func checkLoginExpressions(l *model.LoginConfig, where string, order []string) error {
+	expressions := map[string]string{"token": l.Token, "expires_in": l.ExpiresIn}
+	for _, key := range model.InFileOrder([]string{"token", "expires_in"}, order) {
+		expression := expressions[key]
+		if expression == "" {
+			continue
+		}
+		if strings.TrimSpace(expression) == "" {
+			return fmt.Errorf("%s.%s is blank; write a jq expression such as .access_token, or leave the key out", where, key)
+		}
+		if _, err := expr.CompileJQ(expression); err != nil {
+			return fmt.Errorf("%s.%s %q does not compile: %w", where, key, expression, err)
+		}
+	}
+	return nil
+}
+
+// checkScopes refuses a scope that a request, which separates them by blanks,
+// could not send.
+func checkScopes(scopes []string, where string) error {
+	for i, scope := range scopes {
+		if scope == "" || strings.ContainsAny(scope, " \t\r\n\"\\") {
+			return fmt.Errorf("%s.scopes[%d] %q is no scope; a scope is not empty and holds no blank, quote or backslash (RFC 6749 § 3.3)", where, i, scope)
 		}
 	}
 	return nil
@@ -262,10 +282,8 @@ func checkOAuth2Login(l *model.LoginConfig, where string) error {
 	default:
 		return fmt.Errorf("%s.grant_type is %q; it is client_credentials, the default, or refresh_token", where, l.GrantType)
 	}
-	for i, scope := range l.Scopes {
-		if scope == "" || strings.ContainsAny(scope, " \t\r\n\"\\") {
-			return fmt.Errorf("%s.scopes[%d] %q is no scope; a scope is not empty and holds no blank, quote or backslash (RFC 6749 § 3.3)", where, i, scope)
-		}
+	if err := checkScopes(l.Scopes, where); err != nil {
+		return err
 	}
 	for _, name := range model.SortedKeys(l.EndpointParams) {
 		if name == "" {

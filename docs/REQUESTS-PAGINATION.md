@@ -288,7 +288,7 @@ login](AUTHENTICATION.md) reads one, from exactly one place:
 | Key | The value is |
 | --- | --- |
 | `regex` | the first group of the first match on the body, or the whole match without a group |
-| `json` | what a jq expression gives of the body read as JSON: text, a number, or a list, which `for_each` goes over |
+| `json` | what a jq expression gives of the body read as JSON: text, a number, true or false, or a list, which `for_each` goes over |
 | `form` | a field of the body read as a form |
 | `header` | a header of the answer |
 | `cookie` | the value of a cookie the answer sets |
@@ -355,7 +355,7 @@ collectors:
 ```
 
 - `when` is a jq expression. It reads a value of the steps before it as
-  `$chain.<name>`, text, a number or a list as `extract` read it, and a
+  `$chain.<name>`, text, a number, true or false, or a list, as `extract` read it, and a
   probe's parameter as `$params.<name>`; no other variable of a rule. It must
   give `true` or `false`: anything else, such as the text of a value, fails
   the step before any request.

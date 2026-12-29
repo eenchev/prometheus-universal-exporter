@@ -127,3 +127,23 @@ func TestAKeepFileDropsTheLoginWrittenLongestAgo(t *testing.T) {
 		t.Errorf("the oldest is kept: %v, the second: %v, the new one: %v; want only the oldest gone", oldest, second, added)
 	}
 }
+
+// A keep file that is there and cannot be read is not replaced: the tokens of
+// the other logins in it would be lost. One that holds no JSON is.
+func TestAKeepFileThatCannotBeReadIsNotReplaced(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "login.json")
+	// A directory is there and cannot be read as a file, whoever reads it.
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := keepFiles.write(path, "key", keptLogin{Token: "t"}); err == nil || !strings.Contains(err.Error(), "read") {
+		t.Errorf("a keep file that cannot be read: %v", err)
+	}
+	path = filepath.Join(t.TempDir(), "login.json")
+	if err := os.WriteFile(path, []byte("{cut"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := keepFiles.write(path, "key", keptLogin{Token: "t"}); err != nil {
+		t.Errorf("a keep file that is no JSON: %v", err)
+	}
+}

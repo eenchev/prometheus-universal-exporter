@@ -478,3 +478,31 @@ func TestTheTokensKeptAreBoundedAfterABurst(t *testing.T) {
 		t.Errorf("%d tokens kept after a burst of %d, want %d", n, burst, maxTokenEntries)
 	}
 }
+
+// A scrape whose deadline comes before the endpoint's answer loses neither the
+// access token nor the refresh token that replaced the one sent: the next
+// scrape has the first, and a login after it sends the second.
+func TestAnAnswerAfterTheScrapesDeadlineIsKept(t *testing.T) {
+	arrived, hold := make(chan struct{}, 4), make(chan struct{})
+	grant := rotatingEndpoint(t, arrived, hold)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-arrived
+		cancel()
+	}()
+	if _, err := AccessToken(ctx, "late", grant); !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "for an access token") {
+		t.Fatalf("a scrape given up: %v", err)
+	}
+	close(hold)
+	for i, want := range []string{"access-1", "access-2"} {
+		if token, err := AccessToken(context.Background(), "late", grant); err != nil || token != want {
+			t.Fatalf("scrape %d after it: %q, %v, want %q", i+1, token, err, want)
+		}
+		Tokens.Forget("late", grant)
+	}
+	// A refresh token the endpoint takes no more needs a user.
+	fetch.ResetRefreshTokens()
+	if _, err := AccessToken(context.Background(), "late", grant); err == nil || !strings.Contains(err.Error(), "invalid_grant; the endpoint takes the refresh token no more: put a new one in refresh_token_file, such as with --login.authorize") {
+		t.Errorf("a refresh token spent: %v", err)
+	}
+}

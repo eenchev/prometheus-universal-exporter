@@ -318,13 +318,21 @@ func TestLargeFanOutsShareOneReloginBesideRetriesAndFailures(t *testing.T) {
 			if len(step.Items) != items || step.ItemsFailed != items/10 {
 				t.Errorf("trip %d: %d of %d items failed, want %d of %d: %s", trip, step.ItemsFailed, len(step.Items), items/10, items, step.Error)
 			}
-			for i, item := range step.Items {
-				want := `{"id": ` + strconv.Itoa(i) + `}`
-				if i%10 == 3 {
-					want = ""
-				}
-				if string(item.Body) != want {
-					t.Errorf("trip %d: item %d was answered %q (%s), want %q", trip, i, item.Body, item.Error, want)
+			var document struct {
+				Each []struct {
+					Body struct {
+						ID *int `json:"id"`
+					} `json:"body"`
+					Error string `json:"error"`
+				} `json:"each"`
+			}
+			if err := json.Unmarshal(response.Body, &document); err != nil || len(document.Each) != items {
+				t.Errorf("trip %d: the document holds %d items: %v", trip, len(document.Each), err)
+				return
+			}
+			for i, item := range document.Each {
+				if failed := i%10 == 3; failed != (item.Error != "") || !failed && (item.Body.ID == nil || *item.Body.ID != i) {
+					t.Errorf("trip %d: item %d is %+v", trip, i, item)
 				}
 			}
 		})

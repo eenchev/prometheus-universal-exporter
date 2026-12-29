@@ -343,16 +343,20 @@ func (c *netTokenCache) Forget(collector string, o *model.XOAuth2Config) {
 // OAuthClient makes the token request; tests replace it.
 var OAuthClient = hook.New(&http.Client{Transport: fetch.CountedDefaultTransport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
 
+// tokenRequestTimeout bounds asking the token endpoint.
+const tokenRequestTimeout = 30 * time.Second
+
 // AccessToken is the access token an XOAUTH2 or OAUTHBEARER login
 // sends: what token_file holds, read at every scrape, or what the grant
 // answers, kept until a minute before it expires.
+//
+// The endpoint is asked apart from the scrape, within tokenRequestTimeout, so
+// one whose deadline comes first leaves the answer to the next: an endpoint
+// that rotates refresh tokens has then replaced the one sent, and an answer
+// not read would lose the new one.
 func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) (string, error) {
 	if o.TokenFile != "" {
-		token, err := fetch.RequiredCredential("request.xoauth2.token_file", o.TokenFile)
-		if err != nil {
-			return "", err
-		}
-		return token, nil
+		return fetch.RequiredCredential("request.xoauth2.token_file", o.TokenFile)
 	}
 	key := netTokenKey(collector, o)
 	if token, ok := Tokens.kept(key); ok {
@@ -362,10 +366,41 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	if err != nil {
 		return "", err
 	}
-	defer release()
 	if token, ok := Tokens.kept(key); ok {
+		release()
 		return token, nil
 	}
+	type result struct {
+		token string
+		err   error
+	}
+	asked := make(chan result, 1)
+	go func() {
+		defer release()
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), tokenRequestTimeout)
+		defer cancel()
+		var token netToken
+		err := fetch.PanicToError(func() (err error) {
+			token, err = requestToken(detached, o)
+			return err
+		})
+		if err == nil {
+			Tokens.answered(entry, token)
+		}
+		asked <- result{token.value, err}
+	}()
+	select {
+	case r := <-asked:
+		return r.token, r.err
+	case <-ctx.Done():
+		err := fmt.Errorf("asking %s for an access token: %w", fetch.RedactText(o.TokenURL), ctx.Err())
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+		return "", err
+	}
+}
+
+// requestToken asks the token endpoint for an access token.
+func requestToken(ctx context.Context, o *model.XOAuth2Config) (netToken, error) {
 	var turn *fetch.RefreshTurn
 	form := url.Values{"grant_type": {netGrantRefreshToken}}
 	if o.GrantType == netGrantClientCredentials {
@@ -381,11 +416,11 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		}
 		value, err := fetch.RequiredCredential("request.xoauth2."+file.name, file.path)
 		if err != nil {
-			return "", err
+			return netToken{}, err
 		}
 		if file.key == "refresh_token" {
 			if turn, err = fetch.TakeRefreshTurn(ctx, o.TokenURL, "", value, o.KeepFile); err != nil {
-				return "", err
+				return netToken{}, err
 			}
 			defer turn.Release()
 			value = turn.Token
@@ -402,7 +437,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	// The login that needs the token waits on the mail server's connection.
 	req, err := http.NewRequestWithContext(fetch.HoldingSocket(ctx), http.MethodPost, o.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", fmt.Errorf("request.xoauth2.token_url %s: %w", shown, fetch.RedactURLErrors(err))
+		return netToken{}, fmt.Errorf("request.xoauth2.token_url %s: %w", shown, fetch.RedactURLErrors(err))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -412,21 +447,21 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	var trip *fetch.TripTrace
 	if fetch.Tracing(ctx) {
 		trip = fetch.NewTripTrace(ctx, time.Now())
-		req = req.WithContext(httptrace.WithClientTrace(ctx, trip.Hooks()))
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), trip.Hooks()))
 	}
 	resp, err := OAuthClient.Get().Do(req) // #nosec G704 -- the configuration's token endpoint
 	if err != nil {
 		trip.RecordPhases()
 		err = fmt.Errorf("asking %s for an access token: %w", shown, fetch.NetFailure(ctx, fetch.RedactURLErrors(err)))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-		return "", err
+		return netToken{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, netOAuthAnswerLimit))
 	if err != nil {
 		err = fmt.Errorf("reading the answer of %s: %w", shown, fetch.NetFailure(ctx, err))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-		return "", err
+		return netToken{}, err
 	}
 	fetch.TraceAnswer(ctx, resp.Status, resp.StatusCode >= 400)
 	var answer struct {
@@ -447,7 +482,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 		if why == "" {
 			why = "no access_token in its answer"
 		}
-		return "", model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(fetch.NetShown(why)))
+		return netToken{}, turn.Refused(answer.Error, model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(fetch.NetShown(why))))
 	}
 	access := netToken{value: answer.AccessToken}
 	if lifetime, ok := fetch.TokenSeconds(answer.ExpiresIn); ok {
@@ -456,8 +491,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	if turn != nil {
 		turn.Answered(answer.RefreshToken)
 	}
-	Tokens.answered(entry, access)
-	return answer.AccessToken, nil
+	return access, nil
 }
 
 // XOAuth2FileWarnings reads, for --dry-run, the files of request.xoauth2,

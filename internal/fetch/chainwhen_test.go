@@ -4,9 +4,11 @@ package fetch
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -185,4 +187,50 @@ func chainedConfig(steps ...model.ChainStep) *model.Collector {
 		r.Extract, r.Then = map[string]model.ChainExtract{"state": jsonValue(".state")}, steps
 	})
 	return &c
+}
+
+// A value read may be true or false, which a condition takes as it is, and a
+// step after it sends as text.
+func TestAValueMayBeTrueOrFalse(t *testing.T) {
+	for _, online := range []bool{true, false} {
+		server := newChainServer(t, map[string]string{"/car": fmt.Sprintf("\ufeff{\"online\": %v}", online), "/data": `{}`})
+		c := chainCollector(t, "/car", map[string]model.ChainExtract{"online": jsonValue(".online")}, []model.ChainStep{
+			{Name: "data", When: "$chain.online", Path: "/data", Query: map[string]string{"was": "{{chain.online}}"}},
+		}, func(c *model.Collector) { c.Answer = model.ChainAnswerAll })
+		response, err := fetchChained(c, server.URL, RequestOverrides{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `{"first":{"status":200,"body":{"online":false}},"data":null}`
+		if online {
+			want = `{"first":{"status":200,"body":{"online":true}},"data":{"status":200,"body":{}}}`
+		}
+		if string(response.Body) != want {
+			t.Errorf("online %v: %s", online, response.Body)
+		}
+		if online && !strings.Contains(server.last(), "was=true") {
+			t.Errorf("the step asked %s", server.last())
+		}
+	}
+}
+
+// What a probe's caller is told of a step that fails is the caller's part of
+// the error, also where the chain rewrites it to mask a secret.
+func TestAStepsErrorTellsItsCallerNoMoreWithASecret(t *testing.T) {
+	r := &chainRun{ctx: withChainTrip(t.Context(), &url.URL{Scheme: "http", Host: "a"})}
+	chainTripOf(r.ctx).keepSecret("s3cret")
+	shown := r.shownError(model.WithOperatorDetail(errors.New("answered: s3cret of jdoe"), "answered for s3cret"))
+	if shown.Error() != "answered: *** of jdoe" || model.CallerText(shown) != "answered for ***" {
+		t.Errorf("shown %q, told %q", shown, model.CallerText(shown))
+	}
+}
+
+// A step's own header may not be the one the login's token is sent in, which
+// would take its place: Cookie for a login by a cookie.
+func TestAStepsHeaderIsNotTheLogins(t *testing.T) {
+	c := chainedConfig(model.ChainStep{Name: "data", Path: "/{{chain.state}}", Headers: map[string]string{"cookie": "lang=en"}})
+	c.Request.Login = &model.LoginConfig{Type: "json", URL: "/login", TokenCookie: "SID", FieldFiles: map[string]string{"p": "/p"}}
+	if err := ValidateRequest(c); err == nil || !strings.Contains(err.Error(), "sets Cookie, which carries the collector's credentials") {
+		t.Errorf("a Cookie header beside a login by a cookie: %v", err)
+	}
 }

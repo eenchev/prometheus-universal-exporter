@@ -325,8 +325,8 @@ func checkStepHeaders(c *model.Collector, headers map[string]string, at string) 
 		return fmt.Errorf("collector %q %s.headers %w", c.Name, at, err)
 	}
 	tokenHeader := ""
-	if l := c.Request.Login; l != nil && l.Header != "" {
-		tokenHeader = http.CanonicalHeaderKey(l.Header)
+	if l := c.Request.Login; l != nil {
+		tokenHeader = LoginHeader(l)
 	}
 	for name := range headers {
 		if strings.Contains(name, "{{") {
@@ -487,7 +487,7 @@ func chainKeyRules() map[string]map[string]any {
 			prefix:                 {"minProperties": 1, "maxProperties": model.MaxChainValues, "propertyNames": map[string]any{"pattern": chainNamePattern.String()}, "description": what},
 			prefix + ".*":          {"oneOf": oneOf("regex", "json", "form", "header", "cookie")},
 			prefix + ".*.regex":    {"description": "A regular expression on the body: its first group, or the whole match without one."},
-			prefix + ".*.json":     {"description": "A jq expression on the body read as JSON, giving text, a number, or a list, which for_each goes over."},
+			prefix + ".*.json":     {"description": "A jq expression on the body read as JSON, giving text, a number, true or false, or a list, which for_each goes over."},
 			prefix + ".*.form":     {"description": "A field of the body read as a form."},
 			prefix + ".*.header":   {"description": "A header of the answer."},
 			prefix + ".*.cookie":   {"description": "The value of a cookie the answer sets."},

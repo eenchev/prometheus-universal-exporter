@@ -57,7 +57,7 @@ func oauth2Login(ctx context.Context, client *http.Client, l *model.LoginConfig,
 		if errors.As(err, &refused) && refused.Response != nil {
 			status := refused.Response.StatusCode
 			if refused.ErrorCode != "" {
-				return loginToken{}, oauth2RefusedError(status, refused.ErrorCode, refused.ErrorDescription, secret, sent)
+				return loginToken{}, turn.Refused(refused.ErrorCode, oauth2RefusedError(status, refused.ErrorCode, refused.ErrorDescription, secret, sent))
 			}
 			return loginToken{}, answeredError(status, refused.Response.Header.Get("Location") != "", refused.Body, secret, sent)
 		}

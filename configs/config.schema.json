@@ -4117,7 +4117,7 @@
                       ]
                     },
                     "json": {
-                      "description": "A jq expression on the body read as JSON, giving text, a number, or a list, which for_each goes over.",
+                      "description": "A jq expression on the body read as JSON, giving text, a number, true or false, or a list, which for_each goes over.",
                       "type": [
                         "string",
                         "number",
@@ -8596,7 +8596,7 @@
                             ]
                           },
                           "json": {
-                            "description": "A jq expression on the body read as JSON, giving text, a number, or a list, which for_each goes over.",
+                            "description": "A jq expression on the body read as JSON, giving text, a number, true or false, or a list, which for_each goes over.",
                             "type": [
                               "string",
                               "number",

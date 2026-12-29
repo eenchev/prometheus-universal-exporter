@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The kinds of discovery source, which the exporter's static target file
@@ -298,7 +299,7 @@ func CheckHTTPSD(h *model.HTTPSDConfig, base string, refresh time.Duration, refr
 		return errors.New("http_sd.url must be an absolute http or https URL; it is not a URL")
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("http_sd.url %q must be an absolute http or https URL", fetch.RedactURL(u, fetch.MaskCredentialQueryValues))
+		return fmt.Errorf("http_sd.url %q must be an absolute http or https URL", redact.URL(u, redact.MaskCredentialQueryValues))
 	}
 	if u.User != nil {
 		return errors.New("http_sd.url must not carry credentials; give a bearer_token_file")
@@ -372,7 +373,7 @@ func Describe(d *model.DiscoverySource) string {
 	case KindFileSD:
 		return "file_sd " + strings.Join(d.FileSD.Files, ", ")
 	case KindHTTPSD:
-		return "http_sd " + fetch.RedactURLString(d.HTTPSD.URL, fetch.MaskCredentialQueryValues)
+		return "http_sd " + redact.URLString(d.HTTPSD.URL, redact.MaskCredentialQueryValues)
 	case KindKubernetes:
 		k := d.Kubernetes
 		where := "its own namespace"

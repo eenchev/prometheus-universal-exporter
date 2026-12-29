@@ -1,4 +1,4 @@
-package fetch
+package redact
 
 import (
 	"errors"
@@ -13,7 +13,7 @@ import (
 func TestRedactURL(t *testing.T) {
 	for _, tc := range []struct {
 		raw        string
-		how        URLRedaction
+		how        Query
 		want       string
 		wantString string
 	}{
@@ -34,27 +34,18 @@ func TestRedactURL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := RedactURL(u, tc.how); got != tc.want {
-			t.Errorf("RedactURL(%q, %d) = %q, want %q", tc.raw, tc.how, got, tc.want)
+		if got := URL(u, tc.how); got != tc.want {
+			t.Errorf("URL(%q, %d) = %q, want %q", tc.raw, tc.how, got, tc.want)
 		}
-		if got := RedactURLString(tc.raw, tc.how); got != tc.want {
-			t.Errorf("RedactURLString(%q, %d) = %q, want %q", tc.raw, tc.how, got, tc.want)
+		if got := URLString(tc.raw, tc.how); got != tc.want {
+			t.Errorf("URLString(%q, %d) = %q, want %q", tc.raw, tc.how, got, tc.want)
 		}
 		if u.String() != tc.raw {
-			t.Errorf("RedactURL changed its URL to %q", u)
+			t.Errorf("URL changed its URL to %q", u)
 		}
 	}
-	if got := RedactURLString("http://a b:%zz@host", MaskCredentialQueryValues); got != Redacted {
+	if got := URLString("http://a b:%zz@host", MaskCredentialQueryValues); got != Mask {
 		t.Errorf("an unparseable URL was shown as %q", got)
-	}
-	// The display, label and debug forms agree on userinfo.
-	if safeTarget("https://u:pw@host/x") != "https://redacted:redacted@host/x" {
-		t.Errorf("safeTarget = %q", safeTarget("https://u:pw@host/x"))
-	}
-	// A displayed target withholds a credential in its query and keeps the
-	// rest, so targets that differ in anything else stay apart.
-	if shown := safeTarget("host:9100/metrics?token=s3cret&tenant=a"); shown != "http://host:9100/metrics?token=<redacted>&tenant=a" {
-		t.Errorf("safeTarget = %q", shown)
 	}
 }
 
@@ -86,8 +77,8 @@ func TestMaskCredentialQueryValues(t *testing.T) {
 		{"https://h/p?barcode=1&codec=h264&ticketing=on&side=left&option=a&hmacs=b", "https://h/p?barcode=1&codec=h264&ticketing=on&side=left&option=a&hmacs=b"},
 		{"https://h/p?%63ode=S", "https://h/p?%63ode=<redacted>"},
 	} {
-		if got := RedactURLString(tc.raw, MaskCredentialQueryValues); got != tc.want {
-			t.Errorf("RedactURLString(%q)\n got %q\nwant %q", tc.raw, got, tc.want)
+		if got := URLString(tc.raw, MaskCredentialQueryValues); got != tc.want {
+			t.Errorf("URLString(%q)\n got %q\nwant %q", tc.raw, got, tc.want)
 		}
 	}
 }
@@ -122,8 +113,8 @@ func TestCredentialName(t *testing.T) {
 		if got := CredentialName(name); got != want {
 			t.Errorf("CredentialName(%q) = %v", name, got)
 		}
-		if got := RedactHeaderValue(name, "v") == Redacted; got != want {
-			t.Errorf("RedactHeaderValue(%q) redacted: %v", name, got)
+		if got := HeaderValue(name, "v") == Mask; got != want {
+			t.Errorf("HeaderValue(%q) redacted: %v", name, got)
 		}
 	}
 }
@@ -137,7 +128,7 @@ func TestTheURLOfAHeaderIsMasked(t *testing.T) {
 		{"location", "https://user:pw@h.example/a?x=1#access_token=S4", "https://redacted:redacted@h.example/a?x=<redacted>"},
 		{"Content-Location", "/doc;sid=S5", "/doc;sid=<redacted>"},
 		{"Location", "/plain/path", "/plain/path"},
-		{"Location", "https://h.example/%zz", Redacted},
+		{"Location", "https://h.example/%zz", Mask},
 		{"Refresh", "5; url=https://h.example/next?ticket=S6", "5; url=https://h.example/next?ticket=<redacted>"},
 		{"Refresh", "0;URL='/next;jsessionid=S7'", "0;URL='/next;jsessionid=<redacted>'"},
 		{"Refresh", "3, /x?a=S8", "3, /x?a=<redacted>"},
@@ -145,8 +136,8 @@ func TestTheURLOfAHeaderIsMasked(t *testing.T) {
 		{"Link", `</p?page=2&token=S9>; rel="next", </q;jsessionid=S10>; rel=prev`, `</p?page=<redacted>&token=<redacted>>; rel="next", </q;jsessionid=<redacted>>; rel=prev`},
 		{"X-Next", "/app;jsessionid=kept?token=kept", "/app;jsessionid=kept?token=kept"},
 	} {
-		if got := RedactHeaderValue(c.name, c.value); got != c.want {
-			t.Errorf("RedactHeaderValue(%q, %q) = %q, want %q", c.name, c.value, got, c.want)
+		if got := HeaderValue(c.name, c.value); got != c.want {
+			t.Errorf("HeaderValue(%q, %q) = %q, want %q", c.name, c.value, got, c.want)
 		}
 	}
 }
@@ -171,21 +162,21 @@ func TestRedactText(t *testing.T) {
 		`detail: token=s3cretKKK`:                                           "s3cretKKK",
 		`your jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl is bad`: "eyJhbGciOiJIUzI1NiJ9",
 	} {
-		got := RedactText(text)
-		if strings.Contains(got, secret) || !strings.Contains(got, Redacted) {
-			t.Errorf("RedactText(%q) = %q", text, got)
+		got := Text(text)
+		if strings.Contains(got, secret) || !strings.Contains(got, Mask) {
+			t.Errorf("Text(%q) = %q", text, got)
 		}
 	}
-	// A URL's userinfo is withheld as RedactURL withholds it, up to the
+	// A URL's userinfo is withheld as URL withholds it, up to the
 	// authority's last @.
 	for text, want := range map[string]string{
-		`Get "https://user:hunter2@host/x?token=abc": refused`: `Get "https://redacted:redacted@host/x?token=` + Redacted + `": refused`,
+		`Get "https://user:hunter2@host/x?token=abc": refused`: `Get "https://redacted:redacted@host/x?token=` + Mask + `": refused`,
 		`dial ftp://bob:p@ss@files.example/: timeout`:          `dial ftp://redacted:redacted@files.example/: timeout`,
 		`see s3+http://key@bucket and mailto:a@b.example`:      `see s3+http://redacted:redacted@bucket and mailto:a@b.example`,
 		`https://host/path@x stays`:                            `https://host/path@x stays`,
 	} {
-		if got := RedactText(text); got != want {
-			t.Errorf("RedactText(%q) = %q, want %q", text, got, want)
+		if got := Text(text); got != want {
+			t.Errorf("Text(%q) = %q, want %q", text, got, want)
 		}
 	}
 	// An XML element named like a credential has its content masked, text
@@ -193,16 +184,16 @@ func TestRedactText(t *testing.T) {
 	// and the rest stay. So does JSON written as a string in JSON, its
 	// quotes escaped.
 	for text, want := range map[string]string{
-		`<login><user>u</user><password>hunter2</password></login>`: `<login><user>u</user><password>` + Redacted + `</password></login>`,
-		`<s:Body><ns:apiKey type="x">hunter2</ns:apiKey></s:Body>`:  `<s:Body><ns:apiKey type="x">` + Redacted + `</ns:apiKey></s:Body>`,
-		"<Password><![CDATA[hunter2 & <more>]]></Password>":         "<Password>" + Redacted + "</Password>",
+		`<login><user>u</user><password>hunter2</password></login>`: `<login><user>u</user><password>` + Mask + `</password></login>`,
+		`<s:Body><ns:apiKey type="x">hunter2</ns:apiKey></s:Body>`:  `<s:Body><ns:apiKey type="x">` + Mask + `</ns:apiKey></s:Body>`,
+		"<Password><![CDATA[hunter2 & <more>]]></Password>":         "<Password>" + Mask + "</Password>",
 		`<password>hunter2</passwordx>`:                             `<password>hunter2</passwordx>`,
-		`<author>Bob</author><authToken>hunter2</authToken>`:        `<author>Bob</author><authToken>` + Redacted + `</authToken>`,
-		`{"data":"{\"password\":\"hun\\\\ter2\",\"user\":\"u\"}"}`:  `{"data":"{\"password\":\"` + Redacted + `\",\"user\":\"u\"}"}`,
-		`{"data":"{\"token\": \"hunter2\"}"}`:                       `{"data":"{\"token\": \"` + Redacted + `\"}"}`,
+		`<author>Bob</author><authToken>hunter2</authToken>`:        `<author>Bob</author><authToken>` + Mask + `</authToken>`,
+		`{"data":"{\"password\":\"hun\\\\ter2\",\"user\":\"u\"}"}`:  `{"data":"{\"password\":\"` + Mask + `\",\"user\":\"u\"}"}`,
+		`{"data":"{\"token\": \"hunter2\"}"}`:                       `{"data":"{\"token\": \"` + Mask + `\"}"}`,
 	} {
-		if got := RedactText(text); got != want {
-			t.Errorf("RedactText(%q) = %q, want %q", text, got, want)
+		if got := Text(text); got != want {
+			t.Errorf("Text(%q) = %q, want %q", text, got, want)
 		}
 	}
 	for _, text := range []string{
@@ -216,8 +207,8 @@ func TestRedactText(t *testing.T) {
 		"author: Bob authority=ca keyboard: us tokenizer=bpe",
 		`{"author":"Bob","authors":["Ann"]}`,
 	} {
-		if got := RedactText(text); got != text {
-			t.Errorf("RedactText(%q) changed it to %q", text, got)
+		if got := Text(text); got != text {
+			t.Errorf("Text(%q) changed it to %q", text, got)
 		}
 	}
 }
@@ -234,8 +225,8 @@ func TestRedactTextMasksTheCodeAndTicketOfAURL(t *testing.T) {
 		"/login?service=x;Ticket=S5":                                         "/login?service=x;Ticket=<redacted>",
 		`{"code":401,"ticket":"T-1","next":"/cb?country_code=BG&barcode=1"}`: `{"code":401,"ticket":"T-1","next":"/cb?country_code=<redacted>&barcode=1"}`,
 	} {
-		if got := RedactText(text); got != want {
-			t.Errorf("RedactText(%q) = %q, want %q", text, got, want)
+		if got := Text(text); got != want {
+			t.Errorf("Text(%q) = %q, want %q", text, got, want)
 		}
 	}
 	for _, text := range []string{
@@ -244,8 +235,8 @@ func TestRedactTextMasksTheCodeAndTicketOfAURL(t *testing.T) {
 		"code=401 ticket=T-1",
 		"status;code: 401",
 	} {
-		if got := RedactText(text); got != text {
-			t.Errorf("RedactText(%q) changed it to %q", text, got)
+		if got := Text(text); got != text {
+			t.Errorf("Text(%q) changed it to %q", text, got)
 		}
 	}
 }
@@ -255,7 +246,7 @@ func TestRedactTextMasksTheCodeAndTicketOfAURL(t *testing.T) {
 func TestRedactURLErrors(t *testing.T) {
 	cause := errors.New("connection refused")
 	inner := &url.Error{Op: "Get", URL: "http://user:pw@host/x?api_key=s3cretA&token=s3cretB", Err: cause}
-	err := RedactURLErrors(fmt.Errorf("HTTP request failed: %w", inner))
+	err := URLErrors(fmt.Errorf("HTTP request failed: %w", inner))
 	if text := err.Error(); strings.Contains(text, "s3cret") || strings.Contains(text, ":pw@") ||
 		!strings.Contains(text, `"http://redacted:redacted@host/x?api_key=<redacted>&token=<redacted>"`) {
 		t.Fatalf("%s", text)
@@ -263,14 +254,14 @@ func TestRedactURLErrors(t *testing.T) {
 	if !errors.Is(err, cause) {
 		t.Fatal("the cause is lost")
 	}
-	if RedactURLErrors(nil) != nil {
+	if URLErrors(nil) != nil {
 		t.Fatal("nil became an error")
 	}
 	if _, ok := errors.AsType[*url.Error](err); !ok {
 		t.Fatal("the url.Error is lost")
 	}
 	// An error quoting no URL is left as it is.
-	if plain := errors.New("no"); RedactURLErrors(plain) != plain { //nolint:errorlint // the very same error, not one like it
+	if plain := errors.New("no"); URLErrors(plain) != plain { //nolint:errorlint // the very same error, not one like it
 		t.Fatal("an error without a URL was wrapped")
 	}
 }
@@ -319,17 +310,14 @@ func TestAQueryIsMaskedWhereItStands(t *testing.T) {
 			}
 			return "https://host/p?" + query
 		}
-		if got := RedactURLString(raw, MaskQueryValues); got != want(tc.report) {
+		if got := URLString(raw, MaskQueryValues); got != want(tc.report) {
 			t.Errorf("a report of %q shows %q, want %q", tc.query, got, want(tc.report))
 		}
-		if got := RedactURLString(raw, MaskCredentialQueryValues); got != want(tc.displayed) {
+		if got := URLString(raw, MaskCredentialQueryValues); got != want(tc.displayed) {
 			t.Errorf("%q is displayed as %q, want %q", tc.query, got, want(tc.displayed))
 		}
-		if got := safeTarget(raw); got != want(tc.displayed) {
-			t.Errorf("the target with %q is displayed as %q, want %q", tc.query, got, want(tc.displayed))
-		}
 		// An error quoting the URL shows it as a report does.
-		err := RedactURLErrors(&url.Error{Op: "Get", URL: raw, Err: errors.New("connection refused")})
+		err := URLErrors(&url.Error{Op: "Get", URL: raw, Err: errors.New("connection refused")})
 		if text := err.Error(); !strings.Contains(text, `"`+want(tc.report)+`"`) || strings.Contains(text, "SECRET") || strings.Contains(text, "CRET") {
 			t.Errorf("an error quoting %q reads %q", tc.query, text)
 		}
@@ -342,10 +330,10 @@ func TestAQueryIsMaskedWhereItStands(t *testing.T) {
 	}
 	// A credential in the userinfo or the fragment is withheld as before,
 	// beside a query shown as written.
-	if got := safeTarget("http://user:SECRET@host/m?a=1;b=2#access_token=SECRET"); got != "http://redacted:redacted@host/m?a=1;b=2" {
-		t.Errorf("safeTarget = %q", got)
+	if got := URLString("http://user:SECRET@host/m?a=1;b=2#access_token=SECRET", MaskCredentialQueryValues); got != "http://redacted:redacted@host/m?a=1;b=2" {
+		t.Errorf("a displayed target shows %q", got)
 	}
-	if got := RedactURLString("http://user:SECRET@host/m?a=1;b=2#access_token=SECRET", MaskQueryValues); got != "http://redacted:redacted@host/m?a=<redacted>;b=<redacted>" {
+	if got := URLString("http://user:SECRET@host/m?a=1;b=2#access_token=SECRET", MaskQueryValues); got != "http://redacted:redacted@host/m?a=<redacted>;b=<redacted>" {
 		t.Errorf("a report shows %q", got)
 	}
 }
@@ -374,7 +362,7 @@ func TestAQueryNameIsReadAsAServerReadsIt(t *testing.T) {
 }
 
 // A debug report's request line shows the values of the query pairs the
-// configuration set (RedactRequestURL), read with their escapes decoded,
+// configuration set (RequestURL), read with their escapes decoded,
 // and masks every other: one whose name reads as a credential's, whatever
 // the configuration says, one next to a ;, which a server may split, and
 // one whose escapes do not decode; the userinfo and the fragment are
@@ -385,10 +373,10 @@ func TestARequestLineShowsTheConfiguredQueryValuesAlone(t *testing.T) {
 		return name == "tenant" && value == "a b" || name == "api_key" || name == "x" || name == "y" || name == "z" && value == "%ZZ"
 	}
 	raw := "https://user:pw@h/p?tenant=a+b&api_key=1&own=2&x=1;y=2&z=%ZZ&tenant=c#frag"
-	if got, want := RedactRequestURL(raw, configured), "https://redacted:redacted@h/p?tenant=a+b&api_key=<redacted>&own=<redacted>&x=<redacted>;y=<redacted>&z=<redacted>&tenant=<redacted>"; got != want {
+	if got, want := RequestURL(raw, configured), "https://redacted:redacted@h/p?tenant=a+b&api_key=<redacted>&own=<redacted>&x=<redacted>;y=<redacted>&z=<redacted>&tenant=<redacted>"; got != want {
 		t.Errorf("shown\n%s\nwant\n%s", got, want)
 	}
-	if got, want := RedactRequestURL(raw, nil), RedactURLString(raw, MaskQueryValues); got != want {
+	if got, want := RequestURL(raw, nil), URLString(raw, MaskQueryValues); got != want {
 		t.Errorf("with nothing configured %s, want %s", got, want)
 	}
 }

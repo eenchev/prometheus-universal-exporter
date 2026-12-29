@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The http request type: a GET, or another method, against the target URL.
@@ -140,7 +141,7 @@ func (httpRequester) Validate(c *model.Collector) error {
 	}
 	own := httpRequest(c)
 	if own.Signature != nil && own.AWSSigV4 != nil {
-		return fmt.Errorf("collector %q %w", c.Name, errBothSignatures)
+		return errBothSignatures
 	}
 	if err := validateSignature(c, own.Signature); err != nil {
 		return err
@@ -153,12 +154,12 @@ func (httpRequester) Validate(c *model.Collector) error {
 	}
 	method, err := CheckHTTPMethod(own.Method)
 	if err != nil {
-		return fmt.Errorf("collector %q has unsupported method %q; %w", c.Name, own.Method, err)
+		return fmt.Errorf("has unsupported method %q; %w", own.Method, err)
 	}
 	own.Method = method
 	c.Request.Own = own
 	if decoder := headUndecodable(c); decoder != "" && method == http.MethodHead {
-		return fmt.Errorf("collector %q decodes with %s, which fails on an empty body, but sends method HEAD, whose answer has none, so every scrape would fail to decode it; set decoder.type to none to read only the status and the headers, or use GET", c.Name, decoder)
+		return fmt.Errorf("decodes with %s, which fails on an empty body, but sends method HEAD, whose answer has none, so every scrape would fail to decode it; set decoder.type to none to read only the status and the headers, or use GET", decoder)
 	}
 	if err := ValidateUnixSocket(c, c.Request.UnixSocket); err != nil {
 		return err
@@ -217,7 +218,7 @@ func httpKeyRules() map[string]map[string]any {
 // httpOwnKeyRules are the rules of the keys but those that sign a request.
 func httpOwnKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"method":                {"enum": SchemaOptionalEnum(HTTPMethodSpellings()), "description": "HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD, in upper case or lower case, and sent in upper case. Defaults to GET."},
+		"method":                {"enum": schemarule.OptionalEnum(HTTPMethodSpellings()), "description": "HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD, in upper case or lower case, and sent in upper case. Defaults to GET."},
 		"body":                  {"description": "http: the request body. May contain {{param_name}} placeholders, written as |json, |number, |form, |xml or |raw: {{param_service|json}}. See docs/REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query."},
 		"pagination":            httpPaginationRule(),
 		"fastcgi":               {"description": "http: send the requests to a FastCGI application, such as PHP-FPM, in place of an HTTP server: the URL's host and port, 80 by default, or unix_socket, are where; its path is the script, SCRIPT_NAME; its query, headers and body are QUERY_STRING, HTTP_ parameters and the request's stdin. The CGI answer is read as an HTTP answer, its Status header the status. http:// targets alone; not with proxy_url, login or tls. {} sends the request as it is. See docs/REQUESTS-CONNECTIONS.md#fastcgi."},
@@ -227,7 +228,7 @@ func httpOwnKeyRules() map[string]map[string]any {
 		"stream.messages":       {"minimum": 0, "maximum": streamMaxMessages, "description": "Reading ends once this many messages have come, before the window has passed. No bound when left out."},
 		"stream.window":         {"description": "How long the body is read, at most nine tenths of the time the scrape has left. Defaults to 5s."},
 		"pagination.type":       {"enum": model.PaginationTypes, "description": "Required. How the next page is found. link: the URL of the Link header's rel=\"next\" (RFC 8288). next_url: the URL next reads from the page. cursor: the value next reads from the page, sent as the query parameter param. page: a page number in param, from start, one more each page. offset: an offset in param, from start, moved on by the items each page holds, or by size."},
-		"pagination.items":      {"not": SchemaOnlyBlanks(), "description": "Required. The jq path of the array each page holds its items in, such as .items, .data.results, or . for a page that is an array. The merged answer is the first page with this array holding the items of every page, in order."},
+		"pagination.items":      {"not": schemarule.OnlyBlanks(), "description": "Required. The jq path of the array each page holds its items in, such as .items, .data.results, or . for a page that is an array. The merged answer is the first page with this array holding the items of every page, in order."},
 		"pagination.next":       {"description": "Required with type next_url and cursor, and for no other: the jq expression of the next page's URL, absolute or relative to the page's, or of its cursor, read from the page, with $headers and $status as in a rule. null, false or \"\" ends the pages."},
 		"pagination.param":      {"description": "Required with type cursor, page and offset, and for no other: the query parameter the cursor, the page number or the offset is sent in. It replaces a parameter of that name in the target's query; request.query may not set it."},
 		"pagination.start":      {"description": "page and offset: the first page's number, 1 when left out, or offset, 0 when left out. The first page is asked for with it; 0 numbers the pages from 0."},
@@ -255,10 +256,10 @@ func httpPaginationRule() map[string]any {
 	return map[string]any{
 		"description": "http: fetch the further pages of a paginated answer and merge them into one JSON document, the first page with its items array holding every page's items, which the decoder and the rules read as the answer. Every page is sent the request's headers, credentials and body, and must stay on the target's scheme, host and port. The decoder is json. See docs/REQUESTS-PAGINATION.md#pagination.",
 		"allOf": []any{
-			SchemaWrittenKey("type"),
-			SchemaWrittenKey("items"),
-			map[string]any{"if": when(model.PaginationNextURL, model.PaginationCursor), "then": SchemaWrittenKey("next"), "else": map[string]any{"not": SchemaWrittenKey("next")}},
-			map[string]any{"if": when(model.PaginationCursor, model.PaginationPage, model.PaginationOffset), "then": SchemaWrittenKey("param"), "else": map[string]any{"not": SchemaWrittenKey("param")}},
+			schemarule.WrittenKey("type"),
+			schemarule.WrittenKey("items"),
+			map[string]any{"if": when(model.PaginationNextURL, model.PaginationCursor), "then": schemarule.WrittenKey("next"), "else": map[string]any{"not": schemarule.WrittenKey("next")}},
+			map[string]any{"if": when(model.PaginationCursor, model.PaginationPage, model.PaginationOffset), "then": schemarule.WrittenKey("param"), "else": map[string]any{"not": schemarule.WrittenKey("param")}},
 			map[string]any{"if": when(model.PaginationPage, model.PaginationOffset), "else": map[string]any{"not": map[string]any{"required": []string{"start"}}}},
 			map[string]any{"if": when(model.PaginationOffset), "else": map[string]any{"properties": map[string]any{"size": map[string]any{"const": 0}}}},
 		},

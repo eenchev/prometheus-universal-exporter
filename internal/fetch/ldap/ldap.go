@@ -19,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/ber"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The ldap request type searches an LDAP directory and hands the transforms
@@ -163,7 +164,6 @@ func init() {
 		CheckTargetRequest: checkLDAPTargetRequest,
 		Stage:              "ldap",
 		CheckFiles:         checkLDAPFiles,
-		Families:           []string{"http_exporter_ldap_connections", "http_exporter_ldap_connects_total", "http_exporter_ldap_limit_waits_total", "http_exporter_ldap_limit_failures_total"},
 	}))
 	fetch.TemplateEscapers["ldap_dn"] = func(where, name, value string) (string, error) {
 		written, err := ldapEscapeDNValue(value)
@@ -242,60 +242,55 @@ func validateLDAPRequest(x *model.Collector) error {
 	r := &x.Request
 	own := ldapRequest(x)
 	if s := r.StartTLS; s != "" && s != ldapStartTLSRequired && s != ldapStartTLSNever {
-		return fmt.Errorf("collector %q request.starttls %q is not required or never", x.Name, s)
+		return fmt.Errorf("request.starttls %q is not required or never", s)
 	}
 	t := r.TLS
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
-	if t.ServerName != "" {
-		if _, err := fetch.CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
-		}
+	if err := fetch.CheckTLSBlock(t); err != nil {
+		return err
 	}
 	if own.BindDN != "" {
 		if fetch.HasPathParams(own.BindDN) {
-			return fmt.Errorf("collector %q request.bind_dn %q has a placeholder; the account is used as it is written", x.Name, own.BindDN)
+			return fmt.Errorf("request.bind_dn %q has a placeholder; the account is used as it is written", own.BindDN)
 		}
 		if strings.TrimSpace(own.BindDN) == "" {
-			return fmt.Errorf("collector %q request.bind_dn is blanks alone; name the account's DN, or take the key out for an anonymous bind", x.Name)
+			return errors.New("request.bind_dn is blanks alone; name the account's DN, or take the key out for an anonymous bind")
 		}
 		if err := checkLDAPDN(own.BindDN); err != nil {
-			return fmt.Errorf("collector %q request.bind_dn %q is not a DN: %w", x.Name, own.BindDN, err)
+			return fmt.Errorf("request.bind_dn %q is not a DN: %w", own.BindDN, err)
 		}
 		// The Collectors page's playground makes no request, and may name no
 		// file.
 		if r.PasswordFile == "" && !x.RequestNotMade {
-			return fmt.Errorf("collector %q sets request.bind_dn without request.password_file; a simple bind with a DN and no password is an unauthenticated bind, which a server takes without checking anything, so name the file of the account's password", x.Name)
+			return errors.New("sets request.bind_dn without request.password_file; a simple bind with a DN and no password is an unauthenticated bind, which a server takes without checking anything, so name the file of the account's password")
 		}
 	}
 	if r.PasswordFile != "" {
 		if strings.TrimSpace(r.PasswordFile) == "" {
-			return fmt.Errorf("collector %q request.password_file is blanks alone; name the file of the password, or take the key out", x.Name)
+			return errors.New("request.password_file is blanks alone; name the file of the password, or take the key out")
 		}
 		if own.BindDN == "" {
-			return fmt.Errorf("collector %q sets request.password_file without request.bind_dn; a password is sent with the DN of its account, so name it in bind_dn", x.Name)
+			return errors.New("sets request.password_file without request.bind_dn; a password is sent with the DN of its account, so name it in bind_dn")
 		}
 	}
 	if own.SASLExternal {
 		switch {
 		case own.BindDN != "" || r.PasswordFile != "":
-			return fmt.Errorf("collector %q sets request.sasl_external beside request.bind_dn or request.password_file; a SASL EXTERNAL bind is as the TLS client certificate's identity, and sends neither", x.Name)
+			return errors.New("sets request.sasl_external beside request.bind_dn or request.password_file; a SASL EXTERNAL bind is as the TLS client certificate's identity, and sends neither")
 		case t.CertFile == "" && !x.RequestNotMade:
-			return fmt.Errorf("collector %q sets request.sasl_external without request.tls.cert_file and key_file; a SASL EXTERNAL bind is as the client certificate presented over TLS, so name it", x.Name)
+			return errors.New("sets request.sasl_external without request.tls.cert_file and key_file; a SASL EXTERNAL bind is as the client certificate presented over TLS, so name it")
 		}
 	}
 	if err := fetch.CheckKeepConnection(x); err != nil {
 		return err
 	}
 	if len(own.Searches) == 0 {
-		return fmt.Errorf("collector %q has no request.searches; name at least one search, such as {name: people, base: \"ou=people,dc=example,dc=org\", filter: \"(objectClass=person)\"}", x.Name)
+		return errors.New("has no request.searches; name at least one search, such as {name: people, base: \"ou=people,dc=example,dc=org\", filter: \"(objectClass=person)\"}")
 	}
 	// The entries are written in place, in the list Own holds.
 	names := map[string]bool{}
 	for i := range own.Searches {
 		if err := checkLDAPSearch(&own.Searches[i], i, names); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	}
 	return nil
@@ -1155,8 +1150,8 @@ func ldapSchemaRule() map[string]any {
 	return map[string]any{
 		"required": []string{"searches"},
 		"allOf": []any{
-			map[string]any{"if": fetch.SchemaWrittenKey("bind_dn"), "then": fetch.SchemaWrittenKey("password_file")},
-			map[string]any{"if": fetch.SchemaWrittenKey("password_file"), "then": fetch.SchemaWrittenKey("bind_dn")},
+			map[string]any{"if": schemarule.WrittenKey("bind_dn"), "then": schemarule.WrittenKey("password_file")},
+			map[string]any{"if": schemarule.WrittenKey("password_file"), "then": schemarule.WrittenKey("bind_dn")},
 		},
 	}
 }
@@ -1180,14 +1175,14 @@ func ldapTemplates(c *model.Collector, _ fetch.RequestOverrides) []fetch.Templat
 // collector's own keys.
 func ldapKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"bind_dn":                 {"not": fetch.SchemaOnlyBlanks(), "description": "ldap: the DN a simple bind is made as, such as cn=exporter,ou=services,dc=example,dc=org, with password_file, which it requires; left out, the bind is anonymous. See docs/LDAP.md#binding."},
+		"bind_dn":                 {"not": schemarule.OnlyBlanks(), "description": "ldap: the DN a simple bind is made as, such as cn=exporter,ou=services,dc=example,dc=org, with password_file, which it requires; left out, the bind is anonymous. See docs/LDAP.md#binding."},
 		"sasl_external":           {"description": "ldap: bind with SASL EXTERNAL, as the identity of the TLS client certificate request.tls.cert_file and key_file present, in place of a simple bind; not with bind_dn or password_file. A client certificate makes the connection TLS. See docs/LDAP.md#a-client-certificate."},
-		"starttls":                {"enum": fetch.SchemaOptionalEnum([]string{ldapStartTLSRequired, ldapStartTLSNever}), "description": "ldap: required begins TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says. Not with an ldaps:// target. See docs/LDAP.md#tls."},
+		"starttls":                {"enum": schemarule.OptionalEnum([]string{ldapStartTLSRequired, ldapStartTLSNever}), "description": "ldap: required begins TLS with the StartTLS operation on a plaintext connection, port 389 when the target names none, verifying the server as request.tls says. Not with an ldaps:// target. See docs/LDAP.md#tls."},
 		"searches":                {"minItems": 1, "description": "ldap, required: the searches whose results the document holds under .searches.<name>, each {name, base, scope, filter, attributes, count_only, max_entries}. See docs/LDAP.md#searches."},
 		"searches[]":              {"required": []string{"name"}},
 		"searches[].name":         {"pattern": ldapSearchNamePattern, "description": "The name the result is put under in the document's searches: letters, digits and _, not starting with a digit, unique among the collector's searches."},
 		"searches[].base":         {"description": "The DN the search starts at, such as ou=people,dc=example,dc=org; left out or \"\", the root DSE. May contain {{param_name}} placeholders in its attribute values, filled escaped as RFC 4514 escapes a value."},
-		"searches[].scope":        {"enum": fetch.SchemaOptionalEnum(ldapScopeNames), "description": "base, the base entry alone; one, the entries right under it; sub, the base and everything under it. Defaults to sub."},
+		"searches[].scope":        {"enum": schemarule.OptionalEnum(ldapScopeNames), "description": "base, the base entry alone; one, the entries right under it; sub, the base and everything under it. Defaults to sub."},
 		"searches[].filter":       {"description": "An RFC 4515 filter in parentheses, such as (&(objectClass=user)(cn=a*)); defaults to (objectClass=*). May contain {{param_name}} placeholders in its values, filled escaped as RFC 4515 escapes a value, so a probe cannot change the filter's structure."},
 		"searches[].attributes":   {"description": "The attributes each entry is read with, such as [cn, mail], * for every user attribute or + for every operational one; left out, the entries' DNs alone. Leave binary attributes, such as objectGUID or jpegPhoto, out: a value that is not UTF-8 fails the scrape."},
 		"searches[].attributes[]": {"pattern": ldapAttributePattern, "description": "An attribute's name or OID, with options after ;, or * or +."},

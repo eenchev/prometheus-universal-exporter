@@ -21,6 +21,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // A credential is read from a file at each scrape, by the key that names the
@@ -137,7 +138,7 @@ func parseSecretRef(value string) (SecretReference, error) {
 		return SecretReference{}, fmt.Errorf("%q names no secret store; a reference is written %sstore/path#field, the store by its name in secret_stores", written, SecretReferencePrefix)
 	case strings.Trim(ref.Path, "/") == "":
 		return SecretReference{}, fmt.Errorf("%q names no secret; after the store comes the secret's path in it", written)
-	case strings.ContainsFunc(ref.Path+ref.Version+ref.Stage+ref.Field, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+	case model.HasControl(ref.Path + ref.Version + ref.Stage + ref.Field):
 		return SecretReference{}, fmt.Errorf("%q has a control character", written)
 	}
 	ref.Path = strings.Trim(ref.Path, "/")
@@ -1094,7 +1095,7 @@ func secretStoreSaid(body []byte) string {
 		}
 		return r
 	}, strings.ToValidUTF8(text, "?"))
-	return model.CutTo(RedactText(text), 300, false)
+	return model.CutTo(redact.Text(text), 300, false)
 }
 
 // secretClient is the HTTP client a store is asked with. It uses the default

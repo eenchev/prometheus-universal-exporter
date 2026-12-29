@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
@@ -107,7 +108,6 @@ func init() {
 			return map[string]any{"required": []any{"paths"}}
 		},
 		CheckFiles: fetch.BrokerFileWarnings,
-		Families:   []string{"http_exporter_gnmi_connections", "http_exporter_gnmi_connects_total", "http_exporter_gnmi_limit_waits_total", "http_exporter_gnmi_limit_failures_total"},
 	}))
 }
 
@@ -127,24 +127,24 @@ func (gnmiRequester) Validate(c *model.Collector) error {
 	}
 	switch {
 	case len(r.Paths) == 0 && !c.RequestNotMade:
-		return fmt.Errorf("collector %q has no request.paths; a gnmi collector asks for at least one path, such as /interfaces/interface/state/counters", c.Name)
+		return errors.New("has no request.paths; a gnmi collector asks for at least one path, such as /interfaces/interface/state/counters")
 	case len(r.Paths) > maxPaths:
-		return fmt.Errorf("collector %q request.paths has %d paths, more than %d", c.Name, len(r.Paths), maxPaths)
+		return fmt.Errorf("request.paths has %d paths, more than %d", len(r.Paths), maxPaths)
 	case encodings[r.Encoding] == 0 && r.Encoding != "json":
-		return fmt.Errorf("collector %q request.encoding is %q; want json_ietf, json, proto, ascii or bytes, in lower case", c.Name, r.Encoding)
+		return fmt.Errorf("request.encoding is %q; want json_ietf, json, proto, ascii or bytes, in lower case", r.Encoding)
 	case dataTypes[r.DataType] == 0 && r.DataType != "all":
-		return fmt.Errorf("collector %q request.data_type is %q; want all, config, state or operational, in lower case", c.Name, r.DataType)
-	case fetch.HasPathParams(r.GNMITarget) || strings.ContainsFunc(r.GNMITarget, func(c rune) bool { return c < 0x20 || c == 0x7f }):
-		return fmt.Errorf("collector %q request.gnmi_target has a placeholder or a control character; write the name as the device knows it", c.Name)
+		return fmt.Errorf("request.data_type is %q; want all, config, state or operational, in lower case", r.DataType)
+	case fetch.HasPathParams(r.GNMITarget) || model.HasControl(r.GNMITarget):
+		return errors.New("request.gnmi_target has a placeholder or a control character; write the name as the device knows it")
 	}
 	for i, text := range r.Paths {
 		if _, err := parsePath(text); err != nil {
-			return fmt.Errorf("collector %q request.paths[%d] %q %w", c.Name, i, text, err)
+			return fmt.Errorf("request.paths[%d] %q %w", i, text, err)
 		}
 	}
 	if r.Prefix != "" {
 		if _, err := parsePath(r.Prefix); err != nil {
-			return fmt.Errorf("collector %q request.prefix %q %w", c.Name, r.Prefix, err)
+			return fmt.Errorf("request.prefix %q %w", r.Prefix, err)
 		}
 	}
 	c.Request.Own = r
@@ -160,10 +160,10 @@ func gnmiKeyRules() map[string]map[string]any {
 	encodingNames := []string{"json_ietf", "json", "proto", "ascii", "bytes"}
 	return map[string]map[string]any{
 		"paths":       {"minItems": 1, "maxItems": maxPaths, "items": map[string]any{"type": "string", "pattern": "^([A-Za-z0-9_.-]+:)?/"}, "description": "gnmi, required: the paths asked for, after the gNMI path conventions, such as /interfaces/interface[name=eth0]/state/counters; an origin before the first /, as openconfig:/interfaces. See docs/GNMI.md#paths."},
-		"prefix":      {"pattern": fetch.SchemaOptionalPattern("^([A-Za-z0-9_.-]+:)?/"), "description": "gnmi: a path every path of paths is under, sent as the GetRequest's prefix."},
+		"prefix":      {"pattern": schemarule.OptionalPattern("^([A-Za-z0-9_.-]+:)?/"), "description": "gnmi: a path every path of paths is under, sent as the GetRequest's prefix."},
 		"gnmi_target": {"description": "gnmi: the target field of the prefix: the name of a device behind the one asked, as a gNMI gateway reads it."},
-		"encoding":    {"enum": fetch.SchemaOptionalEnum(encodingNames), "description": "gnmi: the encoding the values are asked in: json_ietf, the default, json, proto, ascii or bytes. json and json_ietf values are flattened into leaves; proto and bytes values are passed on in base64. See docs/GNMI.md#encodings."},
-		"data_type":   {"enum": fetch.SchemaOptionalEnum([]string{"all", "config", "state", "operational"}), "description": "gnmi: the data asked for: all, the default, config, state or operational."},
+		"encoding":    {"enum": schemarule.OptionalEnum(encodingNames), "description": "gnmi: the encoding the values are asked in: json_ietf, the default, json, proto, ascii or bytes. json and json_ietf values are flattened into leaves; proto and bytes values are passed on in base64. See docs/GNMI.md#encodings."},
+		"data_type":   {"enum": schemarule.OptionalEnum([]string{"all", "config", "state", "operational"}), "description": "gnmi: the data asked for: all, the default, config, state or operational."},
 	}
 }
 

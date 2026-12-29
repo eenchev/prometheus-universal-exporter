@@ -12,6 +12,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -303,7 +304,7 @@ func collectorKeySchemaRules() map[string]map[string]any {
 		"collectors[].limits.max_script_memory":         leastSizeRule(minScriptMemory, "The most memory, as address space, each of the collector's Python workers may use, the interpreter and its libraries included, such as 256MiB. A script that needs more fails with a MemoryError. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 32MiB; 0, the default, leaves it unbounded. Enforced on Linux."),
 		"collectors[].limits.max_expression_memory":     leastSizeRule(minExpressionMemory, "jq and yq: the most the exporter's memory may grow by while the collector's transform runs, or a jq expression of its pagination or its login, such as 64MiB. One that takes it past that is stopped and its scrape fails as a limit exceeded. The memory is the whole exporter's, so scrapes running beside it count. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB, under 2^63 bytes. At least 1MiB; 0, or left out, is the default, 256MiB."),
 		"collectors[].limits.max_output_bytes":          leastOutputRule(),
-		"collectors[].limits.script_timeout":            {"not": fetch.SchemaLeastDuration(MinScriptTimeout, true), "description": "How long a Python script may run. Starting the interpreter is not counted. At least 1ms; defaults to 100ms."},
+		"collectors[].limits.script_timeout":            {"not": schemarule.LeastDuration(MinScriptTimeout, true), "description": "How long a Python script may run. Starting the interpreter is not counted. At least 1ms; defaults to 100ms."},
 		"collectors[].limits.max_response_bytes":        leastResponseRule("The most bytes of an answer the collector reads, decompressed; 10MiB by default. Of a request type that makes several requests or reads several files, its page says what one limit covers."),
 		"collectors[].transform.namespaces":             {"propertyNames": map[string]any{"pattern": `^[^\s:0-9.-][^\s:]*$`}, "description": "xpath: the prefixes of the collector's expressions, each with its namespace URI, such as {a: \"http://www.w3.org/2005/Atom\"}. A prefix is not empty: a document's default namespace gets one too. A prefix with the URI \"\" matches the names in no namespace."},
 		"collectors[].request.headers":                  {"propertyNames": headerNames(), "description": "http and graphite: headers sent to the target. A name is an HTTP token, letters, digits and !#$%&'*+-.^_`|~, set once whatever its case, and not Accept-Encoding, which the exporter sets itself. Values may contain {{param_name}} placeholders."},
@@ -328,7 +329,7 @@ func collectorRequestKeySchemaRules() map[string]map[string]any {
 		"collectors[].request":                                 requestSchemaRule(),
 		"collectors[].request.type":                            {"enum": fetch.BuiltRequestTypes(), "description": "Required. How the collector reaches its data."},
 		"collectors[].request.path":                            {"description": "http and graphite: joined onto the target URL; it cannot hold ? or #, and query parameters go under request.query. localfile: the file, relative to request.root and joined after the target. sshfile: the file on the host, relative to request.root. s3file: the object, relative to request.root, its key the two joined. May contain {{param_name}} or {{param_name:default}} path parameters, filled by param_<name> probe parameters."},
-		"collectors[].request.root":                            {"not": map[string]any{"type": "string", "pattern": "^[" + fetch.SchemaSurroundingBlank + "]*[^/" + fetch.SchemaSurroundingBlank + "]"}, "description": "localfile, sshfile and s3file, required: the absolute directory the collector may read files under, on the exporter's filesystem or on the host, or, for s3file, the key prefix written as one, /exports/app for the keys under exports/app/. No read reaches outside it, through .. or a symbolic link. Not / for localfile; / is taken for sshfile, for an account confined to its own tree, and for s3file, for every key of the bucket. See docs/LOCALFILE.md, docs/SSHFILE.md and docs/S3FILE.md."},
+		"collectors[].request.root":                            {"not": map[string]any{"type": "string", "pattern": "^[" + schemarule.SurroundingBlank + "]*[^/" + schemarule.SurroundingBlank + "]"}, "description": "localfile, sshfile and s3file, required: the absolute directory the collector may read files under, on the exporter's filesystem or on the host, or, for s3file, the key prefix written as one, /exports/app for the keys under exports/app/. No read reaches outside it, through .. or a symbolic link. Not / for localfile; / is taken for sshfile, for an account confined to its own tree, and for s3file, for every key of the bucket. See docs/LOCALFILE.md, docs/SSHFILE.md and docs/S3FILE.md."},
 		"collectors[].request.files":                           {"description": "localfile, sshfile and s3file: read every file of the directory whose name matches one of these patterns (path.Match syntax, no /), each checked on its own and labelled file. Not with request.path. See docs/LOCALFILE.md#reading-a-directory."},
 		"collectors[].request.max_files":                       {"description": "localfile, sshfile and s3file with request.files: the most files one scrape reads, in name order; the rest are skipped and logged. Defaults to 100."},
 		"collectors[].request.max_total_bytes":                 {"description": "localfile, sshfile and s3file with request.files: the most one scrape reads across every file; a file that would go past it is refused. Defaults to 64 MiB."},
@@ -350,7 +351,7 @@ func collectorRequestKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.xoauth2.scopes":                  {"description": "The scopes asked for, sent as scope; for Gmail, https://mail.google.com/."},
 		"collectors[].request.passphrase_file":                 {"not": onlyBlanks(), "description": "sshfile and sshexec, with private_key_file: the file of the passphrase an encrypted private key is decrypted with."},
 		"collectors[].request.known_hosts_file":                {"not": onlyBlanks(), "description": "sshfile and sshexec, required: the known_hosts file the host's key is verified against, as ssh-keyscan writes its lines; hashed lines and [host]:port are read. The key is always verified. See docs/SSHFILE.md#host-keys."},
-		"collectors[].request.keepalive_interval":              {"not": fetch.SchemaLeastDuration(time.Second, true), "description": "sshfile and sshexec: how often a keepalive is sent on the connection kept to a host, and how long each is given to be answered. At least 1s; defaults to 30s; 0 sends none."},
+		"collectors[].request.keepalive_interval":              {"not": schemarule.LeastDuration(time.Second, true), "description": "sshfile and sshexec: how often a keepalive is sent on the connection kept to a host, and how long each is given to be answered. At least 1s; defaults to 30s; 0 sends none."},
 		"collectors[].request.keepalive_count_max":             {"minimum": 1, "description": "sshfile and sshexec: how many keepalives in a row may go unanswered before the connection is closed and the next scrape makes a new one. At least 1; defaults to 3."},
 		"collectors[].request.idle_timeout":                    {"description": "sshfile and sshexec, and a type with keep_connection: how long a connection nothing uses is kept. Defaults to 5m; 0 keeps it as long as the collector is configured."},
 		"collectors[].request.keep_connection":                 {"description": "amqp, gnmi, kafka, ldap, mongodb, mqtt, nats, opcua and redis: true keeps the connection, logged in, for the next scrapes, instead of making one for each; false, the default, when left out. Closed after request.idle_timeout without a scrape. mqtt then also remembers the last message of each topic. See docs/REQUESTS-CONNECTIONS.md#kept-connections."},
@@ -361,7 +362,7 @@ func collectorRequestKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.connections.idle_timeout":        {"description": "sql: How long an idle connection is kept. Defaults to 5m; 0 keeps it as long as the collector is configured."},
 		"collectors[].request.connections.max_lifetime":        {"description": "sql: How long a connection is used before it is closed and made again. Defaults to 1h; 0 uses it as long as it works."},
 		"collectors[].request.connections.keepalive":           {"description": "sql: How a kept connection is found broken."},
-		"collectors[].request.connections.keepalive.interval":  {"not": fetch.SchemaLeastDuration(time.Second, true), "description": "sql: How often: the TCP keepalive interval, or how often the idle connections are pinged. At least 1s; defaults to 30s; 0 checks none."},
+		"collectors[].request.connections.keepalive.interval":  {"not": schemarule.LeastDuration(time.Second, true), "description": "sql: How often: the TCP keepalive interval, or how often the idle connections are pinged. At least 1s; defaults to 30s; 0 checks none."},
 		"collectors[].request.connections.keepalive.check":     {"enum": optionalEnum(model.SQLKeepaliveChecks), "description": "sql: tcp, the default: TCP keepalives on every connection. ping: every idle connection is pinged every interval."},
 		"collectors[].request.max_open_connections":            {"minimum": 0, "description": "sshfile and sshexec: the most SSH connections the collector holds open at once, across its hosts; its connections are then its own, shared with no other collector. A scrape that needs another at the limit closes the one used longest ago that no read or command holds, or waits within its deadline for one to be free. Defaults to 0, no limit. See docs/SSHFILE.md#persistent-connections."},
 		"collectors[].request.unit":                            {"minimum": 0, "maximum": 255, "description": "modbus, modbusrtu and solarmanv5: the unit asked, 1 when left out: modbus's unit id, 0 to 255, which tells the devices behind a gateway apart; modbusrtu's and solarmanv5's unit address on the line, 1 to 247. A target may name its own. See docs/MODBUS.md, docs/MODBUSRTU.md and docs/SOLARMANV5.md."},
@@ -629,7 +630,7 @@ const otlpEndpointPattern = "^[hH][tT][tT][pP][sS]?://[^/?#]"
 // a block switched on: blanks alone, the key left out, or an http or https
 // URL with a host (otlpSignalEndpoint).
 func otlpSignalEndpointRule() map[string]any {
-	return map[string]any{"type": "string", "pattern": "^(?:[" + fetch.SchemaSurroundingBlank + "]*$|" + otlpEndpointPattern[1:] + ")"}
+	return map[string]any{"type": "string", "pattern": "^(?:[" + schemarule.SurroundingBlank + "]*$|" + otlpEndpointPattern[1:] + ")"}
 }
 
 // targetListEntry is an entry of allowed_targets or denied_targets.
@@ -650,7 +651,7 @@ func otlpSchemaRule() map[string]any {
 	rule["then"] = map[string]any{"required": []string{"enabled", "endpoint"}, "properties": map[string]any{
 		"endpoint":           map[string]any{"type": "string", "pattern": otlpEndpointPattern},
 		"timeout":            notNegative,
-		"interval":           map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(time.Second, true)},
+		"interval":           map[string]any{"pattern": durationPattern, "not": schemarule.LeastDuration(time.Second, true)},
 		"compression":        map[string]any{"enum": optionalEnum(model.OTLPCompressions)},
 		"max_pending_points": fromZero, "batch_max_size": fromZero,
 		"unready_after_failures": map[string]any{"minimum": 0, "maximum": model.MaxOTLPUnreadyAfterFailures},
@@ -712,7 +713,7 @@ func otlpLogsOnRule() map[string]any {
 		"then": map[string]any{"properties": map[string]any{
 			"endpoint":            otlpSignalEndpointRule(),
 			"level":               map[string]any{"type": "string", "pattern": "^(|" + strings.Join(levels, "|") + ")$"},
-			"interval":            map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(time.Second, true)},
+			"interval":            map[string]any{"pattern": durationPattern, "not": schemarule.LeastDuration(time.Second, true)},
 			"max_pending_records": map[string]any{"minimum": 0},
 		}},
 	}
@@ -729,8 +730,8 @@ func otlpTracesOnRule() map[string]any {
 		"if": map[string]any{"properties": map[string]any{"enabled": map[string]any{"const": true}}, "required": []string{"enabled"}},
 		"then": map[string]any{"properties": map[string]any{
 			"endpoint":          otlpSignalEndpointRule(),
-			"threshold":         map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(model.MinOTLPTracesThreshold, true)},
-			"interval":          map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(time.Second, true)},
+			"threshold":         map[string]any{"pattern": durationPattern, "not": schemarule.LeastDuration(model.MinOTLPTracesThreshold, true)},
+			"interval":          map[string]any{"pattern": durationPattern, "not": schemarule.LeastDuration(time.Second, true)},
 			"max_pending_spans": map[string]any{"minimum": 0},
 			"sample_ratio":      map[string]any{"minimum": 0, "maximum": 1},
 			"max_per_second":    map[string]any{"minimum": 0},
@@ -950,14 +951,14 @@ func staticTargetsSchemaRules() map[string]map[string]any {
 			"required":    []string{"interval"},
 			"description": "Static targets of the exporter, scraped by the exporter itself on their intervals and served together on the static targets endpoint (--web.static-targets-path); a target with export_via_otlp is also delivered over OTLP. Passed with --static-targets.file. See docs/STATIC-TARGETS.md.",
 		},
-		"interval":            {"not": fetch.SchemaLeastDuration(time.Second, false), "description": "How often a target that sets no interval is scraped, such as 1m. Required; at least 1s."},
+		"interval":            {"not": schemarule.LeastDuration(time.Second, false), "description": "How often a target that sets no interval is scraped, such as 1m. Required; at least 1s."},
 		"concurrency":         {"minimum": 0, "description": "How many targets are scraped at once. A target due while all are busy waits for a slot within its interval, and is skipped if none frees. Omit or 0 for the default: twice the scrapes due in a second, and at least 8."},
 		"targets":             {"minItems": 1, "description": "The targets. Each is scraped on its own interval with one collector of the configuration."},
 		"targets[]":           {"required": []string{"collector"}, "description": "One target: a collector of the configuration, the address it reads, and what this target overrides."},
 		"targets[].name":      {"pattern": optionalPattern(targetNameRE.String()), "description": "Unique name, in logs and the static_target label. Defaults to <collector>_<index>."},
 		"targets[].collector": {"minLength": 1, "not": onlyBlanks(), "description": "The collector of the configuration that scrapes this target."},
 		"targets[].target":    {"description": "What the collector reads: a URL for an http collector, the Graphite server's URL for a graphite one, host:port or a grpc:// or grpcs:// URL of it for a grpc one, a file under request.root for a localfile one, the host, host:port or ssh://host:port for an sshfile one, the bucket or s3://bucket for an s3file one, the database server, host or host:port, for a sql one, or the account identifier for a snowflake one, the name to resolve, or for PTR the address, for a dns one, or host, host:port or [v6]:port for a tlscert one, or host, host:port, [v6]:port or a redis:// or rediss:// URL of one for a redis one, host:port or [v6]:port, the port required, for a tcp one, or host, host:port, [v6]:port or an ldap:// or ldaps:// URL of one for an ldap one. A kubernetes collector takes none: leave it out."},
-		"targets[].interval":  {"not": fetch.SchemaLeastDuration(time.Second, true), "description": "How often this target is scraped, whatever Prometheus scrapes the endpoint on and otlp.interval exports on. At least 1s, and no shorter than request.timeout; defaults to the file's interval."},
+		"targets[].interval":  {"not": schemarule.LeastDuration(time.Second, true), "description": "How often this target is scraped, whatever Prometheus scrapes the endpoint on and otlp.interval exports on. At least 1s, and no shorter than request.timeout; defaults to the file's interval."},
 		"targets[].params": {
 			"propertyNames": map[string]any{"pattern": fetch.PathParamName.String()},
 			"description":   "Values of the collector's {{param_<name>}} placeholders, as a probe's param_<name> parameters give them. Each must be used by a placeholder. A value may hold clock placeholders, such as {{date@Europe/Sofia}}, which each scrape fills in, and no {{param_...}} one. See docs/STATIC-TARGETS.md#dates-and-times-in-a-parameter.",
@@ -987,7 +988,7 @@ func staticTargetsSchemaRules() map[string]map[string]any {
 		"targets[].request.community_file":           {"description": "snmp, of snmp_version 1 or 2: replaces the collector's community_file for this target. No {{param_...}} placeholder."},
 		"targets[].request.auth_password_file":       {"description": "snmp, of snmp_version 3 with authNoPriv or authPriv: replaces the collector's auth_password_file for this target, the password of the target's own username or, without one, of the collector's. No {{param_...}} placeholder."},
 		"targets[].request.priv_password_file":       {"description": "snmp, of snmp_version 3 with authPriv: replaces the collector's priv_password_file for this target. No {{param_...}} placeholder."},
-		"targets[].request.resend_interval":          {"not": fetch.SchemaLeastDuration(10*time.Millisecond, true), "description": "snmp: replaces the collector's resend_interval for this target: how long each request waits for its answer before it is sent again, at least 10ms; 0 keeps the collector's. The scrape as a whole ends at timeout."},
+		"targets[].request.resend_interval":          {"not": schemarule.LeastDuration(10*time.Millisecond, true), "description": "snmp: replaces the collector's resend_interval for this target: how long each request waits for its answer before it is sent again, at least 10ms; 0 keeps the collector's. The scrape as a whole ends at timeout."},
 		"targets[].request.resends":                  {"description": "snmp: replaces the collector's resends for this target: how many times a request unanswered is sent again, from 0 to 5."},
 		"targets[].request.bind_dn":                  {"not": blanksOrPlaceholder(), "description": "ldap: replaces the collector's bind_dn for this target, with the target's own password_file, which it requires."},
 		"targets[].request.tls": {
@@ -1007,7 +1008,7 @@ func staticTargetsSchemaRules() map[string]map[string]any {
 		"targets[].request.connections.keepalive":           {"description": "sql: how a kept connection to this target is found broken."},
 		"targets[].request.connections.idle_timeout":        {"description": "sql: how long an idle connection to this target is kept; 0 keeps it."},
 		"targets[].request.connections.max_lifetime":        {"description": "sql: how long a connection to this target is used; 0 uses it as long as it works."},
-		"targets[].request.connections.keepalive.interval":  {"not": fetch.SchemaLeastDuration(time.Second, true), "description": "sql: how often a connection to this target is checked; at least 1s, 0 for none."},
+		"targets[].request.connections.keepalive.interval":  {"not": schemarule.LeastDuration(time.Second, true), "description": "sql: how often a connection to this target is checked; at least 1s, 0 for none."},
 		"targets[].request.connections.keepalive.check":     {"enum": optionalEnum(model.SQLKeepaliveChecks), "description": "sql: tcp or ping."},
 		"targets[].request.rate_limit":                      {"required": []string{"requests_per_second"}, "description": "http and graphite: replaces the collector's request.rate_limit for this target's requests, which have a limit of their own for each origin they go to, apart from the collector's other targets'. See docs/REQUESTS-PAGINATION.md#rate-limiting."},
 		"targets[].request.rate_limit.requests_per_second":  {"exclusiveMinimum": 0, "description": "Required. The requests a second on average, greater than 0."},

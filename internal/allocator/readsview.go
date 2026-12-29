@@ -10,6 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -245,7 +246,7 @@ func (a *Allocator) ReadsView(item, part string) ReadsView {
 		if answer.Err != "" {
 			f := failures[q.collector.Name]
 			if f == nil {
-				f = &ReadsFailure{Collector: q.collector.Name, Error: fetch.RedactText(answer.Err)}
+				f = &ReadsFailure{Collector: q.collector.Name, Error: redact.Text(answer.Err)}
 				failures[q.collector.Name] = f
 			}
 			f.Targets++

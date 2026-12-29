@@ -14,7 +14,6 @@ func countTargetChecks(tb testing.TB) *atomic.Int64 {
 	tb.Helper()
 	var count atomic.Int64
 	hook := func() { count.Add(1) }
-	targetsValidatedHook.Store(&hook)
-	tb.Cleanup(func() { targetsValidatedHook.Store(nil) })
+	tb.Cleanup(targetsValidatedHook.Set(hook))
 	return &count
 }

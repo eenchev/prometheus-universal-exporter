@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -712,7 +712,7 @@ func TestTheOTLPEndpointTest(t *testing.T) {
 	}
 	// Every otlp.headers value is withheld, whatever its name, and what the
 	// export sets itself is shown.
-	if want := []string{"Authorization: " + fetch.Redacted, "Content-Encoding: gzip", "Content-Type: application/json", "X-Honeycomb-Team: " + fetch.Redacted}; !reflect.DeepEqual(answer.Sent, want) {
+	if want := []string{"Authorization: " + redact.Mask, "Content-Encoding: gzip", "Content-Type: application/json", "X-Honeycomb-Team: " + redact.Mask}; !reflect.DeepEqual(answer.Sent, want) {
 		t.Errorf("the headers sent are shown as %q, want %q", answer.Sent, want)
 	}
 	status.Store(http.StatusTooManyRequests)

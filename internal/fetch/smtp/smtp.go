@@ -19,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/mailauth"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The smtp request type talks to a mail server the way a client about to
@@ -143,30 +144,30 @@ func (smtpRequester) Validate(x *model.Collector) error {
 		r.StartTLS = smtpStartTLSAuto
 	case smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever:
 	default:
-		return fmt.Errorf("collector %q request.starttls %q is not auto, required or never", x.Name, r.StartTLS)
+		return fmt.Errorf("request.starttls %q is not auto, required or never", r.StartTLS)
 	}
 	if own.Hello != "" && (strings.ContainsFunc(own.Hello, func(c rune) bool { return c <= ' ' || c == 0x7f }) || fetch.HasPathParams(own.Hello)) {
-		return fmt.Errorf("collector %q request.hello %q is not a name a client gives in EHLO: a host name or an address literal such as [192.0.2.7], with no blank and no placeholder", x.Name, own.Hello)
+		return fmt.Errorf("request.hello %q is not a name a client gives in EHLO: a host name or an address literal such as [192.0.2.7], with no blank and no placeholder", own.Hello)
 	}
 	if err := mailauth.CheckLogin(x, "AUTH sends both"); err != nil {
 		return err
 	}
 	if len(own.RcptTo) > 0 && own.MailFrom == "" {
-		return fmt.Errorf("collector %q sets request.rcpt_to without request.mail_from; a server takes a recipient after a sender, so name one, or <> for the null sender", x.Name)
+		return errors.New("sets request.rcpt_to without request.mail_from; a server takes a recipient after a sender, so name one, or <> for the null sender")
 	}
 	if len(own.RcptTo) > smtpMaxRecipients {
-		return fmt.Errorf("collector %q request.rcpt_to has %d addresses, more than the %d a check asks a server about", x.Name, len(own.RcptTo), smtpMaxRecipients)
+		return fmt.Errorf("request.rcpt_to has %d addresses, more than the %d a check asks a server about", len(own.RcptTo), smtpMaxRecipients)
 	}
 	for _, field := range smtpTemplates(&model.Collector{Request: model.RequestConfig{Own: own}}, fetch.RequestOverrides{}) {
 		placeholders, err := field.Parse()
 		if err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 		if len(placeholders) == 0 && field.Text != "<>" && !smtpAddress.MatchString(field.Text) {
-			return fmt.Errorf("collector %q %s %q is not an address, local@domain, with no blank or angle bracket", x.Name, field.Where, field.Text)
+			return fmt.Errorf("%s %q is not an address, local@domain, with no blank or angle bracket", field.Where, field.Text)
 		}
 		if field.Text == "<>" && field.Where != "request.mail_from" {
-			return fmt.Errorf("collector %q %s is <>, the null sender, which is no recipient", x.Name, field.Where)
+			return fmt.Errorf("%s is <>, the null sender, which is no recipient", field.Where)
 		}
 	}
 	r.Own = own
@@ -674,7 +675,7 @@ func checkSMTPFiles(c *model.Collector, t *model.StaticTarget) []string {
 // own keys.
 func smtpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"starttls":  {"enum": fetch.SchemaOptionalEnum([]string{smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever}), "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md."},
+		"starttls":  {"enum": schemarule.OptionalEnum([]string{smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever}), "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md."},
 		"hello":     {"description": "smtp: the name given in EHLO. Left out, the exporter's address as an address literal, such as [192.0.2.7]."},
 		"mail_from": {"description": "smtp: the sender MAIL FROM names, an address or <> for the null sender; may contain {{param_name}} placeholders. Left out, the session ends after EHLO, or AUTH. Nothing is sent: no DATA follows."},
 		"rcpt_to":   {"maxItems": smtpMaxRecipients, "description": "smtp: the recipients RCPT TO asks the server about, one command each, after request.mail_from; each may contain {{param_name}} placeholders. The server's answer to each is in the document, and a refusal fails nothing."},

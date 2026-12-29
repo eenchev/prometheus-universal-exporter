@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -329,7 +329,7 @@ func TestAnHTTPSDFailureMasksTheURLsToken(t *testing.T) {
 	if len(sources) != 2 {
 		t.Fatalf("got the sources %v", sources)
 	}
-	for i, want := range []string{"/sd?access_token=" + fetch.Redacted + "&zone=eu answered 503", "127.0.0.1:1/sd?access_token=" + fetch.Redacted} {
+	for i, want := range []string{"/sd?access_token=" + redact.Mask + "&zone=eu answered 503", "127.0.0.1:1/sd?access_token=" + redact.Mask} {
 		if !strings.Contains(sources[i].Error, want) || !strings.Contains(logs.String(), want) {
 			t.Errorf("the status or the log lacks %q: %q\n%s", want, sources[i].Error, logs)
 		}

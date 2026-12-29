@@ -52,7 +52,7 @@ import (
 // nothing and logs as it always does (tripFailed, tripRecovered, tripDebug).
 //
 // Credentials are kept out of the report. These are never shown
-// (fetch/redact.go): request and response header values under a name that
+// (internal/redact): request and response header values under a name that
 // reads as a credential, every query value, a URL's userinfo, and request
 // bodies.
 

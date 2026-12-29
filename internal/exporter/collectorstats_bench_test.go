@@ -41,8 +41,7 @@ func timeStatsRead(b *testing.B) *time.Duration {
 		}
 		*locked += time.Since(taken)
 	}
-	statsReadHook.Store(&hook)
-	b.Cleanup(func() { statsReadHook.Store(nil) })
+	b.Cleanup(statsReadHook.Set(hook))
 	return locked
 }
 

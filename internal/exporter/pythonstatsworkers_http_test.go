@@ -301,10 +301,9 @@ func TestAnAnswerShowsNoWorkerCountsOfACollectorAddedAgainWhileItWasMade(t *test
 			probe()
 		})
 	}
-	statsReadHook.Store(&hook)
-	t.Cleanup(func() { statsReadHook.Store(nil) })
+	t.Cleanup(statsReadHook.Set(hook))
 	during := workerMetrics(t, r)
-	statsReadHook.Store(nil)
+	statsReadHook.Set(func(bool) {})
 	if got := seriesValue(t, during, `http_exporter_scrapes_total{collector="gone"}`); got != 1 {
 		t.Fatalf("the answer shows %v scrapes of the collector, want the 1 of the collector it read", got)
 	}

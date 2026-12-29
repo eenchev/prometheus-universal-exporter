@@ -18,6 +18,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -359,7 +360,7 @@ func TestAKubernetesCollectorReachesTheAPIServerItNames(t *testing.T) {
 	if len(requests) != 1 || requests[0].Method != http.MethodGet || !strings.HasPrefix(requests[0].URL, s.URL+"/apis/cert-manager.io/v1/namespaces/shop/certificates?limit=100") || requests[0].Header.Get("Authorization") != "Bearer token-1" || requests[0].Outcome != "200 OK" {
 		t.Errorf("traced %+v", requests)
 	}
-	if got := fetch.RedactHeaderValue("Authorization", requests[0].Header.Get("Authorization")); strings.Contains(got, "token-1") {
+	if got := redact.HeaderValue("Authorization", requests[0].Header.Get("Authorization")); strings.Contains(got, "token-1") {
 		t.Errorf("a debug report shows the token: %q", got)
 	}
 	if label, err := fetch.RequestLabelFor("", c, fetch.RequestOverrides{}); err != nil || label != s.URL+"/apis/cert-manager.io/v1/certificates" {
@@ -551,10 +552,10 @@ func TestADebugReportShowsAKubernetesListingsOwnQuery(t *testing.T) {
 	})
 	raw := "https://10.0.0.1/api/v1/pods?continue=eyJ0b2tlbiI6MX0&fieldSelector=status.phase%3DRunning&labelSelector=app%3Dshop&limit=50"
 	want := "https://10.0.0.1/api/v1/pods?continue=<redacted>&fieldSelector=status.phase%3DRunning&labelSelector=app%3Dshop&limit=50"
-	if got := fetch.RedactRequestURL(raw, fetch.ConfiguredQuery(c)); got != want {
+	if got := redact.RequestURL(raw, fetch.ConfiguredQuery(c)); got != want {
 		t.Errorf("shown\n%s\nwant\n%s", got, want)
 	}
-	if got := fetch.RedactRequestURL(strings.Replace(raw, "app%3Dshop", "app%3Dother", 1), fetch.ConfiguredQuery(c)); !strings.Contains(got, "labelSelector=<redacted>") {
+	if got := redact.RequestURL(strings.Replace(raw, "app%3Dshop", "app%3Dother", 1), fetch.ConfiguredQuery(c)); !strings.Contains(got, "labelSelector=<redacted>") {
 		t.Errorf("a selector the collector does not write is shown: %s", got)
 	}
 }

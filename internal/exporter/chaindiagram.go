@@ -10,6 +10,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
@@ -364,10 +365,10 @@ func chainDetails(report *fetch.ChainReport, configured func(name, value string)
 		}
 		answered := !step.ForEach && step.Status != 0
 		if !step.ForEach && !answered {
-			lines = append(lines, fmt.Sprintf("%s %s -> no answer", step.Method, fetch.RedactRequestURL(step.URL, configured)))
+			lines = append(lines, fmt.Sprintf("%s %s -> no answer", step.Method, redact.RequestURL(step.URL, configured)))
 		} else if answered {
 			status := strings.TrimSpace(fmt.Sprintf("%d %s", step.Status, http.StatusText(step.Status)))
-			lines = append(lines, fmt.Sprintf("%s %s -> %s in %s, %d bytes", step.Method, fetch.RedactRequestURL(step.URL, configured), status, shownScrapeDuration(step.Duration), step.Bytes))
+			lines = append(lines, fmt.Sprintf("%s %s -> %s in %s, %d bytes", step.Method, redact.RequestURL(step.URL, configured), status, shownScrapeDuration(step.Duration), step.Bytes))
 		}
 		if step.Error != "" {
 			lines = append(lines, "error: "+step.Error)
@@ -395,7 +396,7 @@ func chainDetails(report *fetch.ChainReport, configured func(name, value string)
 			if item.Error != "" {
 				outcome = item.Error
 			}
-			lines = append(lines, fmt.Sprintf("item %d (%s): %s %s -> %s", item.Index+1, shownStart(item.Each, 64), step.Method, fetch.RedactRequestURL(item.URL, configured), outcome))
+			lines = append(lines, fmt.Sprintf("item %d (%s): %s %s -> %s", item.Index+1, shownStart(item.Each, 64), step.Method, redact.RequestURL(item.URL, configured), outcome))
 		}
 		out = append(out, debugChainStep{ID: chainStepID(step.Name), Title: step.Name + ": " + step.State, Lines: lines})
 	}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // HTTPResponse is what a fetch returned, whatever the request type. It holds
@@ -423,7 +424,7 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 		}
 	}
 	if readErr != nil {
-		readErr = attemptTimedOut(attemptContext, t.ctx, t.retry, RedactURLErrors(readErr))
+		readErr = attemptTimedOut(attemptContext, t.ctx, t.retry, redact.URLErrors(readErr))
 		traceBodyError(t.ctx, readErr)
 		// A connection that broke while the body was being read is
 		// retried as one that broke before the answer began, unless the
@@ -541,7 +542,7 @@ func (t *httpTrip) failed(attemptContext context.Context, err error, attempt int
 	// Go's error quotes the whole URL, request.query included, and of an
 	// answer that is no HTTP, its first line, which a probe's caller is not
 	// told (answerquoted.go).
-	err = attemptTimedOut(attemptContext, t.ctx, t.retry, WithAnswerWithheld(RedactURLErrors(err)))
+	err = attemptTimedOut(attemptContext, t.ctx, t.retry, WithAnswerWithheld(redact.URLErrors(err)))
 	TraceFailedOutcome(t.ctx, "error: "+err.Error())
 	// Headers over the bound are over it on every attempt, and Go's own
 	// words for it name neither the limit's reason nor what to do about it.

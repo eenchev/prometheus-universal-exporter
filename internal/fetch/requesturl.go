@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // ResolveRequestURL builds the URL a scrape actually requests. Both fetch and
@@ -251,12 +252,12 @@ func checkURLPath(p string) error {
 // or a probe parameter can carry a token or a tenant identifier, and a metric
 // label is persisted by Prometheus and passed on to anything federating from it.
 func requestLabelURL(u *url.URL) string {
-	return RedactURL(u, DropQuery)
+	return redact.URL(u, redact.DropQuery)
 }
 
 // safeTarget renders a target for logs, labels and error bodies with its
 // credentials withheld: its userinfo, and the values of query parameters
-// whose names read as credentials (MaskCredentialQueryValues). It must never
+// whose names read as credentials (redact.MaskCredentialQueryValues). It must never
 // fail, since it runs on the error paths, even for a target that is not a
 // URL at all.
 func safeTarget(raw string) string {
@@ -266,7 +267,7 @@ func safeTarget(raw string) string {
 		// the raw text is withheld rather than risk echoing a password.
 		return "<invalid target>"
 	}
-	return RedactURL(u, MaskCredentialQueryValues)
+	return redact.URL(u, redact.MaskCredentialQueryValues)
 }
 
 // normalizeTarget gives a target without a scheme the default http:// one.

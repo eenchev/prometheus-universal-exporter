@@ -37,11 +37,11 @@ func TestThePlaceholdersOfACollectorAndTheKeysOfARequestBlockAreFoundOnceForMany
 	body := "{}"
 	var parsed, read atomic.Int64
 	countParsed, countRead := func() { parsed.Add(1) }, func() { read.Add(1) }
-	placeholdersParsedHook.Store(&countParsed)
-	yamlKeysReadHook.Store(&countRead)
+	placeholdersParsedHook.Set(countParsed)
+	yamlKeysReadHook.Set(countRead)
 	t.Cleanup(func() {
-		placeholdersParsedHook.Store(nil)
-		yamlKeysReadHook.Store(nil)
+		placeholdersParsedHook.Set(func() {})
+		yamlKeysReadHook.Set(func() {})
 	})
 	var check RequestParamsCheck
 	const targets = 1000

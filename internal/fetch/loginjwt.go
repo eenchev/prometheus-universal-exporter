@@ -4,17 +4,7 @@ package fetch
 
 import (
 	"context"
-	"crypto"
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/sha512"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // A jwt login is the login of a service account: an identity with no
@@ -63,7 +54,6 @@ const (
 	// jwtBackdate is how long before now a JWT says it was issued, for a
 	// server whose clock is a little behind.
 	jwtBackdate = 30 * time.Second
-	jwtGrant    = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 
 	jwtExchangeForm   = "form"
 	jwtExchangeBearer = "bearer"
@@ -86,7 +76,7 @@ func checkJWTLogin(l *model.LoginConfig, where string, order []string) error {
 		return fmt.Errorf("%s.lifetime is %s; it is how long the JWT is valid, at most %s, %s when left out", where, time.Duration(l.Lifetime), jwtMaxLifetime, jwtDefaultLifetime)
 	}
 	for _, claim := range []struct{ key, value string }{{"issuer", l.Issuer}, {"subject", l.Subject}, {"audience", l.Audience}, {"key_id", l.KeyID}} {
-		if strings.ContainsFunc(claim.value, func(r rune) bool { return r < 0x20 || r == 0x7f }) || strings.Contains(claim.value, "{{") {
+		if model.HasControl(claim.value) || strings.Contains(claim.value, "{{") {
 			return fmt.Errorf("%s.%s has a control character or a placeholder; it is used as it is written", where, claim.key)
 		}
 	}
@@ -99,13 +89,6 @@ func checkJWTLogin(l *model.LoginConfig, where string, order []string) error {
 		return err
 	}
 	return checkLoginExpressions(l, where, order)
-}
-
-// jwtSigner is a private key as a JWT is signed with it: the algorithm its
-// header names and the signature of what is signed.
-type jwtSigner struct {
-	algorithm string
-	sign      func(signed []byte) ([]byte, error)
 }
 
 // jwtKey reads the key of a jwt login: PEM, or a Google service account's
@@ -128,50 +111,8 @@ func jwtKey(file string) (signer jwtSigner, issuer, keyID string, err error) {
 		}
 		text, issuer, keyID = account.PrivateKey, account.ClientEmail, account.PrivateKeyID
 	}
-	block, _ := pem.Decode([]byte(text))
-	if block == nil {
-		return jwtSigner{}, "", "", fmt.Errorf("login.signing_key_file %s holds no PEM private key (-----BEGIN PRIVATE KEY-----)", file)
-	}
-	var key any
-	if key, err = x509.ParsePKCS8PrivateKey(block.Bytes); err != nil {
-		if key, err = x509.ParsePKCS1PrivateKey(block.Bytes); err != nil {
-			if key, err = x509.ParseECPrivateKey(block.Bytes); err != nil {
-				return jwtSigner{}, "", "", fmt.Errorf("login.signing_key_file %s holds a PEM block that is no private key this login signs with: an RSA, an elliptic curve or an Ed25519 key, not encrypted", file)
-			}
-		}
-	}
-	switch key := key.(type) {
-	case *rsa.PrivateKey:
-		signer = jwtSigner{"RS256", func(signed []byte) ([]byte, error) {
-			digest := sha256.Sum256(signed)
-			return rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
-		}}
-	case *ecdsa.PrivateKey:
-		size := (key.Curve.Params().BitSize + 7) / 8
-		var digest func([]byte) []byte
-		switch size {
-		case 32:
-			signer.algorithm, digest = "ES256", func(b []byte) []byte { d := sha256.Sum256(b); return d[:] }
-		case 48:
-			signer.algorithm, digest = "ES384", func(b []byte) []byte { d := sha512.Sum384(b); return d[:] }
-		default:
-			return jwtSigner{}, "", "", fmt.Errorf("login.signing_key_file %s holds an elliptic curve key of a curve other than P-256 and P-384", file)
-		}
-		signer.sign = func(signed []byte) ([]byte, error) {
-			r, s, err := ecdsa.Sign(rand.Reader, key, digest(signed))
-			if err != nil {
-				return nil, err
-			}
-			// The two numbers, each of the curve's size (RFC 7518 § 3.4).
-			signature := make([]byte, 2*size)
-			r.FillBytes(signature[:size])
-			s.FillBytes(signature[size:])
-			return signature, nil
-		}
-	case ed25519.PrivateKey:
-		signer = jwtSigner{"EdDSA", func(signed []byte) ([]byte, error) { return ed25519.Sign(key, signed), nil }}
-	default:
-		return jwtSigner{}, "", "", fmt.Errorf("login.signing_key_file %s holds a key this login does not sign with; it signs with an RSA, an elliptic curve or an Ed25519 key", file)
+	if signer, err = parseJWTSigner(text); err != nil {
+		return jwtSigner{}, "", "", fmt.Errorf("login.signing_key_file %s %w", file, err)
 	}
 	return signer, issuer, keyID, nil
 }
@@ -203,10 +144,6 @@ func signJWT(l *model.LoginConfig, u *url.URL, now time.Time) (string, time.Time
 	if latest := issued.Add(jwtMaxLifetime); expires.After(latest) {
 		expires = latest
 	}
-	header := map[string]string{"alg": signer.algorithm, "typ": "JWT"}
-	if keyID != "" {
-		header["kid"] = keyID
-	}
 	claims := map[string]any{"iss": issuer, "iat": issued.Unix(), "exp": expires.Unix()}
 	// The audience is the endpoint the JWT is handed to, as RFC 7523 has
 	// it, unless the login names another.
@@ -223,16 +160,11 @@ func signJWT(l *model.LoginConfig, u *url.URL, now time.Time) (string, time.Time
 	for name, value := range l.Claims {
 		claims[name] = value
 	}
-	encode := func(v any) string {
-		b, _ := json.Marshal(v)
-		return base64.RawURLEncoding.EncodeToString(b)
-	}
-	unsigned := encode(header) + "." + encode(claims)
-	signature, err := signer.sign([]byte(unsigned))
+	signed, err := signer.jwt(keyID, claims)
 	if err != nil {
 		return "", time.Time{}, errors.New("signing the JWT with the key of login.signing_key_file failed")
 	}
-	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature), expires, nil
+	return signed, expires, nil
 }
 
 // jwtLogin signs a JWT, sends it to u for a token as login.exchange says,
@@ -272,12 +204,12 @@ func jwtLogin(ctx context.Context, client *http.Client, l *model.LoginConfig, u 
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
-		return loginToken{}, WithAnswerWithheld(RedactURLErrors(err))
+		return loginToken{}, WithAnswerWithheld(redact.URLErrors(err))
 	}
 	answer, readErr := io.ReadAll(io.LimitReader(resp.Body, loginAnswerLimit+1))
 	_ = resp.Body.Close()
 	if readErr != nil {
-		return loginToken{}, fmt.Errorf("reading the login's answer: %w", RedactURLErrors(readErr))
+		return loginToken{}, fmt.Errorf("reading the login's answer: %w", redact.URLErrors(readErr))
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return loginToken{}, answeredError(resp.StatusCode, resp.Header.Get("Location") != "", answer, assertion)

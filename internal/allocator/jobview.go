@@ -13,6 +13,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // A probe job's view, at /?job=<name> and as JSON at StatusPath?job=<name>,
@@ -24,7 +25,7 @@ import (
 // list is bounded by MemberViewLimit and cut to a filter. A target is shown
 // as the exporter shows it (fetch.DisplayTarget). A param whose name reads
 // as a credential's is withheld. Any other param has what reads as one in
-// its value masked (fetch.RedactText), as the exporter's status page shows
+// its value masked (redact.Text), as the exporter's status page shows
 // a probe's params, since a probe targets file may carry an API key as a
 // param.
 //
@@ -177,10 +178,10 @@ func isSourceLabel(name string) bool { return strings.HasPrefix(name, "__") }
 // its name reads as a credential's, and else with what reads as one in it
 // masked.
 func shownParam(name, value string) string {
-	if fetch.CredentialName(name) {
-		return fetch.Redacted
+	if redact.CredentialName(name) {
+		return redact.Mask
 	}
-	return fetch.RedactText(value)
+	return redact.Text(value)
 }
 
 // matchTexts are the texts of a probe job's target a filter is matched

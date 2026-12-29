@@ -19,16 +19,16 @@ import (
 // ValidateCredentials refuses credential keys that contradict each other.
 func ValidateCredentials(x *model.Collector) error {
 	if x.Request.BearerToken != "" && x.Request.BearerTokenFile != "" {
-		return fmt.Errorf("collector %q cannot set both request.bearer_token and request.bearer_token_file", x.Name)
+		return errors.New("cannot set both request.bearer_token and request.bearer_token_file")
 	}
 	if err := CheckBasicAuth(x.Request.BasicAuth); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if x.Request.BasicAuth != nil && (x.Request.BearerToken != "" || x.Request.BearerTokenFile != "") {
-		return fmt.Errorf("collector %q cannot configure basic and bearer authentication together", x.Name)
+		return errors.New("cannot configure basic and bearer authentication together")
 	}
 	if err := checkInlineCredentials(x.Request.BearerToken, x.Request.BasicAuth); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return nil
 }
@@ -38,8 +38,22 @@ func ValidateCredentials(x *model.Collector) error {
 // key without its certificate. The files themselves are read at the first
 // request, since a mounted Secret may be replaced after the exporter starts.
 func CheckTLSSettings(t model.TLSConfig) error {
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return errors.New("request.tls sets only one of cert_file and key_file; a client certificate needs both")
+	if err := CheckClientTLSKeys(t); err != nil {
+		return fmt.Errorf("request.tls %w", err)
+	}
+	return nil
+}
+
+// CheckTLSBlock is CheckTLSSettings for the types that verify the server's
+// certificate against tls.server_name themselves: the name is a host's.
+func CheckTLSBlock(t model.TLSConfig) error {
+	if err := CheckTLSSettings(t); err != nil {
+		return err
+	}
+	if t.ServerName != "" {
+		if _, err := CanonicalHost(t.ServerName); err != nil {
+			return fmt.Errorf("request.tls.server_name %q: %w", t.ServerName, err)
+		}
 	}
 	return nil
 }

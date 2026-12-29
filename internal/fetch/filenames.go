@@ -31,18 +31,18 @@ import (
 func ValidateFileRequest(x *model.Collector, typeName string, ownFilesystem bool) error {
 	root := strings.TrimSpace(x.Request.Root)
 	if root == "" {
-		return fmt.Errorf("collector %q request.root is required for request.type %s: the directory the collector may read files under", x.Name, typeName)
+		return fmt.Errorf("request.root is required for request.type %s: the directory the collector may read files under", typeName)
 	}
 	if !filepath.IsAbs(root) {
-		return fmt.Errorf("collector %q request.root %q must be an absolute path", x.Name, root)
+		return fmt.Errorf("request.root %q must be an absolute path", root)
 	}
 	root = filepath.Clean(root)
 	if root == string(filepath.Separator) && ownFilesystem {
-		return fmt.Errorf("collector %q request.root must not be the filesystem root; name the narrowest directory that holds the files", x.Name)
+		return errors.New("request.root must not be the filesystem root; name the narrowest directory that holds the files")
 	}
 	x.Request.Root = root
 	if x.Request.MaxAge < 0 {
-		return fmt.Errorf("collector %q request.max_age must not be negative", x.Name)
+		return errors.New("request.max_age must not be negative")
 	}
 	// A default no probe could read a file with (resolveLocalFile) is refused
 	// now, rather than by every probe that leaves the parameter out.
@@ -50,7 +50,7 @@ func ValidateFileRequest(x *model.Collector, typeName string, ownFilesystem bool
 		return err
 	}
 	if err := CheckLocalFileName("request.path", x.Request.Path); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return nil
 }

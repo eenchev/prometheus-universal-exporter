@@ -22,6 +22,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/itchyny/gojq"
 )
 
@@ -61,12 +62,12 @@ func jsonLogin(ctx context.Context, client *http.Client, l *model.LoginConfig, u
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
-		return loginToken{}, WithAnswerWithheld(RedactURLErrors(err))
+		return loginToken{}, WithAnswerWithheld(redact.URLErrors(err))
 	}
 	answer, readErr := io.ReadAll(io.LimitReader(resp.Body, loginAnswerLimit+1))
 	_ = resp.Body.Close()
 	if readErr != nil {
-		return loginToken{}, fmt.Errorf("reading the login's answer: %w", RedactURLErrors(readErr))
+		return loginToken{}, fmt.Errorf("reading the login's answer: %w", redact.URLErrors(readErr))
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return loginToken{}, answeredError(resp.StatusCode, resp.Header.Get("Location") != "", answer, secrets...)
@@ -314,13 +315,13 @@ func oauth2RefusedError(status int, code, description string, sent ...string) er
 const loginExcerptBytes = 256
 
 // loginExcerpt is the start of a login's answer as its error shows it: on
-// one line, with what reads as a credential masked (RedactText), and cut.
+// one line, with what reads as a credential masked (redact.Text), and cut.
 func loginExcerpt(body []byte) string {
 	if len(body) > 4*loginExcerptBytes {
 		body = body[:4*loginExcerptBytes]
 	}
 	text := strings.Join(strings.Fields(strings.ToValidUTF8(string(body), " ")), " ")
-	text = RedactText(text)
+	text = redact.Text(text)
 	if len(text) > loginExcerptBytes {
 		text = strings.ToValidUTF8(text[:loginExcerptBytes], "") + "…"
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The sshfile request type is localfile for another machine. It reads a
@@ -53,7 +54,7 @@ import (
 // build constraint, so a build without the type does not link them.
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(sshConns.Register(&fetch.RequestType{
 		Name: fetch.RequestTypeSSHFile,
 		Fields: []string{
 			"retry", "root", "path", "files", "max_files", "max_total_bytes", "max_age",
@@ -80,15 +81,7 @@ func init() {
 		CheckOverride:      filesource.CheckOverride("every file of request.root", ""),
 		CheckPath:          checkSSHPath,
 		CheckFiles:         sshclient.CheckFiles,
-		Follow:             sshConns.Follow,
-		CloseConnections:   sshConns.CloseAll,
-		Connections:        sshConns.CollectorConnections,
-		ConnectionLimit:    sshConns.LimitCounts,
-		Families: []string{
-			"http_exporter_sshfile_connections", "http_exporter_sshfile_connects_total",
-			"http_exporter_sshfile_limit_waits_total", "http_exporter_sshfile_limit_failures_total",
-		},
-	})
+	}))
 }
 
 // sshFileRequester is the sshfile request type's Requester.
@@ -134,10 +127,10 @@ func validateSSHFileRequest(x *model.Collector) error {
 	}
 	r := &x.Request
 	if err := checkSSHPath("request.root", r.Root); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := checkSSHPath("request.path", r.Path); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return sshclient.ValidateConnection(x, "the file is read as")
 }
@@ -282,6 +275,6 @@ func sshDirectory(root string) string {
 // other than "".
 func sshFileSchemaRule() map[string]any {
 	rule := sshclient.SchemaRule("root")
-	rule["properties"].(map[string]any)["root"] = fetch.SchemaWrittenKey("root")["properties"].(map[string]any)["root"]
+	rule["properties"].(map[string]any)["root"] = schemarule.WrittenKey("root")["properties"].(map[string]any)["root"]
 	return rule
 }

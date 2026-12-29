@@ -9,7 +9,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync/atomic"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -381,15 +382,13 @@ type parsedTemplate struct {
 // of a collector's request are found (parseRequestPlaceholders), so a test
 // can count the times: once for each collector in a check of a static target
 // file, not once for each target (RequestParamsCheck).
-var placeholdersParsedHook atomic.Pointer[func()]
+var placeholdersParsedHook = hook.New(func() {})
 
 // parseRequestPlaceholders finds the placeholders of the parts of a
 // collector's request that the overrides leave to it: its path unless they
 // set one, its body unless they set one, and so on (RequestTemplates).
 func parseRequestPlaceholders(c *model.Collector, overrides RequestOverrides) requestPlaceholders {
-	if hook := placeholdersParsedHook.Load(); hook != nil {
-		(*hook)()
-	}
+	placeholdersParsedHook.Get()()
 	var parsed requestPlaceholders
 	if !overrides.PathSet && HasPathParams(c.Request.Path) {
 		parsed.hasPath = true

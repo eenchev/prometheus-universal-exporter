@@ -1,4 +1,4 @@
-package fetch
+package redact
 
 import (
 	"log/slog"
@@ -10,13 +10,13 @@ import (
 // in every form a URL is shown in, as a servlet container's ;jsessionid=
 // rides in a path when cookies are off: a target in a log line and $url
 // (MaskCredentialQueryValues), an error's and a debug report's
-// (MaskQueryValues, RedactRequestURL), and a metric label's (DropQuery).
+// (MaskQueryValues, RequestURL), and a metric label's (DropQuery).
 // Other path parameters are kept, and so is a path segment that is a secret
 // whole, which has no name to tell it by.
 func TestAPathParameterOfACredentialIsMasked(t *testing.T) {
 	for _, tc := range []struct {
 		raw              string
-		how              URLRedaction
+		how              Query
 		want             string
 		debugReportLines string
 	}{
@@ -33,23 +33,23 @@ func TestAPathParameterOfACredentialIsMasked(t *testing.T) {
 		{"https://api.telegram.example/bot123456:AAE-s3cret/getMe", MaskCredentialQueryValues, "https://api.telegram.example/bot123456:AAE-s3cret/getMe", ""},
 		{"https://h/a;b/c;=x;jsessionid", MaskCredentialQueryValues, "https://h/a;b/c;=x;jsessionid", ""},
 	} {
-		if got := RedactURLString(tc.raw, tc.how); got != tc.want {
-			t.Errorf("RedactURLString(%q, %d)\n got %q\nwant %q", tc.raw, tc.how, got, tc.want)
+		if got := URLString(tc.raw, tc.how); got != tc.want {
+			t.Errorf("URLString(%q, %d)\n got %q\nwant %q", tc.raw, tc.how, got, tc.want)
 		}
 		if tc.debugReportLines != "" {
-			if got := RedactRequestURL(tc.raw, nil); got != tc.debugReportLines {
-				t.Errorf("RedactRequestURL(%q)\n got %q\nwant %q", tc.raw, got, tc.debugReportLines)
+			if got := RequestURL(tc.raw, nil); got != tc.debugReportLines {
+				t.Errorf("RequestURL(%q)\n got %q\nwant %q", tc.raw, got, tc.debugReportLines)
 			}
 		}
 	}
-	// A log line names the target as safeTarget shows it.
+	// A log line names the target as it is displayed.
 	logs := &strings.Builder{}
-	slog.New(slog.NewTextHandler(logs, nil)).Info("probe failed", "target", safeTarget("https://shop.example/app;jsessionid=S3CRET?ticket=ST-1-S3CRET&lang=en"))
+	slog.New(slog.NewTextHandler(logs, nil)).Info("probe failed", "target", URLString("https://shop.example/app;jsessionid=S3CRET?ticket=ST-1-S3CRET&lang=en", MaskCredentialQueryValues))
 	if strings.Contains(logs.String(), "S3CRET") || !strings.Contains(logs.String(), "app;jsessionid=<redacted>?ticket=<redacted>&lang=en") {
 		t.Errorf("the log line: %s", logs)
 	}
 	// A URL quoted in an error is masked as a debug report's is.
-	if got := RedactURLString("https://h/app;jsessionid=S3CRET", MaskQueryValues); strings.Contains(got, "S3CRET") {
+	if got := URLString("https://h/app;jsessionid=S3CRET", MaskQueryValues); strings.Contains(got, "S3CRET") {
 		t.Errorf("an error's URL: %s", got)
 	}
 }
@@ -66,8 +66,8 @@ func TestAnEscapedSemicolonSeparatesPathParameters(t *testing.T) {
 		"https://h/a%3Bv=2/b%3B":                            "https://h/a%3Bv=2/b%3B",
 		"https://h/token%3B=S6":                             "https://h/token%3B=S6",
 	} {
-		for _, how := range []URLRedaction{MaskCredentialQueryValues, MaskQueryValues, DropQuery} {
-			got := RedactURLString(raw, how)
+		for _, how := range []Query{MaskCredentialQueryValues, MaskQueryValues, DropQuery} {
+			got := URLString(raw, how)
 			wantHow := want
 			switch how {
 			case MaskQueryValues:
@@ -76,7 +76,7 @@ func TestAnEscapedSemicolonSeparatesPathParameters(t *testing.T) {
 				wantHow, _, _ = strings.Cut(want, "?")
 			}
 			if got != wantHow {
-				t.Errorf("RedactURLString(%q, %d)\n got %q\nwant %q", raw, how, got, wantHow)
+				t.Errorf("URLString(%q, %d)\n got %q\nwant %q", raw, how, got, wantHow)
 			}
 		}
 	}
@@ -88,18 +88,18 @@ func TestAnEscapedSemicolonSeparatesPathParameters(t *testing.T) {
 // URL parsed with <redacted> in its path would have them written anew.
 func TestTheDebugReportsURLIsTheRulesURLWithItsQueryMasked(t *testing.T) {
 	raw := "https://h/x;%6Asessionid=S1/app%3Bjsessionid=S2/a%2Fb?lang=en&token=S3&page=2"
-	shown := RedactURLString(raw, MaskCredentialQueryValues)
+	shown := URLString(raw, MaskCredentialQueryValues)
 	if want := "https://h/x;%6Asessionid=<redacted>/app%3Bjsessionid=<redacted>/a%2Fb?lang=en&token=<redacted>&page=2"; shown != want {
 		t.Fatalf("$url\n got %q\nwant %q", shown, want)
 	}
 	configured := func(name, value string) bool { return name == "lang" && value == "en" }
 	want := "https://h/x;%6Asessionid=<redacted>/app%3Bjsessionid=<redacted>/a%2Fb?lang=en&token=<redacted>&page=<redacted>"
-	if got := RedactShownURLQuery(shown, configured); got != want {
+	if got := ShownURLQuery(shown, configured); got != want {
 		t.Errorf("the debug report's $url\n got %q\nwant %q", got, want)
 	}
-	for _, url := range []string{"https://h/a;jsessionid=<redacted>", Redacted, ""} {
-		if got := RedactShownURLQuery(url, nil); got != url {
-			t.Errorf("RedactShownURLQuery(%q) = %q", url, got)
+	for _, url := range []string{"https://h/a;jsessionid=<redacted>", Mask, ""} {
+		if got := ShownURLQuery(url, nil); got != url {
+			t.Errorf("ShownURLQuery(%q) = %q", url, got)
 		}
 	}
 }

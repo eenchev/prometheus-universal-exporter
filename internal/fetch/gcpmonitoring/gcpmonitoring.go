@@ -11,6 +11,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The gcpmonitoring request type reads Google Cloud Monitoring's metrics
@@ -247,7 +248,7 @@ type gcpRequester struct{}
 // defaults.
 func (gcpRequester) Validate(c *model.Collector) error {
 	r := gcpRequest(c)
-	at := fmt.Sprintf("collector %q request", c.Name)
+	at := "request"
 	if r.APIURL == "" {
 		r.APIURL = defaultEndpoint
 	}
@@ -369,7 +370,7 @@ func checkKeys(at string, c *model.Collector, r *GCPMonitoringConfig) error {
 	case !slices.Contains(formats, c.Request.Format):
 		return fmt.Errorf("%s.format is %q; want document or stackdriver_exporter", at, c.Request.Format)
 	case c.Request.Format == formatStackdriver && c.Decoder.Type != "" && c.Decoder.Type != "auto" && c.Decoder.Type != "prometheus":
-		return fmt.Errorf("collector %q decodes with %s, but request.format stackdriver_exporter answers Prometheus text; leave decoder.type out, or set prometheus", c.Name, c.Decoder.Type)
+		return fmt.Errorf("decodes with %s, but request.format stackdriver_exporter answers Prometheus text; leave decoder.type out, or set prometheus", c.Decoder.Type)
 	case r.Timestamps && c.Request.Format != formatStackdriver:
 		return fmt.Errorf("%s.timestamps is for format stackdriver_exporter; a document carries each point's time as its end_time", at)
 	case r.DescriptorTTL < 0:
@@ -581,13 +582,13 @@ func gcpKeyRules() map[string]map[string]any {
 		"metrics[].prefix":                       {"minLength": 1, "description": "Every metric type that starts with it, as metricDescriptors.list lists them, such as compute.googleapis.com/instance/cpu/. May hold {{param_<name>}} placeholders."},
 		"metrics[].type":                         {"minLength": 1, "description": "One metric type, such as loadbalancing.googleapis.com/https/request_count. May hold {{param_<name>}} placeholders."},
 		"metrics[].filter":                       {"description": "A Cloud Monitoring filter ANDed with the entry's type, such as resource.labels.zone = starts_with(\"europe-\"). May hold {{param_<name>}} placeholders, whose values may not change the filter."},
-		"metrics[].shard_by":                     {"enum": fetch.SchemaOptionalEnum(shardBys), "description": "What splits the entry's reads over the shards of a target, such as projects/eu-monitoring/shards/1of8: type, the default, reads each type in one shard; project, with scope: scope, reads each in every shard, of a part of the monitored projects, for types with more series than one shard should read. See docs/GCPMONITORING.md#shards."},
+		"metrics[].shard_by":                     {"enum": schemarule.OptionalEnum(shardBys), "description": "What splits the entry's reads over the shards of a target, such as projects/eu-monitoring/shards/1of8: type, the default, reads each type in one shard; project, with scope: scope, reads each in every shard, of a part of the monitored projects, for types with more series than one shard should read. See docs/GCPMONITORING.md#shards."},
 		"metrics[].aggregation":                  {"description": "The read's aggregation, as the API names its parts: alignment_period, aligner (ALIGN_...), reducer (REDUCE_...) and group_by. A reducer returns one series per group, the lever on what a read costs."},
 		"metrics[].aggregation.aligner":          {"enum": aligners, "description": "The per-series aligner."},
-		"metrics[].aggregation.alignment_period": {"not": fetch.SchemaLeastDuration(minAlignmentPeriod, true), "description": "The period the aligner makes one point of, whole seconds, 60s unless set and at least; no longer than lookback."},
-		"metrics[].aggregation.reducer":          {"enum": fetch.SchemaOptionalEnum(reducers), "description": "The cross-series reducer; it needs an aligner."},
+		"metrics[].aggregation.alignment_period": {"not": schemarule.LeastDuration(minAlignmentPeriod, true), "description": "The period the aligner makes one point of, whole seconds, 60s unless set and at least; no longer than lookback."},
+		"metrics[].aggregation.reducer":          {"enum": schemarule.OptionalEnum(reducers), "description": "The cross-series reducer; it needs an aligner."},
 		"metrics[].aggregation.group_by":         {"items": map[string]any{"type": "string", "pattern": groupByPattern.String()}, "description": "The labels a reducer keeps a series for each value of, such as resource.labels.zone."},
-		"scope":                                  {"enum": fetch.SchemaOptionalEnum(scopes), "description": "gcpmonitoring: own, the default, reads the target project's series alone; scope reads every project the target's metrics scope monitors, one call per metric type, each series keeping its own project_id. See docs/GCPMONITORING.md#regional-scoping-projects."},
+		"scope":                                  {"enum": schemarule.OptionalEnum(scopes), "description": "gcpmonitoring: own, the default, reads the target project's series alone; scope reads every project the target's metrics scope monitors, one call per metric type, each series keeping its own project_id. See docs/GCPMONITORING.md#regional-scoping-projects."},
 		"user_project":                           {"description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. Required for a folder or an organization target, whose metric types are listed in it. May hold {{param_<name>}} placeholders."},
 		"active_only":                            {"description": "gcpmonitoring: list only the types with data in about the last 25 hours (activeOnly), so a prefix's unused types cost no call; true unless set false."},
 		"metadata_labels":                        {"maxItems": maxMetadataLabels, "uniqueItems": true, "items": map[string]any{"type": "string", "pattern": metadataLabelPattern.String()}, "description": "gcpmonitoring: labels from each series' metadata, system.<name> or user.<name>, such as system.machine_type, written metadata_system_<name> and metadata_user_<name>. Cloud Monitoring returns only those a reducer groups by, so each must be in an entry's aggregation.group_by, as metadata.system_labels.machine_type."},

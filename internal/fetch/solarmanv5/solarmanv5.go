@@ -107,9 +107,9 @@ type v5Requester struct{}
 // defaults.
 func (v5Requester) Validate(x *model.Collector) error {
 	if unit := x.Request.Unit; unit != nil && (*unit < lowestUnit || *unit > highestUnit) {
-		return fmt.Errorf("collector %q request.unit %d is not a unit address a device answers at, 1 to 247", x.Name, *unit)
+		return fmt.Errorf("request.unit %d is not a unit address a device answers at, 1 to 247", *unit)
 	}
-	reads, err := modbusregs.Check(x.Name, fetch.RequestTypeSolarmanV5, x.Request.Read, !x.RequestNotMade)
+	reads, err := modbusregs.Check(fetch.RequestTypeSolarmanV5, x.Request.Read, !x.RequestNotMade)
 	if err != nil {
 		return err
 	}

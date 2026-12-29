@@ -192,7 +192,7 @@ func checkExporterInstance(e *model.OTLPExporterInstanceConfig, attributes map[s
 // checkNoControl refuses value, key's, with a control character in it.
 func checkNoControl(key, value string) error {
 	for _, r := range value {
-		if r < 0x20 || r == 0x7f {
+		if model.IsControl(r) {
 			return fmt.Errorf("%s has the control character %q in it", key, r)
 		}
 	}

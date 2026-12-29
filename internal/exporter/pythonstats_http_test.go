@@ -390,7 +390,7 @@ func TestAProbeOfARemovedCollectorRunsItsScriptUnderNoName(t *testing.T) {
 					t.Errorf("%s: %s is %v, want the run of the removed collector", where, name, got)
 				}
 			}
-			probeConfigReadHook.Store(nil)
+			probeConfigReadHook.Set(func(string) {})
 		}
 	}
 }

@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"gopkg.in/yaml.v3"
 )
 
@@ -61,7 +61,7 @@ func (t *tracer) on(r *rule, e *discovery.Endpoint) bool {
 }
 
 func (t *tracer) say(format string, args ...any) {
-	t.lines = append(t.lines, fetch.RedactText(fmt.Sprintf(format, args...)))
+	t.lines = append(t.lines, redact.Text(fmt.Sprintf(format, args...)))
 }
 
 func (s *ruleSet) Evaluate(endpoints map[string][]discovery.Endpoint, host discovery.Host, claimed map[string]bool, trace *discovery.Trace) *discovery.Evaluation {
@@ -108,7 +108,7 @@ func (s *ruleSet) evaluate(endpoints map[string][]discovery.Endpoint, host disco
 				switch {
 				case err != nil:
 					o.Errors++
-					o.LastError = fetch.RedactText(fmt.Sprintf("endpoint %s: %v", e.Key, err))
+					o.LastError = redact.Text(fmt.Sprintf("endpoint %s: %v", e.Key, err))
 					if tracing {
 						t.say("the rule failed on it: %v", err)
 					}

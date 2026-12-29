@@ -67,10 +67,10 @@ func stringList(t *testing.T, path, name string) []string {
 // Every page that lists what makes a name read as a credential's — the
 // debug report's header redaction in docs/CONFIGURATION.md, the logs' in
 // docs/LOGGING.md, the specification's rules — names every word of
-// credentialWords and credentialParts in internal/fetch/redact.go. Such a
+// credentialWords and credentialParts in internal/redact/redact.go. Such a
 // list starts with `auth`, `cookie` and runs to the end of its paragraph.
 func TestEveryCredentialNameListMatchesTheRedactionCode(t *testing.T) {
-	const code = "internal/fetch/redact.go"
+	const code = "internal/redact/redact.go"
 	want := map[string]bool{}
 	for _, word := range append(stringList(t, code, "credentialWords"), stringList(t, code, "credentialParts")...) {
 		want[word] = true

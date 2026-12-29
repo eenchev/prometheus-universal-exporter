@@ -127,7 +127,6 @@ func init() {
 		UnusedParams:      fetch.UnusedParamsInLabels,
 		Stage:             "amqp",
 		CheckFiles:        fetch.BrokerFileWarnings,
-		Families:          []string{"http_exporter_amqp_connections", "http_exporter_amqp_connects_total", "http_exporter_amqp_limit_waits_total", "http_exporter_amqp_limit_failures_total"},
 	}))
 }
 
@@ -151,29 +150,29 @@ func (amqpRequester) Validate(c *model.Collector) error {
 		r.VHost = "/"
 	}
 	switch {
-	case len(r.VHost) > amqpMaxName || strings.ContainsFunc(r.VHost, func(c rune) bool { return c < 0x20 || c == 0x7f }) || fetch.HasPathParams(r.VHost):
-		return fmt.Errorf("collector %q request.vhost is longer than %d bytes, or has a control character or a placeholder; it is the name of the virtual host, used as it is written", c.Name, amqpMaxName)
+	case len(r.VHost) > amqpMaxName || model.HasControl(r.VHost) || fetch.HasPathParams(r.VHost):
+		return fmt.Errorf("request.vhost is longer than %d bytes, or has a control character or a placeholder; it is the name of the virtual host, used as it is written", amqpMaxName)
 	case len(r.Queues) > amqpMaxQueues:
-		return fmt.Errorf("collector %q request.queues names %d queues; a scrape asks about at most %d", c.Name, len(r.Queues), amqpMaxQueues)
+		return fmt.Errorf("request.queues names %d queues; a scrape asks about at most %d", len(r.Queues), amqpMaxQueues)
 	}
 	seen := map[string]bool{}
 	for i, queue := range r.Queues {
 		switch {
 		case queue == "" || len(queue) > amqpMaxName:
-			return fmt.Errorf("collector %q request.queues[%d] is empty or longer than %d bytes; name the queue", c.Name, i, amqpMaxName)
-		case strings.ContainsFunc(queue, func(c rune) bool { return c < 0x20 || c == 0x7f }) || fetch.HasPathParams(queue):
-			return fmt.Errorf("collector %q request.queues[%d] has a control character or a placeholder; a queue's name is used as it is written", c.Name, i)
+			return fmt.Errorf("request.queues[%d] is empty or longer than %d bytes; name the queue", i, amqpMaxName)
+		case model.HasControl(queue) || fetch.HasPathParams(queue):
+			return fmt.Errorf("request.queues[%d] has a control character or a placeholder; a queue's name is used as it is written", i)
 		case seen[queue]:
-			return fmt.Errorf("collector %q request.queues names %q twice", c.Name, queue)
+			return fmt.Errorf("request.queues names %q twice", queue)
 		}
 		seen[queue] = true
 	}
 	if beat := r.Heartbeat; beat != nil {
 		switch every := time.Duration(*beat); {
 		case !c.Request.KeepConnection:
-			return fmt.Errorf("collector %q sets request.heartbeat without request.keep_connection; a scrape's own connection ends before a heartbeat is due", c.Name)
+			return errors.New("sets request.heartbeat without request.keep_connection; a scrape's own connection ends before a heartbeat is due")
 		case every != 0 && (every < amqpLeastHeartbeat || every > amqpMostHeartbeat || every%time.Second != 0):
-			return fmt.Errorf("collector %q request.heartbeat %s is not 0, for none, or whole seconds from %s to %s", c.Name, every, amqpLeastHeartbeat, amqpMostHeartbeat)
+			return fmt.Errorf("request.heartbeat %s is not 0, for none, or whole seconds from %s to %s", every, amqpLeastHeartbeat, amqpMostHeartbeat)
 		}
 	}
 	if err := fetch.CheckKeepConnection(c); err != nil {

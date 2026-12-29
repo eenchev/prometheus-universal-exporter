@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The Collectors page's endpoint test runs at --web.debug=full with
@@ -197,7 +197,7 @@ func (s *Server) testOTLPEndpoint(ctx context.Context, cfg model.OTLPConfig, sig
 	shown := sent.Clone()
 	for k, v := range cfg.Headers {
 		sent.Set(k, v)
-		shown.Set(k, fetch.Redacted)
+		shown.Set(k, redact.Mask)
 	}
 	answer.Sent = headerLines(shown)
 	body, err := compressOTLP([]byte(raw), cfg.Compression)

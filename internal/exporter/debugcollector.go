@@ -11,6 +11,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"gopkg.in/yaml.v3"
 )
 
@@ -25,14 +26,14 @@ import (
 // The page is for whoever may change the configuration, but what it shows
 // is shown on a page, at edit as at full, so it shows no credential:
 //
-//   - a value whose key reads as a credential's (fetch.CredentialName) is
+//   - a value whose key reads as a credential's (redact.CredentialName) is
 //     withheld: bearer_token, basic_auth's password, a header or a query
 //     parameter named like one, a login's fields;
 //   - every path a *_file key names is withheld, as the pages never show it;
 //   - a header's value and a URL are withheld as a debug report withholds
 //     them;
 //   - a Python script is shown as written, with what reads as a credential
-//     in it masked (fetch.RedactText).
+//     in it masked (redact.Text).
 //
 // The YAML pasted back as a collector written on the page reads as it does
 // in its file, except for what was withheld.
@@ -60,7 +61,7 @@ var urlValue = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://\S+$`)
 // with its user and password, Redis's HELLO with AUTH, and AUTH framed as
 // RESP: an array's bulk string AUTH followed by the next one's length, as a
 // HELLO's AUTH is framed too. What follows the command is a credential
-// whatever it looks like, and fetch.RedactText, which reads names and
+// whatever it looks like, and redact.Text, which reads names and
 // values, cannot tell that. A word that only begins with one, such as
 // author, is no command.
 var commandCredential = regexp.MustCompile(`(?im)` +
@@ -340,16 +341,16 @@ func withhold(n *yaml.Node, path string) {
 		switch {
 		case at == "transform.script" || at == "transform.pre_script":
 			if value.Kind == yaml.ScalarNode {
-				value.Value = fetch.RedactText(value.Value)
+				value.Value = redact.Text(value.Value)
 			}
 		case strings.HasSuffix(key, "_file") || strings.HasSuffix(key, "_files"):
 			withholdAll(value)
-		case fetch.CredentialName(key) && !notCredentials[at] && value.Kind == yaml.ScalarNode:
+		case redact.CredentialName(key) && !notCredentials[at] && value.Kind == yaml.ScalarNode:
 			if value.ShortTag() != "!!bool" && value.ShortTag() != "!!null" {
 				withheldValue(value)
 			}
 		case path == "request.headers" && value.Kind == yaml.ScalarNode:
-			if shown := fetch.RedactText(value.Value); shown != value.Value {
+			if shown := redact.Text(value.Value); shown != value.Value {
 				withheldValue(value)
 			}
 		case value.Kind == yaml.ScalarNode && value.ShortTag() == "!!str" && urlValue.MatchString(value.Value):
@@ -372,7 +373,7 @@ func inRequest(path string) bool {
 // a string of the request block whose key does not read as a credential's,
 // such as an http body, a grpc message, a tcp send, a redis command's
 // argument or a SQL statement. It holds one when it has what
-// fetch.RedactText masks, as it masks a Python script's, or a protocol's
+// redact.Text masks, as it masks a Python script's, or a protocol's
 // login command (commandCredential). Such a value is withheld whole rather
 // than masked where it reads as one, since a credential in free text may
 // not look like one to the rule: a body that writes password=hunter2 may
@@ -381,7 +382,7 @@ func freeTextCredential(n *yaml.Node) bool {
 	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
 		return false
 	}
-	return fetch.RedactText(n.Value) != n.Value || commandCredential.MatchString(n.Value)
+	return redact.Text(n.Value) != n.Value || commandCredential.MatchString(n.Value)
 }
 
 // withholdAll withholds every value n holds.
@@ -402,9 +403,9 @@ func withholdAll(n *yaml.Node) {
 	}
 }
 
-// withheldValue puts fetch.Redacted in place of a scalar's value.
+// withheldValue puts redact.Mask in place of a scalar's value.
 func withheldValue(n *yaml.Node) {
-	n.Value, n.Tag, n.Style = fetch.Redacted, "!!str", 0
+	n.Value, n.Tag, n.Style = redact.Mask, "!!str", 0
 }
 
 // shownURL is a URL written in the collector with its userinfo and the
@@ -413,10 +414,10 @@ func withheldValue(n *yaml.Node) {
 func shownURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fetch.Redacted
+		return redact.Mask
 	}
-	shown := fetch.RedactURL(u, fetch.MaskCredentialQueryValues)
-	if u.User == nil && !strings.Contains(shown, fetch.Redacted) {
+	shown := redact.URL(u, redact.MaskCredentialQueryValues)
+	if u.User == nil && !strings.Contains(shown, redact.Mask) {
 		return raw
 	}
 	return shown

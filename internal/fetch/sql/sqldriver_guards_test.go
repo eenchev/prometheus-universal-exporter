@@ -41,8 +41,7 @@ func panickingConnector(t *testing.T) *sql.DB {
 		}
 		panic("index out of range [0] with length 0")
 	}
-	sqlConnectHook.Store(&hook)
-	t.Cleanup(func() { sqlConnectHook.Store(nil) })
+	t.Cleanup(sqlConnectHook.Set(hook))
 	pool := &sqlPool{driver: sqlDriverTable[fetch.SQLDriverSQLServer], key: sqlPoolKey{collector: "db", address: sqlAddress{host: "127.0.0.1", port: "1433", hostPort: "127.0.0.1:1433"}}}
 	db := sql.OpenDB(&sqlConnector{cache: newSQLPoolCache(), pool: pool})
 	t.Cleanup(func() { _ = db.Close() })
@@ -121,8 +120,7 @@ func (pingPanickingConn) Ping(context.Context) error          { panic("index out
 // process: the ping runs in the keepalive's own goroutine.
 func TestAKeepalivePingWhoseDriverPanicsFails(t *testing.T) {
 	hook := func(context.Context, string, *sqlConnectSpec) (driver.Conn, error) { return pingPanickingConn{}, nil }
-	sqlConnectHook.Store(&hook)
-	t.Cleanup(func() { sqlConnectHook.Store(nil) })
+	t.Cleanup(sqlConnectHook.Set(hook))
 	pool := &sqlPool{driver: sqlDriverTable[fetch.SQLDriverMySQL], target: &sqlTarget{sem: make(chan struct{}, 1)},
 		key: sqlPoolKey{collector: "db", address: sqlAddress{host: "127.0.0.1", port: "3306", hostPort: "127.0.0.1:3306"}}}
 	cache := newSQLPoolCache()

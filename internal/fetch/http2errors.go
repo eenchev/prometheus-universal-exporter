@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The errors of Go's HTTP/2 client are of types internal to net/http, which
@@ -25,7 +27,7 @@ import (
 // tell the two apart.
 func http2ProtocolError(err error) bool {
 	found := false
-	walkErrors(err, func(e error) {
+	redact.WalkErrors(err, func(e error) {
 		if code, ok := http2ConnectionErrorCode(e); ok && code == http2ErrCodeProtocol {
 			found = true
 		}

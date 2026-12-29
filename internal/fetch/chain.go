@@ -21,6 +21,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // An http collector with request.then makes a chain of requests per trip,
@@ -200,7 +201,7 @@ func (r *chainRun) first() (response *HTTPResponse, done bool, err error) {
 	report.Started = time.Now()
 	response, err = r.ask(withChainStep(r.ctx, state), r.c, r.overrides, r.forwarded)
 	report.Duration, report.Requests = time.Since(report.Started), int(state.requests.Load())
-	report.URL = RedactURL(r.origin, MaskCredentialQueryValues)
+	report.URL = redact.URL(r.origin, redact.MaskCredentialQueryValues)
 	if err != nil {
 		return nil, true, r.failed(report, err)
 	}
@@ -466,7 +467,7 @@ func (r *chainRun) send(ctx context.Context, step model.ChainStep, params map[st
 	}
 	shown := ""
 	if u, err := requestURL(r.target, sc, overrides); err == nil {
-		shown = RedactURL(u, MaskCredentialQueryValues)
+		shown = redact.URL(u, redact.MaskCredentialQueryValues)
 	}
 	response, err := r.ask(ctx, sc, overrides, stepForwarded(step, r.forwarded))
 	return response, maskSecrets(r.ctx, shown), err
@@ -692,7 +693,7 @@ func shownLink(value chainValueRead, link *url.URL) string {
 	if value.secret {
 		return "***"
 	}
-	return RedactURL(link, MaskQueryValues)
+	return redact.URL(link, redact.MaskQueryValues)
 }
 
 // read reads the values of a step's extract from its answer. The values

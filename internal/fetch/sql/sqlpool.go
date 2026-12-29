@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -208,18 +209,16 @@ func newSQLPoolCache() *sqlPoolCache {
 // "ending" (a scrape's statement beginning to end, before its connection is
 // given back or closed) and "end abandoned" (a statement whose end outlived
 // the scrape's deadline).
-var sqlPoolEvent atomic.Pointer[func(event, address string)]
+var sqlPoolEvent = hook.New(func(string, string) {})
 
 func sqlEvent(event, address string) {
-	if hook := sqlPoolEvent.Load(); hook != nil {
-		(*hook)(event, address)
-	}
+	sqlPoolEvent.Get()(event, address)
 }
 
 // sqlConnectHook, set by tests, makes connections in place of the
 // driver: it is given the driver's name and what the driver would have
 // been given.
-var sqlConnectHook atomic.Pointer[func(ctx context.Context, driverName string, spec *sqlConnectSpec) (driver.Conn, error)]
+var sqlConnectHook = hook.New[func(ctx context.Context, driverName string, spec *sqlConnectSpec) (driver.Conn, error)](nil)
 
 // sqlNoConnect, a value of a context, says that a connection is to be taken
 // from those a pool keeps idle and none made: the pool's connector refuses
@@ -662,9 +661,9 @@ func (s *sqlConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	sockets := &sqlSockets{}
 	spec.dial = sockets.wrap(spec.dial)
 	connect := p.driver.connect
-	if hook := sqlConnectHook.Load(); hook != nil {
+	if made := sqlConnectHook.Get(); made != nil {
 		connect = func(ctx context.Context, spec *sqlConnectSpec) (driver.Conn, error) {
-			return (*hook)(ctx, p.driver.name, spec)
+			return made(ctx, p.driver.name, spec)
 		}
 	}
 	answered := sockets.closeAfter(ctx)
@@ -743,6 +742,5 @@ func UseSQLTestDriver(connect func(ctx context.Context, info SQLConnectInfo) (dr
 			Options: spec.options, TLS: spec.tls != nil,
 		})
 	}
-	sqlConnectHook.Store(&hook)
-	return func() { sqlConnectHook.Store(nil) }
+	return sqlConnectHook.Set(hook)
 }

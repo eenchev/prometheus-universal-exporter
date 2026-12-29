@@ -143,18 +143,13 @@ const tlsCertTimeout = 30 * time.Second
 
 func validateTLSCertRequest(x *model.Collector) error {
 	t := x.Request.TLS
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
 	if t.InsecureSkipVerify {
-		return fmt.Errorf("collector %q sets request.tls.insecure_skip_verify, which a tlscert collector has no use for: a chain that does not verify is reported, verified false with the reason, and never fails the scrape", x.Name)
+		return errors.New("sets request.tls.insecure_skip_verify, which a tlscert collector has no use for: a chain that does not verify is reported, verified false with the reason, and never fails the scrape")
 	}
-	if t.ServerName != "" {
-		if _, err := fetch.CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
-		}
+	if err := fetch.CheckTLSBlock(t); err != nil {
+		return err
 	}
-	return fetch.ValidateStartTLS(x.Name, fetch.RequestTypeTLSCert, x.Request.StartTLS)
+	return fetch.ValidateStartTLS(fetch.RequestTypeTLSCert, x.Request.StartTLS)
 }
 
 // tlsCertAddress is a target as a handshake reaches it: host as the policy

@@ -3,10 +3,10 @@ package config
 import (
 	"cmp"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"reflect"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -79,20 +79,16 @@ func (m *Manager) SetFingerprint(fingerprint func(cfg *model.Config, index int) 
 	m.fingerprint = fingerprint
 }
 
-// definitionEncoded, when set, is called whenever a reload encodes a
+// definitionEncoded, set by tests, is called whenever a reload encodes a
 // collector's definition itself (SetDefinitionEncoded).
-var definitionEncoded atomic.Pointer[func()]
+var definitionEncoded = hook.New(func() {})
 
 // SetDefinitionEncoded asks for encoded to be called whenever a reload with
 // no fingerprint (SetFingerprint) encodes a collector's definition to tell
-// what it changed. nil stops it. It is for tests: an exporter's reload reads
-// the fingerprints the exporter made, and encodes nothing here.
-func SetDefinitionEncoded(encoded func()) {
-	if encoded == nil {
-		definitionEncoded.Store(nil)
-		return
-	}
-	definitionEncoded.Store(&encoded)
+// what it changed, until restore is called. It is for tests: an exporter's
+// reload reads the fingerprints the exporter made, and encodes nothing here.
+func SetDefinitionEncoded(encoded func()) (restore func()) {
+	return definitionEncoded.Set(encoded)
 }
 
 // encodedDefinition is the YAML encoding of cfg's collector at index, which
@@ -100,9 +96,7 @@ func SetDefinitionEncoded(encoded func()) {
 // loaded anew on every reload, so an expression compiled for it is a new
 // value even when nothing written changed.
 func encodedDefinition(cfg *model.Config, index int) string {
-	if hook := definitionEncoded.Load(); hook != nil {
-		(*hook)()
-	}
+	definitionEncoded.Get()()
 	encoded, err := yaml.Marshal(&cfg.Collectors[index])
 	if err != nil {
 		// Never the case for a loaded collector; one that cannot be

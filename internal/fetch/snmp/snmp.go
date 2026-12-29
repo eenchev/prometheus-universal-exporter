@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The snmp request type reads an SNMP agent, as snmp_exporter does: a
@@ -183,35 +184,35 @@ func (snmpRequester) Validate(c *model.Collector) error {
 	if err := validateSNMPAccount(c, r); err != nil {
 		return err
 	}
-	if err := validateSNMPObjects(c.Name, r); err != nil {
+	if err := validateSNMPObjects(r); err != nil {
 		return err
 	}
 	if r.MaxRepetitions != 0 && r.Version == 1 {
-		return fmt.Errorf("collector %q sets request.max_repetitions with snmp_version 1; SNMPv1 has no GetBulk, and walks with GetNext, one value a request", c.Name)
+		return errors.New("sets request.max_repetitions with snmp_version 1; SNMPv1 has no GetBulk, and walks with GetNext, one value a request")
 	}
 	switch {
 	case r.MaxRepetitions == 0:
 		r.MaxRepetitions = snmpDefaultMaxRepetitions
 	case r.MaxRepetitions < 0 || r.MaxRepetitions > snmpMaxMaxRepetitions:
-		return fmt.Errorf("collector %q request.max_repetitions is %d; it is how many values a GetBulk asks for, from 1 to %d", c.Name, r.MaxRepetitions, snmpMaxMaxRepetitions)
+		return fmt.Errorf("request.max_repetitions is %d; it is how many values a GetBulk asks for, from 1 to %d", r.MaxRepetitions, snmpMaxMaxRepetitions)
 	}
 	switch {
 	case r.ResendInterval == 0:
 		r.ResendInterval = model.Duration(snmpDefaultResendInterval)
 	case time.Duration(r.ResendInterval) < snmpMinResendInterval:
-		return fmt.Errorf("collector %q request.resend_interval is %s; it is how long a request waits for its answer before it is sent again, at least %s", c.Name, time.Duration(r.ResendInterval), snmpMinResendInterval)
+		return fmt.Errorf("request.resend_interval is %s; it is how long a request waits for its answer before it is sent again, at least %s", time.Duration(r.ResendInterval), snmpMinResendInterval)
 	}
 	if r.Resends == nil {
 		n := snmpDefaultResends
 		r.Resends = &n
 	} else if *r.Resends < 0 || *r.Resends > snmpMaxResends {
-		return fmt.Errorf("collector %q request.resends is %d; it is how many times a request unanswered is sent again, from 0 to %d", c.Name, *r.Resends, snmpMaxResends)
+		return fmt.Errorf("request.resends is %d; it is how many times a request unanswered is sent again, from 0 to %d", *r.Resends, snmpMaxResends)
 	}
 	switch {
 	case r.WalkLimit == 0:
 		r.WalkLimit = snmpDefaultWalkLimit
 	case r.WalkLimit < 0 || r.WalkLimit > snmpMaxWalkLimit:
-		return fmt.Errorf("collector %q request.walk_limit is %d; it is the most values a column of a walk may have, from 1 to %d", c.Name, r.WalkLimit, snmpMaxWalkLimit)
+		return fmt.Errorf("request.walk_limit is %d; it is the most values a column of a walk may have, from 1 to %d", r.WalkLimit, snmpMaxWalkLimit)
 	}
 	c.Request.Own = r
 	return nil
@@ -222,7 +223,6 @@ func (snmpRequester) Validate(c *model.Collector) error {
 // user, its security level, and the protocols and password files that level
 // asks for. Each is refused beside a level that does not use it.
 func validateSNMPAccount(c *model.Collector, r SNMPConfig) error {
-	name := c.Name
 	v3 := []struct {
 		key string
 		set bool
@@ -239,55 +239,55 @@ func validateSNMPAccount(c *model.Collector, r SNMPConfig) error {
 	case 1, 2:
 		for _, key := range v3 {
 			if key.set {
-				return fmt.Errorf("collector %q sets request.%s with snmp_version %d; it is a key of SNMPv3's user, and v%s reads with request.community_file", name, key.key, r.Version, snmpVersionName(r.Version))
+				return fmt.Errorf("sets request.%s with snmp_version %d; it is a key of SNMPv3's user, and v%s reads with request.community_file", key.key, r.Version, snmpVersionName(r.Version))
 			}
 		}
 		if strings.TrimSpace(r.CommunityFile) == "" {
-			return fmt.Errorf("collector %q has no request.community_file; SNMP v%s sends a community with each request, which the agent answers to, so name the file that holds it", name, snmpVersionName(r.Version))
+			return fmt.Errorf("has no request.community_file; SNMP v%s sends a community with each request, which the agent answers to, so name the file that holds it", snmpVersionName(r.Version))
 		}
 		return nil
 	case 3:
 	default:
-		return fmt.Errorf("collector %q request.snmp_version is %d; it is 1, 2 for v2c, or 3", name, r.Version)
+		return fmt.Errorf("request.snmp_version is %d; it is 1, 2 for v2c, or 3", r.Version)
 	}
 	if r.CommunityFile != "" {
-		return fmt.Errorf("collector %q sets request.community_file with snmp_version 3; SNMPv3 has no community, its user is request.username with its passwords", name)
+		return errors.New("sets request.community_file with snmp_version 3; SNMPv3 has no community, its user is request.username with its passwords")
 	}
 	if strings.TrimSpace(c.Request.Username) == "" {
-		return fmt.Errorf("collector %q has no request.username; an SNMPv3 request is made as a user of the agent, so name it", name)
+		return errors.New("has no request.username; an SNMPv3 request is made as a user of the agent, so name it")
 	}
 	if strings.ContainsAny(c.Request.Username, "{}") {
-		return fmt.Errorf("collector %q request.username %q has a placeholder or a brace; the user is written out, and no probe parameter sets it", name, c.Request.Username)
+		return fmt.Errorf("request.username %q has a placeholder or a brace; the user is written out, and no probe parameter sets it", c.Request.Username)
 	}
 	auth := r.AuthProtocol != "" || r.AuthPasswordFile != ""
 	priv := r.PrivProtocol != "" || r.PrivPasswordFile != ""
 	switch r.SecurityLevel {
 	case snmpNoAuthNoPriv:
 		if auth || priv {
-			return fmt.Errorf("collector %q sets request.auth_protocol, auth_password_file, priv_protocol or priv_password_file with security_level noAuthNoPriv, which neither signs nor encrypts; set security_level authNoPriv or authPriv, or take them out", name)
+			return errors.New("sets request.auth_protocol, auth_password_file, priv_protocol or priv_password_file with security_level noAuthNoPriv, which neither signs nor encrypts; set security_level authNoPriv or authPriv, or take them out")
 		}
 	case snmpAuthNoPriv, snmpAuthPriv:
 		if _, ok := snmpAuths[r.AuthProtocol]; !ok {
-			return fmt.Errorf("collector %q request.auth_protocol is %q; with security_level %s it is one of MD5, SHA, SHA224, SHA256, SHA384 and SHA512", name, r.AuthProtocol, r.SecurityLevel)
+			return fmt.Errorf("request.auth_protocol is %q; with security_level %s it is one of MD5, SHA, SHA224, SHA256, SHA384 and SHA512", r.AuthProtocol, r.SecurityLevel)
 		}
 		if strings.TrimSpace(r.AuthPasswordFile) == "" {
-			return fmt.Errorf("collector %q has no request.auth_password_file; security_level %s signs each request with the user's authentication password, so name the file that holds it", name, r.SecurityLevel)
+			return fmt.Errorf("has no request.auth_password_file; security_level %s signs each request with the user's authentication password, so name the file that holds it", r.SecurityLevel)
 		}
 		if r.SecurityLevel == snmpAuthNoPriv && priv {
-			return fmt.Errorf("collector %q sets request.priv_protocol or priv_password_file with security_level authNoPriv, which does not encrypt; set security_level authPriv, or take them out", name)
+			return errors.New("sets request.priv_protocol or priv_password_file with security_level authNoPriv, which does not encrypt; set security_level authPriv, or take them out")
 		}
 		if r.SecurityLevel == snmpAuthPriv {
 			if _, ok := snmpPrivs[r.PrivProtocol]; !ok {
-				return fmt.Errorf("collector %q request.priv_protocol is %q; with security_level authPriv it is one of DES, AES, AES192, AES256, AES192C and AES256C", name, r.PrivProtocol)
+				return fmt.Errorf("request.priv_protocol is %q; with security_level authPriv it is one of DES, AES, AES192, AES256, AES192C and AES256C", r.PrivProtocol)
 			}
 			if strings.TrimSpace(r.PrivPasswordFile) == "" {
-				return fmt.Errorf("collector %q has no request.priv_password_file; security_level authPriv encrypts each request with the user's privacy password, so name the file that holds it", name)
+				return errors.New("has no request.priv_password_file; security_level authPriv encrypts each request with the user's privacy password, so name the file that holds it")
 			}
 		}
 	case "":
-		return fmt.Errorf("collector %q has no request.security_level; an SNMPv3 user is noAuthNoPriv, authNoPriv or authPriv, as the agent has it configured", name)
+		return errors.New("has no request.security_level; an SNMPv3 user is noAuthNoPriv, authNoPriv or authPriv, as the agent has it configured")
 	default:
-		return fmt.Errorf("collector %q request.security_level is %q; it is noAuthNoPriv, authNoPriv or authPriv", name, r.SecurityLevel)
+		return fmt.Errorf("request.security_level is %q; it is noAuthNoPriv, authNoPriv or authPriv", r.SecurityLevel)
 	}
 	return nil
 }
@@ -305,28 +305,28 @@ func snmpVersionName(version int) string {
 // No object of get may appear twice, and no column may be named index, which
 // each row is keyed by. Every name of hex must be one of get or a column of
 // walk.
-func validateSNMPObjects(name string, r SNMPConfig) error {
+func validateSNMPObjects(r SNMPConfig) error {
 	if len(r.Get) == 0 && len(r.Walk) == 0 {
-		return fmt.Errorf("collector %q reads nothing; name the objects it reads under request.get, or the tables under request.walk", name)
+		return errors.New("reads nothing; name the objects it reads under request.get, or the tables under request.walk")
 	}
 	if len(r.Get) > snmpMaxGets {
-		return fmt.Errorf("collector %q request.get names %d objects, more than the %d a collector reads", name, len(r.Get), snmpMaxGets)
+		return fmt.Errorf("request.get names %d objects, more than the %d a collector reads", len(r.Get), snmpMaxGets)
 	}
 	if len(r.Walk) > snmpMaxTables {
-		return fmt.Errorf("collector %q request.walk names %d tables, more than the %d a collector walks", name, len(r.Walk), snmpMaxTables)
+		return fmt.Errorf("request.walk names %d tables, more than the %d a collector walks", len(r.Walk), snmpMaxTables)
 	}
 	known := map[string]bool{}
 	seen := map[string]string{}
 	for _, object := range model.SortedKeys(r.Get) {
 		if !snmpNamePattern.MatchString(object) {
-			return fmt.Errorf("collector %q request.get names %q; a name is letters, digits and _, not beginning with a digit, as a jq rule reads it after a dot", name, object)
+			return fmt.Errorf("request.get names %q; a name is letters, digits and _, not beginning with a digit, as a jq rule reads it after a dot", object)
 		}
 		oid, err := parseSNMPOID(r.Get[object])
 		if err != nil {
-			return fmt.Errorf("collector %q request.get.%s %q: %w", name, object, r.Get[object], err)
+			return fmt.Errorf("request.get.%s %q: %w", object, r.Get[object], err)
 		}
 		if other, twice := seen[oid.String()]; twice {
-			return fmt.Errorf("collector %q request.get names %s twice, as %s and %s; read it once", name, oid, other, object)
+			return fmt.Errorf("request.get names %s twice, as %s and %s; read it once", oid, other, object)
 		}
 		seen[oid.String()], known[object] = object, true
 	}
@@ -334,28 +334,28 @@ func validateSNMPObjects(name string, r SNMPConfig) error {
 		columns := r.Walk[table]
 		switch {
 		case !snmpNamePattern.MatchString(table):
-			return fmt.Errorf("collector %q request.walk names %q; a name is letters, digits and _, not beginning with a digit, as a jq rule reads it after a dot", name, table)
+			return fmt.Errorf("request.walk names %q; a name is letters, digits and _, not beginning with a digit, as a jq rule reads it after a dot", table)
 		case len(columns) == 0:
-			return fmt.Errorf("collector %q request.walk.%s names no column; name each column walked by the identifier of its object, such as ifDescr: 1.3.6.1.2.1.2.2.1.2", name, table)
+			return fmt.Errorf("request.walk.%s names no column; name each column walked by the identifier of its object, such as ifDescr: 1.3.6.1.2.1.2.2.1.2", table)
 		case len(columns) > snmpMaxColumns:
-			return fmt.Errorf("collector %q request.walk.%s names %d columns, more than the %d of a table", name, table, len(columns), snmpMaxColumns)
+			return fmt.Errorf("request.walk.%s names %d columns, more than the %d of a table", table, len(columns), snmpMaxColumns)
 		}
 		for _, column := range model.SortedKeys(columns) {
 			switch {
 			case column == "index":
-				return fmt.Errorf("collector %q request.walk.%s names a column index, which each row has of its own: the identifier of the row under the column; name the column otherwise", name, table)
+				return fmt.Errorf("request.walk.%s names a column index, which each row has of its own: the identifier of the row under the column; name the column otherwise", table)
 			case !snmpNamePattern.MatchString(column):
-				return fmt.Errorf("collector %q request.walk.%s names %q; a name is letters, digits and _, not beginning with a digit, as a jq rule reads it after a dot", name, table, column)
+				return fmt.Errorf("request.walk.%s names %q; a name is letters, digits and _, not beginning with a digit, as a jq rule reads it after a dot", table, column)
 			}
 			if _, err := parseSNMPOID(columns[column]); err != nil {
-				return fmt.Errorf("collector %q request.walk.%s.%s %q: %w", name, table, column, columns[column], err)
+				return fmt.Errorf("request.walk.%s.%s %q: %w", table, column, columns[column], err)
 			}
 			known[table+"."+column] = true
 		}
 	}
 	for _, h := range r.Hex {
 		if !known[h] {
-			return fmt.Errorf("collector %q request.hex names %q, which is no object of request.get nor table.column of request.walk", name, h)
+			return fmt.Errorf("request.hex names %q, which is no object of request.get nor table.column of request.walk", h)
 		}
 	}
 	return nil
@@ -597,7 +597,7 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 // password file, and authPriv also a priv_protocol and its password file.
 func snmpSchemaRule() map[string]any {
 	both := func(a, b string) map[string]any {
-		return map[string]any{"allOf": []any{fetch.SchemaWrittenKey(a), fetch.SchemaWrittenKey(b)}}
+		return map[string]any{"allOf": []any{schemarule.WrittenKey(a), schemarule.WrittenKey(b)}}
 	}
 	level := func(levels ...string) map[string]any {
 		return map[string]any{"required": []string{"security_level"}, "properties": map[string]any{"security_level": map[string]any{"enum": levels}}}
@@ -607,7 +607,7 @@ func snmpSchemaRule() map[string]any {
 			map[string]any{
 				"if":   map[string]any{"required": []string{"snmp_version"}, "properties": map[string]any{"snmp_version": map[string]any{"const": 3}}},
 				"then": both("username", "security_level"),
-				"else": fetch.SchemaWrittenKey("community_file"),
+				"else": schemarule.WrittenKey("community_file"),
 			},
 			map[string]any{"if": level(snmpAuthNoPriv, snmpAuthPriv), "then": both("auth_protocol", "auth_password_file")},
 			map[string]any{"if": level(snmpAuthPriv), "then": both("priv_protocol", "priv_password_file")},
@@ -621,10 +621,10 @@ func snmpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"snmp_version":       {"minimum": 0, "maximum": 3, "description": "snmp: the SNMP version, 1, 2 for v2c, or 3; 2 when left out. 1 and 2 read with community_file, 3 as username with security_level. See docs/SNMP.md."},
 		"community_file":     {"description": "snmp: with snmp_version 1 or 2, the file of the community the agent answers to, read at each scrape, blanks around it taken off; required with them, refused with 3. See docs/SNMP.md#versions-and-accounts."},
-		"security_level":     {"enum": fetch.SchemaOptionalEnum([]string{snmpNoAuthNoPriv, snmpAuthNoPriv, snmpAuthPriv}), "description": "snmp: with snmp_version 3, required: noAuthNoPriv, authNoPriv, which signs each request with auth_protocol, or authPriv, which encrypts it with priv_protocol too. See docs/SNMP.md#snmpv3."},
-		"auth_protocol":      {"enum": fetch.SchemaOptionalEnum([]string{"MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512"}), "description": "snmp: with security_level authNoPriv or authPriv, how requests are signed: HMAC of MD5, SHA (SHA-1), SHA224, SHA256, SHA384 or SHA512 (RFC 3414, RFC 7860), as the user is configured on the agent."},
+		"security_level":     {"enum": schemarule.OptionalEnum([]string{snmpNoAuthNoPriv, snmpAuthNoPriv, snmpAuthPriv}), "description": "snmp: with snmp_version 3, required: noAuthNoPriv, authNoPriv, which signs each request with auth_protocol, or authPriv, which encrypts it with priv_protocol too. See docs/SNMP.md#snmpv3."},
+		"auth_protocol":      {"enum": schemarule.OptionalEnum([]string{"MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512"}), "description": "snmp: with security_level authNoPriv or authPriv, how requests are signed: HMAC of MD5, SHA (SHA-1), SHA224, SHA256, SHA384 or SHA512 (RFC 3414, RFC 7860), as the user is configured on the agent."},
 		"auth_password_file": {"description": "snmp: with security_level authNoPriv or authPriv, the file of the user's authentication password, at least 8 characters, read at each scrape."},
-		"priv_protocol":      {"enum": fetch.SchemaOptionalEnum([]string{"DES", "AES", "AES192", "AES256", "AES192C", "AES256C"}), "description": "snmp: with security_level authPriv, how requests are encrypted: DES, AES (AES-128, RFC 3826), AES192 and AES256, their keys extended as draft-blumenthal-aes-usm-04 does, or AES192C and AES256C, as Cisco's agents and draft-reeder-snmpv3-usm-3desede do. See docs/SNMP.md#snmpv3."},
+		"priv_protocol":      {"enum": schemarule.OptionalEnum([]string{"DES", "AES", "AES192", "AES256", "AES192C", "AES256C"}), "description": "snmp: with security_level authPriv, how requests are encrypted: DES, AES (AES-128, RFC 3826), AES192 and AES256, their keys extended as draft-blumenthal-aes-usm-04 does, or AES192C and AES256C, as Cisco's agents and draft-reeder-snmpv3-usm-3desede do. See docs/SNMP.md#snmpv3."},
 		"priv_password_file": {"description": "snmp: with security_level authPriv, the file of the user's privacy password, at least 8 characters, read at each scrape."},
 		"context_name":       {"description": "snmp: with snmp_version 3, the context the objects are read in; the default context when left out."},
 		"get":                {"maxProperties": snmpMaxGets, "additionalProperties": map[string]any{"type": "string"}, "description": "snmp: the objects read one by one, each by a name of the collector's, letters, digits and _, and its numeric identifier, such as sysUpTime: 1.3.6.1.2.1.1.3.0. The document has each the agent has under get, its type and value. At most 256. See docs/SNMP.md#a-collector."},
@@ -632,7 +632,7 @@ func snmpKeyRules() map[string]map[string]any {
 		"walk.*":             {"minProperties": 1, "maxProperties": snmpMaxColumns, "additionalProperties": map[string]any{"type": "string"}},
 		"hex":                {"description": "snmp: names of get, and table.column of walk, whose values are written as hexadecimal bytes by colons even when they read as text, such as a MAC address of printable bytes."},
 		"max_repetitions":    {"minimum": 0, "maximum": snmpMaxMaxRepetitions, "description": "snmp: with snmp_version 2 or 3, how many values a GetBulk of a walk asks for, from 1 to 255; 25 when left out. An agent that answers tooBig is asked for half as many."},
-		"resend_interval":    {"not": fetch.SchemaLeastDuration(snmpMinResendInterval, true), "description": "snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too."},
+		"resend_interval":    {"not": schemarule.LeastDuration(snmpMinResendInterval, true), "description": "snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too."},
 		"resends":            {"minimum": 0, "maximum": snmpMaxResends, "description": "snmp: how many times a request unanswered within resend_interval is sent again, from 0 to 5; 1 when left out. A static target may set its own."},
 		"walk_limit":         {"minimum": 0, "maximum": snmpMaxWalkLimit, "description": "snmp: the most values a column of a walk may have, past which the scrape fails as a limit exceeded; 10000 when left out."},
 	}

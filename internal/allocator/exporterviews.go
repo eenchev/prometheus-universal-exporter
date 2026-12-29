@@ -15,6 +15,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
 )
 
@@ -350,11 +351,11 @@ const maxKeptBytes = 1000
 
 // keptText is a text of a member as a page shows it.
 func keptText(text string) string {
-	return model.CutTo(fetch.RedactText(text), maxKeptBytes, true)
+	return model.CutTo(redact.Text(text), maxKeptBytes, true)
 }
 
 func keptLine(line string) string {
-	runes := []rune(fetch.RedactText(line))
+	runes := []rune(redact.Text(line))
 	return string(runes[:min(len(runes), statusviews.LineChars)])
 }
 

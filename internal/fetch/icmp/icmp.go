@@ -22,6 +22,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The icmp request type pings a host. Like ping, it sends ICMP echo
@@ -156,31 +157,31 @@ func (icmpTarget) Label(target string) (string, error) {
 func (icmpRequester) Validate(c *model.Collector) error {
 	r := icmpRequest(c)
 	if err := fetch.CheckIPFamily(c.Request.IPFamily); err != nil {
-		return fmt.Errorf("collector %q request.%w", c.Name, err)
+		return fmt.Errorf("request.%w", err)
 	}
 	switch {
 	case r.Count == 0:
 		r.Count = icmpDefaultCount
 	case r.Count < 0 || r.Count > icmpMaxCount:
-		return fmt.Errorf("collector %q request.count is %d; it is how many echoes a scrape sends, from 1 to %d", c.Name, r.Count, icmpMaxCount)
+		return fmt.Errorf("request.count is %d; it is how many echoes a scrape sends, from 1 to %d", r.Count, icmpMaxCount)
 	}
 	switch {
 	case r.Interval == 0:
 		r.Interval = model.Duration(icmpDefaultInterval)
 	case time.Duration(r.Interval) < icmpMinInterval:
-		return fmt.Errorf("collector %q request.interval is %s; it is how long apart the echoes are sent, at least %s, as ping lets a user other than root send them", c.Name, time.Duration(r.Interval), icmpMinInterval)
+		return fmt.Errorf("request.interval is %s; it is how long apart the echoes are sent, at least %s, as ping lets a user other than root send them", time.Duration(r.Interval), icmpMinInterval)
 	}
 	switch {
 	case r.ReplyTimeout == 0:
 		r.ReplyTimeout = model.Duration(icmpDefaultReplyTimeout)
 	case time.Duration(r.ReplyTimeout) < icmpMinReplyTimeout:
-		return fmt.Errorf("collector %q request.reply_timeout is %s; it is how long the last echo's reply is waited for, at least %s", c.Name, time.Duration(r.ReplyTimeout), icmpMinReplyTimeout)
+		return fmt.Errorf("request.reply_timeout is %s; it is how long the last echo's reply is waited for, at least %s", time.Duration(r.ReplyTimeout), icmpMinReplyTimeout)
 	}
 	if r.PayloadBytes == nil {
 		n := icmpDefaultPayload
 		r.PayloadBytes = &n
 	} else if n := *r.PayloadBytes; n < icmpToken || n > icmpMaxPayload {
-		return fmt.Errorf("collector %q request.payload_bytes is %d; it is how many bytes of data an echo carries, from %d, the token it is matched by, to %d, which no link fragments", c.Name, n, icmpToken, icmpMaxPayload)
+		return fmt.Errorf("request.payload_bytes is %d; it is how many bytes of data an echo carries, from %d, the token it is matched by, to %d, which no link fragments", n, icmpToken, icmpMaxPayload)
 	}
 	c.Request.Own = r
 	return nil
@@ -641,8 +642,8 @@ var icmpLostErrnos = []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, 
 func icmpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"count":         {"minimum": 0, "maximum": icmpMaxCount, "description": "icmp: how many echo requests a scrape sends, from 1 to 100; 3 when left out. See docs/ICMP.md."},
-		"interval":      {"not": fetch.SchemaLeastDuration(icmpMinInterval, true), "description": "icmp: how long apart the echoes are sent, at least 10ms; 1s when left out."},
-		"reply_timeout": {"not": fetch.SchemaLeastDuration(icmpMinReplyTimeout, true), "description": "icmp: how long the last echo's reply is waited for once it is sent, at least 10ms; 1s when left out. A scrape takes about (count - 1) × interval + reply_timeout, within its deadline."},
+		"interval":      {"not": schemarule.LeastDuration(icmpMinInterval, true), "description": "icmp: how long apart the echoes are sent, at least 10ms; 1s when left out."},
+		"reply_timeout": {"not": schemarule.LeastDuration(icmpMinReplyTimeout, true), "description": "icmp: how long the last echo's reply is waited for once it is sent, at least 10ms; 1s when left out. A scrape takes about (count - 1) × interval + reply_timeout, within its deadline."},
 		"all_addresses": {"description": "icmp: ping every address of the target's name, of the families ip_family takes, at most 16, at once, each in the document's addresses and the top of the document of all of them; the first alone when false, the default. See docs/ICMP.md#every-address."},
 		"payload_bytes": {"minimum": icmpToken, "maximum": icmpMaxPayload, "description": "icmp: how many bytes of data each echo carries, from 8 to 1232; 56 when left out, as ping's."},
 	}

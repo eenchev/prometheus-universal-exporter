@@ -133,7 +133,7 @@ func WaitRetry(ctx context.Context, backoff time.Duration) error {
 // validateAcceptStatus checks request.accept_status at load.
 func validateAcceptStatus(c *model.Collector) error {
 	if err := normalizeAcceptedStatuses(c.Request.AcceptStatus); err != nil {
-		return fmt.Errorf("collector %q request.accept_status %w", c.Name, err)
+		return fmt.Errorf("request.accept_status %w", err)
 	}
 	return nil
 }
@@ -237,10 +237,10 @@ func statusListed(entries []string, status int) bool {
 // request.accept_status is checked, after accept_status is normalized.
 func validateRetryStatuses(c *model.Collector) error {
 	if err := normalizeAcceptStatus(c.Request.Retry.Statuses); err != nil {
-		return fmt.Errorf("collector %q request.retry.statuses %w", c.Name, err)
+		return fmt.Errorf("request.retry.statuses %w", err)
 	}
 	if err := checkRetryStatuses(c.Request.Retry.Statuses, c.Request.AcceptStatus); err != nil {
-		return fmt.Errorf("collector %q %w", c.Name, err)
+		return err
 	}
 	return nil
 }

@@ -170,7 +170,6 @@ func init() {
 		Follow:           mqttConns.follow,
 		CloseConnections: mqttConns.closeAll,
 		Connections:      mqttConns.counts,
-		Families:         []string{"http_exporter_mqtt_connections", "http_exporter_mqtt_connects_total"},
 	})
 	// A value written into a topic is one level of it: it adds no level
 	// and no wildcard, so a probe reads no topic the collector did not
@@ -194,39 +193,39 @@ func (mqttRequester) Validate(x *model.Collector) error {
 	r := &x.Request
 	own := mqttRequest(x)
 	if r.PasswordFile != "" && r.Username == "" {
-		return fmt.Errorf("collector %q sets request.password_file without request.username; MQTT 3.1.1 sends a password only with a user name", x.Name)
+		return errors.New("sets request.password_file without request.username; MQTT 3.1.1 sends a password only with a user name")
 	}
 	if len(own.Topics) == 0 && !x.RequestNotMade {
-		return fmt.Errorf("collector %q request.topics is required for request.type mqtt: the topic filters the scrape subscribes to", x.Name)
+		return errors.New("request.topics is required for request.type mqtt: the topic filters the scrape subscribes to")
 	}
 	if len(own.Topics) > mqttMaxTopics {
-		return fmt.Errorf("collector %q request.topics has %d filters, more than %d", x.Name, len(own.Topics), mqttMaxTopics)
+		return fmt.Errorf("request.topics has %d filters, more than %d", len(own.Topics), mqttMaxTopics)
 	}
 	seen := map[string]bool{}
 	for _, field := range mqttTemplates(x, fetch.RequestOverrides{}) {
 		if _, err := field.Parse(); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 		if err := checkMQTTFilter(field.Text); err != nil {
-			return fmt.Errorf("collector %q %s %q %w", x.Name, field.Where, field.Text, err)
+			return fmt.Errorf("%s %q %w", field.Where, field.Text, err)
 		}
 		if seen[field.Text] {
-			return fmt.Errorf("collector %q %s %q is written twice", x.Name, field.Where, field.Text)
+			return fmt.Errorf("%s %q is written twice", field.Where, field.Text)
 		}
 		seen[field.Text] = true
 	}
 	if own.QoS != 0 && own.QoS != 1 {
-		return fmt.Errorf("collector %q request.qos %d is not 0 or 1", x.Name, own.QoS)
+		return fmt.Errorf("request.qos %d is not 0 or 1", own.QoS)
 	}
 	switch {
 	case own.Window < 0:
-		return fmt.Errorf("collector %q request.window is negative", x.Name)
+		return errors.New("request.window is negative")
 	case own.Window == 0:
 		own.Window = model.Duration(mqttDefaultWindow)
 	}
 	switch {
 	case own.MaxMessages < 0 || own.MaxMessages > mqttMaxMessages:
-		return fmt.Errorf("collector %q request.max_messages %d is not 1 to %d", x.Name, own.MaxMessages, mqttMaxMessages)
+		return fmt.Errorf("request.max_messages %d is not 1 to %d", own.MaxMessages, mqttMaxMessages)
 	case own.MaxMessages == 0:
 		own.MaxMessages = mqttDefaultMax
 	}
@@ -234,20 +233,20 @@ func (mqttRequester) Validate(x *model.Collector) error {
 	// a second is a second, and more than it can say is the most it can.
 	switch alive := time.Duration(own.KeepAlive); {
 	case alive < 0:
-		return fmt.Errorf("collector %q request.keep_alive is negative", x.Name)
+		return errors.New("request.keep_alive is negative")
 	case alive == 0:
 		own.KeepAlive = model.Duration(mqttDefaultAlive)
 	default:
 		own.KeepAlive = model.Duration(min((alive + time.Second - 1).Truncate(time.Second), 65535*time.Second))
 	}
-	if strings.ContainsFunc(own.ClientID, func(c rune) bool { return c < ' ' || c == 0x7f }) || len(own.ClientID) > 256 || fetch.HasPathParams(own.ClientID) {
-		return fmt.Errorf("collector %q request.client_id is not a client identifier: at most 256 bytes, with no control character and no placeholder", x.Name)
+	if model.HasControl(own.ClientID) || len(own.ClientID) > 256 || fetch.HasPathParams(own.ClientID) {
+		return errors.New("request.client_id is not a client identifier: at most 256 bytes, with no control character and no placeholder")
 	}
 	switch {
 	case own.PersistentSession && own.ClientID == "":
-		return fmt.Errorf("collector %q sets request.persistent_session without request.client_id; a broker keeps a session by its client identifier, so write one no other client uses", x.Name)
+		return errors.New("sets request.persistent_session without request.client_id; a broker keeps a session by its client identifier, so write one no other client uses")
 	case own.PersistentSession && r.KeepConnection:
-		return fmt.Errorf("collector %q sets both request.persistent_session and request.keep_connection; the one has the broker keep what a scrape missed, the other the exporter, so choose one", x.Name)
+		return errors.New("sets both request.persistent_session and request.keep_connection; the one has the broker keep what a scrape missed, the other the exporter, so choose one")
 	}
 	if err := fetch.CheckKeepConnection(x); err != nil {
 		return err

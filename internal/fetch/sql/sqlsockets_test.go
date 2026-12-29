@@ -128,7 +128,7 @@ func waitingDriver(t *testing.T, in string) (made, closed *atomic.Int64) {
 		made.Add(1)
 		return w, nil
 	}
-	sqlConnectHook.Store(&hook)
+	sqlConnectHook.Set(hook)
 	return made, closed
 }
 

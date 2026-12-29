@@ -24,6 +24,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The kubernetes request type lists Kubernetes objects of one resource,
@@ -223,65 +224,65 @@ func validateKubernetesRequest(x *model.Collector) error {
 	own := kubernetesRequest(x)
 	switch {
 	case own.Resource == "":
-		return fmt.Errorf("collector %q has no request.resource; name the plural of the objects to list, such as pods or deployments, as kubectl api-resources lists it", x.Name)
+		return errors.New("has no request.resource; name the plural of the objects to list, such as pods or deployments, as kubectl api-resources lists it")
 	case strings.Contains(own.Resource, "/"):
-		return fmt.Errorf("collector %q request.resource %q names a subresource; a listing is of a resource, such as pods, whose status every object carries", x.Name, own.Resource)
+		return fmt.Errorf("request.resource %q names a subresource; a listing is of a resource, such as pods, whose status every object carries", own.Resource)
 	case len(own.Resource) > 63 || !kubernetesName.MatchString(own.Resource):
-		return fmt.Errorf("collector %q request.resource %q is not a resource's plural name, lower case letters, digits and hyphens, such as deployments", x.Name, own.Resource)
+		return fmt.Errorf("request.resource %q is not a resource's plural name, lower case letters, digits and hyphens, such as deployments", own.Resource)
 	}
 	if own.Group == "core" || own.Group == "v1" {
-		return fmt.Errorf("collector %q request.group is %q; the core group, of pods, services and nodes, has no name: leave group out", x.Name, own.Group)
+		return fmt.Errorf("request.group is %q; the core group, of pods, services and nodes, has no name: leave group out", own.Group)
 	}
 	if own.Group != "" && (len(own.Group) > 253 || !kubernetesGroup.MatchString(own.Group)) {
-		return fmt.Errorf("collector %q request.group %q is not an API group, such as apps or cert-manager.io; leave it out for the core group", x.Name, own.Group)
+		return fmt.Errorf("request.group %q is not an API group, such as apps or cert-manager.io; leave it out for the core group", own.Group)
 	}
 	if own.Version != "" && (len(own.Version) > 63 || !kubernetesName.MatchString(own.Version)) {
-		return fmt.Errorf("collector %q request.version %q is not an API version, such as v1 or v1beta1", x.Name, own.Version)
+		return fmt.Errorf("request.version %q is not an API version, such as v1 or v1beta1", own.Version)
 	}
 	if own.Group == "" && own.Resource == "secrets" && !own.MetadataOnly {
-		return fmt.Errorf("collector %q lists secrets whole, which a kubernetes collector may not: their values would pass through the transforms, and could be shown by their errors and by a debug report; set request.metadata_only: true to list their metadata alone, their names, labels and ages", x.Name)
+		return errors.New("lists secrets whole, which a kubernetes collector may not: their values would pass through the transforms, and could be shown by their errors and by a debug report; set request.metadata_only: true to list their metadata alone, their names, labels and ages")
 	}
-	if err := validateKubelet(x, own); err != nil {
+	if err := validateKubelet(own); err != nil {
 		return err
 	}
 	if own.AllNamespaces && len(own.Namespaces) > 0 {
-		return fmt.Errorf("collector %q sets both request.namespaces and request.all_namespaces; list namespaces, or every namespace, not both", x.Name)
+		return errors.New("sets both request.namespaces and request.all_namespaces; list namespaces, or every namespace, not both")
 	}
 	for i, ns := range own.Namespaces {
 		if len(ns) > 63 || !kubernetesName.MatchString(ns) {
-			return fmt.Errorf("collector %q request.namespaces entry %q is not a namespace's name", x.Name, ns)
+			return fmt.Errorf("request.namespaces entry %q is not a namespace's name", ns)
 		}
 		if slices.Contains(own.Namespaces[:i], ns) {
-			return fmt.Errorf("collector %q request.namespaces lists %q twice; its objects would be listed twice", x.Name, ns)
+			return fmt.Errorf("request.namespaces lists %q twice; its objects would be listed twice", ns)
 		}
 	}
 	selectors := map[string]string{"label_selector": own.LabelSelector, "field_selector": own.FieldSelector}
 	for _, key := range model.InFileOrder([]string{"label_selector", "field_selector"}, r.Order) {
 		if selector := selectors[key]; selector != "" && strings.TrimSpace(selector) == "" {
-			return fmt.Errorf("collector %q request.%s is written with blanks alone; leave it out to list every object", x.Name, key)
+			return fmt.Errorf("request.%s is written with blanks alone; leave it out to list every object", key)
 		}
 	}
 	if own.MaxObjects < 0 {
-		return fmt.Errorf("collector %q request.max_objects must not be negative; leave it out for %d", x.Name, DefaultKubernetesMaxObjects)
+		return fmt.Errorf("request.max_objects must not be negative; leave it out for %d", DefaultKubernetesMaxObjects)
 	}
 	if own.APIServer == "" {
 		if r.BearerTokenFile != "" || r.TLS != (model.TLSConfig{}) {
-			return fmt.Errorf("collector %q sets request.tls or request.bearer_token_file without request.api_server; the API server of the exporter's own cluster is reached with the pod's service account, its token and CA, and these are for one named by api_server", x.Name)
+			return errors.New("sets request.tls or request.bearer_token_file without request.api_server; the API server of the exporter's own cluster is reached with the pod's service account, its token and CA, and these are for one named by api_server")
 		}
 		return nil
 	}
 	if _, err := parseKubernetesAPIServer(own.APIServer); err != nil {
-		return fmt.Errorf("collector %q request.api_server %w", x.Name, err)
+		return fmt.Errorf("request.api_server %w", err)
 	}
 	if r.TLS.InsecureSkipVerify {
-		return fmt.Errorf("collector %q sets request.tls.insecure_skip_verify; the API server is sent a token that reads the cluster, so its certificate is always verified: give its CA in tls.ca_file", x.Name)
+		return errors.New("sets request.tls.insecure_skip_verify; the API server is sent a token that reads the cluster, so its certificate is always verified: give its CA in tls.ca_file")
 	}
-	if (r.TLS.CertFile == "") != (r.TLS.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
+	if err := fetch.CheckTLSSettings(r.TLS); err != nil {
+		return err
 	}
 	// The Collectors page's playground makes no request, and may name no file.
 	if r.BearerTokenFile == "" && r.TLS.CertFile == "" && !x.RequestNotMade {
-		return fmt.Errorf("collector %q names request.api_server with no credential; set bearer_token_file, or tls.cert_file and tls.key_file", x.Name)
+		return errors.New("names request.api_server with no credential; set bearer_token_file, or tls.cert_file and tls.key_file")
 	}
 	return nil
 }
@@ -291,27 +292,27 @@ func validateKubernetesRequest(x *model.Collector) error {
 const kubeletSummary = "stats/summary"
 
 // validateKubelet checks request.kubelet and the keys that go with it.
-func validateKubelet(x *model.Collector, own KubernetesConfig) error {
+func validateKubelet(own KubernetesConfig) error {
 	if own.Kubelet == "" {
 		switch {
 		case own.KubeletViaAPIServer:
-			return fmt.Errorf("collector %q sets request.kubelet_via_api_server without request.kubelet; it says how the nodes' kubelets are asked, which only a collector with kubelet: %s asks", x.Name, kubeletSummary)
+			return fmt.Errorf("sets request.kubelet_via_api_server without request.kubelet; it says how the nodes' kubelets are asked, which only a collector with kubelet: %s asks", kubeletSummary)
 		case own.KubeletCAFile != "":
-			return fmt.Errorf("collector %q sets request.kubelet_ca_file without request.kubelet; it is the CA of the nodes' kubelets, which only a collector with kubelet: %s asks", x.Name, kubeletSummary)
+			return fmt.Errorf("sets request.kubelet_ca_file without request.kubelet; it is the CA of the nodes' kubelets, which only a collector with kubelet: %s asks", kubeletSummary)
 		}
 		return nil
 	}
 	switch {
 	case own.Kubelet != kubeletSummary:
-		return fmt.Errorf("collector %q request.kubelet is %q; the kubelet is asked for %s, its Summary API, alone", x.Name, own.Kubelet, kubeletSummary)
+		return fmt.Errorf("request.kubelet is %q; the kubelet is asked for %s, its Summary API, alone", own.Kubelet, kubeletSummary)
 	case own.Group != "" || own.Resource != "nodes":
-		return fmt.Errorf("collector %q sets request.kubelet with resource %q; the kubelets asked are those of the nodes listed, so list nodes, of the core group", x.Name, own.Resource)
+		return fmt.Errorf("sets request.kubelet with resource %q; the kubelets asked are those of the nodes listed, so list nodes, of the core group", own.Resource)
 	case !own.AllNamespaces:
-		return fmt.Errorf("collector %q sets request.kubelet without request.all_namespaces; nodes are of no namespace, and are listed across the cluster: set all_namespaces: true", x.Name)
+		return errors.New("sets request.kubelet without request.all_namespaces; nodes are of no namespace, and are listed across the cluster: set all_namespaces: true")
 	case own.MetadataOnly:
-		return fmt.Errorf("collector %q sets both request.kubelet and request.metadata_only; a kubelet is asked at the address its Node's status names, which its metadata does not hold", x.Name)
+		return errors.New("sets both request.kubelet and request.metadata_only; a kubelet is asked at the address its Node's status names, which its metadata does not hold")
 	case own.KubeletViaAPIServer && own.KubeletCAFile != "":
-		return fmt.Errorf("collector %q sets both request.kubelet_via_api_server and request.kubelet_ca_file; through the API server, the kubelets are not reached by the exporter, and their certificates are the API server's to verify", x.Name)
+		return errors.New("sets both request.kubelet_via_api_server and request.kubelet_ca_file; through the API server, the kubelets are not reached by the exporter, and their certificates are the API server's to verify")
 	}
 	return nil
 }
@@ -1207,28 +1208,28 @@ func checkKubernetesFiles(c *model.Collector, t *model.StaticTarget) []string {
 // "" counts as a key left to the exporter, so each key is "written" when it
 // is something else (SchemaWrittenKey).
 func kubernetesSchemaRule() map[string]any {
-	rule := fetch.SchemaWrittenKey("resource")
+	rule := schemarule.WrittenKey("resource")
 	coreGroup := map[string]any{"anyOf": []any{map[string]any{"not": map[string]any{"required": []string{"group"}}}, map[string]any{"properties": map[string]any{"group": map[string]any{"const": ""}}}}}
 	rule["allOf"] = []any{
 		map[string]any{"if": map[string]any{"allOf": []any{coreGroup, map[string]any{"properties": map[string]any{"resource": map[string]any{"const": "secrets"}}}}}, "then": map[string]any{"properties": map[string]any{"metadata_only": map[string]any{"const": true}}, "required": []string{"metadata_only"}}},
-		map[string]any{"if": fetch.SchemaWrittenKey("kubelet"), "then": map[string]any{
+		map[string]any{"if": schemarule.WrittenKey("kubelet"), "then": map[string]any{
 			"allOf": []any{coreGroup},
 			"properties": map[string]any{
 				"resource": map[string]any{"const": "nodes"}, "all_namespaces": map[string]any{"const": true}, "metadata_only": map[string]any{"not": map[string]any{"const": true}},
 			},
 			"required": []string{"all_namespaces"},
-			"not":      map[string]any{"allOf": []any{map[string]any{"properties": map[string]any{"kubelet_via_api_server": map[string]any{"const": true}}, "required": []string{"kubelet_via_api_server"}}, fetch.SchemaWrittenKey("kubelet_ca_file")}},
+			"not":      map[string]any{"allOf": []any{map[string]any{"properties": map[string]any{"kubelet_via_api_server": map[string]any{"const": true}}, "required": []string{"kubelet_via_api_server"}}, schemarule.WrittenKey("kubelet_ca_file")}},
 		}, "else": map[string]any{
 			"properties": map[string]any{"kubelet_via_api_server": map[string]any{"not": map[string]any{"const": true}}},
-			"not":        fetch.SchemaWrittenKey("kubelet_ca_file"),
+			"not":        schemarule.WrittenKey("kubelet_ca_file"),
 		}},
 		map[string]any{
 			"if":   map[string]any{"properties": map[string]any{"all_namespaces": map[string]any{"const": true}}, "required": []string{"all_namespaces"}},
 			"then": map[string]any{"not": map[string]any{"properties": map[string]any{"namespaces": map[string]any{"minItems": 1}}, "required": []string{"namespaces"}}},
 		},
-		map[string]any{"if": map[string]any{"not": fetch.SchemaWrittenKey("api_server")}, "then": map[string]any{"not": fetch.SchemaWrittenKey("bearer_token_file")}},
-		map[string]any{"if": fetch.SchemaWrittenKey("api_server"), "then": map[string]any{
-			"anyOf":      []any{fetch.SchemaWrittenKey("bearer_token_file"), map[string]any{"properties": map[string]any{"tls": fetch.SchemaWrittenKey("cert_file")}, "required": []string{"tls"}}},
+		map[string]any{"if": map[string]any{"not": schemarule.WrittenKey("api_server")}, "then": map[string]any{"not": schemarule.WrittenKey("bearer_token_file")}},
+		map[string]any{"if": schemarule.WrittenKey("api_server"), "then": map[string]any{
+			"anyOf":      []any{schemarule.WrittenKey("bearer_token_file"), map[string]any{"properties": map[string]any{"tls": schemarule.WrittenKey("cert_file")}, "required": []string{"tls"}}},
 			"properties": map[string]any{"tls": map[string]any{"properties": map[string]any{"insecure_skip_verify": map[string]any{"not": map[string]any{"const": true}}}}},
 		}},
 	}
@@ -1239,18 +1240,18 @@ func kubernetesSchemaRule() map[string]any {
 // collector's own keys.
 func kubernetesKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"resource":               {"type": "string", "pattern": fetch.SchemaOptionalPattern(kubernetesNamePattern), "maxLength": 63, "description": "kubernetes, required: the plural name of the resource listed, as kubectl api-resources lists it, such as pods, deployments or certificates. The core group's secrets are refused. See docs/KUBERNETES.md."},
-		"group":                  {"type": "string", "pattern": fetch.SchemaOptionalPattern(kubernetesGroupPattern), "maxLength": 253, "not": map[string]any{"enum": []string{"core", "v1"}}, "description": "kubernetes: the resource's API group, such as apps or cert-manager.io; left out for the core group, of pods, services and nodes, which has no name."},
-		"version":                {"type": "string", "pattern": fetch.SchemaOptionalPattern(kubernetesNamePattern), "maxLength": 63, "description": "kubernetes: the resource's API version, such as v1 or v1beta1. Defaults to v1."},
+		"resource":               {"type": "string", "pattern": schemarule.OptionalPattern(kubernetesNamePattern), "maxLength": 63, "description": "kubernetes, required: the plural name of the resource listed, as kubectl api-resources lists it, such as pods, deployments or certificates. The core group's secrets are refused. See docs/KUBERNETES.md."},
+		"group":                  {"type": "string", "pattern": schemarule.OptionalPattern(kubernetesGroupPattern), "maxLength": 253, "not": map[string]any{"enum": []string{"core", "v1"}}, "description": "kubernetes: the resource's API group, such as apps or cert-manager.io; left out for the core group, of pods, services and nodes, which has no name."},
+		"version":                {"type": "string", "pattern": schemarule.OptionalPattern(kubernetesNamePattern), "maxLength": 63, "description": "kubernetes: the resource's API version, such as v1 or v1beta1. Defaults to v1."},
 		"namespaces":             {"items": map[string]any{"type": "string", "pattern": kubernetesNamePattern, "maxLength": 63}, "description": "kubernetes: the namespaces listed, each at its own path, in this order. Left out, with all_namespaces false, the exporter's own namespace, from its service account."},
 		"all_namespaces":         {"description": "kubernetes: list the resource across the cluster, every namespace's objects, or a cluster-scoped resource's, such as nodes. Not with namespaces. Defaults to false."},
-		"label_selector":         {"not": fetch.SchemaOnlyBlanks(), "description": "kubernetes: the label selector sent with the listing, such as app.kubernetes.io/part-of=shop,tier!=cache; every object when left out."},
-		"field_selector":         {"not": fetch.SchemaOnlyBlanks(), "description": "kubernetes: the field selector sent with the listing, such as status.phase=Running, of the fields the resource can be selected by; every object when left out."},
+		"label_selector":         {"not": schemarule.OnlyBlanks(), "description": "kubernetes: the label selector sent with the listing, such as app.kubernetes.io/part-of=shop,tier!=cache; every object when left out."},
+		"field_selector":         {"not": schemarule.OnlyBlanks(), "description": "kubernetes: the field selector sent with the listing, such as status.phase=Running, of the fields the resource can be selected by; every object when left out."},
 		"max_objects":            {"minimum": 0, "description": "kubernetes: the most objects a listing may hold; one more fails the scrape. Defaults to 10000."},
 		"metadata_only":          {"description": "kubernetes: list the objects' metadata alone, their names, namespaces, labels, annotations and times, as a PartialObjectMetadataList, without kubectl's last-applied-configuration annotation: smaller pages, and the one way to list the core group's secrets. Not with kubelet. Defaults to false. See docs/KUBERNETES.md#metadata-alone."},
 		"kubelet":                {"enum": []string{"", kubeletSummary}, "description": "kubernetes: with resource nodes, all_namespaces and the core group, ask each node's kubelet for its Summary API, stats/summary, what each pod, container and volume uses of CPU, memory and file systems, ephemeral storage among them; the document is the summaries, and the nodes whose kubelet answered none. Needs get on nodes/stats (nodes/proxy with kubelet_via_api_server). See docs/KUBERNETES.md#kubelet-statistics."},
 		"kubelet_via_api_server": {"description": "kubernetes, with kubelet: ask the kubelets through the API server's proxy of each node, for a cluster whose kubelets' certificates no CA the exporter has signs; needs get on nodes/proxy, which lets its holder do all a kubelet does. Not with kubelet_ca_file. Defaults to false."},
 		"kubelet_ca_file":        {"type": "string", "description": "kubernetes, with kubelet: the CA the kubelets' serving certificates are verified against when each is asked directly, read at every scrape; the CA the API server is verified against when left out, the cluster's in its own cluster."},
-		"api_server":             {"type": "string", "pattern": fetch.SchemaOptionalPattern(`^https://[^/?#@]+(/[^?#]*)?$`), "description": "kubernetes: the URL of an API server other than the one of the cluster the exporter runs in, https, with a path when it is behind one; reached with tls.ca_file and bearer_token_file, or tls.cert_file and tls.key_file, each read at every scrape. Left out, the exporter's own cluster's, with its pod's service account. See docs/KUBERNETES.md#outside-the-cluster."},
+		"api_server":             {"type": "string", "pattern": schemarule.OptionalPattern(`^https://[^/?#@]+(/[^?#]*)?$`), "description": "kubernetes: the URL of an API server other than the one of the cluster the exporter runs in, https, with a path when it is behind one; reached with tls.ca_file and bearer_token_file, or tls.cert_file and tls.key_file, each read at every scrape. Left out, the exporter's own cluster's, with its pod's service account. See docs/KUBERNETES.md#outside-the-cluster."},
 	}
 }

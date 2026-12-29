@@ -1522,8 +1522,8 @@ job's view, `GET /?job=<name>`, MUST be framed, refreshed and filtered as a
 member's view is: the job's collector, targets, their weight with the job's
 weight or its `weight_label` (`job_weight`, `weight_label`), shard key, labels (one
 written `""` left out), params, a param whose name reads as a credential's
-(`fetch.CredentialName`) as `<redacted>` and any other through
-`fetch.RedactText`, and discovery sources with their result and refresh
+(`redact.CredentialName`) as `<redacted>` and any other through
+`redact.Text`, and discovery sources with their result and refresh
 interval, a failing one's error on a line of its own; the members it
 is routed among, linked to their views, with the targets of the job each
 has, as the spread counts them, their weight and a bar, the most first; and

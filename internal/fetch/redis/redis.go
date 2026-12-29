@@ -18,6 +18,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The redis request type reads a Redis or Valkey server (both speak the
@@ -118,7 +119,6 @@ func init() {
 		CheckTargetRequest: checkRedisTargetRequest,
 		Stage:              "redis",
 		CheckFiles:         checkRedisFiles,
-		Families:           []string{"http_exporter_redis_connections", "http_exporter_redis_connects_total", "http_exporter_redis_limit_waits_total", "http_exporter_redis_limit_failures_total"},
 	}))
 }
 
@@ -261,32 +261,27 @@ func validateRedisRequest(x *model.Collector) error {
 	r := &x.Request
 	own := redisRequest(x)
 	t := r.TLS
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
-	if t.ServerName != "" {
-		if _, err := fetch.CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
-		}
+	if err := fetch.CheckTLSBlock(t); err != nil {
+		return err
 	}
 	if r.Username != "" {
 		if err := checkRedisUsername(r.Username); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 		if fetch.HasPathParams(r.Username) {
-			return fmt.Errorf("collector %q request.username %q has a placeholder; the account is used as it is written", x.Name, r.Username)
+			return fmt.Errorf("request.username %q has a placeholder; the account is used as it is written", r.Username)
 		}
 		// The Collectors page's playground makes no request, and may name no
 		// file.
 		if r.PasswordFile == "" && !x.RequestNotMade {
-			return fmt.Errorf("collector %q sets request.username without request.password_file; an ACL user logs in with AUTH username password, so name the file of its password", x.Name)
+			return errors.New("sets request.username without request.password_file; an ACL user logs in with AUTH username password, so name the file of its password")
 		}
 	}
 	if r.PasswordFile != "" && strings.TrimSpace(r.PasswordFile) == "" {
-		return fmt.Errorf("collector %q request.password_file is blanks alone; name the file of the password, or take the key out", x.Name)
+		return errors.New("request.password_file is blanks alone; name the file of the password, or take the key out")
 	}
 	if own.DB < 0 {
-		return fmt.Errorf("collector %q request.db is %d; a logical database is numbered from 0", x.Name, own.DB)
+		return fmt.Errorf("request.db is %d; a logical database is numbered from 0", own.DB)
 	}
 	if err := fetch.CheckKeepConnection(x); err != nil {
 		return err
@@ -294,21 +289,21 @@ func validateRedisRequest(x *model.Collector) error {
 	seen := map[string]bool{}
 	for i, section := range own.InfoSections {
 		if !redisInfoSection.MatchString(section) {
-			return fmt.Errorf("collector %q request.info_sections[%d] %q is not a section of INFO, which are named in lower case, such as server, memory or keyspace", x.Name, i, section)
+			return fmt.Errorf("request.info_sections[%d] %q is not a section of INFO, which are named in lower case, such as server, memory or keyspace", i, section)
 		}
 		if seen[section] {
-			return fmt.Errorf("collector %q request.info_sections names %s twice", x.Name, section)
+			return fmt.Errorf("request.info_sections names %s twice", section)
 		}
 		seen[section] = true
 	}
 	if err := checkRedisSentinel(own.Sentinel, x.RequestNotMade); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	names := map[string]bool{}
 	// The entries are written in place, in the list Own holds.
 	for i := range own.Commands {
 		if err := checkRedisCommand(&own.Commands[i], i, names); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	}
 	return nil
@@ -325,7 +320,7 @@ func checkRedisSentinel(s *RedisSentinel, notMade bool) error {
 	switch {
 	case s.Master == "":
 		return errors.New("request.sentinel names no master; write the name the Sentinels know the primary by, as sentinel.conf's sentinel monitor names it")
-	case strings.TrimSpace(s.Master) != s.Master || strings.ContainsFunc(s.Master, func(c rune) bool { return c < ' ' || c == 0x7f }):
+	case strings.TrimSpace(s.Master) != s.Master || model.HasControl(s.Master):
 		return fmt.Errorf("request.sentinel.master %q has a blank at an end or a control character; write the primary's name as sentinel monitor names it", s.Master)
 	case strings.Contains(s.Master, "{{"):
 		return fmt.Errorf("request.sentinel.master %q has a placeholder; the Sentinel is asked of the primary named as it is written", s.Master)
@@ -1012,7 +1007,7 @@ func checkRedisFiles(c *model.Collector, t *model.StaticTarget) []string {
 // left out to the exporter, so each is "written" when it is something else
 // (SchemaWrittenKey).
 func redisSchemaRule() map[string]any {
-	return map[string]any{"if": fetch.SchemaWrittenKey("username"), "then": fetch.SchemaWrittenKey("password_file")}
+	return map[string]any{"if": schemarule.WrittenKey("username"), "then": schemarule.WrittenKey("password_file")}
 }
 
 // redisTemplates are the arguments of a redis collector's commands, sent as
@@ -1040,10 +1035,10 @@ func redisKeyRules() map[string]map[string]any {
 		"commands":               {"description": "redis: read-only commands whose replies the document holds under .commands.<name>, such as {name: queue_len, command: [LLEN, jobs]}. Only the commands docs/REDIS.md#commands lists are taken. See docs/REDIS.md#commands."},
 		"commands[]":             {"required": []string{"name", "command"}},
 		"commands[].name":        {"pattern": redisCommandNamePattern, "description": "The name the reply is put under in the document's commands: letters, digits and _, not starting with a digit, unique among the collector's commands."},
-		"sentinel":               {"required": []string{"master"}, "if": fetch.SchemaWrittenKey("username"), "then": fetch.SchemaWrittenKey("password_file"), "description": "redis: the target is a Sentinel, asked which server is the primary of master now (SENTINEL GET-MASTER-ADDR-BY-NAME); the scrape reads that server, held to the target lists as the target is, and the document's sentinel holds what the Sentinel knows of it (SENTINEL MASTER). See docs/REDIS.md#sentinel."},
-		"sentinel.master":        {"minLength": 1, "not": fetch.SchemaOnlyBlanks(), "description": "The name the Sentinels know the primary by, as sentinel.conf's sentinel monitor names it, such as mymaster. No placeholder."},
+		"sentinel":               {"required": []string{"master"}, "if": schemarule.WrittenKey("username"), "then": schemarule.WrittenKey("password_file"), "description": "redis: the target is a Sentinel, asked which server is the primary of master now (SENTINEL GET-MASTER-ADDR-BY-NAME); the scrape reads that server, held to the target lists as the target is, and the document's sentinel holds what the Sentinel knows of it (SENTINEL MASTER). See docs/REDIS.md#sentinel."},
+		"sentinel.master":        {"minLength": 1, "not": schemarule.OnlyBlanks(), "description": "The name the Sentinels know the primary by, as sentinel.conf's sentinel monitor names it, such as mymaster. No placeholder."},
 		"sentinel.username":      {"description": "The Sentinel's ACL user, which logs in with sentinel.password_file. The servers' account is request.username's."},
-		"sentinel.password_file": {"not": fetch.SchemaOnlyBlanks(), "description": "The file of the Sentinel's password (sentinel.conf's requirepass), read at every scrape, sent with AUTH before the Sentinel is asked. The servers' password is request.password_file's."},
+		"sentinel.password_file": {"not": schemarule.OnlyBlanks(), "description": "The file of the Sentinel's password (sentinel.conf's requirepass), read at every scrape, sent with AUTH before the Sentinel is asked. The servers' password is request.password_file's."},
 		"commands[].command":     {"minItems": 1, "description": "The command and its arguments, such as [LLEN, jobs] or [XINFO, GROUPS, events]. An argument after the command's name, and its subcommand, may contain {{param_name}} placeholders, sent as written, whatever they hold."},
 	}
 }

@@ -98,26 +98,26 @@ func ValidateDirectory(x *model.Collector) error {
 		}
 		// Of the two, the first in the file is named.
 		if set = model.InFileOrder(set, x.Request.Order); len(set) > 0 {
-			return fmt.Errorf("collector %q sets request.%s, which applies only to a collector reading a directory with request.files", x.Name, set[0])
+			return fmt.Errorf("sets request.%s, which applies only to a collector reading a directory with request.files", set[0])
 		}
 		return nil
 	}
 	if x.Request.Path != "" {
-		return fmt.Errorf("collector %q sets both request.path and request.files; request.path reads one file, request.files every matching file of a directory", x.Name)
+		return errors.New("sets both request.path and request.files; request.path reads one file, request.files every matching file of a directory")
 	}
 	for _, pattern := range x.Request.Files {
 		if err := checkFilePattern(pattern); err != nil {
-			return fmt.Errorf("collector %q request.files: %w", x.Name, err)
+			return fmt.Errorf("request.files: %w", err)
 		}
 	}
 	if x.Request.MaxFiles < 0 {
-		return fmt.Errorf("collector %q request.max_files must not be negative", x.Name)
+		return errors.New("request.max_files must not be negative")
 	}
 	if x.Request.MaxFiles == 0 {
 		x.Request.MaxFiles = DefaultLocalFileMaxFiles
 	}
 	if x.Request.MaxTotalBytes < 0 {
-		return fmt.Errorf("collector %q request.max_total_bytes must not be negative", x.Name)
+		return errors.New("request.max_total_bytes must not be negative")
 	}
 	if x.Request.MaxTotalBytes == 0 {
 		x.Request.MaxTotalBytes = DefaultLocalFileMaxTotalBytes

@@ -147,9 +147,9 @@ func TestAPostgresRowOverTheResponseLimitIsRefusedBeforeItIsRead(t *testing.T) {
 	hook := func(ctx context.Context, _ string, spec *sqlConnectSpec) (driver.Conn, error) {
 		return connectPostgres(ctx, spec)
 	}
-	sqlConnectHook.Store(&hook)
+	sqlConnectHook.Set(hook)
 	t.Cleanup(func() {
-		sqlConnectHook.Store(nil)
+		sqlConnectHook.Set(nil)
 		sqlPools.closeAll()
 	})
 	c := &model.Collector{

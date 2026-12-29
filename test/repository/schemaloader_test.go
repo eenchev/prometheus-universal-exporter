@@ -236,7 +236,7 @@ func TestSchemaAndExporterAgreeOnWholeNumbersWrittenWithAPointOrAnExponent(t *te
 // with an exponent and with a fraction of zero too, and 38, and 0, which is
 // the default, are taken by both. A size written as text, in quotes or with
 // a unit, is held to the least by the not of the key's schema
-// (fetch.SchemaLeastSize), which reads its digits: one that is too small is
+// (schemarule.LeastSize), which reads its digits: one that is too small is
 // refused by both, as the exporter alone refused it before, and one that
 // comes to no byte at all is the default to both.
 func TestSchemaAndExporterAgreeOnTheLeastOutputLimit(t *testing.T) {
@@ -275,7 +275,7 @@ func TestSchemaAndExporterAgreeOnTheLeastOutputLimit(t *testing.T) {
 
 // otlp.interval is a duration to both, at least 1s once the block is
 // switched on: one of one part under it is refused by both, the schema
-// reading its digits (fetch.SchemaLeastDuration), and one of several parts,
+// reading its digits (schemarule.LeastDuration), and one of several parts,
 // whose sum a pattern cannot tell, by the exporter alone. Switched off, the
 // block is kept unchecked by both.
 func TestSchemaAndExporterAgreeOnTheOTLPInterval(t *testing.T) {
@@ -328,7 +328,7 @@ func TestSchemaAndExporterAgreeOnTheLeastResponseLimit(t *testing.T) {
 
 // limits.script_timeout is a duration to both, at least 1ms: one of one part
 // under it is refused by both, the schema reading its digits
-// (fetch.SchemaLeastDuration), as the exporter alone refused it before, and
+// (schemarule.LeastDuration), as the exporter alone refused it before, and
 // one of several parts, whose sum a pattern cannot tell, by the exporter
 // alone. 0 is the default, to both, and so is a part that comes to no whole
 // nanosecond, the zero the exporter reads it as.
@@ -349,7 +349,7 @@ func TestSchemaAndExporterAgreeOnTheLeastScriptTimeout(t *testing.T) {
 // limits.max_script_memory is a size that, when it is set, is at least
 // 32MiB, to the exporter and to the schema: written as a number by the
 // key's minimum, and written as text, in quotes or with a unit, by the not
-// of text under the least (fetch.SchemaLeastSize). The schema took any size
+// of text under the least (schemarule.LeastSize). The schema took any size
 // for it, so an editor showed as valid a limit the exporter refuses. 0 is no
 // limit, to both, and so is a size that comes to no byte.
 func TestSchemaAndExporterAgreeOnTheLeastScriptMemory(t *testing.T) {
@@ -575,7 +575,7 @@ func TestSchemaAndExporterAgreeOnDurations(t *testing.T) {
 	expect(slices.Concat(takesZero, zeroIsTheDefault), zero, true, "")
 	expect(takesZero, slices.Concat(underASecond, partsUnderASecond), true, "")
 	// How long a duration of one part is, the schemas read from its digits
-	// (fetch.SchemaLeastDuration), and refuse one under the least, as the
+	// (schemarule.LeastDuration), and refuse one under the least, as the
 	// exporter alone did before; of several parts, the exporter alone.
 	expect(slices.Concat(zeroIsTheDefault, required), underASecond, false, "")
 	expect(slices.Concat(zeroIsTheDefault, required), partsUnderASecond, false, "is under the least, 1s")

@@ -56,7 +56,7 @@ func validateSigV4(c *model.Collector, s *SigV4Config) error {
 	if s == nil {
 		return nil
 	}
-	where := fmt.Sprintf("collector %q request.aws_sigv4", c.Name)
+	where := "request.aws_sigv4"
 	if err := sigV4Built(); err != nil {
 		return fmt.Errorf("%s: %w", where, err)
 	}

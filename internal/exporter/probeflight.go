@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // Identical probes that arrive while one is already in flight share it. Two or
@@ -214,11 +214,11 @@ func panicText(recovered any) string {
 
 // redactedPanicText is what a recovered panic said, as a debug report shows
 // it. An operator's tool may show the panic, but not a credential it
-// quotes: fetch.RedactText withholds that, as it does in any text the
+// quotes: redact.Text withholds that, as it does in any text the
 // exporter did not write. The text is redacted before it is cut, so a cut
 // cannot leave the start of a password the redaction no longer recognises.
 func redactedPanicText(recovered any) string {
-	return model.CutTo(fetch.RedactText(fmt.Sprint(recovered)), model.MaxFailureBytes, false)
+	return model.CutTo(redact.Text(fmt.Sprint(recovered)), model.MaxFailureBytes, false)
 }
 
 // stagePanicked is the stage of a probe that panicked, whatever stage it

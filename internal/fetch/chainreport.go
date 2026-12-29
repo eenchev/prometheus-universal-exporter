@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // What a chain of requests (chain.go) tells the rest of the exporter, and
@@ -292,14 +293,14 @@ func chainRedirect(ctx context.Context, u *url.URL) error {
 	if trip == nil || sameOrigin(trip.origin, u) {
 		return nil
 	}
-	return fmt.Errorf("redirect to %s refused: it leads to another origin than the target's, %s; a chain asks one target only: %w", RedactURL(u, MaskQueryValues), originOf(trip.origin), ErrTargetRefused)
+	return fmt.Errorf("redirect to %s refused: it leads to another origin than the target's, %s; a chain asks one target only: %w", redact.URL(u, redact.MaskQueryValues), originOf(trip.origin), ErrTargetRefused)
 }
 
 // JQSteps is $steps, and a Python script's steps: each step of the chain
 // that was reached, by name, as an object of its status, headers (their
 // names in lower case, each one's values joined by ", ", as $headers has
 // them), duration_seconds and url, the values of its query parameters
-// named as credentials masked (MaskCredentialQueryValues); a fan-out step
+// named as credentials masked (redact.MaskCredentialQueryValues); a fan-out step
 // as a list of those, one per item, in order. It is nil, null to a rule,
 // for a response without a chain.
 func (r *ChainReport) JQSteps() any {

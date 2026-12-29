@@ -293,9 +293,7 @@ func cacheSession(c *sshclient.ConnCache, ctx context.Context, key sshclient.Con
 		src := &sftpSource{client: connSFTPClient(entry), conn: entry.Client, hostKeepsSessions: &connSFTP(entry).listingSessionsKept, root: root}
 		done := make(chan error, 1)
 		go func() {
-			if hook := sshclient.BeforeRead.Load(); hook != nil {
-				(*hook)()
-			}
+			sshclient.BeforeRead.Get()()
 			done <- fetch.PanicToError(func() error { return src.run(func() error { return read(src) }) })
 		}()
 		select {

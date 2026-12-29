@@ -36,8 +36,7 @@ func TestTheStatisticsOfANewCollectorAreMadeWithoutTheLock(t *testing.T) {
 			made = server.statsSince(followed.generation, name)
 		}
 	}
-	statsReadHook.Store(&hook)
-	t.Cleanup(func() { statsReadHook.Store(nil) })
+	t.Cleanup(statsReadHook.Set(hook))
 	_, _, stats := server.collectorStats()
 	if held != 2 || released != 2 {
 		t.Errorf("the lock was taken %d times and released %d, want twice: to find the statistics and to keep those made", held, released)
@@ -50,9 +49,9 @@ func TestTheStatisticsOfANewCollectorAreMadeWithoutTheLock(t *testing.T) {
 			t.Errorf("%s: the read's statistics %p are not those kept", c.Name, x)
 		}
 	}
-	statsReadHook.Store(nil)
+	statsReadHook.Set(func(bool) {})
 	held, released = 0, 0
-	statsReadHook.Store(&hook)
+	statsReadHook.Set(hook)
 	server.collectorStats()
 	if held != 1 {
 		t.Errorf("a read that finds every collector's statistics took the lock %d times, want once", held)

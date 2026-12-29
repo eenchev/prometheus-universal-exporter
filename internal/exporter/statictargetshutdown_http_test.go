@@ -158,8 +158,7 @@ func TestAStoppingLoopDropsScrapesWaitingForASlot(t *testing.T) {
 		}
 		waiting <- name
 	}
-	slotWaitHook.Store(&hook)
-	t.Cleanup(func() { slotWaitHook.Store(nil) })
+	t.Cleanup(slotWaitHook.Set(hook))
 	// However the test ends, the scrape it holds is let go, or the loop
 	// would never return.
 	letGo := sync.OnceFunc(func() { close(slotTaken) })
@@ -203,7 +202,7 @@ func TestAStoppingLoopDropsScrapesWaitingForASlot(t *testing.T) {
 // make a loop that still does that fail all but once in a thousand runs,
 // and one that does not never.
 func TestAStoppedLoopDoesNotBeginAScrapeThatFindsASlotFree(t *testing.T) {
-	t.Cleanup(func() { slotWaitHook.Store(nil) })
+	t.Cleanup(func() { slotWaitHook.Set(func(string) {}) })
 	target, hits := countingTarget(func(*http.Request) string { return "value=1\n" })
 	defer target.Close()
 	round := func() {
@@ -212,7 +211,7 @@ func TestAStoppedLoopDoesNotBeginAScrapeThatFindsASlotFree(t *testing.T) {
 			close(arrived)
 			<-stopped
 		}
-		slotWaitHook.Store(&hook)
+		slotWaitHook.Set(hook)
 		// However the round ends, the scrape it holds is let go, or the
 		// loop would never return.
 		letGo := sync.OnceFunc(func() { close(stopped) })

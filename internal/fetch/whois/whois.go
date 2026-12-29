@@ -126,14 +126,14 @@ func (whoisRequester) Validate(c *model.Collector) error {
 	r := whoisRequest(c)
 	if r.Server != "" {
 		if _, err := parseWhoisServer(r.Server); err != nil {
-			return fmt.Errorf("collector %q request.server: %w", c.Name, err)
+			return fmt.Errorf("request.server: %w", err)
 		}
 	}
 	switch {
 	case len(r.QueryPrefix) > whoisMaxPrefix:
-		return fmt.Errorf("collector %q request.query_prefix is %d characters; it is what a server wants before the domain, such as \"-T dn,ace \", at most %d", c.Name, len(r.QueryPrefix), whoisMaxPrefix)
-	case strings.ContainsFunc(r.QueryPrefix, func(c rune) bool { return c < 0x20 || c == 0x7f }):
-		return fmt.Errorf("collector %q request.query_prefix has a control character; the question is one line, the prefix and the domain", c.Name)
+		return fmt.Errorf("request.query_prefix is %d characters; it is what a server wants before the domain, such as \"-T dn,ace \", at most %d", len(r.QueryPrefix), whoisMaxPrefix)
+	case model.HasControl(r.QueryPrefix):
+		return errors.New("request.query_prefix has a control character; the question is one line, the prefix and the domain")
 	}
 	return nil
 }

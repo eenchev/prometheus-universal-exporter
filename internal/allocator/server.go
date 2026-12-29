@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
@@ -213,7 +214,7 @@ const maxInstanceBytes = 64
 // checkHeartbeat refuses a heartbeat without a member, an address to probe
 // it at, an instance or a sequence.
 func checkHeartbeat(hb allocapi.Heartbeat) error {
-	if strings.TrimSpace(hb.Member) == "" || len(hb.Member) > 253 || strings.ContainsFunc(hb.Member, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+	if strings.TrimSpace(hb.Member) == "" || len(hb.Member) > 253 || model.HasControl(hb.Member) {
 		return fmt.Errorf("%w; member %q is not a replica's id: give its pod or host name, at most 253 bytes", ErrBadHeartbeat, hb.Member)
 	}
 	if !allocapi.ValidAddress(hb.Advertise) {

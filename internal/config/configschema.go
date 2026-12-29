@@ -10,6 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // schemaBaseURL is where the published schemas live, for editors to fetch:
@@ -201,7 +202,7 @@ var unpairedTLSPaths = []string{"defaults.request.tls", "collectors[].request.tl
 // refuses at load.
 //
 // A key with a minimum, such as the least interval, checks a duration of one
-// part against it with a not of its own (fetch.SchemaLeastDuration). A
+// part against it with a not of its own (schemarule.LeastDuration). A
 // pattern cannot check a duration of several parts against a minimum, or
 // tell that a duration is too long to hold (2562048h, which the exporter
 // refuses as no duration). This is documented with the schemas
@@ -237,24 +238,24 @@ func durationSchema() map[string]any {
 // the exporter accepts. grpcCodePattern is what an entry of retry.codes and
 // accept_codes takes: the name of a gRPC status code other than OK, in any
 // case, with or without blanks around it, as the exporter matches it.
-var grpcCodePattern = fetch.SchemaCaselessOneOf(model.GRPCCodeNames[1:]...)
+var grpcCodePattern = schemarule.CaselessOneOf(model.GRPCCodeNames[1:]...)
 
 // optionalEnum is the values and "", and optionalPattern the pattern or
 // nothing at all. A key the exporter requires, such as transform.type, has
 // neither: written "", it is as missing as left out, to both.
-// optionalEnum is fetch.SchemaOptionalEnum.
-func optionalEnum(values []string) []string { return fetch.SchemaOptionalEnum(values) }
+// optionalEnum is schemarule.OptionalEnum.
+func optionalEnum(values []string) []string { return schemarule.OptionalEnum(values) }
 
-// optionalPattern is fetch.SchemaOptionalPattern.
-func optionalPattern(pattern string) string { return fetch.SchemaOptionalPattern(pattern) }
+// optionalPattern is schemarule.OptionalPattern.
+func optionalPattern(pattern string) string { return schemarule.OptionalPattern(pattern) }
 
 // writtenKey is the rule that an object has the key and that it is not ""
-// (fetch.SchemaWrittenKey).
-func writtenKey(key string) map[string]any { return fetch.SchemaWrittenKey(key) }
+// (schemarule.WrittenKey).
+func writtenKey(key string) map[string]any { return schemarule.WrittenKey(key) }
 
 // surroundingBlank is the class of the characters strings.TrimSpace takes
-// off a text (fetch.SchemaSurroundingBlank).
-const surroundingBlank = fetch.SchemaSurroundingBlank
+// off a text (schemarule.SurroundingBlank).
+const surroundingBlank = schemarule.SurroundingBlank
 
 // valueMapKeys is what the exporter refuses as a key of a value_map, for a
 // metric rule and a label alike (transform.checkValueRules): the empty key,
@@ -269,8 +270,8 @@ func valueMapKeys() map[string]any {
 // onlyBlanks is text of one or more blanks and nothing else, which a label's
 // expression may not be (validateMetricRule). It goes under not, so the key
 // keeps the types it takes (among them an unquoted 1 for a capture group),
-// and "" still means the key is left out (fetch.SchemaOnlyBlanks).
-func onlyBlanks() map[string]any { return fetch.SchemaOnlyBlanks() }
+// and "" still means the key is left out (schemarule.OnlyBlanks).
+func onlyBlanks() map[string]any { return schemarule.OnlyBlanks() }
 
 // placeholder is the rule of a value holding a {{param_...}} placeholder,
 // for a key a static target writes out in full.
@@ -289,11 +290,11 @@ func blanksOrPlaceholder() map[string]any {
 // headerNameChars are the characters of a header name, an HTTP token
 // (RFC 9110), as a regular expression class; httpguts.ValidHeaderFieldName,
 // which the exporter asks, takes these and no others.
-const headerNameChars = fetch.SchemaHeaderNameChars
+const headerNameChars = schemarule.HeaderNameChars
 
 // caseless is a regular expression of text matched without regard to case
-// (fetch.SchemaCaseless).
-func caseless(text string) string { return fetch.SchemaCaseless(text) }
+// (schemarule.Caseless).
+func caseless(text string) string { return schemarule.Caseless(text) }
 
 // headerNames is what the exporter accepts as a name in request.headers (of
 // a collector or a static target) and in otlp.headers
@@ -301,7 +302,7 @@ func caseless(text string) string { return fetch.SchemaCaseless(text) }
 // any case, since the exporter sets that one itself. Only the exporter
 // refuses two names that are one header in different case: a schema sees
 // each name on its own.
-func headerNames() map[string]any { return fetch.SchemaHeaderNames() }
+func headerNames() map[string]any { return schemarule.HeaderNames() }
 
 // forwardHeaderEntry is what the exporter accepts as an entry of
 // request.forward_headers (fetch.checkForwardHeaders): a header name, with or
@@ -324,7 +325,7 @@ func forwardHeaderEntry() map[string]any {
 // queryNames is what the exporter takes as a name of request.query
 // (fetch.checkQueryNames): one of at least a character, none of them a
 // control character. Any other is sent escaped.
-func queryNames() map[string]any { return fetch.SchemaQueryNames() }
+func queryNames() map[string]any { return schemarule.QueryNames() }
 
 // leastResponseRule is the rule of limits.max_response_bytes. Besides the rule
 // for every size, the value is 0 (the default) or at least
@@ -336,11 +337,11 @@ func leastResponseRule(description string) map[string]any {
 // leastSizeRule is the rule of a size that is 0 (the default) or at least
 // least bytes. Written as a number, it is checked by its minimum. Written as
 // text, in quotes or with a unit, it is checked by a not of the text below
-// least (fetch.SchemaLeastSize).
+// least (schemarule.LeastSize).
 func leastSizeRule(least int64, description string) map[string]any {
 	return map[string]any{
 		"anyOf":       []any{map[string]any{"const": 0}, map[string]any{"minimum": least}},
-		"not":         fetch.SchemaLeastSize(least),
+		"not":         schemarule.LeastSize(least),
 		"description": description,
 	}
 }
@@ -406,14 +407,14 @@ func basicAuthRule(description string) map[string]any {
 // credentialFileRule is a key that names a file a credential is read from:
 // "" is the key left out, and blanks alone name no file.
 func credentialFileRule(description string) map[string]any {
-	return map[string]any{"not": map[string]any{"type": "string", "pattern": "^[" + fetch.SchemaSurroundingBlank + "]+$"}, "description": description}
+	return map[string]any{"not": map[string]any{"type": "string", "pattern": "^[" + schemarule.SurroundingBlank + "]+$"}, "description": description}
 }
 
 // positiveDuration is what a duration that must be more than zero refuses,
 // under not, such as failure_backoff.initial: zero, written in any way, and
 // one part under a nanosecond, which is the zero the exporter reads it as.
 func positiveDuration() map[string]any {
-	return fetch.SchemaLeastDuration(time.Nanosecond, false)
+	return schemarule.LeastDuration(time.Nanosecond, false)
 }
 
 // acceptStatusSchema describes request.accept_status of a collector or a

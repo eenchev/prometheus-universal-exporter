@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // What a followed redirect carries.
@@ -210,10 +212,10 @@ func (h redirectHop) refusal(req *http.Request) error {
 		return nil
 	}
 	if req.Body != nil && req.Body != http.NoBody {
-		return &redirectRefusedError{url: RedactURL(req.URL, MaskQueryValues), because: "it would send the request body to " + h.stranger("listed in")}
+		return &redirectRefusedError{url: redact.URL(req.URL, redact.MaskQueryValues), because: "it would send the request body to " + h.stranger("listed in")}
 	}
 	if h.certificate != "" {
-		return &redirectRefusedError{url: RedactURL(req.URL, MaskQueryValues), because: "it would present the " + h.certificate + " TLS client certificate to " + h.stranger("listed in")}
+		return &redirectRefusedError{url: redact.URL(req.URL, redact.MaskQueryValues), because: "it would present the " + h.certificate + " TLS client certificate to " + h.stranger("listed in")}
 	}
 	return nil
 }

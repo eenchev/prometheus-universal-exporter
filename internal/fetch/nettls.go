@@ -2,10 +2,12 @@ package fetch
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // What the smtp, mqtt, websocket, ftp, imap and pop3 request types share beyond
@@ -41,24 +43,19 @@ func NetTLSConfig(c *model.Collector, secure bool) (*tls.Config, error) {
 func CheckNetAccount(x *model.Collector) error {
 	r := &x.Request
 	t := r.TLS
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
-	if t.ServerName != "" {
-		if _, err := CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
-		}
+	if err := CheckTLSBlock(t); err != nil {
+		return err
 	}
 	for _, key := range []struct{ name, value string }{{"username", r.Username}, {"password_file", r.PasswordFile}} {
 		if HasPathParams(key.value) {
-			return fmt.Errorf("collector %q request.%s %q has a placeholder; the account is used as it is written", x.Name, key.name, key.value)
+			return fmt.Errorf("request.%s %q has a placeholder; the account is used as it is written", key.name, key.value)
 		}
 		if key.value != "" && strings.TrimSpace(key.value) == "" {
-			return fmt.Errorf("collector %q request.%s is blanks alone; write it, or take the key out", x.Name, key.name)
+			return fmt.Errorf("request.%s is blanks alone; write it, or take the key out", key.name)
 		}
 	}
-	if strings.ContainsFunc(r.Username, func(c rune) bool { return c < ' ' || c == 0x7f }) {
-		return fmt.Errorf("collector %q request.username holds a control character", x.Name)
+	if model.HasControl(r.Username) {
+		return errors.New("request.username holds a control character")
 	}
 	return nil
 }
@@ -92,7 +89,7 @@ func RefusePlaintextBesideTLS(c *model.Collector, a NetAddress, plain, secure st
 // WithoutControls is text with each control character written as ?.
 func WithoutControls(text string) string {
 	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if model.IsControl(r) {
 			return '?'
 		}
 		return r
@@ -104,5 +101,5 @@ func WithoutControls(text string) string {
 // no longer than any failure is shown.
 func NetShown(text string) string {
 	text = WithoutControls(strings.TrimRight(text, "\r\n"))
-	return model.CutTo(RedactText(text), model.MaxFailureBytes, false)
+	return model.CutTo(redact.Text(text), model.MaxFailureBytes, false)
 }

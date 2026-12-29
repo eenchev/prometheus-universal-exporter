@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"context"
 	"errors"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"hash/fnv"
 	"log/slog"
 	"slices"
@@ -442,7 +443,7 @@ func shuttingDown(ctx context.Context) bool {
 
 // slotWaitHook, set by tests, is called with a target's name as its scrape
 // begins to wait for a slot, so a test can stop the loop while one waits.
-var slotWaitHook atomic.Pointer[func(string)]
+var slotWaitHook = hook.New(func(string) {})
 
 // turnSkipped logs the turn that the schedule gave up for d, a target read
 // in force with its collector at generation. Repeats are logged sparingly,
@@ -519,9 +520,7 @@ func (s *Server) StaticScrapeLoop(ctx context.Context) {
 				}()
 				scrapeCtx, cancel := context.WithDeadline(s.staticScrapes(), d.deadline)
 				defer cancel()
-				if hook := slotWaitHook.Load(); hook != nil {
-					(*hook)(d.target.Name)
-				}
+				slotWaitHook.Get()(d.target.Name)
 				// Waiting for a slot counts against the scrape's interval;
 				// the loop's stop ends the wait too.
 				waitCtx, stopWait := context.WithCancel(scrapeCtx)

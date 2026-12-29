@@ -21,6 +21,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The ntp request type asks an NTP server for the time, as an SNTP client
@@ -146,13 +147,13 @@ func (ntpRequester) Validate(c *model.Collector) error {
 	case r.Samples == 0:
 		r.Samples = 1
 	case r.Samples < 0 || r.Samples > ntpMaxSamples:
-		return fmt.Errorf("collector %q request.samples is %d; it is how many requests a scrape sends each server, from 1 to %d", c.Name, r.Samples, ntpMaxSamples)
+		return fmt.Errorf("request.samples is %d; it is how many requests a scrape sends each server, from 1 to %d", r.Samples, ntpMaxSamples)
 	}
 	switch {
 	case r.SampleInterval == 0:
 		r.SampleInterval = model.Duration(ntpDefaultSampleInterval)
 	case time.Duration(r.SampleInterval) < ntpMinSampleInterval:
-		return fmt.Errorf("collector %q request.sample_interval is %s; it is how long apart the requests to a server are sent, at least %s, as a server that limits its clients' rate takes them", c.Name, time.Duration(r.SampleInterval), ntpMinSampleInterval)
+		return fmt.Errorf("request.sample_interval is %s; it is how long apart the requests to a server are sent, at least %s, as a server that limits its clients' rate takes them", time.Duration(r.SampleInterval), ntpMinSampleInterval)
 	}
 	c.Request.Own = r
 	return nil
@@ -163,7 +164,7 @@ func (ntpRequester) Validate(c *model.Collector) error {
 func ntpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"samples":         {"minimum": 0, "maximum": ntpMaxSamples, "description": "ntp: how many requests a scrape sends each server, sample_interval apart, from 1 to 8; 1 when left out. The reply of the least delay is the server's answer, and the spread of the offsets its jitter. See docs/NTP.md#several-samples."},
-		"sample_interval": {"not": fetch.SchemaLeastDuration(ntpMinSampleInterval, true), "description": "ntp: how long apart the requests to a server are sent, at least 1s; 2s when left out. A scrape of samples takes about (samples - 1) × sample_interval, within its deadline."},
+		"sample_interval": {"not": schemarule.LeastDuration(ntpMinSampleInterval, true), "description": "ntp: how long apart the requests to a server are sent, at least 1s; 2s when left out. A scrape of samples takes about (samples - 1) × sample_interval, within its deadline."},
 	}
 }
 

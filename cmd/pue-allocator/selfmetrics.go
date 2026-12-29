@@ -10,8 +10,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocator"
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // appendRuntimeMetrics is the allocator's runtime group: the go_ and
@@ -87,10 +87,10 @@ func (e *otlpExport) once(ctx context.Context) {
 	e.status.Points += uint64(max(points, 0)) //nolint:gosec // G115: points is never negative
 	if err != nil {
 		e.status.Failures++
-		e.status.LastError = fetch.RedactText(err.Error())
+		e.status.LastError = redact.Text(err.Error())
 		if !e.failed {
 			e.failed = true
-			e.logger.Warn("the OTLP export of the allocator's own metrics failed; it is tried again every interval", "endpoint", fetch.RedactURLString(e.cfg.Endpoint, fetch.DropQuery), "error", e.status.LastError)
+			e.logger.Warn("the OTLP export of the allocator's own metrics failed; it is tried again every interval", "endpoint", redact.URLString(e.cfg.Endpoint, redact.DropQuery), "error", e.status.LastError)
 		}
 		return
 	}
@@ -98,6 +98,6 @@ func (e *otlpExport) once(ctx context.Context) {
 	e.status.LastSuccess, e.status.LastError = now, ""
 	if e.failed {
 		e.failed = false
-		e.logger.Info("the OTLP export of the allocator's own metrics succeeds again", "endpoint", fetch.RedactURLString(e.cfg.Endpoint, fetch.DropQuery))
+		e.logger.Info("the OTLP export of the allocator's own metrics succeeds again", "endpoint", redact.URLString(e.cfg.Endpoint, redact.DropQuery))
 	}
 }

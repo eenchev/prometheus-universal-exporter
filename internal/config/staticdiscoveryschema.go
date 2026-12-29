@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // DNSSDSchemaRules are the rules of a dns_sd source's keys, by path from
@@ -15,7 +15,7 @@ import (
 // schemas both say of one.
 func DNSSDSchemaRules(prefix string) map[string]map[string]any {
 	// A refresh_interval is at least 1s, or 0, the default.
-	least := fetch.SchemaLeastDuration(time.Second, true)
+	least := schemarule.LeastDuration(time.Second, true)
 	return map[string]map[string]any{
 		prefix + "dns_sd": {
 			"required":    []string{"names"},
@@ -25,7 +25,7 @@ func DNSSDSchemaRules(prefix string) map[string]map[string]any {
 			"description": "Names looked up in the DNS as Prometheus's dns_sd_configs looks them up: each SRV record a target at its target and port, or each A or AAAA record a target at its address and port.",
 		},
 		prefix + "dns_sd.names":            {"minItems": 1, "uniqueItems": true, "description": "The names looked up, each once, as absolute names, such as _metrics._tcp.example.com."},
-		prefix + "dns_sd.names[]":          {"minLength": 1, "pattern": "^[" + fetch.SchemaSurroundingBlank + "]*[A-Za-z0-9_.-]+[" + fetch.SchemaSurroundingBlank + "]*$"},
+		prefix + "dns_sd.names[]":          {"minLength": 1, "pattern": "^[" + schemarule.SurroundingBlank + "]*[A-Za-z0-9_.-]+[" + schemarule.SurroundingBlank + "]*$"},
 		prefix + "dns_sd.type":             {"enum": optionalEnum([]string{"SRV", "A", "AAAA"}), "description": "The record type asked for: SRV, the default, A or AAAA."},
 		prefix + "dns_sd.port":             {"minimum": 1, "maximum": 65535, "description": "The port of the targets of an A or AAAA source, required for those and refused for SRV, whose records carry their own."},
 		prefix + "dns_sd.server":           {"description": "A DNS server, host or host:port (port 53 by default), asked instead of the system's nameservers."},
@@ -40,7 +40,7 @@ func DNSSDSchemaRules(prefix string) map[string]map[string]any {
 // labels and max_targets, are each schema's own.
 func DiscoverySourceSchemaRules() map[string]map[string]any {
 	// A refresh_interval is at least 1s, or 0, the default.
-	refreshLeast := fetch.SchemaLeastDuration(time.Second, true)
+	refreshLeast := schemarule.LeastDuration(time.Second, true)
 	// written is the rule that an object has the key and that it is not
 	// "", which is taken for the key left out.
 	written := func(key string) map[string]any {

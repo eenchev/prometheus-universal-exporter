@@ -152,7 +152,7 @@ func validateRateLimit(c *model.Collector) error {
 		return nil
 	}
 	if err := checkRateLimit(l); err != nil {
-		return fmt.Errorf("collector %q request.rate_limit%w", c.Name, err)
+		return fmt.Errorf("request.rate_limit%w", err)
 	}
 	if l.Burst == nil {
 		burst := 1

@@ -19,6 +19,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The sql request type runs one statement on a database and hands the rows
@@ -160,6 +161,8 @@ func init() {
 		Connections:      sqlPools.collectorConnections,
 		ConnectionLimit:  sqlPools.limitCounts,
 		ConnectionPools:  sqlPools.collectorPools,
+		// All of them, those of its connections too, in the order the
+		// dashboard shows them.
 		Families: []string{
 			"http_exporter_sql_connections", "http_exporter_sql_idle_connections", "http_exporter_sql_targets",
 			"http_exporter_sql_connects_total", "http_exporter_sql_keepalive_failures_total",
@@ -621,13 +624,13 @@ func sqlSchemaRule() map[string]any {
 	keys := []string{"driver", "username"}
 	properties := map[string]any{}
 	for _, key := range keys {
-		properties[key] = fetch.SchemaWrittenKey(key)["properties"].(map[string]any)[key]
+		properties[key] = schemarule.WrittenKey(key)["properties"].(map[string]any)[key]
 	}
 	rule := map[string]any{"required": keys, "properties": properties,
 		// One of the two, written with something other than "", which is
 		// the key left out, as the exporter reads it: statement written ""
 		// beside statement_file is statement_file alone.
-		"oneOf": []any{fetch.SchemaWrittenKey("statement"), fetch.SchemaWrittenKey("statement_file"),
+		"oneOf": []any{schemarule.WrittenKey("statement"), schemarule.WrittenKey("statement_file"),
 			map[string]any{"required": []string{"statements"}, "properties": map[string]any{"statements": map[string]any{"minItems": 1}}}}}
 	// statements is a collector's statements, beside which those of its
 	// one statement, args and arg_types, are refused, as the exporter
@@ -637,15 +640,15 @@ func sqlSchemaRule() map[string]any {
 		"then": map[string]any{"not": map[string]any{"anyOf": []any{map[string]any{"required": []string{"args"}, "properties": map[string]any{"args": map[string]any{"minItems": 1}}}, map[string]any{"required": []string{"arg_types"}, "properties": map[string]any{"arg_types": map[string]any{"minItems": 1}}}}}},
 	}}
 	driverIs := func(name string) map[string]any {
-		return map[string]any{"properties": map[string]any{"driver": map[string]any{"type": "string", "pattern": fetch.SchemaCaselessOneOf(name)}}, "required": []string{"driver"}}
+		return map[string]any{"properties": map[string]any{"driver": map[string]any{"type": "string", "pattern": schemarule.CaselessOneOf(name)}}, "required": []string{"driver"}}
 	}
 	var conditions []any
 	for _, name := range fetch.BuiltSQLDrivers() {
 		switch name {
 		case fetch.SQLDriverOracle:
-			conditions = append(conditions, map[string]any{"if": driverIs(name), "then": fetch.SchemaWrittenKey("service_name")})
+			conditions = append(conditions, map[string]any{"if": driverIs(name), "then": schemarule.WrittenKey("service_name")})
 		case fetch.SQLDriverSnowflake:
-			conditions = append(conditions, map[string]any{"if": driverIs(name), "then": map[string]any{"anyOf": []any{fetch.SchemaWrittenKey("password_file"), fetch.SchemaWrittenKey("private_key_file")}}})
+			conditions = append(conditions, map[string]any{"if": driverIs(name), "then": map[string]any{"anyOf": []any{schemarule.WrittenKey("password_file"), schemarule.WrittenKey("private_key_file")}}})
 		}
 	}
 	rule["allOf"] = append(rule["allOf"].([]any), conditions...)
@@ -694,19 +697,19 @@ func escapeSQLDatabase(where, name, value string) (string, error) {
 // collector's own keys.
 func sqlKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"driver":                 {"type": "string", "pattern": fetch.SchemaCaselessOneOf(fetch.BuiltSQLDrivers()...), "description": "sql, required: the database's driver, in any case and with blanks around it or not, as the exporter matches it. mysql, postgres and sqlserver are built in; oracle, clickhouse, snowflake and vertica only in a build with SQL_DRIVERS naming them. See docs/SQL.md."},
-		"database":               {"not": fetch.SchemaOnlyBlanks(), "description": "sql: the database the statement runs on; the account's default when left out. Not for oracle, which names it by service_name. May contain {{param_name}} placeholders, filled with letters, digits and _ - . $ only."},
-		"statement_file":         {"not": fetch.SchemaOnlyBlanks(), "pattern": "^/", "description": "sql: the absolute path of a file holding the one statement run, in place of statement, which it may not be written beside: read when the configuration loads, and again at each reload, which an edit of it triggers with --config.watch. A regular UTF-8 file of at most 1MiB, the statement with no {{param_...}} placeholder; a byte order mark and the blanks around the statement are taken off. Not read by the target allocator: mount it on every replica at the same path. See docs/SQL.md#the-statement."},
-		"statement":              {"not": fetch.SchemaOnlyBlanks(), "description": "sql, required unless statement_file names the file of it: the one statement run, written with the driver's own placeholders for args ($1 for postgres, ? for mysql, clickhouse, snowflake and vertica, @p1 for sqlserver, :1 for oracle). Its rows are read by a csv transform by column name, and by jq, yq and python as a list of objects. See docs/SQL.md#the-statement."},
+		"driver":                 {"type": "string", "pattern": schemarule.CaselessOneOf(fetch.BuiltSQLDrivers()...), "description": "sql, required: the database's driver, in any case and with blanks around it or not, as the exporter matches it. mysql, postgres and sqlserver are built in; oracle, clickhouse, snowflake and vertica only in a build with SQL_DRIVERS naming them. See docs/SQL.md."},
+		"database":               {"not": schemarule.OnlyBlanks(), "description": "sql: the database the statement runs on; the account's default when left out. Not for oracle, which names it by service_name. May contain {{param_name}} placeholders, filled with letters, digits and _ - . $ only."},
+		"statement_file":         {"not": schemarule.OnlyBlanks(), "pattern": "^/", "description": "sql: the absolute path of a file holding the one statement run, in place of statement, which it may not be written beside: read when the configuration loads, and again at each reload, which an edit of it triggers with --config.watch. A regular UTF-8 file of at most 1MiB, the statement with no {{param_...}} placeholder; a byte order mark and the blanks around the statement are taken off. Not read by the target allocator: mount it on every replica at the same path. See docs/SQL.md#the-statement."},
+		"statement":              {"not": schemarule.OnlyBlanks(), "description": "sql, required unless statement_file names the file of it: the one statement run, written with the driver's own placeholders for args ($1 for postgres, ? for mysql, clickhouse, snowflake and vertica, @p1 for sqlserver, :1 for oracle). Its rows are read by a csv transform by column name, and by jq, yq and python as a list of objects. See docs/SQL.md#the-statement."},
 		"args":                   {"description": "sql: the values of the statement's placeholders, in order, as text; sent as values, never as SQL (bound, or written in quoted as literals by the clickhouse driver). May contain {{param_name}} placeholders. Bound as text unless arg_types says otherwise."},
 		"arg_types":              {"items": map[string]any{"enum": sqlArgTypes}, "description": "sql: the type each of args is bound as, one for each, in their order: text (as written), int (a whole number of 64 bits), float (a finite number) or bool (true or false, in any case). Left out, every arg is text. A value that is not of its type fails: when the configuration loads for an arg with no placeholder, or whose placeholders all have defaults; and a probe's parameter answered 400, a static target's params refused when its file loads. See docs/SQL.md#typed-args."},
 		"options":                {"description": "sql: the driver's settings, from a short list for each: postgres sslmode and application_name; mysql tls; sqlserver encrypt; oracle ssl; clickhouse protocol, compress and secure; snowflake warehouse, role and schema; vertica tlsmode. See docs/SQL.md#drivers."},
-		"service_name":           {"not": fetch.SchemaOnlyBlanks(), "description": "sql, required for the oracle driver and for no other: the service of the database."},
+		"service_name":           {"not": schemarule.OnlyBlanks(), "description": "sql, required for the oracle driver and for no other: the service of the database."},
 		"max_rows":               {"minimum": 0, "description": "sql: the most rows the statement may return; one more fails the scrape. Defaults to 10000."},
 		"statements":             {"maxItems": maxSQLStatements, "description": "sql: several statements, in place of statement, statement_file, args and arg_types, run in order on one connection, each in a transaction of its own as the one statement is: the document is an object of each one's rows, a list of objects, under its name, which jq, yq and python read, and not a csv transform. At most 16. See docs/SQL.md#several-statements."},
 		"statements[]":           {"required": []string{"name", "statement"}},
 		"statements[].name":      {"pattern": sqlStatementName.String(), "description": "The name the statement's rows are under in the document: letters, digits and _, not starting with a digit, unique among the collector's statements."},
-		"statements[].statement": {"minLength": 1, "not": fetch.SchemaOnlyBlanks(), "description": "The statement, with the driver's own placeholders for its args, as request.statement is written."},
+		"statements[].statement": {"minLength": 1, "not": schemarule.OnlyBlanks(), "description": "The statement, with the driver's own placeholders for its args, as request.statement is written."},
 		"statements[].args":      {"description": "The values of the statement's placeholders, in order, as request.args are of the one statement. May contain {{param_name}} placeholders."},
 		"statements[].arg_types": {"items": map[string]any{"enum": sqlArgTypes}, "description": "The type each of the statement's args is bound as, as request.arg_types."},
 	}

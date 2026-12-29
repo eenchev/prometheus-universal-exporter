@@ -3,12 +3,12 @@ package config
 import (
 	"errors"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"io"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -467,9 +467,7 @@ var staticTargetSeriesLabels = []struct{ name, on string }{
 // and the file it read against the configuration in force, while scrapes read
 // both.
 func ValidateStaticTargetsAgainst(f *model.StaticTargetFile, c *model.Config) error {
-	if hook := targetsValidatedHook.Load(); hook != nil {
-		(*hook)()
-	}
+	targetsValidatedHook.Get()()
 	if err := checkTargetsAgainst(f.Targets, c); err != nil {
 		return err
 	}
@@ -630,13 +628,13 @@ func checkTargetsAgainst(targets []model.StaticTarget, c *model.Config) error {
 // target file against a configuration (ValidateStaticTargetsAgainst). A test
 // can then count the checks a reload makes: one for each pair it asks about,
 // however often it asks (Manager.apply).
-var targetsValidatedHook atomic.Pointer[func()]
+var targetsValidatedHook = hook.New(func() {})
 
 // collectorsIndexedHook, set by tests, is called whenever a configuration's
 // collectors are indexed by name (collectorsByName). It is called once per
 // indexing, not per collector, so a test can count the indexings and see
 // that there is one per check, not one per static target.
-var collectorsIndexedHook atomic.Pointer[func()]
+var collectorsIndexedHook = hook.New(func() {})
 
 // collectorsByName maps the collectors of c by name. Each entry is the one
 // model.CollectorByName(c, name) returns: the collector of c itself, not a
@@ -644,9 +642,7 @@ var collectorsIndexedHook atomic.Pointer[func()]
 // from the last. A loaded configuration has no two collectors of one name
 // (Validate), and a name it does not have is not in the map.
 func collectorsByName(c *model.Config) map[string]*model.Collector {
-	if hook := collectorsIndexedHook.Load(); hook != nil {
-		(*hook)()
-	}
+	collectorsIndexedHook.Get()()
 	byName := make(map[string]*model.Collector, len(c.Collectors))
 	for i := len(c.Collectors) - 1; i >= 0; i-- {
 		byName[c.Collectors[i].Name] = &c.Collectors[i]

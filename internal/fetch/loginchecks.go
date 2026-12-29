@@ -13,6 +13,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"golang.org/x/net/http/httpguts"
 )
 
@@ -100,9 +101,9 @@ func validateLogin(l *model.LoginConfig, allowedSchemes []string, order []string
 			return fmt.Errorf("%s.header %q is not a header name; a name is letters, digits and !#$%%&'*+-.^_`|~, without spaces", where, l.Header)
 		}
 		// Every place that shows a request's headers withholds those whose
-		// names read as a credential's (CredentialName): a token sent in
+		// names read as a credential's (redact.CredentialName): a token sent in
 		// another would be shown there.
-		if !CredentialName(l.Header) {
+		if !redact.CredentialName(l.Header) {
 			return fmt.Errorf("%s.header %q does not read as a credential's name, so a debug report would show the token it carries; send it in Authorization, Cookie, or a header whose name has auth, token, key, session or the like in it, such as X-Auth-Token", where, l.Header)
 		}
 		switch http.CanonicalHeaderKey(l.Header) {
@@ -152,12 +153,12 @@ func checkLoginURL(raw string, allowedSchemes []string) error {
 			return errors.New("names a host without a scheme; write an absolute URL, such as https://idp.example/token, or a path resolved against the target")
 		}
 		if !strings.HasPrefix(raw, "/") {
-			return fmt.Errorf("%q is relative to the target's path; write a path from the root, such as /api/login, which is resolved against the target's scheme, host and port alone, or an absolute URL", RedactURL(u, MaskQueryValues))
+			return fmt.Errorf("%q is relative to the target's path; write a path from the root, such as /api/login, which is resolved against the target's scheme, host and port alone, or an absolute URL", redact.URL(u, redact.MaskQueryValues))
 		}
 		return nil
 	}
 	if u.Host == "" {
-		return fmt.Errorf("%q has no host; write an absolute URL, such as https://idp.example/token, or a path resolved against the target", RedactURL(u, MaskQueryValues))
+		return fmt.Errorf("%q has no host; write an absolute URL, such as https://idp.example/token, or a path resolved against the target", redact.URL(u, redact.MaskQueryValues))
 	}
 	if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
 		return fmt.Errorf("has the scheme %q; a login is sent over http or https", u.Scheme)
@@ -337,11 +338,11 @@ func validateCollectorLogin(x *model.Collector) error {
 		return nil
 	}
 	if err := validateLogin(l, x.Request.AllowedSchemes, x.Request.Order); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	r := &x.Request
 	if err := checkLoginBeside(l, r.BasicAuth != nil, r.BearerToken != "" || r.BearerTokenFile != "", r.Headers, "request.login"); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return nil
 }

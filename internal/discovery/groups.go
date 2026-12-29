@@ -22,6 +22,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"gopkg.in/yaml.v3"
 )
 
@@ -248,7 +249,7 @@ func RefreshHTTPSD(ctx context.Context, h *model.HTTPSDConfig, refresh, timeout 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("%s answered %s", fetch.RedactURL(req.URL, fetch.MaskCredentialQueryValues), resp.Status)
+		return nil, fmt.Errorf("%s answered %s", redact.URL(req.URL, redact.MaskCredentialQueryValues), resp.Status)
 	}
 	raw, err := ReadBounded(resp.Body, "the answer")
 	if err != nil {
@@ -269,6 +270,6 @@ func redactURLError(err error) error {
 		return err
 	}
 	shown := *urlErr
-	shown.URL = fetch.RedactURLString(urlErr.URL, fetch.MaskCredentialQueryValues)
+	shown.URL = redact.URLString(urlErr.URL, redact.MaskCredentialQueryValues)
 	return &shown
 }

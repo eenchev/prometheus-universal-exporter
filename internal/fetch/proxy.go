@@ -16,6 +16,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // An http or graphite collector may name the proxy its requests go through
@@ -199,12 +200,12 @@ func parseProxyURL(raw string) (*url.URL, error) {
 }
 
 // shownProxyURL is a request.proxy_url as its refusal names it: its scheme
-// and host alone, where nothing secret is written, or Redacted when it is
+// and host alone, where nothing secret is written, or redact.Mask when it is
 // no URL at all.
 func shownProxyURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return Redacted
+		return redact.Mask
 	}
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 }

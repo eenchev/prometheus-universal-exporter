@@ -713,8 +713,7 @@ func countHostCloseWaits(t *testing.T) *atomic.Int64 {
 	t.Helper()
 	var waits atomic.Int64
 	hook := func() { waits.Add(1) }
-	sftpHostCloseWait.Store(&hook)
-	t.Cleanup(func() { sftpHostCloseWait.Store(nil) })
+	t.Cleanup(sftpHostCloseWait.Set(hook))
 	return &waits
 }
 

@@ -97,7 +97,6 @@ func init() {
 		UnusedParams:      fetch.UnusedParamsInLabels,
 		Stage:             "nats",
 		CheckFiles:        fetch.BrokerFileWarnings,
-		Families:          []string{"http_exporter_nats_connections", "http_exporter_nats_connects_total", "http_exporter_nats_limit_waits_total", "http_exporter_nats_limit_failures_total"},
 	}))
 }
 
@@ -118,21 +117,21 @@ func (natsRequester) Validate(c *model.Collector) error {
 	r := natsRequest(c)
 	switch {
 	case len(r.Streams) > natsMaxNames || len(r.Consumers) > natsMaxNames:
-		return fmt.Errorf("collector %q request.streams or request.consumers names more than %d; a scrape asks about at most that many of each", c.Name, natsMaxNames)
+		return fmt.Errorf("request.streams or request.consumers names more than %d; a scrape asks about at most that many of each", natsMaxNames)
 	case (len(r.Streams) > 0 || len(r.Consumers) > 0) && !r.JetStream:
-		return fmt.Errorf("collector %q sets request.streams or request.consumers without request.jetstream; streams and consumers are JetStream's, so set jetstream: true", c.Name)
+		return errors.New("sets request.streams or request.consumers without request.jetstream; streams and consumers are JetStream's, so set jetstream: true")
 	case c.Request.BearerTokenFile != "" && (c.Request.Username != "" || c.Request.PasswordFile != ""):
-		return fmt.Errorf("collector %q sets request.bearer_token_file beside request.username or password_file; a NATS client logs in with a token or with a user and a password", c.Name)
+		return errors.New("sets request.bearer_token_file beside request.username or password_file; a NATS client logs in with a token or with a user and a password")
 	case fetch.HasPathParams(c.Request.BearerTokenFile):
-		return fmt.Errorf("collector %q request.bearer_token_file has a placeholder; the token is the configuration's", c.Name)
+		return errors.New("request.bearer_token_file has a placeholder; the token is the configuration's")
 	}
 	seen := map[string]bool{}
 	for i, stream := range r.Streams {
 		switch {
 		case !natsName.MatchString(stream):
-			return fmt.Errorf("collector %q request.streams[%d] %q is no name of a stream; one has no blank, dot, *, > or slash", c.Name, i, stream)
+			return fmt.Errorf("request.streams[%d] %q is no name of a stream; one has no blank, dot, *, > or slash", i, stream)
 		case seen[stream]:
-			return fmt.Errorf("collector %q request.streams names %q twice", c.Name, stream)
+			return fmt.Errorf("request.streams names %q twice", stream)
 		}
 		seen[stream] = true
 	}
@@ -141,9 +140,9 @@ func (natsRequester) Validate(c *model.Collector) error {
 		stream, name, found := strings.Cut(consumer, "/")
 		switch {
 		case !found || !natsName.MatchString(stream) || !natsName.MatchString(name):
-			return fmt.Errorf("collector %q request.consumers[%d] %q is not written stream/consumer, each a name without a blank, dot, *, > or slash", c.Name, i, consumer)
+			return fmt.Errorf("request.consumers[%d] %q is not written stream/consumer, each a name without a blank, dot, *, > or slash", i, consumer)
 		case seen[consumer]:
-			return fmt.Errorf("collector %q request.consumers names %q twice", c.Name, consumer)
+			return fmt.Errorf("request.consumers names %q twice", consumer)
 		}
 		seen[consumer] = true
 	}

@@ -1,4 +1,4 @@
-package fetch
+package redact
 
 import (
 	"strings"
@@ -39,12 +39,12 @@ func TestRedactTextMasksTheWholeCredential(t *testing.T) {
 		`{&#x27;X-Api-Key&#x27;: &#x27;one SECRET`:                                                     `{&#x27;X-Api-Key&#x27;: &#x27;<redacted>`,
 		`the password is wrong, try again`:                                                             `the password is wrong, try again`,
 	} {
-		got := RedactText(text)
+		got := Text(text)
 		if got != want {
-			t.Errorf("RedactText(%s)\n got %s\nwant %s", text, got, want)
+			t.Errorf("Text(%s)\n got %s\nwant %s", text, got, want)
 		}
 		if strings.Contains(got, cut) {
-			t.Errorf("RedactText(%s) shows the secret: %s", text, got)
+			t.Errorf("Text(%s) shows the secret: %s", text, got)
 		}
 	}
 }

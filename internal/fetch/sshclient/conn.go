@@ -216,22 +216,27 @@ const sshConnectTimeout = 30 * time.Second
 // return before its connection is dropped. It is a variable for the tests.
 var AbandonGrace = hook.New(2 * time.Second)
 
+// Register gives a request type the hooks of the connections c keeps for its
+// collectors: following a configuration, closing at shutdown, and counting.
+func (c *ConnCache) Register(rt *fetch.RequestType) *fetch.RequestType {
+	rt.Follow, rt.CloseConnections, rt.Connections, rt.ConnectionLimit = c.Follow, c.CloseAll, c.CollectorConnections, c.LimitCounts
+	return rt
+}
+
 // ConnEvent is set by tests to be told what happens to connections, each
 // event with the connection's address: "made", "keepalive" (a keepalive
 // answered), "keepalive failed", "closed: " followed by why, "given up: "
 // followed by why for a connection whose making is cancelled, and
 // "waiting: max_open_connections" for a scrape that waits for room.
-var ConnEvent atomic.Pointer[func(event, address string)]
+var ConnEvent = hook.New(func(string, string) {})
 
 // BeforeRead is set by tests to run when a read of one file, or a command,
 // is about to start on its connection.
-var BeforeRead atomic.Pointer[func()]
+var BeforeRead = hook.New(func() {})
 
 // Event tells ConnEvent, when it is set, of event at address.
 func Event(event, address string) {
-	if hook := ConnEvent.Load(); hook != nil {
-		(*hook)(event, address)
-	}
+	ConnEvent.Get()(event, address)
 }
 
 // Get returns the connection for key and holds it for the caller, who calls

@@ -65,7 +65,7 @@ func heldProbe(t *testing.T, server *Server, collector, target string) (goOn fun
 	return func() probeOutcome {
 		resume()
 		outcome := <-held
-		probeConfigReadHook.Store(nil)
+		probeConfigReadHook.Set(func(string) {})
 		return outcome
 	}
 }

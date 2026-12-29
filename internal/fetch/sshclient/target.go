@@ -8,6 +8,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // This file holds the configuration and target handling shared by the
@@ -38,32 +39,32 @@ const sshMinKeepaliveInterval = time.Second
 func ValidateConnection(x *model.Collector, account string) error {
 	r := &x.Request
 	if strings.TrimSpace(r.Username) == "" {
-		return fmt.Errorf("collector %q request.username is required for request.type %s: the account %s on the host", x.Name, x.Request.Type, account)
+		return fmt.Errorf("request.username is required for request.type %s: the account %s on the host", x.Request.Type, account)
 	}
 	// The Collectors page's playground makes no request, and may name no file.
 	if strings.TrimSpace(r.KnownHostsFile) == "" && !x.RequestNotMade {
-		return fmt.Errorf("collector %q request.known_hosts_file is required for request.type %s: the host's key is always verified, against the lines of this file (ssh-keyscan writes them)", x.Name, x.Request.Type)
+		return fmt.Errorf("request.known_hosts_file is required for request.type %s: the host's key is always verified, against the lines of this file (ssh-keyscan writes them)", x.Request.Type)
 	}
 	if err := checkSSHCredentialKeys(x.Request.Type, r.Username, r.PrivateKeyFile, r.PassphraseFile, r.PasswordFile, r.Order, !x.RequestNotMade); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := checkSSHFileKey("request.known_hosts_file", r.KnownHostsFile); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	durations := map[string]*model.Duration{"keepalive_interval": r.KeepaliveInterval, "idle_timeout": r.IdleTimeout}
 	for _, key := range model.InFileOrder([]string{"keepalive_interval", "idle_timeout"}, r.Order) {
 		if value := durations[key]; value != nil && *value < 0 {
-			return fmt.Errorf("collector %q request.%s must not be negative", x.Name, key)
+			return fmt.Errorf("request.%s must not be negative", key)
 		}
 	}
 	if r.KeepaliveInterval != nil && *r.KeepaliveInterval > 0 && time.Duration(*r.KeepaliveInterval) < sshMinKeepaliveInterval {
-		return fmt.Errorf("collector %q request.keepalive_interval %s is under the least, %s; set 0 to send no keepalives", x.Name, time.Duration(*r.KeepaliveInterval), sshMinKeepaliveInterval)
+		return fmt.Errorf("request.keepalive_interval %s is under the least, %s; set 0 to send no keepalives", time.Duration(*r.KeepaliveInterval), sshMinKeepaliveInterval)
 	}
 	if r.KeepaliveCountMax != nil && *r.KeepaliveCountMax < 1 {
-		return fmt.Errorf("collector %q request.keepalive_count_max must be at least 1: how many keepalives in a row may go unanswered before the connection is closed", x.Name)
+		return errors.New("request.keepalive_count_max must be at least 1: how many keepalives in a row may go unanswered before the connection is closed")
 	}
 	if r.MaxOpenConnections < 0 {
-		return fmt.Errorf("collector %q request.max_open_connections must not be negative; 0, the default, sets no limit", x.Name)
+		return errors.New("request.max_open_connections must not be negative; 0, the default, sets no limit")
 	}
 	return nil
 }
@@ -211,14 +212,14 @@ func Display(requestType, target string) string {
 func SchemaRule(key string) map[string]any {
 	properties := map[string]any{}
 	for _, written := range []string{"username", "known_hosts_file"} {
-		properties[written] = fetch.SchemaWrittenKey(written)["properties"].(map[string]any)[written]
+		properties[written] = schemarule.WrittenKey(written)["properties"].(map[string]any)[written]
 	}
 	return map[string]any{
 		"required":   []string{key, "username", "known_hosts_file"},
 		"properties": properties,
-		"anyOf":      []any{fetch.SchemaWrittenKey("private_key_file"), fetch.SchemaWrittenKey("password_file")},
-		"if":         fetch.SchemaWrittenKey("passphrase_file"),
-		"then":       fetch.SchemaWrittenKey("private_key_file"),
+		"anyOf":      []any{schemarule.WrittenKey("private_key_file"), schemarule.WrittenKey("password_file")},
+		"if":         schemarule.WrittenKey("passphrase_file"),
+		"then":       schemarule.WrittenKey("private_key_file"),
 	}
 }
 

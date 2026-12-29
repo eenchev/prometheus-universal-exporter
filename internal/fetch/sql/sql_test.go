@@ -51,9 +51,9 @@ func newSQLFixture(t *testing.T) *sqlFixture {
 		f.mu.Unlock()
 		return f.db.Connect(ctx)
 	}
-	sqlConnectHook.Store(&hook)
+	sqlConnectHook.Set(hook)
 	t.Cleanup(func() {
-		sqlConnectHook.Store(nil)
+		sqlConnectHook.Set(nil)
 		sqlPools.closeAll()
 	})
 	return f
@@ -105,8 +105,7 @@ func watchSQLEvents(t *testing.T) *sqlEvents {
 		default:
 		}
 	}
-	sqlPoolEvent.Store(&hook)
-	t.Cleanup(func() { sqlPoolEvent.Store(nil) })
+	t.Cleanup(sqlPoolEvent.Set(hook))
 	return e
 }
 
@@ -1091,7 +1090,7 @@ func TestASQLConnectionMadeForARunIsTimed(t *testing.T) {
 		time.Sleep(20 * time.Millisecond) // the login
 		return f.db.Connect(ctx)
 	}
-	sqlConnectHook.Store(&hook)
+	sqlConnectHook.Set(hook)
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q")
 	for _, want := range [][]string{{"connection.connect", "connection.handshake"}, nil} {
 		ctx, trace := fetch.WithRequestTrace(context.Background())

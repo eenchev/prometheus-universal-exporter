@@ -23,6 +23,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The tcp request type reads a service that answers a line of text over a
@@ -220,50 +221,45 @@ const (
 func validateTCPRequest(x *model.Collector) error {
 	t := x.Request.TLS
 	r := tcpRequest(x)
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
-	if t.ServerName != "" {
-		if _, err := fetch.CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
-		}
+	if err := fetch.CheckTLSBlock(t); err != nil {
+		return err
 	}
 	if len(r.Send) > tcpMaxText {
-		return fmt.Errorf("collector %q request.send is %d bytes, more than the %d a tcp collector may send; it is a command, such as \"stats\\r\\n\"", x.Name, len(r.Send), tcpMaxText)
+		return fmt.Errorf("request.send is %d bytes, more than the %d a tcp collector may send; it is a command, such as \"stats\\r\\n\"", len(r.Send), tcpMaxText)
 	}
 	if len(r.Terminator) > tcpMaxText {
-		return fmt.Errorf("collector %q request.terminator is %d bytes, more than the %d it may be; it is what the answer ends with, such as \"END\\r\\n\"", x.Name, len(r.Terminator), tcpMaxText)
+		return fmt.Errorf("request.terminator is %d bytes, more than the %d it may be; it is what the answer ends with, such as \"END\\r\\n\"", len(r.Terminator), tcpMaxText)
 	}
 	if fetch.HasPathParams(r.Terminator) {
-		return fmt.Errorf("collector %q request.terminator %q has a placeholder; the end of the answer is matched as it is written", x.Name, r.Terminator)
+		return fmt.Errorf("request.terminator %q has a placeholder; the end of the answer is matched as it is written", r.Terminator)
 	}
 	if err := validateTCPConnect(x, r); err != nil {
 		return err
 	}
-	if err := validateTCPBinary(x.Name, r); err != nil {
+	if err := validateTCPBinary(r); err != nil {
 		return err
 	}
 	if err := validateTCPTransport(x, r); err != nil {
 		return err
 	}
-	if err := validateTCPGreeting(x.Name, r); err != nil {
+	if err := validateTCPGreeting(r); err != nil {
 		return err
 	}
-	if err := validateTCPStartTLS(x.Name, x.Request.StartTLS, r); err != nil {
+	if err := validateTCPStartTLS(x.Request.StartTLS, r); err != nil {
 		return err
 	}
-	if err := validateTCPSteps(x.Name, r); err != nil {
+	if err := validateTCPSteps(r); err != nil {
 		return err
 	}
 	placeholders, err := (fetch.TemplateField{Where: "request.send", Text: r.Send, Kind: "line"}).Parse()
 	if err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	// A default is held to what a probe's value is, here rather than at
 	// every scrape that leaves the parameter out.
 	for _, p := range placeholders {
 		if character, refused := fetch.LineValueRefused(p.Default); p.HasDefault && refused {
-			return fmt.Errorf("collector %q request.send: the default of %s holds %s; %s", x.Name, p.Name, character, lineValueRule)
+			return fmt.Errorf("request.send: the default of %s holds %s; %s", p.Name, character, lineValueRule)
 		}
 	}
 	return nil
@@ -276,27 +272,27 @@ func validateTCPRequest(x *model.Collector) error {
 // must be above 0 and not beside terminator, since each marks where the
 // answer ends. A length past the response limit fails the scrape before
 // anything is read (tcpReadBytes).
-func validateTCPBinary(name string, r TCPConfig) error {
+func validateTCPBinary(r TCPConfig) error {
 	if r.SendHex != "" {
 		if r.Send != "" {
-			return fmt.Errorf("collector %q sets request.send and request.send_hex; send_hex is send written as hexadecimal bytes, so write one of them", name)
+			return errors.New("sets request.send and request.send_hex; send_hex is send written as hexadecimal bytes, so write one of them")
 		}
 		if strings.Contains(r.SendHex, "{{") {
-			return fmt.Errorf("collector %q request.send_hex has a placeholder; the bytes are sent as written, and no probe parameter fills them", name)
+			return errors.New("request.send_hex has a placeholder; the bytes are sent as written, and no probe parameter fills them")
 		}
 		b, err := tcpHexBytes(r.SendHex)
 		if err != nil {
-			return fmt.Errorf("collector %q request.send_hex: %w", name, err)
+			return fmt.Errorf("request.send_hex: %w", err)
 		}
 		if len(b) > tcpMaxText {
-			return fmt.Errorf("collector %q request.send_hex is %d bytes, more than the %d a tcp collector may send", name, len(b), tcpMaxText)
+			return fmt.Errorf("request.send_hex is %d bytes, more than the %d a tcp collector may send", len(b), tcpMaxText)
 		}
 	}
 	switch {
 	case r.AnswerBytes < 0:
-		return fmt.Errorf("collector %q request.answer_bytes is %d; it is how many bytes the answer is, above 0, or left out", name, r.AnswerBytes)
+		return fmt.Errorf("request.answer_bytes is %d; it is how many bytes the answer is, above 0, or left out", r.AnswerBytes)
 	case r.AnswerBytes > 0 && r.Terminator != "":
-		return fmt.Errorf("collector %q sets request.answer_bytes and request.terminator; each says where the answer ends, so write one of them", name)
+		return errors.New("sets request.answer_bytes and request.terminator; each says where the answer ends, so write one of them")
 	}
 	return nil
 }
@@ -337,15 +333,15 @@ func validateTCPTransport(x *model.Collector, r TCPConfig) error {
 	}
 	switch {
 	case x.Request.UnixSocket != "":
-		return fmt.Errorf("collector %q sets request.udp and request.unix_socket; a Unix socket is reached as a stream, so leave udp out with unix_socket", x.Name)
+		return errors.New("sets request.udp and request.unix_socket; a Unix socket is reached as a stream, so leave udp out with unix_socket")
 	case x.Request.TLS != model.TLSConfig{} || x.Request.StartTLS != "":
-		return fmt.Errorf("collector %q sets request.udp and request.tls or request.starttls; the exporter speaks no TLS over UDP, so leave them out", x.Name)
+		return errors.New("sets request.udp and request.tls or request.starttls; the exporter speaks no TLS over UDP, so leave them out")
 	case r.Greeting != "":
-		return fmt.Errorf("collector %q sets request.udp and request.greeting; a UDP server says nothing before it is sent a datagram, so leave greeting out", x.Name)
+		return errors.New("sets request.udp and request.greeting; a UDP server says nothing before it is sent a datagram, so leave greeting out")
 	case r.Terminator != "" || r.AnswerBytes > 0:
-		return fmt.Errorf("collector %q sets request.udp and request.terminator or request.answer_bytes; over UDP the answer is the first datagram that comes back, so leave them out", x.Name)
+		return errors.New("sets request.udp and request.terminator or request.answer_bytes; over UDP the answer is the first datagram that comes back, so leave them out")
 	case r.Send == "" && r.SendHex == "":
-		return fmt.Errorf("collector %q sets request.udp without request.send or request.send_hex; a UDP server answers a datagram it is sent, so write what is sent", x.Name)
+		return errors.New("sets request.udp without request.send or request.send_hex; a UDP server answers a datagram it is sent, so write what is sent")
 	}
 	return nil
 }
@@ -354,24 +350,24 @@ func validateTCPTransport(x *model.Collector, r TCPConfig) error {
 // regexp compiles, bounded as send is, with no placeholder, since it is the
 // configuration's check of the server and not a probe's. Without send,
 // there must be no terminator, since nothing is read after the greeting.
-func validateTCPGreeting(name string, r TCPConfig) error {
+func validateTCPGreeting(r TCPConfig) error {
 	if r.Greeting == "" {
 		return nil
 	}
 	if len(r.Greeting) > tcpMaxText {
-		return fmt.Errorf("collector %q request.greeting is %d bytes, more than the %d it may be; it is a pattern of the server's first line, such as \"^220[ -]\"", name, len(r.Greeting), tcpMaxText)
+		return fmt.Errorf("request.greeting is %d bytes, more than the %d it may be; it is a pattern of the server's first line, such as \"^220[ -]\"", len(r.Greeting), tcpMaxText)
 	}
 	if fetch.HasPathParams(r.Greeting) {
-		return fmt.Errorf("collector %q request.greeting %q has a placeholder; the greeting is matched against the pattern as it is written", name, r.Greeting)
+		return fmt.Errorf("request.greeting %q has a placeholder; the greeting is matched against the pattern as it is written", r.Greeting)
 	}
 	// Compiled through expr's cache, as a regex rule's pattern is, so that a
 	// scrape finds it compiled rather than compiling up to 64 KiB of
 	// pattern each time (tcpGreetingPattern).
 	if _, err := tcpGreetingPattern(r.Greeting); err != nil {
-		return fmt.Errorf("collector %q request.greeting %q is not a regular expression Go reads: %w", name, r.Greeting, err)
+		return fmt.Errorf("request.greeting %q is not a regular expression Go reads: %w", r.Greeting, err)
 	}
 	if r.Send == "" && r.SendHex == "" && (r.Terminator != "" || r.AnswerBytes > 0) {
-		return fmt.Errorf("collector %q sets request.greeting and request.%s without request.send or send_hex; with nothing sent the greeting is the answer, and nothing is read after it for it to end", name, tcpEndKey(r))
+		return fmt.Errorf("sets request.greeting and request.%s without request.send or send_hex; with nothing sent the greeting is the answer, and nothing is read after it for it to end", tcpEndKey(r))
 	}
 	return nil
 }
@@ -381,15 +377,15 @@ func validateTCPGreeting(name string, r TCPConfig) error {
 // nothing is read after the handshake. A tls block gives the handshake's
 // settings, so any tls block may go with it. With no tls block the defaults
 // apply, never plaintext.
-func validateTCPStartTLS(name, protocol string, r TCPConfig) error {
+func validateTCPStartTLS(protocol string, r TCPConfig) error {
 	if protocol == "" {
 		return nil
 	}
-	if err := fetch.ValidateStartTLS(name, fetch.RequestTypeTCP, protocol); err != nil {
+	if err := fetch.ValidateStartTLS(fetch.RequestTypeTCP, protocol); err != nil {
 		return err
 	}
 	if r.Send == "" && r.SendHex == "" && (r.Terminator != "" || r.AnswerBytes > 0) {
-		return fmt.Errorf("collector %q sets request.starttls and request.%s without request.send or send_hex; with nothing sent the scrape ends with the TLS handshake, and nothing is read after it for it to end", name, tcpEndKey(r))
+		return fmt.Errorf("sets request.starttls and request.%s without request.send or send_hex; with nothing sent the scrape ends with the TLS handshake, and nothing is read after it for it to end", tcpEndKey(r))
 	}
 	return nil
 }
@@ -1155,7 +1151,7 @@ func tcpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"starttls":        fetch.StartTLSProtocolRule(),
 		"connect_only":    {"description": "tcp: true makes the scrape a check that the port takes a connection: it dials the target, makes the TLS handshake when a tls block is set, and closes, writing and reading nothing. The answer is a JSON document: open, true or false, and when false the reason (refused, timeout, unreachable, reset, tls or error) and error; when the connection was made, address, the address reached, connect_seconds, and with tls tls_seconds and tls_version; and duration_seconds. A port that is not open is an answer, not a failed scrape. Not with send, send_hex, steps, greeting, terminator, answer_bytes, starttls, udp or unix_socket. See docs/TCP.md#checking-that-a-port-is-open."},
-		"connect_timeout": {"not": fetch.SchemaLeastDuration(tcpMinConnectTimeout, true), "description": "tcp: with connect_only, how long the connection and its TLS handshake may take before the port counts as not open, reason timeout: at least 10ms, 5s when left out, and at most nine tenths of the time the scrape has left. Only with connect_only."},
+		"connect_timeout": {"not": schemarule.LeastDuration(tcpMinConnectTimeout, true), "description": "tcp: with connect_only, how long the connection and its TLS handshake may take before the port counts as not open, reason timeout: at least 10ms, 5s when left out, and at most nine tenths of the time the scrape has left. Only with connect_only."},
 		"ports":           {"minItems": 1, "maxItems": tcpMaxPorts, "uniqueItems": true, "items": map[string]any{"type": "integer", "minimum": 1, "maximum": 65535}, "description": "tcp: with connect_only, the ports of the target's host dialed at once, such as [22, 443, 5432], the target then being the host alone. The document has each port in ports, keyed by its number, as the document of one port is, open, whether every port was, and open_ports, how many were. At most 64, each once. See docs/TCP.md#several-ports-of-a-host."},
 		"document":        {"description": "tcp: true hands the transforms a JSON document of the exchange in place of the raw answer: greeting and answer as text, starttls, the protocol, with starttls, connect_seconds, tls_seconds, greeting_seconds, starttls_seconds and answer_seconds for the steps taken, and duration_seconds, a step not taken left out. The decoder is then json, and the transform jq, yq or python. A greeting or an answer that is not UTF-8 fails the scrape, and a document past max_response_bytes fails it as a limit exceeded. See docs/TCP.md#the-exchange-as-a-document."},
 		"greeting":        {"description": "tcp: a regular expression (Go's, RE2) the server's greeting must match, such as \"^220[ -]\" for SMTP or '^SSH-2\\.0-' for SSH: the greeting, its first line, or, after a line beginning with three digits and a '-', every line up to the one beginning with those digits and no '-', is read before send is written, and a greeting that does not match fails the scrape. Without send or send_hex the greeting is the answer, and neither terminator nor answer_bytes may be set. No placeholder; at most 64 KiB. See docs/TCP.md#services-that-speak-first."},

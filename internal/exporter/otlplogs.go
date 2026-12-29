@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The exporter's own log is forwarded over OTLP, with otlp.logs, to the
@@ -567,7 +567,7 @@ func (s *Server) exportOTLPLogs(ctx context.Context, cfg model.OTLPConfig, budge
 // it: its userinfo and the values of query parameters named like
 // credentials withheld.
 func redactedOTLPEndpoint(endpoint string) string {
-	return fetch.RedactURLString(endpoint, fetch.MaskCredentialQueryValues)
+	return redact.URLString(endpoint, redact.MaskCredentialQueryValues)
 }
 
 // otlpLogStatusMetrics renders the log export's status while it is on.

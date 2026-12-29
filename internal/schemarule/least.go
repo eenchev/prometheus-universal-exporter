@@ -1,4 +1,4 @@
-package fetch
+package schemarule
 
 import (
 	"math/big"
@@ -17,7 +17,7 @@ import (
 //   - Whether a decimal number is under a given one depends on its digits,
 //     which a regular expression can express (decimalBelow).
 //
-// SchemaLeastDuration and SchemaLeastSize give what a key with such a least
+// LeastDuration and LeastSize give what a key with such a least
 // refuses, under not. So an editor flags what the exporter refuses when the
 // configuration loads.
 //
@@ -64,14 +64,14 @@ func belowPattern(least int64, sign string, units []struct {
 	return "^" + sign + "(" + strings.Join(alternatives, "|") + ")$"
 }
 
-// SchemaLeastDuration is what a duration key whose value is at least least
+// LeastDuration is what a duration key whose value is at least least
 // (such as limits.script_timeout's 1ms) refuses, to go under not. zero says
 // whether the key takes zero, as the default or as nothing. Text of one part
 // under the least is refused. Where zero is taken, the exception is a part
 // that comes to no whole nanosecond, because the exporter reads it as zero.
 // Where zero is refused, as by failure_backoff.initial, the number 0 and a
 // zero written as text in any way (-0s and 0s0m too) are refused as well.
-func SchemaLeastDuration(least time.Duration, zero bool) map[string]any {
+func LeastDuration(least time.Duration, zero bool) map[string]any {
 	below := map[string]any{"type": "string", "pattern": belowPattern(int64(least), `\+?`, durationUnits)}
 	if zero {
 		below["not"] = map[string]any{"pattern": belowPattern(1, `\+?`, durationUnits)}
@@ -88,14 +88,14 @@ func SchemaLeastDuration(least time.Duration, zero bool) map[string]any {
 // sign or not, or parts of zero with units, such as 0s, -0.0m and 0s0ms.
 const schemaZeroDuration = `^[-+]?(0|((0+(\.0*)?|\.0+)(ns|us|µs|μs|ms|s|m|h))+)$`
 
-// SchemaLeastSize is what a size key refuses, to go under not, when its
+// LeastSize is what a size key refuses, to go under not, when its
 // value, if not zero, is at least least bytes (such as
 // limits.max_script_memory's 32MiB). It refuses text of a number, with or
 // without a unit, that comes to at least a byte and under the least. A size
 // that comes to no whole byte, such as 0.5B, is zero to the exporter, which
 // is the default. A size written as a number is held to the least by the
 // key's minimum.
-func SchemaLeastSize(least int64) map[string]any {
+func LeastSize(least int64) map[string]any {
 	return map[string]any{
 		"type":    "string",
 		"pattern": belowPattern(least, "", sizeUnits),

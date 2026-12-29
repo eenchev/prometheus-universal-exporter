@@ -17,72 +17,72 @@ func validateSQLRequest(x *model.Collector) error {
 	own := sqlRequest(x)
 	own.Driver = strings.ToLower(strings.TrimSpace(own.Driver))
 	x.Request.Own = own
-	d, err := checkSQLDriver(x.Name, own.Driver)
+	d, err := checkSQLDriver(own.Driver)
 	if err != nil {
 		return err
 	}
 	if len(own.Statements) > 0 {
 		if err := checkSQLStatements(own, d); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	} else if err := loadSQLStatement(x, d); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if strings.TrimSpace(r.Username) == "" {
-		return fmt.Errorf("collector %q request.username is required for request.type sql: the account the statement runs as", x.Name)
+		return errors.New("request.username is required for request.type sql: the account the statement runs as")
 	}
 	if err := checkSQLAccountKeys(d, r.Username, r.PasswordFile, r.PrivateKeyFile, true); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	switch {
 	case d.serviceName && strings.TrimSpace(own.ServiceName) == "":
-		return fmt.Errorf("collector %q request.service_name is required for the %s driver: the service of the database the statement runs on", x.Name, d.name)
+		return fmt.Errorf("request.service_name is required for the %s driver: the service of the database the statement runs on", d.name)
 	case d.serviceName && own.Database != "":
-		return fmt.Errorf("collector %q sets request.database, which the %s driver does not take; the database is named by request.service_name", x.Name, d.name)
+		return fmt.Errorf("sets request.database, which the %s driver does not take; the database is named by request.service_name", d.name)
 	case !d.serviceName && own.ServiceName != "":
-		return fmt.Errorf("collector %q sets request.service_name, which only the oracle driver takes; name the database with request.database", x.Name)
+		return errors.New("sets request.service_name, which only the oracle driver takes; name the database with request.database")
 	}
 	if err := checkSQLNameKey("request.service_name", own.ServiceName); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if own.Database != "" && strings.TrimSpace(own.Database) == "" {
-		return fmt.Errorf("collector %q request.database is written with blanks alone; name the database, or leave the key out for the account's default", x.Name)
+		return errors.New("request.database is written with blanks alone; name the database, or leave the key out for the account's default")
 	}
 	// A default, or a clock placeholder's format, that is no database
 	// name is refused now: every probe that left the parameter out would
 	// be answered 400, for the configuration's mistake.
 	if err := (fetch.TemplateField{Where: "request.database", Text: own.Database, Kind: "database"}).Check(); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := checkSQLArgs("request.", own.Args, own.ArgTypes); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := checkSQLOptions(d, own.Options, r.TLS); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if own.MaxRows < 0 {
-		return fmt.Errorf("collector %q request.max_rows must not be negative; 0, or leaving it out, is %d", x.Name, defaultSQLMaxRows)
+		return fmt.Errorf("request.max_rows must not be negative; 0, or leaving it out, is %d", defaultSQLMaxRows)
 	}
 	if err := checkSQLConnections(r.Connections, false); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return nil
 }
 
 // checkSQLDriver refuses a driver that is not given, that does not exist,
 // or that this build does not include, saying how to build one that does.
-func checkSQLDriver(collector, name string) (*sqlDriver, error) {
+func checkSQLDriver(name string) (*sqlDriver, error) {
 	if d := sqlDriverTable[name]; d != nil {
 		return d, nil
 	}
 	built := strings.Join(fetch.BuiltSQLDrivers(), ", ")
 	switch {
 	case name == "":
-		return nil, fmt.Errorf("collector %q has no request.driver; a sql collector names its database's driver, one of: %s", collector, built)
+		return nil, fmt.Errorf("has no request.driver; a sql collector names its database's driver, one of: %s", built)
 	case slices.Contains(knownSQLDrivers, name):
-		return nil, fmt.Errorf("collector %q uses sql driver %q, which this build does not include; it was built with: %s. Build with SQL_DRIVERS=%s (make build SQL_DRIVERS=%s, or the image's SQL_DRIVERS build argument)", collector, name, built, name, name)
+		return nil, fmt.Errorf("uses sql driver %q, which this build does not include; it was built with: %s. Build with SQL_DRIVERS=%s (make build SQL_DRIVERS=%s, or the image's SQL_DRIVERS build argument)", name, built, name, name)
 	}
-	return nil, fmt.Errorf("collector %q has unknown request.driver %q; the sql drivers are %s, and this build has: %s", collector, name, strings.Join(knownSQLDrivers, ", "), built)
+	return nil, fmt.Errorf("has unknown request.driver %q; the sql drivers are %s, and this build has: %s", name, strings.Join(knownSQLDrivers, ", "), built)
 }
 
 // checkSQLAccountKeys checks the account and credential keys of a collector
@@ -152,8 +152,8 @@ func checkSQLOptions(d *sqlDriver, options map[string]string, t model.TLSConfig)
 // what the driver can honour with the collector's options.
 func checkSQLTLS(d *sqlDriver, options map[string]string, t model.TLSConfig) error {
 	tlsSet := t != model.TLSConfig{}
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return errors.New("request.tls sets only one of cert_file and key_file; a client certificate needs both")
+	if err := fetch.CheckTLSSettings(t); err != nil {
+		return err
 	}
 	for _, key := range d.refusedTLS {
 		if key == "server_name" && t.ServerName != "" {

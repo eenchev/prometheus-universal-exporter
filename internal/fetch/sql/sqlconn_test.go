@@ -551,8 +551,7 @@ func (c *closePanicConn) Close() error {
 func panicPool(t *testing.T, conn func() driver.Conn) *sql.DB {
 	t.Helper()
 	hook := func(context.Context, string, *sqlConnectSpec) (driver.Conn, error) { return conn(), nil }
-	sqlConnectHook.Store(&hook)
-	t.Cleanup(func() { sqlConnectHook.Store(nil) })
+	t.Cleanup(sqlConnectHook.Set(hook))
 	pool := &sqlPool{driver: sqlDriverTable[fetch.SQLDriverSQLServer], key: sqlPoolKey{collector: "db", address: sqlAddress{host: "127.0.0.1", port: "1433", hostPort: "127.0.0.1:1433"}}}
 	return sql.OpenDB(&sqlConnector{cache: newSQLPoolCache(), pool: pool})
 }

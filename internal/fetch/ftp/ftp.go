@@ -99,13 +99,13 @@ func (ftpRequester) Validate(x *model.Collector) error {
 		return err
 	}
 	if err := checkFTPPath("request.root", x.Request.Root); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := checkFTPPath("request.path", x.Request.Path); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if x.Request.PasswordFile != "" && x.Request.Username == "" {
-		return fmt.Errorf("collector %q sets request.password_file without request.username; without an account the scrape logs in as anonymous", x.Name)
+		return errors.New("sets request.password_file without request.username; without an account the scrape logs in as anonymous")
 	}
 	return nil
 }

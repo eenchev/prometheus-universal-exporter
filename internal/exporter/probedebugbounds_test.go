@@ -17,6 +17,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
@@ -130,7 +131,7 @@ func longestLine(report string) (longest int, line string) {
 // mostCutLine is the longest a line of a report can be: the bound, the rest
 // of a <redacted> the bound fell inside, and the length of a line of any
 // size.
-const mostCutLine = lineLimit + len(fetch.Redacted) + len("... (18446744073709551615 bytes)")
+const mostCutLine = lineLimit + len(redact.Mask) + len("... (18446744073709551615 bytes)")
 
 // requireSame fails with the place two reports first differ at.
 func requireSame(t *testing.T, what, got, want string) {
@@ -239,11 +240,11 @@ func TestWhatAReportShowsOfALongTextEndsBetweenCharactersAndOutsideARedaction(t 
 	// The bound falls after each byte of the word that stands for a
 	// credential, before it and after it.
 	const before, after = "http://db.internal/status?token=", "&view=<redacted>&page=<redacted>"
-	text := before + fetch.Redacted + after
-	for inside := 0; inside <= len(fetch.Redacted); inside++ {
+	text := before + redact.Mask + after
+	for inside := 0; inside <= len(redact.Mask); inside++ {
 		want := before
 		if inside > 0 {
-			want += fetch.Redacted
+			want += redact.Mask
 		}
 		want += fmt.Sprintf("... (%d bytes)", len(text))
 		if got := shownStart(text, len(before)+inside); got != want {

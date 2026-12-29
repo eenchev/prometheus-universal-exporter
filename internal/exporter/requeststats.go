@@ -1,9 +1,9 @@
 package exporter
 
 import (
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"sort"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -267,9 +267,7 @@ func (t *requestTracker) expire() {
 // VerboseRequestIdleExpiry old.
 func (t *requestTracker) expireLocked(now time.Time) {
 	if now.Sub(t.idleFloor) > VerboseRequestIdleExpiry {
-		if hook := requestsScannedHook.Load(); hook != nil {
-			(*hook)()
-		}
+		requestsScannedHook.Get()()
 		floor := now
 		for key, tracked := range t.stats {
 			switch {
@@ -288,7 +286,7 @@ func (t *requestTracker) expireLocked(now time.Time) {
 // requestsScannedHook, set by tests, is called whenever expireLocked goes
 // through the tracked requests, so a test can count how often a read of the
 // per-request self-metrics does. Nothing in the exporter sets it.
-var requestsScannedHook atomic.Pointer[func()]
+var requestsScannedHook = hook.New(func() {})
 
 // settleCapLocked clears the limit indicator once requests have left and
 // there is room again.

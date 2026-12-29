@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -36,17 +37,17 @@ func ValidateUnixSocket(c *model.Collector, socket string) error {
 	}
 	switch {
 	case strings.TrimSpace(socket) == "":
-		return fmt.Errorf("collector %q request.unix_socket is nothing but blanks; write the absolute path of the socket, or leave the key out", c.Name)
+		return errors.New("request.unix_socket is nothing but blanks; write the absolute path of the socket, or leave the key out")
 	case HasPathParams(socket) || strings.Contains(socket, "{{"):
-		return fmt.Errorf("collector %q request.unix_socket has a placeholder; the socket is the configuration's alone, and no probe parameter sets it", c.Name)
+		return errors.New("request.unix_socket has a placeholder; the socket is the configuration's alone, and no probe parameter sets it")
 	case strings.IndexFunc(socket, unicode.IsControl) >= 0:
-		return fmt.Errorf("collector %q request.unix_socket has a control character in it, almost always the line break an environment variable ended with", c.Name)
+		return errors.New("request.unix_socket has a control character in it, almost always the line break an environment variable ended with")
 	case !strings.HasPrefix(socket, "/"):
-		return fmt.Errorf("collector %q request.unix_socket %q is not an absolute path; write it from the root, such as /var/run/docker.sock, since a relative one would depend on the directory the exporter was started in", c.Name, socket)
+		return fmt.Errorf("request.unix_socket %q is not an absolute path; write it from the root, such as /var/run/docker.sock, since a relative one would depend on the directory the exporter was started in", socket)
 	case len(socket) > maxUnixSocketPath:
-		return fmt.Errorf("collector %q request.unix_socket is %d bytes long, and a Unix socket's path may be at most %d bytes on %s; use a shorter path to the socket, such as a symbolic link to it in a shorter directory", c.Name, len(socket), maxUnixSocketPath, runtime.GOOS)
+		return fmt.Errorf("request.unix_socket is %d bytes long, and a Unix socket's path may be at most %d bytes on %s; use a shorter path to the socket, such as a symbolic link to it in a shorter directory", len(socket), maxUnixSocketPath, runtime.GOOS)
 	case c.Request.ProxyURL != "" || c.Request.ProxyBasicAuth != nil || c.Request.ProxyResolve != "":
-		return fmt.Errorf("collector %q sets request.unix_socket and request.proxy_url, proxy_basic_auth or proxy_resolve; its requests go to the socket, never through a proxy, so leave the proxy keys out", c.Name)
+		return errors.New("sets request.unix_socket and request.proxy_url, proxy_basic_auth or proxy_resolve; its requests go to the socket, never through a proxy, so leave the proxy keys out")
 	}
 	return nil
 }

@@ -24,6 +24,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The sip request type checks whether a SIP server (RFC 3261), such as a
@@ -172,39 +174,28 @@ func (sipRequester) Validate(c *model.Collector) error {
 	}
 	switch {
 	case !slices.Contains(sipTransports, r.Transport):
-		return fmt.Errorf("collector %q request.transport is %q; want udp, tcp or tls, in lower case", c.Name, r.Transport)
+		return fmt.Errorf("request.transport is %q; want udp, tcp or tls, in lower case", r.Transport)
 	case r.Transport != sipTLS && c.Request.TLS != (model.TLSConfig{}):
-		return fmt.Errorf("collector %q sets request.tls with transport: %s; the block is for a request sent over TLS, so set transport: tls or take it out", c.Name, r.Transport)
+		return fmt.Errorf("sets request.tls with transport: %s; the block is for a request sent over TLS, so set transport: tls or take it out", r.Transport)
 	case (c.Request.Username == "") != (strings.TrimSpace(c.Request.PasswordFile) == "") && !c.RequestNotMade:
-		return fmt.Errorf("collector %q sets only one of request.username and password_file; the account a challenge is answered with needs both", c.Name)
+		return errors.New("sets only one of request.username and password_file; the account a challenge is answered with needs both")
 	case strings.ContainsAny(c.Request.Username, `"\`):
-		return fmt.Errorf("collector %q request.username has a quote or a backslash, which a digest's username cannot hold as it is written", c.Name)
-	case len(r.UserAgent) > sipMaxUserAgent || strings.ContainsFunc(r.UserAgent, sipNotHeaderText):
-		return fmt.Errorf("collector %q request.user_agent is longer than %d bytes or has a control character; it is one header's value", c.Name, sipMaxUserAgent)
+		return errors.New("request.username has a quote or a backslash, which a digest's username cannot hold as it is written")
+	case len(r.UserAgent) > sipMaxUserAgent || model.HasControl(r.UserAgent):
+		return fmt.Errorf("request.user_agent is longer than %d bytes or has a control character; it is one header's value", sipMaxUserAgent)
 	}
 	for _, uri := range []struct{ key, value string }{{"request_uri", r.RequestURI}, {"from_uri", r.FromURI}} {
 		if uri.value == "" {
 			continue
 		}
 		if err := checkSIPURI(uri.value); err != nil {
-			return fmt.Errorf("collector %q request.%s %w", c.Name, uri.key, err)
+			return fmt.Errorf("request.%s %w", uri.key, err)
 		}
 	}
 	// The tls block and the account, held to what the other types that
 	// take them hold theirs to.
-	t := c.Request.TLS
-	switch {
-	case (t.CertFile == "") != (t.KeyFile == ""):
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", c.Name)
-	case fetch.HasPathParams(c.Request.Username) || fetch.HasPathParams(c.Request.PasswordFile):
-		return fmt.Errorf("collector %q request.username or password_file has a placeholder; the account is used as it is written", c.Name)
-	case strings.ContainsFunc(c.Request.Username, sipNotHeaderText):
-		return fmt.Errorf("collector %q request.username holds a control character", c.Name)
-	}
-	if t.ServerName != "" {
-		if _, err := fetch.CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", c.Name, t.ServerName, err)
-		}
+	if err := fetch.CheckNetAccount(c); err != nil {
+		return err
 	}
 	c.Request.Own = r
 	return nil
@@ -227,11 +218,8 @@ func sipTLSConfig(c *model.Collector) (*tls.Config, error) {
 // its control characters written as ?, and no longer than a failure is.
 func sipShown(text string) string {
 	text = fetch.WithoutControls(text)
-	return model.CutTo(fetch.RedactText(text), 200, false)
+	return model.CutTo(redact.Text(text), 200, false)
 }
-
-// sipNotHeaderText says whether r may not stand in a header's value.
-func sipNotHeaderText(r rune) bool { return r < 0x20 || r == 0x7f }
 
 // checkSIPURI holds a key to a SIP URI as a request writes one between
 // angle brackets: sip: or sips: and what follows, on one line, without
@@ -260,7 +248,7 @@ func checkSIPURI(value string) error {
 func sipKeyRules() map[string]map[string]any {
 	const uri = `^([sS][iI][pP][sS]?:[^\x00-\x20\x7f<>"]+)?$`
 	return map[string]map[string]any{
-		"transport":   {"enum": fetch.SchemaOptionalEnum(sipTransports), "description": "sip: what the request is sent over: udp, the default, where it is sent again while no response comes; tcp; or tls, verified as request.tls says. See docs/SIP.md#the-transport."},
+		"transport":   {"enum": schemarule.OptionalEnum(sipTransports), "description": "sip: what the request is sent over: udp, the default, where it is sent again while no response comes; tcp; or tls, verified as request.tls says. See docs/SIP.md#the-transport."},
 		"request_uri": {"maxLength": sipMaxURI, "pattern": uri, "description": "sip: the URI the request asks, and its To, such as sip:1000@pbx.example.com to ask for a user; the server's own, sip:host:port, when left out."},
 		"from_uri":    {"maxLength": sipMaxURI, "pattern": uri, "description": "sip: who the request says is asking, its From; sip:prometheus-universal-exporter@ and the target's host when left out, or request.username in its place when the collector has an account."},
 		"user_agent":  {"maxLength": sipMaxUserAgent, "pattern": `^[^\x00-\x1f\x7f]*$`, "description": "sip: the request's User-Agent; prometheus-universal-exporter when left out."},

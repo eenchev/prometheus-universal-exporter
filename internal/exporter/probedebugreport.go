@@ -16,6 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -184,7 +185,7 @@ func writeRequests(b *bytes.Buffer, p debugProbe, requests []fetch.TracedRequest
 		} else {
 			outcome += " in " + shownScrapeDuration(req.Duration)
 		}
-		fmt.Fprintf(b, "  %d. %s %s%s -> %s\n", i+1, req.Method, shownStart(fetch.RedactRequestURL(req.URL, configured), debugURLLimit), via, outcome)
+		fmt.Fprintf(b, "  %d. %s %s%s -> %s\n", i+1, req.Method, shownStart(redact.RequestURL(req.URL, configured), debugURLLimit), via, outcome)
 		writeHeaders(b, req.Header, "     ")
 		if len(req.Withheld) > 0 {
 			// The names only: the values were not sent, and are not shown.
@@ -330,8 +331,8 @@ func shownHead[T ~string | ~[]byte](text T, limit int) int {
 			break
 		}
 	}
-	for had := 1; had < len(fetch.Redacted) && had <= head; had++ {
-		if rest := len(fetch.Redacted) - had; len(text)-head >= rest && string(text[head-had:head+rest]) == fetch.Redacted {
+	for had := 1; had < len(redact.Mask) && had <= head; had++ {
+		if rest := len(redact.Mask) - had; len(text)-head >= rest && string(text[head-had:head+rest]) == redact.Mask {
 			return head + rest
 		}
 	}
@@ -383,7 +384,7 @@ func responseSize(size int, limit int64) string {
 // it: its query values are masked as the report masks a request's, except
 // that configured ones say the configuration set them, and it is cut as a
 // request line is. It is not parsed again, because that would change its
-// path's escapes (fetch.RedactShownURLQuery).
+// path's escapes (redact.ShownURLQuery).
 func tripLines(r *fetch.HTTPResponse, configured func(name, value string) bool) []string {
 	if r.Trip == nil {
 		return nil
@@ -392,7 +393,7 @@ func tripLines(r *fetch.HTTPResponse, configured func(name, value string) bool) 
 	for _, v := range []struct {
 		name  string
 		value any
-	}{{"$timings", r.Trip.JQTimings()}, {"$tls", r.Trip.JQTLS()}, {"$url", shownStart(fetch.RedactShownURLQuery(r.Trip.ShownURL(), configured), debugURLLimit)}, {"$redirects", r.Trip.JQRedirects()}, {"$http_version", r.Trip.JQHTTPVersion()}, {"$remote_ip", r.Trip.JQRemoteIP()}} {
+	}{{"$timings", r.Trip.JQTimings()}, {"$tls", r.Trip.JQTLS()}, {"$url", shownStart(redact.ShownURLQuery(r.Trip.ShownURL(), configured), debugURLLimit)}, {"$redirects", r.Trip.JQRedirects()}, {"$http_version", r.Trip.JQHTTPVersion()}, {"$remote_ip", r.Trip.JQRemoteIP()}} {
 		// As written, not escaped for HTML: the <redacted> of a masked
 		// query value reads as it is.
 		var value bytes.Buffer
@@ -630,7 +631,7 @@ func headerLines(h http.Header) []string {
 	for _, name := range names {
 		for _, value := range h[name] {
 			if headers++; headers <= debugHeaderLimit {
-				lines = append(lines, name+": "+shownStart(shownHeaderValue(fetch.RedactHeaderValue(name, value)), debugHeaderValueLimit))
+				lines = append(lines, name+": "+shownStart(shownHeaderValue(redact.HeaderValue(name, value)), debugHeaderValueLimit))
 			}
 		}
 	}

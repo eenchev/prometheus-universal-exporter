@@ -21,6 +21,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The sshexec request type runs one fixed command on a host over SSH. It
@@ -99,7 +100,7 @@ func sshExecRequest(c *model.Collector) SSHExecConfig {
 var sshExecConns = sshclient.NewConnCache(fetch.RequestTypeSSHExec, nil, "")
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(sshExecConns.Register(&fetch.RequestType{
 		Name:    fetch.RequestTypeSSHExec,
 		Article: "an",
 		Fields: []string{
@@ -129,15 +130,7 @@ func init() {
 		CheckTargetRequest: sshclient.CheckTargetAccount,
 		Stage:              "ssh",
 		CheckFiles:         sshclient.CheckFiles,
-		Follow:             sshExecConns.Follow,
-		CloseConnections:   sshExecConns.CloseAll,
-		Connections:        sshExecConns.CollectorConnections,
-		ConnectionLimit:    sshExecConns.LimitCounts,
-		Families: []string{
-			"http_exporter_sshexec_connections", "http_exporter_sshexec_connects_total",
-			"http_exporter_sshexec_limit_waits_total", "http_exporter_sshexec_limit_failures_total",
-		},
-	})
+	}))
 	fetch.TemplateEscapers[sshExecWordKind] = escapeSSHExecValue
 	fetch.TemplateLeadRules[sshExecWordKind] = sshExecLeadRule
 	fetch.TemplateFilledRules[sshExecWordKind] = sshExecDotDotRule
@@ -212,23 +205,23 @@ const sshExecValueRule = "a value written into an argument of request.command ma
 func validateSSHExecRequest(x *model.Collector) error {
 	own := sshExecRequest(x)
 	if len(own.Command) == 0 {
-		return fmt.Errorf("collector %q request.command is required for request.type sshexec: the program to run on the host and its arguments, as a list, such as [df, -P, /]", x.Name)
+		return errors.New("request.command is required for request.type sshexec: the program to run on the host and its arguments, as a list, such as [df, -P, /]")
 	}
 	if err := checkSSHExecProgram(own.Command[0]); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	size := 0
 	for i, word := range own.Command {
 		size += len(word)
 		if strings.ContainsRune(word, 0) {
-			return fmt.Errorf("collector %q request.command[%d] holds a NUL byte, which no argument of a program can", x.Name, i)
+			return fmt.Errorf("request.command[%d] holds a NUL byte, which no argument of a program can", i)
 		}
 		if i == 0 {
 			continue
 		}
 		placeholders, err := (fetch.TemplateField{Where: fmt.Sprintf("request.command[%d]", i), Text: word, Kind: sshExecWordKind}).Parse()
 		if err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 		// A default is held to what a probe's value is, here rather than at
 		// every scrape that leaves the parameter out.
@@ -239,13 +232,13 @@ func validateSSHExecRequest(x *model.Collector) error {
 			}
 			defaults++
 			if character, refused := fetch.LineValueRefused(p.Default); refused {
-				return fmt.Errorf("collector %q request.command[%d]: the default of %s holds %s; %s", x.Name, i, p.Name, character, sshExecValueRule)
+				return fmt.Errorf("request.command[%d]: the default of %s holds %s; %s", i, p.Name, character, sshExecValueRule)
 			}
 			if hasDotDot(p.Default) {
-				return fmt.Errorf("collector %q request.command[%d]: the default of %s has .. as a path component, which a value written into an argument of request.command may not", x.Name, i, p.Name)
+				return fmt.Errorf("request.command[%d]: the default of %s has .. as a path component, which a value written into an argument of request.command may not", i, p.Name)
 			}
 			if p.Start == 0 && strings.HasPrefix(p.Default, "-") {
-				return fmt.Errorf("collector %q request.command[%d]: the default of %s begins with -, and begins the argument, which the program would read as an option; a value that begins an argument of request.command may not begin with -", x.Name, i, p.Name)
+				return fmt.Errorf("request.command[%d]: the default of %s begins with -, and begins the argument, which the program would read as an option; a value that begins an argument of request.command may not begin with -", i, p.Name)
 			}
 		}
 		// And so are the defaults together (sshExecDotDotRule), where every
@@ -253,19 +246,19 @@ func validateSSHExecRequest(x *model.Collector) error {
 		if defaults > 0 && defaults == len(placeholders) {
 			field := fetch.TemplateField{Where: fmt.Sprintf("request.command[%d], as its placeholders' defaults fill it", i), Text: word, Kind: sshExecWordKind}
 			if _, err := field.RenderParsed(placeholders, nil); err != nil {
-				return fmt.Errorf("collector %q %w", x.Name, err)
+				return err
 			}
 		}
 	}
 	if size > sshExecMaxCommand {
-		return fmt.Errorf("collector %q request.command is %d bytes, more than the %d an sshexec collector may run; it is a program and its arguments", x.Name, size, sshExecMaxCommand)
+		return fmt.Errorf("request.command is %d bytes, more than the %d an sshexec collector may run; it is a program and its arguments", size, sshExecMaxCommand)
 	}
 	if own.SuccessExitCodes != nil && len(own.SuccessExitCodes) == 0 {
-		return fmt.Errorf("collector %q request.success_exit_codes is empty, which no exit status would be a success of; list the exit statuses that are, such as [0, 1], or leave it out for [0]", x.Name)
+		return errors.New("request.success_exit_codes is empty, which no exit status would be a success of; list the exit statuses that are, such as [0, 1], or leave it out for [0]")
 	}
 	for i, code := range own.SuccessExitCodes {
 		if code < 0 || code > 255 {
-			return fmt.Errorf("collector %q request.success_exit_codes[%d] is %d; an exit status is a number from 0 to 255", x.Name, i, code)
+			return fmt.Errorf("request.success_exit_codes[%d] is %d; an exit status is a number from 0 to 255", i, code)
 		}
 	}
 	return sshclient.ValidateConnection(x, "the command runs as")
@@ -480,7 +473,7 @@ func (r *sshExecRun) outcome() string {
 	}
 	outcome := fmt.Sprintf("%s, read %d bytes", how, len(r.stdout))
 	if r.stderr != "" {
-		outcome += "; stderr: " + fetch.RedactText(r.stderr)
+		outcome += "; stderr: " + redact.Text(r.stderr)
 	}
 	return outcome
 }
@@ -515,7 +508,7 @@ func sshExecFailure(c *model.Collector, hostPort string, r *sshExecRun) error {
 	// that reads one and quotes its first line in a complaint does, and a
 	// probe's caller is not told what the host's files hold.
 	return model.WithOperatorDetail(
-		model.Errorf("the command on %s %s; its stderr began: %s", hostPort, how, model.Shown(fetch.RedactText(r.stderr), sshExecStderrShown)),
+		model.Errorf("the command on %s %s; its stderr began: %s", hostPort, how, model.Shown(redact.Text(r.stderr), sshExecStderrShown)),
 		fmt.Sprintf("the command on %s %s; what it wrote to stderr is in the exporter's log", hostPort, how))
 }
 
@@ -535,9 +528,7 @@ func runExec(c *sshclient.ConnCache, ctx context.Context, key sshclient.ConnKey,
 		es := &sshExecSession{}
 		done := make(chan sshExecDone, 1)
 		go func() {
-			if hook := sshclient.BeforeRead.Load(); hook != nil {
-				(*hook)()
-			}
+			sshclient.BeforeRead.Get()()
 			var result sshExecDone
 			result.err = fetch.PanicToError(func() (err error) {
 				result.run, result.started, err = es.run(entry.Client, line, limit)

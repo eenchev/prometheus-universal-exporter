@@ -18,8 +18,7 @@ import (
 func TestAReadOfTheVerboseSelfMetricsGoesThroughTheTrackedRequestsAtMostOnce(t *testing.T) {
 	var scans atomic.Int64
 	count := func() { scans.Add(1) }
-	requestsScannedHook.Store(&count)
-	t.Cleanup(func() { requestsScannedHook.Store(nil) })
+	t.Cleanup(requestsScannedHook.Set(count))
 
 	tracker := newRequestTracker()
 	now := time.Unix(1_700_000_000, 0)

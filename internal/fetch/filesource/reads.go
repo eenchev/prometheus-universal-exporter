@@ -3,13 +3,13 @@ package filesource
 import (
 	"errors"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"io"
 	"io/fs"
 	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -64,7 +64,7 @@ var ErrLeavesRoot = errors.New("leads outside request.root through a symbolic li
 // AfterFileRead runs, when it is set, between reading a file and checking
 // whether it changed meanwhile. Only tests set it, to change a file under a
 // read or to hold one up.
-var AfterFileRead atomic.Pointer[func(string)]
+var AfterFileRead = hook.New(func(string) {})
 
 // localFileAttempts is how often a file that keeps changing under the read is
 // tried before the scrape gives up on it.
@@ -135,9 +135,7 @@ func ReadOpened(src FileSource, name, full string, limit int64) ([]byte, fs.File
 	if int64(len(body)) > limit {
 		return nil, nil, model.MarkError(fmt.Errorf("file %s: response size exceeds limit %d", full, limit), model.ErrLimitExceeded)
 	}
-	if hook := AfterFileRead.Load(); hook != nil {
-		(*hook)(full)
-	}
+	AfterFileRead.Get()(full)
 	after, err := f.Stat()
 	if err != nil {
 		return nil, nil, FileError(full, err)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The ipmi request type asks a server's BMC, over IPMI 2.0 on the LAN
@@ -199,26 +200,26 @@ func (ipmiRequester) Validate(c *model.Collector) error {
 	}
 	switch {
 	case c.Request.Username == "":
-		return fmt.Errorf("collector %q has no request.username; an ipmi collector logs in to the BMC as a user of it, so name one", c.Name)
-	case len(c.Request.Username) > ipmiMaxUsername || strings.ContainsFunc(c.Request.Username, func(r rune) bool { return r < 0x20 || r == 0x7f }):
-		return fmt.Errorf("collector %q request.username is longer than %d bytes or has a control character; an IPMI user's name is at most %d bytes", c.Name, ipmiMaxUsername, ipmiMaxUsername)
+		return errors.New("has no request.username; an ipmi collector logs in to the BMC as a user of it, so name one")
+	case len(c.Request.Username) > ipmiMaxUsername || model.HasControl(c.Request.Username):
+		return fmt.Errorf("request.username is longer than %d bytes or has a control character; an IPMI user's name is at most %d bytes", ipmiMaxUsername, ipmiMaxUsername)
 	case strings.TrimSpace(c.Request.PasswordFile) == "" && !c.RequestNotMade:
-		return fmt.Errorf("collector %q has no request.password_file; name the file that holds the password of %s", c.Name, c.Request.Username)
+		return fmt.Errorf("has no request.password_file; name the file that holds the password of %s", c.Request.Username)
 	case fetch.HasPathParams(c.Request.Username) || fetch.HasPathParams(c.Request.PasswordFile) || fetch.HasPathParams(r.KgFile):
-		return fmt.Errorf("collector %q request.username, password_file or kg_file has a placeholder; the account and the key are used as they are written", c.Name)
+		return errors.New("request.username, password_file or kg_file has a placeholder; the account and the key are used as they are written")
 	case ipmiSuites[r.CipherSuite].id == 0:
-		return fmt.Errorf("collector %q request.cipher_suite is %d; want 17, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or 3, the same over SHA-1", c.Name, r.CipherSuite)
+		return fmt.Errorf("request.cipher_suite is %d; want 17, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or 3, the same over SHA-1", r.CipherSuite)
 	case ipmiPrivileges[r.Privilege] == 0:
-		return fmt.Errorf("collector %q request.privilege is %q; want user, operator or administrator, in lower case", c.Name, r.Privilege)
+		return fmt.Errorf("request.privilege is %q; want user, operator or administrator, in lower case", r.Privilege)
 	case len(r.Reports) == 0:
-		return fmt.Errorf("collector %q request.reports is empty; list what a scrape asks for of sensors, chassis, sel, sel_entries and power, or leave it out for all but sel_entries", c.Name)
+		return errors.New("request.reports is empty; list what a scrape asks for of sensors, chassis, sel, sel_entries and power, or leave it out for all but sel_entries")
 	}
 	for i, read := range r.Reports {
 		if !slices.Contains(ipmiReports, read) {
-			return fmt.Errorf("collector %q request.reports has %q; want sensors, chassis, sel, sel_entries or power, in lower case", c.Name, read)
+			return fmt.Errorf("request.reports has %q; want sensors, chassis, sel, sel_entries or power, in lower case", read)
 		}
 		if slices.Contains(r.Reports[:i], read) {
-			return fmt.Errorf("collector %q request.reports lists %s twice", c.Name, read)
+			return fmt.Errorf("request.reports lists %s twice", read)
 		}
 	}
 	c.Request.Own = r
@@ -230,7 +231,7 @@ func (ipmiRequester) Validate(c *model.Collector) error {
 func ipmiKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"cipher_suite": {"minimum": 0, "maximum": 17, "not": map[string]any{"enum": []int{1, 2}}, "description": "ipmi: the cipher suite the session is opened with: 17, the default, also when left out or 0, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or 3, the same over SHA-1, for a BMC without 17. See docs/IPMI.md#the-session."},
-		"privilege":    {"enum": fetch.SchemaOptionalEnum([]string{"user", "operator", "administrator"}), "description": "ipmi: the session's privilege level: user, the default, which every read needs at most, operator or administrator, for a BMC that asks more of its user."},
+		"privilege":    {"enum": schemarule.OptionalEnum([]string{"user", "operator", "administrator"}), "description": "ipmi: the session's privilege level: user, the default, which every read needs at most, operator or administrator, for a BMC that asks more of its user."},
 		"kg_file":      {"description": "ipmi: the file that holds the BMC key of a BMC set up with one (two-key login), read at each scrape, at most 20 bytes, written as they are or as 0x and hexadecimal digits. Left out, the password stands for it, as on a BMC without one."},
 		"reports":      {"items": map[string]any{"enum": ipmiReports}, "minItems": 1, "uniqueItems": true, "description": "ipmi: what a scrape asks for: sensors, chassis, sel and power, all of them when left out, and sel_entries, the event log's entries, read since the last scrape (Get SEL Entry). Get Device ID is always asked."},
 	}

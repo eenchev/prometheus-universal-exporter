@@ -1,7 +1,6 @@
 package fetch
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -23,13 +22,5 @@ func CheckTargetTLS(t *model.StaticTarget) error {
 			return fmt.Errorf("request.tls.%s %q has a placeholder; a static target's tls block is used as it is written, with no probe to fill one, so write the value out", key.name, key.value)
 		}
 	}
-	if (s.CertFile == "") != (s.KeyFile == "") {
-		return errors.New("request.tls sets only one of cert_file and key_file; a client certificate needs both")
-	}
-	if s.ServerName != "" {
-		if _, err := CanonicalHost(s.ServerName); err != nil {
-			return fmt.Errorf("request.tls.server_name %q: %w", s.ServerName, err)
-		}
-	}
-	return nil
+	return CheckTLSBlock(*s)
 }

@@ -24,7 +24,7 @@ func checkPathParams(x *model.Collector, check func(name, value string) error) e
 	}
 	placeholders, err := parsePathParams(x.Request.Path)
 	if err != nil {
-		return fmt.Errorf("collector %q: %w", x.Name, err)
+		return err
 	}
 	for _, p := range placeholders {
 		if !p.HasDefault {
@@ -32,9 +32,9 @@ func checkPathParams(x *model.Collector, check func(name, value string) error) e
 		}
 		if err := check(p.Name, p.Default); err != nil {
 			if p.Clock != nil {
-				return fmt.Errorf("collector %q request.path: the clock placeholder {{%s}} writes values such as %q, which no probe could use (%w), so every probe would fail; choose another format", x.Name, p.Name, p.Default, err)
+				return fmt.Errorf("request.path: the clock placeholder {{%s}} writes values such as %q, which no probe could use (%w), so every probe would fail; choose another format", p.Name, p.Default, err)
 			}
-			return fmt.Errorf("collector %q request.path: the default of %s is %q, which no probe could use (%w), so every probe that leaves %s out would fail; change the default", x.Name, p.Name, p.Default, err, p.Name)
+			return fmt.Errorf("request.path: the default of %s is %q, which no probe could use (%w), so every probe that leaves %s out would fail; change the default", p.Name, p.Default, err, p.Name)
 		}
 	}
 	return nil

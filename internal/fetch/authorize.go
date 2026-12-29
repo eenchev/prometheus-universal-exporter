@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The first refresh token of a login with the refresh token grant: a user
@@ -132,10 +133,10 @@ func (a *Authorization) RefreshToken(ctx context.Context, code string) (string, 
 			form.Set("client_secret", g.ClientSecret)
 		}
 	}
-	shown := RedactText(g.TokenURL)
+	shown := redact.Text(g.TokenURL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", fmt.Errorf("the token endpoint %s: %w", shown, RedactURLErrors(err))
+		return "", fmt.Errorf("the token endpoint %s: %w", shown, redact.URLErrors(err))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -144,7 +145,7 @@ func (a *Authorization) RefreshToken(ctx context.Context, code string) (string, 
 	}
 	resp, err := g.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("asking the token endpoint %s: %w", shown, RedactURLErrors(err))
+		return "", fmt.Errorf("asking the token endpoint %s: %w", shown, redact.URLErrors(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxTokenAnswer))
@@ -186,7 +187,7 @@ func (a *Authorization) RefreshToken(ctx context.Context, code string) (string, 
 // that a user does not sign in for a token that is then lost.
 func CheckTokenFile(path string) error {
 	if IsSecretReference(path) {
-		return fmt.Errorf("%s is in a secret store, which the exporter only reads; name a file to write the token to, and put it in the store", RedactText(path))
+		return fmt.Errorf("%s is in a secret store, which the exporter only reads; name a file to write the token to, and put it in the store", redact.Text(path))
 	}
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
 		return fmt.Errorf("%s is a directory", path)

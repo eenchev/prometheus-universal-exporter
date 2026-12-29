@@ -15,6 +15,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
 
 // The dns request type resolves one name and hands the answers to the
@@ -170,26 +171,23 @@ func validateDNSRequest(x *model.Collector) error {
 	r.RecordType = dnsRecordType(x)
 	x.Request.Own = r
 	if !slices.Contains(dnsRecordTypes, r.RecordType) {
-		return fmt.Errorf("collector %q has unknown request.record_type %q; want one of %s, in any case", x.Name, r.RecordType, strings.Join(dnsRecordTypes, ", "))
+		return fmt.Errorf("has unknown request.record_type %q; want one of %s, in any case", r.RecordType, strings.Join(dnsRecordTypes, ", "))
 	}
 	if r.Server != "" {
 		if _, err := fetch.ParseDNSServer(r.Server); err != nil {
-			return fmt.Errorf("collector %q request.server %w", x.Name, err)
+			return fmt.Errorf("request.server %w", err)
 		}
 	}
 	if r.Transport != "" && r.Transport != dnsUDP && r.Transport != dnsTCP && r.Transport != dnsTLS {
-		return fmt.Errorf("collector %q request.transport is %q; want udp, the default, which falls back to TCP for an answer too long for UDP as every resolver does, tcp, or tls, DNS over TLS", x.Name, r.Transport)
+		return fmt.Errorf("request.transport is %q; want udp, the default, which falls back to TCP for an answer too long for UDP as every resolver does, tcp, or tls, DNS over TLS", r.Transport)
 	}
 	switch {
 	case r.Transport == dnsTLS && r.Server == "":
-		return fmt.Errorf("collector %q sets request.transport tls without request.server; DNS over TLS is asked of a server the collector names, port 853 when it names none, not of the system's resolvers", x.Name)
+		return errors.New("sets request.transport tls without request.server; DNS over TLS is asked of a server the collector names, port 853 when it names none, not of the system's resolvers")
 	case r.Transport != dnsTLS && x.Request.TLS != (model.TLSConfig{}):
-		return fmt.Errorf("collector %q sets request.tls without request.transport tls; the tls block is DNS over TLS's", x.Name)
+		return errors.New("sets request.tls without request.transport tls; the tls block is DNS over TLS's")
 	}
-	if t := x.Request.TLS; (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
-	return nil
+	return fetch.CheckTLSSettings(x.Request.TLS)
 }
 
 // parseDNSTarget reads a target of c: a DNS name, or for record_type PTR an
@@ -503,8 +501,8 @@ func checkDNSPolicy(p *fetch.TargetPolicy, name string) error {
 // own keys.
 func dnsKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"record_type": {"type": "string", "pattern": "^[" + fetch.SchemaSurroundingBlank + "]*$|" + fetch.SchemaCaselessOneOf(dnsRecordTypes...), "description": "dns: the record type asked for, in any case and with blanks around it or not: A, the default, AAAA, CNAME, MX, NS, TXT, SRV, SOA, CAA, DNSKEY, RRSIG, the name's DNSSEC signatures and when they expire, or PTR, whose target is an IP address. See docs/DNS.md."},
-		"server":      {"not": fetch.SchemaOnlyBlanks(), "description": "dns: the server every question is sent to, host or host:port, port 53 when left out; the system's resolver, as /etc/resolv.conf names it, when the key is left out."},
-		"transport":   {"enum": fetch.SchemaOptionalEnum([]string{"udp", "tcp", "tls"}), "description": "dns: udp, the default, which asks again over TCP for an answer too long for UDP, tcp, which asks over TCP alone, or tls, DNS over TLS (RFC 7858), of request.server alone, port 853 when it names none, verified with request.tls. See docs/DNS.md#dns-over-tls."},
+		"record_type": {"type": "string", "pattern": "^[" + schemarule.SurroundingBlank + "]*$|" + schemarule.CaselessOneOf(dnsRecordTypes...), "description": "dns: the record type asked for, in any case and with blanks around it or not: A, the default, AAAA, CNAME, MX, NS, TXT, SRV, SOA, CAA, DNSKEY, RRSIG, the name's DNSSEC signatures and when they expire, or PTR, whose target is an IP address. See docs/DNS.md."},
+		"server":      {"not": schemarule.OnlyBlanks(), "description": "dns: the server every question is sent to, host or host:port, port 53 when left out; the system's resolver, as /etc/resolv.conf names it, when the key is left out."},
+		"transport":   {"enum": schemarule.OptionalEnum([]string{"udp", "tcp", "tls"}), "description": "dns: udp, the default, which asks again over TCP for an answer too long for UDP, tcp, which asks over TCP alone, or tls, DNS over TLS (RFC 7858), of request.server alone, port 853 when it names none, verified with request.tls. See docs/DNS.md#dns-over-tls."},
 	}
 }

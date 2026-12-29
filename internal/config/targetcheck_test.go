@@ -20,8 +20,7 @@ func countCollectorIndexes(tb testing.TB) *atomic.Int64 {
 	tb.Helper()
 	var count atomic.Int64
 	hook := func() { count.Add(1) }
-	collectorsIndexedHook.Store(&hook)
-	tb.Cleanup(func() { collectorsIndexedHook.Store(nil) })
+	tb.Cleanup(collectorsIndexedHook.Set(hook))
 	return &count
 }
 

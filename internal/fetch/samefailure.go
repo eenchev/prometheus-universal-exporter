@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // A fetch that fails says what the network said, and the network's errors
@@ -96,7 +97,7 @@ func rewrittenError(err error, collect func(parts []string, e error) []string, t
 		}
 	}()
 	var parts []string
-	walkErrors(err, func(e error) { parts = collect(parts, e) })
+	redact.WalkErrors(err, func(e error) { parts = collect(parts, e) })
 	if len(parts) == 0 {
 		return err
 	}
@@ -135,7 +136,7 @@ func appendMovingParts(parts []string, e error) []string {
 			parts = append(parts, written, same)
 		}
 	}
-	switch e := e.(type) { //nolint:errorlint // walkErrors hands over each error of the chain itself
+	switch e := e.(type) { //nolint:errorlint // redact.WalkErrors hands over each error of the chain itself
 	case *net.OpError:
 		if e != nil {
 			add(sourceParts(e, model.MovingMark))

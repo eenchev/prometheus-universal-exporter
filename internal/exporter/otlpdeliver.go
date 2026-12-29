@@ -20,6 +20,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // otlpRequests are the requests of one export, in the order they are sent.
@@ -391,7 +392,7 @@ func postOTLP(ctx context.Context, cfg model.OTLPConfig, tlsSettings model.TLSCo
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.Endpoint, bytes.NewReader(body))
 	if err != nil {
-		return otlpResponse{}, fetch.RedactURLErrors(err)
+		return otlpResponse{}, redact.URLErrors(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if cfg.Compression != model.OTLPCompressionNone {
@@ -406,7 +407,7 @@ func postOTLP(ctx context.Context, cfg model.OTLPConfig, tlsSettings model.TLSCo
 		// Go's client quotes the endpoint in its error with the query as
 		// written, which may contain a token. The error is logged and shown
 		// on the status page with the URL's credentials withheld.
-		return otlpResponse{}, fetch.RedactURLErrors(err)
+		return otlpResponse{}, redact.URLErrors(err)
 	}
 	// The body is read to the end, however little of it matters, so the
 	// connection goes back to the pool for the next export.

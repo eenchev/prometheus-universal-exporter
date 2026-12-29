@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
 // The status page (statictargetstatus.go) also shows the recent probes. In
@@ -263,7 +263,7 @@ func replayable(key recentProbeKey, query url.Values) bool {
 			continue
 		}
 		value := query.Get(name)
-		if fetch.CredentialName(name) || fetch.RedactText(value) != value || len(name) > recentProbeParamBytes || len(value) > recentProbeParamBytes {
+		if redact.CredentialName(name) || redact.Text(value) != value || len(name) > recentProbeParamBytes || len(value) > recentProbeParamBytes {
 			return false
 		}
 		length += 1 + len(name) + 1 + len(value)
@@ -277,7 +277,7 @@ func replayable(key recentProbeKey, query url.Values) bool {
 // contract a value is no secret (it may fill a label value, § 42.10c), but
 // it may still have been sent as one. So the value of a parameter whose
 // name reads as a credential is withheld, anything in a value that reads as
-// one is masked (fetch.RedactText, which also withholds a URL's userinfo),
+// one is masked (redact.Text, which also withholds a URL's userinfo),
 // and each value is cut to recentProbeParamBytes. Forwarded headers are not
 // shown: they are the caller's and may carry credentials. query is the
 // probe's key's (probeKeyQuery); it is read, not changed.
@@ -292,10 +292,10 @@ func shownProbeParams(query url.Values) string {
 	shown := make([]string, 0, len(names))
 	for _, name := range names {
 		value := query.Get(name)
-		if fetch.CredentialName(name) {
-			value = fetch.Redacted
+		if redact.CredentialName(name) {
+			value = redact.Mask
 		} else {
-			value = fetch.RedactText(value)
+			value = redact.Text(value)
 		}
 		shown = append(shown, model.CutTo(name, recentProbeParamBytes, false)+"="+model.CutTo(value, recentProbeParamBytes, false))
 	}
@@ -306,7 +306,7 @@ func shownProbeParams(query url.Values) string {
 // one line, masked for anything reading as a credential, and cut to
 // model.MaxFailureBytes.
 func shownFailureText(text string) string {
-	text = fetch.RedactText(strings.Join(strings.Fields(text), " "))
+	text = redact.Text(strings.Join(strings.Fields(text), " "))
 	return model.CutTo(text, model.MaxFailureBytes, false)
 }
 

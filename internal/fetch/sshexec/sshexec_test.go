@@ -18,6 +18,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sshtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -582,7 +583,7 @@ func TestAnSSHExecScrapeIsTraced(t *testing.T) {
 		}
 	}
 	url := "ssh://" + f.server.Addr
-	outcome := "exited with 0, read 10 bytes; stderr: warning: token=" + fetch.Redacted + "\n"
+	outcome := "exited with 0, read 10 bytes; stderr: warning: token=" + redact.Mask + "\n"
 	want := []string{
 		"EXEC " + url + " metrics new 'uptime' '-p' 'a b' -> " + outcome,
 		"EXEC " + url + " metrics reused 'uptime' '-p' 'a b' -> " + outcome,

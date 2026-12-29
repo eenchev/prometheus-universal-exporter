@@ -170,7 +170,6 @@ func init() {
 		Follow:           mqttConns.follow,
 		CloseConnections: mqttConns.closeAll,
 		Connections:      mqttConns.counts,
-		Families:         []string{"http_exporter_mqtt_connections", "http_exporter_mqtt_connects_total"},
 	})
 	// A value written into a topic is one level of it: it adds no level
 	// and no wildcard, so a probe reads no topic the collector did not

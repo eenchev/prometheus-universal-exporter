@@ -118,7 +118,6 @@ func init() {
 		CheckTargetRequest: checkRedisTargetRequest,
 		Stage:              "redis",
 		CheckFiles:         checkRedisFiles,
-		Families:           []string{"http_exporter_redis_connections", "http_exporter_redis_connects_total", "http_exporter_redis_limit_waits_total", "http_exporter_redis_limit_failures_total"},
 	}))
 }
 

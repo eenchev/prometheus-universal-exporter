@@ -53,7 +53,7 @@ import (
 // build constraint, so a build without the type does not link them.
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(sshConns.Register(&fetch.RequestType{
 		Name: fetch.RequestTypeSSHFile,
 		Fields: []string{
 			"retry", "root", "path", "files", "max_files", "max_total_bytes", "max_age",
@@ -80,15 +80,7 @@ func init() {
 		CheckOverride:      filesource.CheckOverride("every file of request.root", ""),
 		CheckPath:          checkSSHPath,
 		CheckFiles:         sshclient.CheckFiles,
-		Follow:             sshConns.Follow,
-		CloseConnections:   sshConns.CloseAll,
-		Connections:        sshConns.CollectorConnections,
-		ConnectionLimit:    sshConns.LimitCounts,
-		Families: []string{
-			"http_exporter_sshfile_connections", "http_exporter_sshfile_connects_total",
-			"http_exporter_sshfile_limit_waits_total", "http_exporter_sshfile_limit_failures_total",
-		},
-	})
+	}))
 }
 
 // sshFileRequester is the sshfile request type's Requester.

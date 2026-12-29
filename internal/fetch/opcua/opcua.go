@@ -117,7 +117,6 @@ func init() {
 			}
 			return nil
 		},
-		Families: []string{"http_exporter_opcua_connections", "http_exporter_opcua_connects_total", "http_exporter_opcua_limit_waits_total", "http_exporter_opcua_limit_failures_total"},
 	}))
 }
 

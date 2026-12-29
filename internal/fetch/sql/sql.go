@@ -160,6 +160,8 @@ func init() {
 		Connections:      sqlPools.collectorConnections,
 		ConnectionLimit:  sqlPools.limitCounts,
 		ConnectionPools:  sqlPools.collectorPools,
+		// All of them, those of its connections too, in the order the
+		// dashboard shows them.
 		Families: []string{
 			"http_exporter_sql_connections", "http_exporter_sql_idle_connections", "http_exporter_sql_targets",
 			"http_exporter_sql_connects_total", "http_exporter_sql_keepalive_failures_total",

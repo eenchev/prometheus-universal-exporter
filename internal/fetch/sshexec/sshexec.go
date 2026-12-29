@@ -99,7 +99,7 @@ func sshExecRequest(c *model.Collector) SSHExecConfig {
 var sshExecConns = sshclient.NewConnCache(fetch.RequestTypeSSHExec, nil, "")
 
 func init() {
-	fetch.RegisterRequestType(&fetch.RequestType{
+	fetch.RegisterRequestType(sshExecConns.Register(&fetch.RequestType{
 		Name:    fetch.RequestTypeSSHExec,
 		Article: "an",
 		Fields: []string{
@@ -129,15 +129,7 @@ func init() {
 		CheckTargetRequest: sshclient.CheckTargetAccount,
 		Stage:              "ssh",
 		CheckFiles:         sshclient.CheckFiles,
-		Follow:             sshExecConns.Follow,
-		CloseConnections:   sshExecConns.CloseAll,
-		Connections:        sshExecConns.CollectorConnections,
-		ConnectionLimit:    sshExecConns.LimitCounts,
-		Families: []string{
-			"http_exporter_sshexec_connections", "http_exporter_sshexec_connects_total",
-			"http_exporter_sshexec_limit_waits_total", "http_exporter_sshexec_limit_failures_total",
-		},
-	})
+	}))
 	fetch.TemplateEscapers[sshExecWordKind] = escapeSSHExecValue
 	fetch.TemplateLeadRules[sshExecWordKind] = sshExecLeadRule
 	fetch.TemplateFilledRules[sshExecWordKind] = sshExecDotDotRule

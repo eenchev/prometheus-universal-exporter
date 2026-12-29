@@ -127,7 +127,6 @@ func init() {
 		UnusedParams:      fetch.UnusedParamsInLabels,
 		Stage:             "amqp",
 		CheckFiles:        fetch.BrokerFileWarnings,
-		Families:          []string{"http_exporter_amqp_connections", "http_exporter_amqp_connects_total", "http_exporter_amqp_limit_waits_total", "http_exporter_amqp_limit_failures_total"},
 	}))
 }
 

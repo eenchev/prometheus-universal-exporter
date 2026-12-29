@@ -216,6 +216,13 @@ const sshConnectTimeout = 30 * time.Second
 // return before its connection is dropped. It is a variable for the tests.
 var AbandonGrace = hook.New(2 * time.Second)
 
+// Register gives a request type the hooks of the connections c keeps for its
+// collectors: following a configuration, closing at shutdown, and counting.
+func (c *ConnCache) Register(rt *fetch.RequestType) *fetch.RequestType {
+	rt.Follow, rt.CloseConnections, rt.Connections, rt.ConnectionLimit = c.Follow, c.CloseAll, c.CollectorConnections, c.LimitCounts
+	return rt
+}
+
 // ConnEvent is set by tests to be told what happens to connections, each
 // event with the connection's address: "made", "keepalive" (a keepalive
 // answered), "keepalive failed", "closed: " followed by why, "given up: "

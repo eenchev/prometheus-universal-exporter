@@ -127,7 +127,6 @@ func init() {
 		UnusedParams:      fetch.UnusedParamsInLabels,
 		Stage:             "mongodb",
 		CheckFiles:        fetch.BrokerFileWarnings,
-		Families:          []string{"http_exporter_mongodb_connections", "http_exporter_mongodb_connects_total", "http_exporter_mongodb_limit_waits_total", "http_exporter_mongodb_limit_failures_total"},
 	}))
 }
 

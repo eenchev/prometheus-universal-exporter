@@ -107,7 +107,6 @@ func init() {
 			return map[string]any{"required": []any{"paths"}}
 		},
 		CheckFiles: fetch.BrokerFileWarnings,
-		Families:   []string{"http_exporter_gnmi_connections", "http_exporter_gnmi_connects_total", "http_exporter_gnmi_limit_waits_total", "http_exporter_gnmi_limit_failures_total"},
 	}))
 }
 

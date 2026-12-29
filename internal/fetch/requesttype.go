@@ -289,11 +289,17 @@ type RequestType struct {
 	CloseConnections func()
 	// Connections reports, of a collector, the connections the type keeps
 	// open for it now and how many it has made, for the type's own
-	// self-metrics. Unset, the type keeps none.
+	// self-metrics, http_exporter_<type>_connections and
+	// http_exporter_<type>_connects_total. Unset, the type keeps none.
 	Connections func(collector string) (open int, made uint64)
+	// ConnectsCounted says one of the type's Counters counts every connection
+	// it makes, kept or not, so it has no http_exporter_<type>_connects_total.
+	ConnectsCounted bool
 	// ConnectionLimit reports, of a collector with a limit on its
 	// connections, how many of its scrapes waited for room at the limit and
-	// how many failed there. Unset, the type has no such limit.
+	// how many failed there, for http_exporter_<type>_limit_waits_total and
+	// http_exporter_<type>_limit_failures_total. Unset, the type has no such
+	// limit.
 	ConnectionLimit func(collector string) (waited, failed uint64)
 	// ConnectionPools reports, of a collector, what the type's pools of
 	// connections hold now (PoolStats). Unset, the type keeps no pools.
@@ -355,6 +361,9 @@ type RequestType struct {
 
 	// Families are the per-collector self-metric families that only this
 	// type's collectors have, beyond those its other settings give it:
+	//   - the families of its connections with Connections and
+	//     ConnectionLimit, which registering the type adds here when
+	//     it lists none of them;
 	//   - http_exporter_targets_refused_total with the target lists
 	//     (Takes("allowed_targets"));
 	//   - the pagination families with request.pagination;
@@ -923,8 +932,32 @@ func RegisterRequestType(rt *RequestType) {
 			}
 		}
 	}
+	for _, family := range connectionFamilies(rt) {
+		if !slices.Contains(rt.Families, family) {
+			rt.Families = append(rt.Families, family)
+		}
+	}
 	RequestTypes[rt.Name] = rt
 	registered[rt.Name] = rt
+}
+
+// connectionFamilies are the self-metric families a type has for the
+// connections it keeps, as its hooks report them.
+func connectionFamilies(rt *RequestType) []string {
+	var suffixes []string
+	if rt.Connections != nil {
+		suffixes = append(suffixes, "connections")
+		if !rt.ConnectsCounted {
+			suffixes = append(suffixes, "connects_total")
+		}
+	}
+	if rt.ConnectionLimit != nil {
+		suffixes = append(suffixes, "limit_waits_total", "limit_failures_total")
+	}
+	for i, suffix := range suffixes {
+		suffixes[i] = "http_exporter_" + rt.Name + "_" + suffix
+	}
+	return suffixes
 }
 
 // BuiltRequestTypes lists the types this binary was built with, sorted.

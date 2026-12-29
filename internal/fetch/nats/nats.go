@@ -97,7 +97,6 @@ func init() {
 		UnusedParams:      fetch.UnusedParamsInLabels,
 		Stage:             "nats",
 		CheckFiles:        fetch.BrokerFileWarnings,
-		Families:          []string{"http_exporter_nats_connections", "http_exporter_nats_connects_total", "http_exporter_nats_limit_waits_total", "http_exporter_nats_limit_failures_total"},
 	}))
 }
 

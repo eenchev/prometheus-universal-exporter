@@ -163,7 +163,6 @@ func init() {
 		CheckTargetRequest: checkLDAPTargetRequest,
 		Stage:              "ldap",
 		CheckFiles:         checkLDAPFiles,
-		Families:           []string{"http_exporter_ldap_connections", "http_exporter_ldap_connects_total", "http_exporter_ldap_limit_waits_total", "http_exporter_ldap_limit_failures_total"},
 	}))
 	fetch.TemplateEscapers["ldap_dn"] = func(where, name, value string) (string, error) {
 		written, err := ldapEscapeDNValue(value)

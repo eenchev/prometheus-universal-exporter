@@ -141,7 +141,7 @@ func init() {
 		CheckFiles:   fetch.BrokerFileWarnings,
 		// How many it made is among broker_connects_total, which counts every
 		// connection to a broker, kept or not.
-		Families: []string{"http_exporter_kafka_connections", "http_exporter_kafka_limit_waits_total", "http_exporter_kafka_limit_failures_total"},
+		ConnectsCounted: true,
 	}))
 }
 

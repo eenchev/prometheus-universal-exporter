@@ -259,8 +259,8 @@ func countRejection(x *serverStats, err error) {
 func (s *Server) tripTotalMetrics() []model.Metric {
 	inFlight, ceiling := s.trips.totals()
 	return []model.Metric{
-		{Name: "http_exporter_trips_in_flight", Help: exporterMetricHelp["http_exporter_trips_in_flight"], Type: model.GaugeMetricType, Value: float64(inFlight)},
-		{Name: "http_exporter_trips_max_concurrent", Help: exporterMetricHelp["http_exporter_trips_max_concurrent"], Type: model.GaugeMetricType, Value: float64(ceiling)},
+		ownMetric("http_exporter_trips_in_flight", model.GaugeMetricType, float64(inFlight), nil),
+		ownMetric("http_exporter_trips_max_concurrent", model.GaugeMetricType, float64(ceiling), nil),
 	}
 }
 
@@ -279,7 +279,7 @@ func connectionMetrics() []model.Metric {
 		{"http_exporter_connections_waiting", model.GaugeMetricType, float64(waiting)},
 		{"http_exporter_connection_wait_failures_total", model.CounterMetricType, float64(failed)},
 	} {
-		out = append(out, model.Metric{Name: one.name, Help: exporterMetricHelp[one.name], Type: one.kind, Value: one.value})
+		out = append(out, ownMetric(one.name, one.kind, one.value, nil))
 	}
 	return out
 }

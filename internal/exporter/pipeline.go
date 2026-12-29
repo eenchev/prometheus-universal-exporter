@@ -715,6 +715,9 @@ func revalidatesFor(j collectJob) bool {
 func (s *Server) transformRecorded(ctx context.Context, d *decode.Decoded, r *fetch.HTTPResponse, c *model.Collector, rec statsRecorder, l collectLog) (*model.MetricSet, utf8Repairs, error) {
 	ctx, report := transform.WithRuleReport(ctx)
 	set, err := transform.Transform(transform.LeaveRuleLoggingToCaller(ctx), d, r, c, s.pythonPath)
+	if set != nil {
+		*set = model.Unpin(*set, len(r.Body))
+	}
 	var repaired utf8Repairs
 	repaired.count, repaired.first = report.UTF8Repairs()
 	failures := report.Failures()

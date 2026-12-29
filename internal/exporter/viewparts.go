@@ -70,15 +70,7 @@ func (s *Server) chainTripsOf(cfg *model.Config) (out allocapi.ChainTrips, chain
 				Failed: trip.report.Failed != "", Blocks: chainBlocks(trip.report, chainDiagramOptions{})})
 		}
 	}
-	slices.SortStableFunc(trips, func(a, b allocapi.ChainTrip) int {
-		switch {
-		case a.Failed == b.Failed:
-			return 0
-		case a.Failed:
-			return -1
-		}
-		return 1
-	})
+	slices.SortStableFunc(trips, func(a, b allocapi.ChainTrip) int { return allocapi.TrueFirst(a.Failed, b.Failed) })
 	out.Trips, out.Unlisted = allocapi.FitRows(trips)
 	return out, chained
 }

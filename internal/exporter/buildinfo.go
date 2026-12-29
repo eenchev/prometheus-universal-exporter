@@ -87,5 +87,5 @@ func buildInfoMetric() model.Metric {
 	if len(b.SQLDrivers) > 0 {
 		labels["sql_drivers"] = strings.Join(b.SQLDrivers, ",")
 	}
-	return model.Metric{Name: "http_exporter_build_info", Help: exporterMetricHelp["http_exporter_build_info"], Type: model.GaugeMetricType, Value: 1, Labels: labels}
+	return ownMetric("http_exporter_build_info", model.GaugeMetricType, 1, labels)
 }

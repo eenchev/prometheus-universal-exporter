@@ -2,7 +2,6 @@ package allocator
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -156,12 +155,7 @@ func checkViews(v *allocapi.Views) error {
 
 func (a *Allocator) serveViews(w http.ResponseWriter, r *http.Request) {
 	var v allocapi.Views
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, allocapi.MaxViewsBytes)).Decode(&v); err != nil {
-		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
-			http.Error(w, fmt.Sprintf("the views are larger than %d bytes, more than any exporter posts", tooLarge.Limit), http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "the views are not a JSON object as allocapi.Views describes: "+err.Error(), http.StatusBadRequest)
+	if !readPosted(w, r, allocapi.MaxViewsBytes, &v, "the views are", "allocapi.Views") {
 		return
 	}
 	if err := checkViews(&v); err != nil {
@@ -288,14 +282,8 @@ func chainViews(collectors []model.Collector, members []memberParts, now time.Ti
 		}
 		view := ChainView{Collector: collectors[i].Name, Trips: trips[collectors[i].Name]}
 		slices.SortFunc(view.Trips, func(x, y ChainTripView) int {
-			if x.Failed != y.Failed {
-				if x.Failed {
-					return -1
-				}
-				return 1
-			}
 			// The times are RFC 3339 in UTC, which sort as text.
-			return cmp.Or(strings.Compare(y.At, x.At), strings.Compare(x.Member, y.Member))
+			return cmp.Or(allocapi.TrueFirst(x.Failed, y.Failed), strings.Compare(y.At, x.At), strings.Compare(x.Member, y.Member))
 		})
 		if n := len(view.Trips); n > maxViewTrips {
 			view.Trips, view.More = view.Trips[:maxViewTrips], n-maxViewTrips

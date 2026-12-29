@@ -71,7 +71,7 @@ func basicCredential(b *model.BasicAuth) (username, password string, err error) 
 	}
 	username, password = b.Username, b.Password
 	if b.UsernameFile != "" {
-		if username, err = readBasicFile("username", b.UsernameFile); err != nil {
+		if username, err = RequiredCredential("request.basic_auth.username_file", b.UsernameFile); err != nil {
 			return "", "", err
 		}
 		if err := CheckBasicUsername(username); err != nil {
@@ -79,25 +79,11 @@ func basicCredential(b *model.BasicAuth) (username, password string, err error) 
 		}
 	}
 	if b.PasswordFile != "" {
-		if password, err = readBasicFile("password", b.PasswordFile); err != nil {
+		if password, err = RequiredCredential("request.basic_auth.password_file", b.PasswordFile); err != nil {
 			return "", "", err
 		}
 	}
 	return username, password, nil
-}
-
-// readBasicFile reads a file of a request.basic_auth, half of which is the
-// username or the password. An empty one is refused: the target would only
-// refuse the credential.
-func readBasicFile(half, path string) (string, error) {
-	value, err := ReadCredentialFile(path)
-	if err != nil {
-		return "", fmt.Errorf("reading request.basic_auth.%s_file: %w", half, err)
-	}
-	if value == "" {
-		return "", fmt.Errorf("request.basic_auth.%s_file %s is empty", half, path)
-	}
-	return value, nil
 }
 
 // RequestAuthorization is the Authorization value a collector's credential

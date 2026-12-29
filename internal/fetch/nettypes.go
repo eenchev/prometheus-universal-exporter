@@ -372,6 +372,15 @@ func PeerClosed(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
+// ConnFailure returns the failure of a read or a write of the connection to
+// address, made while doing, such as reading an answer.
+func ConnFailure(ctx context.Context, address NetAddress, doing string, err error) error {
+	if PeerClosed(err) {
+		return fmt.Errorf("%s closed the connection while %s", address.HostPort, doing)
+	}
+	return NetFailure(ctx, fmt.Errorf("%s %s: %w", doing, address.HostPort, err))
+}
+
 // NetFailure returns the failure of a connection, a handshake, a read or a
 // write. When the scrape's deadline or cancellation ended it, that is the
 // failure: the connection's deadline is set to make it end, and its timer

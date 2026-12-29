@@ -628,8 +628,8 @@ func (s *Server) staticTargetCountMetrics() []model.Metric {
 		}
 	}
 	return []model.Metric{
-		{Name: "http_exporter_static_targets", Help: exporterMetricHelp["http_exporter_static_targets"], Type: model.GaugeMetricType, Value: float64(len(targets))},
-		{Name: "http_exporter_static_targets_exported_via_otlp", Help: exporterMetricHelp["http_exporter_static_targets_exported_via_otlp"], Type: model.GaugeMetricType, Value: float64(viaOTLP)},
+		ownMetric("http_exporter_static_targets", model.GaugeMetricType, float64(len(targets)), nil),
+		ownMetric("http_exporter_static_targets_exported_via_otlp", model.GaugeMetricType, float64(viaOTLP), nil),
 	}
 }
 

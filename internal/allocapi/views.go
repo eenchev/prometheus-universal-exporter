@@ -115,10 +115,15 @@ func FailingFirst(a, b []TableCell) int {
 	failing := func(row []TableCell) bool {
 		return slices.ContainsFunc(row, func(c TableCell) bool { return c.Bad || c.Warn })
 	}
-	switch failsA, failsB := failing(a), failing(b); {
-	case failsA == failsB:
+	return TrueFirst(failing(a), failing(b))
+}
+
+// TrueFirst orders what is true before what is not.
+func TrueFirst(a, b bool) int {
+	switch {
+	case a == b:
 		return 0
-	case failsA:
+	case a:
 		return -1
 	}
 	return 1

@@ -298,13 +298,10 @@ func radiusCredentials(c *model.Collector) (secret, password string, err error) 
 	if r.Mode == radiusModeStatus {
 		return secret, "", nil
 	}
-	if password, err = fetch.ReadCredentialFile(c.Request.PasswordFile); err != nil {
-		return "", "", fmt.Errorf("reading request.password_file: %w", err)
+	if password, err = fetch.RequiredCredential("request.password_file", c.Request.PasswordFile); err != nil {
+		return "", "", err
 	}
-	switch {
-	case password == "":
-		return "", "", fmt.Errorf("request.password_file %s is empty", c.Request.PasswordFile)
-	case r.Mode == radiusModePAP && len(password) > radiusMaxPassword:
+	if r.Mode == radiusModePAP && len(password) > radiusMaxPassword {
 		return "", "", fmt.Errorf("the password of request.password_file is %d bytes, and PAP carries at most %d", len(password), radiusMaxPassword)
 	}
 	return secret, password, nil

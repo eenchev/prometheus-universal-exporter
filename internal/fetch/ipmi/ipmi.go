@@ -257,14 +257,11 @@ func parseIPMITarget(target string) (fetch.NetAddress, error) {
 // names one. An empty file is a failure: a collector that names a file
 // never means a login with no password.
 func ipmiCredentials(c *model.Collector) (password, kg []byte, err error) {
-	text, err := fetch.ReadCredentialFile(c.Request.PasswordFile)
+	text, err := fetch.RequiredCredential("request.password_file", c.Request.PasswordFile)
 	if err != nil {
-		return nil, nil, fmt.Errorf("reading request.password_file: %w", err)
+		return nil, nil, err
 	}
-	switch {
-	case text == "":
-		return nil, nil, fmt.Errorf("request.password_file %s is empty", c.Request.PasswordFile)
-	case len(text) > ipmiMaxPassword:
+	if len(text) > ipmiMaxPassword {
 		return nil, nil, fmt.Errorf("the password of request.password_file is %d bytes, and IPMI 2.0 takes at most %d", len(text), ipmiMaxPassword)
 	}
 	password = []byte(text)

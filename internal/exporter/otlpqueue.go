@@ -125,7 +125,10 @@ func (s *Server) queueOTLPResource(set model.MetricSet, identity otlpResourceIde
 	points := make([]keyedPoint, len(set.Metrics))
 	queued, fetched := time.Now().UnixMilli(), at.at.UnixMilli()
 	for i, metric := range set.Metrics {
-		point := model.CloneMetric(metric)
+		// The point shares the labels, buckets and quantiles of the series:
+		// no one changes them any more, neither those a probe answered with
+		// nor those the cache or the static targets endpoint keeps.
+		point := metric
 		// A point is exported with the time it was scraped, not the time the
 		// export is sent. The queue keeps that time through the wait for the
 		// next export and any retries. For a result answered from the cache,

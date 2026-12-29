@@ -145,11 +145,7 @@ func (s *Server) debugRunMetrics() []model.Metric {
 			continue
 		}
 		for result := range debugResultNames {
-			out = append(out, model.Metric{
-				Name: name, Help: exporterMetricHelp[name], Type: model.CounterMetricType,
-				Value:  float64(s.debugRunCounts[kind][result].Load()),
-				Labels: map[string]string{"kind": debugKindNames[kind], "result": debugResultNames[result]},
-			})
+			out = append(out, ownMetric(name, model.CounterMetricType, float64(s.debugRunCounts[kind][result].Load()), map[string]string{"kind": debugKindNames[kind], "result": debugResultNames[result]}))
 		}
 	}
 	return out

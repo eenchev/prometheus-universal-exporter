@@ -201,16 +201,13 @@ func (s *Server) otlpStatusMetrics() []model.Metric {
 	o := s.otlp
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	metric := func(name string, typ model.MetricType, value float64, labels map[string]string) model.Metric {
-		return model.Metric{Name: name, Help: exporterMetricHelp[name], Type: typ, Value: value, Labels: labels}
-	}
 	return []model.Metric{
-		metric("http_exporter_otlp_exports_total", model.CounterMetricType, float64(o.successes), map[string]string{"result": "success"}),
-		metric("http_exporter_otlp_exports_total", model.CounterMetricType, float64(o.failures), map[string]string{"result": "failure"}),
-		metric("http_exporter_otlp_export_retries_total", model.CounterMetricType, float64(o.retries), nil),
-		metric("http_exporter_otlp_points_sent_total", model.CounterMetricType, float64(o.sent), nil),
-		metric("http_exporter_otlp_points_dropped_total", model.CounterMetricType, float64(o.droppedLocked()), nil),
-		metric("http_exporter_otlp_export_duration_seconds", model.GaugeMetricType, o.lastDuration.Seconds(), nil),
-		metric("http_exporter_otlp_last_export_success_timestamp_seconds", model.GaugeMetricType, model.ScrapeTimestamp(o.lastSuccess), nil),
+		ownMetric("http_exporter_otlp_exports_total", model.CounterMetricType, float64(o.successes), map[string]string{"result": "success"}),
+		ownMetric("http_exporter_otlp_exports_total", model.CounterMetricType, float64(o.failures), map[string]string{"result": "failure"}),
+		ownMetric("http_exporter_otlp_export_retries_total", model.CounterMetricType, float64(o.retries), nil),
+		ownMetric("http_exporter_otlp_points_sent_total", model.CounterMetricType, float64(o.sent), nil),
+		ownMetric("http_exporter_otlp_points_dropped_total", model.CounterMetricType, float64(o.droppedLocked()), nil),
+		ownMetric("http_exporter_otlp_export_duration_seconds", model.GaugeMetricType, o.lastDuration.Seconds(), nil),
+		ownMetric("http_exporter_otlp_last_export_success_timestamp_seconds", model.GaugeMetricType, model.ScrapeTimestamp(o.lastSuccess), nil),
 	}
 }

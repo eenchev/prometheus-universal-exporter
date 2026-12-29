@@ -194,25 +194,25 @@ func (radiusRequester) Validate(c *model.Collector) error {
 	account := c.Request.Username != "" || c.Request.PasswordFile != ""
 	switch {
 	case !slices.Contains(radiusModes, r.Mode):
-		return fmt.Errorf("collector %q request.mode is %q; want pap, chap or status-server, in lower case", c.Name, r.Mode)
+		return fmt.Errorf("request.mode is %q; want pap, chap or status-server, in lower case", r.Mode)
 	case strings.TrimSpace(r.SecretFile) == "" && !c.RequestNotMade:
-		return fmt.Errorf("collector %q has no request.secret_file; a radius request is signed with the secret the server shares with this client, so name the file that holds it", c.Name)
+		return errors.New("has no request.secret_file; a radius request is signed with the secret the server shares with this client, so name the file that holds it")
 	case fetch.HasPathParams(r.SecretFile) || fetch.HasPathParams(c.Request.Username) || fetch.HasPathParams(c.Request.PasswordFile):
-		return fmt.Errorf("collector %q request.secret_file, username or password_file has a placeholder; the account and the secret are used as they are written", c.Name)
+		return errors.New("request.secret_file, username or password_file has a placeholder; the account and the secret are used as they are written")
 	case r.Mode == radiusModeStatus && account:
-		return fmt.Errorf("collector %q sets request.username or password_file with mode: status-server, which asks whether the server is alive and sends no account; take them out, or set mode to pap or chap", c.Name)
+		return errors.New("sets request.username or password_file with mode: status-server, which asks whether the server is alive and sends no account; take them out, or set mode to pap or chap")
 	case r.Mode != radiusModeStatus && c.Request.Username == "":
-		return fmt.Errorf("collector %q has no request.username; a radius collector asks the server to authenticate an account, so name it, or set mode: status-server to ask only whether the server is alive", c.Name)
+		return errors.New("has no request.username; a radius collector asks the server to authenticate an account, so name it, or set mode: status-server to ask only whether the server is alive")
 	case r.Mode != radiusModeStatus && strings.TrimSpace(c.Request.PasswordFile) == "" && !c.RequestNotMade:
-		return fmt.Errorf("collector %q has no request.password_file; name the file that holds the password of %s", c.Name, c.Request.Username)
+		return fmt.Errorf("has no request.password_file; name the file that holds the password of %s", c.Request.Username)
 	case len(c.Request.Username) > radiusMaxAttribute:
-		return fmt.Errorf("collector %q request.username is %d bytes; a RADIUS attribute holds at most %d", c.Name, len(c.Request.Username), radiusMaxAttribute)
-	case len(r.NASIdentifier) > radiusMaxAttribute || strings.ContainsFunc(r.NASIdentifier, func(c rune) bool { return c < 0x20 || c == 0x7f }):
-		return fmt.Errorf("collector %q request.nas_identifier is longer than %d bytes or has a control character; it is the name the request gives its sender", c.Name, radiusMaxAttribute)
+		return fmt.Errorf("request.username is %d bytes; a RADIUS attribute holds at most %d", len(c.Request.Username), radiusMaxAttribute)
+	case len(r.NASIdentifier) > radiusMaxAttribute || model.HasControl(r.NASIdentifier):
+		return fmt.Errorf("request.nas_identifier is longer than %d bytes or has a control character; it is the name the request gives its sender", radiusMaxAttribute)
 	case *r.Resends < 0 || *r.Resends > radiusMaxResends:
-		return fmt.Errorf("collector %q request.resends is %d; it is how many more times the request is sent while no reply comes, from 0 to %d", c.Name, *r.Resends, radiusMaxResends)
+		return fmt.Errorf("request.resends is %d; it is how many more times the request is sent while no reply comes, from 0 to %d", *r.Resends, radiusMaxResends)
 	case time.Duration(r.ResendInterval) < radiusMinResendInterval:
-		return fmt.Errorf("collector %q request.resend_interval is %s; it is how long a reply is waited for before the request is sent again, at least %s", c.Name, time.Duration(r.ResendInterval), radiusMinResendInterval)
+		return fmt.Errorf("request.resend_interval is %s; it is how long a reply is waited for before the request is sent again, at least %s", time.Duration(r.ResendInterval), radiusMinResendInterval)
 	}
 	c.Request.Own = r
 	return nil

@@ -113,21 +113,21 @@ type bacnetRequester struct{}
 func (bacnetRequester) Validate(x *model.Collector) error {
 	own := bacnetRequest(x)
 	if len(own.Points) == 0 && !x.RequestNotMade {
-		return fmt.Errorf("collector %q request.points is required for request.type bacnet: the properties the scrape reads", x.Name)
+		return errors.New("request.points is required for request.type bacnet: the properties the scrape reads")
 	}
 	if len(own.Points) > bacnetMaxPoints {
-		return fmt.Errorf("collector %q request.points has %d points, more than %d", x.Name, len(own.Points), bacnetMaxPoints)
+		return fmt.Errorf("request.points has %d points, more than %d", len(own.Points), bacnetMaxPoints)
 	}
 	if own.PointsPerRequest == 0 {
 		own.PointsPerRequest = bacnetDefaultPerBatch
 	}
 	if own.PointsPerRequest < 1 || own.PointsPerRequest > bacnetMaxPerBatch {
-		return fmt.Errorf("collector %q request.points_per_request %d is not from 1 to %d", x.Name, own.PointsPerRequest, bacnetMaxPerBatch)
+		return fmt.Errorf("request.points_per_request %d is not from 1 to %d", own.PointsPerRequest, bacnetMaxPerBatch)
 	}
 	names := map[string]bool{}
 	points := make([]BACnetPoint, len(own.Points))
 	for i, p := range own.Points {
-		where := fmt.Sprintf("collector %q request.points[%d]", x.Name, i)
+		where := fmt.Sprintf("request.points[%d]", i)
 		if err := model.CheckDocumentName(where, p.Name, "point", names); err != nil {
 			return err
 		}

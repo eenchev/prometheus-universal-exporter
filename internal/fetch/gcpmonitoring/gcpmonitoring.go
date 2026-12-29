@@ -247,7 +247,7 @@ type gcpRequester struct{}
 // defaults.
 func (gcpRequester) Validate(c *model.Collector) error {
 	r := gcpRequest(c)
-	at := fmt.Sprintf("collector %q request", c.Name)
+	at := "request"
 	if r.APIURL == "" {
 		r.APIURL = defaultEndpoint
 	}
@@ -369,7 +369,7 @@ func checkKeys(at string, c *model.Collector, r *GCPMonitoringConfig) error {
 	case !slices.Contains(formats, c.Request.Format):
 		return fmt.Errorf("%s.format is %q; want document or stackdriver_exporter", at, c.Request.Format)
 	case c.Request.Format == formatStackdriver && c.Decoder.Type != "" && c.Decoder.Type != "auto" && c.Decoder.Type != "prometheus":
-		return fmt.Errorf("collector %q decodes with %s, but request.format stackdriver_exporter answers Prometheus text; leave decoder.type out, or set prometheus", c.Name, c.Decoder.Type)
+		return fmt.Errorf("decodes with %s, but request.format stackdriver_exporter answers Prometheus text; leave decoder.type out, or set prometheus", c.Decoder.Type)
 	case r.Timestamps && c.Request.Format != formatStackdriver:
 		return fmt.Errorf("%s.timestamps is for format stackdriver_exporter; a document carries each point's time as its end_time", at)
 	case r.DescriptorTTL < 0:

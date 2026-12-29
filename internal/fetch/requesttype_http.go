@@ -140,7 +140,7 @@ func (httpRequester) Validate(c *model.Collector) error {
 	}
 	own := httpRequest(c)
 	if own.Signature != nil && own.AWSSigV4 != nil {
-		return fmt.Errorf("collector %q %w", c.Name, errBothSignatures)
+		return errBothSignatures
 	}
 	if err := validateSignature(c, own.Signature); err != nil {
 		return err
@@ -153,12 +153,12 @@ func (httpRequester) Validate(c *model.Collector) error {
 	}
 	method, err := CheckHTTPMethod(own.Method)
 	if err != nil {
-		return fmt.Errorf("collector %q has unsupported method %q; %w", c.Name, own.Method, err)
+		return fmt.Errorf("has unsupported method %q; %w", own.Method, err)
 	}
 	own.Method = method
 	c.Request.Own = own
 	if decoder := headUndecodable(c); decoder != "" && method == http.MethodHead {
-		return fmt.Errorf("collector %q decodes with %s, which fails on an empty body, but sends method HEAD, whose answer has none, so every scrape would fail to decode it; set decoder.type to none to read only the status and the headers, or use GET", c.Name, decoder)
+		return fmt.Errorf("decodes with %s, which fails on an empty body, but sends method HEAD, whose answer has none, so every scrape would fail to decode it; set decoder.type to none to read only the status and the headers, or use GET", decoder)
 	}
 	if err := ValidateUnixSocket(c, c.Request.UnixSocket); err != nil {
 		return err

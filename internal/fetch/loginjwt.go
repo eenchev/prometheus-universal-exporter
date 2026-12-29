@@ -86,7 +86,7 @@ func checkJWTLogin(l *model.LoginConfig, where string, order []string) error {
 		return fmt.Errorf("%s.lifetime is %s; it is how long the JWT is valid, at most %s, %s when left out", where, time.Duration(l.Lifetime), jwtMaxLifetime, jwtDefaultLifetime)
 	}
 	for _, claim := range []struct{ key, value string }{{"issuer", l.Issuer}, {"subject", l.Subject}, {"audience", l.Audience}, {"key_id", l.KeyID}} {
-		if strings.ContainsFunc(claim.value, func(r rune) bool { return r < 0x20 || r == 0x7f }) || strings.Contains(claim.value, "{{") {
+		if model.HasControl(claim.value) || strings.Contains(claim.value, "{{") {
 			return fmt.Errorf("%s.%s has a control character or a placeholder; it is used as it is written", where, claim.key)
 		}
 	}

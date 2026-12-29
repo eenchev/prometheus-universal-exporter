@@ -148,25 +148,25 @@ type rtuRequester struct{}
 func (rtuRequester) Validate(x *model.Collector) error {
 	own := rtuRequest(x)
 	if unit := x.Request.Unit; unit != nil && (*unit < rtuLowestUnit || *unit > rtuHighestUnit) {
-		return fmt.Errorf("collector %q request.unit %d is not a unit address a device answers at, 1 to 247", x.Name, *unit)
+		return fmt.Errorf("request.unit %d is not a unit address a device answers at, 1 to 247", *unit)
 	}
-	reads, err := modbusregs.Check(x.Name, fetch.RequestTypeModbusRTU, x.Request.Read, !x.RequestNotMade)
+	reads, err := modbusregs.Check(fetch.RequestTypeModbusRTU, x.Request.Read, !x.RequestNotMade)
 	if err != nil {
 		return err
 	}
 	x.Request.Read = reads
 	if s := own.Serial; s != nil {
 		serial := *s
-		where := fmt.Sprintf("collector %q request.serial", x.Name)
+		where := "request.serial"
 		switch {
 		case !filepath.IsAbs(serial.Device) || filepath.Clean(serial.Device) != serial.Device:
 			return fmt.Errorf("%s.device %q is not the absolute path of a serial port, such as /dev/ttyUSB0", where, serial.Device)
 		case fetch.HasPathParams(serial.Device):
 			return fmt.Errorf("%s.device has a placeholder; the port is the collector's, used as it is written", where)
 		case len(x.Request.AllowedTargets) > 0 || len(x.Request.DeniedTargets) > 0:
-			return fmt.Errorf("collector %q sets allowed_targets or denied_targets with request.serial, which reaches no host; its targets are units", x.Name)
+			return errors.New("sets allowed_targets or denied_targets with request.serial, which reaches no host; its targets are units")
 		case x.Request.Retry.Attempts > 0:
-			return fmt.Errorf("collector %q sets request.retry with request.serial, which makes no connection to retry", x.Name)
+			return errors.New("sets request.retry with request.serial, which makes no connection to retry")
 		}
 		if serial.Baud == 0 {
 			serial.Baud = rtuDefaultBaud

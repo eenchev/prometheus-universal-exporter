@@ -185,27 +185,27 @@ func validateS3FileRequest(x *model.Collector) error {
 	r := &x.Request
 	own := s3FileRequest(x)
 	if own.Region != "" && !s3RegionPattern.MatchString(own.Region) {
-		return fmt.Errorf("collector %q request.region %q is not a region; write it as the store names it, such as eu-west-1, with letters, digits, - and _ alone", x.Name, own.Region)
+		return fmt.Errorf("request.region %q is not a region; write it as the store names it, such as eu-west-1, with letters, digits, - and _ alone", own.Region)
 	}
 	if own.Endpoint != "" {
 		if err := checkS3Endpoint(own.Endpoint); err != nil {
-			return fmt.Errorf("collector %q request.endpoint %w", x.Name, err)
+			return fmt.Errorf("request.endpoint %w", err)
 		}
 	}
 	if err := checkS3CredentialKeys(own.AccessKeyIDFile, own.SecretAccessKeyFile, own.SessionTokenFile); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	switch own.Checksums {
 	case "", s3ChecksumsWhenPresent, s3ChecksumsRequired, s3ChecksumsOff:
 	default:
-		return fmt.Errorf("collector %q request.checksums is %q; want when_present, the default, which checks the checksum the store keeps of an object when it has one, required, which fails a read of an object without one, or off", x.Name, own.Checksums)
+		return fmt.Errorf("request.checksums is %q; want when_present, the default, which checks the checksum the store keeps of an object when it has one, required, which fails a read of an object without one, or off", own.Checksums)
 	}
 	policy, err := fetch.CompileTargetPolicy(r.AllowedTargets, r.DeniedTargets)
 	if err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if len(policy.AllowNets)+len(policy.DenyNets) > 0 {
-		return fmt.Errorf("collector %q request.allowed_targets and request.denied_targets of an s3file collector name buckets, by name or by a glob such as metrics-*; an address or a network names none, since the store a request reaches is request.endpoint's", x.Name)
+		return errors.New("request.allowed_targets and request.denied_targets of an s3file collector name buckets, by name or by a glob such as metrics-*; an address or a network names none, since the store a request reaches is request.endpoint's")
 	}
 	return nil
 }

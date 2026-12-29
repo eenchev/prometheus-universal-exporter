@@ -3,6 +3,7 @@ package mongodb
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -153,19 +154,19 @@ func (mongoRequester) Validate(c *model.Collector) error {
 	login := c.Request.Username != ""
 	switch {
 	case (r.AuthSource != "" || r.AuthMechanism != "") && !login:
-		return fmt.Errorf("collector %q sets request.auth_source or auth_mechanism without request.username; they are of a login, so name its account", c.Name)
+		return errors.New("sets request.auth_source or auth_mechanism without request.username; they are of a login, so name its account")
 	case r.AuthSource != "" && !mongoDatabaseNameRE.MatchString(r.AuthSource):
-		return fmt.Errorf("collector %q request.auth_source %q is no database's name; one is 1 to 63 bytes with no blank and none of /\\.\"$", c.Name, r.AuthSource)
+		return fmt.Errorf("request.auth_source %q is no database's name; one is 1 to 63 bytes with no blank and none of /\\.\"$", r.AuthSource)
 	case r.AuthMechanism != "" && !slices.Contains(mongoMechanisms, r.AuthMechanism):
-		return fmt.Errorf("collector %q request.auth_mechanism is %q; want SCRAM-SHA-256 or SCRAM-SHA-1", c.Name, r.AuthMechanism)
+		return fmt.Errorf("request.auth_mechanism is %q; want SCRAM-SHA-256 or SCRAM-SHA-1", r.AuthMechanism)
 	case r.Compression != "" && !slices.Contains(mongoCompressors, r.Compression):
-		return fmt.Errorf("collector %q request.compression is %q; want zlib or none", c.Name, r.Compression)
+		return fmt.Errorf("request.compression is %q; want zlib or none", r.Compression)
 	case len(r.Databases) > mongoMaxPatterns:
-		return fmt.Errorf("collector %q request.databases has %d patterns, more than %d", c.Name, len(r.Databases), mongoMaxPatterns)
+		return fmt.Errorf("request.databases has %d patterns, more than %d", len(r.Databases), mongoMaxPatterns)
 	}
 	for i, pattern := range r.Databases {
 		if _, err := regexp.Compile("^(?:" + pattern + ")$"); err != nil || pattern == "" || len(pattern) > 1000 {
-			return fmt.Errorf("collector %q request.databases[%d] %q is no regular expression of 1 to 1000 bytes (RE2)", c.Name, i, pattern)
+			return fmt.Errorf("request.databases[%d] %q is no regular expression of 1 to 1000 bytes (RE2)", i, pattern)
 		}
 	}
 	if login {

@@ -523,7 +523,7 @@ func TestASIPTargetAndKeysAreChecked(t *testing.T) {
 		"sets request.tls with transport: udp":          func(c *model.Collector, _ *SIPConfig) { c.Request.TLS.CAFile = "/ca.pem" },
 		"sets only one of request.username and passwor": func(c *model.Collector, _ *SIPConfig) { c.Request.Username = "monitor" },
 		"request.tls sets only one of cert_file":        func(c *model.Collector, r *SIPConfig) { r.Transport, c.Request.TLS.CertFile = "tls", "/c.pem" },
-		"request.username or password_file has a place": func(c *model.Collector, _ *SIPConfig) {
+		"request.username \"{{param_user}}\" has a placeholder": func(c *model.Collector, _ *SIPConfig) {
 			c.Request.Username, c.Request.PasswordFile = "{{param_user}}", "/p"
 		},
 		"request.tls.server_name":                     func(c *model.Collector, r *SIPConfig) { r.Transport, c.Request.TLS.ServerName = "tls", "bad name" },

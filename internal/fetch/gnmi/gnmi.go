@@ -127,24 +127,24 @@ func (gnmiRequester) Validate(c *model.Collector) error {
 	}
 	switch {
 	case len(r.Paths) == 0 && !c.RequestNotMade:
-		return fmt.Errorf("collector %q has no request.paths; a gnmi collector asks for at least one path, such as /interfaces/interface/state/counters", c.Name)
+		return errors.New("has no request.paths; a gnmi collector asks for at least one path, such as /interfaces/interface/state/counters")
 	case len(r.Paths) > maxPaths:
-		return fmt.Errorf("collector %q request.paths has %d paths, more than %d", c.Name, len(r.Paths), maxPaths)
+		return fmt.Errorf("request.paths has %d paths, more than %d", len(r.Paths), maxPaths)
 	case encodings[r.Encoding] == 0 && r.Encoding != "json":
-		return fmt.Errorf("collector %q request.encoding is %q; want json_ietf, json, proto, ascii or bytes, in lower case", c.Name, r.Encoding)
+		return fmt.Errorf("request.encoding is %q; want json_ietf, json, proto, ascii or bytes, in lower case", r.Encoding)
 	case dataTypes[r.DataType] == 0 && r.DataType != "all":
-		return fmt.Errorf("collector %q request.data_type is %q; want all, config, state or operational, in lower case", c.Name, r.DataType)
-	case fetch.HasPathParams(r.GNMITarget) || strings.ContainsFunc(r.GNMITarget, func(c rune) bool { return c < 0x20 || c == 0x7f }):
-		return fmt.Errorf("collector %q request.gnmi_target has a placeholder or a control character; write the name as the device knows it", c.Name)
+		return fmt.Errorf("request.data_type is %q; want all, config, state or operational, in lower case", r.DataType)
+	case fetch.HasPathParams(r.GNMITarget) || model.HasControl(r.GNMITarget):
+		return errors.New("request.gnmi_target has a placeholder or a control character; write the name as the device knows it")
 	}
 	for i, text := range r.Paths {
 		if _, err := parsePath(text); err != nil {
-			return fmt.Errorf("collector %q request.paths[%d] %q %w", c.Name, i, text, err)
+			return fmt.Errorf("request.paths[%d] %q %w", i, text, err)
 		}
 	}
 	if r.Prefix != "" {
 		if _, err := parsePath(r.Prefix); err != nil {
-			return fmt.Errorf("collector %q request.prefix %q %w", c.Name, r.Prefix, err)
+			return fmt.Errorf("request.prefix %q %w", r.Prefix, err)
 		}
 	}
 	c.Request.Own = r

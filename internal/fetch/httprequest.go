@@ -26,7 +26,7 @@ func checkHTTPTarget(c *model.Collector, target string, static bool) error {
 	// before anything is sent, as any other wrong parameter is, rather than
 	// failing the fetch as the target's failure: logged, counted and backed
 	// off from. Blanks around the target are trimmed (normalizeTarget).
-	if strings.ContainsFunc(strings.TrimSpace(target), func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+	if model.HasControl(strings.TrimSpace(target)) {
 		return errors.New("has a control character in its target, which no URL holds")
 	}
 	if !static {
@@ -102,34 +102,34 @@ func validateHTTPRequest(x *model.Collector) error {
 		return err
 	}
 	if err := CheckTLSSettings(x.Request.TLS); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := validateCollectorLogin(x); err != nil {
 		return err
 	}
 	if err := CheckForwardHeaders(x.Request.ForwardHeaders); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := checkQueryNames(x.Request.Query); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := checkAllowedSchemes(x.Request.AllowedSchemes); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	for _, entry := range x.Request.RedirectTrustedHosts {
 		if _, _, err := parseTrustedHost(entry); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	}
 	if err := validateProxy(x); err != nil {
 		return err
 	}
 	if err := CheckIPFamily(x.Request.IPFamily); err != nil {
-		return fmt.Errorf("collector %q request.%w", x.Name, err)
+		return fmt.Errorf("request.%w", err)
 	}
 	if x.Request.IPFamily != "" {
 		if err := ipFamilyRoute(x); err != nil {
-			return fmt.Errorf("collector %q request.%w", x.Name, err)
+			return fmt.Errorf("request.%w", err)
 		}
 	}
 	// A default no probe could be sent with (bindPathParams) is refused now,
@@ -138,15 +138,15 @@ func validateHTTPRequest(x *model.Collector) error {
 		return err
 	}
 	if err := checkURLPath(x.Request.Path); err != nil {
-		return fmt.Errorf("collector %q request.path %w", x.Name, err)
+		return fmt.Errorf("request.path %w", err)
 	}
 	if err := CheckHeaderNames(x.Request.Headers); err != nil {
-		return fmt.Errorf("collector %q request.headers %w", x.Name, err)
+		return fmt.Errorf("request.headers %w", err)
 	}
 	for _, name := range model.SortedKeys(x.Request.Headers) {
 		if value := x.Request.Headers[name]; !HasPathParams(value) {
 			if err := CheckHeaderValue(value); err != nil {
-				return fmt.Errorf("collector %q request.headers %s %w", x.Name, name, err)
+				return fmt.Errorf("request.headers %s %w", name, err)
 			}
 		}
 	}
@@ -160,13 +160,13 @@ func validateHTTPRequest(x *model.Collector) error {
 // applied (config/defaults.go).
 func validateProxy(x *model.Collector) error {
 	if x.Request.ProxyBasicAuth != nil && (x.Request.ProxyURL == "" || x.Request.ProxyURL == model.ProxyDirect) {
-		return fmt.Errorf("collector %q request.proxy_basic_auth is set without a request.proxy_url to send the credentials to", x.Name)
+		return errors.New("request.proxy_basic_auth is set without a request.proxy_url to send the credentials to")
 	}
 	if x.Request.ProxyResolve != "" && x.Request.ProxyURL == model.ProxyDirect {
-		return fmt.Errorf("collector %q sets request.proxy_resolve with request.proxy_url: %s; a request that goes direct has no proxy to look the name up, so leave proxy_resolve out", x.Name, model.ProxyDirect)
+		return fmt.Errorf("sets request.proxy_resolve with request.proxy_url: %s; a request that goes direct has no proxy to look the name up, so leave proxy_resolve out", model.ProxyDirect)
 	}
 	if err := CheckProxy(x.Request.ProxyURL, x.Request.ProxyBasicAuth); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return nil
 }
@@ -177,17 +177,17 @@ func validateProxy(x *model.Collector) error {
 func validateRequestTemplates(c *model.Collector) error {
 	for name := range c.Request.Headers {
 		if strings.Contains(name, "{{") {
-			return fmt.Errorf("collector %q request.headers name %q has a placeholder; placeholders stand only in header values", c.Name, name)
+			return fmt.Errorf("request.headers name %q has a placeholder; placeholders stand only in header values", name)
 		}
 	}
 	for name := range c.Request.Query {
 		if strings.Contains(name, "{{") {
-			return fmt.Errorf("collector %q request.query name %q has a placeholder; placeholders stand only in query values", c.Name, name)
+			return fmt.Errorf("request.query name %q has a placeholder; placeholders stand only in query values", name)
 		}
 	}
 	for _, f := range RequestTemplates(c, RequestOverrides{}) {
 		if err := f.Check(); err != nil {
-			return fmt.Errorf("collector %q: %w", c.Name, err)
+			return err
 		}
 	}
 	return nil
@@ -203,7 +203,7 @@ func checkQueryNames(query map[string]string) error {
 			return errors.New("request.query has a parameter without a name; write its name, or leave the parameter out")
 		}
 		for _, r := range name {
-			if r < 0x20 || r == 0x7f {
+			if model.IsControl(r) {
 				return fmt.Errorf("request.query name %q has the control character %q in it; a parameter's name is sent as written, escaped", name, r)
 			}
 		}

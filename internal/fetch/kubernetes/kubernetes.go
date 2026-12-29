@@ -223,65 +223,65 @@ func validateKubernetesRequest(x *model.Collector) error {
 	own := kubernetesRequest(x)
 	switch {
 	case own.Resource == "":
-		return fmt.Errorf("collector %q has no request.resource; name the plural of the objects to list, such as pods or deployments, as kubectl api-resources lists it", x.Name)
+		return errors.New("has no request.resource; name the plural of the objects to list, such as pods or deployments, as kubectl api-resources lists it")
 	case strings.Contains(own.Resource, "/"):
-		return fmt.Errorf("collector %q request.resource %q names a subresource; a listing is of a resource, such as pods, whose status every object carries", x.Name, own.Resource)
+		return fmt.Errorf("request.resource %q names a subresource; a listing is of a resource, such as pods, whose status every object carries", own.Resource)
 	case len(own.Resource) > 63 || !kubernetesName.MatchString(own.Resource):
-		return fmt.Errorf("collector %q request.resource %q is not a resource's plural name, lower case letters, digits and hyphens, such as deployments", x.Name, own.Resource)
+		return fmt.Errorf("request.resource %q is not a resource's plural name, lower case letters, digits and hyphens, such as deployments", own.Resource)
 	}
 	if own.Group == "core" || own.Group == "v1" {
-		return fmt.Errorf("collector %q request.group is %q; the core group, of pods, services and nodes, has no name: leave group out", x.Name, own.Group)
+		return fmt.Errorf("request.group is %q; the core group, of pods, services and nodes, has no name: leave group out", own.Group)
 	}
 	if own.Group != "" && (len(own.Group) > 253 || !kubernetesGroup.MatchString(own.Group)) {
-		return fmt.Errorf("collector %q request.group %q is not an API group, such as apps or cert-manager.io; leave it out for the core group", x.Name, own.Group)
+		return fmt.Errorf("request.group %q is not an API group, such as apps or cert-manager.io; leave it out for the core group", own.Group)
 	}
 	if own.Version != "" && (len(own.Version) > 63 || !kubernetesName.MatchString(own.Version)) {
-		return fmt.Errorf("collector %q request.version %q is not an API version, such as v1 or v1beta1", x.Name, own.Version)
+		return fmt.Errorf("request.version %q is not an API version, such as v1 or v1beta1", own.Version)
 	}
 	if own.Group == "" && own.Resource == "secrets" && !own.MetadataOnly {
-		return fmt.Errorf("collector %q lists secrets whole, which a kubernetes collector may not: their values would pass through the transforms, and could be shown by their errors and by a debug report; set request.metadata_only: true to list their metadata alone, their names, labels and ages", x.Name)
+		return errors.New("lists secrets whole, which a kubernetes collector may not: their values would pass through the transforms, and could be shown by their errors and by a debug report; set request.metadata_only: true to list their metadata alone, their names, labels and ages")
 	}
-	if err := validateKubelet(x, own); err != nil {
+	if err := validateKubelet(own); err != nil {
 		return err
 	}
 	if own.AllNamespaces && len(own.Namespaces) > 0 {
-		return fmt.Errorf("collector %q sets both request.namespaces and request.all_namespaces; list namespaces, or every namespace, not both", x.Name)
+		return errors.New("sets both request.namespaces and request.all_namespaces; list namespaces, or every namespace, not both")
 	}
 	for i, ns := range own.Namespaces {
 		if len(ns) > 63 || !kubernetesName.MatchString(ns) {
-			return fmt.Errorf("collector %q request.namespaces entry %q is not a namespace's name", x.Name, ns)
+			return fmt.Errorf("request.namespaces entry %q is not a namespace's name", ns)
 		}
 		if slices.Contains(own.Namespaces[:i], ns) {
-			return fmt.Errorf("collector %q request.namespaces lists %q twice; its objects would be listed twice", x.Name, ns)
+			return fmt.Errorf("request.namespaces lists %q twice; its objects would be listed twice", ns)
 		}
 	}
 	selectors := map[string]string{"label_selector": own.LabelSelector, "field_selector": own.FieldSelector}
 	for _, key := range model.InFileOrder([]string{"label_selector", "field_selector"}, r.Order) {
 		if selector := selectors[key]; selector != "" && strings.TrimSpace(selector) == "" {
-			return fmt.Errorf("collector %q request.%s is written with blanks alone; leave it out to list every object", x.Name, key)
+			return fmt.Errorf("request.%s is written with blanks alone; leave it out to list every object", key)
 		}
 	}
 	if own.MaxObjects < 0 {
-		return fmt.Errorf("collector %q request.max_objects must not be negative; leave it out for %d", x.Name, DefaultKubernetesMaxObjects)
+		return fmt.Errorf("request.max_objects must not be negative; leave it out for %d", DefaultKubernetesMaxObjects)
 	}
 	if own.APIServer == "" {
 		if r.BearerTokenFile != "" || r.TLS != (model.TLSConfig{}) {
-			return fmt.Errorf("collector %q sets request.tls or request.bearer_token_file without request.api_server; the API server of the exporter's own cluster is reached with the pod's service account, its token and CA, and these are for one named by api_server", x.Name)
+			return errors.New("sets request.tls or request.bearer_token_file without request.api_server; the API server of the exporter's own cluster is reached with the pod's service account, its token and CA, and these are for one named by api_server")
 		}
 		return nil
 	}
 	if _, err := parseKubernetesAPIServer(own.APIServer); err != nil {
-		return fmt.Errorf("collector %q request.api_server %w", x.Name, err)
+		return fmt.Errorf("request.api_server %w", err)
 	}
 	if r.TLS.InsecureSkipVerify {
-		return fmt.Errorf("collector %q sets request.tls.insecure_skip_verify; the API server is sent a token that reads the cluster, so its certificate is always verified: give its CA in tls.ca_file", x.Name)
+		return errors.New("sets request.tls.insecure_skip_verify; the API server is sent a token that reads the cluster, so its certificate is always verified: give its CA in tls.ca_file")
 	}
-	if (r.TLS.CertFile == "") != (r.TLS.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
+	if err := fetch.CheckTLSSettings(r.TLS); err != nil {
+		return err
 	}
 	// The Collectors page's playground makes no request, and may name no file.
 	if r.BearerTokenFile == "" && r.TLS.CertFile == "" && !x.RequestNotMade {
-		return fmt.Errorf("collector %q names request.api_server with no credential; set bearer_token_file, or tls.cert_file and tls.key_file", x.Name)
+		return errors.New("names request.api_server with no credential; set bearer_token_file, or tls.cert_file and tls.key_file")
 	}
 	return nil
 }
@@ -291,27 +291,27 @@ func validateKubernetesRequest(x *model.Collector) error {
 const kubeletSummary = "stats/summary"
 
 // validateKubelet checks request.kubelet and the keys that go with it.
-func validateKubelet(x *model.Collector, own KubernetesConfig) error {
+func validateKubelet(own KubernetesConfig) error {
 	if own.Kubelet == "" {
 		switch {
 		case own.KubeletViaAPIServer:
-			return fmt.Errorf("collector %q sets request.kubelet_via_api_server without request.kubelet; it says how the nodes' kubelets are asked, which only a collector with kubelet: %s asks", x.Name, kubeletSummary)
+			return fmt.Errorf("sets request.kubelet_via_api_server without request.kubelet; it says how the nodes' kubelets are asked, which only a collector with kubelet: %s asks", kubeletSummary)
 		case own.KubeletCAFile != "":
-			return fmt.Errorf("collector %q sets request.kubelet_ca_file without request.kubelet; it is the CA of the nodes' kubelets, which only a collector with kubelet: %s asks", x.Name, kubeletSummary)
+			return fmt.Errorf("sets request.kubelet_ca_file without request.kubelet; it is the CA of the nodes' kubelets, which only a collector with kubelet: %s asks", kubeletSummary)
 		}
 		return nil
 	}
 	switch {
 	case own.Kubelet != kubeletSummary:
-		return fmt.Errorf("collector %q request.kubelet is %q; the kubelet is asked for %s, its Summary API, alone", x.Name, own.Kubelet, kubeletSummary)
+		return fmt.Errorf("request.kubelet is %q; the kubelet is asked for %s, its Summary API, alone", own.Kubelet, kubeletSummary)
 	case own.Group != "" || own.Resource != "nodes":
-		return fmt.Errorf("collector %q sets request.kubelet with resource %q; the kubelets asked are those of the nodes listed, so list nodes, of the core group", x.Name, own.Resource)
+		return fmt.Errorf("sets request.kubelet with resource %q; the kubelets asked are those of the nodes listed, so list nodes, of the core group", own.Resource)
 	case !own.AllNamespaces:
-		return fmt.Errorf("collector %q sets request.kubelet without request.all_namespaces; nodes are of no namespace, and are listed across the cluster: set all_namespaces: true", x.Name)
+		return errors.New("sets request.kubelet without request.all_namespaces; nodes are of no namespace, and are listed across the cluster: set all_namespaces: true")
 	case own.MetadataOnly:
-		return fmt.Errorf("collector %q sets both request.kubelet and request.metadata_only; a kubelet is asked at the address its Node's status names, which its metadata does not hold", x.Name)
+		return errors.New("sets both request.kubelet and request.metadata_only; a kubelet is asked at the address its Node's status names, which its metadata does not hold")
 	case own.KubeletViaAPIServer && own.KubeletCAFile != "":
-		return fmt.Errorf("collector %q sets both request.kubelet_via_api_server and request.kubelet_ca_file; through the API server, the kubelets are not reached by the exporter, and their certificates are the API server's to verify", x.Name)
+		return errors.New("sets both request.kubelet_via_api_server and request.kubelet_ca_file; through the API server, the kubelets are not reached by the exporter, and their certificates are the API server's to verify")
 	}
 	return nil
 }

@@ -54,14 +54,14 @@ func CheckKeepConnection(c *model.Collector) error {
 	r := &c.Request
 	switch {
 	case r.IdleTimeout != nil && !r.KeepConnection:
-		return fmt.Errorf("collector %q sets request.idle_timeout without request.keep_connection; a scrape's own connection is closed when the scrape ends", c.Name)
+		return errors.New("sets request.idle_timeout without request.keep_connection; a scrape's own connection is closed when the scrape ends")
 	case r.IdleTimeout != nil && *r.IdleTimeout < 0:
-		return fmt.Errorf("collector %q request.idle_timeout is negative", c.Name)
+		return errors.New("request.idle_timeout is negative")
 	case r.Connections != nil && !r.KeepConnection:
-		return fmt.Errorf("collector %q sets request.connections without request.keep_connection; a scrape's own connection is closed when the scrape ends", c.Name)
+		return errors.New("sets request.connections without request.keep_connection; a scrape's own connection is closed when the scrape ends")
 	}
 	if err := checkKeptLimits(r.Connections); err != nil {
-		return fmt.Errorf("collector %q %w", c.Name, err)
+		return err
 	}
 	return nil
 }

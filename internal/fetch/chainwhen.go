@@ -38,30 +38,30 @@ var whenChain = regexp.MustCompile(`\$chain\b(?:\.([A-Za-z_][A-Za-z0-9_]*))?`)
 var whenVariable = regexp.MustCompile(`\$[A-Za-z_][A-Za-z0-9_]*`)
 
 // checkWhen checks a step's when at load, and notes the values it reads.
-func checkWhen(c *model.Collector, step *model.ChainStep, at string, values map[string]*chainValue) error {
+func checkWhen(step *model.ChainStep, at string, values map[string]*chainValue) error {
 	if step.When == "" {
 		return nil
 	}
 	if strings.TrimSpace(step.When) == "" {
-		return fmt.Errorf("collector %q %s.when is blank; write a jq expression that gives true or false, such as $chain.state == \"asleep\", or leave the key out", c.Name, at)
+		return fmt.Errorf("%s.when is blank; write a jq expression that gives true or false, such as $chain.state == \"asleep\", or leave the key out", at)
 	}
 	for _, variable := range whenVariable.FindAllString(step.When, -1) {
 		if variable != "$params" && slices.Contains(expr.JQVariables, variable) {
-			return fmt.Errorf("collector %q %s.when reads %s, which a condition does not have; it reads the values of the steps before it as $chain.<name>, and the probe's parameters as $params.<name>", c.Name, at, variable)
+			return fmt.Errorf("%s.when reads %s, which a condition does not have; it reads the values of the steps before it as $chain.<name>, and the probe's parameters as $params.<name>", at, variable)
 		}
 	}
 	for _, m := range whenChain.FindAllStringSubmatch(step.When, -1) {
 		if m[1] == "" {
-			return fmt.Errorf("collector %q %s.when reads $chain without a value's name; write $chain.<name>", c.Name, at)
+			return fmt.Errorf("%s.when reads $chain without a value's name; write $chain.<name>", at)
 		}
 		v, ok := values[m[1]]
 		if !ok {
-			return fmt.Errorf("collector %q %s.when reads $chain.%s, which no step before it reads; read it with extract in the first request or an earlier step", c.Name, at, m[1])
+			return fmt.Errorf("%s.when reads $chain.%s, which no step before it reads; read it with extract in the first request or an earlier step", at, m[1])
 		}
 		v.used = true
 	}
 	if _, err := compileWhen(step.When); err != nil {
-		return fmt.Errorf("collector %q %s.when %q does not compile: %w", c.Name, at, step.When, err)
+		return fmt.Errorf("%s.when %q does not compile: %w", at, step.When, err)
 	}
 	return nil
 }

@@ -134,7 +134,7 @@ func (opcuaRequester) Validate(x *model.Collector) error {
 		own.SecurityPolicy = "None"
 	}
 	if !slices.Contains(opcuaPolicies, own.SecurityPolicy) {
-		return fmt.Errorf("collector %q request.security_policy %q is not None or Basic256Sha256", x.Name, own.SecurityPolicy)
+		return fmt.Errorf("request.security_policy %q is not None or Basic256Sha256", own.SecurityPolicy)
 	}
 	secured := own.SecurityPolicy != "None"
 	switch {
@@ -146,29 +146,29 @@ func (opcuaRequester) Validate(x *model.Collector) error {
 	tlsBlock := x.Request.TLS
 	switch {
 	case !slices.Contains(opcuaModes, own.SecurityMode):
-		return fmt.Errorf("collector %q request.security_mode %q is not None, Sign or SignAndEncrypt", x.Name, own.SecurityMode)
+		return fmt.Errorf("request.security_mode %q is not None, Sign or SignAndEncrypt", own.SecurityMode)
 	case secured && own.SecurityMode == "None":
-		return fmt.Errorf("collector %q request.security_mode is None with security_policy %s, which signs: write Sign or SignAndEncrypt", x.Name, own.SecurityPolicy)
+		return fmt.Errorf("request.security_mode is None with security_policy %s, which signs: write Sign or SignAndEncrypt", own.SecurityPolicy)
 	case !secured && own.SecurityMode != "None":
-		return fmt.Errorf("collector %q request.security_mode %s needs security_policy Basic256Sha256", x.Name, own.SecurityMode)
+		return fmt.Errorf("request.security_mode %s needs security_policy Basic256Sha256", own.SecurityMode)
 	case secured && tlsBlock.CertFile == "" && !x.RequestNotMade:
-		return fmt.Errorf("collector %q has security_policy %s and no request.tls.cert_file and key_file: a secured channel is signed with the exporter's application certificate, which the server must trust", x.Name, own.SecurityPolicy)
+		return fmt.Errorf("has security_policy %s and no request.tls.cert_file and key_file: a secured channel is signed with the exporter's application certificate, which the server must trust", own.SecurityPolicy)
 	case !secured && tlsBlock.CertFile != "":
-		return fmt.Errorf("collector %q sets request.tls.cert_file with security_policy None, which uses no certificate of the exporter's; set security_policy: Basic256Sha256, or take it out", x.Name)
+		return errors.New("sets request.tls.cert_file with security_policy None, which uses no certificate of the exporter's; set security_policy: Basic256Sha256, or take it out")
 	case tlsBlock.ServerName != "":
-		return fmt.Errorf("collector %q sets request.tls.server_name, which an OPC UA server's certificate is not checked against; take it out", x.Name)
+		return errors.New("sets request.tls.server_name, which an OPC UA server's certificate is not checked against; take it out")
 	case (x.Request.Username == "") != (x.Request.PasswordFile == ""):
-		return fmt.Errorf("collector %q sets only one of request.username and password_file; a user name login needs both, and an anonymous one neither", x.Name)
+		return errors.New("sets only one of request.username and password_file; a user name login needs both, and an anonymous one neither")
 	}
 	if len(own.Nodes) == 0 && !x.RequestNotMade {
-		return fmt.Errorf("collector %q request.nodes is required for request.type opcua: the nodes the scrape reads", x.Name)
+		return errors.New("request.nodes is required for request.type opcua: the nodes the scrape reads")
 	}
 	if len(own.Nodes) > opcuaMaxNodes {
-		return fmt.Errorf("collector %q request.nodes has %d nodes, more than %d", x.Name, len(own.Nodes), opcuaMaxNodes)
+		return fmt.Errorf("request.nodes has %d nodes, more than %d", len(own.Nodes), opcuaMaxNodes)
 	}
 	names := map[string]bool{}
 	for i, n := range own.Nodes {
-		where := fmt.Sprintf("collector %q request.nodes[%d]", x.Name, i)
+		where := fmt.Sprintf("request.nodes[%d]", i)
 		if err := model.CheckDocumentName(where, n.Name, "node", names); err != nil {
 			return err
 		}

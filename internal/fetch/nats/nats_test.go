@@ -336,7 +336,7 @@ func TestANATSTargetAndKeysAreChecked(t *testing.T) {
 			c.Request.BearerTokenFile, c.Request.Username, c.Request.PasswordFile = "/t", "u", "/p"
 		},
 		"sets only one of request.username and password_file": func(c *model.Collector, _ *NATSConfig) { c.Request.Username = "monitor" },
-		"request.username is written with blanks alone":       func(c *model.Collector, _ *NATSConfig) { c.Request.Username, c.Request.PasswordFile = " ", "/p" },
+		"request.username is blanks alone":       func(c *model.Collector, _ *NATSConfig) { c.Request.Username, c.Request.PasswordFile = " ", "/p" },
 	} {
 		own := NATSConfig{}
 		c := &model.Collector{Name: "bus", Request: model.RequestConfig{Type: fetch.RequestTypeNATS}}

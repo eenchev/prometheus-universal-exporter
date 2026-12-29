@@ -138,7 +138,7 @@ func init() {
 		},
 	})
 	fetch.TemplateEscapers[imapMailboxKind] = func(where, name, value string) (string, error) {
-		if strings.ContainsFunc(value, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		if model.HasControl(value) {
 			return "", fmt.Errorf("%s: the value of %s holds a control character, which a mailbox's name written into a command may not", where, name)
 		}
 		return value, nil
@@ -170,53 +170,53 @@ func (imapRequester) Validate(x *model.Collector) error {
 	}
 	switch {
 	case r.Username == "" && (len(own.Mailboxes) > 0 || own.Quota || len(own.Counts) > 0):
-		return fmt.Errorf("collector %q asks about mailboxes without an account; a server answers STATUS after a login, so set request.username and request.password_file, or leave mailboxes and quota out to read the greeting and the capabilities alone", x.Name)
+		return errors.New("asks about mailboxes without an account; a server answers STATUS after a login, so set request.username and request.password_file, or leave mailboxes and quota out to read the greeting and the capabilities alone")
 	case len(own.Mailboxes) > imapMaxNamed:
-		return fmt.Errorf("collector %q request.mailboxes has %d entries, more than %d; name the rest by a pattern, such as \"Archive/*\"", x.Name, len(own.Mailboxes), imapMaxNamed)
+		return fmt.Errorf("request.mailboxes has %d entries, more than %d; name the rest by a pattern, such as \"Archive/*\"", len(own.Mailboxes), imapMaxNamed)
 	}
 	for i, name := range own.Mailboxes {
 		switch {
 		case strings.TrimSpace(name) == "":
-			return fmt.Errorf("collector %q request.mailboxes[%d] is empty; name a mailbox, such as INBOX, or a pattern, such as *", x.Name, i)
-		case strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == 0x7f }):
-			return fmt.Errorf("collector %q request.mailboxes[%d] holds a control character", x.Name, i)
+			return fmt.Errorf("request.mailboxes[%d] is empty; name a mailbox, such as INBOX, or a pattern, such as *", i)
+		case model.HasControl(name):
+			return fmt.Errorf("request.mailboxes[%d] holds a control character", i)
 		}
 		if _, err := (fetch.TemplateField{Where: fmt.Sprintf("request.mailboxes[%d]", i), Text: name, Kind: imapMailboxKind}).Parse(); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	}
 	if len(own.Counts) > imapMaxCounts {
-		return fmt.Errorf("collector %q request.counts has %d entries, more than %d; each is a search of a mailbox at every scrape", x.Name, len(own.Counts), imapMaxCounts)
+		return fmt.Errorf("request.counts has %d entries, more than %d; each is a search of a mailbox at every scrape", len(own.Counts), imapMaxCounts)
 	}
 	names := map[string]bool{}
 	for i, count := range own.Counts {
 		at := fmt.Sprintf("request.counts[%d]", i)
 		switch {
 		case !imapCountName.MatchString(count.Name):
-			return fmt.Errorf("collector %q %s.name %q is not a name: letters, digits and underscores, not starting with a digit", x.Name, at, count.Name)
+			return fmt.Errorf("%s.name %q is not a name: letters, digits and underscores, not starting with a digit", at, count.Name)
 		case names[count.Name]:
-			return fmt.Errorf("collector %q %s.name %q names two counts; a rule reads a count by its name", x.Name, at, count.Name)
+			return fmt.Errorf("%s.name %q names two counts; a rule reads a count by its name", at, count.Name)
 		case strings.TrimSpace(count.Search) == "":
-			return fmt.Errorf("collector %q %s has no search; write the criteria of an IMAP SEARCH, such as UNSEEN or UNANSWERED BEFORE {{date_imap:-1d}}", x.Name, at)
+			return fmt.Errorf("%s has no search; write the criteria of an IMAP SEARCH, such as UNSEEN or UNANSWERED BEFORE {{date_imap:-1d}}", at)
 		case strings.ContainsFunc(count.Search, func(r rune) bool { return r < ' ' || r >= 0x7f }):
-			return fmt.Errorf("collector %q %s.search holds a character that is not printable ASCII, which a search sent without a charset may not", x.Name, at)
+			return fmt.Errorf("%s.search holds a character that is not printable ASCII, which a search sent without a charset may not", at)
 		case imapEndsInLiteral.MatchString(count.Search):
-			return fmt.Errorf("collector %q %s.search ends in {n}, which a server reads as the length of text sent after the command, and waits for; write the text within double quotes", x.Name, at)
+			return fmt.Errorf("%s.search ends in {n}, which a server reads as the length of text sent after the command, and waits for; write the text within double quotes", at)
 		case strings.ContainsAny(count.Mailbox, "*%"):
-			return fmt.Errorf("collector %q %s.mailbox %q is a pattern; a search is of one mailbox, so name it", x.Name, at, count.Mailbox)
-		case strings.ContainsFunc(count.Mailbox, func(r rune) bool { return r < ' ' || r == 0x7f }):
-			return fmt.Errorf("collector %q %s.mailbox holds a control character", x.Name, at)
+			return fmt.Errorf("%s.mailbox %q is a pattern; a search is of one mailbox, so name it", at, count.Mailbox)
+		case model.HasControl(count.Mailbox):
+			return fmt.Errorf("%s.mailbox holds a control character", at)
 		}
 		names[count.Name] = true
 	}
 	for _, field := range imapCountTemplates(own) {
 		placeholders, err := field.Parse()
 		if err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 		for _, p := range placeholders {
 			if field.Kind == imapSearchKind && p.Clock == nil && !imapWithinQuotes(field.Text[:p.Start]) {
-				return fmt.Errorf("collector %q %s: {{%s}} is not within double quotes; a probe's value is one quoted string of a search, as in FROM \"{{%s}}\", so that it cannot add a criterion", x.Name, field.Where, p.Name, p.Name)
+				return fmt.Errorf("%s: {{%s}} is not within double quotes; a probe's value is one quoted string of a search, as in FROM \"{{%s}}\", so that it cannot add a criterion", field.Where, p.Name, p.Name)
 			}
 		}
 	}

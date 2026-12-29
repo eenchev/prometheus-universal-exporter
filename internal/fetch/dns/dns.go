@@ -170,26 +170,23 @@ func validateDNSRequest(x *model.Collector) error {
 	r.RecordType = dnsRecordType(x)
 	x.Request.Own = r
 	if !slices.Contains(dnsRecordTypes, r.RecordType) {
-		return fmt.Errorf("collector %q has unknown request.record_type %q; want one of %s, in any case", x.Name, r.RecordType, strings.Join(dnsRecordTypes, ", "))
+		return fmt.Errorf("has unknown request.record_type %q; want one of %s, in any case", r.RecordType, strings.Join(dnsRecordTypes, ", "))
 	}
 	if r.Server != "" {
 		if _, err := fetch.ParseDNSServer(r.Server); err != nil {
-			return fmt.Errorf("collector %q request.server %w", x.Name, err)
+			return fmt.Errorf("request.server %w", err)
 		}
 	}
 	if r.Transport != "" && r.Transport != dnsUDP && r.Transport != dnsTCP && r.Transport != dnsTLS {
-		return fmt.Errorf("collector %q request.transport is %q; want udp, the default, which falls back to TCP for an answer too long for UDP as every resolver does, tcp, or tls, DNS over TLS", x.Name, r.Transport)
+		return fmt.Errorf("request.transport is %q; want udp, the default, which falls back to TCP for an answer too long for UDP as every resolver does, tcp, or tls, DNS over TLS", r.Transport)
 	}
 	switch {
 	case r.Transport == dnsTLS && r.Server == "":
-		return fmt.Errorf("collector %q sets request.transport tls without request.server; DNS over TLS is asked of a server the collector names, port 853 when it names none, not of the system's resolvers", x.Name)
+		return errors.New("sets request.transport tls without request.server; DNS over TLS is asked of a server the collector names, port 853 when it names none, not of the system's resolvers")
 	case r.Transport != dnsTLS && x.Request.TLS != (model.TLSConfig{}):
-		return fmt.Errorf("collector %q sets request.tls without request.transport tls; the tls block is DNS over TLS's", x.Name)
+		return errors.New("sets request.tls without request.transport tls; the tls block is DNS over TLS's")
 	}
-	if t := x.Request.TLS; (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
-	return nil
+	return fetch.CheckTLSSettings(x.Request.TLS)
 }
 
 // parseDNSTarget reads a target of c: a DNS name, or for record_type PTR an

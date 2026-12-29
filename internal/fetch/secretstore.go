@@ -137,7 +137,7 @@ func parseSecretRef(value string) (SecretReference, error) {
 		return SecretReference{}, fmt.Errorf("%q names no secret store; a reference is written %sstore/path#field, the store by its name in secret_stores", written, SecretReferencePrefix)
 	case strings.Trim(ref.Path, "/") == "":
 		return SecretReference{}, fmt.Errorf("%q names no secret; after the store comes the secret's path in it", written)
-	case strings.ContainsFunc(ref.Path+ref.Version+ref.Stage+ref.Field, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+	case model.HasControl(ref.Path + ref.Version + ref.Stage + ref.Field):
 		return SecretReference{}, fmt.Errorf("%q has a control character", written)
 	}
 	ref.Path = strings.Trim(ref.Path, "/")

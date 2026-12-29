@@ -337,11 +337,11 @@ func validateCollectorLogin(x *model.Collector) error {
 		return nil
 	}
 	if err := validateLogin(l, x.Request.AllowedSchemes, x.Request.Order); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	r := &x.Request
 	if err := checkLoginBeside(l, r.BasicAuth != nil, r.BearerToken != "" || r.BearerTokenFile != "", r.Headers, "request.login"); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return nil
 }

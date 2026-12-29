@@ -266,7 +266,7 @@ func PolicyOf(c *model.Collector) *TargetPolicy {
 // validateTargetPolicy checks a collector's lists at load.
 func validateTargetPolicy(c *model.Collector) error {
 	if _, err := CompileTargetPolicy(c.Request.AllowedTargets, c.Request.DeniedTargets); err != nil {
-		return fmt.Errorf("collector %q %w", c.Name, err)
+		return err
 	}
 	return nil
 }

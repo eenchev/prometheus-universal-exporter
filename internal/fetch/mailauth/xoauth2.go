@@ -67,7 +67,7 @@ func CheckLogin(x *model.Collector, sends string, more ...string) error {
 	r := &x.Request
 	if r.Auth != "" && !slices.Contains(netAuthMechanisms, r.Auth) && !slices.Contains(more, r.Auth) {
 		spoken := append(slices.Clone(more), netAuthMechanisms...)
-		return fmt.Errorf("collector %q request.auth %q is not %s or %s", x.Name, r.Auth, strings.Join(spoken[:len(spoken)-1], ", "), spoken[len(spoken)-1])
+		return fmt.Errorf("request.auth %q is not %s or %s", r.Auth, strings.Join(spoken[:len(spoken)-1], ", "), spoken[len(spoken)-1])
 	}
 	if r.XOAuth2 != nil && r.Auth == "" {
 		r.Auth = AuthXOAuth2
@@ -75,19 +75,19 @@ func CheckLogin(x *model.Collector, sends string, more ...string) error {
 	withToken := AuthWithToken(r.Auth)
 	switch {
 	case withToken && r.XOAuth2 == nil && !x.RequestNotMade:
-		return fmt.Errorf("collector %q request.auth is %s without request.xoauth2, which says where the access token comes from: token_file, or token_url with refresh_token_file or grant_type: client_credentials", x.Name, r.Auth)
+		return fmt.Errorf("request.auth is %s without request.xoauth2, which says where the access token comes from: token_file, or token_url with refresh_token_file or grant_type: client_credentials", r.Auth)
 	case !withToken && r.XOAuth2 != nil:
-		return fmt.Errorf("collector %q sets request.xoauth2, but request.auth is %s; leave auth out, or write xoauth2 or oauthbearer", x.Name, r.Auth)
+		return fmt.Errorf("sets request.xoauth2, but request.auth is %s; leave auth out, or write xoauth2 or oauthbearer", r.Auth)
 	case withToken && r.PasswordFile != "":
-		return fmt.Errorf("collector %q sets request.password_file beside xoauth2, which logs in with an access token and no password", x.Name)
+		return errors.New("sets request.password_file beside xoauth2, which logs in with an access token and no password")
 	case (withToken || r.PasswordFile != "" || r.Auth != "") && r.Username == "":
-		return fmt.Errorf("collector %q logs in without request.username; name the account, for Gmail the mailbox's address", x.Name)
+		return errors.New("logs in without request.username; name the account, for Gmail the mailbox's address")
 	case r.Username != "" && !withToken && r.PasswordFile == "" && !x.RequestNotMade:
-		return fmt.Errorf("collector %q sets request.username without request.password_file; %s, so name the file of the password, or request.xoauth2 for a token", x.Name, sends)
+		return fmt.Errorf("sets request.username without request.password_file; %s, so name the file of the password, or request.xoauth2 for a token", sends)
 	}
 	if o := r.XOAuth2; o != nil {
 		if err := checkNetXOAuth2(o); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	}
 	return nil

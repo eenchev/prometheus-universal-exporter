@@ -77,14 +77,14 @@ const (
 //     numbers from 1 to 65535, and, written, not an empty list.
 func validateTCPConnect(x *model.Collector, r TCPConfig) error {
 	if r.Ports != nil && len(r.Ports) == 0 {
-		return fmt.Errorf("collector %q request.ports is empty; list the ports dialed, such as [22, 443], or leave it out for the target's own port", x.Name)
+		return errors.New("request.ports is empty; list the ports dialed, such as [22, 443], or leave it out for the target's own port")
 	}
 	if !r.ConnectOnly {
 		switch {
 		case len(r.Ports) > 0:
-			return fmt.Errorf("collector %q sets request.ports without request.connect_only; the ports are dialed to check that they take a connection, which connect_only: true does", x.Name)
+			return errors.New("sets request.ports without request.connect_only; the ports are dialed to check that they take a connection, which connect_only: true does")
 		case r.ConnectTimeout != 0:
-			return fmt.Errorf("collector %q sets request.connect_timeout without request.connect_only; a scrape that sends and reads is bounded by its deadline, and connect_timeout is how long connect_only waits for a port", x.Name)
+			return errors.New("sets request.connect_timeout without request.connect_only; a scrape that sends and reads is bounded by its deadline, and connect_timeout is how long connect_only waits for a port")
 		}
 		return nil
 	}
@@ -101,25 +101,25 @@ func validateTCPConnect(x *model.Collector, r TCPConfig) error {
 		{"starttls", x.Request.StartTLS != ""},
 	} {
 		if key.set {
-			return fmt.Errorf("collector %q sets request.connect_only and request.%s; connect_only makes the connection, and its TLS handshake with a tls block, and closes it, writing and reading nothing, so leave %s out", x.Name, key.name, key.name)
+			return fmt.Errorf("sets request.connect_only and request.%s; connect_only makes the connection, and its TLS handshake with a tls block, and closes it, writing and reading nothing, so leave %s out", key.name, key.name)
 		}
 	}
 	switch {
 	case r.UDP:
-		return fmt.Errorf("collector %q sets request.connect_only and request.udp; UDP has no connection to make, and a UDP port answers only a datagram it understands, so leave udp out", x.Name)
+		return errors.New("sets request.connect_only and request.udp; UDP has no connection to make, and a UDP port answers only a datagram it understands, so leave udp out")
 	case x.Request.UnixSocket != "":
-		return fmt.Errorf("collector %q sets request.connect_only and request.unix_socket; connect_only checks a port of the target's host, so leave unix_socket out", x.Name)
+		return errors.New("sets request.connect_only and request.unix_socket; connect_only checks a port of the target's host, so leave unix_socket out")
 	case r.ConnectTimeout != 0 && time.Duration(r.ConnectTimeout) < tcpMinConnectTimeout:
-		return fmt.Errorf("collector %q request.connect_timeout is %s; it is how long a connection may take before the port counts as not open, at least %s", x.Name, time.Duration(r.ConnectTimeout), tcpMinConnectTimeout)
+		return fmt.Errorf("request.connect_timeout is %s; it is how long a connection may take before the port counts as not open, at least %s", time.Duration(r.ConnectTimeout), tcpMinConnectTimeout)
 	case len(r.Ports) > tcpMaxPorts:
-		return fmt.Errorf("collector %q request.ports lists %d ports, more than the %d a scrape dials at once; split them between collectors", x.Name, len(r.Ports), tcpMaxPorts)
+		return fmt.Errorf("request.ports lists %d ports, more than the %d a scrape dials at once; split them between collectors", len(r.Ports), tcpMaxPorts)
 	}
 	for i, port := range r.Ports {
 		if port < 1 || port > 65535 {
-			return fmt.Errorf("collector %q request.ports[%d] is %d; want a port from 1 to 65535", x.Name, i, port)
+			return fmt.Errorf("request.ports[%d] is %d; want a port from 1 to 65535", i, port)
 		}
 		if slices.Contains(r.Ports[:i], port) {
-			return fmt.Errorf("collector %q request.ports lists %d twice; each port is dialed once and is one key of the document", x.Name, port)
+			return fmt.Errorf("request.ports lists %d twice; each port is dialed once and is one key of the document", port)
 		}
 	}
 	return nil

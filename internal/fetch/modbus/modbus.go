@@ -87,9 +87,9 @@ type modbusRequester struct{}
 // Validate checks a modbus collector's request and fills in its defaults.
 func (modbusRequester) Validate(x *model.Collector) error {
 	if unit := x.Request.Unit; unit != nil && (*unit < 0 || *unit > 255) {
-		return fmt.Errorf("collector %q request.unit %d is not a unit id, 0 to 255", x.Name, *unit)
+		return fmt.Errorf("request.unit %d is not a unit id, 0 to 255", *unit)
 	}
-	reads, err := modbusregs.Check(x.Name, fetch.RequestTypeModbus, x.Request.Read, !x.RequestNotMade)
+	reads, err := modbusregs.Check(fetch.RequestTypeModbus, x.Request.Read, !x.RequestNotMade)
 	if err != nil {
 		return err
 	}

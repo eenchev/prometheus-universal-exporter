@@ -3,6 +3,7 @@ package jmx
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -102,7 +103,7 @@ var jmxObjectName = regexp.MustCompile(`^[^:\x00-\x1f]*:[^\x00-\x1f]*[=*][^\x00-
 func checkObjectName(name string) string {
 	_, list, found := strings.Cut(name, ":")
 	switch {
-	case strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+	case model.HasControl(name):
 		return "it has a control character"
 	case !found:
 		return "it has no colon between its domain and its properties"
@@ -238,16 +239,16 @@ func (jmxRequester) Validate(c *model.Collector) error {
 	}
 	switch {
 	case len(r.MBeans) == 0:
-		return fmt.Errorf("collector %q request.mbeans is empty; list the MBeans to read, such as - mbean: java.lang:type=*, or leave it out for every MBean", c.Name)
+		return errors.New("request.mbeans is empty; list the MBeans to read, such as - mbean: java.lang:type=*, or leave it out for every MBean")
 	case len(r.MBeans) > jmxMaxEntries:
-		return fmt.Errorf("collector %q request.mbeans has %d entries, more than %d", c.Name, len(r.MBeans), jmxMaxEntries)
+		return fmt.Errorf("request.mbeans has %d entries, more than %d", len(r.MBeans), jmxMaxEntries)
 	case !slices.Contains(jmxFormats, c.Request.Format):
-		return fmt.Errorf("collector %q request.format is %q; want document or jmx_exporter", c.Name, c.Request.Format)
+		return fmt.Errorf("request.format is %q; want document or jmx_exporter", c.Request.Format)
 	case c.Request.Format == formatJMXExporter && c.Decoder.Type != "" && c.Decoder.Type != "auto" && c.Decoder.Type != "prometheus":
-		return fmt.Errorf("collector %q decodes with %s, but request.format jmx_exporter answers Prometheus text; leave decoder.type out, or set prometheus", c.Name, c.Decoder.Type)
+		return fmt.Errorf("decodes with %s, but request.format jmx_exporter answers Prometheus text; leave decoder.type out, or set prometheus", c.Decoder.Type)
 	}
 	for i, entry := range r.MBeans {
-		where := fmt.Sprintf("collector %q request.mbeans[%d]", c.Name, i)
+		where := fmt.Sprintf("request.mbeans[%d]", i)
 		if why := checkObjectName(entry.MBean); why != "" {
 			return fmt.Errorf("%s.mbean %q is no ObjectName: %s; write domain:key=value, or a pattern such as java.lang:type=* or kafka.server:*", where, entry.MBean, why)
 		}

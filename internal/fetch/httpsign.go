@@ -115,7 +115,7 @@ func validateSignature(c *model.Collector, s *SignatureConfig) error {
 	if s == nil {
 		return nil
 	}
-	where := fmt.Sprintf("collector %q request.signature", c.Name)
+	where := "request.signature"
 	switch {
 	case s.Algorithm != "" && !slices.Contains(signatureAlgorithms, s.Algorithm):
 		return fmt.Errorf("%s.algorithm is %q; want hmac-sha256, the default, hmac-sha1, hmac-sha384 or hmac-sha512", where, s.Algorithm)

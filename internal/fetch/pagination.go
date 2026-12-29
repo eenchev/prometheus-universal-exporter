@@ -71,16 +71,16 @@ func validatePagination(c *model.Collector) error {
 	}
 	switch p.Type {
 	case "":
-		return fmt.Errorf("collector %q request.pagination.type is required: one of %s", c.Name, strings.Join(model.PaginationTypes, ", "))
+		return fmt.Errorf("request.pagination.type is required: one of %s", strings.Join(model.PaginationTypes, ", "))
 	case model.PaginationLink, model.PaginationNextURL, model.PaginationCursor, model.PaginationPage, model.PaginationOffset:
 	default:
-		return fmt.Errorf("collector %q request.pagination.type is %q; want one of %s, in lower case", c.Name, p.Type, strings.Join(model.PaginationTypes, ", "))
+		return fmt.Errorf("request.pagination.type is %q; want one of %s, in lower case", p.Type, strings.Join(model.PaginationTypes, ", "))
 	}
 	if httpRequest(c).Method == http.MethodHead {
-		return fmt.Errorf("collector %q sets request.pagination with method HEAD; the pages are read from their bodies, which the answer to a HEAD request has none of", c.Name)
+		return errors.New("sets request.pagination with method HEAD; the pages are read from their bodies, which the answer to a HEAD request has none of")
 	}
 	if strings.TrimSpace(p.Items) == "" {
-		return fmt.Errorf("collector %q request.pagination.items is required: the jq path of the array each page holds its items in, such as .items, or . for a page that is an array", c.Name)
+		return errors.New("request.pagination.items is required: the jq path of the array each page holds its items in, such as .items, or . for a page that is an array")
 	}
 	// Checked against null at load, within a bound: an expression that
 	// never ends would otherwise hold the load for ever.
@@ -88,18 +88,18 @@ func validatePagination(c *model.Collector) error {
 	_, err := itemsPath(loadCtx, p.Items, nil)
 	cancel()
 	if err != nil {
-		return fmt.Errorf("collector %q request.pagination.items %w", c.Name, err)
+		return fmt.Errorf("request.pagination.items %w", err)
 	}
 	usesNext := p.Type == model.PaginationNextURL || p.Type == model.PaginationCursor
 	switch {
 	case usesNext && strings.TrimSpace(p.Next) == "":
-		return fmt.Errorf("collector %q request.pagination.next is required with type %s: the jq expression of the next page's %s, such as .next", c.Name, p.Type, map[bool]string{true: "URL", false: "cursor"}[p.Type == model.PaginationNextURL])
+		return fmt.Errorf("request.pagination.next is required with type %s: the jq expression of the next page's %s, such as .next", p.Type, map[bool]string{true: "URL", false: "cursor"}[p.Type == model.PaginationNextURL])
 	case !usesNext && p.Next != "":
-		return fmt.Errorf("collector %q sets request.pagination.next, which applies to type next_url and cursor; type %s finds the next page %s", c.Name, p.Type, nextPageBy(p.Type))
+		return fmt.Errorf("sets request.pagination.next, which applies to type next_url and cursor; type %s finds the next page %s", p.Type, nextPageBy(p.Type))
 	}
 	if usesNext {
 		if _, err := expr.CompileJQ(p.Next); err != nil {
-			return fmt.Errorf("collector %q request.pagination.next %q does not compile: %w", c.Name, p.Next, err)
+			return fmt.Errorf("request.pagination.next %q does not compile: %w", p.Next, err)
 		}
 	}
 	if err := validatePaginationParam(c, p); err != nil {
@@ -108,9 +108,9 @@ func validatePagination(c *model.Collector) error {
 	countsPages := p.Type == model.PaginationPage || p.Type == model.PaginationOffset
 	switch {
 	case p.Start != nil && !countsPages:
-		return fmt.Errorf("collector %q sets request.pagination.start, which applies to type page and offset", c.Name)
+		return errors.New("sets request.pagination.start, which applies to type page and offset")
 	case p.Start != nil && *p.Start < 0:
-		return fmt.Errorf("collector %q request.pagination.start must not be negative", c.Name)
+		return errors.New("request.pagination.start must not be negative")
 	case p.Start == nil && p.Type == model.PaginationPage:
 		p.Start = new(int)
 		*p.Start = 1
@@ -119,15 +119,15 @@ func validatePagination(c *model.Collector) error {
 	}
 	switch {
 	case p.Size != 0 && p.Type != model.PaginationOffset:
-		return fmt.Errorf("collector %q sets request.pagination.size, which applies to type offset", c.Name)
+		return errors.New("sets request.pagination.size, which applies to type offset")
 	case p.Size < 0:
-		return fmt.Errorf("collector %q request.pagination.size must not be negative: 0, as the key left out, moves the offset on by the items each page holds", c.Name)
+		return errors.New("request.pagination.size must not be negative: 0, as the key left out, moves the offset on by the items each page holds")
 	}
 	if p.MaxPages == 0 {
 		p.MaxPages = model.DefaultMaxPages
 	}
 	if p.MaxPages < 1 || p.MaxPages > model.MaxMaxPages {
-		return fmt.Errorf("collector %q request.pagination.max_pages must be from 1 to %d", c.Name, model.MaxMaxPages)
+		return fmt.Errorf("request.pagination.max_pages must be from 1 to %d", model.MaxMaxPages)
 	}
 	return nil
 }
@@ -139,21 +139,21 @@ func validatePaginationParam(c *model.Collector, p *model.PaginationConfig) erro
 	usesParam := p.Type == model.PaginationCursor || p.Type == model.PaginationPage || p.Type == model.PaginationOffset
 	switch {
 	case usesParam && strings.TrimSpace(p.Param) == "":
-		return fmt.Errorf("collector %q request.pagination.param is required with type %s: the query parameter the %s is sent in", c.Name, p.Type, map[string]string{model.PaginationCursor: "cursor", model.PaginationPage: "page number", model.PaginationOffset: "offset"}[p.Type])
+		return fmt.Errorf("request.pagination.param is required with type %s: the query parameter the %s is sent in", p.Type, map[string]string{model.PaginationCursor: "cursor", model.PaginationPage: "page number", model.PaginationOffset: "offset"}[p.Type])
 	case !usesParam && p.Param != "":
-		return fmt.Errorf("collector %q sets request.pagination.param, which applies to type cursor, page and offset; type %s finds the next page %s", c.Name, p.Type, nextPageBy(p.Type))
+		return fmt.Errorf("sets request.pagination.param, which applies to type cursor, page and offset; type %s finds the next page %s", p.Type, nextPageBy(p.Type))
 	}
 	if !usesParam {
 		return nil
 	}
 	for _, r := range p.Param {
-		if r < 0x20 || r == 0x7f {
-			return fmt.Errorf("collector %q request.pagination.param %q has the control character %q in it; a parameter's name is sent as written, escaped", c.Name, p.Param, r)
+		if model.IsControl(r) {
+			return fmt.Errorf("request.pagination.param %q has the control character %q in it; a parameter's name is sent as written, escaped", p.Param, r)
 		}
 	}
 	for name := range c.Request.Query {
 		if strings.EqualFold(name, p.Param) {
-			return fmt.Errorf("collector %q sets request.query %q, the parameter request.pagination.param sets on every page; leave it out of request.query, or set request.pagination.start for the first page's", c.Name, name)
+			return fmt.Errorf("sets request.query %q, the parameter request.pagination.param sets on every page; leave it out of request.query, or set request.pagination.start for the first page's", name)
 		}
 	}
 	return nil

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -14,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/statusviews"
@@ -133,7 +134,10 @@ var optInRequestTypes = []string{RequestTypeSMTP, RequestTypeModbus, RequestType
 // gives a small value implementing it (requesttype_<name>.go), whose
 // methods are the type's own.
 type Requester interface {
-	// Validate checks a collector's request and fills in its defaults.
+	// Validate checks a collector's request and fills in its defaults. Its
+	// error says what is wrong, such as `request.unit 300 is not a unit id`
+	// or `has no request.searches`; ValidateRequest puts the collector
+	// before it.
 	Validate(c *model.Collector) error
 	// Fetch performs one request of a collector.
 	Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded http.Header) (*HTTPResponse, error)
@@ -946,10 +950,10 @@ func suggestedRequestType() string {
 	return built[0]
 }
 
-// unbuiltTypeError is the refusal of c's type when the build leaves it out
-// (UnbuiltTypeError); nil for a type the tree does not know.
-func unbuiltTypeError(c *model.Collector, optIn []string) error {
-	return unbuiltError(fmt.Sprintf("collector %q uses request.type %q", c.Name, c.Request.Type), c.Request.Type, optIn)
+// unbuiltTypeError is the refusal of a collector's type when the build leaves
+// it out (UnbuiltTypeError); nil for a type the tree does not know.
+func unbuiltTypeError(requestType string, optIn []string) error {
+	return unbuiltError(fmt.Sprintf("uses request.type %q", requestType), requestType, optIn)
 }
 
 // UnbuiltTypeError is the refusal of what, which needs requestType, a type
@@ -982,21 +986,33 @@ func unbuiltError(what, requestType string, optIn []string) error {
 // The type is taken as written, in lower case and without blanks around it,
 // the one spelling the schemas take; one written otherwise is refused,
 // saying how the type it names is written.
+//
+// This is where the collector is named, once, before what is wrong with its
+// request: the checks it calls, a type's Validate among them, say what is
+// wrong alone, as the checks of a static target's request do for
+// CheckTargetRequest.
 func ValidateRequest(c *model.Collector) error {
+	if err := validateRequest(c); err != nil {
+		return fmt.Errorf("collector %q %w", c.Name, err)
+	}
+	return nil
+}
+
+func validateRequest(c *model.Collector) error {
 	if c.Request.Type == "" {
-		return fmt.Errorf("collector %q has no request.type; it is required, and the supported types are: %s (add `type: %s` to its request block)", c.Name, supportedRequestTypes(), suggestedRequestType())
+		return fmt.Errorf("has no request.type; it is required, and the supported types are: %s (add `type: %s` to its request block)", supportedRequestTypes(), suggestedRequestType())
 	}
 	rt, ok := RequestTypes[c.Request.Type]
 	if !ok {
-		if err := unbuiltTypeError(c, optInRequestTypes); err != nil {
+		if err := unbuiltTypeError(c.Request.Type, optInRequestTypes); err != nil {
 			return err
 		}
 	}
 	if lower := strings.ToLower(strings.TrimSpace(c.Request.Type)); !ok && lower != c.Request.Type && (RequestTypes[lower] != nil || slices.Contains(KnownRequestTypes, lower)) {
-		return fmt.Errorf("collector %q has unsupported request.type %q; a type is written in lower case and without blanks around it: %s", c.Name, c.Request.Type, lower)
+		return fmt.Errorf("has unsupported request.type %q; a type is written in lower case and without blanks around it: %s", c.Request.Type, lower)
 	}
 	if !ok {
-		return fmt.Errorf("collector %q has unsupported request.type %q; the supported types are: %s", c.Name, c.Request.Type, supportedRequestTypes())
+		return fmt.Errorf("has unsupported request.type %q; the supported types are: %s", c.Request.Type, supportedRequestTypes())
 	}
 	// The keys of other types' own are refused as the common part's keys
 	// the type does not take are, the first in the file first; a key of
@@ -1004,11 +1020,11 @@ func ValidateRequest(c *model.Collector) error {
 	retryKeys := retryKeysSet(reflect.ValueOf(c.Request.Retry))
 	for _, key := range model.InFileOrder(append(setKeys(reflect.ValueOf(c.Request), "type"), c.Request.Foreign...), c.Request.Order) {
 		if !rt.Takes(key) {
-			return fmt.Errorf("collector %q sets request.%s, which does not apply to request.type %q", c.Name, key, rt.Name)
+			return fmt.Errorf("sets request.%s, which does not apply to request.type %q", key, rt.Name)
 		}
 		if key == "retry" && slices.Contains(c.Request.Order, key) {
 			if err := checkRetryKeys(rt, retryKeys, c.Request.Order); err != nil {
-				return fmt.Errorf("collector %q %w", c.Name, err)
+				return err
 			}
 			retryKeys = nil
 		}
@@ -1017,7 +1033,7 @@ func ValidateRequest(c *model.Collector) error {
 	// refused as the keys of another type a request block sets are.
 	if own := c.Request.Own; own != nil && (rt.Config == nil || reflect.TypeOf(own) != reflect.TypeOf(rt.Config)) {
 		if set := setKeys(reflect.ValueOf(own)); len(set) > 0 {
-			return fmt.Errorf("collector %q sets request.%s, which does not apply to request.type %q", c.Name, set[0], rt.Name)
+			return fmt.Errorf("sets request.%s, which does not apply to request.type %q", set[0], rt.Name)
 		}
 		c.Request.Own = nil
 	}
@@ -1026,22 +1042,22 @@ func ValidateRequest(c *model.Collector) error {
 		c.Request.Own = rt.Config
 	}
 	if err := checkRetryKeys(rt, retryKeys, c.Request.Order); err != nil {
-		return fmt.Errorf("collector %q %w", c.Name, err)
+		return err
 	}
 	if c.Limits.MaxResponseBytes < 0 {
-		return fmt.Errorf("collector %q limits.max_response_bytes must not be negative", c.Name)
+		return errors.New("limits.max_response_bytes must not be negative")
 	}
 	if err := validateTargetPolicy(c); err != nil {
 		return err
 	}
 	if err := CheckProxyResolve(c.Request.ProxyResolve); err != nil {
-		return fmt.Errorf("collector %q %w", c.Name, err)
+		return err
 	}
 	if err := validateAcceptStatus(c); err != nil {
 		return err
 	}
 	if err := CheckRetry(c.Request.Retry); err != nil {
-		return fmt.Errorf("collector %q %w", c.Name, err)
+		return err
 	}
 	if err := validateRetryStatuses(c); err != nil {
 		return err
@@ -1056,7 +1072,7 @@ func ValidateRequest(c *model.Collector) error {
 	// out, as the schema has it for every type. A type that requires the
 	// account has said so already.
 	if c.Request.Username != "" && strings.TrimSpace(c.Request.Username) == "" {
-		return fmt.Errorf("collector %q request.username is written with blanks alone; name the account, or leave the key out", c.Name)
+		return errors.New("request.username is written with blanks alone; name the account, or leave the key out")
 	}
 	// What the request holds of clock placeholders is found once, for its
 	// trips (clockplaceholders.go).

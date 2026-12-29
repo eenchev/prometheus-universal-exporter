@@ -134,10 +134,10 @@ func validateSSHFileRequest(x *model.Collector) error {
 	}
 	r := &x.Request
 	if err := checkSSHPath("request.root", r.Root); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	if err := checkSSHPath("request.path", r.Path); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return sshclient.ValidateConnection(x, "the file is read as")
 }

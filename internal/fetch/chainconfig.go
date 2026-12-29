@@ -3,6 +3,7 @@
 package fetch
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -46,9 +47,9 @@ func validateChain(c *model.Collector) error {
 	if own.Then == nil {
 		switch {
 		case own.Extract != nil:
-			return fmt.Errorf("collector %q sets request.extract without request.then; the values it reads are sent by the steps of request.then", c.Name)
+			return errors.New("sets request.extract without request.then; the values it reads are sent by the steps of request.then")
 		case c.Answer != "":
-			return fmt.Errorf("collector %q sets answer, which says what a collector with request.then reads; it has no request.then", c.Name)
+			return errors.New("sets answer, which says what a collector with request.then reads; it has no request.then")
 		}
 		return nil
 	}
@@ -60,13 +61,13 @@ func validateChain(c *model.Collector) error {
 		c.Answer = model.ChainAnswerLast
 	case model.ChainAnswerLast, model.ChainAnswerAll:
 	default:
-		return fmt.Errorf("collector %q answer is %q; want last or all", c.Name, c.Answer)
+		return fmt.Errorf("answer is %q; want last or all", c.Answer)
 	}
 	if len(own.Then) == 0 || len(own.Then) > model.MaxChainSteps {
-		return fmt.Errorf("collector %q request.then has %d steps; a chain has 1 to %d steps after its first request, 13 requests in all", c.Name, len(own.Then), model.MaxChainSteps)
+		return fmt.Errorf("request.then has %d steps; a chain has 1 to %d steps after its first request, 13 requests in all", len(own.Then), model.MaxChainSteps)
 	}
 	values := map[string]*chainValue{}
-	if err := readChainValues(c, model.ChainFirst, "request.extract", own.Extract, values); err != nil {
+	if err := readChainValues(model.ChainFirst, "request.extract", own.Extract, values); err != nil {
 		return err
 	}
 	if err := checkFirstRequestRefs(c); err != nil {
@@ -77,33 +78,33 @@ func validateChain(c *model.Collector) error {
 	for i := range own.Then {
 		step := &own.Then[i]
 		at := fmt.Sprintf("request.then[%d]", i)
-		if err := checkStepName(c, step.Name, at, names); err != nil {
+		if err := checkStepName(step.Name, at, names); err != nil {
 			return err
 		}
 		at = fmt.Sprintf("request.then[%d] (%q)", i, step.Name)
 		if step.ForEach != "" {
 			if fanOut != "" {
-				return fmt.Errorf("collector %q %s sets for_each, as step %q does; a chain has at most one fan-out", c.Name, at, fanOut)
+				return fmt.Errorf("%s sets for_each, as step %q does; a chain has at most one fan-out", at, fanOut)
 			}
 			fanOut = step.Name
 		}
 		if err := validateChainStep(c, step, at, values); err != nil {
 			return err
 		}
-		if err := readChainValues(c, step.Name, at+".extract", step.Extract, values); err != nil {
+		if err := readChainValues(step.Name, at+".extract", step.Extract, values); err != nil {
 			return err
 		}
 	}
 	for _, name := range model.SortedKeys(values) {
 		if v := values[name]; !v.used {
-			return fmt.Errorf("collector %q reads the value %q in step %q, which no later step sends, fans out over or reads in its when; leave it out", c.Name, name, v.step)
+			return fmt.Errorf("reads the value %q in step %q, which no later step sends, fans out over or reads in its when; leave it out", name, v.step)
 		}
 	}
 	if last := own.Then[len(own.Then)-1]; last.When != "" && c.Answer == model.ChainAnswerLast {
-		return fmt.Errorf("collector %q ends with the step %q, which has a when, under answer: last; skipped, it would leave another step's answer to be read as its own, so set answer: all, where a skipped step is null, or add a step after it", c.Name, last.Name)
+		return fmt.Errorf("ends with the step %q, which has a when, under answer: last; skipped, it would leave another step's answer to be read as its own, so set answer: all, where a skipped step is null, or add a step after it", last.Name)
 	}
 	if last := own.Then[len(own.Then)-1]; last.ForEach != "" && c.Answer == model.ChainAnswerLast {
-		return fmt.Errorf("collector %q ends with the fan-out step %q under answer: last; a fan-out's answers are not one response, so set answer: all, or add a step after it", c.Name, last.Name)
+		return fmt.Errorf("ends with the fan-out step %q under answer: last; a fan-out's answers are not one response, so set answer: all, or add a step after it", last.Name)
 	}
 	c.Request.Own = own
 	return nil
@@ -114,49 +115,49 @@ func checkChainBeside(c *model.Collector) error {
 	own := httpRequest(c)
 	switch {
 	case own.Pagination != nil:
-		return fmt.Errorf("collector %q sets request.pagination beside request.then; a chain's requests are not paged", c.Name)
+		return errors.New("sets request.pagination beside request.then; a chain's requests are not paged")
 	case c.Cache.Revalidate != nil && *c.Cache.Revalidate:
-		return fmt.Errorf("collector %q sets cache.revalidate beside request.then; one answer's validators cannot speak for the chain's answers", c.Name)
+		return errors.New("sets cache.revalidate beside request.then; one answer's validators cannot speak for the chain's answers")
 	case len(c.Request.RedirectTrustedHosts) > 0:
-		return fmt.Errorf("collector %q sets request.redirect_trusted_hosts beside request.then; every request of a chain, redirects included, stays on the target's origin", c.Name)
+		return errors.New("sets request.redirect_trusted_hosts beside request.then; every request of a chain, redirects included, stays on the target's origin")
 	}
 	return nil
 }
 
 // checkStepName checks a step's name and notes it.
-func checkStepName(c *model.Collector, name, at string, names map[string]bool) error {
+func checkStepName(name, at string, names map[string]bool) error {
 	switch {
 	case name == "":
-		return fmt.Errorf("collector %q %s has no name; a step is named with letters, digits and _, such as last_build", c.Name, at)
+		return fmt.Errorf("%s has no name; a step is named with letters, digits and _, such as last_build", at)
 	case name == model.ChainFirst:
-		return fmt.Errorf("collector %q %s is named %q, the name of the collector's own request; choose another", c.Name, at, name)
+		return fmt.Errorf("%s is named %q, the name of the collector's own request; choose another", at, name)
 	case !chainStepName.MatchString(name):
-		return fmt.Errorf("collector %q %s is named %q; a step's name is lower-case letters, digits and _, and does not start with a digit", c.Name, at, name)
+		return fmt.Errorf("%s is named %q; a step's name is lower-case letters, digits and _, and does not start with a digit", at, name)
 	case names[name]:
-		return fmt.Errorf("collector %q has two steps named %q; a step's name is unique in the collector", c.Name, name)
+		return fmt.Errorf("has two steps named %q; a step's name is unique in the collector", name)
 	}
 	names[name] = true
 	return nil
 }
 
 // readChainValues checks the values a step reads, and notes them.
-func readChainValues(c *model.Collector, step, at string, extract map[string]model.ChainExtract, values map[string]*chainValue) error {
+func readChainValues(step, at string, extract map[string]model.ChainExtract, values map[string]*chainValue) error {
 	if extract == nil {
 		return nil
 	}
 	if len(extract) == 0 || len(extract) > model.MaxChainValues {
-		return fmt.Errorf("collector %q %s reads %d values; a step reads 1 to %d", c.Name, at, len(extract), model.MaxChainValues)
+		return fmt.Errorf("%s reads %d values; a step reads 1 to %d", at, len(extract), model.MaxChainValues)
 	}
 	for _, name := range model.SortedKeys(extract) {
 		if !chainNamePattern.MatchString(name) {
-			return fmt.Errorf("collector %q %s names a value %q; a value's name is letters, digits and _, and does not start with a digit", c.Name, at, name)
+			return fmt.Errorf("%s names a value %q; a value's name is letters, digits and _, and does not start with a digit", at, name)
 		}
 		if earlier, ok := values[name]; ok {
-			return fmt.Errorf("collector %q %s reads the value %q, which step %q reads already; give it another name", c.Name, at, name, earlier.step)
+			return fmt.Errorf("%s reads the value %q, which step %q reads already; give it another name", at, name, earlier.step)
 		}
 		e := extract[name]
 		if err := checkLoginExtract(e.Place(), at+"."+name); err != nil {
-			return fmt.Errorf("collector %q %w", c.Name, err)
+			return err
 		}
 		values[name] = &chainValue{step: step, json: e.JSON != ""}
 	}
@@ -180,13 +181,13 @@ func checkFirstRequestRefs(c *model.Collector) error {
 	for _, where := range model.SortedKeys(texts) {
 		_, refs, err := rewriteChainRefs(where, texts[where])
 		if err != nil {
-			return fmt.Errorf("collector %q %w", c.Name, err)
+			return err
 		}
 		if len(refs) > 0 {
-			return fmt.Errorf("collector %q %s has %s, but it is the chain's first request, which no step has read a value for; send values in the steps of request.then", c.Name, where, refText(refs[0]))
+			return fmt.Errorf("%s has %s, but it is the chain's first request, which no step has read a value for; send values in the steps of request.then", where, refText(refs[0]))
 		}
 		if strings.Contains(texts[where], "{{"+chainParamPrefix) {
-			return fmt.Errorf("collector %q %s has a placeholder named %s…, a name the chain keeps for itself", c.Name, where, chainParamPrefix)
+			return fmt.Errorf("%s has a placeholder named %s…, a name the chain keeps for itself", where, chainParamPrefix)
 		}
 	}
 	return nil
@@ -205,18 +206,18 @@ func refText(r chainRef) string {
 
 // validateChainStep checks one step and fills in its defaults.
 func validateChainStep(c *model.Collector, step *model.ChainStep, at string, values map[string]*chainValue) error {
-	if err := checkWhen(c, step, at, values); err != nil {
+	if err := checkWhen(step, at, values); err != nil {
 		return err
 	}
 	if err := checkStepRequest(c, step, at); err != nil {
 		return err
 	}
-	if err := checkStepFanOut(c, step, at, values); err != nil {
+	if err := checkStepFanOut(step, at, values); err != nil {
 		return err
 	}
 	fields, err := stepFields(*step, at)
 	if err != nil {
-		return fmt.Errorf("collector %q %w", c.Name, err)
+		return err
 	}
 	for _, f := range fields {
 		for _, ref := range f.refs {
@@ -224,20 +225,20 @@ func validateChainStep(c *model.Collector, step *model.ChainStep, at string, val
 			case "chain":
 				v, ok := values[ref.Name]
 				if !ok {
-					return fmt.Errorf("collector %q %s sends {{chain.%s}}, which no step before it reads; read it with extract in the first request or an earlier step", c.Name, f.Where, ref.Name)
+					return fmt.Errorf("%s sends {{chain.%s}}, which no step before it reads; read it with extract in the first request or an earlier step", f.Where, ref.Name)
 				}
 				v.used = true
 			default:
 				if step.ForEach == "" {
-					return fmt.Errorf("collector %q %s sends %s, which only a fan-out step has; set for_each, or send a value with {{chain.<name>}}", c.Name, f.Where, refText(ref))
+					return fmt.Errorf("%s sends %s, which only a fan-out step has; set for_each, or send a value with {{chain.<name>}}", f.Where, refText(ref))
 				}
 			}
 		}
 		if strings.Contains(f.Text, "{{"+chainParamPrefix) && strings.Count(f.Text, "{{"+chainParamPrefix) > len(f.refs) {
-			return fmt.Errorf("collector %q %s has a placeholder named %s…, a name the chain keeps for itself", c.Name, f.Where, chainParamPrefix)
+			return fmt.Errorf("%s has a placeholder named %s…, a name the chain keeps for itself", f.Where, chainParamPrefix)
 		}
 		if err := f.check(); err != nil {
-			return fmt.Errorf("collector %q %w", c.Name, err)
+			return err
 		}
 	}
 	return nil
@@ -253,7 +254,7 @@ func checkStepRequest(c *model.Collector, step *model.ChainStep, at string) erro
 		}
 	}
 	if bodies > 1 {
-		return fmt.Errorf("collector %q %s sets %d of body, form and json; a step sends at most one body", c.Name, at, bodies)
+		return fmt.Errorf("%s sets %d of body, form and json; a step sends at most one body", at, bodies)
 	}
 	switch {
 	case step.Method == "" && bodies > 0:
@@ -263,43 +264,43 @@ func checkStepRequest(c *model.Collector, step *model.ChainStep, at string) erro
 	}
 	step.Method = strings.ToUpper(step.Method)
 	if !slices.Contains(chainMethods, step.Method) {
-		return fmt.Errorf("collector %q %s has the method %q; a step uses GET, HEAD, POST, PUT or PATCH", c.Name, at, step.Method)
+		return fmt.Errorf("%s has the method %q; a step uses GET, HEAD, POST, PUT or PATCH", at, step.Method)
 	}
 	if bodies > 0 && (step.Method == http.MethodGet || step.Method == http.MethodHead) {
-		return fmt.Errorf("collector %q %s sends a body with %s; use POST, PUT or PATCH", c.Name, at, step.Method)
+		return fmt.Errorf("%s sends a body with %s; use POST, PUT or PATCH", at, step.Method)
 	}
 	if step.URL != "" {
 		if step.Path != "" {
-			return fmt.Errorf("collector %q %s sets both path and url; a step is sent to one of them", c.Name, at)
+			return fmt.Errorf("%s sets both path and url; a step is sent to one of them", at)
 		}
 		if !chainURLPattern.MatchString(step.URL) {
-			return fmt.Errorf("collector %q %s url is %q; a url is one placeholder of a link a step read, alone, such as \"{{chain.next}}\", and a path on the target is written with path", c.Name, at, step.URL)
+			return fmt.Errorf("%s url is %q; a url is one placeholder of a link a step read, alone, such as \"{{chain.next}}\", and a path on the target is written with path", at, step.URL)
 		}
 	}
-	if err := checkStepPath(c, step.Path, at); err != nil {
+	if err := checkStepPath(step.Path, at); err != nil {
 		return err
 	}
 	if err := checkStepHeaders(c, step.Headers, at); err != nil {
 		return err
 	}
 	if err := checkQueryNames(step.Query); err != nil {
-		return fmt.Errorf("collector %q %s %w", c.Name, at, err)
+		return fmt.Errorf("%s %w", at, err)
 	}
 	for name := range step.Query {
 		if strings.Contains(name, "{{") {
-			return fmt.Errorf("collector %q %s query name %q has a placeholder; placeholders stand only in query values", c.Name, at, name)
+			return fmt.Errorf("%s query name %q has a placeholder; placeholders stand only in query values", at, name)
 		}
 	}
 	for _, form := range []map[string]string{step.Form, step.JSON} {
 		for name := range form {
 			if name == "" || strings.Contains(name, "{{") {
-				return fmt.Errorf("collector %q %s has a form or json field named %q; a field's name is written as text, without a placeholder", c.Name, at, name)
+				return fmt.Errorf("%s has a form or json field named %q; a field's name is written as text, without a placeholder", at, name)
 			}
 		}
 	}
 	if step.AcceptStatus != nil {
 		if err := normalizeAcceptedStatuses(step.AcceptStatus); err != nil {
-			return fmt.Errorf("collector %q %s.accept_status %w", c.Name, at, err)
+			return fmt.Errorf("%s.accept_status %w", at, err)
 		}
 	}
 	return nil
@@ -307,13 +308,13 @@ func checkStepRequest(c *model.Collector, step *model.ChainStep, at string) erro
 
 // checkStepPath refuses a path that names a scheme or a host: a step asks
 // the target alone.
-func checkStepPath(c *model.Collector, path, at string) error {
+func checkStepPath(path, at string) error {
 	if path == "" {
 		return nil
 	}
 	parsed, err := url.Parse(path)
 	if strings.HasPrefix(path, "//") || strings.Contains(path, "://") || err == nil && (parsed.Scheme != "" || parsed.Host != "") {
-		return fmt.Errorf("collector %q %s path %q names a scheme or a host; a step's path is a path on the target, since a chain asks one target only", c.Name, at, path)
+		return fmt.Errorf("%s path %q names a scheme or a host; a step's path is a path on the target, since a chain asks one target only", at, path)
 	}
 	return nil
 }
@@ -322,7 +323,7 @@ func checkStepPath(c *model.Collector, path, at string) error {
 // carries the collector's credentials, which every step sends as they are.
 func checkStepHeaders(c *model.Collector, headers map[string]string, at string) error {
 	if err := CheckHeaderNames(headers); err != nil {
-		return fmt.Errorf("collector %q %s.headers %w", c.Name, at, err)
+		return fmt.Errorf("%s.headers %w", at, err)
 	}
 	tokenHeader := ""
 	if l := c.Request.Login; l != nil {
@@ -330,14 +331,14 @@ func checkStepHeaders(c *model.Collector, headers map[string]string, at string) 
 	}
 	for name := range headers {
 		if strings.Contains(name, "{{") {
-			return fmt.Errorf("collector %q %s.headers name %q has a placeholder; placeholders stand only in header values", c.Name, at, name)
+			return fmt.Errorf("%s.headers name %q has a placeholder; placeholders stand only in header values", at, name)
 		}
 		if err := CheckHeaderValue(headers[name]); err != nil {
-			return fmt.Errorf("collector %q %s.headers %s %w", c.Name, at, name, err)
+			return fmt.Errorf("%s.headers %s %w", at, name, err)
 		}
 		canonical := http.CanonicalHeaderKey(name)
 		if canonical == "Authorization" || canonical == tokenHeader {
-			return fmt.Errorf("collector %q %s.headers sets %s, which carries the collector's credentials; every step sends the collector's own", c.Name, at, canonical)
+			return fmt.Errorf("%s.headers sets %s, which carries the collector's credentials; every step sends the collector's own", at, canonical)
 		}
 	}
 	return nil
@@ -345,39 +346,39 @@ func checkStepHeaders(c *model.Collector, headers map[string]string, at string) 
 
 // checkStepFanOut checks for_each and the keys of a fan-out, and fills in
 // their defaults.
-func checkStepFanOut(c *model.Collector, step *model.ChainStep, at string, values map[string]*chainValue) error {
+func checkStepFanOut(step *model.ChainStep, at string, values map[string]*chainValue) error {
 	if step.ForEach == "" {
 		if step.Concurrency != 0 || step.MaxItems != 0 || step.OnItemError != "" {
-			return fmt.Errorf("collector %q %s sets concurrency, max_items or on_item_error without for_each; they apply to a fan-out step", c.Name, at)
+			return fmt.Errorf("%s sets concurrency, max_items or on_item_error without for_each; they apply to a fan-out step", at)
 		}
 		return nil
 	}
 	v, ok := values[step.ForEach]
 	switch {
 	case !ok:
-		return fmt.Errorf("collector %q %s for_each names %q, which no step before it reads; name a json value of an earlier step", c.Name, at, step.ForEach)
+		return fmt.Errorf("%s for_each names %q, which no step before it reads; name a json value of an earlier step", at, step.ForEach)
 	case !v.json:
-		return fmt.Errorf("collector %q %s for_each names %q, which is not a json value; a fan-out goes over a list a jq expression reads, such as {json: '[.jobs[].name]'}", c.Name, at, step.ForEach)
+		return fmt.Errorf("%s for_each names %q, which is not a json value; a fan-out goes over a list a jq expression reads, such as {json: '[.jobs[].name]'}", at, step.ForEach)
 	}
 	v.used = true
 	switch {
 	case step.Concurrency == 0:
 		step.Concurrency = model.DefaultChainConcurrency
 	case step.Concurrency < 1 || step.Concurrency > model.MaxChainConcurrency:
-		return fmt.Errorf("collector %q %s concurrency is %d; want 1 to %d", c.Name, at, step.Concurrency, model.MaxChainConcurrency)
+		return fmt.Errorf("%s concurrency is %d; want 1 to %d", at, step.Concurrency, model.MaxChainConcurrency)
 	}
 	switch {
 	case step.MaxItems == 0:
 		step.MaxItems = model.DefaultChainMaxItems
 	case step.MaxItems < 1 || step.MaxItems > model.MaxChainMaxItems:
-		return fmt.Errorf("collector %q %s max_items is %d; want 1 to %d", c.Name, at, step.MaxItems, model.MaxChainMaxItems)
+		return fmt.Errorf("%s max_items is %d; want 1 to %d", at, step.MaxItems, model.MaxChainMaxItems)
 	}
 	switch step.OnItemError {
 	case "":
 		step.OnItemError = model.ChainItemFail
 	case model.ChainItemFail, model.ChainItemSkip:
 	default:
-		return fmt.Errorf("collector %q %s on_item_error is %q; want fail or skip", c.Name, at, step.OnItemError)
+		return fmt.Errorf("%s on_item_error is %q; want fail or skip", at, step.OnItemError)
 	}
 	return nil
 }

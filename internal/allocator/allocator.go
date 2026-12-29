@@ -322,7 +322,7 @@ const maxVersionBytes = 128
 // none when it is longer than maxVersionBytes or holds a control character,
 // which no build's version does.
 func keptVersion(v string) string {
-	if len(v) > maxVersionBytes || strings.ContainsFunc(v, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+	if len(v) > maxVersionBytes || model.HasControl(v) {
 		return ""
 	}
 	return v

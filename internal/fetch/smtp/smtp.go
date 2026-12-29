@@ -143,30 +143,30 @@ func (smtpRequester) Validate(x *model.Collector) error {
 		r.StartTLS = smtpStartTLSAuto
 	case smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever:
 	default:
-		return fmt.Errorf("collector %q request.starttls %q is not auto, required or never", x.Name, r.StartTLS)
+		return fmt.Errorf("request.starttls %q is not auto, required or never", r.StartTLS)
 	}
 	if own.Hello != "" && (strings.ContainsFunc(own.Hello, func(c rune) bool { return c <= ' ' || c == 0x7f }) || fetch.HasPathParams(own.Hello)) {
-		return fmt.Errorf("collector %q request.hello %q is not a name a client gives in EHLO: a host name or an address literal such as [192.0.2.7], with no blank and no placeholder", x.Name, own.Hello)
+		return fmt.Errorf("request.hello %q is not a name a client gives in EHLO: a host name or an address literal such as [192.0.2.7], with no blank and no placeholder", own.Hello)
 	}
 	if err := mailauth.CheckLogin(x, "AUTH sends both"); err != nil {
 		return err
 	}
 	if len(own.RcptTo) > 0 && own.MailFrom == "" {
-		return fmt.Errorf("collector %q sets request.rcpt_to without request.mail_from; a server takes a recipient after a sender, so name one, or <> for the null sender", x.Name)
+		return errors.New("sets request.rcpt_to without request.mail_from; a server takes a recipient after a sender, so name one, or <> for the null sender")
 	}
 	if len(own.RcptTo) > smtpMaxRecipients {
-		return fmt.Errorf("collector %q request.rcpt_to has %d addresses, more than the %d a check asks a server about", x.Name, len(own.RcptTo), smtpMaxRecipients)
+		return fmt.Errorf("request.rcpt_to has %d addresses, more than the %d a check asks a server about", len(own.RcptTo), smtpMaxRecipients)
 	}
 	for _, field := range smtpTemplates(&model.Collector{Request: model.RequestConfig{Own: own}}, fetch.RequestOverrides{}) {
 		placeholders, err := field.Parse()
 		if err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 		if len(placeholders) == 0 && field.Text != "<>" && !smtpAddress.MatchString(field.Text) {
-			return fmt.Errorf("collector %q %s %q is not an address, local@domain, with no blank or angle bracket", x.Name, field.Where, field.Text)
+			return fmt.Errorf("%s %q is not an address, local@domain, with no blank or angle bracket", field.Where, field.Text)
 		}
 		if field.Text == "<>" && field.Where != "request.mail_from" {
-			return fmt.Errorf("collector %q %s is <>, the null sender, which is no recipient", x.Name, field.Where)
+			return fmt.Errorf("%s is <>, the null sender, which is no recipient", field.Where)
 		}
 	}
 	r.Own = own

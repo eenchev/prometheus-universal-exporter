@@ -4,6 +4,7 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -76,24 +77,24 @@ func validateFastCGI(c *model.Collector, f *FastCGIConfig) error {
 	}
 	switch {
 	case c.Request.ProxyURL != "" || c.Request.ProxyBasicAuth != nil || c.Request.ProxyResolve != "":
-		return fmt.Errorf("collector %q sets request.fastcgi and request.proxy_url, proxy_basic_auth or proxy_resolve; a FastCGI request goes to the application, never through an HTTP proxy, so leave the proxy keys out", c.Name)
+		return errors.New("sets request.fastcgi and request.proxy_url, proxy_basic_auth or proxy_resolve; a FastCGI request goes to the application, never through an HTTP proxy, so leave the proxy keys out")
 	case c.Request.Login != nil:
-		return fmt.Errorf("collector %q sets request.fastcgi and request.login; a login is an HTTP request of its own, which a FastCGI application does not answer, so leave login out", c.Name)
+		return errors.New("sets request.fastcgi and request.login; a login is an HTTP request of its own, which a FastCGI application does not answer, so leave login out")
 	case c.Request.TLS != model.TLSConfig{}:
-		return fmt.Errorf("collector %q sets request.fastcgi and request.tls; FastCGI is spoken in plaintext, on a port or a Unix socket of the application's, so leave tls out", c.Name)
+		return errors.New("sets request.fastcgi and request.tls; FastCGI is spoken in plaintext, on a port or a Unix socket of the application's, so leave tls out")
 	case strings.Contains(f.DocumentRoot, "{{"):
-		return fmt.Errorf("collector %q request.fastcgi.document_root has a placeholder; the script is the configuration's alone", c.Name)
+		return errors.New("request.fastcgi.document_root has a placeholder; the script is the configuration's alone")
 	case f.DocumentRoot != "" && !strings.HasPrefix(f.DocumentRoot, "/"):
-		return fmt.Errorf("collector %q request.fastcgi.document_root %q is not an absolute path; write the directory the application's scripts are in, such as /var/www/html, or leave it out", c.Name, f.DocumentRoot)
+		return fmt.Errorf("request.fastcgi.document_root %q is not an absolute path; write the directory the application's scripts are in, such as /var/www/html, or leave it out", f.DocumentRoot)
 	}
 	for name, value := range f.Params {
 		switch {
 		case !fastcgiParamName.MatchString(name):
-			return fmt.Errorf("collector %q request.fastcgi.params %q is not a CGI variable's name; write letters, digits and _, not starting with a digit, such as SERVER_NAME", c.Name, name)
+			return fmt.Errorf("request.fastcgi.params %q is not a CGI variable's name; write letters, digits and _, not starting with a digit, such as SERVER_NAME", name)
 		case strings.Contains(value, "{{"):
-			return fmt.Errorf("collector %q request.fastcgi.params.%s has a placeholder; the parameters are the configuration's alone", c.Name, name)
-		case strings.IndexFunc(value, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0:
-			return fmt.Errorf("collector %q request.fastcgi.params.%s has a control character in it, almost always the line break an environment variable ended with", c.Name, name)
+			return fmt.Errorf("request.fastcgi.params.%s has a placeholder; the parameters are the configuration's alone", name)
+		case model.HasControl(value):
+			return fmt.Errorf("request.fastcgi.params.%s has a control character in it, almost always the line break an environment variable ended with", name)
 		}
 	}
 	return nil

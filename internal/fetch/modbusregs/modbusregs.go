@@ -68,17 +68,17 @@ var exceptions = map[byte]string{
 
 // Check checks the reads of collector, of request.type typeName, and fills
 // in their defaults. required says a collector must have at least one.
-func Check(collector, typeName string, reads []Read, required bool) ([]Read, error) {
+func Check(typeName string, reads []Read, required bool) ([]Read, error) {
 	if len(reads) == 0 && required {
-		return nil, fmt.Errorf("collector %q request.read is required for request.type %s: the registers or bits the scrape reads", collector, typeName)
+		return nil, fmt.Errorf("request.read is required for request.type %s: the registers or bits the scrape reads", typeName)
 	}
 	if len(reads) > model.ModbusMaxReads {
-		return nil, fmt.Errorf("collector %q request.read has %d reads, more than %d", collector, len(reads), model.ModbusMaxReads)
+		return nil, fmt.Errorf("request.read has %d reads, more than %d", len(reads), model.ModbusMaxReads)
 	}
 	names := map[string]bool{}
 	out := make([]Read, len(reads))
 	for i, r := range reads {
-		where := fmt.Sprintf("collector %q request.read[%d]", collector, i)
+		where := fmt.Sprintf("request.read[%d]", i)
 		if err := model.CheckDocumentName(where, r.Name, "read", names); err != nil {
 			return nil, err
 		}

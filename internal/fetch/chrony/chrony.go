@@ -143,21 +143,21 @@ func (chronyRequester) Validate(c *model.Collector) error {
 		r.Reports = []string{reportTracking}
 	}
 	if len(r.Reports) == 0 {
-		return fmt.Errorf("collector %q request.reports is empty; list what a scrape asks chronyd for of tracking, sources, sourcestats and serverstats, or leave it out for tracking alone", c.Name)
+		return errors.New("request.reports is empty; list what a scrape asks chronyd for of tracking, sources, sourcestats and serverstats, or leave it out for tracking alone")
 	}
 	for i, report := range r.Reports {
 		if !slices.Contains(chronyReports, report) {
-			return fmt.Errorf("collector %q request.reports has %q; want tracking, sources, sourcestats or serverstats, in lower case", c.Name, report)
+			return fmt.Errorf("request.reports has %q; want tracking, sources, sourcestats or serverstats, in lower case", report)
 		}
 		if slices.Contains(r.Reports[:i], report) {
-			return fmt.Errorf("collector %q request.reports lists %s twice", c.Name, report)
+			return fmt.Errorf("request.reports lists %s twice", report)
 		}
 	}
 	if err := fetch.ValidateUnixSocket(c, c.Request.UnixSocket); err != nil {
 		return err
 	}
 	if slices.Contains(r.Reports, reportServerstats) && c.Request.UnixSocket == "" {
-		return fmt.Errorf("collector %q request.reports has serverstats, which chronyd answers over its Unix socket alone; set request.unix_socket, such as /var/run/chrony/chronyd.sock", c.Name)
+		return errors.New("request.reports has serverstats, which chronyd answers over its Unix socket alone; set request.unix_socket, such as /var/run/chrony/chronyd.sock")
 	}
 	c.Request.Own = r
 	return nil

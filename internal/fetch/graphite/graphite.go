@@ -174,12 +174,12 @@ func (graphiteRequester) Method(c *model.Collector, overrides fetch.RequestOverr
 func validateGraphiteRequest(x *model.Collector) error {
 	own := graphiteRequest(x)
 	if len(own.Targets) == 0 {
-		return fmt.Errorf("collector %q has no request.targets; a graphite collector asks the render API for the series of at least one Graphite expression, such as app.*.requests.count", x.Name)
+		return errors.New("has no request.targets; a graphite collector asks the render API for the series of at least one Graphite expression, such as app.*.requests.count")
 	}
 	for _, name := range model.SortedKeys(x.Request.Query) {
 		for _, own := range graphiteOwnParams {
 			if strings.EqualFold(name, own) {
-				return fmt.Errorf("collector %q sets request.query %s, which a graphite collector sets itself: target from request.targets, from and until from request.from and request.until, and format always json", x.Name, name)
+				return fmt.Errorf("sets request.query %s, which a graphite collector sets itself: target from request.targets, from and until from request.from and request.until, and format always json", name)
 			}
 		}
 	}
@@ -189,7 +189,7 @@ func validateGraphiteRequest(x *model.Collector) error {
 	}{{"from", &own.From}, {"until", &own.Until}} {
 		*window.value = strings.TrimSpace(*window.value)
 		if err := checkGraphiteWindow(*window.value); err != nil {
-			return fmt.Errorf("collector %q request.%s: %w", x.Name, window.key, err)
+			return fmt.Errorf("request.%s: %w", window.key, err)
 		}
 	}
 	if x.Request.Path == "" {
@@ -209,11 +209,11 @@ func validateGraphiteRequest(x *model.Collector) error {
 	}
 	for i, expression := range own.Targets {
 		if err := checkGraphiteExpression(withoutPlaceholders(expression)); err != nil {
-			return fmt.Errorf("collector %q request.targets[%d] %q: %w", x.Name, i, expression, err)
+			return fmt.Errorf("request.targets[%d] %q: %w", i, expression, err)
 		}
 	}
 	if err := refuseRepeatedExpressions(own.Targets); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	return nil
 }
@@ -380,7 +380,7 @@ func checkGraphiteExpression(expression string) error {
 	escaped := false
 	for _, r := range expression {
 		switch {
-		case r < 0x20 || r == 0x7f:
+		case model.IsControl(r):
 			return errors.New("has a control character in it")
 		case escaped:
 			escaped = false

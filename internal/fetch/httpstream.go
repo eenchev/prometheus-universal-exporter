@@ -53,7 +53,7 @@ func validateStream(c *model.Collector) error {
 	if s == nil {
 		return nil
 	}
-	at := fmt.Sprintf("collector %q request.stream", c.Name)
+	at := "request.stream"
 	switch {
 	case s.Messages < 0 || s.Messages > streamMaxMessages:
 		return fmt.Errorf("%s.messages %d is not 1 to %d", at, s.Messages, streamMaxMessages)

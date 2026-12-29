@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -86,27 +87,13 @@ func (BrokerTarget[S]) Display(target string) string {
 }
 
 // CheckBrokerAccount holds a collector's tls block and account to the rules
-// of the types that take them: a client certificate with both its files, a
-// server_name that is a host's name, and an account that is whole, with no
-// placeholder or control character in it.
+// of CheckNetAccount, and the account to being whole: a user with a password.
 func CheckBrokerAccount(x *model.Collector) error {
-	r, t := &x.Request, x.Request.TLS
-	switch {
-	case (t.CertFile == "") != (t.KeyFile == ""):
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	case (r.Username == "") != (strings.TrimSpace(r.PasswordFile) == "") && !x.RequestNotMade:
-		return fmt.Errorf("collector %q sets only one of request.username and password_file; an account is the two together", x.Name)
-	case HasPathParams(r.Username) || HasPathParams(r.PasswordFile):
-		return fmt.Errorf("collector %q request.username or password_file has a placeholder; the account is used as it is written", x.Name)
-	case strings.ContainsFunc(r.Username, func(c rune) bool { return c < 0x20 || c == 0x7f }):
-		return fmt.Errorf("collector %q request.username holds a control character", x.Name)
+	r := &x.Request
+	if (r.Username == "") != (strings.TrimSpace(r.PasswordFile) == "") && !x.RequestNotMade {
+		return errors.New("sets only one of request.username and password_file; an account is the two together")
 	}
-	if t.ServerName != "" {
-		if _, err := CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
-		}
-	}
-	return nil
+	return CheckNetAccount(x)
 }
 
 // BrokerSaid is text a broker sent, as an error shows it: its control

@@ -181,52 +181,52 @@ func (kafkaRequester) Validate(c *model.Collector) error {
 	r, req := kafkaRequest(c), &c.Request
 	switch mechanism := kafkaMechanism(c); {
 	case r.SASLMechanism != "" && !slices.Contains(kafkaMechanisms, r.SASLMechanism):
-		return fmt.Errorf("collector %q request.sasl_mechanism %q is none of %s", c.Name, r.SASLMechanism, strings.Join(kafkaMechanisms, ", "))
+		return fmt.Errorf("request.sasl_mechanism %q is none of %s", r.SASLMechanism, strings.Join(kafkaMechanisms, ", "))
 	case req.BearerTokenFile != "" && (req.Username != "" || req.PasswordFile != ""):
-		return fmt.Errorf("collector %q sets request.bearer_token_file beside request.username or password_file; a kafka login sends a token or a user and a password", c.Name)
+		return errors.New("sets request.bearer_token_file beside request.username or password_file; a kafka login sends a token or a user and a password")
 	case fetch.HasPathParams(req.BearerTokenFile):
-		return fmt.Errorf("collector %q request.bearer_token_file has a placeholder; the token is the configuration's", c.Name)
+		return errors.New("request.bearer_token_file has a placeholder; the token is the configuration's")
 	case mechanism == kafkaOAuthBearer && req.BearerTokenFile == "":
-		return fmt.Errorf("collector %q request.sasl_mechanism is OAUTHBEARER, which sends a token: set request.bearer_token_file", c.Name)
+		return errors.New("request.sasl_mechanism is OAUTHBEARER, which sends a token: set request.bearer_token_file")
 	case r.AWSRegion != "" && mechanism != kafkaAWSMSKIAM:
-		return fmt.Errorf("collector %q sets request.region without request.sasl_mechanism AWS_MSK_IAM, the login it signs for", c.Name)
+		return errors.New("sets request.region without request.sasl_mechanism AWS_MSK_IAM, the login it signs for")
 	case r.AWSRegion != "" && !kafkaRegionName.MatchString(r.AWSRegion):
-		return fmt.Errorf("collector %q request.region is %q; want a region's name, such as eu-west-1", c.Name, r.AWSRegion)
+		return fmt.Errorf("request.region is %q; want a region's name, such as eu-west-1", r.AWSRegion)
 	case mechanism == kafkaAWSMSKIAM && (req.Username != "" || req.PasswordFile != "" || req.BearerTokenFile != ""):
-		return fmt.Errorf("collector %q sets request.sasl_mechanism AWS_MSK_IAM beside request.username, password_file or bearer_token_file; the login signs its token with the AWS credentials the AWS SDK finds", c.Name)
+		return errors.New("sets request.sasl_mechanism AWS_MSK_IAM beside request.username, password_file or bearer_token_file; the login signs its token with the AWS credentials the AWS SDK finds")
 	case mechanism == kafkaAWSMSKIAM && fetch.KafkaAWSBuilt() != nil:
-		return fmt.Errorf("collector %q request.sasl_mechanism: %w", c.Name, fetch.KafkaAWSBuilt())
+		return fmt.Errorf("request.sasl_mechanism: %w", fetch.KafkaAWSBuilt())
 	case mechanism != "" && mechanism != kafkaOAuthBearer && mechanism != kafkaAWSMSKIAM && req.Username == "":
-		return fmt.Errorf("collector %q request.sasl_mechanism is %s, which sends a user and a password: set request.username and password_file", c.Name, mechanism)
+		return fmt.Errorf("request.sasl_mechanism is %s, which sends a user and a password: set request.username and password_file", mechanism)
 	}
 	for _, p := range []struct {
 		key      string
 		patterns []string
 	}{{"include_topics", r.IncludeTopics}, {"exclude_topics", r.ExcludeTopics}, {"include_groups", r.IncludeGroups}, {"exclude_groups", r.ExcludeGroups}} {
 		if len(p.patterns) > kafkaMaxPatterns {
-			return fmt.Errorf("collector %q request.%s has more than %d patterns", c.Name, p.key, kafkaMaxPatterns)
+			return fmt.Errorf("request.%s has more than %d patterns", p.key, kafkaMaxPatterns)
 		}
 		for i, pattern := range p.patterns {
 			if pattern == "" {
-				return fmt.Errorf("collector %q request.%s[%d] is empty; a pattern that matches every name is .*", c.Name, p.key, i)
+				return fmt.Errorf("request.%s[%d] is empty; a pattern that matches every name is .*", p.key, i)
 			}
 			if len(pattern) > kafkaMaxPattern {
-				return fmt.Errorf("collector %q request.%s[%d] is longer than %d characters", c.Name, p.key, i, kafkaMaxPattern)
+				return fmt.Errorf("request.%s[%d] is longer than %d characters", p.key, i, kafkaMaxPattern)
 			}
 			if _, err := regexp.Compile(pattern); err != nil {
-				return fmt.Errorf("collector %q request.%s[%d] %q is not a regular expression: %w", c.Name, p.key, i, pattern, err)
+				return fmt.Errorf("request.%s[%d] %q is not a regular expression: %w", p.key, i, pattern, err)
 			}
 		}
 	}
 	if len(r.TopicConfigs) > kafkaMaxConfigs {
-		return fmt.Errorf("collector %q request.topic_configs names more than %d settings", c.Name, kafkaMaxConfigs)
+		return fmt.Errorf("request.topic_configs names more than %d settings", kafkaMaxConfigs)
 	}
 	for i, name := range r.TopicConfigs {
 		if !kafkaConfigName.MatchString(name) {
-			return fmt.Errorf("collector %q request.topic_configs[%d] is %q; want the name of a topic's setting, such as retention.ms or cleanup.policy", c.Name, i, name)
+			return fmt.Errorf("request.topic_configs[%d] is %q; want the name of a topic's setting, such as retention.ms or cleanup.policy", i, name)
 		}
 		if slices.Index(r.TopicConfigs, name) != i {
-			return fmt.Errorf("collector %q request.topic_configs names %q twice", c.Name, name)
+			return fmt.Errorf("request.topic_configs names %q twice", name)
 		}
 	}
 	if err := fetch.CheckKeepConnection(c); err != nil {

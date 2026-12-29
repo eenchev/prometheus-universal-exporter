@@ -242,60 +242,55 @@ func validateLDAPRequest(x *model.Collector) error {
 	r := &x.Request
 	own := ldapRequest(x)
 	if s := r.StartTLS; s != "" && s != ldapStartTLSRequired && s != ldapStartTLSNever {
-		return fmt.Errorf("collector %q request.starttls %q is not required or never", x.Name, s)
+		return fmt.Errorf("request.starttls %q is not required or never", s)
 	}
 	t := r.TLS
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
-	if t.ServerName != "" {
-		if _, err := fetch.CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
-		}
+	if err := fetch.CheckTLSBlock(t); err != nil {
+		return err
 	}
 	if own.BindDN != "" {
 		if fetch.HasPathParams(own.BindDN) {
-			return fmt.Errorf("collector %q request.bind_dn %q has a placeholder; the account is used as it is written", x.Name, own.BindDN)
+			return fmt.Errorf("request.bind_dn %q has a placeholder; the account is used as it is written", own.BindDN)
 		}
 		if strings.TrimSpace(own.BindDN) == "" {
-			return fmt.Errorf("collector %q request.bind_dn is blanks alone; name the account's DN, or take the key out for an anonymous bind", x.Name)
+			return errors.New("request.bind_dn is blanks alone; name the account's DN, or take the key out for an anonymous bind")
 		}
 		if err := checkLDAPDN(own.BindDN); err != nil {
-			return fmt.Errorf("collector %q request.bind_dn %q is not a DN: %w", x.Name, own.BindDN, err)
+			return fmt.Errorf("request.bind_dn %q is not a DN: %w", own.BindDN, err)
 		}
 		// The Collectors page's playground makes no request, and may name no
 		// file.
 		if r.PasswordFile == "" && !x.RequestNotMade {
-			return fmt.Errorf("collector %q sets request.bind_dn without request.password_file; a simple bind with a DN and no password is an unauthenticated bind, which a server takes without checking anything, so name the file of the account's password", x.Name)
+			return errors.New("sets request.bind_dn without request.password_file; a simple bind with a DN and no password is an unauthenticated bind, which a server takes without checking anything, so name the file of the account's password")
 		}
 	}
 	if r.PasswordFile != "" {
 		if strings.TrimSpace(r.PasswordFile) == "" {
-			return fmt.Errorf("collector %q request.password_file is blanks alone; name the file of the password, or take the key out", x.Name)
+			return errors.New("request.password_file is blanks alone; name the file of the password, or take the key out")
 		}
 		if own.BindDN == "" {
-			return fmt.Errorf("collector %q sets request.password_file without request.bind_dn; a password is sent with the DN of its account, so name it in bind_dn", x.Name)
+			return errors.New("sets request.password_file without request.bind_dn; a password is sent with the DN of its account, so name it in bind_dn")
 		}
 	}
 	if own.SASLExternal {
 		switch {
 		case own.BindDN != "" || r.PasswordFile != "":
-			return fmt.Errorf("collector %q sets request.sasl_external beside request.bind_dn or request.password_file; a SASL EXTERNAL bind is as the TLS client certificate's identity, and sends neither", x.Name)
+			return errors.New("sets request.sasl_external beside request.bind_dn or request.password_file; a SASL EXTERNAL bind is as the TLS client certificate's identity, and sends neither")
 		case t.CertFile == "" && !x.RequestNotMade:
-			return fmt.Errorf("collector %q sets request.sasl_external without request.tls.cert_file and key_file; a SASL EXTERNAL bind is as the client certificate presented over TLS, so name it", x.Name)
+			return errors.New("sets request.sasl_external without request.tls.cert_file and key_file; a SASL EXTERNAL bind is as the client certificate presented over TLS, so name it")
 		}
 	}
 	if err := fetch.CheckKeepConnection(x); err != nil {
 		return err
 	}
 	if len(own.Searches) == 0 {
-		return fmt.Errorf("collector %q has no request.searches; name at least one search, such as {name: people, base: \"ou=people,dc=example,dc=org\", filter: \"(objectClass=person)\"}", x.Name)
+		return errors.New("has no request.searches; name at least one search, such as {name: people, base: \"ou=people,dc=example,dc=org\", filter: \"(objectClass=person)\"}")
 	}
 	// The entries are written in place, in the list Own holds.
 	names := map[string]bool{}
 	for i := range own.Searches {
 		if err := checkLDAPSearch(&own.Searches[i], i, names); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	}
 	return nil

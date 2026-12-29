@@ -155,47 +155,47 @@ func (webSocketRequester) Validate(x *model.Collector) error {
 	r := &x.Request
 	own := webSocketRequest(x)
 	if err := fetch.CheckHeaderNames(r.Headers); err != nil {
-		return fmt.Errorf("collector %q request.headers: %w", x.Name, err)
+		return fmt.Errorf("request.headers: %w", err)
 	}
 	for _, name := range model.SortedKeys(r.Headers) {
 		canonical := http.CanonicalHeaderKey(name)
 		switch {
 		case strings.Contains(name, "{{"):
-			return fmt.Errorf("collector %q request.headers has a placeholder in the name %q; a placeholder is filled in a header's value, and a name is sent as written", x.Name, name)
+			return fmt.Errorf("request.headers has a placeholder in the name %q; a placeholder is filled in a header's value, and a name is sent as written", name)
 		case canonical == "Host" || canonical == "Upgrade" || canonical == "Connection" || strings.HasPrefix(canonical, "Sec-Websocket-"):
-			return fmt.Errorf("collector %q request.headers sets %s, which the handshake writes itself", x.Name, name)
+			return fmt.Errorf("request.headers sets %s, which the handshake writes itself", name)
 		case canonical == "Authorization" && r.BearerTokenFile != "":
-			return fmt.Errorf("collector %q sets both request.bearer_token_file and the Authorization header", x.Name)
+			return errors.New("sets both request.bearer_token_file and the Authorization header")
 		}
 		if !fetch.HasPathParams(r.Headers[name]) {
 			if err := fetch.CheckHeaderValue(r.Headers[name]); err != nil {
-				return fmt.Errorf("collector %q request.headers.%s %w", x.Name, name, err)
+				return fmt.Errorf("request.headers.%s %w", name, err)
 			}
 		}
 	}
 	for _, field := range fetch.RequestTemplates(x, fetch.RequestOverrides{}) {
 		if _, err := field.Parse(); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	}
 	if !utf8.ValidString(own.SendText) {
-		return fmt.Errorf("collector %q request.send is not UTF-8, which a text message is", x.Name)
+		return errors.New("request.send is not UTF-8, which a text message is")
 	}
 	switch {
 	case own.ReadMessages < 0 || own.ReadMessages > webSocketMaxMessages:
-		return fmt.Errorf("collector %q request.read_messages %d is not 1 to %d", x.Name, own.ReadMessages, webSocketMaxMessages)
+		return fmt.Errorf("request.read_messages %d is not 1 to %d", own.ReadMessages, webSocketMaxMessages)
 	case own.ReadMessages == 0:
 		own.ReadMessages = 1
 	}
 	switch {
 	case own.ReadWindow < 0:
-		return fmt.Errorf("collector %q request.read_window is negative", x.Name)
+		return errors.New("request.read_window is negative")
 	case own.ReadWindow == 0:
 		own.ReadWindow = model.Duration(webSocketDefaultWindow)
 	}
 	for i, name := range own.Subprotocols {
 		if !webSocketToken.MatchString(name) || slices.Contains(own.Subprotocols[:i], name) {
-			return fmt.Errorf("collector %q request.subprotocols[%d] %q is not a subprotocol's name, written once: letters, digits and !#$%%&'*+-.^_`|~", x.Name, i, name)
+			return fmt.Errorf("request.subprotocols[%d] %q is not a subprotocol's name, written once: letters, digits and !#$%%&'*+-.^_`|~", i, name)
 		}
 	}
 	r.Own = own

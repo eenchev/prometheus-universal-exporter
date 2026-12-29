@@ -41,44 +41,44 @@ const tcpMaxSteps = 16
 // exchange. There are at most tcpMaxSteps steps. Each has a send, checked
 // like send, and an until that Go's regexp compiles, bounded like greeting,
 // with no placeholder. Every step but the last must have an until.
-func validateTCPSteps(name string, r TCPConfig) error {
+func validateTCPSteps(r TCPConfig) error {
 	if len(r.Steps) == 0 {
 		return nil
 	}
 	for key, set := range map[string]bool{"send": r.Send != "", "send_hex": r.SendHex != "", "terminator": r.Terminator != "", "answer_bytes": r.AnswerBytes > 0, "udp": r.UDP} {
 		if set {
-			return fmt.Errorf("collector %q sets both request.steps and request.%s; with steps, each step has what it sends and where its answer ends", name, key)
+			return fmt.Errorf("sets both request.steps and request.%s; with steps, each step has what it sends and where its answer ends", key)
 		}
 	}
 	if len(r.Steps) > tcpMaxSteps {
-		return fmt.Errorf("collector %q request.steps has %d steps, more than %d", name, len(r.Steps), tcpMaxSteps)
+		return fmt.Errorf("request.steps has %d steps, more than %d", len(r.Steps), tcpMaxSteps)
 	}
 	for i, step := range r.Steps {
 		where := fmt.Sprintf("request.steps[%d]", i)
 		switch {
 		case step.Send == "":
-			return fmt.Errorf("collector %q %s has no send; a step writes something, and the server's first words are its greeting", name, where)
+			return fmt.Errorf("%s has no send; a step writes something, and the server's first words are its greeting", where)
 		case len(step.Send) > tcpMaxText:
-			return fmt.Errorf("collector %q %s.send is %d bytes, more than the %d a tcp collector may send", name, where, len(step.Send), tcpMaxText)
+			return fmt.Errorf("%s.send is %d bytes, more than the %d a tcp collector may send", where, len(step.Send), tcpMaxText)
 		case step.Until == "" && i < len(r.Steps)-1:
-			return fmt.Errorf("collector %q %s has no until; every step but the last says by it when its answer has all come, as the next is written after it", name, where)
+			return fmt.Errorf("%s has no until; every step but the last says by it when its answer has all come, as the next is written after it", where)
 		case len(step.Until) > tcpMaxText:
-			return fmt.Errorf("collector %q %s.until is %d bytes, more than the %d it may be", name, where, len(step.Until), tcpMaxText)
+			return fmt.Errorf("%s.until is %d bytes, more than the %d it may be", where, len(step.Until), tcpMaxText)
 		case fetch.HasPathParams(step.Until):
-			return fmt.Errorf("collector %q %s.until %q has a placeholder; the answer is matched against the pattern as it is written", name, where, step.Until)
+			return fmt.Errorf("%s.until %q has a placeholder; the answer is matched against the pattern as it is written", where, step.Until)
 		}
 		if step.Until != "" {
 			if _, err := tcpGreetingPattern(step.Until); err != nil {
-				return fmt.Errorf("collector %q %s.until %q is not a regular expression Go reads: %w", name, where, step.Until, err)
+				return fmt.Errorf("%s.until %q is not a regular expression Go reads: %w", where, step.Until, err)
 			}
 		}
 		placeholders, err := (fetch.TemplateField{Where: where + ".send", Text: step.Send, Kind: "line"}).Parse()
 		if err != nil {
-			return fmt.Errorf("collector %q %w", name, err)
+			return err
 		}
 		for _, p := range placeholders {
 			if character, refused := fetch.LineValueRefused(p.Default); p.HasDefault && refused {
-				return fmt.Errorf("collector %q %s.send: the default of %s holds %s; %s", name, where, p.Name, character, lineValueRule)
+				return fmt.Errorf("%s.send: the default of %s holds %s; %s", where, p.Name, character, lineValueRule)
 			}
 		}
 	}

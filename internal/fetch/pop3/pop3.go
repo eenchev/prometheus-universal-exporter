@@ -126,10 +126,10 @@ func (pop3Requester) Validate(x *model.Collector) error {
 		return err
 	}
 	if pop3Request(x).List && x.Request.Username == "" {
-		return fmt.Errorf("collector %q sets request.list without an account; a server lists a mailbox after a login, so set request.username and request.password_file", x.Name)
+		return errors.New("sets request.list without an account; a server lists a mailbox after a login, so set request.username and request.password_file")
 	}
 	if r := &x.Request; r.Auth == pop3AuthAPOP && strings.ContainsFunc(r.Username, func(r rune) bool { return r == ' ' }) {
-		return fmt.Errorf("collector %q request.username holds a blank, which the name of an APOP command may not; use another request.auth", x.Name)
+		return errors.New("request.username holds a blank, which the name of an APOP command may not; use another request.auth")
 	}
 	return nil
 }
@@ -556,7 +556,7 @@ func (s *pop3Session) login(c *model.Collector, password, timestamp string, capa
 	}
 	// A line ends the command it is in: a name or a password with one
 	// would be two commands.
-	if strings.ContainsFunc(user+password, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+	if model.HasControl(user + password) {
 		return "", errors.New("the account's name or password holds a control character, which no POP3 login carries")
 	}
 	b64 := func(text string) string { return base64.StdEncoding.EncodeToString([]byte(text)) }

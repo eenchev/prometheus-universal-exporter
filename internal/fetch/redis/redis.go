@@ -261,32 +261,27 @@ func validateRedisRequest(x *model.Collector) error {
 	r := &x.Request
 	own := redisRequest(x)
 	t := r.TLS
-	if (t.CertFile == "") != (t.KeyFile == "") {
-		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
-	}
-	if t.ServerName != "" {
-		if _, err := fetch.CanonicalHost(t.ServerName); err != nil {
-			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
-		}
+	if err := fetch.CheckTLSBlock(t); err != nil {
+		return err
 	}
 	if r.Username != "" {
 		if err := checkRedisUsername(r.Username); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 		if fetch.HasPathParams(r.Username) {
-			return fmt.Errorf("collector %q request.username %q has a placeholder; the account is used as it is written", x.Name, r.Username)
+			return fmt.Errorf("request.username %q has a placeholder; the account is used as it is written", r.Username)
 		}
 		// The Collectors page's playground makes no request, and may name no
 		// file.
 		if r.PasswordFile == "" && !x.RequestNotMade {
-			return fmt.Errorf("collector %q sets request.username without request.password_file; an ACL user logs in with AUTH username password, so name the file of its password", x.Name)
+			return errors.New("sets request.username without request.password_file; an ACL user logs in with AUTH username password, so name the file of its password")
 		}
 	}
 	if r.PasswordFile != "" && strings.TrimSpace(r.PasswordFile) == "" {
-		return fmt.Errorf("collector %q request.password_file is blanks alone; name the file of the password, or take the key out", x.Name)
+		return errors.New("request.password_file is blanks alone; name the file of the password, or take the key out")
 	}
 	if own.DB < 0 {
-		return fmt.Errorf("collector %q request.db is %d; a logical database is numbered from 0", x.Name, own.DB)
+		return fmt.Errorf("request.db is %d; a logical database is numbered from 0", own.DB)
 	}
 	if err := fetch.CheckKeepConnection(x); err != nil {
 		return err
@@ -294,21 +289,21 @@ func validateRedisRequest(x *model.Collector) error {
 	seen := map[string]bool{}
 	for i, section := range own.InfoSections {
 		if !redisInfoSection.MatchString(section) {
-			return fmt.Errorf("collector %q request.info_sections[%d] %q is not a section of INFO, which are named in lower case, such as server, memory or keyspace", x.Name, i, section)
+			return fmt.Errorf("request.info_sections[%d] %q is not a section of INFO, which are named in lower case, such as server, memory or keyspace", i, section)
 		}
 		if seen[section] {
-			return fmt.Errorf("collector %q request.info_sections names %s twice", x.Name, section)
+			return fmt.Errorf("request.info_sections names %s twice", section)
 		}
 		seen[section] = true
 	}
 	if err := checkRedisSentinel(own.Sentinel, x.RequestNotMade); err != nil {
-		return fmt.Errorf("collector %q %w", x.Name, err)
+		return err
 	}
 	names := map[string]bool{}
 	// The entries are written in place, in the list Own holds.
 	for i := range own.Commands {
 		if err := checkRedisCommand(&own.Commands[i], i, names); err != nil {
-			return fmt.Errorf("collector %q %w", x.Name, err)
+			return err
 		}
 	}
 	return nil
@@ -325,7 +320,7 @@ func checkRedisSentinel(s *RedisSentinel, notMade bool) error {
 	switch {
 	case s.Master == "":
 		return errors.New("request.sentinel names no master; write the name the Sentinels know the primary by, as sentinel.conf's sentinel monitor names it")
-	case strings.TrimSpace(s.Master) != s.Master || strings.ContainsFunc(s.Master, func(c rune) bool { return c < ' ' || c == 0x7f }):
+	case strings.TrimSpace(s.Master) != s.Master || model.HasControl(s.Master):
 		return fmt.Errorf("request.sentinel.master %q has a blank at an end or a control character; write the primary's name as sentinel monitor names it", s.Master)
 	case strings.Contains(s.Master, "{{"):
 		return fmt.Errorf("request.sentinel.master %q has a placeholder; the Sentinel is asked of the primary named as it is written", s.Master)

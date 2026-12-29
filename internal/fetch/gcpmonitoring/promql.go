@@ -72,7 +72,7 @@ func validatePromQL(c *model.Collector, at string, r GCPMonitoringConfig) error 
 	case !slices.Contains(promqlFormats, c.Request.Format):
 		return fmt.Errorf("%s.format is %q; want document or prometheus, the series under their own names, for promql", at, c.Request.Format)
 	case c.Request.Format == formatPrometheus && c.Decoder.Type != "" && c.Decoder.Type != "auto" && c.Decoder.Type != "prometheus":
-		return fmt.Errorf("collector %q decodes with %s, but request.format prometheus answers Prometheus text; leave decoder.type out, or set prometheus", c.Name, c.Decoder.Type)
+		return fmt.Errorf("decodes with %s, but request.format prometheus answers Prometheus text; leave decoder.type out, or set prometheus", c.Decoder.Type)
 	case r.Concurrency < 1 || r.Concurrency > maxConcurrency:
 		return fmt.Errorf("%s.concurrency is %d; want 1 to %d", at, r.Concurrency, maxConcurrency)
 	}

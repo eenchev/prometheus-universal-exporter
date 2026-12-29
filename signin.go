@@ -279,6 +279,10 @@ func readPastedAnswer(authorization *fetch.Authorization, stdin io.Reader, stdou
 		answered(code, err)
 		return
 	}
+	if err := lines.Err(); err != nil {
+		answered("", fmt.Errorf("read the pasted URL: %w", err))
+		return
+	}
 	if !listening {
 		answered("", errors.New("the terminal's input ended before the URL was pasted"))
 	}

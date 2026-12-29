@@ -37,6 +37,7 @@ func chainSchemaKeys() []schemaKey {
 		{key: "collectors[].request.extract{}", document: jqCollector, at: request, setting: "      extract: {%[1]s: {json: .id}}\n      then: [{name: d, path: '/x/{{chain.%[1]s}}'}]\n", valid: "job_id", invalid: "9id", absent: true},
 		{key: "collectors[].request.then[].extract{}", document: jqCollector, at: request, setting: "      extract: {id: {json: .id}}\n      then: [{name: d, path: '/x/{{chain.id}}', extract: {%[1]s: {json: .x}}}, {name: e, path: '/y/{{chain.%[1]s}}'}]\n", valid: "build", invalid: "9b", absent: true},
 		{key: "collectors[].request.then[].name", document: chainedCollector, at: "        - name: detail\n", setting: "        - name: %s\n", valid: "last_build", invalid: "Detail"},
+		{key: "collectors[].request.then[].when", document: fanOutCollector, at: step, setting: "          when: %s\n", valid: "$chain.jobs != null", invalid: "' '", absent: true, empty: true},
 		{key: "collectors[].request.then[].method", document: chainedCollector, at: step, setting: "          method: %s\n", valid: "head", invalid: "delete", absent: true, empty: true},
 		{key: "collectors[].request.then[].url", document: chainedCollector, at: "          path: /x/{{chain.id}}\n", setting: "          url: %s\n", valid: "'{{chain.id}}'", invalid: "'/x/{{chain.id}}'", absent: true, empty: true},
 		{key: "collectors[].request.then[].accept_status[]", document: chainedCollector, at: step, setting: "          accept_status: [%s]\n", valid: "503", invalid: "600", absent: true},

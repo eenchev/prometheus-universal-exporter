@@ -7,7 +7,7 @@
      webAuth, targetAuth, sshAuth, sqlAuth, kubernetesAccess, healthProbes
      or goGC is that feature off, and is not refused. */ -}}
 {{- define "prometheus-universal-exporter.requireBlocks" -}}
-{{- range $path := list "image" "serviceAccount" "service" "neg" "ingress" "server" "staticTargets" "staticTargets.monitor" "config" "selfMetrics" "goMemLimit" "autoscaling" "podDisruptionBudget" "networkPolicy" "allocator.tokenSecret" "allocator.staticTargets" "allocator.networkPolicy" "allocator.pdb" "allocator.scrapeConfig" -}}
+{{- range $path := list "image" "serviceAccount" "service" "neg" "ingress" "server" "staticTargets" "staticTargets.monitor" "config" "selfMetrics" "goMemLimit" "autoscaling" "autoscaling.keda" "podDisruptionBudget" "networkPolicy" "allocator.tokenSecret" "allocator.staticTargets" "allocator.networkPolicy" "allocator.pdb" "allocator.scrapeConfig" -}}
 {{- $parts := splitList "." $path -}}
 {{- $block := index $.Values (first $parts) -}}
 {{- if and (eq (len $parts) 2) (kindIs "map" $block) -}}
@@ -366,6 +366,104 @@
 {{- end -}}
 {{- $text -}}
 {{- end -}}
+{{- end }}
+{{- /* What scales the Deployment: hpa, the chart's own
+       HorizontalPodAutoscaler, keda, a KEDA ScaledObject, or nothing with
+       autoscaling off. */ -}}
+{{- define "prometheus-universal-exporter.autoscaler" -}}
+{{- if .Values.autoscaling.enabled }}{{ .Values.autoscaling.type | default "hpa" }}{{ end -}}
+{{- end }}
+{{- /* What both autoscalers need of autoscaling, and what only one takes. */ -}}
+{{- define "prometheus-universal-exporter.validateAutoscaling" -}}
+{{- $scaling := .Values.autoscaling -}}
+{{- $type := include "prometheus-universal-exporter.autoscaler" . -}}
+{{- if $type -}}
+{{- if not (has $type (list "hpa" "keda")) -}}
+{{- fail (printf "autoscaling.type %q must be hpa, a HorizontalPodAutoscaler, or keda, a KEDA ScaledObject" $type) -}}
+{{- end -}}
+{{- $minReplicas := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.minReplicas" $scaling.minReplicas 1 2147483647) -}}
+{{- $maxReplicas := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.maxReplicas" $scaling.maxReplicas 1 2147483647) -}}
+{{- if not $maxReplicas -}}
+{{- fail "autoscaling.maxReplicas is null; an autoscaler needs the most replicas it may run" -}}
+{{- end -}}
+{{- if lt (int64 $maxReplicas) (int64 $minReplicas) -}}
+{{- fail (printf "autoscaling.maxReplicas %s is below autoscaling.minReplicas %s" $maxReplicas $minReplicas) -}}
+{{- end -}}
+{{- $busy := include "prometheus-universal-exporter.averageValue" (list "autoscaling.targetBusy" $scaling.targetBusy) -}}
+{{- $perPod := include "prometheus-universal-exporter.wholeNumber" (list "autoscaling.targetStaticTargetsPerPod" $scaling.targetStaticTargetsPerPod 1 2147483647) -}}
+{{- /* Without the allocator every pod scrapes every static target, so the
+       average per pod stays the whole count however many pods there are,
+       and the autoscaler would only ever scale up. */ -}}
+{{- if and $perPod (not (and .Values.allocator .Values.allocator.enabled)) -}}
+{{- fail "autoscaling.targetStaticTargetsPerPod is set without allocator.enabled, but without the allocator every pod scrapes every static target, so the static targets per pod do not fall as pods are added; scale on targetBusy, or enable the allocator, which splits the static targets over the pods" -}}
+{{- end -}}
+{{- $own := or $scaling.targetCPUUtilizationPercentage $scaling.targetMemoryUtilizationPercentage $busy $perPod -}}
+{{- if eq $type "hpa" -}}
+{{- if and $busy (not $scaling.busyMetric) -}}
+{{- fail "autoscaling.targetBusy is set, but autoscaling.busyMetric, the name the metrics adapter serves the metric under, is empty" -}}
+{{- end -}}
+{{- if and $perPod (not $scaling.staticTargetsMetric) -}}
+{{- fail "autoscaling.targetStaticTargetsPerPod is set, but autoscaling.staticTargetsMetric, the name the metrics adapter serves the metric under, is empty" -}}
+{{- end -}}
+{{- if $scaling.keda.triggers -}}
+{{- fail "autoscaling.keda.triggers is set, but autoscaling.type is hpa, which has no triggers: set autoscaling.type to keda, or give the HorizontalPodAutoscaler its metrics in autoscaling.metrics" -}}
+{{- end -}}
+{{- if not (or $own $scaling.metrics) -}}
+{{- fail "autoscaling.enabled needs something to scale on: targetCPUUtilizationPercentage, targetMemoryUtilizationPercentage, targetBusy, targetStaticTargetsPerPod or metrics" -}}
+{{- end -}}
+{{- else -}}
+{{- if $scaling.metrics -}}
+{{- fail "autoscaling.metrics is set, but autoscaling.type is keda, and a ScaledObject takes no HorizontalPodAutoscaler metrics: write them as KEDA triggers in autoscaling.keda.triggers" -}}
+{{- end -}}
+{{- if and (or $busy $perPod) (not $scaling.keda.prometheusAddress) -}}
+{{- fail "autoscaling.targetBusy and autoscaling.targetStaticTargetsPerPod with autoscaling.type keda need autoscaling.keda.prometheusAddress, the URL of the Prometheus that KEDA queries, such as http://prometheus-operated.monitoring.svc:9090" -}}
+{{- end -}}
+{{- if and $busy (not (regexMatch "^([0-9]+(ms|[smhdwy]))+$" (toString $scaling.keda.rateWindow))) -}}
+{{- fail (printf "autoscaling.keda.rateWindow %q must be a Prometheus duration such as 2m" (toString $scaling.keda.rateWindow)) -}}
+{{- end -}}
+{{- range $key := list "serverAddress" "query" "threshold" -}}
+{{- if hasKey ($scaling.keda.prometheusMetadata | default dict) $key -}}
+{{- fail (printf "autoscaling.keda.prometheusMetadata sets %s, which the chart sets on its triggers itself, from keda.prometheusAddress, targetBusy and targetStaticTargetsPerPod; write a trigger of your own in autoscaling.keda.triggers" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (or $own $scaling.keda.triggers) -}}
+{{- fail "autoscaling.enabled needs something to scale on: targetCPUUtilizationPercentage, targetMemoryUtilizationPercentage, targetBusy, targetStaticTargetsPerPod or keda.triggers" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+{{- /* A regular expression for the names of the Deployment's pods: its name,
+       the ReplicaSet's hash of up to 10 characters and 5 more, so the pods
+       of a release whose name goes on after this one's are not taken. The
+       pod's name is cut to 63 characters, which cuts into a Deployment's name of more
+       than 46; what is left of one is matched as a prefix. */ -}}
+{{- define "prometheus-universal-exporter.podNamePattern" -}}
+{{- $name := include "prometheus-universal-exporter.fullname" . -}}
+{{- if le (len $name) 46 -}}
+{{- $name }}-[a-z0-9]+-[a-z0-9]{5}
+{{- else -}}
+{{- $name | trunc 46 }}.*
+{{- end -}}
+{{- end }}
+{{- /* A prometheus trigger of a ScaledObject, from (list keda name query
+       threshold). ignoreNullValues is KEDA's reading of no answer as 0,
+       which would scale the exporter down to its minimum whenever
+       Prometheus or a monitor stops working; with false KEDA reports an
+       error, and the replica count stays. */ -}}
+{{- define "prometheus-universal-exporter.kedaPrometheusTrigger" -}}
+{{- $keda := index . 0 -}}
+{{- $metadata := dict "ignoreNullValues" "false" -}}
+{{- range $key, $value := $keda.prometheusMetadata -}}
+{{- $_ := set $metadata $key (include "prometheus-universal-exporter.text" $value) -}}
+{{- end -}}
+{{- $_ := set $metadata "serverAddress" $keda.prometheusAddress -}}
+{{- $_ := set $metadata "query" (index . 2) -}}
+{{- $_ := set $metadata "threshold" (index . 3) -}}
+{{- $trigger := dict "type" "prometheus" "name" (index . 1) "metadata" $metadata -}}
+{{- with $keda.prometheusAuthenticationRef -}}
+{{- $_ := set $trigger "authenticationRef" . -}}
+{{- end -}}
+{{- toYaml (list $trigger) -}}
 {{- end }}
 {{- /* A disruption budget's count, from (list name value): a string, which
        is how a percentage is written, as it is, and a number as the whole
@@ -1873,6 +1971,19 @@ true
 {{- if or (not (regexMatch $durationPattern $peerSnapshot)) (lt $milliseconds $timeoutMilliseconds) (gt $milliseconds 300000.0) -}}
 {{- fail (printf "allocator.peerSnapshotTimeout %q must be a Go duration from allocator.peerCheckTimeout (%s) to 5m, for example \"30s\"" $peerSnapshot ($peerTimeout | default "1s")) -}}
 {{- end -}}
+{{- end -}}
+{{- /* The allocator refuses the heartbeat of a pod beyond its most members,
+       which then never gets a target, so the release may not run more. */ -}}
+{{- $most := .Values.replicaCount -}}
+{{- $setting := "replicaCount" -}}
+{{- if .Values.autoscaling.enabled -}}
+{{- $most = .Values.autoscaling.maxReplicas -}}
+{{- $setting = "autoscaling.maxReplicas" -}}
+{{- end -}}
+{{- $most = include "prometheus-universal-exporter.wholeNumber" (list $setting $most 0 2147483647) | int64 -}}
+{{- $members := include "prometheus-universal-exporter.wholeNumber" (list "allocator.maxMembers" (ternary 1000 $allocator.maxMembers (kindIs "invalid" $allocator.maxMembers)) 1 2147483647) | int64 -}}
+{{- if gt $most $members -}}
+{{- fail (printf "%s %d is above allocator.maxMembers %d; the allocator refuses the pods beyond it, which would then get no targets, so raise allocator.maxMembers" $setting $most $members) -}}
 {{- end -}}
 {{- $_ := include "prometheus-universal-exporter.wholeNumber" (list "allocator.peerFailureThreshold" $allocator.peerFailureThreshold 1 20) -}}
 {{- if not (has ($allocator.logLevel | default "info") (list "debug" "info" "warn" "error")) -}}

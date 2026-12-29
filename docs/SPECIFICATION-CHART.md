@@ -226,12 +226,12 @@ disabled by default, selecting the Deployment's pods with `minAvailable` or
 fail rendering. A value MUST be rendered as set, `maxUnavailable: 0`
 included, which Kubernetes accepts though it allows no voluntary eviction;
 the notes MUST warn about `0` and `0%`. They MUST warn as well about a
-`minAvailable` that leaves no pod to evict: without autoscaling, a count of
-`replicaCount` or more, or a percentage that, rounded up as Kubernetes rounds
-it, is `replicaCount` or more, while `replicaCount` is above zero; and `100%`
-or more whatever the replicas, autoscaling included. With autoscaling the
-replica count is not the chart's to know, so no other `minAvailable` is warned
-about.
+`minAvailable` that leaves no pod to evict: a count of `replicaCount` or more,
+or a percentage that, rounded up as Kubernetes rounds it, is `replicaCount` or
+more, while `replicaCount` is above zero; and `100%` or more whatever the
+replicas. With autoscaling `autoscaling.maxReplicas` takes the place of
+`replicaCount`: what blocks at the most replicas blocks at every count, and
+the count of the moment is not the chart's to know.
 
 `service.sessionAffinity`, empty by default, MUST be rendered on the Service
 when set, `None` or `ClientIP`, and the chart MUST document that each replica
@@ -243,8 +243,8 @@ The chart MUST offer an optional `autoscaling/v2` HorizontalPodAutoscaler,
 (80% by default), memory utilization, the exporter's own load, its static
 targets per pod, further metrics or none of these but not all absent, with
 `behavior` passed through; with it the Deployment MUST NOT render `replicas`.
-`maxReplicas` below `minReplicas`, or nothing to scale on, MUST fail
-rendering. `autoscaling.targetBusy`, null by default, MUST render a `Pods`
+`maxReplicas` below `minReplicas` or null, or nothing to scale on, MUST fail
+rendering; `minReplicas` null is 1. `autoscaling.targetBusy`, null by default, MUST render a `Pods`
 metric named `autoscaling.busyMetric` (`http_exporter_busy` by default) with
 an `AverageValue` target of it, quoted: a number above 0, rendered as JSON
 writes it, or a decimal quantity with an optional `m`; zero, a negative
@@ -254,9 +254,33 @@ metric named `autoscaling.staticTargetsMetric` (`http_exporter_static_targets`
 by default) the same way, and MUST fail rendering without `allocator.enabled`,
 since without the allocator every pod scrapes every static target and their
 number per pod does not fall as pods are added. Either target with its metric
-name empty MUST fail rendering. The chart README MUST say that a metrics
+name empty MUST fail rendering with `autoscaling.type: hpa`.
+
+`autoscaling.type` MUST be `hpa`, the default, which renders that
+HorizontalPodAutoscaler, or `keda`, which MUST render a KEDA
+`keda.sh/v1alpha1` ScaledObject for the Deployment and no
+HorizontalPodAutoscaler; any other value MUST fail rendering. The ScaledObject
+MUST take the same replica bounds, utilization targets (as `cpu` and `memory`
+triggers), `targetBusy` and `targetStaticTargetsPerPod`, with `behavior` in
+its `advanced.horizontalPodAutoscalerConfig`. The last two MUST be
+`prometheus` triggers querying `autoscaling.keda.prometheusAddress`, required
+with either: the first the summed rate of the two load counters over
+`autoscaling.keda.rateWindow` (`2m` by default) of the Deployment's own pods
+alone, not those of a release whose name goes on after its own, the second the
+`max` of the allocator's `pue_allocator_targets{kind="static"}`. Both MUST
+render `ignoreNullValues: "false"` unless `autoscaling.keda.prometheusMetadata`
+sets it, so that a Prometheus with no answer does not scale the exporter down.
+`prometheusMetadata` MUST be added to both, and MUST fail rendering when it
+sets `serverAddress`, `query` or `threshold`; `prometheusAuthenticationRef`
+MUST be rendered on both. `autoscaling.keda.fallback` and `triggers`
+MUST be passed through. `autoscaling.metrics` with `keda`, and
+`autoscaling.keda.triggers` with `hpa`, MUST fail rendering. The notes MUST
+warn when `targetBusy` or `targetStaticTargetsPerPod` is set and the chart
+renders no monitor for the metrics it is read from.
+
+The chart README MUST say that a metrics
 adapter serves the two metrics, and link the self-metrics documentation's
-prometheus-adapter rules and KEDA example. Every example query of an
+prometheus-adapter rules. Every example query of an
 allocator metric there, and every prometheus-adapter rule over one, MUST take
 the `max` of the series, which only the allocator's leader reports, so a
 change of leader, which moves them to another pod, still gives KEDA one

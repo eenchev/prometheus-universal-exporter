@@ -670,8 +670,10 @@ readinessProbe:
   periodSeconds: 10
   timeoutSeconds: 3
   failureThreshold: 3
-# A HorizontalPodAutoscaler for the Deployment, which then sets the replica
-# count itself: replicaCount is not rendered. Probes scale out with it, since
+# An autoscaler for the Deployment, which then sets the replica count itself:
+# replicaCount is not rendered. type is hpa, a HorizontalPodAutoscaler, or
+# keda, a KEDA ScaledObject, which needs KEDA in the cluster and from which
+# KEDA makes the HorizontalPodAutoscaler. Probes scale out with it, since
 # Prometheus sends each to one pod through the Service. Static targets do
 # not: every replica scrapes every static target, so with static targets
 # configured each extra replica is another full set of requests to every
@@ -683,14 +685,17 @@ readinessProbe:
 # resources.requests, so keep those set.
 autoscaling:
   enabled: false
+  type: hpa
   minReplicas: 1
   maxReplicas: 3
   targetCPUUtilizationPercentage: 80
   targetMemoryUtilizationPercentage: null
-  # Scaling on the exporter's own load, as Pods metrics that a metrics
-  # adapter, such as prometheus-adapter, serves from the self-metrics
-  # Prometheus scrapes (selfMetrics); the adapter's rules are in "Autoscaling"
-  # in docs/SELF-METRICS.md. targetBusy is the average number of probes and
+  # Scaling on the exporter's own load. With type hpa these are Pods metrics
+  # that a metrics adapter, such as prometheus-adapter, serves from the
+  # self-metrics Prometheus scrapes (selfMetrics); the adapter's rules are in
+  # "Autoscaling" in docs/SELF-METRICS.md. With type keda KEDA queries
+  # Prometheus itself, at keda.prometheusAddress, and busyMetric and
+  # staticTargetsMetric are not used. targetBusy is the average number of probes and
   # static target scrapes in progress per pod to keep, a number above 0 or a
   # Kubernetes quantity such as "1500m": keep it well below
   # server.probeMaxConcurrent when that is set. busyMetric is the name the
@@ -701,13 +706,37 @@ autoscaling:
   # where each pod scrapes its own share of them: the autoscaler then runs
   # about allocator.staticTargets' count divided by it. Without the allocator
   # every pod scrapes every static target, and setting it fails rendering.
-  # staticTargetsMetric is the name the adapter serves the metric under.
+  # staticTargetsMetric is the name the adapter serves the metric under. With
+  # type keda the count is the allocator's own, which Prometheus must scrape
+  # (allocator.serviceMonitor.enabled).
   targetStaticTargetsPerPod: null
   staticTargetsMetric: http_exporter_static_targets
-  # Further autoscaling/v2 metrics, such as a Pods metric from an adapter.
+  # Further autoscaling/v2 metrics, such as a Pods metric from an adapter,
+  # with type hpa; with keda, use keda.triggers.
   metrics: []
-  # autoscaling/v2 behavior: scaleUp and scaleDown policies.
+  # autoscaling/v2 behavior: scaleUp and scaleDown policies, with either type.
   behavior: {}
+  # Read with type keda only.
+  keda:
+    # The URL of the Prometheus that targetBusy and targetStaticTargetsPerPod
+    # are queried from, such as
+    # http://prometheus-operated.monitoring.svc:9090.
+    prometheusAddress: ""
+    # The window targetBusy's rate is taken over, a Prometheus duration: at
+    # least four selfMetrics.interval, so a missed scrape leaves it enough.
+    rateWindow: 2m
+    # Further metadata for the triggers on Prometheus, such as authModes,
+    # customHeaders or namespace. ignoreNullValues is "false" unless set
+    # here, so that no answer keeps the replica count instead of scaling down.
+    prometheusMetadata: {}
+    # The TriggerAuthentication of the triggers on Prometheus: name and, for a
+    # ClusterTriggerAuthentication, kind.
+    prometheusAuthenticationRef: {}
+    # KEDA's fallback, such as {failureThreshold: 3, replicas: 4}: the
+    # replicas to run while a trigger keeps failing.
+    fallback: {}
+    # Further KEDA triggers, as a ScaledObject takes them.
+    triggers: []
 # A PodDisruptionBudget for the exporter's pods, so a node drain does not
 # take them all down at once. It helps with replicaCount above 1; with one
 # replica, minAvailable: 1 would block a drain until the pod is deleted by
@@ -995,7 +1024,7 @@ allocator:
   showGone: ""
   # How many live members the allocator takes (--members.max): the heartbeat
   # of a new pod beyond them is refused until one stops heartbeating. A whole
-  # number from 1; keep it above the most exporter pods the autoscaler runs.
+  # number from 1, no fewer than replicaCount or autoscaling.maxReplicas.
   maxMembers: 1000
   # Keep exporter pods whose version is not the allocator's out of the
   # member list (--members.same-version): they stay listed on the

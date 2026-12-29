@@ -558,6 +558,10 @@ them from the allocator without a restart. With `networkPolicy.egress` rules,
 the exporter's NetworkPolicy MUST also admit egress to the allocator's pods on
 port 9116.
 
+A `replicaCount`, or with autoscaling `autoscaling.maxReplicas`, above
+`allocator.maxMembers` MUST fail rendering, since the allocator refuses the
+pods beyond it.
+
 Each `allocator.probeJobs` entry, while `allocator.scrapeConfig.enabled`, the
 default, MUST render a Prometheus Operator `ScrapeConfig`
 (`monitoring.coreos.com/v1alpha1`) named `<fullname>-<name>` whose one

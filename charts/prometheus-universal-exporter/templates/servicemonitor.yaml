@@ -50,7 +50,7 @@ spec:
         header_{{ $name }}: [{{ $value | quote }}]
         {{ end }}
         {{ range $name, $values := $monitor.params }}
-        {{ $name }}: {{ toYaml $values | nindent 10 }}
+        {{ $name | quote }}: {{ toYaml $values | nindent 10 }}
         {{ end }}
       {{- with (include "prometheus-universal-exporter.monitorAuth" (list $root $monitor)) }}
       {{- . | nindent 6 }}

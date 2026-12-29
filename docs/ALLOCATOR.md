@@ -2476,7 +2476,8 @@ leader's by the pod IP every pod's page names; see
 Since each replica scrapes only its share of the static targets, adding
 replicas spreads them thinner, and the chart's `autoscaling` can scale the
 replicas on the static targets per pod, `autoscaling.targetStaticTargetsPerPod`,
-or on how busy they are, `autoscaling.targetBusy`
+or on how busy they are, `autoscaling.targetBusy`, with a
+HorizontalPodAutoscaler or with KEDA
 ([Autoscaling](SELF-METRICS.md#autoscaling)).
 
 ## Without Kubernetes

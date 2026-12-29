@@ -402,19 +402,27 @@ func TestTheChartWarnsAboutReplicatedStaticTargets(t *testing.T) {
 	}
 }
 
-// The HorizontalPodAutoscaler is optional, scales the Deployment, and then
-// owns its replica count.
-func TestTheHorizontalPodAutoscaler(t *testing.T) {
-	hpa := readChartFile(t, "templates/horizontalpodautoscaler.yaml")
-	for _, want := range []string{
-		"{{- if .Values.autoscaling.enabled }}",
-		"apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler",
-		"kind: Deployment\n    name: {{ include \"prometheus-universal-exporter.fullname\" . | quote }}",
-		"is below autoscaling.minReplicas",
-		"needs something to scale on",
+// The autoscaler, a HorizontalPodAutoscaler or a KEDA ScaledObject, is
+// optional, scales the Deployment, and then owns its replica count.
+func TestTheAutoscalers(t *testing.T) {
+	const scaled = "kind: Deployment\n    name: {{ include \"prometheus-universal-exporter.fullname\" . | quote }}"
+	for file, wants := range map[string][]string{
+		"templates/horizontalpodautoscaler.yaml": {
+			`{{- if eq (include "prometheus-universal-exporter.autoscaler" .) "hpa" }}`,
+			`{{- include "prometheus-universal-exporter.validateAutoscaling" . }}`,
+			"apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler", scaled,
+		},
+		"templates/scaledobject.yaml": {
+			`{{- if eq (include "prometheus-universal-exporter.autoscaler" .) "keda" }}`,
+			`{{- include "prometheus-universal-exporter.validateAutoscaling" . }}`,
+			"apiVersion: keda.sh/v1alpha1\nkind: ScaledObject", scaled,
+		},
 	} {
-		if !strings.Contains(hpa, want) {
-			t.Errorf("the HorizontalPodAutoscaler lacks %q", want)
+		text := readChartFile(t, file)
+		for _, want := range wants {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s lacks %q", file, want)
+			}
 		}
 	}
 	if !strings.Contains(readChartFile(t, "templates/deployment.yaml"), "{{- if not .Values.autoscaling.enabled }}") {

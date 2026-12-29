@@ -352,7 +352,14 @@ are skipped and the text checks of the templates still run:
    `autoscaling.targetStaticTargetsPerPod: 40` with `allocator.enabled` MUST
    render one of `http_exporter_static_targets` with `averageValue: "40"`, and
    without the allocator MUST fail rendering, as MUST a `targetBusy` of `0m`
-   or `lots` and an empty `busyMetric`.
+   or `lots` and an empty `busyMetric`; `autoscaling.type: keda` with the
+   allocator MUST render a ScaledObject with the bounds, triggers and
+   queries of SPECIFICATION-CHART.md § 33.1, no HorizontalPodAutoscaler and
+   no `replicas`, with a long Deployment name's pods matched too, and what
+   that section says fails rendering MUST; `minReplicas: null` MUST render a
+   `minReplicaCount` of 1, and `replicaCount` or `maxReplicas` above
+   `allocator.maxMembers` MUST fail rendering. A monitor's `params` MUST keep
+   the names `010`, `no`, `null` and `1e3`.
 18. Pod scheduling and metadata: `priorityClassName` MUST render on the pod;
    a `topologySpreadConstraints` entry without a `labelSelector` MUST render
    with one matching the Deployment's selector, and one with its own MUST
@@ -528,7 +535,7 @@ are skipped and the text checks of the templates still run:
    one nested in another, MUST render.
 32. A budget of every replica: the notes MUST warn when `minAvailable` is 1
    with one replica, 2 or 3 with two, `50%` with one, `67%` with three and
-   `100%` with three or with autoscaling, and MUST NOT warn for 1 with two
+   `100%` with three or with autoscaling, 3 with `autoscaling.maxReplicas` 3, and MUST NOT warn for 1 with two
    replicas, 0, `50%` with two, `66%` with three, 1 with autoscaling, 1 with
    no replicas, the default budget, `maxUnavailable: 1` or a budget that is
    not enabled.

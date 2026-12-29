@@ -722,10 +722,32 @@ autoscaling:
 
 ### KEDA
 
-[KEDA](https://keda.sh) queries Prometheus itself, without an adapter. Leave
-the chart's `autoscaling` disabled, since KEDA makes its own
-HorizontalPodAutoscaler, and point a ScaledObject at the Deployment; its
-`threshold` is the average per pod, as `targetBusy` is:
+[KEDA](https://keda.sh) queries Prometheus itself, without an adapter. The
+chart renders its ScaledObject with `autoscaling.type: keda`, from the same
+`targetBusy` and `targetStaticTargetsPerPod`
+([Scaling with KEDA](../charts/prometheus-universal-exporter/README.md#scaling-with-keda)):
+
+```yaml
+autoscaling:
+  enabled: true
+  type: keda
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: null
+  targetBusy: 3
+  # With allocator.enabled only.
+  targetStaticTargetsPerPod: 200
+  keda:
+    prometheusAddress: http://prometheus-operated.monitoring.svc:9090
+```
+
+For an exporter that the chart does not run, these are the two triggers. The
+first query is the load of every pod together, which the autoscaler divides
+by the `threshold` to find the replica count. The second takes the `max` of
+the allocator instances' series: KEDA wants one value, and fails on a query
+that answers one series per instance. `ignoreNullValues: "false"` keeps the
+replica count when Prometheus has no answer, which KEDA otherwise reads as
+`0`.
 
 ```yaml
 apiVersion: keda.sh/v1alpha1
@@ -735,7 +757,7 @@ metadata:
   namespace: monitoring
 spec:
   scaleTargetRef:
-    name: exporter-prometheus-universal-exporter
+    name: exporter
   minReplicaCount: 2
   maxReplicaCount: 10
   triggers:
@@ -743,24 +765,17 @@ spec:
       metadata:
         serverAddress: http://prometheus-operated.monitoring.svc:9090
         query: |
-          sum(rate(http_exporter_static_targets_scrape_seconds_total{namespace="monitoring",pod=~"exporter-prometheus-universal-exporter-.*"}[2m]))
-            + sum(rate(http_exporter_probes_seconds_total{namespace="monitoring",pod=~"exporter-prometheus-universal-exporter-.*"}[2m]))
+          sum(rate(http_exporter_static_targets_scrape_seconds_total{namespace="monitoring",pod=~"exporter-[a-z0-9]+-[a-z0-9]{5}"}[2m]))
+            + sum(rate(http_exporter_probes_seconds_total{namespace="monitoring",pod=~"exporter-[a-z0-9]+-[a-z0-9]{5}"}[2m]))
         threshold: "3"
-```
-
-The query is the load of every pod together, which KEDA divides by the
-target to find the replica count. With the allocator, a second trigger does
-what `targetStaticTargetsPerPod` does. Its query takes the `max` of the
-allocator instances' series: KEDA wants one value, and fails on a query that
-answers one series per instance.
-
-```yaml
+        ignoreNullValues: "false"
     - type: prometheus
       metadata:
         serverAddress: http://prometheus-operated.monitoring.svc:9090
         query: |
-          max(pue_allocator_targets{kind="static",namespace="monitoring",service="exporter-prometheus-universal-exporter-allocator"})
+          max(pue_allocator_targets{kind="static",namespace="monitoring",service="exporter-allocator"})
         threshold: "200"
+        ignoreNullValues: "false"
 ```
 
 ## Shared probes

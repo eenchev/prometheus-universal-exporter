@@ -35,7 +35,7 @@ func publishedOf(server *Server, target string) []string {
 	server.staticMu.Lock()
 	defer server.staticMu.Unlock()
 	var out []string
-	for _, m := range server.staticResults[target].Metrics {
+	for _, m := range server.staticResults[target].metricSet(time.Time{}).Metrics {
 		if m.Name == "http_exporter_target_scrape_duration_seconds" || m.Name == "http_exporter_target_last_success_timestamp_seconds" {
 			continue
 		}

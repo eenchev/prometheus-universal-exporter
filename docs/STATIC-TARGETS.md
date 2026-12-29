@@ -26,7 +26,7 @@ A target file looks like this:
 
 ```yaml
 interval: 1m            # required: for every target that sets none
-concurrency: 8          # how many targets are scraped at once; 8 when unset
+concurrency: 8          # how many targets are scraped at once; when unset, as many as they need
 targets:
   - name: legacy_eu
     collector: legacy_text
@@ -695,12 +695,18 @@ does, ends just after the target's next turn has come.
   not end, or an exporter short of CPU), or no scrape slot became free
   within the interval.
 
-**Concurrency.** At most `concurrency` targets are scraped at once, 8
-unless the file says otherwise. A target due while all slots are busy waits
-for a slot within its interval, and is skipped, with a warning, if none
+**Concurrency.** At most `concurrency` targets are scraped at once. Unless
+the file sets it, that is twice the number of scrapes due in a second, and at
+least 8, so that every target is scraped in its interval as long as a scrape
+takes less than 2 seconds on average. 240 targets or fewer at `1m` get 8
+slots, and 50,000 get 1,667. Set `concurrency` to more for slower targets, or
+to less to spare the exporter's memory. A target due while all slots are busy
+waits for a slot within its interval, and is skipped, with a warning, if none
 becomes free. Each target also waits for a slot of its collector's
-`max_concurrent_probes`, which it shares with the probes. A reload that
-changes `concurrency` applies to the scrapes that start after it, and to
+`max_concurrent_probes`, which it shares with the probes. For a collector
+that sets none, the static targets may take up to `concurrency` of them when
+that is more than the default, 32. A reload that changes `concurrency`, or
+the number of targets, applies to the scrapes that start after it, and to
 those waiting.
 
 The slots are shared between the collectors that the file names, so that one
@@ -768,13 +774,53 @@ collector's `max_concurrent_probes` for its whole interval on every turn. A
 static target and the identical `/probe` request share one backoff, as they
 share cache entries.
 
-A read of the endpoint does not merge the targets' results each time. The
-merged result is kept until a scrape publishes a result or a reload changes
-the targets, so reads between two scrapes, as from several Prometheus
-replicas, only write what the last merge produced. Ages are still computed
-at each read.
+A read of the endpoint serves each target's latest result, with ages as of
+the read. The results are stored compactly, labels that many series share only
+once, and the answer is sent as it is written, so a read takes little memory
+of its own however many targets there are.
 
 Static targets are not reachable through `/probe`.
+
+## Many targets
+
+One [target allocator](ALLOCATOR.md) and a few exporters carry 100,000 static
+targets. Measured with 100,000 targets of one `file_sd` source, each scraped
+every minute and answering 33 series, 2% of them dead, on four CPU cores
+shared by all of it:
+
+| | 3 exporters | 2 exporters |
+| --- | --- | --- |
+| Targets an exporter | 33,000 | 50,000 |
+| Memory of an exporter, at its highest | 810 MB | 810 MB |
+| CPU of an exporter | about 0.5 cores | about 0.8 cores |
+| Reading its `/static-targets` | 1 s, 10 MB gzipped | 1.3 s, 15 MB gzipped |
+
+The exporters ran with a Go memory limit of 800 MiB and the allocator with
+700 MiB, of which it took 770 MB at its highest. All targets were placed 23
+seconds after the start, and those of an exporter that shut down were taken
+over in about 4 seconds. The memory grows with the series: plan for about 25
+bytes more for each stored series, and for more when every series has labels
+of its own.
+
+What to set for it:
+
+- **`max_targets`** of the discovery source, or `--discovery.max-targets`:
+  an answer of more than 10,000 targets is refused by default.
+- **Memory.** The chart's defaults, 512Mi for an exporter and 256Mi for the
+  allocator, are for fewer targets. Give each at least 1Gi here.
+- **`server.probeMaxConcurrent`**, `64` in the chart, holds static scrapes
+  too. 33,000 targets a minute are 550 scrapes a second, which 64 slots only
+  carry when a scrape takes 0.1 seconds or less. Raise it, or set it to `0`:
+  the target file's [`concurrency`](#scraping) still bounds
+  them, and follows the number of targets when unset.
+- **`request.timeout`** of the entry or the collector, such as `5s`: a dead
+  target holds its slot until its timeout, a whole interval without one.
+- **Open files.** The connections to targets are kept to
+  [half of `ulimit -n`](REQUESTS-CONNECTIONS.md#the-most-connections-at-once); an
+  exporter here had up to 6,000 open.
+- **Prometheus.** Set `scrape_timeout` above the time of a read, and check
+  that no `sample_limit` or `body_size_limit` is below what one exporter
+  returns, over a million samples.
 
 ## Environment variables
 
@@ -1061,6 +1107,10 @@ with:
     `/probe`.
   - A scrape that panicked shows `the scrape panicked; the exporter's log
     has the panic`; the panic's own text is only in the log.
+
+The page lists up to 1,000 targets. With more, it says how many it leaves
+out, and the Search all box, or `?filter=` in the address, finds those that
+contain a text among all of them. `?format=json` always has every target.
 
 A summary line above says how many targets there are, how many are failing,
 how many are partial and how many have not been scraped yet. The failing

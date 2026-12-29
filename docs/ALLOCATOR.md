@@ -1695,6 +1695,9 @@ The status page shows the allocator's own: the input files' interval under
 the ⓘ of Members and each source's interval in the *Discovery sources* tab. A shorter interval notices a change sooner,
 for more reads of the files, and more asks of a source's API.
 
+What tens of thousands of static targets take is under
+[Many targets](STATIC-TARGETS.md#many-targets).
+
 ## Status page
 
 `GET /` is a page for a person: what this instance holds, without a

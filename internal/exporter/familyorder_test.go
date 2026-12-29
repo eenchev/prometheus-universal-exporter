@@ -130,7 +130,7 @@ host_restarts_total{host="web02"} 4
 	}
 
 	registerFixtureType(t)
-	merged := pathServer(t, fixtureCollector()).mergeStaticTargets([]namedSet{{name: "fleet", set: set}})
+	merged := pathServer(t, fixtureCollector()).mergedStaticTargets([]namedSet{{name: "fleet", set: set}})
 	const static = `# TYPE host_cpu gauge
 host_cpu{host="web01",static_target="fleet"} 1
 host_cpu{host="web02",static_target="fleet"} 3

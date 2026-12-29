@@ -164,3 +164,19 @@ func (s *Server) generationOf(cfg *model.Config) uint64 {
 	}
 	return noGeneration
 }
+
+// namedSet is a target's result, for the tests of what the static targets
+// endpoint makes of it.
+type namedSet struct {
+	name string
+	set  model.MetricSet
+}
+
+// mergedStaticTargets is the series the endpoint would serve of results.
+func (s *Server) mergedStaticTargets(results []namedSet) model.MetricSet {
+	stored := make([]*storedResult, 0, len(results))
+	for _, result := range results {
+		stored = append(stored, storeStaticResult(result.name, nil, &result.set, time.Time{}))
+	}
+	return s.mergeStaticTargets(stored).metricSet(time.Time{})
+}

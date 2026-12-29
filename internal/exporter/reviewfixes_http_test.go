@@ -116,14 +116,15 @@ func TestAStaticResultAgesUntilTheNextScrape(t *testing.T) {
 	// Ninety seconds later, with no scrape between, the data is ninety
 	// seconds old.
 	server.staticMu.Lock()
-	stored := server.staticResults["t"]
-	server.staticFetched["t"] = server.staticFetched["t"].Add(-90 * time.Second)
+	stored := *server.staticResults["t"]
+	stored.fetched = stored.fetched.Add(-90 * time.Second)
+	server.staticResults["t"] = &stored
 	server.staticMu.Unlock()
 	if age := ageOf(getStaticTargets(t, server, "/static-targets")); age < 90 || age > 95 {
 		t.Fatalf("age %v, want about 90", age)
 	}
 	// The stored result is left as the scrape made it.
-	for _, m := range stored.Metrics {
+	for _, m := range stored.metricSet(time.Time{}).Metrics {
 		if m.Name == resultAgeMetric && m.Value != 0 {
 			t.Fatalf("the stored result was changed: %v", m.Value)
 		}
@@ -132,7 +133,7 @@ func TestAStaticResultAgesUntilTheNextScrape(t *testing.T) {
 	plain := newStaticServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("aged", "text")}}, file)
 	plain.logger = testutil.QuietLogger(t)
 	plain.scrapeStaticTargets(t.Context(), 0)
-	if _, aged := plain.staticFetched["t"]; aged || strings.Contains(getStaticTargets(t, plain, "/static-targets"), resultAgeMetric) {
+	if !plain.staticResults["t"].fetched.IsZero() || strings.Contains(getStaticTargets(t, plain, "/static-targets"), resultAgeMetric) {
 		t.Fatal("a collector without stale_if_error has an age")
 	}
 }

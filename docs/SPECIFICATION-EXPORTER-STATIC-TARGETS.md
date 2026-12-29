@@ -223,8 +223,9 @@ budget, not only that a deadline was exceeded. A result
 of a target a reload removed while its scrape was in flight MUST NOT be
 published or exported, nor that of a target a reload changed, or whose
 collector it removed or changed, meanwhile (§ 24.1a). The exporter
-MUST scrape at most the document's `concurrency` targets at once, 8 when it is
-unset or 0, and MUST refuse a negative one; a target due while all are busy
+MUST scrape at most the document's `concurrency` targets at once, and MUST
+refuse a negative one; unset or 0 MUST mean twice the scrapes the targets'
+intervals make due in a second, rounded up, and at least 8; a target due while all are busy
 MUST wait for a slot within its interval and be skipped, logged, if none
 frees. A reload that changes `concurrency` MUST apply to the scrapes that
 start after it and to those waiting. The slots MUST be shared between the
@@ -304,16 +305,13 @@ metrics with its labels, or its stale result, and its health result — at
   target, or its collector, before a reload removed or changed it MUST
   publish nothing (§ 24.1a).
 - Serving the endpoint MUST NOT contact a target: it reads what the targets'
-  last scrapes left. A target's result SHOULD be stored already labelled with
-  `static_target` when its scrape publishes it, and a read MUST NOT change
-  what is stored.
-- The merge of the results SHOULD be kept between reads, and MUST be made
-  again once a scrape publishes a result or a reload changes the targets, so a
-  read between two scrapes only writes the kept merge: an unfiltered read of
-  targets without `http_exporter_result_age_seconds` SHOULD write the kept
-  rendering as it is. A kept merge MUST still serve each
-  `http_exporter_result_age_seconds` as of the read. A type clash is then
-  logged when the merge is made, not at every read.
+  last scrapes left. A read MUST NOT change what is stored.
+- Every read MUST serve the latest results, and each
+  `http_exporter_result_age_seconds` as of the read. Results SHOULD be stored
+  compactly, family names and labels that targets share only once, and the
+  answer SHOULD be written as it is made, in pieces, so that neither a merged
+  copy nor the whole answer is held in memory; a read whose client is gone
+  SHOULD stop.
 - An optional `targets` query parameter MUST narrow a read to the targets it
   names, given separated by commas, as the parameter repeated (as Prometheus
   renders a scrape config's `params`), or both; spaces around a name and empty
@@ -340,7 +338,11 @@ The exporter MUST serve a status page at the static targets path followed by
 Prometheus: a section of the static targets and the recent probes, a tab for
 each, then one of the OTLP export. Of the static targets:
 
-- It MUST have one row per static target in force, with its name, its
+- It MUST have one row per static target in force, for up to 1,000 of them,
+  the failing ones first as below; with more it MUST say so and offer a
+  search over all of them, `?filter=<text>`, which keeps the targets the
+  filter box would, and the JSON form MUST have every target. A row has its
+  name, its
   collector, its target as its health series show it (with any credential
   withheld, as in the logs), its labels, its interval and whether it sets
   `export_via_otlp`; and, once it has been scraped, when its last scrape

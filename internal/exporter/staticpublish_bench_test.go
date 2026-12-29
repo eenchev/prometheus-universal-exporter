@@ -25,7 +25,7 @@ func BenchmarkStaticResultPublished(b *testing.B) {
 				set := withTargetLabels(result, target.Labels)
 				health := staticTargetHealthMetrics(target, c, 1, false, 0.1, time.Time{}).Metrics
 				published := append(append(make([]model.Metric, 0, len(set.Metrics)+len(health)), set.Metrics...), health...)
-				labelStaticTarget(published, target.Name)
+				storeStaticResult(target.Name, target.Labels, &model.MetricSet{Metrics: published}, time.Time{})
 			}
 		})
 	}

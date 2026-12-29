@@ -283,7 +283,7 @@ func (sc *staticScrape) answeredFromCache() bool {
 func (sc *staticScrape) acquireSlot(ctx context.Context) bool {
 	s, c := sc.s, sc.c
 	mark := time.Now()
-	if err := s.trips.acquire(ctx, c.Name, maxConcurrentProbes(c)); err != nil {
+	if err := s.trips.acquire(ctx, c.Name, s.maxConcurrentStaticTrips(c)); err != nil {
 		sc.spans.step("slot", "failed", mark, time.Now(), err.Error())
 		if shuttingDown(ctx) {
 			s.abortedByShutdown(sc.target, c)

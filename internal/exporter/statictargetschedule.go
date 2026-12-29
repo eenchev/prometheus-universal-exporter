@@ -482,7 +482,7 @@ func (s *Server) StaticScrapeLoop(ctx context.Context) {
 	// the turn waiting for it starts then rather than at the next check.
 	ended := make(chan struct{}, 1)
 	var counted *model.StaticTargetFile
-	collectors := 0
+	collectors, concurrency := 0, 0
 	for {
 		// The configuration and the targets are read once, as one reload
 		// left them, and each scrape uses the configuration its target was
@@ -496,10 +496,11 @@ func (s *Server) StaticScrapeLoop(ctx context.Context) {
 		targets := staticTargetsOf(file)
 		// A file in force does not change, so its collectors are counted
 		// once.
-		if file != counted {
-			counted, collectors = file, staticCollectors(targets)
+		if file != counted || concurrency == 0 {
+			counted, collectors, concurrency = file, staticCollectors(targets), file.ScrapeConcurrency()
+			s.staticConcurrency.Store(int64(concurrency))
 		}
-		slots.shape(file.ScrapeConcurrency(), collectors)
+		slots.shape(concurrency, collectors)
 		now := time.Now()
 		due, skipped, next := schedule.planFollowed(cfg, targets, followed, now)
 		for _, d := range skipped {

@@ -39,6 +39,19 @@ func maxConcurrentProbes(c *model.Collector) int {
 	return DefaultMaxConcurrentProbes
 }
 
+// maxConcurrentStaticTrips is a collector's limit for the scrapes of static
+// targets. Of a collector that sets none, as many may be made at once as the
+// static target file lets, which bounds them already and shares them between
+// the collectors (staticslots.go): with thousands of targets, the default
+// alone would leave some waiting for a slot turn after turn.
+func (s *Server) maxConcurrentStaticTrips(c *model.Collector) int {
+	limit := maxConcurrentProbes(c)
+	if c.MaxConcurrentProbes <= 0 {
+		limit = max(limit, int(s.staticConcurrency.Load()))
+	}
+	return limit
+}
+
 // --probe.max-concurrent bounds the trips of every collector together, since
 // each holds a response body, its decoded form and its series in memory
 // while it runs: without it, many collectors each within their own limit

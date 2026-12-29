@@ -660,3 +660,53 @@ func TestAStripIsToldToAScreenReaderAsItsCounts(t *testing.T) {
 		`<td role="cell" class="strip"><span class="sr-only">last 1 probe: 1 success; the latest success</span><span aria-hidden="true">`,
 		`.sr-only { position: absolute; left: 0; width: 1px; height: 1px;`)
 }
+
+// The page lists a bounded number of targets, those that failed first, and
+// says so, with a form that asks for the targets that hold a text among them
+// all; its counts are of every target, and the JSON has them all.
+func TestTheStatusPageListsTheFirstOfManyTargets(t *testing.T) {
+	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute)}
+	for i := range staticStatusLimit + 50 {
+		file.Targets = append(file.Targets, model.StaticTarget{Name: fmt.Sprintf("t%04d", i), Collector: "text", Target: "http://t.invalid", Labels: map[string]string{"half": strconv.Itoa(i % 2)}})
+	}
+	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}, file)
+	server.recordStaticTargetOutcome(configRead{}, file.Targets[1049], staticScrapeStatus{collector: "text", target: "http://t.invalid", started: time.Now(), err: errScrapePanicked}, time.Now())
+	read := func(query string) string {
+		recorder := httptest.NewRecorder()
+		server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/static-targets/status"+query, nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s answered %d", query, recorder.Code)
+		}
+		return recorder.Body.String()
+	}
+	for query, want := range map[string]struct {
+		rows  int
+		first string
+		says  []string
+	}{
+		"":                              {1000, "t1049", []string{"1000 of 1050 are listed", "data-all", `data-noun="static targets listed"`}},
+		"?refresh=1m&filter=+HALF%3D1+": {525, "t1049", []string{"525 of the 1050 static targets hold “HALF=1”", `name="refresh" value="1m"`, `value="HALF=1"`}},
+		"?filter=t0007":                 {1, "t0007", []string{"1 of the 1050 static targets holds “t0007”"}},
+		"?filter=%3Cb%3E":               {0, "", []string{"None of the 1050 static targets hold “&lt;b&gt;”"}},
+	} {
+		body := read(query)
+		if rows := strings.Count(body, `<tr role="row" data-order=`); rows != want.rows {
+			t.Errorf("%s lists %d targets, want %d", query, rows, want.rows)
+		}
+		if _, first, _ := strings.Cut(body, `data-match="`); !strings.HasPrefix(first, want.first) {
+			t.Errorf("%s lists %.20q first, want %s", query, first, want.first)
+		}
+		for _, says := range append(want.says, `<span class="value">1050</span>`) {
+			if !strings.Contains(body, says) {
+				t.Errorf("%s does not say %q", query, says)
+			}
+		}
+	}
+	var page struct {
+		Failing int               `json:"failing"`
+		Rows    []json.RawMessage `json:"static_targets"`
+	}
+	if err := json.Unmarshal([]byte(read("?format=json")), &page); err != nil || len(page.Rows) != 1050 || page.Failing != 1 {
+		t.Errorf("the JSON has %d targets, %d failing (%v), want all 1050, one failing", len(page.Rows), page.Failing, err)
+	}
+}

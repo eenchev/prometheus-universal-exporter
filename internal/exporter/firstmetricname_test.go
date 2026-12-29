@@ -220,11 +220,11 @@ func TestAStaticTargetsMetricLeftOutIsNamedByItsFirst200BytesAndItsLength(t *tes
 	}
 	cut := strings.Repeat("m", 200) + fmt.Sprintf("... (%d bytes)", len(first))
 	series, owner := strings.Repeat("f", 200)+"... (306 bytes)", strings.Repeat("f", 200)+"... (300 bytes)"
-	server.mergeStaticTargets([]namedSet{a, b})
+	server.mergedStaticTargets([]namedSet{a, b})
 	if got, want := lines(left), []string{series + " with " + owner, cut, cut, "shared", within}; !slices.Equal(got, want) {
 		t.Errorf("the metrics left out are named %.900q, want %.900q", got, want)
 	}
-	server.mergeStaticTargets([]namedSet{a, b})
+	server.mergedStaticTargets([]namedSet{a, b})
 	if got := lines(left); len(got) != 0 {
 		t.Errorf("the same clashes on the next read are logged again: %.900q", got)
 	}
@@ -233,7 +233,7 @@ func TestAStaticTargetsMetricLeftOutIsNamedByItsFirst200BytesAndItsLength(t *tes
 		t.Errorf("the failure log remembers %d clashes, want five, each under its whole name", len(server.failures.entries))
 	}
 	server.failures.mu.Unlock()
-	server.mergeStaticTargets([]namedSet{a, fixed})
+	server.mergedStaticTargets([]namedSet{a, fixed})
 	if got, want := lines(back), []string{series, cut, cut, "shared", within}; !slices.Equal(got, want) {
 		t.Errorf("the metrics back on the endpoint are named %.900q, want %.900q", got, want)
 	}

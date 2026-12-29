@@ -1,5 +1,7 @@
   function sortable(content, tableID, filterID, noun) {
-    let column = -1, down = false, typed = "";
+    let column = -1, down = false;
+    // A box that opens with a filter in force, the server's, keeps it.
+    let typed = (document.getElementById(filterID) || content).getAttribute("value") || "";
     function arrange(typing) {
       const table = content.querySelector("table#" + tableID), box = document.getElementById(filterID);
       if (!table) return;
@@ -41,7 +43,8 @@
         if (!row.hidden) shown++;
       }
       const count = content.querySelector('[data-rows-of="' + tableID + '"]');
-      if (count) count.textContent = needle === "" ? "" : shown === 0 ? "None of the " + noun + " holds what is typed in the filter." : shown + " of the " + rows.length + " " + noun + " match.";
+      const of = count && count.dataset.noun || noun;
+      if (count) count.textContent = needle === "" ? "" : shown === 0 ? "None of the " + of + " holds what is typed in the filter." : shown + " of the " + rows.length + " " + of + " match.";
     }
     content.addEventListener("click", (event) => {
       const button = event.target.closest("table#" + tableID + " th button");
@@ -58,7 +61,8 @@
       arrange();
     });
     content.addEventListener("submit", (event) => {
-      if (event.target.contains(document.getElementById(filterID))) event.preventDefault();
+      // A form marked data-all asks the server, which looks through every row.
+      if (event.target.contains(document.getElementById(filterID)) && !("all" in event.target.dataset)) event.preventDefault();
     });
     arrange();
     // The page calls this after it swaps new content in.

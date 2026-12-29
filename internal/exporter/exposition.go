@@ -207,7 +207,11 @@ type expositionWriter struct {
 	// quoted writes a name that is not classic in Prometheus 3's quoted
 	// syntax, as a scraper asking for escaping=allow-utf-8 reads it
 	// (nameescaping.go); without it every name is written as it is.
-	quoted    bool
+	quoted bool
+	// pairs, when there are any, are the labels of the series written, by
+	// name in order, in place of the label map handed on with it: a stored
+	// result has no map to hand on (staticview.go).
+	pairs     []labelPair
 	keys      []string
 	buckets   []model.Bucket
 	quantiles []model.Quantile
@@ -269,6 +273,9 @@ func (e *expositionWriter) appendLabels(b []byte, labels map[string]string, extr
 // appendLabelsAfter is appendLabels, or, after a quoted name inside the
 // braces, the labels each after a comma and without the braces.
 func (e *expositionWriter) appendLabelsAfter(b []byte, labels map[string]string, extraName, extraValue string, afterName bool) []byte {
+	if len(e.pairs) > 0 {
+		return e.appendPairsAfter(b, extraName, extraValue, afterName)
+	}
 	keys := e.keys[:0]
 	for k := range labels {
 		if k != extraName {
@@ -294,16 +301,7 @@ func (e *expositionWriter) appendLabelsAfter(b []byte, labels map[string]string,
 		if extraName != "" && k == extraName {
 			value = extraValue
 		}
-		if e.quoted && !model.ValidLabelName(k) {
-			b = append(b, '"')
-			b = appendEscaped(b, k, true)
-			b = append(b, '"')
-		} else {
-			b = append(b, k...)
-		}
-		b = append(b, '=', '"')
-		b = appendEscaped(b, value, true)
-		b = append(b, '"')
+		b = e.appendLabel(b, k, value)
 	}
 	if afterName {
 		return b
@@ -311,22 +309,65 @@ func (e *expositionWriter) appendLabelsAfter(b []byte, labels map[string]string,
 	return append(b, '}')
 }
 
+// appendLabel writes name="value".
+func (e *expositionWriter) appendLabel(b []byte, name, value string) []byte {
+	if e.quoted && !model.ValidLabelName(name) {
+		b = append(b, '"')
+		b = appendEscaped(b, name, true)
+		b = append(b, '"')
+	} else {
+		b = append(b, name...)
+	}
+	b = append(b, '=', '"')
+	b = appendEscaped(b, value, true)
+	return append(b, '"')
+}
+
+// appendPairsAfter is appendLabelsAfter for the writer's pairs, which are in
+// order already.
+func (e *expositionWriter) appendPairsAfter(b []byte, extraName, extraValue string, afterName bool) []byte {
+	opened := len(b)
+	label := func(name, value string) {
+		b = append(b, ',')
+		b = e.appendLabel(b, name, value)
+	}
+	extra := extraName != ""
+	for _, p := range e.pairs {
+		if extra && p.name >= extraName {
+			label(extraName, extraValue)
+			extra = false
+		}
+		if extraName == "" || p.name != extraName {
+			label(p.name, p.value)
+		}
+	}
+	if extra {
+		label(extraName, extraValue)
+	}
+	if afterName {
+		return b
+	}
+	b[opened] = '{'
+	return append(b, '}')
+}
+
 // appendEscaped writes text with backslashes and newlines escaped, and
 // double quotes too in a label value.
 func appendEscaped(b []byte, text string, quotes bool) []byte {
+	from := 0
 	for i := 0; i < len(text); i++ {
-		switch c := text[i]; {
-		case c == '\\':
-			b = append(b, '\\', '\\')
-		case c == '\n':
-			b = append(b, '\\', 'n')
-		case c == '"' && quotes:
-			b = append(b, '\\', '"')
-		default:
-			b = append(b, c)
+		c := text[i]
+		if c != '\\' && c != '\n' && (c != '"' || !quotes) {
+			continue
 		}
+		b = append(b, text[from:i]...)
+		if c == '\n' {
+			c = 'n'
+		}
+		b = append(b, '\\', c)
+		from = i + 1
 	}
-	return b
+	return append(b, text[from:]...)
 }
 
 // appendHistogram writes a histogram's lines. Its buckets are written in
@@ -655,60 +696,76 @@ func appendOpenMetrics(s *model.MetricSet) []byte {
 
 func (e *expositionWriter) appendOpenMetrics(b []byte, s *model.MetricSet) []byte {
 	for _, f := range planOpenMetrics(s) {
-		b = append(b, "# TYPE "...)
-		b = e.appendName(b, f.name)
-		b = append(b, ' ')
-		b = append(b, f.typ...)
-		b = append(b, '\n')
-		if f.unit != "" {
-			b = append(b, "# UNIT "...)
-			b = e.appendName(b, f.name)
-			b = append(b, ' ')
-			b = append(b, f.unit...)
-			b = append(b, '\n')
-		}
-		if f.help != "" {
-			b = append(b, "# HELP "...)
-			b = e.appendName(b, f.name)
-			b = append(b, ' ')
-			b = appendEscaped(b, f.help, true)
-			b = append(b, '\n')
-		}
+		b = e.appendOpenMetricsFamilyLines(b, f)
 		for _, p := range f.parts {
-			m := s.Metrics[p.index]
-			switch {
-			case p.kind == omBuckets && m.Histogram != nil:
-				// The buckets of a histogram written as unknown: OpenMetrics
-				// gives an unknown family's samples no exemplars.
-				b = e.appendOpenMetricsBucketLines(b, f.name, m, false)
-			case p.kind == omSum && m.Histogram != nil:
-				b = e.appendOpenMetricsSample(b, f.name, m.Labels, "", "", m.Histogram.Sum, m)
-			case p.kind == omCount && m.Histogram != nil:
-				b = e.appendOpenMetricsCount(b, f.name, m.Labels, "", "", m.Histogram.Count, m)
-			case p.kind == omQuantiles && m.Summary != nil:
-				b = e.appendOpenMetricsQuantiles(b, f.name, m)
-			case p.kind == omSum && m.Summary != nil:
-				b = e.appendOpenMetricsSample(b, f.name, m.Labels, "", "", m.Summary.Sum, m)
-			case p.kind == omCount && m.Summary != nil:
-				b = e.appendOpenMetricsCount(b, f.name, m.Labels, "", "", m.Summary.Count, m)
-			case m.Histogram != nil:
-				b = e.appendOpenMetricsHistogram(b, f.name, m)
-			case m.Summary != nil:
-				b = e.appendOpenMetricsSummary(b, f.name, m)
-			default:
-				b = e.appendOpenMetricsSample(b, f.sample, m.Labels, "", "", m.Value, m)
-				// A counter's exemplar follows its sample; no other family
-				// of one sample has exemplars in OpenMetrics.
-				if f.typ == "counter" {
-					b = appendOpenMetricsExemplar(b, m.Exemplar)
-				}
-			}
-			if m.Created != 0 && p.kind == omWhole {
-				b = e.appendOpenMetricsCreated(b, f, m)
-			}
+			b = e.appendOpenMetricsPart(b, f, p.kind, s.Metrics[p.index])
 		}
 	}
-	return append(b, "# EOF\n"...)
+	return append(b, openMetricsEnd...)
+}
+
+// openMetricsEnd ends an OpenMetrics answer.
+const openMetricsEnd = "# EOF\n"
+
+// appendOpenMetricsFamilyLines writes the TYPE line of f, and its UNIT and
+// HELP lines if it has them.
+func (e *expositionWriter) appendOpenMetricsFamilyLines(b []byte, f *omFamily) []byte {
+	b = append(b, "# TYPE "...)
+	b = e.appendName(b, f.name)
+	b = append(b, ' ')
+	b = append(b, f.typ...)
+	b = append(b, '\n')
+	if f.unit != "" {
+		b = append(b, "# UNIT "...)
+		b = e.appendName(b, f.name)
+		b = append(b, ' ')
+		b = append(b, f.unit...)
+		b = append(b, '\n')
+	}
+	if f.help != "" {
+		b = append(b, "# HELP "...)
+		b = e.appendName(b, f.name)
+		b = append(b, ' ')
+		b = appendEscaped(b, f.help, true)
+		b = append(b, '\n')
+	}
+	return b
+}
+
+// appendOpenMetricsPart writes the lines of kind of the series m, as f has
+// them.
+func (e *expositionWriter) appendOpenMetricsPart(b []byte, f *omFamily, kind omPartKind, m model.Metric) []byte {
+	switch {
+	case kind == omBuckets && m.Histogram != nil:
+		// The buckets of a histogram written as unknown: OpenMetrics
+		// gives an unknown family's samples no exemplars.
+		b = e.appendOpenMetricsBucketLines(b, f.name, m, false)
+	case kind == omSum && m.Histogram != nil:
+		b = e.appendOpenMetricsSample(b, f.name, m.Labels, "", "", m.Histogram.Sum, m)
+	case kind == omCount && m.Histogram != nil:
+		b = e.appendOpenMetricsCount(b, f.name, m.Labels, "", "", m.Histogram.Count, m)
+	case kind == omQuantiles && m.Summary != nil:
+		b = e.appendOpenMetricsQuantiles(b, f.name, m)
+	case kind == omSum && m.Summary != nil:
+		b = e.appendOpenMetricsSample(b, f.name, m.Labels, "", "", m.Summary.Sum, m)
+	case kind == omCount && m.Summary != nil:
+		b = e.appendOpenMetricsCount(b, f.name, m.Labels, "", "", m.Summary.Count, m)
+	case m.Histogram != nil:
+		b = e.appendOpenMetricsHistogram(b, f.name, m)
+	case m.Summary != nil:
+		b = e.appendOpenMetricsSummary(b, f.name, m)
+	default:
+		b = e.appendOpenMetricsSample(b, f.sample, m.Labels, "", "", m.Value, m)
+		// A counter's exemplar follows its sample; no other family
+		// of one sample has exemplars in OpenMetrics.
+		if f.typ == "counter" {
+			b = appendOpenMetricsExemplar(b, m.Exemplar)
+		}
+	}
+	if m.Created != 0 && kind == omWhole {
+		b = e.appendOpenMetricsCreated(b, f, m)
+	}
+	return b
 }
 
 // omPartKind is which lines of a series an OpenMetrics family carries.
@@ -796,9 +853,16 @@ type omFamily struct {
 // before any family gives way, so they claim only their samples' names, and
 // the planning above holds.
 func planOpenMetrics(s *model.MetricSet) []*omFamily {
-	order := textFamiliesOf(s)
+	return planOpenMetricsFamilies(textFamiliesOf(s), func(i int, kind omPartKind) bool {
+		return hasOpenMetricsLine(s.Metrics[i], kind)
+	})
+}
+
+// planOpenMetricsFamilies is planOpenMetrics for families found already.
+// hasLine says whether what is numbered i in them has lines of a kind.
+func planOpenMetricsFamilies(order []*textFamily, hasLine func(i int, kind omPartKind) bool) []*omFamily {
 	settleOpenMetricsClaims(order)
-	plan := omPlan{metrics: s.Metrics, byFamily: map[string]*omFamily{}}
+	plan := omPlan{hasLine: hasLine, byFamily: map[string]*omFamily{}}
 	for _, f := range order {
 		switch {
 		case f.unknown && f.typ == model.HistogramMetricType:
@@ -840,6 +904,39 @@ type textFamily struct {
 	kind model.GaugeKind
 }
 
+// newTextFamily is a family without series yet, of what its first says.
+func newTextFamily(name string, typ model.MetricType, help string, om model.OpenMetricsFamily) *textFamily {
+	f := &textFamily{name: name, typ: typ, help: help, unit: om.Unit, kind: om.Kind}
+	if _, _, _, natural := openMetricsCounter(name); typ == model.CounterMetricType && !natural {
+		f.unknown = true
+	}
+	return f
+}
+
+// add adds series to the family under a number: what a target said of their
+// family in OpenMetrics, and whether one is not fit for its type
+// (openMetricsUnfit), or for its kind of gauge (gaugeOfKind).
+func (f *textFamily) add(number int, om model.OpenMetricsFamily, unfit, offKind bool) {
+	if om.Unit != f.unit {
+		f.unit = ""
+	}
+	if om.Kind != f.kind || offKind {
+		f.kind = ""
+	}
+	f.unknown = f.unknown || unfit
+	f.indexes = append(f.indexes, number)
+}
+
+// openMetricsUnfit reports whether OpenMetrics cannot write a series as its
+// type: for its values (typedValues), or a histogram's missing lines or le
+// label (planOpenMetrics).
+func openMetricsUnfit(m *model.Metric) bool {
+	if h := m.Histogram; h != nil && (h.NoSum != h.NoCount || !h.NoSum && hasLabel(*m, "le")) {
+		return true
+	}
+	return !typedValues(*m)
+}
+
 // textFamiliesOf are the families of s's series, each marked unknown when
 // OpenMetrics cannot write it as its type.
 func textFamiliesOf(s *model.MetricSet) []*textFamily {
@@ -847,30 +944,16 @@ func textFamiliesOf(s *model.MetricSet) []*textFamily {
 		order  []*textFamily
 		byName = map[string]*textFamily{}
 	)
-	for i, m := range s.Metrics {
+	for i := range s.Metrics {
+		m := &s.Metrics[i]
+		om := model.OpenMetricsFamily{Unit: m.Unit(), Kind: m.Kind()}
 		f := byName[m.Name]
 		if f == nil {
-			f = &textFamily{name: m.Name, typ: m.Type, help: m.Help}
-			if _, _, _, natural := openMetricsCounter(m.Name); m.Type == model.CounterMetricType && !natural {
-				f.unknown = true
-			}
-			f.unit, f.kind = m.Unit(), m.Kind()
+			f = newTextFamily(m.Name, m.Type, m.Help, om)
 			byName[m.Name] = f
 			order = append(order, f)
 		}
-		if m.Unit() != f.unit {
-			f.unit = ""
-		}
-		if m.Kind() != f.kind || !gaugeOfKind(m) {
-			f.kind = ""
-		}
-		if h := m.Histogram; h != nil && (h.NoSum != h.NoCount || !h.NoSum && hasLabel(m, "le")) {
-			f.unknown = true
-		}
-		if !typedValues(m) {
-			f.unknown = true
-		}
-		f.indexes = append(f.indexes, i)
+		f.add(i, om, openMetricsUnfit(m), !gaugeOfKind(*m))
 	}
 	return order
 }
@@ -944,7 +1027,7 @@ func settleOpenMetricsClaims(order []*textFamily) {
 
 // omPlan gathers the OpenMetrics families of a set's series.
 type omPlan struct {
-	metrics  []model.Metric
+	hasLine  func(i int, kind omPartKind) bool
 	families []*omFamily
 	byFamily map[string]*omFamily
 }
@@ -986,7 +1069,7 @@ func (p *omPlan) addLines(name string, f *textFamily, kind omPartKind) {
 	with := *f
 	with.indexes = nil
 	for _, i := range f.indexes {
-		if hasOpenMetricsLine(p.metrics[i], kind) {
+		if p.hasLine(i, kind) {
 			with.indexes = append(with.indexes, i)
 		}
 	}

@@ -121,7 +121,7 @@ latency_seconds_count{handler="/a"} 2
 	labelled := 0
 	server.staticMu.Lock()
 	for _, result := range server.staticResults {
-		for _, m := range result.Metrics {
+		for _, m := range result.metricSet(time.Time{}).Metrics {
 			if m.Name != "jobs" && m.Name != "work" {
 				continue
 			}

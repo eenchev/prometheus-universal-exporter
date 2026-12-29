@@ -31,8 +31,7 @@ type Server struct {
 	logger          *slog.Logger
 	selfMetricsPath string
 	// staticTargetsPath is where the static targets are served; staticResults
-	// is each target's latest result, by name, and staticFetched when the
-	// data in it came from the target, for its age (statictargetsendpoint.go).
+	// is each target's latest result, by name (staticstore.go).
 	staticTargetsPath string
 	// debug is the level of --web.debug (debuglevel.go); debugSlots bounds
 	// the Collectors page's runs in progress (debugpage.go), and debugRunCounts
@@ -55,26 +54,22 @@ type Server struct {
 	fetchCollector func(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, forwarded http.Header) (*fetch.HTTPResponse, error)
 	// statusRefresh is the status page's auto-refresh when its URL does
 	// not say, --web.status-refresh, 0 for off (statusrefresh.go).
-	statusRefresh     time.Duration
-	debugRunCounts    debugRuns
-	staticMu          sync.Mutex
-	staticResults     map[string]model.MetricSet
-	staticFetched     map[string]time.Time
+	statusRefresh  time.Duration
+	debugRunCounts debugRuns
+	staticMu       sync.Mutex
+	staticResults  map[string]*storedResult
+	// staticConcurrency is how many static targets are scraped at once, as
+	// the scrape loop last read it.
+	staticConcurrency atomic.Int64
 	staticLastSuccess map[string]time.Time
 	// staticStatus is how each target's last scrape went, by name, for the
 	// status page (statictargetstatus.go), under staticMu.
 	staticStatus map[string]*staticTargetStatus
 	// recent is the recent probes the status page shows (recentprobes.go).
 	recent *recentProbes
-	// staticGeneration counts the results published, under staticMu, and
-	// staticView is the endpoint's merge of them, rebuilt when a result is
-	// published or the targets change (statictargetsendpoint.go).
-	staticGeneration uint64
-	staticViewMu     sync.Mutex
-	staticView       *staticTargetsView
-	// staticSizeText and staticSizeOM are the sizes of the endpoint's last
-	// exposition in each format, which the next one's buffer starts with.
-	staticSizeText, staticSizeOM atomic.Int64
+	// staticViewMu is held while a read of the endpoint merges the results
+	// (currentStaticView).
+	staticViewMu sync.Mutex
 	// staticClashes are the targets' metrics the last read of the endpoint
 	// left out for their type (statictargetsendpoint.go).
 	staticClashMu sync.Mutex

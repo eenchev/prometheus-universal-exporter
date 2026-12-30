@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,13 +59,11 @@ func SplitDiscoveredTargets(raw []byte) (rest []byte, entries, observers *yaml.N
 		return raw, nil, nil
 	}
 	root.Content = kept
-	var b bytes.Buffer
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	if enc.Encode(&doc) != nil || enc.Close() != nil {
+	written, err := model.EncodeNode(&doc)
+	if err != nil {
 		return raw, nil, nil
 	}
-	return b.Bytes(), entries, observers
+	return written, entries, observers
 }
 
 // discoveredTargetsDocument is the type the values written in a file's
@@ -124,7 +121,7 @@ func mappingText(content []*yaml.Node) string {
 	if len(content) == 0 {
 		return ""
 	}
-	raw, err := yaml.Marshal(&yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content})
+	raw, err := model.EncodeNode(&yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content})
 	if err != nil {
 		return ""
 	}
@@ -391,7 +388,7 @@ func DiscoveredTargetNode(keys []*yaml.Node, name, target string, found map[stri
 // its top-level keys and their values, with the loader and the checks of
 // the file alone, and returns it as loaded.
 func CheckDiscoveredTarget(head []*yaml.Node, target *yaml.Node) (*model.StaticTarget, error) {
-	raw, err := yaml.Marshal(fileOf(head, []*yaml.Node{target}))
+	raw, err := model.EncodeNode(fileOf(head, []*yaml.Node{target}))
 	if err != nil {
 		return nil, err
 	}
@@ -540,7 +537,7 @@ func discoveredCandidates(e *model.DiscoveredEntry, keys []*yaml.Node, found map
 				name = e.Name + "_" + discovery.HashedAddress(d.Address)
 			}
 			node := DiscoveredTargetNode(keys, name, target, discovery.StaticLabels(d.Labels))
-			text, _ := yaml.Marshal(node)
+			text, _ := model.EncodeNode(node)
 			out = append(out, discoveredCandidate{name: name, target: target, address: d.Address, node: node, text: string(text)})
 		}
 	}
@@ -561,7 +558,7 @@ func checkCandidates(head []*yaml.Node, candidates []discoveredCandidate, before
 		for i := range some {
 			nodes[i] = some[i].node
 		}
-		file, err := yaml.Marshal(fileOf(head, nodes))
+		file, err := model.EncodeNode(fileOf(head, nodes))
 		if err != nil {
 			continue
 		}

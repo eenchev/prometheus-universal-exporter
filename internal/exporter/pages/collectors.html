@@ -237,7 +237,7 @@ textarea[readonly] { background: var(--surface-2); }
 .editor-tools button { margin: 0; }
 .editor-tools button:disabled { opacity: 0.5; cursor: not-allowed; }
 .editor-hint { margin: 4px 0 0; }
-:is(pre, #stages) button.line-link { padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
+:is(pre, #stages) button.line-link { min-height: 0; padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
 {{- end}}
 .row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .row > div { flex: 1 1 160px; min-width: 0; }
@@ -2112,7 +2112,8 @@ function statementLine(text, place) {
   const block = yamlInfo[at].tokens.find(([cls]) => cls === "y-indicator");
   if (!block) return end < 0 && place.line === 1 && !yamlInfo[at].tokens.some(([cls]) => cls === "y-withheld" || cls === "y-string") ? at + 1 : 0;
   if (end < 0) return 0;
-  if (block[1][0] === "|") return at + place.line <= end ? at + 1 + place.line : 0;
+  // MySQL counts the line break the block ends with as one line more.
+  if (block[1][0] === "|") return at + place.line <= end + 1 ? Math.min(at + place.line, end) + 1 : 0;
   if (place.line !== 1 || place.column === 0) return 0;
   const indent = yamlInfo[at + 1].indent;
   let left = place.column - 1;

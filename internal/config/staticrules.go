@@ -237,7 +237,7 @@ func (h *ruleHost) Written(name string) bool { return h.taken[name] }
 func (h *ruleHost) Collector(name string) (string, bool) { return collectorOf(h.config)(name) }
 
 func (h *ruleHost) Check(m *discovery.Made) error {
-	text, _ := yaml.Marshal(m.Node)
+	text, _ := model.EncodeNode(m.Node)
 	// A target checked against another configuration is checked again.
 	result, known := h.checks.against(h.config)[string(text)]
 	if !known {

@@ -1,7 +1,6 @@
 package allocator
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -514,15 +513,9 @@ func renderItem(target *yaml.Node) (string, error) {
 // encodeMapping is the YAML document of a mapping of content, its keys and
 // values in turn.
 func encodeMapping(content []*yaml.Node) (string, error) {
-	var b bytes.Buffer
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
-	if err := enc.Encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}); err != nil {
+	text, err := model.EncodeNode(&yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content})
+	if err != nil {
 		return "", err
 	}
-	if err := enc.Close(); err != nil {
-		return "", err
-	}
-	return b.String(), nil
+	return string(text), nil
 }

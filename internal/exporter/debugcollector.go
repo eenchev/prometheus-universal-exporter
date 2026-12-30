@@ -1,7 +1,6 @@
 package exporter
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -145,16 +144,11 @@ func collectorYAML(x *model.Collector, drops *copyDrops) (string, error) {
 	if drops != nil {
 		drops.dropFrom(n)
 	}
-	var b bytes.Buffer
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	if err := enc.Encode(n); err != nil {
+	encoded, err := model.EncodeNode(n)
+	if err != nil {
 		return "", err
 	}
-	if err := enc.Close(); err != nil {
-		return "", err
-	}
-	text := blocks.Replace(b.String())
+	text := blocks.Replace(string(encoded))
 	if drops != nil {
 		text = drops.Replace(text)
 	}

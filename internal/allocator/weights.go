@@ -1,7 +1,6 @@
 package allocator
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"math"
@@ -9,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -168,13 +168,11 @@ func stripStaticWeights(raw []byte) ([]byte, staticWeights, error) {
 			w.targets = append(w.targets, own)
 		}
 	}
-	var b bytes.Buffer
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	if err := enc.Encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}); err != nil || enc.Close() != nil {
+	written, err := model.EncodeNode(root)
+	if err != nil {
 		return raw, w, nil //nolint:nilerr // nodes just read write back but for a bug; the loader then reads the text as written
 	}
-	return b.Bytes(), w, nil
+	return written, w, nil
 }
 
 // withoutKey is the keys and values of a mapping's content but key's.

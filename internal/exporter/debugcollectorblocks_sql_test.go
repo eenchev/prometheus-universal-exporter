@@ -9,10 +9,55 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	fetchsql "github.com/eenchev/prometheus-universal-exporter/internal/fetch/sql"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
+
+// A statement written as a literal block that begins with a blank line keeps
+// it on the Collectors page, and in a copy, so its lines are those the
+// database counts.
+func TestTheDebugPageKeepsABlocksFirstBlankLine(t *testing.T) {
+	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", `collectors:
+  - name: db
+    request:
+      type: sql
+      driver: postgres
+      username: metrics
+      statement: |
+
+        -- the jobs
+        SELECT 1 AS n
+    transform: {type: jq}
+    metrics:
+      - name: n
+        expression: .[0].n
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const statement = "\n-- the jobs\nSELECT 1 AS n\n"
+	for name, shown := range map[string]func() (string, error){
+		"the page": func() (string, error) { return collectorYAML(&cfg.Collectors[0], nil) },
+		"a copy": func() (string, error) {
+			text, _, err := copiedCollectorYAML(&cfg.Collectors[0], false)
+			return text, err
+		},
+	} {
+		text, err := shown()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var read struct {
+			Request struct{ Statement string }
+		}
+		if err := yaml.Unmarshal([]byte(text), &read); err != nil || read.Request.Statement != statement {
+			t.Errorf("%s has the statement %q, %v:\n%s", name, read.Request.Statement, err, text)
+		}
+	}
+}
 
 // The Collectors page shows a configured collector's folded block scalars as its
 // file writes them: a statement written >- over two lines is shown >- over

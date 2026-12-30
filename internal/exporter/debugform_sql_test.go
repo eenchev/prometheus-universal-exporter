@@ -81,6 +81,7 @@ func TestTheDebugPageReadsAPastedSQLResponseAsTheRows(t *testing.T) {
 		`[{"state": {"a": 1}}]`:       `row 1's state is a list or an object`,
 		`[{"jobs": 1}] [{"jobs": 2}]`: "more follows the list",
 		`[null]`:                      "row 1 is not an object",
+		`null`:                        "it is null",
 	} {
 		recorder := post(body)
 		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "paste them as JSON, a list of objects") || !strings.Contains(recorder.Body.String(), refusal) {

@@ -73,7 +73,7 @@ func ParseGroupsYAML(raw []byte) ([]TargetGroup, error) {
 // DecodeStrict decodes node, a part of a file read, into v, refusing
 // unknown keys as the files' own decoders do.
 func DecodeStrict(node *yaml.Node, v any) error {
-	raw, err := yaml.Marshal(node)
+	raw, err := model.EncodeNode(node)
 	if err != nil {
 		return err
 	}

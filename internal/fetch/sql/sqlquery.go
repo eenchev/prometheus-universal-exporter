@@ -212,7 +212,7 @@ func (p *sqlPool) statement(ctx context.Context, conn *sql.Conn, col *model.Coll
 	stmtCtx, stop := context.WithCancel(ctx)
 	rows, done, err := p.driver.run(stmtCtx, conn, run.statement, run.args, timeout)
 	if err != nil {
-		err = p.driver.sqlServerAnswer(err)
+		err = p.driver.sqlServerAnswer(p.driver.placed(run, err))
 		err = p.sqlMessageLimit(col, err)
 		err = p.sqlDeadline(ctx, "running the statement", err)
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
@@ -223,7 +223,7 @@ func (p *sqlPool) statement(ctx context.Context, conn *sql.Conn, col *model.Coll
 	if err != nil {
 		// Ended before done closes the rows.
 		stop()
-		err = p.driver.sqlServerAnswer(err)
+		err = p.driver.sqlServerAnswer(p.driver.placed(run, err))
 		err = p.sqlMessageLimit(col, err)
 		err = p.sqlDeadline(ctx, "reading the rows", err)
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())

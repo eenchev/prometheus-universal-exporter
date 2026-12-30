@@ -36,17 +36,20 @@ func TestSQLStatementsAreCheckedWhenTheConfigurationLoads(t *testing.T) {
 		change func(*SQLConfig)
 		want   string
 	}{
-		"beside statement":      {func(o *SQLConfig) { o.Statement = "q" }, "sets both request.statements and request.statement;"},
-		"beside statement_file": {func(o *SQLConfig) { o.StatementFile = "/q.sql" }, "sets both request.statements and request.statement_file;"},
-		"beside args":           {func(o *SQLConfig) { o.Args = []string{"1"} }, "sets both request.statements and request.args;"},
-		"beside arg_types":      {func(o *SQLConfig) { o.ArgTypes = []string{"int"} }, "sets both request.statements and request.arg_types;"},
-		"seventeen":             {func(o *SQLConfig) { o.Statements = statements(17) }, "request.statements has 17 entries, more than 16"},
-		"no name":               {func(o *SQLConfig) { o.Statements[1].Name = "" }, "request.statements[1] has no name"},
-		"a name with a dash":    {func(o *SQLConfig) { o.Statements[1].Name = "queue-size" }, `request.statements[1].name "queue-size" is not letters, digits and _`},
-		"a name twice":          {func(o *SQLConfig) { o.Statements[1].Name = "s0" }, `request.statements[1].name "s0" is request.statements[0]'s too`},
-		"no statement":          {func(o *SQLConfig) { o.Statements[0].Statement = " " }, "request.statements[0] has no statement"},
-		"a placeholder":         {func(o *SQLConfig) { o.Statements[0].Statement = "SELECT {{param_x}}" }, "request.statements[0].statement has a {{param_...}} placeholder"},
-		"types without args":    {func(o *SQLConfig) { o.Statements[0].ArgTypes = []string{"int"} }, "sets request.statements[0].arg_types without request.statements[0].args"},
+		"beside statement":         {func(o *SQLConfig) { o.Statement = "q" }, "sets both request.statements and request.statement;"},
+		"beside statement_file":    {func(o *SQLConfig) { o.StatementFile = "/q.sql" }, "sets both request.statements and request.statement_file;"},
+		"beside args":              {func(o *SQLConfig) { o.Args = []string{"1"} }, "sets both request.statements and request.args;"},
+		"beside arg_types":         {func(o *SQLConfig) { o.ArgTypes = []string{"int"} }, "sets both request.statements and request.arg_types;"},
+		"seventeen":                {func(o *SQLConfig) { o.Statements = statements(17) }, "request.statements has 17 entries, more than 16"},
+		"no name":                  {func(o *SQLConfig) { o.Statements[1].Name = "" }, "request.statements[1] has no name"},
+		"a name with a dash":       {func(o *SQLConfig) { o.Statements[1].Name = "queue-size" }, `request.statements[1].name "queue-size" is not letters, digits and _`},
+		"a name twice":             {func(o *SQLConfig) { o.Statements[1].Name = "s0" }, `request.statements[1].name "s0" is request.statements[0]'s too`},
+		"no statement":             {func(o *SQLConfig) { o.Statements[0].Statement = " " }, "request.statements[0] has no statement"},
+		"a placeholder":            {func(o *SQLConfig) { o.Statements[0].Statement = "SELECT {{param_x}}" }, "request.statements[0].statement has a {{param_...}} placeholder"},
+		"a statement and a file":   {func(o *SQLConfig) { o.Statements[1].StatementFile = "/q.sql" }, "request.statements[1] sets both statement and statement_file"},
+		"a relative file":          {func(o *SQLConfig) { o.Statements[1].Statement, o.Statements[1].StatementFile = "", "q.sql" }, `request.statements[1].statement_file "q.sql" is a relative path`},
+		"a file that is not there": {func(o *SQLConfig) { o.Statements[1].Statement, o.Statements[1].StatementFile = "", "/nowhere/q.sql" }, "request.statements[1].statement_file /nowhere/q.sql: no such file"},
+		"types without args":       {func(o *SQLConfig) { o.Statements[0].ArgTypes = []string{"int"} }, "sets request.statements[0].arg_types without request.statements[0].args"},
 		"an arg not its type": {func(o *SQLConfig) {
 			o.Statements[1].Args, o.Statements[1].ArgTypes = []string{"ten"}, []string{"int"}
 		}, `request.statements[1].args[0] is "ten", which is no whole number`},

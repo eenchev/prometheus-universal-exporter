@@ -40,6 +40,7 @@ func init() {
 		run:         sqlReadOnlyTx(postgresStatementTimeout),
 		timedOut:    postgresTimedOut,
 		serverError: postgresServerError,
+		errorPlace:  postgresErrorPlace,
 		readOnly:    "transaction",
 		value:       postgresValue,
 
@@ -108,6 +109,18 @@ func postgresServerError(err error) (string, bool) {
 		return "", false
 	}
 	return "SQLSTATE " + pgErr.Code, true
+}
+
+// postgresErrorPlace is where the server says its error is, a character of
+// the statement counted from 1, and its hint. An error in a function that
+// the statement calls has a position in that function instead
+// (InternalPosition), which is left out.
+func postgresErrorPlace(err error) sqlErrorPlace {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return sqlErrorPlace{}
+	}
+	return sqlErrorPlace{character: int(pgErr.Position), hint: pgErr.Hint}
 }
 
 // postgresPinned is the connection string postgresConfig parses. It names

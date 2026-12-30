@@ -12,9 +12,12 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -508,7 +511,8 @@ func refusedOnDebugPage(x *model.Collector) error {
 // serverFileKeys returns the keys of a request block that name a server
 // file, in the block's order. These are every key ending in _file or
 // _files, of any type, at the top of the block or in a mapping it holds
-// (such as tls.ca_file), except max_files (a count), plus login, which
+// (such as tls.ca_file) or in a list's items (statements[0].statement_file,
+// after the others), except max_files (a count), plus login, which
 // reads its secrets from files and sends them. A key inside one already
 // returned is not returned again.
 func serverFileKeys(r model.RequestConfig) []string {
@@ -520,6 +524,34 @@ func serverFileKeys(r model.RequestConfig) []string {
 		last := key[strings.LastIndex(key, ".")+1:]
 		if key == "login" || strings.HasSuffix(last, "_file") || strings.HasSuffix(last, "_files") && last != "max_files" {
 			files = append(files, key)
+		}
+	}
+	// Order holds no key of a list's items.
+	var own yaml.Node
+	if r.Own != nil && own.Encode(r.Own) == nil {
+		files = append(files, itemFileKeys(&own, "", false)...)
+	}
+	return files
+}
+
+// itemFileKeys are the keys ending in _file or _files that the items of a
+// list in n, at path, hold; inItem says that n is in one.
+func itemFileKeys(n *yaml.Node, path string, inItem bool) []string {
+	var files []string
+	switch n.Kind {
+	case yaml.SequenceNode:
+		for i, item := range n.Content {
+			files = append(files, itemFileKeys(item, path+"["+strconv.Itoa(i)+"]", true)...)
+		}
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key := n.Content[i].Value
+			at := strings.TrimPrefix(path+"."+key, ".")
+			if inItem && (strings.HasSuffix(key, "_file") || strings.HasSuffix(key, "_files") && key != "max_files") {
+				files = append(files, at)
+				continue
+			}
+			files = append(files, itemFileKeys(n.Content[i+1], at, inItem)...)
 		}
 	}
 	return files

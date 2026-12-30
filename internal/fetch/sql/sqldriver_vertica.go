@@ -49,6 +49,7 @@ func init() {
 		statement: verticaStatement,
 
 		serverError: verticaServerError,
+		errorPlace:  verticaErrorPlace,
 	})
 }
 
@@ -60,6 +61,17 @@ func verticaServerError(err error) (string, bool) {
 		return "", false
 	}
 	return "SQLSTATE " + vErr.SQLState, true
+}
+
+// verticaErrorPlace is where the server says its error is, a character of
+// the statement counted from 1 as in PostgreSQL's protocol, and its hint.
+func verticaErrorPlace(err error) sqlErrorPlace {
+	var vErr *vertigo.VError
+	if !errors.As(err, &vErr) {
+		return sqlErrorPlace{}
+	}
+	at, _ := strconv.Atoi(vErr.Position)
+	return sqlErrorPlace{character: at, hint: vErr.Hint}
 }
 
 // verticaLog sends the driver's log to the exporter's logger (slog's

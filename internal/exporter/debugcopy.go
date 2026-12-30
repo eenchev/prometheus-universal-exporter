@@ -222,6 +222,9 @@ func (d *copyDrops) dropIn(n *yaml.Node, path string) ([]string, bool) {
 				comments[j] = d.why(p, strings.TrimPrefix(p, path+"."))
 			}
 			kept = append(kept, d.stand(comments)...)
+		case value.Kind == yaml.SequenceNode:
+			dropped = append(dropped, d.dropInItems(value, at)...)
+			kept, left = append(kept, key, value), left+1
 		default:
 			kept, left = append(kept, key, value), left+1
 		}
@@ -235,6 +238,47 @@ func (d *copyDrops) dropIn(n *yaml.Node, path string) ([]string, bool) {
 		n.Style &^= yaml.FlowStyle
 	}
 	return dropped, left == 0 && len(dropped) > 0
+}
+
+// dropInItems removes the refused keys from each mapping in list, at path
+// under request, such as the statement_file of an entry of statements, and
+// returns their paths. An item keeps a key of its own: one that holds
+// refused keys alone is left as it is.
+func (d *copyDrops) dropInItems(list *yaml.Node, path string) []string {
+	var dropped []string
+	for i, item := range list.Content {
+		at := path + "[" + strconv.Itoa(i) + "]"
+		if item.Kind != yaml.MappingNode || !d.keepsAKey(item, at) {
+			continue
+		}
+		paths, _ := d.dropIn(item, at)
+		dropped = append(dropped, paths...)
+		// The first key of a list's item stands on the line of its dash,
+		// which a comment cannot: a key that is kept goes there.
+		for k := 0; k+1 < len(item.Content); k += 2 {
+			if !strings.HasPrefix(item.Content[k].Value, droppedKey) {
+				first := slices.Clone(item.Content[k : k+2])
+				item.Content = slices.Insert(slices.Delete(item.Content, k, k+2), 0, first...)
+				break
+			}
+		}
+	}
+	if len(dropped) > 0 {
+		list.Style &^= yaml.FlowStyle
+	}
+	return dropped
+}
+
+// keepsAKey says whether the mapping n, at path under request, has a key
+// that is not refused and holds something other than a mapping, which could
+// be left empty.
+func (d *copyDrops) keepsAKey(n *yaml.Node, path string) bool {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if key := n.Content[i].Value; n.Content[i+1].Kind != yaml.MappingNode && !d.refused(path+"."+key, key) {
+			return true
+		}
+	}
+	return false
 }
 
 // stand is a droppedKey<i>, with no value, for comments.

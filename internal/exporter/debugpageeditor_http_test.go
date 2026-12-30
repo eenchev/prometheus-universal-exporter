@@ -75,7 +75,7 @@ func TestTheDebugPageMarksTheLinesAnErrorNames(t *testing.T) {
 		"markLines(ours ? linesNamed(answer.error) : []);",
 		`gutterLines.children[k].classList.add("marked");`,
 		`band.style.top = rowTop(k) + "px";`,
-		`button.addEventListener("click", () => jumpTo(Number(m[1])));`,
+		`pre.append(lineLink(m[0], Number(m[1])));`,
 		"editorArea.setSelectionRange(start, start + lines[n - 1].length);",
 		"marked = [];\n  drawSoon();\n  if ($(\"collector\").readOnly) return;",
 		"show(answer, response, Math.round(performance.now() - started), request.collector, runs.shown);",
@@ -164,7 +164,7 @@ func TestTheDebugPageEditorHighlightsTheYAML(t *testing.T) {
 			`const block = /^[|>][-+1-9]*(?=[ \t]|$)/.exec(line.slice(pos));`,
 			`out.push(["y-indicator", block[0]]);`,
 			"state.block = parent;",
-			`if (indent > state.block) { yamlPush(out, "y-block", line); info.kind = "scalar"; return info; }`,
+			`else yamlPush(out, "y-block", line);`,
 			`if (end < 0) { yamlPush(out, "y-string", line.slice(pos)); state.quote = ch; return; }`,
 			"yamlRest(line, yamlFlow(line, 0, out, state), out);",
 			`out.push([line[pos] === "!" ? "y-tag" : "y-anchor", line.slice(pos, end)]);`,
@@ -326,4 +326,24 @@ func TestTheDebugPageEditorFoldsBlocks(t *testing.T) {
 			"function setEditor(text) {\n  editorArea.value = text;\n  folds.clear();",
 		)
 	}
+}
+
+// A sql collector's statement is coloured as SQL, a string or a comment
+// that goes on to the next line kept in the state a line is read from. The
+// line a database's error names, in the exporter's words
+// (internal/fetch/sql/sqlerrorplace.go) or the database's own, is marked in
+// the editor, scrolled to there, and linked from the failed stage.
+func TestTheDebugPageColoursSQLAndMarksTheLineADatabaseNames(t *testing.T) {
+	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/collectors?playground=1")
+	requireContains(t, page,
+		".y-sql-keyword { color: var(--yaml-indicator); }", ".y-sql-string { color: var(--json-string); }", ".y-sql-number { color: var(--json-number); }",
+		".y-sql-comment { color: var(--yaml-comment); }", ".y-sql-arg { color: var(--yaml-param); }")
+	requireContains(t, debugPageScript(page),
+		`state.statement = info.key === "statement";`,
+		"if (state.inSQL) sqlTokens(line, 0, out, state);",
+		`state.inSQL + "\u0000" + state.sql + "\u0000" + line;`,
+		`/\bline (\d+)(?:, column (\d+))? of the statement(?! file)/`,
+		"markLines(wrong ? [wrong.line] : []);",
+		"lineLink(wrong.said, wrong.line)",
+	)
 }

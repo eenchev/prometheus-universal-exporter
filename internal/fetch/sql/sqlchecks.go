@@ -22,7 +22,7 @@ func validateSQLRequest(x *model.Collector) error {
 		return err
 	}
 	if len(own.Statements) > 0 {
-		if err := checkSQLStatements(own, d); err != nil {
+		if err := checkSQLStatements(x, d); err != nil {
 			return err
 		}
 	} else if err := loadSQLStatement(x, d); err != nil {

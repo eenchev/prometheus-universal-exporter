@@ -456,7 +456,11 @@ with an error that names lines (`line <n>:`, counted from the collector's
 first line), the page MUST mark each of those lines in the gutter and with
 a band behind it, MUST make each `line <n>` of the error a control that
 selects that line in the editor, and MUST clear the marks at the next edit,
-at a run that is not refused and at a change of collector. In the
+at a run that is not refused and at a change of collector. When a database
+refuses a `sql` collector's statement on a line it names, and the editor
+holds the collector whose request ran, the page MUST mark that line in the
+same way, scroll the editor to it and link the failed stage to it, for a
+statement the YAML writes as a block or on one line. In the
 playground Tab MUST put in two spaces, or indent the lines selected by two,
 and Shift+Tab MUST take up to two spaces from the start of each line the
 selection is on; Esc, then Tab, MUST leave the editor, and a read-only
@@ -465,7 +469,8 @@ it is typed, by a reading of its lines that never fails whatever they hold:
 keys, strings, numbers, booleans and null, comments, a list's dashes,
 punctuation, a block scalar's indicator and its lines (those indented past
 its key, or its dash), anchors and aliases, tags, `{{param_<name>}}`
-placeholders and `${NAME}` references each distinctly, and a withheld value
+placeholders and `${NAME}` references each distinctly, a `statement`'s SQL
+by its keywords, strings, numbers, comments and args' placeholders, and a withheld value
 (`<redacted>`) muted; each colour MUST read at 4.5:1 or more on the
 editor's backgrounds in either theme. The playground MUST stay a textarea,
 its text transparent over the coloured layer, with its caret and selection

@@ -39,7 +39,7 @@ func sqlRuns(c *model.Collector, overrides fetch.RequestOverrides) ([]sqlRun, er
 		if err != nil {
 			return nil, err
 		}
-		return []sqlRun{{statement: sqlStatement(c), args: args}}, nil
+		return []sqlRun{newSQLRun("", own.Statement, own.StatementFile, own.fromFile, args)}, nil
 	}
 	runs := make([]sqlRun, len(own.Statements))
 	for i, s := range own.Statements {
@@ -47,7 +47,7 @@ func sqlRuns(c *model.Collector, overrides fetch.RequestOverrides) ([]sqlRun, er
 		if err != nil {
 			return nil, err
 		}
-		runs[i] = sqlRun{name: s.Name, statement: s.Statement, args: args}
+		runs[i] = newSQLRun(s.Name, s.Statement, s.StatementFile, s.fromFile, args)
 	}
 	return runs, nil
 }

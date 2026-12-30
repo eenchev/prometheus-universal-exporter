@@ -50,7 +50,7 @@ collectors:
 | `type` | — | **Required.** `sql`. |
 | `driver` | — | **Required.** `mysql`, `postgres` or `sqlserver`; `oracle`, `clickhouse`, `snowflake` or `vertica` in a build that has them. In any case, blanks around it aside. |
 | `statement` | — | **Required**, unless `statement_file` names the file of it or `statements` lists several. The one statement run, with the driver's own placeholders for `args` (see [The statement](#the-statement)). Not blanks alone. |
-| `statements` | — | Several statements, each with its `name`, `statement`, `args` and `arg_types`, in place of `statement`, `statement_file`, `args` and `arg_types`, run in order on one connection (see [Several statements](#several-statements)). At most 16. |
+| `statements` | — | Several statements, each with its `name`, `statement` or `statement_file`, `args` and `arg_types`, in place of `statement`, `statement_file`, `args` and `arg_types`, run in order on one connection (see [Several statements](#several-statements)). At most 16. |
 | `statement_file` | — | The absolute path of a file holding the statement, in place of `statement` (see [A statement in a file](#a-statement-in-a-file)). |
 | `args` | — | The values bound to the statement's placeholders, in order, as text unless `arg_types` says otherwise. May use [placeholders](REQUESTS-PATH-PARAMETERS.md#path-parameters), `{{param_name}}` and `{{param_name:default}}`. |
 | `arg_types` | all `text` | The type each of `args` is bound as, one for each, in their order: `text`, `int`, `float` or `bool` (see [Typed args](#typed-args)). |
@@ -332,6 +332,9 @@ rules fails the load or the reload, with the reason:
 - It is held to the same rules as a statement written in place: one
   statement, and for `vertica` one that its driver prepares.
 
+Each entry of [`statements`](#several-statements) may name a
+`statement_file` too, by the same rules, in place of its `statement`.
+
 `statement` and `statement_file` are not written together; a `statement`
 written `""` is the same as leaving the key out, as for every key.
 
@@ -432,6 +435,17 @@ document holds each one's rows under its name:
   as in [Typed args](#typed-args), each with its own placeholders. There are
   at most 16 entries, and `statement`, `statement_file`, `args` and
   `arg_types` are refused beside them.
+- An entry's `statement_file` names a [file](#a-statement-in-a-file) in place
+  of its `statement`, so long ones can each have their own:
+
+  ```yaml
+      statements:
+        - name: jobs
+          statement_file: /etc/exporter/sql/jobs.sql
+          args: ["{{param_queue:mail}}"]
+        - name: oldest
+          statement_file: /etc/exporter/sql/oldest.sql
+  ```
 - They run in the order written, on one connection of the pool, each in its
   own transaction, rolled back, with its own time limits, like a single
   statement ([The statement](#the-statement)). Each sees the database as it
@@ -743,6 +757,26 @@ For example:
 collector jobs sql failed: running the statement: the database answered SQLSTATE 42P01; its message is in the exporter's log (on db1.example.com:5432)
 collector jobs sql failed: connecting to mysql at db1.example.com:3306: the database answered error 1045 (SQLSTATE 28000); its message is in the exporter's log
 ```
+
+**The line of the statement.** The log and the debug report also say where in
+the statement the error is, when the database says so, and its hint:
+
+```text
+running the statement: ERROR: column o.totl does not exist (SQLSTATE 42703), at line 47, column 16 of the statement; hint: Perhaps you meant to reference the column "o.total". (on db1.example.com:5432)
+```
+
+- `postgres`, `vertica` and `oracle` give the line and the column, and
+  `postgres` and `vertica` the hint. `sqlserver` gives the line, which for an
+  error while the statement runs is the one it begins on.
+- `mysql`, `clickhouse` and `snowflake` name a line in the message itself, for
+  the errors they have one for, such as MySQL's syntax errors.
+- Lines are counted from the statement's first. For a statement in a file they
+  are the file's, and the error says `of the statement file`.
+- A statement written as a folded block (`>`) is one line to the database, so
+  write a long one as a literal block (`|`), which keeps its lines, and its
+  `--` comments from taking in the rest of it.
+- The [Collectors page](DEBUGGING.md#debugging-collectors) marks the line in
+  its editor.
 
 A failure that is not the database's answer, such as a refused connection,
 a failed TLS handshake or the scrape's deadline, is reported as it is. So is
@@ -1189,6 +1223,7 @@ of objects, one a row, of its columns by name. Its keys:
   `statement_file`, `args` and `arg_types`, which beside it MUST be refused
   at load, up to 16 entries of a `name` — letters, digits and `_`, not
   beginning with a digit, unique among the collector's —, a `statement`
+  or, in its place, a `statement_file` held to the rules of the one above,
   and its own `args` and `arg_types`, held to the rules of the one
   statement's, each placeholder of a `statement` refused naming its entry:
   in order, on one connection of the pool, each in a transaction of its
@@ -1444,7 +1479,12 @@ of objects, one a row, of its columns by name. Its keys:
   debug probe's report and the status page, MUST show its whole text, and a
   probe's caller MUST be answered, in its place, `the database answered
   <code>; its message is in the exporter's log`, the rest of the failure's
-  text (the step, the server) as it is. The code MUST be the one the
+  text (the step, the server) as it is. After an error of the statement, that
+  whole text MUST say the line of the statement it is on, `, at line <n>,
+  column <n> of the statement`, or `of the statement file` with the file's
+  line, where `postgres`, `vertica`, `oracle` or `sqlserver` (the line alone,
+  and not for one in a procedure) reports the place beside its message, and
+  then the server's hint, `; hint: <hint>`. The code MUST be the one the
   database documents: `SQLSTATE <state>` for `postgres` (pgconn's
   `PgError`) and `vertica` (`VError`), `error <number>` for `mysql`
   (`MySQLError`, followed by ` (SQLSTATE <state>)` when the server sent

@@ -8280,6 +8280,32 @@
                 "description": "sql: several statements, in place of statement, statement_file, args and arg_types, run in order on one connection, each in a transaction of its own as the one statement is: the document is an object of each one's rows, a list of objects, under its name, which jq, yq and python read, and not a csv transform. At most 16. See docs/SQL.md#several-statements.",
                 "items": {
                   "additionalProperties": false,
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "statement": {
+                          "not": {
+                            "const": ""
+                          }
+                        }
+                      },
+                      "required": [
+                        "statement"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "statement_file": {
+                          "not": {
+                            "const": ""
+                          }
+                        }
+                      },
+                      "required": [
+                        "statement_file"
+                      ]
+                    }
+                  ],
                   "properties": {
                     "arg_types": {
                       "description": "The type each of the statement's args is bound as, as request.arg_types.",
@@ -8310,8 +8336,7 @@
                       "type": "string"
                     },
                     "statement": {
-                      "description": "The statement, with the driver's own placeholders for its args, as request.statement is written.",
-                      "minLength": 1,
+                      "description": "The statement, with the driver's own placeholders for its args, as request.statement is written. Required unless statement_file names the file of it.",
                       "not": {
                         "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
                         "type": "string"
@@ -8321,11 +8346,19 @@
                         "number",
                         "boolean"
                       ]
+                    },
+                    "statement_file": {
+                      "description": "The absolute path of a file holding the statement, in place of statement, read and checked as request.statement_file is. See docs/SQL.md#a-statement-in-a-file.",
+                      "not": {
+                        "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                        "type": "string"
+                      },
+                      "pattern": "^/",
+                      "type": "string"
                     }
                   },
                   "required": [
-                    "name",
-                    "statement"
+                    "name"
                   ],
                   "type": "object"
                 },

@@ -45,6 +45,7 @@ func init() {
 		run:         sqlTx(sql.TxOptions{}, func(time.Duration) []string { return []string{"SET TRANSACTION READ ONLY"} }),
 		readOnly:    "transaction",
 		serverError: oracleServerError,
+		errorPlace:  oracleErrorPlace,
 		statement:   oracleQueryOnly,
 	})
 }
@@ -119,6 +120,17 @@ func oracleServerError(err error) (string, bool) {
 		return "", false
 	}
 	return fmt.Sprintf("ORA-%05d", oraErr.ErrCode), true
+}
+
+// oracleErrorPlace is where the server says its error is: how many bytes of
+// the statement are before it. 0 is also what it says of an error that is
+// nowhere in the statement, so it is taken for that.
+func oracleErrorPlace(err error) sqlErrorPlace {
+	var oraErr *oranetwork.OracleError
+	if !errors.As(err, &oraErr) || oraErr.ErrPos() <= 0 {
+		return sqlErrorPlace{}
+	}
+	return sqlErrorPlace{byte: oraErr.ErrPos() + 1}
 }
 
 // oracleURL is the go-ora URL of a connection made with spec. It is built

@@ -13,6 +13,66 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.25.0
+
+### What changed for you
+
+- Deploys exporter 2.25.0: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.25.0
+
+### What changed for you
+
+- A panel of the Grafana dashboards without data says why, in place of *No
+  data*: the feature no collector picked uses, the self-metric group that is
+  off and what turns it on, or that there is nothing to show.
+- `http_exporter_scrapes_total` counts a probe or a static target scrape when
+  it ends, no longer when it starts, and leaves out a static target scrape that
+  the shutdown cuts short.
+
+### New
+
+- The log and the debug report name the line of the SQL statement that a
+  database refused, and its hint: `at line 47, column 16 of the statement;
+  hint: Perhaps you meant to reference the column "o.total"`. For PostgreSQL,
+  SQL Server, Oracle and Vertica; the others name a line in their own message
+  where they have one. The Collectors page marks the line in its editor
+  ([Errors](docs/SQL.md#errors-and-self-metrics)).
+- Each entry of a `sql` collector's `statements` may name a `statement_file`
+  in place of its `statement`
+  ([Several statements](docs/SQL.md#several-statements)).
+- The Collectors page colours a `sql` collector's statement as SQL.
+
+### Fixed
+
+- `http_exporter_jmx_unread_attributes_total` counts the attributes that
+  Jolokia 2.1 answers as `Unsupported`. Before, it stayed at 0 with it, and
+  the text was taken for the attribute's value.
+- `http_exporter_sql_keepalive_failures_total` counts the idle connections
+  that the driver finds broken as the keepalive takes them, as PostgreSQL's
+  and MySQL's do. Before, a connection the server had closed was often made
+  again without being counted.
+- An exporter that waits more than 5 seconds for another one's write of a
+  shared `keep_file` leaves the file as it is and logs a warning. Before, it
+  wrote the file without the lock, and either could drop the other's login
+  from it.
+- Slow probes that succeed no longer show as failures while they are in
+  progress in the dashboards' "Failed probes" panels and in the failure rate
+  of the [self-metrics docs](docs/SELF-METRICS.md#collector-metrics): scrapes
+  and successes are now counted together.
+- The documented alert on Python workers that are not reused can fire: its two
+  sides had different labels and never matched
+  ([Python workers](docs/SELF-METRICS.md#python-workers)).
+- The dashboards' duration panels no longer list collectors without probes in
+  their legends, and panels whose series are all zero no longer have an axis
+  that ends at 100.
+- *Paste a response* on the Collectors page works for a `sql` collector with
+  several `statements`: it reads the object of each statement's rows that a
+  run's *Response* shows. It took only a list of rows before, which such a
+  collector's rules cannot read
+  ([Several statements](docs/SQL.md#several-statements)).
+
 ## chart 2.24.0
 
 ### What changed for you

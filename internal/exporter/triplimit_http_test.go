@@ -137,7 +137,12 @@ func TestSharedAndCachedProbesTakeNoSlot(t *testing.T) {
 	testutil.WaitFor(t, "the first probe at the target", func() bool { return target.requests() == 1 })
 	go func() { results <- probe("/same") }()
 	testutil.WaitFor(t, "the second probe to join", func() bool {
-		return seriesValue(t, selfMetrics(t, server), `http_exporter_scrapes_total{collector="single"}`) == 2
+		server.flights.mu.Lock()
+		defer server.flights.mu.Unlock()
+		for _, flight := range server.flights.flights {
+			return flight.waiters == 2
+		}
+		return false
 	})
 	target.open()
 	for range 2 {

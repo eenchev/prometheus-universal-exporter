@@ -53,6 +53,9 @@
       "description": "Members in the member list allocation uses, and live replicas kept out of it: for request types their build lacks, for another version, or under a name two exporters share (pue_allocator_members, pue_allocator_members_missing_request_types, pue_allocator_members_other_version, pue_allocator_members_same_name).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -130,6 +133,9 @@
       "description": "Changes of the member list, and heartbeats of new members refused at --members.max (pue_allocator_member_changes_total, pue_allocator_members_refused_total).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -187,6 +193,9 @@
       "description": "Reloads of the input files that changed them, by result (pue_allocator_reloads_total).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -302,6 +311,9 @@
       "description": "Targets of the input files, by kind, and per member on average (pue_allocator_targets, pue_allocator_targets_per_member).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -359,6 +371,9 @@
       "description": "Targets allocated to each member, by kind (pue_allocator_assigned).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -406,6 +421,9 @@
       "description": "The weight of the targets allocated to each member, by kind (pue_allocator_assigned_weight).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -453,6 +471,9 @@
       "description": "Each member's weight over its fair share, and how many members are overloaded by a unit too heavy for any member's room (pue_allocator_member_load_ratio, pue_allocator_overloaded_members).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -510,6 +531,9 @@
       "description": "The capacity each member is placed by (pue_allocator_member_capacity).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -557,6 +581,9 @@
       "description": "Discovered targets whose owner's weight_label gave no weight, by kind, owner and reason (pue_allocator_weight_label_fallbacks_total).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -604,6 +631,9 @@
       "description": "Static targets by the result of their last scrape, as the exporters told the allocator (pue_allocator_static_target_results). The allocator's page names the targets that need attention.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -661,6 +691,9 @@
           "description": "1 while an instance leads, and the instance each takes for the leader (pue_allocator_is_leader, pue_allocator_leader).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -718,6 +751,9 @@
           "description": "Instances live among the peers, how many must be for one to lead, and each other instance's liveness as each instance sees it (pue_allocator_peers, pue_allocator_peers_needed, pue_allocator_peer_up). With fewer live than needed, none leads and no new targets are discovered.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -785,6 +821,9 @@
           "description": "Changes of the leader, and requests to the peers that failed, by request (pue_allocator_leader_changes_total, pue_allocator_peer_failures_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -903,6 +942,9 @@
           "description": "Targets in the last good answer of each discovery source (pue_allocator_discovered_targets).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -950,6 +992,9 @@
           "description": "Refreshes of each discovery source, by result, by the instance that asked (pue_allocator_discovery_refreshes_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -1044,6 +1089,9 @@
           "description": "Endpoints each observer last found, by type (pue_allocator_observer_endpoints).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -1091,6 +1139,9 @@
           "description": "Refreshes of each observer, by result, by the instance that asked (pue_allocator_observer_refreshes_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -1185,6 +1236,9 @@
           "description": "Endpoints each rule matched, targets it made, endpoints it skipped by reason, and its errors (pue_allocator_rule_endpoints_matched, pue_allocator_rule_targets, pue_allocator_rule_endpoints_skipped, pue_allocator_rule_errors_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -1400,6 +1454,9 @@
       "description": "go_goroutines and go_threads.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1457,6 +1514,9 @@
       "description": "File descriptors each instance has open (process_open_fds).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1514,6 +1574,9 @@
           "description": "Exports of each instance's own metrics over OTLP, by result (pue_allocator_otlp_exports_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -1561,6 +1624,9 @@
           "description": "Data points each instance's OTLP exports delivered (pue_allocator_otlp_points_sent_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },

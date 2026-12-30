@@ -66,7 +66,7 @@ configured, each as its [group](#groups) says:
 
 | Metric | Type | Meaning |
 | --- | --- | --- |
-| `http_exporter_scrapes_total` | counter | Probes served, cache hits included. |
+| `http_exporter_scrapes_total` | counter | Probes served, cache hits included, and static target scrapes, each counted when it ends, together with its success: one in progress is in `http_exporter_probes_in_flight` alone. |
 | `http_exporter_scrape_success_total` | counter | Probes that completed without a fatal error. A probe that `error_handling` carried on past a failed stage is one, unless its collector sets [`report_failures`](FAILURES.md#reporting-failed-probes-as-metrics), which answers and counts it as a failure. |
 | `http_exporter_scrape_duration_seconds` | gauge | Duration of the most recent probe. |
 | `http_exporter_probe_duration_seconds` | histogram | Labelled `collector` and `kind`: how long each probe (`kind="probe"`) and each static target scrape (`kind="static"`) took, to its answer being ready. See [Probe durations](#probe-durations). |
@@ -1399,7 +1399,7 @@ never counts a run twice.
 ```promql
 # workers are not being reused: more than one start per ten runs
 rate(http_exporter_python_pool_worker_starts_total[15m])
-  / sum(rate(http_exporter_python_pool_runs_total[15m])) > 0.1
+  / sum without (outcome) (rate(http_exporter_python_pool_runs_total[15m])) > 0.1
 # Python cannot start at all
 increase(http_exporter_python_pool_worker_start_failures_total[5m]) > 0
 ```

@@ -64,6 +64,9 @@
       "description": "Probes served for this collector, including those answered from the response cache.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -189,7 +192,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.5, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{collector}} {{kind}} p50",
           "range": true,
           "refId": "A"
@@ -199,7 +202,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{collector}} {{kind}} p95",
           "range": true,
           "refId": "B"
@@ -402,6 +405,9 @@
       "description": "Reloads of this configuration file after startup, by result: success or failure.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -449,6 +455,9 @@
       "description": "Whether the last load of this configuration file, at startup or on reload, succeeded. The time is since the last load that was put in force.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -536,6 +545,9 @@
       "description": "Responses this collector's decoder could not parse.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -583,6 +595,9 @@
       "description": "Transforms that failed for this collector.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -630,6 +645,9 @@
       "description": "Python script failures during this collector's transform.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -677,6 +695,9 @@
       "description": "Values the response did not contain: a failed transform's, and each series a metric rule carried on without.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -724,6 +745,9 @@
       "description": "Series a metric rule could not produce and the probe carried on without, under error_mode log or ignore.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -771,6 +795,9 @@
       "description": "Scrapes rejected for exceeding this collector's response size or series limits.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -818,6 +845,9 @@
       "description": "Scrapes of this collector stopped at limits.max_expression_memory, for what a jq or yq expression of its transform, its pagination or its login held; each is counted in http_exporter_series_limit_exceeded_total too.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -865,6 +895,9 @@
       "description": "Label values and help texts this collector produced that were not valid UTF-8, whose invalid bytes were replaced with U+FFFD.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -912,6 +945,9 @@
       "description": "Probes and static target scrapes whose target, or a redirect's, this collector's request.allowed_targets or denied_targets refused; a probe is answered 403.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -959,6 +995,9 @@
       "description": "Series the graphite decoder left out before the metric rules saw them: with no point that has a value, with the newest point older than decoder.graphite.max_age, or answered twice. Lines a decoder left out and read on: carbon lines the graphite decoder could not read, under decoder.graphite.invalid_lines: skip, and sample lines the prometheus decoder found to be no part of their histogram or summary family.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1029,6 +1068,9 @@
       "description": "Trips to this collector's targets in progress, which max_concurrent_probes bounds.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1076,6 +1118,9 @@
       "description": "Trips to targets in progress, probes and static target scrapes of every collector together, which --probe.max-concurrent bounds. --probe.max-concurrent: how many trips to targets may be in progress at once; 0 for no limit across collectors. Without a limit it has no series here.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1133,6 +1178,9 @@
       "description": "Probes answered 503, and static target scrapes that found no slot in time, because this collector already had max_concurrent_probes trips to its targets in progress. Probes of this collector answered 503, and static target scrapes that found no slot in time, because the exporter already had --probe.max-concurrent trips to targets in progress.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1190,6 +1238,9 @@
       "description": "Probes answered by sharing an identical probe already in flight instead of going to the target.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1237,6 +1288,9 @@
       "description": "Static target scrapes waiting in line for a trip slot, because their collector is at max_concurrent_probes or the exporter at --probe.max-concurrent. Python script runs waiting for a worker, because --python.max-workers workers are busy or starting.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1294,6 +1348,9 @@
       "description": "Connections the exporter has open to targets, those being made, in use and idle, of every request type together, which http_exporter_connections_max bounds. The most connections the exporter has open to targets at once, half of the files the process may open (ulimit -n); 0 where the system does not tell how many that is. Connections that wait to be made until others are closed, because http_exporter_connections_max are open.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1361,6 +1418,9 @@
       "description": "Connections that were not made, because http_exporter_connections_max were open and none was closed in time; the scrape failed in its fetch, and its target was not asked.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1465,6 +1525,9 @@
       "description": "Requests, answers and decodings of trips in progress that wait for others to end, because the answers in memory take http_exporter_response_memory_max_bytes. Waits for memory for an answer that ended without, because no other trip gave enough back in time; the scrape failed in its fetch, or, of a fan-out, the item did.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1522,6 +1585,9 @@
       "description": "The average number of probes and of static target scrapes in progress: the rates of http_exporter_probes_seconds_total and http_exporter_static_targets_scrape_seconds_total, the autoscaling counters.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1640,6 +1706,9 @@
       "description": "Entries currently held in this collector's response cache, including stale ones kept for cache.stale_if_error and expired ones kept to be revalidated (cache.revalidate).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1687,6 +1756,9 @@
       "description": "Probes and static target scrapes whose trip to the target failed and that were answered with the last successful result instead, under cache.stale_if_error.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1734,6 +1806,9 @@
       "description": "Trips of this http or graphite collector that revalidated an expired cached response with If-None-Match or If-Modified-Since (cache.revalidate), by result: not_modified (the target answered 304 and the cached body was transformed again) or modified (it sent a new response the collector accepts).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1781,6 +1856,9 @@
       "description": "Retries of this collector's requests that were sent, by reason: status (an answer, a grpc status code or a DNS server's SERVFAIL the collector retries), timeout (an attempt that ran out of time, its retry.attempt_timeout or the connection's), connection (a connection that could not be made or broke), protocol (an HTTP/2 connection closed for a protocol error) or dns (a name the resolver could not look up for now). For a type that retries only its connections, the connections made again. Present for the collectors of the types with request.retry.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1828,6 +1906,9 @@
       "description": "Retries of this collector's requests that its retry budget refused (request.retry.budget): over the last 10 seconds, its retries had come to the most its requests allow. Each request ended with what its last attempt got. Present for the collectors of the types with request.retry.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1875,6 +1956,9 @@
       "description": "Probes and static target scrapes of this collector that failed at once without contacting their target, because failure_backoff was backing off from it after its consecutive failed scrapes.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -1922,6 +2006,9 @@
       "description": "Targets of this collector whose probes and static target scrapes failure_backoff keeps from them now, within their wait or with the one trip after it in progress.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -1969,6 +2056,9 @@
       "description": "Requests of this http or graphite collector, each attempt, page, redirect and login request counted, that waited for their turn under its request.rate_limit, or a static target's, before they were sent. Requests of this http or graphite collector that its request.rate_limit, or a static target's, refused before they were sent, because their turn would have come at or past their deadline; the scrape failed with them.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -2026,6 +2116,9 @@
       "description": "Requests of every http and graphite collector together, each attempt, page, redirect and login request counted, that waited for their turn under this entry of rate_limits before they were sent. Requests of every http and graphite collector together that this entry of rate_limits refused before they were sent, because their turn would have come at or past their deadline; the scrape failed with them.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -2083,6 +2176,9 @@
       "description": "Logins this http or graphite collector's request.login, or a static target's, made for a token: the first, each made again before the token expired or after the target refused it with 401, or a status of relogin_on. A token a steps login read from its keep_file is no login. Logins of this http or graphite collector that failed: the scrapes that needed their token failed in the login stage, unless the token kept was still valid and was used instead. Logins of this http or graphite collector, of those counted in http_exporter_logins_total, that a steps login's refresh_steps made with the values kept, in place of its whole steps; 0 without refresh_steps.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -2150,6 +2246,9 @@
       "description": "Pages this http collector's request.pagination fetched, the first of each trip included, in trips that ended with an answer. Trips of this http collector that stopped at request.pagination.max_pages with another page to come; their series are of the pages fetched.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -2207,6 +2306,9 @@
       "description": "Requests each step of this http collector's chain sent (request.then), each fan-out item and retry counted, in trips that reached the step; step is the step's name, or first for the collector's own request. Trips of this http collector that failed at the step of its chain, and, under on_item_error: skip, the fan-out items that failed.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -2264,6 +2366,9 @@
       "description": "Entries the last fan-out of the step had (for_each), before max_items cut them. Fan-outs of the step that max_items cut; each is logged at warn level, sparingly.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -2338,6 +2443,9 @@
       "description": "States the exporter keeps of the Python scripts of this collector, which sets transform.state: one for each script, target and set of probe parameters that left one. Bytes of those states, as the JSON they are kept as, together.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -2412,6 +2520,9 @@
       "description": "States of this collector's scripts that the exporter dropped to keep the states of every collector within their number and size, those used longest ago first; the script of each started from an empty state at its next run.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -2469,6 +2580,9 @@
           "description": "OTLP exports, each a delivery of everything pending with its retries, by result: success or failure. OTLP export attempts repeated after a network error, 429, 502, 503 or 504.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -2526,6 +2640,9 @@
           "description": "Data points the OTLP endpoint accepted. Data points given up on: refused by the OTLP endpoint with a status that is not retried, rejected by an export it accepted (partialSuccess), the oldest waiting past otlp.max_pending_points, or those of the last export before exiting when it failed.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -2677,6 +2794,9 @@
           "description": "OTLP exports of the exporter's own log (otlp.logs), each a delivery of the log records waiting with its retries, by result: success or failure.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -2724,6 +2844,9 @@
           "description": "Log records of the exporter's own log the OTLP endpoint accepted. Log records of the exporter's own log given up on: a line that found otlp.logs.max_pending_records waiting, records refused by the OTLP endpoint with a status that is not retried or rejected by an export it accepted (partialSuccess), or those of the last export before exiting when it failed.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -2781,6 +2904,9 @@
           "description": "Exports of the traces of slow and failed probes and static target scrapes over OTLP (otlp.traces), by result: success or failure. A retried export that got through is one success. Present while the trace export is on.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -2828,6 +2954,9 @@
           "description": "Spans the OTLP endpoint accepted of the trace export. Spans of the trace export given up on: those of a trace that found no room under otlp.traces.max_pending_spans, spans refused by the OTLP endpoint with a status that is not retried or rejected by an export it accepted (partialSuccess), or those of the last export before exiting when it failed.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -2885,6 +3014,9 @@
           "description": "Traces of probes and static target scrapes the trace export kept and queued (otlp.traces), whole traces, not spans, by reason: slow (otlp.traces.threshold), error (otlp.traces.errors), parent (otlp.traces.parent_based) or ratio (otlp.traces.sample_ratio). A kept trace the queue has no room for is counted in http_exporter_otlp_traces_dropped_total{reason=\"queue\"} too. Present while the trace export is on. Traces of probes and static target scrapes the trace export dropped whole, not spans, by reason: not_sampled (no rule of otlp.traces kept it), rate (kept, and over otlp.traces.max_per_second) or queue (kept, and no room under otlp.traces.max_pending_spans, when queued or when a failed export put it back). Present while the trace export is on.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -3058,6 +3190,9 @@
           "description": "Failed exchanges with the allocator, by stage: heartbeat, fetch, write or views (http_exporter_allocator_sync_errors_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -3105,6 +3240,9 @@
           "description": "Bundles the exporter would not load; the bundle in force stays (http_exporter_allocator_bundle_refused_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -3240,6 +3378,9 @@
           "description": "Targets the source's last answer gave (http_exporter_discovery_targets).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -3287,6 +3428,9 @@
           "description": "Lookups of each source, by result (http_exporter_discovery_refreshes_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -3381,6 +3525,9 @@
           "description": "Endpoints each observer last found, by type (http_exporter_observer_endpoints).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -3428,6 +3575,9 @@
           "description": "Refreshes of each observer, by result (http_exporter_observer_refreshes_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -3522,6 +3672,9 @@
           "description": "Endpoints each rule matched, targets it made, endpoints it skipped by reason, and its errors (http_exporter_rule_endpoints_matched, http_exporter_rule_targets, http_exporter_rule_endpoints_skipped, http_exporter_rule_errors_total).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -3630,6 +3783,9 @@
           "description": "Requests the exporter made to this entry of secret_stores for a secret: the reads its cache did not answer. Requests to this entry of secret_stores that failed: the store could not be reached, refused the exporter, or had no such secret.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -3687,6 +3843,9 @@
           "description": "Credentials read from a secret this entry of secret_stores answered more than cache_ttl ago, because the store could not be asked again; max_stale bounds how long one is.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -3734,6 +3893,9 @@
           "description": "Secrets this entry of secret_stores keeps in memory now: those it has read and a credential may still be read from, within cache_ttl and max_stale of the reading.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -3842,6 +4004,9 @@
           "description": "Runs of the debug engine (--web.debug), by kind (probe: /probe?debug=true, static: /static-targets?debug=<name>, page: the Collectors page) and result: success (the trip went through whole), failure (it ran, or was taken and could not run, and did not go through whole) or invalid (it was refused before it ran); present only with --web.debug on, for the kinds its level serves.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -4010,6 +4175,9 @@
       "description": "go_goroutines and go_threads.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -4067,6 +4235,9 @@
       "description": "File descriptors the process has open (process_open_fds).",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -4171,6 +4342,9 @@
           "description": "HTTP status the target returned on the most recent scrape, or 0 when the request failed before a response arrived. gRPC status code of the most recent call of this grpc collector: 0 for OK, 14 for UNAVAILABLE; -1 before the first call, or when a scrape made none, as when the message did not encode.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "unit": "short"
             },
             "overrides": []
@@ -4274,6 +4448,9 @@
           "description": "Responses this collector decoded into its configured format.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -4321,6 +4498,9 @@
           "description": "Metrics this collector has produced across its scrapes.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -4415,6 +4595,9 @@
           "description": "Rows the last statement of this sql collector that succeeded returned, whichever target it ran on; 0 before one has.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -4476,6 +4659,9 @@
           "description": "Python workers of this collector, by state: starting, idle or busy.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -4523,6 +4709,9 @@
           "description": "Python script runs of this collector, by outcome: ok, script_error, timeout, deadline, output_limit or failed.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -4570,6 +4759,9 @@
           "description": "Python workers this collector started. Python workers of this collector that failed to start. Python workers of this collector that stopped, by reason: timeout, deadline, crash, output_limit, cancelled, retired, surplus, idle, reload or evicted.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -4637,6 +4829,9 @@
           "description": "Python workers in the execution pool, across all collectors, by state: starting, idle or busy.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },
@@ -4684,6 +4879,9 @@
           "description": "Python script runs in the execution pool, across all collectors, by outcome: ok, script_error, timeout, deadline, output_limit or failed.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -4731,6 +4929,9 @@
           "description": "Python workers the execution pool started, across all collectors. Python workers the execution pool failed to start, across all collectors. Python workers the execution pool stopped, across all collectors, by reason: timeout, deadline, crash, output_limit, cancelled, retired, surplus, idle, reload or evicted.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -4842,7 +5043,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "histogram_quantile(0.5, sum by (collector, le) (rate(http_exporter_collector_scrape_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+              "expr": "histogram_quantile(0.5, sum by (collector, le) (rate(http_exporter_collector_scrape_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
               "legendFormat": "{{collector}} p50",
               "range": true,
               "refId": "A"
@@ -4852,7 +5053,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "histogram_quantile(0.95, sum by (collector, le) (rate(http_exporter_collector_scrape_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+              "expr": "histogram_quantile(0.95, sum by (collector, le) (rate(http_exporter_collector_scrape_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
               "legendFormat": "{{collector}} p95",
               "range": true,
               "refId": "B"
@@ -4899,7 +5100,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "histogram_quantile(0.5, sum by (collector, step, le) (rate(http_exporter_chain_step_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+              "expr": "histogram_quantile(0.5, sum by (collector, step, le) (rate(http_exporter_chain_step_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
               "legendFormat": "{{collector}} {{step}} p50",
               "range": true,
               "refId": "A"
@@ -4909,7 +5110,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "histogram_quantile(0.95, sum by (collector, step, le) (rate(http_exporter_chain_step_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+              "expr": "histogram_quantile(0.95, sum by (collector, step, le) (rate(http_exporter_chain_step_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
               "legendFormat": "{{collector}} {{step}} p95",
               "range": true,
               "refId": "B"
@@ -4997,6 +5198,9 @@
           "description": "What gzip saves, by endpoint, and --web.gzip-level (http_exporter_answer_gzip_level).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "unit": "short"
             },
             "overrides": [
@@ -5084,6 +5288,9 @@
           "description": "The per-request series of http_exporter_scrapes_total, those with http_method: the 20 busiest requests.",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 0.01
+              },
               "min": 0,
               "unit": "ops"
             },
@@ -5178,6 +5385,9 @@
           "description": "The requests that have series of their own, and those past the limit that have none (http_exporter_request_series_tracked, http_exporter_request_series_capped).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "axisSoftMax": 1
+              },
               "min": 0,
               "unit": "short"
             },

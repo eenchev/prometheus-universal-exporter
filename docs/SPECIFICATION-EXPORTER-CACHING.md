@@ -216,6 +216,12 @@ and a static target scrape the shutdown cuts short while it waits for a slot,
 MUST NOT count as a miss; one turned away MUST count only as rejected, as
 § 42.13b says.
 
+A probe and a static target scrape MUST be counted in
+`http_exporter_scrapes_total` when they end, at once with
+`http_exporter_scrape_success_total`, so that one in progress does not read as
+a failure in the difference of the two. A scrape the shutdown cuts short MUST
+count in neither.
+
 A cache hit MUST count as a successful scrape in `http_exporter_scrapes_total`
 and `http_exporter_scrape_success_total`, and the cached metrics MUST still be queued
 for OTLP export. Target-request self-metrics such as

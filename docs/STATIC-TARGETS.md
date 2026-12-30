@@ -496,6 +496,8 @@ the source's.
   allocator's does: its targets stay in force until it answers, and a
   failure before then keeps them. A source renamed, or of another kind,
   starts with no targets.
+- An address that an entry's sources find more than once is one target, with
+  the labels of the first.
 - A discovered target that the checks refuse, or whose name another target
   has, is left out, and is logged once while the reason stays the same.
 

@@ -144,10 +144,15 @@ type gFieldConfig struct {
 }
 
 type gDefaults struct {
+	Custom     *gCustom     `json:"custom,omitempty"`
 	Max        *float64     `json:"max,omitempty"`
 	Min        *float64     `json:"min,omitempty"`
 	Thresholds *gThresholds `json:"thresholds,omitempty"`
 	Unit       string       `json:"unit"`
+}
+
+type gCustom struct {
+	AxisSoftMax float64 `json:"axisSoftMax"`
 }
 
 type gThresholds struct {
@@ -311,6 +316,11 @@ func (d dashboard) render() []byte {
 	return b.Bytes()
 }
 
+// softMax is how far a time series' axis goes at least, by its panel's unit.
+// Without it Grafana draws series that are all 0, as those of errors mostly
+// are, on an axis that ends at 100. Higher values stretch it as before.
+var softMax = map[string]float64{"": 1, "ops": 0.01}
+
 // render is p at pos, with the id given.
 func (p dashPanel) render(id int, pos gGridPos) gPanel {
 	ds := dashSource
@@ -334,6 +344,8 @@ func (p dashPanel) render(id int, pos gGridPos) gPanel {
 		}
 		if p.max != 0 {
 			out.FieldConfig.Defaults.Max = &p.max
+		} else if soft := softMax[p.unit]; soft != 0 {
+			out.FieldConfig.Defaults.Custom = &gCustom{AxisSoftMax: soft}
 		}
 		for i := range p.targets {
 			if unit := p.units[i]; unit != "" {
@@ -445,11 +457,13 @@ func gaugePanel(title, help, unit, labels, series string) dashPanel {
 }
 
 // quantilePanel is a panel of the 50th and 95th percentiles of a histogram
-// by the labels given.
+// by the labels given. Those of a histogram that observed nothing in the
+// time are NaN, which no line shows but the legend lists: >= 0 leaves them
+// out.
 func quantilePanel(title, help, labels, bucket string) dashPanel {
 	var targets []dashTarget
 	for _, q := range []struct{ q, name string }{{"0.5", "p50"}, {"0.95", "p95"}} {
-		targets = append(targets, dashTarget{fmt.Sprintf("histogram_quantile(%s, %s)", q.q, sumBy(labels+", le", rate(bucket))), legendOf(labels) + " " + q.name})
+		targets = append(targets, dashTarget{fmt.Sprintf("histogram_quantile(%s, %s) >= 0", q.q, sumBy(labels+", le", rate(bucket))), legendOf(labels) + " " + q.name})
 	}
 	return dashPanel{title: title, description: help, unit: "s", targets: targets}
 }

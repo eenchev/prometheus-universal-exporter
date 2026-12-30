@@ -1111,6 +1111,9 @@ func (p *debugProbe) pasteRows(c *model.Collector, body string) error {
 	if len(statements) == 0 {
 		var list []map[string]any
 		err := decodePasted(body, &list, "list")
+		if err == nil && list == nil {
+			err = errors.New("it is null; a statement that returned no rows is []")
+		}
 		if err == nil {
 			p.pasted.Rows, p.pasted.Columns, err = pastedRows(list)
 		}

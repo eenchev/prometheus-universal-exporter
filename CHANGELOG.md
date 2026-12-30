@@ -57,6 +57,12 @@ they have lines.
   shared `keep_file` leaves the file as it is and logs a warning. Before, it
   wrote the file without the lock, and either could drop the other's login
   from it.
+- Text of several lines that begins with a blank line keeps it on the
+  Collectors page, in *Edit a copy*, and in the labels and parameters of the
+  static targets that the Target Allocator hands out and discovery finds.
+  Before, the first blank line was lost.
+- *Paste a response* refuses `null` for a `sql` collector. Before, it was
+  taken for a statement that returned no rows, which is `[]`.
 - Slow probes that succeed no longer show as failures while they are in
   progress in the dashboards' "Failed probes" panels and in the failure rate
   of the [self-metrics docs](docs/SELF-METRICS.md#collector-metrics): scrapes

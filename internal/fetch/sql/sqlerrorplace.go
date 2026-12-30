@@ -3,6 +3,7 @@ package sql
 import (
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -48,13 +49,14 @@ func (d *sqlDriver) placed(run sqlRun, err error) error {
 }
 
 // where is place as a line, and a column when the server gave more than one,
-// or "" when it is nowhere in the statement.
+// or "" when it is nowhere in the statement. A statement that ends too soon
+// fails after its last character: that is on the last line with text on it,
+// not among the line breaks a block scalar of the YAML ends with.
 func (r sqlRun) where(place sqlErrorPlace) string {
+	end := len(strings.TrimRightFunc(r.statement, unicode.IsSpace))
 	before := place.byte - 1
 	switch {
 	case place.character > 0:
-		// The character after the last is where a statement that ends too
-		// soon fails.
 		before = 0
 		for left := place.character - 1; left > 0; left-- {
 			if before >= len(r.statement) {
@@ -67,11 +69,12 @@ func (r sqlRun) where(place sqlErrorPlace) string {
 		if place.line <= 0 || place.line > strings.Count(r.statement, "\n")+1 {
 			return ""
 		}
-		return fmt.Sprintf("line %d", place.line+strings.Count(r.lead, "\n"))
+		line := min(place.line, strings.Count(r.statement[:end], "\n")+1)
+		return fmt.Sprintf("line %d", line+strings.Count(r.lead, "\n"))
 	}
 	if before > len(r.statement) {
 		return ""
 	}
-	text := r.lead + r.statement[:before]
+	text := r.lead + r.statement[:min(before, end)]
 	return fmt.Sprintf("line %d, column %d", strings.Count(text, "\n")+1, utf8.RuneCountInString(text[strings.LastIndexByte(text, '\n')+1:])+1)
 }

@@ -466,7 +466,8 @@ selects that line in the editor. The marks disappear with the next edit.
 The line of a `sql` collector's statement that the
 [database refused](SQL.md#errors-and-self-metrics) is marked in the same way,
 in a configured collector's YAML too: the editor scrolls to it, and the failed
-stage links to it. A statement in a file, or in quotes, is not marked.
+stage links to it. A statement in a file or in quotes is not marked, nor is
+one in a folded block (`>`) that has a blank line or a more indented one.
 
 **Keys.** In the playground, Tab indents by two spaces, or indents the
 selected lines, and Shift+Tab outdents them. To leave the editor with the

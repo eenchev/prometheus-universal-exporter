@@ -13,6 +13,26 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.25.1
+
+### What changed for you
+
+- Deploys exporter 2.25.1: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.25.1
+
+### What changed for you
+
+- Nothing; you can upgrade without changes.
+
+### New
+
+- Going from one page of the exporter or the Target Allocator to another is
+  smoother: the browser swaps the two in one step, a page is asked for as its
+  link is pressed, and the sidebar stays scrolled as far as it was. The demo,
+  which shows the pages in a frame, no longer shows an empty page in between.
+
 ## chart 2.25.0
 
 ### What changed for you

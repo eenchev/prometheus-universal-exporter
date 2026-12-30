@@ -65,8 +65,8 @@ collectors:
 
 Each entry under `metrics` is one metric: its name, and a jq expression
 that picks its value out of the answer. If the file has a mistake, the
-exporter refuses to start and says where: the line of an unknown key, or the
-collector and metric of an expression that does not parse.
+exporter refuses to start and says where: the line of an unknown key or of what
+is not YAML, or the collector and metric of an expression that does not parse.
 
 ## 3. Probe it
 

@@ -72,7 +72,7 @@ func TestXPathAndCSSFailuresNameTheMetricAndTheNode(t *testing.T) {
 		{
 			name:      "an expression that does not compile",
 			xpath:     model.MetricRule{Name: "m", Expression: "//td["},
-			wantXPath: `metric "m" %s "//td[": expression must evaluate to a node-set`,
+			wantXPath: `metric "m" %s "//td[": expression must evaluate to a node-set; a name, a * or a value is missing in it, as when it ends too soon`,
 			css:       model.MetricRule{Name: "m", Expression: "td["},
 			wantCSS:   `metric "m" CSS selector "td[": `,
 		},

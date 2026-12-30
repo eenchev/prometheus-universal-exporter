@@ -61,7 +61,7 @@ func ParseGroupsYAML(raw []byte) ([]TargetGroup, error) {
 	dec.KnownFields(true)
 	var groups []TargetGroup
 	if err := dec.Decode(&groups); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("not a YAML list of target groups: %w", err)
+		return nil, fmt.Errorf("not a YAML list of target groups: %w", model.YAMLSyntaxError(raw, err))
 	}
 	var next yaml.Node
 	if err := dec.Decode(&next); !errors.Is(err, io.EOF) {

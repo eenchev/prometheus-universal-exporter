@@ -152,9 +152,9 @@ func load(path string, opts []LoadOption, decoded func(*model.Config)) (*model.C
 		if errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("configuration file %s is empty; it must define collectors", path)
 		}
-		return nil, yamlError(err)
+		return nil, yamlError(model.YAMLSyntaxError(b, err))
 	}
-	if err = oneDocument(dec); err != nil {
+	if err = oneDocument(dec, b); err != nil {
 		return nil, err
 	}
 	// The configuration's defaults are its own collectors', given before

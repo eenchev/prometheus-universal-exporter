@@ -159,7 +159,7 @@ var jqPrograms = newExprCache(func(expression string) (*JQProgram, error) {
 	addJQFormats(expression, query)
 	code, err := gojq.Compile(query, jqCompilerOptions...)
 	if err != nil {
-		return nil, err
+		return nil, jqHint(expression, err)
 	}
 	path, isPath := fieldPath(query)
 	return &JQProgram{Code: code, path: path, isPath: isPath, ReadsTrip: readsTrip(expression), ReadsParams: strings.Contains(expression, "$params"),
@@ -369,7 +369,7 @@ func newXPathProgram(expression string, namespaces map[string]string) (*XPathPro
 	}
 	first, err := compile()
 	if err != nil {
-		return nil, err
+		return nil, xpathHint(err)
 	}
 	program := &XPathProgram{}
 	program.pool.New = func() any {

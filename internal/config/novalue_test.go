@@ -53,7 +53,7 @@ func TestAKeyAnEntryOrAMappingValueWithNoValueIsRefused(t *testing.T) {
 			"line 2: enabled has nothing after its colon" + key, "line 7: username has nothing after its colon" + key,
 		}},
 		"beside what the decoder refuses": {"collectors:\n  - name: node\n    requst: {}\n    limits:\n      max_metrics: 0.5\n      max_help_length:\n    metrics:\n      - name: m\n        value_map: {null: 1}\n", []string{
-			`line 3: unknown key "requst" in a collector`, "line 5: max_metrics is 0.5, which is not a whole number", "line 6: max_help_length has nothing after its colon" + key,
+			`line 3: unknown key "requst" in a collector (did you mean "request"?)`, "line 5: max_metrics is 0.5, which is not a whole number", "line 6: max_help_length has nothing after its colon" + key,
 			"line 9: value_map has the key null, which YAML reads as no key at all, so the entry would be dropped; to use that text as the key, quote it",
 		}},
 		// The value an alias names is the value: it is told where the key

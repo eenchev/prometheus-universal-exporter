@@ -297,9 +297,9 @@ func TestAttributeLabelsOfACollectorWithNamespacesAreCheckedAsXML(t *testing.T) 
 	const advice = "transform.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
 	page := htmlFixture(t, "attribute-names.html")
 	for label, test := range map[string]struct{ why, read string }{
-		"../@2x":                 {"expression must evaluate to a node-set", "hi-dpi"},
+		"../@2x":                 {"expression must evaluate to a node-set; a name, a * or a value is missing in it, as when it ends too soon", "hi-dpi"},
 		"../@:href":              {"../@:href has an invalid token.", "'/hosts/' + h1"},
-		"../@@click":             {"expression must evaluate to a node-set", "open(h1)"},
+		"../@@click":             {"expression must evaluate to a node-set; a name, a * or a value is missing in it, as when it ends too soon", "open(h1)"},
 		"../@x-on:click.prevent": {"prefix x-on not defined.", "toggle"},
 		"../../@og:type":         {"prefix og not defined.", "list"},
 		"../../@v-on:click":      {"prefix v-on not defined.", "select"},

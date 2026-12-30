@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -23,7 +24,7 @@ import (
 // file being read. yamlError rewrites each of its messages in the file's own
 // terms:
 //
-//	line 3: unknown key "requst" in a collector
+//	line 3: unknown key "requst" in a collector (did you mean "request"?)
 //	line 4: request must be a mapping, not a list
 //	line 7: expected a whole number, not a string
 
@@ -149,6 +150,12 @@ func yamlMessage(message string) string {
 			out += "; a label has no type: set value for a static label, or expression to read it from the response"
 		case m[2] == "format" && shortTypeName(m[3]) == "DecoderConfig":
 			out += "; the decoder is chosen by decoder.type"
+		case m[2] == "help" && shortTypeName(m[3]) == "MetricRule":
+			out += "; the metric's help text is its description"
+		default:
+			if key := nearestKey(m[2], yamlTypes()[m[3]].keys); key != "" {
+				out += fmt.Sprintf(" (did you mean %q?)", key)
+			}
 		}
 		return out
 	}
@@ -156,7 +163,11 @@ func yamlMessage(message string) string {
 		found := yamlFound(m[2], m[3])
 		goType := strings.TrimPrefix(m[4], "*")
 		if place, ok := yamlPlaces[shortTypeName(goType)]; ok && !strings.HasPrefix(goType, "[]") && !strings.HasPrefix(goType, "map[") {
-			return fmt.Sprintf("%s: %s must be a mapping, not %s", m[1], place, found)
+			out := fmt.Sprintf("%s: %s must be a mapping, not %s", m[1], place, found)
+			if m[2] == "str" && slices.Contains([]string{"decoder", "transform", "request"}, place) {
+				out += fmt.Sprintf("; write its type in one, as in %s: {type: ...}", place)
+			}
+			return out
 		}
 		if known := yamlTypes()[goType]; known.place != "" {
 			return fmt.Sprintf("%s: %s must be a mapping, not %s", m[1], known.place, found)
@@ -182,6 +193,57 @@ func yamlPlace(goType string) string {
 // block by its place, and any other value by what it must be.
 type yamlType struct {
 	place, value string
+	// keys are those of a block.
+	keys []string
+}
+
+// nearestKey is the one of keys that key is most likely a misspelling of: the
+// one that the fewest letters added, left out, changed or swapped with the
+// next make of it. It is "" when that takes more than one for each three
+// letters, or more than two, and when two keys are as near.
+func nearestKey(key string, keys []string) string {
+	nearest, least, tied := "", min(len(key)/3, 2)+1, false
+	for _, known := range keys {
+		switch d := misspelt(key, known); {
+		case d < least:
+			nearest, least, tied = known, d, false
+		case d == least:
+			tied = true
+		}
+	}
+	if tied {
+		return ""
+	}
+	return nearest
+}
+
+// misspelt is how many letters added, left out, changed or swapped with the
+// next make a of b.
+func misspelt(a, b string) int {
+	if d := len(a) - len(b); d > 2 || d < -2 {
+		return max(d, -d)
+	}
+	rows := make([][]int, len(a)+1)
+	for i := range rows {
+		rows[i] = make([]int, len(b)+1)
+		rows[i][0] = i
+	}
+	for j := range rows[0] {
+		rows[0][j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		for j := 1; j <= len(b); j++ {
+			changed := rows[i-1][j-1]
+			if a[i-1] != b[j-1] {
+				changed++
+			}
+			rows[i][j] = min(changed, rows[i-1][j]+1, rows[i][j-1]+1)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				rows[i][j] = min(rows[i][j], rows[i-2][j-2]+1)
+			}
+		}
+	}
+	return rows[len(a)][len(b)]
 }
 
 // yamlTypes are the types the files decode into that yamlPlaces and
@@ -196,6 +258,7 @@ type yamlType struct {
 // A block of the request is named without request, as yamlPlaces does.
 var yamlTypes = sync.OnceValue(func() map[string]yamlType {
 	places := map[string][]string{}
+	keys := map[string][]string{}
 	types := map[string]yamlType{}
 	var inside []reflect.Type
 	var visit func(t reflect.Type, path string, entry bool)
@@ -233,9 +296,11 @@ var yamlTypes = sync.OnceValue(func() map[string]yamlType {
 		if place == "" || strings.Contains(place, " ") || t == requestConfigType {
 			prefix = ""
 		}
+		goType := t.String()
 		if t == requestConfigType {
 			t = model.RequestViewType()
 		}
+		keys[goType] = slices.Sorted(maps.Keys(yamlFieldsOf(t)))
 		for name, field := range yamlFieldsOf(t) {
 			visit(t.Field(field).Type, prefix+name, false)
 		}
@@ -246,6 +311,11 @@ var yamlTypes = sync.OnceValue(func() map[string]yamlType {
 	for goType, found := range places {
 		slices.Sort(found)
 		types[goType] = yamlType{place: strings.Join(found, " or ")}
+	}
+	for goType, of := range keys {
+		known := types[goType]
+		known.keys = of
+		types[goType] = known
 	}
 	return types
 })
@@ -374,19 +444,19 @@ func notScalarKind(key *yaml.Node) string {
 	return ""
 }
 
-// oneDocument refuses a second YAML document after the one dec has read: a
-// file that goes on after --- would have everything after it ignored without
-// a word. An empty document after a final --- is nothing, and is let be.
-func oneDocument(dec *yaml.Decoder) error {
+// oneDocument refuses a second YAML document after the one dec has read of
+// text: a file that goes on after --- would have everything after it ignored
+// without a word. An empty document after a final --- is nothing, and is let be.
+func oneDocument(dec *yaml.Decoder, text []byte) error {
 	var next yaml.Node
 	err := dec.Decode(&next)
 	switch {
 	case errors.Is(err, io.EOF):
 		return nil
 	case err != nil:
-		return yamlError(err)
+		return yamlError(model.YAMLSyntaxError(text, err))
 	case len(next.Content) == 0 || next.Content[0].Kind == yaml.ScalarNode && next.Content[0].Tag == "!!null":
-		return oneDocument(dec)
+		return oneDocument(dec, text)
 	}
 	return fmt.Errorf("line %d: a second document starts here, after ---; the file must hold one, since the rest would be ignored", next.Content[0].Line)
 }

@@ -87,8 +87,8 @@ targets:
 		t.Errorf("a request without path and body has them set: %+v", plain)
 	}
 	for name, test := range map[string]struct{ document, want string }{
-		"a merged unknown key":  {"x-request: &request {pth: /status}\ninterval: 1m\ntargets:\n  - name: t\n    collector: a\n    target: http://x\n    request: {<<: *request}\n", `line 1: unknown key "pth" in a static target's request`},
-		"an aliased nested key": {"x-retry: &retry {atempts: 2}\ninterval: 1m\ntargets:\n  - name: t\n    collector: a\n    target: http://x\n    request: {retry: *retry}\n", `line 1: unknown key "atempts" in retry`},
+		"a merged unknown key":  {"x-request: &request {pth: /status}\ninterval: 1m\ntargets:\n  - name: t\n    collector: a\n    target: http://x\n    request: {<<: *request}\n", `line 1: unknown key "pth" in a static target's request (did you mean "path"?)`},
+		"an aliased nested key": {"x-retry: &retry {atempts: 2}\ninterval: 1m\ntargets:\n  - name: t\n    collector: a\n    target: http://x\n    request: {retry: *retry}\n", `line 1: unknown key "atempts" in retry (did you mean "attempts"?)`},
 	} {
 		if _, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", test.document)); err == nil || err.Error() != test.want {
 			t.Errorf("%s: error %v, want %q", name, err, test.want)

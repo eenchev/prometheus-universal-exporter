@@ -392,7 +392,7 @@ func validateMetricRule(x *model.Collector, index int) error {
 			return fmt.Errorf("%s has type %s, which only a prometheus transform can give, passing through a %s that has its buckets or quantiles; a %s rule reads one value, so use gauge, counter or untyped%s", where, r.Type, r.Type, x.Transform.Type, histogramBlockAdvice(r.Type, x.Transform.Type))
 		}
 	default:
-		return fmt.Errorf("%s has invalid type %q", where, r.Type)
+		return fmt.Errorf("%s has invalid type %q; it is %s", where, r.Type, model.Choices(model.MetricTypes))
 	}
 	// The rule has no name to be named by, so where says which rule of the
 	// collector it is.

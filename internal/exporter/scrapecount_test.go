@@ -73,7 +73,9 @@ func TestAPanickedProbeOfItsOwnTripIsCounted(t *testing.T) {
 	off := false
 	c := testutil.Collector("broken", "text")
 	c.Request, c.Coalesce = model.RequestConfig{Type: "panics", Path: "/data"}, &off
-	server := modeServer(t, c)
+	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{c}}, &model.StaticTargetFile{
+		Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "broken", Target: "panics://data"}},
+	})
 	func() {
 		defer func() {
 			if recover() == nil {

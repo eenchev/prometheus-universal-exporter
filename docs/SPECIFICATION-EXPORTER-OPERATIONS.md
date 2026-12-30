@@ -72,7 +72,8 @@ that configuration is refused, so a configuration adding a collector file with
 a mistake in it reloads once that file is fixed. Starting the watch MUST NOT
 reload a configuration that has not changed since it was loaded.
 
-The watch MUST cover a sql collector's `request.statement_file` in force as
+The watch MUST cover a sql collector's `request.statement_file`, and each of
+its `request.statements`, in force as
 it covers a descriptor file, below: one changing, appearing or disappearing
 MUST reload at the next tick, the statement read again and checked as the
 load checks it. The watch MUST cover the descriptor files of the configuration in force: the

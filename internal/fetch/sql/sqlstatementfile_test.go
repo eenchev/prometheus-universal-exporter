@@ -97,7 +97,7 @@ func TestAStatementFilesStatementIsTheOneRun(t *testing.T) {
 	c := f.collector(t, "jobs", fetch.SQLDriverPostgres, "", func(r *model.RequestConfig) {
 		testutil.EditOwn(r, func(o *SQLConfig) { o.StatementFile = link })
 	})
-	if got := sqlStatement(c); got != statement {
+	if got := sqlRequest(c).fromFile.statement; got != statement {
 		t.Fatalf("the statement read is %q", got)
 	}
 	resp, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil)
@@ -159,5 +159,53 @@ func TestAStatementFilesTextIsPartOfTheCollectorsDefinition(t *testing.T) {
 	after := encoded()
 	if before == after || !strings.Contains(after, "statement_file: "+path) || !strings.Contains(after, "statement_file_sha256: ") {
 		t.Errorf("before:\n%s\nafter:\n%s", before, after)
+	}
+}
+
+// An entry of request.statements may name a file of its own: its statement
+// is the one run under the entry's name, among entries written in place;
+// the file is among those the collector names, its text is part of the
+// collector's definition, and the entries the configuration was read into
+// are left as they were. It is not read where the files are not, and the
+// playground does not require a statement of an entry.
+func TestAnEntryOfStatementsMayBeInAFile(t *testing.T) {
+	path := testutil.WriteIn(t, t.TempDir(), "b.sql", "\n\nSELECT b\n")
+	f := newSQLFixture(t)
+	f.db.Results["SELECT a"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
+	f.db.Results["SELECT b"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(2)}}}
+	written := []SQLStatement{{Name: "a", Statement: "SELECT a"}, {Name: "b", StatementFile: path}}
+	c := f.collector(t, "db", fetch.SQLDriverPostgres, "", func(r *model.RequestConfig) {
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Statement, o.Statements = "", written })
+	})
+	resp, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil)
+	if err != nil || string(resp.Body) != `{"a":[{"v":1}],"b":[{"v":2}]}` {
+		t.Fatalf("answered %v, %v", resp, err)
+	}
+	if written[1].fromFile.statement != "" {
+		t.Error("the file's text was written into the entries the collector was given")
+	}
+	if files := fetch.NamedFiles(c); len(files) != 1 || files[0] != path {
+		t.Errorf("names the files %q", files)
+	}
+	out, err := yaml.Marshal(c)
+	if err != nil || !strings.Contains(string(out), "statement_file: "+path) || !strings.Contains(string(out), "statement_file_sha256: "+sqlFileText{statement: "SELECT b"}.digest()) {
+		t.Errorf("written as %s, %v", out, err)
+	}
+
+	for name, change := range map[string]func(*model.Collector, *SQLConfig){
+		"files unread": func(c *model.Collector, o *SQLConfig) {
+			c.DescriptorFilesUnread = true
+			o.Statements = []SQLStatement{{Name: "a", StatementFile: "/nowhere/a.sql"}}
+		},
+		"the playground": func(c *model.Collector, o *SQLConfig) {
+			c.RequestNotMade = true
+			o.Statements = []SQLStatement{{Name: "a"}}
+		},
+	} {
+		c := statementFileCollector("", "")
+		testutil.EditOwn(&c.Request, func(o *SQLConfig) { change(c, o) })
+		if err := fetch.ValidateRequest(c); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

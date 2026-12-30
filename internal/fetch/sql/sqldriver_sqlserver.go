@@ -58,6 +58,7 @@ func init() {
 		statement: sqlServerQueryOnly,
 
 		serverError: sqlServerServerError,
+		errorPlace:  sqlServerErrorPlace,
 	})
 }
 
@@ -169,6 +170,15 @@ func sqlServerServerError(err error) (string, bool) {
 		return "error " + strconv.Itoa(int(msErr.Number)), true
 	}
 	return "", false
+}
+
+// sqlServerErrorPlace is the line the server says its error is on, unless it
+// is one of a procedure or function that the statement calls.
+func sqlServerErrorPlace(err error) sqlErrorPlace {
+	if msErr, ok := errors.AsType[mssql.Error](err); ok && msErr.ProcName == "" {
+		return sqlErrorPlace{line: int(msErr.LineNo)}
+	}
+	return sqlErrorPlace{}
 }
 
 // sqlServerEncrypt is the encrypt setting of a connection: the option, or,

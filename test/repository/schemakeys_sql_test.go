@@ -114,6 +114,7 @@ func sqlSchemaKeys() []schemaKey {
 		// or "" refused by both.
 		schemaKey{key: "collectors[].request.statements[].name", document: sqlStatements, at: "          name: a\n", setting: "          name: %s\n", valid: "b", invalid: "queue-size"},
 		schemaKey{key: "collectors[].request.statements[].statement", document: sqlStatements, at: "          statement: SELECT 1 AS v\n", setting: "          statement: %s\n", valid: "SELECT 3 AS v", invalid: `" "`},
+		schemaKey{key: "collectors[].request.statements[].statement_file", document: sqlStatements, at: "          statement: SELECT 1 AS v\n", setting: "          statement_file: %s\n", valid: sqlStatementFile(), invalid: "statement.sql"},
 		schemaKey{key: "collectors[].request.database", document: sqlCollector, at: request, setting: "      database: %s\n", valid: "app", invalid: `" "`, absent: true, empty: true},
 		schemaKey{key: "collectors[].request.service_name", document: sqlCollector, at: request, setting: "      service_name: %s\n", invalid: `" "`, absent: true, empty: true,
 			booleanAlone: "sets request.service_name, which only the oracle driver takes", numberAlone: "sets request.service_name, which only the oracle driver takes"},

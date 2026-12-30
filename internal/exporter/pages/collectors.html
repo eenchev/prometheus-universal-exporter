@@ -212,6 +212,12 @@ textarea[readonly] { background: var(--surface-2); }
 .y-punct { color: var(--json-punct); }
 .y-indicator { color: var(--yaml-indicator); }
 .y-block { color: var(--yaml-block); }
+/* A sql collector's statement (sqlTokens), in colours of the YAML's. */
+.y-sql-keyword { color: var(--yaml-indicator); }
+.y-sql-string { color: var(--json-string); }
+.y-sql-number { color: var(--json-number); }
+.y-sql-comment { color: var(--yaml-comment); }
+.y-sql-arg { color: var(--yaml-param); }
 .y-anchor { color: var(--yaml-anchor); }
 .y-tag { color: var(--yaml-tag); }
 .y-param { color: var(--yaml-param); background: var(--yaml-param-bg); border-radius: 3px; }
@@ -231,7 +237,7 @@ textarea[readonly] { background: var(--surface-2); }
 .editor-tools button { margin: 0; }
 .editor-tools button:disabled { opacity: 0.5; cursor: not-allowed; }
 .editor-hint { margin: 4px 0 0; }
-pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
+:is(pre, #stages) button.line-link { padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
 {{- end}}
 .row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .row > div { flex: 1 1 160px; min-width: 0; }
@@ -1441,7 +1447,8 @@ function rowHeight(k) {
 // whether it is a key with nothing after it, under which a list may start
 // at the key's own indentation. What a line carries on to the next is the
 // state: the column a block scalar's lines are indented past, the quote a
-// quoted scalar is still open with, the depth of a flow collection.
+// quoted scalar is still open with, the depth of a flow collection, and
+// whether the block scalar is a SQL statement, and what of it is open.
 const yamlSpecial = /(\{\{[^{}\n]*\}\}|\$\{[A-Za-z_][A-Za-z0-9_]*\}|<redacted>)/;
 const yamlBoolean = /^(?:true|false|yes|no|on|off)$/i, yamlNull = /^(?:null|~)$/i;
 const yamlNumber = /^[-+]?(?:(?:\d[\d_]*)?\.?\d[\d_]*(?:[eE][-+]?\d+)?|0x[\da-fA-F_]+|0o[0-7_]+|\.(?:inf|Inf|INF))$|^\.(?:nan|NaN|NAN)$/;
@@ -1553,6 +1560,47 @@ function yamlFlow(line, pos, out, state) {
   }
   return pos;
 }
+// sqlTokens reads a line of SQL, one of the value of a key named statement,
+// as tolerantly: its keywords, strings, numbers, comments and the drivers'
+// placeholders for args ($1, ?, @p1, :1), for every driver alike. state.sql
+// is the end of a string or a comment that goes on to the next line, "" for
+// none.
+const sqlKeywords = new Set(("all analyze and any array as asc between by case cast collate cross cube current desc describe distinct else end escape except exists " +
+  "extract false fetch filter final first following for format from full global group grouping having ignore ilike in inner intersect interval into is join last lateral left " +
+  "like limit minus natural next not null nulls offset on only or order outer over partition preceding prewhere qualify range recursive regexp respect right rlike " +
+  "rollup row rows sample select sets settings show similar some symmetric tablesample then ties to top true unbounded union unnest using values when where window " +
+  "with within without").split(" "));
+const sqlToken = /(\{\{[^{}\n]*\}\}|\$\{[A-Za-z_][A-Za-z0-9_]*\}|<redacted>|"[^"]*"?|`[^`]*`?|\[[A-Za-z_]\w*\]|\.\s*[A-Za-z_][\w$]*)|(--.*)|(\/\*|'|\$(?:[A-Za-z_]\w*)?\$)|(\$\d+|@p\d+|(?<![:\w]):\d+|\?)|(\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|\.\d+)|([A-Za-z_][\w$]*)|[^]/gy;
+function sqlTokens(line, pos, out, state) {
+  let plain = "";
+  const push = (cls, text) => { yamlPush(out, "y-block", plain); plain = ""; yamlPush(out, cls, text); };
+  while (pos < line.length) {
+    if (state.sql !== "") {
+      const close = line.indexOf(state.sql, pos), end = close < 0 ? line.length : close + state.sql.length;
+      push(state.sql === "*/" ? "y-sql-comment" : "y-sql-string", line.slice(pos, end));
+      if (close >= 0) state.sql = "";
+      pos = end;
+      continue;
+    }
+    sqlToken.lastIndex = pos;
+    const m = sqlToken.exec(line), text = m[0];
+    if (m[3]) {
+      // Its end is looked for past its start, so /*/ does not end itself.
+      const close = text === "/*" ? "*/" : text, at = line.indexOf(close, pos + text.length), end = at < 0 ? line.length : at + close.length;
+      push(close === "*/" ? "y-sql-comment" : "y-sql-string", line.slice(pos, end));
+      if (at < 0) state.sql = close;
+      pos = end;
+      continue;
+    }
+    if (m[2]) push("y-sql-comment", text);
+    else if (m[4]) push("y-sql-arg", text);
+    else if (m[5]) push("y-sql-number", text);
+    else if (m[6] && sqlKeywords.has(text.toLowerCase())) push("y-sql-keyword", text);
+    else plain += text;
+    pos += text.length;
+  }
+  yamlPush(out, "y-block", plain);
+}
 // yamlValue reads a node's value from pos: properties, then a block
 // scalar's indicator, whose lines are indented past parent, a flow
 // collection, a quoted scalar or a plain one, then a comment.
@@ -1565,6 +1613,8 @@ function yamlValue(line, pos, out, state, parent) {
   if (block) {
     out.push(["y-indicator", block[0]]);
     state.block = parent;
+    state.inSQL = state.statement;
+    state.sql = "";
     yamlRest(line, pos + block[0].length, out);
     return;
   }
@@ -1583,7 +1633,8 @@ function yamlValue(line, pos, out, state, parent) {
   let end = pos;
   while (end < line.length && !(line[end] === "#" && yamlSpace(line[end - 1]))) end++;
   while (end > pos && yamlSpace(line[end - 1])) end--;
-  yamlScalar(out, line.slice(pos, end));
+  if (state.statement) sqlTokens(line.slice(0, end), pos, out, { sql: "" });
+  else yamlScalar(out, line.slice(pos, end));
   yamlRest(line, end, out);
 }
 function yamlLine(line, state) {
@@ -1594,8 +1645,15 @@ function yamlLine(line, state) {
   const info = { tokens: out, kind: "node", indent, dash: false, open: false };
   if (state.block >= 0) {
     if (indent === line.length) { yamlPush(out, "y-block", line); info.kind = "blank"; return info; }
-    if (indent > state.block) { yamlPush(out, "y-block", line); info.kind = "scalar"; return info; }
+    if (indent > state.block) {
+      if (state.inSQL) sqlTokens(line, 0, out, state);
+      else yamlPush(out, "y-block", line);
+      info.kind = "scalar";
+      return info;
+    }
     state.block = -1;
+    state.inSQL = false;
+    state.sql = "";
   }
   if (state.quote !== "") {
     info.kind = "scalar";
@@ -1635,7 +1693,10 @@ function yamlLine(line, state) {
     out.push(["y-punct", ":"]);
     parent = pos;
     const before = out.length;
+    info.key = line.slice(pos, key.end);
+    state.statement = info.key === "statement";
     yamlValue(line, key.colon + 1, out, state, parent);
+    state.statement = false;
     info.open = !info.dash && out.slice(before).every(([cls]) => cls === null || cls === "y-comment");
     return info;
   }
@@ -1646,9 +1707,9 @@ function yamlLine(line, state) {
 // from the same state as before is the same, and is not read again.
 let yamlKnown = new Map();
 function yamlLines(text) {
-  const state = { block: -1, quote: "", flow: 0 }, known = new Map(), lines = [];
+  const state = { block: -1, quote: "", flow: 0, statement: false, inSQL: false, sql: "" }, known = new Map(), lines = [];
   for (const line of text.split("\n")) {
-    const sig = state.block + "\u0000" + state.quote + "\u0000" + state.flow + "\u0000" + line;
+    const sig = state.block + "\u0000" + state.quote + "\u0000" + state.flow + "\u0000" + state.inSQL + "\u0000" + state.sql + "\u0000" + line;
     let read = yamlKnown.get(sig) || known.get(sig);
     if (!read) {
       try {
@@ -1659,7 +1720,7 @@ function yamlLines(text) {
         read = { info: { tokens: [[null, line]], kind: "node", indent: 0, dash: false, open: false } };
       }
       read.info.sig = sig;
-      read.after = { block: state.block, quote: state.quote, flow: state.flow };
+      read.after = { block: state.block, quote: state.quote, flow: state.flow, statement: false, inSQL: state.inSQL, sql: state.sql };
     }
     known.set(sig, read);
     Object.assign(state, read.after);
@@ -2008,12 +2069,84 @@ function jumpTo(n) {
   const lines = editorArea.value.split("\n");
   if (n < 1 || n > lines.length) return;
   if (folds.size > 0) { folds.clear(); drawEditor(); }
+  if (editorArea.readOnly) { yamlView.focus({ preventScroll: true }); $("collector-editor").scrollIntoView({ block: "nearest" }); showLine(n); return; }
   let start = 0;
   for (let i = 0; i < n - 1; i++) start += lines[i].length + 1;
   editorArea.focus();
   editorArea.setSelectionRange(start, start + lines[n - 1].length);
   editorArea.scrollTop = Math.max(0, rowTop(n - 1) - editorArea.clientHeight / 2);
   followScroll();
+}
+// showLine scrolls the line numbered n into the middle of the editor alone.
+function showLine(n) {
+  const from = scroller();
+  from.scrollTop = Math.max(0, rowTop(rowOf[n - 1] || 0) - from.clientHeight / 2);
+  followScroll();
+}
+// statementPlace is where in a statement a database's error is: as the
+// exporter says it (sqlerrorplace.go), or as MySQL ("at line 3"), Snowflake
+// ("error line 3 at position 8") and ClickHouse ("(line 3, col 8)") say it
+// in their own message, the last of them, after what the message quotes.
+const statementPlace = (text) => {
+  const said = /\bline (\d+)(?:, column (\d+))? of the statement(?! file)/.exec(text);
+  if (said) return { said: said[0].replace(/,? of the statement$/, ""), line: Number(said[1]), column: Number(said[2] || 0) };
+  if (/ of the statement file\b/.test(text)) return null;
+  const own = [...text.matchAll(/(?:\bat |\berror |\()(line (\d+)(?:(?: at position |, col )(\d+))?)/g)].pop();
+  return own ? { said: own[1], line: Number(own[2]), column: Number(own[3] || 0) } : null;
+};
+// statementLine is the editor's line of place, in the statement a failed
+// SQL stage names, or 0 when the editor does not tell: a statement in a
+// file, in quotes, or withheld. An entry of request.statements is found by
+// its number, each having one statement or one statement_file. The lines of
+// a literal block (|) are the statement's own. Those of a folded one (>)
+// are joined by a blank each, so the column leads to the line, unless a
+// blank line or one indented further, which YAML joins otherwise, is among
+// them.
+function statementLine(text, place) {
+  const entry = /\brequest\.statements\[(\d+)\]/.exec(text);
+  const keys = [];
+  yamlInfo.forEach((info, i) => { if (info.key === "statement" || info.key === "statement_file") keys.push(i); });
+  const at = keys[entry ? Number(entry[1]) : 0];
+  if (at === undefined || yamlInfo[at].key !== "statement") return 0;
+  const lines = editorArea.value.split("\n"), end = yamlEnds[at];
+  const block = yamlInfo[at].tokens.find(([cls]) => cls === "y-indicator");
+  if (!block) return end < 0 && place.line === 1 && !yamlInfo[at].tokens.some(([cls]) => cls === "y-withheld" || cls === "y-string") ? at + 1 : 0;
+  if (end < 0) return 0;
+  if (block[1][0] === "|") return at + place.line <= end ? at + 1 + place.line : 0;
+  if (place.line !== 1 || place.column === 0) return 0;
+  const indent = yamlInfo[at + 1].indent;
+  let left = place.column - 1;
+  for (let i = at + 1; i <= end; i++) {
+    if (yamlInfo[i].kind !== "scalar" || yamlInfo[i].indent !== indent) return 0;
+    const long = Array.from(lines[i]).length - indent;
+    if (left <= long) return i + 1;
+    left -= long + 1;
+  }
+  return 0;
+}
+// failedStatement is what a run says of the line of the statement that its
+// database refused, or null: the words that name it and the editor's line.
+// The editor has to hold the collector whose request ran, as it ran: a
+// configured one, or a playground that made its own request.
+function failedStatement(answer, inputs) {
+  const failed = (answer.stages || []).find((stage) => stage.stage === "sql" && stage.outcome !== "ok" && stage.note);
+  const request = inputs.request, name = $("configured").value;
+  if (!failed || editorArea.value !== inputs.yaml || (request.configured !== undefined ? request.configured !== name : name !== "" || inputs.copiedFrom !== "")) return null;
+  const place = statementPlace(failed.note);
+  if (!place) return null;
+  if (yamlText !== editorArea.value) drawEditor();
+  const line = statementLine(failed.note, place);
+  return line === 0 ? null : { said: place.said, line };
+}
+// lineLink is a button of the words that name the editor's line n.
+function lineLink(words, n) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "line-link";
+  button.textContent = words;
+  button.title = "Select line " + n + " in the editor";
+  button.addEventListener("click", () => jumpTo(n));
+  return button;
 }
 // linesNamed are the lines an error of the loader names, "line 4: …" or
 // "yaml: line 4: …", counted from the collector's first line, as the
@@ -2028,13 +2161,7 @@ function showError(pre, text, linked) {
   for (const m of text.matchAll(lineNamed)) {
     pre.append(text.slice(at, m.index));
     if (linked) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "line-link";
-      button.textContent = m[0];
-      button.title = "Select line " + m[1] + " in the editor";
-      button.addEventListener("click", () => jumpTo(Number(m[1])));
-      pre.append(button);
+      pre.append(lineLink(m[0], Number(m[1])));
     } else {
       pre.append(m[0]);
     }
@@ -3831,7 +3958,9 @@ function show(answer, response, took, sent, made) {
     $("report").textContent = "";
     return;
   }
-  markLines([]);
+  const wrong = failedStatement(answer, made.inputs);
+  markLines(wrong ? [wrong.line] : []);
+  if (wrong) showLine(wrong.line);
   statusLine.className = "status " + (answer.partial ? "partial" : answer.ok ? "ok" : "failed");
   statusLine.textContent = "Ran in " + took + " ms: " + answer.verdict;
   series.className = "";
@@ -3841,7 +3970,10 @@ function show(answer, response, took, sent, made) {
   for (const stage of answer.stages || []) {
     const item = document.createElement("li");
     item.className = stage.outcome === "ok" ? "" : "failed";
-    item.textContent = stage.stage + " " + stage.outcome + " in " + stage.took + (stage.note ? ": " + stage.note : "");
+    const said = stage.stage + " " + stage.outcome + " in " + stage.took + (stage.note ? ": " + stage.note : "");
+    const from = wrong && stage.stage === "sql" ? said.lastIndexOf(wrong.said) : -1;
+    if (from < 0) item.textContent = said;
+    else item.append(said.slice(0, from), lineLink(wrong.said, wrong.line), said.slice(from + wrong.said.length));
     stages.append(item);
   }
   const lint = answer.lint || [];

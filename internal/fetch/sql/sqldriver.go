@@ -101,6 +101,9 @@ type sqlDriver struct {
 	// and the address it connected from, or a schema's names. So a probe's
 	// caller is told the code alone (sqlServerAnswer).
 	serverError func(err error) (code string, ok bool)
+	// errorPlace, when set, gives where in the statement the server's error
+	// is, for a database that reports it beside the message and not in it.
+	errorPlace func(err error) sqlErrorPlace
 	// readOnly says how run makes a statement read-only, for the docs and
 	// the tests. It is "transaction", "setting", "rollback" for a
 	// transaction that is rolled back, undoing what the statement wrote but

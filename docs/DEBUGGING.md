@@ -463,6 +463,10 @@ the playground is refused with a mistake on a line (`line 7: unknown key
 "bogus" in a metric rule`), each line that the error names is marked in the
 gutter and with a band behind it. `line 7` in the error is a link that
 selects that line in the editor. The marks disappear with the next edit.
+The line of a `sql` collector's statement that the
+[database refused](SQL.md#errors-and-self-metrics) is marked in the same way,
+in a configured collector's YAML too: the editor scrolls to it, and the failed
+stage links to it. A statement in a file, or in quotes, is not marked.
 
 **Keys.** In the playground, Tab indents by two spaces, or indents the
 selected lines, and Shift+Tab outdents them. To leave the editor with the
@@ -473,7 +477,9 @@ anywhere on the page, like *Run*, or probes, like *Probe*.
 booleans and `null`, comments, a list's dashes, punctuation, a block
 scalar's indicator (`|`, `>-`) and its lines, anchors and aliases (`&a`,
 `*a`), tags (`!!str`), and the exporter's own `{{param_<name>}}`
-placeholders and `${NAME}` references. Each has its own colour in either
+placeholders and `${NAME}` references. A `sql` collector's statement is
+coloured as SQL: its keywords, strings, numbers, comments and the
+placeholders of its `args`. Each has its own colour in either
 theme. A value that the page withholds, `<redacted>`, is shown muted. The
 colouring is a layer behind the text, which remains the browser's own, so
 undo, Tab, input methods and paste work as in any text box.
@@ -1044,7 +1050,8 @@ lifts these restrictions:
 - **No file of the server's.** Every request key that ends in `_file` or
   `_files`, of any type, is refused: `request.bearer_token_file`, the
   `request.tls` files, an `sshfile` collector's `known_hosts_file`, a `grpc`
-  collector's `protoset_file`. A `request.login`, which reads its secrets
+  collector's `protoset_file`, the `statement_file` of an entry of a `sql`
+  collector's `statements`. A `request.login`, which reads its secrets
   from files, is refused too. The refusal names them in the order the
   collector has them. A pasted response needs no credential, and a fetched
   target gets the configured collector's.

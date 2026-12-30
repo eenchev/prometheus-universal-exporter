@@ -957,7 +957,7 @@ triggers a reload.
 ### Descriptor files
 
 The watch also covers the statement files of the sql collectors in force,
-`request.statement_file` (see
+`request.statement_file` and those of the entries of `request.statements` (see
 [A statement in a file](SQL.md#a-statement-in-a-file)). The statement is
 read when the configuration loads, so an edited file causes a reload at the
 next tick, and a statement the file no longer contains is rejected as the
@@ -1113,7 +1113,8 @@ force:
 
 - `otlp.tls.ca_file`, `cert_file` and `key_file`, when `otlp` is enabled;
 - `web.basic_auth.username_file` and `password_file`, when it is enabled;
-- a sql collector's `request.statement_file`;
+- a sql collector's `request.statement_file`, and those of its
+  `request.statements`;
 - a grpc collector's `request.protoset_file` and `request.proto_files`, and
   the files that those `.proto` files import, through any number of files.
   The configuration does not name the imported files, but the compile reads

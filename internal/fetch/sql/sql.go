@@ -76,9 +76,9 @@ type SQLConfig struct {
 	Statement string `yaml:"statement,omitempty"`
 	// StatementFile is the file the statement is read from, in place of
 	// Statement, when the configuration loads (readSQLStatementFile); the
-	// text read is statementText, which the statement run is.
+	// text read is fromFile, which the statement run is.
 	StatementFile string `yaml:"statement_file,omitempty"`
-	statementText string
+	fromFile      sqlFileText
 	Args          []string `yaml:"args,omitempty"`
 	// ArgTypes are the types args are bound as, one for each, by its
 	// place: text, int, float or bool (sqlArgTypes). Left out, every arg
@@ -105,11 +105,10 @@ func (s SQLConfig) MarshalYAML() (any, error) {
 	if s.StatementFile == "" {
 		return plain(s), nil
 	}
-	sum := sha256.Sum256([]byte(s.statementText))
 	return struct {
 		plain  `yaml:",inline"`
 		Digest string `yaml:"statement_file_sha256"`
-	}{plain(s), hex.EncodeToString(sum[:])}, nil
+	}{plain(s), s.fromFile.digest()}, nil
 }
 
 // sqlRequest is a sql collector's own request keys: the zero SQLConfig of a
@@ -147,14 +146,21 @@ func init() {
 		CheckTargetRequest: checkSQLTargetRequest,
 		Stage:              "sql",
 		CheckFiles:         checkSQLFiles,
-		// The statement file, which the configuration is checked against
-		// and which a reload reads again, is watched with the files the
+		// The statement files, which the configuration is checked against
+		// and which a reload reads again, are watched with the files the
 		// configuration names (config.namedFiles).
 		NamedFiles: func(c *model.Collector) []string {
-			if file := sqlRequest(c).StatementFile; file != "" {
-				return []string{file}
+			own := sqlRequest(c)
+			var files []string
+			if own.StatementFile != "" {
+				files = append(files, own.StatementFile)
 			}
-			return nil
+			for _, s := range own.Statements {
+				if s.StatementFile != "" {
+					files = append(files, s.StatementFile)
+				}
+			}
+			return files
 		},
 		Follow:           sqlPools.follow,
 		CloseConnections: sqlPools.closeAll,
@@ -697,20 +703,21 @@ func escapeSQLDatabase(where, name, value string) (string, error) {
 // collector's own keys.
 func sqlKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"driver":                 {"type": "string", "pattern": schemarule.CaselessOneOf(fetch.BuiltSQLDrivers()...), "description": "sql, required: the database's driver, in any case and with blanks around it or not, as the exporter matches it. mysql, postgres and sqlserver are built in; oracle, clickhouse, snowflake and vertica only in a build with SQL_DRIVERS naming them. See docs/SQL.md."},
-		"database":               {"not": schemarule.OnlyBlanks(), "description": "sql: the database the statement runs on; the account's default when left out. Not for oracle, which names it by service_name. May contain {{param_name}} placeholders, filled with letters, digits and _ - . $ only."},
-		"statement_file":         {"not": schemarule.OnlyBlanks(), "pattern": "^/", "description": "sql: the absolute path of a file holding the one statement run, in place of statement, which it may not be written beside: read when the configuration loads, and again at each reload, which an edit of it triggers with --config.watch. A regular UTF-8 file of at most 1MiB, the statement with no {{param_...}} placeholder; a byte order mark and the blanks around the statement are taken off. Not read by the target allocator: mount it on every replica at the same path. See docs/SQL.md#the-statement."},
-		"statement":              {"not": schemarule.OnlyBlanks(), "description": "sql, required unless statement_file names the file of it: the one statement run, written with the driver's own placeholders for args ($1 for postgres, ? for mysql, clickhouse, snowflake and vertica, @p1 for sqlserver, :1 for oracle). Its rows are read by a csv transform by column name, and by jq, yq and python as a list of objects. See docs/SQL.md#the-statement."},
-		"args":                   {"description": "sql: the values of the statement's placeholders, in order, as text; sent as values, never as SQL (bound, or written in quoted as literals by the clickhouse driver). May contain {{param_name}} placeholders. Bound as text unless arg_types says otherwise."},
-		"arg_types":              {"items": map[string]any{"enum": sqlArgTypes}, "description": "sql: the type each of args is bound as, one for each, in their order: text (as written), int (a whole number of 64 bits), float (a finite number) or bool (true or false, in any case). Left out, every arg is text. A value that is not of its type fails: when the configuration loads for an arg with no placeholder, or whose placeholders all have defaults; and a probe's parameter answered 400, a static target's params refused when its file loads. See docs/SQL.md#typed-args."},
-		"options":                {"description": "sql: the driver's settings, from a short list for each: postgres sslmode and application_name; mysql tls; sqlserver encrypt; oracle ssl; clickhouse protocol, compress and secure; snowflake warehouse, role and schema; vertica tlsmode. See docs/SQL.md#drivers."},
-		"service_name":           {"not": schemarule.OnlyBlanks(), "description": "sql, required for the oracle driver and for no other: the service of the database."},
-		"max_rows":               {"minimum": 0, "description": "sql: the most rows the statement may return; one more fails the scrape. Defaults to 10000."},
-		"statements":             {"maxItems": maxSQLStatements, "description": "sql: several statements, in place of statement, statement_file, args and arg_types, run in order on one connection, each in a transaction of its own as the one statement is: the document is an object of each one's rows, a list of objects, under its name, which jq, yq and python read, and not a csv transform. At most 16. See docs/SQL.md#several-statements."},
-		"statements[]":           {"required": []string{"name", "statement"}},
-		"statements[].name":      {"pattern": sqlStatementName.String(), "description": "The name the statement's rows are under in the document: letters, digits and _, not starting with a digit, unique among the collector's statements."},
-		"statements[].statement": {"minLength": 1, "not": schemarule.OnlyBlanks(), "description": "The statement, with the driver's own placeholders for its args, as request.statement is written."},
-		"statements[].args":      {"description": "The values of the statement's placeholders, in order, as request.args are of the one statement. May contain {{param_name}} placeholders."},
-		"statements[].arg_types": {"items": map[string]any{"enum": sqlArgTypes}, "description": "The type each of the statement's args is bound as, as request.arg_types."},
+		"driver":                      {"type": "string", "pattern": schemarule.CaselessOneOf(fetch.BuiltSQLDrivers()...), "description": "sql, required: the database's driver, in any case and with blanks around it or not, as the exporter matches it. mysql, postgres and sqlserver are built in; oracle, clickhouse, snowflake and vertica only in a build with SQL_DRIVERS naming them. See docs/SQL.md."},
+		"database":                    {"not": schemarule.OnlyBlanks(), "description": "sql: the database the statement runs on; the account's default when left out. Not for oracle, which names it by service_name. May contain {{param_name}} placeholders, filled with letters, digits and _ - . $ only."},
+		"statement_file":              {"not": schemarule.OnlyBlanks(), "pattern": "^/", "description": "sql: the absolute path of a file holding the one statement run, in place of statement, which it may not be written beside: read when the configuration loads, and again at each reload, which an edit of it triggers with --config.watch. A regular UTF-8 file of at most 1MiB, the statement with no {{param_...}} placeholder; a byte order mark and the blanks around the statement are taken off. Not read by the target allocator: mount it on every replica at the same path. See docs/SQL.md#the-statement."},
+		"statement":                   {"not": schemarule.OnlyBlanks(), "description": "sql, required unless statement_file names the file of it: the one statement run, written with the driver's own placeholders for args ($1 for postgres, ? for mysql, clickhouse, snowflake and vertica, @p1 for sqlserver, :1 for oracle). Its rows are read by a csv transform by column name, and by jq, yq and python as a list of objects. See docs/SQL.md#the-statement."},
+		"args":                        {"description": "sql: the values of the statement's placeholders, in order, as text; sent as values, never as SQL (bound, or written in quoted as literals by the clickhouse driver). May contain {{param_name}} placeholders. Bound as text unless arg_types says otherwise."},
+		"arg_types":                   {"items": map[string]any{"enum": sqlArgTypes}, "description": "sql: the type each of args is bound as, one for each, in their order: text (as written), int (a whole number of 64 bits), float (a finite number) or bool (true or false, in any case). Left out, every arg is text. A value that is not of its type fails: when the configuration loads for an arg with no placeholder, or whose placeholders all have defaults; and a probe's parameter answered 400, a static target's params refused when its file loads. See docs/SQL.md#typed-args."},
+		"options":                     {"description": "sql: the driver's settings, from a short list for each: postgres sslmode and application_name; mysql tls; sqlserver encrypt; oracle ssl; clickhouse protocol, compress and secure; snowflake warehouse, role and schema; vertica tlsmode. See docs/SQL.md#drivers."},
+		"service_name":                {"not": schemarule.OnlyBlanks(), "description": "sql, required for the oracle driver and for no other: the service of the database."},
+		"max_rows":                    {"minimum": 0, "description": "sql: the most rows the statement may return; one more fails the scrape. Defaults to 10000."},
+		"statements":                  {"maxItems": maxSQLStatements, "description": "sql: several statements, in place of statement, statement_file, args and arg_types, run in order on one connection, each in a transaction of its own as the one statement is: the document is an object of each one's rows, a list of objects, under its name, which jq, yq and python read, and not a csv transform. At most 16. See docs/SQL.md#several-statements."},
+		"statements[]":                {"required": []string{"name"}, "oneOf": []any{schemarule.WrittenKey("statement"), schemarule.WrittenKey("statement_file")}},
+		"statements[].name":           {"pattern": sqlStatementName.String(), "description": "The name the statement's rows are under in the document: letters, digits and _, not starting with a digit, unique among the collector's statements."},
+		"statements[].statement":      {"not": schemarule.OnlyBlanks(), "description": "The statement, with the driver's own placeholders for its args, as request.statement is written. Required unless statement_file names the file of it."},
+		"statements[].statement_file": {"not": schemarule.OnlyBlanks(), "pattern": "^/", "description": "The absolute path of a file holding the statement, in place of statement, read and checked as request.statement_file is. See docs/SQL.md#a-statement-in-a-file."},
+		"statements[].args":           {"description": "The values of the statement's placeholders, in order, as request.args are of the one statement. May contain {{param_name}} placeholders."},
+		"statements[].arg_types":      {"items": map[string]any{"enum": sqlArgTypes}, "description": "The type each of the statement's args is bound as, as request.arg_types."},
 	}
 }

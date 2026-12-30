@@ -163,10 +163,11 @@ var ChromeStyle = pageFile("chrome.css")
 // a card (tabs.js). A page places it after its main element.
 var ShellScript = Fill(pageFile("shell.js"), map[string]string{"pagekit.SidebarFoldedKey": SidebarFoldedKey}) + pageFile("select.js") + pageFile("tooltip.js") + pageFile("help.js") + pageFile("tabs.js") + pageFile("long-tables.js")
 
-// SidebarPlace is the script that a page's shell has right after its
+// PageSwitch is the script that a page's shell has right after its
 // sidebar: it scrolls the sidebar as far as it was on the page left, before
-// the new page is first drawn (sidebar-place.js).
-var SidebarPlace = `<script id="sidebar-place">` + pageFile("sidebar-place.js") + "</script>"
+// the new page is first drawn, and keeps the one-step swap of the pages
+// (Style) to the pages (page-switch.js).
+var PageSwitch = `<script id="page-switch">` + pageFile("page-switch.js") + "</script>"
 
 // Prefetch has a browser that knows speculation rules ask for a page of the
 // top bar or the sidebar as its link is pressed, not once it is let go, so

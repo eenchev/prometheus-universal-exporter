@@ -71,7 +71,8 @@ import (
 //     The round is skipped for the interval when the scrapes hold all of
 //     the places. A ping is given the interval to answer in, so it holds the place
 //     no longer than until the next one is due. A ping that does not answer
-//     by then is a failed ping. It never makes a connection (sqlNoConnect):
+//     by then is a failed ping, and so is a connection the driver finds
+//     broken as it is taken to be pinged. It never makes a connection (sqlNoConnect):
 //     it pings those the pool keeps idle, or none. A ping does not count as a
 //     use of the connection for idle_timeout. database/sql counts a
 //     connection's idle time from when it was last given back, including a
@@ -226,6 +227,12 @@ var sqlConnectHook = hook.New[func(ctx context.Context, driverName string, spec 
 type sqlNoConnect struct{}
 
 var errSQLNoIdle = errors.New("the pool has no idle connection")
+
+// sqlBrokenIdle, a value of the context a keepalive round takes idle
+// connections with, points to its count of those whose driver found them
+// broken on resetting their session (sqlGuardReset): database/sql closes such
+// a connection and takes the next, and says nothing of it.
+type sqlBrokenIdle struct{}
 
 // noConnect is ctx, under which a pool makes no connection.
 func noConnect(ctx context.Context) context.Context {

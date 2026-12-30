@@ -36,9 +36,11 @@ type dashVar struct {
 }
 
 // dashRow is a row of panels, collapsed when the group is off by default or
-// is there only while what it describes is in use.
+// is there only while what it describes is in use. empty is what its panels
+// without an empty of their own say.
 type dashRow struct {
 	title     string
+	empty     string
 	collapsed bool
 	panels    []dashPanel
 }
@@ -48,15 +50,16 @@ type dashRow struct {
 // units are the units of the queries, by index, whose unit is not the
 // panel's: Grafana draws those on an axis of their own, at the right. A
 // time series' axis starts at 0 unless belowZero, and ends at max when it is
-// set. columns are a table's, in order.
+// set. columns are a table's, in order. empty is what the panel says in place
+// of Grafana's "No data" when no query of it answers a series: why that is.
 type dashPanel struct {
-	title, description, unit, kind string
-	width                          int
-	units                          map[int]string
-	belowZero                      bool
-	max                            float64
-	columns                        []string
-	targets                        []dashTarget
+	title, empty, description, unit, kind string
+	width                                 int
+	units                                 map[int]string
+	belowZero                             bool
+	max                                   float64
+	columns                               []string
+	targets                               []dashTarget
 }
 
 // dashTarget is a query of a panel and how its series are named.
@@ -147,6 +150,7 @@ type gDefaults struct {
 	Custom     *gCustom     `json:"custom,omitempty"`
 	Max        *float64     `json:"max,omitempty"`
 	Min        *float64     `json:"min,omitempty"`
+	NoValue    string       `json:"noValue,omitempty"`
 	Thresholds *gThresholds `json:"thresholds,omitempty"`
 	Unit       string       `json:"unit"`
 }
@@ -279,6 +283,7 @@ func (d dashboard) render() []byte {
 		var children []gPanel
 		x := 0
 		for i, p := range r.panels {
+			p.empty = cmpOr(p.empty, r.empty)
 			w := p.width
 			if w == 0 {
 				w = 12
@@ -324,7 +329,7 @@ var softMax = map[string]float64{"": 1, "ops": 0.01}
 // render is p at pos, with the id given.
 func (p dashPanel) render(id int, pos gGridPos) gPanel {
 	ds := dashSource
-	out := gPanel{Datasource: &ds, Description: p.description, FieldConfig: &gFieldConfig{Defaults: gDefaults{Unit: cmpOr(p.unit, "short")}, Overrides: []gOverride{}}, GridPos: pos, ID: id, Title: p.title, Type: cmpOr(p.kind, "timeseries")}
+	out := gPanel{Datasource: &ds, Description: p.description, FieldConfig: &gFieldConfig{Defaults: gDefaults{NoValue: p.empty, Unit: cmpOr(p.unit, "short")}, Overrides: []gOverride{}}, GridPos: pos, ID: id, Title: p.title, Type: cmpOr(p.kind, "timeseries")}
 	instant := out.Type != "timeseries"
 	for i, t := range p.targets {
 		target := gTarget{Datasource: dashSource, Expr: t.expr, LegendFormat: cmpOr(t.legend, "__auto"), Range: !instant, RefID: string(rune('A' + i))}
@@ -377,6 +382,12 @@ func (p dashPanel) render(id int, pos gGridPos) gPanel {
 			for _, t := range out.Targets {
 				hidden["Value #"+t.RefID] = true
 			}
+			// A row of one query has no cell of another's labels, which
+			// would say what the empty panel says.
+			out.FieldConfig.Overrides = append(out.FieldConfig.Overrides, gOverride{
+				Matcher:    gOption{ID: "byRegexp", Options: "/.*/"},
+				Properties: []gOption{{ID: "noValue", Value: "-"}},
+			})
 		}
 		order := map[string]int{}
 		for i, column := range p.columns {
@@ -449,6 +460,12 @@ func legendOf(labels string) string {
 // the labels given.
 func counterPanel(title, help, unit, labels, series string) dashPanel {
 	return dashPanel{title: title, description: help, unit: cmpOr(unit, "ops"), targets: []dashTarget{{sumBy(labels, rate(series)), legendOf(labels)}}}
+}
+
+// emptyWhen is p saying empty when it has no data.
+func (p dashPanel) emptyWhen(empty string) dashPanel {
+	p.empty = empty
+	return p
 }
 
 // gaugePanel is a panel of a gauge, summed by the labels given.

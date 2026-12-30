@@ -2,6 +2,7 @@ package sql
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"strings"
 	"testing"
@@ -261,5 +262,37 @@ func TestAStaticTargetWithItsOwnConnectionSettingsIsATargetOfItsOwn(t *testing.T
 	}
 	if targets := sqlPools.collectorPools("db").Targets; targets != 2 {
 		t.Errorf("%d targets, want the probes' and the one with its own settings", targets)
+	}
+}
+
+// brokenOnReset is a connection whose driver finds it broken when it is next
+// taken from the pool, as pgx and the MySQL driver find one the server
+// closed: it is never handed over to be pinged.
+type brokenOnReset struct{ driver.Conn }
+
+func (brokenOnReset) Close() error                       { return nil }
+func (brokenOnReset) ResetSession(context.Context) error { return driver.ErrBadConn }
+
+// An idle connection the driver finds broken as the keepalive takes it is a
+// failed keepalive, though no ping was sent on it: database/sql closes it
+// and says only that no idle connection is left.
+func TestAnIdleSQLConnectionFoundBrokenIsAKeepaliveFailure(t *testing.T) {
+	hook := func(context.Context, string, *sqlConnectSpec) (driver.Conn, error) { return brokenOnReset{}, nil }
+	t.Cleanup(sqlConnectHook.Set(hook))
+	pool := &sqlPool{driver: sqlDriverTable[fetch.SQLDriverPostgres], target: &sqlTarget{sem: make(chan struct{}, 1)},
+		key: sqlPoolKey{collector: "db", address: sqlAddress{host: "127.0.0.1", port: "5432", hostPort: "127.0.0.1:5432"}}}
+	cache := newSQLPoolCache()
+	pool.db = sql.OpenDB(&sqlConnector{cache: cache, pool: pool})
+	t.Cleanup(func() { _ = pool.db.Close() })
+	conn, err := pool.db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	if round := keepaliveOnce(cache, pool, time.Minute); round != (sqlKeepaliveRound{failed: 1}) {
+		t.Errorf("round %+v, want one failed keepalive", round)
+	}
+	if round := keepaliveOnce(cache, pool, time.Minute); round != (sqlKeepaliveRound{skipped: true}) {
+		t.Errorf("round %+v once the broken connection is gone, want it skipped", round)
 	}
 }

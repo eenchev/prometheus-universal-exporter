@@ -292,6 +292,9 @@ entry named it in `attributes`, it is one of the `errors` too:
 the agent could not read Nope of java.lang:type=Threading: No such attribute: Nope (class javax.management.AttributeNotFoundException)
 ```
 
+Jolokia 2.1 says just `Unsupported` for an attribute the JVM does not
+support, such as the `UsageThreshold` of a memory pool that has none.
+
 An entry that reads every attribute has no error for one that fails: many
 MBeans have an attribute a JVM does not support, such as `java.lang:type=Runtime`'s
 `BootClassPath`. The MBean's `unread` names it, and `unread_attributes`
@@ -373,9 +376,10 @@ MUST ask for nothing but `version` and `read`.
   name's as that MBean's attributes; a value of another shape MUST fail the
   scrape. An MBean read by an entry MUST NOT be read again by a later one.
   An attribute whose value is a string beginning `ERROR: `, which
-  `ignoreErrors` answers for one that failed, MUST be left out, MUST be in
-  its MBean's `unread`, and MUST be among `errors`, naming the attribute,
-  the MBean and the message, when the entry lists it.
+  `ignoreErrors` answers for one that failed, or is `Unsupported`, which
+  Jolokia 2.1 answers for one the JVM does not support, MUST be left out,
+  MUST be in its MBean's `unread`, and MUST be among `errors`, naming the
+  attribute, the MBean and the message, when the entry lists it.
   More than 10,000 MBeans MUST fail the scrape.
 - The document MUST be `agent` (the version response's value without
   `config`, `null` when it failed, which `errors` names), `mbeans` sorted by

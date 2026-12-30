@@ -52,6 +52,7 @@ type grafanaPanel struct {
 	} `json:"gridPos"`
 	FieldConfig struct {
 		Defaults struct {
+			NoValue    string `json:"noValue"`
 			Thresholds struct {
 				Steps []struct{} `json:"steps"`
 			} `json:"thresholds"`
@@ -171,6 +172,10 @@ func TestTheDashboardsAreGrafanasModel(t *testing.T) {
 			}
 			if strings.TrimSpace(p.Text) == "" {
 				t.Errorf("%s: the panel %q has no description", path, p.Title)
+			}
+			// An empty panel says why it is empty, not "No data".
+			if strings.TrimSpace(p.FieldConfig.Defaults.NoValue) == "" {
+				t.Errorf("%s: the panel %q does not say what it means that it has no data", path, p.Title)
 			}
 			// Grafana turns a stat without steps of its own red at 80.
 			if p.Type == "stat" && len(p.FieldConfig.Defaults.Thresholds.Steps) != 1 {

@@ -68,6 +68,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No exporter picked has a series of this.",
           "unit": "ops"
         },
         "overrides": []
@@ -116,6 +117,7 @@
         "defaults": {
           "max": 1,
           "min": 0,
+          "noValue": "No collector picked has a series of this.",
           "unit": "percentunit"
         },
         "overrides": []
@@ -163,6 +165,7 @@
       "fieldConfig": {
         "defaults": {
           "min": 0,
+          "noValue": "No collector picked was probed in this time.",
           "unit": "s"
         },
         "overrides": []
@@ -219,6 +222,7 @@
       "description": "1 for every collector of the configuration in force; a rejected reload shows in http_exporter_config_last_reload_successful, not here.",
       "fieldConfig": {
         "defaults": {
+          "noValue": "No exporter picked has a series of this.",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -277,6 +281,7 @@
       "description": "Static targets in force, those the static target file writes and those its discovered_targets found, served on the static targets endpoint. Static targets with export_via_otlp, also delivered over OTLP.",
       "fieldConfig": {
         "defaults": {
+          "noValue": "No exporter picked has a series of this.",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -346,6 +351,7 @@
       "description": "1, with the exporter's version, revision, Go version, built request types and built sql drivers as labels.",
       "fieldConfig": {
         "defaults": {
+          "noValue": "No exporter picked has a series of this.",
           "unit": "short"
         },
         "overrides": []
@@ -409,6 +415,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No exporter picked has a series of this.",
           "unit": "ops"
         },
         "overrides": []
@@ -459,6 +466,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No exporter picked has a series of this.",
           "unit": "short"
         },
         "overrides": [
@@ -549,6 +557,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -599,6 +608,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -649,6 +659,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -699,6 +710,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -749,6 +761,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a metric rule with a name, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -799,6 +812,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -849,6 +863,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -899,6 +914,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -949,6 +965,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -999,6 +1016,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a series of this, or groups.errors is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -1072,6 +1090,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "short"
         },
         "overrides": []
@@ -1122,6 +1141,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "short"
         },
         "overrides": []
@@ -1182,6 +1202,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -1242,6 +1263,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -1292,6 +1314,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "short"
         },
         "overrides": []
@@ -1352,6 +1375,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "short"
         },
         "overrides": []
@@ -1422,6 +1446,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -1469,6 +1494,7 @@
       "fieldConfig": {
         "defaults": {
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "bytes"
         },
         "overrides": []
@@ -1529,6 +1555,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "short"
         },
         "overrides": []
@@ -1589,6 +1616,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector or exporter picked has a series of this, or groups.capacity is off.",
           "unit": "short"
         },
         "overrides": []
@@ -1660,6 +1688,7 @@
         "defaults": {
           "max": 1,
           "min": 0,
+          "noValue": "No collector picked has a response cache (cache.ttl).",
           "unit": "percentunit"
         },
         "overrides": []
@@ -1710,6 +1739,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector picked has a response cache (cache.ttl).",
           "unit": "short"
         },
         "overrides": []
@@ -1760,6 +1790,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has a response cache (cache.ttl).",
           "unit": "ops"
         },
         "overrides": []
@@ -1810,6 +1841,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No http or graphite collector picked has a response cache (cache.ttl).",
           "unit": "ops"
         },
         "overrides": []
@@ -1860,6 +1892,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked is of a request type that retries.",
           "unit": "ops"
         },
         "overrides": []
@@ -1910,6 +1943,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked is of a request type that retries.",
           "unit": "ops"
         },
         "overrides": []
@@ -1960,6 +1994,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has failure_backoff.",
           "unit": "ops"
         },
         "overrides": []
@@ -2010,6 +2045,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector picked has failure_backoff.",
           "unit": "short"
         },
         "overrides": []
@@ -2060,6 +2096,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has request.rate_limit.",
           "unit": "ops"
         },
         "overrides": []
@@ -2120,6 +2157,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No exporter picked has rate_limits.",
           "unit": "ops"
         },
         "overrides": []
@@ -2180,6 +2218,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has request.login.",
           "unit": "ops"
         },
         "overrides": []
@@ -2250,6 +2289,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has request.pagination.",
           "unit": "ops"
         },
         "overrides": []
@@ -2310,6 +2350,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has request.then.",
           "unit": "ops"
         },
         "overrides": []
@@ -2370,6 +2411,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector picked has request.then with a fan-out.",
           "unit": "short"
         },
         "overrides": [
@@ -2447,6 +2489,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No collector picked has transform.state.",
           "unit": "short"
         },
         "overrides": [
@@ -2524,6 +2567,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "No collector picked has transform.state.",
           "unit": "ops"
         },
         "overrides": []
@@ -2584,6 +2628,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked sends metrics over OTLP (otlp.enabled).",
               "unit": "ops"
             },
             "overrides": []
@@ -2644,6 +2689,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked sends metrics over OTLP (otlp.enabled).",
               "unit": "ops"
             },
             "overrides": []
@@ -2701,6 +2747,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "No exporter picked sends metrics over OTLP (otlp.enabled).",
               "unit": "s"
             },
             "overrides": []
@@ -2748,6 +2795,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "No OTLP export of the exporters picked has got through.",
               "unit": "s"
             },
             "overrides": []
@@ -2798,6 +2846,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked sends its log over OTLP (otlp.logs).",
               "unit": "ops"
             },
             "overrides": []
@@ -2848,6 +2897,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked sends its log over OTLP (otlp.logs).",
               "unit": "ops"
             },
             "overrides": []
@@ -2908,6 +2958,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked sends traces over OTLP (otlp.traces).",
               "unit": "ops"
             },
             "overrides": []
@@ -2958,6 +3009,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked sends traces over OTLP (otlp.traces).",
               "unit": "ops"
             },
             "overrides": []
@@ -3018,6 +3070,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked sends traces over OTLP (otlp.traces).",
               "unit": "ops"
             },
             "overrides": []
@@ -3088,6 +3141,7 @@
           "description": "The generation of the bundle whose configuration each exporter has in force (http_exporter_allocator_generation_info).",
           "fieldConfig": {
             "defaults": {
+              "noValue": "No exporter picked takes its configuration from the target allocator.",
               "unit": "short"
             },
             "overrides": []
@@ -3144,6 +3198,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "No exporter picked takes its configuration from the target allocator.",
               "unit": "s"
             },
             "overrides": []
@@ -3194,6 +3249,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked takes its configuration from the target allocator.",
               "unit": "ops"
             },
             "overrides": []
@@ -3244,6 +3300,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked takes its configuration from the target allocator.",
               "unit": "ops"
             },
             "overrides": []
@@ -3290,9 +3347,23 @@
           "description": "The request types of the allocator's collectors an exporter's build lacks (http_exporter_allocator_missing_request_type), and the allocator's version of an exporter of another version under --members.same-version (http_exporter_allocator_required_version).",
           "fieldConfig": {
             "defaults": {
+              "noValue": "None is, as it should be. An exporter kept out before its first bundle answers 503 here: the allocator's dashboard counts it under Members.",
               "unit": "short"
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/.*/"
+                },
+                "properties": [
+                  {
+                    "id": "noValue",
+                    "value": "-"
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 8,
@@ -3382,6 +3453,7 @@
                 "axisSoftMax": 1
               },
               "min": 0,
+              "noValue": "No static target file of the exporters picked has discovered_targets. In allocator mode the allocator asks the sources: see its dashboard.",
               "unit": "short"
             },
             "overrides": []
@@ -3432,6 +3504,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No static target file of the exporters picked has discovered_targets. In allocator mode the allocator asks the sources: see its dashboard.",
               "unit": "ops"
             },
             "overrides": []
@@ -3479,6 +3552,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "No static target file of the exporters picked has discovered_targets. In allocator mode the allocator asks the sources: see its dashboard.",
               "unit": "s"
             },
             "overrides": []
@@ -3529,6 +3603,7 @@
                 "axisSoftMax": 1
               },
               "min": 0,
+              "noValue": "No static target file of the exporters picked has observers. In allocator mode the allocator runs them: see its dashboard.",
               "unit": "short"
             },
             "overrides": []
@@ -3579,6 +3654,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No static target file of the exporters picked has observers. In allocator mode the allocator runs them: see its dashboard.",
               "unit": "ops"
             },
             "overrides": []
@@ -3626,6 +3702,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "No static target file of the exporters picked has observers, or none has answered. In allocator mode the allocator runs them: see its dashboard.",
               "unit": "s"
             },
             "overrides": []
@@ -3676,6 +3753,7 @@
                 "axisSoftMax": 1
               },
               "min": 0,
+              "noValue": "No static target file of the exporters picked has discovery rules. In allocator mode the allocator runs them: see its dashboard.",
               "unit": "short"
             },
             "overrides": [
@@ -3787,6 +3865,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked has secret_stores.",
               "unit": "ops"
             },
             "overrides": []
@@ -3847,6 +3926,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked has secret_stores.",
               "unit": "ops"
             },
             "overrides": []
@@ -3897,6 +3977,7 @@
                 "axisSoftMax": 1
               },
               "min": 0,
+              "noValue": "No exporter picked has secret_stores.",
               "unit": "short"
             },
             "overrides": []
@@ -3944,6 +4025,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "No exporter picked has secret_stores.",
               "unit": "bytes"
             },
             "overrides": []
@@ -4008,6 +4090,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "No exporter picked has a series of this, or groups.integrations.debug is off.",
               "unit": "ops"
             },
             "overrides": []
@@ -4072,6 +4155,7 @@
       "fieldConfig": {
         "defaults": {
           "min": 0,
+          "noValue": "No exporter picked has a series of this, or groups.runtime is off.",
           "unit": "short"
         },
         "overrides": []
@@ -4119,6 +4203,7 @@
       "fieldConfig": {
         "defaults": {
           "min": 0,
+          "noValue": "No exporter picked has a series of this, or groups.runtime is off.",
           "unit": "bytes"
         },
         "overrides": []
@@ -4179,6 +4264,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No exporter picked has a series of this, or groups.runtime is off.",
           "unit": "short"
         },
         "overrides": []
@@ -4239,6 +4325,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "No exporter picked has a series of this, or groups.runtime is off.",
           "unit": "short"
         },
         "overrides": []
@@ -4296,6 +4383,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "The details group is off by default: web.self_metrics.groups.details turns it on.",
               "unit": "s"
             },
             "overrides": []
@@ -4345,6 +4433,7 @@
               "custom": {
                 "axisSoftMax": 1
               },
+              "noValue": "The details group is off by default: web.self_metrics.groups.details turns it on.",
               "unit": "short"
             },
             "overrides": []
@@ -4402,6 +4491,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "The details group is off by default: web.self_metrics.groups.details turns it on.",
               "unit": "bytes"
             },
             "overrides": []
@@ -4452,6 +4542,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "The details group is off by default: web.self_metrics.groups.details turns it on.",
               "unit": "ops"
             },
             "overrides": []
@@ -4502,6 +4593,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "The details group is off by default: web.self_metrics.groups.details turns it on.",
               "unit": "ops"
             },
             "overrides": []
@@ -4549,6 +4641,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "The details group is off by default (web.self_metrics.groups.details).",
               "unit": "s"
             },
             "overrides": []
@@ -4599,6 +4692,7 @@
                 "axisSoftMax": 1
               },
               "min": 0,
+              "noValue": "The details group is off by default (web.self_metrics.groups.details), or no collector picked is of the type sql.",
               "unit": "short"
             },
             "overrides": []
@@ -4663,6 +4757,7 @@
                 "axisSoftMax": 1
               },
               "min": 0,
+              "noValue": "The python group is off by default (web.self_metrics.groups.python), or no collector picked runs Python.",
               "unit": "short"
             },
             "overrides": []
@@ -4713,6 +4808,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "The python group is off by default (web.self_metrics.groups.python), or no collector picked runs Python.",
               "unit": "ops"
             },
             "overrides": []
@@ -4763,6 +4859,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "The python group is off by default (web.self_metrics.groups.python), or no collector picked runs Python.",
               "unit": "ops"
             },
             "overrides": []
@@ -4833,6 +4930,7 @@
                 "axisSoftMax": 1
               },
               "min": 0,
+              "noValue": "The python group is off by default (web.self_metrics.groups.python).",
               "unit": "short"
             },
             "overrides": []
@@ -4883,6 +4981,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "The python group is off by default (web.self_metrics.groups.python).",
               "unit": "ops"
             },
             "overrides": []
@@ -4933,6 +5032,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "The python group is off by default (web.self_metrics.groups.python).",
               "unit": "ops"
             },
             "overrides": []
@@ -5014,6 +5114,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "The histograms group is off by default (web.self_metrics.groups.histograms), or no collector picked was scraped in this time.",
               "unit": "s"
             },
             "overrides": []
@@ -5071,6 +5172,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "The histograms group is off by default (web.self_metrics.groups.histograms), or no collector picked with request.then was scraped in this time.",
               "unit": "s"
             },
             "overrides": []
@@ -5142,6 +5244,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "The answers group is off by default: web.self_metrics.groups.answers turns it on.",
               "unit": "Bps"
             },
             "overrides": []
@@ -5201,6 +5304,7 @@
               "custom": {
                 "axisSoftMax": 1
               },
+              "noValue": "The answers group is off by default: web.self_metrics.groups.answers turns it on.",
               "unit": "short"
             },
             "overrides": [
@@ -5292,6 +5396,7 @@
                 "axisSoftMax": 0.01
               },
               "min": 0,
+              "noValue": "The per_request group is off by default: web.self_metrics.groups.per_request turns it on.",
               "unit": "ops"
             },
             "overrides": []
@@ -5339,6 +5444,7 @@
           "fieldConfig": {
             "defaults": {
               "min": 0,
+              "noValue": "The per_request group is off by default: web.self_metrics.groups.per_request turns it on.",
               "unit": "s"
             },
             "overrides": []
@@ -5389,6 +5495,7 @@
                 "axisSoftMax": 1
               },
               "min": 0,
+              "noValue": "The per_request group is off by default: web.self_metrics.groups.per_request turns it on.",
               "unit": "short"
             },
             "overrides": []

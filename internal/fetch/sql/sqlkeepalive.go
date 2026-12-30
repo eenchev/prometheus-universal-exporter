@@ -71,10 +71,17 @@ type sqlKeepaliveRound struct {
 // that does not answer takes none of the others' interval. They are given
 // back as a scrape's are (giveBack). The round is skipped when it takes none:
 // no place is free, no idle connection is left by the time it takes one,
-// since it makes none, or its interval is over before it takes one.
+// since it makes none, or its interval is over before it takes one. A
+// connection the driver finds broken as it is taken, as pgx does with a ping
+// of its own and the MySQL driver by reading its socket, counts as a failed
+// ping: the round finds none of those drivers' broken connections otherwise.
 func keepaliveOnce(c *sqlPoolCache, p *sqlPool, interval time.Duration) (round sqlKeepaliveRound) {
 	ctx, cancel := context.WithTimeout(noConnect(context.Background()), interval)
 	defer cancel()
+	// broken is the idle connections the driver found broken as the round
+	// took them, which database/sql closed without handing them over.
+	broken := 0
+	ctx = context.WithValue(ctx, sqlBrokenIdle{}, &broken)
 	sem := p.target.sem
 	var conns []*sql.Conn
 	defer func() {
@@ -109,6 +116,7 @@ take:
 		}
 		conns = append(conns, conn)
 	}
+	round.failed += broken
 	if len(conns) == 0 {
 		round.skipped = round.failed == 0
 		return round

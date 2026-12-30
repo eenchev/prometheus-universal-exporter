@@ -68,6 +68,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -116,6 +117,7 @@
         "defaults": {
           "max": 1,
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "percentunit"
         },
         "overrides": []
@@ -163,6 +165,7 @@
       "fieldConfig": {
         "defaults": {
           "min": 0,
+          "noValue": "No sql collector picked was probed in this time.",
           "unit": "s"
         },
         "overrides": []
@@ -236,6 +239,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "short"
         },
         "overrides": []
@@ -286,6 +290,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "short"
         },
         "overrides": []
@@ -336,6 +341,7 @@
             "axisSoftMax": 1
           },
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "short"
         },
         "overrides": []
@@ -386,6 +392,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -429,13 +436,14 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Pings of an idle connection of this sql collector's pools, with request.connections.keepalive.check ping, that failed; 0 with check tcp.",
+      "description": "Pings of an idle connection of this sql collector's pools, with request.connections.keepalive.check ping, that failed, and idle connections found broken as they were taken to be pinged; 0 with check tcp.",
       "fieldConfig": {
         "defaults": {
           "custom": {
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -486,6 +494,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -536,6 +545,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "The exporters picked have no sql collectors, or groups.types.sql is off.",
           "unit": "ops"
         },
         "overrides": []

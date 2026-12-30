@@ -405,6 +405,11 @@ type jmxSample struct {
 // could not be read: ERROR: and the exception's message.
 const jolokiaFailed = "ERROR: "
 
+// jolokiaUnsupported is what Jolokia 2.1 gives in its place for an attribute
+// whose getter threw UnsupportedOperationException, as a memory pool's
+// UsageThreshold in a pool without one.
+const jolokiaUnsupported = "Unsupported"
+
 // jolokiaResponse is one response of a bulk answer.
 type jolokiaResponse struct {
 	Request   map[string]any  `json:"request"`
@@ -475,7 +480,7 @@ func readJolokia(body []byte, r JMXConfig) (*jmxDocument, error) {
 			// named the attribute.
 			unread := []string{}
 			for _, attribute := range model.SortedKeys(attributes) {
-				if said, failed := attributes[attribute].(string); failed && strings.HasPrefix(said, jolokiaFailed) {
+				if said, failed := attributes[attribute].(string); failed && (strings.HasPrefix(said, jolokiaFailed) || said == jolokiaUnsupported) {
 					delete(attributes, attribute)
 					unread = append(unread, attribute)
 					if entry.Attributes != nil {

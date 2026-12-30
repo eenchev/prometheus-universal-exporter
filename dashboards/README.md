@@ -46,15 +46,22 @@ instances only the leader publishes the members, the allocation and the
 discovery
 ([Leader-only metrics](../docs/ALLOCATOR.md#leader-only-metrics)), so those
 panels take the max of the instances, which reads on when another comes to
-lead; with a follower alone picked they show no data. What each instance does
+lead; with a follower alone picked they have none. What each instance does
 alone, its reloads, its peers and whether it leads, is shown by instance.
+
+## Empty panels
+
+A panel without data says why in place of Grafana's *No data*: which feature
+no collector picked uses, which group is off and what turns it on, or that
+there is nothing to show, as it should be. A panel whose lines stay at 0 has
+data: what it counts has not happened.
 
 ## Rows and self-metric groups
 
 Each row of `exporter.json` shows the families of one self-metric group,
 whose name ends the row's title, such as `· groups.details`
 ([Groups](../docs/SELF-METRICS.md#groups)). A group that is off publishes
-nothing, so its row shows no data: collapse it with a click on its title,
+nothing, so its row is empty: collapse it with a click on its title,
 or remove it from the dashboard. The rows of the groups that are off by
 default (`details`, `python`, `histograms`, `answers`, `per_request`) and of
 the integrations, which have series only while they are in use (OTLP, the

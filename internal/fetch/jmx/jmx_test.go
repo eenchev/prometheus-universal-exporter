@@ -352,3 +352,27 @@ func TestJMXExporterSeriesAreKeptApartByTheirLabels(t *testing.T) {
 		}
 	}
 }
+
+// Jolokia 2.1 answers "Unsupported" for an attribute the JVM does not
+// support, where it writes ERROR: and a message for any other that failed:
+// it is unread too, not a string the attribute has.
+func TestAnAttributeJolokiaSaysIsUnsupportedIsUnread(t *testing.T) {
+	agent := jvmAgent(t)
+	const pool = "java.lang:name=G1 Eden Space,type=MemoryPool"
+	agent.Edit(func(a *jolokiatest.Agent) {
+		a.MBeans[pool] = map[string]any{"UsageThreshold": "Unsupported", "CollectionUsageThreshold": 0}
+	})
+	c := jmxCollector(t, func(_ *model.Collector, own *JMXConfig) {
+		own.MBeans = []JMXMBean{{MBean: pool, Attributes: []string{"UsageThreshold", "CollectionUsageThreshold"}}}
+	})
+	doc, err := jmxDoc(t, c, agent.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.UnreadAttributes != 1 || len(doc.MBeans) != 1 || !reflect.DeepEqual(doc.MBeans[0].Unread, []string{"UsageThreshold"}) || len(doc.MBeans[0].Attributes) != 1 {
+		t.Errorf("mbeans %+v, %d unread", doc.MBeans, doc.UnreadAttributes)
+	}
+	if want := []string{"the agent could not read UsageThreshold of " + pool + ": Unsupported"}; !reflect.DeepEqual(doc.Errors, want) {
+		t.Errorf("errors %q, want %q", doc.Errors, want)
+	}
+}

@@ -68,6 +68,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "The exporters picked have no ftp collectors, or groups.types.ftp is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -116,6 +117,7 @@
         "defaults": {
           "max": 1,
           "min": 0,
+          "noValue": "The exporters picked have no ftp collectors, or groups.types.ftp is off.",
           "unit": "percentunit"
         },
         "overrides": []
@@ -163,6 +165,7 @@
       "fieldConfig": {
         "defaults": {
           "min": 0,
+          "noValue": "No ftp collector picked was probed in this time.",
           "unit": "s"
         },
         "overrides": []
@@ -236,6 +239,7 @@
             "axisSoftMax": 0.01
           },
           "min": 0,
+          "noValue": "The exporters picked have no ftp collectors, or groups.types.ftp is off.",
           "unit": "ops"
         },
         "overrides": []
@@ -283,6 +287,7 @@
       "fieldConfig": {
         "defaults": {
           "min": 0,
+          "noValue": "The exporters picked have no ftp collectors, or groups.types.ftp is off.",
           "unit": "Bps"
         },
         "overrides": []

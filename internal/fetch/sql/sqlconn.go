@@ -359,7 +359,16 @@ func (c *sqlGuardedConn) CheckNamedValue(nv *driver.NamedValue) (err error) {
 	return driver.ErrSkip
 }
 
+// ResetSession counts a connection found broken for the keepalive round that
+// takes it (sqlBrokenIdle), but not one it was too late to ask.
 func (g sqlGuardReset) ResetSession(ctx context.Context) (err error) {
+	if broken, ok := ctx.Value(sqlBrokenIdle{}).(*int); ok && ctx.Err() == nil {
+		defer func() {
+			if err != nil {
+				*broken++
+			}
+		}()
+	}
 	defer g.c.recovered(&err)
 	return g.c.conn.(driver.SessionResetter).ResetSession(ctx)
 }

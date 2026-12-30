@@ -853,6 +853,9 @@ one with `refresh_steps`, so a restart causes no sign-in.
   only while it runs. The lock is the operating system's (`flock`, on Linux
   and macOS), so an exporter that is killed leaves none held. On a file
   system without such locks, the logins do not wait for each other.
+- Each write of the file holds a lock of its own, `.wellness-login.json.write.lock`.
+  When another exporter holds it for more than 5 seconds, the file is left as
+  it is and a warning logged, as for a file that cannot be written.
 - A shutdown waits for a login that writes the file, within
   `--web.shutdown-timeout`, so that a value the server gave once is not lost.
 - What `refresh_steps` read before one of them failed is kept, since the

@@ -64,6 +64,9 @@
       "description": "Probes served for this collector, including those answered from the response cache.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -189,7 +192,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.5, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{collector}} {{kind}} p50",
           "range": true,
           "refId": "A"
@@ -199,7 +202,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{collector}} {{kind}} p95",
           "range": true,
           "refId": "B"
@@ -229,6 +232,9 @@
       "description": "SSH connections this sshfile collector's scrapes use that are open now; a connection collectors with the same host and settings share is counted for each of them.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -276,6 +282,9 @@
       "description": "SSH connections this sshfile collector's scrapes made: the first to a host, and each made again after one broke, was closed idle or by keepalives, or had a file change.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -323,6 +332,9 @@
       "description": "Scrapes of this sshfile collector that waited for room at its request.max_open_connections before they had a connection; 0 without the limit.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -370,6 +382,9 @@
       "description": "Scrapes of this sshfile collector that failed at its request.max_open_connections: every connection it may open was held by a read or being made when their deadline came.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },

@@ -64,6 +64,9 @@
       "description": "Probes served for this collector, including those answered from the response cache.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -189,7 +192,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.5, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{collector}} {{kind}} p50",
           "range": true,
           "refId": "A"
@@ -199,7 +202,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{collector}} {{kind}} p95",
           "range": true,
           "refId": "B"
@@ -229,6 +232,9 @@
       "description": "Connections to LDAP servers this ldap collector keeps open now, with request.keep_connection; 0 without it.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
           "min": 0,
           "unit": "short"
         },
@@ -276,6 +282,9 @@
       "description": "Connections this ldap collector made to keep, with request.keep_connection: the first to a server, one more for each scrape made at the same time as another, and each made again after one ended or was closed idle.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -323,6 +332,9 @@
       "description": "Scrapes of this ldap collector that waited for a connection at request.connections.max_per_target before they had one; 0 without the limit.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -370,6 +382,9 @@
       "description": "Scrapes of this ldap collector that failed at request.connections.max_per_target, no connection having been free before their deadline.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -417,6 +432,9 @@
       "description": "Searches this collector sent, each page of a paged search counted.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -464,6 +482,9 @@
       "description": "Entries those searches returned.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -511,6 +532,9 @@
       "description": "Operations of this collector, binds, StartTLS and searches, that the server answered with a result code other than success.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },

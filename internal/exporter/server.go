@@ -596,7 +596,7 @@ type probeRun struct {
 	budgetSource string
 }
 
-// startProbe counts the probe and begins its trace.
+// startProbe begins the probe's statistics and its trace. finish counts it.
 func (s *Server) startProbe(r *http.Request, p *probeQuery, start time.Time) *probeRun {
 	run := &probeRun{s: s, probeQuery: p, r: r, start: start}
 	st := s.statsSince(p.followed.generation, p.name)
@@ -605,7 +605,6 @@ func (s *Server) startProbe(r *http.Request, p *probeQuery, start time.Time) *pr
 	// nowhere once a reload has removed or changed the collector read here
 	// (configRead).
 	run.rec.read = s.readAt(p.followed.generation)
-	run.rec.update(func(x *serverStats) { x.probes++ })
 	// With otlp.traces on, the probe records its trace. The trace is exported
 	// at the end when a sampling rule keeps it (otlptracesampling.go). A
 	// caller's traceparent makes the probe a span of the caller's trace; its
@@ -626,7 +625,9 @@ func (s *Server) startProbe(r *http.Request, p *probeQuery, start time.Time) *pr
 	return run
 }
 
-// finish counts the probe's outcome and ends its per-request record. A
+// finish counts the probe with its outcome and ends its per-request record.
+// Both are counted here at once: a probe counted when it starts would read as
+// a failed one, scrapes less successes, until it ends. A
 // probe that the target policy refused, or whose caller went away, leaves
 // no new tracked request. finish is called once the answer is ready, before
 // it is written. It also ends the probe's trace then, as traced says. The
@@ -644,6 +645,7 @@ func (run *probeRun) finish(ok, refused bool) time.Duration {
 	// request's has no histogram.
 	observeProbe(run.rec.collector, duration, run.spans.traceLink())
 	run.rec.update(func(x *serverStats) {
+		x.probes++
 		if ok {
 			x.success++
 		}
@@ -720,7 +722,17 @@ func (run *probeRun) upstream(ctx context.Context, trip statsRecorder) *probeRes
 // alone answers the probe by a trip of its own, counted where the probe is.
 func (run *probeRun) alone(w http.ResponseWriter) {
 	c := run.c
+	ended := false
+	defer func() {
+		// The trip runs on the caller's goroutine, whose server recovers its
+		// panic: the probe is counted as the failure it is.
+		if !ended {
+			run.traced = probeTraceEnd{status: http.StatusInternalServerError, failed: true, stage: stagePanicked, failure: errScrapePanicked.Error()}
+			run.finish(false, false)
+		}
+	}()
 	result := run.upstream(run.ctx, run.rec)
+	ended = true
 	if run.spans != nil {
 		run.traced = probeTraceEndOf(result)
 		reportedTrace(c, result, &run.traced)

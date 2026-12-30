@@ -141,8 +141,8 @@ func (sc *staticScrape) recoverPanic() {
 // count counts in the scrape's statistics.
 func (sc *staticScrape) count(f func(*serverStats)) { sc.rec.update(f) }
 
-// begin counts the scrape and begins its trace, which the context it
-// returns carries.
+// begin begins the scrape's statistics and its trace, which the context it
+// returns carries. finish counts the scrape.
 func (sc *staticScrape) begin(ctx context.Context, generation uint64) context.Context {
 	s, c, target := sc.s, sc.c, &sc.target
 	sc.identity = targetResource(target, sc.cfg.OTLP)
@@ -163,7 +163,6 @@ func (sc *staticScrape) begin(ctx context.Context, generation uint64) context.Co
 	// result is also held to the target (targetStands), and so is what the
 	// failure log remembers (logStands).
 	sc.rec.read = s.readTargetAt(generation, target.Name)
-	sc.count(func(st *serverStats) { st.probes++ })
 	// With otlp.traces on, the scrape records its trace, exported at its
 	// end when it was slow, or failed under otlp.traces.errors
 	// (otlptraces.go).
@@ -182,13 +181,20 @@ func (sc *staticScrape) begin(ctx context.Context, generation uint64) context.Co
 	return ctx
 }
 
-// finish ends the scrape, up or down, and publishes its result.
+// finish ends the scrape, up or down, counts it with its outcome, as a
+// probe's finish does, and publishes its result.
 func (sc *staticScrape) finish(up float64) {
 	s, c, target := sc.s, sc.c, sc.target
 	// The scrape is counted once, even when what follows panics.
 	sc.failedOnPanic = nil
 	elapsed := time.Since(sc.start)
-	sc.count(func(st *serverStats) { st.lastDuration = elapsed.Seconds() })
+	sc.count(func(st *serverStats) {
+		st.probes++
+		if up == 1 {
+			st.success++
+		}
+		st.lastDuration = elapsed.Seconds()
+	})
 	observeStaticScrape(sc.rec.collector, elapsed, sc.spans.traceLink())
 	// The time was spent whether or not the result is published below:
 	// it is load all the same.
@@ -263,7 +269,6 @@ func (sc *staticScrape) answeredFromCache() bool {
 	sc.spans.step("cache", "hit", mark, time.Now(), "")
 	sc.count(func(st *serverStats) {
 		st.cacheHits++
-		st.success++
 		st.emitted += uint64(len(cached.Metrics))
 	})
 	sc.fetched = cachedAt
@@ -318,7 +323,6 @@ func (sc *staticScrape) ended(trip collected) {
 	// Under error_handling log or ignore a failed stage leaves the target up
 	// with nothing of the collector's to export, as it answers a probe 200
 	// with an empty exposition.
-	sc.count(func(st *serverStats) { st.success++ })
 	if !trip.carriedOn {
 		sc.result = withTargetLabels(trip.answer, sc.target.Labels)
 		sc.fetched = trip.fetched

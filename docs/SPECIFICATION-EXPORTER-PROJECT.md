@@ -1406,6 +1406,9 @@ dashboards in the same change, as it changes the docs.
 - The seconds since a time MUST leave out a time of `0`, which is of what has
   not happened yet, a stat MUST have one colour, a table of several queries
   MUST merge them, and every panel MUST have a description.
+- A percentile MUST leave out the series of a histogram that observed nothing,
+  and the axis of a time series that is all `0` MUST end near it, not at
+  Grafana's 100.
 - The dashboards MUST be generated, by `make dashboards`, and a test MUST
   fail when a file is not what the generator writes. Tests MUST hold every
   file to Grafana's dashboard model (a unique uid, the schema version, its

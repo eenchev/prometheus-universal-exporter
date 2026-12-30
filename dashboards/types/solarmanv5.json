@@ -64,6 +64,9 @@
       "description": "Probes served for this collector, including those answered from the response cache.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -189,7 +192,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.5, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{collector}} {{kind}} p50",
           "range": true,
           "refId": "A"
@@ -199,7 +202,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (collector, kind, le) (rate(http_exporter_probe_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",collector=~\"$collector\",http_method=\"\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{collector}} {{kind}} p95",
           "range": true,
           "refId": "B"
@@ -229,6 +232,9 @@
       "description": "Reads this collector sent through its loggers.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -276,6 +282,9 @@
       "description": "Those of them a device answered with an exception.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },
@@ -323,6 +332,9 @@
       "description": "Those of them a logger answered without the device's answer, as when nothing answers as the unit on its RS-485 port.",
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
           "min": 0,
           "unit": "ops"
         },

@@ -1037,11 +1037,9 @@ func pasteDebugResponse(p *debugProbe, req debugRunRequest) error {
 		// A sql collector's answer is the rows its driver read, which
 		// its decoder hands on as they are: what is pasted is those
 		// rows, as a run's response shows them.
-		rows, columns, err := pastedRows(*req.Body)
-		if err != nil {
-			return fmt.Errorf("collector %q is a %s collector, whose answer is the rows its statement returned: paste them as JSON, a list of objects of each row's columns by name, such as [{\"state\": \"open\", \"jobs\": 3}]; %w", c.Name, c.Request.Type, err)
+		if err := p.pasteRows(c, *req.Body); err != nil {
+			return err
 		}
-		p.pasted.Rows, p.pasted.Columns = rows, columns
 	}
 	p.source = "a pasted response"
 	return nil
@@ -1105,22 +1103,79 @@ func (s *Server) fetchDebugTarget(p *debugProbe, followed *followedConfig, reque
 	}
 }
 
-// pastedRows reads a pasted body as the rows of a statement: a JSON list of
-// objects, each holding a row's columns by name, as a driver's rows are
-// handed on (fetch.HTTPResponse.Rows). A whole number becomes an int and
-// any other number a float64, as with a driver. true and false become 1 and
-// 0. null leaves the column out of its row, as NULL does. The columns are
-// every name any row has, sorted.
-func pastedRows(body string) ([]any, []string, error) {
+// pasteRows reads a pasted body as what the driver of c, a collector of the
+// sql type, hands on: the rows of its statement, or, of several
+// (request.statements), each one's rows by its name.
+func (p *debugProbe) pasteRows(c *model.Collector, body string) error {
+	statements := fetch.SQLStatementNames(c)
+	if len(statements) == 0 {
+		var list []map[string]any
+		err := decodePasted(body, &list, "list")
+		if err == nil {
+			p.pasted.Rows, p.pasted.Columns, err = pastedRows(list)
+		}
+		if err != nil {
+			return fmt.Errorf("collector %q is a %s collector, whose answer is the rows its statement returned: paste them as JSON, a list of objects of each row's columns by name, such as [{\"state\": \"open\", \"jobs\": 3}]; %w", c.Name, c.Request.Type, err)
+		}
+		return nil
+	}
+	named, err := pastedNamedRows(body, statements)
+	if err != nil {
+		return fmt.Errorf("collector %q runs several statements (%s), and its answer is each one's rows by its name: paste them as JSON, an object of lists of objects, such as {%q: [{\"state\": \"open\", \"jobs\": 3}]} with every statement's; %w", c.Name, strings.Join(statements, ", "), statements[0], err)
+	}
+	p.pasted.NamedRows = named
+	return nil
+}
+
+// decodePasted reads the whole of a pasted body, which is one JSON value of
+// the kind named, into v, its numbers as they are written.
+func decodePasted(body string, v any, kind string) error {
 	dec := json.NewDecoder(strings.NewReader(body))
 	dec.UseNumber()
-	var list []map[string]any
-	if err := dec.Decode(&list); err != nil {
-		return nil, nil, fmt.Errorf("it is not: %w", err)
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("it is not: %w", err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, nil, errors.New("more follows the list")
+		return errors.New("more follows the " + kind)
 	}
+	return nil
+}
+
+// pastedNamedRows reads a pasted body as the rows of several statements
+// (fetch.HTTPResponse.NamedRows): a JSON object of each one's list of rows
+// by its name. A run always has every statement, one without rows as an empty
+// list, so a name the collector does not have, and one left out, are refused.
+func pastedNamedRows(body string, statements []string) (map[string]any, error) {
+	var lists map[string][]map[string]any
+	if err := decodePasted(body, &lists, "object"); err != nil {
+		return nil, err
+	}
+	for _, name := range model.SortedKeys(lists) {
+		if !slices.Contains(statements, name) {
+			return nil, fmt.Errorf("it has %q, which is no statement of the collector", name)
+		}
+	}
+	named := make(map[string]any, len(statements))
+	for _, name := range statements {
+		if lists[name] == nil {
+			return nil, fmt.Errorf("it has no list for %s; a statement that returned no rows is []", name)
+		}
+		rows, _, err := pastedRows(lists[name])
+		if err != nil {
+			return nil, fmt.Errorf("of %s, %w", name, err)
+		}
+		named[name] = rows
+	}
+	return named, nil
+}
+
+// pastedRows makes the rows of a statement of a pasted list of objects, each
+// holding a row's columns by name, as a driver's rows are handed on
+// (fetch.HTTPResponse.Rows). A whole number becomes an int and any other
+// number a float64, as with a driver. true and false become 1 and 0. null
+// leaves the column out of its row, as NULL does. The columns are every name
+// any row has, sorted.
+func pastedRows(list []map[string]any) ([]any, []string, error) {
 	seen := map[string]bool{}
 	var columns []string
 	rows := make([]any, 0, len(list))

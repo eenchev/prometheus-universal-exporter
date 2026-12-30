@@ -134,7 +134,7 @@ func init() {
 		Requester:         sqlRequester{},
 		Rows:              true,
 		TargetHint:        sqlTargetHint,
-		AnswerHint:        "Paste the rows as JSON, a list of objects of each row's columns by name, as the Response of a run shows them",
+		AnswerHint:        "Paste the rows as JSON, a list of objects of each row's columns by name, or, of several statements, an object of each one's list by its name, as the Response of a run shows them",
 		Templates:         sqlTemplates,
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			if len(sqlRequest(c).Statements) > 0 {
@@ -175,7 +175,13 @@ func init() {
 			"http_exporter_sql_limit_waits_total", "http_exporter_sql_limit_failures_total", "http_exporter_sql_rows",
 		},
 	})
-	fetch.SQLNamedResultsFunc = func(c *model.Collector) bool { return len(sqlRequest(c).Statements) > 0 }
+	fetch.SQLStatementNamesFunc = func(c *model.Collector) []string {
+		var names []string
+		for _, statement := range sqlRequest(c).Statements {
+			names = append(names, statement.Name)
+		}
+		return names
+	}
 	fetch.TemplateEscapers["database"] = escapeSQLDatabase
 	// An arg of a type but text is sent as a value, as one of text is, and
 	// checked against its type once filled.

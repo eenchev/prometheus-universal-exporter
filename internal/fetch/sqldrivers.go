@@ -38,8 +38,18 @@ func BuiltSQLDrivers() []string {
 // its name, which only jq, yq and python read, not the list of rows a csv
 // transform reads by column. False in a build without the sql type.
 func SQLNamedResults(c *model.Collector) bool {
-	return SQLNamedResultsFunc != nil && SQLNamedResultsFunc(c)
+	return len(SQLStatementNames(c)) > 0
 }
 
-// SQLNamedResultsFunc is SQLNamedResults of the sql type, set by its init.
-var SQLNamedResultsFunc func(c *model.Collector) bool
+// SQLStatementNames are the names of a sql collector's several statements
+// (request.statements), in the order written. Empty for a collector of one
+// statement, and in a build without the sql type.
+func SQLStatementNames(c *model.Collector) []string {
+	if SQLStatementNamesFunc == nil {
+		return nil
+	}
+	return SQLStatementNamesFunc(c)
+}
+
+// SQLStatementNamesFunc is SQLStatementNames of the sql type, set by its init.
+var SQLStatementNamesFunc func(c *model.Collector) []string

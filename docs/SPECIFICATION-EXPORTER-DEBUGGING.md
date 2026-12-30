@@ -634,8 +634,11 @@ validation under the collector's limits. A response pasted for a `sql`
 collector MUST be read as its rows, as its driver's are handed on (§ 5.1,
 `sql`): a JSON list of objects, each a row's columns by name, a whole
 number an integer, `true` and `false` 1 and 0, and `null` leaving the
-column out of its row; anything else, and a value that is a list or an
-object, MUST be refused with `400` saying what to paste. A fetch, at `full` only, MUST be
+column out of its row; of a collector with `statements`, a JSON object of
+each statement's such list by its name, in which a name that is no
+statement's, and a statement left out, MUST be refused. Anything else, and
+a value that is a list or an object, MUST be refused with `400` saying what
+to paste. A fetch, at `full` only, MUST be
 made exactly as a debug probe of the collector that fetches would make it:
 the configured collector run, or the one `request_from` names, which a
 written collector MUST name (`400` otherwise) — through its request block,

@@ -45,7 +45,7 @@ func TestTheDebugPageAsksASQLCollectorForItsServerAndItsRows(t *testing.T) {
 	server := debugFormServer(t, debugPgValues(t))
 	page, form := debugFormPage(t, server, "pg_values")
 	want := collectorForm{
-		RequestType: "sql", Kind: "sql · jq", TargetRequired: true, Answer: "Paste the rows as JSON, a list of objects of each row's columns by name, as the Response of a run shows them",
+		RequestType: "sql", Kind: "sql · jq", TargetRequired: true, Answer: "Paste the rows as JSON, a list of objects of each row's columns by name, or, of several statements, an object of each one's list by its name, as the Response of a run shows them",
 		TargetLabel: "Database server", TargetHint: "host or host:5432", Params: []formParam{{Name: "param_min", Default: "0"}},
 	}
 	if !reflect.DeepEqual(form, want) {
@@ -84,6 +84,66 @@ func TestTheDebugPageReadsAPastedSQLResponseAsTheRows(t *testing.T) {
 	} {
 		recorder := post(body)
 		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "paste them as JSON, a list of objects") || !strings.Contains(recorder.Body.String(), refusal) {
+			t.Errorf("%s: %d %s, want 400 with %q", body, recorder.Code, recorder.Body, refusal)
+		}
+	}
+}
+
+// The rows of several statements are pasted as a run shows them, an object of
+// each one's list by its name, which the rules read as they read a run's.
+func TestTheDebugPageReadsAPastedResponseOfSeveralSQLStatements(t *testing.T) {
+	server := debugFormServer(t, `  - name: pg_queue
+    request:
+      type: sql
+      driver: postgres
+      username: postgres
+      password_file: `+testutil.WriteFile(t, "password", "pw\n")+`
+      statements:
+        - {name: jobs, statement: "SELECT state, n FROM jobs"}
+        - {name: oldest, statement: "SELECT age FROM oldest"}
+    transform:
+      type: jq
+    metrics:
+      - name: demo_jobs
+        items: .jobs[]
+        expression: .n
+        labels:
+          - name: state
+            expression: .state
+      - name: demo_oldest_seconds
+        items: .oldest[]
+        expression: .age
+        required: false
+`)
+	post := func(body string) *httptest.ResponseRecorder {
+		run, _ := json.Marshal(map[string]any{"configured": "pg_queue", "body": body})
+		request := httptest.NewRequest(http.MethodPost, "/debug/run", bytes.NewReader(run))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-Debug-Run", "run")
+		recorder := httptest.NewRecorder()
+		server.Handler().ServeHTTP(recorder, request)
+		return recorder
+	}
+	for body, want := range map[string]string{
+		`{"jobs": [{"state": "open", "n": 3}, {"state": "late", "n": true}], "oldest": [{"age": 341.5}]}`: "# TYPE demo_jobs gauge\ndemo_jobs{state=\"open\"} 3\ndemo_jobs{state=\"late\"} 1\n# TYPE demo_oldest_seconds gauge\ndemo_oldest_seconds 341.5\n",
+		`{"jobs": [{"state": "open", "n": 3}], "oldest": []}`:                                             "# TYPE demo_jobs gauge\ndemo_jobs{state=\"open\"} 3\n",
+	} {
+		recorder := post(body)
+		var answer debugAnswer
+		if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil || recorder.Code != http.StatusOK || !answer.OK || answer.Series != want {
+			t.Errorf("%s: %d %v, the series are %q, want %q: %s", body, recorder.Code, err, answer.Series, want, recorder.Body)
+		}
+	}
+	for body, refusal := range map[string]string{
+		`[{"state": "open", "n": 3}]`:                    "cannot unmarshal array",
+		`{"jobs": [], "oldest": [], "olddest": []}`:      `it has \"olddest\", which is no statement of the collector`,
+		`{"jobs": []}`:                                   "it has no list for oldest; a statement that returned no rows is []",
+		`{"jobs": [], "oldest": null}`:                   "it has no list for oldest",
+		`{"jobs": [{"n": 1}, {"n": [1]}], "oldest": []}`: "of jobs, row 2's n is a list or an object",
+		`{"jobs": [], "oldest": []} {}`:                  "more follows the object",
+	} {
+		recorder := post(body)
+		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "runs several statements (jobs, oldest)") || !strings.Contains(recorder.Body.String(), refusal) {
 			t.Errorf("%s: %d %s, want 400 with %q", body, recorder.Code, recorder.Body, refusal)
 		}
 	}

@@ -40,6 +40,67 @@ func TestExportersThatShareAKeepFileLoseNoLogin(t *testing.T) {
 	}
 }
 
+// A keep file whose lock another exporter holds for longer than a write waits
+// is left as it is, and written once the lock is free.
+func TestAKeepFileIsNotWrittenWithoutItsLock(t *testing.T) {
+	t.Cleanup(keepWriteWait.Set(30 * time.Millisecond))
+	path := filepath.Join(t.TempDir(), "login.json")
+	holder, other := &keepFileStore{}, &keepFileStore{}
+	if err := holder.write(path, "holder", keptLogin{Token: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockBeside(context.Background(), path, "write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.write(path, "other", keptLogin{Token: "t"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a write while another exporter holds the lock: %v", err)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+		t.Errorf("the file was written without its lock: %s, %v", after, err)
+	}
+	unlock()
+	if err := other.write(path, "other", keptLogin{Token: "t"}); err != nil {
+		t.Fatalf("a write once the lock is free: %v", err)
+	}
+	for _, key := range []string{"holder", "other"} {
+		if _, ok := other.read(path, key); !ok {
+			t.Errorf("the file lost the login of %s", key)
+		}
+	}
+}
+
+// A refresh token that could not be written, since another exporter held the
+// lock on the keep file, is sent by the next login, which writes it.
+func TestARefreshTokenNotWrittenForTheLockIsWrittenByTheNextLogin(t *testing.T) {
+	ResetRefreshTokens()
+	t.Cleanup(ResetRefreshTokens)
+	t.Cleanup(keepWriteWait.Set(30 * time.Millisecond))
+	warned := 0
+	t.Cleanup(refreshKeepWarning.Set(func(string, error) { warned++ }))
+	keep := filepath.Join(t.TempDir(), "login.json")
+	key := refreshGrantKey("https://idp.example/token", "", "rt-file")
+	unlock, err := lockBeside(context.Background(), keep, "write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refreshLogin(t, "rt-file", keep, "rt-1")
+	if _, ok := keepFiles.read(keep, key); ok || warned != 1 {
+		t.Errorf("while the lock is held: written %v, %d warnings; want none written and 1 warning", ok, warned)
+	}
+	unlock()
+	if sent := refreshLogin(t, "rt-file", keep, ""); sent != "rt-1" {
+		t.Errorf("the next login sent %q, want rt-1", sent)
+	}
+	if saved, _ := keepFiles.read(keep, key); saved.Kept[keptRefreshToken].Text != "rt-1" {
+		t.Errorf("the next login left %q in the file, want rt-1", saved.Kept[keptRefreshToken].Text)
+	}
+}
+
 // A refresh token another exporter is trading is not sent: the login waits,
 // and sends the one that replaced it.
 func TestALoginWaitsForAnotherExportersTurn(t *testing.T) {

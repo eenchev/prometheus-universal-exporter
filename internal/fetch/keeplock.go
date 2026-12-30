@@ -24,13 +24,12 @@ import (
 //     the new one is written. So the shutdown waits for such logins
 //     (FinishKeptLogins).
 
-const (
-	// keepWriteWait bounds the wait for another exporter's writing of a keep
-	// file, which takes milliseconds.
-	keepWriteWait = 5 * time.Second
-	// The wait between two tries of a lock another exporter holds.
-	minLockWait, maxLockWait = 10 * time.Millisecond, 250 * time.Millisecond
-)
+// The wait between two tries of a lock another exporter holds.
+const minLockWait, maxLockWait = 10 * time.Millisecond, 250 * time.Millisecond
+
+// keepWriteWait bounds the wait for another exporter's writing of a keep file,
+// which takes milliseconds; a test sets it.
+var keepWriteWait = hook.New(5 * time.Second)
 
 // tryLockFile locks f against every other process, and other opening of the
 // file, until it is closed, and reports whether it did. An error is that of a
@@ -41,7 +40,8 @@ var tryLockFile = hook.New(func(*os.File) (bool, error) { return false, errors.E
 // within ctx, and returns what lets go of it. The lock is one on a file beside
 // path, which is there only while the lock is held or waited for. Where nothing
 // can be locked, as in a directory that cannot be written or on a file system
-// without locks, there is nothing to wait for.
+// without locks, there is nothing to wait for, and no error: an error is ctx's,
+// of a lock that another still holds.
 func lockBeside(ctx context.Context, path, name string) (unlock func(), err error) {
 	lock := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+"."+name+".lock")
 	for wait := minLockWait; ; wait = min(max(2*wait, minLockWait), maxLockWait) {

@@ -125,17 +125,22 @@ func readKeepFile(path string) (keepFile, error) {
 // no login would use, and those written longest ago of more than a file may
 // hold. Another exporter that shares the file writes it before or after, not
 // between the reading and the renaming, so neither loses the other's login.
-// saved is written as of its Written, now when that is zero.
+// While another holds the lock for longer than keepWriteWait, the file is left
+// as it is and an error returned. saved is written as of its Written, now when
+// that is zero.
 func (k *keepFileStore) write(path, key string, saved keptLogin) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), keepWriteWait)
+	ctx, cancel := context.WithTimeout(context.Background(), keepWriteWait.Get())
 	defer cancel()
-	// Where the lock is not to be had, the file is written all the same: a
-	// token that is written nowhere is lost for certain.
-	if unlock, err := lockBeside(ctx, path, "write"); err == nil {
-		defer unlock()
+	// Where nothing can be locked there is no error, and the file is written all
+	// the same. An error says another exporter has the lock: to write now could
+	// take the login it writes out of the file.
+	unlock, err := lockBeside(ctx, path, "write")
+	if err != nil {
+		return fmt.Errorf("waiting for another exporter that writes the file, by the lock beside it: %w", err)
 	}
+	defer unlock()
 	file, err := readKeepFile(path)
 	if unreadable(err) {
 		// The other logins it holds would be lost, a refresh token among

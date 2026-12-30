@@ -474,7 +474,8 @@ values from its answer, and send the value `token` names as the token.
   has locks, exporters that share the file MUST make a login of one digest,
   and write the file, one at a time, by a lock beside it that is gone once
   released and that a killed exporter leaves free; without locks they MUST
-  log in as though alone. A shutdown MUST wait for the logins that write a
+  log in as though alone. A write that waits more than 5 seconds for that lock
+  MUST leave the file as it is, as one that cannot be written. A shutdown MUST wait for the logins that write a
   keep file within `--web.shutdown-timeout`, MUST start none after them, and
   MUST log a warning when some are left. All of it holds for an `oauth2`
   login's and `request.xoauth2`'s keep file too.

@@ -512,10 +512,10 @@ var statusStyle = pagekit.Fill(statusFile("style.css"), map[string]string{"pagek
 // endpoints, and the top bar, with the status page and the view open as
 // its sections and the allocator's own links. The frame closes it after its
 // main element (statusChromeEnd).
-var statusChrome = pagekit.Fill(statusFile("chrome.html"), map[string]string{"pagekit.ThemeToggle": pagekit.ThemeToggle, "pagekit.LogoImage": pagekit.LogoImage})
+var statusChrome = pagekit.Fill(statusFile("chrome.html"), map[string]string{"pagekit.ThemeToggle": pagekit.ThemeToggle, "pagekit.LogoImage": pagekit.LogoImage, "pagekit.PageSwitch": pagekit.PageSwitch})
 
 // statusChromeEnd closes the app shell and runs its script.
-var statusChromeEnd = "</div>\n</div>\n<script>" + pagekit.ShellScript + "</script>"
+var statusChromeEnd = "</div>\n</div>\n<script>" + pagekit.ShellScript + "</script>" + pagekit.Prefetch
 
 // statusTemplate is a page of the frame and the content content
 // defines, and contentTemplate its content alone, which a refresh fetches.

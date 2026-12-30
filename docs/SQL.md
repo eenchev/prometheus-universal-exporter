@@ -457,6 +457,9 @@ document holds each one's rows under its name:
 - The document is an object, which `jq`, `yq` and `python` (`data["jobs"]`)
   read. A `csv` transform, which reads one statement's rows by column, is
   refused at load. `http_exporter_sql_rows` counts the rows of all of them.
+- The [Collectors page](DEBUGGING.md) runs the collector on a pasted
+  response too: this object, with a list for every statement, `[]` for one
+  that returned no rows.
 - A debug probe shows each statement as its own request, with its name in
   `Sql-Statement`: the first on the connection as it was obtained, and the
   rest on it as `reused`.

@@ -518,7 +518,7 @@ the YAML below it.
 | --- | --- | --- |
 | JSON, YAML, NDJSON, logfmt, INI, TOML, server-sent events | a tree | a jq path |
 | CSV | a table | its column; other columns become labels |
-| The rows of a `sql` collector's query, pasted as the JSON list a run shows | a table for a `csv` transform, a tree for `jq` | its column, or a jq path |
+| The rows of a `sql` collector's query, pasted as the JSON a run shows: a list, or an object of each of several statements' lists | a table for a `csv` transform, which reads a list alone, a tree for `jq` | its column, or a jq path |
 | XML | its elements | an XPath expression |
 | HTML | its elements | an XPath expression, or a CSS selector |
 | Any other text | its lines | a regular expression |
@@ -604,7 +604,10 @@ The collector reads one of three responses:
     that a run's *Response* shows: a list of objects with each row's columns
     by name, `[{"state": "open", "jobs": 3}]`. A whole number is read as an
     integer, `true` and `false` as 1 and 0, and `null` leaves the column out
-    of its row, as `NULL` does. Anything else is refused with `400`.
+    of its row, as `NULL` does. Of a collector of several
+    [`statements`](SQL.md#several-statements), it is an object of each one's
+    list by its name, `{"jobs": [{"state": "open", "n": 3}], "oldest": []}`,
+    with every statement in it. Anything else is refused with `400`.
 
   The other headers are rows of a name and a value, starting with one empty
   row. *+ Add header* adds a row and *×* removes one. A blank row is not

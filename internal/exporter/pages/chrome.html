@@ -21,8 +21,8 @@
 {{- end}}
 <p class="group-title" aria-hidden="true">Help</p>
 <div role="group" aria-label="Help" data-group="Help">{{range .Help}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}<a href="{{.Docs}}">Documentation</a></div>
-</nav></aside>
+</nav></aside>@@sidebarPlace@@
 <div class="content">{{end}}
 {{define "chromeEnd"}}</div>
 </div>
-<script>@@shellScript@@</script>{{end}}
+<script>@@shellScript@@</script>@@prefetch@@{{end}}

@@ -105,6 +105,7 @@ func (s *Server) chromeFor(path string) pageChrome {
 // {{template "chromeEnd"}}, which closes the shell and runs its script.
 var chromeTemplate = pagekit.Fill(pageFile("chrome.html"), map[string]string{
 	"themeToggle": pagekit.ThemeToggle, "logo": pagekit.LogoImage, "shellScript": pagekit.ShellScript,
+	"sidebarPlace": pagekit.SidebarPlace, "prefetch": pagekit.Prefetch,
 })
 
 // The theme is chosen in the top bar of every page, as on the allocator's

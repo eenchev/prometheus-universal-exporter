@@ -163,6 +163,21 @@ var ChromeStyle = pageFile("chrome.css")
 // a card (tabs.js). A page places it after its main element.
 var ShellScript = Fill(pageFile("shell.js"), map[string]string{"pagekit.SidebarFoldedKey": SidebarFoldedKey}) + pageFile("select.js") + pageFile("tooltip.js") + pageFile("help.js") + pageFile("tabs.js") + pageFile("long-tables.js")
 
+// SidebarPlace is the script that a page's shell has right after its
+// sidebar: it scrolls the sidebar as far as it was on the page left, before
+// the new page is first drawn (sidebar-place.js).
+var SidebarPlace = `<script id="sidebar-place">` + pageFile("sidebar-place.js") + "</script>"
+
+// Prefetch has a browser that knows speculation rules ask for a page of the
+// top bar or the sidebar as its link is pressed, not once it is let go, so
+// the page is there sooner by the length of the click. It is no earlier, as
+// when the pointer comes over the link: a page got then could be minutes old
+// when it is opened, and the pages show what is in force now. The sidebar's
+// endpoints are left out, as their answers can be large and are no pages, and
+// so are links to other sites. The rules are inline, which Policy's
+// 'unsafe-inline' allows.
+const Prefetch = `<script type="speculationrules">{"prefetch": [{"source": "document", "where": {"and": [{"href_matches": "/*"}, {"selector_matches": "header.top .brand, .chips a, .sidebar a"}, {"not": {"selector_matches": "[data-group=Endpoint] a, [aria-current]"}}]}, "eagerness": "conservative"}]}</script>`
+
 // LogoImage is the logo for the top bar, a data: URL as Icon is.
 var LogoImage = `<img src="data:image/svg+xml;base64,` + base64.StdEncoding.EncodeToString(Logo) + `" alt="" width="24" height="24">`
 

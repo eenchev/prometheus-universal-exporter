@@ -17,6 +17,11 @@
 /* What the keyboard goes to, or a link leads to, stops below the bar that
    stays at the top, never under it (WCAG 2.4.11). */
 html { scroll-padding: 4rem 0 var(--sp-4); }
+/* A link to another of the pages swaps the two in one step: the browser holds
+   the page left until the new one is drawn, also inside a frame, where it
+   would otherwise show an empty page in between. Nothing fades or moves. */
+@view-transition { navigation: auto; }
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--text-primary); font: var(--fs)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
 a { color: var(--accent); text-decoration: none; }

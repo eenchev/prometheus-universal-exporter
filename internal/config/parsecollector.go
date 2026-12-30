@@ -69,7 +69,7 @@ func ParseCollector(document []byte, refuse func(*model.Collector) error, opts .
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(document, &doc); err != nil {
-		return nil, yamlError(err)
+		return nil, yamlError(model.YAMLSyntaxError(document, err))
 	}
 	if err := refuseNotScalarKeys.Get()(&doc); err != nil {
 		return nil, err
@@ -94,7 +94,7 @@ func ParseCollector(document []byte, refuse func(*model.Collector) error, opts .
 	if err := withValueProblems(dec.Decode(&x), &doc, &x); err != nil && !errors.Is(err, io.EOF) {
 		return nil, yamlError(err)
 	}
-	if err := oneDocument(dec); err != nil {
+	if err := oneDocument(dec, document); err != nil {
 		return nil, err
 	}
 	if refuse != nil {

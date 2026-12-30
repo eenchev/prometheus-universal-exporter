@@ -43,6 +43,11 @@ they have lines.
   in place of its `statement`
   ([Several statements](docs/SQL.md#several-statements)).
 - The Collectors page colours a `sql` collector's statement as SQL.
+- An unknown key that looks misspelt is refused with the key that was probably
+  meant: `line 3: unknown key "heders" in request (did you mean "headers"?)`.
+- The errors of a metric's invalid `type`, of a jq path to a key with a dash in
+  it (`.free-space`, written `.["free-space"]`), and of an XPath that ends too
+  soon say what to write.
 
 ### Fixed
 
@@ -61,6 +66,11 @@ they have lines.
   Collectors page, in *Edit a copy*, and in the labels and parameters of the
   static targets that the Target Allocator hands out and discovery finds.
   Before, the first blank line was lost.
+- A YAML mistake in a configuration, collector or static target file, or in the
+  Collectors page's editor, is reported at the line it is on, with what is
+  mostly behind it. Before, a line indented wrongly was reported as `line 1: did
+  not find expected key`, the start of the block around it, however far down it
+  was, and an unknown anchor without a line.
 - *Paste a response* refuses `null` for a `sql` collector. Before, it was
   taken for a statement that returned no rows, which is `[]`.
 - Slow probes that succeed no longer show as failures while they are in

@@ -732,7 +732,13 @@ expected (`a duration such as 30s`, `a whole number`, `a list of values`,
 `--config.expand-env` it may be a secret an environment reference put where a
 mapping belongs, and the message reaches the log and the reload status; the
 line number says where it is. A message MUST NOT name a Go type or package or a
-YAML tag. Every error in the file MUST be reported at once, joined by `; `,
+YAML tag. An unknown key that is a slip away from one its block takes MUST be
+told with that key (`(did you mean "request"?)`), and one as near to two of
+them alone. A file that is not YAML MUST be refused with the line the mistake
+is on, such as that of the key indented unlike the others of its block or of the
+alias of an anchor that is not there, not with the line its block begins on; for
+a quote or a bracket that is not closed, that is the line it opens on. Every
+error in the file MUST be reported at once, joined by `; `,
 rather than only the first, in the order of the file within a block, and on
 one line by the column of the key, or the entry of a list, each is about. A
 block that checks its own keys — `cache`, `failure_backoff`, `request.tls`

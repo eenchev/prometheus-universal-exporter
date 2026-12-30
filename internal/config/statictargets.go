@@ -84,9 +84,9 @@ func parseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 		if errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("static target file %s is empty; it must define targets", path)
 		}
-		return nil, yamlError(err)
+		return nil, yamlError(model.YAMLSyntaxError(b, err))
 	}
-	if err = oneDocument(dec); err != nil {
+	if err = oneDocument(dec, b); err != nil {
 		return nil, err
 	}
 	f := w.StaticTargetFile

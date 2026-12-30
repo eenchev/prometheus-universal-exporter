@@ -83,7 +83,7 @@ func TestANamedMetricAndAPatternThatMatchesItAreRefusedAtLoad(t *testing.T) {
 		// rules it is a copy of.
 		"copies of both": {collectorRules("prometheus", "", "      - name: up\n      - expression: '^up'\n      - name: up\n      - expression: '^up'\n"), []string{sameRuleSaid("node", 0, 2, up), sameRuleSaid("node", 1, 3, pattern("^up")), said(0, 1, 0, up, pattern("^up"))}},
 		// A rule refused for something else is told that alone.
-		"a rule that is refused": {collectorRules("prometheus", "", "      - name: up\n        type: meter\n      - expression: '^up$'\n"), []string{`collector "node" metric "up" has invalid type "meter"`}},
+		"a rule that is refused": {collectorRules("prometheus", "", "      - name: up\n        type: meter\n      - expression: '^up$'\n"), []string{`collector "node" metric "up" has invalid type "meter"; it is gauge, counter, histogram, summary or untyped`}},
 	} {
 		if got := problemsOf(t, tc.document); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: the load says\n%s\nwant\n%s", name, strings.Join(got, "\n"), strings.Join(tc.want, "\n"))

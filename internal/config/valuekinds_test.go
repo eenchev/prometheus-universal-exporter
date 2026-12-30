@@ -69,7 +69,7 @@ func TestAValueOfAnotherKindThanItsKeyTakesIsRefused(t *testing.T) {
 			noBoolean(2, "enabled", "yes", true), noBoolean(6, "enabled", "off", false), noBoolean(7, "created_timestamps", "on", true),
 		}},
 		"beside what the decoder refuses": {"collectors:\n  - name: true\n    requst: {}\n    coalesce: maybe\n    limits:\n      max_metrics: 0.5\n      max_help_length:\n    request:\n      enable_http2: yes\n", []string{
-			`line 3: unknown key "requst" in a collector`, "line 4: expected true or false, not a string", notText(2, "name", "true", "a boolean"), "line 6: max_metrics is 0.5, which is not a whole number",
+			`line 3: unknown key "requst" in a collector (did you mean "request"?)`, "line 4: expected true or false, not a string", notText(2, "name", "true", "a boolean"), "line 6: max_metrics is 0.5, which is not a whole number",
 			"line 7: max_help_length has nothing after its colon, which YAML reads as no value at all; write its value, or take the key out", noBoolean(9, "enable_http2", "yes", true),
 		}},
 		// The value an alias names is the value, told where it is written,

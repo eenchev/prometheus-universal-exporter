@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -18,10 +19,10 @@ func TestDecodingErrorsUseTheFilesTerms(t *testing.T) {
 		document string
 		want     string
 	}{
-		"unknown key":          {strings.Replace(collector, "    request:", "    requst: {}\n    request:", 1), `line 3: unknown key "requst" in a collector`},
-		"two unknown keys":     {strings.Replace(collector, "    request:", "    requst: {}\n    respnse: {}\n    request:", 1), `line 3: unknown key "requst" in a collector; line 4: unknown key "respnse" in a collector`},
-		"unknown label key":    {strings.Replace(collector, "expression: 'v=(\\d+)'}", "expression: 'v=(\\d+)', labels: [{nme: y}]}", 1), `line 5: unknown key "nme" in a label`},
-		"unknown top key":      {collector + "otlpp: {}\n", `line 6: unknown key "otlpp" in the configuration`},
+		"unknown key":          {strings.Replace(collector, "    request:", "    requst: {}\n    request:", 1), `line 3: unknown key "requst" in a collector (did you mean "request"?)`},
+		"two unknown keys":     {strings.Replace(collector, "    request:", "    requst: {}\n    respnse: {}\n    request:", 1), `line 3: unknown key "requst" in a collector (did you mean "request"?); line 4: unknown key "respnse" in a collector`},
+		"unknown label key":    {strings.Replace(collector, "expression: 'v=(\\d+)'}", "expression: 'v=(\\d+)', labels: [{nme: y}]}", 1), `line 5: unknown key "nme" in a label (did you mean "name"?)`},
+		"unknown top key":      {collector + "otlpp: {}\n", `line 6: unknown key "otlpp" in the configuration (did you mean "otlp"?)`},
 		"list for a mapping":   {strings.Replace(collector, "request: {type: http}", "request: [http]", 1), "line 3: request must be a mapping, not a list"},
 		"string for a number":  {collector + "    max_concurrent_probes: lots\n", `line 6: expected a whole number, not a string`},
 		"string for a boolean": {collector + "    coalesce: maybe\n", `line 6: expected true or false, not a string`},
@@ -91,10 +92,10 @@ func TestEveryDecodedTypeIsNamedInTheFilesTerms(t *testing.T) {
 // A block that has no short name is named by the keys that lead to it.
 func TestDecodingErrorsNameABlockByItsKeys(t *testing.T) {
 	for name, test := range map[string]struct{ request, decoder, want string }{
-		"a request block":           {"{type: http, login: {typ: x}}", "", `line 3: unknown key "typ" in login`},
+		"a request block":           {"{type: http, login: {typ: x}}", "", `line 3: unknown key "typ" in login (did you mean "type"?)`},
 		"a request block of text":   {"{type: http, login: x}", "", "line 3: login must be a mapping, not a string"},
 		"a decoder block":           {"{type: http}", "{type: binary, binary: {order: big}}", `line 4: unknown key "order" in decoder.binary`},
-		"an entry of a list":        {"{type: http}", "{type: binary, binary: {fields: [{nme: x}]}}", `line 4: unknown key "nme" in an entry of decoder.binary.fields`},
+		"an entry of a list":        {"{type: http}", "{type: binary, binary: {fields: [{nme: x}]}}", `line 4: unknown key "nme" in an entry of decoder.binary.fields (did you mean "name"?)`},
 		"a mapping for such a list": {"{type: http}", "{type: binary, binary: {fields: {nme: x}}}", "line 4: expected a list of mappings, not a mapping"},
 		"a block of a block":        {"{type: http, retry: {budget: {x: 1}}}", "", `line 3: unknown key "x" in retry.budget`},
 	} {
@@ -134,8 +135,8 @@ func TestTargetRequestRefusesUnknownKeys(t *testing.T) {
 		request string
 		want    string
 	}{
-		"misspelt key":     {"{pth: /status}", `line 6: unknown key "pth" in a static target's request`},
-		"nested key":       {"{retry: {atempts: 2}}", `line 6: unknown key "atempts" in retry`},
+		"misspelt key":     {"{pth: /status}", `line 6: unknown key "pth" in a static target's request (did you mean "path"?)`},
+		"nested key":       {"{retry: {atempts: 2}}", `line 6: unknown key "atempts" in retry (did you mean "attempts"?)`},
 		"basic_auth key":   {"{basic_auth: {user: a}}", `line 6: unknown key "user" in basic_auth`},
 		"list for a value": {"{method: [GET]}", "line 6: expected a single value, not a list"},
 	} {
@@ -173,5 +174,50 @@ func TestADecoderFormatIsToldOfTheType(t *testing.T) {
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), `unknown key "format" in decoder; the decoder is chosen by decoder.type`) {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+// A key that is nearly one of its block's is told with that one, and a key
+// that could be two of them, or is like none, is told alone.
+func TestAMisspeltKeyIsToldWithTheOneMeant(t *testing.T) {
+	for key, want := range map[string]string{
+		"metod": "method", "mehtod": "method", "Method": "method", "type_": "type", "typ": "type", "retires": "",
+		"x": "", "tpy": "", "timeouts": "timeout", "tameout": "", "methods_of_it": "",
+	} {
+		if got := nearestKey(key, []string{"method", "timeout", "tomeout", "type", "retry_max"}); got != want {
+			t.Errorf("%q is taken for %q, want %q", key, got, want)
+		}
+	}
+	collector := "collectors:\n  - name: a\n    request: {type: http}\n    decoder: %s\n    transform: {type: jq}\n    metrics:\n      - {name: m, type: gauge, expression: .m%s}\n"
+	for name, test := range map[string]struct{ text, want string }{
+		"a decoder by its type alone": {fmt.Sprintf(collector, "json", ""), "line 4: decoder must be a mapping, not a string; write its type in one, as in decoder: {type: ...}"},
+		"help for description":        {fmt.Sprintf(collector, "{type: json}", ", help: x"), `line 7: unknown key "help" in a metric rule; the metric's help text is its description`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(testutil.WriteFile(t, "config.yaml", test.text)); err == nil || err.Error() != test.want {
+				t.Errorf("error %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+// What is not YAML is refused at the line of the mistake in each file, not
+// at that of the block it is in.
+func TestAMistakeInTheYAMLIsToldAtItsLine(t *testing.T) {
+	const want = "yaml: line 6: did not find expected key; this line or one above it"
+	collectors := "collectors:\n  - name: a\n    request:\n      type: http\n      path: /x\n     method: GET\n    decoder: {type: json}\n"
+	targets := "interval: 1m\ntargets:\n  - name: a\n    collector: a\n    target: http://x\n   labels: {a: b}\n"
+	_, configErr := Load(testutil.WriteFile(t, "config.yaml", collectors))
+	_, collectorErr := ParseCollector([]byte("name: a\nrequest:\n  type: http\n  path: /x\n  port: 1\n method: GET\n"), nil)
+	_, fileErr := loadCollectorFile(testutil.WriteFile(t, "collectors.yaml", collectors), nil)
+	_, secondErr := Load(testutil.WriteFile(t, "config.yaml", "collectors: []\n---\na:\n  b: 1\n  c: 2\n d: 3\n"))
+	_, targetsErr := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", targets))
+	for name, err := range map[string]error{"the configuration": configErr, "a collector": collectorErr, "a collector file": fileErr, "a second document": secondErr} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %v, want %q", name, err, want)
+		}
+	}
+	if want := "line 6: did not find expected '-' indicator"; targetsErr == nil || !strings.Contains(targetsErr.Error(), want) {
+		t.Errorf("the static targets: error %v, want %q", targetsErr, want)
 	}
 }

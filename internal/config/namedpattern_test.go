@@ -527,7 +527,7 @@ func TestEachNamedMetricAPatternMatchesIsToldOfOnce(t *testing.T) {
 	// A rule refused for something else is refused for that alone.
 	rules = []model.MetricRule{{Name: "up", Type: "meter"}, {Expression: "^up$"}, {Name: "up", Expression: "("}}
 	got := problemTexts(validateMetricRules(withRules(x, rules)))
-	if len(got) != 2 || got[0] != `collector "node" metric "up" has invalid type "meter"` || !strings.HasPrefix(got[1], `collector "node" metric "up" expression "(": `) {
+	if len(got) != 2 || got[0] != `collector "node" metric "up" has invalid type "meter"; it is gauge, counter, histogram, summary or untyped` || !strings.HasPrefix(got[1], `collector "node" metric "up" expression "(": `) {
 		t.Errorf("the load says\n%s", strings.Join(got, "\n"))
 	}
 }

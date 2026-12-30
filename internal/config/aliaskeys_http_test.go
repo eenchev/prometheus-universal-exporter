@@ -153,7 +153,7 @@ targets:
 		t.Errorf("yaml.v3 alone reads a path in %v", plain.Targets[1].Request)
 	}
 	bad := "x-names: [&k pth]\ninterval: 1m\ntargets:\n  - name: t\n    collector: a\n    target: http://x\n    request: {*k : /x}\n"
-	if _, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", bad)); err == nil || err.Error() != `line 7: unknown key "pth" in a static target's request` {
+	if _, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", bad)); err == nil || err.Error() != `line 7: unknown key "pth" in a static target's request (did you mean "path"?)` {
 		t.Errorf("an unknown key behind an alias: %v", err)
 	}
 }

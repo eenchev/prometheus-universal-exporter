@@ -184,7 +184,7 @@ func loadCollectorFile(path string, opts []LoadOption) ([]model.Collector, error
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(b, &doc); err != nil {
-		return nil, fmt.Errorf("collector file %s: %w", path, err)
+		return nil, fmt.Errorf("collector file %s: %w", path, model.YAMLSyntaxError(b, err))
 	}
 	if err := refuseNotScalarKeys.Get()(&doc); err != nil {
 		return nil, fmt.Errorf("collector file %s: %w", path, err)
@@ -209,7 +209,7 @@ func loadCollectorFile(path string, opts []LoadOption) ([]model.Collector, error
 	if err := withValueProblems(withoutExtensionKeys(dec.Decode(&file)), &doc, &file); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("collector file %s: %w", path, yamlError(err))
 	}
-	if err := oneDocument(dec); err != nil {
+	if err := oneDocument(dec, b); err != nil {
 		return nil, fmt.Errorf("collector file %s: %w", path, err)
 	}
 	if len(file.Collectors) == 0 {

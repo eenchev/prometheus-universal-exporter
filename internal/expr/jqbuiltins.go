@@ -74,7 +74,11 @@ func CompileJQTold(expression string, told func(function string, value any)) (*g
 		return nil, err
 	}
 	addJQFormats(expression, query)
-	return gojq.Compile(query, slices.Concat(jqSharedOptions, jqTelling(told))...)
+	code, err := gojq.Compile(query, slices.Concat(jqSharedOptions, jqTelling(told))...)
+	if err != nil {
+		return nil, jqHint(expression, err)
+	}
+	return code, nil
 }
 
 // jqFormats are the formats of jq that gojq does not know, each with the

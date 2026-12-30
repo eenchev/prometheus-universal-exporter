@@ -89,14 +89,14 @@ func TestEnabledSaidEitherWayIsAccepted(t *testing.T) {
 // with its line and together with the missing switch.
 func TestSwitchedBlocksAreStillCheckedAsTheRestOfTheFile(t *testing.T) {
 	for name, test := range map[string]struct{ block, want string }{
-		"unknown otlp key":        {"otlp:\n  enabled: true\n  endpint: http://collector:4318\n", `line 3: unknown key "endpint" in otlp`},
+		"unknown otlp key":        {"otlp:\n  enabled: true\n  endpint: http://collector:4318\n", `line 3: unknown key "endpint" in otlp (did you mean "endpoint"?)`},
 		"unknown basic_auth key":  {"web:\n  basic_auth:\n    enabled: true\n    user: admin\n", `line 4: unknown key "user" in web.basic_auth`},
 		"unknown nested key":      {"otlp:\n  enabled: true\n  tls:\n    ca: /ca.pem\n", `line 4: unknown key "ca" in tls`},
 		"a list for a value":      {"otlp:\n  enabled: true\n  endpoint: [a]\n", "line 3: expected a single value, not a list"},
 		"a bad duration":          {"otlp:\n  enabled: true\n  interval: soon\n", `line 3: "soon" is not a duration`},
 		"otlp as a list":          {"otlp: [enabled]\n", "line 1: otlp must be a mapping, not a list"},
 		"basic_auth as a value":   {"web:\n  basic_auth: admin\n", "line 2: web.basic_auth must be a mapping, not a string"},
-		"both an unknown key and": {"otlp:\n  endpint: http://collector:4318\n", `line 2: unknown key "endpint" in otlp; line 2: otlp sets endpint but not enabled`},
+		"both an unknown key and": {"otlp:\n  endpint: http://collector:4318\n", `line 2: unknown key "endpint" in otlp (did you mean "endpoint"?); line 2: otlp sets endpint but not enabled`},
 	} {
 		_, err := Load(testutil.WriteFile(t, "config.yaml", test.block+testutil.MinimalConfig))
 		if err == nil || !strings.Contains(err.Error(), test.want) {

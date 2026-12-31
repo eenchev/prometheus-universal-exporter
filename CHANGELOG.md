@@ -13,6 +13,243 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.26.0
+
+### What changed for you
+
+- Deploys exporter 2.26.0: read its `### What changed for you` before
+  upgrading.
+
+### New
+
+- `allocator.staticTargets`, `allocator.probeTargets` and
+  `staticTargets.config` take the `kafka_shards` discovery source, which
+  splits a large Kafka cluster over the exporters
+  ([Shards](docs/KAFKA.md#shards)), in an image built with the `kafka`
+  request type.
+
+## exporter 2.26.0
+
+### What changed for you
+
+- `http`: with `pagination` of `type: page` or `offset`, a page that holds the
+  same items as the one before it fails the scrape. A target that does not
+  know `param`, or that answers its last page again past the end, had its
+  items counted up to `max_pages` times. For the second kind, use
+  `type: cursor` ([Pagination](docs/REQUESTS-PAGINATION.md#pagination)).
+- `ftp`: a file is asked for its size and time again once it is read. One that
+  changed meanwhile is read once more, and fails the scrape when it changes
+  again; it was answered in part before.
+- `websocket`: with `read_messages` over 1, a server that closes for an error
+  before any message, as one that refuses the token does with status 1008,
+  fails the scrape. The answer was an empty list, as from a server with
+  nothing to say.
+- `bacnet`: a request the device refuses is made again in halves, down to the
+  point it refuses, so a point that is unknown or too long no longer takes
+  others with it, and `points_per_request` need not be found by trial. A
+  rejected or aborted request failed the whole scrape before.
+- `opcua`: the `openssl` command of the [documentation](docs/OPCUA.md#security)
+  made a certificate that servers on the .NET stack and Eclipse Milo refuse
+  though it is trusted. Make it again with the new command if yours does.
+- `kafka`: a group's `lag` and `lag_seconds` on a topic are `null` while the
+  newest offset of a partition it has committed to cannot be read, as when
+  the partition's leader is down. They were those of the other partitions,
+  so a group's lag seemed to fall, even to 0, when a broker failed. Alert on
+  the series missing too, or on the partitions offline.
+- `mongodb`: `collections` and `indexes` have time series collections too,
+  whose `count` is `null`: a rule that reads `.count` selects those that
+  have one, as in the [example](examples/mongodb/config.yaml).
+- `examples/kafka` no longer writes `kafka_consumergroup_lag` and
+  `kafka_consumergroup_current_offset`, a group's lag and offset by partition.
+  The sums by topic stay. On a cluster of 3,000 groups this makes 192,000
+  series in place of 792,000, and takes less than half of the memory. If a
+  dashboard or an alert made for kafka_exporter reads the two, take the `#`
+  off their rules [in the file](docs/KAFKA.md#kafka_exporters-series).
+- `examples/kafka`: `kafka_brokers` is written only for a document that has
+  brokers, which one of a [shard](docs/KAFKA.md#shards) but the first has not.
+- `amqp`: a queue whose node is down has an `error`, as `404 NOT_FOUND - queue
+  'orders' in vhost '/' process is stopped by supervisor`, and one of a node
+  just lost `no answer within the scrape's time`. A rule that says whether the
+  broker has a queue should leave out those with an `error`, as in the
+  [example](docs/AMQP.md#a-collector), and one that asks for a RabbitMQ
+  cluster's queues should alert on `error` too. Both count in
+  `http_exporter_amqp_queue_errors_total`.
+- `nats`: a stream or consumer that is not answered about in time, or that the
+  account may not ask about, has `found: false` and an `error`, where it failed
+  the scrape.
+- `sql` with `mysql`: a `TIMESTAMP` column on a server whose time zone is not
+  UTC was wrong by the zone's offset, and is now the instant it holds. Take
+  out what corrects for it in your rules and alerts. A `DATETIME`, and
+  `NOW()`, hold no zone and are read as UTC as before:
+  [Dates and time zones](docs/SQL.md#dates-and-time-zones) says how to
+  convert one.
+- `redis` with `sentinel`: a scrape fails while the server that the Sentinel
+  names says it is a replica. Its numbers were given as the primary's.
+- `sql` with `clickhouse`: a statement past a limit of the account's fails,
+  also when the account's profile has `read_overflow_mode`,
+  `result_overflow_mode`, `timeout_overflow_mode` or another of them set to
+  `break`. The answer was cut there without an error, so a count of a large
+  table was that of a part of it.
+
+### New
+
+- `kafka`: a cluster too large for one exporter can be split into
+  [shards](docs/KAFKA.md#shards), which the
+  [Target Allocator](docs/ALLOCATOR.md) spreads over its exporters. The new
+  `kafka_shards` discovery source writes them out, as targets such as
+  `kafka1.example.com:9092/shards/3of8`. Each group, topic and broker is in
+  one shard, so nothing is counted twice, and a group's lag on a topic stays
+  whole. Nothing is split unless you configure it.
+- `kafka`: `request.max_groups` and `request.max_partitions` set how many
+  groups and partitions a scrape may read. They were fixed at 1,000 and
+  10,000, which remain the [defaults](docs/KAFKA.md#limits).
+- `kafka`: `ahead`, beside a group's `lag`, is how far its committed offsets
+  are [past the end of the topic](docs/KAFKA.md#the-document), as after the
+  topic lost messages or was made again, when `lag` reads 0.
+- [`dashboards/examples/kafka.json`](dashboards/README.md#kafka-clusters): a
+  Grafana dashboard of the Kafka clusters that `examples/kafka` reads. It counts
+  every series once, also for a cluster in shards while one moves between
+  exporters.
+- `examples/kafka`: `kafka_consumergroup_state`, the state each group is in,
+  and `kafka_consumergroup_ahead_sum`.
+- `kafka`: `request.metadata_ttl` lets the [shards](docs/KAFKA.md#shards) of a
+  cluster that one exporter reads
+  [share the cluster's metadata](docs/KAFKA.md#sharing-the-metadata), which
+  each otherwise asks a broker for at every scrape. Off unless you set it. A
+  new topic then shows up to that much later; leaders, replicas, offsets and
+  lag are as new as without it.
+
+### Fixed
+
+- `http`: a relative link to the next page is resolved against the URL a
+  redirect led to, not the one asked for.
+- `http`: pages whose items had no place on the first page, such as
+  `.data[0].rows` where `data` was empty there, lost the items of every page
+  without an error. The scrape fails and says so.
+- `s3file`: a store that lists a prefix in part without saying how to ask for
+  the rest, as one without ListObjectsV2 does, fails the scrape. The other
+  objects were missing without an error.
+- `gcpmonitoring`: series left out of `format: stackdriver_exporter`, since
+  they become another series under its names, are counted in
+  `http_exporter_gcpmonitoring_dropped_series_total` and named on the *GCP
+  Cloud Monitoring* page.
+- `gcpmonitoring`: a distribution with a count and no bucket counts has its
+  `+Inf` bucket alone, not buckets of 0 that put every value past the last
+  bound.
+- Docs: the `offset` example of pagination had `size`, which skips items when
+  an API answers fewer than it is asked for.
+- `opcua`: a date before 1678 or after 2262 was read as another date. Servers
+  write 9999-12-31 for a time that never comes, which came out as a day in
+  1816.
+- OTLP export: an exemplar whose time is far off, as a target that writes it
+  in milliseconds instead of seconds gives, could be sent with a negative
+  time, for which a receiver refuses the whole request. It is now sent with
+  its point's time.
+- `http` with `request.fastcgi`: an application that stopped in the middle of
+  its answer until the timeout failed with "use of closed network
+  connection". The error now says that the time ran out.
+- `bacnet`: a date that stands for several days, such as the last day of a
+  month, was read as a date that does not exist, such as `2024-12-32`. It is
+  now `null`.
+- `opcua`: a server that refuses a whole Read, because it takes fewer nodes at
+  once or cannot write one node's value, failed the scrape. The Read is made
+  again in halves, and only the node it was refused for is `null`.
+- `opcua`: nodes whose IDs came to more than 64 KiB together failed every
+  scrape. The request is sent in several chunks, up to the size the server
+  takes.
+- `opcua`: many of the server's statuses, such as `BadCertificateUseNotAllowed`,
+  were told by their number, and are by their name.
+- `grpc`, `gnmi`: every call failed on a server that compresses its answers
+  with gzip.
+- `grpc` and the `protobuf` decoder: one `Timestamp` or `Duration` out of
+  JSON's range, unset `google.protobuf.Value` or `Value` that is not a finite
+  number failed the whole answer. It is `null`, or the text `"NaN"`,
+  `"Infinity"` or `"-Infinity"` ([The answer](docs/GRPC.md#the-answer)).
+- `gnmi`: the error of a device that refuses `encoding` or `data_type` with
+  `INVALID_ARGUMENT` names them, and not the paths alone.
+- `graphite`: with `follow_redirects`, a `301` or `302`, such as one from
+  `http` to `https`, lost the expressions of a collector whose expressions are
+  too long for a URL, and the probe failed. The form is now posted again, to
+  the hosts a `307` is followed to.
+- `graphite`: an expression with an escaped character in a path, such as
+  `disk.o\'neil.used`, was refused at startup.
+- `graphite` decoder: a tagged series with a quote or a bracket in its name,
+  such as `mem.o'neil;env=prod`, had its tags left in `path` and `segments`.
+- `graphite` decoder: with a Graphite that gives no tags, such as graphite-web
+  before 1.1, one series that `alias()` named with a `;`, such as
+  `CPU; load`, failed the whole scrape. With one that gives empty tags, the
+  tags in a series' name were lost.
+- `graphite` decoder: a tag called `name` on a carbon line replaced the
+  series' name.
+- `graphite` decoder: `value: avg` was infinite when the points' sum was too
+  large for a float, and `max_age` left out a point whose time was too far off
+  for the clock, though it was in the future.
+- `graphite`: a static target's blank `from` or `until` was sent as it is
+  instead of using the collector's.
+- `jmx`: a pattern that matched more than 1,001 MBeans, as `*:*` does on a
+  busy Kafka broker, lost the others without an error. All are read, up to
+  the 10,000 past which the scrape fails.
+- `jmx`: an entry whose quoted value has an escaped `*` or `?`, such as
+  `app:name="a\*b"`, failed every scrape, and an MBean that two entries name
+  with its properties in another order was read twice.
+- `mongodb`: a secondary's databases, collections and indexes were never
+  read: it answered `listDatabases` with `NotPrimaryNoSecondaryOk`.
+- `mongodb`: every scrape of a `mongos` failed with `replSetGetStatus is not
+  supported through mongos`. So did one of any server that refuses a
+  command without an error code.
+- `mongodb`: a sharded collection's `indexes` was the number of its indexes
+  times that of its shards.
+- `mongodb`: a flag in one pattern of `databases`, such as `(?i)`, applied to
+  the patterns after it too.
+- `mongodb`: an arbiter's scrape no longer has an error for the databases an
+  arbiter does not hold.
+- `kafka`: `kafka_version_at_least` tells Kafka 4.3 and 4.4.
+- `examples/kafka`: while a partition's leader was down,
+  `kafka_consumergroup_lag_sum` was `0`, as if the group had caught up, and
+  the partition's `kafka_consumergroup_lag` was `-1`, as if nothing were
+  committed. Both series are now missing until the lag is known again.
+- `kafka`: a broker that takes connections and then hangs no longer fails the
+  whole scrape, and with it every [shard](docs/KAFKA.md#shards). It has half of
+  the time the scrape has left, and is then [among `errors`](docs/KAFKA.md#the-document),
+  with the request it did not answer.
+- `kafka_shards` refuses `kafka1:9092` beside `kafka://kafka1:9092`, one broker
+  written twice, whose cluster was reported twice.
+- `kafka`: with `offset_commits`, a static target that left an exporter during
+  a scrape and came back within the hour could count the commits another
+  exporter had counted.
+- `kafka`: a scrape failed while the host of another broker than the
+  target's was gone, as it waited for that broker until its time ran out.
+  The rest of the cluster is now reported, and the broker is among `errors`.
+- `kafka`: while partitions of `__consumer_offsets` have no leader, the
+  consumer groups kept in them are missing, and `errors` now says so.
+- `kafka`: with `offset_commits`, a static target that the Target Allocator
+  moved to another exporter and back within the hour counted the commits that
+  the other had counted.
+- `examples/kafka`: a cluster without consumer groups, or without a lag in
+  seconds, no longer logs a failed metric at every scrape.
+- `kafka`: with Kafka 3.0 and later, the committed offsets of up to 500
+  groups are asked for in one request, not one group at a time, so a cluster
+  of many groups is read faster and loads its brokers less.
+- `kafka`: of clusters with more than 50,000 partitions together, some never
+  had a `lag_seconds`, as each one's scrape dropped what was kept of
+  another. Each partition now keeps fewer offsets instead, up to 400,000
+  partitions.
+- `amqp`: a queue whose RabbitMQ node was down read as one the broker does not
+  have.
+- `amqp`: for about a minute after a node of a RabbitMQ cluster was lost,
+  every scrape of the others failed at its deadline when it named one classic
+  queue of that node. The other queues are answered about now.
+- `nats`: a stream or consumer whose servers were down took a scrape half a
+  second each, so 20 of them took 10 seconds. All are asked about at once.
+- `nats`: a stream or consumer the account has no permission to ask about
+  failed the scrape, with every other one's answer.
+- `mqtt`: with `persistent_session`, a scrape that ended at `max_messages`
+  could lose its last acknowledgements, so the broker sent up to all of its
+  messages again to the next scrape, which counted them twice.
+- `sql` with `mysql`: a server's `sql_select_limit` cut a statement's rows
+  without an error. It no longer applies to the exporter's connections, and
+  `request.max_rows` fails the scrape as documented.
+
 ## chart 2.25.1
 
 ### What changed for you

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -111,13 +112,21 @@ func otlpID(re *regexp.Regexp, value string) bool {
 	return re.MatchString(value) && strings.Trim(value, "0") != ""
 }
 
+// otlpWritable says t is a time since 1970 whose nanoseconds a 64-bit
+// number holds, up to the year 2262. Another, as a target that writes an
+// exemplar's time in milliseconds gives, would come out negative or of
+// another year, and a receiver refuses a whole request for a negative one.
+func otlpWritable(t time.Time) bool {
+	return t.Unix() >= 0 && t.Unix() < math.MaxInt64/int64(time.Second)
+}
+
 // otlpExemplarOf is x as an OTLP point carries it, at the point's time at
-// when x has none. A target's trace_id and span_id labels are its trace and
+// when x has none, or one that OTLP cannot write. A target's trace_id and span_id labels are its trace and
 // span when they read as ids, and attributes otherwise, as its other labels
 // are.
 func otlpExemplarOf(x *model.Exemplar, at string) otlpExemplar {
 	out := otlpExemplar{TimeUnixNano: at, AsDouble: otlpDouble(x.Value), SpanID: x.SpanID, TraceID: x.TraceID}
-	if !x.Time.IsZero() {
+	if otlpWritable(x.Time) {
 		out.TimeUnixNano = strconv.FormatInt(x.Time.UnixNano(), 10)
 	}
 	for _, name := range model.SortedKeys(x.Labels) {

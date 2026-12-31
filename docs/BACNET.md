@@ -85,8 +85,9 @@ value (a binary object's `present-value` is 0 or 1, a multi-state one's
 its state's number), `true` or `false` for a boolean, text for a character
 string, a date or a time, `type:instance` for an object identifier, a list
 of `true` and `false` for a bit string such as `status-flags` (in alarm,
-fault, overridden, out of service), `null` for a null value, and a list of
-them for a property of several values, such as `priority-array`.
+fault, overridden, out of service), `null` for a null value or a date that
+names no one day, such as the last of every month, and a list of them for a
+property of several values, such as `priority-array`.
 
 ## The target
 

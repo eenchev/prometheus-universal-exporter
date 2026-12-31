@@ -669,7 +669,10 @@ func application(number uint32, data []byte) (any, error) {
 		if len(data) != 4 {
 			return nil, ErrNotBACnet
 		}
-		if data[0] == 255 || data[1] == 255 || data[2] == 255 {
+		// An unspecified part is 255. The months 13 and 14 are the odd and
+		// the even ones, and the days 32 to 34 a month's last, its odd and
+		// its even ones: patterns of dates, and no date.
+		if data[0] == 255 || data[1] > 12 || data[2] > 31 {
 			return nil, nil
 		}
 		return fmt.Sprintf("%04d-%02d-%02d", 1900+int(data[0]), data[1], data[2]), nil

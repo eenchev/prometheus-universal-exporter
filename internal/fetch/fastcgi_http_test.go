@@ -231,6 +231,26 @@ func TestFastCGIStderrAndWhatIsNoFastCGI(t *testing.T) {
 	}
 }
 
+// An application that stops in the middle of its answer runs into the
+// request's timeout, and the failure says so, as an HTTP server's does.
+func TestAFastCGIAnswerThatStopsIsATimeout(t *testing.T) {
+	app := testutil.NewTCPStub(t, func(conn net.Conn) {
+		if _, ok := readTestRequest(conn); ok {
+			writeTestRecord(conn, fastcgi.TypeStdout, "Content-Type: text/plain\r\n\r\nup")
+			_, _ = io.Copy(io.Discard, conn)
+		}
+	})
+	c := fastcgiCollector(t, &FastCGIConfig{})
+	for range 20 {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		_, err := FetchCollector(ctx, "http://"+app.Addr+"/", c, RequestOverrides{}, nil)
+		cancel()
+		if err == nil || FailureReason(err) != RetryTimeout {
+			t.Fatalf("the failure is %v, not a timeout", err)
+		}
+	}
+}
+
 // readTestRequest reads a FastCGI request's records up to the empty
 // FCGI_STDIN that ends it, and answers the content of its FCGI_PARAMS.
 func readTestRequest(conn net.Conn) ([]byte, bool) {

@@ -171,8 +171,11 @@ type Partition struct {
 	Leader                 int32
 	Replicas, ISR, Offline []int32
 	Newest, Oldest         int64
-	Error                  int16
-	Sizes, Future          map[int32]int64
+	// Purged writes so many messages to it after each answer to ListOffsets,
+	// and deletes all it then has.
+	Purged        int64
+	Error         int16
+	Sizes, Future map[int32]int64
 	// Batches are its record batches, in order of offset, which Fetch
 	// answers from; its offsets from Oldest to Newest are theirs.
 	// FetchError fails Fetch of it.
@@ -745,6 +748,10 @@ func (c *Cluster) listOffsets(w *writer, id int32, r *reader) {
 			w.i64(-1)
 			w.i64(offset)
 			w.i32(0)
+			if p.Purged > 0 {
+				p.Newest += p.Purged
+				p.Oldest = p.Newest
+			}
 		}
 	}
 }

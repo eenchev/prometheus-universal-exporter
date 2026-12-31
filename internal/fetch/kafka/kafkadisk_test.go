@@ -109,8 +109,16 @@ func TestAKafkaScrapeOfTheDiskGoesOnWithoutABroker(t *testing.T) {
 	if _, err := kafkaDoc(t, settings, k.Brokers[0].Addr); err == nil || !strings.Contains(err.Error(), "speaks DescribeConfigs v0 to v0, not v2") {
 		t.Errorf("a broker without DescribeConfigs v2: %v", err)
 	}
+	// The replicas on a disk that failed are listed by nobody, so what their
+	// topics take is not known, rather than less.
 	k.Edit(func(c *kafkatest.Cluster) {
 		c.Versions = nil
+		c.Brokers[2].LogDirError = kafkatest.StorageError
+	})
+	if doc, err = kafkaDoc(t, disk, k.Brokers[0].Addr); err != nil || doc.Topics[0].DiskBytes != nil || doc.Topics[0].Partitions[0].SizeBytes == nil {
+		t.Errorf("with a failed disk: %v, orders %s", err, kafkaJSON(t, doc.Topics[0]))
+	}
+	k.Edit(func(c *kafkatest.Cluster) {
 		c.Brokers[1].HideLogDirs = true
 		c.Brokers[2].LogDirError = kafkatest.StorageError
 	})

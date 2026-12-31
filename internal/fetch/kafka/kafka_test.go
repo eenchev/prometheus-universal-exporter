@@ -519,6 +519,7 @@ func TestAKafkaTargetAndKeysAreChecked(t *testing.T) {
 		"is OAUTHBEARER, which sends a token":                            func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism = kafkaOAuthBearer },
 		"is SCRAM-SHA-256, which sends a user and a password":            func(_ *model.Collector, r *KafkaConfig) { r.SASLMechanism = kafkaScram256 },
 		`request.include_topics[1] "(" is not a regular expression`:      func(_ *model.Collector, r *KafkaConfig) { r.IncludeTopics = []string{"a", "("} },
+		"request.exclude_topics does not compile as one":                 func(_ *model.Collector, r *KafkaConfig) { r.ExcludeTopics = []string{`\Qorders.v1`} },
 		"request.exclude_groups[0] is longer than 1000":                  func(_ *model.Collector, r *KafkaConfig) { r.ExcludeGroups = []string{strings.Repeat("a", 1001)} },
 		"request.exclude_topics[0] is empty":                             func(_ *model.Collector, r *KafkaConfig) { r.ExcludeTopics = []string{""} },
 		"request.include_groups has more than 100 patterns":              func(_ *model.Collector, r *KafkaConfig) { r.IncludeGroups = slices.Repeat([]string{"a"}, 101) },
@@ -555,6 +556,20 @@ func TestAKafkaTargetAndKeysAreChecked(t *testing.T) {
 	})
 	if warnings := fetch.FileWarnings(missing, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.bearer_token_file") {
 		t.Errorf("warnings %v", warnings)
+	}
+}
+
+// A topic whose messages are deleted as they are read, as Kafka Streams does
+// with its own, has no fewer than none: the oldest offsets are read first.
+func TestAKafkaTopicThatIsPurgedHasNoNegativeMessages(t *testing.T) {
+	k := kafkaCluster3(t, false)
+	k.Edit(func(c *kafkatest.Cluster) { c.Topics[1].Partitions[0].Purged = 10 })
+	c := kafkaCollector(t, nil)
+	for range 2 {
+		doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+		if err != nil || doc.Topics[1].Messages == nil || *doc.Topics[1].Messages < 0 {
+			t.Fatalf("%v, %s", err, kafkaJSON(t, doc.Topics[1]))
+		}
 	}
 }
 

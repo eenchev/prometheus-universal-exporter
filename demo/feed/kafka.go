@@ -30,26 +30,26 @@ import (
 
 const (
 	// kafkaPort is the first broker's, the others' the ports after it.
-	kafkaPort    = 9092
-	kafkaBrokers = 3
-	// kafkaRetention is how long the topics keep their messages, in seconds.
-	kafkaRetention = 7 * 86400
-	ledgerDelay    = 45
-	reportsPeriod  = 3600
+	kafkaPort     = 9092
+	kafkaBrokers  = 3
+	ledgerDelay   = 45
+	reportsPeriod = 3600
 )
 
 // kafkaTopic is a topic: at is how many messages its partition p was
-// written by t seconds of the world.
+// written by t seconds of the world, and retention how long, in seconds, it
+// keeps them.
 type kafkaTopic struct {
 	name       string
 	partitions int
+	retention  float64
 	at         func(p int, t float64) int
 }
 
 var kafkaTopics = []kafkaTopic{
-	{"orders", len(warehouses), func(p int, t float64) int { return fulfilmentAt(warehouses[p], t).ordered }},
-	{"parcels", len(warehouses), func(p int, t float64) int { return fulfilmentAt(warehouses[p], t).packed }},
-	{"payments", len(providers), func(p int, t float64) int { return providerPayments(t)[providers[p].id] }},
+	{"orders", len(warehouses), 7 * 86400, func(p int, t float64) int { return fulfilmentAt(warehouses[p], t).ordered }},
+	{"parcels", len(warehouses), 3 * 86400, func(p int, t float64) int { return fulfilmentAt(warehouses[p], t).packed }},
+	{"payments", len(providers), 14 * 86400, func(p int, t float64) int { return providerPayments(t)[providers[p].id] }},
 }
 
 // kafkaGroup is a consumer group: the topics it reads, its members, which
@@ -104,8 +104,8 @@ func kafkaWritten(topic kafkaTopic, p, offset int, now float64) float64 {
 	return after
 }
 
-// The requests the brokers answer, each at the one version the collector
-// sends: the key in Kafka's protocol and the version.
+// The requests the brokers answer, by their key in Kafka's protocol, each at
+// the one version the collector sends.
 const (
 	kafkaFetch          = 1
 	kafkaListOffsets    = 2
@@ -116,7 +116,16 @@ const (
 	kafkaAPIVersions    = 18
 )
 
-var kafkaSpoken = [][2]int{{kafkaFetch, 4}, {kafkaListOffsets, 4}, {kafkaMetadata, 7}, {kafkaOffsetFetch, 5}, {kafkaDescribeGroups, 2}, {kafkaListGroups, 2}, {kafkaAPIVersions, 2}}
+var kafkaAnswered = map[int]int{kafkaFetch: 4, kafkaListOffsets: 4, kafkaMetadata: 7, kafkaOffsetFetch: 8, kafkaDescribeGroups: 2, kafkaListGroups: 2, kafkaAPIVersions: 2}
+
+// kafkaSpoken are the requests the brokers say they speak, each its key and
+// its oldest and newest version: those of a broker of Kafka 4.0 by which a
+// client tells its release. Only kafkaAnswered's are answered.
+var kafkaSpoken = [][3]int{
+	{0, 3, 12}, {kafkaFetch, 4, 17}, {kafkaListOffsets, 1, 10}, {kafkaMetadata, 0, 13}, {8, 2, 9}, {kafkaOffsetFetch, 1, 9},
+	{10, 0, 6}, {11, 2, 9}, {kafkaDescribeGroups, 0, 6}, {kafkaListGroups, 0, 5}, {kafkaAPIVersions, 0, 4}, {24, 0, 5}, {29, 1, 3},
+	{35, 1, 4}, {37, 0, 3}, {43, 0, 2}, {44, 0, 1}, {47, 0, 0}, {48, 0, 1}, {50, 0, 0}, {60, 0, 2}, {61, 0, 0}, {65, 0, 0}, {75, 0, 0},
+}
 
 // Kafka's error codes the brokers answer.
 const (
@@ -164,7 +173,7 @@ func kafkaAnswer(broker int, frame []byte, t float64) ([]byte, error) {
 	api, version := r.i16(), r.i16()
 	correlation := r.i32()
 	r.str() // client_id
-	if !slices.Contains(kafkaSpoken, [2]int{api, version}) {
+	if answered, ok := kafkaAnswered[api]; !ok || version != answered {
 		return nil, errors.New("not a request the demo's Kafka answers")
 	}
 	w := &kafkaOut{}
@@ -176,7 +185,7 @@ func kafkaAnswer(broker int, frame []byte, t float64) ([]byte, error) {
 		for _, s := range kafkaSpoken {
 			w.i16(s[0])
 			w.i16(s[1])
-			w.i16(s[1])
+			w.i16(s[2])
 		}
 		w.i32(0) // throttle_time_ms
 	case kafkaMetadata:
@@ -186,7 +195,7 @@ func kafkaAnswer(broker int, frame []byte, t float64) ([]byte, error) {
 	case kafkaDescribeGroups:
 		w.describeGroups(broker, r)
 	case kafkaOffsetFetch:
-		w.offsetFetch(r, t)
+		w.offsetFetch(broker, r, t)
 	case kafkaListOffsets:
 		w.listOffsets(broker, r, t)
 	case kafkaFetch:
@@ -307,29 +316,46 @@ func kafkaAssignment(g kafkaGroup, m int) []byte {
 	return w.b
 }
 
-// offsetFetch writes every offset the group asked for committed.
-func (w *kafkaOut) offsetFetch(r *kafkaIn, t float64) {
-	name := r.str()
+// offsetFetch writes every offset that each group asked for committed, at a
+// version with compact lists and strings, their lengths varints one more than
+// they are, and tagged fields, of which there are none, after each entry.
+func (w *kafkaOut) offsetFetch(broker int, r *kafkaIn, t float64) {
+	r.uvarint() // the header's tagged fields
+	w.uvarint(0)
 	w.i32(0) // throttle_time_ms
-	var topics []string
-	i := slices.IndexFunc(kafkaGroups, func(g kafkaGroup) bool { return g.name == name })
-	if i >= 0 {
-		topics = kafkaGroups[i].topics
-	}
-	w.i32(len(topics))
-	for _, name := range topics {
-		topic, _ := kafkaTopicNamed(name)
-		w.str(name)
-		w.i32(topic.partitions)
-		for p := range topic.partitions {
-			w.i32(p)
-			w.i64(kafkaGroups[i].committed(topic, p, t))
-			w.i32(-1) // leader_epoch
-			w.str("")
-			w.i16(0)
+	n := max(r.uvarint()-1, 0)
+	w.uvarint(n + 1)
+	for ; n > 0 && !r.short; n-- {
+		name := string(r.take(r.uvarint() - 1))
+		r.uvarint() // topics: null, every one
+		r.uvarint() // tagged fields
+		w.compact(name)
+		i := slices.IndexFunc(kafkaGroups, func(g kafkaGroup) bool { return g.name == name })
+		if i < 0 || kafkaLeader(i) != broker {
+			w.uvarint(1)
+			w.i16(kafkaNotCoordinator)
+			w.uvarint(0)
+			continue
 		}
+		w.uvarint(len(kafkaGroups[i].topics) + 1)
+		for _, name := range kafkaGroups[i].topics {
+			topic, _ := kafkaTopicNamed(name)
+			w.compact(name)
+			w.uvarint(topic.partitions + 1)
+			for p := range topic.partitions {
+				w.i32(p)
+				w.i64(kafkaGroups[i].committed(topic, p, t))
+				w.i32(-1)    // leader_epoch
+				w.uvarint(0) // metadata: null
+				w.i16(0)
+				w.uvarint(0)
+			}
+			w.uvarint(0)
+		}
+		w.i16(0)
+		w.uvarint(0)
 	}
-	w.i16(0)
+	w.uvarint(0)
 }
 
 // kafkaError is why a broker does not answer about a topic's partition, 0
@@ -363,7 +389,7 @@ func (w *kafkaOut) listOffsets(broker int, r *kafkaIn, t float64) {
 			r.i32() // current_leader_epoch
 			at := t
 			if r.i64() == -2 {
-				at -= kafkaRetention
+				at -= topic.retention
 			}
 			code, offset := kafkaError(broker, topic, known, p), -1
 			if code == 0 {
@@ -402,7 +428,7 @@ func (w *kafkaOut) fetch(broker int, r *kafkaIn, t float64) {
 			if code == 0 {
 				newest = topic.at(p, t)
 				switch {
-				case offset < topic.at(p, t-kafkaRetention) || offset > newest:
+				case offset < topic.at(p, t-topic.retention) || offset > newest:
 					code = kafkaOffsetOutOfRange
 				case offset < newest:
 					batch = kafkaBatch(offset, kafkaWritten(topic, p, offset, t))
@@ -454,6 +480,13 @@ func (w *kafkaOut) str(s string) {
 	w.i16(len(s))
 	w.b = append(w.b, s...)
 }
+
+// uvarint writes a count or a length of the compact kind.
+func (w *kafkaOut) uvarint(v int) { w.b = binary.AppendUvarint(w.b, uint64(v)) } // #nosec G115 -- never negative
+func (w *kafkaOut) compact(s string) {
+	w.uvarint(len(s) + 1)
+	w.b = append(w.b, s...)
+}
 func (w *kafkaOut) bytes(b []byte) {
 	w.i32(len(b))
 	w.b = append(w.b, b...)
@@ -479,6 +512,18 @@ func (r *kafkaIn) i8() int  { return int(int8(r.take(1)[0])) }                  
 func (r *kafkaIn) i16() int { return int(int16(binary.BigEndian.Uint16(r.take(2)))) } // #nosec G115 -- the field's bits
 func (r *kafkaIn) i32() int { return int(int32(binary.BigEndian.Uint32(r.take(4)))) } // #nosec G115 -- the field's bits
 func (r *kafkaIn) i64() int { return int(int64(binary.BigEndian.Uint64(r.take(8)))) } // #nosec G115 -- the field's bits
+
+// uvarint reads a count or a length of the compact kind, none of which is
+// past the bytes left by more than the one it is written larger by.
+func (r *kafkaIn) uvarint() int {
+	v, n := binary.Uvarint(r.b)
+	if n <= 0 || v > uint64(len(r.b))+1 {
+		r.short, r.b = true, nil
+		return 0
+	}
+	r.b = r.b[n:]
+	return int(v) // #nosec G115 -- at most the request's bytes
+}
 
 // str reads a string, "" for null.
 func (r *kafkaIn) str() string {

@@ -747,9 +747,9 @@ collectors:
         description: Parcels the warehouse's dispatch job took from the queue.
         type: counter
         expression: .commands.counts.shipped | tonumber
-  # The shop's events on Kafka: its brokers, topics and consumer groups, with
-  # kafka_exporter's names, whose dashboards read them. How long a group lags
-  # is read from the time of the first message it has not read.
+  # The shop's events on Kafka: its brokers, topics and consumer groups.
+  # The series that kafka_exporter has too have its names. How long a group
+  # lags is read from the time of the first message it has not read.
   - name: shop_kafka
     request:
       type: kafka
@@ -762,53 +762,22 @@ collectors:
       - name: kafka_brokers
         description: Brokers in the cluster.
         expression: .brokers | length
-      - name: kafka_topic_partitions
-        description: Partitions of each topic.
-        items: .topics[]
-        expression: .partition_count
-        labels: &topic
-          - name: topic
-            expression: .name
-      - name: kafka_topic_messages
-        description: Messages each topic holds, a week of them.
-        items: .topics[] | select(.messages != null)
-        expression: .messages
-        labels: *topic
-      - name: kafka_topic_under_replicated_partitions
-        description: Partitions of each topic with fewer replicas in sync than they have.
-        items: .topics[]
-        expression: .under_replicated
-        labels: *topic
-      - name: kafka_topic_partition_current_offset
-        description: The newest offset of each partition; the orders topic has a partition a warehouse, its offset the warehouse's orders.
-        items: '.topics[] | .name as $t | .partitions[] | select(.newest != null) | . + {topic: $t}'
-        expression: .newest
-        labels:
-          - name: topic
-            expression: .topic
-          - name: partition
-            expression: .partition | tostring
-      - name: kafka_consumergroup_current_offset_sum
-        description: Messages each group has read of a topic, all partitions added up.
-        items: .groups[] | .topics[]
-        expression: .committed_sum
+      - name: kafka_consumergroup_lag_sum
+        description: Messages each group has yet to read of a topic; the packing lines' are the orders that wait to be packed.
+        items: .groups[] | .topics[] | select(.lag != null)
+        expression: .lag
         labels: &grouptopic
           - name: consumergroup
             expression: .group
           - name: topic
             expression: .topic
-      - name: kafka_consumergroup_lag_sum
-        description: Messages each group has yet to read of a topic; the packing lines' are the orders that wait to be packed.
-        items: .groups[] | .topics[] | select(.lag != null)
-        expression: .lag
-        labels: *grouptopic
       - name: kafka_consumergroup_lag_seconds
         description: How long ago the first message a group has not read was written, its slowest partition's.
         items: .groups[] | .topics[] | select(.lag_seconds != null)
         expression: .lag_seconds
         labels: *grouptopic
       - name: kafka_consumergroup_members
-        description: Members of each group; the reports job runs once an hour and has none in between.
+        description: Members of each group; the reports job has none between its hourly runs.
         items: .groups[] | select(.members != null)
         expression: .members
         labels:
@@ -823,6 +792,37 @@ collectors:
             expression: .group
           - name: state
             expression: .state
+      - name: kafka_consumergroup_current_offset_sum
+        description: Messages each group has read of a topic, all partitions added up.
+        items: .groups[] | .topics[]
+        expression: .committed_sum
+        labels: *grouptopic
+      - name: kafka_topic_messages
+        description: Messages each topic holds, orders for 7 days, parcels for 3 and payments for 14.
+        items: .topics[] | select(.messages != null)
+        expression: .messages
+        labels: &topic
+          - name: topic
+            expression: .name
+      - name: kafka_topic_partitions
+        description: Partitions of each topic.
+        items: .topics[]
+        expression: .partition_count
+        labels: *topic
+      - name: kafka_topic_under_replicated_partitions
+        description: Partitions of each topic with fewer replicas in sync than they have.
+        items: .topics[]
+        expression: .under_replicated
+        labels: *topic
+      - name: kafka_topic_partition_current_offset
+        description: The newest offset of each partition; the orders and parcels topics have a partition a warehouse, payments one a payment provider.
+        items: '.topics[] | .name as $t | .partitions[] | select(.newest != null) | . + {topic: $t}'
+        expression: .newest
+        labels:
+          - name: topic
+            expression: .topic
+          - name: partition
+            expression: .partition | tostring
       - name: kafka_scrape_errors
         description: Brokers, groups or partitions the scrape could not ask.
         expression: .errors | length

@@ -29,7 +29,7 @@ func TestKafkaAgreesWithTheFulfilment(t *testing.T) {
 					t.Fatalf("%s reads %s, which is no topic", g.name, name)
 				}
 				for p := range topic.partitions {
-					newest, oldest, committed := topic.at(p, at), topic.at(p, at-kafkaRetention), g.committed(topic, p, at)
+					newest, oldest, committed := topic.at(p, at), topic.at(p, at-topic.retention), g.committed(topic, p, at)
 					if committed > newest || committed < oldest {
 						t.Fatalf("%s committed %d of %s partition %d, which has %d to %d", g.name, committed, name, p, oldest, newest)
 					}
@@ -73,4 +73,27 @@ func TestKafkaTellsWhenAMessageWasWritten(t *testing.T) {
 			t.Errorf("%s's first order to pack was placed %.1f s ago, want at most %d", w, ago, packDelay)
 		}
 	}
+}
+
+// A request cut short, or one the brokers do not know, ends the connection
+// and never takes more memory than it has bytes.
+func FuzzKafkaRequests(f *testing.F) {
+	for api, version := range kafkaAnswered {
+		w := &kafkaOut{}
+		w.i16(api)
+		w.i16(version)
+		w.i32(7)
+		w.str("test")
+		f.Add(append(w.b, 0, 2, 8, 'l', 'e', 'd', 'g', 'e', 'r', 0, 0, 0, 0))
+		w.i32(1)
+		w.str("orders")
+		f.Add(append(w.b, make([]byte, 24)...))
+	}
+	f.Fuzz(func(t *testing.T, frame []byte) {
+		for broker := 1; broker <= kafkaBrokers; broker++ {
+			if answer, err := kafkaAnswer(broker, frame, 40*86400); err == nil && len(answer) < 8 {
+				t.Fatalf("an answer of %d bytes", len(answer))
+			}
+		}
+	})
 }

@@ -53,8 +53,8 @@ pages, not only on the first.
 
 | `type` | The next page | Needs |
 | --- | --- | --- |
-| `link` | The URL of the `Link` header's `rel="next"` (RFC 8288), absolute or relative to the page's URL. | — |
-| `next_url` | The URL the jq expression `next` reads from the page, absolute or relative to the page's URL. | `next` |
+| `link` | The URL of the `Link` header's `rel="next"` (RFC 8288), absolute or relative to the URL the page was read from, after its redirects. | — |
+| `next_url` | The URL the jq expression `next` reads from the page, absolute or relative to the same URL. | `next` |
 | `cursor` | The first page's URL with the value `next` reads from the page in the query parameter `param`. | `next`, `param` |
 | `page` | A page number in `param`: `start`, 1 by default, on the first page, one more on each. An API that numbers its pages from 0 is paged with `start: 0`. | `param` |
 | `offset` | An offset in `param`: `start`, 0 by default, on the first page, moved on by the number of items each page held, or by `size`. `size: 0` is `size` left out. | `param` |
@@ -85,7 +85,6 @@ pagination:              # /tickets?page=1, ?page=2, ... until a page has no tic
 pagination:              # /events?offset=0, ?offset=50, ... with limit: "50" in request.query
   type: offset
   param: offset
-  size: 50
   items: .events
 ```
 
@@ -102,6 +101,11 @@ pagination:              # /events?offset=0, ?offset=50, ... with limit: "50" in
 - `param` replaces a parameter of that name in the target's own query.
   `request.query` may not set it, because the pagination sets it on every
   page.
+
+- Leave `size` out unless the API leaves entries out of a page after it has
+  counted them, as one does that hides what the account may not see. An API
+  that answers fewer items than it is asked for, 100 for a `limit` of 500,
+  would have the items between skipped with `size: 500`, without an error.
 
 **Where the pages end.** The pages end at the first page that names no next
 one: no `rel="next"`, a `next` that gives `null`, `false` or `""`, or, for
@@ -125,6 +129,20 @@ each page's connections. The target names the next page, and that page is
 sent the collector's credentials. A next page that leaves the target's
 origin (its scheme, host or port) therefore fails the trip before it is
 requested. So does one that names a page already fetched, which would loop.
+
+**A page given twice.** For `page` and `offset`, a page that holds the same
+items as the one before it fails the trip: the target does not know `param`
+and answers its first page every time, or answers its last page again to a
+request past the end, and the items would be counted more than once. For an
+API of the second kind that says on a page how many there are, use `cursor`:
+
+```yaml
+pagination:              # {"tickets":[...],"page":2,"pages":7}
+  type: cursor
+  param: page
+  next: if .page < .pages then .page + 1 else null end
+  items: .tickets
+```
 
 **Behind a `Host` header.** A target reached by its address with a
 [`Host` header](REQUESTS.md#the-host-header), the collector's or a static target's,

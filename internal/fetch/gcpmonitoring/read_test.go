@@ -430,7 +430,7 @@ func TestAnOddDistributionEndsNoProcess(t *testing.T) {
 	for _, kind := range []string{"linearBuckets", "exponentialBuckets"} {
 		for n, want := range map[string]bool{"-5": false, "2000000000000": false, "2": true} {
 			var d distribution
-			if err := json.Unmarshal([]byte(`{"count": "1", "bucketOptions": {"`+kind+`": {"numFiniteBuckets": `+n+`}}}`), &d); err != nil {
+			if err := json.Unmarshal([]byte(`{"count": "1", "bucketCounts": ["0", "1"], "bucketOptions": {"`+kind+`": {"numFiniteBuckets": `+n+`}}}`), &d); err != nil {
 				t.Fatal(err)
 			}
 			if h, ok := histogramOf(&d); ok != want || (ok && len(h.Buckets) != 4) {
@@ -493,5 +493,49 @@ func TestNoTokenFailsTheScrapeAtOnce(t *testing.T) {
 	}
 	if asked != 1 {
 		t.Errorf("asked for a token %d times, want once", asked)
+	}
+}
+
+// With stackdriver_exporter's names, series that become one there are
+// written once, and the others counted as left out.
+func TestSeriesLeftOutOfTheTextAreCounted(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	cpu := "compute.googleapis.com/instance/cpu/utilization"
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Series = nil
+		for _, zone := range []string{"a", "b"} {
+			s := gcpmonitoringtest.Gauge("prod-a", cpu, "gce_instance", map[string]string{"zone": "all"}, 0.5, at(5*time.Minute))
+			s.JSON["resource"] = map[string]any{"type": "gce_instance", "labels": map[string]any{"zone": zone}}
+			a.Series = append(a.Series, s)
+		}
+	})
+	c := gcpCollector(t, api, func(c *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics, c.Request.Format = []Metric{{Type: cpu}}, formatStackdriver
+	})
+	resp, err := scrape(t, c, "prod-a", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, left := strings.Count(string(resp.Body), "\nstackdriver_"), collectorCount(c.Name, "http_exporter_gcpmonitoring_dropped_series_total"); n != 1 || left != 1 {
+		t.Errorf("%d samples and %v left out, want 1 and 1:\n%s", n, left, resp.Body)
+	}
+}
+
+// A distribution that comes without its histogram has its count and its mean
+// alone: buckets of 0 would say that every value is past the last bound.
+func TestADistributionWithoutBucketCountsHasNoBuckets(t *testing.T) {
+	for text, want := range map[string][]bucket{
+		`{"count": "4", "mean": 2, "bucketOptions": {"explicitBuckets": {"bounds": [1, 5]}}}`:                             {{math.Inf(1), 4}},
+		`{"count": "4", "mean": 2, "bucketOptions": {"explicitBuckets": {"bounds": [1, 5]}}, "bucketCounts": ["1", "3"]}`: {{1, 1}, {5, 4}, {math.Inf(1), 4}},
+		`{"bucketOptions": {"explicitBuckets": {"bounds": [1, 5]}}}`:                                                      {{1, 0}, {5, 0}, {math.Inf(1), 0}},
+	} {
+		var d distribution
+		if err := json.Unmarshal([]byte(text), &d); err != nil {
+			t.Fatal(err)
+		}
+		if h, ok := histogramOf(&d); !ok || !slices.Equal(h.Buckets, want) {
+			t.Errorf("%s has the buckets %v, want %v", text, h.Buckets, want)
+		}
 	}
 }

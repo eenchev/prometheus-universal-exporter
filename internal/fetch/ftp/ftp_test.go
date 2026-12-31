@@ -44,6 +44,9 @@ type ftpServer struct {
 	// the control connection's session; dataConns counts them all.
 	dataResumed bool
 	dataConns   int
+	// afterTransfer, when set, runs after each file sent, with how many were,
+	// before the transfer's 226, under the lock.
+	afterTransfer func(n int)
 }
 
 func newFTPServer(t *testing.T) *ftpServer {
@@ -190,6 +193,11 @@ func (s *ftpServer) serve(conn net.Conn) {
 			}
 			_, _ = transfer.Write([]byte(content))
 			_ = transfer.Close()
+			s.mu.Lock()
+			if s.afterTransfer != nil {
+				s.afterTransfer(s.dataConns)
+			}
+			s.mu.Unlock()
 			say("226 Transfer complete.")
 		case "QUIT":
 			if silent {
@@ -234,7 +242,7 @@ func TestAnFTPScrapeReadsAFile(t *testing.T) {
 	if string(resp.Body) != "meter,kwh\na,1\n" || resp.Headers.Get("Content-Type") != "text/csv" || resp.Headers.Get("Last-Modified") != s.modified.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT") {
 		t.Errorf("the answer is %q, %v", resp.Body, resp.Headers)
 	}
-	want := "USER anonymous|PASS exporter@|TYPE I|SIZE /exports/berlin/meters.csv|MDTM /exports/berlin/meters.csv|EPSV|RETR /exports/berlin/meters.csv|QUIT"
+	want := "USER anonymous|PASS exporter@|TYPE I|SIZE /exports/berlin/meters.csv|MDTM /exports/berlin/meters.csv|EPSV|RETR /exports/berlin/meters.csv|SIZE /exports/berlin/meters.csv|MDTM /exports/berlin/meters.csv|QUIT"
 	if sent := s.sent(); sent != want {
 		t.Errorf("the server was sent %s\nwant %s", sent, want)
 	}
@@ -473,7 +481,7 @@ func TestAnFTPScrapesTrace(t *testing.T) {
 			methods[len(methods)-1] = "CONNECT-data"
 		}
 	}
-	if got := strings.Join(methods, ","); got != "CONNECT,AUTH,USER,PASS,PBSZ,PROT,TYPE,SIZE,MDTM,EPSV,CONNECT-data,RETR,QUIT" {
+	if got := strings.Join(methods, ","); got != "CONNECT,AUTH,USER,PASS,PBSZ,PROT,TYPE,SIZE,MDTM,EPSV,CONNECT-data,RETR,SIZE,MDTM,QUIT" {
 		t.Errorf("the requests are %s", got)
 	}
 	if phases["AUTH"] != "connection.tls " || phases["RETR"] != "connection.tls " || !strings.Contains(phases["CONNECT"], "connection.connect") {
@@ -502,5 +510,46 @@ func TestAnFTPScrapesTrace(t *testing.T) {
 	requests := trace.Requests()
 	if last := requests[len(requests)-1]; last.Method != "PASS" || !last.Failed || strings.Contains(fmt.Sprint(requests), "hunter2") {
 		t.Errorf("the last request is %+v", last)
+	}
+}
+
+// A file whose size or time moved while it was read may have been read in
+// part: it is read once more, and refused when it changes again. A file taken
+// away since was read whole, and a server that tells neither is not asked.
+func TestAnFTPScrapeReadsAChangingFileAgain(t *testing.T) {
+	const file = "/exports/berlin/meters.csv"
+	for name, tc := range map[string]struct {
+		change func(s *ftpServer, n int)
+		plain  bool
+		want   string
+		reads  int
+		err    string
+	}{
+		"written on once":               {func(s *ftpServer, _ int) { s.files[file] = "a,1\nb,2\n" }, false, "a,1\nb,2\n", 2, ""},
+		"rewritten, of one size":        {func(s *ftpServer, _ int) { s.files[file] = "a,2\n"; s.modified = time.Unix(1700000000, 0) }, false, "a,2\n", 2, ""},
+		"written on each time":          {func(s *ftpServer, _ int) { s.files[file] += "b,2\n" }, false, "", 2, file + " changed while it was read, 2 times"},
+		"removed":                       {func(s *ftpServer, _ int) { delete(s.files, file) }, false, "a,1\n", 1, ""},
+		"of a server that says nothing": {func(s *ftpServer, _ int) { s.files[file] += "b,2\n" }, true, "a,1\n", 1, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newFTPServer(t)
+			s.set(func() {
+				s.files[file], s.plain = "a,1\n", tc.plain
+				s.afterTransfer = func(n int) { tc.change(s, n) }
+			})
+			resp, err := fetch.FetchCollector(t.Context(), s.Addr, ftpCollector(t), berlin, nil)
+			if reads, _ := s.transfers(); reads != tc.reads {
+				t.Errorf("the file was read %d times, want %d", reads, tc.reads)
+			}
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Errorf("err=%v, want %s", err, tc.err)
+				}
+				return
+			}
+			if err != nil || string(resp.Body) != tc.want {
+				t.Errorf("read %v, %v; want %q", resp, err, tc.want)
+			}
+		})
 	}
 }

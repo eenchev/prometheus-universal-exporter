@@ -305,8 +305,8 @@ stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization{instanc
 - **The help** is the type's description, one for each name.
 - **One series once.** A series whose labels, normalized, are those of a
   series written before, as a resource label left out for a metric label's
-  name can make them, is left out: Prometheus would take the two for one,
-  and the scrape's check would refuse the whole answer.
+  name can make them, is left out and counted: Prometheus would take the two
+  for one, and the scrape's check would refuse the whole answer.
 
 With `timestamps: true`, each sample carries its point's end time in
 milliseconds.
@@ -835,7 +835,7 @@ The type's self-metrics, by collector:
 | `http_exporter_gcpmonitoring_series_returned_total` | Series the reads and queries returned, the unit a read is billed by. |
 | `http_exporter_gcpmonitoring_failed_reads_total` | Listings, reads and queries that failed, came back incomplete, or were not made since a `429` or the deadline cut the scrape short. |
 | `http_exporter_gcpmonitoring_duplicate_series_total` | Series returned twice in one read, of which the newest point was kept, or by two queries, of which the first was. |
-| `http_exporter_gcpmonitoring_dropped_series_total` | Series left out: of a STRING or MONEY value, or with no point; of a query, one whose name, labels or value the answer cannot carry. |
+| `http_exporter_gcpmonitoring_dropped_series_total` | Series left out: of a STRING or MONEY value, or with no point; of `stackdriver_exporter`'s names, one that is another series there; of a query, one whose name, labels or value the answer cannot carry. |
 | `http_exporter_gcpmonitoring_responses_total` | Answers to the collector's requests to the API, each attempt counted, by the class of their status, `2xx` to `5xx`, or `none` for a request that got no answer. |
 
 ## Limitations
@@ -995,12 +995,14 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   it `"NaN"`, `"+Inf"` or `"-Inf"`.
 - Every series MUST keep its newest point, a DELTA's as a gauge; nothing of
   a series MUST be kept between scrapes. A DISTRIBUTION MUST be a histogram
-  of cumulative buckets, `+Inf` its count, its sum the mean times the count.
+  of cumulative buckets, `+Inf` its count, its sum the mean times the count,
+  and `+Inf` its only bucket when it comes with a count and no bucket counts.
 - With `stackdriver_exporter`, names, labels, types and help MUST be as
   [stackdriver_exporter's names](#stackdriver_exporters-names) says; one
   name MUST have one type and one help, a series of another type for it
   being left out, and a series whose non-empty labels, normalized, are those
-  of one written before MUST be left out.
+  of one written before MUST be left out, each counted among the series left
+  out.
 - No token, a `401` after the retry, the scrape's own deadline, every read
   failing or not made, or nothing to read because every listing failed MUST
   fail the scrape. A read whose answer has `executionErrors` or `unreachable` MUST

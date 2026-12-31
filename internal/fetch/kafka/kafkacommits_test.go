@@ -344,7 +344,12 @@ func TestAStaticTargetThatLeftStartsItsCommitCountsAgain(t *testing.T) {
 		}
 		fetch.FollowConfiguration([]model.Collector{*c}, in)
 	}
-	t.Cleanup(func() { fetch.FollowConfiguration(nil, nil) })
+	t.Cleanup(func() {
+		fetch.FollowConfiguration(nil, nil)
+		// Else the pool of kept connections would keep none for the tests
+		// after this one, whose collectors no configuration has.
+		fetch.CloseConnections()
+	})
 	counts := func(target string) string {
 		t.Helper()
 		doc, err := kafkaDoc(t, c, target)

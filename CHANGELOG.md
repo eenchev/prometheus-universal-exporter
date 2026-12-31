@@ -13,6 +13,52 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.27.0
+
+### What changed for you
+
+- Deploys exporter 2.27.0: read its `### What changed for you` before
+  upgrading.
+
+### New
+
+- `server.logTraceId` renders the exporter's `--log.trace-id`, which writes
+  the trace id on each log line of a probe or a static target scrape. Off by
+  default; it needs an exporter image that has the flag.
+
+## exporter 2.27.0
+
+### What changed for you
+
+- Nothing; you can upgrade without changes.
+
+### New
+
+- `--log.trace-id`, off by default, writes the trace id of its probe or
+  static target scrape on each log line of one, as `trace_id`, so that the
+  lines of one probe can be found together, with or without `otlp.traces`.
+  *Logged* on the Collectors page and debug reports show it too
+  ([Trace ids](docs/LOGGING.md#trace-ids)).
+- The *Timeline* of a debug run on the Collectors page has the run's stages
+  as bars after its requests, decode, transform and validation, with their
+  notes and a failure in red. It replaces the *Stages* list, and runs on a
+  pasted response have one too
+  ([Debugging on the Collectors page](docs/DEBUGGING.md#debugging-on-the-collectors-page)).
+
+### Fixed
+
+- With `otlp.logs` and `otlp.traces`, a few lines of a probe or a scrape were
+  exported without the ids of their exported trace: a target that starts to
+  back off, a panic, what a Python script printed, and some debug lines. The
+  Collectors page's *OTLP* tab showed its memory lines without them too.
+- A `sql` collector's statement that never ran, as its database could not be
+  connected to, is shown with the time spent on trying. A database that never
+  answered was a request of 0 ms in a run's timeline, in the debug report and
+  in an exported trace's span.
+- With `otlp.logs` and `otlp.traces`, what a run of the Collectors page logged
+  to the exporter's own log, such as a login that could not be refreshed, was
+  linked to the run's trace, which is never exported.
+
 ## chart 2.26.1
 
 ### What changed for you

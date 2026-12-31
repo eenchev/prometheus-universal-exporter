@@ -12,7 +12,7 @@
 
 <h3 align="center">Turn almost any source into a Prometheus target, without writing an exporter for it.</h3>
 
-![Prometheus Universal Exporter showcase: an API that answers JSON, the collector that reads it, a debug run with its series, chained requests and timeline, values picked from an answer, the list of collectors, and the Target Allocator](docs/showcase.gif)
+![Prometheus Universal Exporter showcase: an API that answers JSON, the collector that reads it, a debug run with its series, timeline and chained requests, values picked from an answer, the list of collectors, and the Target Allocator](docs/showcase.gif)
 
 <p align="center"><b>Preview the optional UI in the <a href="https://pue.interesting.services">live demo</a>.</b></p>
 
@@ -126,7 +126,7 @@ The chart is published to GitHub Container Registry as a public OCI artifact, so
 ```sh
 helm install exporter \
   oci://ghcr.io/eenchev/charts/prometheus-universal-exporter \
-  --version 2.26.1 \
+  --version 2.27.0 \
   --set-file 'config.data.config\.yaml=configs/config.example.yaml'
 ```
 

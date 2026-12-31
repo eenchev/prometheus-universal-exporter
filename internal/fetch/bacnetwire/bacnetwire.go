@@ -351,7 +351,7 @@ func (a Answer) Results(invokeID byte) ([]Result, error) {
 	case a.InvokeID != invokeID:
 		return nil, fmt.Errorf("the answer is to request %d, not %d", a.InvokeID, invokeID)
 	case a.PDU == pduComplexAck && b[0]&segmentedMessageBit != 0:
-		return nil, errors.New("the device answered in segments, which the exporter does not read; set request.points_per_request lower")
+		return nil, &RequestError{TooLong: true, text: "the device answered in segments, which the exporter does not read"}
 	case a.PDU == pduComplexAck:
 		if len(b) < 3 || b[2] != serviceRPM {
 			return nil, errors.New("the answer is to another service")
@@ -370,24 +370,46 @@ func (a Answer) Results(invokeID byte) ([]Result, error) {
 		if len(b) < 3 {
 			return nil, ErrNotBACnet
 		}
-		return nil, fmt.Errorf("the device rejected the request: %s", rejectReasons(b[2]))
+		text := "the device rejected the request: " + rejectReasons(b[2])
+		if b[2] == rejectUnrecognizedService {
+			return nil, errors.New(text)
+		}
+		return nil, &RequestError{text: text}
 	case a.PDU == pduAbort:
 		if len(b) < 3 {
 			return nil, ErrNotBACnet
 		}
-		if b[2] == 4 {
-			return nil, errors.New("the device aborted the request: its answer would not fit one message (segmentation not supported); set request.points_per_request lower")
+		if why, ok := abortsTooLong[b[2]]; ok {
+			return nil, &RequestError{TooLong: true, text: "the device aborted the request: its answer would not fit one message (" + why + ")"}
 		}
 		return nil, fmt.Errorf("the device aborted the request, reason %d", b[2])
 	}
 	return nil, fmt.Errorf("the answer is a PDU of type %d, not one to a confirmed request", a.PDU)
 }
 
+// RequestError is a device's refusal of a whole request for something in
+// it, which a request of fewer points may not meet. TooLong says it is the
+// answer, which would not fit one message.
+type RequestError struct {
+	TooLong bool
+	text    string
+}
+
+func (e *RequestError) Error() string { return e.text }
+
+// abortsTooLong are the reasons of an Abort-PDU that say an answer is
+// longer than one message, by their names (clause 20.1.9).
+var abortsTooLong = map[byte]string{1: "buffer overflow", 4: "segmentation not supported", 11: "APDU too long"}
+
+// rejectUnrecognizedService is the reason of a Reject-PDU of a device
+// without ReadPropertyMultiple, which refuses any request of it.
+const rejectUnrecognizedService = 9
+
 func rejectReasons(reason byte) string {
 	switch reason {
 	case 4:
 		return "invalid tag: a point names an object type or a property the device does not have"
-	case 9:
+	case rejectUnrecognizedService:
 		return "unrecognized service: the device does not do ReadPropertyMultiple"
 	}
 	return "reason " + strconv.Itoa(int(reason))

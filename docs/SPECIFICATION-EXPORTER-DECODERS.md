@@ -205,7 +205,8 @@ charset MUST be applied to the body it reads.
 - A `google.protobuf.Any` MUST be written as the message it carries, with its
   `@type`, its type looked up in the files the collector names and then among
   the types built into the exporter; a type in neither MUST fail the decode,
-  naming it.
+  naming it. A value the JSON mapping has no form for MUST be written as a
+  `grpc` answer's is ([§ 9a](GRPC.md#9a-grpc-answers-as-json)).
 - At load MUST be refused: `decoder.protobuf` beside another decoder, or
   with the decoder left to the response; the decoder without `message`,
   without a file, with both `protoset_file` and `proto_files` or

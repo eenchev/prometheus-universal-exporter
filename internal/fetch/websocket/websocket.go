@@ -383,10 +383,12 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 	if subprotocol != "" {
 		resp.Headers.Set("Sec-WebSocket-Protocol", subprotocol)
 	}
+	// A server that closed for an error and sent nothing answered nothing,
+	// however many messages were asked for.
+	if len(messages) == 0 && closing != nil && (own.ReadMessages == 1 || !errors.Is(closing, errWebSocketDone)) {
+		return fail(fmt.Errorf("no message came from %s: %w", label, closing))
+	}
 	if own.ReadMessages == 1 {
-		if len(messages) == 0 && closing != nil {
-			return fail(fmt.Errorf("no message came from %s: %w", label, closing))
-		}
 		if len(messages) == 0 {
 			return fail(fmt.Errorf("no message came from %s within request.read_window %s; a server that sends only when asked needs request.send", label, window.Round(time.Millisecond)))
 		}
@@ -531,17 +533,26 @@ func headerHasToken(values []string, token string) bool {
 // the connection without one.
 var errWebSocketClosed = errors.New("the server closed the WebSocket")
 
+// errWebSocketDone marks an errWebSocketClosed that is no failure of the
+// server's: a close frame of status 1000 or 1001 (going away), or of none.
+var errWebSocketDone = errors.New("the server closed the WebSocket in order")
+
 // webSocketClose is errWebSocketClosed with the status and the reason that a
 // close frame's payload gives, when it gives them.
 func webSocketClose(payload []byte) error {
 	if len(payload) < 2 {
-		return errWebSocketClosed
+		return model.MarkError(errWebSocketClosed, errWebSocketDone)
 	}
-	code := strconv.Itoa(int(binary.BigEndian.Uint16(payload)))
-	if len(payload) == 2 {
-		return model.Errorf("%w with status %s", errWebSocketClosed, model.Bare(code))
+	status := binary.BigEndian.Uint16(payload)
+	code := strconv.Itoa(int(status))
+	err := model.Errorf("%w with status %s", errWebSocketClosed, model.Bare(code))
+	if len(payload) > 2 {
+		err = model.Errorf("%w with status %s, %s", errWebSocketClosed, model.Bare(code), model.Quoted(fetch.NetShown(string(payload[2:]))))
 	}
-	return model.Errorf("%w with status %s, %s", errWebSocketClosed, model.Bare(code), model.Quoted(fetch.NetShown(string(payload[2:]))))
+	if status == 1000 || status == 1001 {
+		err = model.MarkError(err, errWebSocketDone)
+	}
+	return err
 }
 
 // webSocket is a connection after its handshake.

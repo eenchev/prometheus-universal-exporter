@@ -23,6 +23,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
+	_ "google.golang.org/grpc/encoding/gzip" // a server may compress its answers
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -624,6 +625,20 @@ func grpcTraceHeader(md metadata.MD) http.Header {
 	return out
 }
 
+// writeGRPCJSON writes m as grpcJSON does, its types looked up as
+// answerResolver says. A value the JSON mapping has no form for is mended
+// (mend) once it has failed m, so that other messages are not walked.
+func writeGRPCJSON(m *dynamicpb.Message, types *dynamicpb.Types) ([]byte, error) {
+	options, resolver := grpcJSON, answerResolver(types)
+	options.Resolver = resolver
+	raw, err := options.Marshal(m)
+	if err != nil {
+		mend(m, resolver)
+		raw, err = options.Marshal(m)
+	}
+	return raw, err
+}
+
 // renderAnswer renders an answer as compact JSON. The protobuf runtime
 // varies the spaces it writes between builds, so the output is compacted
 // to be the same for the same answer. A google.protobuf.Any is rendered as
@@ -631,9 +646,7 @@ func grpcTraceHeader(md metadata.MD) http.Header {
 // (from its descriptors), then in the types built into the exporter. A
 // type found in neither fails the answer, naming the type.
 func renderAnswer(out *dynamicpb.Message, types *dynamicpb.Types) ([]byte, error) {
-	options := grpcJSON
-	options.Resolver = answerResolver(types)
-	raw, err := options.Marshal(out)
+	raw, err := writeGRPCJSON(out, types)
 	if err != nil {
 		return nil, fmt.Errorf("rendering the answer as JSON: %w", err)
 	}

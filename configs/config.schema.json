@@ -6996,7 +6996,7 @@
                 "type": "boolean"
               },
               "nodes": {
-                "description": "opcua, required: the nodes a scrape reads the Value of, in one Read, each under its name in the document. See docs/OPCUA.md#nodes.",
+                "description": "opcua, required: the nodes a scrape reads the Value of, in one Read when the server takes as many, each under its name in the document. See docs/OPCUA.md#nodes.",
                 "items": {
                   "additionalProperties": false,
                   "properties": {
@@ -7350,7 +7350,7 @@
                 "type": "array"
               },
               "points_per_request": {
-                "description": "bacnet: how many points one ReadPropertyMultiple asks for, 20 when left out or 0; lower it for a device whose answer would not fit one message.",
+                "description": "bacnet: how many points one ReadPropertyMultiple asks for, 20 when left out or 0. A request whose answer would not fit one message is made again in halves; a lower number spares that.",
                 "maximum": 100,
                 "minimum": 0,
                 "type": "integer"

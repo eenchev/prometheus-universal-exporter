@@ -71,17 +71,20 @@ type channel struct {
 	local, remote keys
 	// lifetime is how long the server takes requests under tokenID.
 	lifetime time.Duration
-	// sendLimit is the most the other side takes in one chunk.
-	sendLimit int
+	// sendLimit is the most the other side takes in one chunk, messageLimit
+	// in the body of a message and chunkLimit in chunks; 0 is no limit.
+	sendLimit, messageLimit, chunkLimit int
 	// server is set on the test stand-in's channel, which learns the
 	// client's certificate and the channel from the OpenSecureChannel.
 	server bool
 }
 
-// StatusError is a failure a server answered with: its status code.
+// StatusError is a failure a server answered with: its status code. Closes
+// says it was an Error message, after which the server closes the connection.
 type StatusError struct {
 	Code   uint32
 	Reason string
+	Closes bool
 }
 
 func (e *StatusError) Error() string {
@@ -110,10 +113,12 @@ func (c *channel) hello(endpointURL string) error {
 	d.u32()
 	received := d.u32()
 	d.u32()
+	longest, chunks := d.u32(), d.u32()
 	if d.err != nil {
 		return d.err
 	}
 	c.sendLimit = int(min(received, bufferSize))
+	c.messageLimit, c.chunkLimit = int(longest), int(chunks)
 	return nil
 }
 
@@ -150,14 +155,39 @@ func (c *channel) readRaw() (string, byte, []byte, error) {
 	if kind == "ERR" {
 		d := newDecoder(msg[8:])
 		code := d.u32()
-		return "", 0, nil, &StatusError{Code: code, Reason: d.str()}
+		return "", 0, nil, &StatusError{Code: code, Reason: d.str(), Closes: true}
 	}
 	return kind, head[3], msg, nil
 }
 
-// writeMessage writes body, a service's request or response, as one chunk
-// of kind (OPN, MSG or CLO), for requestID.
+// chunkOverhead is the most of a MSG chunk that is not its part of the
+// body: the header, the token, the sequence header, and the padding and the
+// signature of a channel that encrypts.
+const chunkOverhead = headerSize + 4 + 8 + 16 + 32
+
+// writeMessage writes body, a service's request or response, as a message
+// of kind (OPN, MSG or CLO), for requestID: in one chunk, or a MSG in as many
+// as the other side's buffer takes. A request over what the server said it
+// takes is not sent, and fails as the server would have it fail.
 func (c *channel) writeMessage(kind string, requestID uint32, body []byte) error {
+	if kind == "MSG" && c.sendLimit > chunkOverhead {
+		room := c.sendLimit - chunkOverhead
+		chunks := (len(body) + room - 1) / room
+		if c.messageLimit > 0 && len(body) > c.messageLimit || c.chunkLimit > 0 && chunks > c.chunkLimit {
+			return &StatusError{Code: badRequestTooLarge}
+		}
+		for len(body) > room {
+			if err := c.writeChunk(kind, 'C', requestID, body[:room]); err != nil {
+				return err
+			}
+			body = body[room:]
+		}
+	}
+	return c.writeChunk(kind, 'F', requestID, body)
+}
+
+// writeChunk writes one chunk of a message, final (F) or not (C).
+func (c *channel) writeChunk(kind string, final byte, requestID uint32, body []byte) error {
 	c.seq++
 	var plain encoder
 	plain.u32(c.seq).u32(requestID).raw(body)
@@ -166,21 +196,21 @@ func (c *channel) writeMessage(kind string, requestID uint32, body []byte) error
 	if kind == "OPN" {
 		msg, err = c.sealAsymmetric(plain.bytes())
 	} else {
-		msg, err = c.sealSymmetric(kind, plain.bytes())
+		msg, err = c.sealSymmetric(kind, final, plain.bytes())
 	}
 	if err != nil {
 		return err
 	}
 	if c.sendLimit > 0 && len(msg) > c.sendLimit {
-		return fmt.Errorf("a request of %d bytes, more than the %d the server takes in one chunk; read fewer nodes", len(msg), c.sendLimit)
+		return fmt.Errorf("a %s of %d bytes, more than the %d the server takes in one chunk", kind, len(msg), c.sendLimit)
 	}
 	_, err = c.conn.Write(msg)
 	return err
 }
 
-func (c *channel) header(kind string, size int) []byte {
+func (c *channel) header(kind string, final byte, size int) []byte {
 	var e encoder
-	e.raw([]byte(kind)).u8('F').u32(uint32(size)).u32(c.channelID) // #nosec G115 -- a chunk
+	e.raw([]byte(kind)).u8(final).u32(uint32(size)).u32(c.channelID) // #nosec G115 -- a chunk
 	return e.bytes()
 }
 
@@ -218,13 +248,13 @@ func (c *channel) sealAsymmetric(plain []byte) ([]byte, error) {
 	security := c.asymmetricHeader()
 	if !c.sec.secured() {
 		size := headerSize + len(security) + len(plain)
-		return append(append(c.header("OPN", size), security...), plain...), nil
+		return append(append(c.header("OPN", 'F', size), security...), plain...), nil
 	}
 	peerSize, signSize := c.peer.Size(), c.sec.Key.Size()
 	block := peerSize - 42 // RSA-OAEP over SHA-1
 	plain = append(plain, padding(len(plain)+signSize, block, peerSize > 256)...)
 	encrypted := (len(plain) + signSize) / block * peerSize
-	head := append(c.header("OPN", headerSize+len(security)+encrypted), security...)
+	head := append(c.header("OPN", 'F', headerSize+len(security)+encrypted), security...)
 	signature, err := rsaSign(c.sec.Key, head, plain)
 	if err != nil {
 		return nil, err
@@ -239,17 +269,17 @@ func (c *channel) sealAsymmetric(plain []byte) ([]byte, error) {
 
 // sealSymmetric writes a MSG or CLO chunk of plain: signed, and encrypted,
 // with this side's keys as the mode says.
-func (c *channel) sealSymmetric(kind string, plain []byte) ([]byte, error) {
+func (c *channel) sealSymmetric(kind string, final byte, plain []byte) ([]byte, error) {
 	var token encoder
 	token.u32(c.tokenID)
 	if !c.sec.secured() || c.sec.Mode == ModeNone {
 		size := headerSize + 4 + len(plain)
-		return append(append(c.header(kind, size), token.bytes()...), plain...), nil
+		return append(append(c.header(kind, final, size), token.bytes()...), plain...), nil
 	}
 	if c.sec.Mode == ModeSignAndEncrypt {
 		plain = append(plain, padding(len(plain)+32, 16, false)...)
 	}
-	head := append(c.header(kind, headerSize+4+len(plain)+32), token.bytes()...)
+	head := append(c.header(kind, final, headerSize+4+len(plain)+32), token.bytes()...)
 	signed := append(plain, hmacSHA256(c.local.sign, head, plain)...)
 	if c.sec.Mode == ModeSign {
 		return append(head, signed...), nil

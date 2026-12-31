@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -156,7 +158,7 @@ func TestASessionOfBasic256Sha256Reads(t *testing.T) {
 	if _, err := readAll(t, s, untrusted); err == nil || !strings.Contains(err.Error(), "untrusted") {
 		t.Errorf("an untrusted server: %v", err)
 	}
-	if _, err := readAll(t, s, Config{}); err == nil || !strings.Contains(err.Error(), "takes no an anonymous login") && !strings.Contains(err.Error(), "anonymous") {
+	if _, err := readAll(t, s, Config{}); err == nil || !strings.Contains(err.Error(), "does not take an anonymous login") {
 		t.Errorf("an anonymous login to a server that takes none: %v", err)
 	}
 }
@@ -331,5 +333,163 @@ func TestASecuredChannelRefusesAChunkChangedOnTheWay(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s changed, mode %s: %v, want %q", c.kind, c.mode, err, c.want)
 		}
+	}
+}
+
+// nodeIDs parses nodes.
+func nodeIDs(t *testing.T, nodes ...string) []NodeID {
+	t.Helper()
+	var out []NodeID
+	for _, n := range nodes {
+		id, err := ParseNodeID(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// connect opens a session of policy None with s, which the test closes.
+func connect(t *testing.T, s *StandIn) *Session {
+	t.Helper()
+	session, err := Connect(context.Background(), dial(t, s.Addr), Config{EndpointURL: s.URL, Security: Security{Policy: PolicyNone, Mode: ModeNone}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close(context.Background()) })
+	return session
+}
+
+// A Read longer than one chunk is sent in several, plain, signed and
+// encrypted, and one longer than the server says it takes is not sent
+// whole.
+func TestALongReadIsSentInChunks(t *testing.T) {
+	long := func(i int) string { return "ns=2;s=" + strings.Repeat("Line/", 100) + strconv.Itoa(i) }
+	var nodes []string
+	for i := range 400 {
+		nodes = append(nodes, long(i))
+	}
+	most := 0
+	configure := func(s *StandIn) {
+		s.Secure = true
+		s.Value = func(node string) (any, bool) {
+			i, err := strconv.Atoi(node[strings.LastIndexByte(node, '/')+1:])
+			return float64(i), err == nil && node == long(i)
+		}
+		s.Refuse = func(nodes []string) uint32 {
+			most = max(most, len(nodes))
+			return 0
+		}
+	}
+	s := standIn(t, configure)
+	key, certificate, err := SelfSigned("urn:exporter:test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(s *StandIn, security Security, want int) {
+		t.Helper()
+		most = 0
+		ctx := context.Background()
+		session, err := Connect(ctx, dial(t, s.Addr), Config{EndpointURL: s.URL, Security: security, ApplicationURI: "urn:exporter:test", CheckCertificate: func([]byte) error { return nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		values, err := session.Read(ctx, nodeIDs(t, nodes...))
+		session.Close(ctx)
+		if err != nil || len(values) != len(nodes) {
+			t.Fatalf("%s: %d values, %v", security.Mode, len(values), err)
+		}
+		for i, v := range values {
+			if v.Value != float64(i) {
+				t.Fatalf("%s: value %d is %v (%s)", security.Mode, i, v.Value, StatusName(v.Status))
+			}
+		}
+		if most != want {
+			t.Errorf("%s: the longest Read asked for %d nodes, want %d", security.Mode, most, want)
+		}
+	}
+	check(s, Security{Policy: PolicyNone, Mode: ModeNone}, 400)
+	for _, mode := range []Mode{ModeSign, ModeSignAndEncrypt} {
+		check(s, Security{Policy: PolicyBasic256Sha256, Mode: mode, Certificate: certificate, Key: key, Peer: s.Certificate}, 400)
+	}
+	small := standIn(t, func(s *StandIn) { configure(s); s.MaxMessage = 120_000 })
+	check(small, Security{Policy: PolicyNone, Mode: ModeNone}, 200)
+}
+
+// A server that refuses a Read for the number of its nodes is asked for
+// fewer, at once by the session's next Read; one that refuses it for a value
+// it cannot write is asked again without it, down to that node alone, whose
+// status is the refusal's.
+func TestARefusedReadIsMadeAgainInHalves(t *testing.T) {
+	reads := 0
+	s := standIn(t, func(s *StandIn) {
+		s.Refuse = func(nodes []string) uint32 {
+			reads++
+			if len(nodes) > 2 {
+				return 0x80100000 // BadTooManyOperations
+			}
+			return 0
+		}
+	})
+	session := connect(t, s)
+	nodes := nodeIDs(t, "ns=2;s=Temperature", "ns=2;s=Running", "i=2261", "ns=2;i=7", "ns=2;s=Phases", "ns=2;s=Missing")
+	for i, want := range []int{6, 3} {
+		reads = 0
+		values, err := session.Read(context.Background(), nodes)
+		if err != nil || len(values) != len(nodes) {
+			t.Fatalf("%d values, %v", len(values), err)
+		}
+		checkValues(t, values)
+		if reads != want {
+			t.Errorf("read %d asked %d times, want %d", i, reads, want)
+		}
+	}
+
+	unwritable := standIn(t, func(s *StandIn) {
+		s.Refuse = func(nodes []string) uint32 {
+			reads++
+			if slices.Contains(nodes, "ns=2;s=Running") {
+				return 0x80080000 // BadEncodingLimitsExceeded
+			}
+			return 0
+		}
+	})
+	values, err := connect(t, unwritable).Read(context.Background(), nodes)
+	if err != nil || len(values) != len(nodes) {
+		t.Fatalf("%d values, %v", len(values), err)
+	}
+	if values[1].Status != 0x80080000 || values[1].Value != nil {
+		t.Errorf("the refused node: %v %s", values[1].Value, StatusName(values[1].Status))
+	}
+	values[1] = DataValue{Value: true}
+	checkValues(t, values)
+}
+
+// A server that refuses every Read is not asked for each node, and a
+// refusal that is not about what was asked for fails the Read at once.
+func TestAReadRefusedWhateverItAsksEnds(t *testing.T) {
+	reads, status := 0, uint32(0x80060000) // BadEncodingError
+	s := standIn(t, func(s *StandIn) {
+		s.Refuse = func([]string) uint32 {
+			reads++
+			return status
+		}
+	})
+	session := connect(t, s)
+	var nodes []string
+	for i := range 1000 {
+		nodes = append(nodes, "ns=2;i="+strconv.Itoa(i))
+	}
+	values, err := session.Read(context.Background(), nodeIDs(t, nodes...))
+	if err != nil || len(values) != 1000 || !Bad(values[0].Status) || !Bad(values[999].Status) {
+		t.Fatalf("%d values, %v", len(values), err)
+	}
+	if want := 2*maxReadSplits + 1; reads != want {
+		t.Errorf("%d Reads, want %d", reads, want)
+	}
+	reads, status = 0, 0x800B0000 // BadServiceUnsupported
+	if _, err := session.Read(context.Background(), nodeIDs(t, nodes...)); err == nil || reads != 1 {
+		t.Errorf("%d Reads, %v", reads, err)
 	}
 }

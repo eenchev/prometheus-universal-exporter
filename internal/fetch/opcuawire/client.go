@@ -33,7 +33,15 @@ var statusNames = map[uint32]string{
 	0x80330000: "BadNodeIdInvalid", 0x80340000: "BadNodeIdUnknown", 0x80350000: "BadAttributeIdInvalid",
 	0x803A0000: "BadNotReadable", 0x80550000: "BadSecurityPolicyRejected", 0x80560000: "BadTooManySessions",
 	0x80830000: "BadTcpEndpointUrlInvalid", 0x808D0000: "BadOutOfService", 0x80100000: "BadTooManyOperations",
-	0x80170000: "BadCertificateUriInvalid",
+	0x80170000: "BadCertificateUriInvalid", 0x80060000: "BadEncodingError", 0x80080000: "BadEncodingLimitsExceeded",
+	0x80140000: "BadCertificateTimeInvalid", 0x80180000: "BadCertificateUseNotAllowed", 0x80240000: "BadNonceInvalid",
+	0x80260000: "BadSessionClosed", 0x80270000: "BadSessionNotActivated", 0x80380000: "BadDataEncodingInvalid",
+	0x803D0000: "BadNotSupported", 0x803E0000: "BadNotFound", 0x80400000: "BadNotImplemented",
+	0x80540000: "BadSecurityModeRejected", 0x80800000: "BadTcpMessageTooLarge", 0x80890000: "BadConfigurationError",
+	0x808A0000: "BadNotConnected", 0x808B0000: "BadDeviceFailure", 0x808C0000: "BadSensorFailure",
+	0x809B0000: "BadNoData", 0x809D0000: "BadDataLost", 0x809E0000: "BadDataUnavailable",
+	0x80AF0000: "BadInvalidState", 0x80B80000: "BadRequestTooLarge", 0x80B90000: "BadResponseTooLarge",
+	0x80E60000: "BadSecurityModeInsufficient",
 }
 
 // Bad says a status code is bad, its value no value.
@@ -194,6 +202,9 @@ type Session struct {
 	tracer Tracer
 	// timeout is how long the server keeps the session without a request.
 	timeout time.Duration
+	// most is how many nodes a Read asks for once the server showed that it
+	// takes no more; 0 is as many as there are.
+	most int
 }
 
 // Timeout is how long the server keeps the session without a request, as it
@@ -354,7 +365,7 @@ func (s *Session) activate(ctx context.Context, cfg Config, serverNonce, serverC
 		if want == 1 {
 			kind = "a user name login"
 		}
-		return fmt.Errorf("the server's endpoint of security %s %s takes no %s", PolicyName(policy), max(sec.Mode, ModeNone), kind)
+		return fmt.Errorf("the server's endpoint of security %s %s does not take %s", PolicyName(policy), max(sec.Mode, ModeNone), kind)
 	}
 	var identity []byte
 	var e encoder
@@ -426,12 +437,90 @@ func (s *Session) password(cfg Config, token *UserToken, endpointPolicy string, 
 	return sealed, algorithm, err
 }
 
-// Read reads the Value attribute of each of nodes, in one Read.
+// maxReadSplits bounds the Reads of one scrape that are made again in
+// halves, for a server that refuses them whatever they ask.
+const maxReadSplits = 64
+
+// Read reads the Value attribute of each of nodes, in one Read, or in as
+// many as the server needs. A server may refuse a whole Read for the number
+// of its nodes, or for one value it cannot write, as one longer than it lets
+// a text be. The Read is then made again in halves, down to the node it was
+// refused for, whose status is the refusal's.
 func (s *Session) Read(ctx context.Context, nodes []NodeID) ([]DataValue, error) {
-	s.tracer.Request("Read")
-	values, err := s.read(ctx, nodes)
-	s.tracer.Outcome(err)
-	return values, err
+	r := &splitRead{s: s, splits: maxReadSplits}
+	if err := r.read(ctx, nodes); err != nil {
+		return nil, err
+	}
+	return r.values, nil
+}
+
+// splitRead is a Read made again in halves where the server refuses it.
+type splitRead struct {
+	s                *Session
+	values           []DataValue
+	splits, refusals int
+}
+
+func (r *splitRead) read(ctx context.Context, nodes []NodeID) error {
+	for len(nodes) > 0 {
+		n := len(nodes)
+		if r.s.most > 0 {
+			n = min(n, r.s.most)
+		}
+		if err := r.once(ctx, nodes[:n]); err != nil {
+			return err
+		}
+		nodes = nodes[n:]
+	}
+	return nil
+}
+
+func (r *splitRead) once(ctx context.Context, nodes []NodeID) error {
+	r.s.tracer.Request("Read")
+	values, err := r.s.read(ctx, nodes)
+	r.s.tracer.Outcome(err)
+	if err == nil {
+		r.values = append(r.values, values...)
+		return nil
+	}
+	refused, ok := errors.AsType[*StatusError](err)
+	if !ok || refused.Closes || !readRefusals[refused.Code] {
+		return err
+	}
+	r.refusals++
+	if len(nodes) == 1 || r.splits == 0 {
+		for range nodes {
+			r.values = append(r.values, DataValue{Status: refused.Code})
+		}
+		return nil
+	}
+	r.splits--
+	before, half := r.refusals, (len(nodes)+1)/2
+	if err := r.read(ctx, nodes[:half]); err != nil {
+		return err
+	}
+	if err := r.read(ctx, nodes[half:]); err != nil {
+		return err
+	}
+	if r.refusals == before && (r.s.most == 0 || half < r.s.most) {
+		// Both halves were answered: it was their number.
+		r.s.most = half
+	}
+	return nil
+}
+
+// badRequestTooLarge is the status of a request longer than a server takes.
+const badRequestTooLarge = 0x80B80000
+
+// readRefusals are the statuses a server refuses a whole Read with for its
+// size, the answer's, or one value it cannot write.
+var readRefusals = map[uint32]bool{
+	0x80060000:         true, // BadEncodingError
+	0x80080000:         true, // BadEncodingLimitsExceeded
+	0x80100000:         true, // BadTooManyOperations
+	0x80800000:         true, // BadTcpMessageTooLarge
+	badRequestTooLarge: true,
+	0x80B90000:         true, // BadResponseTooLarge
 }
 
 func (s *Session) read(ctx context.Context, nodes []NodeID) ([]DataValue, error) {

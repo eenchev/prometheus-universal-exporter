@@ -2,9 +2,12 @@ package bacnet
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -215,7 +218,7 @@ func TestABACnetErrorOfAWholeRequestKeepsTheOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	failures, _ := doc["errors"].([]any)
-	if a, listed := doc["a"]; a != nil || !listed || doc["temp"] != 21.5 || len(failures) != 1 || !strings.Contains(failures[0].(string), "points 0 to 0 of bacnet://") || !strings.Contains(failures[0].(string), "unknown-object") {
+	if a, listed := doc["a"]; a != nil || !listed || doc["temp"] != 21.5 || len(failures) != 1 || failures[0] != "point a (analog-value:1 present-value): the device answered error class object, code unknown-object" {
 		t.Errorf("document %v", doc)
 	}
 }
@@ -290,5 +293,127 @@ func TestABACnetAnswerOfOtherResultsFails(t *testing.T) {
 	other := []bacnetwire.Result{{Reference: bacnetwire.Reference{Object: object, Property: property + 1}, Values: []any{1.0}}}
 	if err := bacnetValues(context.Background(), &fetch.ValueDocument{}, points, refs, other); err == nil || !strings.Contains(err.Error(), "result 0 is of analog-input:3") {
 		t.Errorf("another property's result: %v", err)
+	}
+}
+
+// strict is a device, on conn, that refuses a whole request with refusal,
+// its APDU without the invoke ID, when it asks for more than most points or
+// for analog-value:666, and answers any other with 1.0 for each point. It
+// returns how many requests it was sent.
+func strict(t *testing.T, most int, refusal func(invoke byte) []byte) (string, *atomic.Int64) {
+	t.Helper()
+	var lc net.ListenConfig
+	device, err := lc.ListenPacket(context.Background(), "udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = device.Close() })
+	var asked atomic.Int64
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			n, from, err := device.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			asked.Add(1)
+			invoke, points, bad := buf[8], 0, false
+			ack := []byte{0x30, invoke, 14}
+			// Each point is an object of its own: context 0 and its four
+			// bytes, opening 1, the property's two bytes, closing 1.
+			for b := buf[10:n]; len(b) >= 9; b = b[9:] {
+				points++
+				bad = bad || binary.BigEndian.Uint32(b[1:]) == 2<<22|666
+				ack = append(append(ack, b[:6]...), 0x29, b[7], 0x4e, 0x44, 0x3f, 0x80, 0, 0, 0x4f, 0x1f)
+			}
+			if bad || points > most {
+				ack = refusal(invoke)
+			}
+			reply := append([]byte{0x81, 0x0a, 0, 0, 0x01, 0x00}, ack...)
+			binary.BigEndian.PutUint16(reply[2:], uint16(len(reply))) //nolint:gosec // G115: a test's datagram
+			_, _ = device.WriteTo(reply, from)
+		}
+	}()
+	return device.LocalAddr().String(), &asked
+}
+
+func analogValues(instances ...int) []BACnetPoint {
+	var points []BACnetPoint
+	for _, i := range instances {
+		points = append(points, BACnetPoint{Name: fmt.Sprintf("p%d", i), Object: fmt.Sprintf("analog-value:%d", i)})
+	}
+	return points
+}
+
+// A request the device refuses whole for one of its points, with an error, a
+// reject or an abort, is made again in halves: the point alone is null.
+func TestABACnetRequestRefusedForOnePointLosesThatPointAlone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		refusal func(byte) []byte
+		says    string
+	}{
+		"error":  {func(id byte) []byte { return []byte{0x50, id, 14, 0x91, 1, 0x91, 31} }, "the device answered error class object, code unknown-object"},
+		"reject": {func(id byte) []byte { return []byte{0x60, id, 4} }, "the device rejected the request: invalid tag"},
+		"abort":  {func(id byte) []byte { return []byte{0x71, id, 4} }, "the device aborted the request: its answer would not fit one message (segmentation not supported)"},
+		"segmented": {func(id byte) []byte {
+			return []byte{0x3c, id, 0, 4, 14, 0}
+		}, "the device answered in segments"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			addr, asked := strict(t, 100, tc.refusal)
+			doc, err := scrape(t, bacnetCollector(t, BACnetConfig{PointsPerRequest: 8, Points: analogValues(1, 2, 3, 666, 5, 6, 7, 8, 9)}), addr, 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			failures, _ := doc["errors"].([]any)
+			if len(failures) != 1 || !strings.HasPrefix(failures[0].(string), "point p666 (analog-value:666 present-value): "+tc.says) || doc["p666"] != nil {
+				t.Errorf("errors %v", failures)
+			}
+			for _, p := range analogValues(1, 2, 3, 5, 6, 7, 8, 9) {
+				if doc[p.Name] != 1.0 {
+					t.Errorf("%s is %v", p.Name, doc[p.Name])
+				}
+			}
+			// 8, then 4, 2, 1 and 1, 2 and 4 of the halves, and the ninth.
+			if asked.Load() != 8 {
+				t.Errorf("%d requests", asked.Load())
+			}
+		})
+	}
+}
+
+// A device whose answers hold fewer points than points_per_request is asked
+// for as many as fit from then on.
+func TestABACnetRequestTooLongIsMadeAgainInHalves(t *testing.T) {
+	var instances []int
+	for i := range 60 {
+		instances = append(instances, i)
+	}
+	addr, asked := strict(t, 5, func(id byte) []byte { return []byte{0x71, id, 11} })
+	doc, err := scrape(t, bacnetCollector(t, BACnetConfig{PointsPerRequest: 20, Points: analogValues(instances...)}), addr, 5*time.Second)
+	if err != nil || len(doc["errors"].([]any)) != 0 || len(doc) != 61 {
+		t.Fatalf("%v %v", doc, err)
+	}
+	// 20 in 10, 10, and 5 four times, and 5 at a time after them.
+	if asked.Load() != 3+4+8 {
+		t.Errorf("%d requests", asked.Load())
+	}
+}
+
+// A device that refuses every point is asked for no more than a bounded
+// number of halves, and one without ReadPropertyMultiple once.
+func TestABACnetDeviceThatRefusesAllIsAskedABoundedNumberOfTimes(t *testing.T) {
+	var instances []int
+	for i := range 200 {
+		instances = append(instances, i)
+	}
+	for reason, most := range map[byte]int64{4: 10 + 2*bacnetMaxSplits, 9: 1} {
+		addr, asked := strict(t, 0, func(id byte) []byte { return []byte{0x60, id, reason} })
+		if _, err := scrape(t, bacnetCollector(t, BACnetConfig{Points: analogValues(instances...)}), addr, 5*time.Second); err == nil || !strings.Contains(err.Error(), "the device rejected the request") {
+			t.Errorf("reason %d: %v", reason, err)
+		}
+		if asked.Load() > most {
+			t.Errorf("reason %d: %d requests, more than %d", reason, asked.Load(), most)
+		}
 	}
 }

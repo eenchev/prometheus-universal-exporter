@@ -89,7 +89,9 @@ when the content does not tell. No message within `read_window` fails the
 scrape.
 
 With more, the answer is a JSON list of the messages that came before the
-window passed or the server closed, fewer than asked or none included:
+window passed or the server closed, fewer than asked or none included. A
+server that sent none and closed for an error, with a status other than 1000
+and 1001 or without a close frame, fails the scrape, which says the status:
 
 ```json
 [
@@ -237,8 +239,10 @@ takes `timeout`, `retry` and `tls`.
   came, of `Content-Type: application/octet-stream` when it is binary and
   for the decoder to detect otherwise; no message MUST fail the scrape,
   naming the window, or, when the server closed, the status and the reason
-  its close frame gave. With more, the answer MUST be a JSON list, empty when
-  none came, of the messages in order, each with `payload` or, of a binary
+  its close frame gave. With more, no message MUST fail the scrape in the same
+  way when the server closed with a status other than 1000 and 1001 or
+  without a close frame, and the answer MUST otherwise be a JSON list, empty
+  when none came, of the messages in order, each with `payload` or, of a binary
   one, `payload_base64`, `json` when a text payload is JSON, and `binary`;
   the decoder MUST then be `json`.
 - The payloads of the messages together, and the list, MUST be at most the

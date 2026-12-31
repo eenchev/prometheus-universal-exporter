@@ -1,13 +1,15 @@
 # Grafana dashboards
 
-Grafana dashboards of the exporter's [self-metrics](../docs/SELF-METRICS.md)
-and of the [target allocator](../docs/ALLOCATOR.md)'s metrics. Each works
+Grafana dashboards of the exporter's [self-metrics](../docs/SELF-METRICS.md),
+of the [target allocator](../docs/ALLOCATOR.md)'s metrics and of the Kafka
+clusters that the Kafka example reads. Each works
 for one instance or many.
 
 | File | What it shows |
 | --- | --- |
 | `exporter.json` | Every self-metric group of `web.self_metrics.groups` but the request types' own, a row a group. |
 | `types/<type>.json` | One request type: the probes of its collectors and the type's own families, `groups.types.<type>`. |
+| `examples/kafka.json` | Kafka clusters as [`examples/kafka`](../examples/kafka/config.yaml) reads them, whole or in [shards](../docs/KAFKA.md#shards): brokers, topics, consumer groups and their lag. |
 | `allocator.json` | The target allocator: the member list, the allocation, the input files, the peers, the discovery sources, its resources (`go_` and `process_`) and its OTLP export, each a row of its groups ([Metrics](../docs/ALLOCATOR.md#metrics)). |
 
 ## Importing
@@ -49,6 +51,26 @@ panels take the max of the instances, which reads on when another comes to
 lead; with a follower alone picked they have none. What each instance does
 alone, its reloads, its peers and whether it leads, is shown by instance.
 
+## Kafka clusters
+
+`examples/kafka.json` shows what the exporter reads of Kafka, not the exporter
+itself, so its variables are the clusters, topics and consumer groups, not the
+exporters. It needs a `cluster` label on each target, as
+[the example's targets](../examples/kafka/static-targets.yaml) have, to tell
+clusters apart: without it, two clusters' topics of one name read as one.
+
+Every query takes the max of a series over the exporters that serve it, then
+sums, such as
+
+```promql
+sum by (cluster, consumergroup) (max by (cluster, consumergroup, topic) (kafka_consumergroup_lag_sum))
+```
+
+so a [shard](../docs/KAFKA.md#shards) that moves from one exporter to another,
+and is served by both for a scrape or two, is not counted twice, nor is a
+cluster that two exporters read. A counter's or an offset's rate is taken
+first and the max of the rates then. Write alerts the same way.
+
 ## Empty panels
 
 A panel without data says why in place of Grafana's *No data*: which feature
@@ -80,7 +102,8 @@ counted twice.
 ## Keeping them up to date
 
 The files are generated: their rows and panels are described in
-`internal/exporter/dashboardspec_test.go`, and `make dashboards` writes them
+`internal/exporter/dashboardspec_test.go`, those of the Kafka clusters in
+`dashboardkafka_test.go` beside it, and `make dashboards` writes them
 from it. Do not edit a file by hand; a test fails when one differs from what
 the generator writes. A new self-metric family, a new request type with
 families of its own, or a new allocator metric needs a panel in the same

@@ -1392,6 +1392,11 @@ dashboards in the same change, as it changes the docs.
   `dashboards/types/<type>.json`, with the probes of its collectors and a
   row of its families, `· groups.types.<type>`; `dashboards/allocator.json`
   MUST show the target allocator's metrics.
+- `dashboards/examples/kafka.json` MUST show the series of `examples/kafka`,
+  by the variables `job`, `cluster`, `topic` and `consumergroup`, each series
+  the max over the exporters that serve it before anything is summed, so that
+  a shard two exporters serve at once is counted once. What follows of
+  instances, self-metrics and All is not of it.
 - Every dashboard MUST take its data source from a variable, and its job
   and instances from variables of many values, so that one dashboard shows
   one instance or many. Every query MUST hold each metric to them; a

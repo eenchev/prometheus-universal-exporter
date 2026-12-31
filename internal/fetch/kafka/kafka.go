@@ -132,7 +132,7 @@ const (
 var kafkaPorts = map[string]int{"": 9092, "kafka": 9092, "tls": 9092}
 
 func init() {
-	fetch.RegisterRequestType(kafkaConns.Register(&fetch.RequestType{
+	rt := kafkaConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeKafka,
 		Counters:          []fetch.TypeCounter{{Suffix: "broker_connects_total", Help: "Connections this collector made to brokers, the bootstrap broker's and each broker it asked."}, {Suffix: "requests_total", Help: "Requests this collector sent to brokers, its login's included."}},
 		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
@@ -153,7 +153,13 @@ func init() {
 		// How many it made is among broker_connects_total, which counts every
 		// connection to a broker, kept or not.
 		ConnectsCounted: true,
-	}))
+	})
+	connections := rt.Follow
+	rt.Follow = func(collectors []model.Collector, targets []model.StaticTarget) {
+		connections(collectors, targets)
+		kafkaTargets.follow(collectors, targets)
+	}
+	fetch.RegisterRequestType(rt)
 }
 
 // kafkaRequester is the kafka request type's Requester.
@@ -549,7 +555,8 @@ type kafkaCluster struct {
 	conns      []*kafkaConn
 	waiting    int
 	// offsetsTopic are the partitions of __consumer_offsets, chosen or not,
-	// whose commits request.offset_commits reads (kafkacommits.go).
+	// whose commits request.offset_commits reads (kafkacommits.go), and
+	// without a leader of which the groups kept there are listed by nobody.
 	offsetsTopic []kafkaPartitionDoc
 }
 
@@ -784,10 +791,23 @@ func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaSession, *fetch.
 	if err != nil {
 		return nil, nil, err
 	}
-	plain, err := fetch.NetDial(ctx, address, credentials.tls)
+	dialing, cancel := ctx, context.CancelFunc(func() {})
+	if deadline, ok := ctx.Deadline(); ok && address.HostPort != k.bootAddress.HostPort {
+		// A broker whose host is gone answers nothing at all. It may take
+		// half of the time left, so that the scrape reports the rest.
+		dialing, cancel = context.WithTimeout(ctx, time.Until(deadline)/2)
+	}
+	defer cancel()
+	plain, err := fetch.NetDial(dialing, address, credentials.tls)
 	if err != nil {
 		return nil, nil, err
 	}
+	// The connection is the scrape's from here on, not the dialing's.
+	if !plain.Stop() {
+		plain.End()
+		return nil, nil, fmt.Errorf("connecting to %s: %w", address.HostPort, context.DeadlineExceeded)
+	}
+	plain.Stop = fetch.BindDeadline(ctx, plain.Conn)
 	fetch.CountType(k.ctx, "broker_connects_total", "", 1)
 	conn := &kafkaConn{kafkaSession: &kafkaSession{NetConn: plain, broker: address.HostPort}, ctx: k.ctx, budget: &k.budget, limit: k.limit}
 	if err := k.greet(conn, credentials.token); err != nil {
@@ -1140,6 +1160,17 @@ func (k *kafkaCluster) groups(doc *kafkaDocument, failed func(error) bool) error
 			return err
 		}
 	}
+	// The groups kept in a partition without a leader have no coordinator,
+	// so no broker lists them, and nothing else would say they are missing.
+	leaderless := 0
+	for _, p := range k.offsetsTopic {
+		if p.Offline {
+			leaderless++
+		}
+	}
+	if leaderless > 0 && failed(fmt.Errorf("%d of the %d partitions of %s have no leader: the consumer groups kept in them are missing", leaderless, len(k.offsetsTopic), kafkaOffsetsTopic)) {
+		return k.ctx.Err()
+	}
 	names := []string{}
 	for group := range listed {
 		if k.part.Has(group) && kafkaChosen(group, include, exclude) {
@@ -1489,7 +1520,7 @@ func (k *kafkaCluster) clusterKey(doc *kafkaDocument) string {
 	if doc.ClusterID != nil {
 		id = *doc.ClusterID
 	}
-	return k.c.Name + "\x00" + k.target + "\x00" + id
+	return kafkaTargetKey(k.c.Name, k.target) + id
 }
 
 // lagTimes is, with request.lag_timestamps, when the message at each

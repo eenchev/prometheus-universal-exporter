@@ -353,7 +353,11 @@ that could not be described, each broker that listed no log directory and
 each topic whose settings were refused, as a sentence naming the broker,
 the group or the topic and the request. A partition whose offsets are missing says why in
 its own `error`. The groups that a missing
-broker coordinates are missing too, since only it lists them. A rule such
+broker coordinates are missing too, since only it lists them. A broker whose
+host does not answer at all is given up after half of the time the scrape has
+left, or `retry.attempt_timeout`, so that the others are still reported.
+Partitions of `__consumer_offsets` without a leader are among `errors` too: no
+broker lists the groups kept in them. A rule such
 as `.errors | length` tells a partial answer apart.
 
 ## Offset commits
@@ -611,8 +615,8 @@ What each shard reports:
   shard, by its number, so each commit is counted once. A group's commits are
   thus not always in the shard that has the group.
 - **Errors.** Each shard has the errors of what it asked, so a broker that
-  is down is among those of every shard: `kafka_scrape_errors` of the
-  example is a series a shard, told apart by its `static_target`.
+  is down is among those of every shard. `kafka_scrape_errors` of the
+  example has the label `shard`: take its max over the shards, not its sum.
 
 Every shard asks for the cluster's metadata and each broker's list of
 groups. The rest, which is most of a large cluster's cost, is split:
@@ -622,12 +626,26 @@ series made of them.
 - **How many shards.** Enough that each stays within `limits.max_metrics`
   and scrapes well within its interval, and at least one for each exporter;
   two or three for each spread more evenly.
+- **While a shard moves,** the exporter that had it and the one that takes it
+  both serve it, for one of its intervals or so, so that no series has a gap
+  ([Handover](ALLOCATOR.md#members-and-allocation)). A sum over the exporters
+  counts it twice in that time, and so does one over two exporters that read
+  the same target. Take the max of each series first, by the labels that tell
+  it apart, and sum then:
+  `sum by (cluster, consumergroup) (max by (cluster, consumergroup, topic) (kafka_consumergroup_lag_sum))`.
+  Of a counter, take the rate first. The
+  [Kafka dashboard](../dashboards/README.md#kafka-clusters) reads every series
+  so.
+- **One broker of each cluster.** Two brokers of one cluster in `targets`, or
+  a shard beside the whole cluster, report the cluster twice. For a cluster
+  that is read while the broker named is down, name a host that resolves to
+  several of its brokers, such as a bootstrap Service.
 - **Another number of shards** makes other targets, whose series have
   another `static_target`, and moves most groups and topics to other shards.
 - **A shard that moves** to another exporter starts there without the
   offsets kept for `lag_seconds`, which is `null` until the second scrape
   unless `lag_timestamps` is set, and its commit counts start again from
-  `0`.
+  `0`, also when it comes back to an exporter that had it before.
 
 ## Limits
 
@@ -713,7 +731,10 @@ It writes four series that kafka_exporter does not:
 - `kafka_consumergroup_state`, `1` for the `state` each group is in;
 - `kafka_scrape_errors`, the length of `errors`.
 
-Its dashboards and alerts read them as they read its own. Its
+Its dashboards and alerts read them as they read its own, but for a cluster
+in [shards](#shards): a dashboard that picks one `instance` shows only the
+shards that exporter reads. [`dashboards/examples/kafka.json`](../dashboards/README.md#kafka-clusters)
+shows a cluster read either way. Its
 `--topic.filter`, `--topic.exclude`, `--group.filter` and `--group.exclude`
 are `include_topics`, `exclude_topics`, `include_groups` and
 `exclude_groups`. Its `--offset.show-all=false` is a rule's
@@ -907,9 +928,13 @@ committed offsets, and MUST send no request that changes the cluster.
   its metadata MUST fail the scrape. A failure of another broker MUST NOT
   fail it: what the broker would have answered MUST be missing, the
   partitions it leads MUST have their `error`, its groups their `error`,
-  and `errors` MUST hold a sentence for it naming the broker. So MUST a
+  and `errors` MUST hold a sentence for it naming the broker. `errors` MUST
+  hold one counting the partitions of `__consumer_offsets` without a leader,
+  whose groups no broker lists. So MUST a
   group that its coordinator refused to describe or to give the offsets
   of, which keeps its `error`. The
+  connection to a broker that is not the target MUST take at most half of
+  the time the scrape has left when it is begun. The
   scrape's deadline running out, and the response limit, MUST fail the
   scrape whatever was being asked.
 - The answers of a scrape together larger than the response limit MUST
@@ -1046,7 +1071,8 @@ committed offsets, and MUST send no request that changes the cluster.
   read the topic one at a time, each from where the one before stopped. The
   offset read to of each partition, and the counts,
   MUST be kept in memory by collector, target and cluster ID, dropped as
-  the newest offsets of `lag_seconds` are; the first scrape MUST start
+  the newest offsets of `lag_seconds` are, and both when the static target is
+  in force no more; the first scrape MUST start
   each partition at its newest offset and count nothing. A partition that
   answers OFFSET_OUT_OF_RANGE MUST be among `errors` and started again at
   its newest offset by the next scrape. A leader that fails MUST be among

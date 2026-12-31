@@ -45,6 +45,10 @@ collectors:
       ignore: [reserved-suffix]
     transform:
       type: jq
+    error_handling:
+      # A cluster without consumer groups, or a shard without brokers, has
+      # nothing for some of the metrics, which is no failure of theirs.
+      allow_missing_keys: true
     metrics:
       - name: kafka_brokers
         description: Number of Brokers in the Kafka Cluster.
@@ -192,3 +196,9 @@ collectors:
       - name: kafka_scrape_errors
         description: Brokers, groups or partitions the scrape could not ask, whose series are missing.
         expression: .errors | length
+        # Each shard says what it could not ask itself, so a broker that is
+        # down is among the errors of every shard: take their max, not their
+        # sum. A target that is no shard has no such label.
+        labels:
+          - name: shard
+            expression: .shard.number // "" | tostring

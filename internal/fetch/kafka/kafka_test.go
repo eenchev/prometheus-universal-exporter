@@ -370,6 +370,15 @@ func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 		t.Errorf("a partition the metadata says has no leader available: %v, %s", err, kafkaJSON(t, doc.Topics[0].Partitions[1]))
 	}
 
+	// No broker lists the groups kept in a partition of __consumer_offsets
+	// that has no leader, which the errors say.
+	lost := kafkaCluster3(t, false)
+	lost.Edit(func(c *kafkatest.Cluster) { c.Topics[2].Partitions[0].Leader = -1 })
+	doc, err = kafkaDoc(t, kafkaCollector(t, nil), lost.Brokers[0].Addr)
+	if want := "1 of the 1 partitions of __consumer_offsets have no leader: the consumer groups kept in them are missing"; err != nil || !slices.Contains(doc.Errors, want) {
+		t.Errorf("offsets without a leader: %v, %q, want %q", err, doc.Errors, want)
+	}
+
 	// A broker whose address no connection can use is one of the errors
 	// too.
 	odd := kafkaCluster3(t, false)
@@ -753,5 +762,32 @@ func TestKafkaScrapesAtMaxPerTargetDoNotWaitForEachOther(t *testing.T) {
 	both.Wait()
 	if open, made := fetch.CollectorConnections(fetch.RequestTypeKafka, c.Name); open != 2 || made != 2 {
 		t.Errorf("%d connections are open and %d were made, want one to each broker", open, made)
+	}
+}
+
+// A broker whose host is gone, or that does not answer the connection, does
+// not take the whole of the scrape's time: the scrape reports the others,
+// with their connections alive past the time the connecting had.
+func TestAKafkaScrapeGoesOnWithoutABrokerThatNeverAnswers(t *testing.T) {
+	k := kafkaCluster3(t, true)
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = silent.Close() })
+	k.Edit(func(c *kafkatest.Cluster) { c.Brokers[2].Addr = silent.Addr().String() })
+	c := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) { c.Request.TLS.CAFile = k.Brokers[0].CAFile })
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	resp, err := fetch.FetchCollector(ctx, "tls://"+k.Brokers[0].Addr, c, fetch.RequestOverrides{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc kafkaDocument
+	if err := json.Unmarshal(resp.Body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Groups) != 2 || doc.Topics[0].Partitions[0].Newest == nil || !strings.Contains(strings.Join(doc.Errors, "\n"), "listing the groups of broker 3: ") {
+		t.Errorf("groups %s, errors %q", kafkaJSON(t, doc.Groups), doc.Errors)
 	}
 }

@@ -18,11 +18,25 @@
 - `kafka`: `ahead`, beside a group's `lag`, is how far its committed offsets
   are [past the end of the topic](docs/KAFKA.md#the-document), as after the
   topic lost messages or was made again, when `lag` reads 0.
+- [`dashboards/examples/kafka.json`](dashboards/README.md#kafka-clusters): a
+  Grafana dashboard of the Kafka clusters that `examples/kafka` reads. It counts
+  every series once, also for a cluster in shards while one moves between
+  exporters.
 - `examples/kafka`: `kafka_consumergroup_state`, the state each group is in,
   and `kafka_consumergroup_ahead_sum`.
 
 ### Fixed
 
+- `kafka`: a scrape failed while the host of another broker than the
+  target's was gone, as it waited for that broker until its time ran out.
+  The rest of the cluster is now reported, and the broker is among `errors`.
+- `kafka`: while partitions of `__consumer_offsets` have no leader, the
+  consumer groups kept in them are missing, and `errors` now says so.
+- `kafka`: with `offset_commits`, a static target that the Target Allocator
+  moved to another exporter and back within the hour counted the commits that
+  the other had counted.
+- `examples/kafka`: a cluster without consumer groups, or without a lag in
+  seconds, no longer logs a failed metric at every scrape.
 - `kafka`: with Kafka 3.0 and later, the committed offsets of up to 500
   groups are asked for in one request, not one group at a time, so a cluster
   of many groups is read faster and loads its brokers less.

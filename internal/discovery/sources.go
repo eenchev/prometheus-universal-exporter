@@ -25,6 +25,7 @@ import (
 const (
 	KindGCPProjects      = "gcp_projects"
 	KindGCPShards        = "gcp_shards"
+	KindKafkaShards      = "kafka_shards"
 	KindBACnetWhoIs      = "bacnet_who_is"
 	KindOPCUAFindServers = "opcua_find_servers"
 	KindSolarmanScan     = "solarman_scan"
@@ -32,7 +33,7 @@ const (
 
 // SourceKinds are the kinds of source, in the order the documentation
 // lists them.
-var SourceKinds = []string{KindFileSD, KindHTTPSD, KindKubernetes, KindDNSSD, KindGCPProjects, KindGCPShards, KindBACnetWhoIs, KindOPCUAFindServers, KindSolarmanScan}
+var SourceKinds = []string{KindFileSD, KindHTTPSD, KindKubernetes, KindDNSSD, KindGCPProjects, KindGCPShards, KindKafkaShards, KindBACnetWhoIs, KindOPCUAFindServers, KindSolarmanScan}
 
 // SourceKindsText names the kinds of source, for a refusal of a source that
 // sets none of them, or more than one.
@@ -44,6 +45,7 @@ var SourceKindsText = model.AndList(SourceKinds)
 var targetTypes = map[string]string{
 	KindGCPProjects:      "gcpmonitoring",
 	KindGCPShards:        "gcpmonitoring",
+	KindKafkaShards:      "kafka",
 	KindBACnetWhoIs:      "bacnet",
 	KindOPCUAFindServers: "opcua",
 	KindSolarmanScan:     "solarmanv5",
@@ -74,6 +76,8 @@ func Kind(d *model.DiscoverySource) string {
 		return KindGCPProjects
 	case d.GCPShards != nil:
 		return KindGCPShards
+	case d.KafkaShards != nil:
+		return KindKafkaShards
 	case d.BACnetWhoIs != nil:
 		return KindBACnetWhoIs
 	case d.OPCUAFindServers != nil:
@@ -87,7 +91,7 @@ func Kind(d *model.DiscoverySource) string {
 // kinds counts the kinds d sets.
 func kinds(d *model.DiscoverySource) int {
 	n := 0
-	for _, set := range []bool{d.FileSD != nil, d.HTTPSD != nil, d.Kubernetes != nil, d.DNSSD != nil, d.GCPProjects != nil, d.GCPShards != nil, d.BACnetWhoIs != nil, d.OPCUAFindServers != nil, d.SolarmanScan != nil} {
+	for _, set := range []bool{d.FileSD != nil, d.HTTPSD != nil, d.Kubernetes != nil, d.DNSSD != nil, d.GCPProjects != nil, d.GCPShards != nil, d.KafkaShards != nil, d.BACnetWhoIs != nil, d.OPCUAFindServers != nil, d.SolarmanScan != nil} {
 		if set {
 			n++
 		}
@@ -109,8 +113,8 @@ func RefreshInterval(d *model.DiscoverySource) (*model.Duration, time.Duration) 
 		return &d.DNSSD.RefreshInterval, DefaultDNSSDRefresh
 	case d.GCPProjects != nil:
 		return &d.GCPProjects.RefreshInterval, DefaultGCPProjectsRefresh
-	case d.GCPShards != nil:
-		return nil, defaultGCPShardsRefresh
+	case d.GCPShards != nil, d.KafkaShards != nil:
+		return nil, defaultShardsRefresh
 	case d.BACnetWhoIs != nil:
 		return &d.BACnetWhoIs.RefreshInterval, DefaultBACnetWhoIsRefresh
 	case d.OPCUAFindServers != nil:
@@ -209,6 +213,8 @@ func CheckSource(d *model.DiscoverySource, base string, refresh time.Duration, r
 		return CheckGCPProjects(d.GCPProjects, base, refresh, refreshText)
 	case KindGCPShards:
 		return CheckGCPShards(d.GCPShards)
+	case KindKafkaShards:
+		return CheckKafkaShards(d.KafkaShards)
 	case KindBACnetWhoIs:
 		return CheckBACnetWhoIs(d.BACnetWhoIs, refresh, refreshText)
 	case KindOPCUAFindServers:
@@ -246,6 +252,8 @@ func Refresh(ctx context.Context, d *model.DiscoverySource, files *Files, refres
 		return RefreshGCPProjects(ctx, d.GCPProjects, d.Labels, limit, timeout)
 	case KindGCPShards:
 		return RefreshGCPShards(d.GCPShards, d.Labels, limit)
+	case KindKafkaShards:
+		return RefreshKafkaShards(d.KafkaShards, d.Labels, limit)
 	case KindBACnetWhoIs:
 		return RefreshBACnet(ctx, d.BACnetWhoIs, d.Labels, limit, timeout)
 	case KindOPCUAFindServers:
@@ -340,8 +348,8 @@ const (
 
 // SampleOf is what stands for a discovered address of sources: the sample
 // of the first when they all find targets of one request type's own form,
-// and SampleAddress otherwise. A gcp_shards source's is its first shard, so
-// what it splits is checked with the collector when the file loads.
+// and SampleAddress otherwise. A gcp_shards or kafka_shards source's is its
+// first shard, so what it splits is checked with the collector when the file loads.
 func SampleOf(sources []model.DiscoverySource) string {
 	sample, form := SampleAddress, ""
 	for i := range sources {
@@ -351,7 +359,9 @@ func SampleOf(sources []model.DiscoverySource) string {
 		case KindGCPProjects:
 			own = sampleProject
 		case KindGCPShards:
-			own = shardTarget(sources[i].GCPShards.Targets[0], 1, sources[i].GCPShards.Shards)
+			own = fetch.Shard{Count: sources[i].GCPShards.Shards}.Of(sources[i].GCPShards.Targets[0])
+		case KindKafkaShards:
+			own = fetch.Shard{Count: sources[i].KafkaShards.Shards}.Of(kafkaBroker(sources[i].KafkaShards.Targets[0]))
 		case KindSolarmanScan:
 			own = sampleLogger
 		default:
@@ -401,6 +411,8 @@ func Describe(d *model.DiscoverySource) string {
 		return "gcp_projects of " + strings.Join(d.GCPProjects.Parents, ", ")
 	case KindGCPShards:
 		return fmt.Sprintf("gcp_shards, %d of each of %s", d.GCPShards.Shards, strings.Join(d.GCPShards.Targets, ", "))
+	case KindKafkaShards:
+		return fmt.Sprintf("kafka_shards, %d of each of %s", d.KafkaShards.Shards, strings.Join(d.KafkaShards.Targets, ", "))
 	case KindBACnetWhoIs:
 		return "bacnet_who_is to " + d.BACnetWhoIs.Broadcast
 	case KindOPCUAFindServers:

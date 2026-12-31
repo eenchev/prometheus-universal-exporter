@@ -29,11 +29,12 @@ var kafkaIAMCollector = strings.Replace(kafkaCollector, "      # request\n", "  
 // kafkaSchemaKeys are the keys of a kafka collector that a schema holds to
 // a rule: the SASL mechanism, one of five; the patterns of topics and
 // groups, each at most 1000 characters; an AWS_MSK_IAM login's region; and
-// the names of the topics' settings to report.
+// the names of the topics' settings to report, the limits of what a scrape
+// reports, and the keys of the kafka_shards source.
 func kafkaSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	long := `"` + strings.Repeat("a", 1001) + `"`
-	return []schemaKey{
+	rows := []schemaKey{
 		{key: "collectors[].request.sasl_mechanism", of: "kafka", document: kafkaLoginCollector, at: request, setting: "      sasl_mechanism: %s\n", valid: "SCRAM-SHA-512", invalid: "GSSAPI", absent: true, empty: true, built: true},
 		{key: "collectors[].request.include_topics[]", of: "kafka", document: kafkaCollector, at: request, setting: "      include_topics: [%s]\n", valid: "'orders\\..*'", invalid: long, absent: true, built: true},
 		{key: "collectors[].request.exclude_topics[]", of: "kafka", document: kafkaCollector, at: request, setting: "      exclude_topics: [%s]\n", valid: "'__.*'", invalid: long, absent: true, built: true},
@@ -41,5 +42,10 @@ func kafkaSchemaKeys() []schemaKey {
 		{key: "collectors[].request.region", of: "kafka", document: kafkaIAMCollector, at: request, setting: "      region: %s\n", valid: "eu-west-1", invalid: `"EU West"`, absent: true, empty: true, built: true},
 		{key: "collectors[].request.topic_configs[]", of: "kafka", document: kafkaCollector, at: request, setting: "      topic_configs: [%s]\n", valid: "retention.ms", invalid: "Retention.MS", absent: true, built: true},
 		{key: "collectors[].request.exclude_groups[]", of: "kafka", document: kafkaCollector, at: request, setting: "      exclude_groups: [%s]\n", valid: "'console-.*'", invalid: long, absent: true, built: true},
+		{key: "collectors[].request.max_groups", of: "kafka", document: kafkaCollector, at: request, setting: "      max_groups: %s\n", valid: "5000", invalid: "100001", absent: true, built: true},
+		{key: "collectors[].request.max_partitions", of: "kafka", document: kafkaCollector, at: request, setting: "      max_partitions: %s\n", valid: "50000", invalid: "-1", absent: true, built: true},
 	}
+	// Its source of the static target file's discovered_targets.
+	rows = append(rows, sourceRows("kafka_shards", sourceEntry("kafka_shards", "shards: 4", "{{address}}"), kafkaCollector, schemaKey{key: "targets[]", at: "          # kind\n", setting: "          targets: [%s]\n", valid: "tls://kafka1:9093", invalid: "http://kafka1"})...)
+	return append(rows, sourceRows("kafka_shards", sourceEntry("kafka_shards", "targets: [kafka1]", "{{address}}"), kafkaCollector, schemaKey{key: "shards", at: "          # kind\n", setting: "          shards: %s\n", valid: "16", invalid: "0"})...)
 }

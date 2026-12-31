@@ -88,6 +88,133 @@ func consumerGroups(conn *kafkaConn, groups []kafkaGroupDoc, indexes []int, chos
 	return conn.decoded(kafkaConsumerGroupDescribe, r)
 }
 
+// kafkaOffsetFetchGroups is OffsetFetch at the version, flexible, that asks
+// many groups' offsets at once, which Kafka 3.0 and later speak.
+var kafkaOffsetFetchGroups = kafkaAPI{9, "OffsetFetch", 8, true}
+
+// committed asks a coordinator the offsets that the groups at indexes
+// committed, of every topic, and keeps those of the chosen topics: in one
+// request of a coordinator that speaks it, and else in one for each group.
+func committed(conn *kafkaConn, groups []kafkaGroupDoc, indexes []int, chosen map[string]bool) error {
+	if conn.speaks(kafkaOffsetFetchGroups) {
+		return committedAtOnce(conn, groups, indexes, chosen)
+	}
+	for _, i := range indexes {
+		if err := committedOf(conn, &groups[i], chosen); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// committedOf asks the offsets g committed (OffsetFetch v5).
+func committedOf(conn *kafkaConn, g *kafkaGroupDoc, chosen map[string]bool) error {
+	w := kafkaWriter{}
+	w.string(g.Group)
+	w.array(-1) // every topic
+	r, err := conn.roundTrip(kafkaOffsetFetch, kafkaOffsetFetch.version, w.b)
+	if err != nil {
+		return err
+	}
+	r.int32() // throttle_time_ms
+	for n := r.array(6); n > 0; n-- {
+		t := kafkaGroupTopicDoc{Group: g.Group, Topic: r.string(), Partitions: []kafkaGroupPartitionDoc{}}
+		for m := r.array(18); m > 0; m-- {
+			p := kafkaGroupPartitionDoc{Partition: r.int32(), Committed: r.int64()}
+			r.int32()          // committed_leader_epoch
+			r.nullableString() // metadata
+			if code := r.int16(); code != 0 {
+				p.Error = kafkaError(code)
+			}
+			t.Partitions = append(t.Partitions, p)
+		}
+		if chosen[t.Topic] {
+			g.Topics = append(g.Topics, t)
+		}
+	}
+	code := r.int16()
+	if err := conn.decoded(kafkaOffsetFetch, r); err != nil {
+		return err
+	}
+	g.committedEnd(code)
+	return nil
+}
+
+// committedAtOnce asks the offsets that the groups at indexes committed in
+// one request (OffsetFetch v8). A group the coordinator refuses has an error
+// of its own, as has one its answer leaves out.
+func committedAtOnce(conn *kafkaConn, groups []kafkaGroupDoc, indexes []int, chosen map[string]bool) error {
+	w := kafkaWriter{}
+	w.compactArray(len(indexes))
+	at := make(map[string]int, len(indexes))
+	for _, i := range indexes {
+		w.compactString(groups[i].Group)
+		w.compactArray(-1) // every topic
+		w.noTags()
+		at[groups[i].Group] = i
+	}
+	w.bool(false) // require_stable: the offsets of a transaction under way do not hold it up
+	w.noTags()
+	r, err := conn.roundTrip(kafkaOffsetFetchGroups, kafkaOffsetFetchGroups.version, w.b)
+	if err != nil {
+		return err
+	}
+	r.int32() // throttle_time_ms
+	for n := r.compactArray(5); n > 0; n-- {
+		name := r.compactString()
+		var topics []kafkaGroupTopicDoc
+		for m := r.compactArray(3); m > 0; m-- {
+			topic := r.compactString()
+			count := r.compactArray(20)
+			t := kafkaGroupTopicDoc{Group: name, Topic: topic, Partitions: make([]kafkaGroupPartitionDoc, 0, count)}
+			for range count {
+				p := kafkaGroupPartitionDoc{Partition: r.int32(), Committed: r.int64()}
+				r.int32()                 // committed_leader_epoch
+				r.compactNullableString() // metadata
+				if code := r.int16(); code != 0 {
+					p.Error = kafkaError(code)
+				}
+				r.skipTags()
+				t.Partitions = append(t.Partitions, p)
+			}
+			r.skipTags()
+			if chosen[topic] {
+				topics = append(topics, t)
+			}
+		}
+		code := r.int16()
+		r.skipTags()
+		if i, asked := at[name]; asked && r.err == nil {
+			delete(at, name)
+			groups[i].Topics = append(groups[i].Topics, topics...)
+			groups[i].committedEnd(code)
+		}
+	}
+	r.skipTags()
+	if err := conn.decoded(kafkaOffsetFetchGroups, r); err != nil {
+		return err
+	}
+	for _, i := range at {
+		if groups[i].Error == "" {
+			groups[i].Error = fmt.Sprintf("fetching the offsets of group %q: not in the coordinator's answer", groups[i].Group)
+		}
+	}
+	return nil
+}
+
+// committedEnd ends the reading of the offsets g committed, which its
+// coordinator answered with code: they are sorted, and a refusal is g's
+// error unless it has one.
+func (g *kafkaGroupDoc) committedEnd(code int16) {
+	if code != 0 && g.Error == "" {
+		g.Error = fmt.Sprintf("fetching the offsets of group %q: %s", g.Group, kafkaError(code))
+	}
+	slices.SortFunc(g.Topics, func(a, b kafkaGroupTopicDoc) int { return strings.Compare(a.Topic, b.Topic) })
+	for _, t := range g.Topics {
+		slices.SortFunc(t.Partitions, func(a, b kafkaGroupPartitionDoc) int { return int(a.Partition - b.Partition) })
+	}
+}
+
 // kafkaAssigned is what a group's members are given, by topic: how many
 // members, and how many partitions in all.
 type kafkaAssigned map[string]*kafkaAssignmentDoc

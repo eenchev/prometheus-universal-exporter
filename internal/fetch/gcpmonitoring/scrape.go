@@ -233,7 +233,7 @@ type scrapeRun struct {
 	r        GCPMonitoringConfig
 	name     string        // the project, folder or organization the calls name
 	shown    string        // the target, its shard with it
-	part     shard         // what of it the scrape reads
+	part     fetch.Shard   // what of it the scrape reads
 	lookback time.Duration // as a placeholder filled it
 	// types is the project whose metric types are listed: the target, or
 	// user_project's for a folder or an organization.
@@ -340,7 +340,7 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 				if scope.err != "" {
 					sc.doc.Errors = append(sc.doc.Errors, fmt.Sprintf("listing the projects %s monitors failed, and the listing of %s is used: %s", sc.name, scope.listed.UTC().Format(time.RFC3339), scope.err))
 				}
-				groups = sc.part.projectsOf(scope.projects)
+				groups = projectsOf(sc.part, scope.projects)
 			}
 		}
 		if l.err != "" {
@@ -352,7 +352,7 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 			}
 			// Every shard sees the type taken, whichever of them reads it.
 			seen[d.Type] = true
-			if m.ShardBy != shardByProject && !sc.part.has(d.Type) {
+			if m.ShardBy != shardByProject && !sc.part.Has(d.Type) {
 				continue
 			}
 			for _, projects := range groups {
@@ -381,7 +381,7 @@ func (sc *scrapeRun) listEntry(ctx context.Context, m Metric) (*listing, error) 
 		return sc.k.listPrefix(ctx, sc.types, m.Prefix, *sc.r.ActiveOnly, ttl)
 	}
 	alone := &listing{types: []descriptor{{Type: m.Type}}}
-	if m.ShardBy != shardByProject && !sc.part.has(m.Type) {
+	if m.ShardBy != shardByProject && !sc.part.Has(m.Type) {
 		return alone, nil
 	}
 	l, err := sc.k.listPrefix(ctx, sc.types, m.Type, false, ttl)
@@ -438,7 +438,7 @@ func (sc *scrapeRun) readAll(ctx, reading context.Context, plan []planned) (map[
 		case err == nil && p.unlisted && n == 0:
 			none := fmt.Sprintf("%s has no metric type %s, and a read of it returned nothing", sc.types, p.d.Type)
 			switch {
-			case sc.part.whole():
+			case sc.part.Whole():
 				err = errors.New(none)
 			case p.projects == nil: // the shard may have no other type, and is well
 				incomplete = none

@@ -60,7 +60,7 @@
             "description": "Discovery sources, whose targets are allocated as written ones are. See docs/ALLOCATOR.md#sources.",
             "items": {
               "additionalProperties": false,
-              "description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, gcp_shards, bacnet_who_is, opcua_find_servers and solarman_scan.",
+              "description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, gcp_shards, kafka_shards, bacnet_who_is, opcua_find_servers and solarman_scan.",
               "oneOf": [
                 {
                   "required": [
@@ -90,6 +90,11 @@
                 {
                   "required": [
                     "gcp_shards"
+                  ]
+                },
+                {
+                  "required": [
+                    "kafka_shards"
                   ]
                 },
                 {
@@ -547,6 +552,34 @@
                   },
                   "required": [
                     "url"
+                  ],
+                  "type": "object"
+                },
+                "kafka_shards": {
+                  "additionalProperties": false,
+                  "description": "The shards of Kafka clusters, each a target of its own, \u003cbroker\u003e/shards/\u003cnumber\u003eof\u003cshards\u003e, for a kafka collector: together they report what the whole cluster would. See docs/KAFKA.md#shards.",
+                  "properties": {
+                    "shards": {
+                      "description": "How many shards each cluster is split into.",
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "targets": {
+                      "description": "A broker of each cluster that is split: host, host:port or tls://host:port, port 9092 when it names none.",
+                      "items": {
+                        "pattern": "^((kafka|tls)://)?([A-Za-z0-9._-]{1,253}|\\[[0-9A-Fa-f:.]{2,45}\\])(:[0-9]{1,5})?$",
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": [
+                    "targets",
+                    "shards"
                   ],
                   "type": "object"
                 },

@@ -450,7 +450,7 @@ func compareTargets(a, b string) int {
 	if errA != nil || errB != nil {
 		return strings.Compare(a, b)
 	}
-	return cmp.Or(strings.Compare(nameA, nameB), cmp.Compare(partA.count, partB.count), cmp.Compare(partA.index, partB.index))
+	return cmp.Or(strings.Compare(nameA, nameB), cmp.Compare(partA.Count, partB.Count), cmp.Compare(partA.Index, partB.Index))
 }
 
 // took is how long a read took, to the millisecond, or to a hundredth of a

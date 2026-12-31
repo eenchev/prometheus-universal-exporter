@@ -1,4 +1,4 @@
-//go:build (request_type_amqp && request_type_nats) || (request_type_radius && request_type_whois) || request_type_sip || request_type_gcpmonitoring
+//go:build (request_type_amqp && request_type_nats) || (request_type_radius && request_type_whois) || request_type_sip || request_type_gcpmonitoring || request_type_kafka
 
 package allocator
 

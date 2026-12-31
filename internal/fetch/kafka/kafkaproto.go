@@ -16,12 +16,14 @@ import (
 // is a frame of its size, its API's key and version, a correlation ID and
 // the client's ID, then its body; its response is a frame of its size, the
 // same correlation ID and the body. Every API is sent at one version,
-// the newest that a Kafka 2.1 client sends (kafkaAPIs). Kafka 4 removed
+// the newest that a Kafka 2.1 client sends (kafkaAPIs),
+// but OffsetFetch, sent at another to a broker that speaks it, which asks
+// many groups' offsets at once. Kafka 4 removed
 // the versions older than those (KIP-896) and keeps these, so one version
 // of each reaches every broker from 2.1 on. None of them but
 // ConsumerGroupDescribe is a "flexible" version, so every field is
 // fixed-width or prefixed with its length. ConsumerGroupDescribe, which only
-// Kafka 3.7 and later speak, is flexible: its strings and arrays are
+// Kafka 3.7 and later speak, and OffsetFetch v8, Kafka 3.0's, are flexible: their strings and arrays are
 // prefixed with their length plus one as an unsigned varint, and its
 // structures, the request's header and the answer's end with tagged
 // fields, which a scrape sends none of and skips.
@@ -92,10 +94,11 @@ func (w *kafkaWriter) bytes(b []byte) {
 }
 
 // array writes the count of an array, whose items follow; -1 is null.
-func (w *kafkaWriter) array(n int) { w.int32(int32(n)) } //nolint:gosec // a count is bounded by kafkaMaxGroups and kafkaMaxPartitions
+func (w *kafkaWriter) array(n int) { w.int32(int32(n)) } //nolint:gosec // a count is bounded by kafkaMostPartitions, or by an answer's size
 
-// compactArray writes the count of a flexible version's array, plus one.
-func (w *kafkaWriter) compactArray(n int) { w.b = binary.AppendUvarint(w.b, uint64(n)+1) } //nolint:gosec // a count, never negative
+// compactArray writes the count of a flexible version's array, plus one, 0
+// for null, a count of -1.
+func (w *kafkaWriter) compactArray(n int) { w.b = binary.AppendUvarint(w.b, uint64(n+1)) } //nolint:gosec // a count, -1 the least
 
 // compactString writes a flexible version's string, prefixed with its
 // length plus one.

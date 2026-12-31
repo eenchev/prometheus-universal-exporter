@@ -94,6 +94,10 @@ type KafkaConfig struct {
 	// LagTimestamps reads a lagging group's lag in seconds from the message
 	// at its committed offset, when it was written (kafkalagtimes.go).
 	LagTimestamps bool `yaml:"lag_timestamps"`
+	// MaxGroups and MaxPartitions bound the groups and the partitions a
+	// scrape reports, kafkaMaxGroups and kafkaMaxPartitions when 0.
+	MaxGroups     int `yaml:"max_groups"`
+	MaxPartitions int `yaml:"max_partitions"`
 }
 
 // kafkaRequest is a kafka collector's own keys.
@@ -106,13 +110,20 @@ const (
 	kafkaMethod  = "METADATA"
 	kafkaTimeout = 30 * time.Second
 	// kafkaMaxGroups and kafkaMaxPartitions bound the groups and the
-	// partitions a scrape reports, which are each a series or more, and
-	// kafkaMaxPatterns and kafkaMaxPattern the patterns of a key and the
-	// length of each.
-	kafkaMaxGroups     = 1000
-	kafkaMaxPartitions = 10000
-	kafkaMaxPatterns   = 100
-	kafkaMaxPattern    = 1000
+	// partitions a scrape reports, which are each a series or more, unless
+	// request.max_groups and max_partitions say otherwise, which
+	// kafkaMostGroups and kafkaMostPartitions bound.
+	kafkaMaxGroups      = 1000
+	kafkaMaxPartitions  = 10_000
+	kafkaMostGroups     = 100_000
+	kafkaMostPartitions = 1_000_000
+	// kafkaMaxPatterns and kafkaMaxPattern bound the patterns of a key and
+	// the length of each.
+	kafkaMaxPatterns = 100
+	kafkaMaxPattern  = 1000
+	// kafkaGroupsPerRequest bounds the groups one request asks a coordinator
+	// about, so that no answer of a cluster of many is one huge frame.
+	kafkaGroupsPerRequest = 500
 	// kafkaMaxConfigs bounds the settings request.topic_configs names.
 	kafkaMaxConfigs = 100
 )
@@ -133,7 +144,7 @@ func init() {
 		Requester:         kafkaRequester{},
 		JSONAnswer:        true,
 		TargetHint: func(*model.Collector) (string, string) {
-			return "Kafka broker", "host, host:9092 or tls://host:9093"
+			return "Kafka broker", "host, host:9092 or tls://host:9093, or a shard of its cluster: host:9092/shards/1of4"
 		},
 		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: fetch.UnusedParamsInLabels,
@@ -221,6 +232,12 @@ func (kafkaRequester) Validate(c *model.Collector) error {
 	if len(r.TopicConfigs) > kafkaMaxConfigs {
 		return fmt.Errorf("request.topic_configs names more than %d settings", kafkaMaxConfigs)
 	}
+	if r.MaxGroups < 0 || r.MaxGroups > kafkaMostGroups {
+		return fmt.Errorf("request.max_groups is %d; want 1 to %d", r.MaxGroups, kafkaMostGroups)
+	}
+	if r.MaxPartitions < 0 || r.MaxPartitions > kafkaMostPartitions {
+		return fmt.Errorf("request.max_partitions is %d; want 1 to %d", r.MaxPartitions, kafkaMostPartitions)
+	}
 	for i, name := range r.TopicConfigs {
 		if !kafkaConfigName.MatchString(name) {
 			return fmt.Errorf("request.topic_configs[%d] is %q; want the name of a topic's setting, such as retention.ms or cleanup.policy", i, name)
@@ -276,6 +293,8 @@ func kafkaKeyRules() map[string]map[string]any {
 		"topic_configs":    {"maxItems": kafkaMaxConfigs, "uniqueItems": true, "description": "kafka: the settings of each chosen topic to report in its configs, such as retention.ms, retention.bytes and cleanup.policy, at most 100 (DescribeConfigs); none when left out. Needs the DESCRIBE_CONFIGS permission on the topics."},
 		"topic_configs[]":  {"pattern": `^[a-z0-9][a-z0-9._-]{0,99}$`},
 		"lag_timestamps":   {"description": "kafka: read a lagging group's lag_seconds from the message at its committed offset, when its record batch was written, asking each leader for the batch's header (Fetch), in place of the estimate from the scrapes' offsets; a partition whose message cannot be read keeps the estimate. Needs the READ permission on the topics. false when left out."},
+		"max_groups":       {"minimum": 0, "maximum": kafkaMostGroups, "description": "kafka: the most consumer groups a scrape reports, of a shard its own; one of more fails, so that a cluster that grows does not make series without end unseen. 1000 when left out or 0, at most 100000."},
+		"max_partitions":   {"minimum": 0, "maximum": kafkaMostPartitions, "description": "kafka: the most partitions the topics a scrape reports have together, of a shard its own topics'; one of more fails. 10000 when left out or 0, at most 1000000."},
 		"offset_commits":   {"description": "kafka: read the consumer groups' offset commits in __consumer_offsets, Kafka's own topic, each scrape what it gained since the scrape before (Fetch), and count them by group and topic in offset_commits, from the first scrape of the cluster on. Needs the READ permission on the topic. false when left out."},
 	}
 }
@@ -316,11 +335,14 @@ type (
 		// VersionAtLeast is the newest Kafka release the first broker
 		// asked speaks every request of, at its version, as far as the
 		// release raised them (kafkaversion.go).
-		VersionAtLeast string           `json:"kafka_version_at_least"`
-		Controller     int32            `json:"controller"`
-		Brokers        []kafkaBrokerDoc `json:"brokers"`
-		Topics         []kafkaTopicDoc  `json:"topics"`
-		Groups         []kafkaGroupDoc  `json:"groups"`
+		VersionAtLeast string `json:"kafka_version_at_least"`
+		// Shard is the part of the cluster the target names, null for the
+		// whole (kafkashards.go).
+		Shard      *kafkaShardDoc   `json:"shard"`
+		Controller int32            `json:"controller"`
+		Brokers    []kafkaBrokerDoc `json:"brokers"`
+		Topics     []kafkaTopicDoc  `json:"topics"`
+		Groups     []kafkaGroupDoc  `json:"groups"`
 		// OffsetCommits are the commits counted of each chosen group and
 		// topic with request.offset_commits, null without it
 		// (kafkacommits.go).
@@ -425,10 +447,12 @@ type (
 		// are none or the newest offset of one is missing. LagSeconds is the
 		// longest of the partitions', null then too and while one that lags
 		// has none (kafkalag.go).
-		CommittedSum int64                    `json:"committed_sum"`
-		Lag          *int64                   `json:"lag"`
-		LagSeconds   *float64                 `json:"lag_seconds"`
-		Partitions   []kafkaGroupPartitionDoc `json:"partitions"`
+		CommittedSum int64  `json:"committed_sum"`
+		Lag          *int64 `json:"lag"`
+		// Ahead adds the partitions' up, null when Lag is.
+		Ahead      *int64                   `json:"ahead"`
+		LagSeconds *float64                 `json:"lag_seconds"`
+		Partitions []kafkaGroupPartitionDoc `json:"partitions"`
 	}
 	kafkaGroupPartitionDoc struct {
 		Partition int32 `json:"partition"`
@@ -436,8 +460,13 @@ type (
 		// committed no offset of. LagSeconds is how long ago the first
 		// message the group has not read was written, as the scrapes of the
 		// partition say, null until they can (kafkalag.go).
-		Committed  int64    `json:"committed"`
-		Lag        *int64   `json:"lag"`
+		Committed int64  `json:"committed"`
+		Lag       *int64 `json:"lag"`
+		// Ahead is how far the committed offset is past the newest, 0 for one
+		// that is not, null when Lag is. The newest is read after the
+		// committed, so one that is past it was committed to a log that has
+		// since lost messages, or to a topic deleted and made again.
+		Ahead      *int64   `json:"ahead"`
 		LagSeconds *float64 `json:"lag_seconds"`
 		Error      string   `json:"error"`
 	}
@@ -446,7 +475,7 @@ type (
 // Fetch performs one request of a kafka collector.
 func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	start := time.Now()
-	address, err := kafkaTarget{}.Syntax().Parse(c, target)
+	address, part, err := kafkaParse(c, target)
 	if err != nil {
 		return nil, err
 	}
@@ -465,7 +494,7 @@ func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collect
 	if login.mechanism == kafkaAWSMSKIAM && address.Scheme != "tls" {
 		return nil, errors.New("an AWS_MSK_IAM login sends a signed token, which MSK takes over TLS only: write the target tls://host:9098, or set request.tls")
 	}
-	k := &kafkaCluster{ctx: ctx, c: c, target: address.URL(), bootAddress: address, login: login, limit: fetch.ResponseLimit(c), nodes: map[int32]*kafkaNode{}}
+	k := &kafkaCluster{ctx: ctx, c: c, target: part.Of(address.URL()), part: part, bootAddress: address, login: login, limit: fetch.ResponseLimit(c), nodes: map[int32]*kafkaNode{}}
 	k.credentials = sync.OnceValues(k.readCredentials)
 	k.kept = fetch.KeptLogin(c, login.password, login.token)
 	k.budget.left.Store(k.limit)
@@ -475,7 +504,7 @@ func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collect
 		}
 	}
 	defer k.close()
-	at := fetch.TraceRequestAt(ctx, kafkaMethod, address.URL(), nil, "", false)
+	at := fetch.TraceRequestAt(ctx, kafkaMethod, k.target, nil, "", false)
 	doc, err := k.scrape()
 	if err != nil {
 		at.Outcome("error: "+err.Error(), true)
@@ -493,7 +522,13 @@ type kafkaCluster struct {
 	c   *model.Collector
 	// target is the target's url label, which with the collector and the
 	// cluster's ID names the history of its offsets (kafkalag.go).
-	target      string
+	target string
+	// part is the part of the cluster the scrape reports, brokers every
+	// broker, and others the chosen topics that are another shard's, whose
+	// newest offsets the lag of the shard's groups needs (kafkashards.go).
+	part        fetch.Shard
+	brokers     []int32
+	others      []kafkaTopicDoc
 	bootAddress fetch.NetAddress
 	login       kafkaLogin
 	// kept is the login as a kept connection is compared with, and
@@ -954,6 +989,7 @@ func (k *kafkaCluster) scrape() (*kafkaDocument, error) {
 	if err := k.ctx.Err(); err != nil {
 		return nil, err
 	}
+	k.trimToShard(doc)
 	slices.Sort(doc.Errors)
 	return doc, nil
 }
@@ -1034,21 +1070,29 @@ func (k *kafkaCluster) metadata(boot *kafkaConn, doc *kafkaDocument) error {
 				t.NotPreferredLeader++
 			}
 		}
+		if !k.part.Has(t.Name) {
+			k.others = append(k.others, t)
+			continue
+		}
 		partitions += t.PartitionCount
 		doc.Topics = append(doc.Topics, t)
 	}
 	if err := boot.decoded(kafkaMetadata, r); err != nil {
 		return err
 	}
-	if partitions > kafkaMaxPartitions {
-		return fmt.Errorf("the chosen topics have %d partitions, more than the %d a scrape reports; narrow request.include_topics or set request.exclude_topics", partitions, kafkaMaxPartitions)
+	if most := cmp.Or(own.MaxPartitions, kafkaMaxPartitions); partitions > most {
+		return fmt.Errorf("the chosen topics%s have %d partitions, more than the %d a scrape reports; raise request.max_partitions, %s, or narrow request.include_topics or set request.exclude_topics", k.ofShard(), partitions, most, k.moreShards())
 	}
 	for i := range doc.Brokers {
 		b := &doc.Brokers[i]
 		b.Controller = b.ID == doc.Controller
 		k.learn(b.ID, b.Host, b.Port)
+		k.brokers = append(k.brokers, b.ID)
 	}
 	slices.SortFunc(doc.Brokers, func(a, b kafkaBrokerDoc) int { return int(a.ID - b.ID) })
+	if k.part.Count > 0 {
+		doc.Shard = &kafkaShardDoc{Number: k.part.Index + 1, Of: k.part.Count}
+	}
 	slices.SortFunc(doc.Topics, func(a, b kafkaTopicDoc) int { return strings.Compare(a.Name, b.Name) })
 	return nil
 }
@@ -1059,10 +1103,6 @@ func (k *kafkaCluster) metadata(boot *kafkaConn, doc *kafkaDocument) error {
 func (k *kafkaCluster) groups(doc *kafkaDocument, failed func(error) bool) error {
 	own := kafkaRequest(k.c)
 	include, exclude := kafkaPattern(own.IncludeGroups), kafkaPattern(own.ExcludeGroups)
-	ids := make([]int32, 0, len(doc.Brokers))
-	for _, b := range doc.Brokers {
-		ids = append(ids, b.ID)
-	}
 	// A broker lists the groups it coordinates, so the broker that lists
 	// a group is the one to ask about it.
 	type listing struct {
@@ -1071,7 +1111,7 @@ func (k *kafkaCluster) groups(doc *kafkaDocument, failed func(error) bool) error
 	}
 	var mu sync.Mutex
 	listed := map[string]listing{}
-	for id, err := range k.each(ids, func(id int32, conn *kafkaConn) error {
+	for id, err := range k.each(k.brokers, func(id int32, conn *kafkaConn) error {
 		r, err := conn.roundTrip(kafkaListGroups, kafkaListGroups.version, nil)
 		if err != nil {
 			return err
@@ -1102,13 +1142,13 @@ func (k *kafkaCluster) groups(doc *kafkaDocument, failed func(error) bool) error
 	}
 	names := []string{}
 	for group := range listed {
-		if kafkaChosen(group, include, exclude) {
+		if k.part.Has(group) && kafkaChosen(group, include, exclude) {
 			names = append(names, group)
 		}
 	}
 	slices.Sort(names)
-	if len(names) > kafkaMaxGroups {
-		return fmt.Errorf("%d consumer groups are chosen, more than the %d a scrape reports; narrow request.include_groups or set request.exclude_groups", len(names), kafkaMaxGroups)
+	if most := cmp.Or(own.MaxGroups, kafkaMaxGroups); len(names) > most {
+		return fmt.Errorf("%d consumer groups%s are chosen, more than the %d a scrape reports; raise request.max_groups, %s, or narrow request.include_groups or set request.exclude_groups", len(names), k.ofShard(), most, k.moreShards())
 	}
 	doc.Groups = make([]kafkaGroupDoc, len(names))
 	byCoordinator := map[int32][]int{}
@@ -1119,11 +1159,18 @@ func (k *kafkaCluster) groups(doc *kafkaDocument, failed func(error) bool) error
 		byCoordinator[l.coordinator] = append(byCoordinator[l.coordinator], i)
 	}
 	chosen := map[string]bool{}
-	for _, t := range doc.Topics {
-		chosen[t.Name] = true
+	for _, topics := range [][]kafkaTopicDoc{doc.Topics, k.others} {
+		for _, t := range topics {
+			chosen[t.Name] = true
+		}
 	}
 	for id, err := range k.each(slices.Sorted(maps.Keys(byCoordinator)), func(id int32, conn *kafkaConn) error {
-		return k.describe(conn, doc.Groups, byCoordinator[id], chosen)
+		for some := range slices.Chunk(byCoordinator[id], kafkaGroupsPerRequest) {
+			if err := k.describe(conn, doc.Groups, some, chosen); err != nil {
+				return err
+			}
+		}
+		return nil
 	}) {
 		err = fmt.Errorf("asking broker %d about its groups: %w", id, err)
 		if failed(err) {
@@ -1146,7 +1193,7 @@ func (k *kafkaCluster) groups(doc *kafkaDocument, failed func(error) bool) error
 }
 
 // describe asks a coordinator the state and the members of the groups of
-// doc at indexes, then each one's committed offsets of the chosen topics.
+// doc at indexes, then their committed offsets of the chosen topics.
 func (k *kafkaCluster) describe(conn *kafkaConn, groups []kafkaGroupDoc, indexes []int, chosen map[string]bool) error {
 	w := kafkaWriter{}
 	w.array(len(indexes))
@@ -1217,12 +1264,7 @@ func (k *kafkaCluster) describe(conn *kafkaConn, groups []kafkaGroupDoc, indexes
 			}
 		}
 	}
-	for _, i := range indexes {
-		if err := k.committed(conn, &groups[i], chosen); err != nil {
-			return err
-		}
-	}
-	return nil
+	return committed(conn, groups, indexes, chosen)
 }
 
 // kafkaOtherGroup says whether a group of the type ListGroups gives it is one
@@ -1233,64 +1275,66 @@ func kafkaOtherGroup(protocolType string) bool {
 	return protocolType == "share" || protocolType == "streams"
 }
 
-// committed asks a coordinator the offsets g committed, of every topic,
-// and keeps those of the chosen topics.
-func (k *kafkaCluster) committed(conn *kafkaConn, g *kafkaGroupDoc, chosen map[string]bool) error {
-	w := kafkaWriter{}
-	w.string(g.Group)
-	w.array(-1) // every topic
-	r, err := conn.roundTrip(kafkaOffsetFetch, kafkaOffsetFetch.version, w.b)
-	if err != nil {
-		return err
-	}
-	r.int32() // throttle_time_ms
-	for n := r.array(6); n > 0; n-- {
-		t := kafkaGroupTopicDoc{Group: g.Group, Topic: r.string(), Partitions: []kafkaGroupPartitionDoc{}}
-		for m := r.array(18); m > 0; m-- {
-			p := kafkaGroupPartitionDoc{Partition: r.int32(), Committed: r.int64()}
-			r.int32()          // committed_leader_epoch
-			r.nullableString() // metadata
-			if code := r.int16(); code != 0 {
-				p.Error = kafkaError(code)
-			}
-			t.Partitions = append(t.Partitions, p)
-		}
-		if chosen[t.Topic] {
-			slices.SortFunc(t.Partitions, func(a, b kafkaGroupPartitionDoc) int { return int(a.Partition - b.Partition) })
-			g.Topics = append(g.Topics, t)
-		}
-	}
-	code := r.int16()
-	if err := conn.decoded(kafkaOffsetFetch, r); err != nil {
-		return err
-	}
-	if code != 0 && g.Error == "" {
-		g.Error = fmt.Sprintf("fetching the offsets of group %q: %s", g.Group, kafkaError(code))
-	}
-	slices.SortFunc(g.Topics, func(a, b kafkaGroupTopicDoc) int { return strings.Compare(a.Topic, b.Topic) })
-	return nil
-}
+// kafkaAsk is what a leader is asked the offsets of: the partitions the
+// scrape reports, and those of the topics of other shards that its groups
+// committed offsets of, of which the lag needs the newest alone.
+type kafkaAsk struct{ own, others []kafkaPartitionKey }
 
-// offsets asks each leader the newest and the oldest offsets of the chosen
-// topics' partitions it leads, and works out the messages of each topic
-// and the lag of each group.
-func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) error {
-	byLeader := map[int32][]kafkaPartitionKey{}
+// asks is what each leader is asked the offsets of.
+func (k *kafkaCluster) asks(doc *kafkaDocument) map[int32]*kafkaAsk {
+	byLeader := map[int32]*kafkaAsk{}
+	of := func(leader int32) *kafkaAsk {
+		if byLeader[leader] == nil {
+			byLeader[leader] = &kafkaAsk{}
+		}
+		return byLeader[leader]
+	}
 	for _, t := range doc.Topics {
 		for _, p := range t.Partitions {
 			if !p.Offline {
-				byLeader[p.Leader] = append(byLeader[p.Leader], kafkaPartitionKey{t.Name, p.Partition})
+				of(p.Leader).own = append(of(p.Leader).own, kafkaPartitionKey{t.Name, p.Partition})
 			}
 		}
 	}
+	if len(k.others) == 0 {
+		return byLeader
+	}
+	committed := map[kafkaPartitionKey]bool{}
+	for _, g := range doc.Groups {
+		for _, t := range g.Topics {
+			for _, p := range t.Partitions {
+				if p.Committed >= 0 {
+					committed[kafkaPartitionKey{t.Topic, p.Partition}] = true
+				}
+			}
+		}
+	}
+	for _, t := range k.others {
+		for _, p := range t.Partitions {
+			if key := (kafkaPartitionKey{t.Name, p.Partition}); !p.Offline && committed[key] {
+				of(p.Leader).others = append(of(p.Leader).others, key)
+			}
+		}
+	}
+	return byLeader
+}
+
+// endOffsets asks each leader what byLeader has for it: the newest and the
+// oldest offset of a partition, or why it is not known.
+func (k *kafkaCluster) endOffsets(byLeader map[int32]*kafkaAsk, failed func(error) bool) (newest, oldest map[kafkaPartitionKey]kafkaOffset, _ error) {
 	var mu sync.Mutex
-	newest, oldest := map[kafkaPartitionKey]kafkaOffset{}, map[kafkaPartitionKey]kafkaOffset{}
+	newest, oldest = map[kafkaPartitionKey]kafkaOffset{}, map[kafkaPartitionKey]kafkaOffset{}
 	for id, err := range k.each(slices.Sorted(maps.Keys(byLeader)), func(id int32, conn *kafkaConn) error {
+		ask := byLeader[id]
 		for _, at := range []struct {
-			timestamp int64
-			into      map[kafkaPartitionKey]kafkaOffset
-		}{{-1, newest}, {-2, oldest}} {
-			got, err := listOffsets(conn, byLeader[id], at.timestamp)
+			timestamp  int64
+			partitions []kafkaPartitionKey
+			into       map[kafkaPartitionKey]kafkaOffset
+		}{{-1, slices.Concat(ask.own, ask.others), newest}, {-2, ask.own, oldest}} {
+			if len(at.partitions) == 0 {
+				continue
+			}
+			got, err := listOffsets(conn, at.partitions, at.timestamp)
 			if err != nil {
 				return err
 			}
@@ -1302,11 +1346,22 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 	}) {
 		err = fmt.Errorf("asking broker %d for its partitions' offsets: %w", id, err)
 		if failed(err) {
-			return err
+			return nil, nil, err
 		}
-		for _, key := range byLeader[id] {
+		for _, key := range slices.Concat(byLeader[id].own, byLeader[id].others) {
 			newest[key] = kafkaOffset{err: err.Error()}
 		}
+	}
+	return newest, oldest, nil
+}
+
+// offsets asks each leader the newest and the oldest offsets of the chosen
+// topics' partitions it leads, and works out the messages of each topic
+// and the lag of each group.
+func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) error {
+	newest, oldest, err := k.endOffsets(k.asks(doc), failed)
+	if err != nil {
+		return err
 	}
 	read := kafkaNow.Get()()
 	latest := map[kafkaPartitionKey]int64{}
@@ -1340,6 +1395,16 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 			t.Messages = &messages
 		}
 	}
+	for _, t := range k.others {
+		for _, p := range t.Partitions {
+			key := kafkaPartitionKey{t.Name, p.Partition}
+			if n, asked := newest[key]; asked && n.err == "" {
+				latest[key] = n.offset
+			} else {
+				unread[key] = true
+			}
+		}
+	}
 	// The history of the partitions a group lags on is wanted.
 	wanted := kafkaLagging(doc.Groups, latest)
 	history := kafkaRecord(k.clusterKey(doc), latest, read, wanted)
@@ -1365,12 +1430,13 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 					unasked = unasked || unread[key]
 					continue
 				}
-				lag := max(end-p.Committed, 0)
-				p.Lag = &lag
+				lag, ahead := max(end-p.Committed, 0), max(p.Committed-end, 0)
+				p.Lag, p.Ahead = &lag, &ahead
 				if t.Lag == nil {
-					t.Lag = new(int64)
+					t.Lag, t.Ahead = new(int64), new(int64)
 				}
 				*t.Lag += lag
+				*t.Ahead += ahead
 				switch at, ok := written[kafkaMessageAt{key, p.Committed}]; {
 				case lag == 0:
 					p.LagSeconds = new(float64)
@@ -1392,7 +1458,7 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 			// The lag of the other partitions would read as the group having
 			// caught up on one whose leader is down.
 			if unasked {
-				t.Lag = nil
+				t.Lag, t.Ahead = nil, nil
 			}
 		}
 	}
@@ -1434,9 +1500,11 @@ func (k *kafkaCluster) lagTimes(doc *kafkaDocument, latest map[kafkaPartitionKey
 		return nil, nil
 	}
 	leaders := map[kafkaPartitionKey]int32{}
-	for _, t := range doc.Topics {
-		for _, p := range t.Partitions {
-			leaders[kafkaPartitionKey{t.Name, p.Partition}] = p.Leader
+	for _, topics := range [][]kafkaTopicDoc{doc.Topics, k.others} {
+		for _, t := range topics {
+			for _, p := range t.Partitions {
+				leaders[kafkaPartitionKey{t.Name, p.Partition}] = p.Leader
+			}
 		}
 	}
 	var messages []kafkaMessageAt

@@ -16,7 +16,7 @@ const maxEscapedAddress = 128
 // Name is the name of the target that the entry named entry makes
 // of address. It is <entry>_ and the escaped address, or its HashedAddress
 // when EscapeAddress does not take it, or the shardName of a gcp_shards
-// source's target. It depends on the two alone, never on
+// or kafka_shards source's target. It depends on the two alone, never on
 // the other targets, so a target is never renamed when another comes or
 // goes. It is injective: two addresses of one entry never share a name. Since
 // no entry's name is another's followed by _ (checked at load), the targets
@@ -35,14 +35,16 @@ func Name(entry, address string) string {
 	return entry + "_" + HashedAddress(address)
 }
 
-// shardAddress is a target of a gcp_shards source (shardTarget).
-var shardAddress = regexp.MustCompile(`^(projects/([a-z0-9][a-z0-9-]*)|[a-z]+/[a-z0-9.:-]+)/shards/([1-9][0-9]{0,3})of([1-9][0-9]{0,3})$`)
+// shardAddress is a target of a gcp_shards or a kafka_shards source, whose
+// broker has a port.
+var shardAddress = regexp.MustCompile(`^(projects/([a-z0-9][a-z0-9-]*)|[a-z]+/[a-z0-9.:-]+|(?:[a-z]+://)?[a-z0-9.:\[\]-]+:[0-9]+)/shards/([1-9][0-9]{0,3})of([1-9][0-9]{0,3})$`)
 
 // shardName names a shard for a reader: projects/eu-monitoring/shards/3of16
 // is eu_monitoring_S03of16. The number has the digits of the count, so names
 // sort as the shards do. A project's ID is written with _ for -, which is
-// injective as a plain ID has no _ and no dot; a domain's project, a folder
-// and an organization are escaped whole, and so hold an escape, _3A or _2F,
+// injective as a plain ID has no _ and no dot; a domain's project, a folder,
+// an organization and a broker, kafka1:9092/shards/3of8 of which is
+// kafka1_3A9092_S3of8, are escaped whole, and so hold an escape, _3A or _2F,
 // which a plain ID never does.
 func shardName(address string) (string, bool) {
 	m := shardAddress.FindStringSubmatch(address)

@@ -497,8 +497,8 @@ func (gcpRequester) CheckTarget(c *model.Collector, target string, _ bool) error
 			return fmt.Errorf("names %s, but shard_by project splits the projects a scoping project's metrics scope monitors, which a folder or an organization has none of; name the scoping project, or leave shard_by out", target)
 		}
 	}
-	if len(r.PromQL) > 0 && part.count > len(r.PromQL) {
-		return fmt.Errorf("names shard %d of %d, but a PromQL query is one shard's, and the collector asks %d; make no more shards than queries", part.index+1, part.count, len(r.PromQL))
+	if len(r.PromQL) > 0 && part.Count > len(r.PromQL) {
+		return fmt.Errorf("names shard %d of %d, but a PromQL query is one shard's, and the collector asks %d; make no more shards than queries", part.Index+1, part.Count, len(r.PromQL))
 	}
 	return nil
 }

@@ -110,7 +110,7 @@ func kafkaJSON(t *testing.T, v any) string {
 // they hold where every partition's offsets are known; and its groups, with
 // their state, members, the partitions of each topic their members are
 // assigned, a topic not chosen left out, and lag by topic and partition, a committed offset
-// past the newest read as no lag, a partition without one as no lag, and a
+// past the newest read as no lag and how far ahead it is, a partition without one as no lag, and a
 // topic not chosen left out. Each group is asked of the broker that lists
 // it, its coordinator, and none of FindCoordinator; one it refuses to
 // describe says so, in its entry and among the errors, and still has its
@@ -154,9 +154,9 @@ func TestAKafkaScrapeReadsTheCluster(t *testing.T) {
 	if p := doc.Topics[1]; p.Messages == nil || *p.Messages != 0 || p.Offline != 0 || p.UnderReplicated != 0 {
 		t.Errorf("payments %s", kafkaJSON(t, p))
 	}
-	want = `[{"group":"audit","protocol_type":"consumer","group_protocol":"classic","state":"Empty","members":0,"coordinator":3,"error":"","assignments":[],"topics":[{"group":"audit","topic":"payments","committed_sum":3,"lag":4,"lag_seconds":null,"partitions":[{"partition":0,"committed":3,"lag":4,"lag_seconds":null,"error":""}]}]},` +
-		`{"group":"billing","protocol_type":"consumer","group_protocol":"classic","state":"Stable","members":2,"coordinator":2,"error":"","assignments":[{"topic":"orders","members":2,"partitions":3}],"topics":[{"group":"billing","topic":"orders","committed_sum":145,"lag":10,"lag_seconds":null,"partitions":[{"partition":0,"committed":90,"lag":10,"lag_seconds":null,"error":""},{"partition":1,"committed":55,"lag":0,"lag_seconds":0,"error":""},{"partition":2,"committed":-1,"lag":null,"lag_seconds":null,"error":""}]}]},` +
-		`{"group":"locked","protocol_type":"consumer","group_protocol":"","state":null,"members":null,"coordinator":1,"error":"describing group \"locked\": GROUP_AUTHORIZATION_FAILED","assignments":null,"topics":[{"group":"locked","topic":"orders","committed_sum":100,"lag":0,"lag_seconds":0,"partitions":[{"partition":0,"committed":100,"lag":0,"lag_seconds":0,"error":""}]}]}]`
+	want = `[{"group":"audit","protocol_type":"consumer","group_protocol":"classic","state":"Empty","members":0,"coordinator":3,"error":"","assignments":[],"topics":[{"group":"audit","topic":"payments","committed_sum":3,"lag":4,"ahead":0,"lag_seconds":null,"partitions":[{"partition":0,"committed":3,"lag":4,"ahead":0,"lag_seconds":null,"error":""}]}]},` +
+		`{"group":"billing","protocol_type":"consumer","group_protocol":"classic","state":"Stable","members":2,"coordinator":2,"error":"","assignments":[{"topic":"orders","members":2,"partitions":3}],"topics":[{"group":"billing","topic":"orders","committed_sum":145,"lag":10,"ahead":5,"lag_seconds":null,"partitions":[{"partition":0,"committed":90,"lag":10,"ahead":0,"lag_seconds":null,"error":""},{"partition":1,"committed":55,"lag":0,"ahead":5,"lag_seconds":0,"error":""},{"partition":2,"committed":-1,"lag":null,"ahead":null,"lag_seconds":null,"error":""}]}]},` +
+		`{"group":"locked","protocol_type":"consumer","group_protocol":"","state":null,"members":null,"coordinator":1,"error":"describing group \"locked\": GROUP_AUTHORIZATION_FAILED","assignments":null,"topics":[{"group":"locked","topic":"orders","committed_sum":100,"lag":0,"ahead":0,"lag_seconds":0,"partitions":[{"partition":0,"committed":100,"lag":0,"ahead":0,"lag_seconds":0,"error":""}]}]}]`
 	if got := kafkaJSON(t, doc.Groups); got != want {
 		t.Errorf("groups\n%s\nwant\n%s", got, want)
 	}

@@ -40,6 +40,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Watch a NATS server, and a JetStream consumer's lag | [NATS](NATS.md), in a build with the opt-in type |
 | Watch a Kafka cluster and its consumer groups' lag, as kafka_exporter does | [Kafka](KAFKA.md), in a build with the opt-in type |
 | Alert on how many seconds a Kafka consumer group is behind | [Kafka: lag in seconds](KAFKA.md#lag-in-seconds) |
+| Read a Kafka cluster too large for one exporter | [Kafka: shards](KAFKA.md#shards), spread by the Target Allocator |
 | Read an Amazon MSK cluster that takes IAM logins | [Kafka: Amazon MSK with IAM](KAFKA.md#amazon-msk-with-iam) |
 | Read a server's hardware sensors, power draw and event log from its BMC, as ipmi_exporter does | [IPMI](IPMI.md), in a build with the opt-in type |
 | Watch a MongoDB server, its replica set and its databases' sizes, as mongodb_exporter does | [MongoDB](MONGODB.md), in a build with the opt-in type |

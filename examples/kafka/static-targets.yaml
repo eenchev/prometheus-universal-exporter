@@ -13,3 +13,15 @@ targets:
     target: localhost:9092
     labels:
       cluster: local
+# A cluster too large for one exporter: shards of it, each a target that the
+# Target Allocator gives to an exporter (docs/KAFKA.md, Shards). The
+# source asks nothing. In place of the target above:
+#
+# discovered_targets:
+#   - name: kafka
+#     collector: kafka
+#     discovery:
+#       - kafka_shards:
+#           targets: [kafka1.example.com:9092]
+#           shards: 8
+#     labels: {cluster: big}

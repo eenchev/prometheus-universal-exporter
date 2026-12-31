@@ -47,15 +47,21 @@ const (
 	// other point of the older half is dropped, so what is kept reaches
 	// further back the longer it is kept, with fewer points.
 	kafkaHistoryPoints = 64
+	// kafkaMaxHistoryPoints bounds the points of every cluster's partitions
+	// together, about 50 MiB: with more partitions than leave each
+	// kafkaHistoryPoints, each keeps fewer, at least kafkaLeastHistoryPoints,
+	// rather than one large cluster, or shard of one, dropping what is kept
+	// of another at every scrape.
+	kafkaMaxHistoryPoints   = 50_000 * kafkaHistoryPoints
+	kafkaLeastHistoryPoints = 8
 	// kafkaHistoryIdle is how long a partition or a cluster not read again is
-	// kept. kafkaMaxHistories bounds the clusters kept, beside
-	// one for each static target, and
-	// kafkaMaxHistoryPartitions their partitions together, about 50 MiB of
-	// points: past either, the least recently read clusters are dropped, the
-	// one being read kept, as it alone has at most kafkaMaxPartitions.
+	// kept. kafkaMaxHistories bounds the clusters kept, beside one for each
+	// static target, and kafkaMaxHistoryPartitions their partitions together:
+	// past either, the least recently read clusters are dropped, the one
+	// being read kept, whatever request.max_partitions lets it have.
 	kafkaHistoryIdle          = time.Hour
 	kafkaMaxHistories         = 100
-	kafkaMaxHistoryPartitions = 50_000
+	kafkaMaxHistoryPartitions = kafkaMaxHistoryPoints / kafkaLeastHistoryPoints
 )
 
 // kafkaHistories are the clusters' histories.
@@ -77,6 +83,13 @@ func kafkaRecord(cluster string, newest map[kafkaPartitionKey]int64, at time.Tim
 			delete(h.partitions, key)
 		}
 	}
+	partitions := func() (n int) {
+		for _, h := range kafkaHistories.clusters {
+			n += len(h.partitions)
+		}
+		return n
+	}
+	most := kafkaPointsEach(max(partitions(), len(newest)))
 	out := make(map[kafkaPartitionKey][]kafkaOffsetPoint, len(wanted))
 	for key, offset := range newest {
 		p := h.partitions[key]
@@ -84,23 +97,23 @@ func kafkaRecord(cluster string, newest map[kafkaPartitionKey]int64, at time.Tim
 			p = &kafkaPartitionHistory{}
 			h.partitions[key] = p
 		}
-		p.add(offset, at)
+		p.add(offset, at, most)
 		if wanted[key] {
 			out[key] = slices.Clone(p.points)
 		}
 	}
-	kafkaHistories.trim(cluster, func() bool {
-		partitions := 0
-		for _, other := range kafkaHistories.clusters {
-			partitions += len(other.partitions)
-		}
-		return partitions > kafkaMaxHistoryPartitions
-	})
+	kafkaHistories.trim(cluster, func() bool { return partitions() > kafkaMaxHistoryPartitions })
 	return out
 }
 
-// add keeps the newest offset of a partition read at when.
-func (p *kafkaPartitionHistory) add(offset int64, when time.Time) {
+// kafkaPointsEach is how many points each of partitions is kept.
+func kafkaPointsEach(partitions int) int {
+	return min(max(kafkaMaxHistoryPoints/max(partitions, 1), kafkaLeastHistoryPoints), kafkaHistoryPoints)
+}
+
+// add keeps the newest offset of a partition read at when, and most points
+// at most.
+func (p *kafkaPartitionHistory) add(offset int64, when time.Time, most int) {
 	at := when.UnixNano()
 	n := len(p.points)
 	if n > 0 && at <= p.points[n-1].at {
@@ -121,7 +134,7 @@ func (p *kafkaPartitionHistory) add(offset int64, when time.Time) {
 		return
 	}
 	p.points = append(p.points, kafkaOffsetPoint{offset, at})
-	if len(p.points) > kafkaHistoryPoints {
+	for len(p.points) > most {
 		half := len(p.points) / 2
 		kept := p.points[:1]
 		for i := 2; i < half; i += 2 {

@@ -947,7 +947,7 @@ func (l *kubernetesListing) kubeletDocument(ctx context.Context) ([]byte, error)
 	// little before the scrape's deadline. The other summaries are then
 	// returned with it among the failed, instead of the whole scrape
 	// failing at its deadline because of one node.
-	asking, stop := context.WithDeadline(ctx, kubeletDeadline(ctx))
+	asking, stop := context.WithDeadline(ctx, fetch.AnswerBy(ctx))
 	defer stop()
 	summaries := make([]json.RawMessage, len(nodes))
 	failures := make([]error, len(nodes))
@@ -1024,17 +1024,6 @@ func (l *kubernetesListing) kubeletDocument(ctx context.Context) ([]byte, error)
 func kubeletTurn(asking context.Context) time.Duration {
 	deadline, _ := asking.Deadline()
 	return max(min(time.Until(deadline)/20, time.Second), time.Millisecond)
-}
-
-// kubeletDeadline is when a scrape gives up on the kubelets that have not
-// answered: a tenth of its time left before its deadline, at most a
-// second, so the document of those that did is answered in time.
-func kubeletDeadline(ctx context.Context) time.Time {
-	deadline, ok := ctx.Deadline()
-	if !ok {
-		return time.Now().Add(kubernetesTimeout)
-	}
-	return deadline.Add(-min(time.Until(deadline)/10, time.Second))
 }
 
 var (

@@ -487,7 +487,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Time series of this gcpmonitoring collector's reads left out of its answer: of a STRING or MONEY value, which is no sample, or with no point; of its PromQL queries, one whose name, labels or value its answer cannot carry.",
+      "description": "Time series of this gcpmonitoring collector's reads left out of its answer: of a STRING or MONEY value, which is no sample, or with no point; in stackdriver_exporter's names, one that is another series there; of its PromQL queries, one whose name, labels or value its answer cannot carry.",
       "fieldConfig": {
         "defaults": {
           "custom": {

@@ -106,9 +106,11 @@ func TestSeriesOneToPrometheusAreWrittenOnce(t *testing.T) {
 		{Type: "x.googleapis.com/a", Kind: "GAUGE", ResourceType: "r", MetricLabels: map[string]string{"zone": "a"}, ResourceLabels: map[string]string{"zone": "c"}, Value: 2},
 		{Type: "x.googleapis.com/a", Kind: "GAUGE", ResourceType: "r", MetricLabels: map[string]string{"zone": "a", "empty": ""}, Value: 3},
 	}
-	text := string(exposition(two, false))
-	if n := strings.Count(text, "stackdriver_r_x_googleapis_com_a{"); n != 1 {
-		t.Errorf("%d samples, want one:\n%s", n, text)
+	// Another type of the same name, and another kind, is left out too.
+	two = append(two, series{Type: "x.googleapis.com/A", Kind: "CUMULATIVE", ResourceType: "r", Value: 4})
+	text, left := exposition(two, false)
+	if n := strings.Count(string(text), "stackdriver_r_x_googleapis_com_a{"); n != 1 || left != 3 {
+		t.Errorf("%d samples and %d left out, want 1 and 3:\n%s", n, left, text)
 	}
 }
 
@@ -148,8 +150,8 @@ func TestALabelKeepsItsName(t *testing.T) {
 			t.Errorf("labelName(%q) = %q, want %q", name, got, want)
 		}
 	}
-	text := string(exposition([]series{{Type: "x.googleapis.com/a", Kind: "GAUGE", ResourceType: "r", Unit: "By", MetricLabels: map[string]string{"unit": "disk", "podName": "a"}, Value: 1}}, false))
-	if want := `stackdriver_r_x_googleapis_com_a{podName="a",label_unit="disk",unit="By"} 1`; !strings.Contains(text, want+"\n") {
+	text, _ := exposition([]series{{Type: "x.googleapis.com/a", Kind: "GAUGE", ResourceType: "r", Unit: "By", MetricLabels: map[string]string{"unit": "disk", "podName": "a"}, Value: 1}}, false)
+	if want := `stackdriver_r_x_googleapis_com_a{podName="a",label_unit="disk",unit="By"} 1`; !strings.Contains(string(text), want+"\n") {
 		t.Errorf("got\n%s\nwant %s", text, want)
 	}
 }

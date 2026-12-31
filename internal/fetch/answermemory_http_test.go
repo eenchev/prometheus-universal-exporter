@@ -95,7 +95,8 @@ func TestPagesOfMoreThanTheRoomAreReadAlone(t *testing.T) {
 			_, _ = io.WriteString(w, `{"items":[]}`)
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"items":[%s]}`, item)
+		// The page's number, because a page given twice fails the trip.
+		_, _ = fmt.Fprintf(w, `{"items":[%s,%s]}`, item, r.URL.Query().Get("page"))
 	})
 	c := chainCollector(t, "/pages", nil, nil, func(c *model.Collector) {
 		c.Request.Own = HTTPConfig{Pagination: &model.PaginationConfig{Type: model.PaginationPage, Param: "page", Items: ".items", MaxPages: 10, Start: new(int)}}

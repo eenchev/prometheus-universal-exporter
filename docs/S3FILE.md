@@ -243,6 +243,9 @@ directory.
 - The objects are listed with ListObjectsV2, 256 at a time, and the next
   page is asked for only when the one before has been looked at, so a
   prefix of a million keys costs a scrape what its first thousands do.
+- A store that says more objects follow but gives no token to ask for them
+  with, as one without ListObjectsV2 does, fails the scrape: the objects
+  after the first page would otherwise be missing without a word.
 - A listing describes each object that it lists, its size and when it was
   last modified, so the objects are not asked about again before they are
   read. A store that lists the time with a fraction of a second, as MinIO
@@ -476,7 +479,8 @@ file and of a directory (§ 5.1a), the same response. Its keys:
   object MUST stand in for its HeadObject until a GetObject finds the object
   changed since. A prefix no key has MUST be read as an empty directory. A
   store that answers 16 pages in a row with no entry while saying more
-  follow MUST fail the read saying so.
+  follow MUST fail the read saying so, and so MUST one that says more follow
+  without a new continuation token.
 - An object whose `Content-Encoding` is `gzip`, `aws-chunked` beside it
   aside, and that begins as gzip does MUST be read decompressed, the response
   limit applied to what it holds. Any other MUST be read as it is stored.

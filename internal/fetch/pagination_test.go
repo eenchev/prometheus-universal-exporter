@@ -328,10 +328,8 @@ func TestPaginationStaysOnTheTargetsOrigin(t *testing.T) {
 // limit, after the page that took them past it.
 func TestPaginationHoldsThePagesToTheResponseLimit(t *testing.T) {
 	var hits atomic.Int32
-	page := `{"items":["` + strings.Repeat("x", 400) + `"]}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = w.Write([]byte(page))
+		_, _ = fmt.Fprintf(w, `{"items":["%d%s"]}`, hits.Add(1), strings.Repeat("x", 399))
 	}))
 	t.Cleanup(server.Close)
 	c := pagedCollector(t, model.PaginationConfig{Type: "page", Param: "page", Items: ".items"})
@@ -347,17 +345,17 @@ func TestPaginationHoldsThePagesToTheResponseLimit(t *testing.T) {
 	}
 	// The merged document is held to it too: written again, each byte of
 	// a page that is no UTF-8 is the three of U+FFFD, so pages of 34, 34
-	// and 12 bytes merge into 137.
+	// and 12 bytes merge into 133.
 	wide := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "3" {
 			_, _ = w.Write([]byte(`{"items":[]}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"items":["` + strings.Repeat("\xff", 20) + `"]}`))
+		_, _ = w.Write([]byte(`{"items":["` + r.URL.Query().Get("page") + strings.Repeat("\xff", 19) + `"]}`))
 	}))
 	t.Cleanup(wide.Close)
 	c.Limits.MaxResponseBytes = 100
-	if _, err := FetchCollector(context.Background(), wide.URL, c, RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the merged pages of request.pagination come to 137 bytes, which exceeds the response limit 100") {
+	if _, err := FetchCollector(context.Background(), wide.URL, c, RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the merged pages of request.pagination come to 133 bytes, which exceeds the response limit 100") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -649,5 +647,75 @@ func TestAPaginationExpressionThatNeverEndsEndsWithTheTrip(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %s", next, err, tc.want)
 		}
+	}
+}
+
+// A target that does not take the parameter answers its first page to every
+// request, and one asked past its last page may answer the last again: the
+// trip fails rather than count their items more than once. Pages that hold
+// other items, or none, do not.
+func TestPaginationRefusesAPageGivenTwice(t *testing.T) {
+	pages := map[string]string{"1": `{"items":[{"id":1},{"id":2}]}`, "2": `{"items":[{"id":3}]}`, "0": `{"items":[{"id":1}]}`}
+	for name, tc := range map[string]struct {
+		p      model.PaginationConfig
+		answer func(asked string) string
+		want   string
+	}{
+		"a parameter not known":     {model.PaginationConfig{Type: "page", Param: "p"}, func(string) string { return pages["1"] }, `page 2 of request.pagination holds the same items as page 1: the target does not page by the parameter "p"`},
+		"an offset not known":       {model.PaginationConfig{Type: "offset", Param: "p"}, func(string) string { return pages["1"] }, "a next that gives the next page's offset"},
+		"the last page given again": {model.PaginationConfig{Type: "page", Param: "p"}, func(asked string) string { return pages[min(asked, "2")] }, "page 3 of request.pagination holds the same items as page 2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(tc.answer(r.URL.Query().Get("p"))))
+			}))
+			t.Cleanup(server.Close)
+			tc.p.Items = ".items"
+			_, err := FetchCollector(t.Context(), server.URL, pagedCollector(t, tc.p), RequestOverrides{}, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err=%v, want %s", err, tc.want)
+			}
+		})
+	}
+}
+
+// A relative next page is resolved against the URL its page was read from,
+// where a redirect led, not the one that was asked for.
+func TestPaginationResolvesALinkWhereARedirectLed(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.String() {
+		case "/api/hosts":
+			http.Redirect(w, r, "/api/v2/hosts/", http.StatusFound)
+		case "/api/v2/hosts/":
+			_, _ = w.Write([]byte(`{"items":[1],"next":"page/2"}`))
+		case "/api/v2/hosts/page/2":
+			_, _ = w.Write([]byte(`{"items":[2]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	c := pagedCollector(t, model.PaginationConfig{Type: "next_url", Next: ".next", Items: ".items"})
+	c.Request.FollowRedirects = true
+	if response := fetchPaged(t, c, server.URL+"/api/hosts"); response.StatusCode != http.StatusOK || string(response.Body) != `{"items":[1,2],"next":"page/2"}` {
+		t.Fatalf("%d %s", response.StatusCode, response.Body)
+	}
+}
+
+// The items of later pages have to go somewhere on the first: where items
+// leads through an entry its array does not have, the trip fails rather than
+// leave them out.
+func TestPaginationFailsWithoutAPlaceForTheItems(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("c") == "" {
+			_, _ = w.Write([]byte(`{"data":[],"next":"b"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"rows":[1,2]}]}`))
+	}))
+	t.Cleanup(server.Close)
+	c := pagedCollector(t, model.PaginationConfig{Type: "cursor", Param: "c", Next: ".next", Items: ".data[0].rows"})
+	if _, err := FetchCollector(t.Context(), server.URL, c, RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "leads to no place on the first page") {
+		t.Fatalf("err=%v", err)
 	}
 }

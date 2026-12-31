@@ -52,6 +52,9 @@ type fakeS3 struct {
 	unavailableRequests int
 	// elsewhere is a bucket of the region eu-west-1.
 	elsewhere string
+	// tokens, when set, is what a listing that is cut says of the next page,
+	// in place of its NextContinuationToken.
+	tokens func(token string) string
 	// afterList, when set, runs after each listing is answered.
 	afterList func()
 	// hold, when set, is waited on before a GetObject is answered.
@@ -249,7 +252,7 @@ func (f *fakeS3) list(w http.ResponseWriter, r *http.Request, bucket string, obj
 		o := *object
 		items = append(items, item{key: key, object: &o})
 	}
-	after := f.afterList
+	after, tokens := f.afterList, f.tokens
 	f.mu.Unlock()
 	sort.Slice(items, func(i, j int) bool { return items[i].key < items[j].key })
 	result := fakeListResult{Name: bucket, Prefix: prefix, MaxKeys: maxKeys}
@@ -271,6 +274,9 @@ func (f *fakeS3) list(w http.ResponseWriter, r *http.Request, bucket string, obj
 	result.KeyCount = len(result.Contents) + len(result.CommonPrefixes)
 	if end < len(items) {
 		result.IsTruncated, result.NextContinuationToken = true, strconv.Itoa(end)
+		if tokens != nil {
+			result.NextContinuationToken = tokens(result.NextContinuationToken)
+		}
 	}
 	w.Header().Set("Content-Type", "application/xml")
 	_ = xml.NewEncoder(w).Encode(result)
@@ -999,5 +1005,28 @@ func TestS3FileDoesNotSignAcceptEncoding(t *testing.T) {
 		if !strings.Contains(auth, "SignedHeaders=") || strings.Contains(auth, "accept-encoding") {
 			t.Errorf("signed %q", auth)
 		}
+	}
+}
+
+// A store that says more objects follow, but not how to ask for them, or
+// gives the token it was just sent, fails the read: the objects after the
+// page would otherwise be missing, or the page's read again, without a word.
+func TestAnS3ListingCutWithoutANextPageFails(t *testing.T) {
+	for name, tokens := range map[string]func(string) string{
+		"no token":             func(string) string { return "" },
+		"the same token again": func(string) string { return "1" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeS3(t)
+			f.page, f.tokens = 1, tokens
+			for _, name := range []string{"a", "b", "c"} {
+				f.put("metrics", "exports/app/"+name+".prom", name+" 1\n", time.Now().Add(-time.Minute))
+			}
+			c := f.collector(t, "s3", "", func(r *model.RequestConfig) { r.Files = []string{"*.prom"} })
+			_, err := fetch.FetchCollector(t.Context(), "metrics", c, fetch.RequestOverrides{}, nil)
+			if err == nil || !strings.Contains(err.Error(), "the store says that more objects under \"exports/app/\" follow") {
+				t.Fatalf("err=%v", err)
+			}
+		})
 	}
 }

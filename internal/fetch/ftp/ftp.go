@@ -348,9 +348,61 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err := s.login(c, password, secured != ""); err != nil {
 		return nil, err
 	}
-	limit := fetch.ResponseLimit(c)
-	modified, err := s.fileFacts(c, full, limit)
+	body, modified, err := s.unchanged(c, full, address, cfg)
 	if err != nil {
+		return nil, err
+	}
+	conn.Parting(ctx)
+	_, _ = s.command("QUIT", "")
+	filesource.CountRead(ctx, "files_read_total", 1, len(body))
+	resp := ftpResponse(target, c, file, body, modified, time.Since(start))
+	if state := conn.TLSState(); state != nil {
+		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
+	}
+	return resp, nil
+}
+
+// ftpAttempts is how often a file that keeps changing under the read is
+// tried before the scrape gives up on it, as the other file types do.
+const ftpAttempts = 2
+
+// unchanged reads the file full, and again when its size or modification
+// time moved while it was read: a file its writer rewrites or appends to
+// would otherwise be answered in part, or as a mix of two versions. A server
+// that tells neither is taken at its word that the transfer was complete.
+func (s *ftpSession) unchanged(c *model.Collector, full string, address fetch.NetAddress, cfg *tls.Config) ([]byte, time.Time, error) {
+	limit := fetch.ResponseLimit(c)
+	before, err := s.fileFacts(c, full, limit)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	for attempt := 1; ; attempt++ {
+		body, err := s.retrieve(full, address, cfg, limit)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		if !before.known() {
+			return body, before.modified, nil
+		}
+		after, err := s.fileFacts(c, full, limit)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		if after.same(before) {
+			return body, before.modified, nil
+		}
+		if attempt == ftpAttempts {
+			return nil, time.Time{}, fmt.Errorf("%s changed while it was read, %d times; write it to a temporary file in the same directory and rename it into place", full, ftpAttempts)
+		}
+		before = after
+	}
+}
+
+// retrieve downloads the file full over a data connection of its own.
+func (s *ftpSession) retrieve(full string, address fetch.NetAddress, cfg *tls.Config, limit int64) ([]byte, error) {
+	ctx, label := s.ctx, s.label
+	fail := func(err error) ([]byte, error) {
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
 	data, err := s.passive(address)
@@ -391,14 +443,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	}
 	fetch.TraceFacts(ctx, fetch.IntFact("ftp.bytes", len(body)))
 	fetch.TraceOutcome(ctx, fmt.Sprintf("%d %s, then %d bytes and %d %s", started.code, started.text, len(body), done.code, done.text))
-	conn.Parting(ctx)
-	_, _ = s.command("QUIT", "")
-	filesource.CountRead(ctx, "files_read_total", 1, len(body))
-	resp := ftpResponse(target, c, file, body, modified, time.Since(start))
-	if state := conn.TLSState(); state != nil {
-		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
-	}
-	return resp, nil
+	return body, nil
 }
 
 // ftpTLSConfig is the TLS of a target secured implicitly or explicitly, nil
@@ -467,33 +512,56 @@ func ftpTooLarge(full string, size int64) error {
 	return model.MarkError(model.Errorf("file %s is %d bytes, larger than the response limit; raise limits.max_response_bytes", full, model.Size(size)), model.ErrLimitExceeded)
 }
 
+// ftpFacts are what a server says of a file: its size, -1 when it does not
+// say, and when it was last modified, as its MDTM answer writes it and read,
+// "" and zero when it does not say.
+type ftpFacts struct {
+	size     int64
+	stamp    string
+	modified time.Time
+}
+
+// known says the server said something of the file.
+func (f ftpFacts) known() bool { return f.size >= 0 || f.stamp != "" }
+
+// same says nothing the server said both times differs.
+func (f ftpFacts) same(before ftpFacts) bool {
+	return (f.size == before.size || f.size < 0 || before.size < 0) && (f.stamp == before.stamp || f.stamp == "" || before.stamp == "")
+}
+
 // fileFacts asks a server that has them for the file's size, refused past
-// limit, and when it was last modified, held to request.max_age; zero when
-// the server does not say.
-func (s *ftpSession) fileFacts(c *model.Collector, full string, limit int64) (modified time.Time, err error) {
-	var reply ftpReply
+// limit, and when it was last modified, held to request.max_age.
+func (s *ftpSession) fileFacts(c *model.Collector, full string, limit int64) (ftpFacts, error) {
+	facts := ftpFacts{size: -1}
 	// SIZE and MDTM (RFC 3659) are asked of a server that has them; one
 	// that has not answers 500 or 502, and the file is read all the same.
-	if reply, err = s.command("SIZE "+full, ""); err != nil {
-		return time.Time{}, err
-	} else if size, err := strconv.ParseInt(reply.text, 10, 64); reply.code == 213 && err == nil && size > limit {
-		return time.Time{}, ftpTooLarge(full, size)
+	reply, err := s.command("SIZE "+full, "")
+	if err != nil {
+		return facts, err
+	}
+	if size, err := strconv.ParseInt(reply.text, 10, 64); reply.code == 213 && err == nil && size >= 0 {
+		if size > limit {
+			return facts, ftpTooLarge(full, size)
+		}
+		facts.size = size
 	}
 	if reply, err = s.command("MDTM "+full, ""); err != nil {
-		return time.Time{}, err
-	} else if reply.code == 213 {
+		return facts, err
+	}
+	if reply.code == 213 {
+		facts.stamp = reply.text
 		stamp, _, _ := strings.Cut(reply.text, ".")
-		modified, _ = time.Parse("20060102150405", stamp)
+		facts.modified, _ = time.Parse("20060102150405", stamp)
 	}
 	if c.Request.MaxAge > 0 {
-		if modified.IsZero() {
-			return time.Time{}, model.Errorf("the server did not say when %s was last modified (MDTM answered %d %s), so request.max_age cannot be held; leave max_age out for this server", full, reply.code, model.Bare(reply.text))
+		if facts.modified.IsZero() {
+			return facts, model.Errorf("the server did not say when %s was last modified (MDTM answered %d %s), so request.max_age cannot be held; leave max_age out for this server", full, reply.code, model.Bare(reply.text))
 		}
-		if err := fetch.CheckMaxAge(c, full, modified); err != nil {
-			return time.Time{}, err
+		if err := fetch.CheckMaxAge(c, full, facts.modified); err != nil {
+			return facts, err
 		}
 	}
-	return modified, nil
+	return facts, nil
 }
 
 // ftpResponse is the answer of a file read: its body, its type by its

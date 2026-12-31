@@ -1213,8 +1213,8 @@ The next page MUST be: for `link`, the target of the `Link` header's link
 whose first `rel` lists `next`, compared without regard to case (RFC 8288),
 a comma or semicolon inside a quoted value separating nothing and a malformed
 link skipped without hiding the others; for `next_url`, the URL `next` gives;
-both resolved against the URL of the page that names them, without a
-fragment. For `cursor`, it MUST be the URL of the page before with `param`
+both resolved against the URL the page that names them was read from, where
+its redirects led unless they left the target's origin, without a fragment. For `cursor`, it MUST be the URL of the page before with `param`
 set to the text `next` gives, a number as its text; for `page`, `param` one
 more than the page before's, from `start`; for `offset`, `param` moved on
 from `start` by the number of items the page before held, or by `size`. A
@@ -1245,7 +1245,9 @@ checked on each page's connections. A next page whose scheme, host or port
 — a port left out being its scheme's — is not the first page's MUST fail the
 trip before it is asked for, since it would be sent the target's
 credentials, and so MUST a next page whose URL a page of the trip already
-had. The one exception is the virtual host of the request's `Host` override,
+had, and, for `page` and `offset`, a page whose items, not none, are those of
+the page before it. The trip MUST fail too where `items` leads to no place on
+the first page to put the merged items. The one exception is the virtual host of the request's `Host` override,
 a collector's `request.headers` `Host` or a static target's, the latter
 replacing the former: a next page with the first page's scheme, the
 `Host`'s host (in any case) and the `Host`'s port, its scheme's when the

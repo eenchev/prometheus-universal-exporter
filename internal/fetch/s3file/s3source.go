@@ -228,8 +228,13 @@ func (d *s3Dir) ReadDir(n int) ([]fs.DirEntry, error) {
 		if err != nil {
 			return nil, d.src.failure(err)
 		}
-		d.token = out.NextContinuationToken
-		d.done = !aws.ToBool(out.IsTruncated) || d.token == nil
+		more, next := aws.ToBool(out.IsTruncated), aws.ToString(out.NextContinuationToken)
+		if more && (next == "" || next == aws.ToString(d.token)) {
+			// Taken as the end, the objects after this page would be
+			// missing without a word.
+			return nil, fmt.Errorf("the store says that more objects under %q follow those it listed, but not how to ask for them: its answer has IsTruncated and no new NextContinuationToken, as a store without ListObjectsV2 gives", d.prefix)
+		}
+		d.token, d.done = out.NextContinuationToken, !more
 		var entries []fs.DirEntry
 		for _, object := range out.Contents {
 			base, ok := strings.CutPrefix(aws.ToString(object.Key), d.prefix)

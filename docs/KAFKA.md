@@ -281,7 +281,8 @@ as the release whose requests it speaks.
   copies that a broker is moving to another directory included, and a
   partition's `size_bytes` is what its leader's replica takes. A topic's
   is `null` when a broker that holds one of its replicas could not be
-  asked, and a partition's when its leader did not list it.
+  asked, or has it in a directory with an error, and a partition's when its
+  leader did not list it.
 - With `topic_configs`, `configs` maps each setting named to its value as
   a string, as Kafka works it out: the topic's own, else the broker's
   default. A setting that Kafka does not show, such as a password, or does
@@ -891,7 +892,7 @@ committed offsets, and MUST send no request that changes the cluster.
 | `region` | see rule | The region an `AWS_MSK_IAM` login signs for: lower case letters, digits and `-`. Left out, the region of a target named `….kafka.<region>.amazonaws.com` or `….kafka-serverless.<region>.amazonaws.com`, or the same under `.amazonaws.com.cn` or `.amazonaws.eu`, else the AWS SDK's configuration's. Refused without `AWS_MSK_IAM`. |
 | `username`, `password_file` | — | Both or neither; the file is read at each scrape, and an empty one fails it. |
 | `bearer_token_file` | — | A token, read at each scrape; refused beside `username` or `password_file`, and with a placeholder. |
-| `include_topics`, `exclude_topics`, `include_groups`, `exclude_groups` | — | At most 100 regular expressions each, each 1 to 1,000 bytes and one that compiles (RE2). A name is chosen when it matches one of the include list whole, or that list is left out, and none of the exclude list. |
+| `include_topics`, `exclude_topics`, `include_groups`, `exclude_groups` | — | At most 100 regular expressions each, each 1 to 1,000 bytes and one that compiles (RE2), as a list's MUST together. A name is chosen when it matches one of the include list whole, or that list is left out, and none of the exclude list. |
 | `internal_topics` | `false` | Choose the topics the metadata marks internal too. |
 | `max_groups`, `max_partitions` | `1000`, `10000` | The most chosen groups, and partitions of the chosen topics, of a scrape: at most 100,000 and 1,000,000. `0` is the default, and a negative one MUST be refused. |
 | `metadata_ttl` | `0` | How long the shards of a cluster share its metadata; `0` is not at all. A negative one MUST be refused. |
@@ -1029,7 +1030,7 @@ committed offsets, and MUST send no request that changes the cluster.
     `messages` (newest minus oldest summed, `null` when a partition lacks
     them), `disk_bytes` (the bytes of every replica and of every copy being
     moved, `null` without `log_dirs` or when a broker holding a replica did
-    not answer), `configs` (each name given to its value, `null` for one
+    not answer, or did not list it and has a directory with an error), `configs` (each name given to its value, `null` for one
     the broker did not show, marked sensitive or did not know; the whole
     `null` without `topic_configs` or when the topic's settings were
     refused, which MUST be among `errors`), and `partitions`: each `partition`, `leader` (-1 for none),

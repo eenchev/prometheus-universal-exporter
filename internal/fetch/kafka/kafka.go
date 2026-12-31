@@ -238,6 +238,9 @@ func (kafkaRequester) Validate(c *model.Collector) error {
 				return fmt.Errorf("request.%s[%d] %q is not a regular expression: %w", p.key, i, pattern, err)
 			}
 		}
+		if _, err := kafkaPattern(p.patterns); err != nil {
+			return fmt.Errorf("request.%s does not compile as one regular expression: %w; end each \\Q with \\E", p.key, err)
+		}
 	}
 	if len(r.TopicConfigs) > kafkaMaxConfigs {
 		return fmt.Errorf("request.topic_configs names more than %d settings", kafkaMaxConfigs)
@@ -269,18 +272,25 @@ func (kafkaRequester) Validate(c *model.Collector) error {
 var kafkaConfigName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}$`)
 
 // kafkaPattern compiles patterns of names, one of which a name matches
-// whole; none is nil, which kafkaChosen reads as its default.
-func kafkaPattern(patterns []string) *regexp.Regexp {
+// whole; none is nil, which kafkaChosen reads as its default. Patterns that
+// each compile may not together, as \Q without \E quotes what follows it too.
+func kafkaPattern(patterns []string) (*regexp.Regexp, error) {
 	if len(patterns) == 0 {
-		return nil
+		return nil, nil
 	}
 	whole := make([]string, len(patterns))
 	for i, pattern := range patterns {
 		whole[i] = "(?:" + pattern + ")"
 	}
-	// Each compiles, as Validate checked.
-	re, _ := regexp.Compile("^(?:" + strings.Join(whole, "|") + ")$")
-	return re
+	return regexp.Compile("^(?:" + strings.Join(whole, "|") + ")$")
+}
+
+// kafkaChoice is the patterns of names to include and to exclude, which
+// Validate checked.
+func kafkaChoice(include, exclude []string) (in, out *regexp.Regexp) {
+	in, _ = kafkaPattern(include)
+	out, _ = kafkaPattern(exclude)
+	return in, out
 }
 
 // kafkaKeyRules is what the configuration schema says of a kafka
@@ -404,8 +414,8 @@ type (
 		// offset of one is missing.
 		Messages *int64 `json:"messages"`
 		// DiskBytes is what every replica of the topic takes on the brokers'
-		// disks, null without request.log_dirs or when a broker holding one
-		// did not answer. Configs are the settings request.topic_configs
+		// disks, null without request.log_dirs, or when a broker holding one
+		// did not answer or has it on a disk that failed. Configs are the settings request.topic_configs
 		// names, by name, each null when the broker does not show it, as it
 		// shows no password, and the whole null without the key.
 		DiskBytes  *int64              `json:"disk_bytes"`
@@ -1101,7 +1111,7 @@ func (k *kafkaCluster) topics(doc *kafkaDocument) error {
 // offsets, into doc.
 func (k *kafkaCluster) groups(doc *kafkaDocument, failed func(error) bool) error {
 	own := kafkaRequest(k.c)
-	include, exclude := kafkaPattern(own.IncludeGroups), kafkaPattern(own.ExcludeGroups)
+	include, exclude := kafkaChoice(own.IncludeGroups, own.ExcludeGroups)
 	// A broker lists the groups it coordinates, so the broker that lists
 	// a group is the one to ask about it.
 	type listing struct {
@@ -1335,7 +1345,10 @@ func (k *kafkaCluster) asks(doc *kafkaDocument) map[int32]*kafkaAsk {
 }
 
 // endOffsets asks each leader what byLeader has for it: the newest and the
-// oldest offset of a partition, or why it is not known. failures are those of
+// oldest offset of a partition, or why it is not known. The oldest are read
+// first: of a partition whose messages are deleted as they are read, as those
+// of a Kafka Streams repartition topic are, the oldest offset read last could
+// be past the newest. failures are those of
 // the brokers that did not answer, but for one of the whole scrape, which is
 // the error.
 func (k *kafkaCluster) endOffsets(byLeader map[int32]*kafkaAsk) (newest, oldest map[kafkaPartitionKey]kafkaOffset, failures map[int32]error, _ error) {
@@ -1347,7 +1360,7 @@ func (k *kafkaCluster) endOffsets(byLeader map[int32]*kafkaAsk) (newest, oldest 
 			timestamp  int64
 			partitions []kafkaPartitionKey
 			into       map[kafkaPartitionKey]kafkaOffset
-		}{{-1, slices.Concat(ask.own, ask.others), newest}, {-2, ask.own, oldest}} {
+		}{{-2, ask.own, oldest}, {-1, slices.Concat(ask.own, ask.others), newest}} {
 			if len(at.partitions) == 0 {
 				continue
 			}

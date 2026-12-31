@@ -362,7 +362,8 @@ type kafkaTopicChoice struct {
 
 func (k *kafkaCluster) topicChoice() kafkaTopicChoice {
 	own := kafkaRequest(k.c)
-	return kafkaTopicChoice{kafkaPattern(own.IncludeTopics), kafkaPattern(own.ExcludeTopics), own.InternalTopics}
+	include, exclude := kafkaChoice(own.IncludeTopics, own.ExcludeTopics)
+	return kafkaTopicChoice{include, exclude, own.InternalTopics}
 }
 
 func (c kafkaTopicChoice) has(t *kafkaTopicDoc) bool {

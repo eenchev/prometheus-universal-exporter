@@ -106,8 +106,8 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 		return nil
 	}
 	own := kafkaRequest(k.c)
-	groupInclude, groupExclude := kafkaPattern(own.IncludeGroups), kafkaPattern(own.ExcludeGroups)
-	topicInclude, topicExclude := kafkaPattern(own.IncludeTopics), kafkaPattern(own.ExcludeTopics)
+	groupInclude, groupExclude := kafkaChoice(own.IncludeGroups, own.ExcludeGroups)
+	topicInclude, topicExclude := kafkaChoice(own.IncludeTopics, own.ExcludeTopics)
 	counted := func(c kafkaCommitKey) bool {
 		return kafkaChosen(c.group, groupInclude, groupExclude) && kafkaChosen(c.topic, topicInclude, topicExclude)
 	}

@@ -123,6 +123,7 @@ type Cluster struct {
 	Wait func(broker int32, api int16)
 
 	asked  []Asked
+	whole  int
 	conns  []net.Conn
 	closed bool
 }
@@ -331,6 +332,13 @@ func (c *Cluster) Asked() []Asked {
 	return slices.Clone(c.asked)
 }
 
+// WholeMetadata is how many requests asked the metadata of every topic.
+func (c *Cluster) WholeMetadata() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.whole
+}
+
 func (c *Cluster) broker(id int32) *Broker {
 	for _, b := range c.Brokers {
 		if b.ID == id {
@@ -416,7 +424,7 @@ func (c *Cluster) answer(id int32, api, version int16, r *reader, s *session) []
 	case SaslAuthenticate:
 		c.saslAuthenticate(w, version, r, s)
 	case Metadata:
-		c.metadata(w)
+		c.metadata(w, r)
 	case ListGroups:
 		c.listGroups(w, id)
 	case DescribeGroups:
@@ -499,8 +507,27 @@ func (c *Cluster) saslAuthenticate(w *writer, version int16, r *reader, s *sessi
 	}
 }
 
-// metadata writes the answer to Metadata: the brokers and topics.
-func (c *Cluster) metadata(w *writer) {
+// metadata writes the answer to Metadata: the brokers, and every topic or
+// those asked for by name.
+func (c *Cluster) metadata(w *writer, r *reader) {
+	topics := c.Topics
+	n := r.i32()
+	if n < 0 {
+		c.whole++
+	} else {
+		topics = make([]Topic, n)
+		for i := range topics {
+			name := r.str()
+			topics[i] = Topic{Name: name, Error: 3} // UNKNOWN_TOPIC_OR_PARTITION
+			if at := slices.IndexFunc(c.Topics, func(t Topic) bool { return t.Name == name }); at >= 0 {
+				topics[i] = c.Topics[at]
+			}
+		}
+	}
+	c.namedMetadata(w, topics)
+}
+
+func (c *Cluster) namedMetadata(w *writer, topics []Topic) {
 	w.i32(0)
 	w.count(len(c.Brokers))
 	for _, b := range c.Brokers {
@@ -512,8 +539,8 @@ func (c *Cluster) metadata(w *writer) {
 	}
 	w.str(c.ClusterID)
 	w.i32(c.Controller)
-	w.count(len(c.Topics))
-	for _, t := range c.Topics {
+	w.count(len(topics))
+	for _, t := range topics {
 		w.i16(t.Error)
 		w.str(t.Name)
 		w.bool(t.Internal)

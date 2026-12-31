@@ -123,6 +123,7 @@ func TestAKafkaScrapesLimitsAreSet(t *testing.T) {
 	for want, own := range map[string]KafkaConfig{
 		"request.max_groups is -1; want 1 to 100000":           {MaxGroups: -1},
 		"request.max_groups is 100001":                         {MaxGroups: 100001},
+		"request.metadata_ttl is negative":                     {MetadataTTL: -1},
 		"request.max_partitions is 1000001; want 1 to 1000000": {MaxPartitions: 1000001},
 	} {
 		c := &model.Collector{Name: "kafka", Request: model.RequestConfig{Type: fetch.RequestTypeKafka, Own: own}}

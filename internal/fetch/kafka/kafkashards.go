@@ -30,7 +30,8 @@ import (
 //     groups, as Kafka writes all of a group's to one.
 //
 // Every shard asks the cluster's metadata and each broker's list of groups,
-// which are an answer each.
+// which are an answer each, unless request.metadata_ttl has those of one
+// exporter share the metadata (kafkaview.go).
 
 // kafkaShardDoc is the part of the cluster a document is of.
 type kafkaShardDoc struct {

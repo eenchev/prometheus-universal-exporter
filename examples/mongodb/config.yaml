@@ -101,7 +101,7 @@ collectors:
 
       - name: mongodb_collstats_storageStats_count
         description: $collStats storageStats.count, the collection's documents.
-        items: '.collections[]?'
+        items: '.collections // [] | .[] | select(.count != null)'
         expression: .count
         labels: &collection
           - name: database

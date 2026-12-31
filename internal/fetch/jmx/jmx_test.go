@@ -376,3 +376,53 @@ func TestAnAttributeJolokiaSaysIsUnsupportedIsUnread(t *testing.T) {
 		t.Errorf("errors %q, want %q", doc.Errors, want)
 	}
 }
+
+// Jolokia cuts the MBeans a pattern matches at maxCollectionSize without
+// saying so: more than a thousand are all read, and more than a scrape
+// reads fail it rather than being left out.
+func TestAPatternOfManyMBeansIsReadWhole(t *testing.T) {
+	agent := jolokiatest.Start(t)
+	add := func(n int) {
+		agent.Edit(func(a *jolokiatest.Agent) {
+			for i := range n {
+				a.MBeans[fmt.Sprintf("app:type=T,id=%d", i)] = map[string]any{"X": i}
+			}
+		})
+	}
+	add(1500)
+	c := jmxCollector(t, func(_ *model.Collector, own *JMXConfig) { own.MBeans = []JMXMBean{{MBean: "app:*"}} })
+	if doc, err := jmxDoc(t, c, agent.URL); err != nil || len(doc.MBeans) != 1500 || len(doc.Errors) != 0 {
+		t.Fatalf("%v, %d MBeans, errors %q", err, len(doc.MBeans), doc.Errors)
+	}
+	add(jmxMaxMBeans + 5)
+	if _, err := jmxFetch(t, c, agent.URL); err == nil || !strings.Contains(err.Error(), "more than 10000 MBeans") {
+		t.Errorf("past the limit: %v", err)
+	}
+}
+
+// A * or ? that a backslash escapes in a quoted value stands for itself:
+// the name is one MBean's, not a pattern. Two entries that write one
+// MBean's properties in another order name the same one, read once.
+func TestJMXNamesThatAreNoPatternAndNamesInAnotherOrder(t *testing.T) {
+	agent := jolokiatest.Start(t)
+	const starred = `app:type=Pool,name="a\*b\?"`
+	agent.Edit(func(a *jolokiatest.Agent) {
+		a.MBeans[starred] = map[string]any{"X": 1}
+		a.MBeans["app:type=T,name=x"] = map[string]any{"X": 2}
+		a.MBeans["app:name=x,type=T"] = map[string]any{"X": 2}
+	})
+	doc, err := jmxDoc(t, jmxCollector(t, func(_ *model.Collector, own *JMXConfig) {
+		own.MBeans = []JMXMBean{{MBean: starred}, {MBean: "app:type=T,name=x"}, {MBean: "app:name=x,type=T"}}
+	}), agent.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Samples) != 2 || doc.MBeans[0].Name != starred || doc.MBeans[1].Name != "app:type=T,name=x" || len(doc.Errors) != 0 {
+		t.Errorf("samples %+v, errors %q", doc.Samples, doc.Errors)
+	}
+	for name, want := range map[string]bool{"*:*": true, "a:b=c?": true, `a:b="x*"`: true, `a:b="x\\*"`: true, starred: false, "a:b=c": false} {
+		if got := isPattern(name); got != want {
+			t.Errorf("isPattern(%s) = %t", name, got)
+		}
+	}
+}

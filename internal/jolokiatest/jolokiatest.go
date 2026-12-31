@@ -131,7 +131,7 @@ func (a *Agent) answer(request map[string]any) map[string]any {
 		}
 		return picked
 	}
-	if !strings.ContainsAny(name, "*?") {
+	if !strings.ContainsAny(strings.NewReplacer(`\*`, "", `\?`, "").Replace(name), "*?") {
 		attributes, ok := a.MBeans[name]
 		if !ok {
 			return map[string]any{"request": request, "status": 404, "error_type": "javax.management.InstanceNotFoundException", "error": "javax.management.InstanceNotFoundException : " + name}
@@ -147,6 +147,17 @@ func (a *Agent) answer(request map[string]any) map[string]any {
 	}
 	if len(matched) == 0 {
 		return map[string]any{"request": request, "status": 404, "error_type": "javax.management.InstanceNotFoundException", "error": "javax.management.InstanceNotFoundException : No MBean with pattern " + name + " found for reading attributes"}
+	}
+	// Jolokia cuts the map of the MBeans, as any other, past
+	// maxCollectionSize, and says nothing of it: one more than it is left.
+	config, _ := request["config"].(map[string]any)
+	if most, _ := config["maxCollectionSize"].(float64); most > 0 {
+		for mbean := range matched {
+			if len(matched) <= int(most)+1 {
+				break
+			}
+			delete(matched, mbean)
+		}
 	}
 	out["value"] = matched
 	return out

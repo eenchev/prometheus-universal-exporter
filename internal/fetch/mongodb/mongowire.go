@@ -65,7 +65,8 @@ type mongoConn struct {
 }
 
 // uncompressed are the commands MongoDB's compression spec sends as they
-// are: hello's, which agrees on a compressor, and the login's.
+// are: hello's, which agrees on a compressor, and the login's. They carry
+// no $readPreference either.
 var uncompressed = map[string]bool{"hello": true, "isMaster": true, "saslStart": true, "saslContinue": true}
 
 // mongoCommandError is a command the server answered with ok: 0.
@@ -80,10 +81,21 @@ func (e *mongoCommandError) Error() string {
 	if e.name != "" {
 		name = " " + e.name
 	}
+	if e.code == 0 {
+		return fmt.Sprintf("%s refused %s%s: %s", e.server, e.command, name, fetch.BrokerSaid(e.message))
+	}
 	return fmt.Sprintf("%s answered %s with error %d%s: %s", e.server, e.command, e.code, name, fetch.BrokerSaid(e.message))
 }
 
-// codeOf is err's MongoDB error code, 0 for an error of another kind.
+// refused says whether err is a command the server answered with ok: 0,
+// with a code or, as mongos and older servers refuse some, without one.
+func refused(err error) bool {
+	_, ok := errors.AsType[*mongoCommandError](err)
+	return ok
+}
+
+// codeOf is err's MongoDB error code, 0 for an error of another kind and
+// for one without a code.
 func codeOf(err error) int64 {
 	if command, ok := errors.AsType[*mongoCommandError](err); ok {
 		return command.code
@@ -104,9 +116,18 @@ func (c *mongoConn) command(db string, cmd bsonDoc) (map[string]any, error) {
 }
 
 // send sends cmd and reads its answer, as command does, counting nothing.
+// To a member of a replica set, a command but hello's and the login's says
+// that a secondary may answer it, as drivers say on a direct connection:
+// without that, a secondary refuses listDatabases, dbStats, listCollections
+// and aggregate (NotPrimaryNoSecondaryOk). mongos, which would choose the
+// members it asks by it, names no set in its hello and is not told.
 func (c *mongoConn) send(db string, cmd bsonDoc) (map[string]any, error) {
 	name := cmd[0].key
-	body := append(append(bsonDoc{}, cmd...), bsonElem{"$db", db}).encode()
+	doc := append(append(bsonDoc{}, cmd...), bsonElem{"$db", db})
+	if c.hello["setName"] != nil && !uncompressed[name] {
+		doc = append(doc, bsonElem{"$readPreference", bsonDoc{{"mode", "primaryPreferred"}}})
+	}
+	body := doc.encode()
 	c.requestID++
 	message := make([]byte, 16, 16+5+len(body))
 	binary.LittleEndian.PutUint32(message[4:], uint32(c.requestID)) //nolint:gosec // G115: the bits of the ID
@@ -291,7 +312,7 @@ func (c *mongoConn) login(source, mechanism, user, password string) error {
 	}
 	var conversation int64
 	done, sent := false, 0
-	refused := func(err error) error {
+	explained := func(err error) error {
 		if codeOf(err) == codeAuthenticationFailed {
 			return fmt.Errorf("%s refused the %s login of %q on %s: the user is not of that database, or the password is not the user's", c.server, mechanism, user, source)
 		}
@@ -305,7 +326,7 @@ func (c *mongoConn) login(source, mechanism, user, password string) error {
 		sent++
 		answer, err := c.command(source, cmd)
 		if err != nil {
-			return nil, refused(err)
+			return nil, explained(err)
 		}
 		conversation, _ = answer["conversationId"].(int64)
 		done, _ = answer["done"].(bool)
@@ -318,7 +339,7 @@ func (c *mongoConn) login(source, mechanism, user, password string) error {
 	if !done {
 		answer, err := c.command(source, bsonDoc{{"saslContinue", 1}, {"conversationId", int(conversation)}, {"payload", bsonBinary{}}})
 		if err != nil {
-			return refused(err)
+			return explained(err)
 		}
 		if done, _ = answer["done"].(bool); !done {
 			return fmt.Errorf("%s did not end the %s login after its signature, which is %w", c.server, mechanism, errMongoProtocol)

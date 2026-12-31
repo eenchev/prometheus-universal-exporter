@@ -8,7 +8,8 @@ package kafka
 // kafkaReleases names, for each release, requests a client sends that it
 // raised or added, at the version it raised them to: the release's markers.
 // The versions are those of franz-go's kversion tables (BSD 3-clause),
-// which KMinion reads the version by; requests between brokers, or of a
+// which KMinion reads the version by, and, from 4.2 on, what the releases'
+// own brokers list; requests between brokers, or of a
 // controller, are left out, since a broker does not list them to a client
 // in every mode. 3.4 raised none a client sends, and 4.1's share groups are
 // a preview a cluster turns on; neither release has markers, and a broker
@@ -73,6 +74,8 @@ var kafkaReleases = []kafkaRelease{
 	{"3.9", []kafkaMarker{{kafkaKeyFetch, 17}, {kafkaKeyListOffsets, 9}, {kafkaKeyAPIVersions, 4}}},
 	{"4.0", []kafkaMarker{{kafkaKeyProduce, 12}, {kafkaKeyListOffsets, 10}, {kafkaKeyMetadata, 13}, {kafkaKeyDescribeGroups, 6}, {kafkaKeyDescribeTopicPartitions, 0}}},
 	{"4.2", []kafkaMarker{{kafkaKeyListOffsets, 11}, {kafkaKeyOffsetCommit, 10}, {kafkaKeyOffsetFetch, 10}}},
+	{"4.3", []kafkaMarker{{kafkaKeyDescribeLogDirs, 5}}},
+	{"4.4", []kafkaMarker{{kafkaKeyAPIVersions, 5}}},
 }
 
 // kafkaVersionAtLeast is the newest release whose markers, and every older

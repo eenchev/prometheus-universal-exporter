@@ -96,7 +96,7 @@ curl 'http://localhost:8080/probe?collector=jvm&target=http://app1:8778'
 | Key | Default | Notes |
 | --- | --- | --- |
 | `type` | — | **Required.** `jmx`. |
-| `mbeans` | every MBean | The MBeans read. Each entry's `mbean` is an ObjectName, `domain:key=value,...`, or a pattern: `*` and `?` in the domain, `*` in a value, or a property list that ends in `,*`, as `kafka.server:type=BrokerTopicMetrics,*`. Its `attributes` are the attributes read of each MBean it matches, every one when left out. At most 100 entries. An MBean two entries match is read by the first. |
+| `mbeans` | every MBean | The MBeans read. Each entry's `mbean` is an ObjectName, `domain:key=value,...`, or a pattern: `*` and `?` in the domain, `*` in a value, or a property list that ends in `,*`, as `kafka.server:type=BrokerTopicMetrics,*`. Its `attributes` are the attributes read of each MBean it matches, every one when left out. At most 100 entries. A `*` or `?` that a backslash escapes in a quoted value, `name="a\*b"`, is itself. An MBean two entries match is read by the first, in whatever order they write its properties. |
 | `format` | `document` | `document`, the JSON document below, or `jmx_exporter`, Prometheus text in [jmx_exporter's names](#jmx_exporters-names). |
 | `path` | `/jolokia/` | Added to the target, as for [`http`](REQUESTS.md). An agent served elsewhere, such as ActiveMQ's at `/api/jolokia/`, sets it. |
 | `basic_auth`, `bearer_token`, `bearer_token_file` | — | The agent's account, as for [`http`](AUTHENTICATION.md). |
@@ -116,7 +116,7 @@ lists. Every read asks that an attribute that fails is answered with its
 error rather than failing the read, that names keep their properties in
 the order the MBean was registered with, which jmx_exporter's names
 follow, that no stack trace comes back, and that an array or a map gives
-at most 1,000 entries.
+at most 10,001 entries.
 
 Jolokia refuses the whole bulk request for one name it cannot read, so
 each `mbean` is checked when the configuration loads, as JMX reads an
@@ -259,7 +259,7 @@ A scrape is bounded by these:
 - **MBeans:** at most 10,000 in an answer; more fail the scrape, saying to
   narrow `mbeans`.
 - **Depth:** a value is read for samples 16 objects deep at most, and the
-  agent gives at most 1,000 entries of an array or a map.
+  agent gives at most 10,001 entries of an array or a map.
 
 ## Errors and self-metrics
 
@@ -364,17 +364,18 @@ MUST ask for nothing but `version` and `read`.
   "config": ...}`, `attribute` only when the entry lists attributes, and
   `config` asking `ignoreErrors`, `canonicalNaming: false`,
   `includeStackTrace: false`, `serializeException: false` and
-  `maxCollectionSize: 1000`.
+  `maxCollectionSize: 10001`: Jolokia cuts the MBeans of a pattern at it
+  without saying so, so it MUST be past the limit of MBeans below.
 - An answer whose status is not 2xx MUST be left to fail as an `http`
   answer does. An answer that is not a JSON array of one
   response for each request MUST fail the scrape; one that is a single
   response with a status MUST fail it naming the status and the error.
 - A response's status other than 200 MUST be among `errors`, naming the
   entry's `mbean`, the status and the error, except a 404 to an entry that
-  is a pattern (it has `*` or `?`), which MUST read no MBean and be no
+  is a pattern (it has a `*` or `?` no backslash escapes), which MUST read no MBean and be no
   error. A pattern's value MUST be read as attributes by MBean name, and a
   name's as that MBean's attributes; a value of another shape MUST fail the
-  scrape. An MBean read by an entry MUST NOT be read again by a later one.
+  scrape. An MBean read by an entry MUST NOT be read again by a later one, its properties in the same order or not.
   An attribute whose value is a string beginning `ERROR: `, which
   `ignoreErrors` answers for one that failed, or is `Unsupported`, which
   Jolokia 2.1 answers for one the JVM does not support, MUST be left out,

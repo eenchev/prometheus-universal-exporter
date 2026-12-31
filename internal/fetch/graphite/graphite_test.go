@@ -147,12 +147,12 @@ func TestGraphiteFetch(t *testing.T) {
 // Inside quotes a backslash escapes the next character, as in Graphite's
 // grammar, so an escaped quote does not end the string.
 func TestGraphiteEscapedQuotes(t *testing.T) {
-	for _, expression := range []string{`aliasSub(a.b, 'it\'s', 'x')`, `alias(a.b, "say \"hi\"")`, `alias(a.b, 'ends in \\')`, `alias(a.b, '(')`} {
+	for _, expression := range []string{`aliasSub(a.b, 'it\'s', 'x')`, `alias(a.b, "say \"hi\"")`, `alias(a.b, 'ends in \\')`, `alias(a.b, '(')`, `disk.o\'neil.used`, `scale(disk.C\(x.used, 2)`} {
 		if err := checkGraphiteExpression(expression); err != nil {
 			t.Errorf("%s: %v", expression, err)
 		}
 	}
-	for expression, want := range map[string]string{`alias(a.b, 'x\')`: "has a ' that is never closed", `alias(a.b, "x\")`: `has a " that is never closed`} {
+	for expression, want := range map[string]string{`alias(a.b, 'x\')`: "has a ' that is never closed", `alias(a.b, "x\")`: `has a " that is never closed`, `disk.o'neil.used`: "has a ' that is never closed"} {
 		if err := checkGraphiteExpression(expression); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err=%v, want %q", expression, err, want)
 		}
@@ -406,5 +406,18 @@ func TestADebugReportShowsAGraphiteCollectorsOwnQuery(t *testing.T) {
 	}}
 	if got := redact.RequestURL(graphiteURL(t, &c, fetch.RequestOverrides{Params: overrides.Params}).String(), fetch.ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "target=app.%2A.requests.count") {
 		t.Errorf("a window the environment gave is shown: %s", got)
+	}
+}
+
+// A static target's blank from and until are none of its own: the
+// collector's window is asked for.
+func TestABlankGraphiteWindowIsTheCollectors(t *testing.T) {
+	c := graphiteCollector("a.b")
+	if err := fetch.ValidateRequest(&c); err != nil {
+		t.Fatal(err)
+	}
+	query := graphiteURL(t, &c, fetch.RequestOverrides{From: " ", Until: " "}).Query()
+	if query.Get("from") != "-15min" || query.Get("until") != "now" {
+		t.Fatalf("query %v", query)
 	}
 }

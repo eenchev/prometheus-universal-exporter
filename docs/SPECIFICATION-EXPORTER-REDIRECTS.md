@@ -306,7 +306,10 @@ probe or a static target.
    written, and withheld from the others.
 5. After a `301`, `302` or `303` a request whose method is not `GET` or
    `HEAD` MUST be sent on as a `GET` without its body, and such a redirect
-   MUST be followed, trusted or not. After a `307` or `308` the request is
+   MUST be followed, trusted or not; except that after a `301` or `302` the
+   form a `graphite` request posts for long expressions, which is a query that
+   only reads, MUST be sent again as after a `307`, since the server would
+   otherwise be asked for nothing. After a `307` or `308` the request is
    sent again with its method and its body: to a trusted destination the
    body MUST be sent again; a redirect that would send the body to a
    destination that is not trusted MUST be refused before anything is sent

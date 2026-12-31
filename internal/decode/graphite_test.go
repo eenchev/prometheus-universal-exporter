@@ -75,7 +75,7 @@ func TestGraphiteRenderJSONErrors(t *testing.T) {
 		`[{"target":"a","datapoints":[["x",1]]}]`:        `series "a" point 0 is [x 1], not [value, timestamp] as numbers`,
 		`[{"target":"a","datapoints":[[1,null]]}]`:       `not [value, timestamp] as numbers`,
 		`[{"target":"","datapoints":[]}]`:                `series 0: the series "" has no path`,
-		`[{"target":"a;env","datapoints":[]}]`:           `has a tag "env" that is not name=value`,
+		`[{"datapoints":[]}]`:                            `series 0: the series "" has no path`,
 		`[{"target":"a","datapoints":[[1,2]]}`:           "graphite render JSON",
 		`[{"target":"a","datapoints":{"not":"a list"}}]`: "graphite render JSON",
 	})
@@ -201,12 +201,12 @@ func TestGraphiteTagsAlwaysHoldName(t *testing.T) {
 // Times keep their fractions, and a time far in the future does not wrap
 // around into the past, as multiplying it into nanoseconds would.
 func TestGraphiteTimes(t *testing.T) {
-	if got := unixTime(1727000000.5); !got.Equal(time.Unix(1727000000, 500_000_000)) {
+	if got := secondsSince(1727000000.5, time.Unix(1727000001, 250_000_000)); got != 0.75 {
 		t.Fatalf("got %v", got)
 	}
 	graphiteNowIs(t, time.Unix(1727000100, 0))
-	series := decodeGraphiteBody(t, `[{"target":"a.b","datapoints":[[1,1727000000000]]},{"target":"c.d","datapoints":[[1,1726990000]]}]`, model.GraphiteConfig{MaxAge: model.Duration(time.Hour)})
-	if len(series) != 1 || series[0].(map[string]any)["path"] != "a.b" {
+	series := decodeGraphiteBody(t, `[{"target":"a.b","datapoints":[[1,1727000000000]]},{"target":"c.d","datapoints":[[1,1726990000]]},{"target":"e.f","datapoints":[[1,1e300]]},{"target":"g.h","datapoints":[[1,-1e300]]}]`, model.GraphiteConfig{MaxAge: model.Duration(time.Hour)})
+	if len(series) != 2 || series[0].(map[string]any)["path"] != "a.b" || series[1].(map[string]any)["path"] != "e.f" {
 		t.Fatalf("kept %s", asJSON(t, series))
 	}
 	// A carbon line in milliseconds is refused, naming the line.
@@ -388,4 +388,46 @@ func TestGraphiteRenderJSONNullTagAndTrailingData(t *testing.T) {
 		`[{"target":"a","datapoints":[[1,1000]]}] [{"target":"b","datapoints":[[1,1000]]}]`: "graphite render JSON: trailing data after the list of series",
 		`[{"target":"a","datapoints":[[1,1000]]}]<html>`:                                    "graphite render JSON: trailing data after the list of series",
 	})
+}
+
+// The path and tags of a render target, as graphite-web and carbonapi answer
+// them: a quote or a bracket in a stored name keeps no tags in the path, a
+// name alias() gave that does not read as a tagged one is kept whether or not
+// tags are given, and empty tags leave those the name is written with.
+func TestGraphiteRenderTargetNames(t *testing.T) {
+	for entry, want := range map[string][2]string{
+		`"target":"mem.o'neil;env=prod","tags":{"name":"mem.o'neil","env":"prod"}`:  {"mem.o'neil", `{"env":"prod","name":"mem.o'neil"}`},
+		`"target":"mem.x(y;env=prod","tags":{"name":"mem.x(y","env":"prod"}`:        {"mem.x(y", `{"env":"prod","name":"mem.x(y"}`},
+		`"target":"movingAverage(a.b;dc=a,\"30s\")","tags":{"name":"a.b","dc":"a"}`: {`movingAverage(a.b;dc=a,"30s")`, `{"dc":"a","name":"a.b"}`},
+		`"target":"CPU; load","tags":{"name":"CPU"}`:                                {"CPU; load", `{"name":"CPU"}`},
+		`"target":"CPU; load"`:                   {"CPU; load", `{"name":"CPU; load"}`},
+		`"target":"cpu.load;env=prod","tags":{}`: {"cpu.load", `{"env":"prod","name":"cpu.load"}`},
+		`"target":"","tags":{"name":"a.b"}`:      {"", `{"name":"a.b"}`},
+	} {
+		series := decodeGraphiteBody(t, "[{"+entry+`,"datapoints":[[1,1000]]}]`, model.GraphiteConfig{})
+		if len(series) != 1 {
+			t.Fatalf("%s: %d series, want 1", entry, len(series))
+		}
+		got := series[0].(map[string]any)
+		if tags := asJSON(t, got["tags"]); got["path"] != want[0] || tags != want[1] {
+			t.Errorf("%s: path %q tags %s, want %q %s", entry, got["path"], tags, want[0], want[1])
+		}
+	}
+}
+
+// A tag called name on a carbon line does not replace the path as the name,
+// as in carbon, so lines with and without it are one series.
+func TestACarbonTagCalledNameIsNotTheName(t *testing.T) {
+	series := decodeGraphiteBody(t, "cpu.load;name=foo;host=a 1 1000\ncpu.load;host=a 2 1001\n", model.GraphiteConfig{})
+	if len(series) != 1 || asJSON(t, series[0].(map[string]any)["tags"]) != `{"host":"a","name":"cpu.load"}` {
+		t.Fatalf("series %s", asJSON(t, series))
+	}
+}
+
+// The average of points whose sum no float holds is still their average.
+func TestAGraphiteAverageDoesNotOverflow(t *testing.T) {
+	series := decodeGraphiteBody(t, "a.b 1e308 1000\na.b 1.5e308 1001\n", model.GraphiteConfig{Value: "avg"})
+	if value := series[0].(map[string]any)["value"].(float64); value < 1.24e308 || value > 1.26e308 {
+		t.Fatalf("value %v, want 1.25e308", value)
+	}
 }

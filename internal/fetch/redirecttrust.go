@@ -112,6 +112,9 @@ func settleRedirect(ctx context.Context, req *http.Request, via []*http.Request)
 		return redirectHop{}
 	}
 	first := via[0]
+	if guard.formPost {
+		repostForm(req, first)
+	}
 	hop := redirectHop{host: req.URL.Hostname()}
 	firstHost, _, firstOK := wireHost(first.URL.Hostname())
 	host, _, ok := wireHost(hop.host)
@@ -145,6 +148,31 @@ func settleRedirect(ctx context.Context, req *http.Request, via []*http.Request)
 	guard.lastHop = hop
 	guard.mu.Unlock()
 	return hop
+}
+
+// repostForm makes req, the request a 301 or 302 leads to, the POST of the
+// form that first was. Go makes it a GET without the body, as browsers do.
+// The form is a query too long for a URL (RequestOverrides.FormPost), whose
+// GET a redirect would have sent on whole, so without it the server would be
+// asked for nothing: a graphite collector behind a redirect to https got a
+// picture for an answer. A 303 asks for a GET and gets one, and a 307 or 308
+// has the body already. The hop is then judged as any that sends a body
+// (refusal).
+func repostForm(req, first *http.Request) {
+	if req.Body != nil || req.Response == nil || first.GetBody == nil {
+		return
+	}
+	if status := req.Response.StatusCode; status != http.StatusMovedPermanently && status != http.StatusFound {
+		return
+	}
+	body, err := first.GetBody()
+	if err != nil {
+		return
+	}
+	req.Method, req.Body, req.GetBody, req.ContentLength = first.Method, body, first.GetBody, first.ContentLength
+	if contentType, ok := first.Header["Content-Type"]; ok {
+		req.Header["Content-Type"] = contentType
+	}
 }
 
 // carryEverything gives a trusted hop the headers of the first request. The

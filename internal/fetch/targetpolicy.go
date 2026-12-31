@@ -600,6 +600,10 @@ type PolicyGuard struct {
 	// something that chooses the family itself. Such a host is refused
 	// instead of being reached over a family the request did not ask for.
 	ipFamily string
+	// formPost says the request is a query sent as a form
+	// (RequestOverrides.FormPost), which a redirect sends again
+	// (repostForm).
+	formPost bool
 }
 
 // certificateOwner names whose client certificate the request presents.

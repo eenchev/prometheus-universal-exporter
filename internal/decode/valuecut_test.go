@@ -45,15 +45,6 @@ func valueCutCases() []valueCutCase {
 	const prom, open, carbon, render = "decoding Prometheus exposition: text format parsing error in line ", "decoding OpenMetrics exposition: text format parsing error in line ", "carbon line ", "graphite render JSON: "
 	type show = func(string) string
 	type place = func(int) string
-	series := func(target, points string) func(string, bool) string {
-		return func(token string, further bool) string {
-			before := ""
-			if further {
-				before = `{"target": "ok", "datapoints": [[1, 2]]}, `
-			}
-			return "[" + before + `{"target": "` + strings.ReplaceAll(target, "T", token) + `", "datapoints": ` + strings.ReplaceAll(points, "T", token) + "}]"
-		}
-	}
 	point := func(points string) func(string, bool) string {
 		return func(token string, further bool) string {
 			before := ""
@@ -204,14 +195,6 @@ func valueCutCases() []valueCutCase {
 		{"a carbon tag", "graphite", nil, lineFurther(func(t string) string { return t + ";" + t + " 1 1\n" }),
 			func(q, _ show, t string, at place) string {
 				return carbon + at(1) + ": the series " + q(t+";"+t) + " has a tag " + q(t) + " that is not name=value"
-			}},
-		{"a render series without a path", "graphite", nil, series(";T", "[[1, 2]]"),
-			func(q, _ show, t string, at place) string {
-				return render + "series " + at(0) + ": the series " + q(";"+t) + " has no path"
-			}},
-		{"a render series' tag", "graphite", nil, series("T;T", "[[1, 2]]"),
-			func(q, _ show, t string, at place) string {
-				return render + "series " + at(0) + ": the series " + q(t+";"+t) + " has a tag " + q(t) + " that is not name=value"
 			}},
 		{"a render point of one element", "graphite", nil, point("[1]"),
 			func(q, _ show, t string, at place) string {

@@ -93,10 +93,11 @@ origin therefore carries everything again once it is back.
 **The body.** A `301`, `302` or `303` turns a `POST`, `PUT`, `PATCH` or
 `DELETE` into a `GET` without a body, and without the `Content-Type` and the
 other headers that describe one. That redirect has nothing to withhold and
-is followed. A `307` or `308` sends the request again as it was. With a body
-(the collector's `body`, a `body` probe parameter, or the form that a
-[`graphite`](GRAPHITE.md) collector posts for long expressions) it is
-followed only to a trusted destination. Otherwise the probe fails:
+is followed. The one exception is the form that a [`graphite`](GRAPHITE.md)
+collector posts for long expressions: it only reads, and is posted again
+after a `301` or `302` too. A `307` or `308` sends the request again as it was. With a body
+(the collector's `body`, a `body` probe parameter, or a `graphite`
+collector's form) it is followed only to a trusted destination. Otherwise the probe fails:
 
 ```text
 redirect to https://other.example/x refused: it would send the request body to other.example, which is not the origin the request was made to and is not listed in request.redirect_trusted_hosts

@@ -482,6 +482,9 @@ metrics:
   `@type`. Its type is found in the same files, or among the well-known types
   built into the exporter. A type in neither fails the decode, naming it, so
   name the file that defines it in `proto_files` too.
+- A value the mapping has no form for, such as a `Timestamp` out of its range
+  or an unset `google.protobuf.Value`, is written as in a `grpc` answer
+  ([The answer](GRPC.md#the-answer)).
 - `jq`, `yq` and `python` read the document. `auto` never selects this
   decoder.
 - The files are read when the configuration loads. A file that does not

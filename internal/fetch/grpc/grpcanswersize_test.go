@@ -1,6 +1,7 @@
 package grpc
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -41,8 +42,8 @@ func (rawCodec) Unmarshal(data mem.BufferSlice, v any) error {
 }
 
 // startRawGRPC serves the queue service's GetStats with answer, as it is on
-// the wire.
-func startRawGRPC(t *testing.T, answer []byte) string {
+// the wire, or compressed with a compressor.
+func startRawGRPC(t *testing.T, answer []byte, compressors ...string) string {
 	t.Helper()
 	listener := grpctest.Listen(t)
 	server := grpc.NewServer(grpc.ForceServerCodecV2(rawCodec{}))
@@ -51,10 +52,15 @@ func startRawGRPC(t *testing.T, answer []byte) string {
 		HandlerType: (*any)(nil),
 		Methods: []grpc.MethodDesc{{
 			MethodName: "GetStats",
-			Handler: func(_ any, _ context.Context, dec func(any) error, _ grpc.UnaryServerInterceptor) (any, error) {
+			Handler: func(_ any, ctx context.Context, dec func(any) error, _ grpc.UnaryServerInterceptor) (any, error) {
 				var in []byte
 				if err := dec(&in); err != nil {
 					return nil, err
+				}
+				for _, name := range compressors {
+					if err := grpc.SetSendCompressor(ctx, name); err != nil {
+						return nil, err
+					}
 				}
 				return answer, nil
 			},
@@ -101,6 +107,29 @@ func TestGRPCAnAnswerWhoseJSONIsOverTheLimitIsRefusedBeforeItIsDecoded(t *testin
 	}
 	if code, _ := fetch.GRPCStatusCode(checked, err); code != 0 {
 		t.Fatalf("code %d, want 0: the call was answered OK", code)
+	}
+}
+
+// An answer the server compressed with gzip is read, and held to the response
+// limit at its size once decompressed.
+func TestACompressedGRPCAnswerIsRead(t *testing.T) {
+	answer := bytes.Repeat([]byte{0x0a, 0x00}, 10_000) // empty shards
+	addr := startRawGRPC(t, answer, "gzip")
+	dir := t.TempDir()
+	c := grpcCollector()
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) {
+		r.Descriptors, r.ProtoFiles, r.ProtoImportPaths = "proto", []string{grpctest.WriteSources(t, dir)}, []string{dir}
+	})
+	resp, err := fetch.FetchCollector(context.Background(), addr, validGRPC(t, c), fetch.RequestOverrides{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := bytes.Count(resp.Body, []byte(`"depth"`)); got != 10_000 {
+		t.Errorf("%d shards", got)
+	}
+	c.Limits.MaxResponseBytes = 10_000
+	if _, err := fetch.FetchCollector(context.Background(), addr, validGRPC(t, c), fetch.RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) {
+		t.Errorf("over the limit once decompressed: %v", err)
 	}
 }
 

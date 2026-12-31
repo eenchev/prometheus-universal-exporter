@@ -227,7 +227,9 @@ the device answered UNIMPLEMENTED: unsupported encoding JSON; it serves no gNMI 
 
 `UNAUTHENTICATED` and `PERMISSION_DENIED` say to check `username`,
 `password_file` and the account's rights; `NOT_FOUND` and
-`INVALID_ARGUMENT` say to check `paths` and `prefix`. An answer that is no
+`INVALID_ARGUMENT` say to check `paths` and `prefix`, and that the device
+serves the `encoding` and the `data_type`, which some refuse with one of
+them. An answer that is no
 GetResponse, or that carries the deprecated `error`, fails it too, and so
 does a device that cannot be reached, or a TLS handshake that fails. With
 the `types.gnmi` [self-metric group](SELF-METRICS.md#groups), on by
@@ -288,7 +290,7 @@ push.
 ## Troubleshooting
 
 - **`UNIMPLEMENTED`**: the device serves no gNMI on that port, or not the
-  encoding asked. Many devices take `json_ietf` alone, some `json` alone,
+  encoding asked, for which others answer `INVALID_ARGUMENT`. Many devices take `json_ietf` alone, some `json` alone,
   and some only `proto`; set `encoding`.
 - **`UNAUTHENTICATED`**: the account is wrong, or the device wants TLS
   before it takes an account; add a `tls` block.
@@ -349,7 +351,7 @@ connection that is not TLS MUST fail before anything is sent unless
   deadline, 10 seconds when none is set, and send one GetRequest of the
   paths, the prefix with `gnmi_target` as its target, the data type and the
   encoding, as gnmi.proto encodes them; with an account, the metadata
-  `username` and `password`.
+  `username` and `password`. It MUST read an answer compressed with gzip.
 - A status other than OK MUST fail the scrape, naming the code and the
   device's message. An answer that is no GetResponse, or that has the
   deprecated `error`, MUST fail it.

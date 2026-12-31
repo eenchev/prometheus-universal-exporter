@@ -81,9 +81,7 @@ func decodeProtobuf(body []byte, c *model.Collector) ([]byte, error) {
 	if err := proto.Unmarshal(body, message); err != nil {
 		return nil, fmt.Errorf("the body is not a %s message: %w", desc.FullName(), err)
 	}
-	options := grpcJSON
-	options.Resolver = answerResolver(dynamicpb.NewTypes(files))
-	return options.Marshal(message)
+	return writeGRPCJSON(message, dynamicpb.NewTypes(files))
 }
 
 // protobufDecoderNamedFiles are the files a collector's decoder.protobuf

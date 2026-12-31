@@ -441,16 +441,16 @@ func explain(err error) error {
 		return err
 	}
 	switch status.Code {
+	case 0x80180000, 0x80120000:
+		return fmt.Errorf("%w: the server does not take a certificate of these uses; make the exporter's as docs/OPCUA.md#security does", err)
 	case 0x801A0000, 0x80130000:
-		return fmt.Errorf("%w: the server does not trust the exporter's certificate yet; move it to the server's trusted certificates", err)
-	case 0x80210000, 0x801F0000:
+		return fmt.Errorf("%w: the server does not trust the exporter's certificate yet; move it to the server's trusted certificates, or, when it is among them, make it as docs/OPCUA.md#security does", err)
+	case 0x80200000, 0x80210000, 0x801F0000:
 		return fmt.Errorf("%w: check request.username and password_file, and that the user may read", err)
 	case 0x80550000:
 		return fmt.Errorf("%w: the server does not take this security_policy", err)
 	case 0x80170000:
 		return fmt.Errorf("%w: make the URI of the exporter's certificate's subject alternative names one the server takes", err)
-	case 0x80100000:
-		return fmt.Errorf("%w: the server reads fewer nodes in one Read; split request.nodes over two collectors", err)
 	}
 	return err
 }
@@ -461,7 +461,7 @@ func opcuaKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"security_policy": {"enum": schemarule.OptionalEnum(opcuaPolicies), "description": "opcua: None, the default, or Basic256Sha256, which signs the channel with the exporter's application certificate, request.tls.cert_file and key_file. See docs/OPCUA.md#security."},
 		"security_mode":   {"enum": schemarule.OptionalEnum(opcuaModes), "description": "opcua: None with security_policy None; Sign or SignAndEncrypt, the default, with Basic256Sha256."},
-		"nodes":           {"minItems": 1, "maxItems": opcuaMaxNodes, "description": "opcua, required: the nodes a scrape reads the Value of, in one Read, each under its name in the document. See docs/OPCUA.md#nodes."},
+		"nodes":           {"minItems": 1, "maxItems": opcuaMaxNodes, "description": "opcua, required: the nodes a scrape reads the Value of, in one Read when the server takes as many, each under its name in the document. See docs/OPCUA.md#nodes."},
 		"nodes[]":         {"required": []string{"name", "node_id"}},
 		"nodes[].name":    {"pattern": model.DocumentName.String(), "not": map[string]any{"const": model.DocumentErrors}, "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, not errors, unique among the collector's nodes."},
 		"nodes[].node_id": {"pattern": `^(ns=[0-9]+;)?[isgb]=.+$`, "description": "The node, as OPC UA writes its ID: [ns=<namespace>;]i=<number>, s=<string>, g=<guid> or b=<base64>, such as ns=2;s=Machine1/Temperature."},

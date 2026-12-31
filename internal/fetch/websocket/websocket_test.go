@@ -363,6 +363,41 @@ func TestAWebSocketScrapeSaysWhyTheServerClosed(t *testing.T) {
 	}
 }
 
+// A scrape of several messages that got none answers an empty list when the
+// server closed in order, and fails, saying why, when it closed for an error
+// or without a close frame.
+func TestAWebSocketListIsNotEmptyForAnErrorsClose(t *testing.T) {
+	for name, tc := range map[string]struct {
+		frames []wsFrame
+		want   string
+	}{
+		"in order":           {frames: []wsFrame{{0x80 | wsClose, "\x03\xe8"}}},
+		"going away":         {frames: []wsFrame{{0x80 | wsClose, "\x03\xe9bye"}}},
+		"no status":          {frames: []wsFrame{{0x80 | wsClose, ""}}},
+		"an error":           {frames: []wsFrame{{0x80 | wsClose, "\x03\xf0no token"}}, want: `: the server closed the WebSocket with status 1008, "no token"`},
+		"without a close":    {want: ": the server closed the WebSocket"},
+		"after a message":    {frames: []wsFrame{{0x80 | wsText, "1"}, {0x80 | wsClose, "\x03\xf3"}}},
+		"a message, no more": {frames: []wsFrame{{0x80 | wsText, "1"}}},
+	} {
+		s := newWSServer(t, false)
+		s.set(func() { s.frames, s.closeAfter = tc.frames, true })
+		resp, err := fetch.FetchCollector(context.Background(), s.Addr, wsCollector(t, WebSocketConfig{ReadMessages: 3}), fetch.RequestOverrides{}, nil)
+		if tc.want != "" {
+			if err == nil || !strings.HasSuffix(err.Error(), "no message came from ws://"+s.Addr+"/"+tc.want) {
+				t.Errorf("%s: %v, want %q", name, err, tc.want)
+			}
+			continue
+		}
+		want := "[]"
+		if tc.frames[0].payload == "1" {
+			want = `[{"payload":"1","json":1,"binary":false}]`
+		}
+		if err != nil || string(resp.Body) != want {
+			t.Errorf("%s: %v, want %s", name, err, want)
+		}
+	}
+}
+
 // A server whose answer to the handshake never ends its headers is given
 // up on at 64 KiB of them, long before the scrape's deadline.
 func TestAWebSocketScrapeGivesUpOnHeadersWithoutEnd(t *testing.T) {

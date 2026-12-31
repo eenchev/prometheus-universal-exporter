@@ -65,7 +65,7 @@ collectors:
 | --- | --- | --- |
 | `type` | — | **Required.** `bacnet`. |
 | `points` | — | **Required.** Up to 1000 [points](#points). |
-| `points_per_request` | `20` | How many points one ReadPropertyMultiple asks for, 1 to 100. |
+| `points_per_request` | `20` | How many points one ReadPropertyMultiple asks for, 1 to 100. See [Limits](#limits). |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters for the collector's
@@ -151,8 +151,11 @@ A scrape ends at its deadline: the probe's `timeout` or the scrape timeout,
 or 10 seconds when it has neither. A request no answer comes to is sent
 again every 3 seconds, the standard's APDU timeout. An answer is never
 segmented: a device whose answer to `points_per_request` points would not
-fit one message aborts the request, and a smaller `points_per_request`
-splits it.
+fit one message aborts the request, which is then made again in halves, and
+the scrape's later requests ask for as few points as were answered. A
+`points_per_request` the device answers saves each scrape the refused
+requests. A request refused for one of its points is made again in halves
+too; a scrape does either 20 times at most.
 
 ## Errors and self-metrics
 
@@ -169,12 +172,14 @@ collector's other metrics are exported. Export a flag as itself,
 `.supply_temp_flags[1]`, 1 for `true` and 0 for `false`, and not as
 `if .supply_temp_flags[1] then 1 else 0 end`, which is 0 for one that could
 not be read too. A rule such as `.errors | length` tells a partial answer
-apart. Some devices answer a whole request with one error when one of its
-points is unknown: every point of that request is then `null`, under one
-error naming them by number, and `points_per_request: 1` finds which it is.
+apart. Some devices refuse a whole request, with an error, a reject or an
+abort, for one point that is unknown or whose value does not fit a message:
+the request is made again in halves, and that point alone is `null`. Past
+the 20 times a scrape does so, every point of a refused request is `null`,
+under one error naming them by number.
 
-The scrape fails when every point is answered with an error. So does a
-rejected or aborted request, a router that has no route to the
+The scrape fails when no point could be read. So does a device that does not
+know ReadPropertyMultiple (`unrecognized-service`), a router that has no route to the
 network (`a router has no route to network 2001`), and no answer by the
 deadline (`no answer to 3 requests sent`). With the `types.bacnet`
 [self-metric group](SELF-METRICS.md#groups), on by default,
@@ -203,7 +208,10 @@ sent again, and the points answered with an error. With
 - **`unknown-object`, `unknown-property`**: the object or the property is
   not the device's; a vendor's tool, or the device object's `object-list`,
   lists them.
-- **`segmentation not supported`**, an abort: lower `points_per_request`.
+- **`segmentation not supported`**, an abort, for one point: its value does
+  not fit one message, as a long `object-list`; it cannot be read. On a debug
+  run's timeline, for a whole request: a lower `points_per_request` spares
+  the device the refused requests.
 - **Discovery finds nothing**: the Who-Is did not reach the network, or the
   I-Am went to a port another program holds.
 
@@ -250,11 +258,16 @@ static target's request block takes `timeout`.
   the points asked, in their order. A point answered with an error, or whose
   value is made of tagged parts, a text of a character set other than UTF-8,
   UCS-2 and ISO 8859-1, or of a type BACnet does not define, MUST be `null`
-  and among `errors`, naming the point; so MUST every point of a request answered with an Error PDU, as
-  one error; and the other points MUST be kept. The scrape MUST fail, naming
-  the first, when every point is so. A Reject or an Abort PDU, a segmented
-  answer and a router's Reject-Message-To-Network MUST fail the scrape,
-  naming what failed.
+  and among `errors`, naming the point; and the other points MUST be kept.
+  The scrape MUST fail, naming the first, when every point is so.
+- A request answered with an Error, a Reject or an Abort PDU, or with a
+  segmented answer, MUST be made again in halves, at most 20 times a scrape,
+  and a point refused alone MUST be `null` and among `errors`; so MUST every
+  point of a refused request that is not made again, as one error. Once both
+  halves of a request whose answer did not fit were answered, the scrape's
+  later requests MUST ask for no more points than a half. A Reject of an
+  unrecognized service and a router's Reject-Message-To-Network MUST fail the
+  scrape, naming what failed.
 - The answer MUST be a JSON document with each point's value under its
   name, as [Points](#points) says, and `errors`, a list of sentences, empty
   when every point was read; a REAL or Double that is no number MUST

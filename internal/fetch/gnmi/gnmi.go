@@ -19,6 +19,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials"
+	_ "google.golang.org/grpc/encoding/gzip" // a device may compress its answers
 	"google.golang.org/grpc/mem"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -499,7 +500,7 @@ func callError(ctx context.Context, err error, limit int64, secure bool) error {
 	case codes.Unauthenticated, codes.PermissionDenied:
 		return model.MarkError(fmt.Errorf("the device answered %s: %s; check request.username and password_file, and the account's rights on the device", name, said), fetch.ErrCredentialRefused)
 	case codes.NotFound, codes.InvalidArgument:
-		return fmt.Errorf("the device answered %s: %s; check request.paths and prefix against the models the device serves", name, said)
+		return fmt.Errorf("the device answered %s: %s; check request.paths and prefix against the models the device serves, and that it serves request.encoding and data_type", name, said)
 	case codes.Unavailable:
 		// A device that speaks TLS closes a plaintext connection before
 		// it sends HTTP/2's preface.

@@ -42,8 +42,8 @@ import (
 // null, and errors says why; the scrape fails when every point is.
 //
 // The answers are not segmented: a request whose answer would not fit one
-// message is refused by the device, and a smaller points_per_request
-// splits it. The type only reads, and needs nothing outside the standard
+// message is refused by the device, and is made again in halves, as is one
+// refused for one of its points. The type only reads, and needs nothing outside the standard
 // library.
 
 // BACnetConfig is a bacnet collector's own request keys.
@@ -231,45 +231,107 @@ func (bacnetRequester) Fetch(ctx context.Context, raw string, c *model.Collector
 	}
 	var invoke [1]byte
 	_, _ = rand.Read(invoke[:])
-	label := target.label()
-	var doc fetch.ValueDocument
-	for first := 0; first < len(refs); first += own.PointsPerRequest {
-		last := min(first+own.PointsPerRequest, len(refs))
-		var names []string
-		for _, p := range own.Points[first:last] {
-			names = append(names, p.Name)
+	scan := &scrapeReads{conn: conn, target: target, label: target.label(), points: own.Points, refs: refs, invoke: invoke[0], most: own.PointsPerRequest, splits: bacnetMaxSplits}
+	for first := 0; first < len(refs); {
+		last := min(first+scan.most, len(refs))
+		if err := scan.read(ctx, first, last); err != nil {
+			return nil, err
 		}
-		fetch.TraceRequest(ctx, "READ", label, http.Header{"Bacnet-Points": {strings.Join(names, " ")}}, "", false)
-		invoke[0]++
-		results, sent, err := readBatch(ctx, conn, target.routed, invoke[0], refs[first:last])
-		fetch.CountType(ctx, "requests_total", "", uint64(sent)) // #nosec G115 -- a few
-		fetch.CountType(ctx, "resends_total", "", uint64(max(sent-1, 0)))
-		if err == nil {
-			err = bacnetValues(ctx, &doc, own.Points[first:last], refs[first:last], results)
-		}
-		if err != nil {
-			err = fmt.Errorf("points %d to %d of %s: %w", first, last-1, label, err)
-			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-			// A device may answer one error to all the points of a request,
-			// which says nothing of those of the others.
-			if !errors.As(err, new(*bacnetwire.Error)) {
-				return nil, err
-			}
-			fetch.CountType(ctx, "point_errors_total", "", uint64(last-first)) // #nosec G115 -- at most bacnetMaxPerBatch
-			for _, p := range own.Points[first:last] {
-				doc.Null(p.Name)
-			}
-			doc.List(err)
-			continue
-		}
-		fetch.TraceOutcome(ctx, fmt.Sprintf("%d value%s after %d sent", last-first, model.Plural(last-first), sent))
+		first = last
 	}
-	body, err := doc.JSON()
+	body, err := scan.doc.JSON()
 	if err != nil {
 		return nil, err
 	}
 	fetch.TraceFacts(ctx, fetch.IntFact("bacnet.points", len(own.Points)))
 	return fetch.JSONBody(body, raw, c, start), nil
+}
+
+// scrapeReads are the reads of one scrape's points.
+type scrapeReads struct {
+	conn   net.Conn
+	target bacnetTarget
+	label  string
+	points []BACnetPoint
+	refs   []bacnetwire.Reference
+	doc    fetch.ValueDocument
+	invoke byte
+	// most is how many points a request asks for, lowered once the device
+	// showed that the answer to as many does not fit one message, splits how
+	// many more refused requests may be asked again in halves, and refusals
+	// how many were refused.
+	most, splits, refusals int
+}
+
+// bacnetMaxSplits bounds the requests of a scrape that are asked again in
+// halves: a device that refuses every point would otherwise be asked for
+// each of them.
+const bacnetMaxSplits = 20
+
+// read reads the points from first to before last in one request. A device
+// may refuse a whole request for one of its points, or for an answer that
+// would not fit one message, which says nothing of the others: the request
+// is then made again in halves, down to the point it was refused for, which
+// is null and among the document's errors.
+func (s *scrapeReads) read(ctx context.Context, first, last int) error {
+	var names []string
+	for _, p := range s.points[first:last] {
+		names = append(names, p.Name)
+	}
+	fetch.TraceRequest(ctx, "READ", s.label, http.Header{"Bacnet-Points": {strings.Join(names, " ")}}, "", false)
+	s.invoke++
+	results, sent, err := readBatch(ctx, s.conn, s.target.routed, s.invoke, s.refs[first:last])
+	fetch.CountType(ctx, "requests_total", "", uint64(sent)) // #nosec G115 -- a few
+	fetch.CountType(ctx, "resends_total", "", uint64(max(sent-1, 0)))
+	if err == nil {
+		err = bacnetValues(ctx, &s.doc, s.points[first:last], s.refs[first:last], results)
+	}
+	if err == nil {
+		fetch.TraceOutcome(ctx, fmt.Sprintf("%d value%s after %d sent", last-first, model.Plural(last-first), sent))
+		return nil
+	}
+	refused, _ := errors.AsType[*bacnetwire.RequestError](err)
+	if _, answered := errors.AsType[*bacnetwire.Error](err); answered {
+		err = fmt.Errorf("the device answered %w", err)
+	} else if refused == nil {
+		err = fmt.Errorf("points %d to %d of %s: %w", first, last-1, s.label, err)
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+		return err
+	}
+	fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+	s.refusals++
+	if n := last - first; n > 1 && s.splits > 0 {
+		s.splits--
+		before, half := s.refusals, first+(n+1)/2
+		if err := s.read(ctx, first, half); err != nil {
+			return err
+		}
+		if err := s.read(ctx, half, last); err != nil {
+			return err
+		}
+		// Both halves were answered, so it was their number, and not one
+		// point's long value, that did not fit.
+		if refused != nil && refused.TooLong && s.refusals == before {
+			s.most = min(s.most, half-first)
+		}
+		return nil
+	}
+	fetch.CountType(ctx, "point_errors_total", "", uint64(last-first)) // #nosec G115 -- at most bacnetMaxPerBatch
+	if last-first == 1 {
+		p := s.points[first]
+		s.doc.Fail(p.Name, fmt.Errorf("%s: %w", p.shown(), err))
+		return nil
+	}
+	for _, p := range s.points[first:last] {
+		s.doc.Null(p.Name)
+	}
+	s.doc.List(fmt.Errorf("points %d to %d of %s: %w", first, last-1, s.label, err))
+	return nil
+}
+
+// shown is the point as an error names it.
+func (p BACnetPoint) shown() string {
+	return fmt.Sprintf("point %s (%s %s)", p.Name, p.Object, p.Property)
 }
 
 // readBatch sends a ReadPropertyMultiple of refs to the device, again
@@ -327,7 +389,7 @@ func bacnetValues(ctx context.Context, doc *fetch.ValueDocument, points []BACnet
 	}
 	for i, r := range results {
 		p := points[i]
-		where := fmt.Sprintf("point %s (%s %s)", p.Name, p.Object, p.Property)
+		where := p.shown()
 		switch {
 		case errors.Is(r.Err, bacnetwire.ErrConstructed):
 			doc.Fail(p.Name, fmt.Errorf("%s: %w; read one of its parts, or another property", where, r.Err))
@@ -356,6 +418,6 @@ func bacnetKeyRules() map[string]map[string]any {
 		"points[].name":      {"pattern": model.DocumentName.String(), "not": map[string]any{"const": model.DocumentErrors}, "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, not errors, unique among the collector's points."},
 		"points[].object":    {"pattern": `^[a-z0-9-]+:[0-9]+$`, "description": "The object, type:instance, the type by its name, such as analog-input, binary-value or device, or its number: " + strings.Join(bacnetwire.ObjectTypeNames(), ", ") + "."},
 		"points[].property":  {"pattern": `^([a-z0-9-]+)?$`, "description": "The property read, present-value when left out, by its name or number: " + strings.Join(bacnetwire.PropertyNames(), ", ") + "."},
-		"points_per_request": {"minimum": 0, "maximum": bacnetMaxPerBatch, "description": "bacnet: how many points one ReadPropertyMultiple asks for, " + strconv.Itoa(bacnetDefaultPerBatch) + " when left out or 0; lower it for a device whose answer would not fit one message."},
+		"points_per_request": {"minimum": 0, "maximum": bacnetMaxPerBatch, "description": "bacnet: how many points one ReadPropertyMultiple asks for, " + strconv.Itoa(bacnetDefaultPerBatch) + " when left out or 0. A request whose answer would not fit one message is made again in halves; a lower number spares that."},
 	}
 }

@@ -110,10 +110,13 @@ func countryOrders(r region) map[string]int {
 	return split(orders(r), codes, func(c string) float64 { return shares[c] })
 }
 
-func allOrders() int {
+func allOrders() int { return allOrdersAt(worldSeconds()) }
+
+// allOrdersAt is allOrders at t seconds of the world.
+func allOrdersAt(t float64) int {
 	n := 0
 	for _, r := range regions {
-		n += orders(r)
+		n += ordersAt(r, t)
 	}
 	return n
 }
@@ -295,25 +298,29 @@ fake_node_memory_bytes %d
 	})
 }
 
-// payments answers the gateway's status as XML in two namespaces: each
-// provider's state, its share of the orders as transactions, its declines
-// and its latency.
-func payments(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/xml")
-	total := allOrders()
-	var b strings.Builder
-	fmt.Fprintf(&b, `<?xml version="1.0" encoding="UTF-8"?>
-<gw:gateway xmlns:gw="urn:demo:payments:gateway" xmlns:p="urn:demo:payments:provider" generated="%s">
-  <gw:providers>
-`, time.Now().UTC().Format(time.RFC3339))
+// providerPayments is how many payments each provider took at t seconds of the
+// world: the orders split as the countries and warehouses are, so that they
+// add up to the orders exactly.
+func providerPayments(t float64) map[string]int {
 	ids := make([]string, len(providers))
 	shares := map[string]float64{}
 	for i, p := range providers {
 		ids[i], shares[p.id] = p.id, p.share
 	}
-	// Split as the countries and warehouses are, so the providers'
-	// transactions add up to the orders exactly.
-	byProvider := split(total, ids, func(id string) float64 { return shares[id] })
+	return split(allOrdersAt(t), ids, func(id string) float64 { return shares[id] })
+}
+
+// payments answers the gateway's status as XML in two namespaces: each
+// provider's state, its share of the orders as transactions, its declines
+// and its latency.
+func payments(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/xml")
+	var b strings.Builder
+	fmt.Fprintf(&b, `<?xml version="1.0" encoding="UTF-8"?>
+<gw:gateway xmlns:gw="urn:demo:payments:gateway" xmlns:p="urn:demo:payments:provider" generated="%s">
+  <gw:providers>
+`, time.Now().UTC().Format(time.RFC3339))
+	byProvider := providerPayments(worldSeconds())
 	for _, p := range providers {
 		tx := byProvider[p.id]
 		fmt.Fprintf(&b, `    <p:provider id="%s" state="%s">

@@ -84,7 +84,7 @@ func TestAnIAmWithABooleanIsNone(t *testing.T) {
 }
 
 // A router's Reject-Message-To-Network fails the request, naming the
-// network; an abort for segmentation says what to change.
+// network; an abort for segmentation says why.
 func TestFailuresOfARequest(t *testing.T) {
 	reject, _ := hex.DecodeString("810a000a0180030107d1")
 	if _, err := Parse(reject); err == nil || !strings.Contains(err.Error(), "no route to network 2001") {
@@ -95,7 +95,7 @@ func TestFailuresOfARequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Results(7); err == nil || !strings.Contains(err.Error(), "points_per_request") {
+	if _, err := a.Results(7); err == nil || !strings.Contains(err.Error(), "its answer would not fit one message") {
 		t.Errorf("abort: %v", err)
 	}
 }

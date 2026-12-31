@@ -421,6 +421,17 @@ matter for metrics:
   "slow consumer"}`. Its type is found among the service's own types, from
   whichever descriptors described the method, or among the well-known types
   built into the exporter; one in neither fails the answer, naming it.
+- A value the mapping has no form for does not fail the answer. A field that
+  is a `Timestamp` or `Duration` out of the mapping's range, as a service
+  writes for "never", or a `FieldMask` that has no JSON names, is `null`, and
+  an entry of a map with such a value is left out. A number of a
+  `google.protobuf.Value`, `Struct` or `ListValue` that is not finite is
+  `"NaN"`, `"Infinity"` or `"-Infinity"`, as a `double` field's is, and an
+  unset `Value` is `null`. Such a `Timestamp`, `Duration` or `FieldMask`
+  fails the answer only in a repeated field or as the answer itself.
+
+An answer the server compressed with gzip is read, and counts at its size
+once decompressed. The exporter compresses nothing it sends.
 
 `max_response_bytes` bounds the JSON as well as the message. Writing every
 zero value can make the JSON far larger than the message: an empty shard is
@@ -979,7 +990,16 @@ JSON mapping, compacted so the same answer is always the same bytes, with:
 - a `google.protobuf.Any` as the message it carries, with its `@type`, its
   type looked up among the method's own types, from whichever descriptors
   described it, and then the types built into the exporter; a type in
-  neither MUST fail the answer, naming it.
+  neither MUST fail the answer, naming it;
+- a value the mapping has no form for as follows: a singular `Timestamp`,
+  `Duration` or `FieldMask` as `null`, one that is a map's value left out
+  with its key, an unset `google.protobuf.Value` as `null`, and one of a
+  number that is not finite as the text the mapping has for a `double`. One
+  of the first three in a repeated field or as the answer itself MUST fail
+  the answer.
+
+An answer compressed with gzip MUST be read, its size once decompressed held
+to the response limit.
 
 A numeric string MUST be read by metric values as a number.
 

@@ -3,8 +3,8 @@
 The `opcua` request type reads the values of nodes of an OPC UA server: a
 PLC's, a machine's, a SCADA system's or a historian's. It opens a secure
 channel of policy None or Basic256Sha256, logs in anonymously or with a
-user name, reads every node's value with one Read, and hands them to the
-transforms as a JSON document.
+user name, reads every node's value, with one Read when the server takes as many
+nodes, and hands them to the transforms as a JSON document.
 
 It only reads: no service that writes, calls a method or subscribes is in
 the code.
@@ -118,9 +118,16 @@ trusted ones.
 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout opcua.key -out opcua.crt \
   -subj "/CN=prometheus-universal-exporter" \
   -addext "subjectAltName=URI:urn:prometheus-universal-exporter,DNS:exporter" \
-  -addext "keyUsage=digitalSignature,nonRepudiation,keyEncipherment,dataEncipherment" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -addext "keyUsage=digitalSignature,nonRepudiation,keyEncipherment,dataEncipherment,keyCertSign" \
   -addext "extendedKeyUsage=clientAuth"
 ```
+
+Leave none of these extensions out. Servers check a certificate they were
+told to trust all the same: those on the OPC Foundation's .NET stack refuse
+one that says it is a CA, which openssl writes on its own without
+`basicConstraints`, and those on Eclipse Milo a self-signed one without
+`keyCertSign`.
 
 The exporter trusts the server's certificate by `tls.ca_file`: the server's
 own certificate, as most are self-signed, or the CA that issued it. Without
@@ -181,10 +188,11 @@ session, two connections with Basic256Sha256, and closes them, waiting at
 most a second for the server to answer the close; a server that takes few
 sessions at once takes few scrapes at once. With `keep_connection` the
 session is kept for the next scrape, and takes one of those places all the
-while ([Kept connections](REQUESTS-CONNECTIONS.md#kept-connections)). One Read holds
-every node: a server that takes fewer nodes a Read answers
-`BadTooManyOperations`, and two collectors split them. A message of the
-server's is at most 16 MiB.
+while ([Kept connections](REQUESTS-CONNECTIONS.md#kept-connections)). One Read asks for
+every node. A server that refuses it whole, because it takes fewer nodes a
+Read, or cannot write one of the values, as a text longer than its limit, is
+asked again for each half, down to the node it refuses; a scrape does so for
+64 Reads at most. A message of the server's is at most 16 MiB.
 
 ## Errors and self-metrics
 
@@ -195,7 +203,9 @@ A node whose status is bad does not fail the scrape: its value is `null`,
 node running (ns=2;s=Mill1/Running): the server answered BadNodeIdUnknown
 ```
 
-So is a value that is a structure. A metric of a `null` value is left out, as
+So is a value that is a structure, and one the server cannot write, whose
+error is what it refused the Read with, such as `BadEncodingLimitsExceeded`.
+A value the server calls uncertain is taken as it is. A metric of a `null` value is left out, as
 its rule's [`error_mode`](METRICS.md#when-a-metric-cannot-be-extracted) says,
 and the collector's other metrics are exported. Export a boolean as itself,
 `.running`, 1 for `true` and 0 for `false`, and not as
@@ -230,6 +240,10 @@ a scrape is labelled with its endpoint URL and `READ`.
   not trusted the exporter's certificate; trust it on the server.
 - **`is not trusted`**: the server's certificate is not `tls.ca_file`'s;
   name the certificate the server sends, which GetEndpoints shows.
+- **`BadCertificateUseNotAllowed`, `BadCertificateInvalid`**, or
+  `BadSecurityChecksFailed` though the certificate is trusted: the server
+  does not take a certificate of its extensions; make it as
+  [Security](#security) shows.
 - **`BadCertificateUriInvalid`**: the certificate's URI is not one the
   server takes; make the subject alternative name's URI the exporter's
   application URI.
@@ -287,6 +301,16 @@ MUST fail the scrape before anything is sent.
   `Basic256Sha256`, it MUST first ask the endpoints on a channel of policy
   None on a connection of its own, and use the certificate of the endpoint
   of its policy and mode; it MUST fail when there is none.
+- A request longer than the server's buffer MUST be sent in chunks, and one
+  longer than the message or the number of chunks the server takes MUST NOT
+  be sent, and be read as refused with `BadRequestTooLarge`. A Read refused
+  whole with `BadEncodingError`, `BadEncodingLimitsExceeded`,
+  `BadTooManyOperations`, `BadTcpMessageTooLarge`, `BadRequestTooLarge` or
+  `BadResponseTooLarge` MUST be made again in halves, at most 64 times a
+  scrape, and a node refused alone, or in a Read not made again, MUST have
+  the refusal as its status. Once both halves of a Read were answered, the
+  session's later Reads MUST ask for no more nodes than a half. An Error
+  message, and any other refusal, MUST fail the scrape.
 - A server's certificate MUST be trusted, as `tls` says, before a channel
   is opened with it and before a password is encrypted for it. On a
   secured channel the server's OpenSecureChannel and its session signature

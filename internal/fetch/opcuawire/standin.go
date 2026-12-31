@@ -36,7 +36,9 @@ type TB interface {
 // from it at each Read, so its value can change; Values is then unused.
 // FindServers answers
 // Servers. Sessions counts the sessions activated. With SilentClose it
-// never answers a CloseSession.
+// never answers a CloseSession. Refuse is asked at each Read, with its
+// nodes, for the status the whole Read is refused with, 0 to answer it.
+// MaxMessage is the longest request it says it takes.
 type StandIn struct {
 	Addr        string
 	URL         string
@@ -54,6 +56,8 @@ type StandIn struct {
 	Values          map[string]any
 	Value           func(node string) (any, bool)
 	Servers         []Server
+	Refuse          func(nodes []string) uint32
+	MaxMessage      uint32
 
 	key      *rsa.PrivateKey
 	mu       sync.Mutex
@@ -199,7 +203,7 @@ func (s *StandIn) serve(conn net.Conn) {
 		return
 	}
 	var ack encoder
-	ack.u32(0).u32(bufferSize).u32(bufferSize).u32(maxMessage).u32(0)
+	ack.u32(0).u32(bufferSize).u32(bufferSize).u32(cmp.Or(s.MaxMessage, maxMessage)).u32(0)
 	if c.writeRaw("ACK", ack.bytes()) != nil {
 		return
 	}
@@ -288,20 +292,7 @@ func (s *StandIn) serve(conn net.Conn) {
 				break
 			}
 			last = time.Now()
-			d.f64()
-			d.u32()
-			n := d.length(1)
-			writeResponseHeader(&e, idReadResp, handle, 0)
-			e.i32(int32(max(n, 0))) // #nosec G115 -- a test's
-			for range max(n, 0) {
-				node := d.nodeID()
-				d.u32()
-				d.str()
-				d.u16()
-				d.str()
-				s.writeValue(&e, node.String())
-			}
-			e.i32(0)
+			s.answerRead(&e, d, handle)
 		case idCloseSessionReq:
 			s.mu.Lock()
 			s.closed++
@@ -353,6 +344,34 @@ func (s *StandIn) login(c *channel, tokenID uint32, token []byte, serverNonce, c
 		return 0
 	}
 	return 0x80200000 // BadIdentityTokenInvalid
+}
+
+// answerRead answers the Read d holds: each node's value, or the status
+// Refuse refuses the whole Read with.
+func (s *StandIn) answerRead(e *encoder, d *decoder, handle uint32) {
+	d.f64()
+	d.u32()
+	n := d.length(1)
+	var nodes []string
+	for range max(n, 0) {
+		nodes = append(nodes, d.nodeID().String())
+		d.u32()
+		d.str()
+		d.u16()
+		d.str()
+	}
+	if s.Refuse != nil {
+		if status := s.Refuse(nodes); status != 0 {
+			writeResponseHeader(e, idServiceFault, handle, status)
+			return
+		}
+	}
+	writeResponseHeader(e, idReadResp, handle, 0)
+	e.i32(int32(len(nodes))) // #nosec G115 -- a test's
+	for _, node := range nodes {
+		s.writeValue(e, node)
+	}
+	e.i32(0)
 }
 
 // writeValue writes the DataValue of node.

@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net"
@@ -35,10 +36,12 @@ import (
 type device struct {
 	addr string
 	// caFile is the certificate a TLS device presents, for a tls block.
-	caFile   string
-	mu       sync.Mutex
-	requests [][]byte
-	md       metadata.MD
+	caFile string
+	// compressor compresses the answers when it is set.
+	compressor string
+	mu         sync.Mutex
+	requests   [][]byte
+	md         metadata.MD
 }
 
 // startDevice starts a device answering with answer, over TLS when secure.
@@ -61,6 +64,11 @@ func startDevice(t *testing.T, secure bool, answer func(request []byte) ([]byte,
 		out, err := answer(request)
 		if err != nil {
 			return err
+		}
+		if d.compressor != "" {
+			if err := grpc.SetSendCompressor(stream.Context(), d.compressor); err != nil {
+				return err
+			}
 		}
 		return stream.SendMsg(&out)
 	})}
@@ -370,6 +378,7 @@ func TestAFailedGetSaysWhy(t *testing.T) {
 		{answer: status.Error(codes.Unimplemented, "encoding JSON not supported"), want: "the device answered UNIMPLEMENTED: encoding JSON not supported; it serves no gNMI Get, or not in the encoding asked", code: "UNIMPLEMENTED"},
 		{answer: status.Error(codes.Unauthenticated, "bad password"), want: "check request.username and password_file", code: "UNAUTHENTICATED"},
 		{answer: status.Error(codes.NotFound, "no such path"), want: "check request.paths and prefix", code: "NOT_FOUND"},
+		{answer: status.Error(codes.InvalidArgument, "Invalid data encoding"), want: "Invalid data encoding; check request.paths and prefix against the models the device serves, and that it serves request.encoding and data_type", code: "INVALID_ARGUMENT"},
 		{answer: status.Error(codes.Internal, "boom"), want: "the device answered INTERNAL: boom", code: "INTERNAL"},
 		{body: bytesField(2, message(varintField(1, 5), bytesField(2, []byte("denied")))), want: "the server answered with an error, code 5: denied", code: "OK"},
 		{body: []byte{0xff}, want: "no gNMI GetResponse", code: "OK"},
@@ -409,6 +418,21 @@ func TestAnAnswerOverTheLimitIsRefused(t *testing.T) {
 	_, _, err = scrape(t, c, d.addr)
 	if err == nil || !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "as JSON") {
 		t.Errorf("%v, want the document's refusal", err)
+	}
+}
+
+// An answer the device compressed with gzip is read, and held to the
+// response limit at its size once decompressed.
+func TestACompressedAnswerIsRead(t *testing.T) {
+	d := startDevice(t, false, answered(notificationOf(1, nil, updateOf(path(t, "/a"), bytesField(1, []byte(strings.Repeat("x", 4000)))))))
+	d.compressor = "gzip"
+	c := collectorOf(t, GNMIConfig{Paths: []string{"/"}}, model.RequestConfig{})
+	if doc, _, err := scrape(t, c, d.addr); err != nil || !strings.Contains(fmt.Sprint(doc), "xxxx") {
+		t.Errorf("%v, %v", doc, err)
+	}
+	c.Limits.MaxResponseBytes = 1000
+	if _, _, err := scrape(t, c, d.addr); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "response limit of 1000") {
+		t.Errorf("%v, want the limit's refusal", err)
 	}
 }
 

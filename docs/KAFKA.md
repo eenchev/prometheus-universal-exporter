@@ -592,7 +592,10 @@ kafka_exporter from the document, with the same names and labels:
 - each partition's offsets, replicas, leader and replication
   (`kafka_topic_partition_*`);
 - each group's offsets, lag and members (`kafka_consumergroup_*`), `-1`
-  for a partition without a committed offset as it writes it.
+  for a partition without a committed offset as it writes it. While a
+  partition's leader is down, the lag of a group that has committed to it
+  has no series, for the partition and for the topic: alert on it missing
+  too, or on `kafka_scrape_errors` and the partitions without a leader.
 
 It writes two series that kafka_exporter does not:
 `kafka_consumergroup_lag_seconds`, each group's lag in seconds by topic,

@@ -118,8 +118,10 @@ collectors:
 
       - name: kafka_consumergroup_lag
         description: Current Approximate Lag of a ConsumerGroup at Topic/Partition
-        items: '.groups[] | .topics[] | . as $t | .partitions[] | . + {group: $t.group, topic: $t.topic}'
         # kafka_exporter writes -1 for a partition without a committed offset.
+        # One whose newest offset is missing, as when its leader is down, has
+        # no lag to write: -1 would say that nothing is committed.
+        items: '.groups[] | .topics[] | . as $t | .partitions[] | select(.lag != null or .committed < 0) | . + {group: $t.group, topic: $t.topic}'
         expression: .lag // -1
         labels: *grouppartition
 
@@ -135,7 +137,9 @@ collectors:
 
       - name: kafka_consumergroup_lag_sum
         description: Current Approximate Lag of a ConsumerGroup at Topic for all partitions
-        items: .groups[] | .topics[]
+        # 0 for a topic with no committed offset, and no series while the lag
+        # is not known, as when a leader is down: 0 would say caught up.
+        items: '.groups[] | .topics[] | select(.lag != null or all(.partitions[]; .committed < 0))'
         expression: .lag // 0
         labels: *grouptopic
 

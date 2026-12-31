@@ -125,6 +125,8 @@ without the namespace for `all_namespaces`.
   not as long as all of them added up. The document holds their objects in
   the order that `namespaces` names them. The first listing to fail ends the
   others and fails the scrape.
+  A namespace that does not exist, a misspelt one included, is no failure: the
+  API server lists no objects of it, as of an empty one.
 - **Time.** The whole listing (every page of every namespace, every page
   asked for again, and with `kubelet` every kubelet's request) takes at most
   the probe's timeout. A listing with no deadline of its own, such as a

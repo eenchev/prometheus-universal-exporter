@@ -440,6 +440,12 @@ func (r refusal) Unwrap() error { return r.error }
 // new one would be answered the same.
 func Refused(err error) error { return refusal{err} }
 
+// ErrLeftUnread is what use returns when the scrape has its answer and the
+// server still owes the connection others, which the scrape did not wait
+// for: the scrape succeeds, and the connection is ended, as what comes on it
+// would be taken for the answers of the next one.
+var ErrLeftUnread = errors.New("answers are still to come on the connection")
+
 // KeptRetryable reports whether a scrape that failed with err on a kept
 // connection is worth another try on a new one.
 func KeptRetryable(ctx context.Context, err error) bool {
@@ -450,7 +456,7 @@ func KeptRetryable(ctx context.Context, err error) bool {
 var errKeptPanicked = errors.New("the scrape panicked")
 
 // use runs use on the connection, and gives the connection back. sound says
-// a failure was the server's answer (Refused).
+// a failure was the server's answer (Refused), or that there was none.
 func (h *Held[T]) use(ctx context.Context, use func(T, bool) error) (sound bool, err error) {
 	broken := errKeptPanicked
 	defer func() { h.Put(ctx, broken) }()
@@ -461,6 +467,9 @@ func (h *Held[T]) use(ctx context.Context, use func(T, bool) error) (sound bool,
 		return true, refused.error
 	}
 	broken = err
+	if errors.Is(err, ErrLeftUnread) {
+		return true, nil
+	}
 	return err == nil, err
 }
 

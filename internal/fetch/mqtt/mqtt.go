@@ -875,9 +875,16 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 		return doc, nil, tooLarge
 	}
 	fetch.TraceOutcome(ctx, fmt.Sprintf("%d message%s", len(doc.Messages), model.Plural(len(doc.Messages))))
-	_ = link.conn.SetWriteDeadline(time.Now().Add(time.Second))
-	_ = link.write(mqttPacket(mqttDisconnect<<4, nil))
 	now := time.Now()
+	link.conn.Parting(ctx)
+	if link.write(mqttPacket(mqttDisconnect<<4, nil)) == nil && !s.cleanSession {
+		// The broker may have sent more than was read. Closed with that
+		// unread, the connection would be reset, and the broker, losing the
+		// last acknowledgements with it, would send messages of this scrape
+		// to the next one too. So what is left is read, unacknowledged and
+		// so the next scrape's, until the broker closes.
+		_, _ = io.Copy(io.Discard, link.conn.Reader)
+	}
 	for i := range doc.Messages {
 		doc.Messages[i].AgeSeconds = now.Sub(doc.Messages[i].at).Seconds()
 	}

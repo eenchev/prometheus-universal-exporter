@@ -311,7 +311,9 @@ negative, 5m when left out, 0 never closing an idle connection); a static target
   acknowledged.
 - Without `keep_connection`, a scrape MUST make its own connection, read
   until `window` has passed since it subscribed or `max_messages` have
-  come, send DISCONNECT and close. The window MUST end within nine tenths
+  come, send DISCONNECT and close; with `persistent_session`, it MUST first
+  read, without acknowledging, what the broker still sends, until the broker
+  closes or a second has passed, so that no acknowledgement is lost. The window MUST end within nine tenths
   of the time the scrape has left, and one longer than half `keep_alive`
   MUST be pinged through. `messages` MUST be every message in the
   order it came.

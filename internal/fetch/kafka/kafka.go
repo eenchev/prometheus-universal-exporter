@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -638,6 +639,11 @@ type kafkaConn struct {
 	// both, and failure while busy is not set.
 	cluster *kafkaCluster
 	address fetch.NetAddress
+	// hurried says the broker is another than the target, so that a request
+	// may take half of the time the scrape has left, and silent is the failure
+	// of one that did not answer in it, which every later one fails with.
+	hurried bool
+	silent  error
 	key     fetch.KeptKey
 	held    *fetch.Held[*kafkaSession]
 	busy    bool
@@ -654,8 +660,13 @@ func (c *kafkaConn) speaks(api kafkaAPI) bool {
 // first answer whose first bytes read as a size far larger.
 const kafkaMaxGreeting = 64 << 10
 
-// fail is the failure of a read or a write of api's request.
-func (c *kafkaConn) fail(api kafkaAPI, doing string, err error) error {
+// fail is the failure of a read or a write of api's request, which had wait
+// to be answered in, 0 for the scrape's whole time.
+func (c *kafkaConn) fail(api kafkaAPI, doing string, wait time.Duration, err error) error {
+	if wait > 0 && errors.Is(err, os.ErrDeadlineExceeded) && c.ctx.Err() == nil && !fetch.RanOut(c.ctx, context.DeadlineExceeded) {
+		c.silent = fmt.Errorf("%s did not answer %s within %s, half of the time the scrape had left", c.broker, api.name, wait.Round(time.Millisecond))
+		return c.silent
+	}
 	if fetch.PeerClosed(err) || errors.Is(err, syscall.ECONNRESET) {
 		return fmt.Errorf("%s closed the connection while %s %s", c.broker, doing, api.name)
 	}
@@ -703,7 +714,7 @@ func (k *kafkaCluster) holds() bool {
 // scrape, or a new one.
 func (k *kafkaCluster) dial(address fetch.NetAddress) (*kafkaConn, error) {
 	// A broker is one, named as the target or as the metadata names it.
-	conn := &kafkaConn{ctx: k.ctx, budget: &k.budget, limit: k.limit, cluster: k, address: address,
+	conn := &kafkaConn{ctx: k.ctx, budget: &k.budget, limit: k.limit, cluster: k, address: address, hurried: k.hurries(address),
 		key: kafkaConns.Key(k.c, fetch.NetAddress{Scheme: k.bootAddress.Scheme, Host: address.Host, HostPort: address.HostPort})}
 	if err := conn.take(false); err != nil {
 		return nil, err
@@ -774,6 +785,14 @@ func (c *kafkaConn) giveBackLocked() {
 	}
 }
 
+// hurries says whether the broker at address may take only half of the time
+// the scrape has left, to connect to and for each request: one whose host is
+// gone, or whose process hangs, answers nothing at all, and the scrape reports
+// the others. The target is waited for, as nothing is known without it.
+func (k *kafkaCluster) hurries(address fetch.NetAddress) bool {
+	return address.HostPort != k.bootAddress.HostPort
+}
+
 // connect connects to a broker through the target policy, which judges its
 // name as it judges the target's, asks which versions it speaks, and logs
 // in.
@@ -792,9 +811,7 @@ func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaSession, *fetch.
 		return nil, nil, err
 	}
 	dialing, cancel := ctx, context.CancelFunc(func() {})
-	if deadline, ok := ctx.Deadline(); ok && address.HostPort != k.bootAddress.HostPort {
-		// A broker whose host is gone answers nothing at all. It may take
-		// half of the time left, so that the scrape reports the rest.
+	if deadline, ok := ctx.Deadline(); ok && k.hurries(address) {
 		dialing, cancel = context.WithTimeout(ctx, time.Until(deadline)/2)
 	}
 	defer cancel()
@@ -809,7 +826,7 @@ func (k *kafkaCluster) connect(address fetch.NetAddress) (*kafkaSession, *fetch.
 	}
 	plain.Stop = fetch.BindDeadline(ctx, plain.Conn)
 	fetch.CountType(k.ctx, "broker_connects_total", "", 1)
-	conn := &kafkaConn{kafkaSession: &kafkaSession{NetConn: plain, broker: address.HostPort}, ctx: k.ctx, budget: &k.budget, limit: k.limit}
+	conn := &kafkaConn{kafkaSession: &kafkaSession{NetConn: plain, broker: address.HostPort}, ctx: k.ctx, budget: &k.budget, limit: k.limit, hurried: k.hurries(address)}
 	if err := k.greet(conn, credentials.token); err != nil {
 		conn.End()
 		return nil, nil, err
@@ -1215,8 +1232,13 @@ func (k *kafkaCluster) groups(doc *kafkaDocument, failed func(error) bool) error
 	}
 	// A group its coordinator refused to describe, or to give the offsets
 	// of, is among the errors too.
+	said := map[string]bool{}
+	for _, e := range doc.Errors {
+		said[e] = true
+	}
 	for _, g := range doc.Groups {
-		if g.Error != "" && !slices.Contains(doc.Errors, g.Error) {
+		if g.Error != "" && !said[g.Error] {
+			said[g.Error] = true
 			doc.Errors = append(doc.Errors, g.Error)
 		}
 	}

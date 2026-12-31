@@ -815,7 +815,7 @@ optional `name` (`[A-Za-z0-9_][A-Za-z0-9_.-]*`, unique in the list, by default
 `instance` or `static_target`, set to the value of the source label it
 names) and `max_targets` (0 or more; 0 takes `--discovery.max-targets`,
 default `10000`, at least `1`); `refresh_interval`, which `gcp_shards` and
-`kafka_shards` lack, as it does `timeout`, MUST be at least `1s`,
+`kafka_shards` lack, as they do `timeout`, MUST be at least `1s`,
 and a source that sets none MUST be asked every `--discovery.refresh-interval`
 when that is given (from `1s` to `24h`, else exit 2), whatever its kind, and
 else every `1m` for `file_sd` and `http_sd` and `30s` for `kubernetes` and

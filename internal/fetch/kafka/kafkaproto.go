@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
@@ -16,17 +17,17 @@ import (
 // is a frame of its size, its API's key and version, a correlation ID and
 // the client's ID, then its body; its response is a frame of its size, the
 // same correlation ID and the body. Every API is sent at one version,
-// the newest that a Kafka 2.1 client sends (kafkaAPIs),
-// but OffsetFetch, sent at another to a broker that speaks it, which asks
-// many groups' offsets at once. Kafka 4 removed
-// the versions older than those (KIP-896) and keeps these, so one version
-// of each reaches every broker from 2.1 on. None of them but
-// ConsumerGroupDescribe is a "flexible" version, so every field is
-// fixed-width or prefixed with its length. ConsumerGroupDescribe, which only
-// Kafka 3.7 and later speak, and OffsetFetch v8, Kafka 3.0's, are flexible: their strings and arrays are
-// prefixed with their length plus one as an unsigned varint, and its
-// structures, the request's header and the answer's end with tagged
-// fields, which a scrape sends none of and skips.
+// the newest that a Kafka 2.1 client sends (kafkaAPIs), but OffsetFetch,
+// sent at another to a broker that speaks it, which asks many groups' offsets
+// at once. Kafka 4 removed the versions older than those (KIP-896) and keeps these, so one version
+// of each reaches every broker from 2.1 on. None of them is
+// a "flexible" version, so every field is fixed-width or prefixed with its
+// length, but two sent only to a broker that speaks them:
+// ConsumerGroupDescribe, of Kafka 3.7 and later, and OffsetFetch v8, of Kafka
+// 3.0 and later. Their strings and arrays are prefixed with their length plus
+// one as an unsigned varint, and their structures, the request's header and
+// the answer's end with tagged fields, which a scrape sends none of and
+// skips.
 
 // kafkaAPI is an API a scrape sends: its key, its name in a refusal, the
 // version it is sent at, and whether that version is flexible.
@@ -83,7 +84,7 @@ func (w *kafkaWriter) bool(v bool) {
 
 // string writes a string prefixed with its length as an int16.
 func (w *kafkaWriter) string(s string) {
-	w.int16(int16(len(s))) //nolint:gosec // every string sent is far shorter than 32,767 bytes (kafkaMaxName)
+	w.int16(int16(len(s))) //nolint:gosec // every string sent is far shorter than 32,767 bytes
 	w.b = append(w.b, s...)
 }
 
@@ -331,12 +332,15 @@ func kafkaFrame(api kafkaAPI, version int16, correlation int32, body []byte) []b
 
 // roundTrip sends one request on c and reads its response's body.
 func (c *kafkaConn) roundTrip(api kafkaAPI, version int16, body []byte) (*kafkaReader, error) {
+	if c.silent != nil {
+		return nil, c.silent
+	}
 	if err := c.begin(); err != nil {
 		return nil, err
 	}
 	defer c.end()
 	r, err := c.exchange(api, version, body)
-	if err == nil || c.held == nil || !c.held.Reused || !fetch.KeptRetryable(c.ctx, err) {
+	if err == nil || c.silent != nil || c.held == nil || !c.held.Reused || !fetch.KeptRetryable(c.ctx, err) {
 		return r, err
 	}
 	// The broker closed the connection since an earlier scrape used it, or
@@ -355,12 +359,19 @@ func (c *kafkaConn) exchange(api kafkaAPI, version int16, body []byte) (*kafkaRe
 	c.failure = errKafkaUnread
 	fetch.CountType(c.ctx, "requests_total", "", 1)
 	c.correlation++
+	var wait time.Duration
+	if deadline, ok := c.ctx.Deadline(); ok && c.hurried {
+		wait = time.Until(deadline) / 2
+		if err := fetch.Deadline(c.ctx, c, deadline.Add(-wait)); err != nil {
+			return nil, c.fail(api, "sending", wait, err)
+		}
+	}
 	if _, err := c.Write(kafkaFrame(api, version, c.correlation, body)); err != nil {
-		return nil, c.fail(api, "sending", err)
+		return nil, c.fail(api, "sending", wait, err)
 	}
 	var head [8]byte
 	if _, err := io.ReadFull(c.Reader, head[:4]); err != nil {
-		return nil, c.fail(api, "reading the answer to", err)
+		return nil, c.fail(api, "reading the answer to", wait, err)
 	}
 	size := int64(binary.BigEndian.Uint32(head[:4]))
 	if size < 4 || size > math.MaxInt32 || (!c.greeted && size > kafkaMaxGreeting) {
@@ -373,7 +384,7 @@ func (c *kafkaConn) exchange(api kafkaAPI, version int16, body []byte) (*kafkaRe
 	if _, err := io.ReadFull(c.Reader, frame); err != nil {
 		// What did not come does not count, should it be asked for again.
 		c.budget.left.Add(size)
-		return nil, c.fail(api, "reading the answer to", err)
+		return nil, c.fail(api, "reading the answer to", wait, err)
 	}
 	if got := int32(binary.BigEndian.Uint32(frame[:4])); got != c.correlation { //nolint:gosec // the field's bits
 		return nil, fmt.Errorf("%s answered %s with correlation ID %d, not %d, which is %w", c.broker, api.name, got, c.correlation, errKafkaProtocol)

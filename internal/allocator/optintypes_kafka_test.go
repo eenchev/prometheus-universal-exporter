@@ -74,6 +74,7 @@ func TestAKafkaShardsSourceIsChecked(t *testing.T) {
 		{KafkaShardsConfig{Targets: []string{"kafka1/shards/1of2"}, Shards: 2}, "is no broker"},
 		{KafkaShardsConfig{Targets: []string{"kafka1:70000"}, Shards: 2}, "has a port that is not from 1 to 65535"},
 		{KafkaShardsConfig{Targets: []string{"kafka1", "Kafka1:9092"}, Shards: 2}, "lists Kafka1:9092 twice"},
+		{KafkaShardsConfig{Targets: []string{"kafka1", "kafka://kafka1"}, Shards: 2}, "lists kafka://kafka1 twice"},
 		{KafkaShardsConfig{Targets: []string{"kafka1", "tls://kafka2:9093", "[fd00::1]:9092", "10.0.0.1"}, Shards: 2}, ""},
 	} {
 		k := tc.k

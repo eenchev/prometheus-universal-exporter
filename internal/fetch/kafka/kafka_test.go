@@ -791,3 +791,59 @@ func TestAKafkaScrapeGoesOnWithoutABrokerThatNeverAnswers(t *testing.T) {
 		t.Errorf("groups %s, errors %q", kafkaJSON(t, doc.Groups), doc.Errors)
 	}
 }
+
+// Nor does a broker that takes the connection and then hangs, as one whose
+// process is stopped does, whether it hangs at a new connection or at one
+// that was kept. It is waited for once, and named in errors with what it did
+// not answer.
+func TestAKafkaScrapeGoesOnWithoutABrokerThatHangs(t *testing.T) {
+	for name, tc := range map[string]struct {
+		keep bool
+		api  int16
+		said string
+	}{
+		"at its greeting":       {false, kafkatest.APIVersions, "did not answer ApiVersions within "},
+		"at a request":          {false, kafkatest.ListOffsets, "did not answer ListOffsets within "},
+		"at a request, if kept": {true, kafkatest.ListGroups, "did not answer ListGroups within "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := kafkaCluster3(t, false)
+			c := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) { c.Request.KeepConnection = tc.keep })
+			if tc.keep {
+				fetch.FollowConfiguration([]model.Collector{*c}, nil)
+				t.Cleanup(func() {
+					fetch.FollowConfiguration(nil, nil)
+					fetch.CloseConnections()
+				})
+				if _, err := kafkaDoc(t, c, k.Brokers[0].Addr); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ended := make(chan struct{})
+			t.Cleanup(func() { close(ended) })
+			k.Edit(func(cluster *kafkatest.Cluster) {
+				cluster.Wait = func(broker int32, api int16) {
+					if broker == 3 && api == tc.api {
+						<-ended
+					}
+				}
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			resp, err := fetch.FetchCollector(ctx, k.Brokers[0].Addr, c, fetch.RequestOverrides{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc kafkaDocument
+			if err := json.Unmarshal(resp.Body, &doc); err != nil {
+				t.Fatal(err)
+			}
+			if errs := strings.Join(doc.Errors, "\n"); !strings.Contains(errs, tc.said) || strings.Contains(errs, "deadline") {
+				t.Errorf("errors %q, want one that says %q", doc.Errors, tc.said)
+			}
+			if len(doc.Brokers) != 3 || doc.Topics[0].Partitions[0].Newest == nil {
+				t.Errorf("the other brokers' answers are missing: %s", kafkaJSON(t, doc))
+			}
+		})
+	}
+}

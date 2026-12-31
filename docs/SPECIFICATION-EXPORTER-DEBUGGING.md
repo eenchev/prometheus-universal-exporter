@@ -738,7 +738,9 @@ parameter row is wrong; an optional target left empty MUST be left out. *Scrape 
 `/static-targets?targets=<name>` URL of the target chosen and its `curl`
 command. A button MUST show what it copies in a box that can be selected,
 copy it with the browser's clipboard where the browser allows it, and say
-whether it did; the text MUST be put in with `textContent` alone.
+whether it did; clicked again while its text is shown, it MUST hide the box
+and what was said, and copy nothing. The text MUST be put in with
+`textContent` alone.
 
 A run MUST be bounded by the probe's deadline (§ 3.2a), and by
 `--probe.default-timeout`'s default when that is `0`, or a static target's

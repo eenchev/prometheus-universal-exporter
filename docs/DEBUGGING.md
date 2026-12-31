@@ -779,7 +779,7 @@ rebuilt as the target and the rows change:
   copied, and the page says so.
 - A button shows what it copies in a box, so the text can be selected where
   the browser does not let the page use the clipboard, and says *Copied the
-  curl command.* when it did.
+  curl command.* when it did. Clicking the same button again hides the box.
 - With `web.basic_auth` on, curl gets `-u USER`, which asks for the
   password, and the job gets a commented `basic_auth` to fill in. The
   credential is never on the page.

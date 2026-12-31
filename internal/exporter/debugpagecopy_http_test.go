@@ -78,6 +78,8 @@ func TestTheDebugPageCopiesAProbeAsAURLCurlAndAScrapeConfig(t *testing.T) {
 		// Copied, or shown to be selected.
 		`await navigator.clipboard.writeText(text);`, `say("Copied the " + button.dataset.what + ".", true);`,
 		`say("Select the text below to copy it.");`, `say("The browser did not let the page copy it; select the text below.");`,
+		// The button pressed, clicked again, hides the box and what was said.
+		`shown = shown === which ? "" : which;`, `if (shown === "") return;`,
 		`pre.textContent = text;`, `note.textContent = made.note;`,
 		`$("target").addEventListener("input", probeCopy);`,
 		`for (const event of ["input", "click"]) $("params-part").addEventListener(event, probeCopy);`,

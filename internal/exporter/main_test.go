@@ -33,10 +33,15 @@ import (
 // to a grpc target has, which every test that probes a grpc server runs
 // under (fetch.SetGRPCConnectTimeout).
 //
+// What the binary was built with is read before any test runs (BuildVersion):
+// it is worked out once, so a test that adds a request type of its own while it
+// runs would otherwise leave that type in every later test's build info.
+//
 // A self-metric the code got wrong (selfMetricMistake), a family of no
 // group or a count a request type does not declare, fails the run, whichever
 // test's self-metrics showed it.
 func TestMain(m *testing.M) {
+	BuildVersion()
 	transform.PythonWorkers().SetLeastScriptTimeout(time.Minute)
 	transform.PythonWorkers().SetStartTimeout(time.Minute)
 	fetch.SetTLSHandshakeTimeout(testsHandshakeAndHeaderTimeout)

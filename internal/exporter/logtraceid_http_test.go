@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -128,5 +129,35 @@ func TestARunsLoggedLinesCarryItsTraceID(t *testing.T) {
 		if id := records[i].TraceID; !hexTraceID.MatchString(id) || id != records[0].TraceID || !strings.HasSuffix(line, " trace_id="+id) {
 			t.Errorf("Logged has %q, the OTLP tab the trace id %q", line, id)
 		}
+	}
+}
+
+// A run that panics sends its reader to the exporter's log for the stack: the
+// line there has the run's trace id, and its OTLP record is linked to
+// nothing, as the run's trace is never exported.
+func TestARunsLineOnStderrCarriesItsTraceID(t *testing.T) {
+	fetch.RequestTypes["panics"] = &fetch.RequestType{
+		Name: "panics", Fields: []string{"path"}, TargetFields: []string{"path"},
+		Requester: fetchOnly(func(context.Context, string, *model.Collector, fetch.RequestOverrides, http.Header) (*fetch.HTTPResponse, error) {
+			panic("boom")
+		}),
+	}
+	t.Cleanup(func() { delete(fetch.RequestTypes, "panics") })
+	receiver := newLogReceiver(t)
+	server, stderr := linkedServer(t, receiver, time.Second, func(c *model.Config) {
+		broken := testutil.Collector("broken", "text")
+		broken.Request = model.RequestConfig{Type: "panics", Path: "/data"}
+		c.Collectors = append(c.Collectors, broken)
+	})
+	server.SetDebug(DebugFull)
+	server.SetLogTraceID(true)
+	answer := postRun(t, server, map[string]any{"configured": "broken", "target": "panics://data"}, http.StatusOK)
+	line := "debug page panicked"
+	if id := traceIDsOf(t, stderr, line)[0]; !hexTraceID.MatchString(id) || !strings.Contains(strings.Join(answer.Notes, "\n"), " trace_id="+id) {
+		t.Errorf("the line on stderr has trace id %q, Logged has %q", id, answer.Notes)
+	}
+	exportLogsNow(server)
+	if r := recordOf(t, receiver.logRecords(t), line, ""); r.TraceID != "" {
+		t.Errorf("the record is linked to the run's trace %q, which is never exported", r.TraceID)
 	}
 }

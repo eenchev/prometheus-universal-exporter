@@ -475,7 +475,9 @@ func (s *Server) runDebug(ctx context.Context, p debugProbe) *debugReport {
 		link = newTraceLink(traceParent{})
 		link.run = true
 	}
-	ctx, trace := newProbeTraceOf(ctx, records, s.traceIDForLog(link, traceParent{}))
+	// What the trip logs to the exporter's own log says the id too.
+	traceID := s.traceIDForLog(link, traceParent{})
+	ctx, trace := newProbeTraceOf(withLogTraceID(ctx, traceID), records, traceID)
 	// A run of the page records its trace as a probe or a scrape does, from
 	// the requests its report records, for the OTLP tab to show the spans
 	// the export would make of it; nothing of it is queued.
@@ -596,7 +598,7 @@ func (s *Server) debugTrip(ctx context.Context, trace *probeTrace, p debugProbe)
 			// fixed text of probeFlights.run, and shows the panic in its log
 			// with what reads as a credential withheld.
 			trace.logger.ErrorContext(ctx, "probe panicked; its stack is in the exporter's log", "panic", redactedPanicText(recovered))
-			s.logger.Error("debug "+p.kind.String()+" panicked", "collector", p.collector.Name, "target", p.logTarget, "panic", panicText(recovered), "stack", stack)
+			s.logger.ErrorContext(ctx, "debug "+p.kind.String()+" panicked", "collector", p.collector.Name, "target", p.logTarget, "panic", panicText(recovered), "stack", stack)
 			verdict, answer, ok, failed = "500: probe failed: "+errScrapePanicked.Error(), nil, false, true
 			if p.static != nil {
 				verdict = "target up 0: " + errScrapePanicked.Error()

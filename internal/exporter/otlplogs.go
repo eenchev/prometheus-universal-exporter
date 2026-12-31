@@ -239,7 +239,13 @@ func (h *otlpLogHandler) Handle(ctx context.Context, r slog.Record) error {
 	case h.run != nil:
 		h.run.add(r.Level, h.encode(r), traceLinkFrom(ctx), r.Time)
 	case h.logs.wants(r.Level):
-		h.logs.add(otlpQueuedRecord{raw: h.encode(r), link: traceLinkFrom(ctx), at: r.Time})
+		link := traceLinkFrom(ctx)
+		if link != nil && link.run {
+			// A debug run's trace is never exported: what the run logs to the
+			// exporter's own log is linked to nothing.
+			link = nil
+		}
+		h.logs.add(otlpQueuedRecord{raw: h.encode(r), link: link, at: r.Time})
 	}
 	return err
 }

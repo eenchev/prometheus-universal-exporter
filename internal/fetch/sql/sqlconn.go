@@ -53,6 +53,9 @@ type sqlGuardedConn struct {
 	// the connection by a driver that needs it (mysqlRun), "" until then.
 	// A connection is had by one scrape at a time.
 	serverVersion string
+	// localTimes says the server writes a TIMESTAMP in a time zone that is
+	// not UTC, asked with serverVersion (mysqlRun).
+	localTimes bool
 	// noStatementLimit says the server refused the variable of its own
 	// time limit, as one it does not know, so it is set no more on the
 	// connection (mysqlRun).

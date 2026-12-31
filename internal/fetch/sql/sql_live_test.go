@@ -2,10 +2,14 @@ package sql
 
 import (
 	"context"
+	"database/sql"
+	"math"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
@@ -49,10 +53,12 @@ var liveDatabases = []liveSQL{
 	},
 	{
 		driver: fetch.SQLDriverMySQL, prefix: "PUE_TEST_MYSQL",
-		types: "SELECT 1 AS i, 1.5e0 AS f, CAST(2.25 AS DECIMAL(5,2)) AS d, TRUE AS b, NOW() AS t, 'x' AS s, NULL AS n",
+		types: "SELECT 1 AS i, 1.5e0 AS f, CAST(2.25 AS DECIMAL(5,2)) AS d, TRUE AS b, UTC_TIMESTAMP() AS t, 'x' AS s, NULL AS n",
 		want:  map[string]any{"i": 1, "f": 1.5, "d": 2.25, "b": 1, "s": "x"},
 		write: "CREATE TABLE mysql.pue_live_written (x int)", refused: "READ ONLY transaction",
-		sleep: "SELECT SLEEP(5) AS slept",
+		// Not SLEEP, which the server's own time limit ends with a 1 and no
+		// error.
+		sleep: "SELECT COUNT(*) AS slept FROM information_schema.collations a, information_schema.collations b, information_schema.collations c, information_schema.collations d WHERE a.id + b.id + c.id + d.id = 7",
 	},
 	{
 		driver: fetch.SQLDriverSQLServer, prefix: "PUE_TEST_SQLSERVER",
@@ -120,5 +126,58 @@ func TestLiveSQL(t *testing.T) {
 				t.Errorf("the sleep: %v after %s", err, time.Since(start))
 			}
 		})
+	}
+}
+
+// Against a real MySQL or MariaDB whose sessions are in a time zone east of
+// UTC and cut every SELECT at a row, a TIMESTAMP is the instant the server
+// itself says it is, and every row is returned. The account sets the
+// server's globals, and puts them back.
+func TestLiveSQLMySQLSessionSettings(t *testing.T) {
+	const prefix = "PUE_TEST_MYSQL"
+	target := os.Getenv(prefix)
+	if target == "" {
+		t.Skipf("%s names no database", prefix)
+	}
+	config := mysql.NewConfig()
+	config.Net, config.Addr, config.User, config.Passwd = "tcp", target, os.Getenv(prefix+"_USER"), os.Getenv(prefix+"_PASSWORD")
+	admin, err := sql.Open("mysql", config.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admin.Close() })
+	run := func(statements ...string) {
+		t.Helper()
+		for _, s := range statements {
+			if _, err := admin.ExecContext(context.Background(), s); err != nil {
+				t.Fatalf("%s: %v", s, err)
+			}
+		}
+	}
+	t.Cleanup(func() {
+		run("SET GLOBAL time_zone = DEFAULT", "SET GLOBAL sql_select_limit = DEFAULT", "DROP DATABASE IF EXISTS pue_live")
+	})
+	run("CREATE DATABASE IF NOT EXISTS pue_live", "CREATE TABLE pue_live.t (ts TIMESTAMP(3))", "INSERT INTO pue_live.t VALUES (NOW(3)), (NOW(3) - INTERVAL 200 DAY)",
+		"SET GLOBAL time_zone = '+05:30'", "SET GLOBAL sql_select_limit = 1")
+	sqlPools.closeAll()
+	t.Cleanup(sqlPools.closeAll)
+	c := &model.Collector{Name: "live", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: config.User, PasswordFile: testutil.WriteIn(t, t.TempDir(), "password", config.Passwd+"\n"),
+		Own: SQLConfig{Driver: fetch.SQLDriverMySQL, Statement: "SELECT ts, UNIX_TIMESTAMP(ts) AS want FROM pue_live.t"}}}
+	if err := fetch.ValidateRequest(c); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := fetch.FetchCollector(context.Background(), target, c, fetch.RequestOverrides{Timeout: 10 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Rows) != 2 {
+		t.Errorf("%d rows, want 2", len(resp.Rows))
+	}
+	for _, r := range resp.Rows {
+		row := r.(map[string]any)
+		got, _ := row["ts"].(float64)
+		if want, _ := row["want"].(float64); math.Abs(got-want) > 0.001 || want == 0 {
+			t.Errorf("a TIMESTAMP is %v, and the server says %v", row["ts"], row["want"])
+		}
 	}
 }

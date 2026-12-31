@@ -6,8 +6,11 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"net"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +49,7 @@ func init() {
 		readOnly:  "transaction",
 		timedOut:  mysqlTimedOut,
 		value:     mysqlValue,
+		settle:    mysqlLocalTimes,
 
 		serverError: mysqlServerError,
 	})
@@ -66,12 +70,122 @@ func mysqlServerError(err error) (string, bool) {
 	return code, true
 }
 
+// mysqlServer is what a server says of itself and of the connection's
+// session.
+type mysqlServer struct {
+	version string
+	// zone is the session's time zone, and system the server's own, which a
+	// zone of SYSTEM is.
+	zone, system string
+	// selectLimit is the most rows a SELECT returns.
+	selectLimit string
+}
+
+// mysqlNoSelectLimit is the sql_select_limit of a session without a limit.
+const mysqlNoSelectLimit = "18446744073709551615"
+
+// localTimes says the session's time zone is one that is not known to be
+// UTC. A server's own is named by an abbreviation, of which GMT is London's
+// in winter, so UTC alone is taken for it.
+func (s mysqlServer) localTimes() bool {
+	zone := s.zone
+	if strings.EqualFold(zone, "SYSTEM") {
+		zone = s.system
+	}
+	switch strings.ToUpper(zone) {
+	case "", "UTC", "ETC/UTC", "+00:00", "-00:00":
+		return false
+	}
+	return true
+}
+
+// mysqlAskServer asks a server for its version and the session's settings.
+// One that refuses the settings, such as a proxy that does not know them, is
+// asked for its version alone.
+func mysqlAskServer(ctx context.Context, conn *sql.Conn) (mysqlServer, error) {
+	var s mysqlServer
+	var zone, system, limit sql.NullString
+	err := conn.QueryRowContext(ctx, "SELECT VERSION(), @@session.time_zone, @@system_time_zone, @@session.sql_select_limit").Scan(&s.version, &zone, &system, &limit)
+	s.zone, s.system, s.selectLimit = zone.String, system.String, limit.String
+	if refused := (*mysql.MySQLError)(nil); errors.As(err, &refused) {
+		s = mysqlServer{}
+		err = conn.QueryRowContext(ctx, "SELECT VERSION()").Scan(&s.version)
+	}
+	return s, err
+}
+
+// mysqlTimesAsked is how many times one query of mysqlLocalTimes asks for.
+const mysqlTimesAsked = 1000
+
+// mysqlLocalTimes corrects the TIMESTAMP columns of a server whose time zone
+// is not UTC. The server keeps a TIMESTAMP as an instant, and writes it as
+// the clock of the session's time zone reads, without saying which that is,
+// so it was read as if the clock were UTC's: hours wrong. The server is
+// asked which instants the clock's hours are, since it alone knows its zone
+// and when that changes its clocks. The session's zone is left as it is: in
+// UTC, NOW() and CURDATE() would mean another time in the statement. A
+// DATETIME holds no zone, so it stays as it was read.
+func mysqlLocalTimes(ctx context.Context, conn *sql.Conn, result *sqlResult) (bool, error) {
+	if !slices.Contains(result.types, "TIMESTAMP") {
+		return false, nil
+	}
+	local := false
+	_ = conn.Raw(func(dc any) error {
+		if guarded := sqlGuardedOf(dc); guarded != nil {
+			local = guarded.localTimes
+		}
+		return nil
+	})
+	if !local {
+		return false, nil
+	}
+	const hour = 3600
+	// each calls visit with every TIMESTAMP of the rows.
+	each := func(visit func(row map[string]any, column string, hour int64, seconds float64)) {
+		for _, r := range result.rows {
+			row := r.(map[string]any)
+			for i, column := range result.columns {
+				if seconds, ok := row[column].(float64); ok && result.types[i] == "TIMESTAMP" {
+					visit(row, column, int64(math.Floor(seconds/hour))*hour, seconds)
+				}
+			}
+		}
+	}
+	instants := map[int64]float64{}
+	each(func(_ map[string]any, _ string, hour int64, _ float64) { instants[hour] = float64(hour) })
+	hours := slices.Sorted(maps.Keys(instants))
+	for asked := range slices.Chunk(hours, mysqlTimesAsked) {
+		parts := make([]string, len(asked))
+		got := make([]sql.NullFloat64, len(asked))
+		into := make([]any, len(asked))
+		for i, h := range asked {
+			parts[i] = "UNIX_TIMESTAMP('" + time.Unix(h, 0).UTC().Format(time.DateTime) + "')"
+			into[i] = &got[i]
+		}
+		if err := conn.QueryRowContext(ctx, "SELECT "+strings.Join(parts, ", ")).Scan(into...); err != nil {
+			return false, &sqlStepError{step: "asking the server for its time zone", err: err}
+		}
+		for i, h := range asked {
+			// No zone is a day from UTC: an answer that is, such as the 0 of
+			// a time the server cannot tell, is none.
+			if got[i].Valid && math.Abs(got[i].Float64-float64(h)) < 24*hour {
+				instants[h] = got[i].Float64
+			}
+		}
+	}
+	each(func(row map[string]any, column string, hour int64, seconds float64) {
+		row[column] = instants[hour] + (seconds - float64(hour))
+	})
+	return len(hours) > 0, nil
+}
+
 // mysqlRun runs a statement in a read-only transaction, after setting the
-// server's own time limit (mysqlStatementTimeout). The server's version is
-// asked once on a connection, the first time a statement runs on it, and
-// kept with it. The query is SELECT VERSION(), outside the transaction,
-// within the scrape's deadline. The connection's transactions are made
-// read-only then too.
+// server's own time limit (mysqlStatementTimeout). The server's version and
+// the session's settings are asked once on a connection (mysqlAskServer),
+// the first time a statement runs on it, and kept with it. The query is
+// outside the transaction, within the scrape's deadline. The connection's
+// transactions are made read-only, and its SELECTs without a limit, then
+// too.
 func mysqlRun(ctx context.Context, conn *sql.Conn, statement string, args []any, timeout time.Duration) (*sql.Rows, func(), error) {
 	var guarded *sqlGuardedConn
 	_ = conn.Raw(func(dc any) error {
@@ -83,17 +197,26 @@ func mysqlRun(ctx context.Context, conn *sql.Conn, statement string, args []any,
 		version = guarded.serverVersion
 	}
 	if version == "" {
-		if err := conn.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
+		server, err := mysqlAskServer(ctx, conn)
+		if err != nil {
 			return nil, nil, &sqlStepError{step: "asking the server's version", err: err}
 		}
+		version = server.version
 		// A server that refuses it, such as a proxy that does not know it, is
 		// still sent each statement in a read-only transaction.
 		var refused *mysql.MySQLError
 		if _, err := conn.ExecContext(ctx, mysqlSessionReadOnly); err != nil && !errors.As(err, &refused) {
 			return nil, nil, &sqlStepError{step: "running " + mysqlSessionReadOnly, err: err}
 		}
+		// A server may cut every SELECT at a number of rows and say nothing
+		// of it (sql_select_limit), which request.max_rows is to refuse.
+		if server.selectLimit != "" && server.selectLimit != mysqlNoSelectLimit {
+			if _, err := conn.ExecContext(ctx, "SET SESSION sql_select_limit = "+mysqlNoSelectLimit); err != nil && !errors.As(err, &refused) {
+				return nil, nil, &sqlStepError{step: "setting sql_select_limit", err: err}
+			}
+		}
 		if guarded != nil {
-			guarded.serverVersion = version
+			guarded.serverVersion, guarded.localTimes = version, server.localTimes()
 		}
 	}
 	limited := guarded == nil || !guarded.noStatementLimit

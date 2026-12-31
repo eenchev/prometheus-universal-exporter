@@ -122,7 +122,7 @@ func readSQLRows(rs *sql.Rows, own func(v any, dbType string) (any, error), maxR
 	if err != nil {
 		return nil, err
 	}
-	return &sqlResult{rows: rows, columns: columns, shown: shown, size: size}, nil
+	return &sqlResult{rows: rows, columns: columns, types: types, shown: shown, size: size}, nil
 }
 
 // sqlValue returns a value a driver read, as the transforms read it,

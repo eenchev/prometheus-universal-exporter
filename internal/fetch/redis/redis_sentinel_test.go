@@ -112,6 +112,49 @@ func TestARedisSentinelsUnknownMasterFailsTheScrape(t *testing.T) {
 	}
 }
 
+// A Sentinel that has not heard of a failover names the primary before, which
+// is a replica now: the scrape fails, whichever INFO it reads, rather than
+// give a replica's numbers as the primary's. An account that may not run INFO
+// is not told, and its commands are read.
+func TestAServerASentinelNamesThatIsAReplicaFailsTheScrape(t *testing.T) {
+	commands := func(c *model.Collector) {
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "size", Command: []string{"DBSIZE"}}} })
+	}
+	section := func(c *model.Collector) {
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.InfoSections = []string{"server"} })
+	}
+	for name, tc := range map[string]struct {
+		role    string
+		edit    func(*model.Collector)
+		sent    string
+		replica bool
+	}{
+		"a replica, INFO":           {"slave", func(*model.Collector) {}, "INFO", true},
+		"a replica, a section":      {"slave", section, "INFO server|INFO replication", true},
+		"a replica, commands alone": {"slave", commands, "DBSIZE|INFO replication", true},
+		"a primary, commands alone": {"master", commands, "DBSIZE|INFO replication", false},
+		"a role not told":           {"", commands, "DBSIZE|INFO replication", false},
+	} {
+		server := redistest.New(t)
+		server.SetInfo(redistest.Section{Name: "Server", Lines: []string{"redis_version:7.2.4"}}, redistest.Section{Name: "Replication", Lines: []string{"role:" + tc.role}})
+		server.Reply("DBSIZE", ":3\r\n")
+		if tc.role == "" {
+			server.Reply("INFO replication", "-NOPERM User exporter has no permissions to run the 'info' command\r\n")
+		}
+		sentinel := redisSentinelOf(t, server.Addr)
+		body, err := redisScrape(t, redisCollector(t, withSentinel(RedisSentinel{Master: "mymaster"}), tc.edit), sentinel.Addr, nil)
+		if tc.replica && (err == nil || !strings.Contains(err.Error(), "the Sentinel names "+server.Addr) || !strings.Contains(err.Error(), "says it is a replica")) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !tc.replica && (err != nil || !strings.Contains(body, `"size":3`)) {
+			t.Errorf("%s: %s, %v", name, body, err)
+		}
+		if got := redisSent(server); got != tc.sent {
+			t.Errorf("%s: the server was sent %s, want %s", name, got, tc.sent)
+		}
+	}
+}
+
 // The primary a Sentinel names is held to the target lists as the target
 // is: one the lists refuse is never dialed.
 func TestTheRedisPrimaryASentinelNamesIsHeldToTheTargetLists(t *testing.T) {

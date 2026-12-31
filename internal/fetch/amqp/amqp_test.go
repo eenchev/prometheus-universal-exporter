@@ -44,6 +44,9 @@ type amqpStandIn struct {
 	agreed    []uint16
 	beaten    int
 	deaf      bool
+	// hung are the queues the broker says nothing about, and down those it
+	// has on a node that is down.
+	hung, down map[string]bool
 }
 
 func amqpFrame(channel uint16, class, method uint16, arguments []byte) []byte {
@@ -146,6 +149,7 @@ func (s *amqpStandIn) serve(conn net.Conn) {
 			s.mu.Lock()
 			s.declared = append(s.declared, queue)
 			counts, known := s.queues[queue]
+			hung, down := s.hung[queue], s.down[queue]
 			s.mu.Unlock()
 			switch {
 			case passive != 1:
@@ -153,6 +157,9 @@ func (s *amqpStandIn) serve(conn net.Conn) {
 				return
 			case queue == "secret":
 				_, _ = conn.Write(amqpFrame(channel, 20, 40, append(amqpShortString(binary.BigEndian.AppendUint16(nil, 403), "ACCESS_REFUSED - access to queue 'secret' refused"), 0, 50, 0, 10)))
+			case hung:
+			case down:
+				_, _ = conn.Write(amqpFrame(channel, 20, 40, append(amqpShortString(binary.BigEndian.AppendUint16(nil, 404), "NOT_FOUND - queue '"+queue+"' in vhost '/prod' process is stopped by supervisor"), 0, 50, 0, 10)))
 			case !known:
 				_, _ = conn.Write(amqpFrame(channel, 20, 40, append(amqpShortString(binary.BigEndian.AppendUint16(nil, 404), "NOT_FOUND - no queue '"+queue+"'"), 0, 50, 0, 10)))
 			default:
@@ -446,6 +453,85 @@ func TestAKeptAMQPConnectionRunsOutOfNoChannels(t *testing.T) {
 	// Three closed in one scrape are all there are.
 	if _, err := amqpDoc(t, queues("a", "b", "c", "orders"), stub.Addr); err == nil || !strings.Contains(err.Error(), "allows 3 channels") {
 		t.Fatalf("four queues, three of them missing, over three channels: %v", err)
+	}
+}
+
+// A queue whose node is down is not one the broker does not have, though
+// RabbitMQ answers 404 about both.
+func TestAnAMQPQueueWhoseNodeIsDownIsNoMissingQueue(t *testing.T) {
+	s := newAMQPStandIn()
+	s.down = map[string]bool{"orders": true}
+	stub := testutil.NewTCPStub(t, s.serve)
+	doc, err := amqpDoc(t, amqpCollector(t, "s3cret-pw", func(_ *model.Collector, r *AMQPConfig) { r.Queues = []string{"orders", "missing", "emails"} }), stub.Addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := doc.Queues[0]; q.Exists || q.Messages != nil || q.Error != "404 NOT_FOUND - queue 'orders' in vhost '/prod' process is stopped by supervisor" {
+		t.Errorf("a queue whose node is down: %+v", q)
+	}
+	if q := doc.Queues[1]; q.Exists || q.Error != "" {
+		t.Errorf("a queue that is not there: %+v", q)
+	}
+	if !doc.Queues[2].Exists {
+		t.Errorf("the queue after them: %+v", doc.Queues[2])
+	}
+	// Another broker words it as it likes.
+	if !amqpNoQueue("LavinMQ", 404, "NOT_FOUND - Queue 'x' doesn't exists") || amqpNoQueue("LavinMQ", 403, "ACCESS_REFUSED") {
+		t.Error("a 404 of another broker is a queue it does not have, and a 403 is not")
+	}
+}
+
+// Queues the broker says nothing about leave the others their counts, on as
+// many channels as it allows, and the connection is not kept with their
+// answers still to come. When it says nothing about any, the scrape fails.
+func TestAnAMQPQueueNotAnsweredLeavesTheOthers(t *testing.T) {
+	t.Cleanup(fetch.CloseConnections)
+	s := newAMQPStandIn()
+	s.hung = map[string]bool{"lost": true, "gone": true}
+	stub := testutil.NewTCPStub(t, s.serve)
+	c := amqpCollector(t, "s3cret-pw", func(c *model.Collector, r *AMQPConfig) {
+		c.Request.KeepConnection, r.Queues = true, []string{"lost", "orders", "gone", "missing", "emails"}
+	})
+	scrape := func(c *model.Collector) (amqpDocument, error) {
+		resp, err := fetch.FetchCollector(t.Context(), stub.Addr, c, fetch.RequestOverrides{Timeout: 500 * time.Millisecond}, nil)
+		if err != nil {
+			return amqpDocument{}, err
+		}
+		var doc amqpDocument
+		return doc, json.Unmarshal(resp.Body, &doc)
+	}
+	// Three channels, of which lost and gone take two, and missing closes
+	// the last: emails waits for one of theirs, and is not asked about.
+	doc, err := scrape(c)
+	if err != nil || doc.Queues[3].Error != "" || doc.Queues[4].Error != amqpUnanswered {
+		t.Fatalf("no channel left for a queue: %+v, %v", doc.Queues, err)
+	}
+	c = amqpCollector(t, "s3cret-pw", func(c *model.Collector, r *AMQPConfig) {
+		c.Request.KeepConnection, r.Queues = true, []string{"lost", "orders", "gone", "emails"}
+	})
+	if doc, err = scrape(c); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []amqpQueueState{{Name: "lost", Error: amqpUnanswered}, {Name: "orders", Exists: true}, {Name: "gone", Error: amqpUnanswered}, {Name: "emails", Exists: true}} {
+		if q := doc.Queues[i]; q.Name != want.Name || q.Exists != want.Exists || q.Error != want.Error || (q.Messages != nil) != want.Exists {
+			t.Errorf("queue %d: %+v, want %+v", i, q, want)
+		}
+	}
+	if open, _ := fetch.CollectorConnections(fetch.RequestTypeAMQP, "broker"); open != 0 {
+		t.Errorf("%d connections are kept with answers still to come", open)
+	}
+	s.mu.Lock()
+	s.hung = nil
+	s.queues["lost"], s.queues["gone"] = [2]uint32{1, 0}, [2]uint32{2, 0}
+	s.mu.Unlock()
+	if doc, err = scrape(c); err != nil || *doc.Queues[0].Messages != 1 || *doc.Queues[1].Messages != 42 || *doc.Queues[2].Messages != 2 {
+		t.Errorf("once the broker answers again: %+v, %v", doc.Queues, err)
+	}
+	s.mu.Lock()
+	s.hung = map[string]bool{"lost": true, "orders": true, "gone": true, "emails": true}
+	s.mu.Unlock()
+	if doc, err = scrape(c); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("no queue answered about: %+v, %v", doc.Queues, err)
 	}
 }
 

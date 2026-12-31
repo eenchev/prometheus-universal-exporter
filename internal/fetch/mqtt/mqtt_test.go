@@ -56,6 +56,10 @@ type mqttBroker struct {
 	subscribedQoS                   []byte
 	acks, pings, disconnects        int
 	clients                         map[net.Conn]bool
+	// lingers has the broker look, some time after a DISCONNECT, whether the
+	// client still reads, into parted: nil when it does.
+	lingers bool
+	parted  error
 }
 
 func newMQTTBroker(t *testing.T, secure bool) *mqttBroker {
@@ -187,6 +191,12 @@ func (b *mqttBroker) serve(conn net.Conn) {
 			_, _ = conn.Write(mqttPacket(mqttPingresp<<4, nil))
 		case mqttDisconnect:
 			b.disconnects++
+			if b.lingers {
+				_ = conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+				if _, err := conn.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+					b.parted = fmt.Errorf("the client is gone: %w", err)
+				}
+			}
 			b.mu.Unlock()
 			return
 		}
@@ -338,6 +348,28 @@ func TestAnMQTTPersistentSessionReadsWhatTheBrokerQueued(t *testing.T) {
 	b.seen(func() {
 		if fmt.Sprint(b.clientIDs) != "[exporter-1 exporter-1]" || b.cleanSessions[0] || len(b.subscribed) != 1 || b.subscribedQoS[0] != 1 || b.acks != 2 {
 			t.Errorf("client ids %v, clean %v, %d subscriptions at QoS %v, %d acknowledgements", b.clientIDs, b.cleanSessions, len(b.subscribed), b.subscribedQoS, b.acks)
+		}
+	})
+}
+
+// A persistent session's scrape that ends at max_messages leaves the rest to
+// the next, and closes only once the broker has: closed with messages unread,
+// the connection would be reset, and its last acknowledgements lost.
+func TestAnMQTTPersistentSessionPartsWithoutAReset(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	b.seen(func() {
+		b.session, b.lingers = true, true
+		for range 50 {
+			b.queued = append(b.queued, mqttSent{topic: "jobs/done", payload: strings.Repeat("x", 10000), qos: 1})
+		}
+	})
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"jobs/done"}, QoS: 1, ClientID: "exporter-1", PersistentSession: true, MaxMessages: 2})
+	if doc := mqttDoc(t, c, b.Addr, nil); len(doc.Messages) != 2 {
+		t.Fatalf("%d messages", len(doc.Messages))
+	}
+	b.seen(func() {
+		if b.disconnects != 1 || b.acks != 2 || b.parted != nil {
+			t.Errorf("%d DISCONNECTs, %d acknowledgements, %v", b.disconnects, b.acks, b.parted)
 		}
 	})
 }

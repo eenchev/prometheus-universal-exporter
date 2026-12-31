@@ -55,7 +55,7 @@ collectors:
             expression: .name
       - name: amqp_queue_exists
         description: Whether the broker has the queue
-        items: .queues[]
+        items: .queues[] | select(.error == "")
         expression: .exists
         labels:
           - name: queue
@@ -145,6 +145,16 @@ queue after such a one is asked on a new channel of the same connection.
   means. A queue that the broker would not answer about for another reason
   (an account without access to it, or a queue that another connection
   holds exclusively) has `exists` false and what the broker said in `error`.
+  So has a queue of a cluster whose node is down: RabbitMQ answers about it
+  with `404` too, as `404 NOT_FOUND - queue 'orders' in vhost '/' process is
+  stopped by supervisor`. A rule that says a queue is missing should read
+  `(.exists | not) and .error == ""`.
+- **A queue that is not answered about in time does not hold up the others.**
+  For about a minute after a node of a RabbitMQ cluster is lost, the broker
+  says nothing about the classic queues on it. The others are then asked
+  beside them, and shortly before the scrape's deadline those left have
+  `exists` false and the `error` `no answer within the scrape's time`. When no
+  queue was answered about, the scrape fails.
 - `product`, `version`, `platform` and `cluster_name` are the broker's
   properties of those names, and `server_properties` every one of them
   that is text.
@@ -202,6 +212,10 @@ over TLS, and `http_method="DECLARE-PASSIVE"`.
 
 ## Limitations
 
+- **A quorum queue or a stream without its majority reads as empty.** RabbitMQ
+  answers a passive declare of one with 0 messages and 0 consumers, as it does
+  for an empty queue, and nothing in the protocol tells the two apart. Alert on
+  the cluster's nodes too, each a target of its own.
 - **AMQP 0-9-1 only.** AMQP 1.0, which Azure Service Bus, ActiveMQ Artemis
   and RabbitMQ's 1.0 listener speak, is another protocol and is not spoken.
 - **PLAIN logins only.** A broker that offers only `EXTERNAL` or another
@@ -280,8 +294,18 @@ opt-in, built only under the tag `request_type_amqp`.
 - A queue's `Declare-Ok` MUST give its entry `exists: true` and its
   `messages` and `consumers`. A `Channel.Close` in its place MUST give
   `exists: false` with both `null`, MUST NOT fail the scrape, and MUST set
-  the entry's `error` to the reply code and text unless the code is `404`;
-  the queues after it MUST be asked on another channel.
+  the entry's `error` to the reply code and text unless it says that there is
+  no such queue: the code `404`, whose text from RabbitMQ (`product`) MUST
+  begin `NOT_FOUND - no queue`. The queues after it MUST be asked on another
+  channel.
+- When a queue is not answered about within a second, or a tenth of the
+  scrape's time when that is less, the queues not asked yet MUST be asked
+  about at once, each on a channel no other is asked on, as far as the
+  broker's channels go. A tenth of the scrape's time before its deadline, at
+  most a second, the queues not answered about MUST each have `exists: false`
+  and the `error` `no answer within the scrape's time`, and the connection
+  MUST NOT be kept. A scrape in which no queue was answered about MUST wait to
+  its deadline and fail.
 - A broker that offers no PLAIN mechanism, a `Connection.Close` in answer
   to the login or to the virtual host, a connection closed at the login,
   and an answer that is no AMQP 0-9-1 MUST each fail the scrape, saying

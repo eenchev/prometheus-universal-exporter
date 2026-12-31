@@ -30,6 +30,9 @@ type natsStandIn struct {
 	info      string
 	check     func(connect map[string]any) bool
 	jetstream map[string]string
+	// hung are the subjects nothing is answered on, denied those the account
+	// may not publish to, and late those answered after the next.
+	hung, denied, late map[string]bool
 	// connects are the CONNECT options the clients sent, and subjects the
 	// subjects published to.
 	connects []map[string]any
@@ -53,7 +56,7 @@ func (s *natsStandIn) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 	s.conns = append(s.conns, conn)
 	s.mu.Unlock()
 	r := bufio.NewReader(conn)
-	inbox := ""
+	inbox, held := "", ""
 	// The server asks whether the client is there, as a real one does.
 	_, _ = io.WriteString(conn, "PING\r\n")
 	for {
@@ -88,7 +91,19 @@ func (s *natsStandIn) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 			s.mu.Lock()
 			s.subjects = append(s.subjects, fields[0])
 			answer, known := s.jetstream[fields[0]]
+			hung, denied, late := s.hung[fields[0]], s.denied[fields[0]], s.late[fields[0]]
 			s.mu.Unlock()
+			if hung {
+				continue
+			}
+			if denied {
+				_, _ = fmt.Fprintf(conn, "-ERR 'Permissions Violation for Publish to %q'\r\n", fields[0])
+				continue
+			}
+			if late {
+				held = fmt.Sprintf("MSG %s 1 %d\r\n%s\r\n", fields[1], len(answer), answer)
+				continue
+			}
 			if !strings.HasPrefix(fields[1], strings.TrimSuffix(inbox, "*")) {
 				_, _ = io.WriteString(conn, "-ERR 'Permissions Violation'\r\n")
 				continue
@@ -98,7 +113,8 @@ func (s *natsStandIn) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 				_, _ = fmt.Fprintf(conn, "HMSG %s 1 %d %d\r\n%s\r\n", fields[1], len(header), len(header), header)
 				continue
 			}
-			_, _ = fmt.Fprintf(conn, "MSG %s 1 %d\r\n%s\r\n", fields[1], len(answer), answer)
+			_, _ = fmt.Fprintf(conn, "MSG %s 1 %d\r\n%s\r\n%s", fields[1], len(answer), answer, held)
+			held = ""
 		}
 	}
 }
@@ -307,6 +323,60 @@ func TestANATSScrapeFailsOnWhatTheServerRefuses(t *testing.T) {
 	defer cancel()
 	if _, err := fetch.FetchCollector(ctx, mute.Addr, natsCollector(t, nil), fetch.RequestOverrides{}, nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("a server that says nothing: %v", err)
+	}
+}
+
+// In a cluster the servers answer in any order, or not at all, and an account
+// may be allowed some subjects alone: each stream and consumer has its own
+// answer, or why it has none, and the connection with answers still to come is
+// not kept.
+func TestANATSStreamNotAnsweredLeavesTheOthers(t *testing.T) {
+	t.Cleanup(fetch.CloseConnections)
+	s := newNATSStandIn()
+	s.jetstream["$JS.API.STREAM.INFO.LATE"] = `{"config":{"name":"LATE"},"state":{"messages":3}}`
+	s.late = map[string]bool{"$JS.API.STREAM.INFO.LATE": true}
+	s.hung = map[string]bool{"$JS.API.STREAM.INFO.HUNG": true}
+	s.denied = map[string]bool{"$JS.API.STREAM.INFO.DENIED": true, "$JS.API.CONSUMER.INFO.ORDERS.denied": true}
+	stub := testutil.NewStartTLSStub(t, s.serve)
+	c := natsCollector(t, func(c *model.Collector, r *NATSConfig) {
+		c.Request.KeepConnection = true
+		r.JetStream, r.Streams, r.Consumers = true, []string{"HUNG", "LATE", "DENIED", "GONE", "ORDERS"}, []string{"ORDERS/denied", "ORDERS/billing"}
+	})
+	scrape := func() natsDocument {
+		t.Helper()
+		resp, err := fetch.FetchCollector(t.Context(), stub.Addr, c, fetch.RequestOverrides{Timeout: 500 * time.Millisecond}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc natsDocument
+		if err := json.Unmarshal(resp.Body, &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	doc := scrape()
+	for i, want := range []struct {
+		name, err, holds string
+	}{
+		{"HUNG", natsUnanswered, ""}, {"LATE", "", `"messages":3`}, {"DENIED", `Permissions Violation for Publish to "$JS.API.STREAM.INFO.DENIED"`, ""}, {"GONE", "", ""}, {"ORDERS", "", `"messages":120`},
+		{"denied", `Permissions Violation for Publish to "$JS.API.CONSUMER.INFO.ORDERS.denied"`, ""}, {"billing", "", `"num_pending":7`},
+	} {
+		got := append(doc.Streams, doc.Consumers...)[i]
+		if got.Name != want.name || got.Error != want.err || got.Found != (want.holds != "") || !strings.Contains(string(got.Info), want.holds) {
+			t.Errorf("%s: %+v (%s), want %+v", want.name, got, got.Info, want)
+		}
+	}
+	if open, _ := fetch.CollectorConnections(fetch.RequestTypeNATS, "bus"); open != 0 {
+		t.Errorf("%d connections are kept with answers still to come", open)
+	}
+	s.mu.Lock()
+	s.hung, s.denied = nil, map[string]bool{"$JS.API.INFO": true}
+	s.mu.Unlock()
+	if doc = scrape(); string(doc.JetStream) != "null" || !strings.Contains(doc.JetStreamError, "Permissions Violation") || len(doc.Streams) != 0 {
+		t.Errorf("an account that may not ask JetStream: %+v", doc)
+	}
+	if open, _ := fetch.CollectorConnections(fetch.RequestTypeNATS, "bus"); open != 1 {
+		t.Errorf("%d connections are kept, want the one", open)
 	}
 }
 

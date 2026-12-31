@@ -158,7 +158,16 @@ subject of yours, and nothing is consumed.
   `jetstream_error` says why, and no stream or consumer is asked about.
 - **A stream or a consumer the server does not have is not a failure**:
   its `found` is false and its `info` `null`. One the API refused for
-  another reason has `found` false and what it said in `error`.
+  another reason has `found` false and what it said in `error`: a stream
+  whose servers are down (`500 stream is offline`), or one the account may not
+  ask about (`Permissions Violation for Publish to
+  "$JS.API.STREAM.INFO.ORDERS"`). A rule that says a stream is missing should
+  read `(.found | not) and .error == ""`.
+- **The streams and consumers are asked about at once.** In a cluster the
+  server that leads each answers, half a second late about one that is offline
+  and not at all while a leader is being chosen. Shortly before the scrape's
+  deadline, what is not answered yet has `found` false and the `error` `no
+  answer within the scrape's time`, and the scrape has the others.
 
 ## Static targets
 
@@ -230,6 +239,11 @@ target that asks for TLS, and `http_method="PING"`.
   wrong, or the server wants an NKey or a credentials file.
 - **`jetstream_error` says nothing answers the JetStream API.** JetStream
   is not enabled on the server, or not for the account logged in with.
+- **`Permissions Violation for Publish`.** The account needs permission to
+  publish to `$JS.API.INFO`, and to `$JS.API.STREAM.INFO.<stream>` and
+  `$JS.API.CONSUMER.INFO.<stream>.<consumer>` of what the collector names.
+  `Permissions Violation for Subscription`, which fails the scrape, says that
+  it needs to subscribe to `_INBOX.>` as well.
 - **A consumer has `found` false.** Its name is the durable's, written
   after its stream's and a slash; an ephemeral consumer has a name the
   server made, which changes.
@@ -299,16 +313,22 @@ MUST be opt-in, built only under the tag `request_type_nats`.
 - With `jetstream`, the scrape MUST subscribe to an inbox of its own, of
   96 random bits, and ask `$JS.API.INFO`, then
   `$JS.API.STREAM.INFO.<stream>` for each stream and
-  `$JS.API.CONSUMER.INFO.<stream>.<consumer>` for each consumer, in the
-  order named, each with an empty payload. It MUST publish to no other
-  subject.
+  `$JS.API.CONSUMER.INFO.<stream>.<consumer>` for each consumer, all of
+  these at once, each with an empty payload. It MUST publish to no other
+  subject. An answer MUST be taken for the request whose reply subject it
+  came to.
 - An answer to `$JS.API.INFO` that is a status `503`, no responders, or
-  the API's `error` MUST leave `jetstream` `null` and set
+  the API's `error`, an `-ERR` that refuses the account the subject, and no
+  answer in time MUST leave `jetstream` `null` and set
   `jetstream_error`, MUST NOT fail the scrape, and MUST end the asking:
   `streams` and `consumers` MUST then be `[]`. An `error` in answer to a
   stream or a consumer MUST give its entry `found: false` and `info: null`,
   MUST NOT fail the scrape, and MUST set the entry's `error` to the code
-  and description unless the code is `404`.
+  and description unless the code is `404`. An `-ERR` that refuses the account
+  the subject of a stream or a consumer MUST do the same with its text. One
+  not answered a tenth of the scrape's time before its deadline, at most a
+  second, MUST have the `error` `no answer within the scrape's time`, and the
+  connection MUST NOT be kept.
 - A message larger than the response limit MUST fail the scrape wrapping
   the limit's error (§ 20), before it is read; a line longer than 1 MiB,
   and an answer of the API that is no JSON, MUST fail it. What the server

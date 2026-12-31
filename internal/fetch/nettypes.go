@@ -175,6 +175,40 @@ func (c *NetConn) Parting(ctx context.Context) {
 	_ = Deadline(ctx, c, at)
 }
 
+// Arrives waits until at, or ctx's deadline when that is sooner, for the
+// server to send something, and reports whether it did. It reads nothing, and
+// the reads after it end at ctx's deadline again.
+func (c *NetConn) Arrives(ctx context.Context, at time.Time) (bool, error) {
+	deadline, _ := ctx.Deadline()
+	if deadline.IsZero() || at.Before(deadline) {
+		if err := ReadDeadline(ctx, c, at); err != nil {
+			return false, err
+		}
+	}
+	_, err := c.Reader.Peek(1)
+	if setErr := ReadDeadline(ctx, c, deadline); err == nil {
+		err = setErr
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) && ctx.Err() == nil && !time.Now().Before(at) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// AnswerBy is when a scrape that asks for several things gives up on those
+// not answered yet: a tenth of its time left before its deadline, at most a
+// second, so that its document of the others is answered in time.
+func AnswerBy(ctx context.Context) time.Time {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return time.Now().Add(DefaultAnswerWait)
+	}
+	return deadline.Add(-min(time.Until(deadline)/10, time.Second))
+}
+
+// DefaultAnswerWait is how long AnswerBy has a scrape without a deadline wait.
+const DefaultAnswerWait = 30 * time.Second
+
 // Secure starts TLS on the connection. cfg's server name is host unless the
 // tls block names one. Nothing may be buffered: bytes that came before the
 // handshake came in plaintext, where anyone on the way could have written

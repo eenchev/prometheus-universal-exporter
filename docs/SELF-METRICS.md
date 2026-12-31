@@ -181,7 +181,7 @@ time or is cancelled keeps what it counted before.
 | Type | Metric | Meaning |
 | --- | --- | --- |
 | `amqp` | `http_exporter_amqp_queues_asked_total` | Queues this collector asked the broker about. |
-| `amqp` | `http_exporter_amqp_queue_errors_total` | Those of them the broker refused to answer with another code than 404, as 403 for a queue not the account's. |
+| `amqp` | `http_exporter_amqp_queue_errors_total` | Those of them the broker refused to answer about, or did not in time, but for a queue it does not have: a queue not the account's, or one whose node is down. |
 | `bacnet` | `http_exporter_bacnet_requests_total` | ReadPropertyMultiple requests this collector sent, each sent again counted. |
 | `bacnet` | `http_exporter_bacnet_resends_total` | Those of them sent again, the one before unanswered within 3 seconds. |
 | `bacnet` | `http_exporter_bacnet_point_errors_total` | Points a device answered with an error, such as unknown-object. |

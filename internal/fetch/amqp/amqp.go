@@ -10,6 +10,8 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -113,7 +115,7 @@ var amqpPorts = map[string]int{"": 5672, "amqp": 5672, "amqps": 5671}
 func init() {
 	fetch.RegisterRequestType(amqpConns.Register(&fetch.RequestType{
 		Name:              fetch.RequestTypeAMQP,
-		Counters:          []fetch.TypeCounter{{Suffix: "queues_asked_total", Help: "Queues this collector asked the broker about."}, {Suffix: "queue_errors_total", Help: "Those of them the broker refused to answer with another code than 404, as 403 for a queue not the account's."}},
+		Counters:          []fetch.TypeCounter{{Suffix: "queues_asked_total", Help: "Queues this collector asked the broker about."}, {Suffix: "queue_errors_total", Help: "Those of them the broker refused to answer about, or did not in time, but for a queue it does not have: a queue not the account's, or one whose node is down."}},
 		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets", "keep_connection", "idle_timeout", "connections"},
 		Config:            AMQPConfig{},
 		KeyRules:          amqpKeyRules,
@@ -275,10 +277,8 @@ func fetchAMQP(ctx context.Context, target string, c *model.Collector, overrides
 	}, func(conn *amqpConn, _ bool) (string, error) {
 		conn.ctx = ctx
 		doc = conn.broker
-		if doc.Queues, err = conn.queues(r.Queues); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("%d queues asked of %s %s", len(doc.Queues), doc.Product, doc.Version), nil
+		doc.Queues, err = conn.queues(r.Queues)
+		return fmt.Sprintf("%d queues asked of %s %s", len(doc.Queues), doc.Product, doc.Version), err
 	})
 	if err != nil {
 		return nil, err
@@ -298,11 +298,10 @@ type amqpConn struct {
 	// broker is what the broker said as the connection was made, which a
 	// scrape's document begins with.
 	broker amqpDocument
-	// channel is the channel the queues are asked on, which is open when
-	// opened is true, and channelMax the last one the broker allows, 0 for
-	// any.
+	// open are the channels open to ask about queues on, channel the last
+	// one opened, and channelMax the last the broker allows, 0 for any.
+	open                []uint16
 	channel, channelMax uint16
-	opened              bool
 	// heartbeat is the one agreed with the broker, 0 for none, and heard
 	// when the broker last sent anything.
 	heartbeat time.Duration
@@ -376,31 +375,30 @@ func (c *amqpConn) frame() (kind byte, channel uint16, payload []byte, err error
 	return header[0], binary.BigEndian.Uint16(header[1:]), payload[:size], nil
 }
 
-// receive reads the next method frame, passing over heartbeats, and
-// returns its channel, class, method and arguments.
-func (c *amqpConn) receive() (channel, class, method uint16, arguments []byte, err error) {
-	for {
-		kind, channel, payload, err := c.frame()
-		if err != nil {
-			return 0, 0, 0, nil, err
-		}
-		switch kind {
-		case amqpFrameHeartbeat:
-			// The broker's is answered with one, so that a scrape that waits
-			// long for its answers does not seem gone.
-			if c.heartbeat > 0 {
-				if err := c.sendHeartbeat(); err != nil {
-					return 0, 0, 0, nil, err
-				}
-			}
-		case amqpFrameMethod:
-			if len(payload) < 4 {
-				return 0, 0, 0, nil, fmt.Errorf("%s sent a method frame of %d bytes, which is %w", c.address.HostPort, len(payload), errAMQPProtocol)
-			}
-			return channel, binary.BigEndian.Uint16(payload), binary.BigEndian.Uint16(payload[2:]), payload[4:], nil
-		}
-		// A content frame of a method this scrape never asks for.
+// amqpMethodFrame is a method the broker sent, on its channel.
+type amqpMethodFrame struct {
+	channel, class, method uint16
+	arguments              []byte
+}
+
+// receive reads the next frame, and returns its method, nil for a frame
+// passed over: a heartbeat, or the content of a method this type never asks
+// for.
+func (c *amqpConn) receive() (*amqpMethodFrame, error) {
+	kind, channel, payload, err := c.frame()
+	switch {
+	case err != nil:
+		return nil, err
+	case kind == amqpFrameHeartbeat && c.heartbeat > 0:
+		// The broker's is answered with one, so that a scrape that waits
+		// long for its answers does not seem gone.
+		return nil, c.sendHeartbeat()
+	case kind != amqpFrameMethod:
+		return nil, nil
+	case len(payload) < 4:
+		return nil, fmt.Errorf("%s sent a method frame of %d bytes, which is %w", c.address.HostPort, len(payload), errAMQPProtocol)
 	}
+	return &amqpMethodFrame{channel: channel, class: binary.BigEndian.Uint16(payload), method: binary.BigEndian.Uint16(payload[2:]), arguments: payload[4:]}, nil
 }
 
 // sendHeartbeat sends a heartbeat.
@@ -447,24 +445,31 @@ func (c *amqpConn) kept() *fetch.Kept {
 // expect reads the next method and holds it to class and method: a
 // connection the broker closes instead fails with what the broker said.
 func (c *amqpConn) expect(class, method uint16, doing string) (arguments []byte, err error) {
-	_, gotClass, gotMethod, arguments, err := c.receive()
-	if err != nil {
-		return nil, err
+	var got *amqpMethodFrame
+	for got == nil {
+		if got, err = c.receive(); err != nil {
+			return nil, err
+		}
 	}
-	switch {
-	case gotClass == class && gotMethod == method:
-		return arguments, nil
-	case gotClass == amqpConnection && gotMethod == amqpClose:
-		code, text := amqpCloseReason(arguments)
-		return nil, fmt.Errorf("%s refused %s: %d %s", c.address.HostPort, doing, code, fetch.BrokerSaid(text))
+	if got.class == class && got.method == method {
+		return got.arguments, nil
 	}
-	return arguments, &amqpUnexpected{class: gotClass, method: gotMethod, arguments: arguments}
+	return nil, c.unexpected(got, doing)
+}
+
+// unexpected is the failure of a method that came in place of the answer to
+// doing: the broker's Close of the connection, or one that has no place.
+func (c *amqpConn) unexpected(got *amqpMethodFrame, doing string) error {
+	if got.class == amqpConnection && got.method == amqpClose {
+		code, text := amqpCloseReason(got.arguments)
+		return fmt.Errorf("%s refused %s: %d %s", c.address.HostPort, doing, code, fetch.BrokerSaid(text))
+	}
+	return &amqpUnexpected{class: got.class, method: got.method}
 }
 
 // amqpUnexpected is a method that came where another was expected.
 type amqpUnexpected struct {
 	class, method uint16
-	arguments     []byte
 }
 
 func (e *amqpUnexpected) Error() string {
@@ -549,77 +554,182 @@ func amqpLongString(b []byte, text string) []byte {
 	return append(binary.BigEndian.AppendUint32(b, uint32(len(text))), text...) //nolint:gosec // G115: a password and a table of a few entries
 }
 
-// queues asks, with a passive Queue.Declare on a channel of its own, about
-// each of queues: whether it is there, its messages and its consumers. A
-// queue the broker refuses closes its channel, and the next is asked on a
-// new one, up to channelMax. The channel open at the end is the next
-// scrape's, on a connection that is kept.
+// amqpUnanswered is the error of a queue the broker did not answer about.
+const amqpUnanswered = "no answer within the scrape's time"
+
+// amqpPatience is how long the first queue to be slow is waited for before
+// the others are asked beside it.
+const amqpPatience = time.Second
+
+// queues asks, with a passive Queue.Declare, about each of queues: whether
+// it is there, its messages and its consumers.
+//
+// They are asked one after another on one channel, which stays open for the
+// next scrape on a connection that is kept. A queue the broker refuses closes
+// its channel, and the next is asked on a new one, up to channelMax.
+//
+// A broker of a cluster asks the node a queue is on, and does not answer
+// while it has not noticed that the node is gone, which takes it a minute. So
+// once a queue is not answered soon, all the others are asked at once, each
+// on a channel of its own, and those not answered in time say so: the error
+// is then fetch.ErrLeftUnread. When none was answered, the scrape fails.
 func (conn *amqpConn) queues(queues []string) ([]amqpQueueState, error) {
-	states := []amqpQueueState{}
-	// A channel a refusal closed is done with, so each queue after one
-	// is asked on the next, and past the last on the first again, which a
-	// scrape before closed, and the broker knows it. closed counts those of
-	// this scrape.
-	last, closed := conn.channelMax, 0
+	states := make([]amqpQueueState, len(queues))
+	for i, queue := range queues {
+		states[i] = amqpQueueState{Name: queue, Error: amqpUnanswered}
+	}
+	by := fetch.AnswerBy(conn.ctx)
+	deadline, ok := conn.ctx.Deadline()
+	if !ok {
+		deadline = by
+	}
+	patience := min(amqpPatience, time.Until(by)/10)
+	last := int(conn.channelMax)
 	if last == 0 {
 		last = math.MaxUint16
 	}
-	if !conn.opened {
-		conn.channel = 1
-	}
-	for _, queue := range queues {
-		if !conn.opened {
-			if closed >= int(last) {
-				return states, fmt.Errorf("%s allows %d channels, fewer than the queues it does not have need", conn.address.HostPort, last)
+	// waiting is the index of the queue each busy channel asks about, closed
+	// how many channels this scrape's refusals closed, and next the first
+	// queue not asked about.
+	waiting := map[uint16]int{}
+	closed, next, together := 0, 0, 1
+	for next < len(queues) || len(waiting) > 0 {
+		for next < len(queues) && len(waiting) < together {
+			channel, opened, err := conn.take(waiting, last-closed)
+			if err != nil {
+				return nil, err
 			}
-			if conn.channel == 0 || conn.channel > last {
-				conn.channel = 1
+			if channel == 0 {
+				break // every channel is busy
 			}
-			if err := conn.send(conn.channel, amqpChannel, amqpChannelOpen, amqpShortString(nil, "")); err != nil {
-				return states, err
+			waiting[channel] = next
+			if opened {
+				err = conn.declare(channel, queues[next])
+			} else {
+				err = conn.send(channel, amqpChannel, amqpChannelOpen, amqpShortString(nil, ""))
 			}
-			if _, err := conn.expect(amqpChannel, amqpChannelOpenOk, "a channel"); err != nil {
-				return states, err
+			if err != nil {
+				return nil, err
 			}
-			conn.opened = true
+			next++
 		}
-		// reserved, the queue, passive alone of the bits, no arguments.
-		declare := amqpShortString([]byte{0, 0}, queue)
-		declare = amqpLongString(append(declare, 1), "")
-		if err := conn.send(conn.channel, amqpQueue, amqpDeclare, declare); err != nil {
-			return states, err
+		until := by
+		if together == 1 && next < len(queues) {
+			until = time.Now().Add(patience)
 		}
-		state := amqpQueueState{Name: queue}
-		fetch.CountType(conn.ctx, "queues_asked_total", "", 1)
-		arguments, err := conn.expect(amqpQueue, amqpDeclareOk, "the queue "+strconv.Quote(queue))
-		var other *amqpUnexpected
+		came, err := conn.Arrives(conn.ctx, until)
 		switch {
-		case err == nil:
-			declared := amqpReader{b: arguments}
+		case err != nil:
+			return nil, conn.fail("reading from", err)
+		case !came && until.Before(by):
+			together = len(queues)
+			continue
+		case !came && len(waiting)+len(queues)-next == len(queues) && time.Now().Before(deadline):
+			// None is answered yet, and a document would say nothing.
+			by = deadline
+			continue
+		case !came:
+			return conn.unanswered(states, len(waiting)+len(queues)-next)
+		}
+		got, err := conn.receive()
+		if err != nil {
+			return nil, err
+		}
+		if got == nil {
+			continue
+		}
+		i, asked := waiting[got.channel]
+		if !asked {
+			return nil, conn.unexpected(got, "the queues")
+		}
+		switch {
+		case got.class == amqpChannel && got.method == amqpChannelOpenOk:
+			conn.open = append(conn.open, got.channel)
+			if err := conn.declare(got.channel, queues[i]); err != nil {
+				return nil, err
+			}
+			continue
+		case got.class == amqpQueue && got.method == amqpDeclareOk:
+			declared := amqpReader{b: got.arguments}
 			declared.shortString()
 			messages, consumers := int(declared.long()), int(declared.long())
 			if declared.bad {
-				return states, fmt.Errorf("%s sent a Queue.Declare-Ok that does not parse, which is %w", conn.address.HostPort, errAMQPProtocol)
+				return nil, fmt.Errorf("%s sent a Queue.Declare-Ok that does not parse, which is %w", conn.address.HostPort, errAMQPProtocol)
 			}
-			state.Exists, state.Messages, state.Consumers = true, &messages, &consumers
-		case errors.As(err, &other) && other.class == amqpChannel && other.method == amqpChannelClose:
-			// The broker closed the channel: the queue is not there, or
-			// is not this account's to ask about.
-			code, text := amqpCloseReason(other.arguments)
-			if code != amqpNotFound {
-				state.Error = fmt.Sprintf("%d %s", code, fetch.BrokerSaid(text))
+			states[i] = amqpQueueState{Name: queues[i], Exists: true, Messages: &messages, Consumers: &consumers}
+		case got.class == amqpChannel && got.method == amqpChannelClose:
+			// The queue is not there, or not this account's to ask about,
+			// or its node is down.
+			code, text := amqpCloseReason(got.arguments)
+			states[i].Error = ""
+			if !amqpNoQueue(conn.broker.Product, code, text) {
+				states[i].Error = fmt.Sprintf("%d %s", code, fetch.BrokerSaid(text))
 				fetch.CountType(conn.ctx, "queue_errors_total", "", 1)
 			}
-			if err := conn.send(conn.channel, amqpChannel, amqpChannelCloseOk, nil); err != nil {
-				return states, err
+			if err := conn.send(got.channel, amqpChannel, amqpChannelCloseOk, nil); err != nil {
+				return nil, err
 			}
-			conn.channel, conn.opened, closed = conn.channel+1, false, closed+1
+			conn.open = slices.DeleteFunc(conn.open, func(channel uint16) bool { return channel == got.channel })
+			closed++
 		default:
-			return states, err
+			return nil, conn.unexpected(got, "the queue "+strconv.Quote(queues[i]))
 		}
-		states = append(states, state)
+		delete(waiting, got.channel)
 	}
 	return states, nil
+}
+
+// amqpNoQueue says whether a refusal is that the broker has no such queue.
+// RabbitMQ answers 404 too about a queue it has and cannot reach, as one
+// whose node is down.
+func amqpNoQueue(product string, code int, text string) bool {
+	return code == amqpNotFound && (product != "RabbitMQ" || strings.HasPrefix(text, "NOT_FOUND - no queue"))
+}
+
+// unanswered ends the asking with left queues not answered.
+func (conn *amqpConn) unanswered(states []amqpQueueState, left int) ([]amqpQueueState, error) {
+	if left == len(states) {
+		return nil, conn.fail("asking about the queues of", os.ErrDeadlineExceeded)
+	}
+	fetch.CutShort(conn.ctx)
+	fetch.CountType(conn.ctx, "queue_errors_total", "", uint64(left)) //nolint:gosec // G115: at most the queues of a collector
+	return states, fetch.ErrLeftUnread
+}
+
+// take is a channel to ask about a queue on, opened saying that it is open:
+// one no queue of waiting is asked on, or the next number, when at most most
+// are open then. It is 0 while the others are to be waited for.
+//
+// A number a refusal closed is done with, and past the last the first is
+// taken again, which a scrape before closed, and the broker knows it.
+func (conn *amqpConn) take(waiting map[uint16]int, most int) (channel uint16, opened bool, err error) {
+	for _, channel := range conn.open {
+		if _, busy := waiting[channel]; !busy {
+			return channel, true, nil
+		}
+	}
+	switch {
+	case most <= 0:
+		return 0, false, fmt.Errorf("%s allows %d channels, fewer than the queues it does not have need", conn.address.HostPort, conn.channelMax)
+	case len(waiting) >= most:
+		return 0, false, nil
+	}
+	for {
+		if conn.channel++; conn.channel == 0 || conn.channelMax > 0 && conn.channel > conn.channelMax {
+			conn.channel = 1
+		}
+		if _, busy := waiting[conn.channel]; !busy {
+			return conn.channel, false, nil
+		}
+	}
+}
+
+// declare asks about queue on channel: reserved, the queue, passive alone of
+// the bits, no arguments.
+func (conn *amqpConn) declare(channel uint16, queue string) error {
+	fetch.CountType(conn.ctx, "queues_asked_total", "", 1)
+	arguments := amqpShortString([]byte{0, 0}, queue)
+	return conn.send(channel, amqpQueue, amqpDeclare, amqpLongString(append(arguments, 1), ""))
 }
 
 // amqpConnect connects, logs in and opens the virtual host.

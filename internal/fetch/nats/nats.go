@@ -238,10 +238,8 @@ func fetchNATS(ctx context.Context, target string, c *model.Collector, overrides
 	}, func(conn *natsConn, _ bool) (string, error) {
 		conn.ctx, conn.limit = ctx, fetch.ResponseLimit(c)
 		doc = natsDocument{}
-		if err := natsAsk(conn, natsRequest(c), &doc); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("PONG after %s", time.Duration(doc.RTTSeconds*float64(time.Second)).Round(time.Microsecond)), nil
+		err := natsAsk(conn, natsRequest(c), &doc)
+		return fmt.Sprintf("PONG after %s", time.Duration(doc.RTTSeconds*float64(time.Second)).Round(time.Microsecond)), err
 	})
 	if err != nil {
 		return nil, err
@@ -274,6 +272,34 @@ type natsConn struct {
 	// subscribed to, and asked how many requests were sent.
 	inbox string
 	asked int
+	// by is when a line is no longer waited for (errNATSUnanswered), zero
+	// for the scrape's deadline.
+	by time.Time
+}
+
+// errNATSUnanswered is a line that did not begin to come before natsConn.by.
+var errNATSUnanswered = errors.New("no answer in time")
+
+// natsRefused is an -ERR of the server's, which said what.
+type natsRefused struct{ hostPort, said string }
+
+func (e *natsRefused) Error() string {
+	return fmt.Sprintf("%s refused: %s", e.hostPort, fetch.BrokerSaid(e.said))
+}
+
+// subject is the subject the server would not let the account publish to,
+// "" when it refused something else.
+func (e *natsRefused) subject() string {
+	const publish = "permissions violation for publish to "
+	if len(e.said) < len(publish) || !strings.EqualFold(e.said[:len(publish)], publish) {
+		return ""
+	}
+	quoted, err := strconv.QuotedPrefix(e.said[len(publish):])
+	if err != nil {
+		return ""
+	}
+	subject, _ := strconv.Unquote(quoted)
+	return subject
 }
 
 // natsConns are the connections kept between scrapes.
@@ -297,6 +323,13 @@ func (c *natsConn) write(text string) error {
 
 // line reads one line of the protocol, without its end.
 func (c *natsConn) line() (string, error) {
+	if !c.by.IsZero() {
+		if came, err := c.Arrives(c.ctx, c.by); err != nil {
+			return "", c.fail("reading from", err)
+		} else if !came {
+			return "", errNATSUnanswered
+		}
+	}
 	var line []byte
 	for {
 		part, err := c.Reader.ReadSlice('\n')
@@ -346,7 +379,7 @@ func (c *natsConn) next(want ...string) (string, *natsMessage, error) {
 				continue
 			}
 		case "-ERR":
-			return "", nil, fmt.Errorf("%s refused: %s", c.address.HostPort, fetch.BrokerSaid(strings.Trim(rest, "' ")))
+			return "", nil, &natsRefused{hostPort: c.address.HostPort, said: strings.Trim(rest, "' ")}
 		}
 		if !slices.Contains(want, verb) {
 			return "", nil, fmt.Errorf("%s sent %s where %s was expected, which is %w", c.address.HostPort, strconv.Quote(model.CutTo(line, 80, false)), strings.Join(want, " or "), errNATSProtocol)
@@ -518,9 +551,24 @@ func natsAsk(conn *natsConn, r NATSConfig, doc *natsDocument) error {
 	return natsJetStream(conn, r, doc)
 }
 
+// natsUnanswered is the error of what JetStream did not answer about.
+const natsUnanswered = "no answer within the scrape's time"
+
+// natsReply is what the JetStream API answered to one request: its answer,
+// or why there is none, which missing says is that it has no such thing.
+type natsReply struct {
+	info    json.RawMessage
+	refused string
+	missing bool
+}
+
 // natsJetStream asks the JetStream API, through conn, about the account,
-// and then about each stream and consumer of r, into doc. A request JetStream
-// refuses is in doc; only a failure of the connection is returned.
+// and then about all the streams and consumers of r at once, into doc. In a
+// cluster the server that leads each of them answers, one that is offline
+// half a second late, and one whose leader has just gone not at all. So none
+// waits for another, and what is not answered in time is an error of its
+// entry alone. A request JetStream refuses is in doc too; only a failure of
+// the connection is returned, or fetch.ErrLeftUnread.
 func natsJetStream(conn *natsConn, r NATSConfig, doc *natsDocument) error {
 	if conn.inbox == "" {
 		inbox := make([]byte, 12)
@@ -530,65 +578,118 @@ func natsJetStream(conn *natsConn, r NATSConfig, doc *natsDocument) error {
 			return err
 		}
 	}
-	ask := func(subject string) (json.RawMessage, string, bool, error) {
-		conn.asked++
-		fetch.CountType(conn.ctx, "jetstream_requests_total", "", 1)
-		if err := conn.write(fmt.Sprintf("PUB %s %s.%d 0\r\n\r\n", subject, conn.inbox, conn.asked)); err != nil {
-			return nil, "", false, err
-		}
-		_, message, err := conn.next("MSG", "HMSG")
-		if err != nil {
-			return nil, "", false, err
-		}
-		if message.status == http.StatusServiceUnavailable {
-			return nil, "nothing answers the JetStream API: JetStream is not enabled on this server, or not for this account", false, nil
-		}
-		var answer struct {
-			Error *struct {
-				Code        int    `json:"code"`
-				Description string `json:"description"`
-			} `json:"error"`
-		}
-		if err := json.Unmarshal(message.payload, &answer); err != nil {
-			return nil, "", false, fmt.Errorf("%s answered %s with what is not JSON, which is %w", conn.address.HostPort, subject, errNATSProtocol)
-		}
-		if answer.Error != nil {
-			return nil, fmt.Sprintf("%d %s", answer.Error.Code, fetch.BrokerSaid(answer.Error.Description)), answer.Error.Code == http.StatusNotFound, nil
-		}
-		return json.RawMessage(message.payload), "", false, nil
-	}
-	account, refused, _, err := ask("$JS.API.INFO")
-	if err != nil {
+	by := fetch.AnswerBy(conn.ctx)
+	account, err := conn.ask(by, "$JS.API.INFO")
+	if err != nil && !errors.Is(err, fetch.ErrLeftUnread) {
 		return err
 	}
-	doc.JetStream, doc.JetStreamError = account, refused
-	if account == nil {
-		return nil
+	doc.JetStream, doc.JetStreamError = account[0].info, account[0].refused
+	if account[0].info == nil {
+		return err
 	}
+	var subjects []string
 	for _, stream := range r.Streams {
-		info, refused, missing, err := ask("$JS.API.STREAM.INFO." + stream)
-		if err != nil {
-			return err
-		}
-		answer := natsAnswer{Name: stream, Found: info != nil, Info: info}
-		if !missing {
-			answer.Error = refused
-		}
-		doc.Streams = append(doc.Streams, answer)
+		subjects = append(subjects, "$JS.API.STREAM.INFO."+stream)
 	}
 	for _, consumer := range r.Consumers {
 		stream, name, _ := strings.Cut(consumer, "/")
-		info, refused, missing, err := ask("$JS.API.CONSUMER.INFO." + stream + "." + name)
-		if err != nil {
-			return err
+		subjects = append(subjects, "$JS.API.CONSUMER.INFO."+stream+"."+name)
+	}
+	replies, err := conn.ask(by, subjects...)
+	if err != nil && !errors.Is(err, fetch.ErrLeftUnread) {
+		return err
+	}
+	for i, reply := range replies {
+		answer := natsAnswer{Found: reply.info != nil, Info: reply.info}
+		if !reply.missing {
+			answer.Error = reply.refused
 		}
-		answer := natsAnswer{Stream: stream, Name: name, Found: info != nil, Info: info}
-		if !missing {
-			answer.Error = refused
+		if i < len(r.Streams) {
+			answer.Name = r.Streams[i]
+			doc.Streams = append(doc.Streams, answer)
+			continue
 		}
+		answer.Stream, answer.Name, _ = strings.Cut(r.Consumers[i-len(r.Streams)], "/")
 		doc.Consumers = append(doc.Consumers, answer)
 	}
-	return nil
+	return err
+}
+
+// ask sends the JetStream API a request on each of subjects and returns the
+// replies in their order. Those that did not come before by say so, and the
+// error is fetch.ErrLeftUnread.
+func (c *natsConn) ask(by time.Time, subjects ...string) ([]natsReply, error) {
+	replies := make([]natsReply, len(subjects))
+	// waiting is the index of each request not answered yet, by its number.
+	waiting := map[int]int{}
+	var requests strings.Builder
+	for i, subject := range subjects {
+		c.asked++
+		waiting[c.asked] = i
+		fmt.Fprintf(&requests, "PUB %s %s.%d 0\r\n\r\n", subject, c.inbox, c.asked)
+	}
+	fetch.CountType(c.ctx, "jetstream_requests_total", "", uint64(len(subjects)))
+	if err := c.write(requests.String()); err != nil {
+		return nil, err
+	}
+	c.by = by
+	defer func() { c.by = time.Time{} }()
+	for len(waiting) > 0 {
+		line, message, err := c.next("MSG", "HMSG")
+		var refused *natsRefused
+		switch {
+		case errors.Is(err, errNATSUnanswered):
+			fetch.CutShort(c.ctx)
+			for _, i := range waiting {
+				replies[i].refused = natsUnanswered
+			}
+			return replies, fetch.ErrLeftUnread
+		case errors.As(err, &refused):
+			// An account that may not ask about one thing is told so, and
+			// answered about the others.
+			i := slices.Index(subjects, refused.subject())
+			if i < 0 {
+				return nil, err
+			}
+			replies[i].refused = fetch.BrokerSaid(refused.said)
+			maps.DeleteFunc(waiting, func(_, index int) bool { return index == i })
+			continue
+		case err != nil:
+			return nil, err
+		}
+		// MSG subject sid ..., the subject the inbox's with the request's
+		// number.
+		number, _ := strconv.Atoi(strings.TrimPrefix(strings.Fields(line)[1], c.inbox+"."))
+		i, asked := waiting[number]
+		if !asked {
+			return nil, fmt.Errorf("%s answered a request that was not made, which is %w", c.address.HostPort, errNATSProtocol)
+		}
+		delete(waiting, number)
+		if replies[i], err = c.reply(subjects[i], message); err != nil {
+			return nil, err
+		}
+	}
+	return replies, nil
+}
+
+// reply reads the JetStream API's answer to subject.
+func (c *natsConn) reply(subject string, message *natsMessage) (natsReply, error) {
+	if message.status == http.StatusServiceUnavailable {
+		return natsReply{refused: "nothing answers the JetStream API: JetStream is not enabled on this server, or not for this account"}, nil
+	}
+	var answer struct {
+		Error *struct {
+			Code        int    `json:"code"`
+			Description string `json:"description"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(message.payload, &answer); err != nil {
+		return natsReply{}, fmt.Errorf("%s answered %s with what is not JSON, which is %w", c.address.HostPort, subject, errNATSProtocol)
+	}
+	if answer.Error != nil {
+		return natsReply{refused: fmt.Sprintf("%d %s", answer.Error.Code, fetch.BrokerSaid(answer.Error.Description)), missing: answer.Error.Code == http.StatusNotFound}, nil
+	}
+	return natsReply{info: message.payload}, nil
 }
 
 // natsLoginFailure words a login the server did not take.

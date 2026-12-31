@@ -199,8 +199,9 @@ type probeTraceKey struct{}
 // newProbeTraceOf returns a trace, and a context carrying it and the request
 // trace it reads the requests from. Its log, when records is given, also
 // makes each line the OTLP log record the log export would make of it, for
-// the Collectors page's OTLP tab (debugotlp.go).
-func newProbeTraceOf(ctx context.Context, records *debugLogRecords) (context.Context, *probeTrace) {
+// the Collectors page's OTLP tab (debugotlp.go). traceID, when set, is what
+// each line shows as its trace_id (logtraceid.go).
+func newProbeTraceOf(ctx context.Context, records *debugLogRecords, traceID string) (context.Context, *probeTrace) {
 	t := &probeTrace{otlpRecords: records}
 	var handler slog.Handler = slog.NewTextHandler(lockedWriter{t}, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
@@ -211,6 +212,9 @@ func newProbeTraceOf(ctx context.Context, records *debugLogRecords) (context.Con
 			return a
 		},
 	})
+	if traceID != "" {
+		handler = traceIDHandler{Handler: handler, fixed: traceID}
+	}
 	if records != nil {
 		handler = &otlpLogHandler{run: records, base: handler}
 	}
@@ -330,7 +334,7 @@ func (s *Server) tripRecovered(ctx context.Context, read configRead, key subject
 // tripDebug logs at debug level, to a debug probe's report when it is one.
 func (s *Server) tripDebug(ctx context.Context, msg string, attrs ...any) {
 	if t := probeTraceFrom(ctx); t != nil {
-		t.logger.Debug(msg, attrs...)
+		t.logger.DebugContext(ctx, msg, attrs...)
 		return
 	}
 	s.logger.DebugContext(ctx, msg, attrs...)
@@ -457,22 +461,26 @@ func (s *Server) runDebug(ctx context.Context, p debugProbe) *debugReport {
 	// of failure_backoff's; its report only says whether the probes and
 	// scrapes it stands for would have.
 	p.backingOff = s.backoffs.describe(p.collector.Name, p.backoffKey)
+	cfg := s.manager.Get().OTLP
 	var records *debugLogRecords
-	if p.kind == debugKindPage && otlpLogsOn(s.manager.Get().OTLP) {
+	if p.kind == debugKindPage && otlpLogsOn(cfg) {
 		records = &debugLogRecords{}
 	}
-	ctx, trace := newProbeTraceOf(ctx, records)
+	// Its ids are made now, as a probe's are, so that its log lines (and,
+	// with otlp.traces.propagate, its requests) show the links a probe's
+	// would carry (otlptraceslink.go). The run's trace is never exported,
+	// and nothing is linked to it.
+	var link *traceLink
+	if p.kind == debugKindPage && otlpTracesOn(cfg) {
+		link = newTraceLink(traceParent{})
+		link.run = true
+	}
+	ctx, trace := newProbeTraceOf(ctx, records, s.traceIDForLog(link, traceParent{}))
 	// A run of the page records its trace as a probe or a scrape does, from
 	// the requests its report records, for the OTLP tab to show the spans
 	// the export would make of it; nothing of it is queued.
 	var spans *tripSpans
-	if cfg := s.manager.Get().OTLP; p.kind == debugKindPage && otlpTracesOn(cfg) {
-		// Its ids are made now, as a probe's are, so that its log lines (and,
-		// with otlp.traces.propagate, its requests) show the links a probe's
-		// would carry (otlptraceslink.go). The run's trace is never exported,
-		// and nothing is linked to it.
-		link := newTraceLink(traceParent{})
-		link.run = true
+	if link != nil {
 		ctx, spans = withTripSpans(withTraceLink(ctx, link), trace.requests)
 		spans.link = link
 		ctx = withPropagation(ctx, cfg, link, traceParent{}, nil)
@@ -587,7 +595,7 @@ func (s *Server) debugTrip(ctx context.Context, trace *probeTrace, p debugProbe)
 			// The report says what a probe would have answered, which is the
 			// fixed text of probeFlights.run, and shows the panic in its log
 			// with what reads as a credential withheld.
-			trace.logger.Error("probe panicked; its stack is in the exporter's log", "panic", redactedPanicText(recovered))
+			trace.logger.ErrorContext(ctx, "probe panicked; its stack is in the exporter's log", "panic", redactedPanicText(recovered))
 			s.logger.Error("debug "+p.kind.String()+" panicked", "collector", p.collector.Name, "target", p.logTarget, "panic", panicText(recovered), "stack", stack)
 			verdict, answer, ok, failed = "500: probe failed: "+errScrapePanicked.Error(), nil, false, true
 			if p.static != nil {

@@ -79,6 +79,15 @@ jobs:
         if: steps.filter.outputs.chart == 'true'
       - run: helm template test charts/prometheus-universal-exporter --set server.logLevel=debug --set server.probeTimeoutOffset=1s --set server.probeDefaultTimeout=45s
         if: steps.filter.outputs.chart == 'true'
+      - name: Render the trace id flag only when it is asked for
+        if: steps.filter.outputs.chart == 'true'
+        run: |
+          helm template test charts/prometheus-universal-exporter --set server.logTraceId=true | grep -q -- '--log.trace-id'
+          out="$(helm template test charts/prometheus-universal-exporter)"
+          if echo "$out" | grep -q -- '--log.trace-id'; then
+            echo "the chart renders --log.trace-id without server.logTraceId" >&2
+            exit 1
+          fi
       - name: Render the health probes as the exporter's own health check
         if: steps.filter.outputs.chart == 'true'
         run: |

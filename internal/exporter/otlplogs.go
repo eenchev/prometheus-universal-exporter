@@ -74,9 +74,10 @@ type otlpLogsTaking struct {
 }
 
 // NewOTLPLogs makes the log export's tee over base, which the lines are
-// written to as before; it takes nothing until the server switches it on.
+// written to as before, but for the trace id that --log.trace-id adds
+// (logtraceid.go); it takes nothing until the server switches it on.
 func NewOTLPLogs(base slog.Handler) *OTLPLogs {
-	return &OTLPLogs{base: base}
+	return &OTLPLogs{base: traceIDHandler{Handler: base}}
 }
 
 // Handler is the handler the exporter logs with: base, and the export's
@@ -232,7 +233,8 @@ func (h *otlpLogHandler) Handle(ctx context.Context, r slog.Record) error {
 	// The line is linked to the trace of the probe or scrape it was logged
 	// in, which ctx carries while otlp.traces is on (otlptraceslink.go).
 	// stderr's line is written now, before the trace is decided, so it is
-	// not linked.
+	// not linked: with --log.trace-id it says the trace id all the same
+	// (logtraceid.go).
 	switch {
 	case h.run != nil:
 		h.run.add(r.Level, h.encode(r), traceLinkFrom(ctx), r.Time)

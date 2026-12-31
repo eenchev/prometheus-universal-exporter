@@ -1329,8 +1329,9 @@ as *Test the metrics endpoint* does.
 With `otlp.traces` on, a probe's or a scrape's trace is linked to the rest
 of what the exporter says about it. Every link points at a trace that was
 exported: a trace that is dropped, as nearly every one is, is linked to by
-nothing. Without the trace export there are no trace ids, and nothing is
-linked.
+nothing. Without the trace export nothing is linked. The one id that says
+nothing of an export is that of a line on stderr with
+[`--log.trace-id`](LOGGING.md#trace-ids).
 
 A trace is decided only at the end of its probe or scrape
 ([Which traces are exported](#which-traces-are-exported)), after its log
@@ -1362,10 +1363,12 @@ ids, and is not linked later: the log export does not wait for traces. A
 trace counts as exported once its spans are queued for the trace export,
 and one that the endpoint refuses later is linked all the same.
 
-The lines on stderr carry no trace or span id. They are written as they are
-logged, before the trace is decided, and an id there would point, for
-nearly every line, at a trace that was never exported; the link is on the
-OTLP records alone.
+The lines on stderr carry no trace or span id by default. They are written as
+they are logged, before the trace is decided, and an id there points, for
+nearly every line, at a trace that was never exported. With
+[`--log.trace-id`](LOGGING.md#trace-ids) they carry the trace id all the
+same, exported or not, so that the lines of one probe can be told from
+another's. The records are the same with it and without it.
 
 ### Exemplars
 

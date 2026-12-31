@@ -29,7 +29,7 @@ func transformJQWithinMemory(ctx context.Context, data any, rules []model.Metric
 	set, err := transformJQ(watched, data, rules, c)
 	exceeded := ended()
 	if measure != nil {
-		ruleLogger(ctx).Debug(c.Transform.Type+" transform memory", "collector", c.Name, "held_bytes", measure.Most(), "limit_bytes", int64(c.Limits.MaxExpressionMemory))
+		ruleLogger(ctx).DebugContext(ctx, c.Transform.Type+" transform memory", "collector", c.Name, "held_bytes", measure.Most(), "limit_bytes", int64(c.Limits.MaxExpressionMemory))
 	}
 	if err == nil || exceeded == nil {
 		return set, err

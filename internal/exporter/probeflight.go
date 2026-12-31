@@ -242,7 +242,7 @@ func (f *probeFlights) run(ctx context.Context, key flightKey, flight *probeFlig
 			http.Error(recorder, "probe failed: "+errScrapePanicked.Error(), http.StatusInternalServerError)
 			flight.result = recorder.result(false)
 			flight.result.failure, flight.result.stage = errScrapePanicked.Error(), stagePanicked
-			slog.Default().Error("probe panicked", "panic", panicText(recovered), "stack", string(debug.Stack()))
+			slog.Default().ErrorContext(ctx, "probe panicked", "panic", panicText(recovered), "stack", string(debug.Stack()))
 		}
 		f.mu.Lock()
 		if f.flights[key] == flight {

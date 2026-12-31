@@ -56,6 +56,8 @@ func TestDiscoveredNames(t *testing.T) {
 		"projects/eu-monitoring/shards/3of8":         "node_eu_monitoring_S3of8",
 		"projects/example.com:eu-prod/shards/1of100": "node_projects_2Fexample_com_3Aeu_2Dprod_S001of100",
 		"folders/123/shards/2of4":                    "node_folders_2F123_S2of4",
+		"kafka1:9092/shards/3of16":                   "node_kafka1_3A9092_S03of16",
+		"tls://kafka-1.example.com:9093/shards/1of2": "node_tls_3A_2F_2Fkafka_2D1_example_com_3A9093_S1of2",
 		"projects/eu-monitoring":                     "node_projects_2Feu_2Dmonitoring",
 		strings.Repeat("a", 129):                     "node_" + strings.Repeat("a", HashedAddressPrefix) + "_X" + hashHex(strings.Repeat("a", 129)),
 	} {

@@ -110,7 +110,7 @@ func kafkaJSON(t *testing.T, v any) string {
 // they hold where every partition's offsets are known; and its groups, with
 // their state, members, the partitions of each topic their members are
 // assigned, a topic not chosen left out, and lag by topic and partition, a committed offset
-// past the newest read as no lag, a partition without one as no lag, and a
+// past the newest read as no lag and how far ahead it is, a partition without one as no lag, and a
 // topic not chosen left out. Each group is asked of the broker that lists
 // it, its coordinator, and none of FindCoordinator; one it refuses to
 // describe says so, in its entry and among the errors, and still has its
@@ -154,9 +154,9 @@ func TestAKafkaScrapeReadsTheCluster(t *testing.T) {
 	if p := doc.Topics[1]; p.Messages == nil || *p.Messages != 0 || p.Offline != 0 || p.UnderReplicated != 0 {
 		t.Errorf("payments %s", kafkaJSON(t, p))
 	}
-	want = `[{"group":"audit","protocol_type":"consumer","group_protocol":"classic","state":"Empty","members":0,"coordinator":3,"error":"","assignments":[],"topics":[{"group":"audit","topic":"payments","committed_sum":3,"lag":4,"lag_seconds":null,"partitions":[{"partition":0,"committed":3,"lag":4,"lag_seconds":null,"error":""}]}]},` +
-		`{"group":"billing","protocol_type":"consumer","group_protocol":"classic","state":"Stable","members":2,"coordinator":2,"error":"","assignments":[{"topic":"orders","members":2,"partitions":3}],"topics":[{"group":"billing","topic":"orders","committed_sum":145,"lag":10,"lag_seconds":null,"partitions":[{"partition":0,"committed":90,"lag":10,"lag_seconds":null,"error":""},{"partition":1,"committed":55,"lag":0,"lag_seconds":0,"error":""},{"partition":2,"committed":-1,"lag":null,"lag_seconds":null,"error":""}]}]},` +
-		`{"group":"locked","protocol_type":"consumer","group_protocol":"","state":null,"members":null,"coordinator":1,"error":"describing group \"locked\": GROUP_AUTHORIZATION_FAILED","assignments":null,"topics":[{"group":"locked","topic":"orders","committed_sum":100,"lag":0,"lag_seconds":0,"partitions":[{"partition":0,"committed":100,"lag":0,"lag_seconds":0,"error":""}]}]}]`
+	want = `[{"group":"audit","protocol_type":"consumer","group_protocol":"classic","state":"Empty","members":0,"coordinator":3,"error":"","assignments":[],"topics":[{"group":"audit","topic":"payments","committed_sum":3,"lag":4,"ahead":0,"lag_seconds":null,"partitions":[{"partition":0,"committed":3,"lag":4,"ahead":0,"lag_seconds":null,"error":""}]}]},` +
+		`{"group":"billing","protocol_type":"consumer","group_protocol":"classic","state":"Stable","members":2,"coordinator":2,"error":"","assignments":[{"topic":"orders","members":2,"partitions":3}],"topics":[{"group":"billing","topic":"orders","committed_sum":145,"lag":10,"ahead":5,"lag_seconds":null,"partitions":[{"partition":0,"committed":90,"lag":10,"ahead":0,"lag_seconds":null,"error":""},{"partition":1,"committed":55,"lag":0,"ahead":5,"lag_seconds":0,"error":""},{"partition":2,"committed":-1,"lag":null,"ahead":null,"lag_seconds":null,"error":""}]}]},` +
+		`{"group":"locked","protocol_type":"consumer","group_protocol":"","state":null,"members":null,"coordinator":1,"error":"describing group \"locked\": GROUP_AUTHORIZATION_FAILED","assignments":null,"topics":[{"group":"locked","topic":"orders","committed_sum":100,"lag":0,"ahead":0,"lag_seconds":0,"partitions":[{"partition":0,"committed":100,"lag":0,"ahead":0,"lag_seconds":0,"error":""}]}]}]`
 	if got := kafkaJSON(t, doc.Groups); got != want {
 		t.Errorf("groups\n%s\nwant\n%s", got, want)
 	}
@@ -368,6 +368,15 @@ func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 	doc, err = kafkaDoc(t, kafkaCollector(t, nil), early.Brokers[0].Addr)
 	if err != nil || doc.Topics[0].Partitions[1].Error != "LEADER_NOT_AVAILABLE" {
 		t.Errorf("a partition the metadata says has no leader available: %v, %s", err, kafkaJSON(t, doc.Topics[0].Partitions[1]))
+	}
+
+	// No broker lists the groups kept in a partition of __consumer_offsets
+	// that has no leader, which the errors say.
+	lost := kafkaCluster3(t, false)
+	lost.Edit(func(c *kafkatest.Cluster) { c.Topics[2].Partitions[0].Leader = -1 })
+	doc, err = kafkaDoc(t, kafkaCollector(t, nil), lost.Brokers[0].Addr)
+	if want := "1 of the 1 partitions of __consumer_offsets have no leader: the consumer groups kept in them are missing"; err != nil || !slices.Contains(doc.Errors, want) {
+		t.Errorf("offsets without a leader: %v, %q, want %q", err, doc.Errors, want)
 	}
 
 	// A broker whose address no connection can use is one of the errors
@@ -753,5 +762,32 @@ func TestKafkaScrapesAtMaxPerTargetDoNotWaitForEachOther(t *testing.T) {
 	both.Wait()
 	if open, made := fetch.CollectorConnections(fetch.RequestTypeKafka, c.Name); open != 2 || made != 2 {
 		t.Errorf("%d connections are open and %d were made, want one to each broker", open, made)
+	}
+}
+
+// A broker whose host is gone, or that does not answer the connection, does
+// not take the whole of the scrape's time: the scrape reports the others,
+// with their connections alive past the time the connecting had.
+func TestAKafkaScrapeGoesOnWithoutABrokerThatNeverAnswers(t *testing.T) {
+	k := kafkaCluster3(t, true)
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = silent.Close() })
+	k.Edit(func(c *kafkatest.Cluster) { c.Brokers[2].Addr = silent.Addr().String() })
+	c := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) { c.Request.TLS.CAFile = k.Brokers[0].CAFile })
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	resp, err := fetch.FetchCollector(ctx, "tls://"+k.Brokers[0].Addr, c, fetch.RequestOverrides{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc kafkaDocument
+	if err := json.Unmarshal(resp.Body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Groups) != 2 || doc.Topics[0].Partitions[0].Newest == nil || !strings.Contains(strings.Join(doc.Errors, "\n"), "listing the groups of broker 3: ") {
+		t.Errorf("groups %s, errors %q", kafkaJSON(t, doc.Groups), doc.Errors)
 	}
 }

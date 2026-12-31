@@ -36,10 +36,7 @@ func (k *kafkaCluster) logDirs(doc *kafkaDocument, failed func(error) bool) erro
 	if !kafkaRequest(k.c).LogDirs {
 		return nil
 	}
-	ids := make([]int32, 0, len(doc.Brokers))
-	for _, b := range doc.Brokers {
-		ids = append(ids, b.ID)
-	}
+	ids, partitions := k.logDirsAsked(doc)
 	var mu sync.Mutex
 	dirs := map[int32][]kafkaLogDirDoc{}
 	// sizes are the replicas' sizes, futures, the copies a broker is
@@ -48,7 +45,18 @@ func (k *kafkaCluster) logDirs(doc *kafkaDocument, failed func(error) bool) erro
 	answered := map[int32]bool{}
 	for id, err := range k.each(ids, func(id int32, conn *kafkaConn) error {
 		w := kafkaWriter{}
-		w.array(-1) // every topic
+		if partitions == nil {
+			w.array(-1) // every topic
+		} else {
+			w.array(len(partitions[id]))
+			for _, topic := range slices.Sorted(maps.Keys(partitions[id])) {
+				w.string(topic)
+				w.array(len(partitions[id][topic]))
+				for _, p := range partitions[id][topic] {
+					w.int32(p)
+				}
+			}
+		}
 		r, err := conn.roundTrip(kafkaDescribeLogDirs, kafkaDescribeLogDirs.version, w.b)
 		if err != nil {
 			return err

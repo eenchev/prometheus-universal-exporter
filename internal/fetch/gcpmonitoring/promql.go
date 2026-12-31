@@ -166,7 +166,7 @@ func promqlPath(project string) string {
 
 // fetchPromQL performs one scrape of a promql collector: each query, a few
 // at once, and the answer of the series they returned.
-func fetchPromQL(ctx context.Context, target, name, shown string, part shard, c *model.Collector, overrides fetch.RequestOverrides, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
+func fetchPromQL(ctx context.Context, target, name, shown string, part fetch.Shard, c *model.Collector, overrides fetch.RequestOverrides, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
 	start := time.Now()
 	queries, user, err := renderPromQL(r, overrides.Params)
 	if err != nil {
@@ -184,7 +184,7 @@ func fetchPromQL(ctx context.Context, target, name, shown string, part shard, c 
 	var asked []askedQuery
 	var labels []string
 	for i, q := range queries {
-		if part.hasQuery(i) {
+		if part.HasNumber(i) {
 			asked = append(asked, askedQuery{q, i})
 			labels = append(labels, queryLabel(i, q))
 		}

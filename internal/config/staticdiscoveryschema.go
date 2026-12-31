@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/schemarule"
 )
@@ -99,7 +100,11 @@ func DiscoverySourceSchemaRules() map[string]map[string]any {
 		"[].gcp_shards":                          {"required": []string{"targets", "shards"}, "description": "The shards of projects, folders or organizations, each a target of its own, <target>/shards/<number>of<shards>, for a gcpmonitoring collector: together they read what the whole target would. See docs/GCPMONITORING.md#shards."},
 		"[].gcp_shards.targets":                  {"minItems": 1, "maxItems": discovery.MaxGCPParents, "uniqueItems": true, "description": "What is split, each projects/<id>, such as a scoping project, folders/<number> or organizations/<number>."},
 		"[].gcp_shards.targets[]":                {"pattern": discovery.GCPShardTarget.String()},
-		"[].gcp_shards.shards":                   {"minimum": 1, "maximum": discovery.MaxGCPShards, "description": "How many shards each target is split into."},
+		"[].gcp_shards.shards":                   {"minimum": 1, "maximum": fetch.MaxShards, "description": "How many shards each target is split into."},
+		"[].kafka_shards":                        {"required": []string{"targets", "shards"}, "description": "The shards of Kafka clusters, each a target of its own, <broker>/shards/<number>of<shards>, for a kafka collector: together they report what the whole cluster would. See docs/KAFKA.md#shards."},
+		"[].kafka_shards.targets":                {"minItems": 1, "maxItems": discovery.MaxKafkaClusters, "uniqueItems": true, "description": "A broker of each cluster that is split: host, host:port or tls://host:port, port 9092 when it names none."},
+		"[].kafka_shards.targets[]":              {"pattern": discovery.KafkaShardTarget.String()},
+		"[].kafka_shards.shards":                 {"minimum": 1, "maximum": fetch.MaxShards, "description": "How many shards each cluster is split into."},
 		"[].bacnet_who_is":                       {"required": []string{"broadcast"}, "description": "BACnet devices, found with a Who-Is broadcast: each device whose I-Am comes back a target, bacnet://<address>:<port>, and /<network>:<mac> for one behind a router, for a bacnet collector. See docs/BACNET.md#discovering-the-devices."},
 		"[].bacnet_who_is.broadcast":             {"description": "Where the Who-Is is sent: the network's broadcast address, such as 192.168.10.255, port 47808 when it names none."},
 		"[].bacnet_who_is.listen":                {"description": "The address the I-Am come to, 0.0.0.0:47808 unless set: many devices answer to BACnet's port."},

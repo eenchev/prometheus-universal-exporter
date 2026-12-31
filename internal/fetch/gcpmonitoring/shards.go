@@ -1,16 +1,15 @@
 package gcpmonitoring
 
 import (
+	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // A target may name a part of what a project, a folder or an organization
@@ -20,8 +19,7 @@ import (
 // is no longer one exporter's to read: the Target Allocator places each
 // shard as the target it is. A gcp_shards discovery source writes them out.
 //
-// What a shard reads is told by hashes alone, so its instance needs to know
-// nothing of the others:
+// What a shard reads is told by hashes alone (fetch.Shard):
 //
 //   - A metric type is one shard's, by the hash of its name. The calls a
 //     read of the whole target makes are so split over the shards, not
@@ -35,8 +33,6 @@ import (
 const (
 	shardByType    = "type"
 	shardByProject = "project"
-	// maxShards bounds the shards of one target.
-	maxShards = 1000
 	// projectsPerRead bounds the projects a read's filter names, so the
 	// call's URL stays short, and the pages of a type of many projects are
 	// read a few chains at once rather than one after another.
@@ -45,53 +41,22 @@ const (
 
 var shardBys = []string{shardByType, shardByProject}
 
-// shard is a part of a target, index of count, from 0; the zero shard is
-// the whole.
-type shard struct{ index, count int }
-
-// whole says the shard is all of its target.
-func (s shard) whole() bool { return s.count <= 1 }
-
-// has says what key names, a metric type or a project, is the shard's.
-func (s shard) has(key string) bool {
-	if s.whole() {
-		return true
-	}
-	sum := sha256.Sum256([]byte(key))
-	return binary.BigEndian.Uint64(sum[:8])%uint64(s.count) == uint64(s.index) //nolint:gosec // G115: 0 <= index < count <= maxShards
-}
-
-// shardPattern is what follows /shards/ in a target.
-var shardPattern = regexp.MustCompile(`^([1-9][0-9]{0,3})of([1-9][0-9]{0,3})$`)
-
 // parseTarget is the name a target gives its calls, projects/<id>,
 // folders/<number> or organizations/<number>, and its shard.
-func parseTarget(target string) (string, shard, error) {
-	base, part, sharded := strings.Cut(strings.TrimSpace(target), "/shards/")
+func parseTarget(target string) (string, fetch.Shard, error) {
+	base, part, shardErr := fetch.CutShard(target)
 	name, err := resourceName(base)
-	if err != nil || !sharded {
-		return name, shard{}, err
+	if err = cmp.Or(err, shardErr); err != nil {
+		return "", fetch.Shard{}, err
 	}
-	m := shardPattern.FindStringSubmatch(part)
-	if m == nil {
-		return "", shard{}, fmt.Errorf("has the target %q, whose shard is not <number>of<shards>, such as %s/shards/1of8", target, name)
-	}
-	index, _ := strconv.Atoi(m[1])
-	count, _ := strconv.Atoi(m[2])
-	if index > count || count > maxShards {
-		return "", shard{}, fmt.Errorf("has the target %q, whose shard is not from 1of%d to %dof%d, of %d shards at most", target, count, count, count, maxShards)
-	}
-	return name, shard{index - 1, count}, nil
+	return name, part, nil
 }
 
 // targetName is a target written out, its shard with it, as logs, labels
 // and the status page show it.
 func targetName(target string) (string, error) {
 	name, s, err := parseTarget(target)
-	if err == nil && s.count > 0 {
-		name = fmt.Sprintf("%s/shards/%dof%d", name, s.index+1, s.count)
-	}
-	return name, err
+	return s.Of(name), err
 }
 
 // checkShardBy checks an entry's shard_by, where at names the entry. The
@@ -116,10 +81,10 @@ func checkShardBy(at, scope string, m Metric) error {
 
 // projectsOf are the monitored projects the shard reads, in groups of
 // projectsPerRead at most, each group a read of its own.
-func (s shard) projectsOf(projects []string) [][]string {
+func projectsOf(s fetch.Shard, projects []string) [][]string {
 	var own []string
 	for _, p := range projects {
-		if s.has(p) {
+		if s.Has(p) {
 			own = append(own, p)
 		}
 	}

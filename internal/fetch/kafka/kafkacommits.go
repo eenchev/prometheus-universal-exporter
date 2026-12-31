@@ -114,7 +114,9 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 	cluster := k.clusterKey(doc)
 	byLeader := map[int32][]int32{}
 	for _, p := range k.offsetsTopic {
-		if p.Leader >= 0 {
+		// A group's commits are all in one partition of the topic, so the
+		// shards count each once.
+		if p.Leader >= 0 && k.part.HasNumber(int(p.Partition)) {
 			byLeader[p.Leader] = append(byLeader[p.Leader], p.Partition)
 		}
 	}

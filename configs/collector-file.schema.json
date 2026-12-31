@@ -6692,6 +6692,12 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "max_groups": {
+                "description": "kafka: the most consumer groups a scrape reports, of a shard its own; one of more fails, so that a cluster that grows does not make series without end unseen. 1000 when left out or 0, at most 100000.",
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
               "max_messages": {
                 "description": "mqtt: reading ends once this many messages have come, before the window has passed. With keep_connection, the most topics whose last message is kept. Defaults to 1000.",
                 "maximum": 100000,
@@ -6705,6 +6711,12 @@
               },
               "max_open_connections": {
                 "description": "sshfile and sshexec: the most SSH connections the collector holds open at once, across its hosts; its connections are then its own, shared with no other collector. A scrape that needs another at the limit closes the one used longest ago that no read or command holds, or waits within its deadline for one to be free. Defaults to 0, no limit. See docs/SSHFILE.md#persistent-connections.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "max_partitions": {
+                "description": "kafka: the most partitions the topics a scrape reports have together, of a shard its own topics'; one of more fails. 10000 when left out or 0, at most 1000000.",
+                "maximum": 1000000,
                 "minimum": 0,
                 "type": "integer"
               },

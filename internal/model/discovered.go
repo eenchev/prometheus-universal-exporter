@@ -38,9 +38,11 @@ type DiscoverySource struct {
 	// BACnetWhoIs, OPCUAFindServers and SolarmanScan find the devices,
 	// servers and inverters' data loggers of a network for bacnet, opcua
 	// and solarmanv5 collectors.
-	// GCPShards writes out the shards of projects those collectors read.
+	// GCPShards writes out the shards of projects those collectors read, and
+	// KafkaShards those of the clusters kafka collectors do.
 	GCPProjects      *GCPProjectsConfig      `yaml:"gcp_projects"`
 	GCPShards        *GCPShardsConfig        `yaml:"gcp_shards"`
+	KafkaShards      *KafkaShardsConfig      `yaml:"kafka_shards"`
 	BACnetWhoIs      *BACnetWhoIsConfig      `yaml:"bacnet_who_is"`
 	OPCUAFindServers *OPCUAFindServersConfig `yaml:"opcua_find_servers"`
 	SolarmanScan     *SolarmanScanConfig     `yaml:"solarman_scan"`
@@ -134,6 +136,16 @@ type GCPShardsConfig struct {
 	// organizations/<number>, such as regional scoping projects.
 	Targets []string `yaml:"targets"`
 	// Shards is how many shards each target is split into.
+	Shards int `yaml:"shards"`
+}
+
+// KafkaShardsConfig splits each of its clusters into shards, each a target
+// of its own, for kafka collectors. It asks nothing.
+type KafkaShardsConfig struct {
+	// Targets are a broker of each cluster, as a target names it:
+	// host, host:port or tls://host:port.
+	Targets []string `yaml:"targets"`
+	// Shards is how many shards each cluster is split into.
 	Shards int `yaml:"shards"`
 }
 

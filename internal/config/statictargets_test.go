@@ -200,6 +200,7 @@ func TestASourceOfATypeTheBuildLacksIsRefused(t *testing.T) {
 	for kind, c := range map[string]struct{ source, requestType string }{
 		"gcp_projects":       {"gcp_projects: {}", "gcpmonitoring"},
 		"gcp_shards":         {"gcp_shards: {targets: [projects/eu-monitoring], shards: 4}", "gcpmonitoring"},
+		"kafka_shards":       {"kafka_shards: {targets: [kafka1:9092], shards: 4}", "kafka"},
 		"bacnet_who_is":      {"bacnet_who_is: {broadcast: 10.0.0.255}", "bacnet"},
 		"opcua_find_servers": {"opcua_find_servers: {url: opc.tcp://lds:4840}", "opcua"},
 		"solarman_scan":      {"solarman_scan: {broadcast: 192.168.1.255}", "solarmanv5"},

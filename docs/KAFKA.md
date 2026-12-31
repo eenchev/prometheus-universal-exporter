@@ -98,6 +98,8 @@ collectors:
 | `offset_commits` | `false` | Read the groups' offset commits in Kafka's own topic, `__consumer_offsets`, and count them by group and topic in `offset_commits` ([Offset commits](#offset-commits)). The login needs the `READ` permission on that topic. |
 | `lag_timestamps` | `false` | Read a lagging group's `lag_seconds` from the time the message at its committed offset was written, in place of the estimate from the scrapes' offsets ([Lag in seconds](#lag-in-seconds)). The login needs the `READ` permission on the topics. |
 | `tls` | — | How each broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), over TLS (see [The target](#the-target)). |
+| `max_groups` | `1000` | The most chosen groups a scrape reads, up to 100,000; more fail it ([Limits](#limits)). `0` is the default. |
+| `max_partitions` | `10000` | The same, for the partitions of the chosen topics, up to 1,000,000. |
 | `limits.max_response_bytes` | `10MiB` | The most bytes the brokers' answers come to, together, in one scrape. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). They apply to every broker, by the name the cluster gives it and by the address it is reached at. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
@@ -131,7 +133,8 @@ plaintext; or `tls://host:port` for a listener that speaks TLS. A target
 without a scheme is TLS when the collector has a `tls` block, beside which
 `kafka://` is refused. A path, a query, a user or
 another scheme is refused with `400` before anything is sent, and a static
-target's is refused when it loads.
+target's is refused when it loads. The one path a target may have is
+`/shards/<number>of<shards>`, a [shard](#shards) of the cluster.
 
 The scrape reaches every other broker at the address the cluster's metadata
 gives it: the listener's advertised host and port. Those must be reachable
@@ -154,7 +157,8 @@ from the exporter, as from any Kafka client.
 3. It asks every broker for the consumer groups that it coordinates
    (`ListGroups`). It then asks the broker that listed each chosen group,
    its coordinator, for the group's state and members (`DescribeGroups`)
-   and for its committed offsets (`OffsetFetch`). A group that
+   and for its committed offsets (`OffsetFetch`), of up to 500 groups in a
+   request with Kafka 3.0 and later, and of a group at a time before. A group that
    `DescribeGroups` describes as dead is asked again with
    `ConsumerGroupDescribe`, when its coordinator speaks it: Kafka 4 answers
    so of a group of its new consumer protocol (KIP-848,
@@ -182,7 +186,9 @@ scrape ends, or with `keep_connection` kept for the next one
 
 Each request is sent at the version a Kafka 2.1 client sends: Metadata v7,
 ListOffsets v4, OffsetFetch v5, DescribeGroups v2, ListGroups v2,
-ApiVersions v2, DescribeConfigs v2, DescribeLogDirs v1 and Fetch v4. A
+ApiVersions v2, DescribeConfigs v2, DescribeLogDirs v1 and Fetch v4.
+OffsetFetch v8, which asks for many groups at once, is sent in v5's place
+to a coordinator that speaks it, Kafka 3.0 and later. A
 broker is asked to speak the last three only when the collector sends
 them.
 ConsumerGroupDescribe v0 is sent only to a coordinator that says it speaks
@@ -198,6 +204,7 @@ Redpanda and the cloud services that speak Kafka's protocol too.
   "address": "192.0.2.10:9092",
   "tls": false,
   "cluster_id": "MkU3OEVBNTcwNTJENDM2Qg",
+  "shard": null,
   "kafka_version_at_least": "3.9",
   "controller": 1,
   "brokers": [
@@ -218,8 +225,8 @@ Redpanda and the cloud services that speak Kafka's protocol too.
     {"group": "billing", "protocol_type": "consumer", "group_protocol": "classic", "state": "Stable", "members": 2, "coordinator": 2, "error": "",
      "assignments": [{"topic": "orders", "members": 2, "partitions": 3}],
      "topics": [
-       {"group": "billing", "topic": "orders", "committed_sum": 145, "lag": 10, "lag_seconds": 42.5,
-        "partitions": [{"partition": 0, "committed": 90, "lag": 10, "lag_seconds": 42.5, "error": ""}]}
+       {"group": "billing", "topic": "orders", "committed_sum": 145, "lag": 10, "ahead": 0, "lag_seconds": 42.5,
+        "partitions": [{"partition": 0, "committed": 90, "lag": 10, "ahead": 0, "lag_seconds": 42.5, "error": ""}]}
      ]}
   ],
   "offset_commits": [{"group": "billing", "topic": "orders", "commits": 1250}],
@@ -237,6 +244,9 @@ request a client sends, and 4.1's share groups are a preview a cluster turns
 on, so a broker of 3.4 reads as `"3.3"` and one of 4.1 as `"4.0"`. A broker
 that is not Apache Kafka's, such as Redpanda's or a cloud service's, reads
 as the release whose requests it speaks.
+
+`shard` is `null`, or, for a target that is a [shard](#shards), which one:
+`{"number": 3, "of": 8}`.
 
 **Brokers.**
 
@@ -302,10 +312,19 @@ theirs that is chosen.
   for it, such as `Stable`, `Reconciling`, `Assigning` or `Empty`.
 
 - `lag` is the newest offset minus the committed one, and a topic's `lag`
-  is the sum over its partitions. A committed offset past the newest, which
-  a commit made between the two requests can be, reads as no lag.
+  is the sum over its partitions. A committed offset past the newest reads
+  as no lag, `0`.
+- `ahead` is how far a committed offset is past the partition's newest one,
+  else `0`, and a topic's is the sum over its partitions; both are `null`
+  where `lag` is. An `ahead` that stays above `0` says that the partition
+  lost messages the group had read, as when a broker without the last ones
+  became its leader, that its topic was deleted and made again, or that the
+  offset was set too far. The group's lag then reads `0`, though a consumer
+  that starts at such an offset is sent where its `auto.offset.reset` says,
+  to read everything again or to skip what is there. The newest offsets are asked after the committed
+  ones, so commits made meanwhile do not show in it.
 - A partition that the group has committed nothing to has `committed: -1`
-  and `lag: null`, and counts in neither sum. A topic's `lag` is `null`
+  and `lag: null`, and counts in no sum. A topic's `lag` is `null`
   when none of its partitions has a lag, and, with its `lag_seconds`, while
   the newest offset of one that the group has committed to is missing, as
   when its leader is down: the sum of the others would read as the group
@@ -334,7 +353,11 @@ that could not be described, each broker that listed no log directory and
 each topic whose settings were refused, as a sentence naming the broker,
 the group or the topic and the request. A partition whose offsets are missing says why in
 its own `error`. The groups that a missing
-broker coordinates are missing too, since only it lists them. A rule such
+broker coordinates are missing too, since only it lists them. A broker whose
+host does not answer at all is given up after half of the time the scrape has
+left, or `retry.attempt_timeout`, so that the others are still reported.
+Partitions of `__consumer_offsets` without a leader are among `errors` too: no
+broker lists the groups kept in them. A rule such
 as `.errors | length` tells a partial answer apart.
 
 ## Offset commits
@@ -416,9 +439,11 @@ The estimate is as fine as the scrapes are frequent: with one scrape a
 minute, a message's time is known to within about a minute. What is kept
 is by collector, target and cluster ID, at most 64 points a partition, the
 older ones thinned as more come, so that they reach further back: about
-1 KiB a partition. A partition or a cluster not read for an hour is
+1 KiB a partition. With more than 50,000 partitions over all the clusters
+each keeps fewer, down to 8 with 400,000, so that all of them together take
+about 50 MiB. A partition or a cluster not read for an hour is
 dropped, and so is the least recently read cluster past 100 clusters,
-and one more for each static target, or 50,000 partitions over them all. A scrape that read its offsets before the
+and one more for each static target, or 400,000 partitions over them all. A scrape that read its offsets before the
 last one kept, as one running beside it can, adds nothing. A restart, or another replica of the
 exporter, starts with nothing kept. A partition whose newest offset goes
 back, as when its topic is deleted and made again, starts again.
@@ -530,6 +555,98 @@ targets:
       cluster: us
 ```
 
+A cluster too large for one exporter is split into [shards](#shards)
+instead, each a target.
+
+## Shards
+
+By default a target is its whole cluster, which one exporter reads. A
+cluster of thousands of groups can be read by several exporters instead:
+the target `kafka1.example.com:9092/shards/3of8` is the third of eight
+shards, which together report what `kafka1.example.com:9092` does. Nothing
+is split unless a target says so, and the collector is the same either way.
+
+A `kafka_shards` discovery source writes the shards out, in the static
+target file or a probe job, and the
+[Target Allocator](ALLOCATOR.md) spreads them over its exporters, as it does
+any target, and spreads them again when an exporter comes or goes:
+
+```yaml
+interval: 30s
+discovered_targets:
+  - name: kafka
+    collector: kafka
+    discovery:
+      - kafka_shards:
+          targets: [kafka1.example.com:9092]
+          shards: 8
+    labels:
+      cluster: prod
+```
+
+This makes the static targets `kafka_kafka1_example_com_3A9092_S1of8` to
+`_S8of8`. An exporter without the allocator reads the same file, and then
+all the shards itself.
+
+| `kafka_shards` key | Notes |
+| --- | --- |
+| `targets` | **Required.** A broker of each cluster to split, `host`, `host:port` or `tls://host:port`, up to 100. |
+| `shards` | **Required.** How many shards each is split into, 1 to 1,000. |
+
+The source asks nothing, so it has neither `refresh_interval` nor
+`timeout`. Each target has the labels `__meta_kafka_shard_target` (the
+broker as `targets` has it), `__meta_kafka_shard_target_host`
+(`kafka1.example.com`), `__meta_kafka_shard` (`3`) and
+`__meta_kafka_shards` (`8`).
+
+What each shard reports:
+
+- **Groups.** A group is in one shard, by the hash of its name, with its
+  state, its members and its offsets on every topic. So a group's lag on a
+  topic is whole in one series, and a sum over the shards counts it once.
+- **Topics.** A topic is in one shard, by the hash of its name, with its
+  partitions, offsets, disk and settings.
+- **Brokers.** The first shard alone has them; `brokers` is `[]` in the
+  others. A metric of the brokers as a whole, such as their number, needs
+  `items: select(.brokers != [])`, or it reads `0` in the other shards, as
+  [the example](../examples/kafka/config.yaml) shows. `controller`,
+  `cluster_id` and `kafka_version_at_least` are in every shard.
+- **Offset commits.** Each partition of `__consumer_offsets` is read by one
+  shard, by its number, so each commit is counted once. A group's commits are
+  thus not always in the shard that has the group.
+- **Errors.** Each shard has the errors of what it asked, so a broker that
+  is down is among those of every shard. `kafka_scrape_errors` of the
+  example has the label `shard`: take its max over the shards, not its sum.
+
+Every shard asks for the cluster's metadata and each broker's list of
+groups. The rest, which is most of a large cluster's cost, is split:
+describing the groups, their committed offsets, the topics' offsets, and the
+series made of them.
+
+- **How many shards.** Enough that each stays within `limits.max_metrics`
+  and scrapes well within its interval, and at least one for each exporter;
+  two or three for each spread more evenly.
+- **While a shard moves,** the exporter that had it and the one that takes it
+  both serve it, for one of its intervals or so, so that no series has a gap
+  ([Handover](ALLOCATOR.md#members-and-allocation)). A sum over the exporters
+  counts it twice in that time, and so does one over two exporters that read
+  the same target. Take the max of each series first, by the labels that tell
+  it apart, and sum then:
+  `sum by (cluster, consumergroup) (max by (cluster, consumergroup, topic) (kafka_consumergroup_lag_sum))`.
+  Of a counter, take the rate first. The
+  [Kafka dashboard](../dashboards/README.md#kafka-clusters) reads every series
+  so.
+- **One broker of each cluster.** Two brokers of one cluster in `targets`, or
+  a shard beside the whole cluster, report the cluster twice. For a cluster
+  that is read while the broker named is down, name a host that resolves to
+  several of its brokers, such as a bootstrap Service.
+- **Another number of shards** makes other targets, whose series have
+  another `static_target`, and moves most groups and topics to other shards.
+- **A shard that moves** to another exporter starts there without the
+  offsets kept for `lag_seconds`, which is `null` until the second scrape
+  unless `lag_timestamps` is set, and its commit counts start again from
+  `0`, also when it comes back to an exporter that had it before.
+
 ## Limits
 
 A scrape is bounded by these:
@@ -538,9 +655,17 @@ A scrape is bounded by these:
   when it is not set.
 - **The response limit,** `limits.max_response_bytes`: the brokers' answers together may come to no
   more than this, or the scrape fails.
-- **Partitions and groups:** at most 10,000 partitions of the chosen topics
-  and 1,000 chosen groups are reported. More fail the scrape, saying to
-  narrow the patterns.
+- **Partitions and groups:** `request.max_partitions` partitions of the
+  chosen topics, 10,000 unless set, and `request.max_groups` chosen groups,
+  1,000 unless set. More fail the scrape, saying to
+  narrow the patterns, raise the key or split the cluster into
+  [shards](#shards). A shard counts its own groups and topics alone.
+- **Series:** the collector's [`limits.max_metrics`](CONFIGURATION.md), 10,000
+  unless set. The example writes two for each partition of each topic that a
+  group reads, so a large cluster reaches this limit first.
+- **The transform's memory:** `limits.max_expression_memory`, 256 MiB unless
+  set, which a document of several hundred thousand such partitions passes.
+  [Shards](#shards) keep each document small, rather than one exporter large.
 - **`log_dirs`:** each broker lists every replica it holds, of every topic,
   chosen or not, and those answers count in the response limit. Raise the
   limit for a cluster of many partitions.
@@ -597,12 +722,19 @@ kafka_exporter from the document, with the same names and labels:
   has no series, for the partition and for the topic: alert on it missing
   too, or on `kafka_scrape_errors` and the partitions without a leader.
 
-It writes two series that kafka_exporter does not:
-`kafka_consumergroup_lag_seconds`, each group's lag in seconds by topic,
-from a partition's second scrape on, and `kafka_scrape_errors`, the length
-of `errors`.
+It writes four series that kafka_exporter does not:
 
-Its dashboards and alerts read them as they read its own. Its
+- `kafka_consumergroup_lag_seconds`, each group's lag in seconds by topic,
+  from a partition's second scrape on;
+- `kafka_consumergroup_ahead_sum`, how far a group's committed offsets are
+  past the end of a topic, `0` unless it lost messages;
+- `kafka_consumergroup_state`, `1` for the `state` each group is in;
+- `kafka_scrape_errors`, the length of `errors`.
+
+Its dashboards and alerts read them as they read its own, but for a cluster
+in [shards](#shards): a dashboard that picks one `instance` shows only the
+shards that exporter reads. [`dashboards/examples/kafka.json`](../dashboards/README.md#kafka-clusters)
+shows a cluster read either way. Its
 `--topic.filter`, `--topic.exclude`, `--group.filter` and `--group.exclude`
 are `include_topics`, `exclude_topics`, `include_groups` and
 `exclude_groups`. Its `--offset.show-all=false` is a rule's
@@ -703,6 +835,7 @@ committed offsets, and MUST send no request that changes the cluster.
 | `bearer_token_file` | — | A token, read at each scrape; refused beside `username` or `password_file`, and with a placeholder. |
 | `include_topics`, `exclude_topics`, `include_groups`, `exclude_groups` | — | At most 100 regular expressions each, each 1 to 1,000 bytes and one that compiles (RE2). A name is chosen when it matches one of the include list whole, or that list is left out, and none of the exclude list. |
 | `internal_topics` | `false` | Choose the topics the metadata marks internal too. |
+| `max_groups`, `max_partitions` | `1000`, `10000` | The most chosen groups, and partitions of the chosen topics, of a scrape: at most 100,000 and 1,000,000. `0` is the default, and a negative one MUST be refused. |
 | `log_dirs` | `false` | Ask every broker for its log directories (DescribeLogDirs). |
 | `offset_commits` | `false` | Read the records of `__consumer_offsets` (Fetch) and count the offset commits in them. |
 | `lag_timestamps` | `false` | Read `lag_seconds` from the headers of the batches at the groups' committed offsets (Fetch). |
@@ -718,14 +851,15 @@ committed offsets, and MUST send no request that changes the cluster.
   in the account's keys. A probe MUST take `timeout` and `param_<name>`
   parameters, and a static target's request block `timeout` and `retry`.
 - A target MUST be `host`, `host:port`, `kafka://host[:port]` or
-  `tls://host[:port]`, port 9092. `tls`, or no scheme and a `tls` block of
-  the collector, MUST be TLS, and nothing else. Another scheme, a path, a query or a
+  `tls://host[:port]`, port 9092, and may be followed by
+  `/shards/<i>of<n>`. `tls`, or no scheme and a `tls` block of
+  the collector, MUST be TLS, and nothing else. Another scheme, another path, a query or a
   user MUST be refused, a probe's with `400` before anything is sent and a
   static target's at load.
   The plaintext scheme, `kafka://`, beside a `tls` block MUST be refused
   alike.
 - Every request MUST be sent at one version: Metadata 7, ListOffsets 4,
-  OffsetFetch 5, DescribeGroups 2, ListGroups 2, ConsumerGroupDescribe 0, DescribeConfigs 2,
+  OffsetFetch 8 of up to 500 groups at once where the broker speaks it, 5 of each group otherwise, DescribeGroups 2, ListGroups 2, ConsumerGroupDescribe 0, DescribeConfigs 2,
   DescribeLogDirs 1, Fetch 4, ApiVersions 2, SaslHandshake 1, and SaslAuthenticate 1 where the broker
   speaks it, 0 otherwise. Each request MUST carry the client ID
   `prometheus-universal-exporter`, and each answer's correlation ID MUST be
@@ -794,15 +928,22 @@ committed offsets, and MUST send no request that changes the cluster.
   its metadata MUST fail the scrape. A failure of another broker MUST NOT
   fail it: what the broker would have answered MUST be missing, the
   partitions it leads MUST have their `error`, its groups their `error`,
-  and `errors` MUST hold a sentence for it naming the broker. So MUST a
+  and `errors` MUST hold a sentence for it naming the broker. `errors` MUST
+  hold one counting the partitions of `__consumer_offsets` without a leader,
+  whose groups no broker lists. So MUST a
   group that its coordinator refused to describe or to give the offsets
   of, which keeps its `error`. The
+  connection to a broker that is not the target MUST take at most half of
+  the time the scrape has left when it is begun. The
   scrape's deadline running out, and the response limit, MUST fail the
   scrape whatever was being asked.
 - The answers of a scrape together larger than the response limit MUST
   fail it wrapping the limit's error (§ 20), before the answer that passes
   it is read. More than 10,000 partitions of the chosen topics, or more
-  than 1,000 chosen groups, MUST fail it, saying to narrow the patterns. An
+  than 1,000 chosen groups, or than `max_partitions` and `max_groups` when
+  those are set above 0, up to 1,000,000 and 100,000, MUST fail it, saying to
+  narrow the patterns, raise the key or split the cluster into shards, a
+  shard's own alone being counted. An
   answer that does not decode, or whose arrays claim more items than its
   bytes hold, MUST fail what was asked as no Kafka protocol. What a broker
   said MUST be shown with its control characters replaced, credentials
@@ -812,7 +953,8 @@ committed offsets, and MUST send no request that changes the cluster.
 - The answer MUST be a JSON document of these, each list sorted by its
   name, ID or index:
   - `address` (the address of the target's connection), `tls`,
-    `cluster_id`, `controller`;
+    `cluster_id`, `controller`, and `shard`, `null` or the target's
+    `number` and `of`;
   - `brokers`: each `id`, `host`, `port`, `rack`, `controller`, and
     `leader_of` and `replicas`, counted over every topic, and `log_dirs`
     (each `dir`, `bytes`, `null` for a directory with an error, and
@@ -840,11 +982,11 @@ committed offsets, and MUST send no request that changes the cluster.
     `null` and its `error` empty), `state`, `members`, `coordinator` (the broker that listed it), `error`, and
     `topics`, the chosen topics it committed offsets of: each `group`,
     `topic`, `committed_sum` (of the offsets of 0 or more), `lag` (`null`
-    when no partition has one), `lag_seconds` (the most of its partitions',
-    `null` while a partition with a lag has none), both `null` while a
+    when no partition has one), `ahead` (summed alike), `lag_seconds` (the most of its partitions',
+    `null` while a partition with a lag has none), all three `null` while a
     partition of the topic with a committed offset has no newest or no
     oldest offset, and `partitions`: each
-    `partition`, `committed` (-1 for none), `lag`, `lag_seconds` and
+    `partition`, `committed` (-1 for none), `lag`, `ahead`, `lag_seconds` and
     `error`;
   - `kafka_version_at_least`, the newest release of `2.2` to `4.4` whose
     requests, at the versions it raised them to or added them at, the
@@ -864,8 +1006,19 @@ committed offsets, and MUST send no request that changes the cluster.
     `group`, `topic` and `commits`, chosen ones only;
   - `errors` and `duration_seconds`.
 - A partition's `lag` MUST be its newest offset minus the committed one,
-  and 0 when that is negative. It MUST be `null` with no committed offset or
+  and 0 when that is negative, when `ahead` MUST be what it is below 0, and
+  0 otherwise. Both MUST be `null` with no committed offset or
   no newest offset.
+- A target `<broker>/shards/<i>of<n>`, 1 ≤ i ≤ n ≤ 1000, MUST report a shard
+  of the cluster, and one without it the whole. A name's shard MUST be its
+  hash's, the same in every exporter. The shard MUST report the chosen groups
+  that are its own, each with every chosen topic it committed offsets of,
+  whichever shard has the topic, asking the newest offsets that takes; the
+  chosen topics that are its own; and the commits in the partitions of
+  `__consumer_offsets` whose number modulo n is i - 1. The first shard alone
+  MUST report `brokers`, `[]` in the others. The shards of a cluster together
+  MUST report what the whole does, each group, topic, broker and commit
+  once.
 - A partition's `lag_seconds` MUST be estimated from the newest offsets of
   the scrapes before, kept in memory by collector, target and cluster ID
   with the time each was read: 0 when the committed offset is the newest
@@ -874,10 +1027,11 @@ committed offsets, and MUST send no request that changes the cluster.
   kept, extrapolated at the rate of the scrapes kept; `null` with no
   committed offset, no newest offset, one scrape kept, or no rate. A
   newest offset lower than the last kept MUST start the partition's
-  history again. At most 64 points a partition MUST be kept, the older
-  half thinned past it; a partition or a cluster not read for an hour MUST
+  history again. At most 64 points a partition MUST be kept, or, with more than
+  50,000 partitions over all the clusters, 3,200,000 points divided by their
+  number, 8 at least, the older half thinned past it; a partition or a cluster not read for an hour MUST
   be dropped, and past 100 clusters, and one more for
-  each static target, or 50,000 partitions over them the
+  each static target, or 400,000 partitions over them the
   least recently read but the one being read. Offsets read before the
   last point kept MUST be ignored.
 - With `lag_timestamps`, after the newest offsets, a scrape MUST ask each
@@ -917,7 +1071,8 @@ committed offsets, and MUST send no request that changes the cluster.
   read the topic one at a time, each from where the one before stopped. The
   offset read to of each partition, and the counts,
   MUST be kept in memory by collector, target and cluster ID, dropped as
-  the newest offsets of `lag_seconds` are; the first scrape MUST start
+  the newest offsets of `lag_seconds` are, and both when the static target is
+  in force no more; the first scrape MUST start
   each partition at its newest offset and count nothing. A partition that
   answers OFFSET_OUT_OF_RANGE MUST be among `errors` and started again at
   its newest offset by the next scrape. A leader that fails MUST be among

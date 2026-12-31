@@ -1,0 +1,1116 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Kafka clusters as examples/kafka reads them, whole or split into shards over several exporters: each series is counted once, whichever exporters serve it. kafka_exporter's series of the same names show here too.",
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "title": "Universal exporter",
+      "type": "link",
+      "url": "/d/pue-exporter?var-datasource=${datasource}"
+    }
+  ],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "panels": [],
+      "title": "Clusters",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The brokers of each cluster (kafka_brokers).",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No Kafka cluster picked is read.",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (cluster) (kafka_brokers{job=~\"$job\",cluster=~\"$cluster\"})",
+          "instant": true,
+          "legendFormat": "{{cluster}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Brokers",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The topics read of each cluster.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No Kafka cluster picked is read.",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count by (cluster) (max by (cluster, topic) (kafka_topic_partitions{job=~\"$job\",cluster=~\"$cluster\"}))",
+          "instant": true,
+          "legendFormat": "{{cluster}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Topics",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The partitions of the topics read (kafka_topic_partitions).",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No Kafka cluster picked is read.",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (cluster) (max by (cluster, topic) (kafka_topic_partitions{job=~\"$job\",cluster=~\"$cluster\"}))",
+          "instant": true,
+          "legendFormat": "{{cluster}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Partitions",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The consumer groups read of each cluster.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No consumer group was described, or kafka_exporter, which has no kafka_consumergroup_state, reads the cluster.",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count by (cluster) (max by (cluster, consumergroup) (kafka_consumergroup_state{job=~\"$job\",cluster=~\"$cluster\"}))",
+          "instant": true,
+          "legendFormat": "{{cluster}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Consumer groups",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The messages that all consumer groups have yet to read, together (kafka_consumergroup_lag_sum).",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No consumer group has a lag that is known.",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "id": 6,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (cluster) (max by (cluster, consumergroup, topic) (kafka_consumergroup_lag_sum{job=~\"$job\",cluster=~\"$cluster\"}))",
+          "instant": true,
+          "legendFormat": "{{cluster}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Lag",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How many shards each cluster is read in, 1 for one that is not split. Fewer than kafka_shards writes out: the others' scrapes fail, and their groups and topics are missing here.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No cluster picked is read by examples/kafka.",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "id": 7,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count by (cluster) (max by (cluster, shard) (kafka_scrape_errors{job=~\"$job\",cluster=~\"$cluster\"}))",
+          "instant": true,
+          "legendFormat": "{{cluster}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Shards read",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Partitions with fewer replicas in sync than they have (kafka_topic_partition_under_replicated_partition), and without a leader (kafka_topic_partition_leader of -1).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No Kafka cluster picked is read.",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (cluster) (max by (cluster, topic, partition) (kafka_topic_partition_under_replicated_partition{job=~\"$job\",cluster=~\"$cluster\"}))",
+          "legendFormat": "{{cluster}} under-replicated",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count by (cluster) (max by (cluster, topic, partition) (kafka_topic_partition_leader{job=~\"$job\",cluster=~\"$cluster\"}) == -1)",
+          "legendFormat": "{{cluster}} without a leader",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Partitions in trouble",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The brokers, groups and partitions that a scrape could not ask, whose series are missing (kafka_scrape_errors), by shard. A broker that is down is an error of every shard, so the shards are not summed.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No cluster picked is read by examples/kafka.",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (cluster, shard) (kafka_scrape_errors{job=~\"$job\",cluster=~\"$cluster\"})",
+          "legendFormat": "{{cluster}} {{shard}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Scrape errors",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
+      "id": 10,
+      "panels": [],
+      "title": "Topics",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The messages written to each topic a second (kafka_topic_partition_current_offset). The 20 largest.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
+          "min": 0,
+          "noValue": "No topic picked has a series of this.",
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(20, sum by (cluster, topic) (max by (cluster, topic, partition) (rate(kafka_topic_partition_current_offset{job=~\"$job\",cluster=~\"$cluster\",topic=~\"$topic\"}[$__rate_interval]))))",
+          "legendFormat": "{{cluster}} {{topic}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Messages in per second",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The newest offset minus the oldest of each topic's partitions (kafka_topic_partition_current_offset, kafka_topic_partition_oldest_offset). The 20 largest.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No topic picked has a series of this.",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(20, sum by (cluster, topic) (max by (cluster, topic, partition) (kafka_topic_partition_current_offset{job=~\"$job\",cluster=~\"$cluster\",topic=~\"$topic\"}) - max by (cluster, topic, partition) (kafka_topic_partition_oldest_offset{job=~\"$job\",cluster=~\"$cluster\",topic=~\"$topic\"})))",
+          "legendFormat": "{{cluster}} {{topic}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Messages kept",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "id": 13,
+      "panels": [],
+      "title": "Consumer groups",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The messages each group has yet to read, over the topics picked (kafka_consumergroup_lag_sum). A group whose lag on a topic is not known, as while a partition's leader is down, has a gap for that topic. The 20 largest.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No consumer group picked has a series of this.",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 27
+      },
+      "id": 14,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(20, sum by (cluster, consumergroup) (max by (cluster, consumergroup, topic) (kafka_consumergroup_lag_sum{job=~\"$job\",cluster=~\"$cluster\",consumergroup=~\"$consumergroup\",topic=~\"$topic\"})))",
+          "legendFormat": "{{cluster}} {{consumergroup}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Lag by group",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The same, by topic (kafka_consumergroup_lag_sum). The 20 largest.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No consumer group picked has a series of this.",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 27
+      },
+      "id": 15,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(20, max by (cluster, consumergroup, topic) (kafka_consumergroup_lag_sum{job=~\"$job\",cluster=~\"$cluster\",consumergroup=~\"$consumergroup\",topic=~\"$topic\"}))",
+          "legendFormat": "{{cluster}} {{consumergroup}} {{topic}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Lag by group and topic",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How long ago the first message that a group has not read was written (kafka_consumergroup_lag_seconds). The 20 largest.",
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "noValue": "No consumer group picked has a lag in seconds, which is known from a partition's second scrape on; kafka_exporter has none.",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 35
+      },
+      "id": 16,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(20, max by (cluster, consumergroup, topic) (kafka_consumergroup_lag_seconds{job=~\"$job\",cluster=~\"$cluster\",consumergroup=~\"$consumergroup\",topic=~\"$topic\"}))",
+          "legendFormat": "{{cluster}} {{consumergroup}} {{topic}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Lag in seconds",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How fast each group's committed offsets go on (kafka_consumergroup_current_offset_sum). The 20 largest.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 0.01
+          },
+          "min": 0,
+          "noValue": "No consumer group picked has a series of this.",
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 35
+      },
+      "id": 17,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(20, sum by (cluster, consumergroup) (max by (cluster, consumergroup, topic) (rate(kafka_consumergroup_current_offset_sum{job=~\"$job\",cluster=~\"$cluster\",consumergroup=~\"$consumergroup\",topic=~\"$topic\"}[$__rate_interval]))))",
+          "legendFormat": "{{cluster}} {{consumergroup}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Messages read per second",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The members of each group (kafka_consumergroup_members). The 20 largest.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No consumer group picked has a series of this.",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 43
+      },
+      "id": 18,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(20, max by (cluster, consumergroup) (kafka_consumergroup_members{job=~\"$job\",cluster=~\"$cluster\",consumergroup=~\"$consumergroup\"}))",
+          "legendFormat": "{{cluster}} {{consumergroup}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Members",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How many groups are in each state (kafka_consumergroup_state).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No consumer group picked was described; kafka_exporter has no kafka_consumergroup_state.",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 43
+      },
+      "id": 19,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count by (cluster, state) (max by (cluster, consumergroup, state) (kafka_consumergroup_state{job=~\"$job\",cluster=~\"$cluster\",consumergroup=~\"$consumergroup\"}))",
+          "legendFormat": "{{cluster}} {{state}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Groups by state",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How far a group's committed offsets are past the newest ones, while its lag reads 0: the topic lost messages, or was deleted and made again (kafka_consumergroup_ahead_sum). The 20 largest.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No group has committed an offset past the end of a topic, as it should be.",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 51
+      },
+      "id": 20,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(20, max by (cluster, consumergroup, topic) (kafka_consumergroup_ahead_sum{job=~\"$job\",cluster=~\"$cluster\",consumergroup=~\"$consumergroup\",topic=~\"$topic\"}) > 0)",
+          "legendFormat": "{{cluster}} {{consumergroup}} {{topic}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Offsets past the end of the topic",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "tags": [
+    "prometheus-universal-exporter",
+    "example",
+    "kafka"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 0,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(kafka_topic_partitions, job)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Job",
+        "multi": true,
+        "name": "job",
+        "query": {
+          "query": "label_values(kafka_topic_partitions, job)",
+          "refId": "job"
+        },
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(kafka_topic_partitions{job=~\"$job\"}, cluster)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Cluster",
+        "multi": true,
+        "name": "cluster",
+        "query": {
+          "query": "label_values(kafka_topic_partitions{job=~\"$job\"}, cluster)",
+          "refId": "cluster"
+        },
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".+",
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(kafka_topic_partitions{job=~\"$job\",cluster=~\"$cluster\"}, topic)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Topic",
+        "multi": true,
+        "name": "topic",
+        "query": {
+          "query": "label_values(kafka_topic_partitions{job=~\"$job\",cluster=~\"$cluster\"}, topic)",
+          "refId": "topic"
+        },
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".+",
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(kafka_consumergroup_current_offset_sum{job=~\"$job\",cluster=~\"$cluster\"}, consumergroup)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Consumer group",
+        "multi": true,
+        "name": "consumergroup",
+        "query": {
+          "query": "label_values(kafka_consumergroup_current_offset_sum{job=~\"$job\",cluster=~\"$cluster\"}, consumergroup)",
+          "refId": "consumergroup"
+        },
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "title": "Kafka clusters",
+  "uid": "pue-example-kafka",
+  "version": 1
+}

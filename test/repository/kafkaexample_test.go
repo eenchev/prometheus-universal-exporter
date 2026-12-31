@@ -23,7 +23,7 @@ import (
 // replicas in sync and in all, its leader and whether it is the preferred
 // one, and whether it is under-replicated; each group's committed offset
 // and lag by partition, -1 for a partition it committed none of, and by
-// topic, and its members. Kafka's own topics and the console consumers'
+// topic, how far it is past the topic's end, its members and its state. Kafka's own topics and the console consumers'
 // groups are left out, and no rule of it fails. A group's lag in seconds,
 // by topic, is written from the second scrape on.
 func TestTheKafkaExampleWritesKafkaExportersSeries(t *testing.T) {
@@ -69,6 +69,8 @@ func TestTheKafkaExampleWritesKafkaExportersSeries(t *testing.T) {
 		`kafka_consumergroup_current_offset_sum{consumergroup="billing",topic="orders"} 113`,
 		`kafka_consumergroup_lag_sum{consumergroup="billing",topic="orders"} 7`,
 		`kafka_consumergroup_members{consumergroup="billing"} 3`,
+		`kafka_consumergroup_state{consumergroup="billing",state="Stable"} 1`,
+		`kafka_consumergroup_ahead_sum{consumergroup="billing",topic="orders"} 0`,
 		"kafka_scrape_errors 0",
 	} {
 		if !strings.Contains(body, want+"\n") {
@@ -89,6 +91,22 @@ func TestTheKafkaExampleWritesKafkaExportersSeries(t *testing.T) {
 	body = recorder.Body.String()
 	if !regexp.MustCompile(`(?m)^kafka_consumergroup_lag_seconds\{consumergroup="billing",topic="orders"\} (0\.\d*[1-9]\d*|[1-9][\d.]*)$`).MatchString(body) {
 		t.Errorf("no lag in seconds in\n%s", body)
+	}
+	// A committed offset past the end of the topic lags nothing, and is that
+	// far ahead. Of the shards of the cluster, one has the brokers, and one
+	// each group.
+	k.Edit(func(c *kafkatest.Cluster) { c.Groups[0].Offsets["orders"][0] = 250 })
+	var scraped strings.Builder
+	for _, shard := range []string{"1of2", "2of2"} {
+		recorder = httptest.NewRecorder()
+		exp.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/probe?collector=kafka&target="+k.Brokers[0].Addr+"/shards/"+shard, nil))
+		scraped.WriteString(recorder.Body.String())
+	}
+	both := scraped.String()
+	for _, want := range []string{`kafka_consumergroup_lag_sum{consumergroup="billing",topic="orders"} 0`, `kafka_consumergroup_ahead_sum{consumergroup="billing",topic="orders"} 30`, "kafka_brokers 2", `kafka_topic_partitions{topic="orders"} 2`} {
+		if n := strings.Count(both, want+"\n"); n != 1 {
+			t.Errorf("the shards have %q %d times, want once, in\n%s", want, n, both)
+		}
 	}
 	// While a partition has no leader, the lag of a group that committed to
 	// it is not known: its series go, rather than say that nothing is

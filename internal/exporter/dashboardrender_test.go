@@ -28,11 +28,10 @@ type dashboard struct {
 // dashVar is a query variable of a dashboard: multi-valued, with All, read
 // from the label of the series query names. All is the values listed, so
 // that what the list leaves out, another program's go_ series or another
-// type's collector, stays out of the panels; allIsAny makes it .+ where the
-// list leaves nothing out.
+// type's collector, stays out of the panels; all is what it is instead where
+// the list leaves nothing out.
 type dashVar struct {
-	name, label, query string
-	allIsAny           bool
+	name, label, query, all string
 }
 
 // dashRow is a row of panels, collapsed when the group is off by default or
@@ -239,9 +238,10 @@ const dashTag = "prometheus-universal-exporter"
 // exporter's dashboards and the request types' take one another's variables.
 // The allocator's are of other jobs and instances, which would leave a
 // dashboard of the exporter's without data and the other way round, so
-// between the two only the data source goes along.
+// between the two only the data source goes along, as from an example's, of
+// what a collector reads.
 func links(tags []string) []gLink {
-	if slices.Contains(tags, "allocator") {
+	if slices.Contains(tags, "allocator") || slices.Contains(tags, "example") {
 		return []gLink{{Icon: "dashboard", KeepTime: true, Tags: []string{}, Title: "Universal exporter", Type: "link", URL: "/d/pue-exporter?var-datasource=${datasource}"}}
 	}
 	return []gLink{
@@ -269,11 +269,7 @@ func (d dashboard) render() []byte {
 	out.Templating.List = append(out.Templating.List, gVariable{Label: "Data source", Name: "datasource", Query: "prometheus", Refresh: 1, Type: "datasource"})
 	for _, v := range d.vars {
 		ds := dashSource
-		all := ""
-		if v.allIsAny {
-			all = ".+"
-		}
-		out.Templating.List = append(out.Templating.List, gVariable{AllValue: all, Datasource: &ds, Definition: v.query, IncludeAll: true, Label: v.label, Multi: true, Name: v.name, Query: gQuery{Query: v.query, RefID: v.name}, Refresh: 2, Sort: 1, Type: "query"})
+		out.Templating.List = append(out.Templating.List, gVariable{AllValue: v.all, Datasource: &ds, Definition: v.query, IncludeAll: true, Label: v.label, Multi: true, Name: v.name, Query: gQuery{Query: v.query, RefID: v.name}, Refresh: 2, Sort: 1, Type: "query"})
 	}
 	id, y := 1, 0
 	for _, r := range d.rows {

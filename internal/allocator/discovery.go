@@ -42,6 +42,8 @@ type (
 	GCPProjectsConfig = model.GCPProjectsConfig
 	// GCPShardsConfig is a gcp_shards source.
 	GCPShardsConfig = model.GCPShardsConfig
+	// KafkaShardsConfig is a kafka_shards source.
+	KafkaShardsConfig = model.KafkaShardsConfig
 	// BACnetWhoIsConfig is a bacnet_who_is source.
 	BACnetWhoIsConfig = model.BACnetWhoIsConfig
 	// OPCUAFindServersConfig is an opcua_find_servers source.

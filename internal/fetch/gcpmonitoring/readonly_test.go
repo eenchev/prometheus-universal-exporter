@@ -55,7 +55,7 @@ func TestReads(t *testing.T) {
 	})
 	shardOf := func(project string) string {
 		for i := range 4 {
-			if (shard{i, 4}).has(project) {
+			if (fetch.Shard{Index: i, Count: 4}).Has(project) {
 				return fmt.Sprintf("prod-a/shards/%dof4", i+1)
 			}
 		}
@@ -180,11 +180,11 @@ func TestARunOfOneTypeReadsItAlone(t *testing.T) {
 		t.Errorf("the run is shown as the target's last scrape: %+v", rows)
 	}
 	other := "prod-a/shards/1of2"
-	if (shard{0, 2}).has(cpuType) {
+	if (fetch.Shard{Index: 0, Count: 2}).Has(cpuType) {
 		other = "prod-a/shards/2of2"
 	}
 	for name, test := range map[string]struct{ target, only, want string }{
-		"another shard's":       {other, cpuType, "is another shard's: run " + (shard{0, 2}).of("projects/prod-a", cpuType)},
+		"another shard's":       {other, cpuType, "is another shard's: run " + shardWith(fetch.Shard{Count: 2}, "projects/prod-a", cpuType)},
 		"no entry's":            {"prod-a", "pubsub.googleapis.com/topic/a", "no entry of request.metrics reads"},
 		"one the listing lacks": {"prod-a", "compute.googleapis.com/instance/cpu/typo", "is not among the types"},
 		"no type":               {"prod-a", "cpu", "is no metric type"},
@@ -200,7 +200,7 @@ func TestARunOfOneTypeReadsItAlone(t *testing.T) {
 func TestARunOfOneTypeKeepsTheEntryByProject(t *testing.T) {
 	entries := []Metric{{Prefix: "compute.googleapis.com/instance/cpu/", ShardBy: shardByProject}, {Type: cpuType}}
 	for i := range 2 {
-		own, err := onlyEntries(cpuType, "projects/prod-a", shard{i, 2}, entries)
+		own, err := onlyEntries(cpuType, "projects/prod-a", fetch.Shard{Index: i, Count: 2}, entries)
 		if err != nil || len(own) == 0 || own[0].ShardBy != shardByProject {
 			t.Errorf("shard %d reads %+v, %v", i+1, own, err)
 		}

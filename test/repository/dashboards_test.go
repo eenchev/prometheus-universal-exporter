@@ -81,7 +81,11 @@ func dashboardFiles(t *testing.T) map[string]grafanaDashboard {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths = append(paths, types...)
+	examples, err := filepath.Glob("dashboards/examples/*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths = append(append(paths, types...), examples...)
 	if len(paths) < 3 {
 		t.Fatalf("found %d dashboards, want the exporter's, the allocator's and the request types'", len(paths))
 	}
@@ -102,6 +106,9 @@ var (
 	// dashboardSelector is a metric's selector in a query: its name and
 	// its matchers.
 	dashboardSelector = regexp.MustCompile(`\b((?:http_exporter|pue_allocator|go|process)_[a-z0-9_]+)(\{[^}]*\})?`)
+	// exampleSelector is dashboardSelector for the dashboards of examples,
+	// whose series are what the example's collector reads.
+	exampleSelector = regexp.MustCompile(`\b(kafka_[a-z0-9_]+)(\{[^}]*\})?`)
 	// dashboardFunction is a function a query calls, or an aggregation.
 	dashboardFunction = regexp.MustCompile(`\b([a-z_]+)\s*\(`)
 )
@@ -136,11 +143,11 @@ func TestTheDashboardsAreGrafanasModel(t *testing.T) {
 			// An All of .+ takes in what the list leaves out: every other
 			// program's go_ and process_ series, and on a request type's
 			// dashboard the collectors of the other types.
-			case v.AllValue != "" && (path != "dashboards/exporter.json" || v.Name != "collector"):
+			case v.AllValue != "" && !isExample(path) && (path != "dashboards/exporter.json" || v.Name != "collector"):
 				t.Errorf("%s: All of the variable %s is %q, not the values it lists", path, v.Name, v.AllValue)
 			}
 		}
-		if !vars["job"] || !vars["instance"] {
+		if !vars["job"] || !vars["instance"] && !isExample(path) {
 			t.Errorf("%s has no job or instance variable", path)
 		}
 		ids := map[int]bool{}
@@ -256,6 +263,10 @@ func checkDashboardQuery(t *testing.T, where, expr string, vars map[string]bool)
 	if strings.Contains(expr, "time() - ") && !strings.Contains(expr, " > 0)") {
 		t.Errorf("%s: %q counts the seconds since a time of 0", where, expr)
 	}
+	if strings.HasPrefix(where, "dashboards/examples/") {
+		checkExampleQuery(t, where, expr)
+		return
+	}
 	selectors := dashboardSelector.FindAllStringSubmatch(expr, -1)
 	if len(selectors) == 0 {
 		t.Errorf("%s: %q queries no metric", where, expr)
@@ -266,6 +277,40 @@ func checkDashboardQuery(t *testing.T, where, expr string, vars map[string]bool)
 		}
 		if strings.Contains(s[2], `collector=~"$collector"`) && !strings.Contains(s[2], `http_method=""`) && !strings.Contains(s[2], `http_method!=""`) {
 			t.Errorf("%s: %s takes the per-collector and the per-request series together", where, s[0])
+		}
+	}
+}
+
+// isExample says path is the dashboard of an example's series.
+func isExample(path string) bool { return strings.HasPrefix(path, "dashboards/examples/") }
+
+// checkExampleQuery holds a query of an example's dashboard to the job and
+// cluster variables, and each metric in it to one series for each thing it is
+// of: the max over the exporters that serve it, without which a shard that
+// moves from one exporter to another would count twice while both serve it.
+func checkExampleQuery(t *testing.T, where, expr string) {
+	t.Helper()
+	selectors := exampleSelector.FindAllStringSubmatchIndex(expr, -1)
+	if len(selectors) == 0 {
+		t.Errorf("%s: %q queries no metric", where, expr)
+	}
+	once := regexp.MustCompile(`max by \(cluster[a-z, ]*\) \((rate\()?$`)
+	for _, s := range selectors {
+		if text := expr[s[0]:s[1]]; !strings.Contains(text, `job=~"$job",cluster=~"$cluster"`) {
+			t.Errorf("%s: %s is not held to the job and cluster variables", where, text)
+		}
+		if !once.MatchString(expr[:s[0]]) {
+			t.Errorf("%s: %q does not take the max of %s over the exporters", where, expr, expr[s[2]:s[3]])
+		}
+	}
+}
+
+// The Kafka dashboard's metrics are the example's.
+func TestTheKafkaDashboardReadsTheExample(t *testing.T) {
+	config := read(t, "examples/kafka/config.yaml")
+	for _, m := range exampleSelector.FindAllStringSubmatch(read(t, "dashboards/examples/kafka.json"), -1) {
+		if m[2] != "" && !strings.Contains(config, "- name: "+m[1]+"\n") {
+			t.Errorf("dashboards/examples/kafka.json queries %s, which examples/kafka does not write", m[1])
 		}
 	}
 }

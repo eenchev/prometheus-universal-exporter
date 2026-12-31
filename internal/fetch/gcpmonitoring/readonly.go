@@ -78,7 +78,7 @@ func reads(c *model.Collector, target string, params map[string]string, item, pa
 			return failed(err)
 		}
 		for _, q := range queriesOf(item, queries) {
-			if s.hasQuery(q.index) {
+			if s.HasNumber(q.index) {
 				return fetch.ReadAnswer{Reads: true, By: queryText(q)}
 			}
 		}
@@ -100,14 +100,14 @@ func reads(c *model.Collector, target string, params map[string]string, item, pa
 		case m.ShardBy != shardByProject:
 			// Only the first entry with the type reads it, and every shard
 			// sees the entries alike, so the type is one shard's.
-			answer.Reads = s.has(item)
-		case s.whole():
+			answer.Reads = s.Has(item)
+		case s.Whole():
 		case part == "":
 			answer.Note = "a part of the monitored projects"
 		case strings.Trim(part, "0123456789") != "":
 			answer.Note = "a part of the monitored projects, which are told apart by number, not by ID"
 		default:
-			answer.Reads = s.has(part)
+			answer.Reads = s.Has(part)
 		}
 		if !answer.Reads {
 			return fetch.ReadAnswer{}
@@ -156,7 +156,7 @@ func readsNamed(c *model.Collector, target string, params map[string]string, nam
 			if !word.MatchString(q.Query) {
 				continue
 			}
-			if named = true; s.hasQuery(i) {
+			if named = true; s.HasNumber(i) {
 				return fetch.ReadAnswer{Reads: true, By: queryText(askedQuery{q, i})}, true
 			}
 		}
@@ -183,7 +183,7 @@ func readsNamed(c *model.Collector, target string, params map[string]string, nam
 				return reads(c, target, params, m.Type, part), true
 			case m.Prefix != "" && strings.Contains(family, "_"+normalize(m.Prefix)):
 				answer := fetch.ReadAnswer{Reads: true, By: m.text(i), Note: "while the prefix's listing has it"}
-				if !s.whole() {
+				if !s.Whole() {
 					answer.Unsure = true
 					answer.Note = "one of the shards; give the metric type to find which"
 				}
@@ -197,7 +197,7 @@ func readsNamed(c *model.Collector, target string, params map[string]string, nam
 // onlyEntries are the entries that may read only, for a run that reads that
 // type alone. It fails for a type no entry reads, or that only other shards
 // read.
-func onlyEntries(only, name string, part shard, entries []Metric) ([]Metric, error) {
+func onlyEntries(only, name string, part fetch.Shard, entries []Metric) ([]Metric, error) {
 	if err := errNoMetricType(only); err != nil {
 		return nil, err
 	}
@@ -206,11 +206,11 @@ func onlyEntries(only, name string, part shard, entries []Metric) ([]Metric, err
 		if !m.reads(only) {
 			continue
 		}
-		if m.ShardBy != shardByProject && !part.has(only) {
+		if m.ShardBy != shardByProject && !part.Has(only) {
 			if len(own) > 0 { // an entry above reads this shard's part of it
 				continue
 			}
-			return nil, fmt.Errorf("metric type %s is another shard's: run %s", only, part.of(name, only))
+			return nil, fmt.Errorf("metric type %s is another shard's: run %s", only, shardWith(part, name, only))
 		}
 		own = append(own, m)
 		if m.Type != "" { // read here, whatever comes after
@@ -223,11 +223,11 @@ func onlyEntries(only, name string, part shard, entries []Metric) ([]Metric, err
 	return nil, fmt.Errorf("no entry of request.metrics reads metric type %s", only)
 }
 
-// of is the target of the shard, of as many as s, that has key.
-func (s shard) of(name, key string) string {
-	for i := range s.count {
-		if (shard{i, s.count}).has(key) {
-			return fmt.Sprintf("%s/shards/%dof%d", name, i+1, s.count)
+// shardWith is the target of the shard, of as many as s, that has key.
+func shardWith(s fetch.Shard, name, key string) string {
+	for i := range s.Count {
+		if of := (fetch.Shard{Index: i, Count: s.Count}); of.Has(key) {
+			return of.Of(name)
 		}
 	}
 	return name
@@ -272,24 +272,21 @@ func queryText(q askedQuery) string {
 	return fmt.Sprintf("promql[%d], %s", q.index, q.Name)
 }
 
-// hasQuery says the query at place i of promql is the shard's.
-func (s shard) hasQuery(i int) bool { return s.whole() || i%s.count == s.index }
-
 // onlyQuery is the shard's queries that only names, each with its label, for
 // a run that asks them alone.
-func onlyQuery(only, name string, part shard, queries []PromQL) (asked []askedQuery, labels []string, err error) {
+func onlyQuery(only, name string, part fetch.Shard, queries []PromQL) (asked []askedQuery, labels []string, err error) {
 	named := queriesOf(only, queries)
 	if len(named) == 0 {
 		return nil, nil, errors.New("no entry of request.promql is named " + only + "; give a query's name, or its place, as promql[0]")
 	}
 	for _, q := range named {
-		if part.hasQuery(q.index) {
+		if part.HasNumber(q.index) {
 			asked = append(asked, q)
 			labels = append(labels, queryLabel(q.index, q.PromQL))
 		}
 	}
 	if len(asked) == 0 {
-		return nil, nil, fmt.Errorf("the query %s is another shard's: run %s/shards/%dof%d", only, name, named[0].index%part.count+1, part.count)
+		return nil, nil, fmt.Errorf("the query %s is another shard's: run %s", only, fetch.Shard{Index: named[0].index % part.Count, Count: part.Count}.Of(name))
 	}
 	return asked, labels, nil
 }

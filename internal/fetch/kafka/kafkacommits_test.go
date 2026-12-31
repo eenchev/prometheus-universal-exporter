@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kafkatest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -324,5 +325,52 @@ func TestABacklogOfOffsetCommitsStaysWithinTheResponseLimit(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("commits %v, want %v", got, want)
+	}
+}
+
+// A static target that is in force no more, as a shard the target allocator
+// gives to another exporter, is forgotten: when it comes back its commits
+// are counted from then on, not those made meanwhile, which the other
+// exporter counted. A target that stays keeps its counts.
+func TestAStaticTargetThatLeftStartsItsCommitCountsAgain(t *testing.T) {
+	k := kafkaCluster3(t, false)
+	setOffsets(k, []int32{1}, nil)
+	c := kafkaCollector(t, func(_ *model.Collector, own *KafkaConfig) { own.OffsetCommits = true })
+	moves, stays := k.Brokers[0].Addr+"/shards/1of1", k.Brokers[0].Addr
+	follow := func(targets ...string) {
+		var in []model.StaticTarget
+		for _, target := range targets {
+			in = append(in, model.StaticTarget{Collector: c.Name, Target: target})
+		}
+		fetch.FollowConfiguration([]model.Collector{*c}, in)
+	}
+	t.Cleanup(func() {
+		fetch.FollowConfiguration(nil, nil)
+		// Else the pool of kept connections would keep none for the tests
+		// after this one, whose collectors no configuration has.
+		fetch.CloseConnections()
+	})
+	counts := func(target string) string {
+		t.Helper()
+		doc, err := kafkaDoc(t, c, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(commitsOf(doc), " ")
+	}
+	orders := kafkatest.Commit{Group: "billing", Topic: "orders"}
+	first := kafkatest.CommitBatch(0, 0, false, orders)
+	follow(moves, stays)
+	counts(moves)
+	counts(stays)
+	setOffsets(k, []int32{1}, []kafkatest.Batch{first})
+	if a, b := counts(moves), counts(stays); a != "billing/orders=1" || b != a {
+		t.Fatalf("after a commit: %q and %q", a, b)
+	}
+	follow(stays)
+	setOffsets(k, []int32{1}, []kafkatest.Batch{first, kafkatest.CommitBatch(1, 0, false, orders)})
+	follow(stays, moves)
+	if a, b := counts(moves), counts(stays); a != "" || b != "billing/orders=2" {
+		t.Errorf("after one left and came back: %q and %q, want none and billing/orders=2", a, b)
 	}
 }

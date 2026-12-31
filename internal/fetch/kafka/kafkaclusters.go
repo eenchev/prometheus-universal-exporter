@@ -1,10 +1,12 @@
 package kafka
 
 import (
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // kafkaClusters keeps what is kept of each cluster from one scrape to the
@@ -40,6 +42,18 @@ func (s *kafkaClusters[T]) of(cluster string, at time.Time, fresh func() T) T {
 	return kept
 }
 
+// dropTargets drops what is kept of the clusters of targets, by
+// kafkaTargetKey.
+func (s *kafkaClusters[T]) dropTargets(targets map[string]bool) {
+	s.Lock()
+	defer s.Unlock()
+	for key := range s.clusters {
+		if targets[key[:strings.LastIndexByte(key, 0)+1]] {
+			s.drop(key)
+		}
+	}
+}
+
 // trim drops the least recently read clusters, never keep, the one being
 // read, while more than kafkaMaxHistories, and one for each static target,
 // are kept, or while over, when
@@ -57,4 +71,54 @@ func (s *kafkaClusters[T]) trim(keep string, over func() bool) {
 func (s *kafkaClusters[T]) drop(key string) {
 	delete(s.clusters, key)
 	delete(s.used, key)
+}
+
+// kafkaTargetKey is what the keys of a collector's target begin with, the
+// cluster's ID after it.
+func kafkaTargetKey(collector, target string) string { return collector + "\x00" + target + "\x00" }
+
+// kafkaTargetsInForce are the kafka collectors' static targets in force, by
+// kafkaTargetKey.
+type kafkaTargetsInForce struct {
+	sync.Mutex
+	keys map[string]bool
+}
+
+var kafkaTargets kafkaTargetsInForce
+
+// follow forgets what is kept of the static targets that are in force no
+// more, as when the target allocator gives a shard to another exporter. Were
+// such a target back within kafkaHistoryIdle, its offset commits would
+// otherwise be read on from where they stopped, and those made meanwhile
+// counted here though the other exporter counted them.
+func (k *kafkaTargetsInForce) follow(collectors []model.Collector, targets []model.StaticTarget) {
+	byName := map[string]*model.Collector{}
+	for i := range collectors {
+		if c := &collectors[i]; c.Request.Type == fetch.RequestTypeKafka {
+			byName[c.Name] = c
+		}
+	}
+	now := map[string]bool{}
+	for _, t := range targets {
+		c := byName[t.Collector]
+		if c == nil {
+			continue
+		}
+		if address, part, err := kafkaParse(c, t.Target); err == nil {
+			now[kafkaTargetKey(c.Name, part.Of(address.URL()))] = true
+		}
+	}
+	k.Lock()
+	defer k.Unlock()
+	gone := map[string]bool{}
+	for key := range k.keys {
+		if !now[key] {
+			gone[key] = true
+		}
+	}
+	k.keys = now
+	if len(gone) > 0 {
+		kafkaHistories.dropTargets(gone)
+		kafkaCommitStates.dropTargets(gone)
+	}
 }

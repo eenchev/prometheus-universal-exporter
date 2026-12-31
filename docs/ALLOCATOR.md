@@ -357,7 +357,7 @@ other key (`collector`, `interval`, `request`, `labels`, `params`,
 target that the entry makes. It is checked at load as such a target, with
 the address `192.0.2.1:9100` in place of a discovered one, or
 `projects/sample-project` when its sources are all `gcp_projects`, or the
-first shard when the first is a `gcp_shards`, so an
+first shard when the first is a `gcp_shards` or a `kafka_shards`, so an
 `http` or `websocket` collector without a `target_template` that makes a
 URL is refused then. A `whois` collector's entry without a
 `target_template` is checked with `example.com` instead, its targets being
@@ -375,7 +375,9 @@ address escaped so that no two addresses share a name:
   with `_` for `-`, and its number, with as many digits as the count, so the
   names sort as the shards do: `projects/eu-monitoring/shards/3of16` makes
   `gcp_eu_monitoring_S03of16`. A folder's, an organization's or a
-  domain-scoped project's keeps the escaped form before `_S`;
+  domain-scoped project's keeps the escaped form before `_S`, as the broker
+  of a [`kafka_shards`](#sources) source's does:
+  `kafka1:9092/shards/3of16` makes `kafka_kafka1_3A9092_S03of16`;
 - an address with any other character (an upper-case letter or `_`, say), or
   one whose escaped form would be longer than 128 characters, is written
   another way. It becomes its first 48 characters, lower-cased, with every
@@ -425,11 +427,11 @@ the static target file has a view, `/?rule=<name>`, as an entry has. See
 ### Sources
 
 Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes`,
-`dns_sd`, `gcp_projects`, `gcp_shards`, `bacnet_who_is`,
+`dns_sd`, `gcp_projects`, `gcp_shards`, `kafka_shards`, `bacnet_who_is`,
 `opcua_find_servers` and `solarman_scan`, and may set the keys below. An exporter on its own reads
 the same sources in its static target file
 ([Discovering targets](STATIC-TARGETS.md#discovering-targets)). A source of
-`gcp_projects`, `gcp_shards`, `bacnet_who_is`, `opcua_find_servers` or
+`gcp_projects`, `gcp_shards`, `kafka_shards`, `bacnet_who_is`, `opcua_find_servers` or
 `solarman_scan` finds the targets of one request type, and a build without that type, the
 allocator's or an exporter's, refuses it, saying how to build with it.
 
@@ -617,6 +619,9 @@ needs no credentials and has neither `refresh_interval` nor `timeout`:
   `eu-monitoring`, `3` and `16`.
 
 It is no observer's source either.
+
+**`kafka_shards`** splits a large Kafka cluster in the same way, for a
+[`kafka`](KAFKA.md#shards) collector, which has its keys and meta labels.
 
 **`bacnet_who_is`** broadcasts a BACnet Who-Is every `refresh_interval`
 (`10m` by default) to `broadcast`, the network's broadcast address, and each

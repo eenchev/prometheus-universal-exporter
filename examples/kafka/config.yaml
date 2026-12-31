@@ -14,12 +14,19 @@
 #
 #   docker run -d -p 9092:9092 apache/kafka:3.9.1
 #
-# Two series are more than kafka_exporter's: kafka_consumergroup_lag_seconds,
+# Four series are more than kafka_exporter's: kafka_consumergroup_lag_seconds,
 # how long ago the first message a group has not read was written, by
 # topic, known from a partition's second scrape on (docs/KAFKA.md, Lag in
-# seconds); and kafka_scrape_errors, the brokers, groups and partitions a
-# scrape could not ask, whose series are then missing, which kafka_exporter
-# only logs.
+# seconds); kafka_consumergroup_ahead_sum, how far a group's committed
+# offsets are past the end of a topic, whose lag then reads 0 though the
+# topic lost messages or was made again; kafka_consumergroup_state, 1 for
+# the state each group is in; and kafka_scrape_errors, the brokers, groups
+# and partitions a scrape could not ask, whose series are then missing, which
+# kafka_exporter only logs.
+#
+# A cluster of more than 1,000 groups or 10,000 partitions needs the limits
+# below raised, or the cluster split into shards that several exporters read
+# (static-targets.yaml, docs/KAFKA.md, Shards).
 collectors:
   - name: kafka
     request:
@@ -28,14 +35,25 @@ collectors:
       # a whole name matches; its internal topics are left out unless
       # internal_topics is true.
       exclude_groups: ['console-consumer-.*']
+      # max_groups: 5000
+      # max_partitions: 50000
+    # limits:
+    #   max_response_bytes: 100MiB
+    #   max_metrics: 1000000
     lint:
       # The names are those of kafka_exporter, whose dashboards they fit.
       ignore: [reserved-suffix]
     transform:
       type: jq
+    error_handling:
+      # A cluster without consumer groups, or a shard without brokers, has
+      # nothing for some of the metrics, which is no failure of theirs.
+      allow_missing_keys: true
     metrics:
       - name: kafka_brokers
         description: Number of Brokers in the Kafka Cluster.
+        # Of a cluster's shards, the first alone has the brokers.
+        items: select(.brokers != [])
         expression: .brokers | length
 
       - name: kafka_broker_info
@@ -143,6 +161,14 @@ collectors:
         expression: .lag // 0
         labels: *grouptopic
 
+      # More than 0 for longer than a scrape or two: the topic lost messages
+      # the group had read, or was deleted and made again.
+      - name: kafka_consumergroup_ahead_sum
+        description: Messages the committed offsets of a ConsumerGroup are past the end of Topic for all partitions
+        items: .groups[] | .topics[] | select(.ahead != null)
+        expression: .ahead
+        labels: *grouptopic
+
       - name: kafka_consumergroup_lag_seconds
         description: Seconds since the first message a ConsumerGroup has not read at Topic was written, its slowest partition's
         items: .groups[] | .topics[] | select(.lag_seconds != null)
@@ -157,6 +183,22 @@ collectors:
           - name: consumergroup
             expression: .group
 
+      - name: kafka_consumergroup_state
+        description: 1 for the state a consumer group is in, such as Stable, Empty or Dead
+        items: .groups[] | select(.state != null)
+        expression: 1
+        labels:
+          - name: consumergroup
+            expression: .group
+          - name: state
+            expression: .state
+
       - name: kafka_scrape_errors
         description: Brokers, groups or partitions the scrape could not ask, whose series are missing.
         expression: .errors | length
+        # Each shard says what it could not ask itself, so a broker that is
+        # down is among the errors of every shard: take their max, not their
+        # sum. A target that is no shard has no such label.
+        labels:
+          - name: shard
+            expression: .shard.number // "" | tostring

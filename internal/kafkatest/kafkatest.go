@@ -10,7 +10,8 @@
 //     has mechanisms;
 //   - Metadata, of the brokers, topics and partitions the test gave it;
 //   - ListGroups, of the groups each broker coordinates, DescribeGroups
-//     and OffsetFetch, and ConsumerGroupDescribe, a flexible version, of the
+//     and OffsetFetch, of one group or, a flexible version, of many, and
+//     ConsumerGroupDescribe, a flexible version, of the
 //     groups of Kafka 4's consumer protocol, which DescribeGroups describes
 //     as dead, as Kafka 4 does;
 //   - ListOffsets, of the partitions each broker leads, NOT_LEADER for the
@@ -67,8 +68,8 @@ const (
 	DescribeConfigs  int16 = 32
 	DescribeLogDirs  int16 = 35
 	SaslAuthenticate int16 = 36
-	// ConsumerGroupDescribe is the one flexible version the stand-in
-	// speaks.
+	// ConsumerGroupDescribe, and OffsetFetch from version 6 on, are the
+	// flexible versions the stand-in speaks.
 	ConsumerGroupDescribe int16 = 69
 )
 
@@ -187,6 +188,9 @@ type Group struct {
 	Coordinator           int32
 	Offsets               map[string]map[int32]int64
 	DescribeError         int16
+	// OffsetsError fails OffsetFetch for it, and -1 leaves it out of the
+	// answer about several.
+	OffsetsError int16
 	// Assigned are what DescribeGroups gives each member of a group of the
 	// classic protocol, in order, its partitions by topic, written as the
 	// consumer protocol writes them; a member past them is given bytes that
@@ -366,7 +370,7 @@ func (c *Cluster) serve(id int32, conn net.Conn) {
 		r := &reader{b: frame}
 		api, version, correlation := r.i16(), r.i16(), r.i32()
 		r.str() // client_id
-		if api == ConsumerGroupDescribe {
+		if api == ConsumerGroupDescribe || (api == OffsetFetch && version >= 6) {
 			r.tags() // the flexible header's
 		}
 		c.mu.Lock()
@@ -418,13 +422,13 @@ func (c *Cluster) answer(id int32, api, version int16, r *reader, s *session) []
 	case DescribeGroups:
 		c.describeGroups(w, id, r)
 	case OffsetFetch:
-		c.offsetFetch(w, r)
+		c.offsetFetch(w, version, r)
 	case ListOffsets:
 		c.listOffsets(w, id, r)
 	case Fetch:
 		c.fetch(w, id, r)
 	case DescribeLogDirs:
-		c.describeLogDirs(w, id)
+		c.describeLogDirs(w, id, r)
 	case DescribeConfigs:
 		c.describeConfigs(w, r)
 	case ConsumerGroupDescribe:
@@ -597,8 +601,13 @@ func (c *Cluster) describeGroups(w *writer, id int32, r *reader) {
 	}
 }
 
-// offsetFetch writes the answer to OffsetFetch: the committed offsets of the group asked for.
-func (c *Cluster) offsetFetch(w *writer, r *reader) {
+// offsetFetch writes the answer to OffsetFetch: the committed offsets of the
+// group asked for, or, at version 8, of each of the groups.
+func (c *Cluster) offsetFetch(w *writer, version int16, r *reader) {
+	if version >= 8 {
+		c.offsetFetchGroups(w, r)
+		return
+	}
 	name := r.str()
 	w.i32(0)
 	g := c.group(name)
@@ -627,7 +636,52 @@ func (c *Cluster) offsetFetch(w *writer, r *reader) {
 			w.i16(0)
 		}
 	}
-	w.i16(0)
+	if g != nil {
+		w.i16(g.OffsetsError)
+	} else {
+		w.i16(0)
+	}
+}
+
+// offsetFetchGroups writes the answer to OffsetFetch 8, a flexible version.
+// It leaves out a group whose OffsetsError is -1.
+func (c *Cluster) offsetFetchGroups(w *writer, r *reader) {
+	var groups []*Group
+	for n := r.uvarint(); n > 1; n-- {
+		name := r.cstr()
+		r.uvarint() // topics: null, every one
+		r.tags()
+		g := c.group(name)
+		if g == nil {
+			g = &Group{Name: name}
+		}
+		if g.OffsetsError != -1 {
+			groups = append(groups, g)
+		}
+	}
+	w.uvarint(0) // the header's tagged fields
+	w.i32(0)     // throttle_time_ms
+	w.uvarint(uint64(len(groups)) + 1)
+	for _, g := range groups {
+		w.cstr(g.Name)
+		w.uvarint(uint64(len(g.Offsets)) + 1)
+		for topic, partitions := range g.Offsets {
+			w.cstr(topic)
+			w.uvarint(uint64(len(partitions)) + 1)
+			for p, offset := range partitions {
+				w.i32(p)
+				w.i64(offset)
+				w.i32(-1)
+				w.uvarint(0) // metadata: null
+				w.i16(0)
+				w.uvarint(0)
+			}
+			w.uvarint(0)
+		}
+		w.i16(g.OffsetsError)
+		w.uvarint(0)
+	}
+	w.uvarint(0)
 }
 
 // listOffsets writes the answer to ListOffsets: the oldest or newest offset
@@ -669,8 +723,17 @@ func (c *Cluster) listOffsets(w *writer, id int32, r *reader) {
 }
 
 // describeLogDirs writes the answer to DescribeLogDirs: the sizes of the
-// partitions broker id holds, in one log directory.
-func (c *Cluster) describeLogDirs(w *writer, id int32) {
+// partitions broker id holds, in one log directory, all of them or those
+// asked for.
+func (c *Cluster) describeLogDirs(w *writer, id int32, r *reader) {
+	n := r.i32()
+	every, asked := n < 0, map[string][]int32{}
+	for ; n > 0; n-- {
+		topic := r.str()
+		for m := r.i32(); m > 0; m-- {
+			asked[topic] = append(asked[topic], r.i32())
+		}
+	}
 	w.i32(0)
 	b := c.broker(id)
 	if b.HideLogDirs {
@@ -689,6 +752,9 @@ func (c *Cluster) describeLogDirs(w *writer, id int32) {
 	mine := map[string][]held{}
 	for _, t := range c.Topics {
 		for i, p := range t.Partitions {
+			if !every && !slices.Contains(asked[t.Name], int32(i)) { //nolint:gosec // a stand-in's few partitions
+				continue
+			}
 			if size, ok := p.Sizes[id]; ok {
 				mine[t.Name] = append(mine[t.Name], held{i, size, false})
 			}

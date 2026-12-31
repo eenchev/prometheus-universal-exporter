@@ -21,12 +21,12 @@ var updateDashboards = flag.Bool("update-dashboards", false, "write dashboards/ 
 const dashboardsDir = "../../dashboards"
 
 // The files of dashboards/ are what the generator writes: the exporter's,
-// the allocator's, and those of the request types the build has, each
+// the allocator's, the Kafka example's, and those of the request types the build has, each
 // type's checked in a build with it (make test-opt-in-types has every
 // one). make dashboards writes them anew. A type's file whose type no
 // build registers is one left behind.
 func TestTheDashboardsAreCurrent(t *testing.T) {
-	all := append([]dashboard{exporterDashboard(), allocatorDashboard()}, typeDashboards()...)
+	all := append([]dashboard{exporterDashboard(), allocatorDashboard(), kafkaDashboard()}, typeDashboards()...)
 	for _, d := range all {
 		path := filepath.Join(dashboardsDir, filepath.FromSlash(d.file))
 		want := d.render()

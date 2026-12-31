@@ -53,13 +53,17 @@ func exporterVars(typeFamily string) []dashVar {
 	if typeFamily != "" {
 		collectors = `label_values(` + typeFamily + `{` + instanceMatchers + `}, collector)`
 	}
+	all := ""
+	if typeFamily == "" {
+		all = ".+"
+	}
 	return []dashVar{
 		{name: "job", label: "Job", query: `label_values(http_exporter_build_info, job)`},
 		{name: "instance", label: "Instance", query: `label_values(http_exporter_build_info{job=~"$job"}, instance)`},
 		// Every collector is listed on the exporter's dashboard, so there All
 		// is .+ and its queries stay short with many collectors. On a type's,
 		// All is the collectors listed, those of the type.
-		{name: "collector", label: "Collector", query: collectors, allIsAny: typeFamily == ""},
+		{name: "collector", label: "Collector", query: collectors, all: all},
 	}
 }
 

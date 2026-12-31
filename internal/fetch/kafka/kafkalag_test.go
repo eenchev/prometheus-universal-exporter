@@ -107,7 +107,7 @@ func TestTheKafkaOffsetHistoryIsBounded(t *testing.T) {
 	start := time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
 	p := &kafkaPartitionHistory{}
 	for i := range 1000 {
-		p.add(int64(i*10), start.Add(time.Duration(i)*time.Second))
+		p.add(int64(i*10), start.Add(time.Duration(i)*time.Second), kafkaHistoryPoints)
 		if len(p.points) > kafkaHistoryPoints {
 			t.Fatalf("%d points after %d scrapes", len(p.points), i+1)
 		}
@@ -122,18 +122,18 @@ func TestTheKafkaOffsetHistoryIsBounded(t *testing.T) {
 	}
 	idle := &kafkaPartitionHistory{}
 	for i := range 5 {
-		idle.add(7, start.Add(time.Duration(i)*time.Minute))
+		idle.add(7, start.Add(time.Duration(i)*time.Minute), kafkaHistoryPoints)
 	}
-	idle.add(7, start)
+	idle.add(7, start, kafkaHistoryPoints)
 	if len(idle.points) != 2 || idle.points[0].at != start.UnixNano() || idle.points[1].at != start.Add(4*time.Minute).UnixNano() {
 		t.Errorf("a partition not written to: %v", idle.points)
 	}
 	// A scrape that read the offsets before the last kept, as one running
 	// beside another can, changes nothing, though its offsets are lower.
 	beside := &kafkaPartitionHistory{}
-	beside.add(100, start)
-	beside.add(105, start.Add(2*time.Second))
-	beside.add(103, start.Add(time.Second))
+	beside.add(100, start, kafkaHistoryPoints)
+	beside.add(105, start.Add(2*time.Second), kafkaHistoryPoints)
+	beside.add(103, start.Add(time.Second), kafkaHistoryPoints)
 	if len(beside.points) != 2 || beside.points[1].offset != 105 {
 		t.Errorf("an older scrape: %v", beside.points)
 	}
@@ -173,7 +173,7 @@ func TestTheKafkaOffsetHistoryIsBounded(t *testing.T) {
 	}
 	much := later.Add(time.Hour)
 	for i := range 6 {
-		kafkaRecord(fmt.Sprint("wide ", i), wide(kafkaMaxPartitions), much.Add(time.Duration(i)*time.Second), nil)
+		kafkaRecord(fmt.Sprint("wide ", i), wide(kafkaMaxHistoryPartitions/5), much.Add(time.Duration(i)*time.Second), nil)
 	}
 	kafkaHistories.Lock()
 	partitions := 0

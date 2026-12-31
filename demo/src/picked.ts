@@ -67,7 +67,7 @@ export function pickedRun(body: string, example: string | null): { status: numbe
 }
 
 interface Example {
-  stages?: { stage: string; took: string }[];
+  stages?: { stage: string; took: string; duration_ms?: number }[];
   otlp?: OTLPExample;
 }
 
@@ -108,16 +108,17 @@ function answer(run: Record<string, unknown>, example: Example): unknown {
   if (example.otlp !== undefined && series.some((one) => one.type === "counter" && one.value < 0)) throw new Unknown();
   const text = duplicate !== "" ? "" : families.filter((family) => family.series.length > 0).map(exposed).join("");
 
-  const took = example.stages?.find((stage) => stage.stage === "transform")?.took ?? "1ms";
+  const recorded = example.stages?.find((stage) => stage.stage === "transform");
+  const took = recorded?.took ?? "1ms", ms = recorded?.duration_ms ?? 1;
   const count = plural(series.length);
   const verdict = duplicate === "" ? "200 with " + count : `502: collector ${name} validation failed: ${duplicate}`;
   const bytes = new TextEncoder().encode(body).length;
   const size = `Size ${bytes} bytes, ${((100 * bytes) / RESPONSE_LIMIT).toFixed(0)}% of the response limit, ${RESPONSE_LIMIT} bytes`;
   const stages = [
-    { stage: "http", outcome: "ok", took: "0s", note: `pasted, status 200, ${bytes} bytes; nothing was sent` },
-    { stage: "decode", outcome: "ok", took: "0s", note: "json" },
-    { stage: "transform", outcome: "ok", took, note: count },
-    { stage: "validation", outcome: duplicate === "" ? "ok" : "failed", took: "0s", ...(duplicate === "" ? {} : { note: duplicate }) },
+    { stage: "http", outcome: "ok", took: "0s", note: `pasted, status 200, ${bytes} bytes; nothing was sent`, start_ms: 0, duration_ms: 0 },
+    { stage: "decode", outcome: "ok", took: "0s", note: "json", start_ms: 0, duration_ms: 0 },
+    { stage: "transform", outcome: "ok", took, note: count, start_ms: 0, duration_ms: ms },
+    { stage: "validation", outcome: duplicate === "" ? "ok" : "failed", took: "0s", ...(duplicate === "" ? {} : { note: duplicate }), start_ms: ms, duration_ms: 0 },
   ];
   const logs: OTLPRun["logs"] = [];
   const notes = [`level=DEBUG msg="jq transform memory" collector=${name} held_bytes=0 limit_bytes=268435456`];

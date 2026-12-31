@@ -237,7 +237,7 @@ textarea[readonly] { background: var(--surface-2); }
 .editor-tools button { margin: 0; }
 .editor-tools button:disabled { opacity: 0.5; cursor: not-allowed; }
 .editor-hint { margin: 4px 0 0; }
-:is(pre, #stages) button.line-link { min-height: 0; padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
+:is(pre, #timeline) button.line-link { min-height: 0; padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
 {{- end}}
 .row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .row > div { flex: 1 1 160px; min-width: 0; }
@@ -262,7 +262,7 @@ textarea[readonly] { background: var(--surface-2); }
 .slider input:checked::before { background: var(--on-accent); transform: translateX(16px); }
 .slider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .slider input, .slider input::before { transition: none; } }
-@media (forced-colors: active) { .slider input::before { background: ButtonText; } .slider input:checked::before { background: Highlight; } }
+@media (forced-colors: active) { .slider input::before { background: ButtonText; } .slider input:checked::before { background: Highlight; } .timeline .tl-track span, .tl-key i { forced-color-adjust: none; } }
 #reuse-heading { margin: var(--sp-3) 0 0; }
 #static-target-heading { margin: var(--sp-2) 0 var(--sp-1); }
 .modes input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
@@ -3914,15 +3914,17 @@ function showTimeline(answer, wrong) {
       const facts = document.createElement("span");
       facts.className = "tl-facts";
       const said = [];
+      // The stage's note mostly holds the request's error, and more: the
+      // error is then said once, by the note.
+      const error = (r.outcome || "").startsWith("error: ") ? r.outcome.slice("error: ".length) : "";
+      const errorSaid = error !== "" && Boolean(row.stage && row.stage.note && row.stage.note.includes(error));
       if (!row.sent) said.push("not sent" + (r.outcome ? ": " + r.outcome : ""));
-      else said.push((r.outcome || "") + " in " + msText(r.duration_ms) + ", began at " + msText(r.start_ms));
+      else said.push((errorSaid ? "failed" : r.outcome || "") + " in " + msText(r.duration_ms) + ", began at " + msText(r.start_ms));
       for (const phase of row.phases) said.push(phase.name.replace(/^connection\./, "") + " " + msText(phase.end - phase.start));
       if (row.firstByte !== null) said.push("first byte at " + msText(row.firstByte - row.start));
       said.push(...row.missing);
       if (row.stage) {
-        // The request's outcome often holds the stage's note, an error: said once.
-        if (row.stage.note && (r.outcome || "").includes(row.stage.note)) facts.append(...stageSaid({ stage: row.stage.stage, note: "" }, wrong, said));
-        else facts.append(...stageSaid(row.stage, wrong, said));
+        facts.append(...stageSaid(row.stage, wrong, said));
         if (row.stage.outcome !== "ok") facts.classList.add("failed");
       } else facts.textContent = said.join("\u00a0· ");
       label.append(facts);

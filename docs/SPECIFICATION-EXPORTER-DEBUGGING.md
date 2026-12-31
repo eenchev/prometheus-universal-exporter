@@ -767,8 +767,9 @@ redacts and bounds them, each request sent with `start_ms` and
 `start_ms`, `end_ms`), and none it did not time, `failed` for one that got
 no answer, a status of 400 or more or a reply that refused it (an smtp or ftp
 reply of 400 or more, an imap `NO` or `BAD`, a pop3 `-ERR`), and its `attempt`; `stages` and `notes`,
-the stages and the warnings the load would give with every line the run
-logged; `lint`, the findings of the metric lint (§ 30.1a), each an object of
+the stages, each with `start_ms` and `duration_ms` as a request has them and
+`fetch` on the one that made the requests, and the warnings the load would
+give with every line the run logged; `lint`, the findings of the metric lint (§ 30.1a), each an object of
 `collector`, `rule`, `metric` and `message`, which the page MUST show; and
 `report`, the text report of a debug probe, whose first line names it a
 debug run, the collector, whether it was written on the page, and what it
@@ -825,7 +826,13 @@ each a bar of its time with the phases it timed and its first byte, the
 time between two requests a row of its own with what the trip waited for
 when `wait` says, and MUST say why an HTTP request has no time for its
 lookup, connection or TLS handshake (it reused an open connection, its
-target is an address, or it ended first), never drawing it as 0; below it, the answered request's
+target is an address, or it ended first), never drawing it as 0. After the
+requests it MUST have a row for each stage of the run, with its outcome, its
+time and its note, a failed one marked as such with why it failed; the stage
+that made the requests MUST be said on the row of a single request, and have
+a row of its own above several. The page MUST NOT list the stages a second
+time, and MUST leave the *Timeline* out while the *OTLP* tab shows the run's
+spans. Below it, the answered request's
 `$timings`, `$http_version`, `$remote_ip`, `$tls`, `$redirects` and
 `$url`. An answer of the page's requests to the exporter that is not the
 JSON asked for, or JSON with a failure's status and no `error`, MUST be

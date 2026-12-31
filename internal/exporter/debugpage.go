@@ -321,7 +321,7 @@ type debugChain struct {
 }
 
 // debugStage is a stage of the run. Fetch says it is the one that made the
-// run's requests. StartMS is when it began and DurationMS how long it took,
+// run's requests, which no stage of a run on a pasted response is. StartMS is when it began and DurationMS how long it took,
 // in milliseconds from the run's start, as a request's are.
 type debugStage struct {
 	Stage      string  `json:"stage"`
@@ -460,7 +460,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 	fetchStage := fetch.FetchStage(requester)
 	for _, step := range t.steps {
 		out.Stages = append(out.Stages, debugStage{
-			Stage: step.stage, Outcome: step.outcome, Took: shownScrapeDuration(step.took), Note: step.note, Fetch: step.stage == fetchStage,
+			Stage: step.stage, Outcome: step.outcome, Took: shownScrapeDuration(step.took), Note: step.note, Fetch: step.stage == fetchStage && p.pasted == nil,
 			StartMS: milliseconds(step.start.Sub(report.started)), DurationMS: milliseconds(step.took),
 		})
 	}

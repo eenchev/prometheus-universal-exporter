@@ -320,8 +320,9 @@ the server from the playground: see [Dangerous debug mode](#dangerous-debug-mode
 
 With `--web.debug` at `edit` or `full`, `/collectors` also debugs a
 collector. The list of the collectors then begins with the *Playground*,
-and a collector chosen has its YAML beside its form. A debug run shows the series that a probe would answer,
-the stages, the advice of the [metric lint](#metric-lint), what was logged,
+and a collector chosen has its YAML beside its form. A debug run shows the
+series that a probe would answer, a timeline of its requests and stages, the
+advice of the [metric lint](#metric-lint), what was logged,
 the requests sent, the response read and, folded away, the whole
 [report](#debug-probes). What a [discovery rule](DISCOVERY-RULES.md) makes
 of an endpoint is explained on the
@@ -868,8 +869,9 @@ Each acts on the result shown, not on the page as it stands since: a stale
 result's report, body and YAML are those that made it. What the result has
 none of is disabled.
 
-**Timeline.** For a run that made requests, *Timeline* lays them out from
-the run's start, a row each:
+**Timeline.** *Timeline* lays out a run's requests, and then what the
+exporter did with the answer, from the run's start, a row each. A request's
+row has:
 
 - a bar from the request's start to its end, red for a request that failed
   or was answered with a status of 400 or more, or with a reply that
@@ -894,6 +896,16 @@ of their own, named as the *Requests* section names them. Below the rows,
 the answered request's [`$timings`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url),
 `$http_version`, `$remote_ip`, `$tls`, `$redirects` and `$url`, with why it
 has no time for a phase, such as `no tls (plain HTTP)`.
+
+After the requests, each stage of the run has a row: `decode`, `transform`
+and `validation`, with how it ended, how long it took and its note, such as
+`45 series`. A stage that failed is red, bar and words, and says why; of a
+statement that a database refused, the line it names is a button that
+selects that line in the editor. The stage that made the requests, `http`
+or the type's own, is said on the request's row when there is one request,
+and has a row above them when there are several. A run on a pasted response
+has its stages alone. The *OTLP* tab has the same stages as spans, so
+*Timeline* is left out there while it shows them.
 
 **When the exporter does not answer.** A run, reading a collector or its
 static targets, and an OTLP endpoint test each read the exporter's answer as
@@ -1172,7 +1184,10 @@ refuses it.
   timed, each a `name` with its `start_ms` and `end_ms`; `failed` when it
   failed or was answered with a status of 400 or more, or with a reply that
   refused it (an smtp or ftp reply of 400 or more, an imap `NO` or `BAD`, a
-  pop3 `-ERR`), and its `attempt` under `request.retry`, from 0;
+  pop3 `-ERR`), and its `attempt` under `request.retry`, from 0. A stage
+  has its `stage`, `outcome`, `took` and `note`, its `start_ms` and
+  `duration_ms` as a request has, and `fetch` when it is the one that made
+  the requests;
 - for a chain, `chain`: `diagram`, the workflow diagram as the elements the
   page makes of it (each a `tag`, its `attrs`, `text` and `children`), and
   `steps`, each step's details by its `id`, `title` and `lines`;

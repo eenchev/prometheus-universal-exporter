@@ -130,8 +130,13 @@ func TestTheDebugPageAnswersWhatAProbeWouldOnAPastedResponse(t *testing.T) {
 		t.Errorf("verdict %q", answer.Verdict)
 	}
 	stages := map[string]string{}
+	at := 0.0
 	for _, stage := range answer.Stages {
 		stages[stage.Stage] = stage.Outcome + " " + stage.Note
+		if stage.StartMS < at || stage.DurationMS < 0 || stage.Fetch {
+			t.Errorf("stage %+v, after one that began at %v: want it later, and none that made requests", stage, at)
+		}
+		at = stage.StartMS
 	}
 	for stage, want := range map[string]string{"http": "ok pasted, status 200", "decode": "ok json", "transform": "ok 2 series", "validation": "ok"} {
 		if !strings.HasPrefix(stages[stage], want) {
